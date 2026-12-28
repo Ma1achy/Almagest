@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const NAMES = ['shallows', 'stalks', 'rafts', 'twilight', 'cave', 'brine', 'vents', 'giant', 'dark', 'ice', 'soda', 'purple', 'gaze', 'hoops', 'window', 'climb', 'climb-dusk', 'climb-midnight', 'skin', 'skin-red', 'line', 'study-bodies', 'study-sheet', 'study-walk', 'study-grow'];
 const ALL = ['eaves', 'keel', 'keel-night', 'alone', 'calm', 'dawn', 'rise', 'break', 'fall', 'quarry', 'drowned', 'roof', 'icefront', 'bench', 'rains', 'dusk', 'still'];
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; sea_facts(n: number): number; all_sea_facts(n: number): number }
-const file = new URL('../../../src/makers/alien-seas/core.wasm', import.meta.url), c = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports as unknown as Core;
+const file = new URL('../../../src/makers/life/alien-seas/core.wasm', import.meta.url), c = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports as unknown as Core;
 /** Seven figures: what 32 bits hold. */
 const short = (v: unknown): unknown => typeof v === 'number' ? +v.toPrecision(7) : Array.isArray(v) ? v.map(short) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, short(x)])) : v;
 export const factsOf = (name: string, all = false): unknown => { const b = new TextEncoder().encode(name), to = c.room(b.length); new Uint8Array(c.memory.buffer, to, b.length).set(b); const n = madeRecord(all ? c.all_sea_facts(b.length) : c.sea_facts(b.length), 'sea facts'); return short(JSON.parse(new TextDecoder().decode(new Uint8Array(c.memory.buffer, c.at(), n)))); };

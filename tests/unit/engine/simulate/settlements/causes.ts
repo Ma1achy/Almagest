@@ -1,4 +1,4 @@
-import type { WorldCauses } from '../../../../../src/makers/settlements';
+import type { WorldCauses } from '../../../../../src/makers/built/settlements';
 
 export function sampleCauses(worldSeed = 4242, overrides: Partial<WorldCauses> = {}): WorldCauses {
   return {

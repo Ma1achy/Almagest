@@ -149,7 +149,7 @@ fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   return pith + sheen + shaft + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
 }
 
-// source: makers/fauna/cast/core/posed-animals/light/hair.rs (Marschner, d'Eon, Chiang, Yan)
+// source: makers/life/fauna/cast/rust/posed-animals/light/hair.rs (Marschner, d'Eon, Chiang, Yan)
 fn fur_log_i0(x: f32) -> f32 {
   if (x > 12.0) { return x + 0.5 * (-1.837877 + log(1.0 / x) + 1.0 / (8.0 * x)); }
   let q = x * x;

@@ -1,5 +1,5 @@
-import { qConj, qEulerZyx, qMul, qTurn, vAdd, vScale, vSub } from '../../../makers/motion/det';
-import type { CompiledBody } from '../../../makers/motion/record';
+import { qConj, qEulerZyx, qMul, qTurn, vAdd, vScale, vSub } from '../../../makers/shared/motion/det';
+import type { CompiledBody } from '../../../makers/shared/motion/record';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
 import { jointLimitMarginRad } from './ik';
 import type { PosedJoint } from './reach';

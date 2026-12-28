@@ -1,7 +1,7 @@
 import { recording } from '../gpu/recording';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it, vi } from 'vitest';
-import { universeFrame, type FramePosition } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame, type FramePosition } from '../../../../../src/core/physics/frames/coordinates';
 import { WebMarks } from '../../../../../src/engine/render/web/marks.gpu';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { emptyWebSelection, webLevel } from '../../../../../src/engine/render/level/web';

@@ -1,4 +1,4 @@
-"""Numbers of the close views of early galaxies (scenes.py, _close; galaxy_view.py): records, set-ups, exposures, what stands behind. In the folder of cloud/early-universe: python young-numbers.py young.json PICTURES clumpy edge dusty burst dwarf. src/kinds/early/gas/young/stars.json and tests/fixtures/young.json hold what is used."""
+"""Numbers of the close views of early galaxies (scenes.py, _close; galaxy_view.py): records, set-ups, exposures, what stands behind. In the folder of cloud/early-universe: python young-numbers.py young.json PICTURES clumpy edge dusty burst dwarf. src/kinds/cosmos/early-universe/gas/young/stars.json and tests/fixtures/young.json hold what is used."""
 import sys, json, time, numpy as np
 import film, scenes as S, web_view as wv, galaxy_view as gv, galaxies as ga
 S.W, S.H, S.STEP = 800, 450, .5

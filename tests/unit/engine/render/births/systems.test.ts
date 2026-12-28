@@ -6,7 +6,7 @@ import { steps, YEAR_S, UniverseClock } from '../../../../../src/universe/time/c
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
 import { systemFrame } from '../../../../../src/session/star-systems/scene';
-import { universeFrame } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { drawSystemBirth, drawBirthTimeline } from '../../../../../src/engine/render/births/draw';
 import { answerBirths } from '../../../../../src/engine/simulate/births/verb';
 import { fieldOf, readField } from '../../../../../src/search/fields';

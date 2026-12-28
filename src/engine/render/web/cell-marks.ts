@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { lightBits, EMERGE_SHAPE_BIT } from '../../run/level/growth';
 import { haloStrength, packFormColour, lightStrength, mixFormColour } from './colour';

@@ -2,7 +2,7 @@ import {it, expect} from 'vitest';
 import {createHash} from 'node:crypto';
 import instantData from '../../../../../../data/parts/instant.json';
 import hardware from '../../../../../../data/parts/cameras.json';
-import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../../../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {catalogue, check, rigId, rigOf} from '../../../../../../src/engine/render/film/rig';
 import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../../../../../src/engine/render/film/parameters';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';

@@ -1,10 +1,10 @@
 import type { CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import type { ChannelChoice } from '../../../../../src/engine/render/camera/channel-choice';
-import type { BandColour } from '../../../../../src/makers/galaxy/spectrum/band-colours';
+import type { BandColour } from '../../../../../src/makers/cosmos/galaxy/spectrum/band-colours';
 import { applyBandPalette, applyContinuousWavelength, applySurveyPreset, observeBands, syncInstrument } from '../../../../../src/engine/render/camera/settings';
-import type { SurveyPresetId } from '../../../../../src/makers/galaxy/spectrum/instrument-ids.gen';
-import type { ProceduralGalaxyParams } from '../../../../../src/makers/galaxy/types';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import type { SurveyPresetId } from '../../../../../src/makers/cosmos/galaxy/spectrum/instrument-ids.gen';
+import type { ProceduralGalaxyParams } from '../../../../../src/makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 
 export function cameraSettings(state: { params: ProceduralGalaxyParams; camera: CameraState; obs: ObsState; customBands?: [string, string, string] }) {
   const self = {

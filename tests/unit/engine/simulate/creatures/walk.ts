@@ -1,5 +1,5 @@
-import type { MotionWay } from '../../../../../src/makers/motion/way';
-import type { CompiledBody } from '../../../../../src/makers/motion/record';
+import type { MotionWay } from '../../../../../src/makers/shared/motion/way';
+import type { CompiledBody } from '../../../../../src/makers/shared/motion/record';
 import type { Moment } from '../../../../../src/universe/time/clock';
 import { poseBodyAt } from '../../../../../src/engine/simulate/motion/pose';
 

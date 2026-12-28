@@ -29,7 +29,7 @@ import {
   askLightVerb,
   buildGivesReading,
   buildTakesReading,
-} from '../../../../../src/makers/light/index';
+} from '../../../../../src/makers/shared/emission-reflection/index';
 import { type Moment, steps } from '../../../../../src/universe/time/clock';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { nowIn } from '../../../../../src/universe/time/now';
@@ -37,8 +37,8 @@ import { NONE } from '../../../../../src/universe/common';
 import { type Body, AU, SUN_M, SUN_KG, SUN_K, EARTH_KG, EARTH_M } from '../../../../../src/universe/systems/record';
 import { engineSubstanceTakes, engineSubstanceThermalGives, carriedLampGives } from '../../../../../src/engine/simulate/light/matter-spectrum';
 import { valueOf } from '../../../names/value';
-import { earth } from '../../../makers/happenings/earth';
-import { fromBody } from '../../../../../src/makers/worlds/living/record';
+import { earth } from '../../../makers/shared/happenings/earth';
+import { fromBody } from '../../../../../src/makers/land/planet-sites/living/record';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
 import { lightFields } from '../../../../../src/search/field/space/light';
 

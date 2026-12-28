@@ -1,7 +1,7 @@
 import { noteFault } from '../core/workers/spawn';
 import type { Galaxy } from '../universe/census/galaxy';
 import { whiteOf } from '../engine/simulate/worlds/light/reflect';
-import type { LandName } from '../makers/alien/wild/needs';
+import type { LandName } from '../makers/life/alien/vegetation/needs';
 import { galaxyKey, starKey, type StarAt, type Where } from '../names/place/where';
 import { NONE, type Common } from '../universe/common';
 import type { Address } from '../universe/interface';

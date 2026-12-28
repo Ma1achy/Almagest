@@ -1,15 +1,15 @@
 import { type Loading } from '../../core/loading/held-file';
 import type { CameraState } from '../../engine/render/camera/flight/state';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
-import { readPlace } from '../../makers/alien/studio-life/place.ts';
-import { ANIMAL_PLACES, FOLK_PLACES, PEOPLE_PLACES, TOOL_PLACES, folkOf, type PeoplePlace, type AlienId, type AlienView, LIFE, OF_HOLM, STUDIO, alienSoon } from '../../makers/alien/places';
-import studio from '../../makers/alien/places/studio.json';
-import { ORBITS } from '../../makers/alien/places/globe';
-import { COUSINS } from '../../makers/alien/places/cousins';
-import { OTHERS } from '../../makers/alien/life/others';
-import { ISLES } from '../../makers/alien-seas/isles';
-import { ALL_SEA_PLACES, SEA_PLACES } from '../../makers/alien-seas/places';
-import { DARK } from '../../makers/alien/rock-world';
+import { readPlace } from '../../makers/life/alien/body-plans/place.ts';
+import { ANIMAL_PLACES, FOLK_PLACES, PEOPLE_PLACES, TOOL_PLACES, folkOf, type PeoplePlace, type AlienId, type AlienView, LIFE, OF_HOLM, STUDIO, alienSoon } from '../../makers/life/alien/site-catalogue';
+import studio from '../../makers/life/alien/site-catalogue/studio.json';
+import { ORBITS } from '../../makers/life/alien/site-catalogue/globe';
+import { COUSINS } from '../../makers/life/alien/site-catalogue/cousins';
+import { OTHERS } from '../../makers/life/alien/species/others';
+import { ISLES } from '../../makers/life/alien-seas/isles';
+import { ALL_SEA_PLACES, SEA_PLACES } from '../../makers/life/alien-seas/places';
+import { DARK } from '../../makers/life/alien/rock-world';
 import { alienCamera, alienWorld } from './alien-worlds';
 
 export interface AlienSystem { id: string; name: string;   view: AlienView;   soon(): Loading; make(): BodyScene;   sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }

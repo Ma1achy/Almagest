@@ -3,9 +3,9 @@ import { openedAs, pageAsk, presetOf } from '../../../../src/engine/render/drawn
 import { runName, type KeptIndex } from '../../../../src/engine/render/drawn/sheets/kept';
 import { CpuMergerStars } from '../../../../src/engine/render/drawn/sheets/merger/kernel';
 import { describeMerger } from '../../../../src/engine/render/drawn/sheets/merger/sim';
-import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets';
+import { ALL_SCENARIOS } from '../../../../src/makers/cosmos/galaxy/presets';
 import { ensureParamDefaults } from '../../../../src/engine/render/camera/defaults';
-import type { ObsState } from '../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../src/makers/cosmos/galaxy/obs';
 
 const index: KeptIndex = {}, all: number[] = [];
 for (const s of ALL_SCENARIOS) { if (presetOf(s.id) === undefined) continue; const { P } = pageAsk(ensureParamDefaults(structuredClone(s.params)), { redshiftZ: 0, ...s.obsPatch, drawn: openedAs({ mode: 'ink' }, s.id) } as ObsState)!; if (!P.merger || index[runName(P)]) continue;

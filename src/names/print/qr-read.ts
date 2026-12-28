@@ -1,6 +1,6 @@
 import { attempt } from '../../core/result';
 import { ALNUM, MASKS, formatPlaces, formatWord, frame, layout, zigzag, type Level } from './qr';
-import { GF256, mend } from './rs';
+import { GF256, mend } from './reed-solomon';
 import { sample, sizes, targets, type Grey, type Target } from './see';
 
 function decode(words: number[], v: number): string | null {

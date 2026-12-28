@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { childOf } from '../../../../../src/core/random/chain';
-import { FIRST, insideOf } from '../../../../../src/makers/worlds/land/inside';
-import { BOTTOM_M, TOP_M, sheet, world } from '../../../../../src/makers/worlds/land/ground/relief';
+import { FIRST, insideOf } from '../../../../../src/makers/land/planet-sites/land/inside';
+import { BOTTOM_M, TOP_M, sheet, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 
 const worlds = Array.from({ length: 400 }, (_, i) => insideOf(childOf(7, 'world', i), 3.71)), land = { seed: 4, gravity: 3.71, oldestGyr: 3.85 };
 // source: first dry world before per-world volcanoes, 24 face and 6 close heights to the centimetre

@@ -1,8 +1,8 @@
 import { broken, unhandled } from '../../../core/result';
-import { groundHeight } from '../../../makers/worlds/land/ground/relief';
-import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../../../kinds/planet/living/air/weather-climate';
-import { skyOf } from '../../../makers/land/climate';
-import { activeStormsAt, weatherAt, type ClimateMean, type StormRecord, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/weather';
+import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
+import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
+import { skyOf } from '../../../makers/land/terrain-processes/climate';
+import { activeStormsAt, weatherAt, type ClimateMean, type StormRecord, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
 import { entries, log, share } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';
 

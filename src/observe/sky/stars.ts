@@ -1,5 +1,5 @@
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../generated/hipparcos-data.gen';
-import { meanExtinctionV } from '../../makers/galaxy/scene/stellar/solar-neighbourhood';
+import { meanExtinctionV } from '../../makers/cosmos/galaxy/scene/stellar/solar-neighbourhood';
 import { clamp, dex, log10 } from '../light';
 import { Chance, seedOf } from '../chance';
 import { fromGalactic, toGalactic, type Equatorial } from './ephemeris';

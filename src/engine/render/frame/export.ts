@@ -3,14 +3,14 @@ import { commonIn, KINDS, LAW_KEYS, setCommon } from '../../../universe/common';
 import { defects } from '../film/parameters';
 import { graphLink, restoreGraph } from '../camera/graph/link';
 import { markWhole } from '../../run/fields/link';
-import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../../makers/galaxy/physics/galaxy-model';
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../../makers/cosmos/galaxy/physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../camera/state';
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
-import { galaxyScale } from '../../../makers/galaxy/scene/units';
+import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 import { USUAL_UNIVERSE, isUniverse } from '../../../core/random/universe';
 import type { CameraState, GoToFlightState } from '../camera/flight/state';
-import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 import type { PersistentGalaxyState } from '../camera/persistent';
 
 export function serializeGalaxyState(state: PersistentGalaxyState): string {

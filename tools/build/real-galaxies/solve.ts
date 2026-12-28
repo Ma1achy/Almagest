@@ -1,13 +1,13 @@
-// Re-solve the engine constants in src/makers/galaxy/catalogue/real-galaxies.ts (SOLVED):
+// Re-solve the engine constants in src/makers/cosmos/galaxy/catalogue/real-galaxies.ts (SOLVED):
 // the pitch request, gas fraction, star-formation activity (knots) and dust
 // scale that make the engine reproduce each galaxy's measured pitch, gas
 // mass, SFR and dust mass. Run from the root:
 //   npx vite-node tools/build/real-galaxies/solve.ts
 // Paste the printed table into SOLVED; real-galaxies.test.ts locks it.
-import { findScenario } from '../../../src/makers/galaxy/presets';
-import { REAL_GALAXIES, HELIUM_FACTOR, withMeasuredMass } from '../../../src/makers/galaxy/catalogue/real-galaxies';
-import { params as physics } from '../../../src/makers/galaxy/physics/data/params';
-import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
+import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
+import { REAL_GALAXIES, HELIUM_FACTOR, withMeasuredMass } from '../../../src/makers/cosmos/galaxy/catalogue/real-galaxies';
+import { params as physics } from '../../../src/makers/cosmos/galaxy/physics/data/params';
+import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 
 const DUST_REF = physics.dustRef as number;
 import { engineGas, engineSfr } from './observables';

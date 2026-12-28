@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Placed } from '../../../../../src/engine/run/things/place';
-import { herb } from '../../../../../src/kinds/herb';
-import { tree } from '../../../../../src/kinds/tree';
-import { farWood } from '../../../../../src/kinds/far-wood';
-import { sheet, sheetPlaces, world } from '../../../../../src/makers/worlds/land/ground/relief';
-import type { LivingSheet } from '../../../../../src/makers/worlds/living/ground/relief';
+import { herb } from '../../../../../src/kinds/life/herb';
+import { tree } from '../../../../../src/kinds/life/tree';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy';
+import { sheet, sheetPlaces, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
+import type { LivingSheet } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { filmGround } from '../../simulate/life/film-ground';
 
 const kinds = [tree, herb, farWood];

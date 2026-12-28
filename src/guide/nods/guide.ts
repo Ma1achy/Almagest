@@ -1,6 +1,6 @@
 import { VERSION, type Guide, type Page } from '../record';
 import { nameOf } from '../designed';
-import { PICTURES } from '../../makers/made/pictures';
+import { PICTURES } from '../../makers/built/made/pictures';
 import { credited } from './credits';
 import { all } from '../../engine/simulate/nods/rule';
 

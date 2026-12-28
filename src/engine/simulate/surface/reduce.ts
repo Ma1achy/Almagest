@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { Made } from '../../../makers/records/things';
+import type { Made } from '../../../makers/shared/records/things';
 import { facesOf } from '../solid/geometry/bodies';
 import { cross, dot, len, sub, type Vector3 } from '../solid/geometry/vec';
 import { partition } from './partition';

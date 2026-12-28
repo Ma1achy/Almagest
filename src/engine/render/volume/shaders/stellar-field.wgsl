@@ -31,7 +31,7 @@ fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], pe
 fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 // #light-layers end
 fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
-// source: makers/galaxy/subsystems/near/field.ts, stellar shares by age
+// source: makers/cosmos/galaxy/subsystems/near/starfield.ts, stellar shares by age
 var<private> dv_drawn: f32 = -1.;
 fn left_of(group: u32, light: Light) -> Light {
   if (dv_drawn < 0.) { return light; }
@@ -178,7 +178,7 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, ow
   return j + spectrum(1u) * halo_density(p, voxel);
 }
 
-// source: accepted pictures of 22 Dec (makers/galaxy/generator/index.ts)
+// source: accepted pictures of 22 Dec (makers/cosmos/galaxy/generator/index.ts)
 fn accepted_look() -> bool { return clips[stellar_sys].disc.y > 0.; }
 fn al_placed() -> bool { return clips[stellar_sys].disc.y >= 8.; }
 // source: GAMER eq. 11

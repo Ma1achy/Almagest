@@ -1,6 +1,6 @@
 import type { Kelvin, Radians, WattsPerM2 } from '../../../core/units';
 import { STEFAN, bodyOf, gravity, massOf, periodOf, starsUnder, type Body, type StarSystem } from '../../../universe/systems/record';
-import type { GrownWorld } from '../../../makers/worlds/made';
+import type { GrownWorld } from '../../../makers/land/planet-sites/made';
 
 const G = 6.6743e-11, round = (x: number) => Number(x.toPrecision(4));
 /** Heat that a parent's tide makes in a locked moon on an uneven orbit, W m-2 of its surface: 21/2 k2/Q G M2 R5 n e2 / a6, with k2/Q of Io, .015 (Peale et al. 1979). */

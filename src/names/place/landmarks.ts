@@ -1,4 +1,4 @@
-import type { Landmark, MarkKind } from '../../kinds/planet/land/made/landmarks';
+import type { Landmark, MarkKind } from '../../kinds/land/planet/land/made/landmarks';
 import { mix } from '../../core/random/mix';
 import { SIDES, THEMES } from '../words';
 

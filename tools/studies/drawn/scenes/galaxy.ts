@@ -1,7 +1,7 @@
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../src/makers/galaxy/subsystems/galaxy-field';
-import { youngGroups } from '../../../../src/makers/galaxy/physics/stars/young';
-import { Word, metaArchetype, metaComponent } from '../../../../src/makers/galaxy/types';
+import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { youngGroups } from '../../../../src/makers/cosmos/galaxy/physics/stars/young';
+import { Word, metaArchetype, metaComponent } from '../../../../src/makers/cosmos/galaxy/types';
 import { name, unit } from '../../../../src/engine/render/drawn/placement/chance';
 import { points, type Anchors, type Points } from '../../../../src/engine/render/drawn/placement/anchors';
 import { evenOrder, reachOf, wovenOrder } from '../../../../src/engine/render/drawn/placement/order';

@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 
 export const EMERGE_SHAPE_BIT = 8;
 export const GROW_SHAPE_BIT = 16;

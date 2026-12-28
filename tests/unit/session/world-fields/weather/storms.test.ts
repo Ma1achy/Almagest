@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gasAt } from '../../../../../src/kinds/planet/giants/profile';
-import { WORLDS } from '../../../../../src/makers/worlds/living/record';
+import { gasAt } from '../../../../../src/kinds/land/planet/giants/profile';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import {
   activeStormsAt,
   CLOUD_KIND_CATALOGUE,
@@ -16,9 +16,9 @@ import {
   windForSand,
   windForWaves,
   type ClimateMean,
-} from '../../../../../src/makers/weather';
+} from '../../../../../src/makers/land/weather';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
-import { EARTH, JUPITER, MARS, TITAN, earthClimate, marsClimate, noGround } from '../../../kinds/weather/worlds';
+import { EARTH, JUPITER, MARS, TITAN, earthClimate, marsClimate, noGround } from '../../../kinds/land/weather/worlds';
 import { lonLatDir } from './dir';
 
 describe('world weather: front followed for a week', () => {

@@ -7,7 +7,7 @@ export const NEW_ENTRIES = ['src/app/main.ts'];
 
 const DEVICE_TEXT = /\bGPU(?:Device|Queue|Buffer|Texture|CommandEncoder|ComputePassEncoder|RenderPassEncoder|RenderBundleEncoder|CommandBuffer)\b|\.(?:createBuffer|createTexture|createSampler|createShaderModule|createBindGroup|createBindGroupLayout|createPipelineLayout|createComputePipeline|createComputePipelineAsync|createRenderPipeline|createRenderPipelineAsync|createCommandEncoder|createRenderBundleEncoder|createQuerySet|createView|writeBuffer|writeTexture|beginComputePass|beginRenderPass|setPipeline|setBindGroup|dispatchWorkgroups|drawIndexed|mapAsync|onSubmittedWorkDone)\b/;
 
-function resolveRuntime(files, from, spec) {
+export function resolveRuntime(files, from, spec) {
   const clean = spec.split('?')[0];
   if (clean.startsWith('@engine/') || clean.startsWith('/src/')) {
     const local = clean.replace(/^@engine\//, 'src/').replace(/^\//, '');
@@ -55,10 +55,11 @@ export function runtimeGraph(files, includeTypes = false) {
         const to = resolveRuntime(files, file, n.argument.literal.text);
         add(to, n);
       }
-      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'glob' && n.expression.getText(sf) === 'import.meta.glob' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0])) {
-        const spec = n.arguments[0].text;
-        const pattern = spec.startsWith('/') ? spec.slice(1) : posix.join(posix.dirname(file), spec);
-        for (const path of files.keys()) if (posix.matchesGlob(path, pattern)) add(path, n);
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'glob' && n.expression.getText(sf) === 'import.meta.glob' && n.arguments[0]) {
+        const items = ts.isArrayLiteralExpression(n.arguments[0]) ? n.arguments[0].elements : [n.arguments[0]];
+        const specs = items.filter(ts.isStringLiteralLike).map(item => item.text);
+        const fits = (path, spec) => posix.matchesGlob(path, spec.startsWith('/') ? spec.slice(1) : posix.join(posix.dirname(file), spec));
+        for (const path of files.keys()) if (specs.some(spec => !spec.startsWith('!') && fits(path, spec)) && !specs.some(spec => spec.startsWith('!') && fits(path, spec.slice(1)))) add(path, n);
       }
       if (!ts.isTypeNode(n)) {
         if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && (includeTypes || !typeOnlyClause(n))) {
@@ -133,6 +134,7 @@ function mendFor(rule, file, files, graph) {
     case 'hot':
     case 'hot-import':
     case 'layer':
+    case 'cosmos':
     case 'kinds':
     case 'stage':
     case 'bare':

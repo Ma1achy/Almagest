@@ -1,14 +1,14 @@
 // source: first engine line work (commit 368ede2b6~1)
 import { STREAM_PHOTO_VARIATION } from '../../../../../universe/stream/names';
 import { randF32 } from '../../../../../core/random/rng';
-import { evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../../makers/galaxy/subsystems/galaxy-field';
+import { evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { name, unit } from '../../placement/chance';
 import { CpuShells, shellCurves, shellDots, type LimbGroup } from './shells';
 import { ownCatalogue, skyItems, type SkyCatalogue } from '../sky/index';
 import { skyMarks, type Eye } from '../sky/marks';
 import { packNoise } from '../noise';
 import { KNOT_POOL } from '../classes';
-import type { ProceduralGalaxyParams } from '../../../../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../../../makers/cosmos/galaxy/types';
 import { dotWidth } from '../dots';
 import { lensStamps } from '../sky/lens-marks';
 import { layer, loose, placedDrawings, type Placed, type Sketches } from './placed';

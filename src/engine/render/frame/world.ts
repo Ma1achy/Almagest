@@ -1,6 +1,6 @@
 import { profileMs } from '../../../core/tape/profile';
 import { cameraFocalPx, cameraPlace } from '../camera/flight/state';
-import { convert } from '../../../core/physics/frames/frames';
+import { convert } from '../../../core/physics/frames/coordinates';
 import { moment } from '../../../universe/time/clock';
 import { ask, choose, make } from '../level/choice';
 import type { FrameReading, Limits, View, World } from '../level/world';

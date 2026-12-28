@@ -1,8 +1,8 @@
 import { broken } from '../../../core/result';
-import { watersWorldOf } from '../../../kinds/planet/living/sea/waters-of';
-import { smooth } from '../../../makers/land/noise';
-import { openWaters, type WaterReading, type WatersFace } from '../../../makers/waters/face';
-import { sayWatersFault } from '../../../makers/waters/verb';
+import { watersWorldOf } from '../../../kinds/land/planet/living/sea/waters-of';
+import { smooth } from '../../../makers/land/terrain-processes/noise';
+import { openWaters, type WaterReading, type WatersFace } from '../../../makers/land/waters/face';
+import { sayWatersFault } from '../../../makers/land/waters/verb';
 import { entries, log, share, withScience, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 

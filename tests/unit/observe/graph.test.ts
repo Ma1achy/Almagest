@@ -1,7 +1,7 @@
-import { FIRST_LIGHT_KEYS } from '../../../src/kinds/early/background/settings';
-import { WEB_KEYS } from '../../../src/kinds/early/web/view';
+import { FIRST_LIGHT_KEYS } from '../../../src/kinds/cosmos/early-universe/background/settings';
+import { WEB_KEYS } from '../../../src/kinds/cosmos/early-universe/web/view';
 import {filmCamera} from '../../../src/engine/render/film/camera';
-import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice} from '../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {choices} from '../../../src/ui/device-picker';
 import {cameraEye,cameraFocalPx} from '../../../src/engine/render/camera/flight/state';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../../src/engine/render/camera/state';

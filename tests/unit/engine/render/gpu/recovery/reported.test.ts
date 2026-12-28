@@ -97,6 +97,21 @@ it('notifies a waiting measurement and clears stale readings on map failure', as
   reported('The film meter could not be read');
 });
 
+it('says nothing of readings cancelled when their device goes away', async () => {
+  const before = workerFaults.length, cancel = async () => { throw new DOMException('Buffer was unmapped', 'AbortError'); };
+  const buffer = { mapAsync: cancel, destroy() {} }, ready = vi.fn(), fail = vi.fn();
+  const device = recording<GPUDevice>({ createQuerySet() {}, createBuffer: () => buffer });
+  const timing = new FlatTime(device);
+  timing.begin(1);
+  timing.measure(1, ready);
+  await timing.pending;
+  expect([timing.ms, timing.available]).toEqual([null, true]);
+  expect(ready).toHaveBeenCalledOnce();
+  expect(await new Lease(device, 0, fail).map(recording<GPUBuffer>(buffer))).toEqual({ ok: false, error: { kind: 'changed' } });
+  expect(fail).not.toHaveBeenCalled();
+  expect(workerFaults).toHaveLength(before);
+});
+
 it('reports a failed lens shader when its request finishes', async () => {
   const device = { createBuffer() {}, createTexture() {}, createShaderModule() {}, createComputePipelineAsync: async () => denied() };
   const ready = vi.fn();

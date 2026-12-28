@@ -10,8 +10,8 @@ import {
   growRoadNetwork,
   prepareCrowdPlan,
   evaluateCrowdAtMoment,
-} from '../../../../../src/makers/ways';
-import { universeFrame, childFrame, positionAt, type Vec3 } from '../../../../../src/core/physics/frames/frames';
+} from '../../../../../src/makers/built/ways';
+import { universeFrame, childFrame, positionAt, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import {
   wayCostColour,
@@ -25,7 +25,7 @@ import {
   waysWorldLevel,
   splitWayCell,
 } from '../../../../../src/engine/render/ways';
-import { way, sure } from '../../../makers/ways/kit';
+import { way, sure } from '../../../makers/built/ways/kit';
 import { steps } from '../../../../../src/universe/time/clock';
 import type { Eye, World } from '../../../../../src/engine/render/level/world';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';

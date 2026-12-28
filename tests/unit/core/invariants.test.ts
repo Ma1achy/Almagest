@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { childFrame, universeFrame } from '../../../src/core/physics/frames/frames';
+import { childFrame, universeFrame } from '../../../src/core/physics/frames/coordinates';
 import { assertInDomain, SpectralDomainError } from '../../../src/core/physics/light/spectrum-domain';
 import { streamId } from '../../../src/core/stream';
 import { Table } from '../../../src/core/memory/table';

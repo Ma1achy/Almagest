@@ -1,7 +1,7 @@
 import { broken } from '../../../../core/result';
-import { filmDevice, layerBasis, type FilmId } from '../../../../makers/galaxy/spectrum/film-device';
+import { filmDevice, layerBasis, type FilmId } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { clockExponent, developC, development, effectiveAge, type Defect, type FilmFrame } from '../parameters';
-import type { Spread } from '../../../../makers/galaxy/spectrum/film-device';
+import type { Spread } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 
 export const leakFamilies = ['door_seal','advance','end_of_roll','red_window','toy','bellows',
   'ejection','xray','expired'] as const;

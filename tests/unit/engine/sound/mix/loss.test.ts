@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { heatLoss, modesOf, type Body } from '../../../../../src/makers/sound/laws/modes';
-import { LAWS } from '../../../../../src/makers/sound/laws';
-import { listed } from '../../../../../src/makers/sound/events';
-import type { SoundMedium } from '../../../../../src/makers/sound/wave/medium';
+import { heatLoss, modesOf, type Body } from '../../../../../src/makers/shared/sound/laws/modes';
+import { LAWS } from '../../../../../src/makers/shared/sound/laws';
+import { listed } from '../../../../../src/makers/shared/sound/events';
+import type { SoundMedium } from '../../../../../src/makers/shared/sound/wave/medium';
 import { medium, RATE, solid } from '../ask';
 
 const air = medium('earth-air')!, nothing: SoundMedium = { ...air, densityKgM3: 1e-9 };

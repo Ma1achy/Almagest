@@ -8,7 +8,7 @@ recombination and charge exchange rates to 20-50 %. The table system does not ca
 import json, os
 import numpy as np
 K, H, C, EV, HCK = 1.380649e-16, 6.62607e-27, 2.99792458e10, 1.602177e-12, 1.438777
-PHYS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../src/makers/galaxy/physics/data"))
+PHYS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../src/makers/cosmos/galaxy/physics/data"))
 
 # ---------------------------------------------------------------- elements and ions of the photoionised solver
 EL = ["H", "He", "C", "N", "O", "Ne", "S", "Ar"]
@@ -17,7 +17,7 @@ IP = {"H": [13.598], "He": [24.587, 54.418], "C": [11.26, 24.38, 47.89, 64.49], 
       "S": [10.36, 23.34, 34.79, 47.22, 72.59], "Ar": [15.76, 27.63, 40.74, 59.81, 75.02]}
 IONS = [(e, j) for e in EL for j in range(len(IP[e]) + 1)]
 POS = {k: i for i, k in enumerate(IONS)}
-# Gas-phase abundances per H of a normal ionised nebula (Orion-like). The engine passes its own (makers/galaxy/physics/abundances.ts).
+# Gas-phase abundances per H of a normal ionised nebula (Orion-like). The engine passes its own (makers/cosmos/galaxy/physics/abundances.ts).
 ORION = {"H": 1., "He": .098, "C": 2.5e-4, "N": 6e-5, "O": 5.0e-4, "Ne": 1.0e-4, "S": 1.4e-5, "Ar": 3.5e-6}
 # Recombination X^(j+1) -> X^j, all channels: rate at 1e4 K, power of T (Nussbaumer & Storey 1983, Osterbrock & Ferland 2006).
 REC = {("H", 0): (2.59e-13, -.83), ("He", 0): (2.73e-13, -.79), ("He", 1): (1.55e-12, -.75),

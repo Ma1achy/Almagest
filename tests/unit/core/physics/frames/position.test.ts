@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import * as frames from '../../../../../src/core/physics/frames/frames';
+import * as frames from '../../../../../src/core/physics/frames/coordinates';
 
 it('names frame positions explicitly and keeps the given cell and offset', () => {
   const frame = frames.universeFrame();

@@ -11,9 +11,9 @@ import { isShellStudy, shellLook, shellStudy } from '../../../../../src/engine/r
 import { StudyRows, STUDY_CHANNELS, STUDY_OWN_ROWS } from '../../../../../src/engine/render/study/rows';
 import { NEBULAE, REGIONS, sceneRegion } from '../../../../../src/engine/render/study/scenes';
 import { studyPower, studyUniform } from '../../../../../src/engine/render/study/uniform';
-import { paletteProblems } from '../../../../../src/makers/galaxy/spectrum/band-colours';
+import { paletteProblems } from '../../../../../src/makers/cosmos/galaxy/spectrum/band-colours';
 import { studies, plainMarch } from '../shaders';
-import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 
 const ids = Object.keys(STUDIES) as StudyId[], dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);

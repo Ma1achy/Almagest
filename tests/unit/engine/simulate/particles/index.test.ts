@@ -1,16 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { PARTICLE_DESIGNS } from '../../../../../src/makers/particles/designs';
-import { validateParticleDesign, validateParticleSource, MAX_PARTICLE_GRID_STEPS } from '../../../../../src/makers/particles/validate';
-import { varyParticleDesign, lendParticlePart, blendParticleDesigns, checkDesignCauses, matchingParticleDesigns } from '../../../../../src/makers/particles/bases';
-import type { ParticlePlaceCauses, ParticleParts } from '../../../../../src/makers/particles/types';
-import { ASTROPHAGE_PARTICLE } from '../../../../../src/makers/star-life/flight/particles';
+import { PARTICLE_DESIGNS } from '../../../../../src/makers/shared/particles/designs';
+import { validateParticleDesign, validateParticleSource, MAX_PARTICLE_GRID_STEPS } from '../../../../../src/makers/shared/particles/validate';
+import { varyParticleDesign, lendParticlePart, blendParticleDesigns, checkDesignCauses, matchingParticleDesigns } from '../../../../../src/makers/shared/particles/bases';
+import type { ParticlePlaceCauses, ParticleParts } from '../../../../../src/makers/shared/particles/types';
+import { ASTROPHAGE_PARTICLE } from '../../../../../src/makers/life/star-life/flight/particles';
 import { makeSource } from './source';
-import { ASTROPHAGE_IN_CLOUDS } from '../../../../../src/makers/star-life/growth/in-clouds';
-import { activeParticleWindow } from '../../../../../src/makers/particles/window';
+import { ASTROPHAGE_IN_CLOUDS } from '../../../../../src/makers/life/star-life/growth/in-clouds';
+import { activeParticleWindow } from '../../../../../src/makers/shared/particles/window';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
 import { inspectParticle } from '../../../../../src/engine/simulate/particles/inspect';
 import type { Result } from '../../../../../src/core/result';
-import { type ParticleFault, describeParticleFault } from '../../../../../src/makers/particles/faults';
+import { type ParticleFault, describeParticleFault } from '../../../../../src/makers/shared/particles/faults';
 import { planParticleWork } from '../../../../../src/engine/simulate/particles/work';
 import { particlesOf } from '../../../../../src/ui/inspect/particles';
 

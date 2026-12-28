@@ -7,7 +7,7 @@ import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './inde
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
 import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
-import { WORLD } from '../place/text';
+import { WORLD } from '../place/description/text';
 import type { GalaxyAt } from '../../universe/address/index';
 import type { StarAt } from '../place/where';
 

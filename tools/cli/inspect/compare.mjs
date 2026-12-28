@@ -17,7 +17,7 @@ export async function pictures(work) {
   try {
     const { readPng, writePng, pngBytes } = await server.ssrLoadModule('/tools/studies/drawn/files.ts');
     const {median}=await server.ssrLoadModule('/src/app/measure/frame/stats.ts');
-    const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/picture.ts');
+    const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/capture/picture.ts');
     const read = file => {
       const { w:width,h:height,ch,data } = readPng(file);
       if (!width || !height || ch < 3) usage('Choose RGB or RGBA PNGs');

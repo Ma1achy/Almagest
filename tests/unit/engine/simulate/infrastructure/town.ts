@@ -1,4 +1,4 @@
-import { plainGround, wayFinderOn } from '../../../makers/settlements/settlement-ground';
+import { plainGround, wayFinderOn } from '../../../makers/built/settlements/settlement-ground';
 import {
   type WorldCauses,
   type WorldPeopleRecord,
@@ -8,12 +8,12 @@ import {
   momentAtElapsedYears,
   planRegionSettlements,
   buildTownAt,
-} from '../../../../../src/makers/settlements';
+} from '../../../../../src/makers/built/settlements';
 import { sampleCauses as settlementCauses } from '../settlements/causes';
-import { EARTH_GIVES } from '../../../makers/settlements/civilisation-worlds';
-import { buildTownInfrastructure } from '../../../../../src/makers/infrastructure';
-import { sunlikeSystem } from '../../../makers/space-works/home';
-import { evaluateSystemSpaceWorks } from '../../../../../src/makers/space-works';
+import { EARTH_GIVES } from '../../../makers/built/settlements/civilisation-worlds';
+import { buildTownInfrastructure } from '../../../../../src/makers/built/infrastructure';
+import { sunlikeSystem } from '../../../makers/built/space-works/home';
+import { evaluateSystemSpaceWorks } from '../../../../../src/makers/built/space-works';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 
 export const ground = plainGround();

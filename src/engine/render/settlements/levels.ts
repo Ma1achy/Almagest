@@ -1,9 +1,9 @@
 import type { SettlementCostReport } from '../../run/level/cost';
-import type { Frame, Vec3 } from '../../../core/physics/frames/frames';
-import type { WorldCivilisation, WorldRegionPatch } from '../../../makers/settlements/world';
+import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
+import type { WorldCivilisation, WorldRegionPatch } from '../../../makers/built/settlements/world';
 import type { Cell, WorldLevel } from '../level/world';
-import type { SettlementSite } from '../../../makers/settlements/sites';
-import { type TownPlan, type TownBlockSummary, type TownPlot, buildTownAt } from '../../../makers/settlements/town';
+import type { SettlementSite } from '../../../makers/built/settlements/siting/sites';
+import { type TownPlan, type TownBlockSummary, type TownPlot, buildTownAt } from '../../../makers/built/settlements/town';
 import { eyeInBodyFrame, distanceToPointM, routeColour, plotColour } from './region';
 import { makeBodyTangentFrame, drawSiteMark, SETTLEMENT_COLOURS, drawPolyline3, localPointToBody3, drawFlatRing, drawExtrudedBox } from './draw';
 import { Shape } from '../debug-picture/scene';

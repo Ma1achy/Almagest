@@ -2,7 +2,7 @@ import type { Moment } from '../../../universe/time/clock';
 import type { ItemIndex } from '../../run/things/items';
 import { jobKey, type Jobs, type JobSource } from '../../run/jobs/queue';
 import type { AnyKind } from '../../run/things/kind';
-import { placeAt } from '../../../makers/ways/way';
+import { placeAt } from '../../../makers/built/ways/way';
 import { sorted, type Bodies } from './geometry/bodies';
 import type { Rows } from '../../run/things/solid';
 import type { Put } from './space';

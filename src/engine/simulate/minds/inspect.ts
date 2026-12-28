@@ -1,12 +1,12 @@
 import { broken } from '../../../core/result';
 import { seconds, written, type Moment } from '../../../universe/time/clock';
-import { hypot2 } from '../../../makers/minds/math';
+import { hypot2 } from '../../../makers/life/minds/math';
 import type {
   ActivityCounts,
   MindActivity,
   MindChange,
   MindRegion,
-} from '../../../makers/minds/index';
+} from '../../../makers/life/minds/index';
 
 export type MindInspectRequest =
   | { readonly action?: 'summary' }

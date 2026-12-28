@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 // source: ISO/IEC 18004 (QR model 2, versions 1–40)
-import { GF256, checks } from './rs';
+import { GF256, checks } from './reed-solomon';
 
 export type Level = 'L' | 'M' | 'Q' | 'H';
 export interface Matrix { size: number;   dark: Uint8Array; version?: number; level?: Level }

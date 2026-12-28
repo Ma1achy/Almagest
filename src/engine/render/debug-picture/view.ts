@@ -1,6 +1,6 @@
 import { cameraFocalPx, cameraFrame, cameraPlace, cameraRotationMatrix, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
-import { convert, PC_PER_KM } from '../../../core/physics/frames/frames';
+import { convert, PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
 import { FlatRows } from './rows.gpu';
 import type { FlatSpace } from './scene';
@@ -9,7 +9,7 @@ import { GROW_S } from '../../run/level/growth';
 // source: nearest requested depth, one millimetre, reversed infinite projection
 export const NEAR_M = 1e-3;
 
-// source: makers/galaxy/subsystems/stars/camera-starfield.ts, outer disc in galaxy frame units
+// source: makers/cosmos/galaxy/subsystems/stars/camera-starfield.ts, outer disc in galaxy frame units
 export const STELLAR_RADIUS = 4.4;
 // source: OURS, from three discs away a galaxy is one of many
 const CLEAR = 3 * STELLAR_RADIUS;

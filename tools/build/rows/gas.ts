@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { broken } from '../../../src/core/result';
-import { MILKY_WAY } from '../../../src/makers/galaxy/catalogue/milky-way';
-import nearby from '../../../src/makers/galaxy/physics/data/gas/near-clouds.json';
-import beyond from '../../../src/makers/galaxy/physics/data/gas/far-clouds.json';
+import { MILKY_WAY } from '../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import nearby from '../../../src/makers/cosmos/galaxy/physics/data/gas/near-clouds.json';
+import beyond from '../../../src/makers/cosmos/galaxy/physics/data/gas/far-clouds.json';
 import { declaration } from '../twin.mjs';
 
 export const gasProfile = {
   prefix: 'GAS_PROFILE',
   wgsl() {
-    const source = readFileSync('src/makers/galaxy/physics/dust/gas/maps.wgsl', 'utf8');
+    const source = readFileSync('src/makers/cosmos/galaxy/physics/dust/gas/maps.wgsl', 'utf8');
     return ['TURN', 'wrap', 'gaussian', 'phiAt', 'barWeight'].map(name =>
       declaration(source, name) ?? broken(`Declare ${name} in the gas map shader`)).join('\n');
   },

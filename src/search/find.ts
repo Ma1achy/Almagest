@@ -12,7 +12,7 @@ import { EARTH_KG, EARTH_M, SUN_KG, SUN_M, type Body, type StarSystem } from '..
 import { Namer } from '../names/name';
 import { isNumber, numberOf, readNumber } from '../names/number';
 import type { Sight } from '../names/place/sights';
-import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../makers/cosmos/galaxy/types';
 import { REAL } from '../names/saving/real';
 import type { GalaxyAt } from '../universe/address/index';
 import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type StarAt, type Vector3, type Where } from '../names/place/where';

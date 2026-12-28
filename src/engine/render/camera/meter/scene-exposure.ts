@@ -2,7 +2,7 @@ import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units
 // source: planet-clouds develop.py
 import { DEFAULT_LOOK, LUMA, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type White } from '../graph/looks';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { observer } from '../../../../core/physics/light/filters/cones';
 import type { Bands } from '../../../../core/physics/light/bands';
 import { radiance } from '../../../../core/physics/light/planck';

@@ -1,4 +1,4 @@
-import { BAND_HZ } from '../../../makers/sound/wave/bands';
+import { BAND_HZ } from '../../../makers/shared/sound/wave/bands';
 import { SCREEN, Shape, type FlatScene } from '../debug-picture/scene';
 import type { Ears } from '../../sound/room/faces';
 import type { Solved } from '../../sound/room/solve';

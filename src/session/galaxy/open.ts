@@ -2,7 +2,7 @@ import { succeeded, type Result } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
 import { mark } from '../../core/tape/start';
 import type { Shelf } from '../../engine/run/memory/shelf';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { drawnSeed } from '../../universe/address';
 import type { Address, GalaxyRecord } from '../../universe/interface';
 import { keyOf } from '../../universe/sky';

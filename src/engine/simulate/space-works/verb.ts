@@ -5,7 +5,7 @@ import {
   listAllSpaceBases,
   querySwarmCollectorByAddress,
   type SystemSpaceWorks,
-} from '../../../makers/space-works';
+} from '../../../makers/built/space-works';
 import type { StarSystem } from '../../../universe/systems/record';
 import {
   dissectSpaceWork,

@@ -1,8 +1,8 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { bandsOf, type Bands8 } from '../../makers/sound/wave/bands';
-import { impedance, type SoundMedium } from '../../makers/sound/wave/medium';
-import { spectrumOf } from '../../makers/sound/wave/spectrum';
-import { SAMPLE_RATE_HZ } from '../../makers/sound/time';
+import { bandsOf, type Bands8 } from '../../makers/shared/sound/wave/bands';
+import { impedance, type SoundMedium } from '../../makers/shared/sound/wave/medium';
+import { spectrumOf } from '../../makers/shared/sound/wave/spectrum';
+import { SAMPLE_RATE_HZ } from '../../makers/shared/sound/time';
 import { moment, SECOND, type Moment } from '../../universe/time/clock';
 import type { Path, Source } from './room/faces';
 import { hear, soundNamed, type SoundFault } from './hear';

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SCENARIO_BY_ID } from '../../../../../../src/makers/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { sunPose } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
+import { SCENARIO_BY_ID } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { sunPose } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { defaultCamera, toUnifiedPinholeCamera } from '../../../../../../src/engine/render/camera/flight/state';
-import { populationWeights } from '../../../../../../src/makers/galaxy/scene/stellar/partition';
-import { Word } from '../../../../../../src/makers/galaxy/types';
+import { populationWeights } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/partition';
+import { Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { ClusterFrame } from '../../../../../../src/engine/render/points/stellar/cluster-frame.gpu';
-import { clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../../../../../src/makers/galaxy/subsystems/stars/members';
-import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../../../../../src/makers/galaxy/subsystems/stars/cluster-king';
+import { clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/members';
+import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/cluster-king';
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 

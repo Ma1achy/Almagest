@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { phase, rate, SECOND, steps, turns, UniverseClock, window } from '../../../../src/universe/time/clock';
 import { MOMENTS, sameMoment } from './same-moment';
-import { findScenario } from '../../../../src/makers/galaxy/presets/index';
-import { evaluateMergerCores } from '../../../../src/makers/galaxy/sim/merger/sim';
-import { MergerTimeline, stageAt, STAGE_SECONDS, stageStart } from '../../../../src/makers/galaxy/sim/merger/time';
+import { findScenario } from '../../../../src/makers/cosmos/galaxy/presets/index';
+import { evaluateMergerCores } from '../../../../src/makers/cosmos/galaxy/sim/merger/sim';
+import { MergerTimeline, stageAt, STAGE_SECONDS, stageStart } from '../../../../src/makers/cosmos/galaxy/sim/merger/time';
 import { systemFrames, twoSuns } from '../../../../src/engine/simulate/worlds/scene';
 
 describe('the same moment is the same, however it was reached', () => {

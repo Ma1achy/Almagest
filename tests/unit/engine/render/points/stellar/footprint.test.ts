@@ -2,10 +2,10 @@ import { expect, it } from 'vitest';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 import { erf } from '../../../../../../src/engine/render/camera/telescope/optics/psf';
 import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../src/makers/galaxy/scene/stellar/luminosity';
-import { hash, SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/galaxy/scene/stellar/tree';
-import { resolvedStarFracOf } from '../../../../../../src/makers/galaxy/scene/stellar/populations';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/luminosity';
+import { hash, SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/tree';
+import { resolvedStarFracOf } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 
 const radius = 11.5;
 function enclosed(x: number, r: number) {

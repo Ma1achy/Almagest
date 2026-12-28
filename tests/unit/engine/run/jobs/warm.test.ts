@@ -6,13 +6,13 @@ import { arraysOf, Jobs, madeBytes } from '../../../../../src/engine/run/jobs/qu
 import { Memory, memoryBytes } from '../../../../../src/engine/run/memory/usage';
 import { slices } from '../../../../../src/engine/run/memory/slices';
 import { stopWork, supplyWorkers, work } from '../../../../../src/engine/run/jobs/index';
-import { STEEP } from '../../../../../src/kinds/planet/giants/look';
-import { layMap } from '../../../../../src/kinds/planet/giants/jobs/work';
-import { globe } from '../../../../../src/makers/worlds/living/globe';
-import { WORLDS } from '../../../../../src/makers/worlds/living/record';
-import { hold, keyOf } from '../../../../../src/makers/worlds/living/ground/relief';
-import { askLife, climateOf, planetPlan } from '../../../../../src/kinds/planet/requests';
-import { lightTable, starLight } from '../../../../../src/kinds/star/sun/light';
+import { STEEP } from '../../../../../src/kinds/land/planet/giants/look';
+import { layMap } from '../../../../../src/kinds/land/planet/giants/jobs/work';
+import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
+import { hold, keyOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { askLife, climateOf, planetPlan } from '../../../../../src/kinds/land/planet/requests';
+import { lightTable, starLight } from '../../../../../src/kinds/cosmos/star/sun/light';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
@@ -113,7 +113,7 @@ it('counts aliased buffers once, drops by use and age, and transfers every neste
 });
 
 it('keeps the original globe and Saturn weather bytes', async () => {
-  const file = Uint8Array.from(readFileSync(new URL('../../../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
+  const file = Uint8Array.from(readFileSync(new URL('../../../../../src/kinds/land/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
   // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order

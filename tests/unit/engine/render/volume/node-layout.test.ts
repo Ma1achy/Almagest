@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { GasParams } from '../../../../../src/makers/galaxy/physics/dust/gas/rows';
+import { GasParams } from '../../../../../src/makers/cosmos/galaxy/physics/dust/gas/rows';
 import { VtFrameRow, VtGasBlock, VtSysRow } from '../../../../../src/engine/render/volume/layout';
 
 describe('VolumeSampler v1 layout', () => {

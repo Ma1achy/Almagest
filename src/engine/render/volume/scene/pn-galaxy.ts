@@ -1,6 +1,6 @@
-import type { GalaxyStructureContext } from '../../../../makers/galaxy/subsystems/galaxy-field';
-import { planetaryNebulae, PN_FLOATS } from '../../../../makers/galaxy/physics/planetary/population';
-import { nebulaUnit } from '../../../../makers/galaxy/spectrum/spectra';
+import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { planetaryNebulae, PN_FLOATS } from '../../../../makers/cosmos/galaxy/physics/planetary/population';
+import { nebulaUnit } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
 import type { Vector3 } from '../tree/residency';
 export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array; pc: number; unit: [number, number, number] }
 

@@ -1,5 +1,5 @@
 import type { Kelvin } from '../../../../core/units';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { CONE_XYZ, type Hydrogen } from '../../../../core/physics/light/filters/cones';
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
 import { hardware } from './hardware';

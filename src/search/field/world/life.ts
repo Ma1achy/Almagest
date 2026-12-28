@@ -1,5 +1,5 @@
-import { lifeOfBody } from '../../../kinds/planet/living/life-of-body';
-import { fireRisk, isAnimal, type PlaceWeb, type WorldLife } from '../../../makers/life';
+import { lifeOfBody } from '../../../kinds/land/planet/living/life-of-body';
+import { fireRisk, isAnimal, type PlaceWeb, type WorldLife } from '../../../makers/life/biospheres';
 import type { Body } from '../../../universe/systems/record';
 import { entries, log, share, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';

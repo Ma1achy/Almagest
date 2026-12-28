@@ -1,4 +1,4 @@
-import { type WayBodyRecord, type WayGroundSource, WayTileStore, wayCellWidthM, evaluateWayStep, greatCircleDistanceM } from '../../../../../src/makers/ways';
+import { type WayBodyRecord, type WayGroundSource, WayTileStore, wayCellWidthM, evaluateWayStep, greatCircleDistanceM } from '../../../../../src/makers/built/ways';
 import type { Moment } from '../../../../../src/universe/time/clock';
 
 export function exhaustiveDijkstraOnFace0(

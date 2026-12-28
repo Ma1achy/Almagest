@@ -8,8 +8,8 @@ import type { Live } from '../../session/plug/contract';
 import { LIMITS } from '../measure/chip';
 import { referenceSum } from '../measure/bench/reference.gpu';
 import type { Trial } from '../measure/bench/repeated';
-import { observeTransfers } from '../measure/frame/transfers.gpu';
-import { measureHeap } from '../measure/frame/heap';
+import { observeTransfers } from '../measure/frame/memory/transfers.gpu';
+import { measureHeap } from '../measure/frame/memory/heap';
 
 export async function meter(session: BareSession, live: Live) {
   const { flat, gpu: { lease } } = session;

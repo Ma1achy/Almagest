@@ -8,14 +8,14 @@ import {
   evaluateCivilisationAt,
   buildRegionGrid,
   planRegionSettlements,
-} from '../../../../../src/makers/settlements';
+} from '../../../../../src/makers/built/settlements';
 import { LAND } from '../../simulate/settlements/land';
-import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { makeSettlementLevels, buildPeopleWorldMaps, makeSettlementHeightChange, runSettlementsVerb } from '../../../../../src/engine/render/settlements';
 import type { World } from '../../../../../src/engine/render/level/world';
 import { makeTestEye, sampleLevels } from '../level/sample';
 import { newFields } from '../../../../../src/engine/run/fields/stubs';
-import { plainGround } from '../../../makers/settlements/settlement-ground';
+import { plainGround } from '../../../makers/built/settlements/settlement-ground';
 
 describe('settlements bones', () => {
 

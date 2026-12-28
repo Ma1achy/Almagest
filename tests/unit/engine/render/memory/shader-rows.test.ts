@@ -9,7 +9,7 @@ test('the shaders hold the row constants of today\'s declarations (else: node to
 });
 
 test('rows of a region and regions on a span are both 12, and neither follows the other', () => {
-  const read = (f: string) => readFileSync(`src/${f}.wgsl`, 'utf8'), rows = read('engine/render/volume/shaders/vt-traverse'), front = read('kinds/nebula/shaders/hii-front');
+  const read = (f: string) => readFileSync(`src/${f}.wgsl`, 'utf8'), rows = read('engine/render/volume/shaders/vt-traverse'), front = read('kinds/cosmos/nebula/shaders/hii-front');
   expect(HiiRows.rows).toBe(12);
   const more = withRows(rows, new Table('HII', { ...HiiRows.shape, added: ['a'] }));
   expect(more).toContain('const HII_ROWS: u32 = 13u;');

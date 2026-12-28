@@ -1,6 +1,6 @@
 import type { SolarMassPerPc2 } from '../../../../core/units';
 import { keyLength, type Key } from '../meter/key';
-import type { DarkObs, DarkRange } from '../../../../makers/galaxy/obs';
+import type { DarkObs, DarkRange } from '../../../../makers/cosmos/galaxy/obs';
 
 export const DARK_RANGES: Record<DarkRange, readonly [SolarMassPerPc2, SolarMassPerPc2]> = { galaxy: [.3, 3000], sky: [10, 3000], web: [.03, 300] };
 const SQUARED_RANGE_1E14_SOLAR_MASS2_PER_KPC5 = [1e-3, 1e4] as const;

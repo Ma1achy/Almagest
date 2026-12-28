@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
-import type { ParticleFault } from '../../../makers/particles/faults';
+import type { ParticleFault } from '../../../makers/shared/particles/faults';
 import type { Moment } from '../../../universe/time/clock';
 import { Shape, type FlatScene, type MarkShape } from '../debug-picture/scene';
 import { particleEvaluate, particleSlotTiming, particleTint } from '../../simulate/particles/law.twin';

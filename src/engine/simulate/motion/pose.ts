@@ -13,18 +13,18 @@ import {
   UNREACHED_RAD,
   unreachedText,
 } from './reach';
-import type { GaitState } from '../../../makers/motion/gait';
+import type { GaitState } from '../../../makers/shared/motion/gait';
 import { type WheelContactState, placeTrunk } from './trunk';
-import type { CompiledBody, EnvironmentSpec } from '../../../makers/motion/record';
-import { smoothStep, vSub, qMul, qConj, qEulerZyx, vAdd, qTurn, vScale, qUnit, mix, clamp, dsin, TAU, dpow, PI, dcos, type Quat, wanderAt, qSlerp } from '../../../makers/motion/det';
-import { type MotionWay, evaluateWayAt } from '../../../makers/motion/way';
+import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
+import { smoothStep, vSub, qMul, qConj, qEulerZyx, vAdd, qTurn, vScale, qUnit, mix, clamp, dsin, TAU, dpow, PI, dcos, type Quat, wanderAt, qSlerp } from '../../../makers/shared/motion/det';
+import { type MotionWay, evaluateWayAt } from '../../../makers/shared/motion/way';
 import { type Moment, phase, rate } from '../../../universe/time/clock';
 import type { Ground } from './footholds';
 import { windOver, sharedPhase, IDLE_BEAT_S, wingRate } from './rhythm';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
 import { jointLimitMarginRad, clampRotationToLimits, solveChainIk, solveLookChain } from './ik';
 import { rootAccelerations, solveSwingChain } from './swing';
-import { swimWave } from '../../../makers/motion/law.twin';
+import { swimWave } from '../../../makers/shared/motion/law.twin';
 
 export interface MotionPose {
   bodyId: string;

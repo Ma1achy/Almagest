@@ -1,4 +1,4 @@
-import type { Frame } from '../../../core/physics/frames/frames';
+import type { Frame } from '../../../core/physics/frames/coordinates';
 import { broken } from '../../../core/result';
 import type { StarSystem } from '../../../universe/systems/record';
 

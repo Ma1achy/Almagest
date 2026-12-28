@@ -1,13 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { aloft, aloftSize } from '../../../src/makers/fauna/aloft/index';
-import { KINDS } from '../../../src/makers/fauna/aloft/kinds.ts';
+import { aloft, aloftSize } from '../../../src/makers/life/fauna/aloft/index';
+import { KINDS } from '../../../src/makers/life/fauna/aloft/kinds.ts';
 import { inPicture } from '../../../src/engine/simulate/life/fauna/aloft-scenes';
-import { ALOFT, SEATS } from '../../../src/makers/fauna/aloft/sizes';
-import { castCore, type Seat } from '../../../src/makers/fauna/cast/index';
-import type { Size } from '../../../src/makers/fauna/cast/sizes';
-import { PICTURES } from '../../../src/makers/fauna/aloft/pictures.ts';
+import { ALOFT, SEATS } from '../../../src/makers/life/fauna/aloft/sizes';
+import { castCore, type Seat } from '../../../src/makers/life/fauna/cast/index';
+import type { Size } from '../../../src/makers/life/fauna/cast/sizes';
+import { PICTURES } from '../../../src/makers/life/fauna/aloft/pictures.ts';
 
-const file = 'src/makers/fauna/aloft/sizes.ts', all: Record<string, Size> = { ...ALOFT }, seats: Record<string, { long: number; at: string }> = { ...SEATS }, t0 = Date.now(), r = (v: number) => Math.round(v * 1e3) / 1e3, late = () => Date.now() - t0 > 480e3;
+const file = 'src/makers/life/fauna/aloft/sizes.ts', all: Record<string, Size> = { ...ALOFT }, seats: Record<string, { long: number; at: string }> = { ...SEATS }, t0 = Date.now(), r = (v: number) => Math.round(v * 1e3) / 1e3, late = () => Date.now() - t0 > 480e3;
 const write = () => { const s = readFileSync(file, 'utf8'); writeFileSync(file, s.replace(/(export const ALOFT.*?= ).*?;\n/s, (_, a: string) => `${a}${JSON.stringify(all).replaceAll('},', '},\n  ')};\n`).replace(/(export const SEATS.*?= ).*?;\n(?=export)/s, (_, a: string) => `${a}${JSON.stringify(seats).replaceAll('},', '},\n  ')};\n`)); };
 for (const name of Object.keys(PICTURES)) for (const h of inPicture(name)) h.guests?.forEach((g, q) => {
   const key = `${h.key} ${q}`; if (seats[key] || late()) return;

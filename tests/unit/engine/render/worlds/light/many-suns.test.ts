@@ -1,7 +1,7 @@
 // source: cloud/many-suns coast skies, src/engine/body/many-suns.ts
 import { describe, expect, it } from 'vitest';
 import { OLD_SKIES } from '../../../../../../src/engine/render/worlds/light/skies';
-import { halfWidth, skyOver } from '../../../../../../src/kinds/planet/land/coast-sky';
+import { halfWidth, skyOver } from '../../../../../../src/kinds/land/planet/land/coast-sky';
 import { systemOf } from '../../../../../../src/session/worlds/scenes';
 
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map(x => x / l); },

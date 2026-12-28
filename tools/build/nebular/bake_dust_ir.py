@@ -73,7 +73,7 @@ for u, tag in us:
 
 json.dump({
     'provenance': 'Draine & Li 2007, ApJ 657, 810: single-U (umin = umax) MW3.1 spectra from Draine\'s irem4 DL07spec, '
-                  'resampled by tools/nebular/bake_dust_ir.py. Spectrum per unit emitted power; power from the spectrum.',
+                  'resampled by tools/build/nebular/bake_dust_ir.py. Spectrum per unit emitted power; power from the spectrum.',
     'log10U': [round(math.log10(u), 6) for u, _ in us],
     'qPAH': [q / 100 for q in Q_PAH],
     'lambdaUm': [round(l, 6) for l in LAM],

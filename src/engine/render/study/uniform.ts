@@ -1,4 +1,4 @@
-import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../../makers/galaxy/spectrum/spectra';
+import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../../makers/cosmos/galaxy/spectrum/spectra';
 import { StudyRows, STUDY_BLOCKS, STUDY_CHANNELS } from './rows';
 import type { StudyBuild, Vector3 } from './types';
 

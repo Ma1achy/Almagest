@@ -1,7 +1,7 @@
 import { madeBytes } from './buffers';
 import { MOST_BYTES } from './shelf';
 
-import { EditCache } from '../../../makers/galaxy/scene/edit-cache';
+import { EditCache } from '../../../makers/cosmos/galaxy/scene/edit-cache';
 
 // source: shelf.ts store budget, a quarter in memory on desktop, a sixteenth on mobile
 export const memoryBytes = (mobile: boolean) => MOST_BYTES / (mobile ? 16 : 4);

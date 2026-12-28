@@ -1,7 +1,7 @@
 import { bad, need, getBig, getText, getF32 } from './fields';
 import { getSystem } from './system';
 import { finite3 } from '../../core/math/finite3';
-import { WORLD } from './text';
+import { WORLD } from './description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import { fromStep, lawValues } from '../law-steps';
 import { commonIn, LAW_KEYS, NONE, setCommon, type Settings } from '../../universe/common';
@@ -10,7 +10,7 @@ import { readBits, type Reading, BitReader } from '../picture/bits';
 import type { Layers } from '../picture/words';
 import { packGalaxy, unpackGalaxy } from '../saving/pack';
 import { type Vector3 } from './where';
-import { FORMAT, PLACE, NAMED, sceneKeys, wide } from './format';
+import { FORMAT, PLACE, NAMED, sceneKeys, wide } from './description/format';
 import type { PlaceCamera, PlaceRecord, ReadPlace, Missing } from './index';
 
 function* getOffset(r: BitReader): Reading<Vector3> {

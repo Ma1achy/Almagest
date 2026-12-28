@@ -1,6 +1,6 @@
 import { each } from '../../../core/math/components';
-import { HOLM, isles, type Isle, type World } from '../../../makers/ground/isles/index';
-import { wetness } from '../../../makers/flora/wet';
+import { HOLM, isles, type Isle, type World } from '../../../makers/land/local-ground/isles/index';
+import { wetness } from '../../../makers/life/flora/wet';
 import type { Cell, PlaceContext } from './kind';
 import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';

@@ -13,16 +13,16 @@ import {
   buildRegionGrid,
   planRegionSettlements,
   buildRegionRoutes,
-} from '../../../../../src/makers/settlements';
-import { blend } from '../../../../../src/makers/records/design/blend';
-import { designs } from '../../../../../src/makers/records/design/designs';
-import { vary } from '../../../../../src/makers/records/design/vary';
-import { draw as drawRecord } from '../../../../../src/makers/records/draw';
+} from '../../../../../src/makers/built/settlements';
+import { blend } from '../../../../../src/makers/shared/records/design/blend';
+import { designs } from '../../../../../src/makers/shared/records/design/designs';
+import { vary } from '../../../../../src/makers/shared/records/design/vary';
+import { draw as drawRecord } from '../../../../../src/makers/shared/records/draw';
 import { LAND, ground } from './land';
 import { filmMoment } from '../../../../../src/universe/time/clock';
 import { succeeded, failed } from '../../../../../src/core/result';
-import { wayFinderOn } from '../../../makers/settlements/settlement-ground';
-import { WORLDS } from '../../../../../src/makers/worlds/living/record';
+import { wayFinderOn } from '../../../makers/built/settlements/settlement-ground';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { groundOfCell } from '../../../../../src/engine/run/fields/near';
 import { surfaceOfWorld } from '../../../../../src/engine/render/settlements';
 

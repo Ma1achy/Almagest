@@ -7,10 +7,10 @@ import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../.
 import { scenarioState } from '../../run/config/scenario-state';
 import { luminosityDistanceMpc } from '../../../../../src/universe/time/scene-cosmology';
 import { displayAreaRatio, renderGrid } from '../../../../../src/engine/render/camera/grid';
-import { galaxyScale } from '../../../../../src/makers/galaxy/scene/units';
+import { galaxyScale } from '../../../../../src/makers/cosmos/galaxy/scene/units';
 import { seenObs } from '../../../../../src/engine/render/camera/senses/seen';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import { observedFluxScale } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { observedFluxScale } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../../../../src/engine/render/frame/export';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../../src/engine/run/config/physical-cameras.gen';
 import { computeCameraFRatio, computeCameraPixelScaleArcsec } from '../../../../../src/engine/render/camera/optics';

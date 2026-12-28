@@ -3,7 +3,7 @@ import { mat3ToQuat, quatSlerp, quatToRowMajorCam } from '../../../../core/physi
 import { broken } from '../../../../core/result';
 import { CAMERA } from './defaults';
 import { above, onGround } from '../../../simulate/solid/ground-contact';
-import { positionAt, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from '../../../../core/physics/frames/frames';
+import { positionAt, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from '../../../../core/physics/frames/coordinates';
 
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';

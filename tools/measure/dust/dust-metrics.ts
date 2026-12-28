@@ -1,20 +1,20 @@
-import { VolumeKind } from '../../../src/makers/galaxy/types';
-import { discDustRatio } from '../../../src/makers/galaxy/physics/gas/field';
+import { VolumeKind } from '../../../src/makers/cosmos/galaxy/types';
+import { discDustRatio } from '../../../src/makers/cosmos/galaxy/physics/gas/field';
 import {
   cameraScalePx,
   cameraRotationMatrix,
   cameraFocalPx,
   type CameraState,
 } from '../../../src/engine/render/camera/flight/state';
-import { f16BitsToF32, type GeneratedSplatBuffers } from '../../../src/makers/galaxy/presets/procedural/index';
-import { quatToMat3 } from '../../../src/makers/galaxy/scene/deformation';
-import { SCENE_RD as rd } from '../../../src/core/physics/dynamics/dynamics-units';
-import { columnArea } from '../../../src/makers/galaxy/subsystems/fractal-dust';
+import { f16BitsToF32, type GeneratedSplatBuffers } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { quatToMat3 } from '../../../src/makers/cosmos/galaxy/scene/deformation';
+import { SCENE_RD as rd } from '../../../src/core/physics/dynamics/units';
+import { columnArea } from '../../../src/makers/cosmos/galaxy/subsystems/dust/fractal';
 import {
   evalSpiralKinematics,
   evalSpiralResponse,
   type GalaxyStructureContext,
-} from '../../../src/makers/galaxy/subsystems/galaxy-field';
+} from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import {
   metaArchetype,
   metaComponent,
@@ -22,7 +22,7 @@ import {
   SplatComponent,
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
-} from '../../../src/makers/galaxy/types';
+} from '../../../src/makers/cosmos/galaxy/types';
 
 function sum(a: number[]) {
   return a.reduce((x, y) => x + y, 0);
@@ -356,9 +356,9 @@ export function renderMetrics(
   return { scale, ...edge(tau, w, scale, hd) };
 }
 
-import { params, provenance } from '../../../src/makers/galaxy/physics/data/params';
-import { dispersionHI, verticalAt } from '../../../src/makers/galaxy/physics/gas/flow/vertical';
-import { fitRmol, line } from '../../../src/makers/galaxy/physics/gas/pressure';
+import { params, provenance } from '../../../src/makers/cosmos/galaxy/physics/data/params';
+import { dispersionHI, verticalAt } from '../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
+import { fitRmol, line } from '../../../src/makers/cosmos/galaxy/physics/gas/pressure';
 
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 

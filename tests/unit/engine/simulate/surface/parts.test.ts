@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { meshKey, packLevel, unpackLevel } from '../../../../../src/engine/run/surface/prebuilt';
-import { tree } from '../../../../../src/kinds/tree/world';
+import { tree } from '../../../../../src/kinds/life/tree/world';
 import { treeAt } from '../../../../../src/engine/simulate/life/tree/record';
-import * as flora from '../../../../../src/makers/flora/grow';
+import * as flora from '../../../../../src/makers/life/flora/grow';
 
 const place: Parameters<typeof treeAt>[1] = { frame: 'w', offset: [1, 2, 3], turn: [0, 0, 0, 1] };
 

@@ -9,17 +9,17 @@ const names = (path: string, shader: string) => {
 };
 
 it.each([
-  ['universe/address/field.ts', 'kinds/young-disc/belts/field.wgsl'],
-  ['kinds/planet/living/air/earth.ts', 'kinds/planet/living/air/earth.wgsl'],
+  ['universe/address/field.ts', 'kinds/cosmos/planet-forming-disc/belts/field.wgsl'],
+  ['kinds/land/planet/living/air/earth.ts', 'kinds/land/planet/living/air/earth.wgsl'],
   ['engine/render/drawn/marks/coats.ts', 'engine/render/drawn/paint/shaders/oil.wgsl'],
   ['core/physics/matter/types.ts', 'engine/render/matter/base.wgsl'],
-  ['names/picture/alpha.ts', 'kinds/planet/shaders/solid-common.wgsl'],
-  ['kinds/rock-roof/world.ts', 'kinds/planet/shaders/solid-common.wgsl'],
-  ['session/star.ts', 'kinds/star/shaders/star.wgsl'],
-  ['universe/sky/index.ts', 'kinds/weather/march/picture.wgsl'],
-  ['kinds/small/leaf.ts', 'kinds/small/cell.wgsl'],
-  ['kinds/small/noise.ts', 'kinds/small/hide.wgsl'],
-  ['kinds/small/sand.ts', 'kinds/small/z.wgsl'],
+  ['names/picture/alpha.ts', 'kinds/land/planet/shaders/solid/common.wgsl'],
+  ['kinds/land/rock-roof/world.ts', 'kinds/land/planet/shaders/solid/common.wgsl'],
+  ['session/galaxy/star.ts', 'kinds/cosmos/star/shaders/star.wgsl'],
+  ['universe/sky/index.ts', 'kinds/land/weather/march/picture.wgsl'],
+  ['kinds/life/microscopic/tissues/leaf.ts', 'kinds/life/microscopic/cell.wgsl'],
+  ['kinds/life/microscopic/noise.ts', 'kinds/life/microscopic/tissues/skin.wgsl'],
+  ['kinds/life/microscopic/sand.ts', 'kinds/life/microscopic/tissues/geometry.wgsl'],
 ])('gives different operations distinct names in %s and %s', (path, shader) => {
   expect(names(path, shader)).toEqual([]);
 });

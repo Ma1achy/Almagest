@@ -1,14 +1,14 @@
 import type { Metres, UnitInterval } from '../../../core/units';
 import { CELLS, faceOf } from '../../../core/math/cube';
-import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/worlds/land/ground/relief';
-import { finerClimate } from '../../../makers/worlds/living/globe';
-import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/climate';
-import { DEEP_M, type LivingSheet } from '../../../makers/worlds/living/ground/relief';
-import { wet } from '../../../makers/worlds/living/record';
+import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
+import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
+import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/terrain-processes/climate';
+import { DEEP_M, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
+import { wet } from '../../../makers/land/planet-sites/living/record';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
 import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
-import { substance } from '../../../makers/stuffs/substances';
+import { substance } from '../../../makers/shared/stuffs/substances';
 import { newFields } from './stubs';
 
 export interface GroundNow {

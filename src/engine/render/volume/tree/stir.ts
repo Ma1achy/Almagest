@@ -1,6 +1,6 @@
-import { STIR_N, stirFlowSteps, stirTileSteps } from '../../../../makers/galaxy/physics/nebular/stir';
-import { f32ToF16Bits } from '../../../../makers/galaxy/types';
-import { atOnce, inSlices } from '../../../../makers/galaxy/slices';
+import { STIR_N, stirFlowSteps, stirTileSteps } from '../../../../makers/cosmos/galaxy/physics/nebular/stir';
+import { f32ToF16Bits } from '../../../../makers/cosmos/galaxy/types';
+import { atOnce, inSlices } from '../../../../makers/cosmos/galaxy/slices';
 import { recordBuild } from '../../../../core/runtime/build';
 import { hasWorkers, work } from '../../../run/jobs/index';
 

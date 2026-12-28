@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../../src/engine/run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../../../../src/makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
 import { effectiveProfile, effectiveValue } from '../../../../../../src/engine/render/camera/observe/effective';
 import { bandKernel } from '../../../../../../src/engine/render/camera/telescope/optics/psf';
 

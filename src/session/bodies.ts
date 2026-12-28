@@ -1,18 +1,18 @@
-import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../makers/worlds/living/ground/relief';
-import type { Planet } from '../makers/worlds/living/record';
-import type { Page } from '../makers/worlds/land/pack';
-import type { PageMaker } from '../kinds/planet/land/page/maker';
-import type { Patch } from '../kinds/planet/land/ground/patch';
-import type { Land } from '../makers/worlds/land/ground/relief';
+import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../makers/land/planet-sites/living/ground/relief';
+import type { Planet } from '../makers/land/planet-sites/living/record';
+import type { Page } from '../makers/land/planet-sites/land/pack';
+import type { PageMaker } from '../kinds/land/planet/land/page/maker';
+import type { Patch } from '../kinds/land/planet/land/ground/patch';
+import type { Land } from '../makers/land/planet-sites/land/ground/relief';
 import type { GroundBody } from '../engine/render/level/system';
 import type { Cell, WorldLevel } from '../engine/render/level/world';
-import type { Frame, Vec3 } from '../core/physics/frames/frames';
+import type { Frame, Vec3 } from '../core/physics/frames/coordinates';
 import { cameraFocalPx } from '../engine/render/camera/flight/state';
 import type { EyeThen } from '../engine/render/frame/choice';
 import { FramesNow } from '../engine/render/camera/flight/frames-now';
 import { work } from '../engine/run/jobs/index';
 import { Setbacks } from '../engine/run/jobs/setbacks';
-import type { GroundView } from '../kinds/planet/land/ground/ask';
+import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import { FlatGround, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
@@ -50,7 +50,7 @@ export class FlatBodies {
     const k = keyOf(planet, radiusM);
     if (!this.loadingGlobes.has(k) && !this.setbacks.waits(k)) {
       this.loadingGlobes.add(k);
-      void import('../kinds/planet/requests').then(({ climateOf }) => climateOf(work(), planet, radiusM, 'screen')).then(() => {
+      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(work(), planet, radiusM, 'screen')).then(() => {
         this.loadingGlobes.delete(k);
         this.setbacks.over(k);
         this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);

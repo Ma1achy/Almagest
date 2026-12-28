@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../../../../src/core/result';
-import { universeFrame } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { viewByName } from '../../../../../src/engine/render/views/debug/views';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { JOINT_WORDS } from '../../../../../src/engine/run/things/joints';
@@ -14,15 +14,15 @@ import { inspectMotionAt } from '../../../../../src/engine/simulate/motion/inspe
 import { motionJoints } from '../../../../../src/engine/simulate/motion/joints';
 import { chooseMotionLevel, poseBodyAt, type MotionPose } from '../../../../../src/engine/simulate/motion/pose';
 import { rootAccelerations, trailingBehind } from '../../../../../src/engine/simulate/motion/swing';
-import { BIPED_BASE, BOUGH_TREE_BASE, CRANE_BASE, HEXAPOD_BASE, LANDER_BASE, MOTION_BASES, QUADRUPED_BASE, ROPE_BASE, ROVER_BASE, SWIMMER_BASE, WINGED_FLYER_BASE } from '../../../../../src/makers/motion/bases';
-import { MATERIALS } from '../../../../../src/makers/motion/parts';
-import { blendBodyRecords, boughBodyFromSkeleton, varyBodyRecord } from '../../../../../src/makers/motion/vary';
-import { TAU } from '../../../../../src/makers/motion/det';
-import { fallingLeafAt } from '../../../../../src/makers/motion/leaf';
-import { compileBody, type BodyRecord, type CompiledBody, type EnvironmentSpec } from '../../../../../src/makers/motion/record';
-import { evaluateWayAt, type LoopWay, type MotionWay, type PiecesWay } from '../../../../../src/makers/motion/way';
-import { makeWindField } from '../../../../../src/makers/motion/wind';
-import { stuffById } from '../../../../../src/makers/stuffs/face';
+import { BIPED_BASE, BOUGH_TREE_BASE, CRANE_BASE, HEXAPOD_BASE, LANDER_BASE, MOTION_BASES, QUADRUPED_BASE, ROPE_BASE, ROVER_BASE, SWIMMER_BASE, WINGED_FLYER_BASE } from '../../../../../src/makers/shared/motion/bases';
+import { MATERIALS } from '../../../../../src/makers/shared/motion/parts';
+import { blendBodyRecords, boughBodyFromSkeleton, varyBodyRecord } from '../../../../../src/makers/shared/motion/vary';
+import { TAU } from '../../../../../src/makers/shared/motion/det';
+import { fallingLeafAt } from '../../../../../src/makers/shared/motion/leaf';
+import { compileBody, type BodyRecord, type CompiledBody, type EnvironmentSpec } from '../../../../../src/makers/shared/motion/record';
+import { evaluateWayAt, type LoopWay, type MotionWay, type PiecesWay } from '../../../../../src/makers/shared/motion/way';
+import { makeWindField } from '../../../../../src/makers/shared/motion/wind';
+import { stuffById } from '../../../../../src/makers/shared/stuffs/face';
 import { motionOf } from '../../../../../src/ui/inspect/motion';
 import { SECOND, UniverseClock, YEAR_S, filmMoment, steps } from '../../../../../src/universe/time/clock';
 
@@ -361,9 +361,9 @@ describe('motion as a function of the clock', () => {
 
     const cpuOut = poseBatchOnProcessor(tasks);
 
-    const lawCode = readFileSync(join(rootDir, 'src/makers/motion/law.wgsl'), 'utf8');
+    const lawCode = readFileSync(join(rootDir, 'src/makers/shared/motion/law.wgsl'), 'utf8');
     const batchCode = readFileSync(join(rootDir, 'src/engine/simulate/motion/poses/batch.wgsl'), 'utf8')
-      .replace('// #import ../../../../makers/motion/law.wgsl', () => lawCode);
+      .replace('// #import ../../../../makers/shared/motion/law.wgsl', () => lawCode);
     const { buffer, outputJointCount } = packBatchTasks(tasks);
     const gpuOut = new Float32Array(outputJointCount * JOINT_WORDS);
     const exec = new WgslExec(new WgslParser().parse(batchCode));

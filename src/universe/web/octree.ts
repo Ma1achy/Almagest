@@ -1,5 +1,5 @@
 import * as det from '../../core/math/det';
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { encodeCellKey53, vtCellIndex, vtCellSize, VT_INTERIOR } from './lattice';
 
 export interface TreeCell { level: number; lo: Vec3; edge: number; owner: number; missing: boolean }

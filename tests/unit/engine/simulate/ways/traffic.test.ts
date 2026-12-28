@@ -10,9 +10,9 @@ import {
   type CrowdWalkerSpec,
   prepareCrowdPlan,
   evaluateCrowdAtMoment,
-} from '../../../../../src/makers/ways';
+} from '../../../../../src/makers/built/ways';
 import { steps } from '../../../../../src/universe/time/clock';
-import { way, sure } from '../../../makers/ways/kit';
+import { way, sure } from '../../../makers/built/ways/kit';
 import { makeTestPlanetSource } from './planet';
 import { draw } from '../../../../../src/core/random/chain';
 

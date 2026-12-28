@@ -1,12 +1,12 @@
 import { linkBytes } from './link';
 import { finite3 } from '../../core/math/finite3';
 import { validMoment } from '../../universe/time/clock';
-import { MOST_WHOLE, MOST_STATE, WORLD } from './text';
+import { MOST_WHOLE, MOST_STATE, WORLD } from './description/text';
 import { cloneChange, soundChange, type ChangeRecord } from '../change/updates';
 import { deserializeGroundTile, isZeroTile, type GroundTileDiff } from './ground-tile';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { decodeStateFromHash, encodeStateToHash } from '../../engine/render/frame/export';
-import { SCENARIO_BY_ID } from '../../makers/galaxy/presets/index';
+import { SCENARIO_BY_ID } from '../../makers/cosmos/galaxy/presets/index';
 import type { PersistentGalaxyState } from '../../engine/render/camera/persistent';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
@@ -21,13 +21,13 @@ import type { SceneAt } from '../../universe/address/index';
 import { galaxyKey, type Vector3 } from './where';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { SaveFault } from '../saving/fault';
-import { NAMED, LAYER } from './format';
+import { NAMED, LAYER } from './description/format';
 import { fromLayers } from './read-layers';
-import type { PlaceFault } from './write';
-export { fromText, toText, WORLD } from './text';
-export { sceneKeys } from './format';
+import type { PlaceFault } from './description/write';
+export { fromText, toText, WORLD } from './description/text';
+export { sceneKeys } from './description/format';
 export { fromLayers } from './read-layers';
-export { layersOf, placeHash, writePlace, type PlaceFault } from './write';
+export { layersOf, placeHash, writePlace, type PlaceFault } from './description/write';
 
 type Degrees = number;
 

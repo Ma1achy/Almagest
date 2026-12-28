@@ -1,7 +1,7 @@
 import { noteFault } from '../../../../core/workers/spawn';
 import { unhandled } from '../../../../core/result';
 import { animalAt } from './kind';
-import type { AnimalFault } from '../../../../makers/fauna/request';
+import type { AnimalFault } from '../../../../makers/life/fauna/request';
 
 function reason(error: AnimalFault) {
   switch (error.kind) {

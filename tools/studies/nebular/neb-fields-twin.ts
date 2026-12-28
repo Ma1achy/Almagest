@@ -1,4 +1,4 @@
-import { DIG_AGE_YR, DIG_LOG_U, compDust, compSample, compositionTable, nebBandTable, nebWeight } from '../../../src/makers/galaxy/physics/nebular/fields';
+import { DIG_AGE_YR, DIG_LOG_U, compDust, compSample, compositionTable, nebBandTable, nebWeight } from '../../../src/makers/cosmos/galaxy/physics/nebular/fields';
 
 const n = 256;
 const comp = compositionTable(), neb = nebBandTable(['hst.acs.f814w', 'hst.acs.f658n', 'hst.acs.f435w']);

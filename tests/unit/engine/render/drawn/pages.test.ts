@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { whole, hash, drawn, sheets } from './art';
 import type { DrawingsMeta } from '../../../../../src/engine/render/drawn/lines/variation';
 import type { InkLayer } from '../../../../../src/engine/render/drawn/sheets/layers';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { scenarioState } from '../../run/config/scenario-state';
 import { pageAsk, openedAs, presetOf, settled, pageFraming } from '../../../../../src/engine/render/drawn/lines/page/index';
 import { presetParams, PRESETS } from '../../../../../src/engine/render/drawn/sheets/presets';
@@ -13,7 +13,7 @@ import { CpuStipple } from '../../../../../src/engine/render/drawn/sheets/marks/
 import { buildScene } from '../../../../../src/engine/render/drawn/sheets/scene';
 import { CpuShellScene } from '../../../../../src/engine/render/drawn/sheets/shells/cpu';
 import { buildShellScene } from '../../../../../src/engine/render/drawn/sheets/shells/scene';
-import { ALL_SCENARIOS, findScenario } from '../../../../../src/makers/galaxy/presets/index';
+import { ALL_SCENARIOS, findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
 import { pageCamera } from '../../../../../src/engine/render/drawn/lines/page/camera';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
@@ -22,7 +22,7 @@ import { PagePicture } from '../../../../../src/engine/render/drawn/lines/page/p
 import { inkOf, rgbOf } from '../../../../../src/engine/render/drawn/lines/galaxy/placed';
 import { PALETTES } from '../../../../../src/engine/render/drawn/sheets/palette';
 import { runName, recalled } from '../../../../../src/engine/render/drawn/sheets/kept';
-import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { drawnScene } from '../../../../../src/engine/render/drawn/placement/anchors';
 
 // source: 368ede2b6~1, all page layers at seed 7 and mergers with 600 stars

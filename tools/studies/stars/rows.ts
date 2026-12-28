@@ -1,8 +1,8 @@
 /** Rows of some stars for draw.py: node rows.mjs OUT. Each: name, distance (radii), field of view that holds it, what the shader gets. */
 import fs from 'node:fs';
-import { spotsAt } from '../../../src/kinds/star/layer.gpu';
-import { leaves, starRows } from '../../../src/kinds/star/flares';
-import type { StarLook } from '../../../src/makers/field/star/look';
+import { spotsAt } from '../../../src/kinds/cosmos/star/layer.gpu';
+import { leaves, starRows } from '../../../src/kinds/cosmos/star/flares';
+import type { StarLook } from '../../../src/makers/cosmos/magnetism/star/look';
 import { radiance } from '../../../src/core/physics/light/planck';
 import { limbDarkening } from '../../../src/engine/simulate/worlds/scene';
 import { steps } from '../../../src/universe/time/clock';

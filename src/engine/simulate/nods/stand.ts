@@ -1,10 +1,10 @@
-import type { LaidRecord } from '../../../makers/records/things';
+import type { LaidRecord } from '../../../makers/shared/records/things';
 import homes from './homes.json';
-import { orbitWay } from '../../../makers/ways/way';
+import { orbitWay } from '../../../makers/built/ways/way';
 import { makeSystem } from '../../../universe/systems/make';
 import { gravity, type Body, type StarSystem } from '../../../universe/systems/record';
-import type { Planet } from '../../../makers/worlds/living/record';
-import { PICTURES, TOO_LARGE } from '../../../makers/made/pictures';
+import type { Planet } from '../../../makers/land/planet-sites/living/record';
+import { PICTURES, TOO_LARGE } from '../../../makers/built/made/pictures';
 import type { GroundPoint } from '../../run/fields/index';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import { all, draw, home, nodAt, spot, type Host, type Nod } from './rule';

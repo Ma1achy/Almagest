@@ -1,8 +1,8 @@
 import { placedAnimal } from './placement';
 import { madeCell } from '../../../run/things/made-land';
 import { type Placing, after } from './kind';
-import { CASTS } from '../../../../makers/fauna/cast/casts';
-import { castAt, middleOf } from '../../../../makers/fauna/cast/land';
+import { CASTS } from '../../../../makers/life/fauna/cast/casts';
+import { castAt, middleOf } from '../../../../makers/life/fauna/cast/land';
 import { castItems } from './cast-scenes';
 
 const of = (maker: string | undefined, imagined: boolean): string | undefined => { const c = maker && castAt(maker); return c && !!CASTS[c]!.imagined === imagined ? c : undefined; };

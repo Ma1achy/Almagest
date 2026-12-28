@@ -1,10 +1,10 @@
 import { elements, type Inventory } from '../../../universe/elements';
-import { birthGas } from '../../../makers/galaxy/physics/birth-gas';
-import { alphaFePrior, composition, ELEMENTS, MASS } from '../../../makers/galaxy/physics/abundances';
-import meta from '../../../makers/galaxy/physics/data/light/element-emissivity.json';
-import { oh12 } from '../../../makers/galaxy/physics/gas/light/metallicity';
-import { PHASE_NH } from '../../../makers/galaxy/physics/nebular/fields';
-import { elementWeights } from '../../../makers/galaxy/physics/spectrum/element-emissivity';
+import { birthGas } from '../../../makers/cosmos/galaxy/physics/birth-gas';
+import { alphaFePrior, composition, ELEMENTS, MASS } from '../../../makers/cosmos/galaxy/physics/abundances';
+import meta from '../../../makers/cosmos/galaxy/physics/data/light/element-emissivity.json';
+import { oh12 } from '../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
+import { PHASE_NH } from '../../../makers/cosmos/galaxy/physics/nebular/fields';
+import { elementWeights } from '../../../makers/cosmos/galaxy/physics/spectrum/element-emissivity';
 import { entries, log, missing, share } from '../../field.ts';
 import type { FieldSite } from '../site';
 

@@ -1,12 +1,12 @@
-import { positionAt } from '../../../../../src/core/physics/frames/frames';
+import { positionAt } from '../../../../../src/core/physics/frames/coordinates';
 import { succeeded } from '../../../../../src/core/result';
 import type { Emit } from '../../../../../src/engine/sound/emit';
 import type { Bands, Ears, Path, SoundScene, Source, UnitVec3 } from '../../../../../src/engine/sound/room/faces';
 import { BARE_SPHERE_BODY } from '../../../../../src/engine/sound/mix/head.hot';
 import { listen, type Listened, type Listening } from '../../../../../src/engine/sound/listen';
 import { standingFrame } from '../../../../../src/engine/sound/room/index';
-import { bandsOf } from '../../../../../src/makers/sound/wave/bands';
-import { impedance } from '../../../../../src/makers/sound/wave/medium';
+import { bandsOf } from '../../../../../src/makers/shared/sound/wave/bands';
+import { impedance } from '../../../../../src/makers/shared/sound/wave/medium';
 import { SECOND, type Moment } from '../../../../../src/universe/time/clock';
 import { medium, sure } from '../ask';
 

@@ -89,16 +89,16 @@ export function computedPaths(file, text, moves, named) {
     });
   }
   if (file === 'tools/build/fauna/casts.mjs') {
-    const from = 'src/makers/fauna/cast/core/animals-2';
+    const from = 'src/makers/life/fauna/cast/rust/posed-animals';
     const item = [...moves.keys()].find(k => k.startsWith(from + '/casts/'));
-    if (item) text = text.replaceAll("'animals-2", "'" + basename(dirname(dirname(next(item)))));
+    if (item) text = text.replaceAll("'posed-animals", "'" + basename(dirname(dirname(next(item)))));
   }
   if (file === 'tools/measure/lens/check-motion.mjs') {
     const folder = 'src/engine/render/light/lens/view';
     const targets = new Set(['observer', 'fall', 'round'].map(n => dirname(next(folder + '/' + n + '.wgsl'))));
     if (targets.size === 1) text = text.replace(folder + '/', [...targets][0] + '/');
   }
-  if (text.includes('src/kinds/${k}/shaders') && [...moves.keys()].some(path => /^src\/kinds\/[^/]+\/shaders\//.test(path))) {
+  if (text.includes('src/kinds/${k}/shaders') && [...moves.keys()].some(path => /^src\/kinds\/(?:[^/]+\/){2}shaders\//.test(path))) {
     text = text.replace('src/kinds/${k}/shaders', 'src/kinds/${k}');
   }
   if (file.startsWith('tools/studies/objects/disc-volume/gpu/') && file.endsWith('.mjs')) {

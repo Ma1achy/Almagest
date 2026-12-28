@@ -1,13 +1,13 @@
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it } from 'vitest';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { cellKey, type AnyKind, type Cell } from '../../../../../src/engine/run/things/kind';
 import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../../src/engine/run/things/place';
-import { tree } from '../../../../../src/kinds/tree/world';
-import { farWood } from '../../../../../src/kinds/far-wood/world';
-import { herb } from '../../../../../src/kinds/herb/world';
-import { WORLD_KINDS } from '../../../../../src/kinds/world';
+import { tree } from '../../../../../src/kinds/life/tree/world';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
+import { herb } from '../../../../../src/kinds/life/herb/world';
+import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 import { FlatThings } from '../../../../../src/session/things/index';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));

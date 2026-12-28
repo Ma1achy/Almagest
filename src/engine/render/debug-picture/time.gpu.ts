@@ -1,5 +1,5 @@
 import { attempt } from '../../../core/result';
-import { noteFault } from '../../../core/workers/spawn';
+import { noteFailure } from '../../../core/workers/spawn';
 export const chipTimes: { onChipTime?: (frame: number, ms: number) => void } = {};
 export class FlatTime {
   private query!: GPUQuerySet;
@@ -44,7 +44,7 @@ export class FlatTime {
       this.ms = null;
       this.eachMs.length = 0;
       this.busy = false;
-      noteFault('Could not read graphics timings', String(cause));
+      noteFailure('Could not read graphics timings', cause);
       ready?.();
     };
     const mapping = attempt(() => this.read.mapAsync(GPUMapMode.READ), cause => ({ kind: 'timing', cause } as const));

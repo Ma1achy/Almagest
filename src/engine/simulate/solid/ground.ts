@@ -65,7 +65,7 @@ export class Ground {
   }
   private pairs = new Map<number, Float64Array>();
   forget(): void { this.blocks.clear(); this.pairs.clear(); }
-  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/render/debug-picture/sphere.ts `grid`, kinds/planet/land/ground/under.ts `overM`)
+  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/render/debug-picture/sphere.ts `grid`, kinds/land/planet/land/ground/under.ts `overM`)
   private pair(face: number, i: number, j: number): Float64Array {
     const key = (face * this.n + j) * this.n + i, old = this.pairs.get(key);
     if (old) return old;

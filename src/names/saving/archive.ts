@@ -5,7 +5,7 @@ import {
 } from '../change/address';
 import { soundChange, type ChangeOp, type ChangeRecord, type ChangeValue } from '../change/updates';
 import { packTileData, unpackTileData, type GroundTileDiff } from '../place/ground-tile';
-import { fromText, toText } from '../place/text';
+import { fromText, toText } from '../place/description/text';
 import type { SaveView, UniverseSave } from './write';
 import { MOST_CHANGES, MOST_POINTS, MOST_TILES } from './check';
 import { isUniverse } from '../../core/random/universe';

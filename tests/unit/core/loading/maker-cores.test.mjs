@@ -21,7 +21,7 @@ function checked(path) {
 }
 
 test('cast grows bodies from bundled records without native caches, worker threads or picture writers', () => {
-  const dir = 'fauna/cast/core/';
+  const dir = 'life/fauna/cast/rust/';
   expect(source(dir + 'body/src/lib.rs')).not.toContain('mod out;');
   expect(source(dir + 'body/src/body.rs')).not.toMatch(/BODY_KEEP|BODY_NEAR|std::fs/);
   for (const sub of ['animals', 'cousins/legs']) {
@@ -35,20 +35,20 @@ test('cast grows bodies from bundled records without native caches, worker threa
 });
 
 test('cast leaves out the offline reports, option tracking and unused shading calculations', () => {
-  expect(source('fauna/cast/core/feathers/src/plume.rs')).not.toMatch(/\bfn (?:strips|bytes|barb_of)\(/);
-  expect(source('fauna/cast/core/body/src/body.rs')).not.toMatch(/\bfn weigh\(/);
-  expect(source('fauna/cast/core/reptiles/src/geo.rs')).not.toMatch(/\bfn (?:box3|knots)\(/);
-  expect(source('fauna/cast/core/reptiles/src/shade.rs')).not.toMatch(/\bfn (?:is_near|ggx|vis)\(/);
-  expect(source('fauna/cast/core/creature-generator/src/world.rs')).not.toMatch(/\bfn (?:unfit|line)\(/);
-  expect(source('fauna/cast/core/creature-generator/src/kin.rs')).not.toMatch(/\bfn top_speed\(/);
-  expect(source('fauna/cast/core/creature-generator/src/form.rs')).not.toMatch(/\bfn smooth01\(/);
-  expect(source('fauna/cast/core/cousins/src/nums.rs')).not.toMatch(/\bfn unread\(|self\.asked/);
+  expect(source('life/fauna/cast/rust/feathers/src/plume.rs')).not.toMatch(/\bfn (?:strips|bytes|barb_of)\(/);
+  expect(source('life/fauna/cast/rust/body/src/body.rs')).not.toMatch(/\bfn weigh\(/);
+  expect(source('life/fauna/cast/rust/reptiles/src/geo.rs')).not.toMatch(/\bfn (?:box3|knots)\(/);
+  expect(source('life/fauna/cast/rust/reptiles/src/shade.rs')).not.toMatch(/\bfn (?:is_near|ggx|vis)\(/);
+  expect(source('life/fauna/cast/rust/creature-generator/src/world.rs')).not.toMatch(/\bfn (?:unfit|line)\(/);
+  expect(source('life/fauna/cast/rust/creature-generator/src/kin.rs')).not.toMatch(/\bfn top_speed\(/);
+  expect(source('life/fauna/cast/rust/creature-generator/src/form.rs')).not.toMatch(/\bfn smooth01\(/);
+  expect(source('life/fauna/cast/rust/cousins/src/nums.rs')).not.toMatch(/\bfn unread\(|self\.asked/);
 });
 
-checked('fauna/cast/core');
+checked('life/fauna/cast/rust');
 
 test('cast rejects bad options and missing records before growth, and can still serve a record', () => {
-  const c = maker('fauna/cast/core');
+  const c = maker('life/fauna/cast/core');
   function ask(name, text) {
     const bytes = new TextEncoder().encode(text);
     const ptr = c.room(bytes.length);
@@ -75,7 +75,7 @@ test('cast rejects bad options and missing records before growth, and can still 
 });
 
 test('cast links motion as a library and needs no terrain import', () => {
-  const file = readFileSync('src/makers/fauna/cast/core.wasm');
+  const file = readFileSync('src/makers/life/fauna/cast/core.wasm');
   const module = new WebAssembly.Module(file);
   expect(WebAssembly.Module.imports(module)).toEqual([]);
   const names = WebAssembly.Module.exports(module).filter(e => e.kind === 'function').map(e => e.name);
@@ -83,17 +83,17 @@ test('cast links motion as a library and needs no terrain import', () => {
 });
 
 test('made supplies the page with shapes, materials and camera data without drawing a film', () => {
-  const scene = source('made/core/src/base/trace.rs');
+  const scene = source('built/made/rust/src/base/trace.rs');
   expect(scene).toContain('struct Cam');
   expect(scene).not.toMatch(/struct Shot|fn (draw|path|calm)\(/);
-  expect(source('made/core/src/craft/table.rs')).not.toContain('fn flat(');
-  expect(source('made/core/src/craft/mix.rs')).not.toContain('fn sheets(');
-  expect(source('made/core/src/instruments/grow.rs')).not.toContain('fn outline(');
+  expect(source('built/made/rust/src/craft/table.rs')).not.toContain('fn flat(');
+  expect(source('built/made/rust/src/craft/mix.rs')).not.toContain('fn sheets(');
+  expect(source('built/made/rust/src/instruments/grow.rs')).not.toContain('fn outline(');
 });
 
 test('niches has no dependency on offline climate files and rejects missing or invalid land', () => {
-  const c = maker('ground/niches');
-  expect(source('ground/niches/src/lands.rs')).not.toMatch(/std::fs|std::env|Valley::load/);
+  const c = maker('land/local-ground/niches');
+  expect(source('land/local-ground/niches/src/lands.rs')).not.toMatch(/std::fs|std::env|Valley::load/);
   expect(c.head()).toBe(-2);
   const ptr = c.room(6);
   new Uint32Array(c.memory.buffer, ptr, 6).set([... 'valley'].map(v => v.charCodeAt(0)));
@@ -105,21 +105,21 @@ test('niches has no dependency on offline climate files and rejects missing or i
 });
 
 test('niches encodes the land without the native cover summary or sample mix', () => {
-  const folder = 'ground/niches/src/';
+  const folder = 'land/local-ground/niches/src/';
   const rust = readdirSync('src/makers/' + folder).filter(f => f.endsWith('.rs')).map(f => source(folder + f)).join('\n');
   expect(rust).toContain('pub fn told(l: &dyn Land');
   expect(rust).not.toContain('let clock = |_: &str| {}');
   expect(rust).not.toMatch(/pub fn (?:tell|total)\(f: &Field|pub fn told\(p: &Place/);
 });
 
-checked('ground/niches');
-checked('ground/climate');
+checked('land/local-ground/niches');
+checked('land/local-ground/climate');
 
 test('flora keeps the camera record without the offline film renderer', () => {
-  expect(source('flora/fungi/src/trace.rs')).toContain('struct Cam');
-  expect(source('flora/fungi/src/trace.rs')).not.toMatch(/struct Shot|fn draw/);
+  expect(source('life/flora/fungi/src/trace.rs')).toContain('struct Cam');
+  expect(source('life/flora/fungi/src/trace.rs')).not.toMatch(/struct Shot|fn draw/);
   for (const folder of ['fungi', 'small-green']) {
-    expect(source('flora/' + folder + '/src/scenes.rs')).not.toMatch(/fn shot|std::fs::write/);
+    expect(source('life/flora/' + folder + '/src/scenes.rs')).not.toMatch(/fn shot|std::fs::write/);
   }
 });
 
@@ -130,9 +130,9 @@ function send(c, line, ArrayType = Uint8Array) {
 }
 
 for (const folder of ['fungi', 'small-green']) {
-  checked('flora/' + folder);
+  checked('life/flora/' + folder);
   test(folder + ' reports missing, malformed and unknown requests to the caller', () => {
-    const c = maker('flora/' + folder);
+    const c = maker('life/flora/' + folder);
     expect(c.parts()).toBe(-2);
     expect(c.about()).toBe(-2);
     send(c, 'unknown', Float32Array);
@@ -159,27 +159,27 @@ for (const folder of ['fungi', 'small-green']) {
   });
 }
 
-checked('fauna/core');
+checked('life/fauna/rust');
 
 test('small animals leave out the old light and mesh probes and the flower index', () => {
-  expect(source('fauna/small/core/src/reflection.rs')).not.toMatch(/\bfn (?:fres|front)\(/);
-  expect(source('fauna/small/core/src/geo.rs')).not.toMatch(/\bfn bounds\(/);
-  expect(source('fauna/small/core/src/life.rs')).not.toMatch(/\bfn plants\(/);
-  expect(source('fauna/small/core/src/m.rs')).not.toMatch(/\bfn (?:fbm|pow)\(/);
+  expect(source('life/fauna/small/rust/src/reflection.rs')).not.toMatch(/\bfn (?:fres|front)\(/);
+  expect(source('life/fauna/small/rust/src/geo.rs')).not.toMatch(/\bfn bounds\(/);
+  expect(source('life/fauna/small/rust/src/life.rs')).not.toMatch(/\bfn plants\(/);
+  expect(source('life/fauna/small/rust/src/math.rs')).not.toMatch(/\bfn (?:fbm|pow)\(/);
 });
 
-checked('fauna/small/core');
+checked('life/fauna/small/rust');
 
 test('the swimming hull does not compute and discard paddle thrust', () => {
-  expect(source('fauna/motion/core/src/swim.rs')).not.toContain('let _ = self.drive(');
+  expect(source('life/fauna/motion/rust/src/swim.rs')).not.toContain('let _ = self.drive(');
 });
 
-checked('fauna/motion/core');
+checked('life/fauna/motion/rust');
 
-checked('made/core');
+checked('built/made/rust');
 
 test('made reports incomplete and unknown records, invalid runs and malformed waves', () => {
-  const c = maker('made/made');
+  const c = maker('built/made/made');
   expect(c.shapes()).toBe(-2);
   for (const [text, status] of [
     ['base rover', -1], ['base pole rover=bad', -4], ['craft over face=bad', -4], ['base', -2], ['base unknown', -1], ['finds unknown', -1],
@@ -212,21 +212,21 @@ test('made reports incomplete and unknown records, invalid runs and malformed wa
 });
 
 test('Made waves use the spectrum without image pages or native threads', () => {
-  const tools = source('made/core/src/sea/core.rs');
+  const tools = source('built/made/rust/src/sea/core.rs');
   expect(tools).toContain('fn smooth(');
   expect(tools).not.toMatch(/fn threads|struct Page|std::thread/);
-  expect(source('made/core/src/green/figure.rs')).not.toContain('pub fn cost(');
+  expect(source('built/made/rust/src/green/figure.rs')).not.toContain('pub fn cost(');
 });
 
 test('Made traverses its geometry once without dummy jobs or unconditional light branches', () => {
-  expect(source('made/core/src/lib.rs')).not.toContain('mod par;');
+  expect(source('built/made/rust/src/lib.rs')).not.toContain('mod par;');
   for (const file of ['craft/smoke', 'instruments/giant', 'instruments/sky']) {
-    expect(source('made/core/src/' + file + '.rs')).not.toMatch(/par::scope|\|\| true\b/);
+    expect(source('built/made/rust/src/' + file + '.rs')).not.toMatch(/par::scope|\|\| true\b/);
   }
 });
 
 test('flora closes each mesh with exclusive access on every target', () => {
-  const mesh = source('flora/fungi/src/mesh.rs');
+  const mesh = source('life/flora/fungi/src/mesh.rs');
   expect(mesh).toContain('for m in &mut self.mesh');
   expect(mesh).not.toMatch(/std::thread|unsafe impl Sync/);
 });

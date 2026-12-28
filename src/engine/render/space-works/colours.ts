@@ -1,4 +1,4 @@
-import type { WorkPartKind } from '../../../makers/space-works';
+import type { WorkPartKind } from '../../../makers/built/space-works';
 
 export const SPACE_WORK_COLOURS = {
   systemInfraredMark: 0xff4478ff,

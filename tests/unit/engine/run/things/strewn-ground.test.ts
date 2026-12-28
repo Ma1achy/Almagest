@@ -4,13 +4,13 @@ import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/ru
 import { madeCell } from '../../../../../src/engine/run/things/made-land';
 import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { Things } from '../../../../../src/engine/run/things/index';
-import { groundPieces } from '../../../../../src/kinds/ground-pieces/world';
-import { WORLD_KINDS } from '../../../../../src/kinds/world';
+import { groundPieces } from '../../../../../src/kinds/land/ground-pieces/world';
+import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 import { CELLS, STORE, direction, faceOf, texelM } from '../../../../../src/core/math/cube';
-import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { PAINTED } from '../../../../../src/makers/worlds/made/placed';
-import { groundHeight } from '../../../../../src/makers/worlds/land/ground/relief';
-import { blockLevel } from '../../../../../src/makers/worlds/made/strewn';
+import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
+import { PAINTED } from '../../../../../src/makers/land/planet-sites/made/placed';
+import { groundHeight } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
+import { blockLevel } from '../../../../../src/makers/land/planet-sites/made/strewn';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 

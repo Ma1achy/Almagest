@@ -1,9 +1,9 @@
-import { birthGas } from '../../../makers/galaxy/physics/birth-gas';
-import { dispersionHI, dispersionH2, verticalAt } from '../../../makers/galaxy/physics/gas/flow/vertical';
-import { bins } from '../../../makers/galaxy/physics/gas/field';
-import { crowdAt, starCountOf, starsPerPc3 } from '../../../makers/galaxy/scene/crowd';
-import { evalLocalGalaxyDensity3D } from '../../../makers/galaxy/subsystems/stars/camera-starfield';
-import { evalBarSweptGap, evalSpiralResponse } from '../../../makers/galaxy/subsystems/galaxy-field';
+import { birthGas } from '../../../makers/cosmos/galaxy/physics/birth-gas';
+import { dispersionHI, dispersionH2, verticalAt } from '../../../makers/cosmos/galaxy/physics/gas/flow/vertical';
+import { bins } from '../../../makers/cosmos/galaxy/physics/gas/field';
+import { crowdAt, starCountOf, starsPerPc3 } from '../../../makers/cosmos/galaxy/scene/crowd';
+import { evalLocalGalaxyDensity3D } from '../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { evalBarSweptGap, evalSpiralResponse } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { entries, log, missing } from '../../field.ts';
 import type { FieldSite } from '../site';
 import { elementFields } from '../world/elements';

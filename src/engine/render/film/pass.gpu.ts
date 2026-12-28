@@ -1,5 +1,5 @@
 import { succeeded } from '../../../core/result';
-import { heard, noteFault } from '../../../core/workers/spawn';
+import { heard, noteFailure } from '../../../core/workers/spawn';
 import { profileMs } from '../../../core/tape/profile';
 import { attemptAsync, broken } from '../../../core/result';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
@@ -7,7 +7,7 @@ import {deviceMemoryBudget} from '../gpu/memory/budget';
 import {HalationPass} from './halation/pass.gpu';
 import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context.gpu';
-import { filmDevice, grainTexture, type FilmId } from '../../../makers/galaxy/spectrum/film-device';
+import { filmDevice, grainTexture, type FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import leakSource from './instant/leak.wgsl?raw';
 import instantSource from './shaders/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
@@ -191,7 +191,7 @@ export class FilmPass {
         this.metered = null;
         if (result.error.kind === 'changed') return;
         this.reading = 'The film meter could not be read.';
-        noteFault(this.reading, String(result.error.cause));
+        noteFailure(this.reading, result.error.cause);
         return;
       }
       if (this.lease && !this.lease.active) return;

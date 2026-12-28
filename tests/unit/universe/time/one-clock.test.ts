@@ -3,7 +3,7 @@ import { filmMoment, SECOND, steps, UniverseClock, YEAR_S } from '../../../../sr
 import { ageAt, zOfEta } from '../../../../src/universe/time/cosmology';
 import { commonIn, NONE } from '../../../../src/universe/common';
 import { END_OF_LAWS, nowIn, TODAY } from '../../../../src/universe/time/now';
-import { STAGE_SECONDS } from '../../../../src/makers/galaxy/sim/merger/time';
+import { STAGE_SECONDS } from '../../../../src/makers/cosmos/galaxy/sim/merger/time';
 
 const billion = steps(YEAR_S * 1e9);
 

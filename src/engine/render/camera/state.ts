@@ -1,17 +1,17 @@
 import { broken } from '../../../core/result';
 import { filmCamera } from '../film/camera';
 import { finite3 } from '../../../core/math/finite3';
-import type { FilmId } from '../../../makers/galaxy/spectrum/film-device';
+import type { FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import { makeDefaultObs } from './defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, orbitRotationMatrix, TOO_SHORT, type CameraState } from './flight/state';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
 import { resolveCameraPresetForState } from './optics';
 import { eyeNearby } from './grid';
-import { galaxyScale } from '../../../makers/galaxy/scene/units';
+import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
 type XYZ = [number, number, number];
 type Legacy = Partial<CameraState> & {persp?: number; autoPersp?: boolean};

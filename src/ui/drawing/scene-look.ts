@@ -1,7 +1,7 @@
 import { installLook } from '../../engine/render/camera/graph/observe';
 import type { LookId } from '../../engine/render/camera/graph/looks';
-import type { ObsState } from '../../makers/galaxy/obs';
-import type { SenseObs } from '../../makers/galaxy/obs';
+import type { ObsState } from '../../makers/cosmos/galaxy/obs';
+import type { SenseObs } from '../../makers/cosmos/galaxy/obs';
 
 export interface Lent {   on: LookId;   before: ObsState }
 export function lookOf(seenIn: LookId | undefined, now: ObsState, lent: Lent | null): { obs: ObsState | null; lent: Lent | null } {

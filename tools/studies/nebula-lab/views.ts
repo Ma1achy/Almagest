@@ -1,4 +1,4 @@
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../src/makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { studyBuild, type StudyId } from '../../../src/engine/render/study/index';
 import { studyPlace, STUDY_FOV_DEG } from '../../../src/engine/render/study/place';
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';

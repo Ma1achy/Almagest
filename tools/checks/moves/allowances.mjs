@@ -4,7 +4,7 @@ import { writeCounts, writeRules } from '../lists.mjs';
 import { slopPlaces } from '../slop/index.mjs';
 
 const near = path => path.split('/').slice(-2).join('/');
-const holdsNoName = new Set(['src', 'core', 'shaders']);
+const holdsNoName = new Set(['src', 'core', 'rust', 'shaders']);
 const slopKey = path => near(path.split('/').filter((part, i) => !i || path.endsWith('.ts') || !holdsNoName.has(part)).join('/'));
 
 export function allowances(root, texts, moves, edits) {

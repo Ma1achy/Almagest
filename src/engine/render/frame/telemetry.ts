@@ -1,5 +1,5 @@
 import type { Contents } from './contents';
-import type { CameraStarfieldStats } from '../../../makers/galaxy/subsystems/stars/camera-starfield';
+import type { CameraStarfieldStats } from '../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 
 export interface CpuStageTimingsMs {
   hierarchyMs: number;

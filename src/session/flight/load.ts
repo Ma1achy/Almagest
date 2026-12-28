@@ -1,4 +1,4 @@
-import { UNIVERSE_CELL_PC } from '../../core/physics/frames/frames';
+import { UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates';
 import { NOW, placeOf, type Sky } from '../../universe/catalogue/index';
 import { spacing } from '../../universe/address/field';
 import { LEAST } from '../../universe/catalogue/hosts';

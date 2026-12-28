@@ -1,4 +1,4 @@
-import type { Frame } from '../../../core/physics/frames/frames';
+import type { Frame } from '../../../core/physics/frames/coordinates';
 import * as det from '../../../core/math/det';
 import { places } from '../../../universe/systems/orbits/orbit';
 import { AU, type Vector3 } from '../../../universe/systems/record';

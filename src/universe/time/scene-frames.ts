@@ -1,4 +1,4 @@
-import { childFrame, PC_PER_KPC, universeFrame, type Frame } from '../../core/physics/frames/frames';
+import { childFrame, PC_PER_KPC, universeFrame, type Frame } from '../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../core/physics/frames/flight';
 
 export const SCENE_RADIUS = 40;

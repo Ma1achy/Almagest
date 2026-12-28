@@ -2,17 +2,17 @@ import { faceOf } from '../../../core/math/cube';
 import { groundOfCell } from '../../../engine/run/fields/near';
 import { causesOfBody } from '../../../engine/simulate/settlements/system-causes';
 import { surfaceOfWorld } from '../../../engine/simulate/settlements/world-ground';
-import { causeLevel } from '../../../makers/worlds/living/ground/causes';
+import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
 import {
   buildWorldInfrastructure,
   type WorldInfrastructure,
-} from '../../../makers/infrastructure';
+} from '../../../makers/built/infrastructure';
 import {
   buildWorldCivilisation,
-} from '../../../makers/settlements';
-import { evaluateSystemSpaceWorks } from '../../../makers/space-works';
+} from '../../../makers/built/settlements';
+import { evaluateSystemSpaceWorks } from '../../../makers/built/space-works';
 import { broken } from '../../../core/result';
-import { hasPlants } from '../../../makers/worlds/living/of-body';
+import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
 import { entries, log, share, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 

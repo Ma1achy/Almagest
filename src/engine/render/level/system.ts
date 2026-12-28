@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { Frame, Vec3 } from '../../../core/physics/frames/frames';
+import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
 import { radiance } from '../../../core/physics/light/planck';
 import type { BodyScene, Sphere } from '../../simulate/worlds/scene';
 import { ball, ring } from '../debug-picture/sphere';

@@ -1,10 +1,10 @@
 import { StellarUpload } from './upload.gpu';
 import { cameraViewKey, type CameraState } from '../../camera/flight/state';
-import { type GeneratedSplatBuffers } from '../../../../makers/galaxy/presets/procedural/index';
-import { Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/galaxy/types';
-import { fieldLF, stellarSample } from '../../../../makers/galaxy/scene/stellar/luminosity';
-import { hash, StellarTree } from '../../../../makers/galaxy/scene/stellar/tree';
-import { smooth, FIELD_CAP } from '../../../../makers/galaxy/scene/stellar/projection';
+import { type GeneratedSplatBuffers } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import { Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/cosmos/galaxy/types';
+import { fieldLF, stellarSample } from '../../../../makers/cosmos/galaxy/scene/stellar/luminosity';
+import { hash, StellarTree } from '../../../../makers/cosmos/galaxy/scene/stellar/tree';
+import { smooth, FIELD_CAP } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
 import {
   REUSE_MARGIN,
   SUPERSET_CAP,

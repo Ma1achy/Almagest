@@ -1,0 +1,23 @@
+import { CELLS, faceOf, texelM } from '../../../../../core/math/cube';
+import { clamp } from '../../../../../makers/land/terrain-processes/noise';
+import type { Vector3 } from '../../../../../core/physics/light/sunlight';
+import { livingSheet, type Living } from '../../../../../makers/land/planet-sites/living/ground/relief';
+
+const SIDE = 32, MOST = 3000;
+export class LandUnder {
+  private readonly tiles = new Map<string, Float32Array>();
+  made = 0;
+  get radiusKm() { return this.w.radiusM / 1e3; }
+  constructor(private readonly w: Living) {}
+  height(d: Vector3, texelKm: number): number {
+    const level = clamp(Math.round(Math.log2(texelM(this.w.radiusM, 0) / (1e3 * texelKm))), 0, 14), { face, u, v } = faceOf(d), m = CELLS / 2 * 2 ** level, most = 2 * m - 1e-6;
+    const x = clamp((u + 1) * m, 0, most), y = clamp((v + 1) * m, 0, most), i = Math.floor(x / SIDE), j = Math.floor(y / SIDE), t = this.tile(face, level, i, j), a = x - i * SIDE, b = y - j * SIDE, c = Math.floor(a), e = Math.floor(b), p = a - c, q = b - e, o = e * (SIDE + 1) + c;
+    return 1e-3 * ((t[o]! * (1 - p) + t[o + 1]! * p) * (1 - q) + (t[o + SIDE + 1]! * (1 - p) + t[o + SIDE + 2]! * p) * q);
+  }
+  private tile(face: number, level: number, i: number, j: number): Float32Array {
+    const key = `${face}/${level}/${i}/${j}`, had = this.tiles.get(key); if (had) return had;
+    const n = SIDE + 1, h = Float32Array.from(livingSheet(this.w, face, level, i * SIDE, j * SIDE, n, n).h); this.made += n * n;
+    this.tiles.set(key, h); if (this.tiles.size > MOST) this.tiles.delete(this.tiles.keys().next().value!);
+    return h;
+  }
+}

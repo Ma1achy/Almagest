@@ -9,9 +9,9 @@ import { Near, solidsOf } from '../../../../../src/engine/simulate/solid/near';
 import type { Put } from '../../../../../src/engine/simulate/solid/space';
 import { add, along, cross, dot, len, mul, sub, unit, type Turn, type Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';
 import { standing } from '../../../../../src/core/physics/frames/stand';
-import { WORLD_KINDS } from '../../../../../src/kinds/world';
-import { cottage, laidBuilding } from '../../../../../src/kinds/laid-building/world';
-import { LIBRARY, way } from '../../../../../src/kinds/loose-stones/shape';
+import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
+import { cottage, laidBuilding } from '../../../../../src/kinds/built/masonry/world';
+import { LIBRARY, way } from '../../../../../src/kinds/land/loose-stones/shape';
 import { chances } from '../../../../../tools/measure/solid/paths';
 
 const R = 1.7e6, UP = unit([0.3, -0.5, 0.8]), E = unit(cross([0, 0, 1], UP)), N = cross(UP, E), NONE = { forward: 0, right: 0, up: 0, fast: false };

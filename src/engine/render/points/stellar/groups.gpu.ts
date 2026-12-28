@@ -1,11 +1,11 @@
-import { inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc } from '../../../../makers/galaxy/scene/stellar/near-light';
-import { nearMotion, nearWeight } from '../../../../makers/galaxy/subsystems/near/view';
-import { NEAR_ROWS } from '../../../../makers/galaxy/subsystems/stars/stellar-pattern';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE } from '../../../../makers/galaxy/types';
-import { type GalaxyStructureContext } from '../../../../makers/galaxy/subsystems/galaxy-field';
-import { drawnShares, lightOf } from '../../../../makers/galaxy/subsystems/near/field';
-import type { NearRequest } from '../../../../makers/galaxy/subsystems/near/groups.worker';
-import { NEAR_CAP, rowKpc, keep, type NearInput, type NearView, nearInput, type NearList, NearStars } from '../../../../makers/galaxy/subsystems/near/stars';
+import { inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc } from '../../../../makers/cosmos/galaxy/scene/stellar/near-light';
+import { nearMotion, nearWeight } from '../../../../makers/cosmos/galaxy/subsystems/near/view';
+import { NEAR_ROWS } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE } from '../../../../makers/cosmos/galaxy/types';
+import { type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { drawnShares, lightOf } from '../../../../makers/cosmos/galaxy/subsystems/near/starfield';
+import type { NearRequest } from '../../../../makers/cosmos/galaxy/subsystems/near/groups.worker';
+import { NEAR_CAP, rowKpc, keep, type NearInput, type NearView, nearInput, type NearList, NearStars } from '../../../../makers/cosmos/galaxy/subsystems/near/stars';
 
 const NONE = new Float32Array(8 * NEAR_ROWS);
 type Shown = NearList & { visibleLimit: number; view: NearView; keep: Float32Array; drawn?: { key: string; tables: Float32Array[] } };
@@ -122,7 +122,7 @@ export class NearGroups {
     if (this.worker) return true;
     if (typeof Worker === 'undefined' || this.here) return false;
     try {
-      const worker = this.worker = new Worker(new URL('../../../../makers/galaxy/subsystems/near/groups.worker.ts', import.meta.url), { type: 'module' });
+      const worker = this.worker = new Worker(new URL('../../../../makers/cosmos/galaxy/subsystems/near/groups.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }: MessageEvent<NearList>) => {
         if (this.worker !== worker || !this.asked) return;
         this.receive(this.asked, data);

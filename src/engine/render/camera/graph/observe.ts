@@ -5,14 +5,14 @@ import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
 import { eyeBands, EYE_WAVELENGTHS_UM } from '../../../../core/physics/light/filters/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
-import { automaticSeconds, filmDevice, type FilmId } from '../../../../makers/galaxy/spectrum/film-device';
+import { automaticSeconds, filmDevice, type FilmId } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { filmName } from '../../film/rig';
 import { defects, type Defect } from '../../film/parameters';
 import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../optics';
-import { SURVEY_PRESETS } from '../../../../makers/galaxy/spectrum/spectra';
+import { SURVEY_PRESETS } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
 import { instrumentFor } from '../state';
-import type { SurveyPresetId } from '../../../../makers/galaxy/types';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { SurveyPresetId } from '../../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import type { CameraSettings } from '../settings';
 
 export function installIdeal(o:ObsState) {

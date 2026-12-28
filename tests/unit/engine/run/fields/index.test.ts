@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newFields } from '../../../../../src/engine/run/fields/stubs';
 import { kind } from '../../../../../src/engine/run/things/kind';
-import { template } from '../../../../../src/kinds/template/index';
+import { template } from '../../../../../src/kinds/shared/template/index';
 
 const here = { body: 'a', dir: [0, 0, 1], radiusM: 6e6 } as const;
 describe('shared fields', () => {

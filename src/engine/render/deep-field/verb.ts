@@ -19,7 +19,7 @@ import {
   worldBubbleOf,
   type FieldFault,
   type FieldLevel,
-} from '../../../makers/field/face';
+} from '../../../makers/cosmos/magnetism/face';
 import {
   insideAtDepth,
   insideInputFromBody,
@@ -28,7 +28,7 @@ import {
   solveInside,
   type InsideBodyInput,
   type InsideFault,
-} from '../../../makers/inside/face';
+} from '../../../makers/cosmos/interiors/face';
 
 export type DeepFieldVerbFault =
   | { readonly kind: 'unknown-action'; readonly action: string; readonly allowed: readonly string[] }

@@ -1,10 +1,10 @@
 import { orbitalPeriodS } from '../../core/physics/orbits/period';
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../core/result';
 import { SECOND, moment, steps, type Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
-import type { WayGroundSource } from '../../makers/ways/ground-sample';
-import type { WayBodyRecord } from '../../makers/ways/record';
+import type { WayGroundSource } from '../../makers/built/ways/ground-sample';
+import type { WayBodyRecord } from '../../makers/built/ways/record';
 import { obstacles } from '../route/clear';
 import { circle, period } from '../../core/physics/orbits/conic';
 import { above, land, pieces as routePieces, rise, type Ship } from '../ship/fly';
@@ -13,7 +13,7 @@ import type { System } from '../worlds/system';
 import { arrivalOrbit, choose, MANNERS, orbitNear } from '../route/choice';
 import { raise, type Route } from '../route/transfer';
 import { add, clamp, len, unit, type Vector3 } from '../../core/math/vec';
-import { rootOf, systemOf } from '../worlds/worlds';
+import { rootOf, systemOf } from '../worlds/bodies';
 import { planApproachAndDock, type DockingPlan, type DockingTarget } from './docking';
 import { chooseLandingSites, type LandingSite } from './landing-sites';
 

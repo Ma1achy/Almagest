@@ -1,4 +1,4 @@
-import { SAMPLE_RATE_HZ } from '../../../makers/sound/time';
+import { SAMPLE_RATE_HZ } from '../../../makers/shared/sound/time';
 import { BANDS, makeSplitter, weightsInto, type Splitter } from './bands.hot';
 import type { EarBody, Hertz, OutputMode } from '../room/faces';
 import { DEFAULT_PINNA, evaluateHeadDirection, HUMAN_BODY, makeHeadScratch, updateListenerAxes, type HeadScratch } from './head.hot';

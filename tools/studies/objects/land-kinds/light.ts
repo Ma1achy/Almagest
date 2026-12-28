@@ -1,8 +1,8 @@
 import { VISIBLE, SPECTRA, sample as lib } from '../planet-surfaces/materials.ts';
 import { Air, AIR, type AirKind } from '../planet-surfaces/air.ts';
 import { sat } from './lib.ts';
-import { type Mineral, type RGB, MINERAL, VISIBLE_BANDS, EYE_WEIGHTS, at7, toRgb } from '../../../../src/makers/land/history/minerals.ts';
-export { type Mineral, type RGB, MINERAL, blend, toRgb } from '../../../../src/makers/land/history/minerals.ts';
+import { type Mineral, type RGB, MINERAL, VISIBLE_BANDS, EYE_WEIGHTS, at7, toRgb } from '../../../../src/makers/land/terrain-processes/history/minerals.ts';
+export { type Mineral, type RGB, MINERAL, blend, toRgb } from '../../../../src/makers/land/terrain-processes/history/minerals.ts';
 export const spectrum = (n: keyof typeof SPECTRA): RGB => toRgb(um => lib(SPECTRA[n], um));
 export const coat = (n: Mineral): RGB => toRgb(um => at7(MINERAL[n], um)).map(v => -Math.log(v)) as RGB;
 /** Wet ground: light is caught under the film of water (Angstrom 1925): R / (n2 (1 - R) + R). */

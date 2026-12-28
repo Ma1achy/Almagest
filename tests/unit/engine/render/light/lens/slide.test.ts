@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { compute } from '../../shaders/compute';
 import project from '../../../../../../src/engine/render/light/lens/view/project.wgsl?raw';
 import { slideAt, slideOf, SLIDE_STEPS } from '../../../../../../src/engine/render/light/lens/view/slide';
-import { compileBandLut, resolveBandWavelengthsUm } from '../../../../../../src/makers/galaxy/spectrum/spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../../../../src/makers/galaxy/spectrum/band-table';
+import { compileBandLut, resolveBandWavelengthsUm } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../../../../src/makers/cosmos/galaxy/spectrum/band-table';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import sed from '../../../../../../src/generated/default_sed_v2.json';
 

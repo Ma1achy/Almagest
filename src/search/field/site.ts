@@ -1,15 +1,15 @@
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
-import { livingPlanet } from '../../makers/worlds/living/of-body';
-import { lapse } from '../../makers/worlds/living/globe';
-import { wet, type Planet } from '../../makers/worlds/living/record';
-import { groundHeight, type World } from '../../makers/worlds/land/ground/relief';
-import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
+import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { lapse } from '../../makers/land/planet-sites/living/globe';
+import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
+import { groundHeight, type World } from '../../makers/land/planet-sites/land/ground/relief';
+import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/terrain-processes/climate';
 import { faceOf } from '../../core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
 import { landOf, lives } from '../../session/star-systems/scene';
-import { causeLevel } from '../../makers/worlds/living/ground/causes';
-import { growthOf } from '../../makers/flora/sites/grown';
+import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes';
+import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
 import { read, type Moment } from '../../universe/time/clock';
@@ -23,7 +23,7 @@ import { formSystem } from '../../universe/systems/make';
 import { SystemBirth } from '../../universe/systems/discs/ingredients';
 import { bodyOf, stars } from '../../universe/systems/record';
 import { places } from '../../universe/systems/orbits/orbit';
-import { FarStars } from '../far';
+import { FarStars } from '../distance/far';
 import { specOf } from '../find';
 
 export interface FieldAddress {

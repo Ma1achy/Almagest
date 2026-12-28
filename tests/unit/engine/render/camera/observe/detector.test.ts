@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../../../../../src/engine/render/camera/optics';
 import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../../../../../src/engine/render/camera/observe/detector';
 import { migrateCameraV1, restoreCamera } from '../../../../../../src/engine/render/camera/state';
-import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
+import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
@@ -191,7 +191,7 @@ it('uses the SDSS amplifier of the selected filter even when channels move',()=>
 });
 
 it('projects the Euclid infrared detectors onto the VIS grid and leaves custom filters alone', async ()=>{
-  const {SURVEY_PRESETS} = await import('../../../../../../src/makers/galaxy/spectrum/survey-presets.gen');
+  const {SURVEY_PRESETS} = await import('../../../../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen');
   const {bandCamera} = await import('../../../../../../src/engine/render/camera/telescope/pass');
   const survey=SURVEY_PRESETS.euclid_ero;
   const obs={...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds};

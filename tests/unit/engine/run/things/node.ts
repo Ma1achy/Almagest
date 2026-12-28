@@ -1,10 +1,10 @@
 import { parentPort } from 'node:worker_threads';
 import { answer, type CrewCall, type CrewNews } from '../../../../../src/engine/run/jobs/crew';
 import { placing } from '../../../../../src/engine/run/things/place';
-import { takeMap, type MapNote } from '../../../../../src/makers/worlds/living/ground/relief';
-import { tree } from '../../../../../src/kinds/tree/world';
-import { herb } from '../../../../../src/kinds/herb/world';
-import { farWood } from '../../../../../src/kinds/far-wood/world';
+import { takeMap, type MapNote } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { tree } from '../../../../../src/kinds/life/tree/world';
+import { herb } from '../../../../../src/kinds/life/herb/world';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
 
 declare global { var parts: Record<string, number> }
 

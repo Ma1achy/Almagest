@@ -6,7 +6,7 @@ import { cellSeed, cellOf } from './cells';
 import { cellRayDirections } from './rays';
 import { asV3, discoverPlanesAndProbes, validateAndRefineSingleBounce, type PlaneCandidate, validateMultiBounce } from './reflections';
 import { bendPerM, keeps } from '../medium/index';
-import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
+import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import { overGround, thrownBack, mirrored } from './surface';
 
 export interface BounceOptions {

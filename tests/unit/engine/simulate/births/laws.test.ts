@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerBirths } from '../../../../../src/engine/simulate/births/verb';
-import { formations } from '../../../../../src/makers/happenings/births';
-import { HappeningCalendar } from '../../../../../src/makers/happenings/calendar';
+import { formations } from '../../../../../src/makers/shared/happenings/births';
+import { HappeningCalendar } from '../../../../../src/makers/shared/happenings/calendar';
 import { causalRingsOf, evaluateDoublePlanet, momentAtAgeMyr, systemAt, type SystemAtMoment } from '../../../../../src/universe/births/face';
 import { ringFormedMyr } from '../../../../../src/universe/births/satellites/rings';
 import { steps, type Moment } from '../../../../../src/universe/time/clock';

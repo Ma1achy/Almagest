@@ -1,4 +1,4 @@
-import { CARRY_GRID, CARRY_STORED, type CarriedField } from '../../../makers/galaxy/scene/carried';
+import { CARRY_GRID, CARRY_STORED, type CarriedField } from '../../../makers/cosmos/galaxy/scene/carried';
 import { type VtTiles } from './tree/tiles.gpu';
 import { SUM_AT } from './tree/stir';
 

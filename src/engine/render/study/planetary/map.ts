@@ -1,6 +1,6 @@
 // source: tools/studies/planetary/pn.cpp
-import { drawNebula, fbm, rnd, rotate, surface as shellSurface, unit, type Nebula } from '../../../../makers/galaxy/physics/planetary/shape';
-import { haLum } from '../../../../makers/galaxy/physics/planetary/population';
+import { drawNebula, fbm, rnd, rotate, surface as shellSurface, unit, type Nebula } from '../../../../makers/cosmos/galaxy/physics/planetary/shape';
+import { haLum } from '../../../../makers/cosmos/galaxy/physics/planetary/population';
 import measured from './map.json';
 import type { ChannelSpec, StudyBuild, Vector3 } from '../types';
 

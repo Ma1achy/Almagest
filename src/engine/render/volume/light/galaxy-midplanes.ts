@@ -1,6 +1,6 @@
-import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps } from '../../../../makers/galaxy/physics/dust/gas/maps';
-import type { GeneratedSplatBuffers } from '../../../../makers/galaxy/presets/procedural/index';
-import { VT_IDENTITY } from '../../../../makers/galaxy/scene/placement';
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps';
+import type { GeneratedSplatBuffers } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import { VT_IDENTITY } from '../../../../makers/cosmos/galaxy/scene/placement';
 import { vtMidplaneRows } from './midplane';
 import { MAX_SYSTEMS, type VtGalaxy } from '../scene/index';
 

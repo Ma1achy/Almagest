@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { atRotator, ocularRmsNm } from '../../../../../../../src/engine/render/camera/optics';
 import { evaluatePupilSample, pupilPhaseScale } from '../../../../../../../src/engine/render/camera/telescope/optics/pupil';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../../../src/engine/run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../../../../../src/makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
   const cam = cameras.roman_wfi;

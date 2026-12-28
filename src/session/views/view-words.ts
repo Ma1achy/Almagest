@@ -1,4 +1,4 @@
-import { PC_PER_KM } from '../../core/physics/frames/frames';
+import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { LimitsAsked } from '../../engine/render/views/limits';
 import type { Ends } from './words';

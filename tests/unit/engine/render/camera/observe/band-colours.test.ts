@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../../../../../src/makers/galaxy/spectrum/band-colours';
-import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../../../../../src/makers/galaxy/spectrum/spectra';
-import { REGISTERED_BANDS } from '../../../../../../src/makers/galaxy/spectrum/bands.gen';
-import { SURVEY_PRESETS } from '../../../../../../src/makers/galaxy/spectrum/survey-presets.gen';
+import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../../../../../src/makers/cosmos/galaxy/spectrum/band-colours';
+import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import { REGISTERED_BANDS } from '../../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
+import { SURVEY_PRESETS } from '../../../../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen';
 import { cameraSettings } from '../settings';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
-import type { ObsState } from '../../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import { scenarioState } from '../../../run/config/scenario-state';
 
 const custom = (bands: string[], bandPalette?: ObsState['bandPalette']): ObsState => ({ ...makeDefaultObs(), presentMode: 1, surveyPreset: 'custom_bands', halphaNarrowbandWeight: 0, bandIds: bands as ObsState['bandIds'], bandPalette });

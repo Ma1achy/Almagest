@@ -1,6 +1,7 @@
 import { basename, dirname, join, relative } from 'node:path';
 import ts from 'typescript';
 import { resolveFile } from '../../dead/source.mjs';
+import { kindOf as kind } from '../../architecture/groups.mjs';
 import { LAYERS } from '../../rules.mjs';
 import { patternOf } from '../../../cli/twin/file-patterns.mjs';
 import { embeddedPaths } from './embedded.mjs';
@@ -18,7 +19,6 @@ const layer = path => {
   const name = path.split('/')[1];
   return name === 'app' ? LAYERS.length : LAYERS.findIndex(names => names.includes(name));
 };
-const kind = path => /^src\/kinds\/([^/]+)\//.exec(path)?.[1];
 const upward = (a, b) => layer(a) >= 0 && layer(b) > layer(a);
 const betweenKinds = (a, b) => kind(a) && kind(b) && kind(a) !== kind(b);
 

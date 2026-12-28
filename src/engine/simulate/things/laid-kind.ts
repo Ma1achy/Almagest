@@ -1,16 +1,16 @@
 import { each } from '../../../core/math/components';
 import { worldKind, type Kind, type PlaceContext, type Cell, type SettingsSpec, type SettingsOf } from '../../run/things/kind';
-import type { Item, PieceGroup } from '../../../makers/records/things';
+import type { Item, PieceGroup } from '../../../makers/shared/records/things';
 import type { Quat } from '../../../core/physics/matter/types';
 import { type Moment, phase, rate } from '../../../universe/time/clock';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import type { Faces } from '../../run/things/solid';
 import type { Lamp } from '../../../core/physics/light/lamp';
 import type { Mist } from '../../../core/physics/matter/mist';
-import { OLD_MAT } from '../../../makers/craft/laid/dress/pass';
-import { MOST_MATS, coarser, gather, pack, placeOn, spanOf } from '../../../makers/craft/laid/mesh';
-import type { LaidCopy, LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/craft/laid/scene';
-import type { Copy, Laid, Shape, Source } from '../../../makers/craft/laid/shapes';
+import { OLD_MAT } from '../../../makers/built/craft/laid/dress/pass';
+import { MOST_MATS, coarser, gather, pack, placeOn, spanOf } from '../../../makers/built/craft/laid/mesh';
+import type { LaidCopy, LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/built/craft/laid/scene';
+import type { Copy, Laid, Shape, Source } from '../../../makers/built/craft/laid/shapes';
 
 export interface Thing extends Shape { spanM: number; grow: number; mists?: readonly Mist[]; lamps?: readonly Lamp[]; film?: { secs: number; at: readonly number[] } }
 

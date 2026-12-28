@@ -1,5 +1,5 @@
 import { type Vector3, unit, across, cross, spin, len, angle, scale } from '../../core/math/vec';
-import { type FramePosition, type Frame, convertVector, separationPc, commonFrame, move } from '../../core/physics/frames/frames';
+import { type FramePosition, type Frame, convertVector, separationPc, commonFrame, move } from '../../core/physics/frames/coordinates';
 import { gone } from './gone';
 
 export type Rows = [Vector3, Vector3, Vector3];

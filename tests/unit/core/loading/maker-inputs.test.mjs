@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 test('each crust row gives a complete position and moment for one dipole', () => {
-  const folder = 'src/kinds/aurora/core/src/';
+  const folder = 'src/kinds/cosmos/aurora/rust/src/';
   const rows = readFileSync(folder + 'crust.txt', 'utf8').trimEnd().split('\n');
   for (const row of rows) {
     const values = row.trim().split(/\s+/).map(Number);
@@ -18,7 +18,7 @@ function maker(path) {
 }
 
 test('geology rejects unknown designs, incomplete records and queries without a crust or surface', () => {
-  const c = maker('src/makers/land/geology/geology.wasm');
+  const c = maker('src/makers/land/terrain-processes/geology/geology.wasm');
   expect(c.open(6, 32)).toBe(-1);
   expect(c.open(0, 0)).toBe(-4);
   expect(c.crust_part(0)).toBe(-2);
@@ -40,7 +40,7 @@ test('geology rejects unknown designs, incomplete records and queries without a 
 });
 
 test('weather requires a climate and complete page records before sampling', () => {
-  const c = maker('src/kinds/weather/weather.wasm');
+  const c = maker('src/kinds/land/weather/weather.wasm');
   expect(c.run(1)).toBe(-2);
   expect(c.spin(1)).toBe(-2);
   expect(c.fine()).toBe(-2);
@@ -55,7 +55,7 @@ test('weather requires a climate and complete page records before sampling', () 
 });
 
 test('weather light tables reject truncated or inconsistent bands before installing them', () => {
-  const c = maker('src/kinds/weather/weather.wasm');
+  const c = maker('src/kinds/land/weather/weather.wasm');
   const send = (kind, data) => {
     const ptr = c.room(data.length / 4);
     new Uint8Array(c.memory.buffer, ptr, data.length).set(data);
@@ -79,7 +79,7 @@ test('weather light tables reject truncated or inconsistent bands before install
 });
 
 function cast() {
-  const c = maker('src/makers/fauna/cast/core.wasm');
+  const c = maker('src/makers/life/fauna/cast/core.wasm');
   const ask = (op, text, heights = []) => {
     const bytes = new TextEncoder().encode(text);
     const ptr = c.room(bytes.length + heights.length * 4);
@@ -122,7 +122,7 @@ test('cast still supplies the two soil meshes through the same compiled body cat
 });
 
 test('the young disc refuses unprepared grids, short records and missing heat', () => {
-  const c = maker('src/kinds/young-disc/planet-disc.wasm');
+  const c = maker('src/kinds/cosmos/planet-forming-disc/planet-disc.wasm');
   expect(c.scene_row(0, 1, 1, 1, 1, 1)).toBe(-2);
   expect(c.scene_map(0)).toBe(-2);
   expect(c.field_at()).toBe(-2);
@@ -145,14 +145,14 @@ test('the young disc refuses unprepared grids, short records and missing heat', 
 });
 
 test('a disc can have radial flow and just one height sample', async () => {
-  const { readFlow, sceneNumbers } = await import('../../../../src/kinds/young-disc/core');
-  const { birthOf } = await import('../../../../src/makers/worlds/young-disc');
+  const { readFlow, sceneNumbers } = await import('../../../../src/kinds/cosmos/planet-forming-disc/core');
+  const { birthOf } = await import('../../../../src/makers/cosmos/discs/planet-forming-disc');
   const birth = birthOf('giants');
-  const bytes = readFileSync(`src/kinds/young-disc/flow/${birth.flow}.flow`);
+  const bytes = readFileSync(`src/kinds/cosmos/planet-forming-disc/flow/${birth.flow}.flow`);
   const flow = readFlow(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   expect([flow.nt, flow.nq]).toEqual([1, 1]);
   const numbers = sceneNumbers(birth, { shape: [8, 8, 4], octaves: 2, by: [2, 2, 2] }, flow);
-  const c = maker('src/kinds/young-disc/planet-disc.wasm');
+  const c = maker('src/kinds/cosmos/planet-forming-disc/planet-disc.wasm');
   const scene = record => {
     const p = c.room(record.length);
     new Float64Array(c.memory.buffer, p, record.length).set(record);

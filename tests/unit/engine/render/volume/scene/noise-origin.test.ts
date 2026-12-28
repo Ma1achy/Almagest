@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_SET, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../../../../../src/makers/galaxy/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../../../../../src/makers/galaxy/physics/dust/field';
-import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerSum } from '../../../../../../src/makers/galaxy/physics/dust/gamer';
+import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_SET, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
+import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerSum } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer';
 import { VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../../../../../../src/engine/render/volume/layout';
 import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, viewSystems } from '../../../../../../src/engine/render/volume/scene/origin';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';

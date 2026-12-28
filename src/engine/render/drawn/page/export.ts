@@ -2,7 +2,7 @@ import { each } from '../../../../core/math/components';
 import { succeeded, type Result } from '../../../../core/result';
 import { projectPoint3DToScreen, cameraEye, type CameraState } from '../../camera/flight/state';
 import { spawn } from '../../../../core/workers/spawn';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import type { DrawnScene } from '../placement/anchors';
 import { drawPoints, penOf, type Drawings } from '../draw';
 import { recordGif, encodeInWorker, type GifEncoder, type GifFault } from '../lines/page/record';

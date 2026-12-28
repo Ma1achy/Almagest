@@ -1,10 +1,10 @@
 import { attemptAsync, succeeded } from '../../core/result';
 import { unit } from '../../engine/simulate/solid/geometry/vec';
-import { universeFrame } from '../../core/physics/frames/frames';
+import { universeFrame } from '../../core/physics/frames/coordinates';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { openCatalogue } from '../../universe/catalogue';
 import { selectedView } from '../../engine/render/views/view-choice';
-import { resolveStar } from '../../search/far';
+import { resolveStar } from '../../search/distance/far';
 import { specOf } from '../../search/find';
 import { galaxyIn } from '../../session/galaxy/frame';
 import { unusable, type Answer } from '../../session/agent-tools/answer';

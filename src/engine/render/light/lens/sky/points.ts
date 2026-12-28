@@ -1,5 +1,5 @@
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../../../../makers/galaxy/spectrum/band-table';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../makers/galaxy/types';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../../../../makers/cosmos/galaxy/spectrum/band-table';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../makers/cosmos/galaxy/types';
 import { SplatArchetype, SplatFlags, SplatProvenance, metaArchetype, metaFlags, metaProvenance } from '../../../../../generated/abi.gen';
 
 export const CELLS = [256, 128] as const;

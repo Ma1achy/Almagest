@@ -13,13 +13,13 @@ import { buildScene } from '../../../../../src/engine/render/drawn/sheets/scene'
 import { defaultCamera, cameraEye, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
 import { pageCamera } from '../../../../../src/engine/render/drawn/lines/page/camera';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { lensAsk } from '../../../../../src/engine/render/drawn/lines/sky/lens-ask';
 import { scenarioState } from '../../run/config/scenario-state';
 import { pageAsk } from '../../../../../src/engine/render/drawn/lines/page/index';
 import { PagePicture } from '../../../../../src/engine/render/drawn/lines/page/picture';
-import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { drawnScene } from '../../../../../src/engine/render/drawn/placement/anchors';
 import { FirstSky } from '../../../../../src/engine/render/drawn/lines/galaxy/scene';
 

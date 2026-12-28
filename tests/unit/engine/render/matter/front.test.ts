@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { SUBSTANCES } from '../../../../../src/makers/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
 import { MatterTable, substanceFloats } from '../../../../../src/engine/render/matter/table';
 import type { Bands } from '../../../../../src/core/physics/light/bands';
 import { run } from './probe';

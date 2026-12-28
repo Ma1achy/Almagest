@@ -1,5 +1,5 @@
-import { lightFor, stellarBudget } from '../../makers/galaxy/physics/galaxy-model';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import { lightFor, stellarBudget } from '../../makers/cosmos/galaxy/physics/galaxy-model';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { galaxyAddrKey } from '../../names/change/address';
 import type { ChangeValue, UniverseChanges } from '../../names/change/updates';
 import type { GalaxyAt } from '../../universe/address/index';

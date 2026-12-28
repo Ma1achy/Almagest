@@ -6,7 +6,7 @@ import { cloneGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile
 import { buildSave, openSave, packSave, type OpenSaveResult, type SaveResolvers } from '../../names/saving/write';
 import type { UniverseChanges } from '../../names/change/updates';
 import { MOST_CHANGES, MOST_JSON, refusal } from '../../names/saving/check';
-import { WORLD } from '../../names/place/text';
+import { WORLD } from '../../names/place/description/text';
 import { USUAL_UNIVERSE, isUniverse } from '../../core/random/universe';
 import type { SavedWorldView as SavedView } from '../../session/world-face';
 import { SAVE_FORMAT } from '../../names/saving/write';

@@ -1,5 +1,5 @@
 import {lookFor} from '../graph/looks';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
 import {bandMean, lineFilterWeight} from '../../../../core/physics/light/gas/recombination';
 

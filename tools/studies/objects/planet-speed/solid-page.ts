@@ -1,12 +1,13 @@
-import { type Vector3, airless, dot } from '../../../../src/kinds/planet/data';
-import { Planet } from '../../../../src/kinds/planet/layer.gpu';
-import { type Camera, DEFAULT, type Sources } from '../../../../src/kinds/planet/settings';
-import { Solid } from '../../../../src/kinds/planet/solid/pass.gpu';
-import { type BakedPage, type PageKey, PAGE, type SolidLook, type SolidSources, wanted } from '../../../../src/kinds/planet/solid/pages';
+import { planetShaderPath } from './shader-path.mjs';
+import { type Vector3, airless, dot } from '../../../../src/kinds/land/planet/data';
+import { Planet } from '../../../../src/kinds/land/planet/layer.gpu';
+import { type Camera, DEFAULT, type Sources } from '../../../../src/kinds/land/planet/settings';
+import { Solid } from '../../../../src/kinds/land/planet/solid/pass.gpu';
+import { type BakedPage, type PageKey, PAGE, type SolidLook, type SolidSources, wanted } from '../../../../src/kinds/land/planet/solid/pages';
 import { resolveWgslModule } from '../../../../src/engine/render/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface SolidShot { R: number; at: Vector3; alt: number; fwd: Vector3; up: Vector3; fov: number; star: Vector3; w: number; h: number; look: SolidLook; frames: number; mean: number; out: string; perFrame: number; layers: number;   jump?: boolean; fade?: boolean;   relight?: boolean }
-const src = <T extends string>(...n: T[]) => Object.fromEntries(n.map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as Record<T, string>;
+const src = <T extends string>(...n: T[]) => Object.fromEntries(n.map(k => [k, resolveWgslModule(planetShaderPath(k), WGSL)])) as Record<T, string>;
 const ask = async (keys: PageKey[]): Promise<BakedPage[]> => { const r = await fetch('/pages', { method: 'POST', body: JSON.stringify(keys.map(k => [k.face, k.level, k.i, k.j])) }), b = await r.arrayBuffer(), one = 32 + PAGE * PAGE * 8; return keys.map((k, q) => { const h = new Float32Array(b, q * one, 8); return { ...k, mid: h[4]!, lo: h[5]!, hi: h[6]!, high: new Uint16Array(b, q * one + 32, PAGE * PAGE * 2), look: new Uint8Array(b, q * one + 32 + PAGE * PAGE * 4, PAGE * PAGE * 4) }; }); };
 export async function solidShot(o: SolidShot) {
   const a = await navigator.gpu.requestAdapter(), dev = await a!.requestDevice(), errors: string[] = []; dev.addEventListener('uncapturederror', e => { if (errors.length < 4) errors.push((e as GPUUncapturedErrorEvent).error.message); });

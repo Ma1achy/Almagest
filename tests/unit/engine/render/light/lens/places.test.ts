@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../../../../src/engine/render/light/lens/view/places';
 import { pointRows, resolvedShare, starSky, CELLS } from '../../../../../../src/engine/render/light/lens/sky/points';
-import { compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../../src/makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../../../../src/generated/abi.gen';
 import { fedHole } from '../../../../../../src/engine/simulate/worlds/scene';
 import { readSystem } from '../../../../../../src/session/star-systems/system';

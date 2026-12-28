@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { computeCameraPixelScaleArcsec } from '../../../../../src/engine/render/camera/optics';
-import { REGISTERED_BANDS } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
 import {
   FRAME_TABLE_ENTRY_BYTES,
   FrameTableWord,
@@ -18,8 +18,8 @@ import type {
   Transport,
   RigidMap,
   TidalMap,
-} from '../../../../../src/makers/galaxy/scene/deformation';
-import type { buildGalaxyScene, GalaxySpec } from '../../../../../src/makers/galaxy/scene/galaxy-spec';
+} from '../../../../../src/makers/cosmos/galaxy/scene/deformation';
+import type { buildGalaxyScene, GalaxySpec } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import type { LinearReadback as Result, LinearReadbackOptions } from '../../../../../src/engine/render/camera/readback';
 
 describe('renderer contracts', () => {

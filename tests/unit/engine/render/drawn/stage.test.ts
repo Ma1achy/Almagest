@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { firstDots } from '../../../../../src/engine/render/drawn/lines/dots';
 import { type CameraState, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { beforeAll, vi, describe, it, expect } from 'vitest';
-import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { recorder } from './recorder';
 import { DrawnStage } from '../../../../../src/engine/render/drawn/paint/stage.gpu';
 import { recording } from '../gpu/recording';

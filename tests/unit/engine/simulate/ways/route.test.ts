@@ -23,9 +23,9 @@ import {
   WayTileStore,
   planMigrationWay,
   wayAtMoment,
-} from '../../../../../src/makers/ways';
+} from '../../../../../src/makers/built/ways';
 import { exhaustiveDijkstraOnFace0 } from './dijkstra';
-import { way, wayPart, sure } from '../../../makers/ways/kit';
+import { way, wayPart, sure } from '../../../makers/built/ways/kit';
 import { makeTestPlanetSource } from './planet';
 import { moment, YEAR_S, SECOND, filmMoment } from '../../../../../src/universe/time/clock';
 import { draw } from '../../../../../src/core/random/chain';

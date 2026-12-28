@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { ALL_SCENARIOS } from '../../../../../src/makers/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { stellarPattern } from '../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
-import { starLayerFace } from '../../../../../src/makers/galaxy/physics/stellar/layers';
+import { ALL_SCENARIOS } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { stellarPattern } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
+import { starLayerFace } from '../../../../../src/makers/cosmos/galaxy/physics/stellar/layers';
 import { NearGroups } from '../../../../../src/engine/render/points/stellar/groups.gpu';
 
 it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger', 'deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {

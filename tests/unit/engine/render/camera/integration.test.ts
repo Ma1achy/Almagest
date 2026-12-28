@@ -2,7 +2,7 @@ import { computeCameraPixelScaleArcsec, PHYSICAL_CAMERA_PRESETS } from '../../..
 import { compileLensAndSkyUniforms } from '../../../../../src/engine/render/light/lens/lensing';
 import { detectorUniforms } from '../../../../../src/engine/render/camera/observe/detector';
 import { bandKernel } from '../../../../../src/engine/render/camera/telescope/optics/psf';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { renderGrid } from '../../../../../src/engine/render/camera/grid';
 import { cameraFocalPx, cameraRotationMatrix, cameraScalePx } from '../../../../../src/engine/render/camera/flight/state';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';

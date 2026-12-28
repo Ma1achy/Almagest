@@ -2,7 +2,7 @@ import { Lease } from './lease.gpu';
 import { frameAction } from '../../../core/workers/frame-action';
 import { broken, failed, succeeded, unhandled, type Result } from '../../../core/result';
 import { browserOf } from '../../../core/runtime/browser';
-import { heard } from '../../../core/workers/spawn';
+import { cancelled, heard } from '../../../core/workers/spawn';
 import { sanitise } from './finite';
 import { askDevice, takeDevice, mark } from './request.gpu';
 import type { BodyScene } from '../../simulate/worlds/scene';
@@ -337,7 +337,7 @@ export class GpuContext {
 
   fail(error: unknown) {
     if (this.phase === 'closed' || this.phase === 'failed' || this.phase === 'reconnecting') return;
-    if (error instanceof DOMException && error.name === 'AbortError') return;
+    if (cancelled(error)) return;
     if (error && typeof error === 'object') { if (this.seen.has(error)) return; this.seen.add(error); }
     const message = error instanceof Error ? error.message : String(error);
     this.lastError = message;
@@ -360,7 +360,7 @@ export class GpuContext {
   }
 
   frameFailed(error: unknown) {
-    if (this.phase !== 'ready' || error instanceof DOMException && error.name === 'AbortError') return;
+    if (this.phase !== 'ready' || cancelled(error)) return;
     if (error instanceof DeviceLoss) return this.fail(error);
     if (error && typeof error === 'object') { if (this.seen.has(error)) return; this.seen.add(error); }
     const message = error instanceof Error ? error.message : String(error);

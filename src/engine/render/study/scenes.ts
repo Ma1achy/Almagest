@@ -1,4 +1,4 @@
-import type { BandColour } from '../../../makers/galaxy/spectrum/band-colours';
+import type { BandColour } from '../../../makers/cosmos/galaxy/spectrum/band-colours';
 import type { StudyId } from './index';
 import type { ShellStudyId } from './debris/shells';
 

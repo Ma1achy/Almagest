@@ -73,7 +73,7 @@ ratio = {n: [[[round(grid[z][a][n][1][k], 6) for k in keep] for a in ALPHAS] for
 ratio['Hb'] = [[[1.0 for _ in keep] for _ in ALPHAS] for _ in ZS]
 json.dump({
     'provenance': 'Groves, Dopita & Sutherland 2004, ApJS 153, 9 (astro-ph/0404175 TeX source), dusty radiation-pressure '
-                  'dominated NLR models, n_H = 1000 cm^-3, visible line ratios wrt Hbeta; baked by tools/nebular/bake_agn_nlr.py. '
+                  'dominated NLR models, n_H = 1000 cm^-3, visible line ratios wrt Hbeta; baked by tools/build/nebular/bake_agn_nlr.py. '
                   '[NII]6548 = 6583/3.05 and [SIII] 9532/9069 = 2.44 added from transition probabilities; columns failing '
                   'Case B Halpha/Hbeta 2.6-3.6 dropped.',
     'zSolar': [float(z) for z in ZS], 'alpha': ALPHAS, 'log10U0': [LOGU[k] for k in keep],

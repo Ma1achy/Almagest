@@ -8,7 +8,7 @@ import toneWgsl from '../shaders/senses-tone.wgsl?raw';
 import { HEAT_FLOATS, heatRow, heatScale } from './heat';
 import { keyPicture, keyZoom } from '../meter/key';
 import { senseKey, type Told } from './legend';
-import type { SenseObs } from '../../../../makers/galaxy/obs';
+import type { SenseObs } from '../../../../makers/cosmos/galaxy/obs';
 import { KEY, RAMP, SPAN, WEIGH, mediumOf, reach } from './sense';
 import { eachPx, momentOf, heatCode, SENSE_BYTES, TONE_BYTES, senseRow } from './samples';
 

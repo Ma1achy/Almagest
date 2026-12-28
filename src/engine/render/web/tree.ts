@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { type MomentCell, type Moments, subMomentsOf, emptyMoments, addGalaxyMoment, addMoments } from '../../simulate/web/moments';
 import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { COARSEST } from '../../../universe/address/field';

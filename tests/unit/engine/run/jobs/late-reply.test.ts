@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
-import { template } from '../../../../../src/kinds/template';
+import { template } from '../../../../../src/kinds/shared/template';
 
 it('does not pass a late reply from the old maker to the new request', async () => {
   const calls: ((value: object) => void)[] = [];

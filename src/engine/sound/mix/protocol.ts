@@ -1,6 +1,6 @@
 import { BAND_HZ } from '../room/faces';
-import { SOUND_RECORDS } from '../../../makers/sound/records/catalogue';
-import { impedance } from '../../../makers/sound/wave/medium';
+import { SOUND_RECORDS } from '../../../makers/shared/sound/records/catalogue';
+import { impedance } from '../../../makers/shared/sound/wave/medium';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import type { Decibels, Facing, OutputMode, Path, SoundKind, SoundScene } from '../room/faces';
 import { DEFAULT_PINNA } from './head.hot';

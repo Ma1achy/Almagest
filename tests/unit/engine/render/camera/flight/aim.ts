@@ -1,5 +1,5 @@
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
-import type { Vec3 } from '../../../../../../src/core/physics/frames/frames';
+import type { Vec3 } from '../../../../../../src/core/physics/frames/coordinates';
 
 export function rayMissPx(camera: CameraState, target: Vec3, px: number, py: number): number {
   const f = Math.fround;

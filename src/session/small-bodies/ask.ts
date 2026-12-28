@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
-import { cometNow } from '../../makers/small-bodies/comet-now';
-import { beltMember, beltSummary, ringPiecesSummary } from '../../makers/small-bodies/population';
+import { cometNow } from '../../makers/cosmos/small-bodies/comet-now';
+import { beltMember, beltSummary, ringPiecesSummary } from '../../makers/cosmos/small-bodies/population';
 import { say } from '../../search/place-asked';
 import type { VerbAsk, VerbFault } from '../plug/contract';
 

@@ -1,10 +1,10 @@
 import { words, type Moment } from '../../../universe/time/clock';
-import { chance01, clamp, dcos, dpow, dsin, ease5, mix, smoothStep, type Vec3 } from '../../../makers/motion/det';
-import { gaitForSpeed, type GaitState } from '../../../makers/motion/gait';
-import { stancePush } from '../../../makers/motion/law.twin';
-import type { CompiledBody, CompiledLeg } from '../../../makers/motion/record';
-import { footSpeedMps } from '../../../makers/motion/stride-table';
-import { evaluateWayAtStride, type MotionWay, type WaySample } from '../../../makers/motion/way';
+import { chance01, clamp, dcos, dpow, dsin, ease5, mix, smoothStep, type Vec3 } from '../../../makers/shared/motion/det';
+import { gaitForSpeed, type GaitState } from '../../../makers/shared/motion/gait';
+import { stancePush } from '../../../makers/shared/motion/law.twin';
+import type { CompiledBody, CompiledLeg } from '../../../makers/shared/motion/record';
+import { footSpeedMps } from '../../../makers/shared/motion/stride-table';
+import { evaluateWayAtStride, type MotionWay, type WaySample } from '../../../makers/shared/motion/way';
 
 export type Ground = (xM: number, yM: number) => number;
 
@@ -54,7 +54,7 @@ export function footholdForStep(stepping: Stepping, legIndex: number, stepNumber
   const baseX = anchor.posM[0] + cy * (localX + jx) - sy * (localY + jy);
   const baseY = anchor.posM[1] + sy * (localX + jx) + cy * (localY + jy);
 
-  // source: src/makers/fauna/core/src/go/rig.rs: of nine places round the foothold the one with the most level ground.
+  // source: src/makers/life/fauna/rust/src/go/rig.rs: of nine places round the foothold the one with the most level ground.
   const halfSole = Math.max(0.02, 0.5 * leg.printLengthM);
   const searchStep = 0.07 * body.hipHeightM;
   let bestCost = Infinity;

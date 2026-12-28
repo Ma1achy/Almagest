@@ -1,6 +1,6 @@
-import type { SurfaceQuery } from '../../../makers/settlements/terrain';
-import type { Metres, UnitDir3 } from '../../../makers/settlements/units';
-import { localToSphereDir } from '../../../makers/settlements/world';
+import type { SurfaceQuery } from '../../../makers/built/settlements/siting/terrain';
+import type { Metres, UnitDir3 } from '../../../makers/built/settlements/units';
+import { localToSphereDir } from '../../../makers/built/settlements/world';
 import type { GroundNow } from '../../run/fields/near';
 
 const DAYS = 365, FULL_GROWTH = 3000;

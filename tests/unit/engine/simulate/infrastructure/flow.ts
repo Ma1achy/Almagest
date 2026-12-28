@@ -1,4 +1,4 @@
-import { type SolvedNet, type HouseServiceReading, type Net, type NetNode, INFRASTRUCTURE_DESIGN_BASES, type NetLink } from '../../../../../src/makers/infrastructure';
+import { type SolvedNet, type HouseServiceReading, type Net, type NetNode, INFRASTRUCTURE_DESIGN_BASES, type NetLink } from '../../../../../src/makers/built/infrastructure';
 
 export function checkNetConservation(solved: SolvedNet): { readonly ok: boolean; readonly delta: number } {
   const totalIn = solved.totalSourceIn + solved.totalStoreDischarged;

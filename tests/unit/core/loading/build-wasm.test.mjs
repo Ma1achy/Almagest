@@ -16,12 +16,12 @@ test('each cdylib builds into the one file its caller loads', () => {
 });
 
 test('a crate with no matching loader cannot overwrite another maker', () => {
-  expect(() => destination(resolve('src/makers/ground/core'), 'missing')).toThrow(/Declare .*missing.wasm once with wasmCore/);
+  expect(() => destination(resolve('src/makers/land/local-ground/rust'), 'missing')).toThrow(/Declare .*missing.wasm once with wasmCore/);
 });
 
 test('the engineer maker can use every shared deer body method in a release build', () => {
-  const body = readFileSync('src/makers/fauna/core/src/body/body.rs', 'utf8');
-  const engineer = readFileSync('src/makers/made/core/src/green/figure.rs', 'utf8');
+  const body = readFileSync('src/makers/life/fauna/rust/src/body/body.rs', 'utf8');
+  const engineer = readFileSync('src/makers/built/made/rust/src/green/figure.rs', 'utf8');
   for (const method of ['pose_text', 'skin']) {
     expect(engineer).toContain('.' + method + '(');
     const declaration = 'pub fn ' + method + '(';
@@ -31,9 +31,9 @@ test('the engineer maker can use every shared deer body method in a release buil
 });
 
 test('a maker linking an rlib without bindings has a separate build directory from its cdylib', () => {
-  const folder = resolve('src/makers/fauna');
-  const motion = destination(join(folder, 'motion/core'), 'rosse-motion');
-  const cast = destination(join(folder, 'cast/core'), 'cast');
-  const small = destination(join(folder, 'small/core'), 'small-animals');
+  const folder = resolve('src/makers/life/fauna');
+  const motion = destination(join(folder, 'motion/rust'), 'rosse-motion');
+  const cast = destination(join(folder, 'cast/rust'), 'cast');
+  const small = destination(join(folder, 'small/rust'), 'small-animals');
   expect(new Set([motion.directory, cast.directory, small.directory]).size).toBe(3);
 });

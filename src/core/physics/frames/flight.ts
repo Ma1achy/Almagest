@@ -1,4 +1,4 @@
-import type { Frame } from './frames';
+import type { Frame } from './coordinates';
 
 export interface FlightFrames {
   scene: Frame;

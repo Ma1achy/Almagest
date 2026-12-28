@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
-import { galaxyInput } from '../../../src/makers/galaxy/physics/galaxy-model';
-import { GalaxyPotential } from '../../../src/makers/galaxy/physics/potential';
-import { params } from '../../../src/makers/galaxy/physics/data/params';
+import { PRESETS } from '../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { galaxyInput } from '../../../src/makers/cosmos/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../../src/makers/cosmos/galaxy/physics/potential';
+import { params } from '../../../src/makers/cosmos/galaxy/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
 const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^(?:import |\s*\/\/).*\n/gm, '');

@@ -1,6 +1,6 @@
 import { faceOf } from '../../core/math/cube';
 import { groundOfCell, type GroundNow } from '../../engine/run/fields/near';
-import type { Land } from '../../makers/worlds/land/ground/relief';
+import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../flight/travel';
 
 export function waterDepth(land: Land,radiusM:number,frame:string,level:number) {

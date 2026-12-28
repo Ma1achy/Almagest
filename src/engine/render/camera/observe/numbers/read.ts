@@ -1,18 +1,18 @@
-import { ELEMENTS, alphaFePrior, composition, type Element } from '../../../../../makers/galaxy/physics/abundances';
-import { params as p } from '../../../../../makers/galaxy/physics/data/params';
-import { oh12 } from '../../../../../makers/galaxy/physics/gas/light/metallicity';
-import { DIG_FRACTION, GAS_PHASES, GAS_PARAM_VEC4, GAS_TABLE, HALPHA_UNIT } from '../../../../../makers/galaxy/physics/dust/gas/maps';
+import { ELEMENTS, alphaFePrior, composition, type Element } from '../../../../../makers/cosmos/galaxy/physics/abundances';
+import { params as p } from '../../../../../makers/cosmos/galaxy/physics/data/params';
+import { oh12 } from '../../../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
+import { DIG_FRACTION, GAS_PHASES, GAS_PARAM_VEC4, GAS_TABLE, HALPHA_UNIT } from '../../../../../makers/cosmos/galaxy/physics/dust/gas/maps';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../core/physics/light/spectrum-domain';
-import { KAPPA_D } from '../../../../../makers/galaxy/physics/gas/light/metallicity';
-import { stellarML } from '../../../../../makers/galaxy/physics/galaxy-model';
-import type { GasProfiles } from '../../../../../makers/galaxy/physics/gas/profiles';
+import { KAPPA_D } from '../../../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
+import { stellarML } from '../../../../../makers/cosmos/galaxy/physics/galaxy-model';
+import type { GasProfiles } from '../../../../../makers/cosmos/galaxy/physics/gas/profiles';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../../../../../generated/abi.gen';
-import { VolumeKind } from '../../../../../makers/galaxy/types';
-import { half, youngClass } from '../../../../../makers/galaxy/scene/regions/young-map';
+import { VolumeKind } from '../../../../../makers/cosmos/galaxy/types';
+import { half, youngClass } from '../../../../../makers/cosmos/galaxy/scene/regions/young-map';
 import { darkRamp, shown, type RGB } from '../dark-matter-look';
 import { keyLength, type Key } from '../../meter/key';
 
-import type { NumberElement, NumberId, NumberPart, NumberPhase, NumberRamp, NumbersObs } from '../../../../../makers/galaxy/obs';
+import type { NumberElement, NumberId, NumberPart, NumberPhase, NumberRamp, NumbersObs } from '../../../../../makers/cosmos/galaxy/obs';
 export const NUMBER_PHASES = ['all', 'molecular', 'atomic', 'cold', 'warm'] as const;
 export const NUMBER_ELEMENTS = ['H', ...ELEMENTS] as const;
 

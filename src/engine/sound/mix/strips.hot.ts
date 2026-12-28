@@ -1,4 +1,4 @@
-import { SAMPLE_RATE_HZ } from '../../../makers/sound/time';
+import { SAMPLE_RATE_HZ } from '../../../makers/shared/sound/time';
 
 export const STRIPS_PER_S = 8, STRIP = SAMPLE_RATE_HZ / STRIPS_PER_S;
 // source: 8 s of sound on its way: 2.7 km in air of 20 C, 12 km in water.

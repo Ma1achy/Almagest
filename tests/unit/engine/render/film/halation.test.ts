@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {filmDevice,library,type FilmId,type Medium} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice,library,type FilmId,type Medium} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {bands,gate,cameraGate,edgeSlope,coating,reflectance,support,transport} from '../../../../../src/engine/render/film/halation/mc';
 import {hasTable,loadTable,projectKernels,stencils,tableIds} from '../../../../../src/engine/render/film/halation';
 

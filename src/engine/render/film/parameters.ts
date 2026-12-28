@@ -4,7 +4,7 @@ import {cineSeconds} from '../../../../data/devices/imax';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../../data/parts/ageing.json';
 import handling from '../../../../data/parts/defects.json';
-import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from '../../../makers/galaxy/spectrum/film-device';
+import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 
 export interface FilmFrame {
   id: FilmId;

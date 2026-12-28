@@ -1,4 +1,4 @@
-import type { Recipe } from '../../../makers/records/form';
+import type { Recipe } from '../../../makers/shared/records/form';
 import type { Moment } from '../../../universe/time/clock';
 import {
   evaluateWorkLifecycleAt,
@@ -8,7 +8,7 @@ import {
   type WorkLifecycleSnapshot,
   type WorkPart,
   type WorkTimelineEvent,
-} from '../../../makers/space-works';
+} from '../../../makers/built/space-works';
 
 export interface DissectedPartRow {
   readonly id: string;

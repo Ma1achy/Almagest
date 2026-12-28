@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { ParticleFault } from '../../../makers/particles/faults';
-import type { ParticleSourceRecord } from '../../../makers/particles/types';
-import { activeParticleWindow, type ParticleWindow } from '../../../makers/particles/window';
+import type { ParticleFault } from '../../../makers/shared/particles/faults';
+import type { ParticleSourceRecord } from '../../../makers/shared/particles/types';
+import { activeParticleWindow, type ParticleWindow } from '../../../makers/shared/particles/window';
 import type { Moment } from '../../../universe/time/clock';
 import { gatheringsAt, gatheringsLeaving, groupFor, type ParticleGroup } from './levels';
 

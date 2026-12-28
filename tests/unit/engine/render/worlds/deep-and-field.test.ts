@@ -1,6 +1,6 @@
 import deepFieldPlug from '../../../../../src/session/deep-field/plug';
 import { describe, it, expect } from 'vitest';
-import { SOLAR_SYSTEM_PRESETS, solveInside, insideAtDepth, insideAt } from '../../../../../src/makers/inside/face';
+import { SOLAR_SYSTEM_PRESETS, solveInside, insideAtDepth, insideAt } from '../../../../../src/makers/cosmos/interiors/face';
 import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/period';
 import { EARTH_KG, SUN_M, AU } from '../../../../../src/universe/systems/record';
 import { totalMass } from '../../../../../src/universe/elements';
@@ -14,10 +14,10 @@ import {
   solveField,
   fieldAtPoint,
   traceFieldLine,
-} from '../../../../../src/makers/field/face';
+} from '../../../../../src/makers/cosmos/magnetism/face';
 import { drawCoreCut, drawFieldLines, drawAuroralOval, askDeepField } from '../../../../../src/engine/render/deep-field/index';
 import { formSystem } from '../../../../../src/universe/systems/make';
-import { magneticWorldMaps } from '../../../../../src/kinds/planet/maps/magnetic';
+import { magneticWorldMaps } from '../../../../../src/kinds/land/planet/maps/magnetic';
 import { fieldOf } from '../../../../../src/search/fields';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { NONE } from '../../../../../src/universe/common';
@@ -44,7 +44,7 @@ const SOLAR_REFERENCE: Readonly<Record<string, {
   neptune: { radiusM: 2.4622e7, radiusTol: 0.12, flattening: 0.01708, flatAbsTol: 0.005 },
 };
 
-describe('Interiors of bodies (src/makers/inside)', () => {
+describe('Interiors of bodies (src/makers/cosmos/interiors)', () => {
   it('reproduces Solar System masses, radii, and Darwin-Radau spin flattenings within stated tolerances', () => {
     for (const [name, ref] of Object.entries(SOLAR_REFERENCE)) {
       const preset = SOLAR_SYSTEM_PRESETS[name]!;

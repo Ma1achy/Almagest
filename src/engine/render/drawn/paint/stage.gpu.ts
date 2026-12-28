@@ -1,7 +1,7 @@
 import { drawings } from './resources';
 import { spawn, noteFault } from '../../../../core/workers/spawn';
 import { type CameraState } from '../../camera/flight/state';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import type { DrawnScene } from '../placement/anchors';
 import { standAt } from '../draw';
 import { dryFor } from '../marks/dry';

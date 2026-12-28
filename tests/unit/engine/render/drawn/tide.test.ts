@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { stretchThin, TEAR, torn, sceneLines } from '../../../../../src/engine/render/drawn/lines/galaxy/tide';
-import { generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
+import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { sheets } from './art';
 import { dotWidth, firstDot } from '../../../../../src/engine/render/drawn/lines/dots';
 import { InkPage } from '../../../../../src/engine/render/drawn/page/index';

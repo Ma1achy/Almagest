@@ -6,12 +6,12 @@ import {
   explainWeatherAt,
   sampleWeatherTile,
   TILE_CHANNELS,
-} from '../../../../../src/makers/weather';
+} from '../../../../../src/makers/land/weather';
 import { fieldAnswer, fieldOf, readField } from '../../../../../src/search/fields';
 import { fieldSite } from '../../../../../src/search/field/site';
 import { steps } from '../../../../../src/universe/time/clock';
 import { gridReads } from '../../../engine/render/volume/grid-reads';
-import { EARTH, earthClimate } from '../../../kinds/weather/worlds';
+import { EARTH, earthClimate } from '../../../kinds/land/weather/worlds';
 import { valueOf } from '../../../names/value';
 import { catalogueSample } from '../../../search/field/catalogue';
 

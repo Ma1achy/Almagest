@@ -1,7 +1,7 @@
 import type { Millimetres } from '../../../core/units';
 import { broken } from '../../../core/result';
-import { filmDevice } from '../../../makers/galaxy/spectrum/film-device';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import { filmDevice } from '../../../makers/cosmos/galaxy/spectrum/film-device';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 import { cameraFocalPx, type CameraState } from './flight/state';
 import { instrumentFor } from './state';
 

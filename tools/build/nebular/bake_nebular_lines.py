@@ -40,7 +40,7 @@ print('Hb/Q at Z=0, 1 Myr, logU=-2 (Lsun):', hb, ' Ha/Hb', 10 ** (table['Ha'][8]
       ' [NII]/Ha', 10 ** (table['NII6584'][8][1][4] - table['Ha'][8][1][4]))
 json.dump({
     'provenance': 'Byler et al. 2017, ApJ 840, 44: FSPS nebular grid ZAU_ND_mist.lines (FSPS commit 53541859, MIT), '
-                  'selected lines baked by tools/nebular/bake_nebular_lines.py. log10(L_line / Q) in Lsun per photon/s.',
+                  'selected lines baked by tools/build/nebular/bake_nebular_lines.py. log10(L_line / Q) in Lsun per photon/s.',
     'log10ZSolar': logZ, 'ageYr': age, 'log10U': logU,
     'vacuumAngstrom': {k: lam[c] for k, c in idx.items()},
     'log10LperQ': table,

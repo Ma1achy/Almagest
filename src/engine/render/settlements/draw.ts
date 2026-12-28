@@ -1,6 +1,6 @@
 import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
-import type { LocalPoint2, Metres, UnitDir3 } from '../../../makers/settlements/units';
-import { tangentBasisAt } from '../../../makers/settlements/world';
+import type { LocalPoint2, Metres, UnitDir3 } from '../../../makers/built/settlements/units';
+import { tangentBasisAt } from '../../../makers/built/settlements/world';
 
 export const SETTLEMENT_COLOURS = {
   townMark: 0xff3b52d9,

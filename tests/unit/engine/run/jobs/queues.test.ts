@@ -1,6 +1,6 @@
 import { type Cell, type AnyKind, cellKey, worldKind } from '../../../../../src/engine/run/things/kind';
-import type { Item, Made } from '../../../../../src/makers/records/things';
-import { greyBall, template } from '../../../../../src/kinds/template/world';
+import type { Item, Made } from '../../../../../src/makers/shared/records/things';
+import { greyBall, template } from '../../../../../src/kinds/shared/template/world';
 import { type Entry, type Seen, ItemIndex } from '../../../../../src/engine/run/things/items';
 import { describe, it, expect, vi } from 'vitest';
 import { wanted, inPixels, choose, pick, inView } from '../../../../../src/engine/run/level/choose';
@@ -9,9 +9,9 @@ import { answer } from '../../../../../src/engine/run/jobs/crew';
 import { later } from './turn';
 import { simulateFrames } from '../../render/gpu/frames';
 import { type NearGround, cellsRound, cellMiddle, inCell, placing, Placer } from '../../../../../src/engine/run/things/place';
-import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
+import { groundHeight, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { groundOfCell } from '../../../../../src/engine/run/fields/near';
-import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/coordinates';
 
 let state = 5;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

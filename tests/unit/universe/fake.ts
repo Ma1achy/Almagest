@@ -1,6 +1,6 @@
 import type { CameraState } from '../../../src/engine/render/camera/flight/state';
-import type { SurveyPresetId } from '../../../src/makers/galaxy/types';
-import type { ObsState } from '../../../src/makers/galaxy/obs';
+import type { SurveyPresetId } from '../../../src/makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../src/makers/cosmos/galaxy/obs';
 import { USUAL_UNIVERSE } from '../../../src/core/random/universe';
 import { HOME } from '../../../src/session/universe';
 import { readFileSync } from 'node:fs';

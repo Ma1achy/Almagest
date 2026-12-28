@@ -1,6 +1,6 @@
-import { drawShoot, type LeafSpec, type Shoot } from '../../../../makers/flora/leaf';
-import type { Species } from '../../../../makers/flora/grow';
-import { sat } from '../../../../makers/flora/kit';
+import { drawShoot, type LeafSpec, type Shoot } from '../../../../makers/life/flora/leaf';
+import type { Species } from '../../../../makers/life/flora/grow';
+import { sat } from '../../../../makers/life/flora/kit';
 
 // source: tree/index.ts level costs and far crown blade widths.
 export const treeErrorM = [0.6, 0.16, 0.08, 0.04, 0.01, 0.004, 0.0012, 0.0003] as const;
@@ -9,7 +9,7 @@ const drawn = [3, 2, 1, 0] as const;
 function shootLevel(leaf: LeafSpec, level: number): number {
   const chosen = drawn[level - 4]!;
   if (leaf.shape === 'needle' || leaf.shape === 'fan' || leaf.shape === 'feather') return chosen;
-  // source: makers/flora/growth/leaf.ts leaf(), a circular midrib. The finest simplified blade has two chords, each subtending half the curl.
+  // source: makers/life/flora/growth/leaf.ts leaf(), a circular midrib. The finest simplified blade has two chords, each subtending half the curl.
   const curl = leaf.curl ?? 0.4;
   const sagittaM = curl > 0 ? leaf.L / curl * (1 - Math.cos(curl / 4)) : 0;
   return sagittaM > treeErrorM[4] ? 0 : chosen;

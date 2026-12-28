@@ -109,24 +109,24 @@ function table(path, body) {
   } else writeFileSync(path, text);
 }
 
-table('src/makers/galaxy/spectrum/instrument-ids.gen.ts', `export type PhysicalCameraPresetId = ${union(Object.keys(cameras))};
+table('src/makers/cosmos/galaxy/spectrum/instrument-ids.gen.ts', `export type PhysicalCameraPresetId = ${union(Object.keys(cameras))};
 export type SurveyPresetId = ${union([...Object.keys(result), 'custom_bands', 'custom_lambda'])};
 `);
 
 table('src/engine/run/config/physical-cameras.gen.ts', `import type { PhysicalCameraConfig } from './camera';
-import type { PhysicalCameraPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
+import type { PhysicalCameraPresetId } from '../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
 
 export const PHYSICAL_CAMERA_PRESETS: Record<PhysicalCameraPresetId, PhysicalCameraConfig> = ${json(cameras)};
 `);
 
-table('src/makers/galaxy/spectrum/bands.gen.ts', `import type { RegisteredBandInfo } from './spectra';
+table('src/makers/cosmos/galaxy/spectrum/bands.gen.ts', `import type { RegisteredBandInfo } from './spectra';
 
 export const REGISTERED_BANDS: readonly RegisteredBandInfo[] = [
 ${bands.map(b => '  ' + JSON.stringify(b) + ',').join('\n')}
 ];
 `);
 
-table('src/makers/galaxy/spectrum/survey-presets.gen.ts', `import type { SurveyPresetId } from './instrument-ids.gen';
+table('src/makers/cosmos/galaxy/spectrum/survey-presets.gen.ts', `import type { SurveyPresetId } from './instrument-ids.gen';
 import type { SurveyPresetConfig } from './spectra';
 
 export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>, SurveyPresetConfig> = ${json(result)};

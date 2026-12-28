@@ -4,7 +4,7 @@ import shader from '../../../../../../src/engine/render/camera/senses/night/pass
 import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../../../../src/engine/render/camera/senses/night/palette';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import fields from '../../../../../../src/engine/render/frame/export.ts?raw';
-import { resolveBandWavelengthsUm } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { resolveBandWavelengthsUm } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { SECOND } from '../../../../../../src/universe/time/clock';
 
 const W = 1056, H = 704, FOCAL = H / 2 / Math.tan(20 * Math.PI / 180), OMEGA = (648000 / Math.PI / FOCAL) ** 2;

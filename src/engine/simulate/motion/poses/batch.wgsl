@@ -1,4 +1,4 @@
-// #import ../../../../makers/motion/law.wgsl
+// #import ../../../../makers/shared/motion/law.wgsl
 
 @group(0) @binding(0) var<storage, read> motion_tasks: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> motion_joints_pool: array<vec4f>;

@@ -32,7 +32,7 @@ def binned(v):
     return out
 table = [[binned(recs[(z, a)]) for a in ages] for z in zs]
 json.dump({'provenance': 'Byler et al. 2017 (FSPS ZAU_ND_mist.cont, commit 53541859, MIT), log U = -2.5, '
-           'bin-averaged onto default_sed_v2 scrubber grid by tools/nebular/bake_nebular_continuum.py. '
+           'bin-averaged onto default_sed_v2 scrubber grid by tools/build/nebular/bake_nebular_continuum.py. '
            'log10(L_nu / Q) in Lsun/Hz per photon/s.',
            'log10ZSolar': zs, 'ageYr': ages, 'log10LnuPerQ': table}, open(dst, 'w'))
 print(len(zs), len(ages), len(grid))

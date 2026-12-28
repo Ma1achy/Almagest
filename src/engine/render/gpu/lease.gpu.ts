@@ -1,4 +1,5 @@
 import { attempt, attemptAsync, failed, type Result } from '../../../core/result';
+import { cancelled } from '../../../core/workers/spawn';
 import { MemoryPressure, Refused } from './recovery/state';
 
 type LeaseFault = { kind: 'changed' } | { kind: 'mapping'; cause: unknown } | { kind: 'create'; label: string; cause: unknown };
@@ -17,7 +18,7 @@ export class Lease {
     const read = await attemptAsync(() => buffer.mapAsync(GPUMapMode.READ), cause => ({ kind: 'mapping', cause } as const));
     if (read.ok && this.active) return read;
     buffer.destroy();
-    if (!this.active) return failed({ kind: 'changed' });
+    if (!this.active || !read.ok && cancelled(read.error.cause)) return failed({ kind: 'changed' });
     if (!read.ok) this.fail(new Error('Readback mapping failed. ' + String(read.error.cause), { cause: read.error.cause }));
     return read;
   }

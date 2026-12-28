@@ -1,8 +1,8 @@
 import type { FootContactState } from './footholds';
-import type { WindField } from '../../../makers/motion/wind';
-import { PI } from '../../../makers/motion/det';
-import type { CompiledBody } from '../../../makers/motion/record';
-import type { GaitState } from '../../../makers/motion/gait';
+import type { WindField } from '../../../makers/shared/motion/wind';
+import { PI } from '../../../makers/shared/motion/det';
+import type { CompiledBody } from '../../../makers/shared/motion/record';
+import type { GaitState } from '../../../makers/shared/motion/gait';
 
 export type MotionLevel = 'mark' | 'coarse' | 'full';
 

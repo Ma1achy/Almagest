@@ -1,6 +1,6 @@
 /** Pieces of weather for close views from files without loss to those the engine carries: node giant-pieces.mjs OUT file.piece ... (esbuild first). Beside each, OUT/name.u8 and OUT/name.old.u8: the planes that come back and those that went in, for giant-pieces.py. */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { packWaves, unpackPiece, unpackWhole } from '../../../src/kinds/planet/giants/pack';
+import { packWaves, unpackPiece, unpackWhole } from '../../../src/kinds/land/planet/giants/pack';
 
 const [out, ...files] = process.argv.slice(2) as [string, ...string[]];
 for (const f of files) {

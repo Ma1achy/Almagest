@@ -1,7 +1,7 @@
-import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
-import { planetaryNebulae, PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
-import { nebulaClass } from '../../makers/galaxy/physics/planetary/shape';
-import { ShellKind } from '../../makers/galaxy/physics/remnant/population';
+import type { GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { planetaryNebulae, PN_FLOATS } from '../../makers/cosmos/galaxy/physics/planetary/population';
+import { nebulaClass } from '../../makers/cosmos/galaxy/physics/planetary/shape';
+import { ShellKind } from '../../makers/cosmos/galaxy/physics/remnant/population';
 import { mix } from '../../core/random/mix';
 import { NEBULA, NEBULA_HOW } from '../words';
 import type { Vector3 } from './where';

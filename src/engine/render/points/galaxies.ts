@@ -1,5 +1,5 @@
 import type { Kiloparsecs, Megaparsecs, Pixels, UnitInterval } from '../../../core/units';
-import { packHalf2x16AsU32, packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../makers/galaxy/types';
+import { packHalf2x16AsU32, packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../makers/cosmos/galaxy/types';
 import type { Vec3 } from '../../../universe/interface';
 import { coloursOf, dimming, halfLight, type Seen } from '../../../universe/sky';
 

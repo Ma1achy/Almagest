@@ -2,12 +2,12 @@ import { noteFault } from '../../core/workers/spawn';
 import { livingSphere, twoSuns, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { PICTURED, madeStage } from './made-stage';
 import { workNamed, workStage } from './works-stage';
-import { LAND_VIEWS, landScene } from '../../kinds/planet/land/views';
-import { SYSTEM_LIST } from '../../kinds/planet/living/systems';
+import { LAND_VIEWS, landScene } from '../../kinds/land/planet/land/views';
+import { SYSTEM_LIST } from '../../kinds/land/planet/living/systems';
 import { OLD_SKIES } from '../../engine/render/worlds/light/skies';
-import { skyOver } from '../../kinds/planet/land/coast-sky';
-import { WORLDS } from '../../makers/worlds/living/record';
-import { livingScene } from '../../kinds/planet/living/example';
+import { skyOver } from '../../kinds/land/planet/land/coast-sky';
+import { WORLDS } from '../../makers/land/planet-sites/living/record';
+import { livingScene } from '../../kinds/land/planet/living/example';
 
 export const SYSTEMS: readonly { id: string; name: string; make: () => BodyScene }[] = SYSTEM_LIST.map(s => ({
   id: s.id, name: s.name,

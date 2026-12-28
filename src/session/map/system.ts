@@ -1,9 +1,9 @@
 import { noteFault } from '../../core/workers/spawn';
 import { broken } from '../../core/result';
-import { roundsOf, type Round } from '../../makers/craft/round';
-import type { Place } from '../../makers/records/things';
-import { roundOf } from '../../makers/ways/way';
-import { onOrbit } from '../../makers/made/orbit';
+import { roundsOf, type Round } from '../../makers/built/craft/round';
+import type { Place } from '../../makers/shared/records/things';
+import { roundOf } from '../../makers/built/ways/way';
+import { onOrbit } from '../../makers/built/made/orbit';
 import { outward } from '../star-systems/scene';
 import type { Moment } from '../../universe/time/clock';
 import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';

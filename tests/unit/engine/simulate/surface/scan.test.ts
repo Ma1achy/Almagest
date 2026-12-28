@@ -1,21 +1,21 @@
 import { it, expect } from 'vitest';
-import { WORLD_KINDS } from '../../../../../src/kinds/world';
-import { livingScene } from '../../../../../src/kinds/planet/living/example';
+import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
+import { livingScene } from '../../../../../src/kinds/land/planet/living/example';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { cellsRound, placing, settingsOf, type NearGround, type Placed } from '../../../../../src/engine/run/things/place';
 import { Things } from '../../../../../src/engine/run/things/index';
-import { convertVector } from '../../../../../src/core/physics/frames/frames';
+import { convertVector } from '../../../../../src/core/physics/frames/coordinates';
 import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames-now';
 import { seen, type Seen, type Entry } from '../../../../../src/engine/run/things/items';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../../../../src/makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { cameraFocalPx, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { add, dot, turned, unit, type Vector3 } from '../../../../../src/ui/flight/travel';
 import { place } from '../../../../body/poses';
 import { jobKey } from '../../../../../src/engine/run/jobs/queue';
 import { scheduler } from 'node:timers/promises';
 import { checkCoarse, checkMesh } from './mesh';
-import type { Made } from '../../../../../src/makers/records/things';
+import type { Made } from '../../../../../src/makers/shared/records/things';
 
 const radiusM = 60;
 function landing() {

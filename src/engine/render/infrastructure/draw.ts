@@ -18,7 +18,7 @@ import {
   type NetNode,
   type NodeFlowReading,
   type TapToSourceTrace,
-} from '../../../makers/infrastructure';
+} from '../../../makers/built/infrastructure';
 
 export type InfrastructureDebugMode = 'flows' | 'trace' | 'cut' | 'years';
 

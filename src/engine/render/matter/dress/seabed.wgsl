@@ -1,4 +1,4 @@
-// source: makers/alien-seas/core/planet-ocean/src/alien/land.rs, dive/trace.rs (cloud/alien-seas-2 289eefed4)
+// source: makers/life/alien-seas/rust/planet-ocean/src/alien/land.rs, dive/trace.rs (cloud/alien-seas-2 289eefed4)
 var<private> bed_at: vec3f;
 var<private> bed_fp: f32;
 var<private> bed_seed: u32;

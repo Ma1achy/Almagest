@@ -1,10 +1,10 @@
-import { REACH, cellOf, finerClimate, type Globe } from '../../../makers/worlds/living/globe';
-import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
-import { gridOf, sampleClimateAt, type ClimateSample } from '../../../makers/land/climate';
+import { REACH, cellOf, finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
+import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
+import { gridOf, sampleClimateAt, type ClimateSample } from '../../../makers/land/terrain-processes/climate';
 import { entries, log, share, type Field } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';
 
-const seasonal = entries('planet', 'globe', '16 cells per face, 12 months', 'four nodes, two months', 'makers/land/climate → seasonal globe');
+const seasonal = entries('planet', 'globe', '16 cells per face, 12 months', 'four nodes, two months', 'makers/land/terrain-processes/climate → seasonal globe');
 
 const cache = new WeakMap<FieldSite, ClimateSample>();
 

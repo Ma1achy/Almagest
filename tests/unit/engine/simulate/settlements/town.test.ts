@@ -12,9 +12,9 @@ import {
   waterChannelRunsDownhill,
   polygonAreaM2,
   buildOrbitalNets,
-} from '../../../../../src/makers/settlements';
-import { plainGround, wayFinderOn } from '../../../makers/settlements/settlement-ground';
-import { EARTH_GIVES } from '../../../makers/settlements/civilisation-worlds';
+} from '../../../../../src/makers/built/settlements';
+import { plainGround, wayFinderOn } from '../../../makers/built/settlements/settlement-ground';
+import { EARTH_GIVES } from '../../../makers/built/settlements/civilisation-worlds';
 
 describe('settlements bones', () => {
 

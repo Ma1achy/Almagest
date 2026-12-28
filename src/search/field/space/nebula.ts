@@ -1,6 +1,6 @@
 import { elements } from '../../../universe/elements';
-import { nebularTemperature } from '../../../makers/galaxy/physics/gas/light/nebula';
-import { leakedPhotons, lineMix, regionOxygen, regionPhotons, starTeff } from '../../../makers/galaxy/scene/regions/hii-clusters';
+import { nebularTemperature } from '../../../makers/cosmos/galaxy/physics/gas/light/nebula';
+import { leakedPhotons, lineMix, regionOxygen, regionPhotons, starTeff } from '../../../makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { entries, log, missing } from '../../field.ts';
 
 const region = entries('nebula', 'region', 'one region', 'one record', 'HiiCluster → nebular fronts');

@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {imaxFilms} from '../../../../../data/devices/imax';
-import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
 import {filmParameters} from '../../../../../src/engine/render/film/parameters';
 import {analyticalHD} from '../../../../../src/engine/render/film/reader';

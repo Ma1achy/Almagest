@@ -1,4 +1,4 @@
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import { simulateFrames } from '../gpu/frames';
 import { afterEach, expect, it, vi } from 'vitest';
 import { workerCrew, type CrewMessage, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
@@ -8,7 +8,7 @@ import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';
 import type { AnyKind, Cell } from '../../../../../src/engine/run/things/kind';
 import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../../src/engine/run/things/place';
 import { growing } from '../../../../../src/engine/run/things/skeleton';
-import { tree } from '../../../../../src/kinds/tree';
+import { tree } from '../../../../../src/kinds/life/tree';
 import type { FormKey } from '../../../../../src/engine/simulate/life/tree/form';
 import { Skeletons, type Plant } from '../../../../../src/session/skeletons';
 

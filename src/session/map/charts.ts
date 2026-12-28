@@ -1,5 +1,5 @@
 import { cameraEye, type CameraState } from '../../engine/render/camera/flight/state';
-import type { Frame, Vec3 } from '../../core/physics/frames/frames';
+import type { Frame, Vec3 } from '../../core/physics/frames/coordinates';
 import { smoothstep01 } from '../../core/math/smooth';
 import { cameraIn } from '../../engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../engine/render/frame/choice';

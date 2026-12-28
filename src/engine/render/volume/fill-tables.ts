@@ -1,12 +1,12 @@
 import { broken } from '../../../core/result';
-import { solarLayer } from '../../../makers/galaxy/physics/dust/density';
-import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../../../makers/galaxy/physics/dust/gas/maps';
-import { SFR_SUN } from '../../../makers/galaxy/physics/gas/flow/disc-structure';
-import { localCavity } from '../../../makers/galaxy/subsystems/local-ism';
-import type { GalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
+import { solarLayer } from '../../../makers/cosmos/galaxy/physics/dust/density';
+import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../../../makers/cosmos/galaxy/physics/dust/gas/maps';
+import { SFR_SUN } from '../../../makers/cosmos/galaxy/physics/gas/flow/disc-structure';
+import { localCavity } from '../../../makers/cosmos/galaxy/subsystems/local-ism';
+import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
-import { GasParams } from '../../../makers/galaxy/physics/dust/gas/rows';
-import { vtDustField, type VtIsm } from '../../../makers/galaxy/physics/dust/gas/eddy';
+import { GasParams } from '../../../makers/cosmos/galaxy/physics/dust/gas/rows';
+import { vtDustField, type VtIsm } from '../../../makers/cosmos/galaxy/physics/dust/gas/sampling/eddy';
 import { Table } from '../../../core/memory/table';
 
 export const VtFillRows = new Table('VT_FILL', {

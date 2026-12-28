@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { PRESETS } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { StarField } from '../../../../src/search/far';
+import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { StarField } from '../../../../src/search/distance/far';
 import { numberedStar } from '../../../../src/session/galaxy/numbered-star';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });

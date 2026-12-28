@@ -1,19 +1,19 @@
 import { crustFields } from './crust';
 import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../../../core/math/cube';
-import { len } from '../../../makers/land/noise';
+import { len } from '../../../makers/land/terrain-processes/noise';
 import { STEFAN } from '../../../universe/systems/record';
-import { density } from '../../../makers/worlds/land/craters';
-import { dryRockWarmthK, madeMatter } from '../../../kinds/planet/land/made/matter';
-import { steep } from '../../../kinds/planet/land/page/index';
-import { listOf, matter, sheet, type Matter } from '../../../makers/worlds/land/ground/relief';
+import { density } from '../../../makers/land/planet-sites/land/craters';
+import { dryRockWarmthK, madeMatter } from '../../../kinds/land/planet/land/made/matter';
+import { steep } from '../../../kinds/land/planet/land/page/index';
+import { listOf, matter, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
   riverFlowAt, volcanicHeatAt, waterDepthAt,
-} from '../../../kinds/planet/land/ground/surface-fields';
-import { growing, LIVE, type LivingSheet } from '../../../makers/worlds/living/ground/relief';
-import { wet } from '../../../makers/worlds/living/record';
-import { causeLevel } from '../../../makers/worlds/living/ground/causes';
-import { slopeAt } from '../../../makers/flora/sites/grown';
+} from '../../../kinds/land/planet/land/ground/surface-fields';
+import { growing, LIVE, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
+import { wet } from '../../../makers/land/planet-sites/living/record';
+import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
+import { slopeAt } from '../../../makers/life/flora/sites/grown';
 import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 

@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { galaxyInput } from '../../../../../../src/makers/galaxy/physics/galaxy-model';
-import { GalaxyPotential } from '../../../../../../src/makers/galaxy/physics/potential';
-import { G } from '../../../../../../src/core/physics/dynamics/dynamics-units';
+import { galaxyInput } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../../../../../src/makers/cosmos/galaxy/physics/potential';
+import { G } from '../../../../../../src/core/physics/dynamics/units';
 import { bend, hernquist, nfw, nfwParameters, type Vec } from '../../../../../../src/engine/simulate/light/lens/mass/fields';
 import { clusterMass, composite, galaxyMass, projectedDisc } from '../../../../../../src/engine/simulate/light/lens/mass/index';
 import { local, sigmaCritical, trace } from '../../../../../../src/engine/simulate/light/lens/mass/planes';
-import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
-import { galaxyScale } from '../../../../../../src/makers/galaxy/scene/units';
+import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { galaxyScale } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 
 const params = { ...PRESETS.barred, kpcPerUnit: 6, gasFraction: .2 };
 const model = new GalaxyPotential(galaxyInput(params));

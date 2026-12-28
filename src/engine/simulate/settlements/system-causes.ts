@@ -1,4 +1,4 @@
-import type { WorldCauses } from '../../../makers/settlements/people';
+import type { WorldCauses } from '../../../makers/built/settlements/people';
 import { AU, EARTH_KG, EARTH_M, gravity, looseMassKg, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { growthShare } from './world-ground';
 

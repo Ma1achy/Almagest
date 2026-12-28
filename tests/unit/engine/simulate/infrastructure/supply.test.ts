@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { sampleCauses, peopleOf, yearOf, townOf, LAND, spaceFor } from './town';
-import { type WorldPeopleRecord, evaluateCivilisationAt, momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/settlements';
-import { EARTH_GIVES } from '../../../makers/settlements/civilisation-worlds';
-import { buildWorldInfrastructure } from '../../../../../src/makers/infrastructure';
+import { type WorldPeopleRecord, evaluateCivilisationAt, momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
+import { EARTH_GIVES } from '../../../makers/built/settlements/civilisation-worlds';
+import { buildWorldInfrastructure } from '../../../../../src/makers/built/infrastructure';
 
 describe('one chain from a people to what stands', () => {
   const causes = sampleCauses(5150);

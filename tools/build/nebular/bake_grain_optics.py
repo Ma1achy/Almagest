@@ -23,7 +23,7 @@ def read(path):
 N = int(round(32 * math.log10(1000 / 0.0912))) + 1
 grid = [0.0912 * (1000 / 0.0912) ** (i / (N - 1)) for i in range(N)]
 out = {'provenance': 'Draine 2003 ApJ 598, 1017 / Weingartner & Draine 2001 MW tables kext_albedo_WD_MW_{3.1_60,4.0A_40,5.5A_30}_D03.all '
-       '(Princeton dust pages), log-resampled by tools/nebular/bake_grain_optics.py. kRel = C_ext(lambda)/C_ext(0.55 um).',
+       '(Princeton dust pages), log-resampled by tools/build/nebular/bake_grain_optics.py. kRel = C_ext(lambda)/C_ext(0.55 um).',
        'lambdaUm': [round(x, 6) for x in grid], 'rV': [], 'kRel': [], 'albedo': [], 'g': [], 'cos2': [], 'cExtVPerH': [], 'gasToDust': []}
 for rv, name in FILES.items():
     rows, gd = read(f'{src}/{name}')

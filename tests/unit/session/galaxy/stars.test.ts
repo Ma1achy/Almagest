@@ -5,10 +5,10 @@ import { defaultCamera } from '../../../../src/engine/render/camera/flight/state
 import { FlatStars } from '../../../../src/engine/render/debug-picture/stars';
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { pointRows } from '../../../../src/engine/render/light/lens/sky/points';
-import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/populations';
-import { CameraStarfieldRefiner } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/types';
+import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { resolvedStarFracOf } from '../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
+import { CameraStarfieldRefiner } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { openAddress } from '../../../../src/session/workers/address';
 
 it('makes the same stars for the bare picture without making the dust and nebulae', async () => {

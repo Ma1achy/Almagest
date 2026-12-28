@@ -3,7 +3,7 @@ import { interpolateAt, mean3, type Bands } from '../../../core/physics/light/ba
 import { radiance } from '../../../core/physics/light/planck';
 import { mirrorFront } from '../../simulate/matter/light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
-import { SUBSTANCES } from '../../../makers/stuffs/substances';
+import { SUBSTANCES } from '../../../makers/shared/stuffs/substances';
 import type { MaterialRow, Substance } from '../../../core/physics/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;

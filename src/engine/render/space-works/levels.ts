@@ -14,7 +14,7 @@ import { SPACE_WORK_COLOURS, PART_COLOURS } from './colours';
 import { Shape } from '../debug-picture/scene';
 import { places, turnOf } from '../../../universe/systems/orbits/orbit';
 import { bodyOf, type Vector3 } from '../../../universe/systems/record';
-import { liftFootPositionAtMoment, collectorAtSwarmAddress, type EvaluatedStationWork, type WorkPart } from '../../../makers/space-works';
+import { liftFootPositionAtMoment, collectorAtSwarmAddress, type EvaluatedStationWork, type WorkPart } from '../../../makers/built/space-works';
 
 const BYTES_PER_TRIANGLE = 3 * 8 * 4;
 const BYTES_PER_LINE = 2 * 8 * 4;

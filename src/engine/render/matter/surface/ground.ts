@@ -6,7 +6,7 @@ import { KINDS } from '../../../simulate/matter/kinds';
 import { made } from '../../../simulate/matter/mixture';
 import { materialRandom, materialHash } from '../../../simulate/matter/laws';
 import { matterSkin } from '../light/index';
-import { SUBSTANCES } from '../../../../makers/stuffs/substances';
+import { SUBSTANCES } from '../../../../makers/shared/stuffs/substances';
 import { MatterTable } from '../table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
 

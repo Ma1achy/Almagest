@@ -1,4 +1,4 @@
-import type { DebugOverlayConfig } from '../../../makers/galaxy/types';
+import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
 
 export const DEBUG: DebugOverlayConfig = {
   "shaderDebugMode": 0,

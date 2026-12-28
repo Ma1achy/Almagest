@@ -1,8 +1,8 @@
-import type { ParticleSourceRecord } from '../../../makers/particles/types';
-import { meanParticleCoverM2, meanParticleMassKg } from '../../../makers/particles/settled';
+import type { ParticleSourceRecord } from '../../../makers/shared/particles/types';
+import { meanParticleCoverM2, meanParticleMassKg } from '../../../makers/shared/particles/settled';
 import { particleEvaluate } from './law.twin';
 import { packSourceConfigInto, SOURCE_CFG_FLOATS, SOURCE_HEADER_WORDS } from './pack';
-import { quantizeGridStepTicks } from '../../../makers/particles/window';
+import { quantizeGridStepTicks } from '../../../makers/shared/particles/window';
 
 export const GROUP_OF = 16;
 const MOST_GATHERINGS = 6;

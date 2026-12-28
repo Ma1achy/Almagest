@@ -4,7 +4,7 @@
 // fraction. The volume calls `dust_optics` (dust-composition.wgsl) per
 // sample with coefficients packed here once per band set, so every mode
 // shares one code path: only the band wavelengths differ.
-import optics from './dust-optics.json';
+import optics from './optics.json';
 
 const P = optics.params;
 type Anchor = [number, number, number, number];

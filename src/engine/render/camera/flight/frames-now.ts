@@ -1,6 +1,6 @@
 import { cameraPlace, type CameraState } from './state';
 import { viewAxes } from './view-axes';
-import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../../core/physics/frames/frames';
+import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import type { Vector3 } from '../../../../core/physics/matter/types';
 import type { Moment } from '../../../../universe/time/clock';

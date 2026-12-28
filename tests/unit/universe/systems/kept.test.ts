@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import accepted from '../../../../src/ui/universe/accepted.json';
 import { PLACES } from '../../../../src/ui/place/index';
-import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
+import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
 import { placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { KEPT } from '../../../../src/universe/systems/kept';

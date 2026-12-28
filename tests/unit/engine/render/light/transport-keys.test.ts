@@ -1,8 +1,8 @@
 import { METERING_PATTERNS } from '../../../../../src/engine/render/camera/optics';
 import { describe, expect, it } from 'vitest';
-import { compileBandLut, displayStretch, transportKey } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut, displayStretch, transportKey } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 
 const DISPLAY: Partial<ObsState>[] = [
   { displayGainMult: 3.7 }, { luptonQ: 2 }, { whiteKelvin: 5000 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },

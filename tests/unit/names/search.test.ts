@@ -6,7 +6,7 @@ import { NONE } from '../../../src/universe/common';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import { nowIn } from '../../../src/universe/time/now';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
+import { ALL_SCENARIOS } from '../../../src/makers/cosmos/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import { read } from '../../../src/search/ask';
 import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';

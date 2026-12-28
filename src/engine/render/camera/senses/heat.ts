@@ -1,7 +1,7 @@
 // source: cloud/other-peoples (band.py)
 import { radiance } from '../../../../core/physics/light/planck';
-import type { ObsState } from '../../../../makers/galaxy/obs';
-import type { SenseObs } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
+import type { SenseObs } from '../../../../makers/cosmos/galaxy/obs';
 import type { Vector3 } from './sense';
 
 export const HEAT_UM = 10, GIVES = 0.95;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { regular, scattered, type EventStream } from '../../../../../src/makers/sound/events';
+import { regular, scattered, type EventStream } from '../../../../../src/makers/shared/sound/events';
 import { SECOND } from '../../../../../src/universe/time/clock';
 
 const meanRatio = (stream: EventStream) => { const all = stream.eventsIn(0n, 400n * SECOND); return all.reduce((sum, e) => sum + e.energyOverMean, 0) / all.length; };

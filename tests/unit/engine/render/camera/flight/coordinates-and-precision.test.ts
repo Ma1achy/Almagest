@@ -4,12 +4,12 @@ import traverseSource from '../../../../../../src/engine/render/volume/shaders/v
 import {
   positionAt, childFrame, convert, convertVector, PC_PER_AU, PC_PER_KM, move, separationPc, settle, universeFrame,
   type Frame, type FramePosition, type Vec3,
-} from '../../../../../../src/core/physics/frames/frames';
+} from '../../../../../../src/core/physics/frames/coordinates';
 import {
   aimCamera, cameraPlace, defaultCamera, flyBy,
   type CameraState,
 } from '../../../../../../src/engine/render/camera/flight/state';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { systemFrames, twoSuns } from '../../../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from '../../../../../../src/universe/web/lattice';
@@ -18,7 +18,7 @@ import { systemAnchor } from '../../../../../../src/engine/render/volume/scene/o
 import { VtTree } from '../../../../../../src/engine/render/volume/tree/index';
 import { rayMissPx } from './aim';
 import { SKIN, sweepBall } from '../../../../../../src/engine/simulate/solid/space';
-import { mulberry32 } from '../../../../../../src/makers/galaxy/presets/from-votes-photometric';
+import { mulberry32 } from '../../../../../../src/makers/cosmos/galaxy/presets/from-votes-photometric';
 
 const PC_PER_M = PC_PER_KM / 1000;
 const distPc = (a: FramePosition, b: FramePosition) => Math.hypot(...separationPc(a, b));

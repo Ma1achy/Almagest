@@ -1,4 +1,4 @@
-import { positionAt, type Frame, type Vec3 } from '../../../../../src/core/physics/frames/frames';
+import { positionAt, type Frame, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { ask, choose, make } from '../../../../../src/engine/render/level/choice';

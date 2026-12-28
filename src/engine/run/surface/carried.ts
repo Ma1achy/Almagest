@@ -1,5 +1,5 @@
 import { faceOf } from '../../../core/math/cube';
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Cell } from '../things/kind';
 
 export const CARRIED_LAYERS = 6;

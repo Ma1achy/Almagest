@@ -1,4 +1,4 @@
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 
 export const PARAMS = {
   "qualityTier": "desktop_96k",

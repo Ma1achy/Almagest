@@ -1,7 +1,7 @@
 import type { Hertz, Millimetres, Seconds } from '../../../../../core/units';
 import type { Moment } from '../../../../../universe/time/clock';
 import { SECOND } from '../../../../../universe/time/clock';
-import type { NightKind, NightObs } from '../../../../../makers/galaxy/obs';
+import type { NightKind, NightObs } from '../../../../../makers/cosmos/galaxy/obs';
 type V3 = [number, number, number];
 export interface NightEye {
   um: [fromUm: number, toUm: number][]; frees: [redPerPhoton: number, greenPerPhoton: number, bluePerPhoton: number];

@@ -1,7 +1,7 @@
 import * as check from '../../core/result';
 import type { Comparison } from './bench/compare';
 import type { Contention, State } from './frame/contention';
-import type { Difference, Flicker, Ghost } from './picture-data';
+import type { Difference, Flicker, Ghost } from './capture/picture-data';
 import type { FpsSummary, Misses, Spread } from './frame/stats';
 
 export const SCHEMA = 'almagest.measure', VERSION = 2;

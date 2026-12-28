@@ -1,6 +1,6 @@
 import { broken } from '../../../../../core/result';
 import { bend, positive } from './fields';
-import { integrate } from '../../../../../core/math/quadrature';
+import { integrate } from '../../../../../core/math/integration/quadrature';
 
 export const gravitationalRadiusKpc = (massSolar: number) => positive(massSolar) * bend / 4;
 export const criticalImpactM = 3 * Math.sqrt(3);

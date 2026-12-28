@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../src/engine/run/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../../src/makers/galaxy/spectrum/survey-presets.gen';
+import { SURVEY_PRESETS } from '../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen';
 import { bandKernel } from '../../../src/engine/render/camera/telescope/optics/psf';
 import { jobs } from './jobs.mjs';
 

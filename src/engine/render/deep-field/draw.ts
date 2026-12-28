@@ -1,6 +1,6 @@
 import { FlatScene } from '../debug-picture/scene';
-import type { InsideProfile } from '../../../makers/inside/face';
-import type { FieldModel, AuroralOval, MoonCouplingInput } from '../../../makers/field/face';
+import type { InsideProfile } from '../../../makers/cosmos/interiors/face';
+import type { FieldModel, AuroralOval, MoonCouplingInput } from '../../../makers/cosmos/magnetism/face';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { drawCoreCut } from './core-cut';
 import { drawFieldLines } from './lines';

@@ -1,11 +1,11 @@
-import type { Item } from '../../../../makers/records/things';
+import type { Item } from '../../../../makers/shared/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../../core/physics/matter/types';
-import { TURNED } from '../../../../makers/stuffs/leaves';
+import { TURNED } from '../../../../makers/shared/stuffs/leaves';
 import { season } from '../../../../core/physics/light/pigment';
-import { leafMix, paintMix, type Mixed } from '../../../../makers/stuffs/wild';
-import { isWild } from '../../../../makers/flora/trees/wild';
-import { LEAF_M, hasSubstance, substance } from '../../../../makers/stuffs/substances';
-import { TREES, tipPaint } from '../../../../makers/flora/trees/all';
+import { leafMix, paintMix, type Mixed } from '../../../../makers/shared/stuffs/wild';
+import { isWild } from '../../../../makers/life/flora/trees/wild';
+import { LEAF_M, hasSubstance, substance } from '../../../../makers/shared/stuffs/substances';
+import { TREES, tipPaint } from '../../../../makers/life/flora/trees/all';
 import type { FormKey } from './form';
 import { partsOf, wholeOf, type Part } from './parts';
 import { handOverM, tallOf } from './sown';

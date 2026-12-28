@@ -1,15 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { randF32 } from '../../../../../src/core/random/rng';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { newMapSample, type DeformationMap, type Vec3 } from '../../../../../src/makers/galaxy/scene/deformation';
-import { OpenMap, RingMap, WindMap } from '../../../../../src/makers/galaxy/scene/displaced';
-import { buildGalaxyScene } from '../../../../../src/makers/galaxy/scene/galaxy-spec';
-import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../../src/makers/galaxy/scene/carried';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { newMapSample, type DeformationMap, type Vec3 } from '../../../../../src/makers/cosmos/galaxy/scene/deformation';
+import { OpenMap, RingMap, WindMap } from '../../../../../src/makers/cosmos/galaxy/scene/displaced';
+import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
+import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../../src/makers/cosmos/galaxy/scene/carried';
 import { CarriedBricks } from '../../../../../src/engine/render/volume/carried.gpu';
 import { carriedContent, carriedKey, hangBricks } from '../../../../../src/engine/render/volume/tree/bricks';
 import { VT_EMPTY, VtNodeWord } from '../../../../../src/engine/render/volume/layout';
-import { VT_IDENTITY } from '../../../../../src/makers/galaxy/scene/placement';
+import { VT_IDENTITY } from '../../../../../src/makers/cosmos/galaxy/scene/placement';
 import { VtTree } from '../../../../../src/engine/render/volume/tree/index';
 
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };

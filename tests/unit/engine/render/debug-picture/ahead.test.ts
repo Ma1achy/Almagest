@@ -1,4 +1,4 @@
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it, vi } from 'vitest';
 import { CELLS, direction, faceOf, nodeAt } from '../../../../../src/core/math/cube';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
@@ -6,13 +6,13 @@ import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Jobs, PERHAPS_PX, type JobSource } from '../../../../../src/engine/run/jobs/queue';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 import { inCell, placing, Placer, type NearGround } from '../../../../../src/engine/run/things/place';
-import { drawnHeight, holdPage } from '../../../../../src/makers/worlds/land/ground/held';
-import type { GroundView } from '../../../../../src/kinds/planet/land/ground/ask';
-import type { PageMaker } from '../../../../../src/kinds/planet/land/page/maker';
-import { samplePatch, type Patch } from '../../../../../src/kinds/planet/land/ground/patch';
-import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { world } from '../../../../../src/makers/worlds/land/ground/relief';
-import { clumps, within, type SitePoint } from '../../../../../src/makers/flora/sites/causes/points';
+import { drawnHeight, holdPage } from '../../../../../src/makers/land/planet-sites/land/ground/held';
+import type { GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
+import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
+import { samplePatch, type Patch } from '../../../../../src/kinds/land/planet/land/ground/patch';
+import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
+import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
+import { clumps, within, type SitePoint } from '../../../../../src/makers/life/flora/sites/causes/points';
 import { FlatGround, SIDE } from '../../../../../src/session/things/ground';
 
 const later = () => new Promise(r => setImmediate(r));

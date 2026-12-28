@@ -12,7 +12,7 @@ import type { PageAsk } from './lines/page/index';
 import { linesOf } from './marks/ribbon';
 import { unitOf } from './marks/paths';
 import { MODES } from './marks/paper';
-import type { DrawnObs } from '../../../makers/galaxy/obs';
+import type { DrawnObs } from '../../../makers/cosmos/galaxy/obs';
 
 export type DrawnSettings = DrawnObs<PageAsk>;
 export const DRAWN = { pen: 1, own: .35, wobble: 1, anchors: 160000, layers: 256, stars: 160 } as const;

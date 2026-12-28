@@ -1,5 +1,5 @@
 import { profileMs } from '../core/tape/profile';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { debugGeometry } from '../engine/render/views/debug/overlay';

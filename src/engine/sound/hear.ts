@@ -1,10 +1,10 @@
 import type { MaterialRow } from '../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../core/result';
-import type { SoundSolid } from '../../makers/sound/making';
-import type { SoundMedium } from '../../makers/sound/wave/medium';
-import { SOUND_RECORDS } from '../../makers/sound/records/catalogue';
-import type { SoundRecord } from '../../makers/sound/records/form';
-import { renderRecord, type Asked, type Heard } from '../../makers/sound/render';
+import type { SoundSolid } from '../../makers/shared/sound/making';
+import type { SoundMedium } from '../../makers/shared/sound/wave/medium';
+import { SOUND_RECORDS } from '../../makers/shared/sound/records/catalogue';
+import type { SoundRecord } from '../../makers/shared/sound/records/form';
+import { renderRecord, type Asked, type Heard } from '../../makers/shared/sound/render';
 import { AS_IT_LIES, solidNamed, solidOf, type GroundState, type NoSuchMaterial } from '../simulate/matter/surface/solid';
 
 export interface NoSuchSlot { readonly kind: 'no-such-slot'; readonly record: string; readonly slot: string; readonly has: readonly string[] }

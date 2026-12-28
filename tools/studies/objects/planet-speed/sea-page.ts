@@ -1,12 +1,13 @@
-import { SeaRender } from '../../../../src/kinds/planet/sea/pass.gpu';
-import { type SeaCamera, type SeaPlan, type SeaSky, type SeaSources } from '../../../../src/kinds/planet/sea/plan';
+import { planetShaderPath } from './shader-path.mjs';
+import { SeaRender } from '../../../../src/kinds/land/planet/sea/pass.gpu';
+import { type SeaCamera, type SeaPlan, type SeaSky, type SeaSources } from '../../../../src/kinds/land/planet/sea/plan';
 import { resolveWgslModule } from '../../../../src/engine/render/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export function unpack(b: ArrayBuffer): any { const [n, p] = new Uint32Array(b, 0, 2) as unknown as [number, number], base = 8 + n + p; return JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)), (_, v) => (v && v.$ ? (v.$ === 'f' ? new Float32Array(b, base + v.at, v.n / 4) : new Uint16Array(b, base + v.at, v.n / 2)) : v)); }
 const F = (x: number) => { const e = x >> 10 & 31, m = x & 1023, v = e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024; return x & 0x8000 ? -v : v; };
 export async function seaShot(o: { frames: number; dt: number; ss: number; out: string; spacing: number }) {
   const s = unpack(await (await fetch('/scene')).arrayBuffer()) as { plan: SeaPlan; sky: SeaSky; cam: SeaCamera; W: number; H: number; t: number; ride: boolean; clear: Uint16Array }, dev = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = []; dev.addEventListener('uncapturederror', e => { if (errors.length < 4) errors.push((e as GPUUncapturedErrorEvent).error.message); });
-  const names = ['sea-patch', 'sea-fft', 'sea-mips', 'sea-foam', 'sea-mesh', 'sea-light'] as const, src = Object.fromEntries(names.map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as SeaSources, w = s.W * o.ss, h = s.H * o.ss, cam = { ...s.cam, px: s.cam.px / o.ss }, t0 = performance.now(), built = await SeaRender.create(dev, src, s.plan, s.sky, w, h, o.spacing);
+  const names = ['sea-patch', 'sea-fft', 'sea-mips', 'sea-foam', 'sea-mesh', 'sea-light'] as const, src = Object.fromEntries(names.map(k => [k, resolveWgslModule(planetShaderPath(k), WGSL)])) as SeaSources, w = s.W * o.ss, h = s.H * o.ss, cam = { ...s.cam, px: s.cam.px / o.ss }, t0 = performance.now(), built = await SeaRender.create(dev, src, s.plan, s.sky, w, h, o.spacing);
   if (!built.ok) return { errors: [...errors, built.error.message] };
   const sea = built.value; await dev.queue.onSubmittedWorkDone(); if (errors.length) return { errors };
   sea.warm(cam, s.t); await dev.queue.onSubmittedWorkDone(); const t1 = performance.now(); if (errors.length) return { errors };

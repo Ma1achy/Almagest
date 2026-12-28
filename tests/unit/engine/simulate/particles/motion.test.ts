@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { makeSource } from './source';
 import { SECOND, filmMoment, YEAR_S, steps } from '../../../../../src/universe/time/clock';
-import { activeParticleWindow } from '../../../../../src/makers/particles/window';
+import { activeParticleWindow } from '../../../../../src/makers/shared/particles/window';
 import { inspectParticle } from '../../../../../src/engine/simulate/particles/inspect';
-import { PARTICLE_DESIGNS } from '../../../../../src/makers/particles/designs';
-import { settledMatterAt, resuspendedSourceOf, splashSourceOf } from '../../../../../src/makers/particles/settled';
-import type { ParticleSourceRecord } from '../../../../../src/makers/particles/types';
-import { validateParticleSource } from '../../../../../src/makers/particles/validate';
+import { PARTICLE_DESIGNS } from '../../../../../src/makers/shared/particles/designs';
+import { settledMatterAt, resuspendedSourceOf, splashSourceOf } from '../../../../../src/makers/shared/particles/settled';
+import type { ParticleSourceRecord } from '../../../../../src/makers/shared/particles/types';
+import { validateParticleSource } from '../../../../../src/makers/shared/particles/validate';
 
 describe('each a function of birth and clock', () => {
   it('gives identical bits when jumped to, played forward or backward, and at 30 vs 240 fps', () => {

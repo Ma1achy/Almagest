@@ -1,12 +1,12 @@
 import {
   solveBodyEnvironment,
   surfaceFieldSampleAt,
-} from '../../../makers/field/face';
+} from '../../../makers/cosmos/magnetism/face';
 import {
   insideAtDepth,
   insideInputFromBody,
   solveInside,
-} from '../../../makers/inside/face';
+} from '../../../makers/cosmos/interiors/face';
 import { entries, log, share } from '../../field.ts';
 import type { FieldSite } from '../site';
 

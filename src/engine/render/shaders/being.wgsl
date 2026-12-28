@@ -287,7 +287,7 @@ fn bh_nail(s: Hide, m: OldMat, n0: vec3f) -> Covered {
   return Covered(normalize(n0 + e * (0.10 * m.bump)), clamp(m.rough + 0.2 * g * m.bump + 0.4 * dirt, 0.12, 1.0), refl, m.f0, m.tran * s.tone, vec3f(0.0));
 }
 
-// source: makers/fauna/cast/core/creature-generator/src/pic.rs relief (m)
+// source: makers/life/fauna/cast/rust/creature-generator/src/pic.rs relief (m)
 fn bh_rnd(i: vec3i) -> vec4f {
   var h = (bitcast<u32>(i.x) * 0x8da6b343u) ^ (bitcast<u32>(i.y) * 0xd8163841u) ^ (bitcast<u32>(i.z) * 0xcb1ab31fu);
   h = (h ^ (h >> 15u)) * 0x2c1b3c6du;

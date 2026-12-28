@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { hunt } from '../../../../src/search/hunt';
-import { huntRequest } from '../../../../src/search/hunt-request';
-import { scan } from '../../../../src/search/hunt-scan';
+import { huntRequest } from '../../../../src/search/hunt/request';
+import { scan } from '../../../../src/search/hunt/ranking';
 import type { VerbAsk } from '../../../../src/session/plug/contract';
 import { NONE } from '../../../../src/universe/common';
 import { parse } from '../../../../src/ui/verbs.mjs';

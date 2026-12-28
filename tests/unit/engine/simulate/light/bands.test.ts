@@ -18,7 +18,7 @@ import {
   takes,
   bandFromUm,
   type LivingBodyRecord,
-} from '../../../../../src/makers/light/index';
+} from '../../../../../src/makers/shared/emission-reflection/index';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 
 describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () => {

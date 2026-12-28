@@ -106,7 +106,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   if (process.argv.includes('--json')) console.log(JSON.stringify({ rows, fresh, mended, errors }));
   else {
-    for (const { file, line, id } of fresh) console.error(file + ':' + line + ' Unreached ' + id + '. Connect it, remove it or list the waiting design and its next use in tools/dead.json.');
+    for (const { file, line, id } of fresh) console.error(file + ':' + line + ' Unreached ' + id + '. Connect it, remove it or list the waiting design and its next use in tools/checks/dead/dead.json.');
     if (!less) for (const name of mended) console.error('Remove the resolved entry with npm run dead -- --less. ' + name);
     for (const message of errors) console.error(message);
     for (const [kind, items] of Object.entries(Object.groupBy(rows, row => row.kind))) {

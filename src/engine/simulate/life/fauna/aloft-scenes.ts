@@ -1,13 +1,13 @@
 import { each } from '../../../../core/math/components';
 import { placedAnimal } from './placement';
 import { onSite, type KindScene } from '../../../run/things/scene';
-import type { Vector3 } from '../../../../makers/fauna/plans/kit';
+import type { Vector3 } from '../../../../makers/life/fauna/plans/kit';
 import { after, sizeTurn, type Animal, type Part } from './kind';
-import { CLIPS, type InAir, inClip, inPicture } from '../../../../makers/fauna/aloft/picture';
-import { PICTURES, SKY_SUN } from '../../../../makers/fauna/aloft/pictures.ts';
+import { CLIPS, type InAir, inClip, inPicture } from '../../../../makers/life/fauna/aloft/picture';
+import { PICTURES, SKY_SUN } from '../../../../makers/life/fauna/aloft/pictures.ts';
 
 const rad = Math.PI / 180, HERE = onSite(0, [0, 0, 0], 0).place;
-export { type InAir, inPicture } from '../../../../makers/fauna/aloft/picture';
+export { type InAir, inPicture } from '../../../../makers/life/fauna/aloft/picture';
 export function airScene(name: string): KindScene<Animal, Part> { return seen(name, name, `cloud-life-images/final/${name}`, () => inPicture(name)); }
 export const airClip = (clip: string): KindScene<Animal, Part> => seen(
   `${clip} moving`,

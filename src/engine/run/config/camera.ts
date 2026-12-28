@@ -1,6 +1,6 @@
-import type { ObsState } from '../../../makers/galaxy/obs';
-import type { PhysicalCameraPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
-import type { DiffractionSpikeMode } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
+import type { PhysicalCameraPresetId } from '../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
+import type { DiffractionSpikeMode } from '../../../makers/cosmos/galaxy/types';
 
 export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime' | 'gaia_rectangular';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';

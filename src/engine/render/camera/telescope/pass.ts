@@ -1,9 +1,9 @@
 import type { TonemapOperatorId } from '../optics';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../../makers/galaxy/spectrum/bands.gen';
-import { SURVEY_PRESETS } from '../../../../makers/galaxy/spectrum/survey-presets.gen';
-import type { SurveyPresetConfig } from '../../../../makers/galaxy/spectrum/spectra';
+import { REGISTERED_BANDS } from '../../../../makers/cosmos/galaxy/spectrum/bands.gen';
+import { SURVEY_PRESETS } from '../../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
+import type { SurveyPresetConfig } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
 import type { STAGE_TAPS } from '../observe/stages';
 
 export type Artefact =
@@ -72,7 +72,7 @@ export const TELESCOPE_PRESETS = {
   },
 } as const satisfies Record<TelescopeId, TelescopePreset>;
 
-export function bandCamera(camera: PhysicalCameraConfig, id: import('../../../../makers/galaxy/types').SurveyPresetId | undefined, um: number) {
+export function bandCamera(camera: PhysicalCameraConfig, id: import('../../../../makers/cosmos/galaxy/types').SurveyPresetId | undefined, um: number) {
   if (!id || id === 'custom_bands' || id === 'custom_lambda') return camera;
   const survey = SURVEY_PRESETS[id];
   if (survey.camera !== camera.presetId || !survey.bandCameras) return camera;

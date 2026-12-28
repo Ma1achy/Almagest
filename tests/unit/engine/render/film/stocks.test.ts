@@ -1,5 +1,5 @@
 import {it, expect} from 'vitest';
-import {filmDevice, sample, stockOptions, type FilmId} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice, sample, stockOptions, type FilmId} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {aged, filmParameters, grainSeed} from '../../../../../src/engine/render/film/parameters';
 import {analyticalHD, scanGrey, statusMatrix, statusRead} from '../../../../../src/engine/render/film/reader';
 import catalogue from '../../../../../data/parts/catalogue.json';

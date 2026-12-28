@@ -2,11 +2,11 @@ import { broken } from '../../../../core/result';
 import { clusterLevel } from './cluster';
 import { meshId } from '../../../run/surface/prebuilt';
 import type { Kind, Level, LevelMesh } from '../../../run/things/kind';
-import type { Made } from '../../../../makers/records/things';
+import type { Made } from '../../../../makers/shared/records/things';
 import { madeBytes, recordText, type Job } from '../../../run/jobs/queue';
 import { facesOf } from '../../solid/geometry/bodies';
 import { identical, measure } from '../measure';
-import type { SurfaceError } from '../../../../makers/records/things';
+import type { SurfaceError } from '../../../../makers/shared/records/things';
 import { reduce, triangleTarget, type MeshRows } from '../reduce';
 
 export const MESH_VERSION = 'surface-2';

@@ -17,7 +17,7 @@ function missingExports(files, module) {
 
 test('a detached module leaves its exports out of the compiled maker', () => {
   const files = new Map([['detached.rs', 'pub extern "C" fn detached() {}']]);
-  const module = new WebAssembly.Module(readFileSync('src/makers/ground/rivers.wasm'));
+  const module = new WebAssembly.Module(readFileSync('src/makers/land/local-ground/rivers.wasm'));
   expect(missingExports(files, module)).toEqual([{ path: 'detached.rs', name: 'detached' }]);
 });
 
@@ -39,21 +39,21 @@ function checkCore(folder) {
   });
 }
 
-checkCore('src/makers/land/geology/core');
+checkCore('src/makers/land/terrain-processes/geology/rust');
 
 test('only the WebAssembly build exports the geology opener under the system file function name', () => {
-  const door = readFileSync('src/makers/land/geology/core/src/door.rs', 'utf8');
+  const door = readFileSync('src/makers/land/terrain-processes/geology/rust/src/door.rs', 'utf8');
   expect(door).toMatch(/#\[cfg_attr\(target_arch = "wasm32", no_mangle\)\]\s*pub extern "C" fn open\(/);
 });
 
-checkCore('src/makers/ground/rivers');
+checkCore('src/makers/land/local-ground/rivers');
 
 function maker(path) {
   return new WebAssembly.Instance(new WebAssembly.Module(readFileSync(path))).exports;
 }
 
 test('river records require a known site, complete points, a real shape and the right formation', () => {
-  const c = maker('src/makers/ground/rivers.wasm');
+  const c = maker('src/makers/land/local-ground/rivers.wasm');
   expect(c.about(31)).toBe(-1);
   expect(c.about(24)).toBe(-2);
   c.room(2);
@@ -66,11 +66,11 @@ test('river records require a known site, complete points, a real shape and the 
   expect(c.size()).toBe(8);
 });
 
-checkCore('src/kinds/young-disc/core');
+checkCore('src/kinds/cosmos/planet-forming-disc/rust');
 
-test('src/makers/alien/rock-world keeps offline rendering out of the maker', () => {
+test('src/makers/life/alien/rock-world keeps offline rendering out of the maker', () => {
   for (const file of ['bvh']) {
-    expect(existsSync('src/makers/alien/rock-world/core/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/makers/life/alien/rock-world/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
@@ -82,7 +82,7 @@ function sendName(c, name) {
 }
 
 test('rock requests check names, resolution and prepared geometry', () => {
-  const c = maker('src/makers/alien/rock-world/core.wasm');
+  const c = maker('src/makers/life/alien/rock-world/core.wasm');
   expect(c.moves(1, 24)).toBe(-2);
   expect(c.high(0, 0, 1)).toBeNaN();
   expect(c.tone(0, 0, 0, 0, 0, 1)).toBe(-2);
@@ -96,16 +96,16 @@ test('rock requests check names, resolution and prepared geometry', () => {
   expect(Number.isFinite(c.high(0, 0, 1))).toBe(true);
 });
 
-checkCore('src/makers/alien/rock-world/core');
+checkCore('src/makers/life/alien/rock-world/rust');
 
-test('src/kinds/weather keeps offline rendering out of the maker', () => {
+test('src/kinds/land/weather keeps offline rendering out of the maker', () => {
   for (const file of ['sunvol', 'fog', 'relief']) {
-    expect(existsSync('src/kinds/weather/core/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/kinds/land/weather/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
 test('whole weather checks its world, site, sample strides and ring', () => {
-  const c = maker('src/kinds/weather/weather.wasm');
+  const c = maker('src/kinds/land/weather/weather.wasm');
   expect(c.whole_sky(0, 0)).toBe(-4);
   c.room(12);
   expect(c.whole_plans(99, 0)).toBe(-1);
@@ -117,16 +117,16 @@ test('whole weather checks its world, site, sample strides and ring', () => {
   expect(c.whole_page(0, 0, 0, 99, 0, 1)).toBe(-3);
 });
 
-checkCore('src/kinds/weather/core');
+checkCore('src/kinds/land/weather/rust');
 
-test('src/makers/alien-seas keeps offline rendering out of the maker', () => {
+test('src/makers/life/alien-seas keeps offline rendering out of the maker', () => {
   for (const file of ['render', 'views', 'under', 'shore']) {
-    expect(existsSync('src/makers/alien-seas/core/planet-ocean/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/makers/life/alien-seas/rust/planet-ocean/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
 test('alien seas reject invalid worlds, body records and unprepared ground', () => {
-  const c = maker('src/makers/alien-seas/core.wasm');
+  const c = maker('src/makers/life/alien-seas/core.wasm');
   expect(c.sea_high(0, 0)).toBeNaN();
   expect(c.sea_tone(0, 0, 0, 0, 0, 1)).toBe(-2);
   expect(c.sea_facts(sendName(c, 'absent'))).toBe(-1);
@@ -139,21 +139,21 @@ test('alien seas reject invalid worlds, body records and unprepared ground', () 
   expect(c.sea_facts(sendName(c, 'rafts'))).toBeGreaterThan(0);
 });
 
-checkCore('src/makers/alien-seas/core');
+checkCore('src/makers/life/alien-seas/rust');
 
 test('the alien sea floor uses the requested ground without accessing a filesystem', () => {
-  const floor = readFileSync('src/makers/alien-seas/core/planet-ocean/src/dive/floor.rs', 'utf8');
+  const floor = readFileSync('src/makers/life/alien-seas/rust/planet-ocean/src/dive/floor.rs', 'utf8');
   expect(floor).not.toContain('std::fs::');
 });
 
-test('src/makers/sea keeps offline rendering out of the maker', () => {
+test('src/makers/land/sea keeps offline rendering out of the maker', () => {
   for (const file of ['coast/draw', 'coast/spray', 'camera', 'under']) {
-    expect(existsSync('src/makers/sea/core/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/makers/land/sea/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
 test('sea requests require a plan, the selected band, a map and whole records', () => {
-  const c = maker('src/makers/sea/core.wasm');
+  const c = maker('src/makers/land/sea/core.wasm');
   expect(c.fill(0)).toBe(-2);
   expect(c.plan()).toBe(-2);
   expect(c.land_map()).toBe(-2);
@@ -175,16 +175,16 @@ test('sea requests require a plan, the selected band, a map and whole records', 
   expect(c.waves(0, 0, 1, 1, 1, 1)).toBe(0);
 });
 
-checkCore('src/makers/sea/core');
+checkCore('src/makers/land/sea/rust');
 
-test('src/makers/alien/sky-islands keeps offline rendering out of the maker', () => {
+test('src/makers/life/alien/sky-islands keeps offline rendering out of the maker', () => {
   for (const file of ['living/sky', 'living/calm', 'alone']) {
-    expect(existsSync('src/makers/alien/sky-islands/core/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
+    expect(existsSync('src/makers/life/alien/sky-islands/rust/src/' + file + '.rs'), 'Keep the records and remove the unused renderer').toBe(false);
   }
 });
 
 test('island records require a known view, complete settings and plant names', () => {
-  const c = maker('src/makers/alien/sky/isles.wasm');
+  const c = maker('src/makers/life/alien/sky/isles.wasm');
   expect(c.camera(sendName(c, 'same'))).toBe(-1);
   expect(c.stand(sendName(c, 'wide'))).toBe(-2);
   expect(c.stand(sendName(c, 'wide\neye=1,2'))).toBe(-4);
@@ -193,31 +193,31 @@ test('island records require a known view, complete settings and plant names', (
   expect(c.camera(sendName(c, 'wide'))).toBe(0);
 });
 
-checkCore('src/makers/alien/sky-islands/core');
+checkCore('src/makers/life/alien/sky-islands/rust');
 
 test('island motion keeps only the modules used to place plants and flocks', () => {
-  const sources = readdirSync('src/makers/alien/sky-islands/core/motion/src').filter(name => name.endsWith('.rs'));
-  expect(sources.sort(), 'Keep the other movement models in fauna').toEqual(['group.rs', 'lib.rs', 'm.rs', 'plant.rs', 'wind.rs']);
+  const sources = readdirSync('src/makers/life/alien/sky-islands/rust/motion/src').filter(name => name.endsWith('.rs'));
+  expect(sources.sort(), 'Keep the other movement models in fauna').toEqual(['group.rs', 'lib.rs', 'math.rs', 'plant.rs', 'wind.rs']);
 });
 
 test('the weather light check uses the same grid for every ray', () => {
-  const look = readFileSync('src/kinds/weather/core/src/light/look.rs', 'utf8');
+  const look = readFileSync('src/kinds/land/weather/rust/src/light/look.rs', 'utf8');
   expect(look, 'Keep only the light calculation used by the maker').not.toMatch(/How::|enum How/);
 });
 
 test('river rows use no simulated thread or timer and the options are numbers', () => {
-  const path = 'src/makers/ground/rivers/src/';
+  const path = 'src/makers/land/local-ground/rivers/src/';
   expect(existsSync(path + 'alone.rs'), 'Visit each row directly in WASM').toBe(false);
   const options = readFileSync(path + 'scenes2.rs', 'utf8');
   expect(options, 'Pass numeric settings to the river maker').not.toMatch(/\.parse\(\)\.ok\(\)/);
 });
 
 test('the sea keeps its sky sampler free of offline views', () => {
-  const sky = readFileSync('src/makers/sea/core/src/sky.rs', 'utf8');
+  const sky = readFileSync('src/makers/land/sea/rust/src/sky.rs', 'utf8');
   expect(sky, 'Sample the dome for the water surface').not.toMatch(/fn (view|veil)\(/);
 });
 
 test('weather calculations take their inputs from the maker', () => {
-  const source = readFileSync('src/kinds/weather/core/src/m.rs', 'utf8');
+  const source = readFileSync('src/kinds/land/weather/rust/src/math.rs', 'utf8');
   expect(source, 'Keep weather independent of host settings').not.toContain('std::env::var');
 });

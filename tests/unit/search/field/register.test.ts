@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { regionMembers } from '../../../../src/makers/galaxy/scene/regions/region-members';
+import { regionMembers } from '../../../../src/makers/cosmos/galaxy/scene/regions/region-members';
 import { expect, it } from 'vitest';
 import { fieldTable, fields, fieldOf, fieldAnswer, readField } from '../../../../src/search/fields';
 import { fieldSite } from '../../../../src/search/field/site';

@@ -1,15 +1,15 @@
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
-import { isWild } from '../../../../makers/flora/trees/wild';
-import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../../makers/flora/grow';
-import { GOLD, Mesh, Rand, type Vector3, dot, mad, noise, sat, unit } from '../../../../makers/flora/kit';
-import { type Shoot, shoot } from '../../../../makers/flora/leaf';
+import { isWild } from '../../../../makers/life/flora/trees/wild';
+import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../../makers/life/flora/grow';
+import { GOLD, Mesh, Rand, type Vector3, dot, mad, noise, sat, unit } from '../../../../makers/life/flora/kit';
+import { type Shoot, shoot } from '../../../../makers/life/flora/leaf';
 import { shootForm, shootMaterial, shootRadiiM } from './detail';
-import { type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/flora/pack';
+import { type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/life/flora/pack';
 import { sharedMesh } from '../../surface/level/mesh';
-import type { Skin } from '../../../../makers/flora/bark';
-import { TREES } from '../../../../makers/flora/trees/all';
-import { skinOf } from '../../../../makers/flora/trees/bark';
-import type { Made } from '../../../../makers/records/things';
+import type { Skin } from '../../../../makers/life/flora/bark';
+import { TREES } from '../../../../makers/life/flora/trees/all';
+import { skinOf } from '../../../../makers/life/flora/trees/bark';
+import type { Made } from '../../../../makers/shared/records/things';
 import { thin } from '../../surface/reduce';
 
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;

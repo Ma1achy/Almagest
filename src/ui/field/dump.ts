@@ -6,13 +6,13 @@ import { unusable, type Answer } from '../../session/agent-tools/answer';
 import { catalogueAddress } from '../../session/galaxy/scene';
 import { commonIn } from '../../universe/common';
 import type { PageAsk } from '../page/verbs';
-import { fieldGrid } from './field-grid';
+import { fieldGrid } from './grid';
 
 export async function dumpAsked({ session, request: { args, flags } }: PageAsk): Answer {
   const [kind, ...rest] = args, address = rest.join(' ');
   if (kind !== 'galaxy' && kind !== 'web' && kind !== 'world') {
     if (address || flags.grid || flags.region || flags.level) return unusable('Use dump galaxy, web or world for a grid');
-    return succeeded((await import('../agent/frame-data.gpu')).dump(session, kind!, flags.fields));
+    return succeeded((await import('../agent/frames/data.gpu')).dump(session, kind!, flags.fields));
   }
   if (flags.level && kind !== 'world') return unusable('Use --level with dump world');
   const obs = session.travel?.obs ?? session.obs;

@@ -1,4 +1,4 @@
-// source: makers/alien-seas/core/planet-ocean/src/alien/life.rs, reef.rs (cloud/alien-seas-2 289eefed4)
+// source: makers/life/alien-seas/rust/planet-ocean/src/alien/life.rs, reef.rs (cloud/alien-seas-2 289eefed4)
 fn sea_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   let b = bitcast<u32>(y) * 0x85EBCA77u;
   let c = bitcast<u32>(z) * 0xC2B2AE3Du;

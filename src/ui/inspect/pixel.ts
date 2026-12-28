@@ -6,7 +6,7 @@ import { inquired, unusable, type Answer } from '../../session/agent-tools/answe
 import { lawsOf } from '../../session/inquiry/laws';
 import type { pixelCandidates } from '../../session/inquiry/pick';
 import type { PageAsk } from '../page/verbs';
-import { resume, stop } from '../agent/frame-data.gpu';
+import { resume, stop } from '../agent/frames/data.gpu';
 import { turnOf } from '../agent/settled';
 import { fragmentSum } from './fragment-sum';
 import { fragments } from './fragments.gpu';

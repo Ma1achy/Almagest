@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { apart, faults, judgeBudget, read, trust, type Budgets } from '../../../../src/app/measure/schema';
-import { result as made, run } from './bench/result';
+import { result as made, run } from './bench/proof/result';
 import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../../src/app/measure/moves';
 
 describe('result', () => {

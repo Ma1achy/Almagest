@@ -18,8 +18,8 @@ describe('each planted fault is caught', () => {
     expect(slopPlaces('src/engine/a.wgsl', '// The light that is left.\nfn left() -> f32 { return 1.0; }').map(p => p.rule)).toEqual(['comment-out']);
     expect(slopPlaces('src/makers/a/src/b.rs', '/// The light that is left.\npub fn left() -> f32 { 1.0 }').map(p => p.rule)).toEqual(['comment-out']);
   });
-  it('two crates keep their counts apart', () => {
-    const { counts } = slopCounts(new Map([['src/kinds/star/core/src/lib.rs', '/// Of a star.'], ['src/kinds/moon/core/src/lib.rs', '/// Of a moon.']]));
+  it.each(['core', 'rust'])('two crates under %s keep their counts apart', folder => {
+    const { counts } = slopCounts(new Map([[`src/kinds/cosmos/star/${folder}/src/lib.rs`, '/// Of a star.'], [`src/kinds/cosmos/moon/${folder}/src/lib.rs`, '/// Of a moon.']]));
     expect(counts).toEqual({ 'star/lib.rs': { 'comment-out': 1 }, 'moon/lib.rs': { 'comment-out': 1 } });
   });
   it('the same lines twice', () => {

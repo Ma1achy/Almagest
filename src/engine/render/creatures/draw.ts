@@ -1,4 +1,4 @@
-import type { Frame } from '../../../core/physics/frames/frames';
+import type { Frame } from '../../../core/physics/frames/coordinates';
 import { FlatScene, Shape as MarkShape } from '../debug-picture/scene';
 import { gap as solidGap, type Shape as EngineContactShape } from '../../simulate/solid/geometry/shapes';
 import type {
@@ -8,7 +8,7 @@ import type {
   GrownBody,
   UnpickedBodySheet,
   Vec3,
-} from '../../../makers/creatures';
+} from '../../../makers/life/creatures';
 
 export interface DebugBoneLine {
   readonly boneId: string;

@@ -7,7 +7,7 @@ import { drawnSvg, gifFile, type SvgJob } from '../../../../../src/engine/render
 import { encodeGif, encodeIndexed, type GifSpec } from '../../../../../src/engine/render/drawn/lines/page/gif';
 import { buildSvg, type ExportLayer } from '../../../../../src/engine/render/drawn/lines/page/svg';
 import { halfToFloat } from '../../../../../src/engine/render/drawn/records';
-import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 
 const hash = (b: ArrayLike<number>) => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 16777619) >>> 0; return h; }, read = (n: string) => JSON.parse(readFileSync(new URL(`../../../../../public/drawn/${n}.json`, import.meta.url), 'utf8'));

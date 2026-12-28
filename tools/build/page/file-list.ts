@@ -4,18 +4,18 @@ import { gamutTable } from '../../../src/engine/render/gpu/gamut';
 import type { Plugin } from 'vite';
 import { skyMeans } from './means';
 
-const armImport = '../data/roberts-table.txt?raw';
+const isArms = (id: string) => id.endsWith('/data/roberts-table.txt?raw');
 
 export function fileList(): Plugin {
   let arms: string, name: string;
   return {
     name: 'file-list', apply: 'build', enforce: 'post',
     async config() {
-      arms = 'export default ' + JSON.stringify(readFileSync('src/makers/galaxy/physics/gas/data/roberts-table.txt', 'utf8')) + ';';
+      arms = 'export default ' + JSON.stringify(readFileSync('src/makers/cosmos/galaxy/physics/gas/data/roberts-table.txt', 'utf8')) + ';';
       name = 'arm-table-' + createHash('sha256').update(arms).digest('hex').slice(0, 16) + '.js';
       const rollupOptions = {
-        external: [armImport], makeAbsoluteExternalsRelative: false as const,
-        output: { paths: (id: string) => id.endsWith('/data/roberts-table.txt?raw') ? './' + name : id },
+        external: isArms, makeAbsoluteExternalsRelative: false as const,
+        output: { paths: (id: string) => isArms(id) ? './' + name : id },
       };
       return {
         define: { __ALMAGEST_SKY_MEANS__: JSON.stringify(await skyMeans()) },

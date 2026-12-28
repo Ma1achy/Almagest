@@ -9,7 +9,7 @@ import { triageRules } from '../../tools/checks/architecture/triage.mjs';
 type Files = Record<string, string>;
 const found = (files: Files) => places(new Map(Object.entries(files)));
 const rules = (files: Files) => found(files).map(p => p.rule);
-const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "new Worker(new URL('./w.worker.ts', import.meta.url));", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/tree/index.ts': 'export const tree = 1;', 'src/kinds/tree/bark.wgsl': 'const b = 1;' };
+const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "new Worker(new URL('./w.worker.ts', import.meta.url));", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/life/tree/index.ts': 'export const tree = 1;', 'src/kinds/life/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {
   it.each<[Rule, string, string]>([
@@ -17,10 +17,10 @@ describe('each rule catches what is planted against it', () => {
     ['layer', 'src/core/b.ts', "export * from '../engine/run/things/kind';"],
     ['layer', 'src/core/c.ts', "const k = await import('../engine/run/things/kind');"],
     ['layer', 'src/core/d.ts', "let k: import('../engine/run/things/kind').Kind;"],
-    ['kinds', 'src/kinds/fern/index.ts', "import { tree } from '../tree';"],
+    ['kinds', 'src/kinds/life/fern/index.ts', "import { tree } from '../tree';"],
     ['layer', 'src/engine/a.ts', "import { screen } from '../ui/drawing/screen';"],
     ['layer', 'src/makers/tree/a.ts', "import type { Kind } from '../../engine/run/things/kind';"],
-    ['layer', 'src/makers/a.wgsl', '// #import ../kinds/tree/bark.wgsl'],
+    ['layer', 'src/makers/a.wgsl', '// #import ../kinds/life/tree/bark.wgsl'],
     ['place', 'src/things/a.ts', 'export const thing = 1;'],
     ['chance', 'src/ui/b.ts', 'const x = Math.random();'],
     ['unchecked', 'src/makers/a.ts', '// @ts-nocheck\nexport const wall = 1;'],
@@ -125,10 +125,10 @@ describe('what is allowed passes', () => {
   it.each<[string, string]>([
     ['src/core/a.ts', "import { rng } from './random/rng';"],
     ['src/core/workers/turn.ts', 'export const PI = 3.141592653589793;'],
-    ['src/core/physics/dynamics/dynamics-units.ts', 'export const G = 4.30091e-6, H0 = 0.0677;'],
-    ['src/kinds/fern/index.ts', "import type { Kind } from '../../engine/run/things/kind';"],
-    ['src/kinds/tree/form.ts', "import { tree } from './index';"],
-    ['src/kinds/index.ts', "import { tree } from './tree';"],
+    ['src/core/physics/dynamics/units.ts', 'export const G = 4.30091e-6, H0 = 0.0677;'],
+    ['src/kinds/life/fern/index.ts', "import type { Kind } from '../../../engine/run/things/kind';"],
+    ['src/kinds/life/tree/form.ts', "import { tree } from './index';"],
+    ['src/kinds/shared/registry/index.ts', "import { tree } from '../../life/tree';"],
     ['src/ui/a.ts', "import { screen } from './drawing/screen'; const now = new Date(), t = performance.now(), s = localStorage;"],
     ['src/ui/picture/download.ts', 'setTimeout(() => {}, 1500);'],
     ['src/engine/a.ts', 'const day = new Date(0); let timer: ReturnType<typeof setTimeout>; // Math.random and Date.now() in a comment'],
@@ -151,7 +151,7 @@ describe('the list only shrinks and triages by reach and mend', () => {
   });
   it('keeps a place that moved with its folder', () => {
     const at = (dir: string) => found({ [`src/${dir}/gpu/a.ts`]: 'Date.now();' });
-    expect(against(at('engine'), at('kinds/tree'))).toEqual({ fresh: [], mended: [] });
+    expect(against(at('engine'), at('kinds/life/tree'))).toEqual({ fresh: [], mended: [] });
   });
   it('triages reachable and unreached entries and distinguishes rename from take apart', () => {
     const tree = new Map(Object.entries({

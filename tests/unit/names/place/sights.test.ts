@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../../src/makers/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
+import { findScenario } from '../../../../src/makers/cosmos/galaxy/presets/index';
+import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { MOST, sights } from '../../../../src/names/place/sights';
 import { NEBULA } from '../../../../src/names/words';
-import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
+import { galaxyScale } from '../../../../src/makers/cosmos/galaxy/scene/units';
 
 const scene = findScenario('spiral')!, ctx = generateProceduralSplats(scene.params).structureCtx, all = sights(ctx, 1000 * galaxyScale(scene.params));
 it('are those of the galaxy, the brightest of each kind, no two of one name', () => {

@@ -1,6 +1,6 @@
 import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flight/state';
 import { type FlightFrames } from '../../core/physics/frames/flight';
-import { WORLD_KINDS } from '../../kinds/world';
+import { WORLD_KINDS } from '../../kinds/shared/registry/world';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { pick } from '../../engine/run/level/choose';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -12,7 +12,7 @@ import type { Cell, WorldLevel } from '../../engine/render/level/world';
 import type { AnyKind, Cell as GroundCell } from '../../engine/run/things/kind';
 import { placing, settingsOf } from '../../engine/run/things/place';
 import { nearGrounds } from '../../engine/simulate/surface/level/near-grounds';
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { MARK_PX, Skeletons, type Plant } from '../skeletons';
 import { Things } from '../../engine/run/things';
 import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/choice';

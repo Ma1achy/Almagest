@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
 import type { KindOfMatter } from '../../../../../src/engine/simulate/matter/kinds';
-import { EYE, means, names, random, row, steep } from '../../../kinds/pass';
+import { EYE, means, names, random, row, steep } from '../../../kinds/shared/drawing/pass';
 import * as L from '../../../../../src/engine/simulate/matter/laws';
 import { matterSkin } from '../../../../../src/engine/render/matter/light/index';
 import { NONE, type Cause, type Vector3 } from '../../../../../src/core/physics/matter/types';

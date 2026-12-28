@@ -4,8 +4,8 @@ import type { Jobs } from '../engine/run/jobs/queue';
 import type { AnyKind } from '../engine/run/things/kind';
 import type { Quat } from '../core/physics/matter/types';
 import { growAsk, growing, growKey, type GrowAsk } from '../engine/run/things/skeleton';
-import type { Lines, Skeleton } from '../makers/skeleton';
-import type { Vec3 } from '../core/physics/frames/frames';
+import type { Lines, Skeleton } from '../makers/shared/skeleton/index';
+import type { Vec3 } from '../core/physics/frames/coordinates';
 
 export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number;   pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 

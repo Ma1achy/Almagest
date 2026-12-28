@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { mark } from '../../../../src/core/tape/start';
-import { Tape } from '../../../../src/core/tape/tape';
+import { Tape } from '../../../../src/core/tape/record';
 import { nextTurn } from '../../../../src/core/workers/turn';
 import { workerFaults } from '../../../../src/core/workers/spawn';
 import { Setbacks } from '../../../../src/engine/run/jobs/setbacks';

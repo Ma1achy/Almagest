@@ -1,4 +1,4 @@
-"""Numbers of the old programs for tests/unit/kinds/early/sky.test.ts.
+"""Numbers of the old programs for tests/unit/kinds/cosmos/early-universe/sky.test.ts.
 
 usage: python3 tools/studies/early/fixtures.py <folder of the old branches' photoreal/tools/studies/objects>   -> tests/fixtures/early.json
 The folder holds cmb/ of cloud/cmb 517aead3a and early-universe/ of cloud/early-universe 37cd9cbd2."""

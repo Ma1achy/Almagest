@@ -1,4 +1,4 @@
-import { type Frame, type Vec3, convert } from '../../../core/physics/frames/frames';
+import { type Frame, type Vec3, convert } from '../../../core/physics/frames/coordinates';
 import type { Vector3 } from '../../../universe/systems/record';
 import type { FlatPoint, FlatScene } from '../debug-picture/scene';
 import type { Eye } from '../level/world';

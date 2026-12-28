@@ -4,7 +4,7 @@ import {
   efficiency, images, local, pointEinstein, sisEinstein, survey, trace,
 } from '../../../../../../src/engine/simulate/light/lens/mass/planes';
 import { luminosityDistanceMpc } from '../../../../../../src/universe/time/scene-cosmology';
-import { ARCSEC_PER_RAD } from '../../../../../../src/makers/galaxy/scene/units';
+import { ARCSEC_PER_RAD } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 
 const l = local(1e6), s = local(2e6);
 const mass = 1e11;

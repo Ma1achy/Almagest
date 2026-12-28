@@ -1,4 +1,4 @@
-import type { Picture } from './picture-data';
+import type { Picture } from './capture/picture-data';
 import type { Move, Scene } from './moves';
 
 export type Drawn = 'drawn' | 'nothing to draw' | 'busy';

@@ -62,7 +62,7 @@ async function steer() {
 }
 async function open() {
   if (!navigator.gpu) { status.value = 'WebGPU is unavailable'; return; }
-  if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
+  if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/capture/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
   const ticks = query.get('time');
   if (ticks !== null) {
     const time = read(ticks);

@@ -1,5 +1,5 @@
 import { supplyWorkers, work } from '../../engine/run/jobs/index';
-import { drawnMaker } from '../../kinds/planet/land/page/maker';
+import { drawnMaker } from '../../kinds/land/planet/land/page/maker';
 import { FlatBodies } from '../bodies';
 import { SIDE } from '../things/ground';
 import type { News } from '../things/held-ground';

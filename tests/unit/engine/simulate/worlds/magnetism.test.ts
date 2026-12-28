@@ -15,13 +15,13 @@ import {
   doseHandoffAtPlace,
   starSurfaceAt,
   traceStarFieldLine,
-} from '../../../../../src/makers/field/face';
-import { SOLAR_SYSTEM_PRESETS, solveInside, solarDistanceM } from '../../../../../src/makers/inside/face';
+} from '../../../../../src/makers/cosmos/magnetism/face';
+import { SOLAR_SYSTEM_PRESETS, solveInside, solarDistanceM } from '../../../../../src/makers/cosmos/interiors/face';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { steps, YEAR_S, filmMoment } from '../../../../../src/universe/time/clock';
 import { SUN_M, AU } from '../../../../../src/universe/systems/record';
 
-describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/field)', () => {
+describe('Magnetic fields, winds, ovals, and stellar surfaces (src/makers/cosmos/magnetism)', () => {
   it('distinguishes Earth, Mercury, Jupiter, Uranus, Mars (crustal patches), and Venus (none) purely from physics', () => {
     const earth = solveField(SOLAR_SYSTEM_PRESETS.earth!, 0n);
     const mercury = solveField(SOLAR_SYSTEM_PRESETS.mercury!, 0n);

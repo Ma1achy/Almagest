@@ -1,4 +1,4 @@
-// Runs the shader of gas lit from inside (kinds/early/first-gas-pass.ts) in the software browser on a block and fronts from files: node tools/studies/early/gas.mjs <folder with gas.bin, front.bin> <width> <height> <out file> [bubble | first-star | first-stars | first-explosion | quasar]
+// Runs the shader of gas lit from inside (kinds/cosmos/early-universe/first-gas-pass.ts) in the software browser on a block and fronts from files: node tools/studies/early/gas.mjs <folder with gas.bin, front.bin> <width> <height> <out file> [bubble | first-star | first-stars | first-explosion | quasar]
 // Answer: the picture before developing, four 32-bit floats a point.
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { softBrowser } from '../../cli/browser/soft-browser.mjs';
 const [, , from, w, h, to, name = 'bubble'] = process.argv;
 const raw = { name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: join(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' })); } };
-const code = (await build({ stdin: { contents: `export { FirstGas } from './src/kinds/early/first-gas-pass';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
+const code = (await build({ stdin: { contents: `export { FirstGas } from './src/kinds/cosmos/early-universe/first-gas-pass';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', plugins: [raw], loader: { '.json': 'json' }, define: { 'import.meta.url': '"http://localhost/"' }, logLevel: 'error' })).outputFiles[0].text;
 const server = createServer((q, r) => { const p = q.url; if (p === '/') { r.setHeader('content-type', 'text/html'); r.end('<!doctype html>'); } else if (p === '/code.js') { r.setHeader('content-type', 'text/javascript'); r.end(code); } else if (/^\/(gas|front)\.bin$/.test(p)) r.end(readFileSync(join(from, p.slice(1)))); else { r.statusCode = 404; r.end(); } }).listen(0);
 await new Promise(y => server.once('listening', y));
 const browser = await softBrowser(chromium), page = await browser.newPage(); page.on('console', m => console.log('page:', m.text()));

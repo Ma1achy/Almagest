@@ -1,18 +1,18 @@
 import { legacyCatalogueBytes } from '../../engine/render/volume/catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { PRESETS } from '../../engine/render/views/measured';
-import { deformSplatRange } from '../../../../src/makers/galaxy/scene/deformation';
-import { SplatBufferWriter } from '../../../../src/makers/galaxy/subsystems/writer';
+import { deformSplatRange } from '../../../../src/makers/cosmos/galaxy/scene/deformation';
+import { SplatBufferWriter } from '../../../../src/makers/cosmos/galaxy/subsystems/writer';
 import {
   Word, copySplatRecords, metaLevel, metaFrame, withFrame, withLevelAndProvenance,
   metaProvenance, withComponent, withArchetype,
-} from '../../../../src/makers/galaxy/types';
+} from '../../../../src/makers/cosmos/galaxy/types';
 
 // These pre-G2 byte/height oracles describe the explicit g2=0 control.
-vi.mock('../../../../src/makers/galaxy/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+vi.mock('../../../../src/makers/cosmos/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../../../src/makers/cosmos/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
 }));
 
 describe('ABI v2', () => {

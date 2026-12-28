@@ -2,8 +2,8 @@ import type { Result } from '../../../../src/core/result';
 import { hear, soundNamed, type AskedOf } from '../../../../src/engine/sound/hear';
 import { mediumNamed } from '../../../../src/engine/sound/medium/media';
 import { solidNamed, type GroundState } from '../../../../src/engine/simulate/matter/surface/solid';
-import type { SoundRecord } from '../../../../src/makers/sound/records/form';
-import { decibels, spectrumOf } from '../../../../src/makers/sound/wave/spectrum';
+import type { SoundRecord } from '../../../../src/makers/shared/sound/records/form';
+import { decibels, spectrumOf } from '../../../../src/makers/shared/sound/wave/spectrum';
 
 export const RATE = 48000;
 export function sure<T>(answer: Result<T, { readonly kind: string }>): T {

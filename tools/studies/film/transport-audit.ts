@@ -1,4 +1,4 @@
-import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice} from '../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {filmParameters} from '../../../src/engine/render/film/parameters';
 import {bands,gate,negative800,transport,vision} from '../../../src/engine/render/film/halation/mc';
 

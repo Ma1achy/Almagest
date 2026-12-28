@@ -150,3 +150,12 @@ it('keeps every file matched by a module prefix when its neighbours split', () =
     expect(pattern.test('src/session/parts/unrelated.ts')).toBe(false);
   }
 });
+
+it('keeps computed asset URLs relative when a folder moves as a whole', () => {
+  const source = 'const read = n => new URL(`./flow/${n}.bin`, import.meta.url);';
+  const result = move([['src/disc/read.ts', 'src/cosmos/disc/read.ts'], ['src/disc/flow/a.bin', 'src/cosmos/disc/flow/a.bin']], {
+    'src/disc/read.ts': source, 'src/disc/flow/a.bin': '',
+  });
+  expect(result.ok).toBe(true);
+  expect(read('src/cosmos/disc/read.ts')).toBe(source);
+});

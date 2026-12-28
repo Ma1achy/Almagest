@@ -1,9 +1,9 @@
-import type { NumberRamp } from '../../../makers/galaxy/obs';
+import type { NumberRamp } from '../../../makers/cosmos/galaxy/obs';
 import {
   distanceFromPrimaryStarM,
   type GroundSlotKind,
   type SystemSpaceWorks,
-} from '../../../makers/space-works';
+} from '../../../makers/built/space-works';
 import { bodyOf, type StarSystem, type Vector3 } from '../../../universe/systems/record';
 
 export type SpacePeopleMapScale =

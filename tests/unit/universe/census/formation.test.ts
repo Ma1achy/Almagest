@@ -4,8 +4,8 @@ import { CLUMPED, COLUMNS, formation, formationTable } from '../../../../src/uni
 import { AGE_GROUPS, galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf } from '../../../../src/universe/census/population';
 import { EXPONENTIAL, packSprite, sprite, spriteLight, SPRITE_FLOATS, VAUCOULEURS } from '../../../../src/universe/census/sprite';
-import { mixedDisc, packAges, starAges } from '../../../../src/makers/galaxy/physics/stars/star-ages';
-import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
+import { mixedDisc, packAges, starAges } from '../../../../src/makers/cosmos/galaxy/physics/stars/star-ages';
+import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
 import { addLight, BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 
 const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: ageAt(z) });

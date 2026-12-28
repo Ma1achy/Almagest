@@ -1,7 +1,7 @@
 import type { FrameRow } from '../../../engine/run/profile/frame-ring';
 import { causeOf, costOf } from '../../../engine/run/profile/spike-cause';
 import type { Span } from '../../../engine/run/profile/span-log';
-import type { Transfer } from './transfers.gpu';
+import type { Transfer } from './memory/transfers.gpu';
 import { round } from './stats';
 
 export interface Observation {

@@ -1,7 +1,7 @@
 import type { LevelChoice } from '../level/choose';
 import type { Entry } from '../things/items';
 import type { Draw } from './draw';
-import type { SurfaceError } from '../../../makers/records/things';
+import type { SurfaceError } from '../../../makers/shared/records/things';
 
 export interface Decision {
   level: number;

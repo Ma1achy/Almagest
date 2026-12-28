@@ -1,11 +1,11 @@
 import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../camera/flight/state';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../../makers/galaxy/types';
-import { associationOffset, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from '../../../../makers/galaxy/subsystems/stars/cluster-king';
-import { smoothstep01, type GalaxyStructureContext } from '../../../../makers/galaxy/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../../../makers/galaxy/subsystems/writer';
-import { DARK_MARGIN, foreground, detectionLimit, clusterLuminosityFunction, memberRankStep } from '../../../../makers/galaxy/subsystems/stars/members';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../../makers/cosmos/galaxy/types';
+import { associationOffset, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from '../../../../makers/cosmos/galaxy/subsystems/stars/cluster-king';
+import { smoothstep01, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { SplatBufferWriter } from '../../../../makers/cosmos/galaxy/subsystems/writer';
+import { DARK_MARGIN, foreground, detectionLimit, clusterLuminosityFunction, memberRankStep } from '../../../../makers/cosmos/galaxy/subsystems/stars/members';
 
 const CAPACITY = 32768;
 

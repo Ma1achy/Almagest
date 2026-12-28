@@ -1,5 +1,5 @@
 import type { Faces, Rows } from '../../../run/things/solid';
-import type { Made } from '../../../../makers/records/things';
+import type { Made } from '../../../../makers/shared/records/things';
 import type { Quat } from '../../../../core/physics/matter/types';
 import { turnBy } from '../../../../core/physics/frames/stand';
 import type { Turn, Vector3 } from './vec';

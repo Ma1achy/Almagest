@@ -1,8 +1,8 @@
 import { library, type Device } from '../engine/render/camera/graph/observe';
-import { stockOptions, type FilmId } from '../makers/galaxy/spectrum/film-device';
+import { stockOptions, type FilmId } from '../makers/cosmos/galaxy/spectrum/film-device';
 import { PHYSICAL_CAMERA_PRESETS } from '../engine/render/camera/optics';
-import { SURVEY_PRESETS } from '../makers/galaxy/spectrum/spectra';
-import type { SurveyPresetId, ViewSurveyModeId } from '../makers/galaxy/types';
+import { SURVEY_PRESETS } from '../makers/cosmos/galaxy/spectrum/spectra';
+import type { SurveyPresetId, ViewSurveyModeId } from '../makers/cosmos/galaxy/types';
 
 import { surveys } from '../engine/render/camera/graph/link';
 

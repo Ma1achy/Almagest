@@ -1,8 +1,8 @@
-import type { EnvironmentSpec, CompiledBody, WingChainRecord } from '../../../makers/motion/record';
-import { type WindField, makeWindField } from '../../../makers/motion/wind';
-import type { WaySample } from '../../../makers/motion/way';
+import type { EnvironmentSpec, CompiledBody, WingChainRecord } from '../../../makers/shared/motion/record';
+import { type WindField, makeWindField } from '../../../makers/shared/motion/wind';
+import type { WaySample } from '../../../makers/shared/motion/way';
 import { type Moment, phase, rate } from '../../../universe/time/clock';
-import { wingBeatHz } from '../../../makers/motion/law.twin';
+import { wingBeatHz } from '../../../makers/shared/motion/law.twin';
 
 const windsOf = new WeakMap<EnvironmentSpec, WeakMap<CompiledBody, WindField>>();
 

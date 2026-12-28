@@ -1,6 +1,6 @@
-import { positionAt, type Frame } from '../../../core/physics/frames/frames';
+import { positionAt, type Frame } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
+import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import type { Relief } from '../../simulate/solid/ground';
 import { group, Space } from '../../simulate/solid/space';
 import type { Box } from '../../simulate/solid/geometry/shapes';

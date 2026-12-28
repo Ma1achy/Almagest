@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cameraPlace, defaultCamera, flyBy, jumped, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { radiance } from '../../../../../../src/core/physics/light/planck';
 import { AU_M, limbDarkening, systemFrames, twoSuns, type BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
-import { convert, convertVector } from '../../../../../../src/core/physics/frames/frames';
+import { convert, convertVector } from '../../../../../../src/core/physics/frames/coordinates';
 import { place, poses, sphere, unit } from '../../../../../body/poses';
 
 const camera = (patch: Partial<CameraState>) => Object.assign(defaultCamera(3024, 1890), patch) as CameraState;

@@ -43,7 +43,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
         if (f.type === 'chunk') f.imports.forEach(k => walk(k, stage));
       };
       for (const name of names.filter(n => n === 'index.html' || n === mainEntry.fileName)) walk(name, 'page');
-      const stamp = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/measure/screen-stamp.dev.ts')));
+      const stamp = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/measure/capture/screen-stamp.dev.ts')));
       expect(stamp?.type === 'chunk' && stamp.isDynamicEntry).toBe(true);
       expect(when.has(stamp!.fileName)).toBe(false);
       const rows = [...when.keys()].map(n => ({ name: n, bytes: bytes(n).length, gzip: gzipSync(bytes(n)).length }));
@@ -58,7 +58,7 @@ it('builds index.html from bare.ts without old.html, shares the arm table, and s
       expect(names.some(name => name.includes('/crew.worker-'))).toBe(true);
       expect(names.some(name => name.endsWith('.js') && bytes(name).includes(commit))).toBe(true);
       const shared = names.find(n => n.includes('/arm-table-'))!.slice(7);
-      const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/galaxy/physics/gas/flow/arm-response.ts')))!;
+      const armUser = Object.values(bundle).find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/makers/cosmos/galaxy/physics/gas/flow/arms/response.ts')))!;
       expect(armUser).toBeDefined();
       const users = names.filter(name => name.endsWith('.js') && bytes(name).includes('./' + shared));
       expect(users).toContain(armUser.fileName);

@@ -1,5 +1,5 @@
 import { succeeded } from '../../../core/result';
-import { noteFault } from '../../../core/workers/spawn';
+import { noteFailure } from '../../../core/workers/spawn';
 import { type FlatHost, type FlatLook } from '../debug-picture/pass.gpu';
 import { kinds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
@@ -274,7 +274,7 @@ export class RowsLook implements FlatLook {
       this.counted?.(census);
     }, (why: unknown) => {
       tally.busy = false;
-      if (!this.gone) noteFault('The count of what is shown could not be read', String(why));
+      if (!this.gone) noteFailure('The count of what is shown could not be read', why);
     });
   }
   private gone = false;
@@ -298,7 +298,7 @@ export class RowsLook implements FlatLook {
         plan.heard(values, held.range);
       }, (why: unknown) => {
         held.busy = false;
-        if (this.held.get(plan) === held) noteFault('The numbers of the view could not be read', String(why));
+        if (this.held.get(plan) === held) noteFailure('The numbers of the view could not be read', why);
       });
     }
   }

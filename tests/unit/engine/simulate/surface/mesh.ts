@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import type { Entry } from '../../../../../src/engine/run/things/items';
-import type { Made } from '../../../../../src/makers/records/things';
-import { CORNER, HEAD_WORDS } from '../../../../../src/makers/flora/pack';
+import type { Made } from '../../../../../src/makers/shared/records/things';
+import { CORNER, HEAD_WORDS } from '../../../../../src/makers/life/flora/pack';
 import { ballCorner } from '../../../../../src/engine/simulate/surface/ball';
 import { cross, dot, unit, type Vector3 } from '../../../../../src/ui/flight/travel';
 

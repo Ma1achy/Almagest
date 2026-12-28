@@ -1,17 +1,17 @@
 import type { Metres, Radians, UnitInterval } from '../../../core/units';
 import { each } from '../../../core/math/components';
 import { faceOf } from '../../../core/math/cube';
-import type { MadeKind } from '../../../makers/worlds/made/index';
-import { EAST, NORTH, PLACE } from '../../../makers/land/landforms/scene';
-import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../../../makers/worlds/made/strewn';
-import { broadAt, reachOf, type Maker } from '../../../makers/ground/makers';
-import { Ground, growthOf } from '../../../makers/flora/sites/grown';
+import type { MadeKind } from '../../../makers/land/planet-sites/made/index';
+import { EAST, NORTH, PLACE } from '../../../makers/land/terrain-processes/landforms/scene';
+import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../../../makers/land/planet-sites/made/strewn';
+import { broadAt, reachOf, type Maker } from '../../../makers/land/local-ground/makers';
+import { Ground, growthOf } from '../../../makers/life/flora/sites/grown';
 import type { Fields } from '../fields/index';
 import { worldFor } from '../fields/near';
 import type { Cell, PlaceContext } from './kind';
 import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { grows, onOld, onPlace, siteOf, type Lie } from '../../../makers/worlds/site-place';
+import { grows, onOld, onPlace, siteOf, type Lie } from '../../../makers/land/planet-sites/site-place';
 import { cellMiddle, inCell } from './place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
 
@@ -33,7 +33,7 @@ function loadOn(body: Body): { maker: Maker; heading: number; lie: Lie; level: n
   const m = body.land?.made && siteOf(body.land.made), maker = m && LOADS[m.site]; if (!maker) return null;
   return { maker, heading: Math.PI, lie: { mid: onOld([...PLACE]), x: onOld([...EAST]), y: onOld([...NORTH]), reachM: reachOf(maker) }, level: 0 };
 }
-// source: makers/worlds/made/strewn.ts, ground height in metres
+// source: makers/land/planet-sites/made/strewn.ts, ground height in metres
 export function madeCell(body: Body, cell: Cell, height?: (dir: Vector3) => number): MadeCell | null {
   if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place ?? loadOn(body);

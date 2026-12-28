@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
-import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
+import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { changeLevel } from '../../../../src/session/saving/change-level';
-import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../../../src/makers/cosmos/galaxy/types';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { makeGroundTile } from '../../../../src/names/place/ground-tile';
 import { buildSave, openSave, packSave } from '../../../../src/names/saving/write';

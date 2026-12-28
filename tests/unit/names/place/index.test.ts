@@ -2,7 +2,7 @@ import { valueOf } from '../value';
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import { decodeStateFromHash, encodeStateToHash } from '../../../../src/engine/render/frame/export';
-import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
+import { ALL_SCENARIOS } from '../../../../src/makers/cosmos/galaxy/presets/index';
 import type { PersistentGalaxyState } from '../../../../src/engine/render/camera/persistent';
 import { scenarioState } from '../../engine/run/config/scenario-state';
 import type { SavedSystem } from '../../../../src/session/star-systems/system';

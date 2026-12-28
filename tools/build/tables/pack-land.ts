@@ -1,6 +1,6 @@
-/** The solved land of a region (cloud/planet-climate site.ts) for src/makers/made/towns/land.ts: node --experimental-strip-types tools/build/tables/pack-land.ts IN.site OUT.bin */
+/** The solved land of a region (cloud/planet-climate site.ts) for src/makers/built/made/towns/land.ts: node --experimental-strip-types tools/build/tables/pack-land.ts IN.site OUT.bin */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { packGrid } from '../../../src/makers/made/towns/grid.ts';
+import { packGrid } from '../../../src/makers/built/made/towns/grid.ts';
 
 const N = 768, STEP = [1, 0.1, 0.05], HALF = [40000, 11500, 3000], b = readFileSync(process.argv[2]!), n = b.readInt32LE(4), many = b.readInt32LE(40), squares = new Map<number, Float32Array[]>(); let o = 48;
 if (n !== N) throw new Error(`${n} cells, not ${N}`);

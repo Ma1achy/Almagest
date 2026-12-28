@@ -5,7 +5,7 @@ import type { AnyPiece } from '../../../../src/journey/ship/record';
 import { arrivalOrbit } from '../../../../src/journey/route/choice';
 import { ways } from '../../../../src/journey/ship/ride';
 import { len, sub } from '../../../../src/core/math/vec';
-import { systemOf } from '../../../../src/journey/worlds/worlds';
+import { systemOf } from '../../../../src/journey/worlds/bodies';
 import {
   planApproachAndDock,
   type DockingTarget,
@@ -17,8 +17,8 @@ import {
   shipWayAtMoment,
   worldLanes,
 } from '../../../../src/journey/ways/lanes';
-import { wayBase, groundSourceFromPlanet } from '../../../../src/makers/ways';
-import { sure } from '../../makers/ways/kit';
+import { wayBase, groundSourceFromPlanet } from '../../../../src/makers/built/ways';
+import { sure } from '../../makers/built/ways/kit';
 import { filmMoment, fromUnixMs, steps } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 

@@ -1,6 +1,6 @@
 import { cameraFrame, cameraRotationMatrix, cameraViewKey, cameraFocalPx, type CameraState } from './state';
-import { smooth } from '../../../../makers/galaxy/scene/stellar/projection';
-import type { StellarView } from '../../../../makers/galaxy/scene/stellar/view';
+import { smooth } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
+import type { StellarView } from '../../../../makers/cosmos/galaxy/scene/stellar/view';
 
 export function stellarView(camera: CameraState): StellarView {
   return {

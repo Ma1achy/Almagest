@@ -1,11 +1,11 @@
-import type { generateProceduralSplats } from '../../../../makers/galaxy/presets/procedural/index';
-import { youngGroups } from '../../../../makers/galaxy/physics/stars/young';
-import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR } from '../../../../makers/galaxy/subsystems/galaxy-field';
-import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import type { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import { youngGroups } from '../../../../makers/cosmos/galaxy/physics/stars/young';
+import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import { name, noise1, unit } from './chance';
 import { evenOrder, faces, reachOf } from './order';
 import { pencilPaths } from '../marks/paths';
-import { isAccepted } from '../../../../makers/galaxy/generator';
+import { isAccepted } from '../../../../makers/cosmos/galaxy/generator';
 import { dealtTo, FIRST, firstDot } from '../lines/dots';
 import { crossings, firstScene, standsBack, starScene, type FirstScene, type FirstSheets } from '../lines/galaxy/scene';
 import { sceneLines } from '../lines/galaxy/tide';

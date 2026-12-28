@@ -7,7 +7,7 @@ import { cloneChange, soundChange, UniverseChanges, type ChangeRecord, type Unpl
 import { applySystem } from '../change/system';
 import { cloneGroundTile, deserializeGroundTile, isZeroTile, serializeGroundTile, type GroundTileDiff } from '../place/ground-tile';
 import { packSave, readSaveHash, saveHash, unpackSave } from './archive';
-import { WORLD } from '../place/text';
+import { WORLD } from '../place/description/text';
 import type { PlaceCamera, PlaceRecord } from '../place/index';
 import { isUniverse } from '../../core/random/universe';
 import { describe, MOST_CHANGES, MOST_JSON, MOST_POINTS, MOST_TILES, refusal, type Refused } from './check';

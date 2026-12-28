@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
-import { lifeOfBody } from '../../kinds/planet/living/life-of-body';
-import type { WorldLife } from '../../makers/life';
+import { lifeOfBody } from '../../kinds/land/planet/living/life-of-body';
+import type { WorldLife } from '../../makers/life/biospheres';
 import { bodyAsked, dirAsked, say, type AskFault } from '../../search/place-asked';
 import type { VerbAsk } from '../plug/contract';
 

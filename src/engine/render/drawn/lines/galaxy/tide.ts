@@ -1,8 +1,8 @@
-import { buildGalaxyScene } from '../../../../../makers/galaxy/scene/galaxy-spec';
-import { mapPoint, newMapSample, type DeformationMap } from '../../../../../makers/galaxy/scene/deformation';
-import type { GalaxyStructureContext } from '../../../../../makers/galaxy/subsystems/galaxy-field';
-import type { ProceduralGalaxyParams } from '../../../../../makers/galaxy/types';
-import { vtPlace, type VtPlace } from '../../../../../makers/galaxy/scene/placement';
+import { buildGalaxyScene } from '../../../../../makers/cosmos/galaxy/scene/galaxy-spec';
+import { mapPoint, newMapSample, type DeformationMap } from '../../../../../makers/cosmos/galaxy/scene/deformation';
+import type { GalaxyStructureContext } from '../../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import type { ProceduralGalaxyParams } from '../../../../../makers/cosmos/galaxy/types';
+import { vtPlace, type VtPlace } from '../../../../../makers/cosmos/galaxy/scene/placement';
 import type { Vec3 } from '../curves';
 import { carried } from './placed';
 import { firstScene, type FirstScene, type FirstSheets, type Ribbon } from './scene';
