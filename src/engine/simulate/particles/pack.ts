@@ -1,5 +1,5 @@
-import type { ParticleMarkShape, ParticleSourceRecord } from '../../../makers/particles/types';
-import type { ParticleWindow, SplitTicks } from '../../../makers/particles/window';
+import type { ParticleMarkShape, ParticleSourceRecord } from '../../../makers/shared/particles/types';
+import type { ParticleWindow, SplitTicks } from '../../../makers/shared/particles/window';
 
 import type { ParticleGroup } from './levels';
 

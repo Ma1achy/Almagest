@@ -5,7 +5,7 @@ import type { FrameRecord } from '../frame/record';
 import type { FrameReport } from '../frame/report';
 import type { Subject } from '../measured.gpu';
 import type { Move } from '../moves';
-import type { Picture } from '../picture-data';
+import type { Picture } from '../capture/picture-data';
 import type { Quality } from '../schema';
 
 export interface Listener {

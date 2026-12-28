@@ -6,22 +6,22 @@ import { Jobs, type Crew, type JobSource } from '../../../../../src/engine/run/j
 import { workerCrew } from '../../../../../src/engine/run/jobs/crew';
 import { Shelf } from '../../../../../src/engine/run/memory/shelf';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';
-import type { Item } from '../../../../../src/makers/records/things';
+import type { Item } from '../../../../../src/makers/shared/records/things';
 import { cellsRound, Placer, placing, type NearGround } from '../../../../../src/engine/run/things/place';
 import { GpuMemoryTracker } from '../../../../../src/engine/render/gpu/memory/tracker.gpu';
-import { StellarTree } from '../../../../../src/makers/galaxy/scene/stellar/tree';
+import { StellarTree } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/tree';
 import { VtPool } from '../../../../../src/engine/render/volume/tree/pool.gpu';
 import { VT_BUDGET_PHONE } from '../../../../../src/engine/render/volume/tree/slots';
 import { discContent, VtResidency } from '../../../../../src/engine/render/volume/tree/residency';
 import { MAX_NODES, VtTree } from '../../../../../src/engine/render/volume/tree/index';
 import { vtRootLevel } from '../../../../../src/universe/web/lattice';
 
-import { mulberry32 } from '../../../../../src/makers/galaxy/presets/from-votes-photometric';
+import { mulberry32 } from '../../../../../src/makers/cosmos/galaxy/presets/from-votes-photometric';
 
 import { Pool, type Call } from '../../../../../src/universe/web/pool';
-import { tree } from '../../../../../src/kinds/tree';
+import { tree } from '../../../../../src/kinds/life/tree';
 import { treeAt } from '../../../../../src/engine/simulate/life/tree/record';
-import { greyBall, template } from '../../../../../src/kinds/template/index';
+import { greyBall, template } from '../../../../../src/kinds/shared/template/index';
 
 function stone(frame: string, n: number, radiusM: number): Item<ReturnType<typeof greyBall>> {
   return { n, place: { frame, offset: [n, 0, 0], turn: [0, 0, 0, 1] }, data: greyBall(radiusM) };

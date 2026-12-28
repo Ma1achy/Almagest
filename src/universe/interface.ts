@@ -12,7 +12,7 @@ import type { Galaxy } from './census/galaxy';
 export type { Name };
 export type Vec3 = [number, number, number];
 /** A place in the universe frame: whole cells of 1 comoving Mpc and the rest in parsecs, -5e5 to 5e5.
- *  A `FramePosition` of core/physics/frames/frames.ts whose frame is the universe can be passed as it is. */
+ *  A `FramePosition` of core/physics/frames/coordinates.ts whose frame is the universe can be passed as it is. */
 export interface Place { cell: Vec3; offset: Vec3 }
 
 /** Lattice spacing is 512 / 2^level Mpc. A tile is TILE cells wide; its `cell` counts tiles. */

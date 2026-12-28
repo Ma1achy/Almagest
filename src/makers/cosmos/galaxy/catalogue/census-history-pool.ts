@@ -1,0 +1,27 @@
+import { ageAt } from '../../../../universe/census/cosmos';
+import { formation } from '../../../../universe/census/formation';
+import { pathOf } from '../../../../universe/census/population';
+import { lightSince, METALS, BAND_COUNT, METALLICITY_COUNT } from '../../../../universe/census/starlight';
+import { FIELDS, SHAPE_KNOTS } from '../physics/stars/star-history';
+
+const R_BAND = 4, POOL = 1200, FIRST = 10.6, SPAN = 3;
+
+function steady(fe: number): number[] {
+  const m = Math.max(METALS[0]!, Math.min(METALS[METALLICITY_COUNT - 1]!, fe));
+  let z = 0;
+  while (z < METALLICITY_COUNT - 2 && METALS[z + 1]! < m) z++;
+  const f = (m - METALS[z]!) / (METALS[z + 1]! - METALS[z]!), out = new Float64Array(METALLICITY_COUNT * BAND_COUNT);
+  const sums = [1e7, 1e8, 1e9].map(t => { lightSince(t, out); return out[z * BAND_COUNT + R_BAND]! * (1 - f) + out[(z + 1) * BAND_COUNT + R_BAND]! * f; });
+  return [sums[0]!, sums[1]! - sums[0]!, sums[2]! - sums[1]!];
+}
+
+export function drawPool(): Float64Array {
+  const out = new Float64Array(POOL * FIELDS);
+  for (let i = 0; i < POOL; i++) {
+    const name = { hi: 0x5e1f, lo: i }, f = formation({ name, path: pathOf(name, 10 ** (FIRST + SPAN * (i + .5) / POOL), 0), t: ageAt(0) }), g = f.galaxy;
+    const one = steady(f.at(g.discScale)[0]!.metals), [now, ...before] = one.map((v, k) => g.byAge[k * BAND_COUNT + R_BAND]! / v);
+    const at = SHAPE_KNOTS.map(x => f.at(x * g.discScale)), unit = [2, 3].map(c => f.disc[c * BAND_COUNT + R_BAND]! / g.discScale ** 2 || 1);
+    out.set([Math.log10(g.stars), Math.log10(now!), g.bulge, ...before.map(v => v / now!), ...[0, 1].flatMap(c => at.map(p => Math.log(Math.max(1e-24, p[2 + c]!.light / unit[c]!))))], i * FIELDS);
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 import type { VtPrimSource } from '../prim-source';
-import type { HiiCluster, BirthCloud } from '../../../../makers/galaxy/scene/regions/hii-clusters';
-import type { GasDensity } from '../../../../makers/galaxy/physics/nebular/front';
-import type { CraftedRegion } from '../../../../makers/galaxy/physics/nebular/crafted/region';
+import type { HiiCluster, BirthCloud } from '../../../../makers/cosmos/galaxy/scene/regions/hii-clusters';
+import type { GasDensity } from '../../../../makers/cosmos/galaxy/physics/nebular/front';
+import type { CraftedRegion } from '../../../../makers/cosmos/galaxy/physics/nebular/crafted/region';
 
 export interface HiiLight { near: number; reach: number; light: number }
 export interface HiiScene { light: HiiLight[]; regions: Region[]; prims: VtPrimSource[][]; rows: Float32Array; firstRow: number; leaked: number[] }

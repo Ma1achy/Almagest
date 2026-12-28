@@ -1,5 +1,5 @@
 import { assert, expect, it } from 'vitest';
-import { bodyOf } from '../../../../../src/makers/creatures';
+import { bodyOf } from '../../../../../src/makers/life/creatures';
 import { runBodiesVerb } from '../../../../../src/engine/simulate/creatures/inspect';
 import { drawBodyDebugIntoFlatScene } from '../../../../../src/engine/render/creatures/draw';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';

@@ -1,14 +1,14 @@
 // Engine observables of a real-galaxy preset, measured in node from the
 // parameters and from the emitted splats (no GPU). Shared by the unit test
-// (tests/unit/makers/galaxy/catalogue/real-galaxies.test.ts) and the solver (solve.ts).
-import { galaxyInput, stellarBudget } from '../../../src/makers/galaxy/physics/galaxy-model';
-import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
-import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
-import { buildGalaxyStructureContext } from '../../../src/makers/galaxy/subsystems/galaxy-field';
+// (tests/unit/makers/cosmos/galaxy/catalogue/real-galaxies.test.ts) and the solver (solve.ts).
+import { galaxyInput, stellarBudget } from '../../../src/makers/cosmos/galaxy/physics/galaxy-model';
+import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { galaxyScale } from '../../../src/makers/cosmos/galaxy/scene/units';
+import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SplatComponent, Word, metaComponent, metaFlags, SplatFlags,
   type ProceduralGalaxyParams,
-} from '../../../src/makers/galaxy/types';
+} from '../../../src/makers/cosmos/galaxy/types';
 
 const softplus = (x: number) => x > 20 ? x : Math.log1p(Math.exp(x));
 

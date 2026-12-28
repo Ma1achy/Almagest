@@ -13,14 +13,14 @@ const CANNOT: Record<string, string> = {
   'src/generated/shaders/abi.gen.wgsl': ELSEWHERE,
   'src/generated/shaders/constants.gen.wgsl': ELSEWHERE,
   'src/generated/hipparcos-data.gen.ts': 'tools/build/tables/hipparcos.py reads a table fetched from the ESA Gaia archive, which is not kept here',
-  'src/generated/hole-far-table.gen.ts': 'kinds/black-hole/core/examples/far.rs traces its rays for a long while in Rust before pack.py packs them',
+  'src/generated/hole-far-table.gen.ts': 'kinds/cosmos/black-hole/rust/examples/far.rs traces its rays for a long while in Rust before pack.py packs them',
   'src/universe/kernels.wasm.gen.ts': 'tools/studies/objects/universe/build-kernels.mjs needs AssemblyScript, which is not a dependency',
 };
 /** The tool writes beside itself: it is run from a tree of its own. */
 const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.gen.ts': { tool: 'tools/build/tables/blue-noise.py', with: 'numpy' } };
 
 /** Held to their data by instrument-tables.test.ts. */
-const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/galaxy/spectrum/${name}.gen.ts`)];
+const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/cosmos/galaxy/spectrum/${name}.gen.ts`)];
 
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));

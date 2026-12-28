@@ -1,5 +1,5 @@
 import { projectPoint3DToScreen, type CameraState } from '../../engine/render/camera/flight/state';
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { smoothstep01 } from '../../core/math/smooth';
 import { faded } from '../../engine/render/debug-picture/cells';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';

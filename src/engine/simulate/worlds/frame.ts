@@ -1,10 +1,10 @@
 import { type BodyScene, type Sphere, systemFrames } from './scene';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Heater } from '../../../core/physics/light/heater';
-import { unit, dot, cross } from '../../../makers/land/noise';
+import { unit, dot, cross } from '../../../makers/land/terrain-processes/noise';
 import { type Moment, steps } from '../../../universe/time/clock';
-import { convertVector } from '../../../core/physics/frames/frames';
-import { SIGMA as STEFAN } from '../../../makers/land/planet-surfaces/materials';
+import { convertVector } from '../../../core/physics/frames/coordinates';
+import { SIGMA as STEFAN } from '../../../makers/land/terrain-processes/planet-surfaces/materials';
 
 export interface BodyFrame {
   order: Sphere[];

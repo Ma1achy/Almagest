@@ -1,4 +1,4 @@
-import { PC_PER_KM } from '../../core/physics/frames/frames';
+import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import type { LookReading } from '../../session/views/index';
 import type { Panel } from '../../session/views/panels';
 import type { Key } from './key';

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { StellarUpload } from '../../../../../../src/engine/render/points/stellar/upload.gpu';
 import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { resolvedStarFracOf } from '../../../../../../src/makers/galaxy/scene/stellar/populations';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { resolvedStarFracOf } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 
 it('uploads the field once per destination and restores CPU weights each time', () => {

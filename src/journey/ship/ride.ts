@@ -7,7 +7,7 @@ import { obstacles } from '../route/clear';
 import { gazeAt, paceAt, seenFrom, span, stateAt, thrust, watch, type AnyPiece, type Burn, type Journey, type Place } from './record';
 import { arrivalOrbit, choose, MANNERS, orbitNear } from '../route/choice';
 import { period, through } from '../../core/physics/orbits/conic';
-import { rootOf, systemOf } from '../worlds/worlds';
+import { rootOf, systemOf } from '../worlds/bodies';
 import type { System } from '../worlds/system';
 import { add, asin, clamp, cross, dot, ease, facing, len, qangle, qdot, rotate, scale, slerp, sub, unit, type Quat, type Vector3 } from '../../core/math/vec';
 

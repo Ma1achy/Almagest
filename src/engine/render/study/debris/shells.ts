@@ -2,7 +2,7 @@
 import data from './shells.json';
 import { broken } from '../../../../core/result';
 import { shellRows } from './vectors';
-import type { Shell } from '../../../../makers/galaxy/physics/remnant/population';
+import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/population';
 import type { Vector3 } from '../types';
 
 export type ShellStudyId = keyof typeof data;

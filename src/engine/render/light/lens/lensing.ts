@@ -4,11 +4,11 @@ import {
   projectPoint3DToScreen,
   type CameraState,
 } from '../../camera/flight/state';
-import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/galaxy/sim/merger/sim';
-import { resolveBandWavelengthsUm } from '../../../../makers/galaxy/spectrum/spectra';
-import { SURVEY_PRESETS } from '../../../../makers/galaxy/spectrum/survey-presets.gen';
-import type { ArtefactOverlayMode, DiffractionSpikeMode, ProceduralGalaxyParams, StrongLensMode, ViewSurveyModeId } from '../../../../makers/galaxy/types';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/cosmos/galaxy/sim/merger/sim';
+import { resolveBandWavelengthsUm } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
+import { SURVEY_PRESETS } from '../../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
+import type { ArtefactOverlayMode, DiffractionSpikeMode, ProceduralGalaxyParams, StrongLensMode, ViewSurveyModeId } from '../../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 
 export function viewSurveyModeToIndex(mode: ViewSurveyModeId | undefined): number {
   switch (mode ?? 'mode_a') {

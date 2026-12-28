@@ -1,9 +1,9 @@
-import { abundanceMatch } from '../../../../makers/galaxy/physics/halo';
-import { body, enclosedOf, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/galaxy/physics/dark-matter';
-import { G } from '../../../../core/physics/dynamics/dynamics-units';
-import { params as physics } from '../../../../makers/galaxy/physics/data/params';
-import type { DarkPlace } from '../../../../makers/galaxy/obs';
-import { concentration } from '../../../../makers/galaxy/physics/halo';
+import { abundanceMatch } from '../../../../makers/cosmos/galaxy/physics/halo';
+import { body, enclosedOf, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
+import { G } from '../../../../core/physics/dynamics/units';
+import { params as physics } from '../../../../makers/cosmos/galaxy/physics/data/params';
+import type { DarkPlace } from '../../../../makers/cosmos/galaxy/obs';
+import { concentration } from '../../../../makers/cosmos/galaxy/physics/halo';
 import { gaussian, random } from '../../../../core/random/scene';
 
 import type { Neighbour } from '../../../../universe/catalogue/companions';

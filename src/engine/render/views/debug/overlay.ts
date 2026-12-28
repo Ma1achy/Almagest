@@ -19,7 +19,7 @@ export function screenRay(cam: CameraState, sx: number, sy: number) {
 }
 
 
-import type { DebugOverlayConfig } from '../../../../makers/galaxy/types';
+import type { DebugOverlayConfig } from '../../../../makers/cosmos/galaxy/types';
 import { FlatScene, SCREEN, type FlatPoint } from '../../debug-picture/scene';
 import { flatBox, flatCells, flatGround } from '../../debug-picture/cells';
 

@@ -3,10 +3,10 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {it, expect} from 'vitest';
 import documents from '../../../../../data/devices/film.json';
 import {imaxDocuments} from '../../../../../data/devices/imax';
-import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {filmParameters} from '../../../../../src/engine/render/film/parameters';
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
-import {compileBandLut} from '../../../../../src/makers/galaxy/spectrum/spectra';
+import {compileBandLut} from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import {makeDefaultObs} from '../../../../../src/engine/render/camera/defaults';
 import {defaultCamera} from '../../../../../src/engine/render/camera/flight/state';
 
@@ -37,7 +37,7 @@ it('renders every named film device exactly as before', () => {
 });
 
 it('selects the nearest available aperture by exposure difference', async () => {
-  const {filmStop} = await import('../../../../../src/makers/galaxy/spectrum/film-device');
+  const {filmStop} = await import('../../../../../src/makers/cosmos/galaxy/spectrum/film-device');
   const go = filmDevice('polaroid_go_color' as FilmId).lens;
   expect(go.stops).toEqual([12,52]);
   expect(filmStop(go,24)).toBe(12);

@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
-import type { ObsState } from '../../../../makers/galaxy/obs';
-import type { NumberId } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
+import type { NumberId } from '../../../../makers/cosmos/galaxy/obs';
 import { compile, currentGraph, graph, type Device, type Stage } from './observe';
 
 export type Port = 'Radiance' | 'Irradiance' | 'Filtered' | 'Dose' | 'Charge' | 'Density' | 'Colour' | 'Encoded';

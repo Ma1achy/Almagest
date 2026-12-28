@@ -7,7 +7,7 @@ const base = ['index.html', entry, 'src/engine/render/frame/world.ts', 'src/engi
 
 function photographic(file) {
   if (file.endsWith('.wgsl')) return !/^(?:src\/engine\/render\/debug-picture\/pass\.wgsl|src\/engine\/render\/views\/rows\.wgsl|src\/engine\/render\/views\/paint\.wgsl|src\/engine\/render\/views\/census\.wgsl)$/.test(file);
-  return /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/galaxy\/spectrum\/film-device/.test(file)
+  return /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/cosmos\/galaxy\/spectrum\/film-device/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
 }
@@ -22,7 +22,7 @@ function onlyTypes(node) {
 }
 
 /** The plain files of the kinds: what the world knows of them. */
-export const worldFiles = files => [...files.keys()].filter(file => /^src\/kinds\/(([\w-]+\/)?(register-)?world|thing-jobs)\.ts$/.test(file));
+export const worldFiles = files => [...files.keys()].filter(file => /^src\/kinds\/(?:[\w-]+\/){2}(?:(?:register-)?world|thing-jobs)\.ts$/.test(file));
 export const drawing = file => file.endsWith('.wgsl') || file.endsWith('.gpu.ts') || photographic(file);
 
 export function bareImports(files, imports, resolved, from = base, forbidden = photographic, rule = 'bare') {

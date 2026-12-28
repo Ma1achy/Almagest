@@ -6,7 +6,7 @@ it('reads the real geology maker beside the module in a twin worker even when th
   vi.stubGlobal('window', {});
   try {
     const made = await workerBundle(`
-      import { geoHeights } from './src/makers/land/geology/index';
+      import { geoHeights } from './src/makers/land/terrain-processes/geology/index';
       export const seesPage = typeof document !== 'undefined' || typeof window !== 'undefined';
       export const sample = () => geoHeights({ geology: 'anvil', cells: 64 }, [1, 0, 0], 200);
     `, {});

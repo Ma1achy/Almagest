@@ -7,7 +7,7 @@ import { type NameFault, bad, need, getF32, putF32, getF64, putF64, getBig, putB
 const float = new DataView(new ArrayBuffer(4));
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
 const halves = new Map<string, [Map<number, number>, (h: number) => number]>();
-// source: session/star.ts held and starOf, 16-bit age and metals and a 32-bit light amplitude.
+// source: session/galaxy/star.ts held and starOf, 16-bit age and metals and a 32-bit light amplitude.
 const AGE = (h: number) => Number(Math.min(13.5, Math.max(1e-3, 10 ** (half(h) - 9))).toPrecision(6)), METALS = (h: number) => Number(Math.min(.5, Math.max(-3, half(h))).toPrecision(4)), LIGHT = (a: number) => (a > 20 ? a : Math.log1p(Math.exp(a))) * 1e6;
 function table(name: string, f: (h: number) => number) { let t = halves.get(name); if (!t) { const m = new Map<number, number>(); for (let h = 0; h < 65536; h++) { if ((h >> 10 & 31) === 31) continue; const v = f(h); if (!m.has(v)) m.set(v, h); } halves.set(name, t = [m, f]); } return t; }
 function putNumber(w: BitWriter, v: number) { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v)), n = m && Number(m[2]! + (m[3] ?? '')); if (m && n! < 1e8 && (m[3]?.length ?? 0) < 16) w.put(1, 1).put(m[1] ? 1 : 0, 1).put(m[3]?.length ?? 0, 4).put(n!, 27); else { w.put(0, 1); putF64(w, v); } }

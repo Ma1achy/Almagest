@@ -8,9 +8,9 @@ import {
   solveCoupledNets,
   buildTownInfrastructure,
   type HouseServiceReading,
-} from '../../../../../src/makers/infrastructure';
+} from '../../../../../src/makers/built/infrastructure';
 import { sampleCauses, ground, yearOf } from './town';
-import { deriveWorldPeople, buildRegionGrid, evaluateCivilisationAt, momentAtElapsedYears, planRegionSettlements, buildTownAt } from '../../../../../src/makers/settlements';
+import { deriveWorldPeople, buildRegionGrid, evaluateCivilisationAt, momentAtElapsedYears, planRegionSettlements, buildTownAt } from '../../../../../src/makers/built/settlements';
 
 describe('civilisation infrastructure', () => {
 

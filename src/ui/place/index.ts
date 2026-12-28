@@ -5,7 +5,7 @@ import { COMPACTS, type CompactName } from '../../universe/systems/stars/compact
 import { PAIRS, type PairName } from '../../universe/systems/stars/feeding';
 import { GASSY, type GassyName } from '../../universe/systems/air/gassy';
 import { SUNS, type SunName } from '../../universe/systems/stars/suns';
-import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../../makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../../makers/cosmos/galaxy/catalogue/milky-way';
 import { steps, written } from '../../universe/time/clock';
 import type { Vector3 } from '../flight/travel';
 import { LENS_PLACES } from '../../engine/render/light/lens/view/places';
@@ -59,7 +59,7 @@ export const LANDINGS: readonly Place[] = [
   down('land-wet', 'Wet forest', 498, 'A1', -12.40747, -175.76727, 59007), down('land-grown-coast', 'Coast', 594, 'E2', -72.31144, 142.14327, 4723), down('land-mountain', 'High mountain', 498, 'A1', 32.43967, 38.98233, 98480),
 ];
 const wild = (id: string, name: string, seed: number, mass: number, world: string, lat: number, lon: number, seconds: number): Place => { const p = down(id, name, seed, world, lat, lon, seconds); return { ...p, note: 'Its life is imagined', system: { ...p.system, mass, imagined: 1 } }; };
-// source: found by what each must meet, tools/landings/keep-wild-landings.ts.
+// source: found by what each must meet, tools/build/tables/wild-landings.ts.
 export const WILD_LANDINGS: readonly Place[] = KEPT_WILD.map(({ id, name, seed, mass, world, lat, lon, seconds }) => wild(id, name, seed, mass, world, lat, lon, seconds));
 const RAD = Math.PI / 180;
 // source: cloud/planet-discs-3 Camera.orbit (deg, au)

@@ -21,11 +21,11 @@ import {
   vSub,
   type Quat,
   type Vec3,
-} from '../../../makers/motion/det';
-import { vogelWindPush } from '../../../makers/motion/law.twin';
-import type { CompiledBody, EnvironmentSpec, SwingChainRecord } from '../../../makers/motion/record';
-import { evaluateWayAt, type MotionWay } from '../../../makers/motion/way';
-import { hangingRopePointAt, leafFlutterAnglesRad, windFeltByOscillator, type WindField } from '../../../makers/motion/wind';
+} from '../../../makers/shared/motion/det';
+import { vogelWindPush } from '../../../makers/shared/motion/law.twin';
+import type { CompiledBody, EnvironmentSpec, SwingChainRecord } from '../../../makers/shared/motion/record';
+import { evaluateWayAt, type MotionWay } from '../../../makers/shared/motion/way';
+import { hangingRopePointAt, leafFlutterAnglesRad, windFeltByOscillator, type WindField } from '../../../makers/shared/motion/wind';
 import { clampRotationToLimits } from './ik';
 
 const SWING_STEP_TICKS: Moment = SECOND >> 5n;

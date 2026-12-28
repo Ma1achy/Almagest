@@ -5,13 +5,13 @@ import packedLightWgsl from '../../../../../src/engine/render/volume/light/packe
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../../../../src/universe/address/index';
 import { vtCellSize } from '../../../../../src/universe/web/lattice';
-import { positionAt, convert, PC_PER_KM, type Vec3 } from '../../../../../src/core/physics/frames/frames';
+import { positionAt, convert, PC_PER_KM, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { keyOf } from '../../../../../src/universe/sky/index';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
-import { LADDERS } from '../../../../../src/makers/made/small/ladder';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import { PopulationWeights } from '../../../../../src/makers/galaxy/scene/stellar/partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../src/makers/galaxy/types';
+import { LADDERS } from '../../../../../src/makers/built/made/small/ladder';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { PopulationWeights } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/partition';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { sessionFor } from '../frame/session';
 import { BareTravel } from '../../../../../src/session/flight/travel';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';

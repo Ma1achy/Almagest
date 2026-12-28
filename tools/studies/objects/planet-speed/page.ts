@@ -1,8 +1,9 @@
-import { type PageData, type Vector3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../../src/kinds/planet/data';
-import { Planet } from '../../../../src/kinds/planet/layer.gpu';
-import { CHEAP, type Camera, DEFAULT, REFERENCE, type Settings, type Sources } from '../../../../src/kinds/planet/settings';
-import { Solid } from '../../../../src/kinds/planet/solid/pass.gpu';
-import { type BakedPage, type PageKey, PAGE, type SolidSources, wanted } from '../../../../src/kinds/planet/solid/pages';
+import { planetShaderPath } from './shader-path.mjs';
+import { type PageData, type Vector3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../../src/kinds/land/planet/data';
+import { Planet } from '../../../../src/kinds/land/planet/layer.gpu';
+import { CHEAP, type Camera, DEFAULT, REFERENCE, type Settings, type Sources } from '../../../../src/kinds/land/planet/settings';
+import { Solid } from '../../../../src/kinds/land/planet/solid/pass.gpu';
+import { type BakedPage, type PageKey, PAGE, type SolidSources, wanted } from '../../../../src/kinds/land/planet/solid/pages';
 import { resolveWgslModule } from '../../../../src/engine/render/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface ViewSpec { w: number; h: number; lon: number; lat: number; alt: number; fov: number; pitch: number; head: number; el: number; az: number; gpu: string }
@@ -15,7 +16,7 @@ const get = async (u: string) => { const r = await fetch(u); if (!r.ok) throw ne
 const bake = async (keys: PageKey[]): Promise<BakedPage[]> => { const r = await fetch('/pages', { method: 'POST', body: JSON.stringify(keys.map(k => [k.face, k.level, k.i, k.j])) }), b = await r.arrayBuffer(), one = 32 + PAGE * PAGE * 8; return keys.map((k, q) => { const h = new Float32Array(b, q * one, 8); return { ...k, mid: h[4]!, lo: h[5]!, hi: h[6]!, high: new Uint16Array(b, q * one + 32, PAGE * PAGE * 2), look: new Uint8Array(b, q * one + 32 + PAGE * PAGE * 4, PAGE * PAGE * 4) }; }); };
 export interface Ground { top: number; detail: number; layers: number; sea: boolean; per: number }
 export async function ground(dev: GPUDevice, planet: Planet, g: Ground, count: boolean) {
-  const src = Object.fromEntries(['solid-start', 'solid-trace', 'solid-seen'].map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as SolidSources, s = await Solid.create(dev, planet, src, { top: g.top, detail: g.detail, finest: 24, soil: false, surge: 0, width: 0.06, star: 0.00465, sea: g.sea }, g.layers, true, count);
+  const src = Object.fromEntries(['solid-start', 'solid-trace', 'solid-seen'].map(k => [k, resolveWgslModule(planetShaderPath(k), WGSL)])) as SolidSources, s = await Solid.create(dev, planet, src, { top: g.top, detail: g.detail, finest: 24, soil: false, surge: 0, width: 0.06, star: 0.00465, sea: g.sea }, g.layers, true, count);
   const first: PageKey[] = []; for (let l = 0; l < 2; l++) for (let f = 0; f < 6; f++) for (let i = 0; i < 2 ** l; i++) for (let j = 0; j < 2 ** l; j++) first.push({ face: f, level: l, i, j }); for (const p of await bake(first)) s.add(p, k => -k.level); return s;
 }
 export async function settle(dev: GPUDevice, planet: Planet, s: Solid, v: ViewSpec, per: number) {
@@ -26,7 +27,7 @@ export async function open(name: string, v: ViewSpec, set: string, over: Partial
   const adapter = await navigator.gpu.requestAdapter(); if (!adapter) throw new Error('no WebGPU');
   const ts = adapter.features.has('timestamp-query'); const dev = await adapter.requestDevice({ requiredFeatures: ts ? ['timestamp-query'] : [] }); const errors: string[] = []; dev.addEventListener('uncapturederror', e => { if (errors.length < 4) errors.push((e as GPUUncapturedErrorEvent).error.message); });
   const pages: PageData[] = []; for (let i = 0; i < v.gpu.split(',').length; i++) pages.push(readPage(await get(`/work/${name}-${i}.page`)));
-  const src = Object.fromEntries(['air-view', 'cloud-light', 'cloud-march', 'cloud-resolve', 'planet-frame'].map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as Sources, w = Math.round(v.w * scale), h = Math.round(v.h * scale);
+  const src = Object.fromEntries(['air-view', 'cloud-light', 'cloud-march', 'cloud-resolve', 'planet-frame'].map(k => [k, resolveWgslModule(planetShaderPath(k), WGSL)])) as Sources, w = Math.round(v.w * scale), h = Math.round(v.h * scale);
   const air = readAir(await get('/work/air_earth.bin'));
   if (!air.ok) return { dev, w, h, errors: [...errors, air.error.message], ts };
   skipMaps(pages, air.value.radius);

@@ -1,4 +1,4 @@
-import { GalaxyPotential } from '../../../../../src/makers/galaxy/physics/potential';
+import { GalaxyPotential } from '../../../../../src/makers/cosmos/galaxy/physics/potential';
 
 // source: Moster median for all galaxies
 export const milkyWay = { stellarMass: 5.5e10, gasMass: 1e10, lambda: 0.016 };

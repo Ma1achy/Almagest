@@ -9,7 +9,7 @@ export default {
   jobs: {
     fallback: true,
     open: async () => {
-      const [{ WORLD_KINDS }, { thingJobs }] = await Promise.all([import('../../kinds/world'), import('../../kinds/thing-jobs')]);
+      const [{ WORLD_KINDS }, { thingJobs }] = await Promise.all([import('../../kinds/shared/registry/world'), import('../../kinds/shared/registry/thing-jobs')]);
       return thingJobs(WORLD_KINDS);
     },
   },

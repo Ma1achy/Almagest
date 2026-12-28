@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
 import catalogue from '../../../../../data/parts/catalogue.json';
-import {sample, type Medium} from '../../../../makers/galaxy/spectrum/film-device';
+import {sample, type Medium} from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
 export const bins = 1501;

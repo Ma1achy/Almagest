@@ -1,16 +1,16 @@
 /**
- * Which generated worlds carry which wild land (src/makers/alien/wild), and where on them it stands thickest. `node tools/build/fauna/run.mjs tools/build/alien/worlds.ts [how many systems]` counts lands over star systems of all
+ * Which generated worlds carry which wild land (src/makers/life/alien/vegetation), and where on them it stands thickest. `node tools/build/fauna/run.mjs tools/build/alien/worlds.ts [how many systems]` counts lands over star systems of all
  * kinds of suns, with imagined life as common as it can be; `... at <system seed> <mass of its star> <world> [how many places]` looks for a place to land on one: degrees on its ground axes, by its own maps.
  */
 import { bellDraw, draw, wideChild } from '../../../src/core/random/chain';
 import { withLife } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { livingPlanet } from '../../../src/makers/worlds/living/of-body';
-import { wet } from '../../../src/makers/worlds/living/record';
-import { globeOf } from '../../../src/makers/worlds/living/ground/relief';
+import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
+import { wet } from '../../../src/makers/land/planet-sites/living/record';
+import { globeOf } from '../../../src/makers/land/planet-sites/living/ground/relief';
 import { faceOf } from '../../../src/core/math/cube';
-import { growthOf } from '../../../src/makers/flora/sites/grown';
-import { fitting, holdsAt, landOf, taken } from '../../../src/makers/alien/wild/claim';
+import { growthOf } from '../../../src/makers/life/flora/sites/grown';
+import { fitting, holdsAt, landOf, taken } from '../../../src/makers/life/alien/vegetation/claim';
 
 const [how, a, b, c] = process.argv.slice(2), ALL = { imagined: 1, peoples: 0 };
 const about = (p: ReturnType<typeof livingPlanet>) => `${(p.past?.star ?? 0).toFixed(0)} K star, ${(p.warmth - 273.15).toFixed(0)} C, ${(p.gravity / 9.81).toFixed(2)} g, ${(p.pressure / 1e5).toFixed(1)} bar${p.still ? ', one face to its star' : ''}${(p.suns ?? 1) > 1 ? ', two suns' : ''}`;

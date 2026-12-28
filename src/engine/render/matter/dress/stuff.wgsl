@@ -1,5 +1,5 @@
 // source: cloud/studio-life other-life/draw main.rs, stuff.rs (kinds 10-14)
-// Words of a row by src/makers/alien/stuff.ts. o: its first word. uv: kelvin and thickness of a film, nm. Light went into their clear bodies and about in them; here a clear one sends back what
+// Words of a row by src/makers/life/alien/stuff.ts. o: its first word. uv: kelvin and thickness of a film, nm. Light went into their clear bodies and about in them; here a clear one sends back what
 // deepShare says and mirrors at its front, and nothing is seen through it; a film alone is seen through.
 fn stuff_cells(p: vec3f) -> vec2f {
   let f = floor(p);

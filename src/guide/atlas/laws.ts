@@ -1,5 +1,5 @@
 import { kepler3 } from '../../core/physics/orbits/period';
-import { PI, clamp, exp, naturalLog, pow, sin } from '../../makers/alien/studio-life/num';
+import { PI, clamp, exp, naturalLog, pow, sin } from '../../makers/life/alien/body-plans/num';
 import type { World } from './record';
 
 type Hours = number;

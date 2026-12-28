@@ -1,4 +1,4 @@
-import type { Item } from '../../../makers/records/things';
+import type { Item } from '../../../makers/shared/records/things';
 
 export interface KindScene<R = any, P = object> {
   name: string;

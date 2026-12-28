@@ -1,4 +1,4 @@
-import { type CarriedField } from '../../../../makers/galaxy/scene/carried';
+import { type CarriedField } from '../../../../makers/cosmos/galaxy/scene/carried';
 import { VT_LEVEL_BIAS } from '../../../../universe/web/lattice';
 import { packSlotWord, VT_NO_SLOT, VtKey, VtNodeWord } from '../layout';
 import type { Vector3, VtContent } from './residency';

@@ -1,10 +1,10 @@
-import { sceneDust, sceneField } from '../../../src/makers/galaxy/physics/gas/birthplace';
-import { discMean } from '../../../src/makers/galaxy/physics/gas/scene';
-import { PN_FLOATS } from '../../../src/makers/galaxy/physics/planetary/population';
-import { findScenario } from '../../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
+import { sceneDust, sceneField } from '../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
+import { discMean } from '../../../src/makers/cosmos/galaxy/physics/gas/scene';
+import { PN_FLOATS } from '../../../src/makers/cosmos/galaxy/physics/planetary/population';
+import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
+import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { pnGalaxy } from '../../../src/engine/render/volume/scene/pn-galaxy';
-import { ShellKind } from '../../../src/makers/galaxy/physics/remnant/population';
+import { ShellKind } from '../../../src/makers/cosmos/galaxy/physics/remnant/population';
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 
 type V3 = [number, number, number];

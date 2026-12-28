@@ -3,11 +3,11 @@ import { layers } from '../../../../src/universe/systems/air/layers';
 import { discAt } from '../../../../src/universe/systems/orbits/birth-disc';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { expect, it } from 'vitest';
-import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
-import { ELEMENTS, MASS } from '../../../../src/makers/galaxy/physics/abundances';
-import { galaxyInput, stellarBudget } from '../../../../src/makers/galaxy/physics/galaxy-model';
-import { GalaxyPotential } from '../../../../src/makers/galaxy/physics/potential';
-import { oh12 } from '../../../../src/makers/galaxy/physics/gas/light/metallicity';
+import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
+import { ELEMENTS, MASS } from '../../../../src/makers/cosmos/galaxy/physics/abundances';
+import { galaxyInput, stellarBudget } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../../../src/makers/cosmos/galaxy/physics/potential';
+import { oh12 } from '../../../../src/makers/cosmos/galaxy/physics/gas/light/metallicity';
 import { AGE_GROUPS } from '../../../../src/universe/census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { sampleSpace } from '../../../../src/universe/census/population';
@@ -16,8 +16,8 @@ import { specOf } from '../../../../src/search/find';
 import { fieldSite } from '../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { abundances } from '../../../../src/search/field/world/elements';
-import { nitrogen } from '../../../../src/makers/worlds/living/record';
-import { livingPlanet } from '../../../../src/makers/worlds/living/of-body';
+import { nitrogen } from '../../../../src/makers/land/planet-sites/living/record';
+import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
 import { catalogueSample } from '../../search/field/catalogue';
 
 it('closes each phase and light budget for 100 seeded census galaxies', () => {

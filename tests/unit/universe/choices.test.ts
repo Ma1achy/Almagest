@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { barren, commonIn, specIn, withLife } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { livingPlanet } from '../../../src/makers/worlds/living/of-body';
-import { roundsOf, homely } from '../../../src/makers/craft/round';
+import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
+import { roundsOf, homely } from '../../../src/makers/built/craft/round';
 
 const stars = Array.from({ length: 240 }, (_, i) => ({ seed: 77 + 104729 * i, age: 4.6, mass: .75 + i % 6 / 12, metals: 0 }));
 const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 async function original() {
   const { commonIn, specIn, withLife } = await import('../../../src/universe/common');
   const { makeSystem } = await import('../../../src/universe/systems/make');
-  const { livingPlanet } = await import('../../../src/makers/worlds/living/of-body');
+  const { livingPlanet } = await import('../../../src/makers/land/planet-sites/living/of-body');
   const { galaxy, haloPath } = await import('../../../src/universe/census/galaxy');
   const { T_NOW } = await import('../../../src/universe/catalogue/members');
   const how = commonIn({ imagined: 0, peoples: 0 });

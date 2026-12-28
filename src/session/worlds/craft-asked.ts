@@ -1,5 +1,5 @@
-import type { Station } from '../../kinds/space-station/form';
-import type { Ship } from '../../kinds/space-ship/work';
+import type { Station } from '../../kinds/built/space-station/form';
+import type { Ship } from '../../kinds/built/space-ship/work';
 
 const words = (o: Record<string, number | string>) => Object.entries(o).map(([k, v]) => `${k}=${typeof v === 'number' ? +v.toPrecision(9) : v}`).join(' ');
 export const stationAsk = (s: Station): string => words({ seed: s.seed, crew: s.crew, each: s.eachW, work: s.workW, sun: s.sunWm2, shade: s.shade, sink: s.sinkK, cell: s.cellShare, cooler: s.coolerK, piece: s.pieceM });

@@ -9,12 +9,12 @@ vi.mock('../../../src/engine/simulate/life/tree/form', async load => {
 
 const { cellsRound, placing, settingsOf } = await import('../../../src/engine/run/things/place');
 const { filmGround } = await import('../engine/simulate/life/film-ground');
-const { tree } = await import('../../../src/kinds/tree');
-const { farWood } = await import('../../../src/kinds/far-wood');
-const { herb } = await import('../../../src/kinds/herb');
+const { tree } = await import('../../../src/kinds/life/tree');
+const { farWood } = await import('../../../src/kinds/life/forest-canopy');
+const { herb } = await import('../../../src/kinds/life/herb');
 const { worldFor } = await import('../../../src/engine/run/fields/near');
-const { growthOf } = await import('../../../src/makers/flora/sites/grown');
-const { whyAt } = await import('../../../src/makers/flora/sites/why');
+const { growthOf } = await import('../../../src/makers/life/flora/sites/grown');
+const { whyAt } = await import('../../../src/makers/life/flora/sites/why');
 const { faceOf } = await import('../../../src/core/math/cube');
 
 const { ground } = filmGround(), kinds = [tree, farWood, herb], source = placing(kinds);

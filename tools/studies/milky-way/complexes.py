@@ -66,7 +66,7 @@ def fit(c):
 
 
 if "--plane" not in sys.argv:
-    clouds = json.loads(Path('src/makers/galaxy/physics/data/gas/local-ism.json').read_text())['clouds']
+    clouds = json.loads(Path('src/makers/cosmos/galaxy/physics/data/gas/local-ism.json').read_text())['clouds']
     print('{\n' + ',\n'.join('  ' + json.dumps(c['name']) + ': ' + json.dumps(fit(c), allow_nan=False)
                              for c in clouds) + '\n}')
     sys.exit()

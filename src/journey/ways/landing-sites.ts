@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { Moment } from '../../universe/time/clock';
 import {
   greatCircleDistanceM,
@@ -6,8 +6,8 @@ import {
   unitDir,
   type GroundSample,
   type WayGroundSource,
-} from '../../makers/ways/ground-sample';
-import type { WayBodyRecord } from '../../makers/ways/record';
+} from '../../makers/built/ways/ground-sample';
+import type { WayBodyRecord } from '../../makers/built/ways/record';
 import {
   cellToDirection,
   directionToCell,
@@ -15,7 +15,7 @@ import {
   levelForCellWidthM,
   stepCubeCell,
   wayCellWidthM,
-} from '../../makers/ways/tiles';
+} from '../../makers/built/ways/tiles';
 import type { System } from '../worlds/system';
 import { dot, scale, sub, unit } from '../../core/math/vec';
 

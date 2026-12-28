@@ -10,7 +10,7 @@ import {
   type NetKindId,
   type SolvedNet,
   type WorldInfrastructure,
-} from '../../../makers/infrastructure';
+} from '../../../makers/built/infrastructure';
 import type { InfrastructureCostReport } from '../../run/level/cost';
 
 export type InfrastructureVerbAction =

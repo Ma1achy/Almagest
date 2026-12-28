@@ -1,7 +1,7 @@
 import type { SpaceWorksCostReport } from '../../run/level/cost';
-import type { Frame } from '../../../core/physics/frames/frames';
+import type { Frame } from '../../../core/physics/frames/coordinates';
 import type { StarSystem } from '../../../universe/systems/record';
-import type { SystemSpaceWorks, SwarmShellLevelSummary, EvaluatedGreatWork, EvaluatedStationWork } from '../../../makers/space-works';
+import type { SystemSpaceWorks, SwarmShellLevelSummary, EvaluatedGreatWork, EvaluatedStationWork } from '../../../makers/built/space-works';
 import type { Cell, WorldLevel } from '../level/world';
 
 export interface SpaceWorksLevelContext {

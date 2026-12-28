@@ -1,4 +1,4 @@
-import type { SoundMedium } from '../../../makers/sound/wave/medium';
+import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
 import type { Result } from '../../../core/result';
 import { emit, stripOf, type Wanted } from '../emit';
 import type { SoundFault } from '../hear';

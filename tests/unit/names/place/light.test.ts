@@ -1,13 +1,13 @@
 import { present } from '../present';
 import { beforeEach, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { convertVector } from '../../../../src/core/physics/frames/frames';
+import { convertVector } from '../../../../src/core/physics/frames/coordinates';
 import { inFrame, standing } from '../../../../src/core/physics/frames/stand';
-import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/flora/sites/all';
-import { MAKERS as STONY, aboutPlace, groundSoon } from '../../../../src/makers/ground/core';
-import { LAND_SUNS } from '../../../../src/makers/ground/niches';
-import { FUNGI_IDS, FUNGI_LIGHT, fungiView } from '../../../../src/makers/flora/fungi';
-import type { Maker } from '../../../../src/makers/ground/makers';
+import { LIVING_ALONE, livingPlace, livingSky } from '../../../../src/makers/life/flora/sites/all';
+import { MAKERS as STONY, aboutPlace, groundSoon } from '../../../../src/makers/land/local-ground/core';
+import { LAND_SUNS } from '../../../../src/makers/land/local-ground/niches';
+import { FUNGI_IDS, FUNGI_LIGHT, fungiView } from '../../../../src/makers/life/flora/fungi';
+import type { Maker } from '../../../../src/makers/land/local-ground/makers';
 import { direction } from '../../../../src/core/math/cube';
 import { systemFrames, type BodyScene } from '../../../../src/engine/simulate/worlds/scene';
 import { STONY_SUNS, namedPlace, oldLight } from '../../../../src/ui/search/by-name';
@@ -35,7 +35,7 @@ it('has every stony place under the sun its maker says, and has one for all', as
 it('lights the autumn wood from the left, as its picture shows', () => { const [az] = livingPlace('autumn wood').sky.sun!, v = livingPlace('autumn wood').view, look = Math.atan2(v.look[1] - v.eye[1], v.look[0] - v.eye[0]) * 180 / Math.PI; expect(az - look).toBeCloseTo(75, 0); });
 it('has air only where there is some', () => { const air = (m: Maker) => present(namedPlace('ground-' + m)!.make(0n as BodyScene['time'])).spheres.find(s => s.id === 'world')!.air; for (const m of ['moon', 'europa', 'io'] as const) expect(air(m), m).toBeUndefined(); for (const m of ['mars', 'titan', 'valley'] as const) expect(air(m), m).toBeDefined(); });
 it('has the suns of the solved lands as their own source says', () => {
-  const src = readFileSync('src/makers/ground/niches/src/lands.rs', 'utf8').replace(/\s+/g, ' '), parts = src.split(/impl Land for (\w+)/), view = new Map<string, number[][]>(); for (let i = 1; i < parts.length; i += 2) view.set(parts[i]!, [...(/fn view\(&self\) -> \[f64; 8\] \{(.*?)\}/.exec(parts[i + 1]!)?.[1] ?? '').matchAll(/\[([-\d., ]+)\]/g)].map(m => m[1]!.split(',').map(Number)));
+  const src = readFileSync('src/makers/land/local-ground/niches/src/lands.rs', 'utf8').replace(/\s+/g, ' '), parts = src.split(/impl Land for (\w+)/), view = new Map<string, number[][]>(); for (let i = 1; i < parts.length; i += 2) view.set(parts[i]!, [...(/fn view\(&self\) -> \[f64; 8\] \{(.*?)\}/.exec(parts[i + 1]!)?.[1] ?? '').matchAll(/\[([-\d., ]+)\]/g)].map(m => m[1]!.split(',').map(Number)));
   let n = 0; for (const [, name, type, wet] of /fn named.*/.exec(src)![0].matchAll(/"(\w+)" => Box::new\((\w+)(?: \{ wet: (\w+) \})?/g)) { const v = view.get(type!)!; expect([...LAND_SUNS[name as keyof typeof LAND_SUNS]], name).toEqual((wet === 'false' ? wetOff(src) : v[0]!).slice(6)); n++; } expect(n).toBe(18);
 });
 const wetOff = (src: string): number[] => /if self\.wet \{ \[[^\]]*\] \} else \{ \[([^\]]*)\]/.exec(src)![1]!.split(',').map(Number);

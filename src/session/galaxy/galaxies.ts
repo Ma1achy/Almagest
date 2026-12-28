@@ -1,14 +1,14 @@
 import { reportRecord } from './records';
 import { profileMs } from '../../core/tape/profile';
-import { PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
+import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/stars';
 import { firstStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { WebTree } from '../../engine/render/web/tree';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import { isComposed } from '../../makers/galaxy/scene/galaxy-spec';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
+import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 import { addressRow, keyOf, type Sky } from '../../universe/catalogue';
 import type { Address } from '../../universe/interface';
 import { galaxyIn } from '../galaxy/frame';

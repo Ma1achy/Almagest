@@ -4,7 +4,7 @@ import { bareView } from '../../../src/app/views/cards';
 import { viewKey } from '../../../src/app/views/key';
 import { cameraFocalPx, defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
-import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames/frames';
+import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames/coordinates';
 import { cameraIn } from '../../../src/engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../../src/engine/render/frame/choice';
 import { systemFrames } from '../../../src/engine/simulate/worlds/scene';

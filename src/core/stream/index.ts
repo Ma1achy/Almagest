@@ -1,7 +1,7 @@
 import { broken } from '../result';
 // source: seed.rs, checked against streamOf by tools/checks/architecture/streams.mjs
 
-import { tape } from '../tape/tape';
+import { tape } from '../tape/record';
 
 function stir(x: number): number {
   let h = x | 0;

@@ -1,6 +1,6 @@
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import { ALL_SCENARIOS } from '../../../makers/galaxy/presets';
-import { galaxyScale } from '../../../makers/galaxy/scene/units';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import { ALL_SCENARIOS } from '../../../makers/cosmos/galaxy/presets';
+import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 
 const UNWRITTEN = ['mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows'] as const satisfies readonly (keyof ProceduralGalaxyParams)[];

@@ -3,7 +3,7 @@ import caseB from './case-b.json';
 import { NATIVE_CURVES as BANDS } from '../filters/cones';
 
 // Case B emissivities are Storey & Hummer (1995), baked from VizieR VI/64 by
-// tools/nebular/bake_caseb.py. A line is a delta in wavelength, so it enters
+// tools/build/nebular/bake_caseb.py. A line is a delta in wavelength, so it enters
 // a filter at the throughput where it is observed: T(lambda_rest (1+z)(1+v/c)).
 
 export const C_KMS = 299792.458;

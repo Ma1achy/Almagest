@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { Bands } from '../../../../../src/core/physics/light/bands';
 import { SUN_RADIUS_M, type Sphere } from '../../../../../src/engine/simulate/worlds/scene';
-import { H_ALPHA, LINE_WIDTH, lineShare } from '../../../../../src/kinds/star/sun/hydrogen';
-import { prominences, PROMS } from '../../../../../src/kinds/star/corona/prominences';
-import { SunRows, sunPart } from '../../../../../src/kinds/star/sun';
+import { H_ALPHA, LINE_WIDTH, lineShare } from '../../../../../src/kinds/cosmos/star/sun/hydrogen';
+import { prominences, PROMS } from '../../../../../src/kinds/cosmos/star/corona/prominences';
+import { SunRows, sunPart } from '../../../../../src/kinds/cosmos/star/sun';
 import { LAYER_TEXELS } from '../../../../../src/engine/render/worlds/layers';
 import { steps } from '../../../../../src/universe/time/clock';
 const bands = (um: number, width: number | null, z = 0): Bands => ({ channels: [[[um, 1]], [[.55, 1]], [[.45, 1]]], z, widths: [width, null, null] });

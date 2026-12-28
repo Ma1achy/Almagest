@@ -14,7 +14,7 @@ export type Mist =
 
   | { is: 'low'; at: Vector3; half: Vector3; loss: number; falls: number };
 
-// source: How far to each side of its lip a drop and its spray are looked for (makers/ground/rivers/src/waters.rs, falls: lo and hi).
+// source: How far to each side of its lip a drop and its spray are looked for (makers/land/local-ground/rivers/src/waters.rs, falls: lo and hi).
 export const aside = (m: { half: number; high: number }) => m.half + 3 + 0.3 * m.high, ahead = (m: { speed: number; high: number; pull: number }) => m.speed * Math.sqrt(2 * m.high / m.pull) + 4 + 0.55 * m.high;
 // source: How far a fall drifts and spreads to each side by its foot, m (mist.wgsl `mist_fall`; alien-lands more.rs `span`).
 export const spread = (m: Extract<Mist, { is: 'fall' }>) => 1.4 * m.half + 0.16 * m.high + Math.hypot(...m.wind) * 0.55 * 60 + 2;

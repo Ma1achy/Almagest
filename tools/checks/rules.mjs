@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { bareImports, drawing, worldFiles } from './architecture/bare-imports.mjs';
@@ -11,13 +11,14 @@ import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './code/switches.mjs';
+import { kindOf, groupFaults, makerPlaces } from './architecture/groups.mjs';
 import { trackedFiles } from './tracked.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
 import { PHYSICS_SAYS, physicsPlaces } from './architecture/physics-layers.mjs';
 import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
-import { triageRules } from './architecture/triage.mjs';
+import { resolveRuntime as resolved, triageRules } from './architecture/triage.mjs';
 import { STUFF_SAYS, stuffPlaces } from './code/stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './architecture/suffixes.mjs';
 
@@ -28,19 +29,19 @@ const STORAGE = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
 const GLOBALS = new Set(['globalThis', 'window', 'self']);
 
 export const PHYSICS = {
-  'src/core/physics/dynamics/dynamics-units.ts': new Set(['G', 'H0']),
+  'src/core/physics/dynamics/units.ts': new Set(['G', 'H0']),
   'src/core/physics/light/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
   'src/universe/time/cosmology.ts': new Set(['H', 'OM', 'OB', 'NS', 'S8', 'T0', 'OR', 'OL', 'C', 'H0', 'DH', 'E']),
   'src/universe/systems/record.ts': new Set(['AU']),
-  'src/kinds/early/background/sky.ts': new Set(['T0']),
-  'src/kinds/small/motion.ts': new Set(['KB']),
+  'src/kinds/cosmos/early-universe/background/sky.ts': new Set(['T0']),
+  'src/kinds/life/microscopic/motion.ts': new Set(['KB']),
   'src/engine/sound/medium/air.ts': new Set(['R', 'KB', 'M']),
   'src/engine/simulate/light/lens/mass/fields.ts': new Set(['C']),
   'src/engine/sound/medium/dense-co2.ts': new Set(['R', 'KB', 'M']),
   'src/guide/atlas/laws.ts': new Set(['G', 'SB', 'ME', 'RE', 'MS', 'RS', 'AU', 'KB', 'MU', 'mu']),
-  'src/makers/fauna/aloft/air.ts': new Set(['R', 'KB']),
-  'src/makers/alien/rock-world/air.ts': new Set(['R', 'KB', 'M']),
-  'src/makers/alien/wild-worlds/laws.ts': new Set(['G', 'SB', 'AU']),
+  'src/makers/life/fauna/aloft/air.ts': new Set(['R', 'KB']),
+  'src/makers/life/alien/rock-world/air.ts': new Set(['R', 'KB', 'M']),
+  'src/makers/life/alien/planetary-habitats/laws.ts': new Set(['G', 'SB', 'AU']),
 };
 
 export const TIMERS = new Set(['src/ui/picture/download.ts', 'src/ui/drawing/glass.ts']);
@@ -50,12 +51,13 @@ const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.
 const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)|^(?:src\/session\/star-systems\/(?:system\.ts))$/.test(file) };
 
 const part = (file, n = 1) => file.split('/')[n];
-const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length > 3 ? part(file, 2) : null;
+
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
+  cosmos: 'Cosmos makers cannot import life or built. Put common inputs in shared or pass them in from the caller.',
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/universe/stream/names.ts).',
   exact: 'Each machine rounds the last bit of this its own way, so a seed would make another universe there. Use src/core/math/det.ts: whole(x, n) for a whole power, two(k) for one of 2.',
@@ -78,12 +80,6 @@ export const SAYS = {
   ...COMMAND_SAYS,
   ...STOPWATCH_SAYS,
 };
-
-function resolved(files, from, spec) {
-  if (!spec.startsWith('.')) return null;
-  const path = normalize(join(dirname(from), spec.split('?')[0])).split(sep).join('/');
-  return [path, `${path}.ts`, `${path}/index.ts`, path.replace(/\.js$/, '.ts')].find(p => files.has(p)) ?? null;
-}
 
 function insideType(node) {
   for (let p = node.parent; p; p = p.parent) {
@@ -208,7 +204,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(physicsPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -282,7 +278,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (less && !worse.length) keep();
   if (!less && better.length) console.error(`${better.length} counts are lower than allowed. Keep them so with npm run rules -- --less`);
   console.log(`${sloppy.length} places of slop, ${worse.length} counts too high`);
+  const groups = ['makers', 'kinds'].flatMap(layer => groupFaults(layer, readdirSync(join(root, 'src', layer), { withFileTypes: true })));
+  for (const fault of groups) console.error(fault);
   const hidden = hiddenSources(root);
   for (const file of hidden) console.error(`${file}: git ignores this source, so it is in no commit. Narrow the ignore line (git check-ignore -v ${file}) and add the file.`);
-  process.exitCode = hidden.length || fresh.length || worse.length || (!less && (mended.length || better.length)) ? 1 : 0;
+  process.exitCode = groups.length || hidden.length || fresh.length || worse.length || (!less && (mended.length || better.length)) ? 1 : 0;
 }

@@ -2,7 +2,7 @@ import { broken } from '../../core/result';
 import { type World, type Part, type Star, VERSION } from './record';
 import * as L from './laws';
 import { asks } from './asks';
-import { fig, hash, pow } from '../../makers/alien/studio-life/num';
+import { fig, hash, pow } from '../../makers/life/alien/body-plans/num';
 
 const TEFF: [number, number][] = [
   [0.08, 2400], [0.1, 2700], [0.15, 3000], [0.2, 3150], [0.3, 3350], [0.4, 3500],

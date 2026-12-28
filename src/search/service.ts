@@ -1,5 +1,5 @@
-import type { HuntRequest, Progress } from './hunt-request';
-import type { scan } from './hunt-scan';
+import type { HuntRequest, Progress } from './hunt/request';
+import type { scan } from './hunt/ranking';
 import { noteFault } from '../core/workers/spawn';
 import { nextTurn } from '../core/workers/turn';
 import { openCatalogue } from '../universe/catalogue';
@@ -7,7 +7,7 @@ import type { Where } from '../names/place/where';
 import type { StarAt } from '../names/place/where';
 import type { FieldRequest, fieldService } from './field/service';
 import type { FieldPage } from './field/page';
-import type { AskFar } from './far.worker';
+import type { AskFar } from './distance/far.worker';
 import { galaxiesOf, sameSky, NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
@@ -18,7 +18,7 @@ export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: 
 let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
 const askFar = <T>(q: AskFar): Promise<T | null> => {
   const mine = before.then(() => new Promise<T | null>(yes => {
-    helper ??= new Worker(new URL('./far.worker.ts', import.meta.url), { type: 'module' });
+    helper ??= new Worker(new URL('./distance/far.worker.ts', import.meta.url), { type: 'module' });
     const w = helper, end = (s: T | null) => { w.onmessage = w.onerror = null; yes(s); };
     w.onmessage = (e: MessageEvent<T | null>) => end(e.data); w.onerror = event => { noteFault('Could not search distant stars', event.message); helper = undefined; w.terminate(); end(null); };
     w.postMessage(q);
@@ -37,7 +37,7 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     try {
       switch (m.do) {
         case 'hunt': {
-          if (m.request) hunt = (await import('./hunt-scan')).scan(m.request);
+          if (m.request) hunt = (await import('./hunt/ranking')).scan(m.request);
           if (!hunt) return post({ id, hits: [], error: 'Start a hunt first', done: true });
           const step = hunt.next();
           if (!step.done) return post({ id, hits: [], hunt: step.value, done: false });

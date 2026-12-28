@@ -1,9 +1,9 @@
-import { ARCSEC_PER_RAD, galaxyScale } from '../../../../makers/galaxy/scene/units';
+import { ARCSEC_PER_RAD, galaxyScale } from '../../../../makers/cosmos/galaxy/scene/units';
 import { renderGrid } from '../grid';
-import { stellarProfile } from '../../../../makers/galaxy/physics/stellar/profile';
+import { stellarProfile } from '../../../../makers/cosmos/galaxy/physics/stellar/profile';
 import { cameraEye, cameraRotationMatrix, type CameraState } from '../flight/state';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { computeCameraPixelScaleArcsec } from '../optics';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
 

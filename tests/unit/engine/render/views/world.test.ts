@@ -8,13 +8,13 @@ import { DEFAULT_LOOK, LOOKS, lookUniform, type LookId } from '../../../../../sr
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
 import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
-import { LAND_VIEWS, landScene } from '../../../../../src/kinds/planet/land/views';
-import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/planet/living/example';
+import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
+import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/land/planet/living/example';
 import { twoSuns, type BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
 import { besideLook, cardLight, lookIn, seenIn, worldMeter, worldShare } from '../../../../../src/engine/render/camera/meter/scene-exposure';
 import { lookLevel } from '../../../../../src/engine/render/camera/observe/tone';
-import { channelBands } from '../../../../../src/makers/galaxy/spectrum/spectra';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { NAMED } from '../../../../../src/ui/search/by-name';
 import { lookOf } from '../../../../../src/ui/drawing/scene-look';
 import { scenarioState } from '../../run/config/scenario-state';

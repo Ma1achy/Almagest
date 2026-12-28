@@ -2,10 +2,10 @@ import { draw, inCell as cellChainSeed } from '../../../core/random/chain';
 import { direction } from '../../../core/math/cube';
 import { succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
-import { cubeCellAreaM2, evaluateNeeds, homeRealm, isAnimal, isTall, movedTo, type ConditionsFault, type Dir3, type Place as LifePlace, type PlaceSpecies, type PlaceWeb, type Role, type SpeciesRecord, type WorldLife } from '../../../makers/life';
+import { cubeCellAreaM2, evaluateNeeds, homeRealm, isAnimal, isTall, movedTo, type ConditionsFault, type Dir3, type Place as LifePlace, type PlaceSpecies, type PlaceWeb, type Role, type SpeciesRecord, type WorldLife } from '../../../makers/life/biospheres';
 import type { Fields } from '../../run/fields/index';
 import type { Cell } from '../../run/things/kind';
-import type { Item, Place } from '../../../makers/records/things';
+import type { Item, Place } from '../../../makers/shared/records/things';
 import { standing } from '../../../core/physics/frames/stand';
 
 export const LIFE_PLACE_LAYERS = [

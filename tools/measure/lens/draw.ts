@@ -5,7 +5,7 @@ import { slideOf } from '../../../src/engine/render/light/lens/view/slide';
 import { fedHole } from '../../../src/engine/simulate/worlds/scene';
 import type { BodyFrame } from '../../../src/engine/simulate/worlds/frame';
 import { makeDefaultObs } from '../../../src/engine/render/camera/defaults';
-import { channelBands } from '../../../src/makers/galaxy/spectrum/spectra';
+import { channelBands } from '../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { skyStandIn } from '../../../tests/unit/engine/render/sky-stand-in';
 import { CELLS } from '../../../src/engine/render/light/lens/sky/points';
 import type { Bent } from '../../../src/engine/simulate/light/lens/scene';

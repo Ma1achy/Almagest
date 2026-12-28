@@ -3,8 +3,8 @@ import { currentGraph, installIdeal, installLook, library } from '../../../../..
 import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { EYE_BANDS, eyeBands, HYDROGEN, coneBands } from '../../../../../../src/core/physics/light/filters/cones';
 import { bandMean, lineFilterWeight } from '../../../../../../src/core/physics/light/gas/recombination';
-import { bandRedshift, compileBandLut, transportKey } from '../../../../../../src/makers/galaxy/spectrum/spectra';
-import { BAND_LUT_HEADER_VEC4S } from '../../../../../../src/makers/galaxy/spectrum/band-table';
+import { bandRedshift, compileBandLut, transportKey } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import { BAND_LUT_HEADER_VEC4S } from '../../../../../../src/makers/cosmos/galaxy/spectrum/band-table';
 import { displayLevels, lookLevel } from '../../../../../../src/engine/render/camera/observe/tone';
 import { scenarioState } from '../../../run/config/scenario-state';
 

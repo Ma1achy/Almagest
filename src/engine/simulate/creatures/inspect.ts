@@ -20,10 +20,10 @@ import {
   type HomeKind,
   type SheetKind,
   type WorldLimitsInput,
-} from '../../../makers/creatures';
-import { designs } from '../../../makers/records/design/designs';
-import type { RecordFault } from '../../../makers/records/faults';
-import { written } from '../../../makers/records/design/recipe';
+} from '../../../makers/life/creatures';
+import { designs } from '../../../makers/shared/records/design/designs';
+import type { RecordFault } from '../../../makers/shared/records/faults';
+import { written } from '../../../makers/shared/records/design/recipe';
 
 const ACTIONS = ['grow', 'limits', 'kin', 'life', 'sheet', 'homes', 'builders', 'bases'] as const;
 type BodiesAction = (typeof ACTIONS)[number];

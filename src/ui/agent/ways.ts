@@ -1,12 +1,12 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { inspectWays, type WayPlace } from '../../engine/simulate/ways/inspect';
 import { sourceOfWorld } from '../../engine/simulate/ways/world-source';
-import { designs } from '../../makers/records/design/designs';
-import { moverOf } from '../../makers/records/families/mover';
-import { sayFault } from '../../makers/records/faults';
-import { read } from '../../makers/records/design/recipe';
+import { designs } from '../../makers/shared/records/design/designs';
+import { moverOf } from '../../makers/shared/records/families/mover';
+import { sayFault } from '../../makers/shared/records/faults';
+import { read } from '../../makers/shared/records/design/recipe';
 import { lanesAsked, shipAsked } from '../../journey/ways/inspect';
-import type { WayBodyRecord } from '../../makers/ways/record';
+import type { WayBodyRecord } from '../../makers/built/ways/record';
 import type { BareSession } from '../../session/index';
 import { steps } from '../../universe/time/clock';
 import { usage, type Request } from '../verbs.mjs';

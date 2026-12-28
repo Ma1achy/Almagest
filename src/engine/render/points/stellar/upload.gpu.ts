@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../makers/cosmos/galaxy/types';
 
 interface BufferWriter {
   writeBuffer(buffer: GPUBuffer, offset: number, data: ArrayBuffer, from: number, length: number): void;

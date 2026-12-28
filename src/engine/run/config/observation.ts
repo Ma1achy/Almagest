@@ -1,4 +1,4 @@
-import type { ObsState } from '../../../makers/galaxy/obs';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
 export const OBS = {
   "surveyPreset": "hst_true_halpha",

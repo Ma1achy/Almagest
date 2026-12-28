@@ -7,7 +7,7 @@ import { measure, measuredM } from '../../../../../../src/engine/simulate/surfac
 import { clusters, reduce, thin, triangleTarget } from '../../../../../../src/engine/simulate/surface/reduce';
 import { meshLevels } from '../../../../../../src/engine/simulate/surface/level/mesh';
 import { answer } from '../../../../../../src/engine/run/jobs/crew';
-import type { Made } from '../../../../../../src/makers/records/things';
+import type { Made } from '../../../../../../src/makers/shared/records/things';
 
 const sheet = (z: number, side = 1): Faces => ({
   p: Float32Array.of(0, 0, z, side, 0, z, side, side, z, 0, side, z), f: Uint32Array.of(0, 1, 2, 2, 3, 0),

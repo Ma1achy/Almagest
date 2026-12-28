@@ -6,9 +6,9 @@ import { PagePicture } from '../../../src/engine/render/drawn/lines/page/picture
 import { FIRST } from '../../../src/engine/render/drawn/lines/dots';
 import type { FirstSheets } from '../../../src/engine/render/drawn/lines/galaxy/scene';
 import { DRAWN } from '../../../src/engine/render/drawn/records';
-import { findScenario } from '../../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
-import type { ObsState } from '../../../src/makers/galaxy/obs';
+import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
+import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import type { ObsState } from '../../../src/makers/cosmos/galaxy/obs';
 import { ensureParamDefaults } from '../../../src/engine/render/camera/defaults';
 
 const json = (n: string) => JSON.parse(readFileSync(`public/drawn/${n}.json`, 'utf8')), sheets = { strokes: json('strokes'), penlines: json('penlines'), dots: firstDots(json('dots')), cores: json('cores'), sketches: json('sketches') } as FirstSheets, eye = { incl: 0, az: 0, pa: 0, winding: 1, zoom: 1 };

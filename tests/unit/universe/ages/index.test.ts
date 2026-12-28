@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
-import { HappeningCalendar } from '../../../../src/makers/happenings/calendar';
-import { joinings, lives } from '../../../../src/makers/happenings/lives';
+import { HappeningCalendar } from '../../../../src/makers/shared/happenings/calendar';
+import { joinings, lives } from '../../../../src/makers/shared/happenings/lives';
 import { momentAtCosmicGyr, momentFromDeltaGyr } from '../../../../src/universe/ages/cosmic-time';
 import { stateAt } from '../../../../src/universe/ages/face';
 import { clockGyrOf, joiningIn, kinOf } from '../../../../src/universe/ages/galaxy';

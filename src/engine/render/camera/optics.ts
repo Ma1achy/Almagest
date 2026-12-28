@@ -2,9 +2,9 @@ import type { AutoExposureConfig, ExposureMeteringMode, PhysicalCameraConfig } f
 import { PSF_OUTER_HALF_SPAN_PX } from '../../run/config/psf';
 import { AUTO_EXPOSURE_HIST_BINS, AUTO_EXPOSURE_MIN_LOG2, AUTO_EXPOSURE_MAX_LOG2, EXPOSURE } from '../../run/config/exposure';
 import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
-import type { PhysicalCameraPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
-import type { DiffractionSpikeMode, ViewSurveyModeId, SurveyPresetId } from '../../../makers/galaxy/types';
-import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/survey-presets.gen';
+import type { PhysicalCameraPresetId } from '../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
+import type { DiffractionSpikeMode, ViewSurveyModeId, SurveyPresetId } from '../../../makers/cosmos/galaxy/types';
+import { SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
 import { HST_PAD_RADIUS, pupilPhaseScale, evaluatePupilSample } from './telescope/optics/pupil';
 import { fft1dStrided } from './telescope/optics/transform';
 import { broken } from '../../../core/result';

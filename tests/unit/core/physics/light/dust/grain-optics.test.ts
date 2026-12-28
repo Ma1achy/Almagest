@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { bandGrainOptics, grainAlbedo, grainG, grainK } from '../../../../../../src/core/physics/light/dust/grain';
 import { f99Relative } from '../../../../../../src/core/physics/light/dust/composition';
-import { SURVEY_PRESETS, attenuationKLambda, channelGrainOptics, compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { SURVEY_PRESETS, attenuationKLambda, channelGrainOptics, compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { caseBEmissivity, lineRestUm } from '../../../../../../src/core/physics/light/gas/recombination';
-import { recombination } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
+import { recombination } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
-import type { ObsState } from '../../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 
 // The grain model (WD01/D03) against the measured Milky Way average curve
 // (Fitzpatrick 1999, R_V = 3.1), per band, for a flat f_nu source.

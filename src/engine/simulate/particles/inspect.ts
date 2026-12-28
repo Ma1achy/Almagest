@@ -1,10 +1,10 @@
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
-import type { ParticleFault } from '../../../makers/particles/faults';
+import type { ParticleFault } from '../../../makers/shared/particles/faults';
 import { seconds, type Moment } from '../../../universe/time/clock';
-import { PARTICLE_DESIGNS, findParticleDesign } from '../../../makers/particles/designs';
-import { settledMatterAt, type SettledMatterReading } from '../../../makers/particles/settled';
-import type { ParticleSourceRecord, Vector3M, Vector3Mps } from '../../../makers/particles/types';
-import { activeParticleWindow, singleParticleTiming } from '../../../makers/particles/window';
+import { PARTICLE_DESIGNS, findParticleDesign } from '../../../makers/shared/particles/designs';
+import { settledMatterAt, type SettledMatterReading } from '../../../makers/shared/particles/settled';
+import type { ParticleSourceRecord, Vector3M, Vector3Mps } from '../../../makers/shared/particles/types';
+import { activeParticleWindow, singleParticleTiming } from '../../../makers/shared/particles/window';
 import { particleEvaluate, particleSlotTiming, particleWindAt } from './law.twin';
 import { particleSum, type ParticleGroup, type ParticleSum } from './levels';
 import {

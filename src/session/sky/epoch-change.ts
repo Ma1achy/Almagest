@@ -1,7 +1,7 @@
 import { mark } from '../../core/tape/start';
 import type { Shelf } from '../../engine/run/memory/shelf';
-import type { ObsState } from '../../makers/galaxy/obs';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ObsState } from '../../makers/cosmos/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { galaxiesOf, type Common } from '../../universe/common';
 import type { Address, GalaxyRecord } from '../../universe/interface';
 import type { Seen } from '../../universe/sky';

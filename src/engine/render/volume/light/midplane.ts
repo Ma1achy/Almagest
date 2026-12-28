@@ -1,5 +1,5 @@
-import { evalYoungMidplaneZ } from '../../../../makers/galaxy/subsystems/galaxy-field';
-import { unevenBounds } from '../../../../makers/galaxy/physics/gas/flow/uneven';
+import { evalYoungMidplaneZ } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { unevenBounds } from '../../../../makers/cosmos/galaxy/physics/gas/flow/uneven';
 
 export function vtMidplaneRows(gas: { tables: { kpcPerUnit: number } }, ctx: Parameters<typeof evalYoungMidplaneZ>[0],
   rows: readonly { r: number; offset: number }[], nPhi: number): Float32Array {

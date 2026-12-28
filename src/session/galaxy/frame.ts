@@ -1,6 +1,6 @@
 import { succeeded } from '../../core/result';
-import { childFrame, PC_PER_KPC, type Frame } from '../../core/physics/frames/frames';
-import { galaxyScale } from '../../makers/galaxy/scene/units';
+import { childFrame, PC_PER_KPC, type Frame } from '../../core/physics/frames/coordinates';
+import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import { drawnSeed } from '../../universe/address/index';
 import { keyOf, NOW, type Sky } from '../../universe/catalogue/index';
 import type { Address } from '../../universe/interface';

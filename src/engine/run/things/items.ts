@@ -1,10 +1,10 @@
 import type { Seconds } from '../../../core/units';
 import { broken } from '../../../core/result';
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { cellKey, type AnyKind, type Cell } from './kind';
-import type { Item } from '../../../makers/records/things';
+import type { Item } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { placeAt } from '../../../makers/ways/way';
+import { placeAt } from '../../../makers/built/ways/way';
 import type { Moment } from '../../../universe/time/clock';
 
 export interface ItemFrames {

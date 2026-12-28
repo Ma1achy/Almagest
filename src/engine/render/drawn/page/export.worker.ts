@@ -1,4 +1,4 @@
-import { generateProceduralSplats } from '../../../../makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
 import { drawnScene } from '../placement/anchors';
 import { drawnSvg, type SvgJob } from './export';
 import { DRAWN } from '../records';

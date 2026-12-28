@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { wayAtMoment } from '../../../makers/ways/closed-form';
-import { cellTraversalSummary } from '../../../makers/ways/cost';
-import { directionFromLatLon, greatCircleDistanceM, latLonFromDirection, WAY_LAYERS, type WayGroundSource, type WayLayer, type WorldWayPoint } from '../../../makers/ways/ground-sample';
-import { WAY_BASE_LIST, type WayBodyRecord } from '../../../makers/ways/record';
-import { findWay, type FoundWay, type NoWay } from '../../../makers/ways/search';
+import { wayAtMoment } from '../../../makers/built/ways/closed-form';
+import { cellTraversalSummary } from '../../../makers/built/ways/routes/cost';
+import { directionFromLatLon, greatCircleDistanceM, latLonFromDirection, WAY_LAYERS, type WayGroundSource, type WayLayer, type WorldWayPoint } from '../../../makers/built/ways/ground-sample';
+import { WAY_BASE_LIST, type WayBodyRecord } from '../../../makers/built/ways/record';
+import { findWay, type FoundWay, type NoWay } from '../../../makers/built/ways/routes/search';
 import { seconds, type Moment } from '../../../universe/time/clock';
 
 export interface WayAsked { readonly action: string; readonly words: readonly string[]; readonly now: Moment; readonly at?: Moment; readonly layer: string; readonly heightM: number }

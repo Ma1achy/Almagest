@@ -1,7 +1,7 @@
-import { PRESETS } from '../src/makers/galaxy/presets/galaxies';
-import { findScenario } from '../src/makers/galaxy/presets';
-import { buildGalaxyStructureContext } from '../src/makers/galaxy/subsystems/galaxy-field';
-import { buildGasMaps } from '../src/makers/galaxy/generator/gas/maps';
+import { PRESETS } from '../src/makers/cosmos/galaxy/presets/galaxies';
+import { findScenario } from '../src/makers/cosmos/galaxy/presets';
+import { buildGalaxyStructureContext } from '../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { buildGasMaps } from '../src/makers/cosmos/galaxy/generator/gas/maps';
 import { createGasMapBuilder } from '../src/engine/render/volume/gas/dust.gpu';
 
 // Relative L1 error separately for every channel. H-alpha alone would

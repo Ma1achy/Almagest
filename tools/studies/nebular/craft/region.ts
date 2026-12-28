@@ -1,20 +1,20 @@
 import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../../src/core/physics/light/filters/cones';
 import fs from 'node:fs';
 import path from 'node:path';
-import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { scenarioState } from '../../../../tests/unit/engine/run/config/scenario-state';
-import { sceneDust } from '../../../../src/makers/galaxy/physics/gas/birthplace';
-import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/galaxy/physics/dust/gas/maps';
-import { HA_PER_PHOTON } from '../../../../src/makers/galaxy/physics/gas/light/ionisation';
-import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/galaxy/physics/nebular/front';
-import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../../src/makers/galaxy/spectrum/spectra';
-import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../../src/makers/galaxy/scene/regions/hii-clusters';
-import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/galaxy/physics/nebular/stir';
-import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../../src/makers/galaxy/physics/nebular/crafted';
-import { buildCraftMap, type CraftMap } from '../../../../src/makers/galaxy/physics/nebular/crafted/front';
-import { youngBodies, type YoungBodies } from '../../../../src/makers/galaxy/physics/nebular/young';
-import { drawnGas } from '../../../../src/makers/galaxy/physics/gas/gather';
-import { fastField } from '../../../../src/makers/galaxy/physics/dust/fast-field';
+import { sceneDust } from '../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
+import { HA_PER_PHOTON } from '../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
+import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/front';
+import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
+import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted';
+import { buildCraftMap, type CraftMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/front';
+import { youngBodies, type YoungBodies } from '../../../../src/makers/cosmos/galaxy/physics/nebular/young';
+import { drawnGas } from '../../../../src/makers/cosmos/galaxy/physics/gas/gather';
+import { fastField } from '../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
 
 export type V3 = [number, number, number];
 export function tileReader(): TileRead {

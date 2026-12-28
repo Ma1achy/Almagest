@@ -1,7 +1,7 @@
-import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../../src/core/physics/frames/frames';
+import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../../src/core/physics/frames/coordinates';
 import { USUAL_UNIVERSE } from '../../../src/core/random/universe';
 import { CELLS, faceOf, STORE } from '../../../src/core/math/cube';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../src/makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../src/makers/cosmos/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../../src/universe/web/lattice';
 import { keyOf } from '../../../src/universe/catalogue';
 import { between } from '../../../src/universe/sky';

@@ -1,7 +1,7 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 import bag from '../../../../data/parts/bag.json';
-import { filmDevice, library, presetDocuments, type FilmId, type Hardware, type Medium } from '../../../makers/galaxy/spectrum/film-device';
+import { filmDevice, library, presetDocuments, type FilmId, type Hardware, type Medium } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import { filmParameters } from './parameters';
 
 export type Slot = 'lens' | 'body' | 'stock' | 'reader';

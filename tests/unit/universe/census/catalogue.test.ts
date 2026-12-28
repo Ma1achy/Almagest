@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../../../src/universe/census/cosmos';
 import { probit, uniform } from '../../../../src/universe/census/chance';
 import { addLight, BAND_COUNT } from '../../../../src/universe/census/starlight';
-import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
+import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
 import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf, sampleSpace, showcase, trueDraw } from '../../../../src/universe/census/population';
-import { stellarBudget, galaxyInput } from '../../../../src/makers/galaxy/physics/galaxy-model';
-import { generateSurpriseGalaxy } from '../../../../src/makers/galaxy/surprise';
+import { stellarBudget, galaxyInput } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
+import { generateSurpriseGalaxy } from '../../../../src/makers/cosmos/galaxy/surprise';
 
 const name = (i: number) => ({ hi: 77, lo: i });
 const one = (i: number, m = 1e12, z = 0, t = AGE_NOW) => galaxy({ name: name(i), path: pathOf(name(i), m, z), t });

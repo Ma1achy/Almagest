@@ -1,16 +1,16 @@
-import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../../makers/galaxy/scene/displaced';
-import { GROUP_MYR, isGroup } from '../../makers/galaxy/scene/galaxy-spec';
-import { GROUP_LAST_MYR } from '../../makers/galaxy/sim/group';
-import { isDynamicalMergerEnabled, MERGER_DEFAULT_MTIME } from '../../makers/galaxy/sim/merger/sim';
-import { myrAt, stageAt, stageStart, STAGE_SECONDS } from '../../makers/galaxy/sim/merger/time';
-import { SPAN } from '../../kinds/early/web/flight';
-import { AGES } from '../../kinds/early/gas/young/view';
+import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../../makers/cosmos/galaxy/scene/displaced';
+import { GROUP_MYR, isGroup } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
+import { GROUP_LAST_MYR } from '../../makers/cosmos/galaxy/sim/group';
+import { isDynamicalMergerEnabled, MERGER_DEFAULT_MTIME } from '../../makers/cosmos/galaxy/sim/merger/sim';
+import { myrAt, stageAt, stageStart, STAGE_SECONDS } from '../../makers/cosmos/galaxy/sim/merger/time';
+import { SPAN } from '../../kinds/cosmos/early-universe/web/flight';
+import { AGES } from '../../kinds/cosmos/early-universe/gas/young/view';
 import { moment, seconds, steps, YEAR_S, type Moment } from '../../universe/time/clock';
 import { ageAt } from '../../universe/time/cosmology';
 import type { UniverseClock } from '../../universe/time/clock';
-import type { GalaxyScenarioSpec } from '../../makers/galaxy/presets/index';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import type { ObsState } from '../../makers/galaxy/obs';
+import type { GalaxyScenarioSpec } from '../../makers/cosmos/galaxy/presets/index';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 
 interface Timeline {
   readonly clock: UniverseClock;

@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { LatticeCell } from '../../../universe/interface';
 import { octantOf, parentOf, standNumber, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../../../universe/web/stands';
 import { Shape } from '../debug-picture/scene';

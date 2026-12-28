@@ -1,6 +1,6 @@
 import { cameraFocalPx, cameraPlace, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
-import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../../../core/physics/frames/frames';
+import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
 import { DEEPEST } from '../../../universe/catalogue/hosts';
 import type { FlatSpace } from '../debug-picture/scene';

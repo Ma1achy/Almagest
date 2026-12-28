@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { WayBodyRecord } from '../../makers/ways/record';
+import type { WayBodyRecord } from '../../makers/built/ways/record';
 import type { State } from '../../core/physics/orbits/conic';
 import { along } from '../ship/record';
 import type { System } from '../worlds/system';

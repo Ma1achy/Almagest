@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { faults } from '../../../../src/guide/record';
 import { Book } from '../../../../src/guide/keep';
 import { leaf } from '../../../../src/guide/open';
-import { PICTURES } from '../../../../src/makers/made/pictures';
+import { PICTURES } from '../../../../src/makers/built/made/pictures';
 import { LIST } from '../../../../src/ui/search/listed';
 import { CREDITS, credited } from '../../../../src/guide/nods/credits';
 import { findOf, nodsGuide } from '../../../../src/guide/nods/guide';

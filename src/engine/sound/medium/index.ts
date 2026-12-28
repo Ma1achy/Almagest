@@ -1,5 +1,5 @@
-import { bandsOf, BAND_HZ } from '../../../makers/sound/wave/bands';
-import type { SoundMedium } from '../../../makers/sound/wave/medium';
+import { bandsOf, BAND_HZ } from '../../../makers/shared/sound/wave/bands';
+import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
 import { ATM, R, denseCo2, denseCo2Loss } from './dense-co2';
 import type { Metres, Vec3Mps } from '../room/faces';
 

@@ -1,16 +1,16 @@
 import { valueOf } from '../../names/value';
-import '../../../../src/makers/alien/ossar/code';
+import '../../../../src/makers/life/alien/ossar/code';
 import { expect, it } from 'vitest';
-import { convert, convertVector } from '../../../../src/core/physics/frames/frames';
+import { convert, convertVector } from '../../../../src/core/physics/frames/coordinates';
 import { inFrame, standing } from '../../../../src/core/physics/frames/stand';
-import { broad, globe, large } from '../../../../src/makers/worlds/living/globe';
+import { broad, globe, large } from '../../../../src/makers/land/planet-sites/living/globe';
 import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../../../src/ui/search/cast-worlds';
-import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
-import { alienAnimal } from '../../../../src/kinds/alien-animal/index';
-import { animal } from '../../../../src/kinds/animal/index';
+import { livingPlace, type LivingId } from '../../../../src/makers/life/flora/sites/all';
+import { alienAnimal } from '../../../../src/kinds/life/alien-animal/index';
+import { animal } from '../../../../src/kinds/life/animal/index';
 import { direction } from '../../../../src/core/math/cube';
 import { systemFrames } from '../../../../src/engine/simulate/worlds/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 type V3 = [number, number, number];

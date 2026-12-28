@@ -1,8 +1,8 @@
 import { nmgyOfMagnitude } from '../../../../universe/units';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../../makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../makers/cosmos/galaxy/spectrum/bands.gen';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../flight/state';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {bandCamera} from '../telescope/pass';
 import { nuOfUm, thermal } from '../../../../core/physics/light/spectrum-domain';
 import { computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr } from '../optics';

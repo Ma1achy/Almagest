@@ -1,7 +1,7 @@
 import { cameraPlace, cameraRotationMatrix, type CameraState } from './state';
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 import { type FlightFrames } from '../../../../core/physics/frames/flight';
-import { convert, convertVector, sameFrame, type Frame, type Vec3 } from '../../../../core/physics/frames/frames';
+import { convert, convertVector, sameFrame, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 
 export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): Vec3[] {
   const rows = cameraRotationMatrix(camera);

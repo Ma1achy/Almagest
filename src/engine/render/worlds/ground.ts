@@ -1,6 +1,6 @@
 import { cameraPlace, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
-import { convert } from '../../../core/physics/frames/frames';
+import { convert } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 

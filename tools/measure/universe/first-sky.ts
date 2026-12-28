@@ -2,7 +2,7 @@ import { deserialize } from 'node:v8';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { INITIAL_SCENARIO } from '../../../src/engine/run/config/initial-scenario';
-import { findScenario } from '../../../src/makers/galaxy/presets';
+import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import { packSky, unpackSky, type FirstLook } from '../../../src/universe/sky/opening';

@@ -8,8 +8,8 @@ import type { LookId } from '../../../../../../src/engine/render/camera/graph/lo
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
 import { besideLook, worldMeter, worldShare } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { meterSubject, type Subject } from '../../../../../../src/engine/render/camera/meter/subject';
-import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/planet/land/views';
-import { channelBands } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
+import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
 export const W = 1600, H = 1000, F = 1072, AREA = (206264.806 / F) ** 2;

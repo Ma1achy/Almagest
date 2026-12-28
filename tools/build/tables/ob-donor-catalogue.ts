@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { SCENARIO_BY_ID } from '../../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
-import { tierBudgets } from '../../../src/makers/galaxy/subsystems/galaxy-field';
-import type { ObRootDonor } from '../../../src/makers/galaxy/subsystems/stars/star-clusters';
-import type { ProceduralGalaxyParams, QualityTierId } from '../../../src/makers/galaxy/types';
+import { SCENARIO_BY_ID } from '../../../src/makers/cosmos/galaxy/presets';
+import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { tierBudgets } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import type { ObRootDonor } from '../../../src/makers/cosmos/galaxy/subsystems/stars/star-clusters';
+import type { ProceduralGalaxyParams, QualityTierId } from '../../../src/makers/cosmos/galaxy/types';
 
 const RECIPE_VERSION = 'almagest.ob-root-catalogue/1';
 const GENERATOR_SEMANTICS = 'almagest.procedural-ob-optical-allocation/tracked-v1';

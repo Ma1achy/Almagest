@@ -2,7 +2,7 @@ import { profileMs } from '../../../core/tape/profile';
 import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { spawn, noteFault } from '../../../core/workers/spawn';
-import type { DebugOverlayConfig } from '../../../makers/galaxy/types';
+import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
 import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type Inquiry, type Opening } from './choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import { SystemRecords } from '../../run/worlds/records';

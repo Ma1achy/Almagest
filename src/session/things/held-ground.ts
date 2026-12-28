@@ -1,6 +1,6 @@
 import type { BareParts } from '../../engine/render/frame/choice';
-import { heldGrounds, holdPage } from '../../makers/worlds/land/ground/held';
-import { heldGlobes, takeMap, type MapNote } from '../../makers/worlds/living/ground/relief';
+import { heldGrounds, holdPage } from '../../makers/land/planet-sites/land/ground/held';
+import { heldGlobes, takeMap, type MapNote } from '../../makers/land/planet-sites/living/ground/relief';
 import type { GroundDelivery } from './ground';
 
 export interface News { pages?: GroundDelivery[]; map?: MapNote }

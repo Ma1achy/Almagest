@@ -2,11 +2,11 @@ import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { PHYSICAL_CAMERA_PRESETS as devices } from '../../../../../src/engine/run/config/physical-cameras.gen';
-import { REGISTERED_BANDS as bands } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
-import { SURVEY_PRESETS as surveys } from '../../../../../src/makers/galaxy/spectrum/survey-presets.gen';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
+import { REGISTERED_BANDS as bands } from '../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
+import { SURVEY_PRESETS as surveys } from '../../../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { computeCameraPixelScaleArcsec as scale, evaluateDetectorElectronsAndSnr, resolveCameraPresetForState } from '../../../../../src/engine/render/camera/optics';
-import { compileBandLut, displaySupplements } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut, displaySupplements } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { detectorUniforms } from '../../../../../src/engine/render/camera/observe/detector';
 
 it('resolves every survey, including display layers and automatic camera selection', () => {
@@ -63,7 +63,7 @@ it('packs GALEX count rates without a second area or QE factor or CCD saturation
 
 it('integrates a wide energy response and narrow photon band against the actual SED grid', async () => {
   const { default: sed } = await import('../../../../../src/generated/default_sed_v2.json');
-  const { BAND_LUT_HEADER_VEC4S, observedFluxScale } = await import('../../../../../src/makers/galaxy/spectrum/spectra');
+  const { BAND_LUT_HEADER_VEC4S, observedFluxScale } = await import('../../../../../src/makers/cosmos/galaxy/spectrum/spectra');
   const obs = {...makeDefaultObs(), presentMode:2 as const, redshiftZ:0,
     surveyPreset:'custom_bands' as const, bandIds:['wise.w3','hst.acs.f658n','jwst.nircam.f200w'] as [string,string,string]};
   const {lut} = compileBandLut(obs);

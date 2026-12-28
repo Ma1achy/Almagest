@@ -1,6 +1,6 @@
 import type { Fault, Result } from '../../../../../src/core/result';
-import type { ParticleWindField, ParticleSurfacePatch, ParticleSourceRecord } from '../../../../../src/makers/particles/types';
-import { findParticleDesign } from '../../../../../src/makers/particles/designs';
+import type { ParticleWindField, ParticleSurfacePatch, ParticleSourceRecord } from '../../../../../src/makers/shared/particles/types';
+import { findParticleDesign } from '../../../../../src/makers/shared/particles/designs';
 
 export function good<T, E extends Fault>(result: Result<T, E>): T {
   if (!result.ok) throw new Error(result.error.kind);

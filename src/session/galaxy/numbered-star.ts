@@ -1,6 +1,6 @@
 import { failed, type Result } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { StarAt } from '../../names/place/where';
 import type { StarPlace } from '../../universe/address';
 

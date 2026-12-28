@@ -1,8 +1,8 @@
 import { broken } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import type { Moment } from '../../../universe/time/clock';
-import type { WaterReading, WatersFace } from '../../../makers/waters/face';
-import { sayWatersFault } from '../../../makers/waters/verb';
+import type { WaterReading, WatersFace } from '../../../makers/land/waters/face';
+import { sayWatersFault } from '../../../makers/land/waters/verb';
 import type { GroundPoint, OwnerOf } from '../../run/fields/index';
 
 const STILL: Vector3 = [0, 0, 0];

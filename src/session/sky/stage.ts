@@ -1,7 +1,7 @@
-import { SCENE_RD } from '../../core/physics/dynamics/dynamics-units';
-import { stellarBudget } from '../../makers/galaxy/physics/galaxy-model';
-import { galaxyScale } from '../../makers/galaxy/scene/units';
-import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';
+import { SCENE_RD } from '../../core/physics/dynamics/units';
+import { stellarBudget } from '../../makers/cosmos/galaxy/physics/galaxy-model';
+import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
+import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { drawnSeed } from '../../universe/address';
 import { KINDS, type Galaxy } from '../../universe/census/galaxy';
 import type { GalaxyRecord, Place, Vec3 } from '../../universe/interface';

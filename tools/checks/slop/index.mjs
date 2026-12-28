@@ -14,7 +14,7 @@ export const SLOP_SAYS = {
 
 const exported = n => ts.canHaveModifiers(n) && !!ts.getModifiers(n)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
 const skipped = (file, text) => !/^src\/.*\.(ts|wgsl|rs)$/.test(file) || file.endsWith('.d.ts') || file.includes('/target/') || file.endsWith('.gen.ts') || isWrittenFile(file, text);
-const HOLDS_NO_NAME = new Set(['src', 'core', 'shaders']);
+const HOLDS_NO_NAME = new Set(['src', 'core', 'rust', 'shaders']);
 const keyOf = file => file.split('/').filter((part, i) => !i || file.endsWith('.ts') || !HOLDS_NO_NAME.has(part)).slice(-2).join('/');
 const WHOLE = 'all of src';
 

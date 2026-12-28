@@ -1,10 +1,10 @@
 import { elements } from '../../../universe/elements';
 import { starBodyAtAge } from '../../../universe/ages/stellar-track';
 import { elapsedGyr } from '../../../universe/time/now';
-import { granule, spotted, boilS, spotsAt } from '../../../makers/field/star/spots';
-import { sunLike, sunSpots } from '../../../kinds/star/sun/sunspots';
-import { surfaceFieldSampleAt } from '../../../makers/field/face';
-import { insideAtDepth, insideInputFromBody, solveInside } from '../../../makers/inside/face';
+import { granule, spotted, boilS, spotsAt } from '../../../makers/cosmos/magnetism/star/spots';
+import { sunLike, sunSpots } from '../../../kinds/cosmos/star/sun/sunspots';
+import { surfaceFieldSampleAt } from '../../../makers/cosmos/magnetism/face';
+import { insideAtDepth, insideInputFromBody, solveInside } from '../../../makers/cosmos/interiors/face';
 import { placed, systemFrame } from '../../../session/star-systems/scene';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 import { starKind } from '../../../names/place/where';

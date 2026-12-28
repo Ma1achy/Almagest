@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../../src/makers/galaxy/presets/procedural/index';
-import { buildGasMaps } from '../../../src/makers/galaxy/generator/gas/maps';
-import { unevenAt } from '../../../src/makers/galaxy/physics/gas/flow/uneven';
-import { buildGalaxyStructureContext } from '../../../src/makers/galaxy/subsystems/galaxy-field';
-import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
+import { PRESETS } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { buildGasMaps } from '../../../src/makers/cosmos/galaxy/generator/gas/maps';
+import { unevenAt } from '../../../src/makers/cosmos/galaxy/physics/gas/flow/uneven';
+import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 
 const [out, ...discs] = process.argv.slice(2), n = 300, settings = [0, 1, 2], image = Buffer.alloc(n * settings.length * n * discs.length);
 discs.forEach((name, row) => settings.forEach((uneven, col) => {

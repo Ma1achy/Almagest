@@ -1,15 +1,15 @@
-import type { NearRequest } from '../../../../../../src/makers/galaxy/subsystems/near/groups.worker';
+import type { NearRequest } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/groups.worker';
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
-import { inReach, nearThreshold } from '../../../../../../src/makers/galaxy/scene/stellar/near-light';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
+import { inReach, nearThreshold } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/near-light';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
-import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/stars';
-import { NEAR_ROWS } from '../../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/galaxy/types';
-import { half } from '../../../../../../src/makers/galaxy/scene/regions/young-map';
-import { bandLight, drawnShares, K_R } from '../../../../../../src/makers/galaxy/subsystems/near/field';
-import { compileBandLut } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { half } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
+import { bandLight, drawnShares, K_R } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
 const { structureCtx: ctx, splats, count: catalogueCount } = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));

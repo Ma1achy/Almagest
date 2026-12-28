@@ -2,7 +2,7 @@
 
 The same definitions run on simulation projections, sky windows and GPU
 readbacks. S1, S2, S3, S5, S6 and S8 have TypeScript twins in
-tests/unit/makers/galaxy/physics/dust/gas/stats.ts; keep both in step (ism-stats-parity.test.ts).
+tests/unit/makers/cosmos/galaxy/physics/dust/gas/sampling/stats.ts; keep both in step (ism-stats-parity.test.ts).
 
 Conventions. A map `a` is positive, shape (ny, nx); x is the column axis.
 s = ln(a / mean a). Filters are separable Gaussians with scipy's

@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { childOf } from '../../../../../src/core/random/chain';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { fromLayers, fromSaved, layersOf, readHash, placeHash, readPlace, toSaved, writePlace, WORLD, type PlaceRecord } from '../../../../../src/names/place/index';
 import { decodeStateFromHash, encodeStateToHash } from '../../../../../src/engine/render/frame/export';
 import type { PersistentGalaxyState } from '../../../../../src/engine/render/camera/persistent';

@@ -1,9 +1,9 @@
 import { inspectMotionAt } from '../../engine/simulate/motion/inspect';
-import { MOTION_BASES } from '../../makers/motion/bases';
-import { easyCruiseSpeedMps } from '../../makers/motion/gait';
-import { TAU } from '../../makers/motion/det';
-import { compileBody, type EnvironmentSpec } from '../../makers/motion/record';
-import type { LoopKnot, MotionWay } from '../../makers/motion/way';
+import { MOTION_BASES } from '../../makers/shared/motion/bases';
+import { easyCruiseSpeedMps } from '../../makers/shared/motion/gait';
+import { TAU } from '../../makers/shared/motion/det';
+import { compileBody, type EnvironmentSpec } from '../../makers/shared/motion/record';
+import type { LoopKnot, MotionWay } from '../../makers/shared/motion/way';
 import type { Moment } from '../../universe/time/clock';
 import { usage } from '../verbs.mjs';
 

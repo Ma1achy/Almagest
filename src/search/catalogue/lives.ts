@@ -1,7 +1,7 @@
-import { landNameOf } from '../../makers/alien/wild/claim';
-import type { LandName } from '../../makers/alien/wild/needs';
-import { roundsOf, type Round } from '../../makers/craft/round';
-import { hasPlants, livingPlanet, plantsOn } from '../../makers/worlds/living/of-body';
+import { landNameOf } from '../../makers/life/alien/vegetation/claim';
+import type { LandName } from '../../makers/life/alien/vegetation/needs';
+import { roundsOf, type Round } from '../../makers/built/craft/round';
+import { hasPlants, livingPlanet, plantsOn } from '../../makers/land/planet-sites/living/of-body';
 import { withLife, type Common, type Kind } from '../../universe/common';
 import type { Body, StarSystem } from '../../universe/systems/record';
 

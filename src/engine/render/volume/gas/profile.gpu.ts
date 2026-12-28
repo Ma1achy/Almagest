@@ -1,10 +1,10 @@
 import { computePass } from '../dispatch.gpu';
 import { succeeded } from '../../../../core/result';
 // source: accepted gas maps in f69cebb74
-import source from '../../../../makers/galaxy/generator/gas/maps.wgsl?raw';
+import source from '../../../../makers/cosmos/galaxy/generator/gas/maps.wgsl?raw';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { GasTextures } from './dust.gpu';
-import { acceptedInputs } from '../../../../makers/galaxy/generator/gas/inputs';
+import { acceptedInputs } from '../../../../makers/cosmos/galaxy/generator/gas/inputs';
 
 export async function acceptedGasPasses(device: GPUDevice, outputs: (n: number, params: Float32Array, clouds: Float32Array) => GasTextures, upload: (values: Float32Array) => GPUBuffer) {
   const module = device.createShaderModule({ code: source, label: 'Gas map rasteriser, accepted' });

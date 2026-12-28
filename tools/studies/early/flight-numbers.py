@@ -1,4 +1,4 @@
-"""What the flight outward takes from the old program (cloud/early-universe flight.py), for src/kinds/early/web/flight.json and its test:
+"""What the flight outward takes from the old program (cloud/early-universe flight.py), for src/kinds/cosmos/early-universe/web/flight.json and its test:
 the galaxy it starts from and its exposure, the neighbours round it, hydrogen at 21 cm along the dark ages; speed, melt, a few
 streaks and dark frames to hold the port against. Beside the old files: python flight-numbers.py flight.json test.json"""
 import json, sys, numpy as np

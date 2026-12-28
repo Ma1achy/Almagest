@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { NONE, type Matter } from '../../../../../src/core/physics/matter/types';
 import source from '../../../../../src/engine/render/matter/base.wgsl?raw';
-import { runReference } from '../../../makers/made/core/native';
+import { runReference } from '../../../makers/built/made/rust/native';
 
 const index = (row: number) => row === NONE ? -1 : row;
 const words = (m: Matter) => [...m.sub.map(index), ...m.share, ...m.n, m.rough, m.kelvin, m.shade, m.open, m.wet,

@@ -1,6 +1,6 @@
 import { pcg4d } from '../../core/random/rng';
 import * as det from '../../core/math/det';
-import { tape } from '../../core/tape/tape';
+import { tape } from '../../core/tape/record';
 
 export const STREAM_IDS = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13, dead: 14, twin: 15 } as const;
 const NAMES = ['', ...Object.keys(STREAM_IDS)];

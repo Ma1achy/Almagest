@@ -1,5 +1,5 @@
 import type { FlightFrames } from '../../../core/physics/frames/flight';
-import { positionAt, convert, convertVector, move, PC_PER_KM, settle, type FramePosition, type Vec3 } from '../../../core/physics/frames/frames';
+import { positionAt, convert, convertVector, move, PC_PER_KM, settle, type FramePosition, type Vec3 } from '../../../core/physics/frames/coordinates';
 
 type Solid = NonNullable<FlightFrames['solid']>[number];
 // Source: flyBy's eye clearance and relief range in camera.ts.

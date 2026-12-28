@@ -15,8 +15,8 @@ import {
   wayCellWidthM,
   cellTraversalSummary,
   findWay,
-} from '../../../../../src/makers/ways';
-import { way } from '../../../makers/ways/kit';
+} from '../../../../../src/makers/built/ways';
+import { way } from '../../../makers/built/ways/kit';
 import { moment } from '../../../../../src/universe/time/clock';
 
 describe('never through what stops it', () => {

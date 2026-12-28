@@ -1,4 +1,4 @@
-import { erf } from '../../../../../core/math/erf';
+import { erf } from '../../../../../core/math/integration/erf';
 import { computeCameraPixelScaleArcsec } from '../../optics';
 import type { PhysicalCameraConfig } from '../../../../run/config/camera';
 import { computePolychromaticBandPsf, psfQuadrature } from './spectrum';
@@ -19,7 +19,7 @@ import {
 } from './response';
 import { broken } from '../../../../../core/result';
 import { rayleighArcsec, idealKernel, coreKernel } from './diffraction';
-import { REGISTERED_BANDS } from '../../../../../makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../../makers/cosmos/galaxy/spectrum/bands.gen';
 import { extendSpikes, ocularCorona } from './spikes';
 import { effectiveProfile, applyEffective } from '../../observe/effective';
 import { bandCamera, type TelescopePreset } from '../pass';
@@ -241,7 +241,7 @@ export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   monochromatic?: boolean;
   farWings?: boolean;
   pixelScaleArcsec?: number;
-  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../../../../../makers/galaxy/types').SurveyPresetId};
+  survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../../../../../makers/cosmos/galaxy/types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];
 };
 export function telescopeKernels(

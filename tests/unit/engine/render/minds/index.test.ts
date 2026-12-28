@@ -4,10 +4,10 @@ import { createMindLevels, inspectMindsAt } from '../../../../../src/engine/rend
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
-import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/frames';
-import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../../src/makers/minds';
+import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { DayGrid, deserializeMindChanges, MindRegion, selectMindRecords, type MindChange, type MindRecord } from '../../../../../src/makers/life/minds';
 import { GLYPHS } from '../../../../../src/engine/render/drawing/dots';
-import { openPlace, plainPlace } from '../../../makers/minds/plain-place';
+import { openPlace, plainPlace } from '../../../makers/life/minds/plain-place';
 
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;
 const day = (n: number) => BigInt(n) * 86400n * SECOND;

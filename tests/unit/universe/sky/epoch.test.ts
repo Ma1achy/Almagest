@@ -1,9 +1,9 @@
 import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
-import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
-import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
+import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { galaxyScale } from '../../../../src/makers/cosmos/galaxy/scene/units';
+import type { ProceduralGalaxyParams } from '../../../../src/makers/cosmos/galaxy/types';
 import { fieldService } from '../../../../src/search/field/service';
 import { FieldSource } from '../../../../src/search/field/site';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';

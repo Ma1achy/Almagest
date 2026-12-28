@@ -2,7 +2,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { hands } from '../tools/cli/session/hand.mjs';
 import { ACTIONS } from '../src/ui/controls/actions';
 import type { frameCounts } from '../src/ui/agent/serve';
-import type { look } from '../src/ui/agent/frame-data.gpu';
+import type { look } from '../src/ui/agent/frames/data.gpu';
 import type { poseOf, starAt } from '../src/ui/flight/moves';
 import type { Picked } from '../src/session/inquiry/pick';
 import { loseDevice } from './page-loss.gpu';

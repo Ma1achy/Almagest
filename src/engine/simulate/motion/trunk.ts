@@ -1,8 +1,8 @@
-import { TAU, clamp, datan, dcos, dsin, mix, qEulerZyx, qMul, qTurn, smoothStep, vAdd, vLen, vSub, vUnit, type Vec3 } from '../../../makers/motion/det';
-import { comSwayAtPhase, gaitForSpeed, type GaitState } from '../../../makers/motion/gait';
-import type { CompiledBody, CompiledLeg, WheelChainRecord } from '../../../makers/motion/record';
-import { footSpeedMps } from '../../../makers/motion/stride-table';
-import { rolledTurns, type WaySample } from '../../../makers/motion/way';
+import { TAU, clamp, datan, dcos, dsin, mix, qEulerZyx, qMul, qTurn, smoothStep, vAdd, vLen, vSub, vUnit, type Vec3 } from '../../../makers/shared/motion/det';
+import { comSwayAtPhase, gaitForSpeed, type GaitState } from '../../../makers/shared/motion/gait';
+import type { CompiledBody, CompiledLeg, WheelChainRecord } from '../../../makers/shared/motion/record';
+import { footSpeedMps } from '../../../makers/shared/motion/stride-table';
+import { rolledTurns, type WaySample } from '../../../makers/shared/motion/way';
 import { contactShare, footAt, type FootContactState, type Ground, type Stepping } from './footholds';
 import { clampRotationToLimits, longestReachM } from './ik';
 

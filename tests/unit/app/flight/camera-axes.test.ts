@@ -2,12 +2,12 @@ import { recovery } from '../../../../src/app/recovery';
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { enterFlyFromOrbit } from '../../../../src/engine/render/camera/flight/state';
-import { childFrame, universeFrame } from '../../../../src/core/physics/frames/frames';
+import { childFrame, universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
-import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
+import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { BareSession } from '../../../../src/session/index';
 
 const root = universeFrame();

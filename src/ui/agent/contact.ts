@@ -1,4 +1,4 @@
-import { positionAt, PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
+import { positionAt, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../core/result';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { solidFrom } from '../../engine/simulate/matter/surface/solid';
@@ -7,7 +7,7 @@ import { reliefOf } from '../../engine/simulate/solid/feet';
 import { NOT_MADE, ROCK } from '../../engine/simulate/solid/ground';
 import { Space } from '../../engine/simulate/solid/space';
 import { len, type Vector3 } from '../../engine/simulate/solid/geometry/vec';
-import { heldCount, heldSoil } from '../../makers/worlds/land/ground/held';
+import { heldCount, heldSoil } from '../../makers/land/planet-sites/land/ground/held';
 import type { BareSession } from '../../session/index';
 import { footing } from '../flight/walk';
 

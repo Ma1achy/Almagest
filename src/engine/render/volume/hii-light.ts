@@ -1,12 +1,12 @@
 import type { Region, Lit, HiiScene, HiiLight } from './scene/hii';
 import type { Vector3 } from './tree/residency';
-import { HA_PER_PHOTON } from '../../../makers/galaxy/physics/gas/light/ionisation';
-import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../../makers/galaxy/spectrum/spectra';
-import type { GalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
-import { sceneDust, sceneField } from '../../../makers/galaxy/physics/gas/birthplace';
-import { discMean, clusterStars, frontReach, birthCloud, sourceSpread, birthGas, leakedPhotons, lineMix, CLUSTER_PC } from '../../../makers/galaxy/scene/regions/hii-clusters';
-import { spitzer } from '../../../makers/galaxy/physics/nebular/front';
-import { DIG_REACH_KPC, digKernel, DIG_HEIGHT_KPC } from '../../../makers/galaxy/physics/dust/gas/maps';
+import { HA_PER_PHOTON } from '../../../makers/cosmos/galaxy/physics/gas/light/ionisation';
+import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../../makers/cosmos/galaxy/spectrum/spectra';
+import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { sceneDust, sceneField } from '../../../makers/cosmos/galaxy/physics/gas/birthplace';
+import { discMean, clusterStars, frontReach, birthCloud, sourceSpread, birthGas, leakedPhotons, lineMix, CLUSTER_PC } from '../../../makers/cosmos/galaxy/scene/regions/hii-clusters';
+import { spitzer } from '../../../makers/cosmos/galaxy/physics/nebular/front';
+import { DIG_REACH_KPC, digKernel, DIG_HEIGHT_KPC } from '../../../makers/cosmos/galaxy/physics/dust/gas/maps';
 
 export const VT_HII_ALL = 32768;
 export const ABSORBED = 0.75;

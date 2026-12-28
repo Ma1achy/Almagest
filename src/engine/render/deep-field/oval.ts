@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { FlatScene, type FlatPoint, Shape } from '../debug-picture/scene';
-import type { AuroralOval } from '../../../makers/field/face';
+import type { AuroralOval } from '../../../makers/cosmos/magnetism/face';
 import { basisAround, unit3, addOffset } from './basis';
 
 export interface OvalDrawOptions {

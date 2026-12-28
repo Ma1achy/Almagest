@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { onLine, type Bands } from '../../../../../src/core/physics/light/bands';
-import { channelBands, channelWidths } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { channelBands, channelWidths } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { scenarioState } from '../../../engine/run/config/scenario-state';
 
 const HA = .65628, widthUm = 5e-5, SOLAR = widthUm / HA;

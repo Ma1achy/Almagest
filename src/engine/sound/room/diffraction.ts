@@ -1,5 +1,5 @@
 import { along, cross, dot, len, mul, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
-import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
+import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import type { Bands, Metres, UnitVec3 as Vec3 } from './faces';
 import type { SoundWorld } from '../world';
 

@@ -91,7 +91,8 @@ export function pathBuilders(tree, { file, files, folders, moves, dirs, record, 
     const path = url ? prefix.map(p => p.text).join('') : join(...prefix.map(p => p.text));
     const base = join(local ? dirname(file) : '.', path).replace(/\/$/, '') || '.';
     const target = moves.get(base) ?? dirs.get(base) ?? base;
-    const next = local ? relative(dirname(moved(file)), target) || '.' : target;
+    const route = local ? relative(dirname(moved(file)), target) || '.' : target;
+    const next = url && !route.startsWith('.') ? './' + route : route;
     const changed = target !== base || local && dirname(file) !== dirname(moved(file));
     const start = prefix[0].getStart(), end = prefix.at(-1).end;
     if (variable === -1) {

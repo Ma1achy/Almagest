@@ -7,17 +7,17 @@ import { dustLanes } from '../../../../../src/engine/render/drawn/lines/galaxy/l
 import { InkPage } from '../../../../../src/engine/render/drawn/page/index';
 import type { Camera } from '../../../../../src/engine/render/drawn/lines/camera';
 import { describeParts, vectorRows, coreInstances } from '../../../../../src/engine/render/drawn/lines/parts';
-import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { firstScene, firstParams, firstVariation, standsBack } from '../../../../../src/engine/render/drawn/lines/galaxy/scene';
 import { inclKeep, type Drawings, drawPoints, penOf } from '../../../../../src/engine/render/drawn/draw';
-import { spiralArmAngleAtR, evalYoungMidplaneZ } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { spiralArmAngleAtR, evalYoungMidplaneZ } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { allRibbons, ribbonRows, hatchRows, beaded, beads, beadKey, repeats, linesOf, limbsOf } from '../../../../../src/engine/render/drawn/marks/ribbon';
 import { drawnScene } from '../../../../../src/engine/render/drawn/placement/anchors';
 import { defaultCamera, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
 import { MODES } from '../../../../../src/engine/render/drawn/marks/paper';
 import { limbAlphas } from '../../../../../src/engine/render/drawn/lines/galaxy/shells';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { trailLine } from '../../../../../src/engine/render/drawn/lines/sky/lens-marks';
 
 describe('the text of the first engine', () => {

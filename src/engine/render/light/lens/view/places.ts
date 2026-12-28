@@ -2,7 +2,7 @@ import { seconds, type Moment } from '../../../../../universe/time/clock';
 import type { BodyScene, Sphere } from '../../../../simulate/worlds/scene';
 import { CLUSTERS, ARCSEC, type ClusterId } from '../../../../simulate/light/lens/mass/cluster';
 import { SPACES, STUDIES } from '../../../../simulate/light/lens/metric';
-import { SUN_POSITION } from '../../../../../makers/galaxy/catalogue/milky-way';
+import { SUN_POSITION } from '../../../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { toShip } from '../../../../simulate/light/lens/observer/flight';
 import type { Vector3 } from '../../../../simulate/light/lens/path';
 import { SUN_KM, type Bent } from '../../../../simulate/light/lens/scene';

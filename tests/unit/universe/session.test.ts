@@ -3,8 +3,8 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '.
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/render/camera/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../../src/session/universe';
-import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';
-import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
+import { PRESETS } from '../../../src/makers/cosmos/galaxy/presets/galaxies';
+import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 import { entries, fake, KEPT, record } from './fake';
 import { FADE_IN_MS } from '../../../src/universe/catalogue/found';
 import type { FirstSky } from '../../../src/universe/sky/opening';

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
-import { NEAR_ROWS } from '../../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
+import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
-import { keep, nearInput, NearStars, pictureLimit, wholeSky } from '../../../../../../src/makers/galaxy/subsystems/near/stars';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../../../../../src/makers/galaxy/types';
+import { keep, nearInput, NearStars, pictureLimit, wholeSky } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../../../../../src/makers/cosmos/galaxy/types';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
 const EYE = [.595, 0, .0216], WIDE = 756, HIGH = 472, FOCAL = .5 * HIGH / Math.tan(20 * Math.PI / 180);

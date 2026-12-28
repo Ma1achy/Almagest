@@ -5,7 +5,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { compute } from '../../shaders/compute';
 import { radiance } from '../../../../../../src/core/physics/light/planck';
 import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale } from '../../../../../../src/engine/render/camera/senses/heat';
-import { channelBands } from '../../../../../../src/makers/galaxy/spectrum/spectra';
+import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import { senseOf } from '../../../../../../src/ui/drawing/scene-look';
 

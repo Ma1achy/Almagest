@@ -1,4 +1,4 @@
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it } from 'vitest';
 import { answer, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { identical } from '../../../../../src/engine/simulate/surface/measure';

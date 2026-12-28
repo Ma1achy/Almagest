@@ -1,9 +1,9 @@
 import { it, expect, describe } from 'vitest';
-import { buildWorldInfrastructure, solveNetFlow, type Net, NET_KIND_RECORDS, type StarSectorFace, type SolvedNet } from '../../../../../src/makers/infrastructure';
+import { buildWorldInfrastructure, solveNetFlow, type Net, NET_KIND_RECORDS, type StarSectorFace, type SolvedNet } from '../../../../../src/makers/built/infrastructure';
 import { sayInfrastructureFault, buildInfrastructureWorldMaps, runInfrastructureVerb } from '../../../../../src/engine/render/infrastructure';
 import { makeSimpleNode, makeSimpleLink, checkNetConservation } from '../../simulate/infrastructure/flow';
 import { sampleCauses, yearOf, peopleOf, LAND, spaceFor } from '../../simulate/infrastructure/town';
-import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/settlements';
+import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
 import { SECOND } from '../../../../../src/universe/time/clock';
 
 describe('civilisation infrastructure', () => {

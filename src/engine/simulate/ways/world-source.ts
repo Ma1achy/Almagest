@@ -1,6 +1,6 @@
 import { CELLS, faceOf } from '../../../core/math/cube';
-import type { Vec3 } from '../../../core/physics/frames/frames';
-import { groundSourceFromPlanet, type WayGroundSource } from '../../../makers/ways/ground-sample';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import { groundSourceFromPlanet, type WayGroundSource } from '../../../makers/built/ways/ground-sample';
 import { groundOfCell } from '../../run/fields/near';
 
 export interface GroundWorld { readonly address: string; readonly radiusM: number; readonly land: NonNullable<Parameters<typeof groundOfCell>[0]>; readonly pressurePa: number; readonly warmthK: number }

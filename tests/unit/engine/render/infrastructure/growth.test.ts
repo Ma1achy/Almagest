@@ -1,6 +1,6 @@
 import { it, expect, describe } from 'vitest';
 import { sampleCauses, yearOf, peopleOf, LAND, spaceFor } from '../../simulate/infrastructure/town';
-import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/settlements';
+import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
 import {
   type StarSectorFace,
   buildWorldInfrastructure,
@@ -8,9 +8,9 @@ import {
   traceTapToSource,
   simulateCut,
   allNetsInWorld,
-} from '../../../../../src/makers/infrastructure';
+} from '../../../../../src/makers/built/infrastructure';
 import { filmMoment, YEAR_S } from '../../../../../src/universe/time/clock';
-import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/coordinates';
 import {
   colourForNetLink,
   colourForNetNode,

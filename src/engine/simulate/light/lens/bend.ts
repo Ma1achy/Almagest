@@ -2,7 +2,7 @@ import type { GravitationalRadii, Metres, Radians, Seconds } from '../../../../c
 import { failed, succeeded, type Result } from '../../../../core/result';
 // source: second-order Schwarzschild deflection term (15π/4) × (GM/(bc²))²
 import { C as C_KMS, type Lens as Field } from './mass/fields';
-import { integrate } from '../../../../core/math/quadrature';
+import { integrate } from '../../../../core/math/integration/quadrature';
 import type { RayTable } from './mass/table';
 
 export type Vector3 = [number, number, number];

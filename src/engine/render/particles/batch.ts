@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
-import type { ParticleFault } from '../../../makers/particles/faults';
+import type { ParticleFault } from '../../../makers/shared/particles/faults';
 import type { Moment } from '../../../universe/time/clock';
 import { packSourceConfigInto, packWindowTimingInto, SOURCE_CFG_FLOATS, SOURCE_HEADER_WORDS, SOURCE_TIMING_WORDS } from '../../simulate/particles/pack';
 import { planParticleWork, type ParticleAsk, type ParticleFrameWork } from '../../simulate/particles/work';

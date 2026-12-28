@@ -1,8 +1,8 @@
-import { convertVector, type Frame } from '../../core/physics/frames/frames';
+import { convertVector, type Frame } from '../../core/physics/frames/coordinates';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet, type Footing, type Steps } from '../../engine/simulate/solid/feet';
 import type { Put } from '../../engine/simulate/solid/space';
-import { wet } from '../../makers/worlds/living/record';
+import { wet } from '../../makers/land/planet-sites/living/record';
 import { unit, upright, type Pose, type Rows, type Vector3 } from './travel';
 
 // source: standing eye height, m

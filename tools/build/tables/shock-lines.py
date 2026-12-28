@@ -1,6 +1,6 @@
 """Optical line spectrum of a steady cooling shock, complete or cut short by its age (docs/objects/variety-2.md section 2).
 
-    python3 tools/build/tables/shock-lines.py            # checks, table, writes src/makers/galaxy/physics/data/gas/shock-lines.json
+    python3 tools/build/tables/shock-lines.py            # checks, table, writes src/makers/cosmos/galaxy/physics/data/gas/shock-lines.json
 
 Two zones. Hot zone: gas behind the jump cools at even pressure from T_s = 1.38e5 K (v/100)^2 while its ions, H He C N O Ne S,
 lag behind (implicit steps of collisional ionisation and recombination). Lines from PyNeb's atomic data. Tail: gas near
@@ -124,6 +124,6 @@ if __name__ == '__main__':
         s = shock(v, done=DONE); hot.append(round(np.log10(s['column']), 3))
         for k in keys: table[k].append([round(o[k], 4) for o in s['lines']])
         print(v, hot[-1], [(d, *[round(o[k], 2) for k in keys]) for d, o in zip(DONE, s['lines']) if d in (.85, 1, 2.2, 10)])
-    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, '../../../src/makers/galaxy/physics/data/gas/shock-lines.json')
+    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, '../../../src/makers/cosmos/galaxy/physics/data/gas/shock-lines.json')
     json.dump(dict(provenance='tools/build/tables/shock-lines.py: own model, solar abundances, n0 = 1, B = 3 uG; atomic data through PyNeb 1.1. Lines over the H-beta of the complete shock (Dopita & Sutherland 1996).',
                    speedKms=SPEEDS, done=DONE, log10HotColumn=hot, lines=table), open(f, 'w'), separators=(',', ':'))

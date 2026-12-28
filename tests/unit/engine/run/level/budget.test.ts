@@ -5,9 +5,9 @@ import { GROUND_MAP } from '../../../../../src/engine/run/fields/near';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { cellsRound, Placer, placing, settingsOf } from '../../../../../src/engine/run/things/place';
-import { tree } from '../../../../../src/kinds/tree';
-import { herb } from '../../../../../src/kinds/herb';
-import { farWood } from '../../../../../src/kinds/far-wood';
+import { tree } from '../../../../../src/kinds/life/tree';
+import { herb } from '../../../../../src/kinds/life/herb';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy';
 import { filmGround } from '../../simulate/life/film-ground';
 import { program, start } from '../things/worker';
 
@@ -61,7 +61,7 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     expect(pages).toBeLessThanOrEqual(requested);
     expect(sheets).toBeGreaterThan(0);
     expect(sheets).toBeLessThanOrEqual(pages);
-    // source: src/makers/worlds/living/ground/causes.ts, 12 cells round a page
+    // source: src/makers/land/planet-sites/living/ground/causes.ts, 12 cells round a page
     const asked = points - outside - causes * (CELLS + 1 + 2 * 12) ** 2;
     expect(asked).toBeGreaterThan(0);
     expect(asked).toBeLessThan(.55 * sheets * (CELLS + 1) ** 2);

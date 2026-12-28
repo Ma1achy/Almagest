@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { BareSession } from '../../../../src/session/index';
-import { stop, look } from '../../../../src/ui/agent/frame-data.gpu';
+import { stop, look } from '../../../../src/ui/agent/frames/data.gpu';
 import { simulated } from '../device';
 
 it('reads a held picture without advancing the queue for late work', async () => {

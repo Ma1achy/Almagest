@@ -1,4 +1,4 @@
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import { expect, it, vi } from 'vitest';
 import { workerCrew, type CrewMessage, type CrewCall, type CrewReply, type CrewStep } from '../../../../../src/engine/run/jobs/crew';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';

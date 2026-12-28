@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, snapshotViewportState } from '../../../../../src/engine/render/frame/export';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
-import { SURVEY_PRESETS } from '../../../../../src/makers/galaxy/spectrum/survey-presets.gen';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { SURVEY_PRESETS } from '../../../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen';
 import { makeDefaultDebugConfig, makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 import { scenarioState } from '../../run/config/scenario-state';
 

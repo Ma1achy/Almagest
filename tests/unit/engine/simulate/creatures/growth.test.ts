@@ -1,11 +1,11 @@
 import { it, expect, describe } from 'vitest';
-import { bodyOf, listBaseBodyDesigns, isParkedDesignId, REFERENCE_ADULT_INDIVIDUAL, varyTreePoint, kinOf } from '../../../../../src/makers/creatures';
-import { compileBody } from '../../../../../src/makers/motion/record';
+import { bodyOf, listBaseBodyDesigns, isParkedDesignId, REFERENCE_ADULT_INDIVIDUAL, varyTreePoint, kinOf } from '../../../../../src/makers/life/creatures';
+import { compileBody } from '../../../../../src/makers/shared/motion/record';
 import { type Moment, filmMoment, steps, YEAR_S, SECOND } from '../../../../../src/universe/time/clock';
 import { posed } from './walk';
-import { DESIGNS } from '../../../../../src/makers/fauna/plans/bodies';
-import { bonesOf, limbs as growAnatomyLimbs } from '../../../../../src/makers/fauna/plans/anatomy';
-import { designs } from '../../../../../src/makers/records/design/designs';
+import { DESIGNS } from '../../../../../src/makers/life/fauna/plans/bodies';
+import { bonesOf, limbs as growAnatomyLimbs } from '../../../../../src/makers/life/fauna/plans/anatomy';
+import { designs } from '../../../../../src/makers/shared/records/design/designs';
 
 describe('bodies: from a species to a body, grown not drawn', () => {
 

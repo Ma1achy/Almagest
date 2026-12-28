@@ -1,6 +1,6 @@
 import type { Result } from '../../core/result';
 import { inspectBench, levelsOnBench, particleDesignNames, type ParticleBench } from '../../engine/simulate/particles/inspect';
-import { describeParticleFault, type ParticleFault } from '../../makers/particles/faults';
+import { describeParticleFault, type ParticleFault } from '../../makers/shared/particles/faults';
 import type { Moment } from '../../universe/time/clock';
 import { usage } from '../verbs.mjs';
 

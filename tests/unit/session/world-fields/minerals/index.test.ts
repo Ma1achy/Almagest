@@ -12,7 +12,7 @@ import {
   inventoryOfMix,
   parseFormula,
   strengthRelOfMix,
-} from '../../../../../src/makers/land/minerals/catalogue';
+} from '../../../../../src/makers/land/terrain-processes/minerals/catalogue';
 import {
   type OxideKey,
   type OxideRock,
@@ -22,14 +22,14 @@ import {
   normativeMinerals,
   oxidesFromInventory,
   scaleOxides,
-} from '../../../../../src/makers/land/minerals/norm';
+} from '../../../../../src/makers/land/terrain-processes/minerals/norm';
 import {
   LUNAR_SOIL_OPTICS,
   epithermalNeutronRate,
   radarSignature,
   reflectanceAt,
   thermalNeutronAbsorptionCm2G,
-} from '../../../../../src/makers/land/minerals/optics';
+} from '../../../../../src/makers/land/terrain-processes/minerals/optics';
 import {
   centralPeakDepthM,
   crustColumn,
@@ -37,7 +37,7 @@ import {
   excavationDepthM,
   layerAtDepth,
   mixCraterExcavation,
-} from '../../../../../src/makers/land/minerals/strata';
+} from '../../../../../src/makers/land/terrain-processes/minerals/strata';
 import { emptyInventory, totalMass } from '../../../../../src/universe/elements';
 
 describe('mineral catalogue and stoichiometry', () => {

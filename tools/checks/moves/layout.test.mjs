@@ -237,22 +237,17 @@ it('preserves full and short allowances, and the files covered by stage rules', 
 });
 
 const literalNames = new Set([
-  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/early/background', name)),
-  join('src/makers/light/adapters/sky', 'first-light.ts'),
+  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/cosmos/early-universe/background', name)),
+  join('src/makers/shared/emission-reflection/adapters/sky', 'first-light.ts'),
 ]);
 const fixedNames = new Set([
-  'src/kinds/template/template.wgsl', 'src/engine/render/matter/base.wgsl',
-  'src/kinds/aurora/aurora.wasm', 'src/kinds/early/early.wasm', 'src/kinds/weather/weather.wasm',
-  'src/makers/fauna/small/small.wasm', 'src/makers/ground/ground.wasm', 'src/makers/made/made.wasm',
-  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/${name}/${name}.wasm`),
+  'src/kinds/shared/template/template.wgsl', 'src/engine/render/matter/base.wgsl',
+  'src/kinds/cosmos/aurora/aurora.wasm', 'src/kinds/cosmos/early-universe/early.wasm', 'src/kinds/land/weather/weather.wasm',
+  'src/makers/life/fauna/small/small.wasm', 'src/makers/land/local-ground/ground.wasm', 'src/makers/built/made/made.wasm',
+  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/terrain-processes/${name}/${name}.wasm`),
 ]);
 
-const pending = new Map([
-  ['src/session', new Set('bodies.ts catalogue-geometry.ts defaults.ts frames.ts index.ts levels.ts selection.ts skeletons.ts star.ts universe.ts until-loaded.ts world-face.ts world.ts'.split(' '))],
-  ['src/kinds/small', new Set('atoms.json branch.ts cell.ts cell.wgsl hide.ts hide.wgsl ladder.ts leaf.ts matter.ts motion.ts noise.ts numpy.ts sand.ts scene-thing.ts scene-view.ts thing.ts way.ts z.wgsl'.split(' '))],
-  ['src/kinds/planet/shaders', new Set('air-common.wgsl air-read.wgsl air-view.wgsl cloud-blend.wgsl cloud-common.wgsl cloud-light.wgsl cloud-march.wgsl cloud-resolve.wgsl common.wgsl ground-far.wgsl lava-crust.wgsl planet-frame.wgsl sea-common.wgsl sea-fft.wgsl sea-foam.wgsl sea-froth.wgsl sea-light.wgsl sea-mesh.wgsl sea-mips.wgsl sea-patch.wgsl sea-read.wgsl solid-common.wgsl solid-seen.wgsl solid-start.wgsl solid-trace.wgsl'.split(' '))],
-]);
-const waiting = path => pending.get(dirname(path))?.has(basename(path));
+const wholeNames = new Set(['star-life', 'sea-life']);
 
 function layoutFaults(files, moves) {
   const faults = [], folders = new Set(['src']), paths = files.map(file => moves.get(file) ?? file);
@@ -273,16 +268,16 @@ function layoutFaults(files, moves) {
     if (!literalNames.has(path) && /(^|[./_-])(bare|old|new|two|first|flat|next)(?=[./_-]|$)/.test(path))
       faults.push('Name the subject instead of the stage: ' + path);
     const parts = path.split('/').map(p => p.split('.')[0]);
-    if (!fixedNames.has(path) && parts.some((part, i) => i && part.split('-').includes(parts[i - 1])))
+    if (!fixedNames.has(path) && parts.some((part, i) => i && !wholeNames.has(part) && part.split('-').includes(parts[i - 1])))
       faults.push('Drop the repeated folder name: ' + path);
   }
   for (const [dir, all] of Map.groupBy(paths, dirname)) {
     if (dir.startsWith('tests/') && !folders.has(dir.replace(/^tests\/unit/, 'src')))
       faults.push('Mirror the source folder in tests/unit: ' + dir);
     if (crateOf(projected, all[0])) continue;
-    if (all.length > 12 && !all.every(waiting)) faults.push('Split by subject to keep at most twelve files in ' + dir);
+    if (all.length > 12) faults.push('Split by subject to keep at most twelve files in ' + dir);
     for (const [word, group] of Map.groupBy(all, path => basename(path).split(/[._-]/)[0]))
-      if (group.length >= 3 && !group.every(waiting)) faults.push('Drop the prefix and group the files under ' + join(dir, word));
+      if (group.length >= 3) faults.push('Drop the prefix and group the files under ' + join(dir, word));
   }
   return faults;
 }
@@ -294,9 +289,9 @@ it('leaves the inside of each crate to Rust, including folders of more than twel
   expect(layout(root, true)).toMatchObject({ ok: false, error: { kind: 'table', message: expect.stringContaining('whole crate') } });
 });
 
-it('does not let a directory waiting for its reader to change grow', () => {
-  const dir = 'src/kinds/planet/shaders';
-  const files = [...pending.get(dir), 'sea-tides.wgsl'].map(name => join(dir, name));
+it('rejects a crowded shader folder and repeated prefixes', () => {
+  const dir = 'src/kinds/land/planet/shaders';
+  const files = [...Array.from({ length: 10 }, (_, i) => 'sun' + i + '.wgsl'), 'sea-tides.wgsl', 'sea-light.wgsl', 'sea-foam.wgsl'].map(name => join(dir, name));
   expect(layoutFaults(files, new Map())).toEqual(expect.arrayContaining([
     expect.stringContaining('twelve files'), expect.stringContaining('under ' + dir + '/sea'),
   ]));
@@ -315,6 +310,13 @@ function againstLayout(known, found) {
   }
   return { fresh: fresh.sort(), mended: [...left].sort() };
 }
+
+it('lets a whole name stand under its group and still refuses a repeated prefix', () => {
+  const found = path => layoutFaults([path], new Map()).filter(fault => fault.startsWith('Drop the repeated'));
+  expect(found('src/makers/life/star-life/plug.ts')).toEqual([]);
+  expect(found('src/makers/life/life-cells/plug.ts')).toHaveLength(1);
+  expect(found('src/makers/life/star-life/life/life-cells.ts')).toHaveLength(1);
+});
 
 it('checks the table together with every file that stays put', () => {
   const files = ['src', 'tests/unit'].flatMap(dir => readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -337,7 +339,7 @@ it('catches crowded folders, misleading names, lost discovery and misplaced test
   const files = ['src/land/planet-land.ts', 'src/app/bare-canvas.ts', 'src/ui/map-a.ts', 'src/ui/map-b.ts', 'src/ui/map-c.ts',
     'src/session/plug.ts', 'tests/unit/absent/example.test.ts', ...Array.from({ length: 13 }, (_, i) => `src/core/f${i}.ts`)];
   const moves = new Map([['src/session/plug.ts', 'src/session/card.ts'], ['tests/fixtures/a.json', 'tests/unit/a.json']]);
-  moves.set('src/kinds/template/template.wgsl', 'src/kinds/template/draw.wgsl');
+  moves.set('src/kinds/shared/template/template.wgsl', 'src/kinds/shared/template/draw.wgsl');
   expect(layoutFaults(files, moves)).toEqual(expect.arrayContaining([
     expect.stringContaining('repeated folder'), expect.stringContaining('stage'), expect.stringContaining('src/ui/map'),
     expect.stringContaining('twelve files'), expect.stringContaining('discovery'), expect.stringContaining('Mirror'),

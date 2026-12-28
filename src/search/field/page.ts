@@ -4,7 +4,7 @@ import { direction } from '../../core/math/cube';
 import type { Vec3 } from '../../universe/interface';
 import { path } from '../../universe/systems/orbits/orbit';
 import { colourSamples, type Mixed, type Colours, type ColourFault } from './colours';
-import { DEFAULT_DEPTH_BAR } from '../../kinds/planet/giants/profile';
+import { DEFAULT_DEPTH_BAR } from '../../kinds/land/planet/giants/profile';
 import type { FieldValue, Limits, Field } from '../field';
 import { checkPoint, fieldAnswer, lookupField, readField, type PointFault, type UnknownField } from '../fields';
 import { fieldSite, type FieldHost, type FieldPoint } from './site';

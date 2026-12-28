@@ -1,3 +1,4 @@
+import { planetShaderPath } from '../../studies/objects/planet-speed/shader-path.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { source, resolveFile } from './source.mjs';
@@ -85,8 +86,8 @@ export function graph(files) {
   for (const [file, node] of nodes) {
     for (const { to, mode } of node.edges) if (mode === 'worker' || mode === 'worker-import') nodes.get(to).worker = true;
     for (const name of node.strings ?? []) {
-      if (file.startsWith('tools/studies/objects/planet-speed/')) add(file, 'src/kinds/planet/shaders/' + name + '.wgsl');
-      if (file === 'tools/build/fauna/casts.mjs') add(file, 'src/makers/fauna/cast/core/' + name);
+      if (file.startsWith('tools/studies/objects/planet-speed/')) add(file, 'src/kinds/land/planet/shaders/' + planetShaderPath(name));
+      if (file === 'tools/build/fauna/casts.mjs') add(file, 'src/makers/life/fauna/cast/rust/' + name);
     }
   }
   const queue = [];

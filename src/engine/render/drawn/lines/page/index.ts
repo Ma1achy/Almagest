@@ -1,10 +1,10 @@
 import type { CameraState } from '../../../camera/flight/state';
 import { ensureParamDefaults, makeDefaultObs } from '../../../camera/defaults';
-import { SCENARIO_BY_ID } from '../../../../../makers/galaxy/presets/index';
-import { isDynamicalMergerEnabled } from '../../../../../makers/galaxy/sim/merger/sim';
-import type { DrawnObs } from '../../../../../makers/galaxy/obs';
-import type { ObsState } from '../../../../../makers/galaxy/obs';
-import type { ProceduralGalaxyParams } from '../../../../../makers/galaxy/types';
+import { SCENARIO_BY_ID } from '../../../../../makers/cosmos/galaxy/presets/index';
+import { isDynamicalMergerEnabled } from '../../../../../makers/cosmos/galaxy/sim/merger/sim';
+import type { DrawnObs } from '../../../../../makers/cosmos/galaxy/obs';
+import type { ObsState } from '../../../../../makers/cosmos/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../../../makers/cosmos/galaxy/types';
 import { linesOf } from '../../marks/ribbon';
 import { MODES } from '../../marks/paper';
 import { UNIT_SCALE } from '../camera';

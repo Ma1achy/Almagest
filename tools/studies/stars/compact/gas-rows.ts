@@ -1,7 +1,7 @@
 /** Rows of a star of gas at a scene's camera, for draw-gas.py: node gas-rows OUT ID WIDTH HEIGHT LINES [light.f32]. LINES 0: its lines left out; 1: the first family in red, the second in green, each at 1, every black body at 1 as well; 2: those black bodies alone, to be taken off again. The last: the study's own table of light in place of ours. */
 import fs from 'node:fs';
-import { gasRows, GasRows } from '../../../../src/kinds/star/gas/star';
-import { glowRows } from '../../../../src/kinds/star/neutron';
+import { gasRows, GasRows } from '../../../../src/kinds/cosmos/star/gas/star';
+import { glowRows } from '../../../../src/kinds/cosmos/star/neutron';
 import { GASSY_PLACES } from '../../../../src/ui/place/index';
 import { GASSY, gassySystem, type GassyName } from '../../../../src/universe/systems/air/gassy';
 type V3 = [number, number, number];

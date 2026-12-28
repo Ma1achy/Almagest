@@ -1,7 +1,7 @@
 import type { Moment } from '../../../universe/time/clock';
 import type { Joints } from '../../run/things/joints';
-import type { CompiledBody, EnvironmentSpec } from '../../../makers/motion/record';
-import type { MotionWay } from '../../../makers/motion/way';
+import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
+import type { MotionWay } from '../../../makers/shared/motion/way';
 import { poseBodyAt } from './pose';
 import type { MotionLevel } from './reach';
 

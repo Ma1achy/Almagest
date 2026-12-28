@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export function newKind(root, name) {
   if (!name || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw Error('Use small letters and digits joined with hyphens. Start with a letter.');
-  const kinds = join(root, 'src/kinds'), from = file => readFileSync(join(kinds, 'template', file), 'utf8');
+  const kinds = join(root, 'src/kinds/shared'), from = file => readFileSync(join(kinds, 'template', file), 'utf8');
   const folder = join(kinds, name), shader = name.replaceAll('-', '_');
   const renamed = text => text.replace(/^\/\*\*.*?\*\/\n/, '')
     .replace('./template.wgsl', './' + name + '.wgsl')

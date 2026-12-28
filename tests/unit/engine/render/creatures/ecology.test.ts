@@ -9,7 +9,7 @@ import {
   bodyLevelsOf,
   BODY_THING_LEVEL_RECIPE,
   unpickedBodySheet,
-} from '../../../../../src/makers/creatures';
+} from '../../../../../src/makers/life/creatures';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { drawBodyDebugIntoFlatScene, runBodiesVerb, toEngineContactShapes, contactDistanceAtM, drawSheetIntoFlatScene } from '../../../../../src/engine/render/creatures';
 

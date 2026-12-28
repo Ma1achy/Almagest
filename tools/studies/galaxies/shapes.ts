@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../../src/makers/galaxy/presets/procedural/index';
-import { buildGalaxyScene } from '../../../src/makers/galaxy/scene/galaxy-spec';
-import { buildGalaxyStructureContext } from '../../../src/makers/galaxy/subsystems/galaxy-field';
-import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../../src/makers/galaxy/scene/carried';
-import { vtPlace, type VtPlace } from '../../../src/makers/galaxy/scene/placement';
-import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
+import { PRESETS } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { buildGalaxyScene } from '../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
+import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../../src/makers/cosmos/galaxy/scene/carried';
+import { vtPlace, type VtPlace } from '../../../src/makers/cosmos/galaxy/scene/placement';
+import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 
 const [preset, out, ...set] = process.argv.slice(2), n = +(process.env.SIZE ?? 256), span = +(process.env.SPAN ?? 16);
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };

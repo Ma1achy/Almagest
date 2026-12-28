@@ -1,7 +1,7 @@
 import { broken } from '../../../core/result';
 import spectra from '../../../../data/parts/reader.json';
 import status from '../../../../data/parts/densitometry.json';
-import {sample, type Medium} from '../../../makers/galaxy/spectrum/film-device';
+import {sample, type Medium} from '../../../makers/cosmos/galaxy/spectrum/film-device';
 
 // source: Kodak H-1-2383 p4 Status A (ECP-2D, ~0.05 log H)
 const printHD = [

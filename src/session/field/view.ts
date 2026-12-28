@@ -1,5 +1,5 @@
 import { faceOf } from '../../core/math/cube';
-import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/frames';
+import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
@@ -7,7 +7,7 @@ import type { GroundBody } from '../../engine/render/level/system';
 import type { StarHome } from '../../engine/render/star-life/level';
 import type { Cell, Eye, World, WorldLevel } from '../../engine/render/level/world';
 import type { Jobs } from '../../engine/run/jobs/queue';
-import type { FieldChoice } from '../../makers/galaxy/types';
+import type { FieldChoice } from '../../makers/cosmos/galaxy/types';
 import type { FieldAddress } from '../../search/field/site';
 import type { FieldView } from '../../search/field/page';
 import { catalogueAddress } from '../galaxy/scene';
@@ -32,7 +32,7 @@ const GALAXY_PX = 2 * CELL_PX;
 const LADDERS: Record<string, readonly number[]> = { web: [5, 17, 65], disc: [5, 17, 65], space: [5, 17, 65], globe: [5, 17, 33], ground: [5], orbit: [33], belt: [33] };
 // source: reads well for the web round a galaxy (bench, 26 Dec 2026, seed 1)
 const WEB_HALF_MPC = 100;
-// source: seven disc scale lengths, a scale length being 0.55 scene units (makers/galaxy/scene/units.ts)
+// source: seven disc scale lengths, a scale length being 0.55 scene units (makers/cosmos/galaxy/scene/units.ts)
 const DISC_HALF_UNITS = 7 * .55;
 const WHOLE_SYSTEM = ['system', 'space', 'belt'];
 const ROW = 16;

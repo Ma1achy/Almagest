@@ -1,4 +1,4 @@
-import {filmDevice} from '../../../src/makers/galaxy/spectrum/film-device';
+import {filmDevice} from '../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {cameraGate, gate, support, transport, type Plate} from '../../../src/engine/render/film/halation/mc';
 
 const stock=filmDevice('cinestill').stock;

@@ -1,6 +1,6 @@
 import type { CameraState } from './flight/state';
-import type { ObsState } from '../../../makers/galaxy/obs';
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 
 export interface PersistentGalaxyState {
   whole?: 1;

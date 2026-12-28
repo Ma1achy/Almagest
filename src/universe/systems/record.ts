@@ -58,7 +58,7 @@ export interface Body {
   ring?: Ring;
   fed?: { eddington: number; disc?: DiscState };
   compact?: Compact;
-  /** Of a white dwarf in a kept record: years since it threw off a shell, m s-1, and the shell's seed; else by the clock (kinds/star/corona/nova-shell.gpu.ts). */
+  /** Of a white dwarf in a kept record: years since it threw off a shell, m s-1, and the shell's seed; else by the clock (kinds/cosmos/star/corona/nova-shell.gpu.ts). */
   shell?: { years: number; speed: number; seed: number };
   gas?: Gassy; pattern?: { seed: number; t: number };
   /** Of a star in a kept record, how it stood when the record was made: share of its cycle of spots gone; hours since a flare over its widest group; the study's ejection under way; and a telescope's disc over it, dark up to the first radius and clear from the second. */
@@ -72,7 +72,7 @@ export interface Belt { id: string; name: string; about: string; inner: number; 
 export interface Spec { elements?: import('../elements').Inventory; seed: number;   mass: number; /** Gyr */ age: number;   metals: number; stars?: number;
     planets?: number; wet?: number; giants?: number; multiples?: number;
     dead?: number;
-  /** How crowded the place is: quarters of a decade over .001 stars a cubic parsec (makers/galaxy/scene/crowd.ts); as near the Sun when left out. */ crowd?: number;
+  /** How crowded the place is: quarters of a decade over .001 stars a cubic parsec (makers/cosmos/galaxy/scene/crowd.ts); as near the Sun when left out. */ crowd?: number;
   /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;
   fed?: number;   disc?: DiscState;
     birth?: string; since?: string;   compact?: string }

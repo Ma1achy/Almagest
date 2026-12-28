@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CLIPMAP_CELL } from '../../../../../src/universe/web/clipmap';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
-import { ELLIPTICAL_BASE, SCENARIO_ALIASES, SCENARIO_RECIPES } from '../../../../../src/makers/galaxy/presets/scenario-recipes';
+import { ELLIPTICAL_BASE, SCENARIO_ALIASES, SCENARIO_RECIPES } from '../../../../../src/makers/cosmos/galaxy/presets/scenario-recipes';
 import { INITIAL_SCENARIO } from '../../../../../src/engine/run/config/initial-scenario';
 import { OBS } from '../../../../../src/engine/run/config/observation';
 import { PARAMS } from '../../../../../src/engine/run/config/galaxy-defaults';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../../src/engine/run/config/physical-cameras.gen';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/galaxies';
-import { REGISTERED_BANDS } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
-import { SURVEY_PRESETS } from '../../../../../src/makers/galaxy/spectrum/survey-presets.gen';
-import { TIERS } from '../../../../../src/makers/galaxy/quality-tiers';
-import { ALL_SCENARIOS } from '../../../../../src/makers/galaxy/presets/index';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { REGISTERED_BANDS } from '../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
+import { SURVEY_PRESETS } from '../../../../../src/makers/cosmos/galaxy/spectrum/survey-presets.gen';
+import { TIERS } from '../../../../../src/makers/cosmos/galaxy/quality-tiers';
+import { ALL_SCENARIOS } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 
 describe('the engine\'s settings', () => {
   const scenes = new Set(ALL_SCENARIOS.map(s => s.id)), bands = new Set(REGISTERED_BANDS.map(b => b.id));

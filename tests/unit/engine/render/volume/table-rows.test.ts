@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { GAS_PARAM_VEC4 } from '../../../../../src/makers/galaxy/physics/dust/gas/maps';
+import { GAS_PARAM_VEC4 } from '../../../../../src/makers/cosmos/galaxy/physics/dust/gas/maps';
 import { VT_FILL_COMP_FLOATS, VT_FILL_ROWS, vtFillData } from '../../../../../src/engine/render/volume/fill-tables';
 import { MAX_SYSTEMS } from '../../../../../src/engine/render/volume/scene/index';
 

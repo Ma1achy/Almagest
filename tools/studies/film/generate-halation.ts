@@ -1,5 +1,5 @@
 import {mkdirSync,writeFileSync} from 'node:fs';
-import {library,type Medium} from '../../../src/makers/galaxy/spectrum/film-device';
+import {library,type Medium} from '../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../../src/engine/render/film/halation/mc';
 
 const out='data/halation';

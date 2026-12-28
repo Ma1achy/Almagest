@@ -5,7 +5,7 @@ import order from '../../../../src/guide/atlas/data/order.json';
 import { all, shown, write } from '../../../../src/guide/atlas/record';
 import { faults, idle, open, SOURCES, together } from '../../../../src/guide/atlas/check';
 import * as L from '../../../../src/guide/atlas/laws';
-import { exp, naturalLog, sin, atan, pow } from '../../../../src/makers/alien/studio-life/num';
+import { exp, naturalLog, sin, atan, pow } from '../../../../src/makers/life/alien/body-plans/num';
 import { asks, unfit } from '../../../../src/guide/atlas/asks';
 import { blend, drawn, lend } from '../../../../src/guide/atlas/mix';
 import { mark, panel, sheet } from '../../../../src/guide/atlas/sketch';

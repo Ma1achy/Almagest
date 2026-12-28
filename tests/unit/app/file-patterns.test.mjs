@@ -10,17 +10,23 @@ it('reads patterns as Vite does', () => {
   expect(patternOf('../a/{b,c}/f*.txt').test('../a/d/f12.txt')).toBe(false);
   expect(patternOf('./*/x.ts').test('./a/b/x.ts')).toBe(false);
   expect(patternOf('../**/plug.ts').test('../a/b/plug.ts')).toBe(true);
-  const people = filesOf(join(src, 'makers/space-works'), '../made/core/records/{base,craft,instruments}/peoples/*.json');
+  const people = filesOf(join(src, 'makers/built/space-works'), '../made/rust/records/{base,craft,instruments}/peoples/*.json');
   expect(people.length).toBeGreaterThan(0);
-  expect(people.every(file => existsSync(join(src, 'makers/space-works', file)))).toBe(true);
+  expect(people.every(file => existsSync(join(src, 'makers/built/space-works', file)))).toBe(true);
 });
 it('writes each pattern as its files, at once or late', () => {
   const at = join(src, 'engine/render/film/halation.ts');
   expect(withFiles("const a = import.meta.glob<X>('../../../../data/halation/*.json', { import: 'default' });", at)).toMatch(/^const a = \(\{ "\.\.\/\.\.\/\.\.\/\.\.\/data\/halation\/.+\.json": async \(\) => JSON\.parse\(readTable\(/);
   expect(withFiles("const a = import.meta.glob('./halation.t*', { eager: true, import: 'x' });", at)).toBe('import * as file0 from "./halation.ts";const a = ({ "./halation.ts": file0["x"] });');
 });
+it('takes a list of patterns and leaves out the ones marked so', () => {
+  const at = join(src, 'kinds/shared/registry/world.ts'), read = patterns => Object.keys(Function('return ' + withFiles('import.meta.glob(' + JSON.stringify(patterns) + ')', at))());
+  const all = read('../../*/*/world.ts'), some = read(['../../*/*/world.ts', '!./world.ts', '!../../life/red-deer/world.ts']);
+  expect(all.filter(file => !some.includes(file))).toEqual(['../../life/red-deer/world.ts', '../../shared/registry/world.ts']);
+  expect(() => withFiles("import.meta.glob(['./a.ts', name])", at)).toThrow('no plain text');
+});
 it('gives the twin the designs themselves, not the film\'s tables', async () => {
-  const { designs } = await bundle("export { designs } from './src/makers/records/design/designs';", {});
+  const { designs } = await bundle("export { designs } from './src/makers/shared/records/design/designs';", {});
   expect(() => structuredClone(JSON.parse(JSON.stringify(designs())))).not.toThrow();
   const held = [designs()], seen = new Set(), late = [];
   while (held.length) { const x = held.pop(); if (typeof x === 'function' && /readTable/.test(String(x))) late.push(String(x)); if (x && typeof x === 'object' && !seen.has(x)) { seen.add(x); held.push(...x instanceof Map ? x.values() : Object.values(x)); } }

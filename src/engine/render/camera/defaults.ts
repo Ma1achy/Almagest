@@ -1,13 +1,13 @@
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
 
-import { USE_GALAXY_POTENTIAL } from '../../../makers/galaxy/physics/galaxy-model';
+import { USE_GALAXY_POTENTIAL } from '../../../makers/cosmos/galaxy/physics/galaxy-model';
 import { DEBUG } from '../../run/config/debug-overlay';
 import { OBS } from '../../run/config/observation';
 import { PARAMS } from '../../run/config/galaxy-defaults';
-import { SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/survey-presets.gen';
-import defaults from '../../../makers/galaxy/presets/procedural/defaults.json';
-import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import { SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
+import defaults from '../../../makers/cosmos/galaxy/presets/procedural/defaults.json';
+import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
 export function makeDefaultObs(): ObsState {
   const s = SURVEY_PRESETS[OBS.surveyPreset];

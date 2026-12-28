@@ -1,4 +1,4 @@
-import { rootOf, systemOf } from '../journey/worlds/worlds';
+import { rootOf, systemOf } from '../journey/worlds/bodies';
 import type { System } from '../journey/worlds/system';
 import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
 import type { Moment } from '../universe/time/clock';

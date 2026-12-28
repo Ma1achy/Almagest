@@ -1,4 +1,4 @@
-import type { Made, Region } from '../../../../makers/records/things';
+import type { Made, Region } from '../../../../makers/shared/records/things';
 import { facesOf } from '../../solid/geometry/bodies';
 import { bounds, identical, measure, worst } from '../measure';
 import { clusterIndices, compact, reduce, triangleTarget, type MeshRows } from '../reduce';

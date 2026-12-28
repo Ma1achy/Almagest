@@ -1,5 +1,5 @@
 import type { Ask, World } from './record';
-import { fig } from '../../makers/alien/studio-life/num';
+import { fig } from '../../makers/life/alien/body-plans/num';
 export const footing = (w: World): Ask['on'] => w.body.kind === 'built' ? 'built' : ['planet', 'moon', 'small'].includes(w.body.kind) ? (w.look.land.kind === 'clouds' ? 'cloud' : 'ground') : w.body.kind === 'giant' ? 'cloud' : 'none';
 const COLD = new Set(['ice', 'snow', 'frost', 'blueice', 'blackice', 'pinksnow', 'cream']), HOT = new Set(['blackred', 'fire', 'metalcap', 'whitehot', 'cracked']), WINDY = new Set(['dunes', 'ridges', 'waves', 'isles', 'steps']), SOFT = new Set(['leaf', 'moss', 'soil', 'copper', 'silt', 'shallow', 'purple', 'teal', 'blood']);
 export function asks(w: World): World['asks'] { const on = footing(w), r: World['asks'] = {}, g = w.look.ground, thin = w.air.p < 1e-3;

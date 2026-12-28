@@ -1,13 +1,13 @@
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
-import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
-import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
-import { CameraStarfieldRefiner } from '../../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
+import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
+import { CameraStarfieldRefiner } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
-import { NearStars, type NearInput, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/stars';
+import { NearStars, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
 import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 
 const data = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')), ctx = data.structureCtx;
 const EYE: [number, number, number] = [1.7346, 0, .0044], HALF = .5;

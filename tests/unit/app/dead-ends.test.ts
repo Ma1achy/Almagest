@@ -16,18 +16,18 @@ it('has one page and no retired session, renderer or drawing hosts', () => {
 it('keeps old spike banks, dust splats and the untiled cloud pass out of the renderer', () => {
   const points = read('src/engine/render/points/splat-types.wgsl');
   expect(points).not.toMatch(/spike_bank_count|PreppedSpike|ProjectedSplat2D|VolumetricUniform|eval_dust_filament|eval_hii_shell|eval_volumetric_inscatter/);
-  expect(read('src/kinds/weather/columns/column.wgsl')).not.toMatch(/fn pages\(|@binding\([45]\)/);
+  expect(read('src/kinds/land/weather/columns/column.wgsl')).not.toMatch(/fn pages\(|@binding\([45]\)/);
 });
 
 it('keeps the offline meter in the drawing tool and obsolete layouts out of production', () => {
-  expect(existsSync('src/makers/land/terrain/' + 'exposure.ts')).toBe(false);
+  expect(existsSync('src/makers/land/terrain-processes/terrain/' + 'exposure.ts')).toBe(false);
   expect(read('tools/studies/objects/terrain/exposure.ts')).toContain('whiteCard');
   const settings = [...readdirSync('src/engine/run/config').map(f => 'src/engine/run/config/' + f), 'src/engine/render/camera/flight/defaults.ts', 'src/universe/web/clipmap.ts'];
   expect(settings.length).toBeGreaterThan(5);
   for (const file of settings) expect(read(file), file).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
   expect(read('src/engine/render/drawn/lines/camera.ts')).not.toMatch(/packView|INCL_BUCKETS\s*=/);
   expect(read('src/engine/render/drawn/sheets/merger/kernel.ts')).not.toMatch(/MJOB_LAYOUT|MSEL_LAYOUT|MSIM_LAYOUT/);
-  expect(read('src/makers/galaxy/physics/dust/field.ts')).not.toMatch(/function tileSampler|dustTileF16/);
+  expect(read('src/makers/cosmos/galaxy/physics/dust/field.ts')).not.toMatch(/function tileSampler|dustTileF16/);
 });
 
 it('keeps only the public names used by the bare engine, tree and sky callers', () => {

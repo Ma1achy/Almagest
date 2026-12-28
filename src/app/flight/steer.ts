@@ -3,12 +3,12 @@ import {
   cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly,
   orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
 } from '../../engine/render/camera/flight/state';
-import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
+import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet } from '../../engine/simulate/solid/feet';
 import { NOT_MADE } from '../../engine/simulate/solid/ground';
-import { heldCount } from '../../makers/worlds/land/ground/held';
-import { galaxyScale } from '../../makers/galaxy/scene/units';
+import { heldCount } from '../../makers/land/planet-sites/land/ground/held';
+import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
 import { STEPS, type Said } from '../../ui/controls/hands';

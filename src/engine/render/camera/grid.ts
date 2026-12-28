@@ -1,9 +1,9 @@
 import { cameraEye, cameraFocalPx, type CameraState } from './flight/state';
 import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
-import { ARCSEC_PER_RAD, galaxyScale } from '../../../makers/galaxy/scene/units';
-import defaults from '../../../makers/galaxy/presets/procedural/defaults.json';
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import { ARCSEC_PER_RAD, galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
+import defaults from '../../../makers/cosmos/galaxy/presets/procedural/defaults.json';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
 export function eyeNearby(p: ProceduralGalaxyParams, c: CameraState, o: ObsState): boolean {
   const eye = Math.hypot(...cameraEye(c));

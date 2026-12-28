@@ -1,4 +1,4 @@
-import type { SurveyPresetConfig } from '../../../makers/galaxy/spectrum/spectra';
+import type { SurveyPresetConfig } from '../../../makers/cosmos/galaxy/spectrum/spectra';
 
 export interface PointSourceBuffer {
   readonly records: GPUBuffer;

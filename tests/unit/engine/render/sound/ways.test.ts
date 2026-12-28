@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { universeFrame } from '../../../../../src/core/physics/frames/frames';
-import { BAND_HZ } from '../../../../../src/makers/sound/wave/bands';
+import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { BAND_HZ } from '../../../../../src/makers/shared/sound/wave/bands';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { traceBouncePaths } from '../../../../../src/engine/sound/room/bounces';
 import { TailCells } from '../../../../../src/engine/sound/room/cells';

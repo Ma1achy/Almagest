@@ -1,9 +1,9 @@
-import type { NumberRamp } from '../../../makers/galaxy/obs';
+import type { NumberRamp } from '../../../makers/cosmos/galaxy/obs';
 import type { Change, GroundPoint } from '../../run/fields/index';
-import { LAND_USE_CODE } from '../../../makers/settlements/sites';
-import { gridCellOf } from '../../../makers/settlements/terrain';
-import type { UnitDir3 } from '../../../makers/settlements/units';
-import { localToSphereDir, sphereDirToLocal, type WorldCivilisation, type WorldRegionPatch } from '../../../makers/settlements/world';
+import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
+import { gridCellOf } from '../../../makers/built/settlements/siting/terrain';
+import type { UnitDir3 } from '../../../makers/built/settlements/units';
+import { localToSphereDir, sphereDirToLocal, type WorldCivilisation, type WorldRegionPatch } from '../../../makers/built/settlements/world';
 
 export type PeopleMapScale =
   | { readonly of: 'amount'; readonly low: number; readonly high: number; readonly log?: true; readonly ramp?: NumberRamp; readonly steps?: number }

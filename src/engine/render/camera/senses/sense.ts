@@ -1,5 +1,5 @@
 import type { Decibels, Metres, MetresPerSecond, Pixels, Seconds } from '../../../../core/units';
-import type { Air as BodyAir } from '../../../../makers/worlds/air';
+import type { Air as BodyAir } from '../../../../makers/land/planet-sites/air';
 import { gasLaw } from '../../../sound/medium';
 import { STUFF, type Stuff } from '../../../sound/medium/echo';
 export type Vector3 = [number, number, number];

@@ -36,7 +36,7 @@ function circles(): string[][] {
 
 describe('the app\'s modules', () => {
   const KNOWN = [
-    ['makers/galaxy/physics/dust/field.ts', 'makers/galaxy/physics/dust/gamer.ts'],
+    ['makers/cosmos/galaxy/physics/dust/field.ts', 'makers/cosmos/galaxy/physics/dust/gamer.ts'],
   ];
   it('load each other in no new ring', () => {
     expect(circles().filter((ring) => !KNOWN.some((k) => ring.every((f) => k.includes(f))))).toEqual([]);

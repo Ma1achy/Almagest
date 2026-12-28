@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { briskHeat, groundHeat } from '../../../../../../src/engine/simulate/worlds/light/heat';
 import { dayOf } from '../../../../../../src/engine/simulate/worlds/light/day';
-import { ringsOf } from '../../../../../../src/kinds/ring/record';
+import { ringsOf } from '../../../../../../src/kinds/cosmos/ring/record';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../../../../src/session/star-systems/scene';
 import { systemFrames, type BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
-import { convertVector } from '../../../../../../src/core/physics/frames/frames';
+import { convertVector } from '../../../../../../src/core/physics/frames/coordinates';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../../src/universe/systems/make';

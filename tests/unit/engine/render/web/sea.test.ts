@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { universeFrame, type FramePosition, type Vec3 } from '../../../../../src/core/physics/frames/frames';
+import { universeFrame, type FramePosition, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';

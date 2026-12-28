@@ -29,7 +29,7 @@ function controls() {
   });
 }
 
-const apart = () => import('../agent/frame-data.gpu');
+const apart = () => import('../agent/frames/data.gpu');
 
 export type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
 

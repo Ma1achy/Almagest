@@ -1,5 +1,5 @@
 import { direction } from '../../../core/math/cube';
-import type { Vec3 } from '../../../core/physics/frames/frames';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { FlatScene } from './scene';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
 

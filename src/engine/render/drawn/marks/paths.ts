@@ -1,5 +1,5 @@
-import type { generateProceduralSplats } from '../../../../makers/galaxy/presets/procedural/index';
-import { barTipRadius, evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../makers/galaxy/subsystems/galaxy-field';
+import type { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import { barTipRadius, evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { name, noise1, noise3, unit } from '../placement/chance';
 import { INSIDE } from './coats';
 import { seated, type SeatSkin, type SeatView } from '../placement/seated';

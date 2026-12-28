@@ -2,7 +2,7 @@ import { attempt, type Result } from '../../../../core/result';
 import { profileMs } from '../../../../core/tape/profile';
 
 import { lastWords, refusedPipelines } from './last-words';
-import { logMessage } from '../../../../core/messages/messages';
+import { logMessage } from '../../../../core/messages/log';
 
 export const CAREFUL_FRAMES = 60;
 export const STRIKES = 2;

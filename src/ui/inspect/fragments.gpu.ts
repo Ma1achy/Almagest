@@ -4,7 +4,7 @@ import { NEAR_M } from '../../engine/render/debug-picture/view';
 import type { BareSession } from '../../session/index';
 import { succeeded } from '../../core/result';
 import { unusable } from '../../session/agent-tools/answer';
-import { replayed } from '../agent/frame-data.gpu';
+import { replayed } from '../agent/frames/data.gpu';
 import { fragmentShader } from './fragment-shader';
 
 // source: one 16-byte header and two vec4u per fragment, with a 1 MiB readback budget.

@@ -1,13 +1,13 @@
 import { sub3 } from '../../star-systems/scene';
-import { fieldOf, windAt } from '../../../kinds/aurora/field';
+import { fieldOf, windAt } from '../../../kinds/cosmos/aurora/magnetism';
 import { broken, unhandled } from '../../../core/result';
-import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
-import { finerClimate } from '../../../makers/worlds/living/globe';
-import { groundCauses } from '../../../kinds/planet/living/ground/changes';
-import { magnetOf } from '../../../makers/worlds/living/of-body';
-import { groundHeight, type World } from '../../../makers/worlds/land/ground/relief';
-import { sampleClimateMonth } from '../../../makers/land/climate';
-import { smooth } from '../../../makers/land/noise';
+import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
+import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
+import { groundCauses } from '../../../kinds/land/planet/living/ground/changes';
+import { magnetOf } from '../../../makers/land/planet-sites/living/of-body';
+import { groundHeight, type World } from '../../../makers/land/planet-sites/land/ground/relief';
+import { sampleClimateMonth } from '../../../makers/land/terrain-processes/climate';
+import { smooth } from '../../../makers/land/terrain-processes/noise';
 import type { Moment } from '../../../universe/time/clock';
 import {
   BODY_REGIMES,
@@ -19,7 +19,7 @@ import {
   type GroundCauses,
   type PlaceMatterRecord,
   type WorldMineralProfile,
-} from '../../../makers/land/minerals';
+} from '../../../makers/land/terrain-processes/minerals';
 import { AU, luminosity, type Body } from '../../../universe/systems/record';
 import { entries, log, share, withScience, type Limits } from '../../../search/field';
 import type { FieldSite } from '../../../search/field/site';

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
-import { placeMatter } from '../../../../../src/makers/land/minerals/place';
-import { radiationAtPlace } from '../../../../../src/makers/land/minerals/radiation';
-import { resourcesAt } from '../../../../../src/makers/land/minerals/resources';
-import { stableIceShares } from '../../../../../src/makers/land/minerals/soil-ores';
-import { rawProvinceWeights } from '../../../../../src/makers/land/minerals/profile/provinces';
-import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/minerals/world-profile';
+import { placeMatter } from '../../../../../src/makers/land/terrain-processes/minerals/place';
+import { radiationAtPlace } from '../../../../../src/makers/land/terrain-processes/minerals/radiation';
+import { resourcesAt } from '../../../../../src/makers/land/terrain-processes/minerals/resources';
+import { stableIceShares } from '../../../../../src/makers/land/terrain-processes/minerals/soil-ores';
+import { rawProvinceWeights } from '../../../../../src/makers/land/terrain-processes/minerals/profile/provinces';
+import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/terrain-processes/minerals/world-profile';
 import { fieldList } from '../../../../../src/search/field/list';
 import { fieldOf, fields, readField } from '../../../../../src/search/fields';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';

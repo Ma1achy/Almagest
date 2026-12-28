@@ -15,7 +15,7 @@ import { SKIN, Space } from '../../../src/engine/simulate/solid/space';
 import { CELLS, direction } from '../../../src/core/math/cube';
 import { advance, STILL, visitor, type Wish, type World } from '../../../src/engine/simulate/solid/visitor';
 
-import { mulberry32 } from '../../../src/makers/galaxy/presets/from-votes-photometric';
+import { mulberry32 } from '../../../src/makers/cosmos/galaxy/presets/from-votes-photometric';
 
 function sameBytes(a: FarEntries, b: FarEntries) {
   expect(a.count).toBe(b.count);

@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../makers/cosmos/galaxy/spectrum/bands.gen';
 import calibration from '../../../generated/stpsf.json' with { type: 'json' };
 import type { PhysicalCameraConfig } from '../../run/config/camera';
 

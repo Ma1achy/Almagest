@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { MapMaker } from '../../../src/kinds/weather/columns/maps.gpu';
-import { ColumnPass } from '../../../src/kinds/weather/columns/pass.gpu';
-import { DomeMaker } from '../../../src/kinds/weather/march/dome/maker.gpu';
-import { TowardMaker } from '../../../src/kinds/weather/march/toward.gpu';
+import { MapMaker } from '../../../src/kinds/land/weather/columns/maps.gpu';
+import { ColumnPass } from '../../../src/kinds/land/weather/columns/pass.gpu';
+import { DomeMaker } from '../../../src/kinds/land/weather/march/dome/maker.gpu';
+import { TowardMaker } from '../../../src/kinds/land/weather/march/toward.gpu';
 
 it.each([MapMaker, ColumnPass, DomeMaker, TowardMaker])('finds each requested entry point in the assembled shader for %s', async maker => {
   const entries = [];

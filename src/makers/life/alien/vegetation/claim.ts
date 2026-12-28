@@ -1,0 +1,126 @@
+import { byName, childOf, draw } from '../../../../core/random/chain';
+import type { Here } from '../../../land/planet-sites/living/ground/causes';
+import type { Planet } from '../../../land/planet-sites/living/record';
+import { levelAt } from '../../../land/planet-sites/living/globe';
+import { clamp, mix, noise, sat, smooth } from '../../../land/terrain-processes/noise';
+import { leafColour } from '../../../../core/physics/light/pigment';
+import { type Kin, kinOf } from '../species/kin';
+import { Rand } from '../living-ground/kit.ts';
+import { type Genome, type Home, kin, limits, pigments } from '../genomes/genome.ts';
+import type { Glow } from '../island-ecology/world.ts';
+import { LANDS, NEEDS, type LandName, type Needs, within } from './needs';
+import kept from './lands.json';
+
+type V3 = [number, number, number];
+export interface Plan { g: Genome; n: number; patch: number; gather?: number; size?: readonly number[]; over?: number; glow?: Glow }
+interface Kept { home: Home; plans: readonly Plan[] }
+type RawKept = (typeof kept)[keyof typeof kept];
+const tuple3 = (v: readonly number[]): V3 => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
+const readKept = (raw: RawKept): Kept => ({
+  home: raw.home,
+  plans: raw.plans.map(p => ({
+    ...p,
+    g: {
+      ...p.g,
+      kind: p.g.kind === 'beast' ? 'beast' : 'plant',
+      plant: p.g.plant ? { ...p.g.plant, flesh: tuple3(p.g.plant.flesh) } : undefined,
+    },
+  })),
+});
+const KEPT: Partial<Record<LandName, Kept>> = {};
+for (const [name, raw] of Object.entries(kept) as [LandName, RawKept][]) KEPT[name] = readKept(raw);
+const SPARS: readonly Plan[] = ([[7, 1, 3.6], [2.3, 0.5, 1.5], [0.8, 0.14, 0.55]] as const).map(([d, a, b], i) => ({ g: { id: `sel-spar-${i}`, line: 'sel-spar', seed: 77 + i, kind: 'plant', size: 1 }, n: 1 / d ** 2, patch: 38, gather: 0.95, size: [a, b], over: 2.2 }));
+const SEL_HOME: Home = { seed: 77, g: 0.826, air: 1, T: 7, wet: 0.24, wind: 0.35, star: 6600, light: 1.1 };
+const keptOf = (name: LandName): Kept | undefined => name === 'sel' ? { home: SEL_HOME, plans: SPARS } : KEPT[name];
+export const plansOf = (name: LandName): readonly Plan[] => keptOf(name)?.plans ?? [];
+
+export interface Sort extends Omit<Plan, 'g'> { of: number; sister: 0 | 1; seed: number; g: Genome; wet: number }
+export interface LandKey { name: LandName; seed: number; home: Home; still?: true }
+export interface Land extends LandKey { needs: Needs; sorts: readonly Sort[]; holds: number; soil: V3; kin: Kin }
+
+const OVER = [0, 0.12, 2, 3] as const;
+function homeFor(seed: number, p: Planet, star: number): Home {
+  const r = (x: number, n: number) => Number(x.toPrecision(n));
+  return { seed: seed % 1e6, g: r(p.gravity / 9.81, 2), air: r(p.pressure / 101325 * 288 / p.warmth, 2), T: Math.round(p.warmth - 273.15) + 0, wet: r(p.water, 2), wind: 0.3, star: Math.round(star / 100) * 100, light: r(p.past?.light ?? 1, 2) };
+}
+const WAYS: readonly V3[] = Array.from({ length: 41 }, (_, i) => { const s = i / 20 - 1, r = Math.sqrt(1 - s * s); return [[s, r, 0], [s, 0, r]] as V3[]; }).flat(), UP = [0, 7] as const;
+export function meets(n: Needs, p: Planet, star: number): number {
+  if (n.still !== undefined && n.still !== !!p.still || n.suns !== undefined && n.suns > (p.suns ?? 1)) return 0;
+  let has = 0; for (const d of WAYS) { const lit = p.still ? within(n.height ?? OVER, d[0]) : 1; if (lit > has) for (const up of UP) has = Math.max(has, lit * within(n.T, levelAt(p, d) - 273.15 - up)); }
+  return within(n.star, star) * within(n.light, p.past?.light ?? 1) * within(n.pull, p.gravity / 9.81) * within(n.air, p.pressure / 1e5) * has;
+}
+const LEAST = 0.08;
+function near(name: LandName, k: Kin): number {
+  const g = plansOf(name).filter(p => p.glow).map(p => p.glow!.peak); if (!g.length) return 1;
+  return k.glowNm === null ? 0.25 : 0.4 + 1.2 * Math.max(...g.map(nm => Math.exp(-(((nm - k.glowNm!) / 40) ** 2))));
+}
+export function fitting(seed: number, p: Planet, star: number): { name: LandName; weight: number }[] {
+  const k = kinOf(seed, star);
+  return LANDS.filter(name => plansOf(name).length).map(name => ({ name, met: meets(NEEDS[name], p, star) })).filter(x => x.met > LEAST).map(({ name, met }) => ({ name, weight: met * near(name, k) }));
+}
+
+const lands = new Map<string, Land>();
+export function landNameOf(seed: number | undefined, p: Planet, star: number): LandName | null {
+  if (seed === undefined) return null;
+  let name: LandName | null = null, best = Infinity;
+  for (const x of fitting(seed, p, star)) { const t = -Math.log(1 - draw(byName(seed, 'land', x.name), 'wild.land')) / x.weight; if (t < best) { best = t; name = x.name; } }
+  return name;
+}
+export function landOf(seed: number | undefined, p: Planet, star: number): Land | null {
+  const name = landNameOf(seed, p, star); return name && landFrom({ name, seed: seed!, home: homeFor(seed!, p, star), ...p.still && { still: true } });
+}
+export function landFrom({ name, seed, home, still }: LandKey): Land {
+  const key = JSON.stringify([name, seed, home, !!still]), had = lands.get(key); if (had) return had;
+  const s = byName(seed, 'land', name), needs: Needs = NEEDS[name], k = kinOf(seed, home.star), u = (use: string) => draw(s, `wild.${use}`), tone = Math.exp(0.35 * (u('soil') - 0.5)), warm = 0.12 * (u('hue') - 0.5), thick = Math.exp(0.9 * (u('thick') - 0.5));
+  const land: Land = {
+    name, seed, home, ...still && { still }, needs, kin: k, holds: mix(0.45, 0.95, u('holds')), soil: [needs.soil[0] * tone * (1 + warm), needs.soil[1] * tone, needs.soil[2] * tone * (1 - warm)],
+    sorts: plansOf(name).flatMap((p, of) => ([0, 1] as const).map(sister => sortOf(p, of, sister, s, keptOf(name)!.home, home, k, thick))),
+  };
+  if (lands.size > 40) lands.clear(); lands.set(key, land); return land;
+}
+const STEP = [0.16, 0.34] as const;
+function sortOf(p: Plan, of: number, sister: 0 | 1, land: number, was: Home, home: Home, k: Kin, thick: number): Sort {
+  const seed = childOf(childOf(land, 'community', sister), 'species', of), u = (use: string) => draw(seed, `wild.${use}`), many = p.n * thick * Math.exp(0.7 * (u('many') - 0.5)), patch = p.patch * Math.exp(0.6 * (u('patch') - 0.5)), wet = u('wet');
+  if (!p.g.plant) return { ...p, g: { ...p.g, seed }, of, sister, seed, n: many, patch, wet };
+  const g = kin(p.g, seed % 99991, STEP[sister]), plant = g.plant!;
+  const law = (h: Home) => pigments(h, new Rand(of + 3)), a = law(was), b = law(home), dye = plant.pigment, dusk = clamp((dye.dusk ?? 0) + (b.dusk ?? 0) - (a.dusk ?? 0), 0, 1.2);
+  plant.pigment = { ...dye, chl: dye.chl * clamp(b.chl / a.chl, 0.5, 2), car: dye.car * clamp(b.car / a.car, 0.5, 2.5) * Math.exp(0.3 * k.pigment.lean), dusk };
+  const mean = (c: readonly number[]) => (c[0]! + c[1]! + c[2]!) / 3, hue = k.skin.map(v => v / mean(k.skin));
+  plant.flesh = plant.flesh.map((v, i) => clamp(v * mix(1, hue[i]!, 0.3), 0.03, 0.7)) as V3;
+  if (sister) plant.axes = plant.axes.map(x => Math.abs(x.phi - 2.39996) < 0.01 ? x : { ...x, phi: 2 * Math.PI / k.whorl });
+  const high = g.size > 0.8 ? clamp((was.g / home.g) ** 0.5, 0.55, 1.5) : 1;
+  return { ...p, g: limits({ ...g, id: `${g.id}~${sister}`, size: g.size * high }, home).g, of, sister, seed, n: many / high ** 2, patch, wet };
+}
+
+export function suits(land: Pick<Land, 'needs'>, h: Here): number {
+  if (h.bank < 0) return 0;
+  const n = land.needs, k = within(n.T, h.T) * within(n.wet, h.wet) * (n.shore ? within(n.shore, h.h) : smooth(0.5, 0.15, h.salt)) * smooth(0.02, 0.14, h.soil) * smooth(1.5, 0.9, Math.hypot(h.gx, h.gy)) * (1 - h.snow);
+  return Math.sqrt(k);
+}
+export const claim = (land: Land, h: Here, dir: readonly number[]): number => land.needs.displaces * taken(land, h, dir);
+export function lightAt(land: Pick<Land, 'still'>, dir: readonly number[]): V3 { if (land.still) return [1, 0, 0]; const r = Math.hypot(dir[0]!, dir[1]!) || 1; return [dir[0]! / r, dir[1]! / r, 0]; }
+export function taken(land: Land, h: Here, dir: readonly number[]): number {
+  const k = suits(land, h) * (land.still ? within(land.needs.height ?? OVER, dir[0]!) : 1); if (k <= 0) return 0;
+  const s = childOf(land.seed, 'land') >>> 8, at = (f: number, q: number) => noise(dir[0]! * f + q, dir[1]! * f, dir[2]! * f, s + q), v = 0.6 * at(5, 0) + 0.4 * at(90, 1) + 0.3 * at(1700, 2) + 0.15 * at(12000, 3);
+  const bar = mix(0.9, -1.1, land.holds);
+  return Math.min(1, k * 1.25) * smooth(bar - 0.14, bar + 0.14, v);
+}
+export function holdsAt(land: Land, q: number, h: Here, dir: readonly number[]): number {
+  const s = land.sorts[q]!, [a, , , b] = land.needs.wet, x = sat((h.wet - a) / (b - a)), like = Math.exp(-(((x - mix(0.3, 0.75, s.wet)) / 0.42) ** 2)), f = 2600;
+  const side = noise(dir[0]! * f + s.of * 7.1, dir[1]! * f, dir[2]! * f, (childOf(land.seed, 'community') >>> 8) + s.of) + 0.35 * noise(dir[0]! * 9 * f, dir[1]! * 9 * f + s.of, dir[2]! * 9 * f, 5), share = smooth(-0.3, 0.3, side);
+  return like * (s.sister ? share : 1 - share);
+}
+// source: makers/life/alien/planetary-habitats/grow.ts strew
+export function clump(s: Sort, x: number, y: number): number { const p = s.patch, k = (s.seed >>> 8) & 0xffff; return mix(1, smooth(-0.25, 0.45, noise(x / p + s.of * 5.1, y / p, s.of * 2.3, k) + 0.5 * noise(x / p * 2.7, y / p * 2.7, s.of, k)), s.gather ?? 0.9); }
+
+const LEAF = 0.22, looks = new WeakMap<Sort, V3>();
+const lookOf = (s: Sort, star: number): V3 => { let c = looks.get(s); if (!c) { const p = s.g.plant; looks.set(s, c = !p ? [0.5, 0.52, 0.52] : p.organ.gills ? [...p.flesh] : [...leafColour(p.pigment, star).refl]); } return c; };
+export function groundOf(land: Land, h: Here, dir: readonly number[], sample: number): V3 {
+  const { x, y } = h, k = childOf(land.seed, 'land', 1) >>> 8, n = 0.5 * noise(x / 75, y / 75, 1, k) + (sample < 6 ? 0.6 * noise(x / 9, y / 9, 2, k) : 0) + (sample < 0.2 ? 0.7 * noise(x / 0.4, y / 0.4, 3, k) : 0), wet = 1 - 0.35 * smooth(0.5, 1, h.wet), out = land.soil.map(v => v * wet * (1 + 0.13 * n)) as V3;
+  land.sorts.forEach((s, q) => {
+    const wide = smooth(0.25, 0.8, sample / s.g.size); if (!wide) return;
+    const [a, b] = s.size ?? [0.4, 1.2], leaf = LEAF * s.n * (s.g.size * mix(a!, b!, 0.45)) ** 2 * holdsAt(land, q, h, dir) * (sample < 0.7 * s.patch ? clump(s, x, y) : 1 - 0.5 * (s.gather ?? 0.9)), hides = wide * (1 - Math.exp(-leaf)), c = lookOf(s, land.home.star);
+    for (let i = 0; i < 3; i++) out[i] = mix(out[i]!, c[i]! * 0.8, hides);
+  });
+  return out;
+}

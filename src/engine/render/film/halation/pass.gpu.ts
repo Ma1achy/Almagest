@@ -4,7 +4,7 @@ import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import {edgeSlope} from './mc';
 import code from './pass.wgsl?raw';
 import {stencils,type HalationOptions,type Spectrum} from '../halation';
-import type {Medium} from '../../../../makers/galaxy/spectrum/film-device';
+import type {Medium} from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { truncateTaps } from './taps';
 
 interface Level {

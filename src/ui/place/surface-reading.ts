@@ -1,11 +1,11 @@
-import { convertVector } from '../../core/physics/frames/frames';
+import { convertVector } from '../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../core/physics/frames/flight';
 import { lightAtPoint } from '../../engine/simulate/worlds/light/at-point';
 import type { BodyFrame } from '../../engine/simulate/worlds/frame';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
-import { heldSoil } from '../../makers/worlds/land/ground/held';
+import { heldSoil } from '../../makers/land/planet-sites/land/ground/held';
 import { faceOf } from '../../core/math/cube';
-import type { PageTable } from '../../kinds/planet/land/page/table';
+import type { PageTable } from '../../kinds/land/planet/land/page/table';
 import { add, cross, dot, unit, type Vector3 } from '../flight/travel';
 
 export function residentLevel(table: PageTable, ball: number, direction: Vector3) {

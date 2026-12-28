@@ -1,12 +1,12 @@
 import type { Change, GroundPoint } from '../../run/fields/index';
 import type { PeopleWorldMap } from '../settlements/people-maps';
-import { gridCellOf } from '../../../makers/settlements/terrain';
-import { localToSphereDir, sphereDirToLocal } from '../../../makers/settlements/world';
+import { gridCellOf } from '../../../makers/built/settlements/siting/terrain';
+import { localToSphereDir, sphereDirToLocal } from '../../../makers/built/settlements/world';
 import type {
   RegionInfrastructure,
   UnitDir3,
   WorldInfrastructure,
-} from '../../../makers/infrastructure';
+} from '../../../makers/built/infrastructure';
 
 function nearestInfraRegion(
   world: WorldInfrastructure,

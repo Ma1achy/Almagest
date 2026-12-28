@@ -11,20 +11,20 @@ import { matterRecord } from './twin-matter.mjs';
 import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.js';
 
 export const TWINS = {
-  'src/makers/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/kinds/remnant/build.wgsl',
+  'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
+    from: 'src/kinds/cosmos/remnant/build.wgsl',
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },
-  'src/makers/galaxy/physics/gas/flow/profile.twin.ts': {
-    from: 'src/makers/galaxy/physics/dust/gas/maps.wgsl',
+  'src/makers/cosmos/galaxy/physics/gas/flow/profile.twin.ts': {
+    from: 'src/makers/cosmos/galaxy/physics/dust/gas/maps.wgsl',
     functions: ['hash', 'gaussian', 'barWeight', 'measured_share'],
     buffers: { barWeight: ['data'] },
   },
   'src/core/physics/matter/base.twin.ts': { from: 'src/engine/render/matter/base.wgsl', functions: ['matter_of'], emit: matterRecord },
   'src/engine/simulate/surface/ball.twin.ts': { from: 'src/engine/render/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
-  'src/makers/motion/law.twin.ts': {
-    from: 'src/makers/motion/law.wgsl',
+  'src/makers/shared/motion/law.twin.ts': {
+    from: 'src/makers/shared/motion/law.wgsl',
     functions: [
       'froude_gait', 'leg_phase_lag', 'stance_push', 'swim_wave', 'wing_beat_hz',
       'hinge_reach', 'hinged_limb', 'oscillator_response', 'tree_sway_hz', 'vogel_wind_push',

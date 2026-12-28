@@ -13,7 +13,7 @@ import { integrateSun, sunlight } from '../light/sun';
 import { matterSkin, thinLayer } from '../../../../../src/engine/render/matter/light/index';
 import { readMaterial } from './read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
-import { SUBSTANCES } from '../../../../../src/makers/stuffs/substances';
+import { SUBSTANCES } from '../../../../../src/makers/shared/stuffs/substances';
 import { MatterTable, PLANCK, substanceFloats } from '../../../../../src/engine/render/matter/table';
 import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type Vector3 } from '../../../../../src/core/physics/matter/types';
 

@@ -6,11 +6,11 @@ import { spanLog } from '../../../engine/run/profile/span-log';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
 import type { PageAsk } from '../../../ui/page/verbs';
 import { arrivals } from './arrivals';
-import { measureHeap } from './heap';
+import { measureHeap } from './memory/heap';
 import { frameReports } from './late';
 import { observations, type Observation } from './observations';
 import { round } from './stats';
-import { observeTransfers } from './transfers.gpu';
+import { observeTransfers } from './memory/transfers.gpu';
 
 export async function watch({ session, request: { live, flags } }: PageAsk): Answer {
   const { flat, gpu: { lease } } = session;

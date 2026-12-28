@@ -1,4 +1,4 @@
-import { PC_PER_KM, childFrame, type Frame } from '../../core/physics/frames/frames';
+import { PC_PER_KM, childFrame, type Frame } from '../../core/physics/frames/coordinates';
 import type { Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { balance } from '../systems/bodies';

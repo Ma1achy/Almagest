@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { beside, draft, lookOf, reliefAbout, stand, type Ground, type Sun } from '../../../../../src/makers/worlds/standing';
-import { heightsOf, groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
+import { beside, draft, lookOf, reliefAbout, stand, type Ground, type Sun } from '../../../../../src/makers/land/planet-sites/standing';
+import { heightsOf, groundHeight, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { texelM } from '../../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';

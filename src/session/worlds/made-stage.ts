@@ -1,18 +1,18 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import views from '../../makers/made/views.json';
-import { PC_PER_KM, childFrame } from '../../core/physics/frames/frames';
+import views from '../../makers/built/made/views.json';
+import { PC_PER_KM, childFrame } from '../../core/physics/frames/coordinates';
 import { inFrame, standing } from '../../core/physics/frames/stand';
 import type { Quat } from '../../core/physics/matter/types';
 import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
-import type { LaidRecord } from '../../makers/records/things';
+import type { LaidRecord } from '../../makers/shared/records/things';
 import type { Vector3 } from '../../core/physics/light/sunlight';
-import { WORLDS, airOf } from '../../makers/worlds/living/record';
-import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
+import { WORLDS, airOf } from '../../makers/land/planet-sites/living/record';
+import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../universe/time/scene-frames';
-import { PICTURES } from '../../makers/made/pictures';
+import { PICTURES } from '../../makers/built/made/pictures';
 import { RELATED, shipAsk, stationAsk } from './craft-asked';
-import { shipOf } from '../../kinds/space-ship/index';
-import { stationOf } from '../../kinds/space-station/index';
+import { shipOf } from '../../kinds/built/space-ship/index';
+import { stationOf } from '../../kinds/built/space-station/index';
 
 interface View {
   eye: readonly number[];

@@ -3,9 +3,9 @@ import {
   starLifeRegisterFields,
   type StarLifeDebugOverlay,
   type TimelinePoint,
-} from '../../../makers/star-life/debug';
-import type { StarLifeFace } from '../../../makers/star-life/face';
-import type { Vec3 } from '../../../makers/star-life/growth/surface-noise';
+} from '../../../makers/life/star-life/debug';
+import type { StarLifeFace } from '../../../makers/life/star-life/face';
+import type { Vec3 } from '../../../makers/life/star-life/growth/surface-noise';
 
 const COLOUR_UPPER_HUNGRY = 0xff7a66ff;
 const COLOUR_LOWER_FED = 0xff282040;

@@ -1,11 +1,11 @@
 import type { UnitInterval } from '../../../core/units';
 import { broken } from '../../../core/result';
-import type { Item, Made, MadeParts } from '../../../makers/records/things';
+import type { Item, Made, MadeParts } from '../../../makers/shared/records/things';
 import type { Lamp } from '../../../core/physics/light/lamp';
 import type { Mist } from '../../../core/physics/matter/mist';
 import type { Fume } from '../../../core/physics/matter/fume';
-import type { Land } from '../../../makers/worlds/land/ground/relief';
-import type { FrameKind } from '../../../core/physics/frames/frames';
+import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
+import type { FrameKind } from '../../../core/physics/frames/coordinates';
 import type { WorldSites } from '../worlds/sites';
 import type { Bands } from '../../../core/physics/light/bands';
 import type { Moment } from '../../../universe/time/clock';

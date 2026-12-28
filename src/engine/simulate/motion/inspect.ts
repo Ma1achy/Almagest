@@ -1,7 +1,7 @@
 import { seconds, type Moment } from '../../../universe/time/clock';
-import { PI, qToEulerZyx } from '../../../makers/motion/det';
-import type { CompiledBody, EnvironmentSpec } from '../../../makers/motion/record';
-import type { MotionWay } from '../../../makers/motion/way';
+import { PI, qToEulerZyx } from '../../../makers/shared/motion/det';
+import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
+import type { MotionWay } from '../../../makers/shared/motion/way';
 import { poseBodyAt } from './pose';
 import type { MotionCost, MotionLevel, PoseOptions, Unreached } from './reach';
 

@@ -6,7 +6,7 @@ import type { Sky } from '../universe/catalogue';
 import type { Body, StarSystem } from '../universe/systems/record';
 import { cellOf, shellOf } from './saving/pack';
 import { realOf } from './saving/real';
-import { Lexicon, shuffle, TONGUES } from './place/sounds';
+import { Lexicon, shuffle, TONGUES } from './place/description/sounds';
 import { mix } from '../core/random/mix';
 import type { GalaxyAt } from '../universe/address/index';
 import { isAddress, worldKind, type StarAt, type Where } from './place/where';

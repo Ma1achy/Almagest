@@ -1,4 +1,4 @@
-import { impedance } from '../../makers/sound/wave/medium';
+import { impedance } from '../../makers/shared/sound/wave/medium';
 import type { OutputMode, SoundScene } from './room/faces';
 import { evaluateHeadDirection } from './mix/head.hot';
 import { rmsToDb } from './mix/limiter.hot';

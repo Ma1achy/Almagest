@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { emit, stripAt, stripsFor } from '../../../../../src/engine/sound/emit';
-import { impedance } from '../../../../../src/makers/sound/wave/medium';
-import { bandsOf, BAND_HZ } from '../../../../../src/makers/sound/wave/bands';
-import { spectrumOf } from '../../../../../src/makers/sound/wave/spectrum';
+import { impedance } from '../../../../../src/makers/shared/sound/wave/medium';
+import { bandsOf, BAND_HZ } from '../../../../../src/makers/shared/sound/wave/bands';
+import { spectrumOf } from '../../../../../src/makers/shared/sound/wave/spectrum';
 import { hear, soundNamed } from '../../../../../src/engine/sound/hear';
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock } from '../../../../../src/engine/sound/mix/mixer.hot';
 import { layStrip } from '../../../../../src/engine/sound/mix/strips.hot';

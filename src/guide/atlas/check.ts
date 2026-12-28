@@ -2,7 +2,7 @@ import chem from './data/chem.json';
 import sources from './data/sources.json';
 import { type World, VERSION } from './record';
 import * as L from './laws';
-import { fig, hash } from '../../makers/alien/studio-life/num';
+import { fig, hash } from '../../makers/life/alien/body-plans/num';
 
 export const CHEMS = new Map<string, L.Chem>(chem.rows.map(r => [r.id, r]));
 export const SOURCES: Record<string, unknown> = sources;

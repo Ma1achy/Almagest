@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { SoundMedium } from '../../../makers/sound/wave/medium';
+import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
 import { ATM } from './dense-co2';
 import { gasMedium, waterMedium } from './index';
 
-// source: of the rock world 483 K at 100 atmospheres on its plain and 330 in its basin (src/makers/alien/rock-world); of thin air 610 Pa and 220 K, as over Mars.
+// source: of the rock world 483 K at 100 atmospheres on its plain and 330 in its basin (src/makers/life/alien/rock-world); of thin air 610 Pa and 220 K, as over Mars.
 const MEDIA = {
   'earth-air': () => gasMedium({ pressurePa: ATM, temperatureK: 293.15, molarKg: 0.02896 }),
   helium: () => gasMedium({ pressurePa: ATM, temperatureK: 293.15, molarKg: 0.0040026 }),

@@ -3,8 +3,8 @@ import { CELLS, direction, nodeAt } from '../../../../../src/core/math/cube';
 import { groundColour } from '../../../../../src/engine/render/debug-picture/cells';
 import { seenRange } from '../../../../../src/session/field/scale';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import { patchOf, reads, TEXEL_PX, type GroundView } from '../../../../../src/kinds/planet/land/ground/ask';
-import type { PageMaker } from '../../../../../src/kinds/planet/land/page/maker';
+import { patchOf, reads, TEXEL_PX, type GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
+import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { heatColour } from '../../../../../src/engine/render/level/system';
 import { FlatGround, SIDE, type Patch } from '../../../../../src/session/things/ground';
 

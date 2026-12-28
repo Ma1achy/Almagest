@@ -1,9 +1,9 @@
-import type { FramePosition } from '../../../core/physics/frames/frames';
-import type { Bands8 } from '../../../makers/sound/wave/bands';
-import type { Numbers } from '../../../makers/sound/making';
-import type { SoundMedium } from '../../../makers/sound/wave/medium';
+import type { FramePosition } from '../../../core/physics/frames/coordinates';
+import type { Bands8 } from '../../../makers/shared/sound/wave/bands';
+import type { Numbers } from '../../../makers/shared/sound/making';
+import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
 
-export { BAND_HZ } from '../../../makers/sound/wave/bands';
+export { BAND_HZ } from '../../../makers/shared/sound/wave/bands';
 export type { SoundMedium };
 export type Bands = Bands8;
 export type Metres = number;

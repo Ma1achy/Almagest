@@ -1,5 +1,5 @@
-import type { Quat, Vec3 } from '../../../../makers/motion/det';
-import { poseLimbJoints, poseSwayJoint } from '../../../../makers/motion/law.twin';
+import type { Quat, Vec3 } from '../../../../makers/shared/motion/det';
+import { poseLimbJoints, poseSwayJoint } from '../../../../makers/shared/motion/law.twin';
 import { JOINT_WORDS } from '../../../run/things/joints';
 
 export const TASK_FLOATS = 32;

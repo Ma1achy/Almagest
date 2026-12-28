@@ -2,7 +2,7 @@ import { all, type World } from './record';
 import { CHEMS, faults, type Fault } from './check';
 import * as L from './laws';
 import { footing, unfit } from './asks';
-import { clamp, draw, exp, fig, hash, naturalLog } from '../../makers/alien/studio-life/num';
+import { clamp, draw, exp, fig, hash, naturalLog } from '../../makers/life/alien/body-plans/num';
 export type PartName = 'life' | 'people' | 'sky' | 'air' | 'ground'; export const PARTS: PartName[] = ['life', 'people', 'sky', 'air', 'ground'];
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T, geo = (a: number, b: number, t: number) => a > 0 && b > 0 ? fig(exp(naturalLog(a) * (1 - t) + naturalLog(b) * t), 4) : t < 0.5 ? a : b;
 const TAKEN = new Set(all().map(w => w.id));

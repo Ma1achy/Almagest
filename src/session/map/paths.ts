@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/physics/frames/frames';
+import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { faded } from '../../engine/render/debug-picture/cells';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import type { Moment } from '../../universe/time/clock';

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The star surface of src/kinds/star/sun/surface.wgsl, run as it stands on the processor, against the study's kernels at 280 places (known.txt).
+"""The star surface of src/kinds/cosmos/star/sun/surface.wgsl, run as it stands on the processor, against the study's kernels at 280 places (known.txt).
 check.py [OUT]     needs clang++ and numpy. known.txt was made by known.py and probe.cpp beside the study's own files (cloud/stars-look-3, stars-look)."""
 import pathlib, re, subprocess, sys, tempfile
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[3]; out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()); out.mkdir(parents=True, exist_ok=True)
-(out / 'in.wgsl').write_text('@group(0) @binding(0) var<uniform> sun: SunRow;\n@group(0) @binding(1) var<storage, read> sun_poles: array<vec4f>;\n' + ''.join((root / 'src' / f).read_text() for f in ('engine/render/study/shaders/star-noise.wgsl', 'kinds/star/sun/surface.wgsl')))
+(out / 'in.wgsl').write_text('@group(0) @binding(0) var<uniform> sun: SunRow;\n@group(0) @binding(1) var<storage, read> sun_poles: array<vec4f>;\n' + ''.join((root / 'src' / f).read_text() for f in ('engine/render/study/shaders/star-noise.wgsl', 'kinds/cosmos/star/sun/surface.wgsl')))
 subprocess.run([sys.executable, str(root / 'tools/studies/stars/wgsl2cpp/wgsl2cpp.py'), str(out), 'in.wgsl', str(out / 'sun.gen.hpp'), 'sun,sun_poles,sn_noise,sn_fbm,sn_ridge,sn_cells,sn_field,sn_granules,sn_network,sun_surface,sun_kelvin'], check=True, stdout=subprocess.DEVNULL)
 t = (out / 'sun.gen.hpp').read_text()
 for n in re.findall(r'^struct (\w+) \{', t, re.M):      # a struct made by its name: braces in C++

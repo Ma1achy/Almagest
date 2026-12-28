@@ -1,6 +1,6 @@
 import { readEntry, readSnapshot, writeEntry, writeSnapshot, type LogEntry, type Snapshot } from './log';
 import { UniverseChanges } from './updates';
-import { WORLD } from '../place/text';
+import { WORLD } from '../place/description/text';
 import { saysOfSave, storageFault, type SaveFault } from '../saving/fault';
 import { failed, succeeded, type Result } from '../../core/result';
 

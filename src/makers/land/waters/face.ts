@@ -1,0 +1,256 @@
+import { eastNorthAt } from './compass';
+import { failed, succeeded, type Result } from '../../../core/result';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import type { Moment } from '../../../universe/time/clock';
+import type { StarSystem } from '../../../universe/systems/record';
+import type { Gases } from '../../../universe/systems/air/sea';
+import { unit } from '../terrain-processes/noise';
+import { floatOnWaters, worldAnnualBudget } from './budget';
+import type { DepthColumnReading } from './depth';
+import type {
+  HarbourReading,
+  ParticlesWaterReading,
+  SoundWaterReading,
+  WaterHappeningReading,
+  WaysWaterReading,
+} from './givers';
+import type { LiquidKind, LiquidRecord } from './liquids';
+import { sampleWaterPlace, type ResolvedWaterQuery } from './sample';
+import type { CurrentReading } from './sea/currents';
+import type { BuoyancyFault, BuoyancyReading, FloatingBodyRecord } from './sea/float';
+import type { IceReading } from './sea/ice';
+import type { AnnualWaterBudget, LevelReading } from './sea/level';
+import { windBelts, type WindBelt } from './sea/swell';
+import type { WaveReading } from './sea/waves';
+import type { CrustSeamAtPlace } from './sea/zones';
+
+export type WaterBodyKind = 'none' | 'sea' | 'lake' | 'river' | 'pool' | 'ground-water';
+
+export interface LocalClimateSample {
+  readonly warmthK: number;
+  readonly windEastMS: number;
+  readonly windNorthMS: number;
+  readonly rainMYr: number;
+  readonly currentWarmingK: number;
+  readonly inlandShare: number;
+}
+
+export interface ClosedBasinSample {
+  readonly closed: boolean;
+  readonly levelM: number;
+  readonly salty: boolean;
+}
+
+export interface WatersSpatialIndex {
+  readonly cellsAcross: number;
+  readonly start: Uint32Array;
+  readonly list: Uint32Array;
+}
+
+export interface WatersWorld {
+  readonly seed: number;
+  readonly radiusM: number;
+  readonly gravityMS2: number;
+  readonly ageGyr: number;
+  readonly dayS: number;
+  readonly tiltRad: number;
+  readonly lockedToStar?: boolean;
+  readonly waterShare: number;
+  readonly warmthK: number;
+  readonly pressurePa: number;
+  readonly gases?: Gases;
+  readonly haze?: number;
+  readonly hazeKind?: string;
+  readonly saltGKg?: number;
+  readonly pH?: number;
+  readonly oxygenMgKg?: number;
+  readonly starWarmthK?: number;
+  readonly starFluxWm2?: number;
+  readonly imaginedLife?: boolean;
+  readonly liquidOverride?: LiquidRecord;
+  readonly system?: StarSystem;
+  readonly bodyId?: string;
+  readonly lapseKPerM?: number;
+  readonly crustHeatWm2?: number;
+  readonly bedHeightM: (dir: Vector3) => number;
+  readonly climateAt: (dir: Vector3) => LocalClimateSample;
+  readonly rivers?: Float32Array;
+  readonly lakes?: Float32Array;
+  readonly spatialIndex?: WatersSpatialIndex;
+  readonly closedBasinAt?: (dir: Vector3) => ClosedBasinSample | undefined;
+  readonly crustAt?: (dir: Vector3) => CrustSeamAtPlace | undefined;
+}
+
+export interface WaterPlaceQuery {
+  readonly dir: Vector3;
+  readonly footprintM?: number;
+  readonly subSurfaceDepthM?: number;
+  readonly localEastOffsetM?: number;
+  readonly localNorthOffsetM?: number;
+  readonly bodyPositionM?: Vector3;
+  readonly includeGroundWater?: boolean;
+}
+
+export function waterPointFromWatcher(
+  watcherBodyPositionM: Vector3,
+  offsetBodyM: Vector3,
+  options?: Omit<WaterPlaceQuery, 'dir' | 'bodyPositionM' | 'localEastOffsetM' | 'localNorthOffsetM'>,
+): WaterPlaceQuery {
+  const target: Vector3 = [
+    watcherBodyPositionM[0] + offsetBodyM[0],
+    watcherBodyPositionM[1] + offsetBodyM[1],
+    watcherBodyPositionM[2] + offsetBodyM[2],
+  ];
+  return {
+    ...options,
+    dir: unit(target),
+    bodyPositionM: target,
+  };
+}
+
+export type WatersFault =
+  | { readonly kind: 'invalid-world'; readonly field: string; readonly value: number }
+  | { readonly kind: 'invalid-direction'; readonly dir: readonly number[] }
+  | { readonly kind: 'invalid-query-number'; readonly field: string; readonly value: number }
+  | BuoyancyFault;
+
+export interface WaterReading {
+  readonly present: boolean;
+  readonly surfacePresent: boolean;
+  readonly bodyKind: WaterBodyKind;
+  readonly liquid: LiquidKind | null;
+  readonly liquidRecord: LiquidRecord | null;
+  readonly bedHeightM: number;
+  readonly stillLevelM: number;
+  readonly surfaceLevelM: number;
+  readonly depthM: number;
+  readonly waterTableM: number;
+  readonly aquiferDepthM: number;
+  readonly flowEastMS: number;
+  readonly flowNorthMS: number;
+  readonly flowUpMS: number;
+  readonly flowSpeedMS: number;
+  readonly flowVectorBodyMS: Vector3;
+  readonly warmthK: number;
+  readonly saltGKg: number;
+  readonly clearnessM: number;
+  readonly iceThicknessM: number;
+  readonly iceCoverShare: number;
+  readonly ice: IceReading;
+  readonly level: LevelReading;
+  readonly current: CurrentReading;
+  readonly wave: WaveReading;
+  readonly column: DepthColumnReading;
+  readonly ways: WaysWaterReading;
+  readonly particles: ParticlesWaterReading;
+  readonly sound: SoundWaterReading;
+  readonly harbour: HarbourReading;
+  readonly happening: WaterHappeningReading;
+  readonly why: string;
+}
+
+export interface WatersFace {
+  readonly world: WatersWorld;
+  at(query: WaterPlaceQuery, at: Moment): Result<WaterReading, WatersFault>;
+  float(body: FloatingBodyRecord, query: WaterPlaceQuery, at: Moment): Result<BuoyancyReading, WatersFault>;
+  annualBudget(stepsInYear?: number): AnnualWaterBudget;
+}
+
+// source: mean heat flow out of the Earth, 0.087 W/m2 (Pollack, Hurter and Johnson 1993).
+export const EARTH_HEAT_WM2 = 0.087;
+
+function resolveWaterQuery(world: WatersWorld, query: WaterPlaceQuery): Result<ResolvedWaterQuery, WatersFault> {
+  const raw = query.dir;
+  if (raw.length !== 3 || !Number.isFinite(raw[0]! + raw[1]! + raw[2]!)) {
+    return failed({ kind: 'invalid-direction', dir: raw });
+  }
+  const len = Math.hypot(raw[0]!, raw[1]!, raw[2]!);
+  if (!(len > 1e-12)) return failed({ kind: 'invalid-direction', dir: raw });
+  let dir: Vector3 = [raw[0]! / len, raw[1]! / len, raw[2]! / len];
+
+  const footprintM = query.footprintM ?? 0.5;
+  const subDepthM = query.subSurfaceDepthM ?? 0;
+  if (!(footprintM > 0 && Number.isFinite(footprintM))) {
+    return failed({ kind: 'invalid-query-number', field: 'footprintM', value: footprintM });
+  }
+  if (!(subDepthM >= 0 && Number.isFinite(subDepthM))) {
+    return failed({ kind: 'invalid-query-number', field: 'subSurfaceDepthM', value: subDepthM });
+  }
+
+  const offsetE = query.localEastOffsetM ?? 0;
+  const offsetN = query.localNorthOffsetM ?? 0;
+  let bodyPosM = query.bodyPositionM;
+  if (bodyPosM) {
+    if (bodyPosM.length !== 3 || !Number.isFinite(bodyPosM[0] + bodyPosM[1] + bodyPosM[2]) || Math.hypot(...bodyPosM) <= 1e-9) {
+      return failed({ kind: 'invalid-direction', dir: bodyPosM });
+    }
+    dir = unit(bodyPosM);
+  } else if (offsetE !== 0 || offsetN !== 0) {
+    if (!Number.isFinite(offsetE + offsetN)) {
+      return failed({ kind: 'invalid-query-number', field: 'localOffsetM', value: offsetE + offsetN });
+    }
+    const [e0, n0] = eastNorthAt(dir);
+    const shifted: Vector3 = [
+      dir[0] * world.radiusM + e0[0] * offsetE + n0[0] * offsetN,
+      dir[1] * world.radiusM + e0[1] * offsetE + n0[1] * offsetN,
+      dir[2] * world.radiusM + e0[2] * offsetE + n0[2] * offsetN,
+    ];
+    dir = unit(shifted);
+    bodyPosM = [dir[0] * world.radiusM, dir[1] * world.radiusM, dir[2] * world.radiusM];
+  }
+
+  return succeeded({
+    dir,
+    bodyPosM,
+    footprintM,
+    subDepthM,
+    includeGroundWater: query.includeGroundWater ?? true,
+  });
+}
+
+export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> {
+  if (!(world.radiusM > 0 && Number.isFinite(world.radiusM))) {
+    return failed({ kind: 'invalid-world', field: 'radiusM', value: world.radiusM });
+  }
+  if (!(world.gravityMS2 > 0 && Number.isFinite(world.gravityMS2))) {
+    return failed({ kind: 'invalid-world', field: 'gravityMS2', value: world.gravityMS2 });
+  }
+  if (!(world.warmthK >= 0 && Number.isFinite(world.warmthK))) {
+    return failed({ kind: 'invalid-world', field: 'warmthK', value: world.warmthK });
+  }
+  if (!(world.pressurePa >= 0 && Number.isFinite(world.pressurePa))) {
+    return failed({ kind: 'invalid-world', field: 'pressurePa', value: world.pressurePa });
+  }
+  if (!(world.waterShare >= 0 && world.waterShare <= 1 && Number.isFinite(world.waterShare))) {
+    return failed({ kind: 'invalid-world', field: 'waterShare', value: world.waterShare });
+  }
+
+  let belts: readonly WindBelt[] | undefined;
+  const windBeltsOfWorld = () => belts ??= windBelts(d => {
+    const c = world.climateAt(d);
+    return [c.windEastMS, c.windNorthMS];
+  });
+
+  const at = (query: WaterPlaceQuery, momentNow: Moment) => {
+    const resolved = resolveWaterQuery(world, query);
+    if (!resolved.ok) return resolved;
+    return sampleWaterPlace(world, EARTH_HEAT_WM2, windBeltsOfWorld, resolved.value, momentNow);
+  };
+
+  return succeeded({
+    world,
+    at,
+    float: (body, query, momentNow) => floatOnWaters(world, at, body, query, momentNow),
+    annualBudget: (stepsInYear = 24) => worldAnnualBudget(world, EARTH_HEAT_WM2, stepsInYear),
+  });
+}
+
+export function waterAt(
+  world: WatersWorld,
+  query: WaterPlaceQuery,
+  at: Moment,
+): Result<WaterReading, WatersFault> {
+  const opened = openWaters(world);
+  if (!opened.ok) return opened;
+  return opened.value.at(query, at);
+}

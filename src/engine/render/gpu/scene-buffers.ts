@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../makers/galaxy/scene/deformation';
+import type { Vec3 } from '../../../makers/cosmos/galaxy/scene/deformation';
 
 // source: ABI v2 metaFrame, high and low camera offsets in parsecs, lo = f32(camera − f32(camera))
 export interface FrameTableEntry {

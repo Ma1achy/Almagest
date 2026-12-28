@@ -1,7 +1,7 @@
-import { generateProceduralSplats, type GeneratedSplatBuffers } from '../../../makers/galaxy/presets/procedural/index';
-import { CameraStarfieldRefiner, generateBaseStars, hangsOnBirths, regionStars } from '../../../makers/galaxy/subsystems/stars/camera-starfield';
-import { buildGalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, type ProceduralGalaxyParams } from '../../../makers/galaxy/types';
+import { generateProceduralSplats, type GeneratedSplatBuffers } from '../../../makers/cosmos/galaxy/presets/procedural/index';
+import { CameraStarfieldRefiner, generateBaseStars, hangsOnBirths, regionStars } from '../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { buildGalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, type ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import { evenly } from '../../../core/math/evenly';
 import type { JobSource } from '../../run/jobs/queue';
 import { midplanesOf } from '../volume/light/galaxy-midplanes';

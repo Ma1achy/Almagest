@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
-import { globe } from '../../../../../src/makers/worlds/living/globe';
-import { WORLDS } from '../../../../../src/makers/worlds/living/record';
-import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/planet/living/air/weather-climate';
+import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
+import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
+import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
 import {
   buildWeatherTile,
   flashesInInterval,
   sampleWeatherTile,
   weatherAt,
   type WeatherWorld,
-} from '../../../../../src/makers/weather';
+} from '../../../../../src/makers/land/weather';
 import { filmMoment, SECOND, steps, type Moment } from '../../../../../src/universe/time/clock';
-import { EARTH, earthClimate } from '../../../kinds/weather/worlds';
+import { EARTH, earthClimate } from '../../../kinds/land/weather/worlds';
 import { lonLatDir } from './dir';
 
 const breath = () => new Promise<void>(r => setImmediate(r));

@@ -1,5 +1,5 @@
 import { succeeded, type Result } from '../../core/result';
-import { wayBase } from '../../makers/ways/record';
+import { wayBase } from '../../makers/built/ways/record';
 import type { Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
 import { planShipWay, shipWayAtMoment, worldLanes, type NoShipWay, type PlannedShipWay } from './lanes';

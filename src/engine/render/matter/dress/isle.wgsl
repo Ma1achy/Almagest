@@ -1,4 +1,4 @@
-// source: makers/alien-seas/core/planet-ocean/src/isle/see.rs (cloud/sea-islands 1f6bc9b04)
+// source: makers/life/alien-seas/rust/planet-ocean/src/isle/see.rs (cloud/sea-islands 1f6bc9b04)
 fn isle_paint(o: u32) -> vec3f { let v = u32(old_f(o)); let c = vec3f(f32(v >> 16u), f32((v >> 8u) & 255u), f32(v & 255u)) / 255.0; return c * c; }
 fn isle_grad(p: vec2f, s: u32) -> f32 {
   let c = floor(p);

@@ -1,4 +1,4 @@
-import type { Frame } from '../../core/physics/frames/frames';
+import type { Frame } from '../../core/physics/frames/coordinates';
 import type { StarPlace } from '../address';
 import type { Moment } from '../time/clock';
 import type { Common } from '../common';

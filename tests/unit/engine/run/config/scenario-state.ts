@@ -2,9 +2,9 @@ import { defaultCamera, type CameraState } from '../../../../../src/engine/rende
 import { DEFAULT_LOOK } from '../../../../../src/engine/render/camera/graph/looks';
 import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
 import { INITIAL_SCENARIO } from '../../../../../src/engine/run/config/initial-scenario';
-import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
-import type { ProceduralGalaxyParams } from '../../../../../src/makers/galaxy/types';
-import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import type { ProceduralGalaxyParams } from '../../../../../src/makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 
 export interface ScenarioState {

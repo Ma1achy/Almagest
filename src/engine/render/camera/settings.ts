@@ -2,12 +2,12 @@ import type { CameraState } from './flight/state';
 import type { ChannelChoice } from './channel-choice';
 import type { LinearReadback, LinearReadbackOptions } from './readback';
 import { bindCamera, instrumentFor } from './state';
-import { leadBands, paletteProblems, type BandColour } from '../../../makers/galaxy/spectrum/band-colours';
-import type { SurveyPresetId } from '../../../makers/galaxy/spectrum/instrument-ids.gen';
-import { CENTRE_UM, channelBand, wavelengthLabel } from '../../../makers/galaxy/physics/spectrum/passband';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../makers/galaxy/spectrum/spectra';
-import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import { leadBands, paletteProblems, type BandColour } from '../../../makers/cosmos/galaxy/spectrum/band-colours';
+import type { SurveyPresetId } from '../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../../../makers/cosmos/galaxy/physics/spectrum/passband';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/spectra';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
 export interface CameraSettings {
   readonly camera: CameraState;

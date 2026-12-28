@@ -1,5 +1,5 @@
 import type { Jobs } from '../../engine/run/jobs/queue';
-import { planetPlan } from '../../kinds/planet/requests';
+import { planetPlan } from '../../kinds/land/planet/requests';
 
 export async function workerBytes(jobs: Jobs | undefined) {
   const held: Record<string, number> = {};

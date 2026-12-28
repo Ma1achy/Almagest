@@ -1,4 +1,4 @@
-import { fromText, MOST_WHOLE, toText } from './text';
+import { fromText, MOST_WHOLE, toText } from './description/text';
 
 // source: frozen v5 history snapshot of the spiral preset, 1440 by 900. Dictionary offsets belong to link format 0x42.
 const FORMAT = 0x42;

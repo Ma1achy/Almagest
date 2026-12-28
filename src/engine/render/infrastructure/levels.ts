@@ -1,5 +1,5 @@
 import type { InfrastructureCostReport } from '../../run/level/cost';
-import { convert, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
+import { convert, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { Shape } from '../debug-picture/scene';
 import type { Cell, Eye, WorldLevel } from '../level/world';
 import type {
@@ -8,7 +8,7 @@ import type {
   StreetCorridorSummary,
   TownInfrastructure,
   WorldInfrastructure,
-} from '../../../makers/infrastructure';
+} from '../../../makers/built/infrastructure';
 import {
   drawGroundNetLink,
   drawGroundNetWork,

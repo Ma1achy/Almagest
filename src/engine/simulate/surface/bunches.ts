@@ -1,7 +1,7 @@
 import { broken } from '../../../core/result';
 import { facesOf } from '../solid/geometry/bodies';
-import type { Made } from '../../../makers/records/things';
-import { CORNER } from '../../../makers/flora/pack';
+import type { Made } from '../../../makers/shared/records/things';
+import { CORNER } from '../../../makers/life/flora/pack';
 import { unfolded } from './ball';
 import { cross, type Vector3 } from '../solid/geometry/vec';
 import { compareViews, measure, projection, worst, type Surface } from './measure';

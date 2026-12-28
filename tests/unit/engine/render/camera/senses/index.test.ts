@@ -6,7 +6,7 @@ import { STUFF, late, mirror, throws } from '../../../../../../src/engine/sound/
 import { EVERY, KNOCKS, PITCH, SKINS, GROUND, answer, due, keyed, mediumOf, reach, stands, type Medium, type Vector3 } from '../../../../../../src/engine/render/camera/senses/sense';
 import { SENSE_BYTES, momentOf, senseRow } from '../../../../../../src/engine/render/camera/senses/samples';
 import { senseWords } from '../../../../../../src/engine/render/camera/senses/legend';
-import { thinAir } from '../../../../../../src/makers/worlds/air';
+import { thinAir } from '../../../../../../src/makers/land/planet-sites/air';
 import { SECOND } from '../../../../../../src/universe/time/clock';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import old from './tone.reference.json';

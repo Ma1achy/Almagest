@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LAWS, type LawId } from '../../../../../src/makers/sound/laws';
-import type { BodyShape, Numbers, SoundSolid } from '../../../../../src/makers/sound/making';
-import { impedance } from '../../../../../src/makers/sound/wave/medium';
-import { joulesPerPa2S } from '../../../../../src/makers/sound/wave/power';
-import { SOUND_RECORDS } from '../../../../../src/makers/sound/records/catalogue';
-import { listed, type SoundEvent } from '../../../../../src/makers/sound/events';
+import { LAWS, type LawId } from '../../../../../src/makers/shared/sound/laws';
+import type { BodyShape, Numbers, SoundSolid } from '../../../../../src/makers/shared/sound/making';
+import { impedance } from '../../../../../src/makers/shared/sound/wave/medium';
+import { joulesPerPa2S } from '../../../../../src/makers/shared/sound/wave/power';
+import { SOUND_RECORDS } from '../../../../../src/makers/shared/sound/records/catalogue';
+import { listed, type SoundEvent } from '../../../../../src/makers/shared/sound/events';
 import { db, medium, RATE, solid } from '../ask';
 
 const air = medium('earth-air')!, SECONDS = 4;

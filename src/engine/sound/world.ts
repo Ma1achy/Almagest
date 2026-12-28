@@ -2,7 +2,7 @@ import { NO_WIDTH, SKIN, TOO_LONG, UNMADE, type Space } from '../simulate/solid/
 import { waterMet } from '../simulate/solid/water';
 import { gap, out, type Shape } from '../simulate/solid/geometry/shapes';
 import { along, dot, into, len, mul, outOf, sub, type Vector3 } from '../simulate/solid/geometry/vec';
-import type { Frame } from '../../core/physics/frames/frames';
+import type { Frame } from '../../core/physics/frames/coordinates';
 import type { MaterialRow, Stuff } from '../../core/physics/matter/types';
 import { AS_IT_LIES, solidFrom, type GroundState } from '../simulate/matter/surface/solid';
 import { R } from './medium/dense-co2';

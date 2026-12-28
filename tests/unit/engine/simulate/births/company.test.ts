@@ -14,7 +14,7 @@ import { makeSystem } from '../../../../../src/universe/systems/make';
 import { systemFrame } from '../../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps, YEAR_S } from '../../../../../src/universe/time/clock';
-import { convert, positionAt } from '../../../../../src/core/physics/frames/frames';
+import { convert, positionAt } from '../../../../../src/core/physics/frames/coordinates';
 import { HOME } from '../../../../../src/universe/address/home';
 
 describe('company: habitable double planets, nested frames at any time, moons, trojans, dead suns, and drifters', () => {

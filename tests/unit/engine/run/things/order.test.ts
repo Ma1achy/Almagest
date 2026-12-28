@@ -3,7 +3,7 @@ import { workerCrew, type CrewMessage, type CrewCall, type CrewReply } from '../
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Placer, placing, type NearGround, type PlaceAsk } from '../../../../../src/engine/run/things/place';
-import { template } from '../../../../../src/kinds/template';
+import { template } from '../../../../../src/kinds/shared/template';
 
 const ground: NearGround = { body: 'w', frame: 'f', radiusM: 10000, gravity: 10, seed: 1, eyeM: [10001, 0, 0] };
 function field(id: string, cellM: number, fromM: number, applies = true) {

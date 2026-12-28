@@ -1,7 +1,7 @@
-import { PC_PER_KM, positionAt as frameAt, separationPc, type Frame } from '../../../core/physics/frames/frames';
+import { PC_PER_KM, positionAt as frameAt, separationPc, type Frame } from '../../../core/physics/frames/coordinates';
 import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
-import type { GroupFarSummary, MindRegion } from '../../../makers/minds/index';
+import type { GroupFarSummary, MindRegion } from '../../../makers/life/minds/index';
 import { drawMindGroupFar, drawMindGroupNear, drawMindPlace, drawMindTimeline } from './draw';
 
 const METRES_PER_PARSEC = 1e3 / PC_PER_KM;

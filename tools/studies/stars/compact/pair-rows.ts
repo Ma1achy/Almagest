@@ -1,10 +1,10 @@
 /** All tables of a feeding pair at a scene's camera, for draw-pair.py: node pair-rows OUT WIDTH [light.f32|-] [flow.u8|-] ID... The study's own table of light and its own flow may stand in place of ours, so that the drawing alone is compared. */
 import fs from 'node:fs';
-import { FEED_OFFSETS, askFlow, FeedingRows, feedingRows } from '../../../../src/kinds/star/feeding';
-import { pairOf } from '../../../../src/kinds/star/feeding/pair';
-import { makeFlow, packFlow } from '../../../../src/kinds/star/feeding/flow';
-import { makeStar } from '../../../../src/kinds/star/feeding/star';
-import { glowRows } from '../../../../src/kinds/star/neutron';
+import { FEED_OFFSETS, askFlow, FeedingRows, feedingRows } from '../../../../src/kinds/cosmos/star/feeding';
+import { pairOf } from '../../../../src/kinds/cosmos/star/feeding/pair';
+import { makeFlow, packFlow } from '../../../../src/kinds/cosmos/star/feeding/flow';
+import { makeStar } from '../../../../src/kinds/cosmos/star/feeding/star';
+import { glowRows } from '../../../../src/kinds/cosmos/star/neutron';
 import { LAYER_TEXELS, layers } from '../../../../src/engine/render/worlds/layers';
 import { PAIR_PLACES } from '../../../../src/ui/place/index';
 import { feedsOf, pairSystem } from '../../../../src/universe/systems/stars/feeding';

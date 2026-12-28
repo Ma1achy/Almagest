@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { groundLaw, noon, tide } from '../../../../src/engine/simulate/worlds/grown';
-import { FIRST, insideOf } from '../../../../src/makers/worlds/land/inside';
-import { world, sheet, BOTTOM_M, TOP_M } from '../../../../src/makers/worlds/land/ground/relief';
+import { FIRST, insideOf } from '../../../../src/makers/land/planet-sites/land/inside';
+import { world, sheet, BOTTOM_M, TOP_M } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { places, turnOf } from '../../../../src/universe/systems/orbits/orbit';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { Body, StarSystem } from '../../../../src/universe/systems/record';

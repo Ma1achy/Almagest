@@ -1,0 +1,44 @@
+import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import type { PieceGroup } from '../../shared/records/things';
+import type { Quat, Vector3 } from '../../../core/physics/matter/types';
+import { long, type Frame3 } from './solid';
+import type { Stuff } from './stuff';
+
+type Metres3 = Vector3;
+
+export interface Piece {
+  at: Metres3;
+  turn: Quat;
+  half: Metres3;
+  stuff: Stuff;
+  round: boolean;
+  turns?: boolean;
+}
+export const PIECE_ROW = {
+  fixed: { at: 'vec3f', stuff: 'u32', turn: 'quat', half: 'vec3f', round: 'u32', turns: 'u32' },
+} as const;
+export const pieceValues = (p: Piece) => ({ ...p, round: Number(p.round), turns: Number(!!p.turns) });
+const placed = (t: Frame3): { at: Metres3; turn: Quat } => ({
+  at: t.p,
+  turn: mat3ToQuat([0, 1, 2].flatMap(i => [t.x[i]!, t.y[i]!, t.z[i]!])),
+});
+export const madeAt = (t: Frame3): Piece => ({ ...placed(t), half: [0, 0, 0], stuff: 0, round: false });
+export const body = (t: Frame3, size: Metres3, stuff: Stuff, round = false): Piece => ({
+  ...placed(t),
+  half: [size[0] / 2, size[1] / 2, size[2] / 2],
+  stuff,
+  round,
+});
+export const BODY_CORNERS = 72;
+
+export interface Part {
+  mesh: number;
+  at: Metres3;
+  reachM: number;
+  pieces: readonly Piece[];
+}
+export const assembled = (parts: readonly Part[]): { pieces: Piece[]; groups: PieceGroup[]; reachM: number } => ({
+  pieces: parts.flatMap(p => p.pieces),
+  groups: parts.map(({ mesh, at, reachM, pieces }) => ({ mesh, at, reachM, count: pieces.length })),
+  reachM: Math.max(...parts.map(p => long(p.at) + p.reachM)),
+});

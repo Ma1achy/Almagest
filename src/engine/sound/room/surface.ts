@@ -1,6 +1,6 @@
 import type { RoughSolid } from '../../simulate/matter/surface/solid';
 import type { Metres } from './faces';
-import { impedance, type SoundMedium } from '../../../makers/sound/wave/medium';
+import { impedance, type SoundMedium } from '../../../makers/shared/sound/wave/medium';
 
 export interface Surface { densityKgM3: number; soundMps: number; reliefM: Metres; hurst: number; flowResistivityPaSM2?: number; swallows?: number }
 // source: bumps fall as their length to the 0.8 as on broken rock (engine/simulate/matter/laws.ts, `bumps`).

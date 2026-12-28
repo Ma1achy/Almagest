@@ -1,7 +1,7 @@
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { cameraPlace } from '../camera/flight/state';
-import { convert, PC_PER_KM, universeFrame, type FramePosition, type Vec3 } from '../../../core/physics/frames/frames';
+import { convert, PC_PER_KM, universeFrame, type FramePosition, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
 
 export interface Slab { readonly thickM: number; readonly aheadM: number; readonly tiltDeg: number; readonly turnDeg: number; at?: FramePosition }

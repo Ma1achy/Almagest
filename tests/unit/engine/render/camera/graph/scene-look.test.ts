@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { installLook } from '../../../../../../src/engine/render/camera/graph/observe';
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { systemOf } from '../../../../../../src/session/worlds/scenes';
-import type { ObsState } from '../../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import { lookOf } from '../../../../../../src/ui/drawing/scene-look';
 
 const made = (look: LookId) => { const o = { distanceMpc: 7 } as ObsState; installLook(o, look); return o; };

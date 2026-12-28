@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import stellarField from '../../../../../../src/engine/render/volume/shaders/stellar-field.wgsl?raw';
-import { defaultDustFieldParams } from '../../../../../../src/makers/galaxy/physics/dust/field';
+import { defaultDustFieldParams } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import {
   GAMER_BANDS,
   GAMER_DEFAULTS,
@@ -14,7 +14,7 @@ import {
   gamerLutRowRead,
   gamerNoise,
   gamerSum,
-} from '../../../../../../src/makers/galaxy/physics/dust/gamer';
+} from '../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer';
 
 function lcg(seed: number) {
   let s = seed >>> 0;

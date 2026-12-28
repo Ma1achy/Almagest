@@ -1,7 +1,7 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { DebugOverlayConfig } from '../../../makers/galaxy/types';
-import type { ObsState } from '../../../makers/galaxy/obs';
+import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 import { isSnapshot, viewByName, views, type View } from './debug/views';
 
 export interface ViewHost {

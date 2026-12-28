@@ -1,12 +1,12 @@
-import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
 import {cameraFocalPx, defaultCamera} from '../../../../../src/engine/render/camera/flight/state';
 
 import {it, expect} from 'vitest';
 import documents from '../../../../../data/devices/film.json';
-import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../../../../src/makers/galaxy/spectrum/film-device';
+import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../../../../src/makers/cosmos/galaxy/spectrum/film-device';
 import {filmParameters,grainKernel,transfer} from '../../../../../src/engine/render/film/parameters';
-import {compileBandLut} from '../../../../../src/makers/galaxy/spectrum/spectra';
+import {compileBandLut} from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import {makeDefaultObs} from '../../../../../src/engine/render/camera/defaults';
 
 it('requires a complete, ordered transmission or reflection chain', () => {

@@ -1,9 +1,9 @@
 /** Feeding pairs: Roche's shapes, the stream and the disc against the numbers of the old program (cloud/compact-look-4, feed2.py `System`), and what follows from the causes. */
 import { describe, expect, it } from 'vitest';
-import { FLOW, packFlow, solveFlow } from '../../../../../src/kinds/star/feeding/flow';
-import { skinMap, warmMap } from '../../../../../src/kinds/star/feeding/star';
-import { FEED_OFFSETS, feedingRows, FeedingRows, ringTable } from '../../../../../src/kinds/star/feeding/index';
-import { pairOf } from '../../../../../src/kinds/star/feeding/pair';
+import { FLOW, packFlow, solveFlow } from '../../../../../src/kinds/cosmos/star/feeding/flow';
+import { skinMap, warmMap } from '../../../../../src/kinds/cosmos/star/feeding/star';
+import { FEED_OFFSETS, feedingRows, FeedingRows, ringTable } from '../../../../../src/kinds/cosmos/star/feeding/index';
+import { pairOf } from '../../../../../src/kinds/cosmos/star/feeding/pair';
 import { feedingState, feedsOf, PAIRS, pairSystem, steadyOver, throughAt, type Feeds, type PairName } from '../../../../../src/universe/systems/stars/feeding';
 import { fall, gradient, innerPoint, lobe, potential } from '../../../../../src/core/physics/orbits/roche';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';

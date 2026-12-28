@@ -1,8 +1,8 @@
-import { type Land, world, groundHeight, listOf, sheet, type Matter, matter } from '../../makers/worlds/land/ground/relief';
+import { type Land, world, groundHeight, listOf, sheet, type Matter, matter } from '../../makers/land/planet-sites/land/ground/relief';
 import { finestLevel, texelM, CELLS, direction, nodeAt } from '../../core/math/cube';
 import { type Vector3, len } from '../../core/math/vec';
-import { steep } from '../../kinds/planet/land/page';
-import { growing, type LivingSheet } from '../../makers/worlds/living/ground/relief';
+import { steep } from '../../kinds/land/planet/land/page';
+import { growing, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
 
 export function landing(land: Land, radiusM: number) {
   const terrain = world(land, radiusM), level = finestLevel(radiusM), texel = texelM(radiusM, level);

@@ -1,4 +1,4 @@
-import { type WayGroundSource, groundSourceFromPlanet } from '../../../../../src/makers/ways';
+import { type WayGroundSource, groundSourceFromPlanet } from '../../../../../src/makers/built/ways';
 
 export function makeTestPlanetSource(seed: number, radiusM = 6400): WayGroundSource {
   return groundSourceFromPlanet({

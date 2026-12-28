@@ -2,11 +2,11 @@ import { filmMoment } from '../../src/universe/time/clock';
 import { aimCamera, cameraPlace, flyBy, ride, type CameraState } from '../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../src/core/physics/frames/rotation';
 import { type FlightFrames } from '../../src/core/physics/frames/flight';
-import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/physics/frames/frames';
+import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/physics/frames/coordinates';
 import { flightFrames } from '../../src/universe/time/scene-frames';
 import { AU_M, systemFrames, type BodyScene } from '../../src/engine/simulate/worlds/scene';
 import { finestLevel } from '../../src/core/math/cube';
-import { groundHeight, world as landOf } from '../../src/makers/worlds/land/ground/relief';
+import { groundHeight, world as landOf } from '../../src/makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../../src/core/physics/light/sunlight';
 
 const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];

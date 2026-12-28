@@ -1,4 +1,4 @@
-import { logMessage } from '../../core/messages/messages';
+import { logMessage } from '../../core/messages/log';
 import { Fine } from './fine';
 import { Dots, EDGE } from '../../engine/render/drawing/screen';
 import { fieldKey } from '../field/keys';

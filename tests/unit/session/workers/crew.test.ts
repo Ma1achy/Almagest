@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CrewCall, CrewReply } from '../../../../src/engine/run/jobs/crew';
-import { planetPlan } from '../../../../src/kinds/planet/requests';
-import { WORLDS } from '../../../../src/makers/worlds/living/record';
+import { planetPlan } from '../../../../src/kinds/land/planet/requests';
+import { WORLDS } from '../../../../src/makers/land/planet-sites/living/record';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 

@@ -1,4 +1,4 @@
-import type { PageName, PageTable } from '../../kinds/planet/land/page/table';
+import type { PageName, PageTable } from '../../kinds/land/planet/land/page/table';
 
 export interface LandReading {
   readonly table: PageTable;

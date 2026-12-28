@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { metresOf, moveEnd, shareOf } from '../../../../src/app/views/handles';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { PC_PER_KM } from '../../../../src/core/physics/frames/frames';
+import { PC_PER_KM } from '../../../../src/core/physics/frames/coordinates';
 import { stream } from '../../../../src/core/stream/index';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
 import { BINS, ENDLESS_M, limitsNow, readCensus, slabNormal, spanOf, type LimitsNow } from '../../../../src/engine/render/views/limits';

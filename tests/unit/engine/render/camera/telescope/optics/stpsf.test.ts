@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../../../src/engine/run/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../../../../../src/makers/galaxy/spectrum/bands.gen';
+import { REGISTERED_BANDS } from '../../../../../../../src/makers/cosmos/galaxy/spectrum/bands.gen';
 import { calibratedPupil } from '../../../../../../../src/engine/render/camera/stpsf';
 import { computeMonochromaticFourierPsf } from '../../../../../../../src/engine/render/camera/optics';
 import { computePolychromaticBandPsf } from '../../../../../../../src/engine/render/camera/telescope/optics/spectrum';

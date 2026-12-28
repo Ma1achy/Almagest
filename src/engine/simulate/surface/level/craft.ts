@@ -1,7 +1,7 @@
 import { broken } from '../../../../core/result';
-import { BODY_CORNERS } from '../../../../makers/craft/pieces';
-import { CORNER_WORDS } from '../../../../makers/craft/solid';
-import type { Made } from '../../../../makers/records/things';
+import { BODY_CORNERS } from '../../../../makers/built/craft/pieces';
+import { CORNER_WORDS } from '../../../../makers/built/craft/solid';
+import type { Made } from '../../../../makers/shared/records/things';
 import { meshLevels } from './mesh';
 
 export function craftLevels<R extends object>(name: string, parts: readonly string[], cutsM: readonly number[], make: (r: R, part: string, cutM: number) => Made) {

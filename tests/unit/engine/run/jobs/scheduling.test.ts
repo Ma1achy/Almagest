@@ -3,7 +3,7 @@ import { type CrewCall, AHEAD_MS, workerCrew, type CrewReply, READY } from '../.
 import { Jobs, jobKey, type JobSource, PERHAPS_PX, type Slice, type Crew } from '../../../../../src/engine/run/jobs/queue';
 import { later } from './turn';
 import { simulateFrames } from '../../render/gpu/frames';
-import { template } from '../../../../../src/kinds/template/world';
+import { template } from '../../../../../src/kinds/shared/template/world';
 import type { AnyKind, Cell } from '../../../../../src/engine/run/things/kind';
 import { type NearGround, cellMiddle, Placer, placing } from '../../../../../src/engine/run/things/place';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';

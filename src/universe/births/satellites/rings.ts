@@ -132,7 +132,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
     const equinoxFactor = Math.max(0, 1 - Math.abs(sunElevationRad) / 0.28);
     const spokesStrength = hasMagnetosphere && syncInRing && ring.depth >= 0.05 ? clamp(equinoxFactor * 0.85, 0, 1) : 0;
 
-    // source: Tremaine, Touma & Namouni 2009, AJ 137, 3706 (matched to src/kinds/ring/tilted.ts laplaceRadius)
+    // source: Tremaine, Touma & Namouni 2009, AJ 137, 3706 (matched to src/kinds/cosmos/ring/tilted.ts laplaceRadius)
     const qRot = (omegaSpin * omegaSpin * det.whole(planet.radius, 3)) / (G * Math.max(planet.mass, 1));
     const j2 = Math.max(1e-5, (planet.make === 'giant' || planet.make === 'neptune' ? 0.34 : 0.16) * qRot);
     const hostStarKg = planet.about ? (massOf(system, planet.about) || SUN_KG) : SUN_KG;

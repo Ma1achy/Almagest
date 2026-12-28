@@ -1,5 +1,5 @@
 import type { Heater } from '../../../../core/physics/light/heater';
-import { atOnce } from '../../../../makers/galaxy/slices';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import type { Bands } from '../../../../core/physics/light/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 import type { Sphere } from '../scene';

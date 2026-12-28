@@ -1,12 +1,12 @@
 import { computePass } from '../dispatch.gpu';
 import { succeeded, broken } from '../../../../core/result';
-import { isAccepted } from '../../../../makers/galaxy/generator';
+import { isAccepted } from '../../../../makers/cosmos/galaxy/generator';
 import { acceptedGasPasses } from './profile.gpu';
 import { compiled, computePipeline, perDevice } from '../../gpu/pipelines.gpu';
-import source from '../../../../makers/galaxy/physics/dust/gas/maps.wgsl?raw';
-import { type AnalyticDiscGas } from '../../../../makers/galaxy/physics/gas/field';
-import { DIG_GRID, GAS_MAP_R } from '../../../../makers/galaxy/physics/dust/gas/maps';
-import { gasInputs } from '../../../../makers/galaxy/physics/dust/gas/inputs';
+import source from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps.wgsl?raw';
+import { type AnalyticDiscGas } from '../../../../makers/cosmos/galaxy/physics/gas/field';
+import { DIG_GRID, GAS_MAP_R } from '../../../../makers/cosmos/galaxy/physics/dust/gas/maps';
+import { gasInputs } from '../../../../makers/cosmos/galaxy/physics/dust/gas/inputs';
 
 export interface GasTextures {
   map: GPUTexture;

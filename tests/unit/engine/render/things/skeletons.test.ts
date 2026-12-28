@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { growing } from '../../../../../src/engine/run/things/skeleton';
-import { tree } from '../../../../../src/kinds/tree';
-import { farWood } from '../../../../../src/kinds/far-wood';
-import { herb } from '../../../../../src/kinds/herb';
+import { tree } from '../../../../../src/kinds/life/tree';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy';
+import { herb } from '../../../../../src/kinds/life/herb';
 import { formOf, grownOf, type FormKey } from '../../../../../src/engine/simulate/life/tree/form';
-import { skeletonOf } from '../../../../../src/makers/flora/axes';
-import { skeletonOf as outlineOf } from '../../../../../src/kinds/herb/skeleton';
+import { skeletonOf } from '../../../../../src/makers/life/flora/axes';
+import { skeletonOf as outlineOf } from '../../../../../src/kinds/life/herb/skeleton';
 import { Skeletons, WOOD, type Plant } from '../../../../../src/session/skeletons';
 
 const birch: FormKey = { species: 'oak', stand: 2, g: 10 }, kinds = [tree, farWood, herb];

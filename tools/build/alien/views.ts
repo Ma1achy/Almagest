@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { ALIENS, alienSoon } from '../../../src/makers/alien/places';
+import { ALIENS, alienSoon } from '../../../src/makers/life/alien/site-catalogue';
 import { camsOf, viewSaid } from './cams';
 
 const [file, ...names] = process.argv.slice(2) as [string, ...string[]], had: Record<string, object> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};

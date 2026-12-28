@@ -1,5 +1,5 @@
 import { attemptAsync, failed, type Result } from '../../../core/result';
-import type { Picture } from '../picture-data';
+import type { Picture } from '../capture/picture-data';
 import type { Move, Scene } from '../moves';
 import type { Drawn, Subject } from '../measured.gpu';
 

@@ -1,13 +1,13 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import common from '../../../../../../src/engine/render/camera/look-common.wgsl?raw';
 import rays from '../../../../../fixtures/old-film/rays.json';
-import { sharesOf } from '../../../../../../src/kinds/planet/living/air/earth';
+import { sharesOf } from '../../../../../../src/kinds/land/planet/living/air/earth';
 import { expect, it } from 'vitest';
 import { LOOKS, lookMatrix, lookUniform } from '../../../../../../src/engine/render/camera/graph/looks';
 import { OLD_FILMS } from '../../../../../../src/engine/run/config/films';
 import { FILM, sceneLevels, sceneLook } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
-import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/planet/land/views';
-import { livingScene } from '../../../../../../src/kinds/planet/living/example';
+import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
+import { livingScene } from '../../../../../../src/kinds/land/planet/living/example';
 import { EYE_WAVELENGTHS_UM } from '../../../../../../src/core/physics/light/filters/cones';
 import { radiance } from '../../../../../../src/core/physics/light/planck';
 

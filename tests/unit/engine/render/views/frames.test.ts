@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   LEAVE, PC_PER_AU, PC_PER_KM, UNIVERSE_CELL_PC, positionAt, childFrame, commonFrame, convert, convertVector, move, separationPc, settle,
   universeFrame, type Frame, type FramePosition, type Vec3,
-} from '../../../../../src/core/physics/frames/frames';
+} from '../../../../../src/core/physics/frames/coordinates';
 import { cameraPlace, defaultCamera, flyBy, stepFlyCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { flightFrames, sceneFrame } from '../../../../../src/universe/time/scene-frames';
 

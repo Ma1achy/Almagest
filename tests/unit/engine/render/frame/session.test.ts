@@ -5,8 +5,8 @@ import {
   parseGalaxyState,
   snapshotViewportState,
 } from '../../../../../src/engine/render/frame/export';
-import { ALL_SCENARIOS } from '../../../../../src/makers/galaxy/presets/index';
-import { PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
+import { ALL_SCENARIOS } from '../../../../../src/makers/cosmos/galaxy/presets/index';
+import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { scenarioState } from '../../run/config/scenario-state';
 
 describe('default session state', () => {

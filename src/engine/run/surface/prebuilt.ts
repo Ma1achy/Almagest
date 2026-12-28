@@ -1,8 +1,8 @@
 import { noteFault } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
-import type { Made } from '../../../makers/records/things';
+import type { Made } from '../../../makers/shared/records/things';
 import { jobKey, type JobSource } from '../jobs/queue';
-import type { SurfaceError } from '../../../makers/records/things';
+import type { SurfaceError } from '../../../makers/shared/records/things';
 
 export function meshKey(source: JobSource, job: string, data: unknown): string {
   const version = source.jobs?.[job]?.keep;

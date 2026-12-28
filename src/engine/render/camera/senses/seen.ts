@@ -1,7 +1,7 @@
 import type { CameraState } from '../flight/state';
 import { eyeNearby } from '../grid';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
-import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { heatObs } from './heat';
 import { nightObs } from './night/palette';
 

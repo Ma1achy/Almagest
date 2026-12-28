@@ -1,8 +1,8 @@
 import { broken } from '../../../../../core/result';
 import { fft2dInPlace } from '../../optics';
 import type { PhysicalCameraConfig, PixelResponseTable } from '../../../../run/config/camera';
-import { erf } from '../../../../../core/math/erf';
-import { REGISTERED_BANDS } from '../../../../../makers/galaxy/spectrum/bands.gen';
+import { erf } from '../../../../../core/math/integration/erf';
+import { REGISTERED_BANDS } from '../../../../../makers/cosmos/galaxy/spectrum/bands.gen';
 
 export interface Kernel {
   radius: number;

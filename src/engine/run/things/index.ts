@@ -1,7 +1,7 @@
 import { broken } from '../../../core/result';
 import { ItemIndex } from './items';
 import type { AnyKind, Cell } from './kind';
-import type { Item } from '../../../makers/records/things';
+import type { Item } from '../../../makers/shared/records/things';
 import { Placer } from './place';
 import type { WorldSites } from '../worlds/sites';
 import type { Draw } from '../surface/draw';

@@ -1,6 +1,6 @@
-import { crustOf, nutrients, phases } from '../../../makers/land/history/crust';
+import { crustOf, nutrients, phases } from '../../../makers/land/terrain-processes/history/crust';
 import { elements } from '../../../universe/elements';
-import { CLIMATE_SIDE, readAt } from '../../../makers/worlds/living/globe';
+import { CLIMATE_SIDE, readAt } from '../../../makers/land/planet-sites/living/globe';
 import type { FieldSite } from '../site';
 import { entries, log, withScience } from '../../field.ts';
 

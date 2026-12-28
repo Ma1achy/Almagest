@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import { describeParticleFault, type ParticleFault } from '../../../makers/particles/faults';
+import { describeParticleFault, type ParticleFault } from '../../../makers/shared/particles/faults';
 import { moment as atMoment, steps, type Moment } from '../../../universe/time/clock';
 import { inspectBench, levelsOnBench, particleDesignNames, type ParticleBench } from './inspect';
 

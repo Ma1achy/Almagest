@@ -1,20 +1,20 @@
-import { readFileSync } from 'node:fs';
+import { WORLD_KINDS } from '../../../../src/kinds/shared/registry/world';
 import { expect, it } from 'vitest';
-import { ALIENS, UNLISTED } from '../../../../src/makers/alien/places/index';
-import { LIVING_ALONE } from '../../../../src/makers/flora/sites/all';
-import { MAKERS as STONY } from '../../../../src/makers/ground/core';
-import { LAND_VIEWS } from '../../../../src/kinds/planet/land/views';
+import { ALIENS, UNLISTED } from '../../../../src/makers/life/alien/site-catalogue/index';
+import { LIVING_ALONE } from '../../../../src/makers/life/flora/sites/all';
+import { MAKERS as STONY } from '../../../../src/makers/land/local-ground/core';
+import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { SYSTEMS, systemOf } from '../../../../src/session/worlds/scenes';
-import { PICTURES } from '../../../../src/makers/made/pictures';
-import { WORKS } from '../../../../src/makers/made/works/index';
-import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
+import { PICTURES } from '../../../../src/makers/built/made/pictures';
+import { WORKS } from '../../../../src/makers/built/made/townscapes/index';
+import { ALL_SCENARIOS } from '../../../../src/makers/cosmos/galaxy/presets/index';
 import accepted from '../../../../src/ui/universe/accepted.json';
 import waits from '../../../../src/ui/time/waits.json';
 import { LIST, listed } from '../../../../src/ui/search/listed';
 import { NAMED, namedPlace } from '../../../../src/ui/search/by-name';
 import { JETS, PLACES } from '../../../../src/ui/place/index';
 import { NEBULAE, REGIONS } from '../../../../src/engine/render/study/scenes';
-import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../../src/kinds/small/view/scene-list';
+import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../../src/kinds/life/microscopic/view/scene-list';
 
 const MORE = [...NEBULAE, ...REGIONS, ...SMALL_SCENES, { id: GALAXY_TO_ATOM }].map(x => x.id);
 
@@ -32,7 +32,7 @@ it('holds every scene, system, landform and place there is a record of', () => {
   for (const id of UNLISTED) { expect(namedPlace(`alien-${id}`), id).toBeDefined(); expect(listed(`alien-${id}`), id).toBeUndefined(); }
   for (const m of ALIENS) if (!UNLISTED.includes(m)) expect(ids.some(id => id === `alien-${m}` || id.startsWith(`alien-${m}-`)), m).toBe(true);
 });
-it('names every kind of thing, with the places that show it or the reason why none does', () => { expect(Object.keys(KINDS).sort()).toEqual([...new Set([...readFileSync('src/kinds/world.ts', 'utf8').matchAll(/from '\.\/([\w-]+)\/world'/g)].map(m => m[1]!)), 'red-deer'].sort()); });
+it('names every kind of thing, with the places that show it or the reason why none does', () => { expect(Object.keys(KINDS).sort()).toEqual([...WORLD_KINDS.map(kind => kind.id), 'red-deer'].sort()); });
 it('has only ids that open', () => { const galaxies = new Set(ALL_SCENARIOS.map(s => s.id)), stars = new Set<string>([...PLACES.map(p => p.id), JETS.id, ...MORE]); for (const { id } of LIST) expect(galaxies.has(id) || stars.has(id) || !!systemOf(id)?.frame || !!namedPlace(id), id).toBe(true); });
 it('says of every yes what it rests on, and has no other', () => { for (const x of LIST) expect(x.accepted, x.id).toBe(x.id in accepted); for (const [id, why] of Object.entries(accepted)) expect(why, id).toMatch(/^on the live page [0-9a-f]{9}|^beside OLD, .+, [0-9a-f]{9}/); });
 it('takes a yes only for what is there, with the picture it was given for', () => { for (const [id, why] of Object.entries(accepted)) { expect(listed(id)?.accepted, id).toBe(true); expect(why.length, id).toBeGreaterThan(10); } for (const x of LIST) if (/^(place|ground|alien)-/.test(x.id) && !(x.id in accepted)) expect(x.accepted, x.id).toBe(false); });

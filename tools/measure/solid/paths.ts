@@ -1,5 +1,5 @@
-import { hash4 } from '../../../src/makers/land/noise';
-import { world } from '../../../src/makers/worlds/land/ground/relief';
+import { hash4 } from '../../../src/makers/land/terrain-processes/noise';
+import { world } from '../../../src/makers/land/planet-sites/land/ground/relief';
 import { landRelief } from './land';
 import { gap } from '../../../src/engine/simulate/solid/geometry/shapes';
 import { Space, TOO_LONG, type Body } from '../../../src/engine/simulate/solid/space';

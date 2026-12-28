@@ -1,16 +1,16 @@
 import { noteFault } from '../../../../core/workers/spawn';
-import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/galaxy/physics/dark-matter';
-import { concentration } from '../../../../makers/galaxy/physics/halo';
-import { G } from '../../../../core/physics/dynamics/dynamics-units';
-import { galaxyInput, MILKY_WAY_HALO } from '../../../../makers/galaxy/physics/galaxy-model';
-import { ContractedHalo, GalaxyPotential } from '../../../../makers/galaxy/physics/potential';
-import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/galaxy/sim/merger/sim';
+import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
+import { concentration } from '../../../../makers/cosmos/galaxy/physics/halo';
+import { G } from '../../../../core/physics/dynamics/units';
+import { galaxyInput, MILKY_WAY_HALO } from '../../../../makers/cosmos/galaxy/physics/galaxy-model';
+import { ContractedHalo, GalaxyPotential } from '../../../../makers/cosmos/galaxy/physics/potential';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/cosmos/galaxy/sim/merger/sim';
 import { VtTree } from '../tree/index';
-import type { DarkPlace } from '../../../../makers/galaxy/obs';
+import type { DarkPlace } from '../../../../makers/cosmos/galaxy/obs';
 import { BANDS, bandShare, clumpBody, drawClumps, shownMass, trim } from './clumps';
 import { axesAlong, clusterParts, cosmicWeb, gasBody, haloOf, threads, UNIT, type Neighbour, type Web } from './surroundings';
-import { galaxyScale } from '../../../../makers/galaxy/scene/units';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import { galaxyScale } from '../../../../makers/cosmos/galaxy/scene/units';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import { gaussian, random } from '../../../../core/random/scene';
 
 export interface DarkScene {

@@ -5,7 +5,7 @@ import { birthDisc } from './orbits/birth-disc';
 import { BACK, ground, planet } from './air/planet';
 import { feedSeeds, type Seedling } from './orbits/seeds';
 import * as det from '../../core/math/det';
-import { tape } from '../../core/tape/tape';
+import { tape } from '../../core/tape/record';
 import { childOf } from '../../core/random/chain';
 import { balance, dwarf, redLight, solid, starOf } from './bodies';
 import { planetChances, satelliteChances, type SystemBirth } from './discs/ingredients';

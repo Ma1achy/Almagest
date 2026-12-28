@@ -1,4 +1,4 @@
-import { substance } from '../../../../makers/stuffs/substances';
+import { substance } from '../../../../makers/shared/stuffs/substances';
 import wgsl from './pass.wgsl?raw';
 import builtWgsl from './built.wgsl?raw';
 import stuffWgsl from './stuff.wgsl?raw';

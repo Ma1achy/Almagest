@@ -1,14 +1,14 @@
 import { direction } from '../../../core/math/cube';
-import { positionAt, convert, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
+import { positionAt, convert, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
-import { cellTraversalSummary, type WayMode } from '../../../makers/ways/cost';
-import { wayAtMoment, type RepeatingWaySchedule } from '../../../makers/ways/closed-form';
-import type { CrowdWalkerState } from '../../../makers/ways/crowd';
-import { unitDir, type WayGroundSource, type WayLayer } from '../../../makers/ways/ground-sample';
-import type { WayBodyRecord } from '../../../makers/ways/record';
-import type { GrownRoad } from '../../../makers/ways/roads';
-import type { FoundWay, WayKnot } from '../../../makers/ways/search';
-import { WAY_TILE_SIDE, faceCellsAtLevel, type WayTile } from '../../../makers/ways/tiles';
+import { cellTraversalSummary, type WayMode } from '../../../makers/built/ways/routes/cost';
+import { wayAtMoment, type RepeatingWaySchedule } from '../../../makers/built/ways/closed-form';
+import type { CrowdWalkerState } from '../../../makers/built/ways/crowd';
+import { unitDir, type WayGroundSource, type WayLayer } from '../../../makers/built/ways/ground-sample';
+import type { WayBodyRecord } from '../../../makers/built/ways/record';
+import type { GrownRoad } from '../../../makers/built/ways/roads';
+import type { FoundWay, WayKnot } from '../../../makers/built/ways/routes/search';
+import { WAY_TILE_SIDE, faceCellsAtLevel, type WayTile } from '../../../makers/built/ways/tiles';
 import { flatGround } from '../debug-picture/cells';
 import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 

@@ -11,9 +11,9 @@ import {
   planRegionSettlements,
   buildTownAt,
   buildWorldCivilisation,
-} from '../../../../../src/makers/settlements';
+} from '../../../../../src/makers/built/settlements';
 import { ground, sampleCauses, peopleOf, yearOf, townOf, LAND, spaceFor } from './town';
-import { buildTownInfrastructure, choosePeopleNetSuite, buildWorldInfrastructure } from '../../../../../src/makers/infrastructure';
+import { buildTownInfrastructure, choosePeopleNetSuite, buildWorldInfrastructure } from '../../../../../src/makers/built/infrastructure';
 
 describe('civilisation infrastructure', () => {
 

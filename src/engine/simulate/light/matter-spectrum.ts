@@ -2,10 +2,10 @@ import { failed, type Result } from '../../../core/result';
 import type { Substance } from '../../../core/physics/matter/types';
 import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
-import { SUBSTANCES, hasSubstance, substance } from '../../../makers/stuffs/substances';
+import { SUBSTANCES, hasSubstance, substance } from '../../../makers/shared/stuffs/substances';
 import type { Torch } from '../../../core/physics/light/torch';
 import { FLASH } from './flash';
-import { kleinNishina, pairOnAtom } from '../../../makers/galaxy/physics/spectrum/opacity';
+import { kleinNishina, pairOnAtom } from '../../../makers/cosmos/galaxy/physics/spectrum/opacity';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,
   blackBodySurfaceWatts,
@@ -20,7 +20,7 @@ import {
   type SpectralBand,
   type SpectralLine,
   type TakesReading,
-} from '../../../makers/light/index';
+} from '../../../makers/shared/emission-reflection/index';
 
 function interpLogTable(ums: readonly number[], vals: readonly number[], um: number): number {
   if (vals.length === 0) return 0;
@@ -36,7 +36,7 @@ function interpLogTable(ums: readonly number[], vals: readonly number[], um: num
   return vals[i]! + (vals[i + 1]! - vals[i]!) * f;
 }
 
-// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (makers/stuffs/substances.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
+// source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (makers/shared/stuffs/substances.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
 export function substancePartitionAtNu(
   sub: Substance,
   nuHz: number,

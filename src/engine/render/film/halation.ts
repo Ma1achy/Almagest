@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import referencePSF from '../../../../data/halation-reference.json';
-import {layerBasis,type Medium} from '../../../makers/galaxy/spectrum/film-device';
+import {layerBasis,type Medium} from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import {bins,vision,tableId,type Plate,type SupportEra} from './halation/mc';
 
 type Cache = {bands:number[];data:string[][][]};

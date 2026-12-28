@@ -2,18 +2,18 @@ import { expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
-import { growthOf } from '../../../../../src/makers/flora/sites/grown';
+import { growthOf } from '../../../../../src/makers/life/flora/sites/grown';
 import { treesIn } from '../../../../../src/engine/simulate/life/tree/sown';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
-import { herb } from '../../../../../src/kinds/herb/world';
-import { tree } from '../../../../../src/kinds/tree/world';
-import { farWood } from '../../../../../src/kinds/far-wood/world';
+import { herb } from '../../../../../src/kinds/life/herb/world';
+import { tree } from '../../../../../src/kinds/life/tree/world';
+import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
 import { filmGround } from '../../simulate/life/film-ground';
 import { start, program } from '../things/worker';
-import type { Item } from '../../../../../src/makers/records/things';
+import type { Item } from '../../../../../src/makers/shared/records/things';
 import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
-import type { Wood, FarTree } from '../../../../../src/kinds/far-wood/world';
-import type { Bed, Herb } from '../../../../../src/kinds/herb/world';
+import type { Wood, FarTree } from '../../../../../src/kinds/life/forest-canopy/world';
+import type { Bed, Herb } from '../../../../../src/kinds/life/herb/world';
 import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 
 const tenDigits = (_: string, v: unknown) =>

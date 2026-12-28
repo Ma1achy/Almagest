@@ -1,7 +1,7 @@
 import type { PlaceContext, Cell } from '../../run/things/kind';
-import type { Item, Place } from '../../../makers/records/things';
+import type { Item, Place } from '../../../makers/shared/records/things';
 import type { BodyScene } from '../worlds/scene';
-import type { LaidRecord } from '../../../makers/records/things';
+import type { LaidRecord } from '../../../makers/shared/records/things';
 
 const settings = { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } };
 interface Told { seed: number; sunWm2: number; shade: number }

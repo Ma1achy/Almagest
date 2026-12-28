@@ -1,5 +1,5 @@
 import type { CameraState } from '../camera/flight/state';
-import { UNIVERSE_CELL_PC } from '../../../core/physics/frames/frames';
+import { UNIVERSE_CELL_PC } from '../../../core/physics/frames/coordinates';
 import type { FlatSpace } from '../debug-picture/scene';
 import { classifyFrustum, webFrustum, type Frustum, type WebSelection } from '../level/web';
 import type { SeaTile, WebSea } from '../web/sea';

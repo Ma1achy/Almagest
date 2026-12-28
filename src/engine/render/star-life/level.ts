@@ -1,5 +1,5 @@
 import type { CameraState } from '../camera/flight/state';
-import { convert, PC_PER_KM, type Vec3 } from '../../../core/physics/frames/frames';
+import { convert, PC_PER_KM, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { cameraIn } from '../camera/flight/view-axes';
 import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';

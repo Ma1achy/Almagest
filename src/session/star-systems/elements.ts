@@ -1,7 +1,7 @@
-import { regionMembers } from '../../makers/galaxy/scene/regions/region-members';
+import { regionMembers } from '../../makers/cosmos/galaxy/scene/regions/region-members';
 import { inSpace } from '../../core/random/chain';
-import { clusterGas } from '../../makers/galaxy/physics/cluster-gas';
-import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
+import { clusterGas } from '../../makers/cosmos/galaxy/physics/cluster-gas';
+import type { GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import type { StarPlace } from '../../universe/address/index';
 import type { Vector3 } from '../../universe/systems/record';
 import { companionRank } from '../../universe/web/lattice';

@@ -22,7 +22,7 @@ import type {
 
 const SUN_W = 3.828e26;
 const ALPHA_GAP = 1e-3;
-// source: kinds/young-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
+// source: kinds/cosmos/planet-forming-disc/belts/boiled.ts, H-alpha recombination brightness calibration 1.66e15 nMgy/sr
 const RIM_NMGY = 1.66e15;
 
 export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
@@ -182,7 +182,7 @@ function boiledStateAt(
   const awayFromHotStar: Vector3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
   const rimScale = clamp((hotStar.ionizingPhotonsPerS / 1e49) * det.whole(0.047 / Math.max(hotStar.distancePc, 0.02), 2), 0.15, 6);
   const rimBrightnessNmgySr = rimScale * RIM_NMGY;
-  // source: kinds/young-disc/belts/boiled.ts 16-element BOILED row layout
+  // source: kinds/cosmos/planet-forming-disc/belts/boiled.ts 16-element BOILED row layout
   const boiledRow: readonly number[] = [
     0, 0, 0,
     frontRadiusAu, tailLengthAu, discCutRadiusAu,
@@ -227,7 +227,7 @@ function buildFieldAndYoungParams(
     ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * det.whole(Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13, 3))
     : 0;
   const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/young-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
+  // source: src/kinds/cosmos/planet-forming-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
   const p: readonly number[] = [
     sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
     cavRadius, 0.002, h100, 1.18, 0.08,
@@ -236,7 +236,7 @@ function buildFieldAndYoungParams(
     reachAu, hostSeed % 65535, 0, 9.0,
   ];
   const fieldGaps = gaps.slice(0, 12).map(g => [g.radiusAu, 0.5 * g.widthAu, g.depthShare, g.pebbleExtraDepthShare] as const);
-  // source: src/makers/worlds/young-disc.ts NAMES parameter keys
+  // source: src/makers/cosmos/discs/planet-forming-disc.ts NAMES parameter keys
   const youngDiscParams: Record<string, number> = {
     sig_s: clamp(sigS, 1e-6, 0.05),
     sig_m: clamp(sigL, 1e-6, 0.12),

@@ -2,20 +2,20 @@
 // band luminosities against published ones, one plot, and lines of sight from
 // the Sun.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { findScenario } from '../../../src/makers/galaxy/presets';
-import { MILKY_WAY } from '../../../src/makers/galaxy/catalogue/milky-way';
-import { buildGalaxyStructureContext } from '../../../src/makers/galaxy/subsystems/galaxy-field';
-import { composition } from '../../../src/makers/galaxy/physics/abundances';
-import { params as calibration } from '../../../src/makers/galaxy/physics/data/params';
-import { topHat } from '../../../src/makers/galaxy/physics/spectrum/band';
-import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../../src/makers/galaxy/physics/spectrum/cosmic-rays';
+import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
+import { MILKY_WAY } from '../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { composition } from '../../../src/makers/cosmos/galaxy/physics/abundances';
+import { params as calibration } from '../../../src/makers/cosmos/galaxy/physics/data/params';
+import { topHat } from '../../../src/makers/cosmos/galaxy/physics/spectrum/band';
+import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../../src/makers/cosmos/galaxy/physics/spectrum/cosmic-rays';
 import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../../src/core/physics/light/spectrum-domain';
-import { ElementEmissivity, elementWeights } from '../../../src/makers/galaxy/physics/spectrum/element-emissivity';
-import { HALO_GAS, haloSoftEmissivity, hotGasContinuum } from '../../../src/makers/galaxy/physics/spectrum/sources';
+import { ElementEmissivity, elementWeights } from '../../../src/makers/cosmos/galaxy/physics/spectrum/element-emissivity';
+import { HALO_GAS, haloSoftEmissivity, hotGasContinuum } from '../../../src/makers/cosmos/galaxy/physics/spectrum/sources';
 import { freeFreeOpacity } from '../../../src/core/physics/light/gas/freefree';
-import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../../src/makers/galaxy/physics/spectrum/galaxy';
+import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../../src/makers/cosmos/galaxy/physics/spectrum/galaxy';
 import { gaussianProfile, h21OpacityPerColumn } from '../../../src/core/physics/light/gas/lines';
-import { CMB, dustOptics, gasCrossSection, photonPairOpacity } from '../../../src/makers/galaxy/physics/spectrum/opacity';
+import { CMB, dustOptics, gasCrossSection, photonPairOpacity } from '../../../src/makers/cosmos/galaxy/physics/spectrum/opacity';
 
 type Which = 'power' | 'intrinsic';
 interface Check { name: string; comps: Component[]; lo: number; hi: number; which: Which; pub: number; range: [number, number]; source: string; input?: boolean }
@@ -164,7 +164,7 @@ export function main([out]: string[]) {
   mkdirSync(out, { recursive: true });
   const params = findScenario('milky_way')!.params;
   const n = 420, nus = Array.from({ length: n }, (_, i) => 1e5 * (eV(1e18) / 1e5) ** (i / (n - 1)));
-  const file = readFileSync('src/makers/galaxy/physics/data/light/element-emissivity.u16');
+  const file = readFileSync('src/makers/cosmos/galaxy/physics/data/light/element-emissivity.u16');
   const table = new ElementEmissivity(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)),
     elementWeights(composition(calibration.solarOH, 'ionised', 1e-3, 0)));
   const step = Math.log(nus[1]! / nus[0]!);

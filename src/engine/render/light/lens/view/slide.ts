@@ -1,6 +1,6 @@
-import { attenuationKLambda, compileBandLut, resolveBandWavelengthsUm, bandRedshift } from '../../../../../makers/galaxy/spectrum/spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_FLUX } from '../../../../../makers/galaxy/spectrum/band-table';
-import type { ObsState } from '../../../../../makers/galaxy/obs';
+import { attenuationKLambda, compileBandLut, resolveBandWavelengthsUm, bandRedshift } from '../../../../../makers/cosmos/galaxy/spectrum/spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_FLUX } from '../../../../../makers/cosmos/galaxy/spectrum/band-table';
+import type { ObsState } from '../../../../../makers/cosmos/galaxy/obs';
 
 export const SLIDE_COLOURS = 64, SLIDE_STEPS = 49, SLIDE_MOST = 6;
 const METALS = 3;

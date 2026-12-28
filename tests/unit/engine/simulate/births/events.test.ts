@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { Spec } from '../../../../../src/universe/systems/record';
 import { systemAt, momentAtAgeMyr, bareHistoryEpochs } from '../../../../../src/universe/births/face';
-import { birthRecordFromHostDisc, fieldDiscFromHostDisc, boiledRowFromHostDisc, beltsRecordFromSnapshot } from '../../../../../src/kinds/young-disc/from-birth';
-import { recordOf } from '../../../../../src/makers/worlds/young-disc';
-import { fieldNumbers } from '../../../../../src/kinds/young-disc/belts/rows';
-import { formationHappenings } from '../../../../../src/makers/happenings/births';
+import { birthRecordFromHostDisc, fieldDiscFromHostDisc, boiledRowFromHostDisc, beltsRecordFromSnapshot } from '../../../../../src/kinds/cosmos/planet-forming-disc/from-birth';
+import { recordOf } from '../../../../../src/makers/cosmos/discs/planet-forming-disc';
+import { fieldNumbers } from '../../../../../src/kinds/cosmos/planet-forming-disc/belts/rows';
+import { formationHappenings } from '../../../../../src/makers/shared/happenings/births';
 
 describe('young discs, <5 Myr rule, published disc fractions, grains, boiled proplyds, and young-disc bridge', () => {
   it('ensures every star under 5 Myr either has a disc or states an explicit physical reason why not', () => {
@@ -74,7 +74,7 @@ describe('young discs, <5 Myr rule, published disc fractions, grains, boiled pro
     expect(orionCluster2).toBeLessThan(sun2 * 0.7);
   });
 
-  it('grows larger sticky icy pebbles outside the snow line, settles pebbles thinner than gas, and bridges to kinds/young-disc', () => {
+  it('grows larger sticky icy pebbles outside the snow line, settles pebbles thinner than gas, and bridges to kinds/cosmos/planet-forming-disc', () => {
     let checkedGaps = 0;
     let checkedSnowJump = 0;
     for (let seed = 1; seed <= 160; seed++) {

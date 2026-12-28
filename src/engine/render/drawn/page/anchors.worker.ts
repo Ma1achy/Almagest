@@ -1,5 +1,5 @@
-import { generateProceduralSplats } from '../../../../makers/galaxy/presets/procedural/index';
-import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
+import { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import { drawnScene } from '../placement/anchors';
 import type { FirstSheets } from '../lines/galaxy/scene';
 import { oilRecords } from '../marks/coats';

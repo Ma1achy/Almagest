@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Matrix } from './qr';
-import { GF256, checks, mend } from './rs';
+import { GF256, checks, mend } from './reed-solomon';
 import { sample, sizes, targets, type Grey, type Target } from './see';
 
 const ROWS = 7, PARITY = 24;

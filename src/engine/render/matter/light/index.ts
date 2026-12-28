@@ -7,7 +7,7 @@
  * - Heat: what is neither sent back nor let through is given off (Kirchhoff).
  */
 import { optics } from '../../../simulate/matter/light/front';
-import { SUBSTANCES } from '../../../../makers/stuffs/substances';
+import { SUBSTANCES } from '../../../../makers/shared/stuffs/substances';
 import { substanceFloats } from '../table';
 import { NONE, type Matter, type Substance, type Vector3 } from '../../../../core/physics/matter/types';
 import type { Bands } from '../../../../core/physics/light/bands';

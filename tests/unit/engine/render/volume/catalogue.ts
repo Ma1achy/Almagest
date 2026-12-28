@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { metaArchetype, SplatArchetype, VolumeKind, withArchetype, Word } from '../../../../../src/makers/galaxy/types';
+import { metaArchetype, SplatArchetype, VolumeKind, withArchetype, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 
 export function legacyCatalogueBytes(data: Float32Array): Float32Array {
   const copy = new Uint32Array(data.buffer, data.byteOffset, data.length).slice();

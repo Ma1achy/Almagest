@@ -1,7 +1,7 @@
-import { gasInputs } from '../../../makers/galaxy/physics/dust/gas/inputs';
-import { GAS_MAP_R, hydrogenPerDust } from '../../../makers/galaxy/physics/dust/gas/maps';
+import { gasInputs } from '../../../makers/cosmos/galaxy/physics/dust/gas/inputs';
+import { GAS_MAP_R, hydrogenPerDust } from '../../../makers/cosmos/galaxy/physics/dust/gas/maps';
 import { vtMidplaneRows } from './light/midplane';
-import type { GalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
+import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 
 export type GasLayerInputs = ReturnType<typeof gasLayerInputs>;
 export function gasLayerInputs(ctx: GalaxyStructureContext, n = GAS_MAP_R, gas = ctx.gas!) {
