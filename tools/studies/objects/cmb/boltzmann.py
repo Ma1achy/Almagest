@@ -9,6 +9,7 @@ coupling, flat space. Truth level: a few per cent of C_l (see test_cmb.py).
 """
 from __future__ import annotations
 import os
+import hashlib
 import numpy as np
 from numba import njit, prange
 from scipy.special import spherical_jn
@@ -18,7 +19,7 @@ LG, LP, LN = 12, 10, 12                 # top multipoles: photons, polarisation,
 NV = 5 + (LG + 1) + (LP + 1) + (LN + 1)
 IG, IP, IN = 5, 5 + LG + 1, 5 + LG + 1 + LP + 1
 H02 = bg.H0**2
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", hashlib.sha256(bg.ETA.tobytes()).hexdigest()[:16])
 
 # fine even table in x for the stepper
 _XT = np.linspace(np.log(1e-9), 0, 40001)

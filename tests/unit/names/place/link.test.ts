@@ -2,7 +2,7 @@ import { valueOf } from '../value';
 import { expect, it } from 'vitest';
 import { encodeStateToHash } from '../../../../src/engine/render/frame/export';
 import { fromSaved, placeHash, readHash, toText } from '../../../../src/names/place/index';
-import { linkBytes } from '../../../../src/names/place/link';
+import { linkBytes, linkText } from '../../../../src/names/place/link';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { PLACES } from '../../../../src/ui/place/index';
 import { scenarioState } from '../../engine/run/config/scenario-state';
@@ -12,6 +12,14 @@ it('refuses references outside a link, truncated runs and excessive expansion', 
     const input = Uint8Array.from([0x42, 0, 0, 0, 0, 7, ...new Uint8Array(8), ...data]);
     expect(linkBytes('#at=' + toText(input))).toBeNull();
   }
+});
+
+it('saves a longer repeat one byte past a short match without losing the prefix', () => {
+  const bytes = new TextEncoder().encode('Xabc123!abcdefghijklmnopqrst?Xabcdefghijklmnopqrst');
+  const text = linkText(bytes, undefined);
+  // source: 5 header bytes, 1 literal tag, 30 literals and one 3-byte match in base64url.
+  expect(text.length).toBeLessThanOrEqual(52);
+  expect(linkBytes('#at=' + text)).toEqual(bytes);
 });
 
 it('reads the original compressed v5 view independently of later presets', () => {

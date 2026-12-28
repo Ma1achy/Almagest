@@ -1,5 +1,6 @@
 // source: cloud/early-universe scenes.py, glow_view.py
-import { H, OB, growth } from '../../../../universe/time/cosmology';
+import { hubbleOver100 as H, ordinaryMatterShare as OB } from '../../../../core/physics/cosmology/numbers';
+import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { above, pack, parentBox, region, spacing } from '../../../../universe/address/field';
 import { clear } from '../../../../universe/kernels';
 import type { Vec3 } from '../../../../universe/interface';
@@ -7,7 +8,7 @@ import { FRONT, blurred, fronts, type Site } from '../core';
 import { LIT, cellsOf, type Lit, type LitName } from './view';
 
 export function gasBlock(seed: number, centreMpc: Readonly<Vec3>, acrossMpc: number, level: number, z: number, n: number, sub = 2): Float32Array<ArrayBuffer> {
-  const h = spacing(level), D = growth(z), at = (lo: Vec3, m: number) => { const p = parentBox(lo, m), r = region(seed, level, lo, m, above(seed, level - 1, p.lo, p.n), false), f = pack(r.total, lo, m, lo, m); clear(); return f; };
+  const h = spacing(level), D = defaultCosmology().growth(z), at = (lo: Vec3, m: number) => { const p = parentBox(lo, m), r = region(seed, level, lo, m, above(seed, level - 1, p.lo, p.n), false), f = pack(r.total, lo, m, lo, m); clear(); return f; };
   const near = at(centreMpc.map(c => Math.floor(c / h) - 2) as Vec3, 5), shift = [1, 2, 3].map(a => near.data[a]!.reduce((s, v) => s + v, 0) / near.data[a]!.length * near.scale[a]! * D);
   const m = Math.ceil(1.7 * acrossMpc / h) + 4, lo = centreMpc.map((c, a) => Math.floor((c - shift[a]!) / h) - (m >> 1)) as Vec3, f = at(lo, m);
   const between = (f: number) => [-2, -1, 0, 1, 2, 3].map((a, _, all) => all.reduce((w, b) => b === a ? w : w * (f - b) / (a - b), 1));

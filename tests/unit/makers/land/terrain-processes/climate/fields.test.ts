@@ -1,3 +1,4 @@
+import { woodland } from '../../../../search/field/woodland';
 import { valueOf } from '../../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { CLIMATE_ZONES } from '../../../../../../src/makers/land/terrain-processes/climate';
@@ -9,7 +10,7 @@ import { fieldList } from '../../../../../../src/search/field/list.dev';
 import { fieldPage } from '../../../../../../src/search/field/page';
 import { fieldAnswer, fieldOf, readField } from '../../../../../../src/search/fields';
 import { fieldSite } from '../../../../../../src/search/field/site';
-import { catalogueSample } from '../../../../search/field/catalogue';
+import { hasSeasonalOrbit } from '../../../../../../src/makers/land/terrain-processes/climate/record';
 
 describe('climate fields', () => {
   it('registers seasonal climate fields with units, ranges, legends, months, and dry-air worlds', () => {
@@ -20,8 +21,8 @@ describe('climate fields', () => {
       expect(fieldList.find(x => x.id === id)?.science).toBe('climate');
     }
 
-    const { findWorld } = catalogueSample();
-    const host = findWorld();
+    const host = woodland();
+    expect(hasSeasonalOrbit(host.planet()!.sky!)).toBe(true);
     const dir = unit3([0.6, 0.2, 0.77]);
     const year = periodOf(host.system()!, host.body()!.id);
     const read = (turn: number, id: string) => valueOf(fieldAnswer(host.source.host({ ...host.address, ticks: String(steps(turn * year)) }), id, { dir })).value;
@@ -41,6 +42,7 @@ describe('climate fields', () => {
 
     const airless = host.system()!.bodies.find(b => b.kind === 'planet' && b.air === 0 && b.make !== 'giant' && b.make !== 'neptune')
       ?? host.system()!.bodies.find(b => b.kind === 'dwarf');
+    expect(airless).toBeDefined();
     if (airless) {
       const airlessHost = host.source.host({ ...host.address, body: airless.id });
       expect(readField(fieldOf('planet.seasonWarmth'), fieldSite(airlessHost, { dir }))).toBeNull();

@@ -1,6 +1,6 @@
 // source: cloud/early-universe lightcone.py, scenes.py (_deep)
 import { NOW, placeOf } from '../../../../universe/catalogue/index';
-import { ageAt } from '../../../../universe/time/cosmology';
+import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { dimming, readEntries, spectrumAt, type Seen } from '../../../../universe/sky/index';
 import { DEEP, DEEP_CAMERA, WEIGHT, neutralAt } from '../deep';
 import { discRows } from '../web/flight';
@@ -17,7 +17,7 @@ export function discsOf(s: Seen): number[][] {
   const f = [fluxOf(s, mpc, 4.44), fluxOf(s, mpc, 2), .5 * (fluxOf(s, mpc, .9) + fluxOf(s, mpc, 1.15))].map((v, b) => v * WEIGHT[b]!), kpc = Math.max(s.discKpc * (1 - s.ball[4]!) + s.ballKpc * s.ball[4]!, 1e-3), size = kpc * 1e-3 * (1 + s.z) / mpc * SECONDS / PX;
   const e = [x / mpc, y / mpc, z / mpc], face = Math.abs(s.axis[0] * e[0]! + s.axis[1] * e[1]! + s.axis[2] * e[2]!), flat = s.kind === 3 ? Math.max(.5, s.round) : Math.max(.12, s.flat), q = Math.sqrt(flat ** 2 + (1 - flat ** 2) * face ** 2), roll = Math.atan2(s.axis[1], s.axis[2]);
   const big = size > 2.2, clumpy = CLUMPY[s.kind] ?? .1, share = big ? .1 + .55 * clumpy : 0, body = [px, py, Math.hypot(size, .45), q, roll, ...f.map(v => v * (1 - share))]; if (!big) return [body];
-  const k = clumps({ id: String(BigInt(s.name[0]) << 32n | BigInt(s.name[1])), z: s.z, t: ageAt(s.z), re: kpc, vrot: 150, clumpy, thick: flat, quiet: 0, Ms: 0, sfr: 0, mu: 0, settled: 0, auv: 0, lagn: 0, red: 0, bar: 0, arms: 0 }), all = k.reduce((a, c) => a + c[4]!, 0), ca = Math.cos(roll), sa = Math.sin(roll), blue = [.7, 1, 1.35];
+  const k = clumps({ id: String(BigInt(s.name[0]) << 32n | BigInt(s.name[1])), z: s.z, t: defaultCosmology().ageGyr(s.z), re: kpc, vrot: 150, clumpy, thick: flat, quiet: 0, Ms: 0, sfr: 0, mu: 0, settled: 0, auv: 0, lagn: 0, red: 0, bar: 0, arms: 0 }), all = k.reduce((a, c) => a + c[4]!, 0), ca = Math.cos(roll), sa = Math.sin(roll), blue = [.7, 1, 1.35];
   return [body, ...k.map(c => { const u = c[0]! / kpc * size, v = c[1]! / kpc * size * q; return [px + (u * ca - v * sa) / DEEP.wide, py + (u * sa + v * ca) / (DEEP.wide * 9 / 16), Math.max(c[3]! / kpc * size, .5), 1, 0, ...f.map((w, b) => w * c[4]! / all * share * blue[b]!)]; })];
 }
 export function beamOf({ seed, from, to }: { seed: number; from: number; to: number }): { rows: Float32Array<ArrayBuffer> } {

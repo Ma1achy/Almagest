@@ -8,14 +8,14 @@ import { cellsRound, Placer, placing, settingsOf } from '../../../../../src/engi
 import { tree } from '../../../../../src/kinds/life/tree';
 import { herb } from '../../../../../src/kinds/life/herb';
 import { farWood } from '../../../../../src/kinds/life/forest-canopy';
-import { filmGround } from '../../simulate/life/film-ground';
+import { filmGround, LANDING_WOOD } from '../../simulate/life/film-ground';
 import { program, start } from '../things/worker';
 
 it('shares the landing map and makes ground on demand on four workers', async () => {
-  const { ground, note } = filmGround();
+  const { ground, note } = filmGround(LANDING_WOOD);
   const kinds = [tree, herb, farWood], source = placing(kinds);
   const cells = kinds.map(k => k.place!.layers.reduce((n, l) => n + cellsRound(ground, l.cellM, l.reachM).length, 0));
-  expect(cells.reduce((a, b) => a + b, 0)).toBe(749);
+  expect(cells).toEqual([132, 204, 397]);
   const code = await program('count'), workers = await Promise.all(Array.from({ length: 4 }, () => start(code)));
   const maps = workers.map(() => 0), worlds = workers.map(() => 0);
   let requested = 0, pages = 0, sheets = 0, points = 0, outside = 0, causes = 0;
@@ -50,13 +50,13 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     jobs.know(GROUND_MAP, note.map, note);
     await new Promise<void>(resolve => {
       jobs.onDone(() => {
-        if (jobs.count.made + jobs.count.failed >= 429) resolve();
+        if (!jobs.active) resolve();
       });
       update();
     });
     jobs.know(GROUND_MAP, note.map, note);
     update();
-    expect(requested).toBe(429);
+    expect(requested).toBe(424);
     expect(pages).toBeGreaterThan(0);
     expect(pages).toBeLessThanOrEqual(requested);
     expect(sheets).toBeGreaterThan(0);
@@ -68,8 +68,8 @@ it('shares the landing map and makes ground on demand on four workers', async ()
     expect(worlds).toEqual([1, 1, 1, 1]);
     expect(maps).toEqual([1, 1, 1, 1]);
     expect(placer.idle).toBe(true);
-    expect(jobs.count).toEqual({ made: 429, failed: 0 });
-    expect(index.size).toBe(34133);
+    expect(jobs.count).toEqual({ made: 424, failed: 0 });
+    expect(index.size).toBe(28853);
   } finally {
     jobs.stop();
     await Promise.all(workers.map(w => w.terminate()));

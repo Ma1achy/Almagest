@@ -10,7 +10,7 @@ export interface Scene { preset: string; params: Record<string, unknown> }
 export const SPIRAL_SCENE: Scene = { preset: 'spiral', params: { seed: 628, generator: 'measured' } };
 // The reference pictures of these poses were made under the measured laws; the accepted look gives the spiral another scale.
 /** galaxyScale() of SPIRAL_SCENE; ism-poses.test.ts keeps it in step. Used only to place patches. */
-export const SPIRAL_KPC_PER_UNIT = 4.562626693154259;
+export const SPIRAL_KPC_PER_UNIT = 4.561158402422192;
 
 // A literature Milky Way stand-in on the 'barred' preset, independent of
 // arch/milky-way. Disc scale length 2.6 kpc (Bland-Hawthorn & Gerhard

@@ -1,5 +1,5 @@
 import { PC_PER_KM } from '../../core/physics/frames/coordinates';
-import { C } from '../../universe/time/cosmology';
+import { lightSpeedKmS as C } from '../../core/physics/cosmology/numbers';
 import { YEAR_S } from '../../universe/time/clock';
 import type { View } from '../../universe/sky';
 

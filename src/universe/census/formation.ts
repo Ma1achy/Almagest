@@ -1,6 +1,6 @@
 import * as det from '../../core/math/det';
 import { AGE_EDGES, AGE_GROUPS, galaxy, growthSpeed, haloPath, LAW, newLitPast, TIMES, type Ask, type Galaxy, type Past } from './galaxy';
-import { redshiftAt } from './cosmos';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { births, gradientShare, type BirthStep } from './returns';
 import { BAND_COUNT } from './starlight';
 
@@ -27,7 +27,7 @@ export interface Formation {
   at(R: number): Group[];
 }
 export function recall(g: Galaxy): Formation {
-  const z = g.satellite ? redshiftAt(g.infall) : g.z;
+  const z = g.satellite ? defaultCosmology().redshiftAtAgeGyr(g.infall) : g.z;
   return formation({ name: g.name, path: haloPath(g.halo, z, growthSpeed(g.name), g.causes), t: g.t, infall: g.satellite ? g.infall : undefined, host: g.host });
 }
 

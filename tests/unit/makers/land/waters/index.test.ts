@@ -1,3 +1,4 @@
+import { woodland } from '../../../search/field/woodland';
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
@@ -31,7 +32,7 @@ import {
 import { tideAt } from '../../../../../src/makers/land/waters/sea/tides';
 import { sayWatersFault, watersAsked } from '../../../../../src/makers/land/waters/verb';
 import { fieldOf, readField } from '../../../../../src/search/fields';
-import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
+import { fieldSite } from '../../../../../src/search/field/site';
 import { YEAR_S, filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import type { StarSystem } from '../../../../../src/universe/systems/record';
@@ -928,18 +929,15 @@ describe('currents, depth optics, vents, floating bodies, debug views, verb and 
       expect(f.sample, id).toBeDefined();
     }
 
-    const host = new FieldSource(1).host({
-      galaxy: { level: 10, cell: [12, -14, -17], path: [0] },
-      star: [9, 0, 0, 0, 76],
-      ticks: '0',
-      body: 'A1',
-    });
+    const host = woodland();
+    expect(host.body()?.make).toBe('sea');
     const seamA = fieldSite(host, { dir: direction(0, 1 - 1e-9, 0.31) });
     const seamB = fieldSite(host, { dir: direction(0, 1 + 1e-9, 0.31) });
     for (const id of ['planet.currents', 'planet.tides', 'planet.iceSheet', 'planet.waveHeight', 'planet.waterTable']) {
       const f = fieldOf(id);
       const va = readField(f, seamA);
       const vb = readField(f, seamB);
+      expect(va, id).not.toBeNull();
       if (typeof va === 'number' && typeof vb === 'number') {
         expect(Math.abs(va - vb), id).toBeLessThan(1e-5 * Math.max(1, Math.abs(va), Math.abs(vb)));
       } else {

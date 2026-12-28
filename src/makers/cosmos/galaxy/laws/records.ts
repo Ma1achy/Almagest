@@ -1,6 +1,6 @@
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { uniform } from '../../../../universe/census/chance';
-import { ageAt } from '../../../../universe/census/cosmos';
+import { ageGyr as ageAt } from '../../../../core/physics/cosmology';
 import type { Formation } from '../../../../universe/census/formation';
 import type { Galaxy } from '../../../../universe/census/galaxy';
 import type { Moment } from '../../../../universe/time/clock';

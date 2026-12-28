@@ -47,13 +47,13 @@ export function checkColumns() {
 
   // source: Storey & Hummer Case B at 10⁴ K and 100 cm⁻³.
   it.each([
-    ['spiral', 'd7032cb9d7643ec14a69e5e8f82090faddf1569ebc5d1049eaab636f2279f971', 'measured'],
-    ['barred', '9c106a299219962d5e6ffc1bed740ba87fc307c77a9946e2a14233c38688e840', 'measured'],
+    ['spiral', '7f4e70130bf17693dce8403ceeef005cc47169cfe23deeee7c17c894daf0dda0', 'measured'],
+    ['barred', '0959d44ad949bf06c6ee4dba73bcef755671b08ff3bbfeeae614862ff3ea9100', 'measured'],
     // source: Showcase birth heights in makers/cosmos/galaxy/generator/birthplace.ts.
-    ['spiral', 'b9c58eb38803a4363d8c288d845d3c4cfdd2bccc4d26154f5374f53d50c7c1b9', 'accepted', 'pattern'],
-    ['barred', 'b1d1268a930d87029d760b6cca2ba1a6ddfbc32498ddf2074c1fbacdb5e2d07d', 'accepted', 'pattern'],
-    ['spiral', '6a8ef6c87f82769e7c371123595b52a225e9c88f2a0c84279e059fafef1ccdac', 'accepted'],
-    ['barred', '422281af28ec5c05c21bb19690dbc3976c9d83c1c07b4ef4d7a8bc3a81d515de', 'accepted'],
+    ['spiral', '97c83bb68a5705c71893eeef68ab86c469fa35978a2c94abdeb7ab9205a99457', 'accepted', 'pattern'],
+    ['barred', '7933c811d444c1d7aede46edf8e2f4a246ae7a4db94dedfc4acc79ca3cc41850', 'accepted', 'pattern'],
+    ['spiral', '174fccba1331e882deaaa4e82824c4c19a5d21d4e1f1254a9bcc8c4da86d29b6', 'accepted'],
+    ['barred', 'acd486923e1cacc942a90ab04b8da8e4ca4b2461e016e2ce7cb2dd58c51d7cc8', 'accepted'],
   ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator, starGroups });
     const splats = legacyCatalogueBytes(records);
@@ -102,7 +102,7 @@ export function checkColumns() {
   it.each([
     ['pitchDeg', 17.4, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
     ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
-    ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
+    ['armStrength', .8605, .0002], ['armWidth', .2805, .0002], ['flocc', .24, .0002],
     ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
     ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .21, .001],

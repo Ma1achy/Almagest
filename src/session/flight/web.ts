@@ -2,7 +2,7 @@ import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { add, dot, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../../universe/catalogue/index';
-import { r200 } from '../../universe/census/cosmos';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { spacing, TIDE } from '../../universe/address/field';
 import { TILE, type GalaxyRecord } from '../../universe/interface';
 
@@ -12,7 +12,7 @@ const pitchMpc = spacing(TIDE);
 export const webCentreMpc = scale([1, 1, 1], TILE * pitchMpc / 2);
 
 export const insideWeb = (r: GalaxyRecord) => len(sub(mpcOf(r.place), webCentreMpc)) <= webRadiusMpc;
-export const virialMpc = (r: GalaxyRecord) => r200(r.galaxy.halo, r.galaxy.z) / 1000;
+export const virialMpc = (r: GalaxyRecord) => defaultCosmology().r200Kpc(r.galaxy.halo, r.galaxy.z) / 1000;
 
 function crossing(sky: Sky, clusterMpc: Vector3, shape: 'filament' | 'void') {
   // source: universe/interface Wish.density and the smoothing length of Sky.squeezed

@@ -23,7 +23,7 @@ async function original() {
 const ORIGINAL = [
   'd4375f31c80a89e877a8c539fc8085dced132d3b790ef7131db9f9bfb2991d82',
   '92aee1074a6137b03604307e28b41193255bcd59cb552fa98fb6e9725a72eddb',
-  '849e37a31420e727b4f1e68ebf3810ebd0a293feae66d38283225f2b8fc546bf',
+  'd976d360541ea6484ca0c59d09a63b792aae623345d5cdfeacff32f5bc8bfb1a',
 ];
 it('keeps every number of the original systems, living planets and galaxies with both shares down', async () => {
   expect(await original()).toEqual(ORIGINAL);

@@ -16,6 +16,7 @@ import { trackedFiles } from './tracked.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
+import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { PHYSICS_SAYS, physicsPlaces } from './architecture/physics-layers.mjs';
 import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
 import { resolveRuntime as resolved, triageRules } from './architecture/triage.mjs';
@@ -31,7 +32,6 @@ const GLOBALS = new Set(['globalThis', 'window', 'self']);
 export const PHYSICS = {
   'src/core/physics/dynamics/units.ts': new Set(['G', 'H0']),
   'src/core/physics/light/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
-  'src/universe/time/cosmology.ts': new Set(['H', 'OM', 'OB', 'NS', 'S8', 'T0', 'OR', 'OL', 'C', 'H0', 'DH', 'E']),
   'src/universe/systems/record.ts': new Set(['AU']),
   'src/kinds/cosmos/early-universe/background/sky.ts': new Set(['T0']),
   'src/kinds/life/microscopic/motion.ts': new Set(['KB']),
@@ -71,6 +71,7 @@ export const SAYS = {
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
+  ...COSMOLOGY_SAYS,
   ...PHYSICS_SAYS,
   ...SUFFIX_SAYS, ...STUFF_SAYS,
   ...FAILURE_SAYS,
@@ -198,13 +199,13 @@ export function places(files, bare = barePage(files), tables = files) {
     text.split('\n').forEach((line, i) => { const marker = /^\s*(?:\/\/|\/\*)\s*(@ts-(?:nocheck|ignore|expect-error))/.exec(line)?.[1]; if (marker) at('unchecked', i + 1, marker); });
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
     for (const id of shortExports(tree, file)) put('short', id, `exports ${id.text}`);
-    if (home === 'universe' || file.startsWith('src/core/physics/orbits/') || file === 'src/core/math/det.ts' || file === 'src/core/math/vec.ts')
+    if (home === 'universe' || file.startsWith('src/core/physics/orbits/') || file.startsWith('src/core/physics/cosmology/') || file === 'src/core/math/det.ts' || file === 'src/core/math/vec.ts')
       for (const node of inexact(tree)) put('exact', node, node.getText(tree).slice(0, 60));
     for (const [rule, node, what] of uses(tree, file)) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(cosmologyPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -238,7 +239,7 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
-  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(new Map([...tree].filter(([path]) => !files.has(path)))), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

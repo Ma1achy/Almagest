@@ -26,6 +26,8 @@ it('rejects a stale setting, a wrong unit, a moved visitor, a false sum and an a
   const pixel = { x: 160, y: 120, screenRgb8: [4,5,6], differenceRgb8: [0,0,0], parts: [{ sent: [4,4,6] }] };
   expect(judged('pixel', pixel, { on: 'chip' }).holds).toBe(false);
   expect(judged('look', { out: 'absent.png' }, {}).holds).toBe(false);
+  expect(judged('proof', { rows: [{ name: 'seam', verdict: 'fails', evidence: {} }] }, {}).holds).toBe(false);
+  expect(judged('proof', { rows: [{ name: 'seam', verdict: 'holds', evidence: { distanceM: 2 } }] }, {}).holds).toBe(true);
   expect(judged('record', { agrees: true, frames: 1 }, {}).holds).toBe(false);
   expect(judged('minerals', { body:'A', minerals:{ a:.6, b:.2 } }, {}).holds).toBe(false);
   expect(judged('life', { energyWm2:{ producer:1, eater:0, hunter:0, decomposer:0 }, kinds:[] }, {}).holds).toBe(true);

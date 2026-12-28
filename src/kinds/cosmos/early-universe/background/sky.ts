@@ -1,9 +1,12 @@
 // source: cloud/cmb sheets.py, eye.py, views.py, cluster.py
+import { defaultCosmology, today } from '../../../../core/physics/cosmology';
 import type { Slab, Triple } from '../core';
 
 // source: cloud/cmb background.py; K, cMpc
-export const T0 = 2.7255;
-export const LAYER = { near: 13685.559008587741, far: 13992.202111578688, middle: 13880.366360565236 };
+export const T0 = today.firstLightKelvin;
+// source: make-tables.py, near and far redshifts of the slab, optical depth one at z = 1090.6.
+const { comovingMpc } = defaultCosmology();
+export const LAYER = { near: comovingMpc(520), far: comovingMpc(2100), middle: comovingMpc(1090.6) };
 export const AXIS: Triple = [1, .3, .2];
 // source: cloud/cmb (fullsky.png)
 export const OLD_SEED = 7;

@@ -1,4 +1,4 @@
-import { ageAt, ETA_NOW, zOfEta } from '../../universe/time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { isCellIndex } from '../../universe/rows';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
@@ -17,9 +17,9 @@ export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['
   q.qualityTier = tier; q.nStellar = b.nStellarMacro; q.nDustEmit = q.dust > 0.01 ? b.nDustMacro : 0;
   return q;
 }
-export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = ETA_NOW) => {
+export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = defaultCosmology().etaNowMpc) => {
   const params = tiered(drawnParams(g, undefined, seed), tier);
-  if (eta !== ETA_NOW) params.stellarTimeMyr = (ageAt(zOfEta(eta)) - ageAt(0)) * 1000;
+  if (eta !== defaultCosmology().etaNowMpc) params.stellarTimeMyr = (defaultCosmology().ageGyr(defaultCosmology().redshiftAtEtaMpc(eta)) - defaultCosmology().ageGyr(0)) * 1000;
   return params;
 };
 export function catalogueAddress(key: string): Result<Address, { kind: 'not a galaxy of the catalogue'; key: string }> {

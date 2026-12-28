@@ -6,7 +6,7 @@ import { drawnSeed } from '../../universe/address';
 import { KINDS, type Galaxy } from '../../universe/census/galaxy';
 import type { GalaxyRecord, Place, Vec3 } from '../../universe/interface';
 import { axesOf, ballShare, keyOf, plainLight, type Seen } from '../../universe/sky';
-import { zOfEta } from '../../universe/time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import type { GalaxyChanges } from '../galaxy/changes';
 import { galaxyScene } from '../galaxy/scene';
 import type { SkyEpoch } from './epoch';
@@ -36,7 +36,7 @@ export function guestSeen(key: string, p: ProceduralGalaxyParams, r?: GalaxyReco
     const ball = old[28]! * g.bulge / Math.max(1e-9, g.light.r);
     const recent = (old[4]! + old[12]! + old[20]!) / Math.max(1e-9, g.light.r);
     return {
-      ...base, name: [g.name.hi, g.name.lo], axis: r.axis, turn: r.turn, eta: r.eta, z: zOfEta(r.eta),
+      ...base, name: [g.name.hi, g.name.lo], axis: r.axis, turn: r.turn, eta: r.eta, z: defaultCosmology().redshiftAtEtaMpc(r.eta),
       kind: Math.max(0, KINDS.indexOf(g.kind)), light, ball: ballShare(ball, recent),
       ballKpc: g.bulgeRadius, discKpc: 1.678 * g.discScale, flat: Math.min(1, 1.2 * g.thickness),
       round: g.spheroidAxis, dustPower: r.dustPower, dustK: r.dustTemperature, radio: r.radio, xray: r.xray,

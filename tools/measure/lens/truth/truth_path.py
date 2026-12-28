@@ -1,5 +1,4 @@
-"""What the old lensing study's own program gives, for tests/unit/engine/simulate/light/lens/path. python3 tools/measure/lens/truth/truth_path.py OLD OUT, where OLD is photoreal/tools/objects/lensing-system of the
-branch cloud/lensing-system. Writes path.json (rays: eye, direction, the last leg or null) and cluster.json (the two lens scenes of sheets 05 and 06, whole)."""
+"""What the old lensing study's own program gives, for tests/unit/engine/simulate/light/lens/path. python3 tools/measure/lens/truth/truth_path.py STUDY OUT, where STUDY is tools/studies/objects/lensing-system. Writes path.json (rays: eye, direction, the last leg or null) and cluster.json (the two lens scenes of sheets 05 and 06, whole)."""
 import json, math, os, sys
 import numpy as np
 OLD, OUT = sys.argv[1], sys.argv[2]; sys.path.insert(0, OLD)
@@ -33,7 +32,7 @@ json.dump(out, open(f'{OUT}/path.json', 'w'))
 def lens(c, name, bodies):
     L, T = c.arrays(); wide = [dict(at=[round(v, 9) for v in l[:3]], q=l[9], axis=list(l[12:15]), terms=[list(t) for t in T[int(l[10]):int(l[11])]]) for l in L]
     for w in wide: w['terms'] = [[float('%.12g' % v) for v in t] for t in w['terms']]; w['q'] = float('%.12g' % w['q']); w['axis'] = [float('%.12g' % v) for v in w['axis']]
-    return dict(name=name, far=c.D, layers=[C.chi(z) for z in C.ZS], wide=wide, light=[[float('%.9g' % v) for v in q] for q in c.light], **bodies)
+    return dict(name=name, far=c.D, layers=list(c.sources), wide=wide, light=[[float('%.9g' % v) for v in q] for q in c.light], **bodies)
 
 
 json.dump([lens(C.Cluster(), 'cluster', dict(seed=11, dens=.34, lum=1., wide_arcsec=110, exposure=2.)), lens(C.Cluster(stars=False), 'dark', dict(seed=11, dens=.34, lum=1., wide_arcsec=110, exposure=2.)),

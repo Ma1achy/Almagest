@@ -5,7 +5,7 @@ import { graphLink, restoreGraph } from '../camera/graph/link';
 import { markWhole } from '../../run/fields/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../../makers/cosmos/galaxy/physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../camera/state';
-import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../core/physics/cosmology';
 import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 import { USUAL_UNIVERSE, isUniverse } from '../../../core/random/universe';
 import type { CameraState, GoToFlightState } from '../camera/flight/state';
@@ -198,7 +198,7 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
     }
   }
   if (state.camera && state.params && state.obs) {
-    if (state.obs.redshiftZ) state.obs.distanceMpc = luminosityDistanceMpc(state.obs.redshiftZ);
+    if (state.obs.redshiftZ) state.obs.distanceMpc = defaultCosmology().luminosityDistanceMpc(state.obs.redshiftZ);
     const saved = state.camera as CameraState | CameraStateV2;
     const v = 'anchor' in saved && saved.schema === 2 ? saved : migrateCameraV1(state.camera,state.params,state.obs);
     state.camera = restoreCamera(v);

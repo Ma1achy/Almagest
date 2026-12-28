@@ -95,18 +95,20 @@ describe('the census of a small spiral', () => {
     expect(med(b.map(r => r.radiusPc))).toBeGreaterThan(1.3 * med(a.map(r => r.radiusPc))); expect(med(b.map(r => r.n))).toBeLessThan(0.6 * med(a.map(r => r.n)));
   });
   it('explodes at the rate its star formation gives', () => { expect(c.ccRate / (c.sfr * 100 * L.HEAVY_PER_MSUN)).toBeCloseTo(1, 0); });
-  it('counts what the old branch counted', () => {
-    // source: cloud/nebula-census-2 at equal scene and activity, one percent allowance for merged fronts and birth locations.
-    const old = {
-      complexes: 125526, regions: 18019, blasts: 7930, wolfRayet: 925, q: 2.608356551098088e53,
-      scale: .4760610244986965, ccRate: 1.5357799999989463, iaRate: .3663063106413166,
-      msun: [307598.3649996308, 148990.11363434145], ageMyr: [32.30331909377128, 21.82828297186643],
-      r: [3.6672515234291003, 7.466232189412215]
+  it('counts the complexes and sources of the shared cosmic clock', () => {
+    // source: seed and activity above, first two complexes in slot order with the shared expansion history.
+    const expected = {
+      complexes: 125581, regions: 18013, blasts: 7957, wolfRayet: 918, q: 2.6184325738062855e53,
+      scale: .4742290881940073, ccRate: 1.5375999999989431, iaRate: .3663063106413166,
+      msun: [307004.27840872906, 148516.37070368553], ageMyr: [32.30331909377128, 21.82828297186643],
+      r: [3.6710060840781495, 7.469160822633395]
     };
     const n = galaxyCensus(ctx, gas, activity);
-    expect([n.complexes.length, n.blasts.length, n.wolfRayet.length]).toEqual([old.complexes, old.blasts, old.wolfRayet]);
-    expect(Math.abs(n.regions.length / old.regions - 1)).toBeLessThan(.01);
-    for (const k of ['q', 'scale', 'ccRate', 'iaRate'] as const) expect(n[k] / old[k], k).toBeCloseTo(1, 7);
-    for (const k of ['msun', 'ageMyr', 'r'] as const) old[k].forEach((x, i) => { expect(n.complexes[i]![k] / x, k).toBeCloseTo(1, 7); });
+    expect([n.complexes.length, n.blasts.length, n.wolfRayet.length]).toEqual([expected.complexes, expected.blasts, expected.wolfRayet]);
+    expect(n.regions).toHaveLength(expected.regions);
+    // source: cloud/nebula-census-2 at equal scene and activity, one percent allowance for merged fronts and birth locations.
+    expect(Math.abs(n.regions.length / 18019 - 1)).toBeLessThan(.01);
+    for (const k of ['q', 'scale', 'ccRate', 'iaRate'] as const) expect(n[k] / expected[k], k).toBeCloseTo(1, 7);
+    for (const k of ['msun', 'ageMyr', 'r'] as const) expected[k].forEach((x, i) => { expect(n.complexes[i]![k] / x, k).toBeCloseTo(1, 7); });
   });
 });

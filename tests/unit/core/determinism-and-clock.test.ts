@@ -1,7 +1,7 @@
 import { valueOf } from '../names/value';
 import { describe, expect, it } from 'vitest';
 import { addressRow, keyOf, openCatalogue } from '../../../src/universe/catalogue';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import * as det from '../../../src/core/math/det';
 import { type Cone, type FarEntries, type Place } from '../../../src/universe/interface';
 import { Pool, type Call, type Post } from '../../../src/universe/web/pool';
@@ -16,6 +16,8 @@ import { CELLS, direction } from '../../../src/core/math/cube';
 import { advance, STILL, visitor, type Wish, type World } from '../../../src/engine/simulate/solid/visitor';
 
 import { mulberry32 } from '../../../src/makers/cosmos/galaxy/presets/from-votes-photometric';
+
+const cosmos = defaultCosmology();
 
 function sameBytes(a: FarEntries, b: FarEntries) {
   expect(a.count).toBe(b.count);
@@ -50,9 +52,9 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     const nearHome: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };
 
     const cones: Cone[] = [
-      { etaNow: ETA_NOW, s: 1, origin: farNegativeCorner, apex: farNegativeCorner, axis: [-0.6, 0.8, 0], cosHalf: Math.cos(0.18), chi: [0, 24], cut: { magnitude: 14.0 } },
-      { etaNow: ETA_NOW, s: 1, origin: farDeep, apex: farDeep, axis: [0, -0.70710678, 0.70710678], cosHalf: Math.cos(0.18), chi: [0, 24], cut: { magnitude: 14.0 } },
-      { etaNow: ETA_NOW, s: 0, origin: nearHome, apex: nearHome, axis: [1, 0, 0], cosHalf: Math.cos(0.18), chi: [5, 24], cut: { magnitude: 14.0 } },
+      { etaNow: cosmos.etaNowMpc, s: 1, origin: farNegativeCorner, apex: farNegativeCorner, axis: [-0.6, 0.8, 0], cosHalf: Math.cos(0.18), chi: [0, 24], cut: { magnitude: 14.0 } },
+      { etaNow: cosmos.etaNowMpc, s: 1, origin: farDeep, apex: farDeep, axis: [0, -0.70710678, 0.70710678], cosHalf: Math.cos(0.18), chi: [0, 24], cut: { magnitude: 14.0 } },
+      { etaNow: cosmos.etaNowMpc, s: 0, origin: nearHome, apex: nearHome, axis: [1, 0, 0], cosHalf: Math.cos(0.18), chi: [5, 24], cut: { magnitude: 14.0 } },
     ];
 
     const skyForward = openCatalogue({ seed: 42 });
@@ -89,7 +91,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
   it('produces bit-identical catalogue entries across 1 worker vs 4 sharded workers', async () => {
     const place: Place = { cell: [-1024, -2048, 3072], offset: [250000, -500000, 125000] };
     const cone: Cone = {
-      etaNow: ETA_NOW, s: 1, origin: place, apex: place,
+      etaNow: cosmos.etaNowMpc, s: 1, origin: place, apex: place,
       axis: [0.57735027, -0.57735027, 0.57735027], cosHalf: Math.cos(1.4),
       chi: [0, 25], cut: { magnitude: 13.0 },
     };

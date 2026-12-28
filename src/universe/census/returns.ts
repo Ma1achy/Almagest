@@ -1,6 +1,6 @@
 import * as det from '../../core/math/det';
 import { AGE_EDGES, TIMES, type Past } from './galaxy';
-import { FURTHEST_GYR } from './cosmos';
+import { FURTHEST_GYR } from '../time/limit';
 
 export interface BirthStep {
   oldGyr: number;

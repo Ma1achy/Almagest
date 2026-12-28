@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../../../core/result';
 import { body, bodyReach, CLUMP_COLUMN, coreAndSkirt, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
-import { G, H0 } from '../../../../core/physics/dynamics/units';
+import { defaultCosmology, today } from '../../../../core/physics/cosmology';
 import { hashCellKey, vtRootLevel } from '../../../../universe/web/lattice';
 import type { RootFault, VtTree } from '../tree/index';
 import { random } from '../../../../core/random/scene';
@@ -30,7 +30,7 @@ const einasto = (r: number, r200: number) => Math.exp(-2/.678*((r/(.81*r200))**.
 
 // source: arXiv 1603.04057
 export function clumpConcentration(m: number, rOverR200: number) {
-  const L = Math.log10(m*(10*H0)/1e8);
+  const L = Math.log10(m * today.hubbleOver100 / 1e8);
   return 19.9*(1-.195*L+(.089*L)**2+(.089*L)**3)*(1-.54*Math.log10(Math.min(2, Math.max(.05, rOverR200))));
 }
 
@@ -51,7 +51,7 @@ export function clumpTerms(tau: number, few = false): Term[] {
 
 const nfw = (x: number) => Math.log1p(x)-x/(1+x);
 export function trim(host: GalaxyHalo, R: number, mass: number, infall = false, ease = 1) {
-  const { r200 } = host.shape, own = Math.cbrt(G*mass/(100*H0*H0)), rs = own/clumpConcentration(mass, R/r200);
+  const { r200 } = host.shape, own = defaultCosmology().r200Kpc(mass, 0), rs = own/clumpConcentration(mass, R/r200);
   const inside = enclosedOf(host.terms, R);
   const tidal = (m: number) => ease*R*Math.cbrt(m/(3*inside));
   if (!infall) return { rs, cut: Math.max(.4*rs, tidal(mass)), mass };

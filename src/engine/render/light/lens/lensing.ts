@@ -1,3 +1,4 @@
+import { efficiency, survey } from '../../../simulate/light/lens/mass/planes';
 import {
   cameraFocalPx,
   cameraRotationMatrix,
@@ -77,22 +78,7 @@ export function artefactModeToIndex(mode: ArtefactOverlayMode | undefined): numb
 export function lensingDistanceRatioEta(zLens: number, zSource: number): number {
   const zl = Math.max(zLens, 0.005);
   const zs = Math.max(zSource, zl + 0.02);
-  const comovingChi = (zMax: number): number => {
-    const N = 16;
-    const h = zMax / N;
-    const ezInv = (z: number): number => {
-      const zp1 = 1.0 + z;
-      return 1.0 / Math.sqrt(0.3 * zp1 * zp1 * zp1 + 0.7);
-    };
-    let s = ezInv(0) + ezInv(zMax);
-    for (let i = 1; i < N; i++) {
-      s += (i % 2 === 1 ? 4.0 : 2.0) * ezInv(i * h);
-    }
-    return (s * h) / 3.0;
-  };
-  const chiL = comovingChi(zl);
-  const chiS = Math.max(comovingChi(zs), 1e-5);
-  return Math.min(Math.max((chiS - chiL) / chiS, 0.05), 0.98);
+  return Math.min(Math.max(efficiency(survey(zl), survey(zs)), 0.05), 0.98);
 }
 
 export interface CompiledLensAndSkyUniforms {

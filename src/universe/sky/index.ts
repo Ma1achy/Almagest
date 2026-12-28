@@ -3,7 +3,8 @@ import { keyOf, addressRow } from '../rows';
 import { addLight } from '../census/starlight';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
 import { hydrogen, lightAt, readFlux } from '../time/light';
-import { T0, zAtChi } from '../time/cosmology';
+import { firstLightKelvin as T0 } from '../../core/physics/cosmology/numbers';
+import { defaultCosmology } from '../../core/physics/cosmology';
 
 // source: default_sed_v2.json (nMgy of 1e6 r-Suns at 1 Mpc)
 const NMGY = 1380.384265e-6;
@@ -259,7 +260,7 @@ const EDGES = [0.19, 0.29, 0.41, 0.54, 0.68, 0.82, 1.3];
 
 /** Light a square arcsecond of all galaxies too faint to be listed, from the catalogue's `mean` (KNOTS rows of 8 bands, light a comoving Mpc^3). */
 export function unresolved(mean: Float32Array, knots: Float64Array, waves: readonly number[]): number[] {
-  const chi = Array.from(knots, chiOf);
+  const chi = Array.from(knots, defaultCosmology().comovingMpc);
   return waves.map(um => {
     let sum = 0;
     for (let k = 0; k < knots.length; k++) {
@@ -270,7 +271,6 @@ export function unresolved(mean: Float32Array, knots: Float64Array, waves: reado
     return sum / (ARCSEC * ARCSEC);
   });
 }
-const chiOf = (z: number) => { let a = 0, b = 14200; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (zAtChi(m) < z) a = m; else b = m; } return (a + b) / 2; };
 
 export function pickSpot(all: readonly Spot[], x: number, y: number, slack = 12): Spot | null {
   let best: Spot | null = null, least = Infinity;

@@ -1,4 +1,5 @@
 [
+ {"rule":"cosmology","key":"src/makers/cosmos/galaxy/laws/structure/between.ts: constant 2.77536627e11"},
  {"rule":"dev-only","key":"src/core/physics/orbits/lambert.ts"},
  {"rule":"dev-only","key":"src/core/physics/orbits/repulsion.ts"},
  {"rule":"dev-only","key":"src/engine/run/things/joints.ts"},

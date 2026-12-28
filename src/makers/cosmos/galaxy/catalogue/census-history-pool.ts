@@ -1,4 +1,4 @@
-import { ageAt } from '../../../../universe/census/cosmos';
+import { ageGyr as ageAt } from '../../../../core/physics/cosmology';
 import { formation } from '../../../../universe/census/formation';
 import { pathOf } from '../../../../universe/census/population';
 import { lightSince, METALS, BAND_COUNT, METALLICITY_COUNT } from '../../../../universe/census/starlight';

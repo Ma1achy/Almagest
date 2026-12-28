@@ -10,7 +10,7 @@ import { meetingGridAt } from '../../../../../../src/makers/cosmos/galaxy/laws/l
 import { starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
-import { OB, OM } from '../../../../../../src/universe/time/cosmology';
+import { ordinaryMatterShare as OB, matterShare as OM } from '../../../../../../src/core/physics/cosmology/numbers';
 
 describe('shape from causes', () => {
   const causes = USUAL_SPIRAL_RECORD.causes;

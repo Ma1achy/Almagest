@@ -96,6 +96,6 @@ export const effects = {
   film: (d, c) => c.png && d.state === 'done' && 'completed strip read back',
   sheet: (d, c) => c.html && 'printable HTML read back',
   record: (d, c) => d.agrees && positive(d.frames) && c.movie && d.frames + ' frames checked against the clock',
-  bench: d => d.benches?.length && d.benches.length + ' benchmarks',
-  proof: d => d.passed === true && d.checks?.length && d.checks.length + ' checks passed',
+  bench: d => d.routes.length && d.motions.length && d.routes.length + ' routes',
+  proof: d => d.rows.length && d.rows.every(r => r.verdict === 'holds' && r.evidence) && d.rows.length + ' proofs hold',
 };

@@ -1,3 +1,4 @@
+import { woodland } from './woodland';
 import { valueOf } from '../../names/value';
 import { elementMaps } from '../../../../tools/measure/universe/element-maps';
 import { totalMass } from '../../../../src/universe/elements';
@@ -15,7 +16,6 @@ import { fieldAnswer, fieldOf, fields } from '../../../../src/search/fields';
 import { fieldPage, type FieldPage, type FieldView } from '../../../../src/search/field/page';
 import { serveSearch, type FromSearch } from '../../../../src/search/service';
 import { writeFieldSheet } from '../../../../tools/measure/universe/field-sheet';
-import { FieldSource } from '../../../../src/search/field/site';
 
 it('keeps zero, missing data, labels and powers of ten distinct', () => {
   const f = fieldOf('galaxy.HI'), p = valueOf(colourSamples(f, [null, 0, 1, 10, 100], [1, 100]));
@@ -51,17 +51,14 @@ it('returns the same shared nodes across detail, borders and independent worker 
 }, 120000);
 
 function fixture() {
-  // source: seed 1 catalogueSample().findWorld() in field-register.test.ts
-  const host = new FieldSource(1).host({
-    galaxy: { level: 10, cell: [12, -14, -17], path: [0] },
-    star: [9, 0, 0, 0, 76], ticks: '0', body: 'A1', region: '0.0.0', belt: 'A~1',
-  });
+  const host = woodland();
   expect(host.body()?.make).toBe('sea');
   expect(host.regions().has(host.address.region!)).toBe(true);
+  expect(host.regions().get(host.address.region!)!.elements!.Fe).toBeGreaterThan(0);
   expect(host.system()!.belts.some(b => b.id === host.address.belt)).toBe(true);
   const level = causeLevel(host.body()!.radius), step = 2 / (CELLS * 2 ** level);
-  // source: seed 1, A1: woodland some 500 m up; face 0 is all sea.
-  const face = 1, u = -.75 + 8 * step, v = 8 * step;
+  // source: woodland on A1 at 139 m, on shared nodes at the cause level and finer.
+  const face = 1, u = .75 + 8 * step, v = -.75 + 8 * step;
   const radius = host.record()!.galaxy.discScale;
   const point = {
     webMpc: mpcOf(host.record()!.place), discKpc: [radius, 0, 0] as [number, number, number],

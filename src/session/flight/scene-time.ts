@@ -6,7 +6,7 @@ import { myrAt, stageAt, stageStart, STAGE_SECONDS } from '../../makers/cosmos/g
 import { SPAN } from '../../kinds/cosmos/early-universe/web/flight';
 import { AGES } from '../../kinds/cosmos/early-universe/gas/young/view';
 import { moment, seconds, steps, YEAR_S, type Moment } from '../../universe/time/clock';
-import { ageAt } from '../../universe/time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import type { UniverseClock } from '../../universe/time/clock';
 import type { GalaxyScenarioSpec } from '../../makers/cosmos/galaxy/presets/index';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
@@ -28,7 +28,7 @@ export const TIMELINE_RATE = 2.1 * STAGE_SECONDS;
 const MYR_S = 1e6 * YEAR_S, GYR_S = 1000 * MYR_S;
 type Setting = 'mTime' | 'groupTimeMyr' | 'encounterMyr' | 'webMoment' | 'webAge';
 
-const startGyr = (s: Timeline) => s.obs.began ?? ageAt(0);
+const startGyr = (s: Timeline) => s.obs.began ?? defaultCosmology().ageGyr(0);
 export function timeOf(s: Timeline, key: Setting, value: number): Moment {
   const p = s.activeScenario.params;
   switch (key) {

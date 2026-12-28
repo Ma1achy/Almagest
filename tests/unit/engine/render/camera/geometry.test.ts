@@ -5,7 +5,7 @@ import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, 
   screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../../../../src/engine/render/camera/state';
 import { scenarioState } from '../../run/config/scenario-state';
-import { luminosityDistanceMpc } from '../../../../../src/universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../../../src/core/physics/cosmology';
 import { displayAreaRatio, renderGrid } from '../../../../../src/engine/render/camera/grid';
 import { galaxyScale } from '../../../../../src/makers/cosmos/galaxy/scene/units';
 import { seenObs } from '../../../../../src/engine/render/camera/senses/seen';
@@ -15,10 +15,12 @@ import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '..
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../../src/engine/run/config/physical-cameras.gen';
 import { computeCameraFRatio, computeCameraPixelScaleArcsec } from '../../../../../src/engine/render/camera/optics';
 
+const cosmos = defaultCosmology();
+
 describe('physical camera', () => {
   it('agrees with astropy.cosmology.Planck18 luminosity_distance (Mpc)', () => {
     for (const [z,d] of [[.01,44.64710613],[.023,103.69175158],[.1,475.82226751],[.5,2919.62495218],
-      [1,6791.2689423],[2,15924.56665166]] as const) expect(luminosityDistanceMpc(z)).toBeCloseTo(d,4);
+      [1,6791.2689423],[2,15924.56665166]] as const) expect(cosmos.luminosityDistanceMpc(z)).toBeCloseTo(d,4);
   });
 
   it('keeps a picked feature under the cursor and the optical field fixed over four decades', () => {
@@ -102,7 +104,7 @@ describe('physical camera', () => {
     }
     const local = brightness(0,100);
     expect(brightness(0,200)/local).toBeCloseTo(1,10);
-    for (const z of [.023,.1,.5,1,2]) expect(brightness(z,luminosityDistanceMpc(z))/local).toBeCloseTo((1+z)**-3,10);
+    for (const z of [.023,.1,.5,1,2]) expect(brightness(z,cosmos.luminosityDistanceMpc(z))/local).toBeCloseTo((1+z)**-3,10);
   });
 
   it('gives light met inside the galaxy no redshift, and leaves that eye where it is', () => {
@@ -111,7 +113,7 @@ describe('physical camera', () => {
     expect(inside.obs.redshiftZ).toBeGreaterThan(0);
     expect(seenObs(inside.params,inside.camera,inside.obs).redshiftZ).toBe(0);
     const eye = [...inside.camera.flyPos!];
-    Object.assign(inside.obs,{redshiftZ:.5,distanceMpc:luminosityDistanceMpc(.5)});
+    Object.assign(inside.obs,{redshiftZ:.5,distanceMpc:cosmos.luminosityDistanceMpc(.5)});
     placeTarget(inside.camera,inside.params,inside.obs);
     expect(inside.camera.flyPos).toEqual(eye);
     const outside = scenarioState(512,512,'spiral');

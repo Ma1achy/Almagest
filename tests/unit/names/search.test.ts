@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
 import { steps, YEAR_S } from '../../../src/universe/time/clock';
 import { NONE } from '../../../src/universe/common';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { nowIn } from '../../../src/universe/time/now';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { ALL_SCENARIOS } from '../../../src/makers/cosmos/galaxy/presets';
@@ -15,9 +15,11 @@ import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search
 import { worldKind, type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Vec3 } from '../../../src/universe/interface';
 
+const cosmos = defaultCosmology();
+
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
 const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as Vector3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
-const sky = openCatalogue({ seed: 1 }), place = valueOf(sky.recordNow(HOME, ETA_NOW)).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
+const sky = openCatalogue({ seed: 1 }), place = valueOf(sky.recordNow(HOME, cosmos.etaNowMpc)).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
 const isHit = (x: Hit | Told): x is Hit => 'where' in x;
 const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
 
@@ -48,7 +50,7 @@ describe('finding', () => {
   it('nearest galaxies come nearest first and are really there', async () => {
     const { hits } = await all(f, 'galaxy', { max: 12 }); expect(hits.length).toBe(12); expect(hits[0]!.where.galaxy).toEqual(HOME); expect(hits[0]!.distance).toBeLessThan(1);
     const d = hits.map(h => h.distance!); expect(d).toEqual([...d].sort((a, b) => a - b)); for (const h of hits) expect(f.about(h.where)).toEqual(h);
-    const e = sky.around(place, 2, { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } }, 1e10), inside = new Set(Array.from({ length: e.count }, (_, i) => JSON.stringify(addressRow(e, i)))); expect(hits.filter(h => h.distance! < 1.9e6).every(h => inside.has(JSON.stringify(h.where.galaxy)))).toBe(true);
+    const e = sky.around(place, 2, { etaNow: cosmos.etaNowMpc, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } }, 1e10), inside = new Set(Array.from({ length: e.count }, (_, i) => JSON.stringify(addressRow(e, i)))); expect(hits.filter(h => h.distance! < 1.9e6).every(h => inside.has(JSON.stringify(h.where.galaxy)))).toBe(true);
   });
   it('by number and by name, from what it has itself given', async () => {
     const world = (await all(f, 'planet', { max: 3 })).hits[2]!, galaxy = (await all(f, 'spiral', { max: 1 })).hits[0]!;

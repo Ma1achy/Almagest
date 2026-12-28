@@ -1,6 +1,6 @@
 """What the old solver finds, as the small table that the page reads (src/kinds/cosmos/early-universe/tables.bin).
 
-background.py, boltzmann.py and field.py are those of cloud/cmb 517aead3a, unchanged. They need numpy, scipy and numba; nothing of them runs on the page.
+The solver uses numpy, scipy and numba and gets its background from the engine.
 usage: python3 tools/studies/objects/cmb/make-tables.py [out]      about a minute; the solver's own answers are kept in cache/
 """
 import os
@@ -38,8 +38,12 @@ y = bz.modes()[2]
 z = np.expm1(-x)
 put("lk", np.log(ks), True)
 put("x", x, True)
-put("chi", bg.ETA0 - np.interp(x, bg.X, bg.ETA), True)
-put("cosmos", [bg.H0, bg.OM, bg.OR, bg.OL, bg.T0], True)
+Z0, Z1 = 520.0, 2100.0
+sample = np.asarray(bg.history([*z.tolist(), Z0, Z1, 1090.6])["samples"])
+R0, R1, RS = sample[-3:, 4]
+put("chi", sample[:-3, 4], True)
+put("hubble", sample[:-3, 0], True)
+put("cluster", bg.CLUSTER, True)
 put("primal", [bg.AS, bg.KP, bg.NS], True)
 
 
@@ -69,7 +73,6 @@ c[2:] = (a["TT"] - b["TT"])[:1534] * u[2:]
 put("restTT", np.maximum(c, 0), True)
 
 # layer.py: bake and opacity_table
-Z0, Z1 = 520.0, 2100.0
 m = np.flatnonzero((z > Z0 * 0.96) & (z < Z1 * 1.04))
 xs, zs = x[m], z[m]
 sl = np.gradient(np.log(bg.x_relic(zs)), np.log1p(zs))
@@ -81,17 +84,10 @@ for band in range(8):
     U, V = fixed_sign(*f.split_time(ks, np.arange(S.shape[1]) * 0.003, S, band, 0.02, top=9))
     put(f"B0{band}U", U)
     put(f"B0{band}V", V / np.repeat(scale, len(m)))
-R0, R1, RS = float(bg.chi(Z0)), float(bg.chi(Z1)), float(bg.chi(1090.6))
 rr = np.linspace(R0 - 400, R1 + 40, 2400)
 zr = bg.z_at_chi(rr)
 put("kappa", np.log(bg.NH0 * bg.x_relic(zr) * bg.SIGT * bg.MPC * (1 + zr) ** 2))
 put("layer", [R0, R1, RS, rr[0], rr[1] - rr[0]], True)
-# ln(1+z) and age (Gyr) at even distances from home, to behind the layer
-far = np.linspace(0, float(bg.chi(2600.0)), 4096)
-put("far", [far[1]], True)
-put("lnz", np.log1p(bg.z_at_chi(far)))
-put("lnage", np.log(bg.age(bg.z_at_chi(far))))
-
 with open(OUT, "wb") as o:
     o.write(struct.pack("<I", len(rows)))
     for name, v in rows:
@@ -103,6 +99,5 @@ if len(sys.argv) < 2 or len(sys.argv) > 2:
     import base64
     import json
     text = lambda a: base64.b64encode(np.ascontiguousarray(a, "<f4").tobytes()).decode()
-    d = np.linspace(0, float(bg.chi(2600.0)), 2048)
-    json.dump({"from": float(rr[0]), "step": float(rr[1] - rr[0]), "lnKappa": text(np.log(bg.NH0 * bg.x_relic(zr) * bg.SIGT * bg.MPC * (1 + zr) ** 2)),
-               "farStep": float(d[1]), "lnZ": text(np.log1p(bg.z_at_chi(d)))}, open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../../src/kinds/cosmos/early-universe/background/far.json"), "w"))
+    json.dump({"from": float(rr[0]), "step": float(rr[1] - rr[0]), "lnKappa": text(np.log(bg.NH0 * bg.x_relic(zr) * bg.SIGT * bg.MPC * (1 + zr) ** 2))},
+              open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../../src/kinds/cosmos/early-universe/background/far.json"), "w"))

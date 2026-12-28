@@ -45,6 +45,7 @@ const join = (...parts: Uint8Array[]) => {
 };
 
 const FLOAT = 254, LONG = 255;
+const matchTag = (count: number) => 128 + count - 4;
 const numberByte = (x: number) => x === 45 || x === 46 || x >= 48 && x <= 57;
 
 // source: LZ77 with a 16-bit offset and literal runs of up to 128 bytes. Multiplicative hash uses 2^32 / the golden ratio.
@@ -72,8 +73,7 @@ export function linkText(bytes: Uint8Array, state: string | undefined | false): 
       start += count;
     }
   };
-  for (let i = start; i + 4 <= data.length; i++) {
-    while (indexed <= i) index(indexed++);
+  const match = (i: number) => {
     let distance = 0, count = 0;
     // source: the 16-bit match window. Limit comparisons on long repeated input.
     let left = 32;
@@ -83,6 +83,14 @@ export function linkText(bytes: Uint8Array, state: string | undefined | false): 
       while (n < 65535 && i + n < data.length && data[at + n] === data[i + n]) n++;
       if (n > count) { count = n; distance = i - at; }
       if (n === 65535 || i + n === data.length) break;
+    }
+    return { distance, count };
+  };
+  for (let i = start; i + 4 <= data.length; i++) {
+    while (indexed <= i + 1 && indexed + 4 <= data.length) index(indexed++);
+    const { distance, count } = match(i);
+    if ((count || numberByte(data[i]!)) && matchTag(count) < FLOAT && i + 4 < data.length) {
+      if (match(i + 1).count > Math.max(4, count + 1)) continue;
     }
     if (count < 9 && numberByte(data[i]!)) {
       let end = i;
@@ -98,7 +106,7 @@ export function linkText(bytes: Uint8Array, state: string | undefined | false): 
     }
     if (!count) continue;
     literals(i);
-    const tag = 128 + count - 4;
+    const tag = matchTag(count);
     out.push(tag >= FLOAT ? LONG : tag, distance >> 8, distance & 255);
     if (tag >= FLOAT) out.push(count >> 8, count & 255);
     start = i + count;

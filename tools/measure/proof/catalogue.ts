@@ -12,15 +12,18 @@ import { HOME } from '../../../src/universe/address/home';
 import { drawnSeed } from '../../../src/universe/address';
 import { addressRow, keyOf, mpcOf, NOW, pickRows, placeOf, Sky } from '../../../src/universe/catalogue';
 import { YEAR_S } from '../../../src/universe/time/clock';
-import { C, ETA_NOW } from '../../../src/universe/time/cosmology';
+import { lightSpeedKmS as C } from '../../../src/core/physics/cosmology/numbers';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { ENTRY_BYTES, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../../src/universe/interface';
 import { between, pickSpot, readEntries, skyTable, spots, type View } from '../../../src/universe/sky';
 import { isComposed } from '../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 
+const cosmos = defaultCosmology();
+
 export const lightYears = (distanceMpc: number) => distanceMpc * UNIVERSE_CELL_PC / PC_PER_KM / (C * YEAR_S);
 export const distanceMpc = (a: Place, b: Place) => Math.hypot(...between(a, b));
 export const newSky = (reverse: boolean) => new Sky({ seed: USUAL_UNIVERSE, hostRoom: reverse ? 12e6 : 32e6, fieldRoom: 96e6 });
-export const homeOf = (sky: Sky) => checked(sky.recordNow(HOME, ETA_NOW)).place;
+export const homeOf = (sky: Sky) => checked(sky.recordNow(HOME, cosmos.etaNowMpc)).place;
 
 export interface Stop { id: string; center: Place; fixed?: Address }
 export const stepsMpc = [8, 20, 50, 120, 300, 700, 1600, 3600, 8000, 18000];
@@ -72,7 +75,7 @@ const shiftsMpc: [Vec3, Vec3] = [[0.35, -0.25, 0.20], [-0.30, 0.40, -0.15]];
 
 export function neighbourhood(sky: Sky, stop: Stop, reverse: boolean) {
   const eye = placeOf(add(mpcOf(stop.center), shiftsMpc[Number(reverse)]!));
-  if (reverse && stop.fixed) checked(sky.recordNow(stop.fixed, ETA_NOW));
+  if (reverse && stop.fixed) checked(sky.recordNow(stop.fixed, cosmos.etaNowMpc));
   const nearby = sky.around(eye, radiusMpc + distanceMpc(eye, stop.center), NOW, leastHaloMsun);
   const inside = readEntries(nearby, stop.center, nearby.count).filter(s => Math.hypot(...s.at) <= radiusMpc);
   const rows = pickRows(nearby, inside.map(s => s.row));
@@ -88,7 +91,7 @@ export function neighbourhood(sky: Sky, stop: Stop, reverse: boolean) {
 
 export function sighting(sky: Sky, home: Place, reverse: boolean) {
   const cone: Cone = {
-    origin: home, etaNow: ETA_NOW, s: 1, apex: home, axis: [1, 0, 0],
+    origin: home, etaNow: cosmos.etaNowMpc, s: 1, apex: home, axis: [1, 0, 0],
     cosHalf: Math.cos(0.004), chi: [1035, 1060], cut: { magnitude: 21.5 },
   };
   const view: View = {
@@ -115,7 +118,7 @@ export function sighting(sky: Sky, home: Place, reverse: boolean) {
   const fromHome = pickRows(rows, [target.seen.row]), fromNext = pickRows(nearby, [other.row]);
   assert.deepEqual(fromNext.gpu, fromHome.gpu);
   assert.deepEqual(reopen(sky, fromNext, reverse), [seen]);
-  const today = checked(sky.recordNow(address, ETA_NOW));
+  const today = checked(sky.recordNow(address, cosmos.etaNowMpc));
   assert.deepEqual(today.galaxy.name, seen.galaxy.name);
   assert.ok(seen.eta < today.eta && seen.galaxy.z > 0);
   const stop: Stop = { id: 'CONE', center: today.place, fixed: address };

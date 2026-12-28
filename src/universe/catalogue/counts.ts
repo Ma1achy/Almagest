@@ -1,5 +1,5 @@
 import * as det from '../../core/math/det';
-import { chiAt } from '../time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { openCatalogue } from './index';
 import { KNOTS } from '../interface';
 import { hydrogen, lightAt } from '../time/light';
@@ -19,8 +19,8 @@ export function countBins(um: number, edges: readonly number[], sky = openCatalo
     for (let j = 0; j < parts; j++) {
       const f = (j + .5) / parts, z = at(f), rest = um / (1 + z);
       if (rest < .0912) continue;
-      const volume = (det.whole(chiAt(at((j + 1) / parts)), 3) - det.whole(chiAt(at(j / parts)), 3)) / 3 * det.whole(Math.PI / 180, 2);
-      const flux = dimming(chiAt(z), z) * hydrogen(um, z);
+      const volume = (det.whole(defaultCosmology().comovingMpc(at((j + 1) / parts)), 3) - det.whole(defaultCosmology().comovingMpc(at(j / parts)), 3)) / 3 * det.whole(Math.PI / 180, 2);
+      const flux = dimming(defaultCosmology().comovingMpc(z), z) * hydrogen(um, z);
       for (const [{ light, weight }, share] of [[late, 1 - f], [early, f]] as const) {
         for (let i = 0; i < weight.length; i++) {
           const magnitude = magnitudeOfNmgy(flux * lightAt(light, 8 * i, rest));

@@ -1,6 +1,6 @@
 import type { AngularDiameterKpc, ComovingKpc } from '../../../../../core/units';
 import { broken } from '../../../../../core/result';
-import { luminosityDistanceMpc } from '../../../../../universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../../../core/physics/cosmology';
 import { bend, C, positive, type Lens, type Matrix, type Vec } from './fields';
 
 export interface Depth {
@@ -9,8 +9,8 @@ export interface Depth {
 }
 export const local = (kpc: number): Depth => ({ chi: positive(kpc), distance: kpc });
 export function survey(z: number): Depth {
-  const chi = 1000 * luminosityDistanceMpc(positive(z)) / (1 + z);
-  return { chi, distance: chi / (1 + z) };
+  const plane = defaultCosmology().planeAt(positive(z));
+  return { chi: 1000 * plane.comovingMpc, distance: 1000 * plane.angularDiameterMpc };
 }
 export const efficiency = (l: Depth, s: Depth) => Math.max(0, (s.chi - l.chi) / s.chi);
 export const sigmaCritical = (l: Depth, s: Depth) => 1 / (Math.PI * bend * l.distance * efficiency(l, s));

@@ -13,14 +13,16 @@ import { numberOf } from '../../../../src/names/number';
 import { packStar, unpackStar } from '../../../../src/names/saving/pack';
 import { drawnSeed, galaxySeed, placeOf, starPlace, starSeed, wordOf, type StarPlace } from '../../../../src/universe/address/index';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { ETA_NOW } from '../../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarAt } from '../../../../src/names/place/where';
 import type { Galaxy } from '../../../../src/universe/census/galaxy';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../../src/makers/cosmos/galaxy/types';
 
+const cosmos = defaultCosmology();
+
 const sum = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
-const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = valueOf(sky.recordNow(HOME, ETA_NOW)).galaxy as Galaxy;
+const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = valueOf(sky.recordNow(HOME, cosmos.etaNowMpc)).galaxy as Galaxy;
 const field = (tier: 'laptop_32k' | 'desktop_96k' | 'ultra_180k') => new StarField(galaxyScene(record, drawnSeed(1, HOME), tier), galaxy);
 const all = { laptop: field('laptop_32k'), desktop: field('desktop_96k'), ultra: field('ultra_180k') };
 const places: StarPlace[] = [[0, 0, 0, 0, 5], [0, 0, 0, 0, 77], [0, 0, 0, 0, 9000], [0, 0, 0, 0, 10999]];

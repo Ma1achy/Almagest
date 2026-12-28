@@ -244,8 +244,3 @@ def project(terms, axes, R, view):
     w = terms[:, 0] / vol / math.sqrt(Q[2, 2]) * A1 ** 3
     s = terms[:, 1] * A1
     return np.stack([w, s], 1), min(A2 / A1, 0.99999), f1, f2
-
-
-def nfw_r200_kpc(m200_msun, h=0.7):
-    H = 100 * h / 1e3
-    return (4.30091e-6 * m200_msun / (100 * H * H)) ** (1 / 3)

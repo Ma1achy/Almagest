@@ -1,7 +1,7 @@
 // beta is how much tides hold it back: mean 0.5, spread 0.5, one draw for each cell
 // (Paranjape, Sheth & Desjacques 2013, "Excursion set peaks"; numbers from memory).
 import { TILE, type Vec3 } from '../interface';
-import { DELTA_C, massIn, sigmaR } from '../time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { exp, log, whole } from '../../core/math/det';
 import { BALLS, RADII, sample, spacing, type Packed, type Region } from '../address/field';
 import { floats, kernels } from '../kernels';
@@ -29,10 +29,10 @@ export interface Peaks {
 
 export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): Peaks {
   const n = r.n, h = spacing(level), nn = n * n, corner = tile.map(c => c * TILE * h) as Vec3, off = r.lo.map((v, i) => v - tile[i]! * TILE);
-  const rows: number[][] = [], sigma = RADII.map(R => sigmaR(R * h));
+  const rows: number[][] = [], sigma = RADII.map(R => defaultCosmology().sigmaRadiusMpc(R * h));
   const around: number[] = [];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (a || b || c) around.push(a * nn + b * n + c);
-  const least = DELTA_C / D_MAX, k = kernels();
+  const least = defaultCosmology().collapseThreshold / D_MAX, k = kernels();
   for (let g = 0; g < 3; g++) {
     const at = r.smooth[g]!, f = floats(at, whole(n, 3)), up = floats(r.smooth[g + 1]!, whole(n, 3));
     for (let x = 1; x < n - 1; x++) for (let y = 1; y < n - 1; y++) {
@@ -42,10 +42,10 @@ export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): P
         for (const q of around) if (!(v > f[i + q]!)) continue cells;
         const z = i - o, beta = tideOf(seed, level, r.lo[0] + x, r.lo[1] + y, r.lo[2] + z), free = v - beta * sigma[g]!;
         if (!(free > least)) continue;
-        const D = DELTA_C / free, more = up[i]! - beta * sigma[g + 1]!;
+        const D = defaultCosmology().collapseThreshold / free, more = up[i]! - beta * sigma[g + 1]!;
         const step = (s: number) => { const a = f[i - s]!, b = f[i + s]!; return Math.max(-0.5, Math.min(0.5, (a - b) / (2 * (a - 2 * v + b) - 1e-30))); };
         const cx = x + off[0]!, cy = y + off[1]!, cz = z + off[2]!;
-        rows.push([(cx + step(nn)) * h, (cy + step(n)) * h, (cz + step(1)) * h, g, D, Math.max(more > 0.05 ? DELTA_C / more : 40, D * 1.02), cx, cy, cz]);
+        rows.push([(cx + step(nn)) * h, (cy + step(n)) * h, (cz + step(1)) * h, g, D, Math.max(more > 0.05 ? defaultCosmology().collapseThreshold / more : 40, D * 1.02), cx, cy, cz]);
       }
     }
   }
@@ -122,5 +122,5 @@ export function pullOn(total: Packed, p: Peaks, i: number, tile: Vec3): Vec3 {
   }
   return out.map((v, a) => v * total.scale[a + 1]!) as Vec3;
 }
-export const massOfRung = (level: number, rung: number) => massIn(RADII[rung as 0 | 1 | 2] * spacing(level));
+export const massOfRung = (level: number, rung: number) => defaultCosmology().massSolarIn(RADII[rung as 0 | 1 | 2] * spacing(level));
 export { sample };

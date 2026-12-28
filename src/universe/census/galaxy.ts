@@ -1,10 +1,13 @@
 import * as det from '../../core/math/det';
 import { discTransmission, GAS_TO_DISC } from './attenuation';
-import { ageAt, BARYONS, expansion, FURTHEST_GYR, HUBBLE_GYR, r200, redshiftAt, v200 } from './cosmos';
+import { FURTHEST_GYR } from '../time/limit';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import type { GalaxyCauses } from '../common';
 import { coldGas, h2DepleteGyr } from './gas';
 import { child, poisson, flicker, normal, uniform, wave, type Name } from './chance';
 import { BAND_NAMES, lightSince, METALS, BAND_COUNT, METALLICITY_COUNT, REDDENING, type Band } from './starlight';
+
+const cosmos = defaultCosmology();
 
 export const LAW = {
   // source: Chabrier IMF
@@ -30,12 +33,12 @@ export interface Path {
 
 // Mean growth of Fakhouri, Ma & Boylan-Kolchin (2010) has a closed form:
 // (M/1e12)^-0.1 is linear in 1.11 z - 0.11 ln(1+z), because the expansion rate cancels.
-const PULL = 46.1e-12 * HUBBLE_GYR * 1e9 * 0.1;
+const PULL = 46.1e-12 * cosmos.hubbleGyr * 1e9 * 0.1;
 let paceZ = NaN, paceV = 0;
 // source: PRIOR, the published growth law read on past today: it comes to a halt by itself at 1.11 z = -1, some 50 Gyr after the start, as haloes do in simulations of the far future (Busha and others 2005).
 const HALT = -1 / 1.11;
 const quicker = (z: number) => z > HALT ? 1 + 1.11 * z : 0;
-const pace = (z: number) => z === paceZ ? paceV : (paceV = quicker(paceZ = z) * expansion(z));
+const pace = (z: number) => z === paceZ ? paceV : (paceV = quicker(paceZ = z) * cosmos.expansion(z));
 const reach = (z: number) => { const x = z > HALT ? z : HALT; return 1.11 * x - 0.11 * det.log1p(x); };
 // source: PRIOR, laws fitted against redshift are held at today's value after today.
 const held = (z: number) => z < -1e-9 ? 0 : z;
@@ -47,30 +50,30 @@ export function haloPath(m: number, z: number, speed = 1, causes?: GalaxyCauses)
 export const growthSpeed = (n: Name) => det.exp(LAW.growthSpread * normal(n, 0) - det.whole(LAW.growthSpread, 2) / 2);
 export function tablePath(timesGyr: ArrayLike<number>, logMass: ArrayLike<number>): Path {
   const n = timesGyr.length;
-  const seek = (z: number) => { const t = ageAt(z); let i = 0; while (i < n - 2 && timesGyr[i + 1]! < t) i++; return { t, i }; };
+  const seek = (z: number) => { const t = cosmos.ageGyr(z); let i = 0; while (i < n - 2 && timesGyr[i + 1]! < t) i++; return { t, i }; };
   const rate = (i: number) => n < 2 ? 0 : (logMass[i + 1]! - logMass[i]!) / det.log(timesGyr[i + 1]! / timesGyr[i]!);
   const mass = (z: number) => { const { t, i } = seek(z); return det.pow10(logMass[i]! + rate(i) * det.log(Math.max(t, 0.05) / timesGyr[i]!)); };
   return { mass, slope: z => { const { t, i } = seek(z); return Math.max(0, mass(z) * Math.LN10 * rate(i) / (Math.max(t, 0.05) * 1e9)); } };
 }
 
 const FALLS = 64, TOP = det.log(21), DX = TOP / FALLS, LATE = 10;
-const FZ = Float64Array.from({ length: FALLS + 1 }, (_, k) => det.expm1(TOP - k * DX)), FT = FZ.map(ageAt);
-const FM = Float64Array.from({ length: FALLS }, (_, k) => redshiftAt((FT[k]! + FT[k + 1]!) / 2));
+const FZ = Float64Array.from({ length: FALLS + 1 }, (_, k) => det.expm1(TOP - k * DX)), FT = FZ.map(cosmos.ageGyr);
+const FM = Float64Array.from({ length: FALLS }, (_, k) => cosmos.redshiftAtAgeGyr((FT[k]! + FT[k + 1]!) / 2));
 const TO_TODAY = LATE + (FALLS - LATE) / 2, TODAY_GYR = FT[FALLS]!, AFTER = 96;
 export const STEPS = TO_TODAY + AFTER;
 const AFTER_GYR = (FURTHEST_GYR - TODAY_GYR) / AFTER;
-const Z = Float64Array.from({ length: STEPS + 1 }, (_, k) => k > TO_TODAY ? redshiftAt(TODAY_GYR + (k - TO_TODAY) * AFTER_GYR) : FZ[k <= TO_TODAY - LATE ? 2 * k : k + FALLS - TO_TODAY]!);
-const T = Z.map(ageAt);
-const TM = Float64Array.from({ length: STEPS }, (_, k) => (T[k]! + T[k + 1]!) / 2), ZM = TM.map(redshiftAt);
+const Z = Float64Array.from({ length: STEPS + 1 }, (_, k) => k > TO_TODAY ? cosmos.redshiftAtAgeGyr(TODAY_GYR + (k - TO_TODAY) * AFTER_GYR) : FZ[k <= TO_TODAY - LATE ? 2 * k : k + FALLS - TO_TODAY]!);
+const T = Z.map(cosmos.ageGyr);
+const TM = Float64Array.from({ length: STEPS }, (_, k) => (T[k]! + T[k + 1]!) / 2), ZM = TM.map(cosmos.redshiftAtAgeGyr);
 const rungOf = (z: number) => {
-  if (z < -1e-9) return Math.min(STEPS, TO_TODAY + Math.max(1, Math.ceil((ageAt(z) - TODAY_GYR) / AFTER_GYR - 1e-9)));
+  if (z < -1e-9) return Math.min(STEPS, TO_TODAY + Math.max(1, Math.ceil((cosmos.ageGyr(z) - TODAY_GYR) / AFTER_GYR - 1e-9)));
   const x = (TOP - det.log1p(z)) / DX - 1e-9, late = FALLS - LATE; return Math.min(TO_TODAY, Math.max(1, Math.ceil(x > late ? x - late + late / 2 : x / 2)));
 };
 /** Edges of the ladder, Gyr after the start. */
 export const TIMES: ArrayLike<number> = T;
 
-const REACH_MID = ZM.map(reach), REACH_END = Z.map(reach), PACE_MID = ZM.map(z => quicker(z) * expansion(z)), LN1Z = ZM.map(det.log1p);
-const lnR1 = (z: number) => det.log(r200(1, z)), lnV1 = (z: number) => det.log(v200(1, z));
+const REACH_MID = ZM.map(reach), REACH_END = Z.map(reach), PACE_MID = ZM.map(z => quicker(z) * cosmos.expansion(z)), LN1Z = ZM.map(det.log1p);
+const lnR1 = (z: number) => det.log(cosmos.r200Kpc(1, z)), lnV1 = (z: number) => det.log(cosmos.v200KmS(1, z));
 const LNR1 = ZM.map(lnR1), LNV1 = ZM.map(lnV1), LNTURB = ZM.map(z => det.log(1.2 / (5 * gasSpread(z))));
 const LN12 = det.log(1e12), LN10 = Math.LN10;
 function bend(zAsked: number) {
@@ -135,7 +138,7 @@ function meanStars(m: number, z: number) {
       for (let j = 0; j < k; j++) {
         const zm = (FZ[j]! + FZ[j + 1]!) / 2, h = p.mass(zm);
         if (det.log10(h) > LAW.quiet + LAW.quietZ * Math.min(zm, 4)) break;
-        s += BARYONS * p.slope(zm) * efficiency(h, zm) * (1 - LAW.returned) * (FT[j + 1]! - FT[j]!) * 1e9;
+        s += cosmos.baryonShare * p.slope(zm) * efficiency(h, zm) * (1 - LAW.returned) * (FT[j + 1]! - FT[j]!) * 1e9;
       }
       for (let q = 0; q < 4; q++) mean[i + HM * (k - q)] = det.log10(s);
     }
@@ -152,14 +155,9 @@ const RATE = EDGE.slice(1).map((low, j) => {
   for (let i = 0; i < 40; i++) { const x = low * det.pow(EDGE[j]! / low, (i + 0.5) / 40); s += det.pow(x, -0.995) * det.exp(det.pow(x / 9.72e-3, 0.263)); }
   return 0.0104 * s * det.log(EDGE[j]! / low) / 40;
 });
-const FD = FZ.map(z => -(1 + z) * expansion(z) / HUBBLE_GYR);
-function redshiftOn(k: number, t: number) {
-  const h = FT[k + 1]! - FT[k]!, f = (t - FT[k]!) / h, a = FZ[k]!, b = FZ[k + 1]!, p = FD[k]! * h, q = FD[k + 1]! * h;
-  return a + f * (p + f * (3 * (b - a) - 2 * p - q + f * (2 * (a - b) + p + q)));
-}
 const FEND = FZ.map(reach), FMID = FM.map(reach);
 const brisk = (path: Path, k: number) => path.law ? det.exp(-1.33 * det.log(Math.max(0.35, path.law.at + path.law.pull * FMID[k]!))) : det.exp(0.133 * det.log(path.mass(FM[k]!) / 1e12));
-const HUB = FM.map(expansion);
+const HUB = FM.map(cosmos.expansion);
 const GROW = Float64Array.from({ length: FALLS }, (_, k) => det.pow(1 + FM[k]!, 0.0993) * (FZ[k]! - FZ[k + 1]!));
 export interface Arrival { name: Name;   slot: number; ratio: number; halo: number; z: number; t: number; merges: number; turn: number }
 export function arrivals(n: Name, path: Path, untilGyr: number, { bins = 4, from = 0.8, least = 0, keep = 1, alive = false } = {}): Arrival[] {
@@ -169,9 +167,9 @@ function arrive(n: Name, path: Path, k: number, j: number, slot: number, until =
   const l = path.law, hi = EDGE[j]!, lo = EDGE[j + 1]!, c = child(n, slot), t = FT[k]! + uniform(c, 1) * (FT[k + 1]! - FT[k]!), ratio = 1 / (1 / lo - uniform(c, 0) * (1 / lo - 1 / hi));
   if (t >= until) return undefined;
   // sinking time: Boylan-Kolchin, Ma & Quataert (2008)
-  const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * HUBBLE_GYR / HUB[k]! * det.exp(1.9 * turn - 1.3 * det.log(ratio)) / det.log(1 + 1 / ratio);
+  const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * cosmos.hubbleGyr / HUB[k]! * det.exp(1.9 * turn - 1.3 * det.log(ratio)) / det.log(1 + 1 / ratio);
   if (merges > late || merges <= over) return undefined;
-  const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * det.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
+  const zi = cosmos.redshiftAtAgeGyr(t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * det.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
   return { name: child(c, 3), slot, ratio, halo, z: zi, t, merges, turn };
 }
 export function arrivalAt(n: Name, path: Path, slot: number): Arrival | undefined {
@@ -329,11 +327,11 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
   let yLast = 0, topLast = 1;
   let sfr = 0, rd = 0.1, oh = 7;
 
-  const still = infall < now ? { y: det.pow(haloNow / 1e12, 0.1), ln: det.log(haloNow), slope: path.slope(zIn) / (quicker(zIn) * expansion(zIn)), r: lnR1(zIn), v: lnV1(zIn) } : undefined;
+  const still = infall < now ? { y: det.pow(haloNow / 1e12, 0.1), ln: det.log(haloNow), slope: path.slope(zIn) / (quicker(zIn) * cosmos.expansion(zIn)), r: lnR1(zIn), v: lnV1(zIn) } : undefined;
   const swing = LAW.slow * LN10, lift = LN10 * own - LN10 * det.whole(LAW.slow, 2) * 1.151, slowly = wave(n, 16, LAW.slowGyr);
   const hotter = det.exp(LN10 * limit / 10), lnTop = LN10 * LAW.sizeTop, lnSpread = LN10 * LAW.sizeSpread * spinN;
   for (let k = first; k < steps; k++) {
-    const t0 = T[k]!, t1 = Math.min(T[k + 1]!, now), dt = t1 - t0, cut = t1 < T[k + 1]!, tm = cut ? (t0 + t1) / 2 : TM[k]!, zm = cut ? redshiftAt(tm) : ZM[k]!, z1 = cut ? z : Z[k + 1]!;
+    const t0 = T[k]!, t1 = Math.min(T[k + 1]!, now), dt = t1 - t0, cut = t1 < T[k + 1]!, tm = cut ? (t0 + t1) / 2 : TM[k]!, zm = cut ? cosmos.redshiftAtAgeGyr(tm) : ZM[k]!, z1 = cut ? z : Z[k + 1]!;
     const fell = tm > infall, lnH = fell ? still!.ln : cut ? det.log(path.mass(zm)) : LN12 + 10 * LY[k]!;
     const yEnd = t1 > infall ? still!.y : cut ? det.pow(path.mass(z1) / 1e12, 0.1) : YE[k + 1]!;
     if (quietAt === Infinity) {
@@ -349,8 +347,8 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
         if (infall + w < t1 && infall + w < quietAt) { quietAt = infall + w; quietTau = LAW.endGyr; }
       }
     }
-    const slope = fell ? still!.slope * (cut ? quicker(zm) * expansion(zm) : PACE_MID[k]!) : cut ? path.slope(zm) : SLOPE[k]!;
-    sfr = BARYONS * slope * bent(lnH, cut ? bendAt(zm) : turn[k]!) * det.exp(lift + swing * slowly(tm));
+    const slope = fell ? still!.slope * (cut ? quicker(zm) * cosmos.expansion(zm) : PACE_MID[k]!) : cut ? path.slope(zm) : SLOPE[k]!;
+    sfr = cosmos.baryonShare * slope * bent(lnH, cut ? bendAt(zm) : turn[k]!) * det.exp(lift + swing * slowly(tm));
     if (t1 > quietAt) {
       const a = Math.max(t0, quietAt), free = Math.max(0, quietAt - t0);
       const end = det.exp(-(t1 - quietAt) / quietTau), start = det.exp(-(a - quietAt) / quietTau);
@@ -407,9 +405,9 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
 
 export function galaxy(ask: Ask): Galaxy {
   const { name: n, path, t: now } = ask, past = ask.past ?? scratch;
-  const infall = ask.infall ?? Infinity, z = redshiftAt(now);
+  const infall = ask.infall ?? Infinity, z = cosmos.redshiftAtAgeGyr(now);
   const own = LAW.own * normal(n, 1), limit = LAW.quietSpread * normal(n, 2) + det.log10(path.causes?.cooling ?? 1), spinN = normal(n, 4);
-  const fallen = infall < now, zIn = fallen ? redshiftAt(infall) : z;
+  const fallen = infall < now, zIn = fallen ? cosmos.redshiftAtAgeGyr(infall) : z;
   const haloNow = path.mass(zIn);
   const steps = rungOf(z);
   climb(path, steps);
@@ -420,7 +418,7 @@ export function galaxy(ask: Ask): Galaxy {
   if (first) for (const a of [past.rate, past.disc, past.oxygen, past.centre, past.brought]) a.fill(0, 0, first);
   const { stars, bulge, bulgeR, quietAt, quietTau, last, ageSum, major } = grow(n, path, past, steps, now, z, infall, zIn, haloNow, own, limit, spinN, events, first);
   const base = (tt: number, zz: number, h: number) =>
-    BARYONS * (tt > infall ? path.slope(zIn) * thinning(zz, zIn) : path.slope(zz)) * efficiency(h, zz) *
+    cosmos.baryonShare * (tt > infall ? path.slope(zIn) * thinning(zz, zIn) : path.slope(zz)) * efficiency(h, zz) *
     det.pow10(own + LAW.slow * flicker(n, 16, tt, LAW.slowGyr) - det.whole(LAW.slow, 2) * 1.151);
   const alive = (tt: number) => tt <= quietAt ? 1 : Math.max(0.004, det.exp(-(tt - quietAt) / quietTau));
 
@@ -440,7 +438,7 @@ export function galaxy(ask: Ask): Galaxy {
   const offset = det.log10(sfr) - mainSequence(logM, now);
   const oh = oxygen(logM, det.log10(Math.max(sfr, det.pow10(mainSequence(logM, now) - 0.7))), z) + 0.05 * normal(n, 8);
 
-  const spin = v200(haloNow, zh), order = 1.2 * spin / gasSpread(z), settled = logistic(det.log(order / 5) / 0.28);
+  const spin = cosmos.v200KmS(haloNow, zh), order = 1.2 * spin / gasSpread(z), settled = logistic(det.log(order / 5) / 0.28);
   const spread = LAW.sizeSpread;
   const { hi, h2 } = coldGas(n, stars, sfr, logM, z, offset, spinN, path.causes?.gas);
   const gas = hi + h2, share = h2 / Math.max(1, stars + h2);
@@ -454,7 +452,7 @@ export function galaxy(ask: Ask): Galaxy {
   const { byAge, mass, ironSum, discMass, logR, discLight, logRL, ageL } = shineOf(past, first, steps, now, sfr, rich, glow(5e-3), glow(2e-2), glow(6.5e-2));
   const bt = Math.max(0.01, Math.min(0.99, bulge / stars));
   const discScale = det.exp(0.5 * logR / Math.max(1, discMass) + 0.5 * logRL / Math.max(1e-9, discLight)) * 1.12;
-  const widest = Math.min(0.04 * r200(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / det.pow(1 + det.whole(bulgeR / widest, 3), 1 / 3) * det.pow10(0.05 * normal(n, 10)));
+  const widest = Math.min(0.04 * cosmos.r200Kpc(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / det.pow(1 + det.whole(bulgeR / widest, 3), 1 / 3) * det.pow10(0.05 * normal(n, 10)));
   const radius = halfRadius(bt, 1.678 * discScale, bulgeRadius);
   const gasScale = discScale * GAS_TO_DISC;
   // source: dust mass integral of an exponential gas disc, KAPPA in pc² per solar mass.
@@ -506,7 +504,7 @@ export function galaxy(ask: Ask): Galaxy {
 }
 // source: gas.json tauPerSigma / dgSolar (V per Msun/pc^2)
 const KAPPA = 7.3;
-const thinning = (z: number, zIn: number) => quicker(z) * expansion(z) / (quicker(zIn) * expansion(zIn));
+const thinning = (z: number, zIn: number) => quicker(z) * cosmos.expansion(z) / (quicker(zIn) * cosmos.expansion(zIn));
 function halfRadius(b: number, d: number, s: number) {
   const c = det.log(s), k = 1.678 / d;
   let lo = det.log(Math.min(d, s) * 0.5), hi = det.log(Math.max(d, s) * 1.01);

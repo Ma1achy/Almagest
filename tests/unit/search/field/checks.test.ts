@@ -1,34 +1,33 @@
+import { woodland } from './woodland';
 import { expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
 import type { Field, FieldValue } from '../../../../src/search/field';
 import { fields, readField } from '../../../../src/search/fields';
-import { FieldSource, fieldSite, type FieldPoint } from '../../../../src/search/field/site';
+import { fieldSite, type FieldPoint } from '../../../../src/search/field/site';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 
 const KNOWN: string[] = [
   'ground.slope: face edge',
 ];
 
-// source: the world of field-views.test.ts, seed 1
-const ADDRESS = { galaxy: { level: 10, cell: [12, -14, -17] as Vec3, path: [0] }, star: [9, 0, 0, 0, 76] as [number, number, number, number, number],
-  ticks: '0', body: 'A1', region: '0.0.0', belt: 'A~1' };
 // source: a step across a border far below the finest texel of ground
 const HAIR = 1e-9;
 const BOUNDED = new Set(['share', 'surface share', 'cover', 'index', 'weight']);
 const LEAST: Record<string, number> = { K: 0, '°C': -273.15, kg: 0, 'kg/m³': 0, Pa: 0 };
 const EITHER_WAY = new Set(['planet.flows', 'planet.weatherPressureAnomaly']);
 
-const open = () => new FieldSource(1).host(ADDRESS);
-
-function points(host: ReturnType<typeof open>) {
+function points(host: ReturnType<typeof woodland>) {
   const radiusKpc = host.record()!.galaxy.discScale, level = causeLevel(host.body()!.radius), side = 2 ** level;
   const at = host.where()!.get(host.body()!.id)!, mpc = mpcOf(host.record()!.place);
-  const cell = Math.floor(.875 * side), node = direction(0, nodeAt(level, cell * CELLS + CELLS / 2), nodeAt(level, cell * CELLS + CELLS / 4));
+  // source: the wooded patch of UnS 27M W14-6012S-A1-V on face 1 at (.75, -.75).
+  const face = 1, cell = Math.floor(.875 * side);
+  const v = nodeAt(level, (side - cell) * CELLS + CELLS / 4);
+  const node = direction(face, nodeAt(level, cell * CELLS + CELLS / 2), v);
   const border = 2 * cell / side - 1;
   const across = (dir: (off: number) => Vec3) => [dir(-HAIR), dir(HAIR)] as const;
-  const seams = { 'patch border': across(off => direction(0, border + off, .31)), 'face edge': across(off => direction(0, 1 + off, .31)) };
+  const seams = { 'patch border': across(off => direction(face, border + off, v)), 'face edge': across(off => direction(0, 1 + off, .31)) };
   const by: Partial<Record<Field['shape'], FieldPoint[]>> = {
     web: [0, 1, 2].map(i => ({ webMpc: [mpc[0] + i * 1.7, mpc[1] - i, mpc[2] + .3 * i] })),
     disc: [1, 2, 3].map(i => ({ discKpc: [radiusKpc * i, .4 * i, .02 * i] })),
@@ -39,7 +38,7 @@ function points(host: ReturnType<typeof open>) {
   return { by, seams, node, level };
 }
 
-type Host = ReturnType<typeof open>;
+type Host = ReturnType<typeof woodland>;
 const read = (host: Host, field: Field, point: FieldPoint) => readField(field, fieldSite(host, point));
 
 function wrong(field: Field, value: FieldValue) {
@@ -50,7 +49,9 @@ function wrong(field: Field, value: FieldValue) {
 }
 
 it('reads every field finite, inside its range, the same in any order and without a jump at a border', async () => {
-  const first = open(), second = open(), { by, seams, node, level } = points(first), failed = new Set<string>();
+  const first = woodland(), second = woodland(), { by, seams, node, level } = points(first), failed = new Set<string>();
+  expect(first.body()?.make).toBe('sea');
+  expect(first.system()!.belts.some(b => b.id === first.address.belt)).toBe(true);
   let valued = 0;
   const sampled = fields.filter(f => f.sample);
   const forward = new Map<string, (FieldValue | null | string)[]>();

@@ -1,4 +1,4 @@
-import { FURTHEST_GYR } from './cosmos';
+import { FURTHEST_GYR } from '../time/limit';
 import * as det from '../../core/math/det';
 import sed from '../../generated/default_sed_v2.json';
 

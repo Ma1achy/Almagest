@@ -1,5 +1,6 @@
 import { failed, succeeded, type Result } from '../../../../../core/result';
-import { E, H, H0, OB, OM, RHO } from '../../../../../universe/time/cosmology';
+import { hubbleOver100 as H, hubbleKmSPerMpc as H0, ordinaryMatterShare as OB, matterShare as OM, meanSolarPerMpc3 as RHO } from '../../../../../core/physics/cosmology/numbers';
+import { expansion as E } from '../../../../../core/physics/cosmology';
 import { atomicMassU, fromMetalsPerH, inventory, type Inventory } from '../../../../../universe/elements';
 import { solarPerH } from '../../../../../universe/time/solar';
 import { ALL_ELEMENTS, elementIndex, mixture } from '../../physics/elements';

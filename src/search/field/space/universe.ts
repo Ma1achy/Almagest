@@ -1,5 +1,5 @@
 import { keyOf } from '../../../universe/catalogue/index';
-import { haloCount } from '../../../universe/time/cosmology';
+import { defaultCosmology } from '../../../core/physics/cosmology';
 import { sample, spacing, TIDE } from '../../../universe/address/field';
 import { foundAsPeaks } from '../../../universe/catalogue/hosts';
 import { TILE, type Vec3 } from '../../../universe/interface';
@@ -11,7 +11,7 @@ const epoch = entries('universe', 'epoch', 'one epoch', 'one growth factor', 'gr
 const web = entries('universe', 'web', pitchMpc + ' Mpc', 'one squeeze', 'Sky.squeezed → catalogue search');
 const early = entries('universe', 'web', pitchMpc + ' Mpc', 'one lattice read', 'Web.knot → peaks and pull');
 const halo = entries('universe', 'halo', 'one halo', 'one record', 'Sky.recordNow → census and search');
-const rate = entries('universe', 'halo', 'one mass', 'one mass function', 'haloCount and foundAsPeaks → lawHosts');
+const rate = entries('universe', 'halo', 'one mass', 'one mass function', 'defaultCosmology().haloesPerLnMassMpc3 and foundAsPeaks → lawHosts');
 function initial(s: FieldSite, channel: number) {
   const node = s.point.webMpc!.map(x => x / pitchMpc) as Vec3;
   const cell = node.map(x => Math.floor(x / TILE)) as Vec3;
@@ -38,7 +38,7 @@ export const universeFields = [
   }),
   halo('generation', 'kind', 'Galaxy kind', 'kind', s => s.record()!.galaxy.kind),
   rate('generation', 'abundance', 'Halo abundance at this mass', 'per Mpc³ per ln mass',
-    s => haloCount(s.record()!.galaxy.halo, s.source.growth), ['universe.halo', 'universe.growth'], log),
+    s => defaultCosmology().haloesPerLnMassMpc3(s.record()!.galaxy.halo, s.source.growth), ['universe.halo', 'universe.growth'], log),
   rate('generation', 'peaks', 'Share found as peaks at this mass today', 'share',
     s => foundAsPeaks(Math.log10(s.record()!.galaxy.halo)), ['universe.halo'], share),
   ...missing('universe', 'web', 'chemistry', 'Web follows total matter only', {

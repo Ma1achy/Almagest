@@ -1,42 +1,50 @@
 """Expansion, recombination and visibility.
 
-The parameters are those of tools/objects/early-universe/cosmology.py, so both
-jobs describe one universe. Units: comoving Mpc (no h), K, c = 1.
+Units: comoving Mpc (no h), K, c = 1.
 EXACT to quadrature: expansion, distances, blackbody scaling.
 APPROXIMATE: effective three-level hydrogen and helium (the Peebles 1968 /
 Seager, Sasselov & Scott 1999 scheme, no radiative-transfer corrections),
-massless neutrinos, reionisation as a tanh in (1+z)^1.5.
+reionisation as a tanh in (1+z)^1.5.
 """
 from __future__ import annotations
 import numpy as np
 
-H, OM, OB, NS, S8, T0, YP = 0.6766, 0.3111, 0.0490, 0.9665, 0.8102, 2.7255, 0.245
+import json
+from pathlib import Path
+import subprocess
+
+X = np.unique(np.concatenate([
+    np.linspace(np.log(1e-9), -8.0, 1500), np.linspace(-8.0, -6.0, 6000), np.linspace(-6.0, 0, 6000)]))
+_tool = Path(__file__).resolve().parents[1] / "universe" / "history.mjs"
+# source: cluster.py, two clusters in the foreground at redshift 0.3
+def history(redshifts):
+    request = json.dumps(dict(redshifts=redshifts, cluster=0.3))
+    return json.loads(subprocess.check_output(["node", _tool, "--history"], input=request.encode()))
+
+
+_history = history(np.expm1(-X).tolist())
+_h, _slope, ETA, AGE, CHI = np.asarray(_history["samples"]).T
+ETA0 = float(ETA[-1])
+CLUSTER = _history["cluster"]
+H, OM, OB = _history["hubbleOver100"], _history["cold"], _history["ordinaryMatterShare"]
+NS, S8, T0 = _history["rippleTilt"], _history["rippleStrength"], _history["firstLightKelvin"]
+OG, ON = _history["photons"], _history["relativisticNeutrinos"]
+C, H0 = _history["lightSpeedKmS"], _h[-1]
+YP = 0.245
 AS, KP = 2.105e-9, 0.05                  # Planck 2018 VI amplitude at 0.05/Mpc
-C = 299792.458
-H0 = 100 * H / C                         # 1/Mpc
-OG = 2.4728e-5 * (T0 / 2.7255) ** 4 / H**2
-ON = 0.22710731766 * 3.046 * OG
-OR = OG + ON
-OL = 1 - OM - OR
 Z_RE, DZ_RE = 7.68, 0.5
 MPC = 3.0856776e24                       # cm
 SIGT = 6.6524587e-25
 FHE = YP / (4 * (1 - YP))
 NH0 = 1.12304e-5 * OB * H * H * (1 - YP)  # hydrogen per cm^3 today
-GYR = 977.79222 / (100 * H)
 
 
 def hub(x):
-    """Conformal Hubble rate aH at x = ln a, 1/Mpc."""
-    a = np.exp(x)
-    return H0 * np.sqrt(OM / a + OR / a**2 + OL * a**2)
+    return np.interp(x, X, _h)
 
 
 def dhub(x):
-    """d ln(aH) / dx."""
-    a = np.exp(x)
-    e = OM / a + OR / a**2 + OL * a**2
-    return (-OM / a - 2 * OR / a**2 + 2 * OL * a**2) / (2 * e)
+    return np.interp(x, X, _slope)
 
 
 def _recombine():
@@ -130,23 +138,12 @@ def x_e(z):
     return r + (1 + FHE - r) * u + FHE * he2
 
 
-# --- one table in x = ln a ----------------------------------------------------
-X = np.unique(np.concatenate([
-    np.linspace(np.log(1e-9), -8.0, 1500), np.linspace(-8.0, -6.0, 6000), np.linspace(-6.0, 0, 6000)]))
-_h = hub(X)
-
-
 def _cum(f, x):
     o = np.zeros_like(f)
     o[1:] = np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(x))
     return o
 
 
-ETA = 1 / _h[0] + _cum(1 / _h, X)                    # conformal time, Mpc
-ETA0 = float(ETA[-1])
-CHI = ETA0 - ETA
-_age = _cum(np.exp(X) / _h, X)
-AGE = (_age + np.exp(X[0]) / (2 * _h[0])) * GYR * H0  # Gyr
 DTAU = -NH0 * x_e(np.expm1(-X)) * SIGT * MPC * np.exp(-2 * X) / _h     # dtau/dx
 _t = _cum(DTAU, X)
 TAU = _t - _t[-1]

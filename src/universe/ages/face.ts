@@ -1,12 +1,12 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Sky } from '../catalogue';
-import { FURTHEST_GYR } from '../census/cosmos';
+import { FURTHEST_GYR } from '../time/limit';
 import type { Moment } from '../time/clock';
 import { NONE, type Common } from '../common';
 import type { Address } from '../interface';
 import { bodyOf, stars, type Body, type Spec } from '../systems/record';
 import { momentAtCosmicGyr } from './cosmic-time';
-import { clockGyrOf, galaxyAtMoment, type GalaxyAgeFault, type GalaxyAgeState } from './galaxy';
+import { galaxyAtMoment, type GalaxyAgeFault, type GalaxyAgeState } from './galaxy';
 import type { StellarPoint } from './stellar-track';
 import { lifeOfSystem, type SystemAgeFault, type SystemAgeState, type SystemChange } from './system';
 
@@ -39,9 +39,9 @@ function inUniverse(sky: Sky, address: Address, how: Common, moment: Moment): Re
   const found = galaxyAtMoment(sky, address, moment, how);
   if (!found.ok) return found;
   const galaxy = found.value, { record, bornGyr, joinsGyr, cosmicGyr } = galaxy, g = record?.galaxy, at = (gyr: number) => momentAtCosmicGyr(gyr, how), changes: Dated[] = [{ what: 'born', moment: at(bornGyr), why: 'its halo grew heavy enough for gas to cool in it' }];
-  if (g?.quietSince) changes.push({ what: 'falls quiet', moment: at(clockGyrOf(g.t - g.quietSince)), why: g.satellite ? 'the halo it fell into took its gas' : 'its halo grew too heavy for its gas to cool' });
-  if (g?.last) changes.push({ what: 'last joining', moment: at(clockGyrOf(g.last.t)), why: `a galaxy of ${g.last.ratio.toPrecision(2)} of its stars fell in` });
-  if (joinsGyr !== null) changes.push({ what: 'joins its host', moment: at(clockGyrOf(joinsGyr)), why: 'it sinks to the middle of the halo it fell into' });
+  if (g?.quietSince) changes.push({ what: 'falls quiet', moment: at(g.t - g.quietSince), why: g.satellite ? 'the halo it fell into took its gas' : 'its halo grew too heavy for its gas to cool' });
+  if (g?.last) changes.push({ what: 'last joining', moment: at(g.last.t), why: `a galaxy of ${g.last.ratio.toPrecision(2)} of its stars fell in` });
+  if (joinsGyr !== null) changes.push({ what: 'joins its host', moment: at(joinsGyr), why: 'it sinks to the middle of the halo it fell into' });
   changes.push({ what: 'end of the laws', moment: at(FURTHEST_GYR), why: 'nothing is known here of what comes after' });
   const phase: LifePhase = galaxy.joined ? 'gone' : !g ? 'not yet' : g.quietSince ? 'dying' : 'living';
   return succeeded({ phase, stage: g?.kind ?? (galaxy.joined ? 'joined its host' : 'gas falling together'), ageGyr: cosmicGyr - bornGyr, born: at(bornGyr), galaxy, changes: changes.sort((a, b) => a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0) });

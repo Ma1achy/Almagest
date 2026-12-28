@@ -9,7 +9,7 @@ import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
 import { resolveCameraPresetForState } from './optics';
 import { eyeNearby } from './grid';
 import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
-import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../core/physics/cosmology';
 import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 
@@ -41,7 +41,7 @@ export function instrumentFor(o: ObsState) {
 }
 
 export function angularDistanceKpc(o: ObsState) {
-  return 1000 * (o.redshiftZ ? luminosityDistanceMpc(o.redshiftZ) : o.distanceMpc ?? 0) / (1+(o.redshiftZ ?? 0))**2;
+  return 1000 * (o.redshiftZ ? defaultCosmology().angularDiameterMpc(o.redshiftZ) : o.distanceMpc ?? 0);
 }
 
 const scale = (v: XYZ, k: number) => v.map(x => x*k) as XYZ;
