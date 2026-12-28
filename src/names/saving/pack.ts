@@ -55,7 +55,7 @@ export function cellOf(n: bigint): Vec3 {
   return [Number(k / u % u) - r + 1, Number(k % u) - r + 1, end(k / (u * u))];
 }
 
-/** A satellite's slot is 4096 (4096 + 64 k + j) + i in the census: when it fell in, how heavy, and which of those. */
+// source: universe/census satellite slot layout 4096 * (4096 + 64 * k + j) + i
 const SLOT = 4096;
 export function packGalaxy(a: Address): bigint {
   const [slot, ...sats] = a.path, p = new Packer().put(a.level - 6, 7).vary(slot!, 4).vary(sats.length, 2);

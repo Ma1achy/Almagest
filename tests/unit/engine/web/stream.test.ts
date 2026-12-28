@@ -1,3 +1,4 @@
+import { recording } from '../gpu/recording';
 import { valueOf } from '../../names/value';
 import { describe, expect, it, vi } from 'vitest';
 import { universeFrame, type FramePosition } from '../../../../src/core/camera/frames';
@@ -163,7 +164,7 @@ describe('a tree that gains and loses tiles', () => {
     let held = 0;
     const device = { limits: { maxStorageBufferBindingSize: 1 << 27 }, queue: { writeBuffer() {} },
       createBuffer: ({ size }: { size: number }) => { held += size; return { size, destroy: () => { held -= size; } }; } };
-    const catalogue = new WebMarks(device as unknown as GPUDevice);
+    const catalogue = new WebMarks(recording<GPUDevice>(device));
     const draw = (slot: number, anew?: boolean) => catalogue.update({ spans: Uint32Array.of(slot, 1), words: new Uint32Array(12), drawn: Uint32Array.of(slot), anew }, 12);
     draw(2); draw(4);
     expect(held).toBe(96);
@@ -187,7 +188,10 @@ describe('the reach of tiles', () => {
 
 describe('what is late', () => {
   const looks = async (camera: CameraState, frames: FlightFrames, settledOnly: boolean) => {
-    const { web, waiting, make } = rig({ hands: 1 }), order: LatticeCell[] = [], place = cameraPlace(camera, frames), about = camera.mode === 'fly' ? undefined : { frame: frames.scene, cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 };
+    const { web, waiting, make } = rig({ hands: 1 }),
+      order: LatticeCell[] = [],
+      place = cameraPlace(camera, frames),
+      about = camera.mode === 'fly' ? undefined : { frame: frames.scene, cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 };
     web.look(place, { about, seen: { camera, frames } });
     const first = { late: web.late, coming: web.coming };
     for (let i = 0; settledOnly ? web.late : i < 60; i++) {
@@ -287,7 +291,6 @@ describe('the web flown through', () => {
     const { web, settle } = rig({ reach: [1, 1, 1, 1, 1, 1, 1], hands: 64, perLook: 1e6 });
     const most = { galaxies: 0, numbers: 0, capacity: 0, tiles: 0, leaves: 0, nodes: 0, indices: 0, retired: 0, sent: 0, asked: 0 };
     let early: typeof most | undefined;
-    // A virtual clock of one look a second, at 4 Mpc a second on a slow spiral.
     for (let s = 0; s < 3600; s++) {
       const turn = s / 300;
       await settle(eye(4 * s, 150 * Math.sin(turn), 150 * Math.cos(turn)));

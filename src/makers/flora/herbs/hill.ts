@@ -2,8 +2,8 @@ import { TAU, mix, type Vector3 } from '../kit';
 import { PLANTS } from './plants';
 
 export const HILL = ['hill-tuft-0', 'hill-tuft-1', 'hill-tuft-2', 'hill-tuft-3'] as const;
-/** Height that the meshes have, m; the maker's have about 1. */
-export const HILL_HIGH = 0.17;
+type Metres = number;
+export const HILL_HIGH: Metres = 0.17;
 const STRAW: Vector3 = [0.215, 0.165, 0.082], GREEN: Vector3 = [0.085, 0.098, 0.030], BLADES = 46, PARTS = 5;
 HILL.forEach((id, k) => {
   const t = k / (HILL.length - 1), refl = STRAW.map((x, i) => mix(x, GREEN[i]!, t)) as Vector3;

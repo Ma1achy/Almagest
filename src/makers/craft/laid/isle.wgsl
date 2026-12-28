@@ -1,6 +1,4 @@
-// Ground of islands that float on a sea: `Isle::ground` of makers/alien-seas/core/planet-ocean/src/isle/see.rs (cloud/sea-islands 1f6bc9b04), line by line, in three of its eight bands. A row, by src/makers/alien-seas/isles.ts: 0 kind, 1 body (0 crust,
-// 1 raft, 2 peat, 3 disc), 2 seed, then colours, each in one number: 3 lime, 4 worn, 5 cinder, 6 sand, 7 soil, 8 moss, 9 film, 10 turf, 11 pink, 12 deep, 13 rust. Its corners bring metres in from the shore, the
-// windward share, and the share of loose sand. l: on the place's axes, 0 the level of the sea.
+// source: makers/alien-seas/core/planet-ocean/src/isle/see.rs (cloud/sea-islands 1f6bc9b04)
 fn isle_paint(o: u32) -> vec3f { let v = u32(old_f(o)); let c = vec3f(f32(v >> 16u), f32((v >> 8u) & 255u), f32(v & 255u)) / 255.0; return c * c; }
 fn isle_grad(p: vec2f, s: u32) -> f32 {
   let c = floor(p);

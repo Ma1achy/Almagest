@@ -1,15 +1,12 @@
+import { fft } from '../fourier';
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
 
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
-import { dustFrame, type DustFieldParams, type ShearFn } from './field';
+import { dustFrame, type DustFieldParams, type ShearFn } from './frame';
 import baked from '../data/gamer/mean.json';
 
-// 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
-// where nearby clouds still show turbulent structure (Herschel, Polaris
-// Flare). Each octave has its own random rotation (Shoemake quaternion), a
-// small lacunarity jitter, and a golden-ratio offset, so no two octaves
-// share a lattice axis or origin.
+// source: Herschel Polaris Flare, structure to ~0.01 pc from 0.35 kpc in 16 octaves at lacunarity 2. Shoemake quaternion rotations.
 export const GAMER_K = 16;
 const gdraw = (k: number, axis: number) => randF32(0x5d057 + 500, STREAM_PHOTO_DUST, k, axis);
 export const GAMER_ROTATIONS = Array.from({ length: GAMER_K }, (_, k) => {
@@ -28,7 +25,6 @@ export const GAMER_OFFSETS = Array.from({ length: GAMER_K }, (_, k) => [0.618033
 // source: measured over 4e5 uniform points (0.2700)
 export const GAMER_OCTAVE_RMS = 0.27;
 
-
 // source: MW calibration v2 (2026-12-16, tools/gamer-cal-gpu.ts, Edenhofer + Polaris Flare)
 export interface GamerParams {
   nu: number;
@@ -37,7 +33,6 @@ export interface GamerParams {
   alpha: number;
   floor: number;
   decay: number;
-  /** Amplitude index, filament power and core floor of the first band (350 to 44 pc). */
   topNu: number; topAlpha: number; topFloor: number;
 }
 // source: Planck GNILC Ophiuchus (140 pc)
@@ -48,7 +43,6 @@ export const gamerBandOf = (g: GamerParams, b: number): GamerParams => ({ ...g, 
 export const GAMER_PAIR: readonly (readonly number[])[] = [[0, 1, 2, 3]];
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
-
 
 export const gamerCellHash = (x: number, y: number, z: number) =>
   (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(z, 0xcb1ab31f)) >>> 0;
@@ -79,7 +73,6 @@ export function gamerNoise(px: number, py: number, pz: number) {
   return n;
 }
 
-
 export function gamerFrequencies(ratio: number) {
   const f: number[] = [];
   let v = 1;
@@ -109,19 +102,13 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
   return 1 - t * t * (3 - 2 * t);
 }
 
-
-/** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period. */
 export const GAMER_PATH = -.1;
 export interface Drawn { at: readonly [number, number, number]; inner: number; stretch: number }
 export const gamerBoth = (x: number, y: number, came: number, apart: number) =>
   (Math.sqrt(came) * x + Math.sqrt(1 - came) * y) / Math.sqrt(1 + 2 * Math.exp(-6.6 * apart) * Math.sqrt(came * (1 - came)));
 export interface GamerSample { zr: number; su: number }
 
-/**
- * Resolved standardised sum z_r and unresolved standard deviation sigma_u at
- * a world point for a footprint (scene units). A partially resolved octave
- * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
- */
+// source: Independent octave variances add, with unresolved share 1 − w².
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, drawn?: Drawn): GamerSample[] {
   const { f, band } = keptFor(g, p.ratio).spectrum, { q, stretch } = dustFrame(p, world, shear);
   const here = drawn && drawn.inner > 0 ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : q, radius = Math.hypot(world[0], world[1]);
@@ -152,7 +139,6 @@ function octave(q: readonly [number, number, number], k: number, scale: number, 
     (r[6]! * q[0] + r[7]! * q[1] + r[8]! * q[2]) * scale + 17 * o[2]! + 31 * phase[2]);
 }
 
-
 export const gamerT = (r: number, g: GamerParams) => (g.floor * g.floor + r * r) ** (-0.5 * g.alpha);
 
 export function gamerG(r: number, su: number, g: GamerParams) {
@@ -164,7 +150,6 @@ export function gamerG(r: number, su: number, g: GamerParams) {
   }
   return sum / unit * g.floor ** -g.alpha;
 }
-
 
 export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
@@ -213,34 +198,12 @@ const octaveCdfAt = (c: Float64Array, x: number) => {
   return c[i]! + (y - i) * (c[i + 1]! - c[i]!);
 };
 
-function fft1(re: Float64Array, im: Float64Array, inverse: boolean) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { [re[i], re[j]] = [re[j]!, re[i]!]; [im[i], im[j]] = [im[j]!, im[i]!]; }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = (inverse ? 2 : -2) * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let cr = 1, ci = 0;
-      for (let k = 0; k < len / 2; k++) {
-        const a = i + k, b = a + len / 2;
-        const xr = re[b]! * cr - im[b]! * ci, xi = re[b]! * ci + im[b]! * cr;
-        re[b] = re[a]! - xr; im[b] = im[a]! - xi; re[a] = re[a]! + xr; im[a] = im[a]! + xi;
-        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
-      }
-    }
-  }
-  if (inverse) for (let i = 0; i < n; i++) { re[i] = re[i]! / n; im[i] = im[i]! / n; }
-}
 const FFT_N = 8192;
 export function gamerSumDensity(c: number[]) {
   const cdf = gamerOctaveCdf();
   const pr = new Float64Array(FFT_N), pi = new Float64Array(FFT_N);
   pr[0] = 1;
-  fft1(pr, pi, false);
+  fft(pr, pi, false);
   const half = (NG - 1) / 2;
   for (const ck of c) {
     if (!(ck > 0)) continue;
@@ -250,10 +213,14 @@ export function gamerSumDensity(c: number[]) {
       const m = octaveCdfAt(cdf, (i + 0.5) * DG / ck) - octaveCdfAt(cdf, (i - 0.5) * DG / ck);
       kr[(i + FFT_N) % FFT_N] = m;
     }
-    fft1(kr, ki, false);
+    fft(kr, ki, false);
     for (let i = 0; i < FFT_N; i++) { const r = pr[i]! * kr[i]! - pi[i]! * ki[i]!; pi[i] = pr[i]! * ki[i]! + pi[i]! * kr[i]!; pr[i] = r; }
   }
-  fft1(pr, pi, true);
+  fft(pr, pi, true);
+  for (let i = 0; i < pr.length; i++) {
+    pr[i] = pr[i]! / pr.length;
+    pi[i] = pi[i]! / pr.length;
+  }
   const out = new Float64Array(NG);
   let s = 0;
   for (let i = 0; i < NG; i++) { out[i] = Math.max(0, pr[(i - half + FFT_N) % FFT_N]!); s += out[i]!; }
@@ -348,12 +315,6 @@ export function gamerPhi(s: GamerSample | GamerSample[], g: GamerParams, ratio =
 }
 
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
-
-// LUT layout (rgba16float 3D, LUT_N x LUT_N x LUT_NA, mip 0 only):
-//   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near 0, where the filaments are)
-//   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
-//   z: band b at w = (b + 0.5) / LUT_NA, baked at that band's alpha and floor
-//   r: ln(G / M) for the shared floor, nu and lacunarity; g, b, a unused.
 
 export function f16Round(x: number) {
   if (x === 0 || !Number.isFinite(x)) return x;

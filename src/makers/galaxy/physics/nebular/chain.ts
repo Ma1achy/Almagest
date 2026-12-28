@@ -1,8 +1,4 @@
-/**
- * Laws that turn a galaxy's star formation into nebulae (docs/objects/nebula-census.md): cloud -> star-forming complex ->
- * star clusters -> single massive stars -> ionising light -> region, bubble, explosion. One set of numbers for every
- * galaxy. Units: Msun, Myr, pc, cm^-3, photons/s. Tags: ABS abstract or search extract, D derived, A assumed, P memory.
- */
+// source: docs/objects/nebula-census.md. ABS denotes abstract or search extract, D derived, A assumed, P memory.
 import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -15,8 +11,7 @@ const table = (rows: readonly (readonly [number, number])[], x: number) => {
   return rows[rows.length - 1]![1];
 };
 
-
-/** One slot forms a complex every CYCLE Myr (associationClock in star-clusters.ts). */
+// source: associationClock in star-clusters.ts, one complex per slot per cycle.
 export const CYCLE = 72;
 // source: Corbelli+2017 (M33, 4 and 14 Myr)
 export const CLOUD_WAIT = 4, CLOUD_ALL = 14;
@@ -44,12 +39,10 @@ export const cloudMass = (stars: number, efficiency: number, top: number) => Mat
 // source: ESTIMATE, Lee+2016 (t^2 collapse)
 export const birthStage = (u: number) => Math.sqrt(u);
 
-/** Radius (pc) and mean density (cm^-3) of a cloud of the column above. */
 export const cloudRadius = (msun: number) => Math.sqrt(msun / (Math.PI * CLOUD_COLUMN));
 export const cloudDensity = (msun: number) => 3 * CLOUD_COLUMN / (4 * cloudRadius(msun)) * H_PER_MSUN_PC3;
 // source: ESTIMATE, one crossing at 0.7 R^0.5 km/s
 export const spreadMyr = (cloudPc: number) => Math.min(CLOUD_ALL - CLOUD_WAIT, 1.0 * Math.sqrt(cloudPc));
-
 
 // source: ESTIMATE, Reid+2019 masers (kpc)
 export const armSpread = (rKpc: number) => Math.min(0.6, Math.max(0.05, Math.min(0.336 + 0.036 * (rKpc - 8.15), 0.12 * rKpc)));
@@ -68,7 +61,6 @@ const lifeGrid = Float64Array.from({ length: GRID }, (_, i) => Math.exp(table(LI
 const onGrid = (g: Float64Array, m: number) => { const x = Math.min(GRID - 1.001, Math.max(0, (Math.log(m) - lnLo) / lnStep)), i = Math.floor(x); return g[i]! + (x - i) * (g[i + 1]! - g[i]!); };
 export const starQ = (m: number) => onGrid(qGrid, m);
 export const starLife = (m: number) => onGrid(lifeGrid, m);
-/** The mass that dies at this age, Msun. */
 export function dyingMass(ageMyr: number) {
   let lo = HEAVY_MIN, hi = HEAVY_MAX;
   for (let i = 0; i < 40; i++) { const m = Math.sqrt(lo * hi); if (starLife(m) > ageMyr) lo = m; else hi = m; }
@@ -93,19 +85,17 @@ export const PHOTON_MYR_PER_MSUN = (() => {
   return FADE_MEAN * HEAVY_PER_MSUN * sum / 4000;
 })();
 
-
-const C_II = 11.4 * 1.0227;   // sound speed of 10^4 K gas, pc/Myr
-/** Radius (pc) at which q photons/s keep gas of density n ionised. */
+const C_II = 11.4 * 1.0227;   // source: Sound speed of gas at 10⁴ K in pc/Myr.
+// source: Strömgren ionisation equilibrium.
 export const stromgren = (q: number, n: number) => Math.cbrt(3 * q / (4 * Math.PI * ALPHA_B * n * n)) / PC_CM;
-/** Mean density (cm^-3) of ionised gas that uses q photons/s inside r pc. */
 export const ionisedN = (q: number, r: number) => Math.sqrt(3 * q / (4 * Math.PI * ALPHA_B * (r * PC_CM) ** 3));
 
-/** Pressure that holds a cloud up against its own weight, (pi/2) G column^2 [D], dyn/cm^2: 4.6e-11 for 100 Msun/pc^2. */
+// source: Derived cloud pressure (π/2) G Σ², 4.6e-11 dyn/cm² at 100 solar masses per pc².
 const G_CGS = 6.674e-8, GRAM_CM2 = 1.98847e33 / PC_CM ** 2;
 export const CLOUD_PRESSURE = Math.PI / 2 * G_CGS * (CLOUD_COLUMN * GRAM_CM2) ** 2;
 // source: ESTIMATE, Hunt & Hirashita 2009 (n_e D = 630 at 37 pc)
 const HOLD_PC = 18.5, HOLD_POWER = 0.7;
-/** Push of a cluster's light and winds, dyn per photon/s: twice the light's own momentum; a star of 40,000 K gives 6e-11 erg per ionising photon [D]. */
+// source: Twice the photon momentum, 6e-11 erg per ionising photon for a 40,000 K star.
 const PUSH_PER_Q = 2 * 6e-11 / 2.998e10;
 // source: Corbelli+2017 (M33, 10 Myr cloud clearing)
 const CLEAR = [3, CLOUD_ALL - CLOUD_WAIT] as const;
@@ -150,11 +140,9 @@ export function bubbleRadius(msun: number, ageMyr: number, n: number) {
   return at(Math.min(ageMyr, stop, 40));
 }
 
-
 /** Type Ia per Msun formed over 13.7 Gyr and the slope of their delay (Maoz & Graur 2017 ABS), none before 40 Myr. */
 const IA_TOTAL = 1.3e-3, IA_SLOPE = 1.1, IA_FROM = 0.04, HUBBLE = 13.7;
 const iaNorm = IA_TOTAL * (IA_SLOPE - 1) / (IA_FROM ** (1 - IA_SLOPE) - HUBBLE ** (1 - IA_SLOPE));
-/** Explosions per Gyr per Msun of an age range [a, b] (Gyr) formed at an even rate. */
 const iaMean = (a: number, b: number) => { a = Math.max(a, IA_FROM); return b > a ? iaNorm * (a ** (1 - IA_SLOPE) - b ** (1 - IA_SLOPE)) / (IA_SLOPE - 1) : 0; };
 // source: ESTIMATE, 10 Gyr burst/exponential disc
 export function iaPerCentury(stars: number, bulge: number, sfr: number, living = 0.6) {

@@ -1,6 +1,4 @@
-// Skins of what lives in the alien seas: `skin` of makers/alien-seas/core/planet-ocean/src/alien/life.rs and `built` of reef.rs (cloud/alien-seas-2 289eefed4), line by line, in three of its eight bands. A row, by src/makers/alien-seas/core.ts: 0 kind,
-// 1 marks (6 more: built in layers), 2 a, 5 b, 8 let through, 11 own light (built: turf), then by twos in one number 14 size and much, 15 grain and deep, 16 shine and width, 17 clear and dust, 18 cups and
-// under, 19 scar and soft. Its patterns are read where the thing stands, not where the body was at rest.
+// source: makers/alien-seas/core/planet-ocean/src/alien/life.rs, reef.rs (cloud/alien-seas-2 289eefed4)
 fn sea_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   let b = bitcast<u32>(y) * 0x85EBCA77u;
   let c = bitcast<u32>(z) * 0xC2B2AE3Du;
@@ -9,7 +7,6 @@ fn sea_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   h = (h ^ (h >> 12u)) * 0x297A2D39u;
   return h ^ (h >> 15u);
 }
-// Gradient noise in space, about -1 to 1.
 fn sea_grad(p: vec3f, s: u32) -> f32 {
   let c = floor(p);
   let i = vec3i(c);
@@ -138,7 +135,12 @@ fn sea_matter(o: u32, lucky: vec2f, own: f32, thin: f32, uv: vec2f, l: vec3f, n0
     if (f > 0.0) {
       let e = 0.12 * u;
       let c = clamp(sea_lumps(l, u, s ^ 9u, 0.30, 0.52), -0.22, 0.22);
-      let g = (clamp(vec3f(sea_lumps(l + vec3f(e, 0.0, 0.0), u, s ^ 9u, 0.30, 0.52), sea_lumps(l + vec3f(0.0, e, 0.0), u, s ^ 9u, 0.30, 0.52), sea_lumps(l + vec3f(0.0, 0.0, e), u, s ^ 9u, 0.30, 0.52)), vec3f(-0.22), vec3f(0.22)) - c) * 8.3;
+      let lumpGrad = vec3f(
+        sea_lumps(l + vec3f(e, 0.0, 0.0), u, s ^ 9u, 0.30, 0.52),
+        sea_lumps(l + vec3f(0.0, e, 0.0), u, s ^ 9u, 0.30, 0.52),
+        sea_lumps(l + vec3f(0.0, 0.0, e), u, s ^ 9u, 0.30, 0.52),
+      );
+      let g = (clamp(lumpGrad, vec3f(-0.22), vec3f(0.22)) - c) * 8.3;
       n = normalize(n + (g - n * dot(g, n)) * (0.34 * f));
       a *= mix(1.0, 1.06 - 1.5 * max(c + 0.05, 0.0), f);
     }

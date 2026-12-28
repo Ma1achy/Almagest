@@ -43,6 +43,5 @@ export function coneAt(list: Cone[], p: Vector3, cell: number): number {
     if (cell < k.pit) z -= Math.max(0, 1 - (l / k.pit) ** 4) * k.pit * (k.shield ? 0.22 : 0.5) * smooth(k.pit, 0.4 * k.pit, cell); h += z;
   } return h;
 }
-/** How far up a cone a place lies, 0..1: rock is lava and ash there, and uplift keeps pace with wear. */
 export function coneShare(list: Cone[], p: Vector3): number { let m = 0; for (const k of list) { const l = len([p[0] - k.c[0], p[1] - k.c[1], p[2] - k.c[2]]) / k.r; if (l < 1.1) m = Math.max(m, smooth(1.1, 0.25, l)); } return m; }
 void mix; void sat;

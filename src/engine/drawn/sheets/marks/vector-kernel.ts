@@ -84,7 +84,7 @@ interface Inst {
   dotFirst: number;
   blobFirst: number;
   off: number;
-  /** the row's alpha: word 22 as f32, 0 meaning 1 (v21); `spiralLit` dims it (ADR 0130) */
+  // source: v21 alpha in word 22, spiralLit dimming from ADR 0130
   alpha: number;
 }
 

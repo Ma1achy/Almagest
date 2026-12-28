@@ -1,13 +1,8 @@
-// A ball of gas: globe.py and scene.py `globe_light` of cloud/ringed-giants, over weather and columns of air worked out before (src/kinds/planet/giants). It lies in the
-// places of a living ground's textures: t_weather holds its map, longitude by latitude (0: place on the axis of cloud, on that of dye, slopes of its tops east and north; 1:
-// clearings, haze in them), t_cloud the light of its columns, a tile of 80 by 32 for each pair of cloud and dye (across) and each angle between star and eye (down).
-// In the uniform: band: turn of the map, equator over pole, how much its relief shows, how far white cloud casts a shadow; dark.w: 0 columns, 1 the closed form of beyond.py, 2 that of one with its own heat;
-// red: rows of the map, steps of cloud and of dye less one, greatest slope; pale.w: warmth of its tops; gas: day, night, east shift of the hottest place, columns of clearings
-// (0: none), or warmth of cloud and of gaps for the last, and the scale height of its air; sand: least and greatest warmth of the table of heat, width of its twilight, how far the day clears its cloud.
+// source: cloud/ringed-giants globe.py, scene.py (globe_light); cloud/planet-giants beyond.py
 fn giant_axes(v: vec3f) -> vec3f { return life_ground(v) * vec3f(1.0, -1.0, 1.0); }
 fn giant_view(v: vec3f) -> vec3f { return life_view(v * vec3f(1.0, -1.0, 1.0)); }
 
-struct GiantHit { cover: f32, far: f32, at: vec3f, n: vec3f, off: f32 }   // km; off: how far the ray passes from the middle, 1 at the edge; the place in its equatorial radii and its normal, on its axes
+struct GiantHit { cover: f32, far: f32, at: vec3f, n: vec3f, off: f32 }
 fn giant_meet(b: Ball, id: vec2u, d: vec3f, pixel: f32) -> GiantHit {
   var o = GiantHit();
   let p = (vec2f(id) + 0.5 - 0.5 * view.size) / view.focal;
@@ -75,7 +70,6 @@ fn giant_deep(w: f32, mu: f32, mu0: f32, law: f32) -> f32 {
   let m = max(mu, 1e-3);
   return 0.25 * w * mu0 / (mu0 + m) * (law - 1.0 + (1.0 + 2.0 * m) / (1.0 + 2.0 * m * g) * (1.0 + 2.0 * mu0) / (1.0 + 2.0 * mu0 * g));
 }
-// A spectrum given at .40, .55 and .70 um, at wavelength l of the eight (kinds/ring/systems.ts LAM). Their weights in the channels are the last rows of tabs before its table of heat.
 fn giant_share(three: vec3f, l: u32) -> f32 {
   let x = array<f32, 8>(0.0, 0.26666667, 0.53333333, 0.8, 1.06666667, 1.33333333, 1.6, 1.93333333)[l];
   return select(mix(three.y, three.z, x - 1.0), mix(three.x, three.y, x), x < 1.0);
@@ -135,7 +129,6 @@ fn giant_aurora(n: vec3f, m1: f32) -> f32 {
 }
 fn giant_told(i: u32) -> f32 { return textureLoad(t_cloud, vec2u(i % 1920u, i / 1920u), 0, 0).a; }
 fn ball_glow(row: u32) -> vec3f { return vec3f(living.tabs[row].w, living.tabs[row + 1u].w, living.tabs[row + 2u].w); }
-// Lightning over 15 seconds: each flash spreads through cloud to a glow 60 km across. Joules of light over a square metre across the ray.
 fn giant_flashes(n: vec3f, v: vec3f, foot: f32, km: f32) -> f32 {
   let size = clamp(0.6 * foot, 60.0 / km, 0.0145);
   let x = i32(floor(fract(atan2(n.y, n.x) / (2.0 * PI_L)) * 90.0));
@@ -203,8 +196,7 @@ fn giant_tail(b: Ball, hit: GiantHit, d: vec3f, id: vec2u) -> vec3f {
   return o * 14.0 / 70.0 * glow;
 }
 
-// Finer weather near the eye, flat about a place by distance and bearing: near.py of cloud/planet-giants. In t_waves, which a ball of gas has no sea for: cloud, dye, height of the
-// tops, clearings. living.east, north: its axes on those of the map, and its size in radii; gusts: least height and its span, a texel, in radii; whether there is one.
+// source: cloud/planet-giants near.py
 struct GiantPiece { part: f32, seen: vec4f, lit: f32 }
 fn giant_sheet(n: vec3f) -> vec2f {
   let c = cross(living.east.xyz, living.north.xyz);
@@ -213,7 +205,6 @@ fn giant_sheet(n: vec3f) -> vec2f {
   return q / max(l, 1e-9) * atan2(l, dot(n, c)) * vec2f(1.0, -1.0) / vec2f(living.east.w, living.north.w) + 0.5;
 }
 fn giant_fine(n: vec3f, level: f32) -> vec4f { return textureSampleLevel(t_waves, smooth_wrap, giant_sheet(n), 0, level); }
-// n, v, s: the place, the ways to the eye and the star, on the giant's axes; foot: a pixel in radii.
 fn giant_piece(n: vec3f, v: vec3f, s: vec3f, foot: f32) -> GiantPiece {
   if (living.gusts.w < 0.5) { return GiantPiece(0.0, vec4f(0.0), 1.0); }
   let a = 2.0 * PI_L * living.band.x;

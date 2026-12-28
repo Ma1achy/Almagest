@@ -1,82 +1,30 @@
-import { phase, rate, type Moment } from '../../universe/time/clock';
-import { JOINT_WORDS, setJoint } from '../things/joints';
+import { jointRows } from './rows';
 import {
-  PI,
-  TAU,
-  clamp,
-  dcos,
-  dpow,
-  dsin,
-  mix,
-  qConj,
-  qEulerZyx,
-  qMul,
-  qSlerp,
-  qTurn,
-  qUnit,
-  smoothStep,
-  vAdd,
-  vScale,
-  vSub,
-  wanderAt,
-  type Quat,
-} from '../../makers/motion/det';
-import { type GaitState } from '../../makers/motion/gait';
-import { swimWave, wingBeatHz } from '../../makers/motion/law.twin';
-import type { CompiledBody, EnvironmentSpec, WingChainRecord } from '../../makers/motion/record';
-import { evaluateWayAt, type MotionWay, type WaySample } from '../../makers/motion/way';
-import { makeWindField, type WindField } from '../../makers/motion/wind';
-import type { FootContactState, Ground } from './footholds';
-import { placeTrunk, type WheelContactState } from './trunk';
-import { clampRotationToLimits, jointLimitMarginRad, solveChainIk, solveLookChain } from './ik';
+  type MotionLevel,
+  type PosedJoint,
+  type SolvedFoot,
+  type MotionTarget,
+  type Unreached,
+  type MotionCost,
+  type LevelChoice,
+  type PoseOptions,
+  gaitReason,
+  UNREACHED_M,
+  UNREACHED_RAD,
+  unreachedText,
+} from './reach';
+import type { GaitState } from '../../makers/motion/gait';
+import { type WheelContactState, placeTrunk } from './trunk';
+import type { CompiledBody, EnvironmentSpec } from '../../makers/motion/record';
+import { smoothStep, vSub, qMul, qConj, qEulerZyx, vAdd, qTurn, vScale, qUnit, mix, clamp, dsin, TAU, dpow, PI, dcos, type Quat, wanderAt, qSlerp } from '../../makers/motion/det';
+import { type MotionWay, evaluateWayAt } from '../../makers/motion/way';
+import { type Moment, phase, rate } from '../../universe/time/clock';
+import type { Ground } from './footholds';
+import { windOver, sharedPhase, IDLE_BEAT_S, wingRate } from './rhythm';
+import { JOINT_WORDS, setJoint } from '../things/joints';
+import { jointLimitMarginRad, clampRotationToLimits, solveChainIk, solveLookChain } from './ik';
 import { rootAccelerations, solveSwingChain } from './swing';
-
-export type MotionLevel = 'mark' | 'coarse' | 'full';
-
-export type Unreached =
-  | { kind: 'foot' | 'grasp'; chainId: string; shortM: number }
-  | { kind: 'look'; chainId: string; offRad: number }
-  | { kind: 'wheel'; chainId: string; gapM: number };
-
-export interface LevelChoice {
-  level: MotionLevel;
-  errorM: number;
-  errorPx: number;
-  detailBlend: number;
-}
-
-export interface PosedJoint {
-  index: number;
-  id: string;
-  parentIndex: number;
-  worldPosM: [number, number, number];
-  worldEndM: [number, number, number];
-  worldRot: [number, number, number, number];
-  localRot: [number, number, number, number];
-  radiusM: number;
-  limitMarginRad: number;
-}
-
-export interface SolvedFoot extends FootContactState {
-  solvedWorldPosM: [number, number, number];
-  ikShortfallM: number;
-}
-
-export interface MotionTarget {
-  key: string;
-  role: 'look' | 'grasp' | 'landing';
-  worldPosM: [number, number, number];
-  originWorldM: [number, number, number];
-}
-
-export interface MotionCost {
-  jointsSolved: number;
-  ikIterations: number;
-  groundSamples: number;
-  oscillatorModes: number;
-  windowSteps: number;
-  bytes: number;
-}
+import { swimWave } from '../../makers/motion/law.twin';
 
 export interface MotionPose {
   bodyId: string;
@@ -97,14 +45,6 @@ export interface MotionPose {
   swingBounds: readonly { chainId: string; windowSteps: number; boundM: number }[];
   cost: MotionCost;
   reasons: readonly string[];
-}
-
-export interface PoseOptions {
-  level?: MotionLevel;
-  distanceM?: number;
-  focalPx?: number;
-  maxErrorPx?: number;
-  wind?: WindField;
 }
 
 export function chooseMotionLevel(
@@ -130,51 +70,6 @@ export function chooseMotionLevel(
 
 const errorOfLevelM = (body: CompiledBody, level: MotionLevel): number =>
   ({ full: 0, coarse: body.secondaryExcursionM, mark: body.limbExcursionM })[level];
-
-const windsOf = new WeakMap<EnvironmentSpec, WeakMap<CompiledBody, WindField>>();
-
-function windOver(env: EnvironmentSpec, body: CompiledBody): WindField {
-  let bodies = windsOf.get(env);
-  if (!bodies) windsOf.set(env, bodies = new WeakMap());
-  let wind = bodies.get(body);
-  if (!wind) {
-    bodies.set(body, wind = makeWindField({
-      speedMps: env.windSpeedMps ?? 0,
-      yawRad: env.windYawRad,
-      roughness: env.windRoughness,
-      canopyHeightM: env.canopyHeightM ?? Math.max(1, body.heightM),
-      seed: env.seed ?? 1,
-    }));
-  }
-  return wind;
-}
-
-const IDLE_BEAT_S = 2.5;
-
-function sharedPhase(body: CompiledBody, env: EnvironmentSpec, gravityMps2: number, wind: WindField, way: WaySample, t: Moment): number {
-  const { chains } = body.record;
-  if (body.legs.length || chains.some(c => c.role === 'swim')) return way.stride.phase;
-  const wing = chains.find(c => c.role === 'wing');
-  return wing ? phase(t, wingRate(body, env, gravityMps2, wing)) : phase(t, wind.waves[0]!.turnRate);
-}
-
-const wingRate = (body: CompiledBody, env: EnvironmentSpec, gravityMps2: number, wing: WingChainRecord) =>
-  rate(1 / Math.max(0.2, wingBeatHz(body.totalMassKg, gravityMps2, wing.spanM, wing.areaM2, env.airDensityKgM3 ?? 1.225)));
-
-const UNREACHED_M = 1e-3;
-const UNREACHED_RAD = 0.02;
-
-function unreachedText(u: Unreached): string {
-  switch (u.kind) {
-    case 'foot':
-    case 'grasp': return `${u.kind} ${u.chainId} is ${(u.shortM * 1000).toFixed(1)} mm short`;
-    case 'look': return `${u.chainId} looks ${((u.offRad * 180) / PI).toFixed(0)} deg off`;
-    case 'wheel': return `${u.chainId} stands ${(u.gapM * 1000).toFixed(1)} mm off the ground`;
-  }
-}
-
-const gaitReason = (body: CompiledBody, gait: GaitState, gravityMps2: number): string =>
-  `Froude ${gait.froude.toFixed(3)} (v=${gait.speedMps.toFixed(2)} m/s, h=${body.hipHeightM.toFixed(2)} m, g=${gravityMps2.toFixed(2)} m/s^2) -> '${gait.name}', stride ${gait.strideM.toFixed(2)} m, duty ${gait.duty.toFixed(2)}`;
 
 export function poseBodyAt(
   body: CompiledBody,
@@ -443,41 +338,7 @@ export function poseBodyAt(
     }
   }
 
-  const engineJoints = new Float32Array(nJoints * JOINT_WORDS);
-  const posedJoints: PosedJoint[] = [];
-  let comX = 0, comY = 0, comZ = 0;
-
-  for (let i = 0; i < nJoints; i++) {
-    const cj = body.joints[i]!;
-    const wPos = worldPos[i]!;
-    const wRot = worldRots[i]!;
-    const endPos = vAdd(wPos, qTurn(vScale(cj.restDirWorld, cj.record.lengthM), wRot));
-    const margin = i === 0
-      ? jointLimitMarginRad(qMul(qConj(qEulerZyx(waySample.yawRad, 0, 0)), wRot), cj.record.limitsRad)
-      : jointLimitMarginRad(localRots[i]!, cj.record.limitsRad);
-
-    const by = vSub(wPos, cj.restWorldM);
-    setJoint(engineJoints, i, wRot, cj.restWorldM, by, 1);
-
-    const segMid = vAdd(wPos, qTurn(vScale(cj.restDirWorld, 0.5 * cj.record.lengthM), wRot));
-    comX += cj.massKg * segMid[0];
-    comY += cj.massKg * segMid[1];
-    comZ += cj.massKg * segMid[2];
-
-    posedJoints.push({
-      index: i,
-      id: cj.record.id,
-      parentIndex: cj.parentIndex,
-      worldPosM: wPos,
-      worldEndM: endPos,
-      worldRot: wRot,
-      localRot: localRots[i]!,
-      radiusM: cj.record.radiusM,
-      limitMarginRad: margin,
-    });
-  }
-
-  const comWorldM: [number, number, number] = [comX / body.totalMassKg, comY / body.totalMassKg, comZ / body.totalMassKg];
+  const { engineJoints, posedJoints, comWorldM } = jointRows(body, worldPos, worldRots, localRots, waySample.yawRad);
 
   reasons.push(
     `level '${level}' (error <= ${choice.errorM.toFixed(4)} m), phase ${unifiedPhase.toFixed(4)}`,

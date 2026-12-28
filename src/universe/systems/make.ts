@@ -95,7 +95,7 @@ function makeStars(c: Chance, spec: Spec, birth?: SystemBirth): { bodies: Body[]
   return makeStars(new Chance(c.lo, c.hi), { ...spec, stars: Math.max(1, n - 1) });
 }
 
-const axis = (m: number, days: number) => pow(m * (days / 365.25) ** 2, 1 / 3);
+const axis = (m: number, days: number) => pow(m * det.whole(days / 365.25, 2), 1 / 3);
 
 function plan(c: Chance, massSuns: number, chances: ReturnType<typeof planetChances>, id: string, birth?: SystemBirth): Seedling[] {
   const out: Seedling[] = [];
@@ -153,7 +153,7 @@ function settle<T extends { mass: number; orbit: Orbit }>(all: T[], host: number
 
 const roundTo = (x: number, digits = 6) => Number(x.toPrecision(digits));
 
-const kneadedWM2 = (planet: number, radius: number, a: number, e: number) => 10.5 * .015 * G * planet * planet * pow(radius, 5) * Math.sqrt(G * planet / (a * a * a)) * e * e / pow(a, 6) / (4 * Math.PI * radius * radius);
+const kneadedWM2 = (planet: number, radius: number, a: number, e: number) => 10.5 * .015 * G * planet * planet * det.whole(radius, 5) * Math.sqrt(G * planet / (a * a * a)) * e * e / det.whole(a, 6) / (4 * Math.PI * radius * radius);
 
 function company(c: Chance, p: Body, j: number, host: number, watts: number, spec: Spec, birth?: SystemBirth): Body[] {
   const sub = c.child(STREAM_IDS.moon, j), hold = p.orbit!.a * (1 - p.orbit!.e) * pow(p.mass / (3 * host), 1 / 3), out: Body[] = [], chances = satelliteChances(p), au = p.orbit!.a / AU, flux = watts / SUN_W / (au * au), sun = balance(watts / SUN_W, au, 0, p.orbit!.e);
@@ -178,7 +178,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
     }
     for (let k = 0; k < poisson(sub.u(1, 0, 3), 1.2, 4); k++) add(p.mass * ten(-9 + 1.1 * sub.n(1, 32 + k, 0)), hold * (.12 + .2 * sub.u(1, 32 + k, 1)), Math.min(.6, rayleigh(sub.u(2, 16 + k, 0), .25)), acos(1 - 2 * sub.u(2, 16 + k, 1)), 'soot', 16 + k);
   } else if (sub.u(1, 0, 4) < chances.impact) {
-    const mass = p.mass * ten(-2.1 + .45 * sub.n(1, 0, 5)), grow = 6.5 * 3 * .0105 * ten(.35 * sub.n(1, 0, 6)) * mass * Math.sqrt(G / p.mass) * pow(p.radius, 5) * spec.age * 3.15576e16;
+    const mass = p.mass * ten(-2.1 + .45 * sub.n(1, 0, 5)), grow = 6.5 * 3 * .0105 * ten(.35 * sub.n(1, 0, 6)) * mass * Math.sqrt(G / p.mass) * det.whole(p.radius, 5) * spec.age * 3.15576e16;
     add(mass, pow(pow(3.5 * p.radius, 6.5) + grow, 1 / 6.5), rayleigh(sub.u(2, 0, 0), .03), rayleigh(sub.u(2, 0, 1), .06), 'rock', 0);
   } else if (sub.u(1, 0, 7) < chances.capture) for (let k = 0; k < 2; k++) add(ten(16 + .6 * sub.n(1, 40 + k, 0)), p.radius * (2.8 + 5 * sub.u(1, 40 + k, 1)), rayleigh(sub.u(2, k, 0), .008), rayleigh(sub.u(2, k, 1), .02), 'soot', k);
   if (chances.rings) {

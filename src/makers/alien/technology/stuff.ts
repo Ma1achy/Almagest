@@ -1,13 +1,11 @@
-// @ts-nocheck
 import { broken, unhandled } from '../../../core/result';
 // source: cloud/alien-technology 94dbad229 alien-technology/stuff.ts
 import { type Material, type Scene, type Skin, type Vector3, noise } from '../living-ground/kit.ts';
 import { TAU, cos, exp, sin } from './clock.ts';
 import type { Stuffed } from './parts.ts';
 export type Fate = 'rot' | 'horn' | 'stone' | 'glass' | 'copper' | 'iron' | 'chalk' | 'gold' | 'light' | 'beyond';
-export interface Stuff { m: Material; /** skin drawn by `skins`, metres for one repeat */ skin?: keyof typeof SKINS; tile?: number; /** kg/m3 */ rho: number; edge?: number; grime?: number; fate: Fate;   by: string; what: string }
+export interface Stuff { m: Material; skin?: keyof typeof SKINS; tile?: number; rho: number; edge?: number; grime?: number; fate: Fate; by: string; what: string }
 const N = 192, sq = (v: number): number => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
-/** A periodic skin: colour factor and height at u, v in 0..1. */
 const bake = (f: (u: number, v: number) => [number, number], c: Vector3): Skin => { const d = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [t, h] = f(i / N, j / N), q = 4 * (j * N + i); d[q] = sq(c[0] * t); d[q + 1] = sq(c[1] * t * (0.98 + 0.02 * t)); d[q + 2] = sq(c[2] * t); d[q + 3] = Math.round(255 * Math.min(1, Math.max(0, h))); } return { w: N, h: N, d }; };
 const wrapNoise = (u: number, v: number, a: number, b: number, s: number): number => noise(cos(TAU * u) * a, sin(TAU * u) * a, cos(TAU * v) * b + 7.3 * sin(TAU * v) * b / 7.3, s) * 0.6 + noise(sin(TAU * v) * b, cos(TAU * u) * a + 3, cos(TAU * v) * b, s + 1) * 0.6;
 const dents = (u: number, v: number, n: number, s: number): number => { let h = 0; const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y); for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const a = (i + p + n) % n, b = (j + q + n) % n, k = noise(a * 3.7 + 0.5, b * 5.3 + 0.5, 0.5, s), l = noise(a * 2.9 + 0.5, b * 7.7 + 0.5, 4.5, s), dx = i + p + 0.5 + 0.7 * k - x, dy = j + q + 0.5 + 0.7 * l - y; h = Math.max(h, exp(-(dx * dx + dy * dy) * 2.4)); } return h; };

@@ -14,8 +14,9 @@ import { CORNER, skin, tufts } from '../../makers/fauna/mesh';
 import { roundFor, wayOf, type Living } from '../../makers/fauna/round';
 import { phase, rate } from '../../universe/time/clock';
 
-/** `size`: over the grown form's; `own`: 0 to 1; `ahead`: how far it is in its round when the clock stands at nought, 0 to 1. */
-export interface Deer { form: Living; size: number; own: number; ahead: number; seenM: number }
+type UnitInterval = number;
+
+export interface Deer { form: Living; size: number; own: UnitInterval; ahead: UnitInterval; seenM: number }
 export interface Part { number: number }
 
 const SEEN_M = 900, LONG_M = 1.8, HIGH_M = 1.1, REACH_M = Math.hypot(LONG_M, HIGH_M + 0.7);

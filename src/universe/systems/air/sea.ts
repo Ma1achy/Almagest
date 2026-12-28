@@ -12,7 +12,7 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
  */
 export function seaAir(past: { world: number; light: number }, ageGyr: number): { gases: Gases; haze: number; hazeKind: 'tar' | 'salt' | 'damp' | 'clear' | 'spray' } {
   const { air: u, up, o2: oxygen } = oxygenHistory(past.world, ageGyr), begun = ageGyr > 0.3 + 1.2 * u('begins');
-  const co2 = Math.min(0.8, 4e-4 * det.pow(10, 3 * step(0.95, 0.45, past.light) + 1.2 * (u('rock') - 0.5) + 1.3 * (1 - up))), ch4 = begun && up < 0.5 ? 0.002 * u('marsh') : 0, thick = ch4 > 0.001;
+  const co2 = Math.min(0.8, 4e-4 * det.pow10(3 * step(0.95, 0.45, past.light) + 1.2 * (u('rock') - 0.5) + 1.3 * (1 - up))), ch4 = begun && up < 0.5 ? 0.002 * u('marsh') : 0, thick = ch4 > 0.001;
   const methane = Number(ch4.toPrecision(2));
   const carbon = Math.min(Number(co2.toPrecision(3)), 1 - oxygen - methane);
   const gases = { ...oxygen > 0 && { o2: oxygen }, co2: carbon, ...methane > 0 && { ch4: methane } };

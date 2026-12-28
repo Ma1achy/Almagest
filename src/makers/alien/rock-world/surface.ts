@@ -13,8 +13,8 @@ function block(x: number, y: number, s: number): [number, number] {
   for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const u = i + p, v = j + q, id = Math.imul(u, 7919) ^ Math.imul(v, 104729), dx = u + 0.1 + 0.8 * h1(id, s) - x, dy = v + 0.1 + 0.8 * h1(id, s + 1) - y, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; o = h1(id, s + 2); } else if (d < b) b = d; }
   return [Math.sqrt(b) - Math.sqrt(a), o];
 }
-/** Colour of bare rock at a place, m, for samples `fp` m wide. up: cosine of its face to straight up. */
-export function rockColour(s: { a: Vector3; b: Vector3; bed: number; stain?: number }, x: number, y: number, z0: number, up: number, fp: number, crust = 0.1): Vector3 {
+type Metres = number;
+export function rockColour(s: { a: Vector3; b: Vector3; bed: Metres; stain?: number }, x: Metres, y: Metres, z0: Metres, up: number, fp: Metres, crust = 0.1): Vector3 {
   const l = s.bed, n = drawNoise, stain = s.stain ?? 0.5, z = z0 + 0.07 * x - 0.04 * y + 0.55 * l * n(x * 0.16 / l, y * 0.16 / l, z0 * 0.16 / l) + 0.1 * l * n(x * 0.9 / l, y * 0.9 / l, z0 * 0.9 / l), b = z / l + 0.75 * n(0.3, 0.7, z / (2.6 * l)), bed = Math.floor(b), f = b - bed, hard = h1(bed, 5), e = Math.min(f, 1 - f) * l;
   let tone = 0.86 + 0.28 * h1(bed, 3), other = smooth(0.45, 0.8, hard); const w = 0.9 + 0.9 * h1(bed, 7);
   if (fp > l * 0.8) { const k = sat((fp / l - 0.8) * 0.7); tone = tone * (1 - k) + k; other = other * (1 - k) + 0.42 * k; }

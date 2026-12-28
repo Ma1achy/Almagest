@@ -32,11 +32,11 @@ const CUM = new Float64Array(NZ * NA * BAND_COUNT);
   for (let z = 0; z < NZ; z++) for (let b = 0; b < BAND_COUNT; b++) {
     const [i, f] = at[b]!, q = filters[known[BAND_NAMES[b]!] ?? ''];
     const inTable = (a: number) => q ? (q.star_cont_by_z[0]![z]![a]! + q.star_neb_delta_by_z[0]![z]![a]!) / ml[z]![a]! : ((star[z]![a]![i - 1]! + neb[z]![a]![i - 1]!) * (1 - f) + (star[z]![a]![i]! + neb[z]![a]![i]!) * f) / ml[z]![a]!;
-    const last = inTable(NT - 1), power = Math.min(0, det.log10(last / inTable(FADING_FROM)) / (tabled[NT - 1]! - tabled[FADING_FROM]!)), one = (a: number) => a < NT ? inTable(a) : last * det.pow(10, power * (logAge[a]! - tabled[NT - 1]!));
-    let sum = one(0) * det.pow(10, logAge[0]!);
+    const last = inTable(NT - 1), power = Math.min(0, det.log10(last / inTable(FADING_FROM)) / (tabled[NT - 1]! - tabled[FADING_FROM]!)), one = (a: number) => a < NT ? inTable(a) : last * det.pow10(power * (logAge[a]! - tabled[NT - 1]!));
+    let sum = one(0) * det.pow10(logAge[0]!);
     CUM[(z * NA) * BAND_COUNT + b] = sum;
     for (let a = 1; a < NA; a++) {
-      const y0 = Math.max(1e-30, one(a - 1)), y1 = Math.max(1e-30, one(a)), x0 = det.pow(10, logAge[a - 1]!), x1 = det.pow(10, logAge[a]!);
+      const y0 = Math.max(1e-30, one(a - 1)), y1 = Math.max(1e-30, one(a)), x0 = det.pow10(logAge[a - 1]!), x1 = det.pow10(logAge[a]!);
       const s = det.log(y1 / y0) / det.log(x1 / x0) + 1;
       sum += Math.abs(s) < 1e-6 ? y0 * x0 * det.log(x1 / x0) : (y1 * x1 - y0 * x0) / s;
       CUM[(z * NA + a) * BAND_COUNT + b] = sum;
@@ -45,7 +45,7 @@ const CUM = new Float64Array(NZ * NA * BAND_COUNT);
 }
 
 export const METALS: readonly number[] = logZ, METALLICITY_COUNT = NZ;
-const AGES = logAge.map(x => det.pow(10, x));
+const AGES = logAge.map(x => det.pow10(x));
 /** Light today of a steady 1 Msun/yr begun `yr` ago, at every metal content: NM rows of NB bands. */
 export function lightSince(yr: number, out: Float64Array) {
   let a = 0;
@@ -60,7 +60,7 @@ function cumulative(yr: number, zi: number, zf: number, out: Float64Array) {
   const x = det.log10(yr);
   let a = 0;
   while (a < NA - 2 && logAge[a + 1]! < x) a++;
-  const t0 = det.pow(10, logAge[a]!), f = x < logAge[0]! ? 0 : Math.min(1, (yr - t0) / (det.pow(10, logAge[a + 1]!) - t0));
+  const t0 = det.pow10(logAge[a]!), f = x < logAge[0]! ? 0 : Math.min(1, (yr - t0) / (det.pow10(logAge[a + 1]!) - t0));
   const scale = x < logAge[0]! ? yr / t0 : 1, p = (zi * NA + a) * BAND_COUNT, q = p + NA * BAND_COUNT;
   for (let b = 0; b < BAND_COUNT; b++) out[b] = scale * ((1 - zf) * (CUM[p + b]! * (1 - f) + CUM[p + BAND_COUNT + b]! * f) + zf * (CUM[q + b]! * (1 - f) + CUM[q + BAND_COUNT + b]! * f));
 }

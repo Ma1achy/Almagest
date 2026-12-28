@@ -1,4 +1,4 @@
-struct Hole { unit: vec3f, ball: f32, corner: vec2f, texel: f32, km: f32, used: vec2f, ready: f32, pad0: f32 }   // corner: of the layer in the picture, pixels; texel: pixels; km: of GM/c^2
+struct Hole { unit: vec3f, ball: f32, corner: vec2f, texel: f32, km: f32, used: vec2f, ready: f32, pad0: f32 }
 @group(0) @binding(20) var<uniform> hole: Hole;
 @group(0) @binding(21) var hole_seen: texture_2d<u32>;
 struct HoleLook { light: vec3f, through: f32, dist: f32 }

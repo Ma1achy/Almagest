@@ -4,7 +4,6 @@ import {
   temporalSpeckle, type Rgba, type View,
 } from '../../../../speckle';
 
-// Synthetic fixtures only: the reference photographs stay off the repo.
 
 const W = 480, H = 300, FOCAL = 300 / (2 * Math.tan(27.5 * Math.PI / 180));
 const NYQUIST = 2 / 2.354820045;
@@ -22,7 +21,7 @@ function gauss(r: () => number) { return Math.sqrt(-2 * Math.log(1 - r())) * Mat
 
 interface Star { dir: [number, number, number]; flux: number; rank: number }
 
-/** Stars on the sphere near the -z axis, power-law fluxes (N(>F) ~ F^-1.5). */
+// source: stellar flux law N(>F) proportional to F^−1.5
 function sky(count: number, seed: number): Star[] {
   const r = rng(seed);
   return Array.from({length: count}, (_, rank) => {

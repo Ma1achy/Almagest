@@ -1,3 +1,4 @@
+import type { Metres, UnitInterval } from '../../core/units';
 import { CELLS, faceOf } from '../../core/math/cube';
 import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../makers/worlds/land/ground/relief';
 import { finerClimate } from '../../makers/worlds/living/globe';
@@ -10,8 +11,13 @@ import { materialRow, type Vector3 } from '../../core/matter/types';
 import { substance } from '../../makers/stuffs/substances';
 import { newFields } from './stubs';
 
-/** What the present ground says of a place: metres over the sphere, and broken rock, 0 to 1. */
-export interface GroundNow { height(d: Vector3): number; broken(d: Vector3): number; /** Level of the sea, a lake or a river over this place, m; null where it is dry. */ water?(d: Vector3): number | null; /** Of that water, m; 0 where it is dry. */ depth?(d: Vector3): number; seasons?(d: Vector3): readonly ClimateMonthEntry[]; climate?(d: Vector3): { kelvin: number; rainMm: number } }
+export interface GroundNow {
+  height(d: Vector3): Metres;
+  broken(d: Vector3): UnitInterval;
+  water?(d: Vector3): Metres | null;
+  depth?(d: Vector3): Metres;
+  seasons?(d: Vector3): readonly ClimateMonthEntry[];
+  climate?(d: Vector3): { kelvin: number; rainMm: number } }
 export const GROUND_MAP = 'ground map';
 const ROCK = materialRow({ sub: [substance('basalt'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
 export const LEVEL_GROUND: GroundNow = { height: () => 0, broken: () => 0.3 };
@@ -68,7 +74,10 @@ function groundPage(w: World, cell: Cell): GroundNow {
   };
   const height = (d: Vector3) => read(d, 'h') ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: Vector3) => read(d, 'rubble') ?? 0;
   if (!w.living || !wet(w.living.planet)) return { height, broken };
-  const depth = (d: Vector3) => { const h = height(d); if (h < 0) return -h; const v = read(d, 'water') ?? 0; return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
+  const depth = (d: Vector3) => { const h = height(d);
+  if (h < 0) return -h;
+  const v = read(d, 'water') ?? 0;
+  return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
   const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, height(d), finerClimate(globe, [...d]));
   const climate = (d: Vector3) => {
     const year = seasons(d), mean = (of: (m: ClimateMonthEntry) => number) => year.reduce((sum, m) => sum + of(m), 0) / year.length;

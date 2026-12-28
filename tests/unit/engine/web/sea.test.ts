@@ -22,7 +22,7 @@ const viewAt = (nowS: number) => {
 };
 const drawn = (words: Uint32Array, nowS: number) => {
   const at = markPoints(viewAt(nowS), words);
-  return Array.from({ length: at.length / 4 }, (_, i) => [...at.subarray(4 * i, 4 * i + 3)] as unknown as Vec3);
+  return Array.from({ length: at.length / 4 }, (_, i): Vec3 => [at[4 * i]!, at[4 * i + 1]!, at[4 * i + 2]!]);
 };
 const nearest = (p: Vec3, all: readonly Vec3[]) => Math.min(...all.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))) / 1e6;
 
@@ -56,9 +56,16 @@ it('lets the marks and galaxies of a finer tile come out of the mark that stood 
 
 it('has at every place the marks of one level, whatever tiles have come: number and volume are whole at every step', async () => {
   const held: (() => void)[] = [], sky = openCatalogue({ seed: 1 });
-  const web = new EndlessWeb(tile => new Promise(done => { held.push(() => { done({ rows: testRows(tile), places: sky.tileStands(tile).fill(0) }); }); }), () => {}, { reach: [0, 0, 0, 0, 0, 0, 0], hands: 4 });
+  const web = new EndlessWeb(
+    tile => new Promise(done => { held.push(() => { done({ rows: testRows(tile), places: sky.tileStands(tile).fill(0) }); }); }),
+    () => {},
+    { reach: [0, 0, 0, 0, 0, 0, 0], hands: 4 }
+  );
   const at: FramePosition = { frame: universeFrame(), cell: [70, 90, 40], offset: [0, 0, 0] };
-  const volume = (skipFrom: number) => [...web.sea.shown].reduce((sum, t) => sum + (t.level > skipFrom ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].filter(o => !(t.covered >> o & 1)).length * (t.wide / 2) ** 3), 0);
+  const volume = (skipFrom: number) => [...web.sea.shown].reduce(
+    (sum, t) => sum + (t.level > skipFrom ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].filter(o => !(t.covered >> o & 1)).length * (t.wide / 2) ** 3),
+    0
+  );
   web.look(at, { nowS: 1 });
   const whole = volume(11);
   for (let nowS = 2; web.coming && nowS < 200; nowS++) {

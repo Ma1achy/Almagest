@@ -41,7 +41,6 @@ it('explains incompatible stages and offers the nearest valid rig', () => {
   expect(lab.blocked[0]!.slot).toBe('reader');
   expect(lab.fix).toEqual({lens: 'fd50', body: 'ae1', stock: 'ektar', reader: 'scan'});
 
-  // Instax needs an Instax body; the nearest rig keeps the film and swaps the camera.
   const instax = swap(rigOf('instant'), 'stock', 'instax_mini');
   expect(instax.blocked[0]!.message).toMatch(/Instax Mini instant film.*Instax Mini 12/);
   expect(instax.fix).toEqual({lens: 'instax_mini_60', body: 'instax_mini12', stock: 'instax_mini', reader: 'print'});

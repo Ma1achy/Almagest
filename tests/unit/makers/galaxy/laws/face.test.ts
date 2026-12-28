@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { QUANTITIES, fieldSlice, galaxyLawsAsk } from '../../../../../src/makers/galaxy/laws/fields';
 import { gasPerCm3At } from '../../../../../src/makers/galaxy/laws/gas-at';
-import { galaxyAt, openGalaxyLaws } from '../../../../../src/makers/galaxy/laws/face';
+import { openGalaxyLaws } from '../../../../../src/makers/galaxy/laws/face';
+import { galaxyAt } from '../../../../../src/makers/galaxy/laws/place';
 import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD } from '../../../../../src/makers/galaxy/laws/records';
 import { steps } from '../../../../../src/universe/time/clock';
 
@@ -13,7 +14,11 @@ describe('one answer for a place of a galaxy', () => {
   it('is finite and nowhere negative, and its parts add to its wholes', () => {
     for (const p of [[0, 0, 0], [8, 0, 0], [3, -4, 0.3], [0, 30, 10], [120, 0, 0]] as const) {
       const s = at(p[0], p[1], p[2]);
-      for (const [name, q] of Object.entries(QUANTITIES)) { const v = q.of(s); expect(Number.isFinite(v), name).toBe(true); if (!name.includes('iron') && !name.includes('alpha')) expect(v, name).toBeGreaterThanOrEqual(0); }
+      for (const [name, q] of Object.entries(QUANTITIES)) {
+        const v = q.of(s);
+        expect(Number.isFinite(v), name).toBe(true);
+        if (!name.includes('iron') && !name.includes('alpha')) expect(v, name).toBeGreaterThanOrEqual(0);
+      }
       const g = s.gas;
       expect(g.totalMsunPc3).toBeCloseTo(g.molecularMsunPc3 + g.coldNeutralMsunPc3 + g.warmNeutralMsunPc3 + g.warmIonisedMsunPc3 + g.hotMsunPc3, 12);
       expect(s.dust.totalMsunPc3).toBeCloseTo(s.dust.verySmallMsunPc3 + s.dust.smallMsunPc3 + s.dust.largeMsunPc3, 12);
@@ -23,13 +28,12 @@ describe('one answer for a place of a galaxy', () => {
   });
   it('has the Milky Way\'s neighbourhood within what is measured', () => {
     const s = at(8.2, 0, 0);
-    // Bland-Hawthorn & Gerhard 2016: stars 0.04 Msun/pc^3, speed 220 to 240 km/s, field some 6 microgauss.
+    // source: Bland-Hawthorn & Gerhard 2016: stars 0.04 Msun/pc^3, speed 220 to 240 km/s, field some 6 microgauss.
     expect(s.stars.massMsunPc3).toBeGreaterThan(0.015); expect(s.stars.massMsunPc3).toBeLessThan(0.1);
     expect(s.turning.circularSpeedKmS).toBeGreaterThan(195); expect(s.turning.circularSpeedKmS).toBeLessThan(260);
     expect(s.magneticField.totalMicroG).toBeGreaterThan(3); expect(s.magneticField.totalMicroG).toBeLessThan(10);
   });
   it('has fewer metals further out, by the measured slope', () => {
-    // Oxygen over 4 to 12 kpc, mean round the circle: -0.02 to -0.08 dex a kpc.
     const mean = (r: number) => Array.from({ length: 16 }, (_, i) => at(r * Math.cos(i * Math.PI / 8), r * Math.sin(i * Math.PI / 8), 0).elements.oxygenOh12).reduce((a, b) => a + b, 0) / 16;
     const slope = (mean(12) - mean(4)) / 8;
     expect(slope).toBeLessThan(-0.02); expect(slope).toBeGreaterThan(-0.08);

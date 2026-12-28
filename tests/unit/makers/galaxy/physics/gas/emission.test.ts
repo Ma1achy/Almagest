@@ -69,7 +69,6 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
   expect(Math.abs(recovered - 1)).toBeLessThan(.02);
 });
 
-// These tests calculate for most of a minute without a pause. The runner waits 60 s for an answer from this thread: let it answer between them.
 afterEach(() => new Promise<void>(done => { setTimeout(done, 20); }));
 
 it('replays every packed dust and stellar byte', () => {
@@ -97,7 +96,6 @@ it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a 
   expect(draw(.1)).toEqual(draw(.11));
 });
 
-// The old D1 fixtures pin empirical integrals at these pool boundaries.
 it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
   'conserves the physical column and heating with %i dust slots', (count, dust) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, dust });

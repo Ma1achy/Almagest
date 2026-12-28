@@ -16,8 +16,14 @@ import { skeletonOf } from '../../makers/flora/axes';
 import { CELL, cover, handOverM, readyTrees, treesIn, treeTally } from '../../engine/life/tree/sown';
 export { cover, handOverM } from '../../engine/life/tree/sown';
 
-/** Trees by height, m: the small ones are placed in small cells near by only, since they go over into the far wood sooner. */
-const BANDS = [{ from: 0, to: 4, cellM: 32 }, { from: 4, to: 8, cellM: 65 }, { from: 8, to: 14, cellM: CELL }, { from: 14, to: 20, cellM: CELL }, { from: 20, to: 28, cellM: CELL }, { from: 28, to: 60, cellM: CELL }] as const;
+const BANDS = [
+  { from: 0, to: 4, cellM: 32 },
+  { from: 4, to: 8, cellM: 65 },
+  { from: 8, to: 14, cellM: CELL },
+  { from: 14, to: 20, cellM: CELL },
+  { from: 20, to: 28, cellM: CELL },
+  { from: 28, to: 60, cellM: CELL },
+] as const;
 const LOGS = 2;
 
 export function treeOf(n: number, place: Item<Tree>['place'], stem: Stem, look?: Turn): Item<Tree, Part> {

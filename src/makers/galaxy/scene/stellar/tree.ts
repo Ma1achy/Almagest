@@ -45,9 +45,7 @@ export function binomial(n: number, p: number, key: number) {
 
 export type Association = { seed: number; radiusPc: number; strength: number };
 
-// A balanced conditional binomial chain. The last member of every
-// pair receives the integer remainder. Coordinate low bits of the
-// midpoint encode the level, independent of traversal and culling order.
+// source: Balanced conditional binomial splitting with the integer remainder assigned to the last member.
 export function splitCounts(
   out: Float64Array,
   n: number,

@@ -1,11 +1,5 @@
 import { broken } from '../result';
-/**
- * A seed for each use of a seed: `stream(seed, 'land.basins', 3)`. Never add a number to a seed for another set of draws: the next seed then has, one
- * step on, what this one has. The same bits in seed.rs (tests/unit/core/stream/index.test.ts, tools/streams/check.mjs); whole numbers only.
- *
- * With the other two held, each of seed, name and index leads one to one to the answer: two seeds never share a stream, nor do two indices or two names.
- * Between different streams of different seeds answers meet as rarely as chance has it, one in 2^32, and never in a row.
- */
+// source: seed.rs, checked against streamOf by tools/streams/check.mjs
 
 import { tape } from '../tape';
 

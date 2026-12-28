@@ -26,10 +26,10 @@ const LIT: Look = { hr: .085, tau: 60, tex: .22, dtex: .4, heat: .05, shock: .6,
 const HOLED: Look = { ...LIT, hr: .055, spray: 4, wind: .1 };
 const CAUGHT: Look = { hr: .02, tau: 0, tex: .55, dtex: 1, heat: .12, shock: 0, bulge: 0, spray: 0, wind: 0, stW: .022, stTau: 1.6, stT: 6500, wave: 0, line: .22 };
 /** Distance of the two, m. */
-export const apart = (f: Pick<Feeds, 'eater' | 'giver' | 'hours'>) => det.cbrt(G * SUN_KG * (f.eater.mass + f.giver.mass) * (f.hours * 3600) ** 2 / (4 * Math.PI ** 2));
+export const apart = (f: Pick<Feeds, 'eater' | 'giver' | 'hours'>) => det.cbrt(G * SUN_KG * (f.eater.mass + f.giver.mass) * det.whole(f.hours * 3600, 2) / (4 * det.whole(Math.PI, 2)));
 export function fieldReach(f: Feeds): number {
   if (!f.field) return 0; const R = f.eater.radius * 100, mu = f.field * det.whole(R, 3) / 2;
-  return .52 * det.pow(det.whole(mu, 4) / (2 * 6.6743e-8 * f.eater.mass * 1.98841e33 * f.rate ** 2), 1 / 7) / (100 * apart(f));
+  return .52 * det.pow(det.whole(mu, 4) / (2 * 6.6743e-8 * f.eater.mass * 1.98841e33 * det.whole(f.rate, 2)), 1 / 7) / (100 * apart(f));
 }
 // source: Hameury et al. 1998 (from memory), g/s
 export const steadyOver = (f: Feeds) => 9.5e15 * det.pow(.9 * apart(f) * lobe(f.eater.mass / f.giver.mass) / 1e8, 2.64);
@@ -43,7 +43,7 @@ export function feedingState(f: Feeds): FeedingState {
 export function throughAt(f: Feeds, seed: number, seconds: number): number {
   if (f.rate > steadyOver(f)) return f.rate;
   const recur = (25 + 40 * draw(seed, 'feeding.recur')) * DAY, x = (((seconds / recur + draw(seed, 'feeding.from')) % 1 + 1) % 1) * recur / DAY, up = 1 / (1 + det.exp(-(x - 2) / .2)), down = 1 / (1 + det.exp((x - 10) / .48)), share = Math.round(12 * up * down) / 12;
-  return f.rate * det.pow(10, -.82 + 2.03 * share);
+  return f.rate * det.pow10(-.82 + 2.03 * share);
 }
 /** Does a star of this mass and size (suns, m) fill its lobe at this distance (m) from the other? */
 export const fills = (p: { giver: { mass: number; radius: number }; eater: { mass: number }; apart: number }) => p.giver.radius >= .97 * lobe(p.giver.mass / p.eater.mass) * p.apart;
@@ -52,14 +52,14 @@ export function feedsOf(eater: Body, giver: Body, period: number, seed: number, 
   f.through = giver.feeds!.through !== undefined ? giver.feeds!.through * 1e3 : throughAt(f, seed, seconds);
   // source: scenes2.py (`hole`)
   if (kind !== 'white dwarf') f.point = Math.min(kind === 'neutron star' ? .2 * f.rate * 8.98755e20 : .042 * f.through * 8.98755e20, 1.257e38 * f.eater.mass);
-  if (kind === 'neutron star') { const kept = eater.compact!.burst; if (kept) f.burst = burstAge(kept.age + Number(time - since) / det.whole(2, 32), kept.strong) ?? undefined; else if (f.field! < 1e10 && f.rate < 3e17) f.burst = burstAt(seed, time) ?? undefined; if (!f.burst) delete f.burst; }
+  if (kind === 'neutron star') { const kept = eater.compact!.burst; if (kept) f.burst = burstAge(kept.age + Number(time - since) / det.two(32), kept.strong) ?? undefined; else if (f.field! < 1e10 && f.rate < 3e17) f.burst = burstAt(seed, time) ?? undefined; if (!f.burst) delete f.burst; }
   return f;
 }
 // source: scenes3.py (kg/s)
 export const PAIRS = {
   'dwarf-nova': { name: 'Dwarf nova in outburst', eater: { mass: .81, kelvin: 30000, field: 1e4, lean: .1, leanAt: 0 }, giver: { mass: .55, kelvin: 4100 }, hours: 6.6, rate: 2e13, through: 3.2e14 },
   'dwarf-nova-quiet': { name: 'Dwarf nova between outbursts', eater: { mass: .81, kelvin: 15000, field: 1e4, lean: .1, leanAt: 0 }, giver: { mass: .55, kelvin: 4100 }, hours: 6.6, rate: 2e13, through: 3e12 },
-  polar: { name: 'Magnetic white dwarf with no disc', eater: { mass: .75, kelvin: 22000, field: 3e7, lean: acos(1 / Math.hypot(.42, .3, 1)), leanAt: acos(.42 / Math.hypot(.42, .3)) }, giver: { mass: .25, kelvin: 3300 }, hours: 3.1, rate: 1e12, through: 1e12 },
+  polar: { name: 'Magnetic white dwarf with no disc', eater: { mass: .75, kelvin: 22000, field: 3e7, lean: acos(1 / det.hypot(.42, .3, 1)), leanAt: acos(.42 / det.hypot(.42, .3)) }, giver: { mass: .25, kelvin: 3300 }, hours: 3.1, rate: 1e12, through: 1e12 },
   // source: star3.py (`fed3`)
   'x-ray-pulsar': { name: 'X-ray pulsar', eater: { mass: 1.4, kelvin: 7.6e6, field: 3.3e10, lean: .42, leanAt: 0, pole: 8.5e6, belt: 6.5e6, day: 1.24 }, giver: { mass: .8, kelvin: 4900 }, hours: 8, rate: 1e15, through: 1e15 },
   'x-ray-burst': { name: 'X-ray burst', eater: { mass: 1.4, kelvin: 6e6, field: 1e9, lean: .1, leanAt: 0, pole: 6e6, belt: 5.1e6, day: 1 / 300, burst: { age: .55, strong: true } }, giver: { mass: .5, kelvin: 3800 }, hours: 5, rate: 1e14, through: 1e14 },
@@ -72,9 +72,9 @@ export const isPair = (x: unknown): x is PairName => typeof x === 'string' && Ob
 // source: feed2.py (m)
 export const dwarfRadius = (suns: number) => 6.9e6 * det.pow(suns / .8, -.6);
 export function pairSystem(spec: Spec): StarSystem {
-  const k = PAIRS[spec.compact as PairName], m1 = k.eater.mass * SUN_KG, m2 = k.giver.mass * SUN_KG, a = det.cbrt(G * (m1 + m2) * (k.hours * 3600) ** 2 / (4 * Math.PI ** 2)), day = k.hours * 3600, base = { kind: 'star' as const, make: 'star' as const, about: null, orbit: null, tilt: 0, lean: 0, turn: 0, air: 0, day };
+  const k = PAIRS[spec.compact as PairName], m1 = k.eater.mass * SUN_KG, m2 = k.giver.mass * SUN_KG, a = det.cbrt(G * (m1 + m2) * det.whole(k.hours * 3600, 2) / (4 * det.whole(Math.PI, 2))), day = k.hours * 3600, base = { kind: 'star' as const, make: 'star' as const, about: null, orbit: null, tilt: 0, lean: 0, turn: 0, air: 0, day };
   return { spec, belts: [], pairs: [{ id: 'AB', members: ['A', 'B'], about: null, orbit: { a, e: 0, inc: 0, node: 0, peri: 0, phase: 0 } }], bodies: [
-    { ...base, id: 'A', name: k.name, mass: m1, temperature: k.eater.kelvin, warmth: k.eater.kelvin, ...'hole' in k.eater ? { make: 'hole' as const, locked: false, radius: 2 * G * m1 / 299792458 ** 2, day: 1e7 } : 'day' in k.eater ? { locked: false, radius: 12000, day: k.eater.day, compact: { kind: 'neutron star', field: k.eater.field, lean: k.eater.lean, leanAt: k.eater.leanAt, pole: k.eater.pole, belt: k.eater.belt, caps: [], ...'burst' in k.eater ? { burst: k.eater.burst } : {} } }
+    { ...base, id: 'A', name: k.name, mass: m1, temperature: k.eater.kelvin, warmth: k.eater.kelvin, ...'hole' in k.eater ? { make: 'hole' as const, locked: false, radius: 2 * G * m1 / det.whole(299792458, 2), day: 1e7 } : 'day' in k.eater ? { locked: false, radius: 12000, day: k.eater.day, compact: { kind: 'neutron star', field: k.eater.field, lean: k.eater.lean, leanAt: k.eater.leanAt, pole: k.eater.pole, belt: k.eater.belt, caps: [], ...'burst' in k.eater ? { burst: k.eater.burst } : {} } }
       : { locked: true, radius: dwarfRadius(k.eater.mass), compact: { kind: 'white dwarf', field: k.eater.field, lean: k.eater.lean, leanAt: k.eater.leanAt, pole: k.eater.kelvin, belt: k.eater.kelvin, caps: [] } } },
     { ...base, id: 'B', name: 'Star that feeds it', locked: true, mass: m2, radius: a * lobe(m2 / m1), temperature: k.giver.kelvin, warmth: k.giver.kelvin, feeds: { to: 'A', rate: k.rate, through: k.through } }] };
 }

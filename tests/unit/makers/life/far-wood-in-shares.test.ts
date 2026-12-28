@@ -16,10 +16,21 @@ it('shows the far wood of a cell part by part, what has come and what is still t
     const only = { ...farWood, place: { ...farWood.place!, layers: farWood.place!.layers.map((l, i) => i === layer ? { ...l, reachM: 3 } : { ...l, applies: () => false }) } };
     const source = placing([tree, only]), run = slices([source]), waiting: (() => Promise<void>)[] = [];
     const crew = workerCrew(() => {
-      const worker = { onmessage: null as ((e: { data: CrewReply }) => void) | null, terminate() {},
-        postMessage(call: CrewCall | CrewStep) { if ('topic' in call) return; waiting.push(async () => { const out = await run(call); if (out) worker.onmessage!({ data: structuredClone(out.reply) as CrewReply }); }); } };
-      queueMicrotask(() => worker.onmessage?.({ data: { id: 0, ready: true } as never }));
-      return worker as unknown as Worker;
+      const worker: Worker = Object.assign(new EventTarget(), {
+        onmessage: null as Worker['onmessage'],
+        onerror: null as Worker['onerror'],
+        onmessageerror: null as Worker['onmessageerror'],
+        terminate() {},
+        postMessage(call: CrewCall | CrewStep) {
+          if ('topic' in call) return;
+          waiting.push(async () => {
+            const out = await run(call);
+            if (out) worker.onmessage?.call(worker, new MessageEvent('message', { data: structuredClone(out.reply) as CrewReply }));
+          });
+        },
+      });
+      queueMicrotask(() => worker.onmessage?.call(worker, new MessageEvent('message', { data: { id: 0, ready: true } })));
+      return worker;
     }, 1);
     const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index), l = farWood.place!.layers[layer]!;
     placer.tallies = true;

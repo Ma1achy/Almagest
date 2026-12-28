@@ -1,4 +1,4 @@
-import { type Vector3, mix, noise, sat, smooth } from '../planet-surfaces/core.ts';
+import { mix, noise, sat, smooth } from '../planet-surfaces/core.ts';
 import { type World, earthHeight, mapAt, prepare, tect } from '../planet-surfaces/worlds.ts';
 import { zonalT } from '../planet-surfaces/climate.ts';
 import type { Source } from './surface.ts';
@@ -16,4 +16,3 @@ export function earthSource(w: World): Source {
     o.crystal = sat(smooth(0.55, 0.95, belt) + smooth(0.6, 1.0, old + 0.2 * mix(-1, 1, o.arid)) * 0.8);
   } };
 }
-void (0 as unknown as Vector3);

@@ -6,7 +6,6 @@ import { FIELDS, SHAPE_KNOTS } from '../physics/stars/star-history';
 
 const R_BAND = 4, POOL = 1200, FIRST = 10.6, SPAN = 3;
 
-/** r light of a steady 1 Msun/yr in each group of the last Gyr, at metals `fe`. */
 function steady(fe: number): number[] {
   const m = Math.max(METALS[0]!, Math.min(METALS[METALLICITY_COUNT - 1]!, fe));
   let z = 0;
@@ -16,7 +15,6 @@ function steady(fe: number): number[] {
   return [sums[0]!, sums[1]! - sums[0]!, sums[2]! - sums[1]!];
 }
 
-/** Rows of FIELDS numbers: log stellar mass, log rate of the last 10 Myr, bulge share, births of 10-100 Myr and 100 Myr-1 Gyr over that rate, then ln light per area of the middle and old stars at SHAPE_KNOTS. */
 export function drawPool(): Float64Array {
   const out = new Float64Array(POOL * FIELDS);
   for (let i = 0; i < POOL; i++) {

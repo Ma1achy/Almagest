@@ -1,10 +1,8 @@
-// What every kind's shader functions are given and hand back (kind.ts). Lengths in metres, vectors on the item's own axes unless it says otherwise.
-
 struct Vertex {
   p: vec3f, n: vec3f, uv: vec2f,
-  part: u32,   // 16 bits: which piece or part of the thing; the same at all three corners
-  edge: f32,   // 0 to 1: how near an edge that can wear
-  own: f32,    // 0 to 1: this piece's own number
+  part: u32,
+  edge: f32,
+  own: f32,
 }
 var<private> corner_sky: f32 = 1.0;
 var<private> corner_pane: bool = false;
@@ -61,7 +59,7 @@ fn arrived(it: Head, p: vec3f, across: f32, reach: f32, own: f32) -> f32 {
   return clamp((end - far) / (0.2 * end), 0.0, 1.0) * smoothstep(wait, wait + 0.4, it.there);
 }
 
-// A ball of 20 n x n triangles, unit radius: corner v. Twin and lists: surface/ball.ts.
+// source: surface/ball.ts, 20 n² triangles on a unit sphere
 const BALL_A = 0.525731112;
 const BALL_B = 0.850650808;
 const BALL_POINTS = array<vec3f, 12>(
@@ -90,6 +88,5 @@ fn ball_corner(v: u32, n: u32) -> vec3f {
   let a = points[face.x];
   return normalize(a + ((points[face.y] - a) * f32(i - j) + (points[face.z] - a) * f32(j)) / f32(n));
 }
-// Shares of 0 to 1 in the three bands, in one word that is 0 only for none.
 fn pack_share(s: vec3f) -> u32 { let q = vec3u(clamp(s, vec3f(0.0), vec3f(1.0)) * 1023.0 + 0.5); return q.x | (q.y << 10u) | (q.z << 20u) | 0x40000000u; }
 fn unpack_share(w: u32) -> vec3f { return vec3f(f32(w & 1023u), f32((w >> 10u) & 1023u), f32((w >> 20u) & 1023u)) / 1023.0; }

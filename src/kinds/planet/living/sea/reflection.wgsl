@@ -16,8 +16,6 @@ fn slope_shade(c: f32, s2: f32) -> f32 {
   let v = c / sqrt(2.0 * s2 * max(1.0 - c * c, 1e-9)); if (v > 2.5) { return 0.0; } if (v < 0.02) { return 14.1; }
   let t = 1.0 / (1.0 + 0.3275911 * v); let x = exp(-v * v); let er = ((((1.0614054 * t - 1.453152) * t + 1.4214138) * t - 0.28449674) * t + 0.2548296) * t * x; return 0.5 * (x / (v * 1.7724539) - er);
 }
-// up, n: the level and the drawn slope, unit; d: the way of the look; spread: variance of the finer slopes along the wave plane's two ways, and between them; sun: the first sun's light here past the
-// cloud, disc: half its width, rad. Light sent to the eye by the mirror alone; w: share mirrored.
 fn old_mirror(up: vec3f, n: vec3f, d: vec3f, spread: vec3f, ior: f32, star: vec3f, sun: vec3f, whole: vec3f, disc: f32) -> vec4f {
   let v = -d; let vz = max(dot(v, up), 1e-4); let e = normalize(d - up * dot(d, up) + 1e-6 * living.east.xyz); let l = cross(up, e); let nz = max(dot(n, up), 0.05); let s1 = -dot(n, e) / nz; let s2 = -dot(n, l) / nz;
   let ex = dot(e, living.east.xyz); let ey = dot(e, living.north.xyz); let v1 = spread.x * ex * ex + 2.0 * spread.z * ex * ey + spread.y * ey * ey + 1e-6; let v2 = spread.x * ey * ey - 2.0 * spread.z * ex * ey + spread.y * ex * ex + 1e-6; let v12 = (spread.y - spread.x) * ex * ey + spread.z * (ex * ex - ey * ey);

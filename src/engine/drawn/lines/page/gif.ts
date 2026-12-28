@@ -1,25 +1,5 @@
 import { broken } from '../../../../core/result';
-/**
- * The animated GIF export (milestone M12): v21's encoder (`gifEncode`, app23.js:L1673) and its two
- * palettes, pure and DOM-free, so a worker (./gif.worker.ts) and Node tests run the same code.
- *
- * The frames are the engine's ink target, premultiplied RGBA8, drawn at the GIF's size (the engine
- * renders at that size directly; v21 scales its 800 px canvas down). `quantiseFrame` puts each over
- * the plate's flat surface colour, as v21 does with `fillRect` and `drawImage` (the paper's grain
- * is not in a GIF), and maps it to a palette index:
- *
- * - **ramp** (the key ink, `plates: 'ink'`): ink on paper, or cream chalk on the board, is one
- *   colour run from the surface to the ink, so the 256 palette entries are that line and the
- *   index is the pixel's position on it, which is the ink's alpha, to 8 bits (the key ink is
- *   drawn white and coloured by the composite, so the colour channels carry nothing more);
- * - **cube** (colour plates, slipped plates): 6 × 7 × 6 levels of red, green and blue, and the
- *   surface colour as entry 252.
- *
- * The timeline's frames are `t = k / n · end` for k = 0 … n − 1 (v21 L1722), so the last frame is
- * one step short of the end and the GIF loops cleanly; the delay is `round(12 / speed · end / 2 /
- * n · 100)` centiseconds, at least 2 (L1737). Merger and quasar-flare sources are wired by the
- * page (src/extras/export/README in docs/milestones/m12): they supply the frames' ink.
- */
+// source: app23.js gifEncode L1673, ramp and 6 × 7 × 6 cube palettes, frame times L1722 and centisecond delay L1737
 
 export type Rgb = readonly [number, number, number];
 

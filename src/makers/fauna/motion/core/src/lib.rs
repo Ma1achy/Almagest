@@ -1,14 +1,15 @@
-pub mod m;
 pub mod alive;
-pub mod late;
-pub mod limb;
-pub mod walk;
-pub mod sample;
-pub mod wind;
-pub mod plant;
+#[cfg(all(target_arch = "wasm32", feature = "bindings"))]
+mod bind;
+pub mod detail;
 pub mod fly;
 pub mod group;
-pub mod swim;
+pub mod late;
+pub mod limb;
 pub mod loose;
-pub mod detail;
-#[cfg(all(target_arch = "wasm32", feature = "bindings"))] mod bind;
+pub mod m;
+pub mod plant;
+pub mod sample;
+pub mod swim;
+pub mod walk;
+pub mod wind;

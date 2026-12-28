@@ -12,8 +12,36 @@ export interface Paused { id: number; paused: true; part?: object }
 export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
-interface Call {   lost?: number; hungMs?: number; sector?: number; source: string; job: string; data: unknown; estimateMs: number; alone?: string; move?: ArrayBuffer[]; pause?: (slice: Slice, part?: object) => void; yes: (made: object) => void; no: (e: Error) => void }
-interface Hand { number: number; worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>;   holds: Set<string>; ready?: boolean; gone?: boolean; deadline: ReturnType<typeof frameAction> }
+interface Call {
+  lost?: number;
+  hungMs?: number;
+  sector?: number;
+  source: string;
+  job: string;
+  data: unknown;
+  estimateMs: number;
+  alone?: string;
+  move?: ArrayBuffer[];
+  pause?: (slice: Slice, part?: object) => void;
+  yes: (made: object) => void;
+  no: (e: Error) => void }
+export type CrewMessage = CrewReply | Paused | typeof READY;
+export interface CrewPort {
+  terminate(): void;
+  postMessage(message: CrewCall | CrewStep | CrewNews, move?: Transferable[]): void;
+  onmessage?: ((event: MessageEvent<CrewMessage>) => void) | null;
+  onmessageerror?: ((event: MessageEvent) => void) | null;
+  onerror?: ((event: ErrorEvent) => void) | null;
+}
+interface Hand {
+  number: number;
+  worker: CrewPort;
+  paused: Map<number, Call>;
+  calls: Map<number, Call>;
+  holds: Set<string>;
+  ready?: boolean;
+  gone?: boolean;
+  deadline: ReturnType<typeof frameAction> }
 
 const EACH = 2;
 /** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
@@ -28,7 +56,7 @@ export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4
   return Math.max(1, cores - pageThreads);
 }
 
-export function workerCrew(make: () => Worker, hands = handCount(), nowMs = profileMs): Crew {
+export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = profileMs): Crew {
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1, started = 0;
   const lose = (h: Hand, why: string) => {
@@ -58,7 +86,7 @@ export function workerCrew(make: () => Worker, hands = handCount(), nowMs = prof
   };
   const start = (): Hand => {
     const h: Hand = { number: ++started, worker: make(), deadline: frameAction(), paused: new Map(), calls: new Map(), holds: new Set() };
-    h.worker.onmessage = ({ data: r }: MessageEvent<CrewReply | Paused | typeof READY>) => {
+    h.worker.onmessage = ({ data: r }: MessageEvent<CrewMessage>) => {
       const first = !h.ready;
       h.ready = true;
       if ('ready' in r) { if (first) watch(h); return; }
@@ -105,7 +133,9 @@ export function workerCrew(make: () => Worker, hands = handCount(), nowMs = prof
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
       const local = preferred(c.sector), at = isLong(c) ? all : forShort(), from = at.length ? at : all;
       const more = all.length < hands && (isLong(c) || at.filter(x => x.calls.size).length < shortHands);
-      const h = hand ?? own ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size) ?? (more || !from.length ? start() : from.reduce((a, b) => load(b) < load(a) ? b : a)), id = next++;
+      const h = hand ?? own ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
+        ?? (more || !from.length ? start() : from.reduce((a, b) => load(b) < load(a) ? b : a)),
+        id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.ready && h.calls.size === 1) watch(h);
@@ -157,7 +187,10 @@ export function workerCrew(make: () => Worker, hands = handCount(), nowMs = prof
   };
 }
 
-export function answer(sources: readonly JobSource[], prepared?: (source: JobSource, job: string, data: unknown) => object | undefined): (call: CrewCall) => { reply: CrewReply; move: Transferable[] } {
+export function answer(
+  sources: readonly JobSource[],
+  prepared?: (source: JobSource, job: string, data: unknown) => object | undefined
+): (call: CrewCall) => { reply: CrewReply; move: Transferable[] } {
   return ({ id, source, job, data }) => {
     try {
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];

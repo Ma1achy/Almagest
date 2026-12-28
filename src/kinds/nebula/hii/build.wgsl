@@ -1,15 +1,15 @@
 struct HiiJob {
-  centre: vec3f, pc: f32,          // star, local units; pc per local unit
-  cloud: vec3f, sigma: f32,        // birth cloud from the star, pc
+  centre: vec3f, pc: f32,
+  cloud: vec3f, sigma: f32,
   q49: f32, age: f32, r_max: f32, d2g: f32,
   peak: f32, tau_h: f32, open_x: f32, level: u32,
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
-  giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
+  giant: vec4f,
   wide: f32, _pw: f32, spread: f32, _p1: f32,
-  gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
-  light: array<vec4f, 4>,          // light over today's, at age (i / 15)^2
-  blast: array<vec4f, 4>,          // supernovae: time since the first stars (Myr) and how many, in pairs
-  past: vec4f,                     // 1 with a history; eddies' pressure per pc and outside pressure, over warm gas; supernova slots
+  gk: array<vec4f, 16>,
+  light: array<vec4f, 4>,
+  blast: array<vec4f, 4>,
+  past: vec4f,
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -20,13 +20,13 @@ const HB_N: u32 = 32u;
 const HB_S: u32 = 48u;
 const HB_INNER: u32 = 16u;
 const HB_RMIN: f32 = 0.05;
-const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
-const HB_CII: f32 = 11.659;        // pc / Myr
+const HB_A: f32 = 7.61e-7;
+const HB_CII: f32 = 11.659;
 const HB_FLASH: f32 = 3068.0;
-const HB_PUSH: f32 = 121.24;         // light and wind of 1e49 photons/s at 1 pc, as ionised atoms per cm^3 of the same pressure
-const HB_BLAST: f32 = 27650.6;    // momentum of a supernova, a steradian, over cII, as H per cm^3 pc^3
-const HB_HOT: f32 = 306.81;          // pc / Myr, sound in hot gas
-const HB_FILL: f32 = 0.05;          // radians, never under HB_FILL_TEXELS
+const HB_PUSH: f32 = 121.24;
+const HB_BLAST: f32 = 27650.6;
+const HB_HOT: f32 = 306.81;
+const HB_FILL: f32 = 0.05;
 const HB_FILL_TEXELS: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
 const HB_WORK0: u32 = 49152u;
@@ -48,7 +48,6 @@ fn hb_wrap(p: vec2i, n: i32) -> vec2u {
   if (q.y < 0) { q = vec2i(n - 1 - q.x, -1 - q.y); } else if (q.y >= n) { q = vec2i(n - 1 - q.x, 2 * n - 1 - q.y); }
   return vec2u(q);
 }
-// H per cm^3 at r pc along d, over a patch `width` pc across.
 fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let gk = gk_move(job.centre + d * (r / job.pc), width / job.pc);
   let at = job.centre + d * (r / job.pc);
@@ -109,7 +108,6 @@ fn hb_sample(@builtin(global_invocation_id) id: vec3u) {
   }
 }
 
-// One radial step of a direction. c: ionised density at 1 pc.
 struct HbRay { time: f32, used: f32, thin: f32, m1: f32, col: f32, r: f32, hit: u32, mass: f32, push: f32, blast: u32 }
 fn hb_advance(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f32, n_mean: f32, qh: f32) {
   let rs = sqrt(e0 * e1);

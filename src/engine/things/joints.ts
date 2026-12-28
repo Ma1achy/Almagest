@@ -1,6 +1,5 @@
 import type { Vector3 } from '../../core/matter/types';
 
-/** Turn (a quaternion, 4), then the way moved, m (3), then a factor on its size. */
 export const JOINT_WORDS = 8;
 export interface Joints<R, T> {
   count(r: R): number;

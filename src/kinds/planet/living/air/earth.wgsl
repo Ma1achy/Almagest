@@ -17,13 +17,11 @@ const OLD_SEA_M = 2000.0;
 var<private> old_at: vec2u;
 var<private> old_planes: array<vec4f, 5>;
 fn old_plane(layer: i32) -> vec4f { return old_planes[layer]; }
-// Pixel of the picture that is there where its eye saw a place `p`, km from the eye of now on the axes of this view; z: how far before it, 0 and less: behind.
 fn old_spot(p: vec3f) -> vec3f {
   let q = p - living.moved.xyz; let ahead = -dot(q, living.was[2].xyz);
   return vec3f(vec2f(dot(q, living.was[0].xyz), dot(q, living.was[1].xyz)) / max(ahead, 1e-6) * living.was[0].w + 0.5 * vec2f(living.was[1].w, living.was[2].w), ahead);
 }
 fn old_carried(at: vec2u) -> vec2u { if (living.moved.w <= 0.0) { return at; } let rows = (u32(living.was[2].w) + 3u) / 4u; return vec2u(at.x + at.y / rows * u32(living.was[1].w), textureDimensions(t_cloud).y - rows + at.y % rows); }
-// far: km to the ground, 1e30: none.
 fn old_read(d: vec3f, far: f32) {
   if (living.moved.w >= 1.0) { for (var i = 0; i < 5; i++) { old_planes[i] = textureLoad(t_cloud, old_at, i, 0); } return; }
   let size = vec2f(living.was[1].w, living.was[2].w); let hits = far < 1e29; var t = select(1e5, far, hits);

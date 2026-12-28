@@ -2,9 +2,12 @@ import { AnalyticDiscGas } from '../physics/gas/field';
 import { unevenTable } from '../physics/gas/flow/uneven';
 import { verticalAt } from '../physics/gas/flow/vertical';
 import type { ProceduralGalaxyParams } from '../types';
-import { discPattern, spiralArmAngleAtR, type GalaxyStructureContext } from './disc-pattern';
+import { spiralArmAngleAtR, type GalaxyStructureContext } from './disc-pattern';
+import { discPattern } from './disc/pattern';
 
 export * from './disc-pattern';
+export * from './disc/warp';
+export * from './disc/stellar-response';
 
 export function buildGalaxyStructureContext(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
   const { ctx, model } = discPattern(given, isolated, patternOnly);

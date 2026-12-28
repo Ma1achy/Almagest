@@ -18,7 +18,7 @@ const C = 299792458, LIMIT_W = 1.257e31;
 export const gravityRadius = (mass: number) => G * mass / (C * C);
 export function settleHole(b: Body): Body {
   b.radius = SHADOW_RG * gravityRadius(b.mass);
-  b.temperature = b.warmth = det.pow(b.fed!.eddington * LIMIT_W * b.mass / SUN_KG / (4 * Math.PI * b.radius ** 2 * STEFAN), .25);
+  b.temperature = b.warmth = det.pow(b.fed!.eddington * LIMIT_W * b.mass / SUN_KG / (4 * Math.PI * det.whole(b.radius, 2) * STEFAN), .25);
   return b;
 }
 export const holeSystem = (spec: Spec): StarSystem => ({ spec, pairs: [], belts: [], bodies: [settleHole({ id: 'A', name: 'Black hole', kind: 'star', make: 'hole', about: null, orbit: null, mass: spec.mass * SUN_KG, radius: 1, temperature: 1,

@@ -20,7 +20,6 @@ export function hash4(x: number, y: number, z: number, w: number): number {
   return (h ^ (h >>> 15)) >>> 0;
 }
 
-/** A short stream of numbers in [0, 1) from one hash. */
 export class Rand {
   constructor(private s: number) { this.s = s | 0; }
   u(): number {
@@ -52,21 +51,38 @@ for (let i = 0; i < 256; i++) {
   const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
   GX[i] = r * Math.cos(a); GY[i] = r * Math.sin(a); GZ[i] = z;
 }
-export function noise(x: number, y: number, z: number, seed: number): number {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const du = 30 * fx * fx * (fx - 1) * (fx - 1), dv = 30 * fy * fy * (fy - 1) * (fy - 1), dw = 30 * fz * fz * (fz - 1) * (fz - 1);
+export function gradientNoise3D(
+  x: number,
+  y: number,
+  z: number,
+  seed: number,
+  hashFn: (ix: number, iy: number, iz: number, seed: number) => number,
+  gradOut: Vector3,
+): number {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+  const du = 30 * fx * fx * (fx - 1) * (fx - 1);
+  const dv = 30 * fy * fy * (fy - 1) * (fy - 1);
+  const dw = 30 * fz * fz * (fz - 1) * (fz - 1);
   let s = 0, gx = 0, gy = 0, gz = 0;
   for (let c = 0; c < 8; c++) {
-    const a = c & 1, b = (c >> 1) & 1, d = c >> 2, h = hash4(ix + a, iy + b, iz + d, seed) & 255, X = GX[h]!, Y = GY[h]!, Z = GZ[h]!;
-    const wx = a ? u : 1 - u, wy = b ? v : 1 - v, wz = d ? w : 1 - w, val = X * (fx - a) + Y * (fy - b) + Z * (fz - d), k = wx * wy * wz;
+    const a = c & 1, b = (c >> 1) & 1, d = c >> 2, h = hashFn(ix + a, iy + b, iz + d, seed) & 255;
+    const X = GX[h]!, Y = GY[h]!, Z = GZ[h]!;
+    const wx = a ? u : 1 - u, wy = b ? v : 1 - v, wz = d ? w : 1 - w;
+    const val = X * (fx - a) + Y * (fy - b) + Z * (fz - d), k = wx * wy * wz;
     s += k * val;
     gx += k * X + (a ? du : -du) * wy * wz * val;
     gy += k * Y + (b ? dv : -dv) * wx * wz * val;
     gz += k * Z + (d ? dw : -dw) * wx * wy * val;
   }
-  slope[0] = gx * UNIT_VARIANCE; slope[1] = gy * UNIT_VARIANCE; slope[2] = gz * UNIT_VARIANCE;
+  gradOut[0] = gx * UNIT_VARIANCE; gradOut[1] = gy * UNIT_VARIANCE; gradOut[2] = gz * UNIT_VARIANCE;
   return s * UNIT_VARIANCE;
+}
+export function noise(x: number, y: number, z: number, seed: number): number {
+  return gradientNoise3D(x, y, z, seed, hash4, slope);
 }
 
 export const shown = (wave: number, texel: number) => smooth(2, 4, wave / texel);

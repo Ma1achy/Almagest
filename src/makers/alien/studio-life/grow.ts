@@ -8,8 +8,14 @@ export interface Frame { o: Vector3; x: Vector3; y: Vector3; z: Vector3; s: numb
 export const HOME: Frame = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], s: 1, i: 0, u: 0 };
 const SKIN = { dull: 0, clear: 1, metal: 2, cloud: 3, film: 4 } as const;
 export const law = (l: LawRec): Law => typeof l === 'number' ? l : Array.isArray(l) ? steps(l as [number, number][]) : 'brown' in l ? brown(...l.brown) : 'mist' in l ? mist(...l.mist) : 'dip' in l ? dip(...l.dip) : sum(...l.sum.map(law));
-const LAWS = new Set(['refl', 'refl2', 'tran', 'lose', 'scat', 'n', 'k', 'filmK', 'line', 'eps']);
-export const stuffOf = (r: StuffRec): Stuff => { const o: Record<string, unknown> = {}; for (const [k, v] of Object.entries(r)) if (k === 'skin') o.skin = SKIN[v as keyof typeof SKIN]; else if (k !== 'why') o[k] = LAWS.has(k) ? law(v as LawRec) : v; return o as unknown as Stuff; };
+const LAW_KEYS = ['refl', 'refl2', 'tran', 'lose', 'scat', 'n', 'k', 'filmK', 'line', 'eps'] as const;
+const NUM_KEYS = ['patch', 'sharp', 'rough', 'ior', 'g', 'flow', 'lines', 'bump', 'grain', 'filmN', 'plate', 'inside', 'crust'] as const;
+export const stuffOf = (r: StuffRec): Stuff => {
+  const o: Stuff = { skin: SKIN[r.skin] };
+  for (const k of LAW_KEYS) if (r[k] !== undefined) o[k] = law(r[k] as LawRec);
+  for (const k of NUM_KEYS) if (typeof r[k] === 'number') o[k] = r[k];
+  return o;
+};
 export interface Opt { t?: number; seed?: number; stray?: number;   level?: number; ground?: (x: number, y: number) => number }
 export interface Grown { mesh: Mesh; lo: Vector3; hi: Vector3;   spots: Map<string, Frame[]>; feet: { p: Vector3; down: boolean }[]; go: number; size: number }
 interface Ctx { w: World; th: Thing; M: Mesh; a: Ask; level: number; spots: Map<string, Frame[]>; feet: { p: Vector3; down: boolean }[]; ground?: (x: number, y: number) => number }

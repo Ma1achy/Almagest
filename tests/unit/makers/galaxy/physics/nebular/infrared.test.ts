@@ -6,7 +6,6 @@ import { makeDefaultObs } from '../../../../../../src/engine/camera/defaults';
 import raw from '../../../../../../src/generated/default_sed_v2.json';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../../../../../src/makers/galaxy/spectrum/band-table';
 
-/** Nebular light of a 1 Myr solar population per band (the table's units). */
 const IZ = raw.grids.log10_z_solar.indexOf(0);
 function nebular(band: string) {
   const obs = { ...makeDefaultObs(), presentMode: 2 as const, surveyPreset: 'custom_bands' as const, redshiftZ: 0,

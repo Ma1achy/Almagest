@@ -1,7 +1,6 @@
 import { broken } from '../../../../core/result';
 import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../../../../core/light/spectrum-domain';
 
-
 /**
  * Thermally averaged non-relativistic Gaunt factor <g_ff>(gamma^2, u), van
  * Hoof et al. 2014 (MNRAS 444, 420; arXiv:1407.5048) Table 3: rows
@@ -41,7 +40,6 @@ function row(r: number[], x: number) {
   return cubic([at(i - 1), at(i), at(i + 1), at(i + 2)], x - i);
 }
 
-/** Thermal Gaunt factor at temperature T (K) for ion charge Z. */
 export function gauntFF(nu: number, T: number, Z = 1) {
   const lg = Math.log10(Z * Z * RYDBERG / (KB * T)), lu = Math.log10(H * nu / (KB * T));
   if (lg < -4 || lg > 4) broken(`gauntFF: ${T} K with Z = ${Z} is outside the tabulated 16 K to 1.6e9 K (Z = 1)`, RangeError);
@@ -57,34 +55,25 @@ export function gauntFF(nu: number, T: number, Z = 1) {
 /** 2^5 pi e^6 / (3 m c^3) sqrt(2 pi / (3 k m)): 6.84e-38 cgs (Rybicki & Lightman 1979 Eq. 5.14b). */
 export const FF0 = 32 * Math.PI * QE ** 6 / (3 * ME * C ** 3) * Math.sqrt(2 * Math.PI / (3 * KB * ME));
 
-/** 4 pi j_nu / (n_e n_i), erg cm^3 s^-1 Hz^-1. Non-relativistic: use below kT ~ 50 keV. */
 export function freeFreeEmissivity(nu: number, T: number, Z = 1) {
   assertInDomain(nu, 'free-free emissivity');
   const x = H * nu / (KB * T);
   return x > 700 ? 0 : FF0 * Z * Z / Math.sqrt(T) * Math.exp(-x) * gauntFF(nu, T, Z);
 }
 
-/** Absorption coefficient / (n_e n_i), cm^5: optical depth is this times the emission measure in cm^-5. */
 export function freeFreeOpacity(nu: number, T: number, Z = 1) {
   assertInDomain(nu, 'free-free opacity');
   const x = H * nu / (KB * T);
   return x > 1e8 ? 0 : FF0 * Z * Z / Math.sqrt(T) * gauntFF(nu, T, Z) / (4 * Math.PI) * C * C / (2 * H * nu ** 3) * -Math.expm1(-x);
 }
 
-/** Intensity of a uniform slab of emission measure em (cm^-5). */
 export function freeFreeSlab(nu: number, T: number, em: number) {
   return planck(nu, T) * -Math.expm1(-freeFreeOpacity(nu, T) * em);
 }
 
-/** Electron plasma frequency, Hz (8.98 kHz at 1 cm^-3). */
+// source: Electron plasma frequency, 8.98 kHz at 1 cm⁻³.
 export const plasmaFrequency = (ne: number) => Math.sqrt(ne * QE * QE / (Math.PI * ME));
 
-/**
- * Cold-plasma propagation at electron density ne: the refractive index and
- * the extinction per cm of a wave below the plasma frequency. Such a wave is
- * evanescent, so the medium is black at any astronomical depth: this is what
- * ends the radio view.
- */
 export function plasmaPropagation(nu: number, ne: number) {
   assertInDomain(nu, 'plasma propagation');
   const r = (plasmaFrequency(ne) / nu) ** 2;

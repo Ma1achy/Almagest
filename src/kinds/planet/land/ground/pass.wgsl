@@ -1,4 +1,3 @@
-// Places on a sphere's ground from an origin near the camera, on the ground's axes, metres (src/engine/worlds/ground.ts).
 struct Ground { rows: array<vec4f, 3> }
 
 fn ground_to_eye(g: Ground, p: vec3f) -> vec3f {

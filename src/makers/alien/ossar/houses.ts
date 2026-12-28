@@ -4,10 +4,33 @@ import { type Form, type Pal, DESIGNS } from '../other-peoples/forms.ts';
 import { type Vector3, Mesh, Rand, TAU, add, cord, courses, mad, mix, noise, pole, scale, sheet, shell, smooth, stone, sub, tube, unit } from '../other-peoples/shape.ts';
 import type { Other } from '../other-peoples/population.ts';
 import RECORD from './record.json';
-export const ossar = (): Other => structuredClone(RECORD) as unknown as Other;
+export const ossar = (): Other => {
+  const r = structuredClone(RECORD);
+  return {
+    ...r,
+    body: { ...r.body, door: [r.body.door[0]!, r.body.door[1]!], plan: 'two' },
+    senses: { ...r.senses, band: [r.senses.band[0]!, r.senses.band[1]!] },
+    stands: { ...r.stands, T: [r.stands.T[0]!, r.stands.T[1]!], medium: 'air' },
+    carry: ['foot', 'cart'],
+    sacred: { ...r.sacred, dead: 'grove' },
+    other: {
+      ...r.other,
+      grow: {
+        ...r.other.grow,
+        near: [r.other.grow.near[0]!, r.other.grow.near[1]!],
+        kinds: r.other.grow.kinds.map(k => ({
+          ...k,
+          size: [k.size[0]!, k.size[1]!],
+          foot: [k.foot[0]!, k.foot[1]!],
+        })),
+      },
+    },
+  };
+};
+type Metres = number;
 const UP: Vector3 = [0, 0, 1], TURN = 1.35;
-/** Smallest inside width in which a body may walk a bend of radius r with its tail trailing: the chord of the stiff trunk cuts the inside. Trunk .68 m, half width .3 m. */
-export const passage = (r: number): number => 2 * 0.30 + 0.68 ** 2 / (8 * Math.max(0.5, r)) + 0.25;
+// source: chord sagitta of 0.68 m stiff trunk + 2 * 0.30 m half-width + 0.25 m clearance
+export const passage = (r: Metres): Metres => 2 * 0.30 + 0.68 ** 2 / (8 * Math.max(0.5, r)) + 0.25;
 interface Vault {   at: (t: number) => { p: Vector3; d: Vector3 }; long: number; wide: (t: number) => number; high: (t: number) => number; foot: number;   to?: number; slot?: (t: number, q: number) => boolean; done?: number; ruin?: number; fine: number; seed: number; from?: number; till?: number }
 function vault(M: Mesh, P: Pal, v: Vault): (t: number, q: number, off?: number) => Vector3 {
   const R = new Rand(v.seed), to = v.to ?? 1, e = 0.78, t0 = v.from ?? 0, t1 = v.till ?? 1;
@@ -22,14 +45,11 @@ function vault(M: Mesh, P: Pal, v: Vault): (t: number, q: number, off?: number) 
   for (const q of to === 1 ? [0, 1] : [0]) { const line = Array.from({ length: Math.max(6, Math.round(n / 2)) + 1 }, (_, i, ) => { const p = pt(mix(t0, t1, i / Math.max(6, Math.round(n / 2))), q); return [p[0], p[1], p[2] - v.foot - 0.35] as Vector3; }); if (q) line.reverse(); courses(M, line, { top: () => v.foot + 0.38, thick: 0.34, long: 0.42 / Math.min(1, v.fine ** 0.5), high: 0.17, mat: P.stone, R, off: 0.08, cut: 0.2 }); }
   return pt; }
 const bend = (r: number, open: number) => (t: number): { p: Vector3; d: Vector3 } => { const a = open / 2 + (TAU - open) * t; return { p: [r * Math.cos(a), r * Math.sin(a), 0], d: [-Math.sin(a), Math.cos(a), 0] }; };
-/** Home: three quarters of a ring round a yard; both mouths look into the yard's opening. Low slots to the yard at the height of a sitting eye. n: radius of the passage's middle, m. */
 const bow: Form = (M, P, a) => { const r = a.n ?? 4.2, open = mix(1.5, 2.1, (a.seed * 7919 % 97) / 97), long = r * (TAU - open), swell = (t: number) => smooth(0, 0.3, t) * smooth(1, 0.7, t); vault(M, P, { at: bend(r, open), long, wide: t => mix(1.5, 2.7, swell(t)), high: t => mix(1.75, 2.65, swell(t)) + 0.10 * Math.sin(t * 9 + a.seed), foot: 0.42, seed: a.seed, fine: a.fine ?? 1, done: a.done, ruin: a.ruin, slot: (t, q) => q > 0.80 && q < 0.875 && t > 0.14 && t < 0.86 && (t * long / 1.15 % 1) < 0.62 }); yard(M, P, a.seed, r * 0.55, a.fine ?? 1); };
 export function seat(M: Mesh, P: Pal, x: number, y: number, yaw: number, z = 0): void { const c = Math.cos(yaw), s = Math.sin(yaw), q = (u: number, v: number, w: number): Vector3 => [x + u * c - v * s, y + u * s + v * c, z + w]; for (const v of [-0.22, 0.22]) pole(M, q(-0.75, v, -0.2), q(-0.70, v * 0.8, 0.62), 0.035, 0.03, P.wood); tube(M, Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1; return q(-0.70, 0.26 * u, 0.62 - 0.07 * (1 - u * u) + 0.02); }), Array(9).fill(0.032), 7, P.wood); for (const v of [-0.4, 0.4]) pole(M, q(0.62, v, -0.2), q(0.60, v, 0.50), 0.03, 0.026, P.wood); pole(M, q(0.60, -0.5, 0.50), q(0.60, 0.5, 0.50), 0.03, 0.03, P.wood); }
 function yard(M: Mesh, P: Pal, seed: number, r: number, fine: number): void { const R = new Rand(seed + 3); for (let i = 0; i < 11; i++) { const b = TAU * i / 11; stone(M, [0.42 * Math.cos(b), 0.42 * Math.sin(b), 0.06], [Math.cos(b), Math.sin(b), 0], [-Math.sin(b), Math.cos(b), 0], UP, [0.09, 0.11, 0.1], P.old, R, { off: 0.12, cut: 0.25 }); } if (fine < 0.35) return; for (let i = 0; i < 3; i++) { const b = 1.9 + i * 1.25 + 0.3 * R.u(); seat(M, P, r * 0.72 * Math.cos(b), r * 0.72 * Math.sin(b), b + Math.PI); } pole(M, [r * 0.9, -1.1, 0.05], [r * 0.95, 1.0, 0.07], 0.03, 0.025, P.wood); }
-/** Work shed: a straight passage, wide open at both ends, a long bench down one side with tools hung over it. n: metres long. */
 const shed: Form = (M, P, a) => { const L = a.n ?? 5, R = new Rand(a.seed); vault(M, P, { at: t => ({ p: [(t - 0.5) * L, 0, 0], d: [1, 0, 0] }), long: L, wide: () => 3.3, high: t => 2.5 + 0.25 * Math.abs(2 * t - 1), foot: 0.5, seed: a.seed, fine: a.fine ?? 1, done: a.done, ruin: a.ruin }); if ((a.fine ?? 1) < 0.35) return; const z = 0.78, y = 0.95; for (const x of [-0.4, 0.05, 0.4]) pole(M, [x * L, y, -0.2], [x * L, y, z], 0.05, 0.045, P.wood); stone(M, [0, y, z + 0.03], [1, 0, 0], [0, 1, 0], UP, [L * 0.44, 0.26, 0.035], P.wood, R, { off: 0.01, cut: 0.3 }); for (let i = 0; i < 7; i++) tool(M, P, [(-0.38 + 0.12 * i) * L, y - 0.06, z + 0.09], i, R); for (const x of [-0.25, 0.2]) seat(M, P, x * L, -0.05, Math.PI / 2); };
 export function tool(M: Mesh, P: Pal, p: Vector3, kind: number, R: Rand): void { const L = 0.34 + 0.2 * R.u(), b = 0.5 * (R.u() - 0.5), d: Vector3 = [Math.sin(b), Math.cos(b) * (kind % 2 ? 1 : -1), 0], e = mad(p, d, L * 0.5), o = mad(p, d, -L * 0.5); pole(M, o, e, 0.011, 0.008, P.wood); const X = d, Y: Vector3 = [-d[1], d[0], 0], k = 12; tube(M, Array.from({ length: k + 1 }, (_, i) => { const t = TAU * i / k; return mad(mad(mad(o, X, -0.055), X, 0.055 * Math.cos(t)), Y, 0.06 * Math.sin(t)); }), Array(k + 1).fill(0.014), 7, P.wood); stone(M, mad(e, X, 0.05), X, Y, UP, kind % 3 === 0 ? [0.07, 0.045, 0.008] : kind % 3 === 1 ? [0.10, 0.012, 0.008] : [0.035, 0.07, 0.02], kind % 3 === 2 ? P.stone : P.bronze, R, { off: 0.05, cut: 0.3 }); }
-/** The dead lie curled as they slept, under a comma of earth, with a stone egg in the hollow. n: metres across the plot. */
 const sleepers: Form = (M, P, a) => { const D = a.n ?? 6, R = new Rand(a.seed), n = Math.round(D * D / 9); for (let i = 0; i < n; i++) { const b = i * 2.39996, r = D * 0.42 * Math.sqrt((i + 0.4) / n), x = r * Math.cos(b), y = r * Math.sin(b), t0 = R.u() * TAU, k = 16, sink = 0.4 + 0.6 * R.u(); const rows = Array.from({ length: k + 1 }, (_, j) => { const u = j / k, h = t0 + 4.6 * u, q = 0.52 * (1 - 0.15 * u), w = 0.27 * Math.sin(Math.PI * Math.min(1, u * 1.25 + 0.05)) ** 0.6 * (1 - 0.72 * u) + 0.02, c: Vector3 = [x + q * Math.cos(h), y + q * Math.sin(h), -0.05]; return Array.from({ length: 9 }, (_, l) => { const g = Math.PI * l / 8, s = (w + 0.08) * Math.cos(g); return [c[0] + s * Math.cos(h), c[1] + s * Math.sin(h), c[2] + (w + 0.03) * sink * Math.sin(g) * 1.15] as Vector3; }); }); sheet(M, rows, P.green, { flip: false }); const H = 0.19 + 0.06 * R.u(), m = 12; sheet(M, Array.from({ length: 11 }, (_, j) => Array.from({ length: m }, (_, l) => { const u = Math.PI * j / 10, g = TAU * l / m, w = H * 0.72 * Math.sin(u) * (1 - 0.14 * Math.cos(u)); return [x + w * Math.cos(g), y + w * Math.sin(g), H * 0.72 - H * Math.cos(u)] as Vector3; })), P.pale, { ring: true }); } };
 const hall: Form = (M, P, a) => { const r = a.n ?? 13, open = 0.46, R = new Rand(a.seed), long = r * (TAU - open), W = 7.0, H = 5.4, to = 0.70, pt = vault(M, P, { at: t => { const q = bend(r, open)(t); return { p: q.p, d: q.d }; }, long, wide: () => W, high: t => H + 0.2 * Math.sin(t * 25), foot: 1.1, to, seed: a.seed, fine: (a.fine ?? 1), done: a.done, ruin: a.ruin }), n = 22; let last: Vector3 | null = null; for (let i = 0; i <= n; i++) { const t = mix(0.004, 0.996, i / n), top = pt(t, to, -0.12), b: Vector3 = [top[0] * 0.985, top[1] * 0.985, -0.3], k = 9; const pts = Array.from({ length: k + 1 }, (_, j) => { const u = j / k, bow = 0.22 * Math.sin(Math.PI * u) * (i % 2 ? 1 : 0.7); return [mix(b[0], top[0], u) * (1 - bow / r), mix(b[1], top[1], u) * (1 - bow / r), mix(b[2], top[2], u)] as Vector3; }); tube(M, pts, pts.map((_, j) => 0.13 - 0.004 * j + 0.012 * noise(j, i, 1, 3)), 9, P.wood); if (last) tube(M, [last, scale(add(last, top), 0.5), top], [0.09, 0.10, 0.09], 8, P.wood); last = top; }
   for (let i = 0; i < n; i++) { if (i % 6 === 2) continue; const p = pt(mix(0.004, 0.996, i / n), to, -0.12), q = pt(mix(0.004, 0.996, (i + 1) / n), to, -0.12); cord(M, [p[0], p[1], 0.72], [q[0], q[1], 0.72], 0.06, 0.022, P.rope); } const f = a.fine ?? 1; for (let k = 0; k < 7; k++) { const q = r - W * 0.44 + k * 0.93, m = Math.round(q * (TAU - open) / (1.15 / Math.min(1, f ** 0.5))); for (let i = 0; i < m; i++) { const g = open / 2 + (TAU - open) * (i + 0.5 * (k % 2)) / m; if (g > TAU - open / 2) continue; const c = Math.cos(g), s = Math.sin(g); stone(M, [q * c, q * s, -0.02 + 0.012 * R.u()], [c, s, 0], [-s, c, 0], UP, [0.45, 0.5 * q * (TAU - open) / m * 0.95, 0.07], P.stone, R, { off: 0.03, cut: 0.15 }); } } };

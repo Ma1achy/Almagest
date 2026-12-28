@@ -17,8 +17,8 @@ const kept = new WeakMap<Form, number>(), room = (f: Form): number => { let r = 
 export function order(f: Form, c: Chain, l: { rows: number; n: number }, Fr: number): number { if (f.ways.hop) return c.side > 0 ? 0 : 0.03; if (f.core.radial > 1) return (c.copy * (l.n % 2 ? (l.n - 1) / 2 / l.n : 0.5) + (l.n % 2 ? 0 : 0.12 * Math.floor(c.copy / 2))) % 1; const half = c.side > 0 ? 0 : 0.5, back = l.rows - 1 - c.row; if (l.rows <= 2) return (half + back * mix(0.25, 0.48, smooth(0.35, 0.8, Fr))) % 1; return (half + back * (l.rows === 3 ? mix(0.36, 0.5, smooth(0.1, 0.5, Fr)) : clamp(1.7 / l.rows, 0.14, 0.42))) % 1; }
 interface Step { t0: number; t1: number; a: Vector3; b: Vector3 }
 export interface Gait { feet: { first: Vector3; steps: Step[] }[]; phase: number[]; f: Form; S: number; h: Home; track: Track; ground: Ground; hip: number; roll0: number[]; seed: number }
-/** Plans all footfalls along a track. Everything is in metres. */
-export function plan(f: Form, S: number, h: Home, track: Track, ground: Ground, seed = 1): Gait {
+export function plan(f: Form, sizeM: number, h: Home, track: Track, ground: Ground, seed = 1): Gait {
+  const S = sizeM;
   const sk = stand(f), hip = hipOf(f) * S, legs = sk.chains.filter(c => f.reach[c.reach]!.load > 0.5), rest = legs.map(c => restFoot(f, f.reach[c.reach]!, c.u, c.row, c.side, c.az, f.core.radial > 1).foot), dt = track.dt, phase: number[] = [0], roll0: number[] = [0];
   const where = (i: number, t: number): Vector3 => { const p = track.at(t), r = rest[i]!, c = Math.cos(p.yaw), s = Math.sin(p.yaw), x = p.x + S * (c * r[0] - s * r[1]), y = p.y + S * (s * r[0] + c * r[1]); return [x, y, ground(x, y)]; }, now = legs.map((_, i) => where(i, 0)), feet = legs.map((_, i) => ({ first: now[i]!, steps: [] as Step[] })), busy = legs.map(() => -1), was = legs.map(() => 0);
   const p0 = pace(f, hip, h.g, track.v[0]!); if (track.v[0]! > 0.02) legs.forEach((c, i) => { const u = (order(f, c, f.reach[c.reach]!, p0.Fr) + 1) % 1, T = p0.stride / track.v[0]!, back = (0.5 * p0.duty - Math.min(u, p0.duty)) * T, q = track.at(0), w = where(i, 0), x = w[0] + back * track.v[0]! * Math.cos(q.yaw), y = w[1] + back * track.v[0]! * Math.sin(q.yaw); now[i] = [x, y, ground(x, y)]; feet[i]!.first = now[i]!; });
@@ -26,8 +26,21 @@ export function plan(f: Form, S: number, h: Home, track: Track, ground: Ground, 
     legs.forEach((c, i) => { const u = (phase[k]! + order(f, c, f.reach[c.reach]!, Fr)) % 1, up = u >= duty; if (up && was[i]! < duty && busy[i]! < t) { const air = Math.max((1 - duty) / rate, 0.08), t1 = t + air, aim = where(i, Math.min(track.end, t1 + 0.5 * duty / rate * (v > 0.02 ? 1 : 0))); if (Math.hypot(aim[0] - now[i]![0], aim[1] - now[i]![1]) > 0.03 * hip) { feet[i]!.steps.push({ t0: t, t1, a: now[i]!, b: aim }); now[i] = aim; busy[i] = t1; } } was[i] = u; }); }
   return { feet, phase, f, S, h, track, ground, hip, roll0, seed };
 }
-/** Place of foot i at t, m, and whether it bears weight. */
-export function footAt(G: Gait, i: number, t: number): { p: Vector3; down: boolean } { const F = G.feet[i]!; let lo = 0, hi = F.steps.length; while (lo < hi) { const m = (lo + hi) >> 1; if (F.steps[m]!.t0 <= t) lo = m + 1; else hi = m; } const s = F.steps[lo - 1]; if (!s) return { p: F.first, down: true }; if (t >= s.t1) return { p: s.b, down: true }; const u = (t - s.t0) / (s.t1 - s.t0), e = u - Math.sin(TAU * u) / TAU * 0.85, d = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), hop = G.f.ways.hop, H = (0.05 * G.hip + 0.13 * Math.min(d, 1.4 * G.hip)) * (hop ? 0.5 : 1), arc = Math.sin(Math.PI * u ** 0.8), mid = Math.max(0, G.ground(mix(s.a[0], s.b[0], 0.5), mix(s.a[1], s.b[1], 0.5)) - Math.max(s.a[2], s.b[2])); return { p: [mix(s.a[0], s.b[0], e), mix(s.a[1], s.b[1], e), mix(s.a[2], s.b[2], e) + (H + mid) * arc], down: false }; }
+export function footAt(G: Gait, i: number, tS: number): { p: Vector3; down: boolean } {
+  const t = tS;
+  const F = G.feet[i]!;
+  let lo = 0, hi = F.steps.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (F.steps[m]!.t0 <= t) lo = m + 1; else hi = m; }
+  const s = F.steps[lo - 1];
+  if (!s) return { p: F.first, down: true };
+  if (t >= s.t1) return { p: s.b, down: true };
+  const u = (t - s.t0) / (s.t1 - s.t0), e = u - Math.sin(TAU * u) / TAU * 0.85;
+  const d = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), hop = G.f.ways.hop;
+  const H = (0.05 * G.hip + 0.13 * Math.min(d, 1.4 * G.hip)) * (hop ? 0.5 : 1);
+  const arc = Math.sin(Math.PI * u ** 0.8);
+  const mid = Math.max(0, G.ground(mix(s.a[0], s.b[0], 0.5), mix(s.a[1], s.b[1], 0.5)) - Math.max(s.a[2], s.b[2]));
+  return { p: [mix(s.a[0], s.b[0], e), mix(s.a[1], s.b[1], e), mix(s.a[2], s.b[2], e) + (H + mid) * arc], down: false };
+}
 // source: Stahl resting breathing 53.5 M^-0.26 /min, ESTIMATE
 export const breaths = (mass: number, effort = 0): number => 53.5 / 60 * Math.max(0.001, mass) ** -0.26 * (1 + 2 * effort);
 export const glance = (seed: number, i: number, t: number, every: number): [number, number] => { const k = Math.floor(t / every), u = (j: number, a: number) => hash4(j, i, a, seed) / 4294967296 * 2 - 1, f = smooth(0, 0.16, t / every - k - 0.3 * Math.abs(u(k, 5))); return [mix(u(k - 1, 1), u(k, 1), f), mix(u(k - 1, 2), u(k, 2), f)]; };

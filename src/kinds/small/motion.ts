@@ -7,7 +7,6 @@ export const bell = (...w: number[]): number => { let s = -6; for (let i = 0; i 
 export const KB = 1.380649e-23;
 // source: Stokes-Einstein; m, m2/s
 export const diffusion = (r: number, T = 293, eta = 1e-3): number => KB * T / (6 * PI * eta * r);
-/** How far a ball goes on after its push ends, m: speed times mass over drag. */
 export const coast = (r: number, v: number, rho = 1050, eta = 1e-3): number => v * 2 * rho * r * r / (9 * eta);
 export const WINDOW_S = 64;
 export function jostleIn(seed: number, axis: number, k: number, u: number, D: number, W = WINDOW_S, deep = 14): number {
@@ -48,12 +47,10 @@ export class Swimmer {
     this.runs = runsOf(kind, seed); this.D = diffusion(this.runs.S.r); this.start = [jostleIn(seed, 1, 0, 0, this.D), jostleIn(seed, 2, 0, 0, this.D)];
     this.c = cos(turn - this.runs.a[0]!); this.s = sin(turn - this.runs.a[0]!);
   }
-  /** Way from where the picture has it, m, and its heading. Without the jostle. */
   run(t: Now): { x: number; y: number; a: number } {
     const { p, a, next, turning } = along(this.runs, t.share[this.kind]), way = ((next - a) % (2 * PI) + 3 * PI) % (2 * PI) - PI, e = turning * turning * (3 - 2 * turning);
     return { x: p[0] * this.c - p[1] * this.s, y: p[0] * this.s + p[1] * this.c, a: this.turn + a + way * e - this.runs.a[0]! };
   }
-  /** What heat adds to it, m, followed down to steps of about `fine` m. */
   shaken(t: Now, fine: number): [number, number] {
     const { D, seed } = this, deep = Math.max(1, min(DEEP, Math.ceil(Math.log2(2 * D * WINDOW_S / (fine * fine))))), one = (axis: number) => {
       const h = this.held[axis]!, s = sqrt(2 * D * WINDOW_S); if (h.k !== t.k) { h.k = t.k; h.id.fill(0); h.id[0] = 1; h.a[0] = bell(seed, axis + 1, t.k, 1) * s; h.b[0] = bell(seed, axis + 1, t.k + 1, 1) * s; }

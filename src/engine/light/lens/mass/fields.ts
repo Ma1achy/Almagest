@@ -1,16 +1,16 @@
+import type { SolarMassPerKpc2 } from '../../../../core/units';
 import { broken } from '../../../../core/result';
 import { G } from '../../../../core/math/dynamics-units';
 import type { Halo } from '../../../../makers/galaxy/physics/halo';
 
-// Physical tangent plane: kpc, Msun, km/s. Subtract the outward bend on a backward ray.
 export const C = 299792.458;
 export const bend = 4 * G / C ** 2;
 export type Vec = readonly [number, number];
-export type Matrix = readonly [number, number, number, number]; // row-major
+export type Matrix = readonly [xxPerKpc: number, xyPerKpc: number, yxPerKpc: number, yyPerKpc: number];
 export interface Field {
-  alpha: Vec; // unreduced radians
-  derivative: Matrix; // per physical kpc
-  sigma: number; // Msun/kpc², excludes delta functions off their support
+  alpha: readonly [xRad: number, yRad: number];
+  derivative: Matrix;
+  sigma: SolarMassPerKpc2;
 }
 export type Lens = (position: Vec) => Field;
 export const empty = (): Field => ({ alpha: [0, 0], derivative: [0, 0, 0, 0], sigma: 0 });

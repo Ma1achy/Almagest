@@ -1,8 +1,8 @@
 import { COARSEST, spacing } from '../../universe/address/field';
 import { TILE, type LatticeCell, type Vec3 } from '../../universe/interface';
 
-/** How far each level of tiles reaches, in widths of its own tiles, from level 6 (512 Mpc, great haloes alone) to 12 (8 Mpc, all). */
-export const REACH: readonly number[] = [3, 3, 3, 3, 4, 6, 8];
+type TileWidths = number;
+export const REACH: readonly TileWidths[] = [3, 3, 3, 3, 4, 6, 8];
 
 export const SEA_REACH: readonly number[] = [3, 3, 3];
 

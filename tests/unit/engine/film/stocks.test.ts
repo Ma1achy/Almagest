@@ -104,7 +104,6 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
         (sample(hd,grey+.15,j+1)-sample(hd,grey-.15,j+1))/.3),0);
       expect(Math.sign(stock.impl==='photochemical_reversal' ? -separation : separation)).toBe(1);
       expect(Math.abs(separation-neutral-expected)).toBeLessThan(.1*Math.abs(expected)+.01);
-      // Never leaves the measured curve: no density below the stock's Dmin.
       const far = develop(data,[0,1,2].map(j=>j===c ? grey-2 : grey+1.5))[c]!;
       const dmin = Math.min(...hd.map(r=>r[c+1]!));
       expect(far).toBeGreaterThanOrEqual(dmin-1e-4);
@@ -115,8 +114,7 @@ it('leaves neutral exposures on the datasheet curves and raises separation gamma
   }
 });
 
-// Datasheet curves are integral Status densities (ANSI/ISO 5-3): the
-// analytical dye amounts the film develops must read back to them.
+// source: ANSI/ISO 5-3 integral Status densities on the datasheets
 it('develops analytical dye amounts that read back the datasheet Status densities', () => {
   for (const id of ids) {
     const {stock} = filmDevice(id);
@@ -142,8 +140,7 @@ it('ages raw stock: fog lifts the negative base and lowers slide Dmax', () => {
   expect(old[2]!-fresh[2]!).toBeGreaterThan(old[0]!-fresh[0]!);
   const slide = at('velvia_50',0,-6), expired = at('velvia_50',10,-6);
   for (let c=0;c<3;c++) expect(expired[c]!).toBeLessThan(slide[c]!);
-  // Cold storage slows thermal drift; radiation fog remains (freezing
-  // does not stop it: Kodak E-30).
+  // source: Kodak E-30, radiation fog under cold storage
   const {stock} = filmDevice('portra');
   const frozen = aged(stock,analyticalHD(stock),{ageYears:10,storageC:-18},false)(-6);
   for (let c=0;c<3;c++) { expect(frozen[c]!).toBeGreaterThan(fresh[c]!); expect(frozen[c]!).toBeLessThan(old[c]!); }

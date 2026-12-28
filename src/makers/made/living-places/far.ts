@@ -1,18 +1,15 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 living-places/far.ts
 import { type Part, Scene, UNIT, type Vector3, hash4, noise, smooth } from '../living-ground/kit.ts';
-import { grown } from '../living-ground/place.ts';
-import { ready, type Kit, type Look } from '../living-ground/plants/tree.ts';
-import { volume } from '../living-ground/levels.ts';
-import type { Species, Place } from '../../flora/growth/grow';
-import { keep, spell } from '../living-ground/keep.ts';
-import type { Stem } from '../living-ground/place.ts';
+import type { Stem } from '../../flora/places/place';
+import { ready, type Kit, type Look } from '../../flora/growth/tree';
+import { crown } from '../living-ground/crown';
+import type { Place } from '../../flora/growth/grow';
 import { type Land, type Recipe, wood } from './stand.ts';
 import { closure } from '../../flora/sites/causes/cause';
 const U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000, AGE = [0.06, 0.2, 0.45, 0.8, 1.05];
 export interface Tiles { sides: [number, number, number][]; count: number; trees: number }
 export class Crowns { sc: Scene; kits = new Map<string, Kit>(); vols = new Map<string, number>(); constructor(sc: Scene) { this.sc = sc; }
-  part(s: Stem, look: Look, n: number): Part { if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 26) n = 32; else if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 15) n = 24; const kk = s.S.name + JSON.stringify(look); let k = this.kits.get(kk); if (!k) { k = ready(this.sc, s.S, look); this.kits.set(kk, k); } let ag = 0; while (ag < 4 && s.age > (AGE[ag]! + AGE[ag + 1]!) / 2) ag++; if (s.bush) ag = 3; const cr = s.crowd > 0.45 ? 1 : 0, v = s.id % 3, key = `${kk}/${ag}/${cr}/${v}/${n}/${s.snag ? 1 : 0}`, mid = s.bush ? 0.8 : AGE[ag]!; let id = this.vols.get(key); if (id === undefined) { const E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(s.snag ? { snag: true } : {}) } as Place, off = s.S.evergreen ? 0 : look.bare ?? 0, q = keep('vol4' + spell(s.S) + spell(E) + n + '/' + off + '/' + spell(look), () => volume(k, { obj: 0, K: grown(s.S as Species, E), tris: 0, shoots: 0 }, n, off)); this.sc.vol.push({ ...q, leaf: k.leaf, wood: k.plain }); id = this.sc.vol.length - 1; this.vols.set(key, id); }
+  part(s: Stem, look: Look, n: number): Part { if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 26) n = 32; else if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 15) n = 24; const kk = s.S.name + JSON.stringify(look); let k = this.kits.get(kk); if (!k) { k = ready(this.sc, s.S, look); this.kits.set(kk, k); } let ag = 0; while (ag < 4 && s.age > (AGE[ag]! + AGE[ag + 1]!) / 2) ag++; if (s.bush) ag = 3; const cr = s.crowd > 0.45 ? 1 : 0, v = s.id % 3, key = `${kk}/${ag}/${cr}/${v}/${n}/${s.snag ? 1 : 0}`, mid = s.bush ? 0.8 : AGE[ag]!; let id = this.vols.get(key); if (id === undefined) { const E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(s.snag ? { snag: true } : {}) } as Place; this.sc.vol.push(crown(k, s.S, E, n)); id = this.sc.vol.length - 1; this.vols.set(key, id); }
     const f = Math.max(0.6, Math.min(1.35, (s.age / mid) ** 0.45)), a = s.yaw, C = Math.cos(a) * f, S = Math.sin(a) * f, t = 0.80 + 0.40 * U(s.id, 21), y = U(s.id, 22); return { vol: id, m: [C, -S, 0, s.x, S, C, 0, s.y, 0, 0, f, s.z - 0.05], tint: [t * (0.88 + 0.30 * y), t, t * (1.08 - 0.22 * y)] }; } }
 export function tiles(sc: Scene, L: Land, r: Recipe, o: { eye: Vector3; dir: number; half: number; r0: number; r1: number; look: (s: Stem) => Look; share: (x: number, y: number) => number; high: (x: number, y: number) => number; crowns: Crowns; below?: number }): Tiles {
   const out: Tiles = { sides: [], count: 0, trees: 0 }, c = L.cause, flat: Land = { cause: c, seed: L.seed + 900, cover: 1, at: (x, y) => ({ z: 0, gx: 0, gy: 0, T: c.T, wet: c.wet + 0.08 * noise(x / 20, y / 20, 1, 5), soil: c.soil }) }, LEVEL = [1, 0.55, 0.25, 0.08], cx = Math.cos(o.dir), cy = Math.sin(o.dir), cs = Math.cos(Math.min(3.1, o.half + 0.05)), plan: [number, number, number, number][] = [[32, o.r0, Math.min(o.r1, 3600), 16], [96, 3600, o.r1, 9]]; if (closure(c) < 0.01 && !(r.brush ?? 0)) return out;

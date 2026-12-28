@@ -67,9 +67,18 @@ export const PALETTES = {
       { band: 'jwst.nircam.f200w', colour: GREEN }, { band: 'jwst.nircam.f187n', colour: [0, 1, 1] }, { band: 'jwst.nircam.f090w', colour: BLUE }] },
   jets: { name: 'Webb, narrow bands', source: 'NASA, ESA, CSA, STScI: Carina Nebula Jets, NIRCam narrowband compass image (colour key), science.nasa.gov',
     bands: [{ band: 'jwst.nircam.f470n', colour: RED }, { band: 'jwst.nircam.f444w', colour: GREEN }, { band: 'jwst.nircam.f187n', colour: BLUE }] },
-  'phangs-hst': { name: 'Hubble, ultraviolet to red', source: 'PHANGS-HST composites by J. Schmidt: F814W red, F555W green, F438W, F336W and F275W together blue (archive.stsci.edu/hlsp/phangs/phangs-hst)',
-    bands: [{ band: 'hst.wfc3.f814w', colour: RED }, { band: 'hst.wfc3.f555w', colour: GREEN }, { band: 'hst.wfc3.f438w', colour: BLUE }, { band: 'hst.wfc3.f336w', colour: BLUE }, { band: 'hst.wfc3.f275w', colour: BLUE }] },
+  'phangs-hst': { name: 'Hubble, ultraviolet to red',
+    source: 'PHANGS-HST composites by J. Schmidt: F814W red, F555W green, F438W, F336W and F275W together blue (archive.stsci.edu/hlsp/phangs/phangs-hst)',
+    bands: [
+      { band: 'hst.wfc3.f814w', colour: RED }, { band: 'hst.wfc3.f555w', colour: GREEN },
+      { band: 'hst.wfc3.f438w', colour: BLUE }, { band: 'hst.wfc3.f336w', colour: BLUE },
+      { band: 'hst.wfc3.f275w', colour: BLUE }
+    ] },
 } as const satisfies Record<string, BandPalette>;
+
+function channels(value: (index: 0 | 1 | 2) => number): Colour {
+  return [value(0), value(1), value(2)];
+}
 
 export function paletteOfSurvey(id: SurveyPresetId): BandPalette | null {
   const s = (RAW as Partial<Record<string, { label: string; bandIds: readonly string[]; channelMix?: ChannelMix }>>)[id];
@@ -79,7 +88,7 @@ export function paletteOfSurvey(id: SurveyPresetId): BandPalette | null {
   const encode = (x: number) => x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055;
   return { name: s.label, source: `the survey preset ${id}`, bands: ids.map(band => {
     const l = rows.map(r => r.filter(t => t.bandId === band).reduce((a, t) => a + t.weight, 0)), top = Math.max(...l);
-    return { band, colour: l.map(x => encode(x / top)) as unknown as Colour, weight: top };
+    return { band, colour: channels(c => encode(l[c]! / top)), weight: top };
   }) };
 }
 
@@ -96,6 +105,6 @@ export function gradientPalette(ids: readonly string[], gradient: GradientId | r
   const sorted = [...new Set(ids)].filter(b => info.has(b)).sort((a, b) => info.get(a)!.effectiveWavelengthUm - info.get(b)!.effectiveWavelengthUm);
   return { name: typeof gradient === 'string' ? GRADIENTS[gradient].name : 'Own gradient', bands: sorted.map((band, i) => {
     const x = sorted.length > 1 ? i / (sorted.length - 1) * (stops.length - 1) : (stops.length - 1) / 2, k = Math.min(stops.length - 2, Math.floor(x)), f = x - k;
-    return { band, colour: stops.length > 1 ? stops[k]!.map((v, c) => v + f * (stops[k + 1]![c]! - v)) as unknown as Colour : stops[0]! };
+    return { band, colour: stops.length > 1 ? channels(c => stops[k]![c] + f * (stops[k + 1]![c] - stops[k]![c])) : stops[0]! };
   }) };
 }

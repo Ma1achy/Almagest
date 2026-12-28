@@ -1,4 +1,4 @@
-struct Table { size: u32, raw: u32, to: u32, level: u32 }      // texels a side; first number of the raw table and of the joined one
+struct Table { size: u32, raw: u32, to: u32, level: u32 }
 @group(0) @binding(0) var<uniform> table: Table;
 @group(0) @binding(1) var<storage, read_write> raw: array<f32>;
 @group(0) @binding(2) var<storage, read_write> spans: array<f32>;

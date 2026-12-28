@@ -5,7 +5,7 @@ import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../src/engine/camera/optics';
 import { FILM, GREY, filmTone, filmUse, type LitBall } from '../../../../src/engine/camera/graph/film-curve';
 
 const part = (text: string, from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
-// Made by tools/light/film.py on cloud/light-everywhere (its `tone` and `curve`), the display curve of the offline tracers.
+// source: tools/light/film.py tone and curve on cloud/light-everywhere
 const LIGHT = [1e-4, .002, .01, .05, .18, .4, 1, 3, 6], TONE = [0, .000112, .003213, .034279, .18, .405354, .719539, .937788, .988674];
 
 describe('the film a lit thing is developed on', () => {
@@ -21,8 +21,14 @@ describe('the film a lit thing is developed on', () => {
     const reference = 4.124025209245589;
     const more = [...lit, ...Array.from({ length: 4000 }, () => 2 ** -8)];
     for (const width of [.5, 1]) {
-      const bins = (v: number[]) => { const c = new Uint32Array(192); for (const x of v) c[64 + (x > 2 ** AUTO_EXPOSURE_MIN_LOG2 ? Math.min(63, 1 + Math.floor((Math.log2(x) - AUTO_EXPOSURE_MIN_LOG2) / width)) : 0)]! += 4; return c; };
-      const run = (v: number[]) => { const out = new Float32Array(1); new WgslExec(new WgslParser().parse(`const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; @group(0) @binding(0) var<storage, read> sh_counts: array<u32>; @group(0) @binding(1) var<storage, read_write> o: array<f32>;
+      const bins = (v: number[]) => {
+        const c = new Uint32Array(192);
+        for (const x of v) c[64 + (x > 2 ** AUTO_EXPOSURE_MIN_LOG2 ? Math.min(63, 1 + Math.floor((Math.log2(x) - AUTO_EXPOSURE_MIN_LOG2) / width)) : 0)]! += 4;
+        return c;
+      };
+      const run = (v: number[]) => { const out = new Float32Array(1);
+      new WgslExec(new WgslParser().parse(
+        `const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; @group(0) @binding(0) var<storage, read> sh_counts: array<u32>; @group(0) @binding(1) var<storage, read_write> o: array<f32>;
         fn level_width() -> f32 { return ${width.toFixed(1)}; }
         ${part(meterWgsl, 'const LIT_STOPS', '// The asinh stretch')}
         @compute @workgroup_size(1) fn main() { o[0] = lit_key(); }`)).dispatchWorkgroups('main', 1, { 0: [bins(v), out] }); return out[0]!; };
@@ -39,7 +45,11 @@ describe('the film a lit thing is developed on', () => {
   it('comes in with the ball and stays away from the galaxy', () => {
     const ball = (radiusPx: number, o: Partial<LitBall> = {}): LitBall => ({ radiusPx, offPx: 0, halfPx: 500, inside: false, sunUp: 30, ...o });
     expect(filmUse([]).share).toBe(0); expect(filmUse([ball(4)]).share).toBe(0); expect(filmUse([ball(300)]).share).toBe(1);
-    let last = 0; for (let r = 5; r < 80; r++) { const s = filmUse([ball(r)]).share; expect(s - last).toBeGreaterThanOrEqual(0); expect(s - last).toBeLessThan(.05); last = s; }
+    let last = 0;
+    for (let r = 5; r < 80; r++) { const s = filmUse([ball(r)]).share;
+    expect(s - last).toBeGreaterThanOrEqual(0);
+    expect(s - last).toBeLessThan(.05);
+    last = s; }
     expect(filmUse([ball(40, { offPx: 900 })]).share).toBe(0);
     const day = filmUse([ball(1e4, { inside: true })]), dusk = filmUse([ball(1e4, { inside: true, sunUp: -4 })]);
     expect(day).toEqual({ share: 1, zone: .8 }); expect(dusk.zone).toBeCloseTo(.14, 5);

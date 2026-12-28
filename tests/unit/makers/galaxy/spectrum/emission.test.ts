@@ -9,7 +9,6 @@ import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpec
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../../../../src/makers/galaxy/physics/spectrum/galaxy';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
-/** A narrow electron population about kinetic energy t0 (GeV), and its number density. */
 const beam = (t0: number) => {
   const f = (t: number) => Math.exp(-((Math.log(t / t0) / 0.05) ** 2));
   return { f, n: 4 * Math.PI * 1e-4 / C * integrateLog(f, t0 * 0.7, t0 * 1.4, 400) };
@@ -23,7 +22,7 @@ it('sees a black body at T as one at g T, and keeps the total power law', () => 
   const g = 1.3, T = 5000, nu = nuOfUm(.55);
   near(thermal(nu, T, 1, g), g ** 3 * planck(nu / g, T), 1e-12);
   near(thermal(nu, T, (x) => x / nu, g), planck(nu, g * T) / g, 1e-12);
-  // Stefan-Boltzmann: pi times the integral over nu is 5.6704e-5 T^4.
+  // source: Stefan-Boltzmann: pi times the integral over nu is 5.6704e-5 T^4.
   near(Math.PI * integrateLog((x) => thermal(x, T), nuOfUm(1000), nuOfUm(.05), 2000), 5.6704e-5 * T ** 4, 1e-4);
 });
 
@@ -95,7 +94,6 @@ describe('hadronic gamma rays', () => {
   it('joins the two proton spectra and ends where Galactic nuclei do', () => {
     near(1.28 * nucleonFlux(100.9), 1.78 * protonLIS(100), 0.25);
     near(electronLIS(100.001), electronLIS(99.999), 1e-3);
-    // Above about 1e17 eV no Galactic parent is left: dark because nothing emits.
     const at = (ev: number) => (ev / 1e9) ** 2 * pionEmissivity(ev / 1e9);
     expect(at(1e17)).toBeLessThan(1e-6 * at(1e13));
   });

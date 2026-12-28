@@ -19,7 +19,7 @@ export interface LavaScene {
   clots: Float32Array; shutter: number; bolts?: Float32Array;   walled?: true;
     smoke?: () => Vol;
 }
-export interface LavaShot { name: string; fov: number;   /** Degrees over the horizon, and radians from north toward east; without them it is night. */ sun?: number; sunAz?: number; make: () => LavaScene }
+export interface LavaShot { name: string; fov: number;    sun?: number; sunAz?: number; make: () => LavaScene }
 function vantage(gs: Grid[], a0: number, a1: number, up: number): number[] { let best = -1, at = [0, 0, 0]; for (let a = a0; a <= a1; a += 3) for (let r = 140; r < 215; r += 1.5) { const x = Math.sin(a / 57.296) * r, y = Math.cos(a / 57.296) * r, g = ground(gs, x, y); if (g < -8) continue; const z = g + up; let s = 0; for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const X = (i - 4) * 20, Y = (j - 4) * 17; if (Math.hypot(X / 92, Y / 74) > 1) continue; let ok = 1; for (let k = 1; k < 60; k++) { const t = k / 60; if (z + (LEVEL + 0.5 - z) * t < ground(gs, x + (X - x) * t, y + (Y - y) * t) - (t > 0.97 ? 1 : 0)) { ok = 0; break; } } s += ok; } if (s > best) { best = s; at = [x, y, z]; } } return at; }
 
 const SPEC: LakeSpec = { seed: 7, size: 220, n: 640, speed: 0.35, plates: 15, dt: 0.5, time: 420, shots: [420] };

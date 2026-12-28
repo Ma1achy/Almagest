@@ -20,7 +20,6 @@ sky.around(group.galaxy.place, REACH_MPC, NOW, LEAST[2]!, (key, rows) => { tree.
 tree.ensureBuilt();
 const goal = valueOf(galaxyIn(sky, root, group.galaxy.address)), WIDTH = 1512, HEIGHT = 945;
 
-/** Looks along -z of the universe from so far before the middle of the galaxy, Mpc. */
 function eyeAt(mpc: number): CameraState {
   const here = move({ frame: root, ...group.galaxy.place }, [0, 0, mpc * UNIVERSE_CELL_PC]), flyPos: Vec3 = [...here.offset];
   return { ...defaultCamera(WIDTH, HEIGHT), mode: 'fly', winding: 1, fovYDeg: 60, digitalZoom: 1, flyPos, flyQuat: [0, 0, 0, 1], place: { at: here, flyPos: [...flyPos] } };
@@ -29,7 +28,14 @@ function visitor() {
   const galaxies = new OpenGalaxies(sky, root), universe = new OpenUniverse({ tree, space: { frame: root, cell: group.galaxy.place.cell as Vec3 } }, galaxies);
   const world = new BareSelection(undefined, undefined, undefined, universe);
   return (mpc: number) => {
-    const request: BareRequest = { address: 'web', time: 0n, camera: eyeAt(mpc), frames: { scene: root, known: [root, goal.frame] }, bodies: null, viewChanged: true, debug: { ...DEBUG, showAxesAndDustBox: false, showOctree: false } };
+    const request: BareRequest = {
+      address: 'web',
+      time: 0n,
+      camera: eyeAt(mpc),
+      frames: { scene: root, known: [root, goal.frame] },
+      bodies: null,
+      viewChanged: true,
+      debug: { ...DEBUG, showAxesAndDustBox: false, showOctree: false } };
     let selected = world.select(request);
     while (galaxies.make(Infinity)) selected = world.select(request);
     expect(selected.error).toBe('');
@@ -52,7 +58,8 @@ it('goes from the web into a galaxy with the web about it in every picture and n
   const look = visitor(), rows: ReturnType<typeof look>[] = [];
   for (const mpc of way) { rows.push(look(mpc)); await new Promise(done => setImmediate(done)); }
   const most = Math.max(...rows.map(r => r.open.length));
-  console.log(rows.flatMap((r, i) => i % 8 ? [] : [`${way[i]!.toFixed(4)} Mpc: web ${r.web} for ${r.standsFor}, open ${r.open.length}, marks ${r.marks}, widest ${Math.max(0, ...r.open.map(o => o.radiusPx)).toFixed(1)} px`]).join('\n'));
+  console.log(rows.flatMap((r, i) => i % 8 ? []
+    : [`${way[i]!.toFixed(4)} Mpc: web ${r.web} for ${r.standsFor}, open ${r.open.length}, marks ${r.marks}, widest ${Math.max(0, ...r.open.map(o => o.radiusPx)).toFixed(1)} px`]).join('\n'));
   expect(most).toBeGreaterThan(1);
   const seen = new Set<string>();
   const saw = (frame: Frame, mpc: number) => {

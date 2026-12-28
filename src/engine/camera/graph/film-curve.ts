@@ -1,3 +1,4 @@
+import type { Degrees } from '../../../core/units';
 // source: tools/light/film.py (cloud/light-everywhere)
 export const GREY = .18;
 export interface FilmCurve {
@@ -15,7 +16,7 @@ export function filmTone(y: number, f: FilmCurve = FILM): number {
 }
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-export interface LitBall { radiusPx: number; offPx: number; halfPx: number; inside: boolean; /** height of the brightest sun over the ground below the eye, degrees */ sunUp: number }
+export interface LitBall { radiusPx: number; offPx: number; halfPx: number; inside: boolean; sunUp: Degrees }
 export function filmUse(balls: readonly LitBall[]): FilmUse {
   let share = 0, zone = .8;
   for (const b of balls) {

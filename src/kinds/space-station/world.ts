@@ -19,7 +19,6 @@ export const spaceStation = worldKind({
   piece: { row: PIECE_ROW, values: pieceValues },
 });
 
-/** Station number `seed` at a place: sunlight there, W/m2, and the share of each turn spent in shadow. Seven people and what they use are the makers' numbers; others differ about them. */
 export function stationOf(seed: number, place: { sunWm2: number; shade: number } = { sunWm2: 1361, shade: 0.38 }, wingsRad: Station['wingsRad'] = 'sun'): Station {
   const u = (n: number) => randF32(seed, 7200, n, 0), spread = (least: number, most: number, n: number) => least * (most / least) ** u(n);
   return { seed, crew: Math.round(7 * spread(0.6, 1.9, 0)), eachW: 5500, workW: 36000 * spread(0.6, 1.7, 1), ...place, sinkK: place.sunWm2 > 1200 ? 215 : 120, cellShare: 0.2, coolerK: 277, pieceM: 4.4, wingsRad };

@@ -55,7 +55,6 @@ export function flatBox(out: FlatScene, frame: number, low: FlatPoint, high: Fla
   }
 }
 
-/** Draws the cells, the outer boxes and their key; gives the height, in pixels, at which the key ends. */
 export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebugNode[], fill: boolean,
   kpcPerUnit = 0, bounds: readonly CellBounds[] = [], legend = true) {
   const seen = new Set<string>(), levels = new Map<number, { cells: number; empty: number; size: number }>();

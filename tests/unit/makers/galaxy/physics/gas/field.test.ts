@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
-import { localDust, radialPair } from '../../../../../../src/makers/galaxy/physics/gas/field';
-import { buildGalaxyStructureContext as build, evalDiscWarpZ } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { localDust } from '../../../../../../src/makers/galaxy/physics/gas/structure/layers';
+import { radialPair } from '../../../../../../src/makers/galaxy/physics/gas/structure/columns';
+import { buildGalaxyStructureContext as build } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalDiscWarpZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 
 vi.mock('../../../../../../src/makers/galaxy/physics/galaxy-model', async original => ({
   ...await original<typeof import('../../../../../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true, USE_GALAXY_POTENTIAL: false,

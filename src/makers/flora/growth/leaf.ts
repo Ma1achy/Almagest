@@ -4,9 +4,24 @@ import { bell, bloom, globe, petal } from '../herbs/bloom';
 import { type Vector3, type Affine, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
 
 export type Outline = 'ovate' | 'lance' | 'obovate' | 'lobed' | 'round' | 'triangle' | 'linear' | 'needle' | 'fan' | 'scale' | 'feather' | 'petal' | 'heart' | 'spoon' | 'pinna' |   'drawn';
+type Metres = number;
+type Radians = number;
+type UnitShare = number;
 export interface LeafSpec {
-  shape: Outline;   p?: number; q?: number; teeth?: number; /** Length and width of the blade, m. */ L: number; W: number;   stalk?: number;   lobes?: number; deep?: number;
-  /** How far the halves are raised, rad; how far the blade bends down along its length, rad; ripple of the edge. */ fold?: number; curl?: number; wave?: number;   pairs?: number; twice?: boolean;
+  shape: Outline;
+  p?: number;
+  q?: number;
+  teeth?: number;
+  L: Metres;
+  W: Metres;
+  stalk?: number;
+  lobes?: number;
+  deep?: number;
+  fold?: Radians;
+  curl?: Radians;
+  wave?: number;
+  pairs?: number;
+  twice?: boolean;
 }
 export function half(s: LeafSpec, v: number): number {
   const b = (p: number, q: number) => { const m = p / (p + q); return v ** p * (1 - v) ** q / (m ** p * (1 - m) ** q); }, n = s.lobes ?? 0, d = s.deep ?? 0;
@@ -46,10 +61,26 @@ function fan(M: Mesh, s: LeafSpec, m: Affine, mat: number, k: number, col: Vecto
 }
 
 export interface ShootSpec {
-  /** Length of the main stem, m; its thickness at the base, m. */ len: number; r: number;   side: number; angle: number; part: number;
-    set: 'spiral' | 'flat' | 'pairs' | 'tuft'; /** Space between leaves along the stem, m; bare share at the base; leaves stand off by this angle, rad. */ gap: number; bare?: number; lean: number;
-  /** Fall along the stem, rad; crookedness. */ sag?: number; crook?: number;   level?: number; /** Leaves hang by gravity, 0..1. */ hang?: number;   vary?: number;   taper?: number;
-    extra?: { kind: 'cone' | 'blossom' | 'catkin' | 'thorn' | 'acorn' | 'berry' | 'umbel' | 'rose' | 'posy' | 'flame' | 'plume' | 'spike'; share: number; size: number };
+  len: Metres;
+  r: Metres;
+  side: number;
+  angle: Radians;
+  part: number;
+  set: 'spiral' | 'flat' | 'pairs' | 'tuft';
+  gap: Metres;
+  bare?: UnitShare;
+  lean: Radians;
+  sag?: Radians;
+  crook?: number;
+  level?: UnitShare;
+  hang?: UnitShare;
+  vary?: number;
+  taper?: number;
+  extra?: {
+    kind: 'cone' | 'blossom' | 'catkin' | 'thorn' | 'acorn' | 'berry' | 'umbel' | 'rose' | 'posy' | 'flame' | 'plume' | 'spike';
+    share: UnitShare;
+    size: Metres;
+  };
 }
 export interface LeafAt { m: Affine; k: number; col: Vector3; rank: number }
 export interface Shoot { stems: { p: Vector3[]; r: number[] }[]; leaves: LeafAt[]; ends: { p: Vector3; d: Vector3 }[]; spec: ShootSpec; leaf: LeafSpec }

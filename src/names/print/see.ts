@@ -1,6 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
 export interface Grey { w: number; h: number; v: Uint8Array }
-export interface Target { x: number; y: number; /** Pixels a module. */ m: number }
+type PixelsPerModule = number;
+export interface Target { x: number; y: number; m: PixelsPerModule }
 export const MAX_PIXELS = 40_000_000;
 
 export function grey(data: ArrayLike<number>, w: number, h: number): Result<Grey, { kind: 'size'; width: number; height: number }> {

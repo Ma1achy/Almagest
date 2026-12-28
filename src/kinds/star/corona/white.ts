@@ -15,7 +15,6 @@ export interface LinesMade {   lines: Float32Array<ArrayBuffer>;   belt: Float32
 export const OPEN = 9;
 const len = (a: Vector3) => Math.hypot(a[0], a[1], a[2]), unit = (a: Vector3): Vector3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const go = (a: Vector3, k: number, b: Vector3): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), round = (la: number, lo: number): Vector3 => [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
-/** Far from a group its many poles act as a few: those of one sign in one patch of `size` radians become one, at their middle. */
 export function fewer(poles: readonly { at: Vector3; q: number }[], size = .12): number[] {
   const bins = new Map<string, [number, number, number, number]>();
   for (const { at, q } of poles) { const r = len(at), k = `${Math.sign(q)}|${r > 1.5 ? 1 : 0}|${at.map(x => Math.floor(x / r / size)).join()}`, b = bins.get(k) ?? [0, 0, 0, 0], w = Math.abs(q); b[0] += w * at[0]; b[1] += w * at[1]; b[2] += w * at[2]; b[3] += w; bins.set(k, b); }

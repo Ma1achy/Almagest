@@ -5,13 +5,11 @@ struct View {
   eye: vec4f,
   size: vec4f,
   radii: vec4f,
-  // Contrast, roughness, mean sky at the eye (K), share of the map.
   look: vec4f,
   march: vec4f,
   table: vec4f,
   motion: vec4f,
   cluster: vec4f,
-  // dT/T of each unit of y in the three bands; w: half width of its map, radians.
   sz: vec4f,
   sheet: vec4f,
   smear: vec4f,

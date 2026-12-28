@@ -1,5 +1,3 @@
-// Colour of a skin. Three pigments and one thin layer, laid by causes: shade under the belly against light from above, marks that grow by two substances that feed and spread on the skin itself,
-// signals where kin look (face, throat, crest), then sun, dirt, wear and scars. Reflectance at 610, 550 and 465 nm.
 import { Rand, TAU, type Vector3, clamp, dot, hash4, len, mad, mix, noise, sat, smooth, sub } from '../plans/kit';
 import type { Form } from './form';
 import type { Body } from './flesh';

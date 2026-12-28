@@ -1,7 +1,7 @@
 import { CELL_SAMPLE, STONE_SAMPLE, bit, cell2D, fractalNoise2D, noise2D, sat, smooth, stone } from '../lib.ts'; import { type Rock, lay, rock, rubble } from '../matter.ts'; import { blend } from '../light.ts'; import { type Out, type Site, blank, over, reset, tint } from '../tiles.ts';
 export const fresh = (o: Out): Out => { return reset(o); };
 const R1 = blank(), R2 = blank();
-export interface Country { rock: Rock; big?: number;   bare?: number;   /** largest fallen block, m; 0 none */ scree?: number; soil(Q: Site, S: Out): void;   /** scale of cliffs, m */ R?: number; seed?: number; screeC?: readonly number[]; kinds?: readonly Rock[] }
+export interface Country { rock: Rock; big?: number;   bare?: number;    scree?: number; soil(Q: Site, S: Out): void;    R?: number; seed?: number; screeC?: readonly number[]; kinds?: readonly Rock[] }
 export const seen = { rock: 0, scree: 0 };
 export function country(K: Country, Q: Site, S: Out): void {
   const s = K.seed ?? 300, R = K.R ?? 20, bare = K.bare ?? 0.75, br = fractalNoise2D(Q.x, Q.y, R * 0.7, 0.55, Q.fp, s, 8), hol = Q.hollow(R * 0.25), w = smooth(bare - 0.10, bare + 0.10, Q.slope + 0.07 * br - 0.9 * hol), D = K.scree ?? 0, sc = D ? smooth(0.32, 0.48, Q.slope + 0.05 * br) * smooth(0.45, 0.8, Q.rise(R) + 0.06 * br) : 0; seen.rock = w; seen.scree = sc;

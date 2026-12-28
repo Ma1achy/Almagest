@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../../../../../src/makers/galaxy/types';
-import { buildGalaxyStructureContext, evalCorrugationZ } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { buildGalaxyStructureContext } from '../../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalCorrugationZ } from '../../../../../../../src/makers/galaxy/subsystems/disc/warp';
 import { MILKY_WAY_LIKE, SPIRAL_KPC_PER_UNIT, SPIRAL_SCENE, SUN_LAYER_PC, SUN_POS, earthWindows, skyQuat } from '../../../../../../ism-poses';
 
 it('pins the spiral scale used to place the 10 pc patches', () => {

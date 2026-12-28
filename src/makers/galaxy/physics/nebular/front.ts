@@ -1,26 +1,11 @@
-/**
- * Ionisation front of a young cluster by direction (the "front map"): how far
- * its ionising light has pushed through the gas that is already there.
- *
- * Every direction is a sector with the region's common warm-gas pressure
- * (gaps/ism-objects/1-hii.md section 3). Walls, pillars and open sides all
- * come from one running sum outward through the scene's own density:
- *   t(R)  = int max(0, sqrt(n / nII)) dr / ci        time to push the front to R
- *   nII(r) = sqrt(3 fQ / (4 pi alphaB r^3))           ionised density at radius r
- *   f(R)  = 4 pi alphaB int min(n, nII(Rbar))^2 r^2 dr / fQ   photons used up
- * Thin gas is crossed at once until f reaches 1, and pushed at c_II from there.
- * The front stands where t reaches the age. Where that never happens the direction is open: warm gas streams out
- * of the cavity there (`outflow`), glows less and less, has no far wall, and
- * the photons it does not use leak into the diffuse layer.
- *
- * Units: pc, Myr, cm^-3, photons/s, dyn. Tags: [R] read in the source by the
- * research notes, [D] derived, [A] assumed.
- */
+import * as octa from './octa';
+import type { HydrogenPerCm3, Parsecs, KmPerSecond, PressureKPerCm3 } from '../../laws/types';
+// source: gaps/ism-objects/1-hii.md §3, common warm-gas pressure across sectors. [R] read, [D] derived, [A] assumed.
 import { ALPHA_B, PC_CM } from '../gas/light/ionisation';
 
 export const MYR_S = 3.15576e13;
 const KB = 1.380649e-16;
-/** Isothermal sound speed of 10^4 K ionised gas, cm/s [D]. */
+// source: Isothermal sound speed of 10⁴ K ionised gas, cm/s [D].
 export const C_II = 11.4e5;
 export const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * PC_CM ** 3 / 1.98847e33;
 
@@ -55,7 +40,7 @@ export function ionisedShare(q: number, nRms: number, dustToGas = 1) {
 
 export const ionisedDensity = (q: number, rPc: number) => Math.sqrt(3 * q / (4 * Math.PI * ALPHA_B * (rPc * PC_CM) ** 3));
 
-/** Radius (pc) of a front in even gas of density n after ageMyr (Spitzer's expansion law). */
+// source: Spitzer expansion law for an ionisation front in uniform gas.
 export function spitzer(q: number, n: number, ageMyr: number) {
   const rs = Math.cbrt(3 * 0.7 * q / (4 * Math.PI * ALPHA_B * n * n)) / PC_CM;
   return rs * (1 + 7 * C_II * Math.max(0, ageMyr) * MYR_S / PC_CM / (4 * rs)) ** (4 / 7);
@@ -71,12 +56,7 @@ export const WIND_FORCE_PER_Q = 5.7e-22;
 export const LIGHT_FORCE_PER_Q = 4 * 18 * 1.602e-12 / 2.998e10;
 // source: ESTIMATE, hot gas leak time (Myr)
 export const T_WIND_LEAK = 0.5;
-/**
- * Radius (pc) of the hollow the stellar wind keeps clear. Young and closed: the
- * energy-driven bubble 28 (Q49 / n)^0.2 t^0.6. Once hot gas leaks: the wind's
- * push against the warm gas pressure 2 n k T. nAround: gas the bubble grew
- * into; nII: ionised density now. Continuous in age.
- */
+// source: Energy-driven wind bubble 28 (Q49/n)^0.2 t^0.6, then wind thrust against warm gas pressure 2 n k T.
 export function windRadius(q: number, nAround: number, nII: number, ageMyr: number, force = WIND_FORCE_PER_Q * q, kept = Math.exp(-((ageMyr / T_WIND_LEAK) ** 2))) {
   if (!(q > 0) || ageMyr <= 0) return 0;
   const energy = 28 * (q / 1e49 / nAround) ** 0.2 * ageMyr ** 0.6;
@@ -85,27 +65,13 @@ export function windRadius(q: number, nAround: number, nII: number, ageMyr: numb
   return push + (energy - push) * kept;
 }
 
-
-/** Octahedral map: unit direction to [0, 1)^2 and back. */
 export function octEncode(d: readonly number[]): [number, number] {
-  const s = Math.abs(d[0]!) + Math.abs(d[1]!) + Math.abs(d[2]!) || 1e-30;
-  let x = d[0]! / s, y = d[1]! / s;
-  if (d[2]! < 0) { const a = (1 - Math.abs(y)) * (x < 0 ? -1 : 1), b = (1 - Math.abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; }
-  return [(x + 1) / 2, (y + 1) / 2];
-}
-export function octDecode(u: number, v: number): [number, number, number] {
-  let x = 2 * u - 1, y = 2 * v - 1;
-  const z = 1 - Math.abs(x) - Math.abs(y);
-  if (z < 0) { const a = (1 - Math.abs(y)) * (x < 0 ? -1 : 1), b = (1 - Math.abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; }
-  const n = Math.hypot(x, y, z);
-  return [x / n, y / n, z / n];
-}
-export function octWrap(i: number, j: number, n: number): [number, number] {
-  if (i < 0) { i = -1 - i; j = n - 1 - j; } else if (i >= n) { i = 2 * n - 1 - i; j = n - 1 - j; }
-  if (j < 0) { j = -1 - j; i = n - 1 - i; } else if (j >= n) { j = 2 * n - 1 - j; i = n - 1 - i; }
-  return [i, j];
+  return octa.octEncode(d);
 }
 
+export function octWrap(i: number, j: number, n: number): [number, number] {
+  return octa.octWrap(i, j, n);
+}
 
 export function shellVolume(K: number, w: number) {
   if (Math.abs(K) < 0.3) {
@@ -129,52 +95,43 @@ export function outflow(x: number) {
   return 1 / (Math.sqrt(m2) * l * l);
 }
 
-
 export interface FrontSource {
   q: number;
   ageMyr: number;
-  /** Outer limit of the walk, pc. */
-  rMax: number;
+  rMax: Parsecs;
   dustToGas?: number;
   force?: number;
-  /** Rms distance of the ionising stars from the centre, pc an axis. */
-  spread?: number;
+  spread?: Parsecs;
   past?: FrontPast;
 }
 export interface FrontPast {
   light?: readonly number[];
-  /** Eddy speed of the gas at 1 pc (km/s, all three components; stir.ts), whose pressure holds the front back, and pressure outside, P/k. */
-  outside?: { eddy: number; pressure: number };
+  outside?: { eddy: KmPerSecond; pressure: PressureKPerCm3 };
   vent?: boolean;
-  /** Supernovae: time since the first stars (Myr) and how many. Their push needs `coast`. */
-  blasts?: readonly (readonly [number, number])[];
+  blasts?: readonly (readonly [timeMyr: number, count: number])[];
   coast?: boolean;
 }
 export const PAST_LIGHT = 16, PAST_BLASTS = 8;
-/** Light over today's at time t (Myr) of a region this old. */
 export function lightAt(light: readonly number[], t: number, age: number) {
   const x = Math.sqrt(Math.min(1, Math.max(0, t / age))) * (light.length - 1), i = Math.min(light.length - 2, Math.floor(x));
   return light[i]! + (light[i + 1]! - light[i]!) * (x - i);
 }
 /** Momentum one supernova gives the gas round it, Msun km/s (3e5 at 1 per cm^3, falling as n^-0.17: Kim & Ostriker 2015 [recalled]; at 100 per cm^3). */
 export const BLAST_PUSH = 3e5 * 100 ** -0.17;
-/** Warm gas of one H per cm^3: its pressure over k, K cm^-3 (rho cII^2). */
+// source: Warm gas pressure ρ cII²/k for one H per cm³.
 const WARM_K = 1.4 * 1.67356e-24 * C_II ** 2 / KB;
-/** ... one blast a steradian, in shell mass (H per cm^3 pc^3) times cII. */
+// source: Momentum of one blast per steradian divided by cII.
 const BLAST_UNIT = BLAST_PUSH / (4 * Math.PI * MSUN_PC3_PER_H * C_II / 1e5);
-/** Pressures that hold a front back, over that of warm gas of one H per cm^3: of the eddies a pc of radius and an H per cm^3 (rho s^2 / 3), and outside. */
-export const holdBack = (o: { eddy: number; pressure: number }): [number, number] => [(o.eddy * 1e5 / C_II) ** 2 / 3, o.pressure / WARM_K];
+// source: Isotropic turbulent pressure ρ σ²/3.
+export const holdBack = (o: { eddy: KmPerSecond; pressure: PressureKPerCm3 }): [number, number] => [(o.eddy * 1e5 / C_II) ** 2 / 3, o.pressure / WARM_K];
 // source: ESTIMATE, 5e6 K wind sound speed (pc/Myr)
 const HOT_SPEED = 300 * 1.0227;
-/** Hydrogen density (cm^-3) at r pc along a unit direction, averaged over a patch `width` pc across. */
-export type GasDensity = (dir: readonly [number, number, number], r: number, width: number) => number;
+export type GasDensity = (dir: readonly [number, number, number], radiusPc: number, widthPc: number) => HydrogenPerCm3;
 
 export interface FrontMap {
   n: number;
-  /** Per texel, row-major. R: front, pc. K: R / thickness of the glow (signed). w: wind radius / R. */
   R: Float32Array; K: Float32Array; w: Float32Array;
   absorbed: Float32Array;
-  /** Swept-up neutral gas outside the front, H per cm^2; and its thickness, pc. */
   swept: Float32Array; wall: Float32Array;
   closed: Float32Array;
   solid: Float32Array;
@@ -194,12 +151,6 @@ const CONVEX = 0.12;
 
 // source: ESTIMATE, Canto+1998; Raga (~3 widths)
 const DIFFUSE = 1 / 3;
-/**
- * Width (pc) of the gas at r that decides how much light reaches the front at R: a point there is lit by stars spread
- * over the cluster (rms `spread` an axis) and by the diffuse field from all sides of the ray, not down one line from one
- * centre. The cone is wide near the stars and closes at the front, so a small clump far inside casts no ray, while a
- * wall, or a clump just before the front, does stop it.
- */
 export const lightCone = (R: number, spread: number, r: number) => r < R ? (R - r) * Math.min(1, DIFFUSE + 2 * spread / R) : 0;
 
 export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, steps = 64, rMin = 0.02): FrontMap {
@@ -213,7 +164,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   let total = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const t = i + n * j, x = 2 * (i + 0.5) / n - 1, y = 2 * (j + 0.5) / n - 1;
-    const d = octDecode((i + 0.5) / n, (j + 0.5) / n), z = 1 - Math.abs(x) - Math.abs(y);
+    const d = octa.octDecode((i + 0.5) / n, (j + 0.5) / n), z = 1 - Math.abs(x) - Math.abs(y);
     const q = z < 0 ? [1 - Math.abs(y), 1 - Math.abs(x), z] : [x, y, z];
     dirs.push(d);
     total += out.solid[t] = Math.hypot(q[0]!, q[1]!, q[2]!) ** -3;
@@ -244,7 +195,9 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
         const rs = r[s]!, dr = edge[s + 1]! - edge[s]!, g = gas[t * steps + s]!, nII = c * rs ** -1.5;
         const e = Math.min(Math.max(Math.min(g, nMean), nMean * outflow(rs / meanR0)), nII), du = unit * e * e * (edge[s + 1]! ** 3 - edge[s]! ** 3) / 3 / qH;
         if (past) {
-          const h = light ? Math.max(1e-4, lightAt(light, time / MYR_S, src.ageMyr)) : 1, then = nII * Math.sqrt(h), e1 = Math.min(Math.max(Math.min(g, nMean * Math.sqrt(h)), nMean * Math.sqrt(h) * outflow(rs / meanR0)), then);
+          const h = light ? Math.max(1e-4, lightAt(light, time / MYR_S, src.ageMyr)) : 1,
+            then = nII * Math.sqrt(h),
+            e1 = Math.min(Math.max(Math.min(g, nMean * Math.sqrt(h)), nMean * Math.sqrt(h) * outflow(rs / meanR0)), then);
           const du1 = unit * e1 * e1 * (edge[s + 1]! ** 3 - edge[s]! ** 3) / 3 / (qH * h), flash = g > then ? 0 : Math.min(1, Math.max(0, (1 - thin) / du1));
           const drive = then + force * h / (rs * rs), net = drive - Math.max(still, hold * rs * g);
           let v = Math.min(1, Math.sqrt(Math.max(net, 1e-4 * drive) / Math.max(g, 1e-6)));

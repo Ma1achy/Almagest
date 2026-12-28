@@ -1,4 +1,5 @@
 import { type Kind } from '../planet-surfaces/worlds.ts';
+import type { Material } from '../planet-surfaces/materials.ts';
 import { type Cam, type Ground } from './scene.ts';
 import { Cliffs } from './erosion/scarps.ts';
 import { SaltPan, Yardangs } from './erosion/wear.ts';
@@ -11,7 +12,14 @@ import { SandedCliffs } from './joined.ts';
 import { SandSea } from './erosion/dunes.ts';
 export interface Site { world: Kind; ground: () => Ground; cam: Cam | ((g: Ground) => Cam); note: string; exposure?: number; pct?: number }
 const memo = new Map<string, Ground>(); const once = (k: string, f: () => Ground) => () => { let g = memo.get(k); if (!g) memo.set(k, g = f()); return g; };
-const gold = { sand: [['sand', 1], ['redRock', 0.22]] as any, floor: [['gravel', 1], ['soil', 0.45]] as any }, namib = { sand: [['sand', 1], ['redRock', 0.55]] as any, floor: [['limestone', 1], ['soil', 0.35]] as any };
+const gold: { sand: [Material, number][]; floor: [Material, number][] } = {
+  sand: [['sand', 1], ['redRock', 0.22]],
+  floor: [['gravel', 1], ['soil', 0.45]],
+};
+const namib: { sand: [Material, number][]; floor: [Material, number][] } = {
+  sand: [['sand', 1], ['redRock', 0.55]],
+  floor: [['limestone', 1], ['soil', 0.35]],
+};
 const trans = once('trans', () => new SandSea({ regime: 'transverse', ...gold })), barchan = once('barchan', () => new SandSea({ regime: 'barchan', ...gold })), linear = once('linear', () => new SandSea({ regime: 'linear', size: 2, ...namib })), star = once('star', () => new SandSea({ regime: 'star', size: 3, ...namib }));
 const mars = once('mars', () => new SandSea({ regime: 'barchan', size: 1.6, turn: 25, sand: [['marsSand', 1], ['marsDust', 0.08]], floor: [['marsRock', 1], ['marsDust', 0.7]], ripple: 2.6, soil: true, seed: 9 }));
 export function facing(g: Ground, w: { x: number; y: number; r: number }, from: number, back: number, up: number, o: { fov: number; sunAz: number; sunEl: number; el?: number; aim?: number }): Cam {

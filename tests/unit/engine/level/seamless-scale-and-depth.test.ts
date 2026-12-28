@@ -12,15 +12,13 @@ import { LADDERS } from '../../../../src/makers/made/small/ladder';
 import { findScenario } from '../../../../src/makers/galaxy/presets/index';
 import { PopulationWeights } from '../../../../src/makers/galaxy/scene/stellar/partition';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../src/makers/galaxy/types';
-import { UniverseChanges } from '../../../../src/names/change/updates';
-import type { BareSession } from '../../../../src/session/index';
+import { sessionFor } from '../session';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { SECOND, steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
 import type { Call } from '../../../../src/universe/web/pool';
-import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { fake } from '../../universe/fake';
 
 const PC_M = 1000 / PC_PER_KM;
@@ -67,15 +65,11 @@ describe('Time, scale handover, depth and light conservation', () => {
     expect(Number.isSafeInteger(gSeed)).toBe(true);
     expect(Number.isSafeInteger(dSeed)).toBe(true);
 
-    const camera = defaultCamera(800, 500);
     const params = ensureParamDefaults(structuredClone(findScenario('spiral').params));
     params.seed = dSeed;
-    const session = {
-      camera, clock: new UniverseClock(), params, address: keyOf(galaxyAddr),
-      changes: new UniverseChanges({ seed: 1 }), flightFrames: () => flightFrames(1),
-      gpu: { bodies: null as unknown }, flat: { heldStars: () => [] }, markDirty() {},
-    };
-    const travel = new BareTravel(session as unknown as BareSession, 1);
+    const session = sessionFor(1, defaultCamera(800, 500), { params, address: keyOf(galaxyAddr) });
+    const { camera } = session;
+    const travel = new BareTravel(session, 1);
     const host = travel.stars;
     expect(host.inPicture).toBe(false);
 

@@ -8,7 +8,7 @@ import { densifyCount, type VectorAtlas, type VectorSheet } from '../vector';
 
 export const GROUPS = ['base', 'arms', 'whole', 'envelope', 'trail', 'cosmic', 'ghost'] as const;
 export type Group = typeof GROUPS[number];
-export interface Laid { group: Group; fades: boolean; alpha: number;   board: boolean | 'page' | 'ghost'; centre: Vec3; normal: Vec3; /** Below 0: as much, and seen from behind it is the other way round. */ least: number }
+export interface Laid { group: Group; fades: boolean; alpha: number;   board: boolean | 'page' | 'ghost'; centre: Vec3; normal: Vec3; least: number }
 export interface Pen extends Laid { a: Vec3; b: Vec3; ps: number }
 export interface Stamp extends Laid { at: Vec3; u: Vec3; v: Vec3; sheet: 'dots' | 'knots' | 'cores' | 'sparks' | 'pieces'; tile: number; wide: number; grow: number;   own?: number }
 export const loose = (group: Group, at: Vec3, wide: number, tile: number, rot: number): Stamp => ({ group, fades: false, alpha: 1, board: false, centre: [0, 0, 0], normal: [0, 0, 1], least: 1, at, u: [Math.cos(rot), Math.sin(rot), 0], v: [-Math.sin(rot), Math.cos(rot), 0], sheet: 'dots', tile, wide, grow: 0 });

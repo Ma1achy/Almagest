@@ -11,7 +11,6 @@ export function sunScene(kpcPerUnit: number): [number, number, number] {
   return [MILKY_WAY.r0Kpc / kpcPerUnit, 0, MILKY_WAY.zSunKpc / kpcPerUnit];
 }
 
-/** Local Bubble: centre, in-plane and vertical semi-axes (scene units) and interior density floor. */
 export function localCavity(kpcPerUnit: number, strength: number, bubble = 0): Float32Array {
   const s = sunScene(kpcPerUnit);
   if (bubble > 0) {

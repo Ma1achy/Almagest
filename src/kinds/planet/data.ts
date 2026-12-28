@@ -16,7 +16,6 @@ export function half(x: number): number {
 export function whole(h: number): number { const e = h >> 10 & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); }
 
 export interface AirData { raw: Float32Array; radius: number; top: number; offsets: Uint32Array; sun: Uint16Array; mean: Uint16Array; phase: Uint16Array; look: Float32Array }
-/** Light is kept in 1/16 of cd/m2 and lux: sunlight, 133,000 lux, would not fit 16-bit floats. */
 export const LIGHT = 1 / 16;
 export const SUN = [256, 64] as const, MEAN = [128, 32] as const, PHASE = 512;
 // source: planet-clouds/export_air.py

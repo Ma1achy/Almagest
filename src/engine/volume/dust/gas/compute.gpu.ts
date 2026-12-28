@@ -1,3 +1,4 @@
+import { computePass } from '../../dispatch.gpu';
 import { succeeded, broken } from '../../../../core/result';
 import { isAccepted } from '../../../../makers/galaxy/generator';
 import { acceptedGasPasses } from '../../accepted/gas/compute.gpu';
@@ -53,13 +54,7 @@ export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
     device.queue.writeBuffer(dig, 4 * grid * grid, leaks.grid);
     const result = outputs(device, n, params, clouds);
     const encoder = device.createCommandEncoder();
-    const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries }));
-      pass.dispatchWorkgroups(x, y);
-      pass.end();
-    };
+    const dispatch = computePass(device, encoder);
     const common = [{ binding: 0, resource: { buffer: rows } }, { binding: 2, resource: { buffer: weights } }];
     dispatch(rings, [...common, { binding: 1, resource: { buffer: sparse } }], n, count);
     const layer = { binding: 5, resource: { buffer: dig } };

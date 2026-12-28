@@ -1,7 +1,6 @@
 import { CLIMATE_SIDE, broad, large, readAt, type Globe } from '../../makers/worlds/living/globe';
 import type { Planet } from '../../makers/worlds/living/record';
 
-/** Height m, relief (0 flat to 1 mountains), warmth at sea level K, rain m a year, sand (not kept here: 0), share of land. */
 export const LAND = 6, LAND_WIDE = 1152;
 export function landMap(p: Planet, g: Globe, wide = LAND_WIDE): Float32Array<ArrayBuffer> {
   const high = wide / 2, out = new Float32Array(wide * high * LAND);

@@ -3,7 +3,6 @@ import { nuOfUm, NU_MAX, NU_MIN, type Basis } from '../../../../core/light/spect
 import { freeFreeOpacity } from './freefree';
 import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from './opacity';
 
-
 export interface Passband { nu: number[]; weight: number[] }
 
 export function topHat(centreUm: number, dLn = 0, n = 48): Passband {
@@ -16,17 +15,14 @@ export function topHat(centreUm: number, dLn = 0, n = 48): Passband {
 
 export interface ChannelTransport {
   dust: { k: number; albedo: number; g: number };
-  /** Gas extinction, cm^2 per hydrogen nucleus, in atomic, molecular and ionised gas. */
   gas: { atomic: number; molecular: number; ionised: number };
-  /** Free-free opacity per n_e n_i, cm^5, at 8000 K. */
   freeFree: number;
-  /** Extinction per cm that needs no matter: pair production on the CMB. */
   vacuum: number;
   spread: number;
   basis: Basis;
 }
 
-/** Column at which a band's gas opacity is matched, H cm^-2: a few times a face-on disc's, tau_V about 0.5. */
+// source: A few face-on disc columns at τ_V ≈ 0.5.
 const MATCH_COLUMN = 1e21;
 export function channelTransport(b: Passband, oh = 8.69, rV = 3.1, Te = 8000): ChannelTransport {
   const state = (h2: number, hii: number): GasState => ({ h2, hii, oh });
@@ -56,5 +52,5 @@ export function channelTransport(b: Passband, oh = 8.69, rV = 3.1, Te = 8000): C
   };
 }
 
-/** Aperture (m) whose diffraction limit 1.22 lambda / D is `arcsec` at a wavelength. */
+// source: Rayleigh diffraction limit 1.22 λ/D.
 export const apertureFor = (um: number, arcsec: number) => 1.22 * um * 1e-6 / (arcsec / 206264.806);

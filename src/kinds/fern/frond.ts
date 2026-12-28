@@ -6,7 +6,6 @@ import type { Made } from '../../makers/records/things';
 
 export const FERNS = 4;
 const BLADE = 1, STALK = 0;
-/** One fern about 0.8 m across. `fine`: 0 every lobe, 1 leaflets as blades, 2 a few broad ones. */
 export function fern(seed: number, fine: 0 | 1 | 2): Mesh {
   const M = new Mesh(), R = new Rand(seed * 77 + 5), n = 10 + seed % 4;
   for (let i = 0; i < n; i++) {

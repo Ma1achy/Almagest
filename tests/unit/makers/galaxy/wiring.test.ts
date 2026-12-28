@@ -1,3 +1,4 @@
+import { MEASURED as PRESETS } from './measured';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
 import { scenarioState } from '../../engine/config/scenario-state';
@@ -8,7 +9,7 @@ import { abundanceMatch, spiralHaloMass } from '../../../../src/makers/galaxy/ph
 import { swingTanPitch } from '../../../../src/makers/galaxy/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../../src/core/math/dynamics-units';
 import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
-import { defaultParams, generateProceduralSplats, PRESETS as ACCEPTED } from '../../../../src/makers/galaxy/presets/procedural/index';
+import { defaultParams, generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../../../src/makers/galaxy/scene/galaxy-spec';
 import { evalLocalGalaxyDensity3D } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import {
@@ -16,8 +17,6 @@ import {
 } from '../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/types';
 
-// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
-const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 
 vi.mock('../../../../src/makers/galaxy/physics/galaxy-model', async importOriginal => ({
   ...await importOriginal<typeof import('../../../../src/makers/galaxy/physics/galaxy-model')>(),
@@ -35,7 +34,7 @@ it('anchors mass in baked r-band light and selects the seeded population prior',
     expect(build({ ...p, seed: p.seed + 1 }).units.m200Solar).not.toBe(m.halo.m200);
     expect(lightOfMass(p, stellarMass).light / p.intrinsicLum1e6LsunR / 1e6).toBeCloseTo(1, 9);
   }
-  // FSPS solar-metallicity SSP at 10 Gyr, M/L_r = 5.57111 before IMF normalization.
+  // source: FSPS solar-metallicity SSP at 10 Gyr, M/L_r = 5.57111 before IMF normalization.
   expect(galaxyInput({ ...PRESETS.elliptical, bulge: 1, gasFraction: 0, intrinsicLum1e6LsunR: 1 }).stellarMass)
     .toBeCloseTo(5571110 * MASS_NORMALIZATION, 1);
 });

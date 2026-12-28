@@ -1,3 +1,4 @@
+import type { Kiloparsecs, Radians, KmPerSecondPerKpc } from '../../../laws/types';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import type { GasProfiles } from '../profiles';
@@ -14,11 +15,9 @@ import type { GasProfiles } from '../profiles';
 // lane's position, width and depth all follow from the orbit crowding.
 
 export interface BarFlow {
-  /** Bar half-length (kpc), pattern speed (km/s/kpc), damping (km/s/kpc). */
-  length: number; omegaP: number; lambda: number;
+  length: Kiloparsecs; omegaP: KmPerSecondPerKpc; lambda: KmPerSecondPerKpc;
   radii: number[]; thetaBins: number; density: number[];
-  /** Leading ridge from the ring outward: radius (kpc), canonical theta (rad), FWHM (kpc), peak D. */
-  ridge: { r: number; theta: number; width: number; depth: number }[];
+  ridge: { r: Kiloparsecs; theta: Radians; width: Kiloparsecs; depth: number }[];
   orbits: { r0: number; a: number; b: number; c: number; d: number }[];
 }
 

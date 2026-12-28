@@ -1,12 +1,16 @@
+import { madeRecord } from '../../../../core/maker-request';
 import type { SeaPlan } from '../../sea/plan';
 import { half, whole } from '../../data';
 import { answer, planOf, seaCore, type Core } from '../../../../makers/sea/core';
 
 export const CELLS = 256, BANDS = 5, FINEST_M = 0.012, WINDS = 161;
-export interface Made { bands: SeaPlan['bands']; amp: Float32Array<ArrayBuffer>; table: Float32Array<ArrayBuffer>;   lie: Float32Array<ArrayBuffer>; height: number; choppy: number; /** Wave number of the highest waves, 1/m. */ peak: number; /** Height variance of each band, m2, at the wind it is made for. */ tall: number[] }
+export interface Made {
+  bands: SeaPlan['bands']; amp: Float32Array<ArrayBuffer>; table: Float32Array<ArrayBuffer>; lie: Float32Array<ArrayBuffer>;
+  height: number; choppy: number; peak: number; tall: number[];
+}
 export interface Asked { gravity: number; wind: number; fetchM: number; hours: number; depthM: number; seed: number }
 export function make(c: Core, q: Asked, cells = CELLS, bands = BANDS, finest = FINEST_M): Made {
-  c.sea(q.gravity, q.wind, 0, q.fetchM, q.hours, q.depthM, q.seed, cells, bands, finest); c.fill(0); const p = planOf(c), amp = new Float32Array(bands * cells * cells * 2), table = new Float32Array(WINDS * (bands + 1)), lie = new Float32Array(bands * 4 * 256 * 256);
+  madeRecord(c.sea(q.gravity, q.wind, 0, q.fetchM, q.hours, q.depthM, q.seed, cells, bands, finest), 'wave spectrum'); madeRecord(c.fill(0), 'wave tiles'); const p = planOf(c), amp = new Float32Array(bands * cells * cells * 2), table = new Float32Array(WINDS * (bands + 1)), lie = new Float32Array(bands * 4 * 256 * 256);
   p.bands.forEach((b, i) => { amp.set(b.amplitudes, i * cells * cells * 2); table.set(b.strength, i * WINDS); lie.set(b.patches, i * 4 * 256 * 256); }); table.set(p.finer, bands * WINDS);
   return { bands: p.bands.map(b => ({ L: b.side, k0: b.first, S: b.patch, quick: b.quick, up: b.along, side: b.across, swell: b.swell, seed: b.seed })), amp, table, lie, height: p.height, choppy: p.choppy, peak: p.peak, tall: p.bands.map(b => b.amplitudes.reduce((s, x) => s + x * x, 0) / 4) };
 }
@@ -25,7 +29,7 @@ export function sheet(c: Core): Sheet {
   return { level, squares: [...squares, last] };
 }
 export const sheetHere = (): Sheet => seaCore.ask(sheet);
-/** What the old water is made of (makers/sea/core/water/src/lib.rs `Record`), and its light through three channels, each with its shares of 31 bands from 0.40 to 0.70 um: 50 rows of three, as the core's `water` has them. */
+// source: makers/sea/core/water/src/lib.rs (Record)
 export interface InWater { chl: number; silt: number; chalk: number; cdom: number }
 export const WATER_BANDS = 31, WATER_ROWS = 50;
-export function lightIn(c: Core, w: InWater, shares: readonly number[][]): Float32Array<ArrayBuffer> { new Float32Array(c.memory.buffer, c.room(3 * WATER_BANDS), 3 * WATER_BANDS).set(shares.flat()); c.water(w.chl, w.silt, w.chalk, w.cdom, 0); return answer(c); }
+export function lightIn(c: Core, w: InWater, shares: readonly number[][]): Float32Array<ArrayBuffer> { new Float32Array(c.memory.buffer, c.room(3 * WATER_BANDS), 3 * WATER_BANDS).set(shares.flat()); madeRecord(c.water(w.chl, w.silt, w.chalk, w.cdom, 0), 'sea water'); return answer(c); }

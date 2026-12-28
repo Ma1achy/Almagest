@@ -15,7 +15,7 @@ export const HALPHA_UNIT = 1e41;
 export const DIG_FRACTION = .5;
 export const DIG_GRID = 64;
 export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
-/** V optical depth per pc of 1 H per cm^3 at solar dust (4.88e-22 cm^2 per H). */
+// source: V-band optical depth at solar dust abundance, 4.88e-22 cm² per H.
 export const TAU_PER_H = 4.88e-22 * 3.085677581e18;
 export function packClouds<T extends Complex>(clouds: T[]): Float32Array {
   const data = new Float32Array(4 * CLOUD_ROWS * Math.max(1, clouds.length));

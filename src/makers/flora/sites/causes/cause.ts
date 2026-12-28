@@ -2,15 +2,24 @@
 import { sat, smooth, mix } from '../../kit';
 import type { Species } from '../../growth/grow';
 
+type Celsius = number;
+type Years = number;
+type UnitShare = number;
+type MetresPerSecond = number;
+type Degrees = number;
+type Metres = number;
 export interface Cause {
-  /** Year's mean, C; warmest month less coldest, C. */ T: number; swing: number;
-    wet: number;
-    soil: number;
-  /** Years since the last thing that felled or burnt everything. */ age: number;
-  /** Years between fires; 0 where it never burns. Years since the last one, if it left charred wood. */ fire?: number; burnt?: number;
-  /** Grazing and browsing, 0..1. */ graze?: number;
-  /** Mean wind, m/s, and where it blows to, degrees from east. */ wind?: number; to?: number;
-  /** Salt in the water, 0..1. */ salt?: number;
+  T: Celsius;
+  swing: Celsius;
+  wet: UnitShare;
+  soil: UnitShare;
+  age: Years;
+  fire?: Years;
+  burnt?: Years;
+  graze?: UnitShare;
+  wind?: MetresPerSecond;
+  to?: Degrees;
+  salt?: UnitShare;
 }
 export const grow = (c: Cause): number => c.T + 0.32 * c.swing;
 /** Share of the ground crowns may close over, from warmth and water: the tree line near 6.4 C of the growing season (Korner and Paulsen, SEARCH), closure of savanna from about 650 mm (Sankaran 2005, SEARCH; here wet 0.42). */
@@ -36,6 +45,5 @@ export function dead(c: Cause, S: Species): { live: number; dead: number; standi
 // source: South America tropical litterfall 8.6 t/ha/yr (kg/m^2 dry)
 export function litterMass(c: Cause): number { const f = closure(c), fall = 0.86 * f * smooth(-4, 25, c.T) ** 0.6 * mix(0.6, 1, c.wet), k = 0.30 * 2.4 ** ((c.T - 8) / 10) * mix(0.4, 1, smooth(0.1, 0.5, c.wet)); return Math.min(6, fall / k); }
 export const leafArea = (c: Cause, S: Species, low = 0.6): number => S.lai * closure(c) * 0.72 + low * (1 - 0.6 * closure(c));
-/** How wide a clump of offspring is, m: heavy seed falls near, wind carries light seed far. */
-export const reach = (S: Species): number => S.niche.shade > 0.6 ? 11 : S.D > 0.9 ? 15 : S.form === 'column' ? 9 : 22;
+export const reach = (S: Species): Metres => S.niche.shade > 0.6 ? 11 : S.D > 0.9 ? 15 : S.form === 'column' ? 9 : 22;
 export { smooth, sat, mix };

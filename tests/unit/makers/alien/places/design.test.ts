@@ -4,10 +4,10 @@ import { alienScene, type AnimalPlace } from '../../../../../src/makers/alien/pl
 import { planOf, standing } from '../../../../../src/makers/fauna/plans/words';
 import old from './design.reference.json';
 
-/** Written by the old programs (cloud/aliens-2, cloud/aliens-vesper): of each animal of a place its design, all numbers of its plan, sums of where its limbs' stations are, how many, seed of its coat, wet, dust, and its matrix; lamps; the camera. */
+// source: cloud/aliens-2, cloud/aliens-vesper
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 const sum = (o: unknown): number => typeof o === 'number' ? Math.abs(o) : o && typeof o === 'object' ? Object.values(o).reduce((a: number, v) => a + sum(v), 0) : 0;
-it.each(Object.entries(old as unknown as Record<string, { animals: (readonly [string, ...number[]])[]; lamps: number; view: readonly number[] }>))('%s: who is there, where and how it stands', (id, was) => {
+it.each(Object.entries(old))('%s: who is there, where and how it stands', (id, was) => {
   const { scene, view } = alienScene({ id: id as AnimalPlace }), l = animalsOf(scene);
   expect(l.map(a => a.being.design)).toEqual(was.animals.map(a => a[0])); expect(scene.lamps.length).toBe(was.lamps);
   l.forEach(({ being: b, m }, i) => {

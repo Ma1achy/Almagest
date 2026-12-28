@@ -27,7 +27,18 @@ export function gaitForSpeed(body: CompiledBody, speedMps: number, gravityMps2: 
   const v = Math.max(0, speedMps);
   const legs = body.legs;
   if (!legs.length || legs.every(l => l.chain.lander)) {
-    return { speedMps: v, froude: 0, strideM: body.legs.length ? h : body.legFreeStrideM, frequencyHz: 0, duty: 1, runShare: 0, gallopShare: 0, standingShare: 1, legLags: legs.map(() => 0), name: 'planted' };
+    return {
+      speedMps: v,
+      froude: 0,
+      strideM: body.legs.length ? h : body.legFreeStrideM,
+      frequencyHz: 0,
+      duty: 1,
+      runShare: 0,
+      gallopShare: 0,
+      standingShare: 1,
+      legLags: legs.map(() => 0),
+      name: 'planted',
+    };
   }
 
   // source: Hutchinson et al. 2006, J. Exp. Biol. 209:3812: elephants keep a duty of 0.5 and more at every speed.

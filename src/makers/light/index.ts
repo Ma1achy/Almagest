@@ -10,3 +10,8 @@ export * from './reading';
 export * from './records';
 export * from './resolve';
 export * from './sources';
+export * from './inspect/families';
+export * from './inspect/pointer';
+export * from './inspect/matrix';
+export * from './sources/records';
+export { sourcesForPlace } from './sources/place';

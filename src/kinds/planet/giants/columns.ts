@@ -1,7 +1,6 @@
 // source: cloud/ringed-giants columns.py, globe.py (light)
 import { LAM } from '../../../engine/light/visible-bands';
 
-/** Angles between star and eye, deg. A place on the disc: ACROSS steps toward the star and DOWN away from the line to it, both by the angle of the normal. */
 export const PHASES = [0, 6, 16, 30, 48, 66, 84, 102, 120, 135, 150, 162, 171, 177, 180] as const, ACROSS = 80, DOWN = 32, PLACES = ACROSS * DOWN;
 interface Part { rank: number; depths: number; dyes: number; at: number; left: number[]; right: number[] }
 export type Columns = Record<string, { rank: number; depths: number; dyes: number;   left: Float32Array;   right: Float32Array }>;

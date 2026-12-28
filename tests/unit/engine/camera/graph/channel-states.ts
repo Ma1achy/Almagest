@@ -7,11 +7,17 @@ import { scenarioState } from '../../config/scenario-state';
 
 const start = () => structuredClone(scenarioState(64, 64).obs);
 
-/** Every way to look that is not drawn through the eye's cones: the survey bands as display and as plain bands, the films, the ideal camera and single wavelengths no eye sees. */
 export function otherStates(): Record<string, ObsState> {
   const out: Record<string, ObsState> = {};
   const add = (name: string, set: (o: ObsState) => void) => {
-    for (const presentMode of [1, 2] as const) for (const redshiftZ of [0, .02]) { const o = start(); installIdeal(o); set(o); o.presentMode = presentMode; o.redshiftZ = redshiftZ; out[`${name}, ${presentMode}, z ${redshiftZ}`] = o; }
+    for (const presentMode of [1, 2] as const) for (const redshiftZ of [0, .02]) {
+      const o = start();
+      installIdeal(o);
+      set(o);
+      o.presentMode = presentMode;
+      o.redshiftZ = redshiftZ;
+      out[`${name}, ${presentMode}, z ${redshiftZ}`] = o;
+    }
   };
   add('ideal', () => {});
   for (const [id, s] of Object.entries(SURVEY_PRESETS)) add(id, o => Object.assign(o, { surveyPreset: id as SurveyPresetId, bandIds: [...s.bandIds], bandWavelengthsUm: [...s.wavelengthsUm] }));

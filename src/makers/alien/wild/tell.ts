@@ -17,13 +17,12 @@ export function landOn(s: StarSystem, b: Body, how: Common): Land | null {
   const imagined = carried(s, b, 'imagined', how); if (imagined === null) return null;
   const p = livingPlanet(s, { ...b, carries: { ...b.carries, imagined } }); return hasPlants(p) ? landOf(p.imagined, p, p.past?.star ?? 5772) : null;
 }
-export interface Spot { lat: number; lon: number; /** How thick it stands there, 0 to 1. */ held: number }
+export interface Spot { lat: number; lon: number; held: number }
 const LEAST = 0.3, GOOD = 0.85, LOOKS = 2500, ASKS = 160;
-/** A place where it stands thick, degrees on the body's ground axes, the same always. */
 export function spotOn(s: StarSystem, b: Body, how: Common): Spot | null {
   const land = landOn(s, b, how); if (!land) return null;
   const p = livingPlanet(s, b), R = b.radius, { causes } = growthOf({ planet: p, radiusM: R, globe: globeOf(p, R), grown: true }), n = land.needs, mid = (r: readonly number[]) => (r[1]! + Math.min(r[2]!, 1)) / 2;
-  const fit = { h: n.shore ? n.shore[1] : 40, gx: 0, gy: 0, T: (n.T[1] + n.T[2]) / 2, wet: mid(n.wet), soil: 1, snow: 0, bank: 30, salt: 0 } as unknown as Here;
+  const fit: Here = { x: 0, y: 0, h: n.shore ? n.shore[1] : 40, gx: 0, gy: 0, T: (n.T[1] + n.T[2]) / 2, wet: mid(n.wet), soil: 1, whole: 1, snow: 0, rock: 0, swing: 0, bank: 30, salt: 0, age: 0, warmth: 0, water: 0, years: 0, floraA: 0, floraB: 0, floraC: 0, grass: 0 };
   const all = Array.from({ length: LOOKS }, (_, i) => { const z = 1 - (2 * i + 1) / LOOKS, r = Math.sqrt(1 - z * z), a = i * 2.399963, d: [number, number, number] = [r * Math.cos(a), r * Math.sin(a), z]; return { d, k: taken(land, fit, d) }; }).filter(x => x.k > 0.5).sort((x, y) => y.k - x.k);
   let best: Spot | null = null;
   const step = Math.max(1, all.length / ASKS);

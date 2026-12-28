@@ -13,7 +13,6 @@ const LARSON = LARSON_KMS * 1e5;
 // source: ESTIMATE, largest eddies fraction of cavity
 export const STIR_SCALE = 0.4;
 export const stirLength = (meanRPc: number) => STIR_SCALE * meanRPc;
-/** rms displacement (pc, all three components together) by eddies up to L pc. */
 export const stirPush = (L: number) => Math.min(LARSON / C_II * L ** 1.5, STIR_MAX * L);
 export const STIR_MAX = 0.08;
 export const stirFine = (L: number) => Math.min(8 ** -1.5 * LARSON / C_II * L ** 1.5, STIR_MAX * L / 8);
@@ -32,9 +31,8 @@ export function eddyStrain(L: number, eddy: number, ageMyr: number, n0: number, 
   return Math.min(s * L / (C_II / 1e5) * Math.sqrt(Math.max(n0 / Math.max(nII, 1e-6), 1)), s * KMS_MYR * ageMyr, EDDY_MOST);
 }
 export const EDDY_NEAR = [4, 6] as const;
-/** pc per km/s Myr. */
 export const KMS_MYR = 1.0227;
-/** Eddy speed at 1 pc (km/s, all three components) in gas bound at this column (Msun/pc^2): sigma^2 / R = 2 pi G S / 5 [D, gather.ts]. */
+// source: Derived from gather.ts, σ²/R = 2πGΣ/5.
 export const boundEddy = (column: number) => Math.sqrt(3 * 2 * Math.PI * G * 1000 * column / 5);
 export const stirFlow = (tile: Float32Array, n = STIR_N): Float32Array => atOnce(stirFlowSteps(tile, n));
 export function* stirFlowSteps(tile: Float32Array, n = STIR_N): Generator<void, Float32Array> {

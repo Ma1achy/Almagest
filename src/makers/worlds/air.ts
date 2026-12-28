@@ -13,9 +13,7 @@ import { atOnce } from '../../makers/galaxy/slices';
 
 export interface Air {
   pressurePa: number; temperatureK: number; molarKg: number;
-  /** Rayleigh cross-section of a molecule at 0.55 um, m2. */
   rayleighM2: number;
-  /** Grains: optical depth at 0.55 um over level ground, effective radius (um) and variance of a gamma distribution, refractive index, its imaginary part by wavelength. */
   dust: { depth: number; radiusUm: number; variance: number; index: number; absorbs: readonly (readonly [um: number, k: number])[] };
 }
 /** Dust as over Mars in a clear season. Absorption: the shape of Wolff et al. 2009, by hand (PRIOR). CO2: 1.15e-30 m2, near Sneep and Ubachs 2005 (PRIOR). */
@@ -66,7 +64,6 @@ const RING = ANGLE.map((_, i) => 2 * Math.PI * (Math.cos((ANGLE[Math.max(i - 1, 
 
 // source: measured (<0.5% ring artefacts at 400 grain sizes)
 const SIZES = 400;
-/** Of grains of one gamma distribution: extinction and scattering for each unit of cross-section, and the share of the scattered light sent to each angle, per steradian. */
 export function grains(d: Air['dust'], um: number): { extinction: number; scatter: number; phase: Float64Array } {
   const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = SIZES;
   let ext = 0, sca = 0, area = 0;
@@ -131,7 +128,6 @@ export function airOver({ black, gain }: AirParts, ground: Vector3): Float32Arra
   for (let i = LATERS; i < AIR_FLOATS; i++) if (i % 4 < 3) out[i]! += ground[i % 4]! * gain[i - LATERS]!;
   return out;
 }
-/** The buffer of engine/body/shaders/air.wgsl; `longest`: um up to which gas and grains scatter, for air whose own glow is known (makers/worlds/living/gas.ts). Its first word, the sphere's row, is left out. Lengths in km. */
 export const airTables = (a: Air, radiusM: number, gravity: number, bands: Bands, ground: Vector3, longest?: number) => airOver(atOnce(airSteps(a, radiusM, gravity, bands, longest)), ground);
 export function* airSteps(a: Air, radiusM: number, gravity: number, bands: Bands, longest?: number): Generator<void, AirParts> {
   const gain = new Float32Array(AIR_FLOATS - LATERS), C = yield* channelSteps(a, gravity, bands, longest), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);

@@ -7,9 +7,8 @@ struct Ring {
   law: vec4f,
   dust: vec3f, haze: f32,
   glow: vec3f, age: f32,
-  means: u32, edge: u32, shine: u32, gap: u32,   // first texels of its rows (kinds/ring/table.ts common), of the planet's edge, of the planet's light on it; texels from one rung's rows to the next
-  looks: array<vec4u, 2>,       // for each of the two strongest suns: first texel, first rung, rungs a step, steps (0: none)
-  // A window of finer rows about the place that the eye is near to: inner end, width; stretches (0: none), first texel of what every height shares, texels from rung to rung; its looks.
+  means: u32, edge: u32, shine: u32, gap: u32,
+  looks: array<vec4u, 2>,
   near: vec4f,
   near_at: vec4u,
   near_looks: array<vec4u, 2>,
@@ -87,7 +86,6 @@ fn ring_hash(i: i32, j: i32, s: i32) -> f32 {
   n = (n ^ (n >> 13u)) * 1274126177u;
   return f32(n ^ (n >> 16u)) / 4294967295.0;
 }
-// Smooth noise from -1 to 1. wrap: its period along x.
 fn ring_noise(x: f32, y: f32, s: i32, wrap: i32) -> f32 {
   let i = i32(floor(x));
   let j = i32(floor(y));
@@ -277,7 +275,6 @@ fn ring_eclipse(R: Ring, p: vec3f, s: vec3f, width: f32) -> f32 {
   o = min(o, 1.0);
   return select(1.0 - (1.0 - o) / (soft * soft), o, soft <= 1.0);
 }
-// The same past the other balls. at: km from the planet's middle, view axes.
 fn ring_moons(body: u32, at: vec3f, s: vec3f, width: f32) -> f32 {
   var o = 1.0;
   for (var j = 0u; j < view.balls; j++) {

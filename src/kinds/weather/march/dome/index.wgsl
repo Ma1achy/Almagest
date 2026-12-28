@@ -1,4 +1,4 @@
-struct Dome { to: array<vec4f, 10>, eye: vec4f, at: vec4u }      // shares of each band in a channel; height of the eye, km, rows; first column and row, columns, rows
+struct Dome { to: array<vec4f, 10>, eye: vec4f, at: vec4u }
 @group(0) @binding(7) var<uniform> dome: Dome;
 @group(0) @binding(8) var sky_out: texture_storage_2d<rgba16float, write>;
 fn dome_three(x: Bands) -> vec3f {

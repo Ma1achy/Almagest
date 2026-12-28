@@ -1,12 +1,28 @@
-// @ts-nocheck
 // source: cloud/architecture 3d05d7467 buildings/matter.ts
 // source: ESTIMATE, handbook strengths & weathered reflectances
 import type { Vector3 } from '../../living-ground/kit.ts';
-export interface Lay { /** course height, m */ row: [number, number];   len: [number, number]; deep: number;   gap: number; joint: number; proud: number; bevel: number;   rough: number; bond?: 'english' | 'flemish' | 'stretcher';   split?: number; square?: boolean; even?: boolean; quoin?: number;   grain?: boolean; /** courses thinner upward, share lost at 12 m */ thin?: number }
-export interface Matter { /** kN/m3 */ weight: number; /** crushing strength of the whole wall or member, MPa */ press: number; /** bending strength, MPa; 0 for masonry */ bend: number;   stiff: number; /** years a sound piece lasts in the wet without repair, about */ years: number; lay?: Lay; mortar?: string; mean?: Vector3; swell?: number; tone: { bed: Vector3[]; spread: number }; skin: { kind: number; refl: Vector3; tran?: Vector3; rough?: number; f0?: number; vein?: number; nv?: number; bump?: number; moss?: number; spot?: number; lichen?: number } }
+export interface Lay {
+  row: [number, number]; len: [number, number]; deep: number; gap: number; joint: number;
+  proud: number; bevel: number; rough: number; bond?: 'english' | 'flemish' | 'stretcher';
+  split?: number; square?: boolean; even?: boolean; quoin?: number; grain?: boolean; thin?: number;
+}
+export interface Matter {
+  weight: number; press: number; bend: number; stiff: number; years: number;
+  lay?: Lay; mortar?: string; mean?: Vector3; swell?: number;
+  tone: { bed: Vector3[]; spread: number };
+  exposedLichen?: number;
+  skin: {
+    kind: number; refl: Vector3; tran?: Vector3; rough?: number; f0?: number;
+    vein?: number; nv?: number; bump?: number; moss?: number; spot?: number; lichen?: number;
+  };
+}
 const g = (...v: number[]): Vector3[] => v.map(x => [x, x, x]);
 const stone = (refl: Vector3, k: Partial<Matter['skin']> = {}): Matter['skin'] => ({ kind: 6, refl, rough: 0.92, f0: 0.035, vein: 0, nv: 0.07, bump: 0.010, moss: 0.20, spot: 0.30, lichen: 0.30, ...k });
-const wood = (refl: Vector3, k: Partial<Matter['skin']> = {}): Matter['skin'] => ({ kind: 6, refl, rough: 0.72, f0: 0.035, vein: 3, nv: 0.05, bump: 0.02, moss: 0.05, spot: 0.8, lichen: 0, ...k });
+// source: cloud/buildings 18d744f11 buildings/matter.ts
+const wood = (refl: Vector3, k: Partial<Matter['skin']> = {}) => ({
+  skin: { kind: 6, refl, rough: 0.72, f0: 0.035, vein: 3, nv: 0.05, bump: 0.02, moss: 0.05, spot: 0.8, lichen: 0, ...k },
+  exposedLichen: k.lichen ?? 0.05,
+});
 const limes: Vector3[] = [[1.05, 1.0, 0.92], [0.92, 0.88, 0.80], [1.12, 1.05, 0.90], [0.98, 0.98, 0.97], [1.02, 0.90, 0.72]];
 export const MATTER = {
   rubble: { weight: 23, press: 1.6, bend: 0, stiff: 2, years: 900, mortar: 'mortar', lay: { row: [0.13, 0.30], len: [0.16, 0.62], deep: 0.25, gap: 0.020, joint: 0.022, proud: 0.016, bevel: 0.016, rough: 1, split: 0.4, quoin: 1 }, tone: { bed: limes, spread: 0.32 }, skin: stone([0.265, 0.232, 0.178]) },
@@ -17,8 +33,8 @@ export const MATTER = {
   'marble-dark': { weight: 26.5, press: 12, bend: 0, stiff: 30, years: 2500, tone: { bed: g(1), spread: 0 }, skin: stone([0.20, 0.18, 0.14]) },
   coreblock: { weight: 23, press: 8, bend: 0, stiff: 8, years: 9000, mortar: 'sand', lay: { row: [0.55, 1.25], len: [0.8, 2.1], deep: 1.2, gap: 0.05, joint: 0.10, proud: 0.05, bevel: 0.07, rough: 0.9, thin: 0.02 }, tone: { bed: [[1, 0.94, 0.82], [0.92, 0.84, 0.70], [1.1, 1.02, 0.88]], spread: 0.18 }, skin: stone([0.40, 0.335, 0.235], { nv: 0.25, bump: 0.05, moss: 0, lichen: 0, spot: 0.35 }) },
   sand: { weight: 17, press: 0.3, bend: 0, stiff: 0.1, years: 99, tone: { bed: g(1), spread: 0.1 }, skin: stone([0.36, 0.285, 0.185], { moss: 0, lichen: 0, nv: 0.02, bump: 0.003 }) },
-  brick: { weight: 18, press: 2.6, bend: 0, stiff: 4, years: 500, mortar: 'mortar', lay: { row: [0.072, 0.078], len: [0.1125, 0.225], deep: 0.1, gap: 0.010, joint: 0.005, proud: 0.0015, bevel: 0.003, rough: 0.22, bond: 'flemish', even: true, square: true }, tone: { bed: [[1, 1, 1], [1.12, 1.06, 1.0], [0.82, 0.85, 0.9], [1.2, 1.2, 1.12], [0.62, 0.66, 0.8]], spread: 0.18 }, skin: stone([0.265, 0.112, 0.068], { vein: 1, nv: 0.02, bump: 0.0015, spot: 0.35, moss: 0.12, lichen: 0 }) },
-  'brick-soot': { weight: 18, press: 2.6, bend: 0, stiff: 4, years: 500, mortar: 'mortar-dark', lay: { row: [0.072, 0.078], len: [0.1125, 0.225], deep: 0.1, gap: 0.010, joint: 0.005, proud: 0.0015, bevel: 0.003, rough: 0.2, bond: 'english', even: true, square: true }, tone: { bed: [[1, 1, 1], [1.15, 1.1, 1.05], [0.8, 0.84, 0.9], [1.25, 1.2, 1.1]], spread: 0.2 }, skin: stone([0.165, 0.085, 0.060], { vein: 1, nv: 0.02, bump: 0.0015, spot: 0.35, moss: 0.1, lichen: 0 }) },
+  brick: { exposedLichen: 0.10, weight: 18, press: 2.6, bend: 0, stiff: 4, years: 500, mortar: 'mortar', lay: { row: [0.072, 0.078], len: [0.1125, 0.225], deep: 0.1, gap: 0.010, joint: 0.005, proud: 0.0015, bevel: 0.003, rough: 0.22, bond: 'flemish', even: true, square: true }, tone: { bed: [[1, 1, 1], [1.12, 1.06, 1.0], [0.82, 0.85, 0.9], [1.2, 1.2, 1.12], [0.62, 0.66, 0.8]], spread: 0.18 }, skin: stone([0.265, 0.112, 0.068], { vein: 1, nv: 0.02, bump: 0.0015, spot: 0.35, moss: 0.12, lichen: 0 }) },
+  'brick-soot': { exposedLichen: 0.02, weight: 18, press: 2.6, bend: 0, stiff: 4, years: 500, mortar: 'mortar-dark', lay: { row: [0.072, 0.078], len: [0.1125, 0.225], deep: 0.1, gap: 0.010, joint: 0.005, proud: 0.0015, bevel: 0.003, rough: 0.2, bond: 'english', even: true, square: true }, tone: { bed: [[1, 1, 1], [1.15, 1.1, 1.05], [0.8, 0.84, 0.9], [1.25, 1.2, 1.1]], spread: 0.2 }, skin: stone([0.165, 0.085, 0.060], { vein: 1, nv: 0.02, bump: 0.0015, spot: 0.35, moss: 0.1, lichen: 0 }) },
   mudbrick: { weight: 17, press: 0.9, bend: 0, stiff: 0.6, years: 60, mortar: 'mud', lay: { row: [0.115, 0.125], len: [0.2, 0.4], deep: 0.4, gap: 0.022, joint: 0.014, proud: 0.006, bevel: 0.014, rough: 0.6, bond: 'english', even: true }, tone: { bed: [[1, 1, 1], [1.08, 1.04, 0.98], [0.9, 0.88, 0.85]], spread: 0.12 }, skin: stone([0.335, 0.225, 0.135], { nv: 0.04, bump: 0.006, moss: 0, lichen: 0 }) },
   pellet: { weight: 16, press: 1.0, bend: 0, stiff: 0.6, years: 40, mortar: 'mud', lay: { row: [0.055, 0.07], len: [0.07, 0.13], deep: 0.09, gap: 0.012, joint: 0.022, proud: 0.014, bevel: 0.020, rough: 1.2 }, tone: { bed: [[1, 1, 1], [1.25, 1.12, 0.95], [0.72, 0.7, 0.72], [0.95, 0.85, 0.75]], spread: 0.16 }, skin: stone([0.29, 0.205, 0.145], { nv: 0.03, bump: 0.004, moss: 0.04, lichen: 0.1 }) },
   mortar: { weight: 19, press: 1, bend: 0, stiff: 1, years: 300, tone: { bed: g(1), spread: 0 }, skin: stone([0.31, 0.275, 0.215], { nv: 0.02, bump: 0.004, lichen: 0.3, moss: 0.4 }) },
@@ -28,24 +44,24 @@ export const MATTER = {
   limewash: { weight: 18, press: 1, bend: 0, stiff: 1, years: 12, swell: 0.025, tone: { bed: g(1), spread: 0.02 }, skin: stone([0.68, 0.655, 0.585], { vein: 2, bump: 0.022, spot: 0.30, moss: 0.05, lichen: 0 }) },
   plaster: { weight: 18, press: 1, bend: 0, stiff: 1, years: 40, swell: 0.012, tone: { bed: g(1), spread: 0.02 }, skin: stone([0.60, 0.555, 0.46], { vein: 2, bump: 0.014, spot: 0.22, moss: 0.05, lichen: 0 }) },
   inside: { weight: 18, press: 1, bend: 0, stiff: 1, years: 30, swell: 0.01, tone: { bed: g(1), spread: 0.02 }, skin: stone([0.52, 0.49, 0.42], { vein: 2, bump: 0.008, spot: 0.1, moss: 0, lichen: 0 }) },
-  boards: { weight: 5, press: 10, bend: 18, stiff: 9, years: 35, mortar: 'gloom', lay: { row: [0.17, 0.19], len: [2.2, 4.5], deep: 0.03, gap: 0.004, joint: 0.012, proud: 0.010, bevel: 0.004, rough: 0.12, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [0.85, 0.87, 0.9], [1.12, 1.05, 0.96]], spread: 0.16 }, skin: wood([0.17, 0.145, 0.115]) },
-  tarred: { weight: 5, press: 10, bend: 18, stiff: 9, years: 45, mortar: 'gloom', lay: { row: [0.19, 0.21], len: [2.2, 4.5], deep: 0.03, gap: 0.004, joint: 0.012, proud: 0.010, bevel: 0.004, rough: 0.12, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [1.5, 1.4, 1.3]], spread: 0.2 }, skin: wood([0.030, 0.027, 0.024]) },
-  planks: { weight: 5, press: 10, bend: 18, stiff: 9, years: 35, mortar: 'gloom', lay: { row: [2.3, 2.5], len: [0.14, 0.26], deep: 0.03, gap: 0.007, joint: 0.02, proud: 0.006, bevel: 0.004, rough: 0.10, even: true, square: true }, tone: { bed: [[1, 1, 1], [0.8, 0.8, 0.8], [1.3, 1.2, 1.1]], spread: 0.2 }, skin: wood([0.105, 0.075, 0.050]) },
-  logs: { weight: 5, press: 8, bend: 18, stiff: 9, years: 60, mortar: 'gloom', lay: { row: [0.22, 0.26], len: [4, 7], deep: 0.22, gap: 0.014, joint: 0.05, proud: 0.05, bevel: 0.055, rough: 0.25, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.85], [1.15, 1.05, 0.95]], spread: 0.16 }, skin: wood([0.13, 0.092, 0.060]) },
-  gloom: { weight: 5, press: 1, bend: 1, stiff: 1, years: 30, tone: { bed: g(1), spread: 0 }, skin: wood([0.02, 0.016, 0.012]) },
-  oak: { weight: 7.5, press: 14, bend: 24, stiff: 10, years: 70, tone: { bed: [[1, 1, 1], [0.86, 0.87, 0.9], [1.1, 1.05, 0.96]], spread: 0.18 }, skin: wood([0.155, 0.125, 0.092]) },
-  'oak-dark': { weight: 7.5, press: 14, bend: 24, stiff: 10, years: 70, tone: { bed: [[1, 1, 1], [1.3, 1.2, 1.1]], spread: 0.2 }, skin: wood([0.050, 0.038, 0.028]) },
-  pine: { weight: 5, press: 10, bend: 18, stiff: 9, years: 30, tone: { bed: [[1, 1, 1], [0.9, 0.92, 0.96], [1.08, 1, 0.9]], spread: 0.14 }, skin: wood([0.21, 0.175, 0.13]) },
-  'pine-new': { weight: 5, press: 10, bend: 18, stiff: 9, years: 30, tone: { bed: [[1, 1, 1], [1.08, 1.02, 0.92]], spread: 0.1 }, skin: wood([0.42, 0.29, 0.155], { spot: 0.55, lichen: 0, moss: 0 }) },
-  'pine-dark': { weight: 5, press: 10, bend: 18, stiff: 9, years: 60, tone: { bed: [[1, 1, 1], [1.4, 1.25, 1.05], [0.8, 0.8, 0.8]], spread: 0.2 }, skin: wood([0.070, 0.043, 0.027]) },
-  bamboo: { weight: 6, press: 30, bend: 50, stiff: 15, years: 6, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.75], [1.15, 1.05, 0.85]], spread: 0.15 }, skin: wood([0.33, 0.26, 0.14], { spot: 0.35, rough: 0.45 }) },
+  boards: { weight: 5, press: 10, bend: 18, stiff: 9, years: 35, mortar: 'gloom', lay: { row: [0.17, 0.19], len: [2.2, 4.5], deep: 0.03, gap: 0.004, joint: 0.012, proud: 0.010, bevel: 0.004, rough: 0.12, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [0.85, 0.87, 0.9], [1.12, 1.05, 0.96]], spread: 0.16 }, ...wood([0.17, 0.145, 0.115]) },
+  tarred: { weight: 5, press: 10, bend: 18, stiff: 9, years: 45, mortar: 'gloom', lay: { row: [0.19, 0.21], len: [2.2, 4.5], deep: 0.03, gap: 0.004, joint: 0.012, proud: 0.010, bevel: 0.004, rough: 0.12, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [1.5, 1.4, 1.3]], spread: 0.2 }, ...wood([0.030, 0.027, 0.024]) },
+  planks: { weight: 5, press: 10, bend: 18, stiff: 9, years: 35, mortar: 'gloom', lay: { row: [2.3, 2.5], len: [0.14, 0.26], deep: 0.03, gap: 0.007, joint: 0.02, proud: 0.006, bevel: 0.004, rough: 0.10, even: true, square: true }, tone: { bed: [[1, 1, 1], [0.8, 0.8, 0.8], [1.3, 1.2, 1.1]], spread: 0.2 }, ...wood([0.105, 0.075, 0.050]) },
+  logs: { weight: 5, press: 8, bend: 18, stiff: 9, years: 60, mortar: 'gloom', lay: { row: [0.22, 0.26], len: [4, 7], deep: 0.22, gap: 0.014, joint: 0.05, proud: 0.05, bevel: 0.055, rough: 0.25, even: true, square: true, grain: true }, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.85], [1.15, 1.05, 0.95]], spread: 0.16 }, ...wood([0.13, 0.092, 0.060]) },
+  gloom: { weight: 5, press: 1, bend: 1, stiff: 1, years: 30, tone: { bed: g(1), spread: 0 }, ...wood([0.02, 0.016, 0.012]) },
+  oak: { weight: 7.5, press: 14, bend: 24, stiff: 10, years: 70, tone: { bed: [[1, 1, 1], [0.86, 0.87, 0.9], [1.1, 1.05, 0.96]], spread: 0.18 }, ...wood([0.155, 0.125, 0.092]) },
+  'oak-dark': { weight: 7.5, press: 14, bend: 24, stiff: 10, years: 70, tone: { bed: [[1, 1, 1], [1.3, 1.2, 1.1]], spread: 0.2 }, ...wood([0.050, 0.038, 0.028]) },
+  pine: { weight: 5, press: 10, bend: 18, stiff: 9, years: 30, tone: { bed: [[1, 1, 1], [0.9, 0.92, 0.96], [1.08, 1, 0.9]], spread: 0.14 }, ...wood([0.21, 0.175, 0.13]) },
+  'pine-new': { weight: 5, press: 10, bend: 18, stiff: 9, years: 30, tone: { bed: [[1, 1, 1], [1.08, 1.02, 0.92]], spread: 0.1 }, ...wood([0.42, 0.29, 0.155], { spot: 0.55, lichen: 0, moss: 0 }) },
+  'pine-dark': { weight: 5, press: 10, bend: 18, stiff: 9, years: 60, tone: { bed: [[1, 1, 1], [1.4, 1.25, 1.05], [0.8, 0.8, 0.8]], spread: 0.2 }, ...wood([0.070, 0.043, 0.027]) },
+  bamboo: { weight: 6, press: 30, bend: 50, stiff: 15, years: 6, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.75], [1.15, 1.05, 0.85]], spread: 0.15 }, ...wood([0.33, 0.26, 0.14], { spot: 0.35, rough: 0.45 }) },
   thatch: { weight: 3.5, press: 0, bend: 0, stiff: 0, years: 25, tone: { bed: [[1, 1, 1], [1.18, 1.1, 0.96], [0.85, 0.84, 0.82]], spread: 0.22 }, skin: { kind: 6, refl: [0.185, 0.142, 0.088], rough: 0.95, f0: 0.03, vein: 4, nv: 0.05, bump: 0, moss: 0.26, spot: 1, lichen: 0 } },
   'thatch-new': { weight: 3.5, press: 0, bend: 0, stiff: 0, years: 25, tone: { bed: [[1, 1, 1], [1.15, 1.08, 0.94], [0.88, 0.86, 0.8]], spread: 0.18 }, skin: { kind: 6, refl: [0.36, 0.265, 0.13], rough: 0.85, f0: 0.035, vein: 4, nv: 0.05, bump: 0, moss: 0, spot: 1, lichen: 0 } },
   slate: { weight: 27, press: 60, bend: 40, stiff: 80, years: 120, tone: { bed: [[1, 1, 1], [1.2, 1.18, 1.12], [0.82, 0.84, 0.9], [1.1, 1.2, 1.1], [1.2, 1.0, 1.05]], spread: 0.2 }, skin: { kind: 6, refl: [0.098, 0.102, 0.112], rough: 0.5, f0: 0.045, vein: 0, nv: 0.05, bump: 0.0025, moss: 0.30, spot: 0.22, lichen: 0.28 } },
   stoneslate: { weight: 25, press: 40, bend: 15, stiff: 30, years: 200, tone: { bed: limes, spread: 0.24 }, skin: stone([0.225, 0.195, 0.145], { nv: 0.06, bump: 0.005, moss: 0.42, lichen: 0.38 }) },
   tile: { weight: 18, press: 20, bend: 8, stiff: 15, years: 80, tone: { bed: [[1, 1, 1], [1.2, 1.12, 1.0], [0.75, 0.78, 0.85], [1.05, 0.9, 0.85]], spread: 0.2 }, skin: stone([0.25, 0.104, 0.062], { vein: 1, nv: 0.03, bump: 0.002, spot: 0.3, moss: 0.34, lichen: 0.32 }) },
   lead: { weight: 111, press: 0, bend: 0, stiff: 16, years: 200, tone: { bed: g(1, 0.92, 1.08), spread: 0.1 }, skin: { kind: 6, refl: [0.26, 0.27, 0.275], rough: 0.55, f0: 0.35, vein: 0, nv: 0.15, bump: 0.004, spot: 0.15 } },
-  shingle: { weight: 5, press: 8, bend: 15, stiff: 8, years: 40, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.86], [1.2, 1.14, 1.04]], spread: 0.25 }, skin: wood([0.165, 0.150, 0.130], { moss: 0.35 }) },
+  shingle: { weight: 5, press: 8, bend: 15, stiff: 8, years: 40, tone: { bed: [[1, 1, 1], [0.8, 0.82, 0.86], [1.2, 1.14, 1.04]], spread: 0.25 }, ...wood([0.165, 0.150, 0.130], { moss: 0.35 }) },
   iron: { weight: 77, press: 150, bend: 150, stiff: 190, years: 90, tone: { bed: g(1), spread: 0.08 }, skin: { kind: 6, refl: [0.030, 0.029, 0.028], rough: 0.5, f0: 0.05, vein: 5, bump: 0.01, spot: 0.30 } },
   rust: { weight: 77, press: 100, bend: 100, stiff: 190, years: 60, tone: { bed: g(1), spread: 0.12 }, skin: { kind: 6, refl: [0.11, 0.055, 0.032], rough: 0.8, f0: 0.04, vein: 5, bump: 0.03, spot: 0.85 } },
   steel: { weight: 78.5, press: 355, bend: 355, stiff: 210, years: 80, tone: { bed: g(1), spread: 0.04 }, skin: { kind: 6, refl: [0.42, 0.43, 0.44], rough: 0.38, f0: 0.5, vein: 7, bump: 0.01, spot: 0.1 } },
@@ -62,8 +78,10 @@ export const MATTER = {
   leafy: { weight: 8, press: 0, bend: 0, stiff: 0, years: 1, tone: { bed: [[1, 1, 1], [1.3, 1.2, 0.8]], spread: 0.3 }, skin: { kind: 4, refl: [0.045, 0.085, 0.022], rough: 0.6 } },
   road: { weight: 20, press: 1, bend: 0, stiff: 1, years: 9, tone: { bed: g(1), spread: 0.1 }, skin: stone([0.22, 0.18, 0.13], { nv: 0.05, bump: 0.02, moss: 0.05, lichen: 0 }) },
   lamp: { weight: 8, press: 0, bend: 0, stiff: 0, years: 1, tone: { bed: g(1), spread: 0 }, skin: { kind: 5, refl: [60, 52, 38] } },
-  rope: { weight: 8, press: 0, bend: 0, stiff: 1, years: 8, tone: { bed: g(1), spread: 0.1 }, skin: wood([0.26, 0.205, 0.13], { lichen: 0, moss: 0 }) },
+  rope: { weight: 8, press: 0, bend: 0, stiff: 1, years: 8, tone: { bed: g(1), spread: 0.1 }, ...wood([0.26, 0.205, 0.13], { lichen: 0, moss: 0 }) },
   dim: { weight: 5, press: 1, bend: 1, stiff: 1, years: 30, tone: { bed: g(1), spread: 0 }, skin: stone([0.10, 0.080, 0.060], { moss: 0, lichen: 0, bump: 0 }) },
+  ivy: { weight: 8, press: 0, bend: 0, stiff: 0, years: 1, tone: { bed: [[1, 1, 1], [0.75, 0.8, 0.8], [1.35, 1.25, 1.0]], spread: 0.25 }, skin: { kind: 0, refl: [0.026, 0.052, 0.014], tran: [0.018, 0.050, 0.006], rough: 0.42, vein: 3, nv: 5 } },
+  turf: { weight: 8, press: 0, bend: 0, stiff: 0, years: 1, tone: { bed: [[1, 1, 1], [1.5, 1.3, 1.0]], spread: 0.3 }, skin: { kind: 0, refl: [0.075, 0.090, 0.026], tran: [0.060, 0.085, 0.016], rough: 0.55, vein: 0 } },
   bedleaf: { weight: 8, press: 0, bend: 0, stiff: 0, years: 1, tone: { bed: [[1, 1, 1], [1.3, 1.2, 0.8]], spread: 0.3 }, skin: { kind: 0, refl: [0.075, 0.135, 0.035], tran: [0.08, 0.16, 0.03], rough: 0.5 } },
   // source: cloud/architecture
   cells: { weight: 25, press: 30, bend: 25, stiff: 70, years: 30, tone: { bed: g(1), spread: 0 }, skin: { kind: 7, refl: [0.035, 0.045, 0.075], tran: [0.01, 0.01, 0.015], rough: 0.05, f0: 0.05, bump: 0.05 } },
@@ -82,7 +100,7 @@ export const MATTER = {
   hollowbrick: { weight: 9, press: 2, bend: 0, stiff: 3, years: 120, mortar: 'mortar', lay: { row: [0.185, 0.195], len: [0.29, 0.30], deep: 0.1, gap: 0.016, joint: 0.006, proud: 0.002, bevel: 0.003, rough: 0.5, bond: 'stretcher', even: true, square: true }, tone: { bed: [[1, 1, 1], [1.12, 1.05, 0.98], [0.85, 0.82, 0.8]], spread: 0.12 }, skin: stone([0.36, 0.150, 0.080], { vein: 1, nv: 0.02, bump: 0.002, moss: 0, lichen: 0 }) },
   printed: { weight: 19, press: 3, bend: 0, stiff: 2, years: 150, mortar: 'mud', lay: { row: [0.029, 0.031], len: [5, 9], deep: 0.05, gap: 0.004, joint: 0.012, proud: 0.006, bevel: 0.010, rough: 0.05, even: true, square: true }, tone: { bed: [[1, 1, 1], [1.04, 1.02, 1.0], [0.96, 0.96, 0.96]], spread: 0.04 }, skin: stone([0.38, 0.265, 0.165], { nv: 0.03, bump: 0.003, moss: 0, lichen: 0 }) },
   regolith: { weight: 25, press: 30, bend: 0, stiff: 20, years: 3000, mortar: 'gloom', lay: { row: [0.24, 0.26], len: [0.48, 0.52], deep: 0.3, gap: 0.006, joint: 0.010, proud: 0.003, bevel: 0.008, rough: 0.06, bond: 'stretcher', even: true, square: true }, tone: { bed: g(1, 1.08, 0.92), spread: 0.07 }, skin: stone([0.105, 0.100, 0.094], { bump: 0.002, moss: 0, lichen: 0 }) },
-  glulam: { weight: 5, press: 24, bend: 28, stiff: 12, years: 100, tone: { bed: [[1, 1, 1], [1.06, 1.02, 0.96]], spread: 0.06 }, skin: wood([0.40, 0.265, 0.140], { spot: 0.35, lichen: 0, moss: 0 }) },
+  glulam: { weight: 5, press: 24, bend: 28, stiff: 12, years: 100, tone: { bed: [[1, 1, 1], [1.06, 1.02, 0.96]], spread: 0.06 }, ...wood([0.40, 0.265, 0.140], { spot: 0.35, lichen: 0, moss: 0 }) },
   bronze: { weight: 85, press: 200, bend: 200, stiff: 110, years: 500, tone: { bed: g(1), spread: 0.05 }, skin: { kind: 6, refl: [0.20, 0.13, 0.055], rough: 0.4, f0: 0.35, vein: 7, bump: 0.01, spot: 0.2 } },
   gold: { weight: 85, press: 200, bend: 200, stiff: 110, years: 500, tone: { bed: g(1), spread: 0.03 }, skin: { kind: 6, refl: [0.62, 0.40, 0.10], rough: 0.32, f0: 0.55, vein: 7, bump: 0.01, spot: 0.1 } },
   verdigris: { weight: 85, press: 200, bend: 200, stiff: 110, years: 300, tone: { bed: g(1, 0.93), spread: 0.06 }, skin: { kind: 6, refl: [0.165, 0.29, 0.235], rough: 0.7, f0: 0.05, vein: 0, nv: 0.10, bump: 0.003, spot: 0.15 } },
@@ -92,6 +110,6 @@ export const MATTER = {
   sod: { weight: 14, press: 0.3, bend: 0, stiff: 0.1, years: 40, swell: 0.06, tone: { bed: [[1, 1, 1], [1.3, 1.15, 0.8]], spread: 0.25 }, skin: { kind: 6, refl: [0.075, 0.095, 0.030], rough: 1, vein: 4, nv: 0.05, bump: 0.05, moss: 0.6, spot: 1 } },
 } satisfies Record<string, Matter> as Record<string, Matter>;
 export type MatterName = string;
-export function painted(base: string, name: string, col: Vector3, o: { worn?: number; gloss?: number } = {}): string { const key = `${base}+${name}`; if (!MATTER[key]) { const b = MATTER[base]!; MATTER[key] = { ...b, tone: { bed: [[1, 1, 1]], spread: 0.05 }, skin: { ...b.skin, refl: col, rough: o.gloss ?? 0.55, f0: 0.04, spot: b.skin.vein === 5 ? o.worn ?? 0.2 : (o.worn ?? 0.3), lichen: 0, moss: 0 } }; } return key; }
+export function painted(base: string, name: string, col: Vector3, o: { worn?: number; gloss?: number } = {}): string { const key = `${base}+${name}`; if (!MATTER[key]) { const b = MATTER[base]!; MATTER[key] = { ...b, exposedLichen: 0, tone: { bed: [[1, 1, 1]], spread: 0.05 }, skin: { ...b.skin, refl: col, rough: o.gloss ?? 0.55, f0: 0.04, spot: b.skin.vein === 5 ? o.worn ?? 0.2 : (o.worn ?? 0.3), lichen: 0, moss: 0 } }; } return key; }
 painted('iron', 'white', [0.62, 0.61, 0.57], { worn: 0.12 }); painted('iron', 'red', [0.24, 0.030, 0.022], { worn: 0.15 }); painted('iron', 'black', [0.022, 0.022, 0.024], { worn: 0.18 });
 export function dyed(base: string, c: Vector3): string { const key = `${base}*${c.map(x => x.toFixed(3)).join('/')}`; if (!MATTER[key]) { const b = MATTER[base]!; MATTER[key] = { ...b, skin: { ...b.skin, refl: c } }; } return key; }

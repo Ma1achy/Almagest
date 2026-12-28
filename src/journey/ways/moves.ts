@@ -1,8 +1,14 @@
-// Import this file once and every reader of a journey (camera, seams, overlay) understands them. Metres, seconds, radians.
 import { cos, exp, log, pow, sin } from '../../universe/det';
 import { atTime, type Elements, type State } from '../orbits/conic';
 import { frameOf, mover, type Piece } from '../record';
 import { add, asinh, clamp, cosh, cross, dot, len, PI, scale, sinh, sub, unit, type Vector3 } from '../orbits/vec';
+
+type Metres = number;
+type Seconds = number;
+type MetresPerS = number;
+type MetresPerS2 = number;
+type GravityParamM3S2 = number;
+type RadPerS = number;
 
 export const soft = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 export const soft1 = (x: number) => x <= 0 ? 0 : x >= 1 ? x - 0.5 : x * x * x * (1 - x / 2);
@@ -11,7 +17,15 @@ export function pulse(t: number, a: number, b: number, h: number): [number, numb
   const x = (t - a) / h, y = (t - b + h) / h; return [soft(x) - soft(y), h * (soft1(x) - soft1(y)), h * h * (soft2(x) - soft2(y))];
 }
 
-export interface Meet extends Piece { kind: 'meet'; r: Vector3; v: Vector3;   go: Vector3; stop: Vector3; /** Length of the turn with engines off, s. */ turn: number;   ease: number }
+export interface Meet extends Piece {
+  kind: 'meet';
+  r: Vector3;
+  v: Vector3;
+  go: Vector3;
+  stop: Vector3;
+  turn: Seconds;
+  ease: Seconds;
+}
 const halves = (p: Pick<Meet, 't0' | 't1' | 'turn' | 'ease'>, s: number) => { const T = p.t1 - p.t0; return [pulse(s, 0, (T - p.turn) / 2, p.ease), pulse(s, (T + p.turn) / 2, T, p.ease)] as const; };
 mover<Meet>('meet', (p, t) => {
   const s = clamp(t - p.t0, 0, p.t1 - p.t0), [a, b] = halves(p, s);
@@ -33,8 +47,13 @@ export function meetSoonest(frame: string, t0: number, from: State, goal: (t: nu
 }
 
 export interface Spiral extends Piece {
-  kind: 'spiral'; mu: number;   x: Vector3; y: Vector3;
-  /** Speed at t0 and at t1, m/s. */ v0: number; v1: number;   ease: number;
+  kind: 'spiral';
+  mu: GravityParamM3S2;
+  x: Vector3;
+  y: Vector3;
+  v0: MetresPerS;
+  v1: MetresPerS;
+  ease: Seconds;
 }
 const GAUSS: [number, number][] = [[0.18343464249564980, 0.36268378337836198], [0.52553240991632899, 0.31370664587788729], [0.79666647741362674, 0.22238103445337447], [0.96028985649753623, 0.10122853629037626]];
 function spiralAt(p: Spiral, s: number) {
@@ -49,9 +68,9 @@ mover<Spiral>('spiral', (p, t) => {
   return { r: scale(out, r), v: add(scale(on, v), out, -2 * r * dv / v) };
 });
 export const spiralTurns = (p: Spiral) => spiralAt(p, p.t1 - p.t0).turn / (2 * PI);
-/** From a circle, at a push of `push` m/s2, to the circle of radius R. */
-export function spiral(frame: string, mu: number, t0: number, from: State, R: number, push: number): Spiral {
-  const r = len(from.r), x = scale(from.r, 1 / r), y = unit(add(from.v, x, -dot(from.v, x))), v0 = Math.sqrt(mu / r), v1 = Math.sqrt(mu / R), T0 = Math.abs(v1 - v0) / push, ease = 0.05 * T0;
+export function spiral(frame: string, mu: GravityParamM3S2, t0: Seconds, from: State, radiusM: Metres, pushMs2: MetresPerS2): Spiral {
+  const r = len(from.r), x = scale(from.r, 1 / r), y = unit(add(from.v, x, -dot(from.v, x)));
+  const v0 = Math.sqrt(mu / r), v1 = Math.sqrt(mu / radiusM), T0 = Math.abs(v1 - v0) / pushMs2, ease = 0.05 * T0;
   return { kind: 'spiral', frame, mu, t0, t1: t0 + T0 + ease, x, y, v0, v1, ease };
 }
 // source: Edelbaum spiral delta-v (m/s)
@@ -60,7 +79,7 @@ export const spiralCost = (v0: number, v1: number, tilt: number) => Math.sqrt(v0
 export interface Sail extends Piece { kind: 'sail'; mu: number; x: Vector3; y: Vector3; r0: number;   light: number;   tilt: number }
 export function sailShape(light: number, tilt: number) {
   const c = cos(tilt), s = sin(tilt), q = 2 * light * c * c * s / (1 - light * c * c * c), k = Math.abs(q) < 1e-9 ? q / 2 : (1 - Math.sqrt(1 - 2 * q * q)) / q;
-  return {   slope: k, /** v^2 r / mu */ w: 1 - light * c * c * (c - s * k) };
+  return { slope: k, w: 1 - light * c * c * (c - s * k) };
 }
 export const sailTime = (mu: number, r0: number, r1: number, light: number, tilt: number) => { const { slope: k, w } = sailShape(light, tilt); return 2 / 3 * (r1 * Math.sqrt(r1) - r0 * Math.sqrt(r0)) / Math.sqrt(mu * w) * Math.sqrt(1 + k * k) / k; };
 mover<Sail>('sail', (p, t) => {
@@ -69,7 +88,15 @@ mover<Sail>('sail', (p, t) => {
   return { r: scale(out, r), v: scale(add(scale(out, k), on), v / n) };
 });
 
-export interface Repel extends Piece { kind: 'repel'; /** Push less pull, m3/s2: above 0. */ mu: number; /** m */ a: number; e: number;   x: Vector3; y: Vector3;   tp: number }
+export interface Repel extends Piece {
+  kind: 'repel';
+  mu: GravityParamM3S2;
+  a: Metres;
+  e: number;
+  x: Vector3;
+  y: Vector3;
+  tp: Seconds;
+}
 mover<Repel>('repel', (p, t) => {
   const m = Math.sqrt(p.mu / p.a) / p.a * (t - p.tp); let f = asinh(m / (p.e + 1));
   f = m < 0 ? Math.min(f, -Math.min(-m, asinh(-m / p.e))) : Math.max(f, Math.min(m, asinh(m / p.e)));
@@ -78,7 +105,14 @@ mover<Repel>('repel', (p, t) => {
   return { r: add(scale(p.x, p.a * (p.e + C)), p.y, p.a * k * S), v: add(scale(p.x, n * S), p.y, n * k * C) };
 });
 
-export interface Hook extends Piece { kind: 'hook'; path: Elements; /** m */ line: number; /** Turning of the line, rad/s, along the way of its orbit. */ rate: number;   x: Vector3; y: Vector3 }
+export interface Hook extends Piece {
+  kind: 'hook';
+  path: Elements;
+  line: Metres;
+  rate: RadPerS;
+  x: Vector3;
+  y: Vector3;
+}
 mover<Hook>('hook', (p, t) => {
   const s = atTime(p.path, t, frameOf(p.path)), a = p.rate * (t - p.t0), c = cos(a), n = sin(a);
   return { r: add(add(s.r, p.x, p.line * c), p.y, p.line * n), v: add(add(s.v, p.x, -p.line * p.rate * n), p.y, p.line * p.rate * c) };

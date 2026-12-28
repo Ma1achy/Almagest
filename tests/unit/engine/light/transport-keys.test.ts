@@ -1,23 +1,25 @@
+import { METERING_PATTERNS } from '../../../../src/engine/camera/optics';
 import { describe, expect, it } from 'vitest';
 import { compileBandLut, displayStretch, transportKey } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../src/engine/camera/defaults';
 import type { ObsState } from '../../../../src/makers/galaxy/obs';
 
-// Display parameters act after the detector. Changing one must leave the band
-// tables, and so the dust volume's deposit key, untouched (audit F1: dragging
-// Brightness or Compression used to re-deposit the volume).
 const DISPLAY: Partial<ObsState>[] = [
   { displayGainMult: 3.7 }, { luptonQ: 2 }, { whiteKelvin: 5000 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },
-  { autoExposure: false }, { meteringMode: 'spot' as ObsState['meteringMode'] }, { exposureProgram: 'M' },
+  { autoExposure: false }, ...METERING_PATTERNS.map(meteringMode => ({ meteringMode })), { exposureProgram: 'M' },
   { exposureGlide: false }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
   { preferHdrDisplay: true }, { pressShoulder: .3 }, { pressDetail: .7 }, { pressSaturation: 1.4 },
   { surveyStretch: true }, { motionBlurStrength: .5 },
 ];
 
 describe('transport keys hold only physical inputs', () => {
+  it('covers all four exposure patterns including spot metering', () => {
+    expect(METERING_PATTERNS).toEqual(['matrix', 'centre', 'spot', 'highlight']);
+  });
+
   for (const preset of ['hst_true_halpha', 'sdss_opt', 'jwst_nircam'] as const) {
     for (const patch of DISPLAY) {
-      const name = Object.keys(patch)[0]!;
+      const name = patch.meteringMode ? 'meteringMode ' + patch.meteringMode : Object.keys(patch)[0]!;
       it(`${preset}: ${name} leaves the tables and their key unchanged`, () => {
         const base: ObsState = { ...makeDefaultObs(), surveyPreset: preset, presentMode: 1 };
         const moved: ObsState = { ...base, ...patch };

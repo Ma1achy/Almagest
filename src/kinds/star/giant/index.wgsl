@@ -1,5 +1,3 @@
-// A red supergiant in the body trace (src/kinds/star/giant/index.ts puts this in, behind star-noise.wgsl and star-giant.wgsl). Its rows are among the shared tables (tables.wgsl), in the layer `view.giant`:
-// GiantRows of giant.ts. Axes on the view axes (first w: row of its ball), GiantRow, share of the light, then ln of the light by heat as star.wgsl has it.
 const GIANT_HEAT = 7u;
 const GIANT_HEATS = 32u;
 const GIANT_PX = 6.0;

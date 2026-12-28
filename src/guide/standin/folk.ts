@@ -15,8 +15,11 @@ export interface Folk {
   sacred: { much: number; high: number; water: number; face: number | null; dead: 'beside' | 'apart' | 'none' };
   habits: { green: number; closed: number; yard: number; straight: number; hedge: number; curl: number; avenue: number; open: number };
 }
-export type Deed = 'founding' | 'moved' | 'bridge' | 'wall' | 'great work' | 'drowned' | 'burnt' | 'left' | 'silted' | 'quarry' | 'first ship' | 'canal';
-export interface Past { deed: Deed; /** Years before now. */ ago: number; v: Record<string, number | string>; seed: Name }
+type Years = number;
+export type Deed =
+  | 'founding' | 'moved' | 'bridge' | 'wall' | 'great work' | 'drowned'
+  | 'burnt' | 'left' | 'silted' | 'quarry' | 'first ship' | 'canal';
+export interface Past { deed: Deed; ago: Years; v: Record<string, number | string>; seed: Name }
 const mainOf = (c: Folk['craft']) => (Object.entries(c) as [keyof Folk['craft'], number][]).filter(([k]) => k !== 'lime' && k !== 'glass').sort((a, b) => b[1] - a[1])[0]![0];
 export { mainOf };
 

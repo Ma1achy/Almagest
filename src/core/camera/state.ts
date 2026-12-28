@@ -1,3 +1,4 @@
+import { quatNormalize, quatSlerp, quatToRowMajorCam } from './rotation';
 import { broken } from '../result';
 import { CAMERA } from './defaults';
 import { above, onGround } from './ground-contact';
@@ -89,44 +90,6 @@ export function defaultCamera(width: number = CAMERA.width, height: number = CAM
   };
 }
 
-function quatNormalize(q: [number, number, number, number]): [number, number, number, number] {
-  const n = Math.max(Math.hypot(q[0], q[1], q[2], q[3]), 1e-12);
-  return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
-}
-
-function quatSlerp(
-  aIn: [number, number, number, number],
-  bIn: [number, number, number, number],
-  tIn: number,
-): [number, number, number, number] {
-  const t = Math.min(Math.max(tIn, 0), 1);
-  const a = quatNormalize(aIn);
-  let b = quatNormalize(bIn);
-  let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-  if (dot < 0) {
-    dot = -dot;
-    b = [-b[0], -b[1], -b[2], -b[3]];
-  }
-  if (dot > 0.9995) {
-    return quatNormalize([
-      a[0] + t * (b[0] - a[0]),
-      a[1] + t * (b[1] - a[1]),
-      a[2] + t * (b[2] - a[2]),
-      a[3] + t * (b[3] - a[3]),
-    ]);
-  }
-  const theta = Math.acos(Math.min(dot, 1));
-  const sinT = Math.sin(theta);
-  const wa = Math.sin((1 - t) * theta) / sinT;
-  const wb = Math.sin(t * theta) / sinT;
-  return quatNormalize([
-    wa * a[0] + wb * b[0],
-    wa * a[1] + wb * b[1],
-    wa * a[2] + wb * b[2],
-    wa * a[3] + wb * b[3],
-  ]);
-}
-
 export function estimateNearestStructureDistanceHr(
   pos: readonly [number, number, number],
   anchors?: readonly StructureAnchor3D[],
@@ -192,30 +155,6 @@ export function resolveCameraGeometry(
     broken(`Unknown camera geometry policy: ${policy}`, RangeError);
   }
   return cam;
-}
-
-function quatToRowMajorCam(qIn: [number, number, number, number]): Float64Array {
-  const [x, y, z, w] = quatNormalize(qIn);
-  const xx = x * x;
-  const yy = y * y;
-  const zz = z * z;
-  const xy = x * y;
-  const xz = x * z;
-  const yz = y * z;
-  const wx = w * x;
-  const wy = w * y;
-  const wz = w * z;
-  return new Float64Array([
-    1 - 2 * (yy + zz),
-    2 * (xy - wz),
-    2 * (xz + wy),
-    2 * (xy + wz),
-    1 - 2 * (xx + zz),
-    2 * (yz - wx),
-    2 * (xz - wy),
-    2 * (yz + wx),
-    1 - 2 * (xx + yy),
-  ]);
 }
 
 export function mat3ToQuat(m: ArrayLike<number>): [number, number, number, number] {
@@ -444,7 +383,10 @@ function before(from: FramePosition, to: FramePosition, frames: FlightFrames): F
 export function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
-  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc), ...(frames.near ?? []).map(n => n.way(convert(at, n.frame).offset) * n.frame.unitPc / frames.scene.unitPc));
+  return Math.min(
+    ...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc),
+    ...(frames.near ?? []).map(n => n.way(convert(at, n.frame).offset) * n.frame.unitPc / frames.scene.unitPc)
+  );
 }
 export function jumped(a: CameraState, b: CameraState, frames?: FlightFrames): boolean {
   if (a.mode !== b.mode) return true;
@@ -1033,30 +975,4 @@ export function projectPoint3DToScreen(
 
 export function pixelFootprint(depth: number, focalPx: number) {
   return depth / focalPx;
-}
-
-export function discOctaves(camera: CameraState, out: Float32Array, cells?: Int32Array) {
-  const r = cameraRotationMatrix(camera);
-  const {origin,shift} = cameraFrame(camera);
-  const z = r[8]!;
-  if (Math.abs(z) <= .3) return;
-  const offset = origin[2]/z;
-  const x = origin[0] - offset*r[6]!;
-  const y = origin[1] - offset*r[7]!;
-  const pitch = pixelFootprint(shift+offset,cameraFocalPx(camera));
-  if (pitch <= 0) return;
-  for (let i=0, frequency=256; i<out.length; i+=4, frequency*=2.17) {
-    if (pitch*frequency >= .5) break;
-    const angle = i*.6+.47;
-    const a = Math.cos(angle), b = Math.sin(angle);
-    const u=(x*a-y*b)*frequency, v=(x*b+y*a)*frequency;
-    if (cells) {
-      cells[i/2]=Math.floor(u);
-      cells[i/2+1]=Math.floor(v);
-    }
-    out[i] = u-Math.floor(u);
-    out[i+1] = v-Math.floor(v);
-    out[i+2] = a*frequency*pitch;
-    out[i+3] = b*frequency*pitch;
-  }
 }

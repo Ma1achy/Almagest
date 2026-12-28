@@ -181,9 +181,7 @@ fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
   return exp(logs/max(kept,1e-9));
 }
 
-// The light a film is exposed for: the log mean of what lies within three stops of the bright end (the 98th hundredth), so of what the sun
-// strikes, or of the bright air behind a thing that stands dark before it. More shade in the picture does not change it. Empty sky does not
-// count at all: a small lit moon in the dark is exposed as well. The twin of litKey in src/engine/camera/graph/film-curve.ts.
+// source: camera/graph/film-curve.ts litKey, log mean within three stops of the 98th percentile
 const LIT_STOPS = 3.;
 fn lit_key() -> f32 {
   var total = 0.;

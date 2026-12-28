@@ -17,8 +17,6 @@ export function filmCamera(camera: CameraState, id: FilmId, crop = 1, presentati
     framingCrop:crop, digitalZoom:1, fovYDeg:360/Math.PI*Math.atan(height/(2*fpx))};
 }
 
-/** The eye stays where it is when a film camera is picked up. Where the camera's own lens would make a dot of what was in view, this is the
- *  focal length, mm, that shows it as it was; undefined where its own lens will do. `camera` keeps the framing from before the film. */
 export function neededLens(camera: CameraState, id: FilmId, presentation?: Presentation): number | undefined {
   const own = filmCamera({...camera, filmFocalMm: undefined}, id, 1, presentation), ratio = cameraFocalPx(camera)*(camera.digitalZoom ?? 1)/cameraFocalPx(own);
   return ratio > TOO_SHORT && Number.isFinite(ratio) ? own.focalLength_mm!*ratio : undefined;

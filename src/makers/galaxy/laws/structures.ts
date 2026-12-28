@@ -106,7 +106,7 @@ function shells(laws: GalaxyLaws, myr: number): GalaxyStructureChild[] {
   const inner = 0.5 * shape.bulgeRadiusKpc, outer = 12 * shape.bulgeRadiusKpc;
   const speed = circularSpeedAtKpc(laws, 3 * shape.bulgeRadiusKpc);
   const mass = causes.stellarMassMsun * met.massRatio * 0.3;
-  // source: Quinn 1984 ApJ 279 596, phase wrapping: in a potential of flat rotation a star falling from r is at its turn again after n half periods where r = v t / (n sqrt(2 pi)), on alternating sides
+  // source: Quinn 1984 ApJ 279 596, phase wrapping in a flat rotation curve. Alternate sides at r = v t / (n sqrt(2 pi)) after n half periods.
   for (let n = 1; n <= 60 && out.length < 12; n++) {
     const r = (speed * sinceMyr) / MYR_PER_KPC_PER_KMS / (n * Math.sqrt(2 * Math.PI));
     if (r > outer) continue;

@@ -3,7 +3,6 @@ import { Dice } from '../../core/random/dice';
 import { interp } from '../../core/math/table';
 import { LAM } from '../../engine/light/visible-bands';
 
-/** Wavelengths of every spectrum here, um. */
 export const WAVELENGTH_COUNT = LAM.length;
 export interface Sheet { r0: number; dr: number; tau: Float64Array; w: Float64Array; dust: Float64Array;   thick: number;   wake?: Float64Array; wDust: number[] }
 export type Kind = 0 | 1 | 2 | 3 | 4;
@@ -30,7 +29,6 @@ export function saturn(seed = 7, n = 65536): Rings {
   const own = columns([66900, .25], [74491, .26], [83000, .29], [90500, .33], [91900, .50], [93000, .74], [99000, .82], [104500, .86], [117450, .84], [117550, .44], [120500, .46], [122000, .62], [122700, .72], [133000, .73], [136770, .74], [141500, .60]);
   const PLATEAUS = [[76265, 90, .16], [77160, 170, .30], [79265, 200, .28], [82040, 210, .30], [84750, 190, .42], [85700, 170, .38], [86440, 140, .34], [88400, 110, .40], [89190, 170, .40], [89850, 130, .42], [90500, 90, .38]] as const, NARROW = [[77750, 77920, 77883, 12, 1.1], [87342, 87610, 87510, 32, 1.4], [88702, 88732, 88716, 8, 1], [90200, 90222, 0, 0, 0]] as const;
   const GAPS = [[117500, 117932], [118188, 118283], [118597, 118630], [118931, 118969], [119403, 119407], [119848, 120086], [120231, 120246], [120305, 120318]] as const;
-  // Trains of waves outward from their resonances: place, scale of the wavelength km2, strength, reach km. Their crests narrow outward.
   const WAVES = [[125270, 5200, .30, 260], [130700, 5200, .34, 260], [132300, 7600, .55, 330], [134260, 5400, .36, 230], [131900, -6000, .22, 260], [128950, 2400, .2, 120], [130450, 2300, .2, 110], [131590, 2300, .2, 110], [132720, 2300, .22, 110], [133200, 2200, .2, 100], [134680, 2200, .24, 100], [135130, 2200, .24, 100], [135550, 2200, .25, 100], [135900, 2200, .26, 90], [136190, 2200, .26, 90], [136420, 2100, .24, 70]] as const;
   for (let i = 0; i < n; i++) {
     const x = km[i]!, box = (a: number, b: number, v = 6) => step(x, a, v) * step(-x, -b, v), N = (s: number, k: number, oc = 5, g = .7) => noise(x / s, seed + k, oc, g), hill = (a: number, v: number) => Math.exp(-sq((x - a) / v)), m = (a: number, v = 60) => step(x, a, v);
@@ -65,7 +63,6 @@ export function saturn(seed = 7, n = 65536): Rings {
 }
 
 type Line = readonly [km: number, wide: number, tau: number, dust: number];
-/** Narrow rings between two radii, km, and faint broad ones behind them. */
 function lines(R: number, rows: readonly Line[], n: number, lo: number, hi: number, w0: number[], background: readonly (readonly [number, number, number])[]): Sheet {
   const km = line(lo, hi, n), tau = new Float64Array(n), dust = new Float64Array(n), w = new Float64Array(n * WAVELENGTH_COUNT);
   for (let i = 0; i < n; i++) {

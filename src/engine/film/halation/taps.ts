@@ -1,9 +1,3 @@
-
-
-// Live transport keeps the strongest taps of each level up to this share of
-// the level's weight, the same taps at every speed. The rest move to the
-// kept tap of nearest radius, so each level keeps its sum and the exposure
-// its energy. stencils() itself stays exact.
 export const HALO_ENERGY=.995;
 
 export function truncateTaps(rows:Float32Array<ArrayBuffer>[],record:number):Float32Array<ArrayBuffer>[] {

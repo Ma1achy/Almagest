@@ -35,8 +35,7 @@ export class BitReader {
     for (let i = 0; i < n; i++, this.at++) v = v << 1n | BigInt(this.data[this.at >> 3]! >> (7 - (this.at & 7)) & 1);
     return v;
   }
-  /** Up to 53 bits. */
-  *get(n: number): Reading<number> { return Number(yield* this.big(n)); }
+  *get(bitsUpTo53: number): Reading<number> { return Number(yield* this.big(bitsUpTo53)); }
   *flag(): Reading<boolean> { return (yield* this.get(1)) === 1; }
 }
 

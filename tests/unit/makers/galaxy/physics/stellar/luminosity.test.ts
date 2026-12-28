@@ -71,10 +71,7 @@ it('keeps the evolved DECam continuum near independent solar E-MILES colours', (
   expect(Math.abs(rz - .612)).toBeLessThan(.04);
 });
 
-// The tables hold what each filter reads from the full FSPS spectra (5,994 wavelengths): sdss.r is 1 by definition. The
-// picture integrates the same spectra on 256 wavelengths, so that a filter can sit at any redshift: that costs up to 1 % in
-// r at some ages. Dividing the spectra by their own r on this grid hides it there and puts it in every other band instead
-// (rms against the full spectra: i .21 to .29 %, H .15 to .40 %, 2 um .25 to .57 %, far ultraviolet 1.6 to 1.8 %).
+// source: Full FSPS spectra at 5,994 wavelengths with sdss.r normalized to one, compared with the 256-point picture grid.
 it('reads broad bands within 1.5 % of the full-resolution integrals at every age and abundance', async () => {
   const { default: sed } = await import('../../../../../../src/generated/default_sed_v2.json');
   const { REGISTERED_BANDS } = await import('../../../../../../src/makers/galaxy/spectrum/bands.gen');

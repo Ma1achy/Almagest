@@ -17,7 +17,6 @@ export function swingAt(w: Living, d: Vector3): number {
   const p = w.planet, even = clamp((p.pressure / 101325) ** 0.5, 0.3, 6);
   return p.still ? 0 : 66 * Math.abs(d[2]) ** 1.3 * sat(p.tilt / 0.41) * (0.24 + 0.56 * sat(readAt(w.globe.inland, CLIMATE_SIDE, d))) / (0.35 + 0.65 * even);
 }
-/** Years between fires, from what dries out after it has grown: a few in warm grass, a hundred in cold woods; 0: too wet or too bare to burn. */
 export function fireOf(C: number, wet: number): number {
   const fuel = smooth(0.08, 0.2, wet) * smooth(0.62, 0.4, wet), years = 3.5 * Math.exp(clamp((22 - C) * 0.16, -0.5, 4)) / Math.max(fuel, 1e-3);
   return years > 160 ? 0 : years;
@@ -27,7 +26,6 @@ const FIELDS = ['h', 'gx', 'gy', 'T', 'wet', 'soil', 'whole', 'snow', 'rock', 's
 type Field = (typeof FIELDS)[number];
 const SIDE = CELLS + 1, F = Object.fromEntries(FIELDS.map((f, i) => [f, i])) as Record<Field, number>;
 type Tile = Float32Array;
-/** At a place: metres over the zero, the rise east and north on the lattice's axes, warmth in C, and so on. */
 export interface Here extends Readonly<Record<Field, number>> { readonly x: number; readonly y: number }
 export type Steps = (h: Readonly<Record<'T' | 'wet' | 'swing' | 'age', number>>, d: Vector3, x: number, y: number, out: [number, number, number, number, number, number]) => void;
 
@@ -38,7 +36,6 @@ export class Causes {
     this.level = causeLevel(living.radiusM); this.seed = living.planet.seed;
     this.sides = [0, 1, 2, 3, 4, 5].map(f => Math.sign(dot(axesAt(direction(f, 0.1, 0.2), f).y, sideways(direction(f, 0.1, 0.2), f))) || 1);
   }
-  /** Metres along the ground from the middle of the face, and back. */
   onFace(face: number, u: number, v: number): [number, number] { const R = this.living.radiusM; return [R * Math.atan(u), this.sides[face]! * R * Math.atan(v)]; }
   uv(face: number, x: number, y: number): [number, number] { const R = this.living.radiusM; return [Math.tan(x / R), Math.tan(this.sides[face]! * y / R)]; }
   dir(face: number, x: number, y: number): Vector3 { return direction(face, ...this.uv(face, x, y)); }
@@ -123,7 +120,6 @@ function axesAt(d: Vector3, face: number): { x: Vector3; y: Vector3; heading: nu
   const x = unit(add(e, scale(d, -dot(e, d)))), t = standing(d, 0), heading = Math.atan2(dot(x, [...inFrame(t, [0, 1, 0])] as Vector3), dot(x, [...inFrame(t, [1, 0, 0])] as Vector3));
   return { x, y: [...inFrame(standing(d, heading), [0, 1, 0])] as Vector3, heading };
 }
-/** How far each node is from water, m, to BANK_M; that water's level, and whether it is the sea; of nodes in water, its depth, m. By steps over the lattice there and back. */
 function banks(s: LivingSheet, W: number, step: (x: number, y: number) => [number, number]) {
   const n = W * W, far = new Float32Array(n).fill(BANK_M), level = new Float32Array(n).fill(-1e4), sea = new Uint8Array(n), inside = new Float32Array(n);
   for (let o = 0; o < n; o++) { const z = s.h[o]!, v = s.water[o]!, deep = z < 0 ? -z : v > 0.25 ? Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2) : 0; if (deep > 0) { far[o] = 0; inside[o] = deep; level[o] = Math.max(z, 0); sea[o] = Number(z < 0); } }

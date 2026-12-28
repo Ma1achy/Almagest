@@ -1,8 +1,10 @@
 import { positionAt, type FramePosition } from '../../core/camera/frames';
 import { defaultContactOcclusion, type ContactOcclusionFace } from '../../makers/light/sources';
-import type { Contact } from '../solid/contact';
+import type { Cast, CastAsk, Hit } from '../solid/contact';
 
-export function contactShade(contact: Pick<Contact, 'cast'>, eye: FramePosition, reachM: number, beyond: ContactOcclusionFace = defaultContactOcclusion): ContactOcclusionFace {
+type Obstruction = Pick<Hit, 'state' | 'what'> | Pick<Exclude<Cast, Hit>, 'state'>;
+
+export function contactShade(contact: { cast(ask: CastAsk): Obstruction }, eye: FramePosition, reachM: number, beyond: ContactOcclusionFace = defaultContactOcclusion): ContactOcclusionFace {
   return {
     visibility(query) {
       const x = query.sourcePositionM[0] - query.observerPositionM[0], y = query.sourcePositionM[1] - query.observerPositionM[1], z = query.sourcePositionM[2] - query.observerPositionM[2];

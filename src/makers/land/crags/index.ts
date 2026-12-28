@@ -14,7 +14,6 @@ export const CRAG_MAKER = core.version;
 export const told = (c: CragCore): Float32Array<ArrayBuffer> => new Float32Array(c.memory.buffer.slice(c.at(), c.at() + 4 * c.size()));
 export const wordsOf = (c: CragCore): Uint32Array<ArrayBuffer> => new Uint32Array(c.memory.buffer.slice(c.words(), c.words() + 4 * c.count()));
 type V = [number, number, number];
-/** The old camera: its place, m, the way it looks, the angle across, rad; and the way to the sun. */
 export interface CragScene { eye: V; fwd: V; across: number; sun: V }
 let of: CragPlace | '' = '', is: CragScene | null = null, laid = false;
 export function askCrag<T>(id: CragPlace, f: (c: CragCore) => T): T {
@@ -23,10 +22,8 @@ export function askCrag<T>(id: CragPlace, f: (c: CragCore) => T): T {
 }
 export function cragScene(id: CragPlace): CragScene { askCrag(id, () => 0); return is!; }
 export const askLaid = <T>(id: CragPlace, f: (c: CragCore) => T): T => askCrag(id, c => { if (!laid) { c.lay(); laid = true; } return f(c); });
-/** Numbers for each thing of `things`: its mesh, the rows of its matrix 12, its tint 3. */
 export const THING = 16;
 export function things(id: CragPlace): { rows: Float32Array; corners: Uint32Array } { return askCrag(id, c => { c.lay(); laid = true; return { rows: told(c), corners: wordsOf(c) }; }); }
 export interface CragMesh { corners: Uint32Array; faces: Uint32Array; leaf: boolean }
 const read = (c: CragCore): CragMesh => { const [n, , leaf] = told(c), w = wordsOf(c); return { corners: w.slice(0, 7 * n!), faces: w.slice(7 * n!), leaf: !!leaf }; };
-/** `k` below 0: a conifer by itself, without its place. */
 export const meshOf = (id: CragPlace, k: number, share: number): CragMesh => k < 0 ? core.ask(c => { c.tree(-1 - k, share); return read(c); }) : askLaid(id, c => { madeRecord(c.mesh(k, share), `crag mesh ${k}`); return read(c); });

@@ -2,7 +2,6 @@ import { randF32 } from '../../core/random/rng';
 import { direction } from '../../core/math/cube';
 import type { Cell } from './kind';
 
-/** Number 0 to 1 for thing `n` of a cell and a question about it. */
 export type Chance = (n: number, question: number) => number;
 export function chanceIn(id: string, worldSeed: number, cell: Pick<Cell, 'at' | 'level' | 'layer'>): { seed: number; chance: Chance } {
   const name = [...id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261), [face, i, j] = cell.at;
@@ -13,9 +12,7 @@ export function chanceIn(id: string, worldSeed: number, cell: Pick<Cell, 'at' | 
 export const cellLevel = (radiusM: number, cellM: number): number => Math.min(24, Math.max(0, Math.round(Math.log2(2 * radiusM / cellM))));
 
 export const STONES = 'loose-stones';
-/** Widths of the largest of each size, m, each half of the one before. The first `BODIES` are drawn as bodies near the eye; the others belong to the ground. */
 export const WIDTHS = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625] as const, BODIES = 6;
-/** In widths: how wide a cell is. */
 export const CELL = 128;
 // source: ground-close place.rs (in widths)
 export const LATTICE = 0.95, AREA = 0.36;

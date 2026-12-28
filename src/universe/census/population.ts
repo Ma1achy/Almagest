@@ -18,11 +18,11 @@ export function sampleSpace(z: number, hosts: number, seed = 1, low = 9.5, high 
   for (let i = 0; i < hosts; i++) {
     const n = child({ hi: seed >>> 0, lo: i }, 1), logM = low + (i + uniform(n, 41)) * d, w = haloDensity(logM, z) * d;
     if (w < 1e-14) continue;
-    const m = det.pow(10, logM), path = pathOf(n, m, z);
+    const m = det.pow10(logM), path = pathOf(n, m, z);
     out.push({ galaxy: galaxy({ name: n, path, t }), weight: w });
     if (!withSatellites || logM < low + 0.4) continue;
-    const expected = 0.1 * det.pow(m / det.pow(10, low), 0.95), keep = Math.min(1, 10 / expected);
-    for (const g of satellites(n, path, t, det.pow(10, low), keep)) out.push({ galaxy: g, weight: w / keep });
+    const expected = 0.1 * det.pow(m / det.pow10(low), 0.95), keep = Math.min(1, 10 / expected);
+    for (const g of satellites(n, path, t, det.pow10(low), keep)) out.push({ galaxy: g, weight: w / keep });
   }
   return out;
 }
@@ -37,7 +37,7 @@ const fits = (g: Galaxy, w: Wish) => {
 };
 export function interest(g: Galaxy) {
   const m = det.log10(g.stars);
-  return Math.min(1, det.pow(10, 0.75 * (Math.min(m, 10.8) - 10.8))) * (0.25 + 0.5 * Math.min(1, g.arms) * g.armStrength + 0.35 * g.bar + 0.3 * g.ring + 0.8 * g.disturbed + 0.4 * g.clumpy + 0.25 * Math.min(1, (g.hi + g.h2) / g.stars));
+  return Math.min(1, det.pow10(0.75 * (Math.min(m, 10.8) - 10.8))) * (0.25 + 0.5 * Math.min(1, g.arms) * g.armStrength + 0.35 * g.bar + 0.3 * g.ring + 0.8 * g.disturbed + 0.4 * g.clumpy + 0.25 * Math.min(1, (g.hi + g.h2) / g.stars));
 }
 export type DrawFault = { kind: 'no-galaxy'; seed: number; wish: Wish; message: string };
 function pick(seed: number, wish: Wish, weight: (g: Galaxy) => number): Result<Galaxy, DrawFault> {

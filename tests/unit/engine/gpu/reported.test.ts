@@ -1,3 +1,4 @@
+import { recording } from './recording';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../../src/core/spawn';
 import { allowReload, safeArea, takeState } from '../../../../src/engine/gpu/recovery';
@@ -36,7 +37,7 @@ it('recognises bad records even when they are valid JSON', () => {
 });
 
 it('warns when memory hooks are denied', () => {
-  const device = { createBuffer: () => Object.freeze({ destroy() {} }), createTexture() {} } as unknown as GPUDevice;
+  const device = recording<GPUDevice>({ createBuffer: () => Object.freeze({ destroy() {} }), createTexture() {} });
   const tracker = new GpuMemoryTracker(device);
   device.createBuffer({ size: 1, usage: 0 });
   expect(tracker.active).toBe(false);
@@ -63,7 +64,7 @@ it('identifies the pass and reports failed scope inspection', async () => {
   const guard = new Faults().guard((_, f) => f(), () => {});
   expect(guard.run('stars', denied)).toMatchObject({ ok: false, error: { kind: 'encode', pass: 'stars' } });
   const fail = vi.fn();
-  const lease = new Lease({ pushErrorScope() {}, popErrorScope: denied } as unknown as GPUDevice, 0, fail);
+  const lease = new Lease(recording<GPUDevice>({ pushErrorScope() {}, popErrorScope: denied }), 0, fail);
   expect(lease.scope('nebula', () => 1)).toEqual({ ok: true, value: 1 });
   await lease.settled();
   expect(fail.mock.calls[0]![0].message).toContain('Could not check graphics errors');
@@ -79,8 +80,8 @@ it('releases rejected submissions without counting a fast frame', async () => {
 
 it('notifies a waiting measurement and clears stale readings on map failure', async () => {
   const ready = vi.fn(), buffer = { mapAsync: async () => denied(), destroy: vi.fn() };
-  const device = { createQuerySet() {}, createBuffer: () => buffer, queue: { submit() {} },
-    createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }) } as unknown as GPUDevice;
+  const device = recording<GPUDevice>({ createQuerySet() {}, createBuffer: () => buffer, queue: { submit() {} },
+    createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }) });
   const timing = new FlatTime(device);
   timing.begin(1);
   timing.eachMs.push(1);
@@ -99,7 +100,7 @@ it('notifies a waiting measurement and clears stale readings on map failure', as
 it('reports a failed lens shader when its request finishes', async () => {
   const device = { createBuffer() {}, createTexture() {}, createShaderModule() {}, createComputePipelineAsync: async () => denied() };
   const ready = vi.fn();
-  const lens = new BentLayer(device as unknown as GPUDevice, ready);
+  const lens = new BentLayer(recording<GPUDevice>(device), ready);
   lens['pipe']('cluster');
   await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
   reported('The sky through bent space cannot be drawn');

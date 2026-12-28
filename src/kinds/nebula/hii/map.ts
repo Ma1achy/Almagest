@@ -46,13 +46,11 @@ function bilinear(lv: HiiLevel, u: number, v: number, out: Float64Array, scale: 
     for (let c = 0; c < HII_CHANNELS; c++) out[c]! += w * lv.data[o + c]!;
   }
 }
-/** Angular width of a texel at level 0, radians (mean). */
 export const hiiTexel = (m: HiiMap) => Math.sqrt(4 * Math.PI) / m.levels[0]!.n;
-/** The map toward `dir`, averaged over `angle` radians. */
-export function sampleHii(m: HiiMap, dir: readonly number[], angle: number, out = new Float64Array(HII_CHANNELS)) {
+export function sampleHii(m: HiiMap, dir: readonly number[], angleRad: number, out = new Float64Array(HII_CHANNELS)) {
   out.fill(0);
   const [u, v] = octEncode(dir);
-  const lod = Math.min(m.levels.length - 1, Math.max(0, Math.log2(Math.max(angle / hiiTexel(m), 1e-9))));
+  const lod = Math.min(m.levels.length - 1, Math.max(0, Math.log2(Math.max(angleRad / hiiTexel(m), 1e-9))));
   const l = Math.min(Math.floor(lod), m.levels.length - 1), f = lod - l;
   bilinear(m.levels[l]!, u, v, out, 1 - f);
   if (f > 0) bilinear(m.levels[l + 1]!, u, v, out, f);
@@ -78,7 +76,6 @@ export function edgeValue(d: number, k: number, a: number) {
 
 export interface HiiRegion {
   map: HiiMap;
-  /** Displacement of the gas at a point (pc, region frame) by stirring; null for none. */
   stir?: ((p: readonly number[], width: number) => readonly number[]) | null;
   clump?: ((p: readonly number[], width: number) => number) | null;
 }
@@ -100,13 +97,6 @@ export function usedBefore(K: number, w: number, x: number) {
   return x <= w ? 0 : Math.exp(-K * (1 - x)) * x ** 3 * shellVolume(K * x, w / x);
 }
 
-/**
- * One piece of ray between two lookups. The front is the mean of the two; the
- * distance to it, d = R - r, runs straight from one end to the other.
- * glow: photons/s per pc^2 of column. sA, sB: share of the photons still left
- * at the ends (which lines shine). swept: H per cm^2 of wall crossed.
- * front: where along the piece d = 0, or -1.
- */
 export interface HiiPiece { t0: number; t1: number; glow: number; sA: number; sB: number; swept: number; front: number }
 export function hiiPiece(map: HiiMap, A: HiiKnot, B: HiiKnot): HiiPiece {
   const h = (x: number, y: number) => 0.5 * (x + y), dt = B.t - A.t;
@@ -127,11 +117,6 @@ export function hiiPiece(map: HiiMap, A: HiiKnot, B: HiiKnot): HiiPiece {
 }
 
 export interface HiiWalk { pieces: HiiPiece[]; knots: number }
-/**
- * Walk a ray (o relative to the source in pc, unit direction v) through the
- * region. `px`: pixel width in pc at distance t. `accuracy`: step near the
- * front in map texels.
- */
 export function walkHii(g: HiiRegion, o: readonly number[], v: readonly number[], t0: number, t1: number,
   px: (t: number) => number, accuracy = 1, minStep = 0, free = 0.6): HiiWalk {
   const b = o[0]! * v[0]! + o[1]! * v[1]! + o[2]! * v[2]!, c = o[0]! ** 2 + o[1]! ** 2 + o[2]! ** 2;

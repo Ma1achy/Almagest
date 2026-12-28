@@ -1,3 +1,4 @@
+import type { UnitInterval } from '../../core/units';
 import { broken } from '../../core/result';
 import type { Item, Made, MadeParts } from '../../makers/records/things';
 import type { Lamp } from '../../core/light/lamp';
@@ -24,23 +25,22 @@ export interface PlaceContext<S = unknown> {
   whole?: boolean;
   seed: number;
   settings: S;
-  body?: { id: string; radiusM: number; gravity: number;   land?: Land };
+  body?: { id: string; radiusM: number; gravity: number; land?: Land };
   fields: Fields;
-  /** 0 to 1, for this cell, this thing and this question, always the same. */
-  chance(n: number, question: number): number;
-  chanceIn(cell: Cell): (n: number, question: number) => number;
+  chance(n: number, question: number): UnitInterval;
+  chanceIn(cell: Cell): (n: number, question: number) => UnitInterval;
 }
 
 export interface Setting { default: number | boolean | string; range?: readonly [number, number]; choices?: readonly string[]; unit?: string; help: string }
 export type SettingsSpec = Readonly<Record<string, Setting>>;
-export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default'] extends boolean ? boolean : T[K]['default'] extends number ? number : string };
+type SettingValue<V> = V extends boolean ? boolean : V extends number ? number : string;
+export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: SettingValue<T[K]['default']> };
 
 export interface Tally { count: number; what: string; tallM: number }
 export interface Share<T> { share(): readonly T[] }
 export interface PointForm {
   halfM: readonly [number, number, number];
-  /** Its middle on those axes, m; the thing's origin when left out. */
-  at?: readonly [number, number, number];
+  at?: readonly [xM: number, yM: number, zM: number];
   material: MaterialRow;
   filled?: number;
   lamp?: readonly [kelvin: number, share: number];
@@ -59,14 +59,7 @@ export interface Level<R> extends LevelMesh {
   whole?: true;
 }
 
-/**
- * Shader functions, with the kind's id in front (`-` becomes `_`; here K). They bind nothing. src/engine/shaders/kind.wgsl has the types.
- *   fn K_pose(it: Head, piece: u32, v: u32) -> Vertex       // a corner, in the item's axes and metres
- *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
- * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below. Piece i of a thing is at it.pieces + i * PIECE_WORDS.
- */
-/** `veil`: text for the light alone, with fn K_veil(it: Head, m: Matter, light: vec3f, p: vec3f, d: vec3f, far: f32) -> vec3f: what lies between the eye and the kind's own surface (m on the view's axes). It may use all that lights things. */
-export interface GpuPart { wgsl: string; sky?: true; panes?: true;   gloss?: true; veil?: string }
+export interface GpuPart { wgsl: string; sky?: true; panes?: true; gloss?: true; veil?: string }
 
 export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> {
   id: string;
@@ -78,7 +71,9 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   alone?: true;
   imagined?: true;
 
-  place?: { layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean;   carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
+  place?: {
+    layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; carried?: true }[];
+    items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
     steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
     counts?(item: Item<R, P>): number;
     tally?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Generator<undefined, Tally | null> };
@@ -105,7 +100,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   joints?: Joints<R, Moment>;
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
-  jobs?: Readonly<Record<string, Job<any, Made> & {   of?(r: R): object }>>;
+  jobs?: Readonly<Record<string, Job<object, Made> & {   of?(r: R): object }>>;
   builds?: Readonly<Record<string, Build<R>>>;
   fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };
   gpu?: GpuPart;
@@ -113,7 +108,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
 
 export type DrawnKind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> = Kind<S, R, P, T> & { gpu: GpuPart };
 
-export type AnyKind = Kind<any, any, any, any>;
+export type AnyKind = Kind<RowSpec, object, any, SettingsSpec>;
 export type AnyDrawnKind = AnyKind & { gpu: GpuPart };
 export function* unrested<T extends object>(steps: Iterable<T | Share<T> | undefined>): Iterable<T> { for (const x of steps) if (x && !('share' in x)) yield x; }
 
@@ -124,7 +119,8 @@ export function worldKind<S extends RowSpec, R extends object, P extends object 
   const first = k.levels[0] ?? wrong('it has no level');
   if (first.needs || first.more?.some(m => m.needs)) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
   k.levels.forEach((l, i) => {
-    if ((l.more?.length ?? 0) !== (first.more?.length ?? 0)) wrong(`level ${i} has ${1 + (l.more?.length ?? 0)} meshes and level 0 has ${1 + (first.more?.length ?? 0)}: a mesh without a part in a level has corners 0`);
+    if ((l.more?.length ?? 0) !== (first.more?.length ?? 0)) wrong(`level ${i} has ${1 + (l.more?.length
+      ?? 0)} meshes and level 0 has ${1 + (first.more?.length ?? 0)}: a mesh without a part in a level has corners 0`);
     if (l.whole && i && !k.levels[i - 1]!.whole) wrong(`level ${i} stands for the whole thing and level ${i - 1} does not`);
   });
   k.levels.forEach((level, i) => [level, ...level.more ?? []].forEach((l, _, all) => {

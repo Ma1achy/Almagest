@@ -13,12 +13,12 @@ export class World extends Scene {
   stuff(name: string, f: () => Stuff): number { let made: Stuff | undefined; const i = this.material(name, () => { made = f(); return stuffMaterial(made); }); if (made) this.rows.set(i, made); return i; }
 }
 export interface Laid { h: (x: number, y: number) => number; mat: (x: number, y: number, z: number) => number; tone?: (x: number, y: number) => V3; far?: number }
-/** Loss that climbs toward the blue, as iron, tar and most pigments give: a at .55 um, falling by e over w um. */
+// source: exponential UV/blue absorption edge, a at 0.55 um, e-folding width w um
 export const brown = (a: number, w = 0.06) => (u: number): number => a * Math.exp(-(u - 0.55) / w);
 export const dip = (a: number, at: number, w: number) => (u: number): number => a * Math.exp(-(((u - at) / w) ** 2));
 export const sum = (...l: Law[]) => (u: number): number => l.reduce<number>((s, x) => s + ask(x, u), 0);
 export const steps = (q: [number, number][]) => (u: number): number => { if (u <= q[0]![0]) return q[0]![1]; for (let i = 1; i < q.length; i++) if (u <= q[i]![0]) { const [a, b] = [q[i - 1]!, q[i]!]; return a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]); } return q[q.length - 1]![1]; };
-/** Scatter by things smaller than the wave (p 4) to much larger (p 0); a at .55 um. */
+// source: power-law scattering a * (u / 0.55)^-p (Rayleigh p=4 to geometric p=0)
 export const mist = (a: number, p = 1.2) => (u: number): number => a * (u / 0.55) ** -p;
 export const GLASS_EPS = steps([[8, 0.92], [8.8, 0.62], [9.4, 0.55], [10.5, 0.84], [12, 0.93]]);
 // source: ESTIMATE, sulphur band edge 2.63 eV at 300 K (1/m)

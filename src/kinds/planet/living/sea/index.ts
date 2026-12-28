@@ -1,4 +1,4 @@
-/** The sea of a living planet for the wave passes of kinds/planet/sea/pass.gpu.ts: the old makers' own (sea-maker/), and the wind of a place. Metres, the wind along x. */
+// source: sea-maker/
 import { half } from '../../data';
 import type { SeaPlan } from '../../sea/plan';
 import type { Made } from './plan';

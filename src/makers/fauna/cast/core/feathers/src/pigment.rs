@@ -1,44 +1,66 @@
 //! source: Kubelka-Munk finite layer
 use crate::m::*;
 
-/// Wavelengths of the three channels, nm.
 #[derive(Clone, Copy, Debug)]
 pub struct Bands(pub [f32; 3]);
 pub const VISIBLE: Bands = Bands([610.0, 550.0, 465.0]);
 pub const NEAR_IR: Bands = Bands([1050.0, 900.0, 780.0]);
 pub const ULTRAVIOLET: Bands = Bands([390.0, 365.0, 340.0]);
 
-/// What lies in one place on one feather. Amounts are absorption at 550 nm over scattering, for one vane.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Dose {
     pub eu: f32,
     pub ph: f32,
     pub yellow: f32,
     pub red: f32,
-    /// Ordered sponge in the barbs: strength and peak wavelength (nm).
+
     pub blue: f32,
     pub peak: f32,
-    /// Stack of melanin rods in the barbules: strength and the peak seen square on (nm).
+
     pub film: f32,
     pub film_peak: f32,
-    /// Extra polish of the cortex, 0..1.
+
     pub gloss: f32,
 }
 impl Dose {
-    pub fn eu(x: f32) -> Dose { Dose { eu: x, ..Default::default() } }
-    pub fn mel(eu: f32, ph: f32) -> Dose { Dose { eu, ph, ..Default::default() } }
+    pub fn eu(x: f32) -> Dose {
+        Dose { eu: x, ..Default::default() }
+    }
+    pub fn mel(eu: f32, ph: f32) -> Dose {
+        Dose { eu, ph, ..Default::default() }
+    }
     pub fn mix(self, o: Dose, t: f32) -> Dose {
         let t = sat(t);
         let l = |a: f32, b: f32| a + (b - a) * t;
         let q = |a: f32, b: f32| l(a.sqrt(), b.sqrt()).powi(2);
-        let peak = |a: f32, sa: f32, b: f32, sb: f32| if sa <= 0.0 { b } else if sb <= 0.0 { a } else { l(a, b) };
+        let peak = |a: f32, sa: f32, b: f32, sb: f32| {
+            if sa <= 0.0 {
+                b
+            } else if sb <= 0.0 {
+                a
+            } else {
+                l(a, b)
+            }
+        };
         Dose {
-            eu: q(self.eu, o.eu), ph: q(self.ph, o.ph), yellow: q(self.yellow, o.yellow), red: q(self.red, o.red),
-            blue: l(self.blue, o.blue), peak: peak(self.peak, self.blue, o.peak, o.blue),
-            film: l(self.film, o.film), film_peak: peak(self.film_peak, self.film, o.film_peak, o.film), gloss: l(self.gloss, o.gloss),
+            eu: q(self.eu, o.eu),
+            ph: q(self.ph, o.ph),
+            yellow: q(self.yellow, o.yellow),
+            red: q(self.red, o.red),
+            blue: l(self.blue, o.blue),
+            peak: peak(self.peak, self.blue, o.peak, o.blue),
+            film: l(self.film, o.film),
+            film_peak: peak(self.film_peak, self.film, o.film_peak, o.film),
+            gloss: l(self.gloss, o.gloss),
         }
     }
-    pub fn times(mut self, k: f32) -> Dose { self.eu *= k; self.ph *= k; self.yellow *= k; self.red *= k; self }
+    pub fn times(mut self, k: f32) -> Dose {
+        self.eu *= k;
+        self.ph *= k;
+        self.yellow *= k;
+        self.red *= k;
+        self
+    }
 }
 pub const WHITE_SX: f32 = 1.45;
 /// source: ESTIMATE, exponential melanin absorption relative to 550 nm
@@ -57,15 +79,23 @@ pub fn layer(ks: f32, sx: f32) -> (f32, f32) {
     let d = a * s + b * c;
     (s / d, b / d)
 }
-/// A bell of the given width as one channel sees it (each channel takes in about 70 nm).
+
 fn bell(nm: f32, peak: f32, width: f32) -> f32 {
     let mut s = 0.0;
-    for k in -2..=2 { let x = (nm + 17.0 * k as f32 - peak) / width; s += (-0.5 * x * x).exp(); }
+    for k in -2..=2 {
+        let x = (nm + 17.0 * k as f32 - peak) / width;
+        s += (-0.5 * x * x).exp();
+    }
     s / 5.0
 }
 #[derive(Clone, Copy, Debug)]
-pub struct Look { pub back: V, pub through: V,   pub film: V, pub gloss: f32 }
-/// `wet` 0..1: water fills the gaps between barbs, so less light is scattered and more is taken in.
+pub struct Look {
+    pub back: V,
+    pub through: V,
+    pub film: V,
+    pub gloss: f32,
+}
+
 pub fn look(d: &Dose, bands: Bands, cos: f32, wet: f32) -> Look {
     let sx = WHITE_SX * (1.0 - 0.60 * wet);
     let (mut r, mut t, mut f) = ([0.0f32; 3], [0.0f32; 3], [0.0f32; 3]);
@@ -73,12 +103,15 @@ pub fn look(d: &Dose, bands: Bands, cos: f32, wet: f32) -> Look {
     for i in 0..3 {
         let nm = bands.0[i];
         let (a, b) = layer(absorb(d, nm) * (1.0 + 1.3 * wet), sx);
-        r[i] = a; t[i] = b;
+        r[i] = a;
+        t[i] = b;
         if d.blue > 0.0 {
             let p = d.peak * (1.0 - 0.05 * sin2);
             let q = (d.blue * bell(nm, p, 48.0)).min(0.85) * (1.0 - 0.35 * wet);
-            r[i] = r[i] + q * (1.0 - r[i]); t[i] *= 1.0 - q;
-            let left = 1.0 - r[i]; t[i] = t[i].min(left);
+            r[i] = r[i] + q * (1.0 - r[i]);
+            t[i] *= 1.0 - q;
+            let left = 1.0 - r[i];
+            t[i] = t[i].min(left);
         }
         if d.film > 0.0 {
             let p = d.film_peak * (1.0 - sin2 / (1.75 * 1.75)).sqrt();

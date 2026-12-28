@@ -17,13 +17,8 @@ import { isWater, waterPlace } from './landforms-water/place.ts';
 
 export const hasCloud = (site: string): boolean => isFire(site) ? !!(SHOTS[site.slice(5)]!.gas || SHOTS[site.slice(5)]!.ash) && site !== 'fire-smoker-ground' : site === 'water-falls' || STEAMING.has(site) || smoking(site) || faultSmokes(site);
 const STEAMING = new Set(['spring-ground', 'spring-air', 'spring-pool', 'spring-mats', 'geyser', 'mud-pots', 'fumaroles', 'tepui', 'w-enceladus-stripes'].map(x => `kind-${x}`));
-/** Words before the grid (mist.wgsl, mist_store). */
 export const CLOUD_HEAD = 16;
-/** Steps of heat from 600 to 24000 K for which the page writes the bands' light behind a grid that melt lights (engine/body/cloud.ts); a grid keeps room for them. */
 export const GLOW_STEPS = 64;
-/** `words`: the head, loss as a share of the thickest in bytes of its square root, then for each coarser node what is left of the sun (16 bits) and of the open sky (16 bits);
- *  where melt or lightning lights it, for each node how much light and how hot (16 bits each, makers/land/lava-places/heat.ts), and room for GLOW_STEPS colours, whose place `glow` says.
- *  `at`: the box's middle on the place's plane and its height, m; `half`: half its sides. `from`, `R`: where the plane touches its world, and the radius of that. */
 export interface CloudMade { words: Uint32Array<ArrayBuffer>; at: [number, number, number]; half: [number, number, number]; most: number; from: [number, number]; R: number; glow?: number }
 export interface CloudAsk { site: string;   sun: readonly [number, number, number] }
 

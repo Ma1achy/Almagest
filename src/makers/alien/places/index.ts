@@ -73,7 +73,7 @@ export const isFolk = (id: string): id is FolkPlace => id in FOLK;
 export const folkOf = (id: FolkPlace) => FOLK[id]!;
 function folkView(id: FolkPlace, cam = 'far') {
   const R = people(id.slice(5)) as Folk & { seed: number; look: { stuff: unknown; place: { land?: unknown[]; views: Record<string, { reach?: number; skip?: string[] }> } } }, L = { stuff: R.look.stuff, place: R.look.place, seed: R.seed } as never, w = R.look.place.views[cam]!, v = shown(L, cam, height((R.look.place.land ?? []) as never, R.seed)) as { eye: Vector3; k: Record<string, unknown> };
-  return { scene: (make(L, { eye: v.eye, reach: w.reach ?? 900, skip: w.skip }) as Built).scene as unknown as Scene, view: v.k };
+  return { scene: (make(L, { eye: v.eye, reach: w.reach ?? 900, skip: w.skip }) as Built).scene, view: v.k };
 }
 export type PeoplePlace = keyof typeof PEOPLED;
 export const PEOPLE_PLACES = Object.keys(PEOPLED) as readonly PeoplePlace[];
@@ -123,6 +123,13 @@ export function alienScene(v: AlienView): AlienScene {
   const made = requestScene(v);
   return made.ok ? made.value : broken(`Invalid recorded view ${sceneKey(v)}: ${made.error.kind}`);
 }
+const nums = (v: unknown): v is readonly number[] => Array.isArray(v) && v.every(x => typeof x === 'number');
+function isOldView(v: unknown): v is OldView {
+  return typeof v === 'object' && v !== null && 'eye' in v && 'look' in v && 'fov' in v && nums(v.eye) && nums(v.look) && typeof v.fov === 'number';
+}
+function hasRim(v: OldView): v is OldView & { orb: readonly number[]; star: readonly number[]; sun: readonly number[] } {
+  return nums(v.orb) && nums(v.star) && nums(v.sun);
+}
 export function requestScene(v: AlienView): Result<AlienScene, ViewFault> {
   if (!ALIENS.includes(v.id)) return failed({ kind: 'place', name: v.id });
   const key = sceneKey(v), had = made.get(key);
@@ -133,9 +140,10 @@ export function requestScene(v: AlienView): Result<AlienScene, ViewFault> {
     const wildView = isWild(v.id) ? view(`${v.id}-${!v.cam || v.cam === 'orbit' ? 'wide' : v.cam}`, words) : undefined;
     if (wildView && !wildView.ok) return wildView;
     const old = isAbove(v.id) ? aboveView(v.id, HOMES[homeWorld(v.id)]!.radius) : isPeopled(v.id) ? SETTLED[v.id]!(words) : isTooled(v.id) ? USED[v.id.slice(5)]!(words) : isFolk(v.id) ? folkView(v.id, v.cam) : isDark(v.id) ? darkView(v.id) : v.id === 'table' ? tableScene((v.cam ?? 'wide') as TableView, words) : isIsle(v.id) ? isleView(v.id) : isSea(v.id) ? { scene: new Scene(), view: seaView(v.id) } : isOther(v.id) ? otherView(v.id, v.cam) : isCousin(v.id) ? cousinView(v.id, v.cam) : hasAnimals(v.id) ? animalView(v.id, v.cam, words) : isStudio(v.id) ? built(v.id) : isLife(v.id) ? lifeShot(v.id, v.cam) : wildView ? wildView.value : v.id in OF_HOLM ? VIEWS[v.cam ?? OF_HOLM[v.id]![0]!]!(words) : WORLDVIEWS[v.id]!(words), radiusM = isFolk(v.id) ? folkRadius(v.id) : isOther(v.id) ? LIFE_RADIUS_M : isDark(v.id) ? DARK_RADIUS_M : isIsle(v.id) ? ISLE_WORLD.radiusM : isSea(v.id) ? seaSeen(seaOf(v.id)).world.radiusM : isCousin(v.id) ? cousinRadius(v.id) : isStudio(v.id) ? stageOf(v.id).R : isLife(v.id) ? LIFE_RADIUS_M : isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(homeWorld(v.id)).radius;
-    const s: AlienScene = { scene: old.scene, view: old.view as unknown as OldView, radiusM };
+    if (!isOldView(old.view)) broken(`Malformed view for ${sceneKey(v)}`);
+    const s: AlienScene = { scene: old.scene, view: old.view, radiusM };
     if (isPeopled(v.id)) s.scene.people = v.id.split('-')[0]!;
-    if (s.view.orb && s.view.star) rim(s.scene, s.view as unknown as Parameters<typeof rim>[1]);
+    if (hasRim(s.view)) rim(s.scene, s.view);
     if (isStudio(v.id)) shine(s.scene, stageOf(v.id), s.view.eye);
     if (made.size >= MOST) made.delete(made.keys().next().value!);
     made.set(key, s);
@@ -154,4 +162,6 @@ export function bareOf(id: Told | FolkPlace): { bare?: Bare; level: number | nul
 export function studioLand(id: StudioId): Pick<Scene, 'land' | 'pools'> { return quietly(() => { LOOK.last = 'ground'; return built(id).scene; }); }
 export function lifeLand(id: LifeId | OtherId): World { if (isOther(id)) return alienScene({ id }).scene as World; return quietly(() => { LOOK.last = 'ground'; return lifeShot(id).scene; }); }
 export const keptAs = (v: AlienView): string => `${v.id}-${v.cam ?? (isWild(v.id) ? 'wide' : isCousin(v.id) ? 'eye' : isOther(v.id) ? 'stand' : OF_HOLM[v.id]?.[0] ?? '')}${Object.entries(v.words ?? {}).map(([k, x]) => ` ${k}=${x}`).join('')}`;
-export const oldView = (v: AlienView): OldView => isSea(v.id) ? seaView(v.id) : v.cam === 'orbit' && v.id in ORBITS ? { ...orbitView(v.id, wild(PLACES[v.id]!.world).radius) } : (kept as unknown as Record<string, OldView>)[keptAs(v)] ?? alienScene(v).view;
+const KEPT: Readonly<Record<string, unknown>> = kept;
+const keptView = (key: string): OldView | undefined => { const v = KEPT[key]; return isOldView(v) ? v : undefined; };
+export const oldView = (v: AlienView): OldView => isSea(v.id) ? seaView(v.id) : v.cam === 'orbit' && v.id in ORBITS ? { ...orbitView(v.id, wild(PLACES[v.id]!.world).radius) } : keptView(keptAs(v)) ?? alienScene(v).view;

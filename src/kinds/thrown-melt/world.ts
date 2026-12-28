@@ -9,12 +9,13 @@ import type { Vector3 } from '../../core/matter/types';
 import { faceOf } from '../../core/math/cube';
 import { siteOf, TURN, there } from '../../makers/worlds/site-place';
 
-/** One cloud of clots: where its middle is on the place's plane, m; half the box round it; how many, and how many of them are wide; the mean of their heat, K, and of their share of a black body's light. */
-export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: number; share: number }
+type Kelvin = number;
+type Metres = number;
+
+export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: Kelvin; share: number }
 export const WORDS = 6;
 const WIDE_M = 0.12;
-/** Farthest a clot can go in one picture, m, and the widest one: what the words can say. */
-export const FAR = 64, WIDEST = 4;
+export const FAR: Metres = 64, WIDEST: Metres = 4;
 const STROKE_S = 0.02;
 export const JET = 'jet';
 let jet: Float32Array | null = null;
@@ -30,7 +31,16 @@ export function meltsOf(site: string): Melt[] {
       const r = d[q + 6]!, g = glows(d, q), w = r * r; if (r > WIDE_M) wide++; area += w; warm += w * g.kelvin; share += w * g.share;
       for (let a = 0; a < 3; a++) { const x = d[q + a]!, y = x + d[q + 3 + a]! * open; lo[a] = Math.min(lo[a]!, Math.min(x, y) - 2 * r); hi[a] = Math.max(hi[a]!, Math.max(x, y) + 2 * r); }
     }
-    return [{ site, bolts, count: n, wide, mid: lo.map((x, a) => (x + hi[a]!) / 2) as unknown as Vector3, half: lo.map((x, a) => (hi[a]! - x) / 2) as unknown as Vector3, kelvin: warm / area, share: share / area }];
+    return [{
+      site,
+      bolts,
+      count: n,
+      wide,
+      mid: [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2],
+      half: [(hi[0]! - lo[0]!) / 2, (hi[1]! - lo[1]!) / 2, (hi[2]! - lo[2]!) / 2],
+      kelvin: warm / area,
+      share: share / area,
+    }];
   });
 }
 export function streaks(m: Melt): Made {

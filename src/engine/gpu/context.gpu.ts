@@ -22,7 +22,6 @@ const outOfMemory = (error: unknown, message: string) => error instanceof Memory
 
 export { Lease } from './lease.gpu';
 
-/** After a loss: a graphics process that has just died is given time to start. */
 const LOSS_WAIT_MS = 3000;
 const OUR_FAULT_MS = 10_000;
 const ATTEMPTS = 3;
@@ -36,7 +35,6 @@ export class GpuContext {
     return this.population;
   }
   universe: import('../../universe/sky').SkySource | null = null;
-  /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;
   onOpticsReady?: (behind?: boolean) => void;
   phase: Phase = 'starting';
@@ -57,7 +55,6 @@ export class GpuContext {
   picture?: { show(cover?: boolean): void };
   onGood?: () => void;
   buildId = '';
-  /** Pixels of the last display frame: the area an unexplained loss is charged to. */
   renderArea = 0;
   safeArea: number | null = null;
   probeArea = false;
@@ -388,7 +385,12 @@ export class GpuContext {
   }
 
   private sayStopped() {
-    if (this.faults.stopped) this.tell('stopped', `This view cannot be drawn in full: ${this.faults.stopped.length > 300 ? `${this.faults.stopped.slice(0, 90)} ... ${this.faults.stopped.slice(-200)}` : this.faults.stopped}`, () => this.rebuild('asked for'), 'Try again');
+    if (this.faults.stopped) this.tell(
+      'stopped',
+      `This view cannot be drawn in full: ${this.faults.stopped.length > 300 ? `${this.faults.stopped.slice(0, 90)} ... ${this.faults.stopped.slice(-200)}` : this.faults.stopped}`,
+      () => this.rebuild('asked for'),
+      'Try again'
+    );
   }
 
   noPicture(pass: string) { this.faults.blank(pass); this.picture?.show(true); this.sayStopped(); }
@@ -497,7 +499,9 @@ export class GpuContext {
       this.fault = undefined;
       if (!device) return this.again('Asking for a graphics device.');
       this.failures = 0;
-      this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); heard(this.buildOn(this.take(device)), 'Setting the graphics up ended in an error');
+      this.phase = 'starting';
+      this.tell('recovering', 'Setting the graphics up again.');
+      heard(this.buildOn(this.take(device)), 'Setting the graphics up ended in an error');
     }), label);
     this.onChange();
   }

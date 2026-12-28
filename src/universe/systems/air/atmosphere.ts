@@ -1,3 +1,4 @@
+import * as det from '../../det';
 import { atomicMassU as atom, elements, emptyInventory, inventory, totalMass, type Inventory } from '../../elements';
 import { gravity, type Body } from '../record';
 import { nitrogen, type Gases } from './sea';
@@ -41,7 +42,7 @@ export function atmosphere(body: Body, bulk: Inventory, gas: number, envelope: I
   const gases = climate ?? dryGas(bulk, body.warmth);
   if (pressurePa > 0) {
     // source: hydrostatic column mass P/g, limited by the mass of each element available
-    const perPa = 4 * Math.PI * body.radius ** 2 / (gravity(body) * body.mass);
+    const perPa = 4 * Math.PI * det.whole(body.radius, 2) / (gravity(body) * body.mass);
     const unit = airMass(gases, nitrogen(gases));
     for (const e of elements) if (unit[e] > 0) pressurePa = Math.min(pressurePa, bulk[e] / (unit[e] * perPa));
     for (const e of elements) air[e] = Math.min(bulk[e], pressurePa * perPa * unit[e]);

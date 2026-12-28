@@ -4,9 +4,9 @@ const K = 24u;
 const PAGES = 2u;
 const WORDS = 8u;
 // end of the rows of SHEET
-struct Sheet { c: vec4f, e: vec4f, n: vec4f, k: vec4f, at: vec4u }   // the page's axes in this frame, w: the frame's origin along each, km; k: texel, half its width in texels; at: its first word, first number of its clear table
+struct Sheet { c: vec4f, e: vec4f, n: vec4f, k: vec4f, at: vec4u }
 struct Sky {
-  r: f32, top: f32, gone: f32, sheets: u32,   // gone: hours since the billows lay as their block has them
+  r: f32, top: f32, gone: f32, sheets: u32,
   body: array<vec4f, 3>,
   sheet: array<Sheet, PAGES>,
   puff: array<vec4f, 8>,
@@ -46,7 +46,6 @@ fn billow(p: vec3f) -> vec4f {
 }
 
 struct Read { c: array<f32, 24>, tx: f32 }
-// Where a point lies on sheet s, in texels; x below 0: not on it.
 fn on_sheet(s: u32, p: vec3f) -> vec2f {
   let rr = sky.r + height_of(p); let q = vec3f(dot(sky.sheet[s].e.xyz, p) + sky.sheet[s].e.w, dot(sky.sheet[s].n.xyz, p) + sky.sheet[s].n.w, dot(sky.sheet[s].c.xyz, p) + sky.sheet[s].c.w) / rr;
   if (q.z < -0.2) { return vec2f(-1.0); }
@@ -91,7 +90,6 @@ fn sky_read(p: vec3f) -> Read {
   }
   return got;
 }
-// How far a ray that climbs or sinks by `am` a km may go from height z without meeting cloud, km; 0: not known to be clear.
 fn clear_way(p: vec3f, z: f32, am: f32) -> f32 {
   for (var s = 0u; s < sky.sheets; s++) {
     let u = on_sheet(s, p); if (u.x < 0.0) { continue; } let h = sky.sheet[s].k.y; if (max(abs(u.x - h), abs(u.y - h)) / h > 0.85) { continue; }
@@ -184,7 +182,6 @@ fn cloud_at(p: vec3f, foot: f32) -> Cloud {
   let ice = sm(6.0, 10.0, z); o.drops = lo + mi + de * (1.0 - ice); o.ice = hi + de * ice; o.c = c;
   return o;
 }
-// Rain below a storm, 1/km: shafts that hang from the base, lean with the wind and thin out as drops dry on the way down.
 fn rain_at(p: vec3f, foot: f32, c: Cloud) -> f32 {
   let much = c.c[11]; if (much < 0.2) { return 0.0; } let z = height_of(p); let b = max(c.c[3], 0.5); if (z > b + 0.25 || z < 0.0) { return 0.0; }
   let h = b - z; let up = up_at(p); let e = east_of(up); let u = on_body(vec3f(p.xy, p.z + sky.r) - (e * c.c[20] + cross(up, e) * c.c[21]) * (0.018 * h)); let q = u * (6371.0 / length(u)); var m = 0.0; var L = array<f32, 4>(3.1, 1.3, 0.55, 0.24); var A = array<f32, 4>(0.7, 0.65, 0.5, 0.35);

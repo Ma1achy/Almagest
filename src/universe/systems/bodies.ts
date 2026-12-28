@@ -9,9 +9,9 @@ import { G, EARTH_KG, EARTH_M, SUN_K } from './record';
 const pow = det.pow;
 /** Radius (suns), temperature (K) of an ordinary star of this mass (suns). */
 export function dwarf(m: number): { radius: number; temperature: number } {
-  const light = m < .43 ? .23 * pow(m, 2.3) : m < 2 ? pow(m, 4) : m < 55 ? 1.4 * pow(m, 3.5) : 32000 * m;
+  const light = m < .43 ? .23 * pow(m, 2.3) : m < 2 ? det.whole(m, 4) : m < 55 ? 1.4 * pow(m, 3.5) : 32000 * m;
   const r = m < 1 ? pow(m, .85) : pow(m, .6), t = SUN_K * pow(light / (r * r), .25);
-  return t > 50000 ? { radius: Math.sqrt(light) * (SUN_K / 50000) ** 2, temperature: 50000 } : { radius: r, temperature: t };
+  return t > 50000 ? { radius: Math.sqrt(light) * det.whole(SUN_K / 50000, 2), temperature: 50000 } : { radius: r, temperature: t };
 }
 const planck062Um = (tempK: number) => 1 / (det.exp(23205.9 / tempK) - 1);
 export const redLight = (radius: number, temperature: number) => radius * radius * planck062Um(temperature) / planck062Um(SUN_K);
@@ -53,7 +53,7 @@ export function radiusOf(m: number, iron: number, water: number, gas: number, fl
   const core = solid(m * (1 - gas), iron, water);
   if (gas <= 1e-5) return core;
   const skirt = 2.06 * pow(clamp(m, .8, 60), -.21) * pow(Math.min(gas, .2) / .05, .59) * pow(clamp(flux, 1e-3, 1000), .044) * pow(clamp(ageGyr, .1, 12) / 5, -.18);
-  const pull = G * m * EARTH_KG / ((core + skirt) * EARTH_M) ** 2, skin = 9 * 1.380649e-23 * warmth / (3.886e-27 * pull) / EARTH_M;
+  const pull = G * m * EARTH_KG / det.whole((core + skirt) * EARTH_M, 2), skin = 9 * 1.380649e-23 * warmth / (3.886e-27 * pull) / EARTH_M;
   const thin = Math.min(core + skirt + Math.min(skin, 1), 4 * core);
   if (gas <= .2) return thin;
   const h = hydrogen(m), s = solid(m, iron, water), swollen = 4.94 * smooth(1000, 2300, warmth) * clamp(pow(m / 317.83, -.3), .6, 1.5);

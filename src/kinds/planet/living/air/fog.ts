@@ -4,10 +4,8 @@ import type { Vector3 } from '../../../../core/light/sunlight';
 import { CLIMATE_SIDE, eastOf, readAt, type Globe } from '../../../../makers/worlds/living/globe';
 import type { LandUnder } from '../ground/under';
 
-/** The sun over the ground by the clock: longitude where it stood at hour 0, and its height over the equator, radians. */
-export interface SunWay { noon: number; high: number; /** Radians an hour that it moves to growing longitudes; 0 where it stands. */ turn: number }
+export interface SunWay { noon: number; high: number; turn: number }
 const LONG_H = 14;
-/** Hours since the sun set, or 0 by day; hours since it rose, or Infinity by night; how long the night before was. */
 export function nightAt(d: Vector3, way: SunWay, hours: number): { dark: number; risen: number; night: number } {
   const turn = 2 * Math.PI, inDay = way.turn ? turn / Math.abs(way.turn) : Infinity, lat = Math.asin(clamp(d[2], -1, 1));
   let a = Math.atan2(d[1], d[0]) - way.noon - way.turn * hours; a -= turn * Math.round(a / turn); if (way.turn > 0) a = -a;
@@ -16,12 +14,10 @@ export function nightAt(d: Vector3, way: SunWay, hours: number): { dark: number;
   if (Math.abs(a) < half) return { dark: 0, risen: (a + half) / turn * inDay, night };
   return { dark: (a > 0 ? a - half : a + turn - half) / turn * inDay, risen: Infinity, night };
 }
-/** K that a clear night has taken from the air near the ground after so many hours. */
 export const cooled = (hours: number) => 9 * (1 - Math.exp(-hours / 4));
 /** K between warmth and dew point: a fifth of the percent that is missing (Lawrence 2005). */
 export const toDew = (moist: number) => 20 * (1 - moist);
 
-/** Base and top over the sea, km; depth of cloud, 1/km, 0 for none. */
 export interface Fog { base: number; top: number; thick: number }
 function stays(under: LandUnder, d: Vector3, grainKm: number): number {
   const E = eastOf(d), M = cross(d, E), a = 1.5 * grainKm / under.radiusKm, h = (e: number, m: number) => under.height(unit(add(d, add(scale(E, e * a), scale(M, m * a)))), grainKm);

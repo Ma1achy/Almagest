@@ -2,10 +2,16 @@
 import { Rand, clamp, mix, sat, smooth } from '../living-ground/kit.ts';
 import { type BeastPlan, type Genome, type Home, founders, kin } from './genome.ts';
 
+type Nanometres = number;
+type Metres = number;
+type Celsius = number;
+type GramsCPerM2Day = number;
+type UnitShare = number;
+type PerM2 = number;
 export interface Sea {
-  seed: number;   light: number; /** Wavelength that has most of them, nm. */ best: number; /** Distance at which a black thing is lost to sight, m. */ see: number;
-    depth: number; clear: number;   bar: number; /** C. */ T: number;   oxygen: number;
-    lime: number; /** Food made by light in the water above, and by springs here, gC a square metre a day. */ grown: number; spring: number;   shelter: number;   roof: number;   kinship?: number;
+  seed: number; light: number; best: Nanometres; see: Metres;
+  depth: Metres; clear: Metres; bar: number; T: Celsius; oxygen: number;
+  lime: number; grown: GramsCPerM2Day; spring: GramsCPerM2Day; shelter: number; roof: number; kinship?: number;
 }
 export type Drive = 'wave' | 'flap' | 'ripple' | 'row' | 'jet';
 export const DRIVES: Drive[] = ['wave', 'flap', 'ripple', 'row', 'jet'];
@@ -20,7 +26,7 @@ export interface SeaPart {
     coil: number;   chain: number; lay: number;
     gill: number;   bell: number; lobes: number; veils: number; threads: number;
     lampAt: number;
-  eats: Eats; /** Three sets of pigment bands: back, belly, fins; nm, nm, strength. */ dyes: [number, number, number][][]; /** Bands, spots, mottle, lines: 0..3, and their size over length. */ marks: number; markSize: number;
+  eats: Eats; dyes: [Nanometres, Nanometres, number][][]; marks: number; markSize: number;
 }
 
 export const WATER = {
@@ -28,7 +34,7 @@ export const WATER = {
   // source: Childress & Seibel visual interactions, ESTIMATE (curve)
   sight: (s: Sea): number => smooth(-8.5, -2.5, Math.log10(Math.max(1e-12, s.light))) * s.see / (s.see + 9),
   /* source: Deutsch metabolic index */ breath: (s: Sea): number => sat(s.oxygen * (s.T > 20 ? Math.pow(2, -(s.T - 20) / 20) : 1)) ** 0.6,
-  /** Activity, 0..1. */ pace: (s: Sea): number => (0.12 + 0.88 * WATER.sight(s)) * (0.10 + 0.90 * WATER.breath(s)),
+  pace: (s: Sea): UnitShare => (0.12 + 0.88 * WATER.sight(s)) * (0.10 + 0.90 * WATER.breath(s)),
   // source: Warrant & Locket deep-sea eye scaling
   eye: (s: Sea): number => { const l = Math.log10(Math.max(1e-14, s.light)); return l > -9 ? mix(1.9, 0.9, smooth(-7, -0.5, l)) : mix(0.35, 1.9, smooth(-13, -9, l)); },
   /* source: Martin curve (z/100)^-0.86, ESTIMATE (0.2 export) */ sinks: (z: number): number => z < 60 ? 1 : 0.2 * (Math.max(z, 100) / 100) ** -0.86,
@@ -90,9 +96,8 @@ export function seaFounders(s: Sea, n = 5): Genome[] {
   const h: Home = { seed: s.seed, g: 1, air: 1, T: s.T, wet: 1, wind: 0, star: 5600, light: s.light }, base = founders(h, 'beast', n), R = new Rand((s.seed * 40503 + 17) >>> 0), w = ways(s), used: Drive[] = []; for (let i = 0; i < 6; i++) R.u();
   return base.map((g, i) => { const left = DRIVES.map(d => used.filter(u => u === d).length ? 0.12 * w[d] ** 2 : w[d] ** 2); let x = R.u() * left.reduce((a, b) => a + b, 0), k = 0; while (k < DRIVES.length - 1 && (x -= left[k]!) > 0) k++; const d = DRIVES[k]!; used.push(d); const b = g.beast!; b.sea = part(s, R, d); trunk(b, s, R); b.lamps = R.u() < WATER.lamps(s) ? 4 + Math.floor(22 * R.u()) : 0; b.eye = 0.09 + 0.09 * R.u(); b.plates = R.u() < 0.4 ? 0.4 + 0.6 * R.u() : 0; b.crest = R.u() < 0.3 ? R.u() : 0; b.feelers = R.u() < 0.3 ? 1 + Math.floor(2 * R.u()) : 0; return { ...g, id: `s${s.seed}.${i + 1}`, line: `s${s.seed}.${i + 1}`, beast: b }; });
 }
-export interface Present { g: Genome; mass: number; /** Individuals under a square metre of sea. */ n: number;   group: number;   rung: number; pace: number; speed: number; hunted: number; notes: string[]; prey: string[] }
-/** How well a body does at its trade here, 0..1. */
-export function fitness(g: Genome, s: Sea, mass: number): number { const q = g.beast!.sea!, p = WATER.pace(s), slim = Math.max(...g.beast!.girth), quick = q.bell ? 0.1 : q.drive === 'wave' ? 0.55 + 0.45 * q.fork : q.drive === 'flap' ? 0.7 : q.drive === 'jet' ? 0.5 : 0.3, cost = 1 - 0.6 * Math.max(0, quick - 0.25 - p); let f = cost; if (q.eats === 'meat') f *= Math.exp(-(((quick - (0.2 + 0.75 * p)) / 0.45) ** 2)); if (q.drive === 'flap') f *= 1 - 0.8 * s.shelter; if (q.drive === 'row') f *= Math.exp(-Math.max(0, Math.log10(mass / 30)) * 0.4); if (q.bell) f *= 0.35 + 0.65 * (1 - p); if (s.roof) f *= 0.9; return clamp(f * (slim < 0.02 ? 0.5 : 1), 0, 1); }
+export interface Present { g: Genome; mass: number; n: PerM2; group: number; rung: number; pace: number; speed: number; hunted: number; notes: string[]; prey: string[] }
+export function fitness(g: Genome, s: Sea, mass: number): UnitShare { const q = g.beast!.sea!, p = WATER.pace(s), slim = Math.max(...g.beast!.girth), quick = q.bell ? 0.1 : q.drive === 'wave' ? 0.55 + 0.45 * q.fork : q.drive === 'flap' ? 0.7 : q.drive === 'jet' ? 0.5 : 0.3, cost = 1 - 0.6 * Math.max(0, quick - 0.25 - p); let f = cost; if (q.eats === 'meat') f *= Math.exp(-(((quick - (0.2 + 0.75 * p)) / 0.45) ** 2)); if (q.drive === 'flap') f *= 1 - 0.8 * s.shelter; if (q.drive === 'row') f *= Math.exp(-Math.max(0, Math.log10(mass / 30)) * 0.4); if (q.bell) f *= 0.35 + 0.65 * (1 - p); if (s.roof) f *= 0.9; return clamp(f * (slim < 0.02 ? 0.5 : 1), 0, 1); }
 export function sound(g: Genome): { ok: boolean; push: number; clash: number; shape: number; trim: number } {
   const b = g.beast!, q = b.sea!, r = Math.max(...b.girth), wet = Math.PI * r * r * b.deep, blade = q.bell ? 1 : q.fins.reduce((a, f) => a + (f.pair ? 2 : 1) * f.base * f.span * 0.5 * (1 + f.tip) / 1.3, 0) + q.rows * 2 * q.paddle ** 2 * q.blade * 0.5 + 0.5 * q.tail * q.tail + (q.drive === 'wave' ? 0.6 * r * b.deep : 0), push = blade / wet;
   let clash = 0; for (let i = 0; i < q.fins.length; i++) for (let j = 0; j < i; j++) { const f = q.fins[i]!, h = q.fins[j]!; if (f.pair !== h.pair && Math.abs(f.round) < 0.8 && Math.abs(h.round) < 0.8 || f.pair === h.pair) { const near = Math.abs(f.round - h.round) < (f.soft > 0.9 && h.soft > 0.9 ? 0.2 : 0.35), over = Math.min(f.at + f.base / 2, h.at + h.base / 2) - Math.max(f.at - f.base / 2, h.at - h.base / 2); if (near && over > 0) clash += over / Math.min(f.base, h.base); } } if (q.rows) clash += Math.max(0, q.blade * q.paddle * q.rows / 0.68 - 1.6); if (q.coil > 0.05) clash += Math.max(0, (r + Math.max(0, ...q.fins.map(f => f.span))) * 6.283 * q.coil - 1.7);

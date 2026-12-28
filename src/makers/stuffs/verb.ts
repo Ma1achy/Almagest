@@ -5,7 +5,8 @@ import type { PhysicalNumber, Stuff, StuffKind } from './tables/numbers';
 
 export type StuffAskFault = StuffFault | { readonly kind: 'no-such-question'; readonly action: string };
 
-const told = (entry: PhysicalNumber) => entry.known ? { value: entry.value, unit: entry.unit, range: entry.range, measured: entry.measured, source: entry.source } : { unknown: entry.why, unit: entry.unit };
+const told = (entry: PhysicalNumber) => entry.known ? { value: entry.value, unit: entry.unit, range: entry.range,
+  measured: entry.measured, source: entry.source } : { unknown: entry.why, unit: entry.unit };
 
 function shown(stuff: Stuff) {
   const { id, row, kind, formula, elements, optics } = stuff;

@@ -1,8 +1,8 @@
 // source: cloud/compact-look-4 gas.h, feed2.cpp, donor.h
-const FD_RINGS = 16u;                                                        // where each ring of the flow stands in its loop, and how far round
-const FD_HEAT = 512u;                                                        // heat of the disc by ln r, 512 of them, four a texel
-const FD_PATH = 640u;                                                        // the stream's way: x, y, u, v; then time of flight, width
-const FD_MAPS = 2701u;                                                       // from here on: light (one layer), net of the nearest point of the way (3), heat on the star (4), its skin (49), the flow
+const FD_RINGS = 16u;
+const FD_HEAT = 512u;
+const FD_PATH = 640u;
+const FD_MAPS = 2701u;
 const FD_NEAR = 5402u;
 const FD_WARM = 13505u;
 const FD_SKIN = 24309u;
@@ -245,7 +245,6 @@ fn fd_ray(o: vec3f, d: vec3f, pix: f32, id: vec2u, ray: u32) -> FdSeen {
   } else { tr = 0.0; }
   return FdSeen(c, tr, met);
 }
-// Rows 0 to 2: the pair's axes on the view's (w: rows of the two balls, then the distance between them, km), row 504: the eye from the eater, in that distance; w: rays a pixel's side.
 fn fd_here(b: Ball) -> bool { let a = fd_row(0u).w; return a >= 0.0 && (f32(b.id) == a || f32(b.id) == fd_row(1u).w) && fd_row(504u).w > 0.0; }
 fn fd_look(p: vec2f, d: vec3f, ahead: bool, id: vec2u) -> FdSeen {
   fd_load(); let ax = fd_row(0u); let ay = fd_row(1u); let az = fd_row(2u); let eye = fd_row(504u); var all_of = FdSeen(vec3f(0.0), 0.0, 0.0); var met = 0.0; let side = u32(eye.w); let count = side * side;

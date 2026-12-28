@@ -1,7 +1,8 @@
 // source: cloud/wild-worlds a1f5b459d alien-lands/net.ts
 import { Mesh, type Vector3, unit } from '../living-ground/kit.ts';
 export type Solid = (x: number, y: number, z: number) => number;
-export interface Net { /** Corners of the box and cell width, m. */ lo: Vector3; hi: Vector3; cell: number;   steep?: number;   rough?: number; mat: number | ((p: Vector3, n: Vector3) => number); tone?: (p: Vector3, n: Vector3) => Vector3; open?: (p: Vector3, n: Vector3) => number; uv?: (p: Vector3) => [number, number];   part?: [number, number] }
+type Metres = number;
+export interface Net { lo: Vector3; hi: Vector3; cell: Metres; steep?: number; rough?: number; mat: number | ((p: Vector3, n: Vector3) => number); tone?: (p: Vector3, n: Vector3) => Vector3; open?: (p: Vector3, n: Vector3) => number; uv?: (p: Vector3) => [number, number]; part?: [number, number] }
 export function net(f: Solid, o: Net, M = new Mesh()): Mesh {
   const c = o.cell, B = 4, N = [0, 1, 2].map(a => Math.ceil((o.hi[a]! - o.lo[a]!) / c / B) * B) as Vector3, [nx, ny, nz] = N, sx = nx + 1, sy = ny + 1, val = new Float32Array(sx * sy * (nz + 1)).fill(NaN), [x0, y0, z0] = o.lo, get = (i: number, j: number, k: number): number => { const q = (k * sy + j) * sx + i; let v = val[q]!; if (v !== v) { v = f(x0 + i * c, y0 + j * c, z0 + k * c); val[q] = v; } return v; };
   const reach = (o.steep ?? 1.6) * c * B * 0.87 + (o.rough ?? 0), reach4 = (o.steep ?? 1.6) * c * B * 4 * 0.87 + (o.rough ?? 0), live: number[] = [], [pk, pn] = o.part ?? [0, 1]; let turn = 0;

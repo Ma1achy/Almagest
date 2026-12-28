@@ -19,18 +19,17 @@ export function heatOf(M: number, z: number): number { const r = edgeOf(M) / (1 
 
 export interface BlockAsk { seed: number;   z: number; cell: Vec3 }
 export interface BlockMade {
-  /** Displacement x, y, z and nothing, 16 bits of `most`, 39 points a side, from three before the block's corner. */ moved: Int16Array<ArrayBuffer>;
-    span: Float32Array<ArrayBuffer>;
-    halos: Float32Array<ArrayBuffer>;
+  moved: Int16Array<ArrayBuffer>;
+  span: Float32Array<ArrayBuffer>;
+  halos: Float32Array<ArrayBuffer>;
 }
 let open: { seed: number; sky: Sky } | undefined;
 export const held = (seed: number) => open?.seed === seed ? open : open = { seed, sky: openCatalogue({ seed, fieldRoom: 70e6, hostRoom: 12e6 }) };
 
-/** Haloes whose early matter reaches into a box: `corner` and width, Mpc; what each weighs at z, and where it is then. */
-export function halosIn(sky: Pick<Sky, 'hosts'>, corner: Vec3, wide: number, z: number): number[][] {
+export function halosIn(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: number, z: number): number[][] {
   const D = growth(z), D2 = growth2(z), out: number[][] = [];
   for (let level = 6; level <= LEVEL; level++) {
-    const size = TILE * 512 / 2 ** level, reach = 4 * 1.6 * 512 / 2 ** level, lo = corner.map(c => Math.floor((c - reach) / size)), hi = corner.map(c => Math.floor((c + wide + reach) / size));
+    const size = TILE * 512 / 2 ** level, reach = 4 * 1.6 * 512 / 2 ** level, lo = cornerMpc.map(c => Math.floor((c - reach) / size)), hi = cornerMpc.map(c => Math.floor((c + wideMpc + reach) / size));
     for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) {
       const tile = sky.hosts(level, [a, b, c]);
       if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); continue; }
@@ -41,9 +40,9 @@ export function halosIn(sky: Pick<Sky, 'hosts'>, corner: Vec3, wide: number, z: 
         if (M < 1e10) continue;
         let d2 = 0;
         for (let q = 0; q < 3; q++) {
-          const today = t.corner[q]! + t.at[3 * i + q]! - corner[q]!, p = t.pull[3 * i + q]!, p2 = t.pull2[3 * i + q]!;
+          const today = t.corner[q]! + t.at[3 * i + q]! - cornerMpc[q]!, p = t.pull[3 * i + q]!, p2 = t.pull2[3 * i + q]!;
           first[q] = today - p - p2 * D2_NOW; now[q] = first[q]! + p * D + p2 * D2;
-          const e = Math.max(0, -first[q]!, first[q]! - wide); d2 += e * e;
+          const e = Math.max(0, -first[q]!, first[q]! - wideMpc); d2 += e * e;
         }
         if (d2 < R * R) out.push([...first, R, ...now, edgeOf(M), heatOf(M, z), 0, 0, 0]);
       }
@@ -71,8 +70,7 @@ export function blockOf({ seed, z, cell }: BlockAsk): BlockMade {
 }
 // source: universe/sky/index.ts; erg/s/Hz
 const SUN = .71 * 3.828e33 / (2.99792458e14 / .6166);
-export interface PeopleAsk { seed: number; z: number; at: Vec3; radius: number; /** Only those between two distances along x, Mpc. */ from?: number; to?: number }
-/** The engine's own galaxies about a place, 12 numbers each: place, half-light radius (Mpc, comoving); spin axis, 0; light in the old film's three layers, 0. */
+export interface PeopleAsk { seed: number; z: number; at: Vec3; radius: number; from?: number; to?: number }
 export function peopleOf({ seed, z, at, radius, from: low, to: high }: PeopleAsk): { rows: Float32Array<ArrayBuffer> } {
   const place = placeOf(at), e = held(seed).sky.around(place, radius, { etaNow: z > 0 ? etaOf(z) : ETA_NOW, s: 0, origin: place }, LEAST_HALO), from = between({ cell: [0, 0, 0], offset: [0, 0, 0] }, place), seen = readEntries(e, place, 20000).filter(s => { const x = s.at[0] + from[0]; return x >= (low ?? -Infinity) && x < (high ?? Infinity); }), rows = new Float32Array(12 * seen.length);
   seen.forEach((s, i) => {

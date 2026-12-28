@@ -6,7 +6,7 @@ import { spotSet, type Draw } from '../../../makers/field/star/sun-groups';
 
 export const SKIN = { rows: 512, cells: 1024 } as const, WARM = { rows: 128, cells: 256 } as const;
 export interface DiscShape { rd: number; hr: number; tau: number; shock: number; bulge: number; phi: number; warp: number; warpAt: number; soft: boolean; wave: boolean }
-export interface StarAsk { q: number;   kelvin: number; seed: number;   cover: number; spot: number; disc: DiscShape | null; /** erg/s of the point in the middle, and of the disc and its innermost ring; both as heat of the star's skin in K^4 at a distance of 1 with the light square to it */ point: number; ring: number }
+export interface StarAsk { q: number; kelvin: number; seed: number; cover: number; spot: number; disc: DiscShape | null; point: number; ring: number }
 export interface StarMaps { skin: Float32Array; warm: Float32Array }
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b), smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = (a: number) => a - 2 * Math.PI * Math.floor(a / (2 * Math.PI) + .5);
 const fbm = (x: number, y: number, z: number, s: number, oct: number, gain: number) => { let a = 1, t = 0, n = 0; for (let o = 0; o < oct; o++) { t += a * starNoise(x, y, z, s + 101 * o); n += a * a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; a *= gain; } return t / Math.sqrt(n); };
@@ -54,7 +54,6 @@ export function skinMap(r: StarAsk, rows: number = SKIN.rows, wide: number = SKI
   }
   return out;
 }
-/** Heat that arrives, K^4. Along rays from 24 places over and under the disc's middle through its gas; a flat disc shines as the cosine from its axis, with .3 for the hot inner edge. Flows on the skin carry some of it over the edge of the lit side. */
 export function warmMap(r: StarAsk, rows: number = WARM.rows, wide: number = WARM.cells): Float32Array {
   const { q, disc } = r, xl = innerPoint(q), p0 = skinPotential(q, xl), fx = new Float64Array(rows * wide), NR = 160, NP = 256, from = Math.log(.004), to = Math.log(disc ? 1.3 * disc.rd : 1), z0 = new Float32Array(NR * NP), HH = new Float32Array(NR * NP);
   if (disc) for (let a = 0; a < NR; a++) for (let b = 0; b < NP; b++) { const [z, H] = discShape(disc, Math.exp(from + (to - from) * a / (NR - 1)), 2 * Math.PI * b / NP - Math.PI); z0[a * NP + b] = z; HH[a * NP + b] = H; }

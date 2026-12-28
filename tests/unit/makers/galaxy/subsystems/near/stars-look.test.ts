@@ -27,10 +27,15 @@ describe('single stars near the eye in the accepted look', () => {
     expect(n.above + n.below).toBeGreaterThan(50);
     expect(n.above + n.below).toBeLessThanOrEqual(400);
     expect(n.above).toBeLessThanOrEqual(30);
-    // The glow gives up what the points bring and what is left out, and nothing of the older stars.
     let points = 0, taken = 0, all = 0, left = 0;
     for (let e = 0; e < 8; e++) {
-      const a = e * Math.PI / 4, eye = [1.1 * Math.cos(a), 1.1 * Math.sin(a), .01], input = nearInput(g.ctx, g.splats, g.count)!, near = new NearStars({ ...input, real: false }), list = near.list(wholeSky(eye, VIEW.limit)), k = keep(list.deep); left += near.left;
+      const a = e * Math.PI / 4,
+        eye = [1.1 * Math.cos(a), 1.1 * Math.sin(a), .01],
+        input = nearInput(g.ctx, g.splats, g.count)!,
+        near = new NearStars({ ...input, real: false }),
+        list = near.list(wholeSky(eye, VIEW.limit)),
+        k = keep(list.deep);
+      left += near.left;
       for (let o = 0; o < list.count * STRIDE; o += STRIDE) points += Math.log1p(Math.exp(list.records[o + Word.log_amp]!));
       for (const c of near.near) {
         const x = Math.sqrt(Math.hypot(c.x - eye[0]!, c.y - eye[1]!, c.z - eye[2]!) / input.reach) * (NEAR_ROWS - 1), i = Math.floor(x), p = c.logAge < 7 ? 1 : 2;
@@ -45,7 +50,10 @@ describe('single stars near the eye in the accepted look', () => {
       for (let i = 0; i < input.rows.length / 5; i++) {
         const [x, y, z] = [input.rows[5 * i]! - eye[0]!, input.rows[5 * i + 1]! - eye[1]!, input.stars[2 * i + 1]! - eye[2]!] as [number, number, number], d2 = x * x + y * y + z * z;
         if (x > 0 || y / -x < box[0]! || y / -x > box[1]! || z / -x < box[2]! || z / -x > box[3]!) continue;
-        const l = (input.rows[5 * i + 3]! * input.light[0] + input.rows[5 * i + 4]! * input.light[1]) / d2, q = Math.min(NEAR_ROWS - 1.001, Math.sqrt(Math.sqrt(d2) / input.reach) * (NEAR_ROWS - 1)), j = Math.floor(q), c = input.stars[2 * i]! < 7 ? 1 : 2;
+        const l = (input.rows[5 * i + 3]! * input.light[0] + input.rows[5 * i + 4]! * input.light[1]) / d2,
+          q = Math.min(NEAR_ROWS - 1.001, Math.sqrt(Math.sqrt(d2) / input.reach) * (NEAR_ROWS - 1)),
+          j = Math.floor(q),
+          c = input.stars[2 * i]! < 7 ? 1 : 2;
         if (d2 > input.reach ** 2) continue;
         all += l; kept += l * (k[4 * j + c]! + (q - j) * (k[4 * j + 4 + c]! - k[4 * j + c]!));
       }
@@ -53,7 +61,11 @@ describe('single stars near the eye in the accepted look', () => {
     };
     const home = [1.7346153846153847, 0, .0044], list = new NearStars(input).list({ ...VIEW, eye: home, limit: wide });
     expect(list.deep).toBe(wide); expect(list.limit).toBeCloseTo(wide - 3, 6);
-    for (const [name, eye, limit, box] of [['the Sun, whole frame', home, wide, [-1.17, 1.17, -.73, .73]], ['the Sun, above the plane', home, wide, [-1.17, 1.17, .1, .73]], ['flight, whole frame', EYE, VIEW.limit, [-.58, .58, -.36, .36]]] as [string, number[], number, number[]][])
+    for (const [name, eye, limit, box] of [
+      ['the Sun, whole frame', home, wide, [-1.17, 1.17, -.73, .73]],
+      ['the Sun, above the plane', home, wide, [-1.17, 1.17, .1, .73]],
+      ['flight, whole frame', EYE, VIEW.limit, [-.58, .58, -.36, .36]]
+    ] as [string, number[], number, number[]][])
       console.log(`${name}: share of the near groups' light that is glow`, glow(eye, limit, box).toFixed(3), 'and by the short list', glow(eye, limit - 3, box).toFixed(3));
     expect(glow(home, wide, [-1.17, 1.17, -.73, .73])).toBeLessThan(.65 * glow(home, wide - 3, [-1.17, 1.17, -.73, .73]));
     const flight = new NearStars(input); flight.list(VIEW);

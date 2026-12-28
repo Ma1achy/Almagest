@@ -8,18 +8,28 @@ import { fromHorizontal, sidereal, toHorizontal, type Equatorial, type Horizonta
 import { veiled, type Night } from './sky/night';
 import type { Star } from './sky/stars';
 
-/** Something soft: a few spectra (a steradian, above the air), and how much of each a direction holds. */
-export interface Glow { spectra: readonly Spectrum[];   at(v: readonly [number, number, number], out: Float64Array): void;   belowAir?: true;   broad?: true }
+type Degrees = number;
+export interface Glow {
+  spectra: readonly Spectrum[];
+  at(v: readonly [number, number, number], out: Float64Array): void;
+  belowAir?: true;
+  broad?: true;
+}
 export interface View {
-  gear: Gear; exposure: Exposure; night: Night; place: Place;
-    jd: number;
+  gear: Gear;
+  exposure: Exposure;
+  night: Night;
+  place: Place;
+  jd: number;
   aim: Equatorial | Horizontal;
-    rollDeg?: number;
-  stars: readonly Star[]; glows?: readonly Glow[];
-  /** Height of the land's edge by azimuth, degrees; only for a still camera. */
-  horizon?: (azDeg: number) => number;
-  seeing?: number; airC?: number; seed?: number;
-    crop?: { x: number; y: number; width: number; height: number };
+  rollDeg?: Degrees;
+  stars: readonly Star[];
+  glows?: readonly Glow[];
+  horizon?: (azDeg: Degrees) => Degrees;
+  seeing?: number;
+  airC?: number;
+  seed?: number;
+  crop?: { x: number; y: number; width: number; height: number };
 }
 export interface Raw {
   width: number; height: number; x0: number; y0: number; gear: Gear; exposure: Exposure;

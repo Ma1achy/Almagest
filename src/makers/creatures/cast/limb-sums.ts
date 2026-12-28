@@ -1,4 +1,4 @@
-import { WING_CHORD, type BaseBodyDesign, type BasePartSpec } from '../growth/bases';
+import { WING_CHORD, type BaseBodyDesign, type BasePartSpec } from '../growth/bases/design';
 import { usualWingM2, type LimbSums } from '../media';
 
 const long = (p: BasePartSpec): number => p.segments.reduce((sum, s) => sum + s.lengthM, 0);

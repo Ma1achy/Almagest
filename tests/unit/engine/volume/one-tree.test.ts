@@ -4,7 +4,6 @@ import { positionAt, childFrame, convert, PC_PER_KM, universeFrame } from '../..
 import { VtTree } from '../../../../src/engine/volume/tree/index';
 import { VtResidency, type Vector3, type VtContent } from '../../../../src/engine/volume/tree/residency';
 import { VT_BUDGET, VT_CONTENT_CAP } from '../../../../src/engine/volume/scene/index';
-import type { VtPool } from '../../../../src/engine/volume/tree/pool.gpu';
 import { TreeFrame, TreeMotion } from '../../../../src/engine/volume/tree/frame';
 import { treeBudget } from '../../../../src/engine/volume/tree/budget';
 import { debugTree, treePicture, wholeTree } from '../../../../src/engine/volume/scene/look';
@@ -43,10 +42,13 @@ const views: CameraState[] = [
 function scene(count: number, room?: number) {
   const tree = new VtTree(room);
   let slots = 0;
-  const pool = { alloc: (group: 'dust', flat: boolean) => {
+  const pool: VtResidency['pool'] = { alloc: (group: 'dust', flat: boolean) => {
     if (slots >= VT_BUDGET.dustSlots * 3) return null;
     return { group, flat, slot: Math.floor(slots / 3), sub: slots++ % 3 };
-  } } as unknown as VtPool;
+  },
+    get dustUsed() { return Math.ceil(slots / 3); },
+    free() { expect.fail('Keep the single selection in its allocated slots'); },
+  };
   const res = new VtResidency(tree, pool, 10);
   const content: VtContent[] = [];
   for (let i = 0; i < count; i++) {

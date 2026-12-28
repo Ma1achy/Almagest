@@ -62,8 +62,9 @@ export function discShare(covers: readonly SkyDisc[], cut: SkyCut, limb: Vector3
   return { share: each(c => seen[c]! / whole[c]!), mid: [along * ax - across * ay, along * ay + across * ax] };
 }
 
-/** Star from body centre, km; flux at 1 AU. */
-export interface SourceSeen { at: Vector3; radiusKm: number; flux: Vector3; limb: Vector3; strips: number }
+type FromCentreKm = Vector3;
+type FluxAtOneAu = Vector3;
+export interface SourceSeen { at: FromCentreKm; radiusKm: number; flux: FluxAtOneAu; limb: Vector3; strips: number }
 export interface CoverSeen { at: Vector3; radiusKm: number }
 export interface Lit { dir: Vector3; width: number; light: Vector3; share: Vector3 }
 export const KM_PER_AU = 149597870.7;

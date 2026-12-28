@@ -21,8 +21,13 @@ const BLADE = { ...of('fern leaf', 0.45), thickM: LEAF_M }, STALK = of('oak bark
 export function patch(n: number, place: Item<Patch>['place'], blocks: readonly (readonly Fern[])[]): Item<Patch, Fern> | null {
   const pieces = blocks.flat();
   if (!pieces.length) return null;
-  const body = REACH * Math.max(...pieces.map(f => f.size)), groups = blocks.filter(b => b.length).map((b): PieceGroup => {
-    const at = [0, 1, 2].map(i => { const v = b.map(f => f.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3;
+  const body = REACH * Math.max(...pieces.map(f => f.size));
+  const groups = blocks.filter(b => b.length).map((b): PieceGroup => {
+    const mid = (i: 0 | 1 | 2) => {
+      const v = b.map(f => f.at[i]);
+      return (Math.min(...v) + Math.max(...v)) / 2;
+    };
+    const at: Vector3 = [mid(0), mid(1), mid(2)];
     return { count: b.length, at, reachM: body + Math.max(...b.map(f => Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
   return { n, place, data: { reachM: body + Math.max(...pieces.map(f => Math.hypot(...f.at))), seenM: SEEN }, pieces, groups };
@@ -50,7 +55,18 @@ export const fern = worldKind({
         if (made(dir) >= 0.5) continue;
         if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
         const r = body.radiusM + height(dir) - 0.02, d: Vector3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], a = Math.PI * ctx.chance(k, 3);
-        blocks[Math.floor(j / side) * BLOCKS + Math.floor(i / side)]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as Vector3, turn: [0, 0, Math.sin(a), Math.cos(a)], size: 0.6 + 0.6 * ctx.chance(k, 4), form: Math.floor(FERNS * ctx.chance(k, 5)), own: ctx.chance(k, 6) });
+        const at: Vector3 = [
+          d[0] * axes[0][0] + d[1] * axes[0][1] + d[2] * axes[0][2],
+          d[0] * axes[1][0] + d[1] * axes[1][1] + d[2] * axes[1][2],
+          d[0] * axes[2][0] + d[1] * axes[2][1] + d[2] * axes[2][2],
+        ];
+        blocks[Math.floor(j / side) * BLOCKS + Math.floor(i / side)]!.push({
+          at,
+          turn: [0, 0, Math.sin(a), Math.cos(a)],
+          size: 0.6 + 0.6 * ctx.chance(k, 4),
+          form: Math.floor(FERNS * ctx.chance(k, 5)),
+          own: ctx.chance(k, 6),
+        });
       }
       const item = patch(0, { frame: cell.frame, offset: [...origin], turn }, blocks);
       if (item) yield item;

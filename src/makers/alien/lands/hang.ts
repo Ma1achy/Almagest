@@ -2,7 +2,8 @@
 import { type Affine, type Vector3, Mesh, Rand, Scene, TAU, along, basis, cross, mad, mix, noise, sat, scale, sub, tube, unit } from '../living-ground/kit.ts';
 import { type LeafSpec, leaf } from '../living-ground/plants/leaf.ts';
 import { catenary, strand } from './rope.ts';
-export interface VineKind { leaf: LeafSpec; per: number; r: number; mat: number; wood: number; /** Clumping of leaves along the stem, m. */ tuft: number }
+type Metres = number;
+export interface VineKind { leaf: LeafSpec; per: number; r: number; mat: number; wood: number; tuft: Metres }
 const dirAt = (p: Vector3[], i: number): Vector3 => unit(sub(p[Math.min(i + 1, p.length - 1)]!, p[Math.max(i - 1, 0)]!));
 export function leafy(M: Mesh, p: Vector3[], k: VineKind, R: Rand, level: number, share = 1, droop = 0.8): void {
   const keep = [1, 0.33, 0.085][level]!, big = Math.sqrt(1 / keep), sd = R.u() * 90; let acc = 0; for (let i = 1; i < p.length; i++) { const L = Math.hypot(...sub(p[i]!, p[i - 1]!)); acc += L * k.per * keep * share * sat(0.55 + 1.1 * noise(i * 0.6 / Math.max(0.3, k.tuft), sd, 1, 9)) * 1.4; while (acc > R.u()) { acc -= 1; const o = mad(p[i - 1]!, sub(p[i]!, p[i - 1]!), R.u()), d = dirAt(p, i), [a, b] = basis(d), q = R.u() * TAU, x: Vector3 = [a[0] * Math.cos(q) + b[0] * Math.sin(q), a[1] * Math.cos(q) + b[1] * Math.sin(q), a[2] * Math.cos(q) + b[2] * Math.sin(q)], z = unit([x[0], x[1], x[2] * 0.3 - droop * (0.5 + 0.9 * R.u())]), s = big * (0.55 + 0.75 * R.u()) * (1 - 0.35 * i / p.length), t = 0.8 + 0.4 * R.u(), y = R.u(); leaf(M, k.leaf, along(z, [x[0], x[1], 0.9], mad(o, x, k.r)), k.mat, s, [t * (0.9 + 0.25 * y), t, t * (1.08 - 0.2 * y)], level === 0 ? 0 : level === 1 ? 1 : 2, k.wood, 0.9); } }

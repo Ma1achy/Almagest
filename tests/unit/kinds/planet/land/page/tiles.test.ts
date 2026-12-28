@@ -7,7 +7,7 @@ import { makePage } from '../../../../../../src/kinds/planet/land/page/index';
 import { groundHeight, world } from '../../../../../../src/makers/worlds/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../src/kinds/planet/land/page/table';
 import type { Vector3 } from '../../../../../../src/core/light/sunlight';
-import landWgsl from '../../../../../../src/kinds/planet/land/page/land.wgsl?raw';
+import landWgsl from '../../../../../../src/kinds/planet/land/page/pages.wgsl?raw';
 
 const MARS = 3389.5, dice = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
 const up = (n: PageName): PageName => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }), text = (n: PageName) => Object.values(n).join('/');

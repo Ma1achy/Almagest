@@ -6,9 +6,7 @@ export const HEAD = 5, FIELDS = HEAD + 2 * K;
 export const BAKED_STEP = [1e-3, 2e-3] as const;
 
 export interface StarHistory {
-  /** Births of the last 10 Myr (1 by definition), 10-100 Myr and 100 Myr-1 Gyr over the present rate. */
-  births: [number, number, number];
-  /** ln r light per area of the 100 Myr-1 Gyr and of the older stars at SHAPE_KNOTS, for unit light and unit scale length. */
+  births: [under10Myr: number, from10To100Myr: number, from100To1000Myr: number];
   middle: Float64Array; old: Float64Array;
   weight: number;
 }
@@ -24,7 +22,6 @@ export function bakedPool(): Float64Array {
 }
 
 const kept = new Map<string, StarHistory>();
-/** Mean history of the galaxies with this stellar mass (Msun), present rate (Msun/yr) and bulge share. */
 export function starHistory(stars: number, sfr: number, bulge: number): StarHistory {
   const x = Math.log10(Math.max(1, stars)), y = Math.log10(Math.max(1e-6, sfr)), key = `${x} ${y} ${bulge}`;
   const known = kept.get(key);

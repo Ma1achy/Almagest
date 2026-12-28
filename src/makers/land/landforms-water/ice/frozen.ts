@@ -1,7 +1,7 @@
 // source: measured ice-wedge polygons 10-30 m
 import { type Region, Rand, clamp, cover, fractalNoise2D, mix, noise2D, smooth, spread } from '../region.ts';
 
-export interface FrozenIn { size: number; thaw: (x: number, y: number) => number; lakes: number; pingos: number; slope: number; lay: number } // size: m; thaw 0 low-centred .. 1 high-centred
+export interface FrozenIn { size: number; thaw: (x: number, y: number) => number; lakes: number; pingos: number; slope: number; lay: number }
 export function cracks(n: number, dx: number, size: number, seed: number): { d: Float32Array; id: Int32Array } {
   const pad = 40, g = new Rand(seed), S = n * dx, d = new Float32Array(n * n).fill(1e9), id = new Int32Array(n * n); type Poly = [number, number][]; const out: Poly[] = [], todo: Poly[] = [[[-pad, -pad], [S + pad, -pad], [S + pad, S + pad], [-pad, S + pad]]];
   const area = (p: Poly) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]!; a += p[i]![0] * q[1] - q[0] * p[i]![1]; } return Math.abs(a) / 2; };

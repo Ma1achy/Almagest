@@ -5,7 +5,7 @@ import type { Memory } from '../memory/usage';
 import { madeBytes } from '../memory/buffers';
 export { arraysOf, madeBytes } from '../memory/buffers';
 
-export interface JobPlan<R = any> {
+export interface JobPlan<R = unknown> {
   estimateMs: number;
   hungMs?: number;
   keep?: string;
@@ -15,7 +15,7 @@ export interface JobPlan<R = any> {
   sector?(r: R): number;
   move?(r: R): ArrayBuffer[];
 }
-export interface Job<R = any, M extends object = object> extends JobPlan<R> { run(r: R): M; steps?(r: R): Generator<void | object, M> }
+export interface Job<R = unknown, M extends object = object> extends JobPlan<R> { run(r: R): M; steps?(r: R): Generator<void | object, M> }
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;
     run?(job: string, data: unknown): Promise<object> }
 export interface JobSource extends Plan { jobs?: Readonly<Record<string, Job>> }
@@ -30,7 +30,17 @@ export interface Crew {
     ahead?(source: string, job: string, estimateMs: number): boolean;
   know?(topic: string, name: string, value: unknown): void;
   open?(): void;
-  run(source: string, job: string, data: unknown, estimateMs: number, alone?: string, sector?: number, move?: ArrayBuffer[], pause?: (slice: Slice, part?: object) => void, hungMs?: number): Promise<object>;
+  run(
+    source: string,
+    job: string,
+    data: unknown,
+    estimateMs: number,
+    alone?: string,
+    sector?: number,
+    move?: ArrayBuffer[],
+    pause?: (slice: Slice, part?: object) => void,
+    hungMs?: number
+  ): Promise<object>;
   stop(): void;
 }
 export interface AskedJob { source: string; job: string; state: 'running' | 'waiting'; why: string; errorPx: number; estimateMs: number }
@@ -228,7 +238,9 @@ export class Jobs {
   private start(w: Wish): void {
     const id = w.source.id, { keep, estimateMs, hungMs, move } = w.plan;
     this.pending.delete(w.key);
-    if (w.short) { this.waiting--; this.shortsDue -= estimateMs; } else { this.long++; this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
+    if (w.short) { this.waiting--;
+    this.shortsDue -= estimateMs; } else { this.long++;
+    this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
     this.running.set(w.key, w);
     if (w.slice) {
       const slice = w.slice;
@@ -375,6 +387,14 @@ export class Jobs {
     this.stopped = true;
     for (const w of [...this.pending.values(), ...this.running.values()]) for (const a of w.waiters) a.fail(cancelled());
     this.longs = this.shorts = undefined; this.waiting = this.long = 0;
-    this.pending.clear(); this.running.clear(); this.asked.clear(); this.done.clear(); this.wanted.clear(); this.setbacks.clear(); this.hear.clear(); this.memory?.clear(); this.crew.stop();
+    this.pending.clear();
+    this.running.clear();
+    this.asked.clear();
+    this.done.clear();
+    this.wanted.clear();
+    this.setbacks.clear();
+    this.hear.clear();
+    this.memory?.clear();
+    this.crew.stop();
   }
 }

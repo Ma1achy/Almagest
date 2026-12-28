@@ -6,7 +6,7 @@ struct Sea {
   star: vec4f,
   sun: vec4f, sky: vec4f,
   water: vec4f, soak: vec4f, bubble: vec4f,
-  foam: vec4f,                   // rms stretch, streaks 0..1, wind direction, on
+  foam: vec4f,
   num: vec4f,
   more: vec4f,
   wind: array<vec4f, 4>,
@@ -17,7 +17,7 @@ struct Sea {
 @group(0) @binding(1) var s_clamp: sampler;
 @group(0) @binding(2) var s_tile: sampler;
 @group(0) @binding(3) var t_wind: texture_2d_array<f32>;
-@group(0) @binding(4) var<storage, read> tab: array<f32>;     // strength by wind of every band (161 each, halves of m/s), then the variance finer than all tiles
+@group(0) @binding(4) var<storage, read> tab: array<f32>;
 const PI = 3.14159265;
 struct Wind { U: f32, G: f32, film: f32, dir: vec2f }
 fn wind_at(x: vec2f) -> Wind {

@@ -152,11 +152,7 @@ export type GalaxyScalars = Record<GalaxyField, number>;
 export interface GalaxyDesc {
   g: GalaxyScalars;
   shape: Float32Array<ArrayBuffer>;
-  /**
-   * knot pool (24), dot pool, then the drawn stars' pools (M7): the small `sstars` drawings and the
-   * bright ones (outline kind) of `generate`'s `rstar`. A small drawing's high bit marks an
-   * asterisk (its spin scatters more, app23.js:L189).
-   */
+  // source: M7 knot and star pools, app23.js L189, asterisk spin
   pool: Uint32Array<ArrayBuffer>;
   dotBase: Float32Array<ArrayBuffer>;
   groups: ArrayBuffer;

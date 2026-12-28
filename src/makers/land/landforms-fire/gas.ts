@@ -1,7 +1,6 @@
 import { fbm, noise3D, rnd, sat, smooth } from '../planet-lava/fast.ts';
 import type { Vol } from '../planet-lava/trace.ts';
-export interface Throw { x: number; y: number; z: number;   /** launch speed, m/s, and its share of scatter */ v: number; dv: number;   /** half angle of the cone, rad */ cone: number; tilt?: [number, number];   /** size of the mouth, m */ r: number;   /** column of extinction x area thrown each second, m2/s */ k: number; line?: [number, number] }
-/** Sum of throws. drag: 1/s toward the wind; stop: height where the rise ends and the wind takes over (thin air), m. pulse: share of the supply that comes in bursts. */
+export interface Throw { x: number; y: number; z: number;    v: number; dv: number;    cone: number; tilt?: [number, number];    r: number;    k: number; line?: [number, number] }
 export function jets(v: Vol, T: Throw[], g: number, o: { n?: number; seed?: number; wind?: number[]; drag?: number; stop?: number; pulse?: number; life?: number; steps?: number;   past?: (ago: number) => number; churnT?: number; ground?: (x: number, y: number) => number } = {}): void {
   const cell = v.dx * v.dx * v.dz, n = o.n ?? 60000, w = o.wind ?? [0, 0], R = v.rho; let s = (o.seed ?? 1) * 7919 | 0; const u = () => { s = Math.imul(s, 0x2c9277b5) + 0x3c6ef35f | 0; let h = s; h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x4cf5ad43); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   for (const q of T) for (let i = 0; i < n; i++) {
@@ -14,7 +13,6 @@ export function jets(v: Vol, T: Throw[], g: number, o: { n?: number; seed?: numb
     }
   }
 }
-/** Blur and churn: rows of slabs. Copies through `src`. curl: strength of billows, l: their size, m. */
 export function churn(a: { v: Vol; src: Float32Array; curl: number; l: number; t: number }, k0: number, k1: number): void {
   const { v, src } = a, nx = v.nx, ny = v.ny, m = nx * ny; for (let k = k0; k < k1; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     let s = 0, w = 0; for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) { const X = i + e, Y = j + b, Z = k + c; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= v.nz) continue; const q = (e ? 1 : 2) * (b ? 1 : 2) * (c ? 1 : 2); s += q * src[Z * m + Y * nx + X]!; w += q; }

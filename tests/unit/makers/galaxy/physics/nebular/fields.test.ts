@@ -47,7 +47,6 @@ describe('nebular field', () => {
     const oh = 8.69, age = 10 ** NEB_LOG_AGE[ia]!, u = NEB_LOG_U[iu]!;
     const l = nebularLines({ q: 1, log10U: u, oh, ageYr: age, neCm3: 100 });
     const w = nebWeight(neb, oh, age, u);
-    // F658N: lines dominate; per Hz = (per unit ln lambda) / c in um.
     const direct = lineBandFlux(l, BANDS[1]) * 1e-4 / 2.99792458e10 / l.Ha;
     expect(w[1] / direct).toBeGreaterThan(1);
     expect(w[1] / direct).toBeLessThan(1.05);

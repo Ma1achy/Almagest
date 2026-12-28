@@ -1,10 +1,9 @@
 import { heard, noteFault } from '../../../../core/spawn';
-/** The old sea's foam (makers/sea/core/src/foam.rs) on the chip: pages of the last eleven seconds of breaking round the eye, made anew after a jump and carried on while the clock runs. Metres on the plane of the waves. */
+// source: makers/sea/core/src/foam.rs
 import { computePipeline } from '../../../../engine/gpu/pipelines.gpu';
 import type { SeaRender } from '../../sea/pass.gpu';
 import { FOAM_CELLS, FOAM_PAGES, frothCode, AT_ONCE, FoamClock } from './levels';
 
-/** Bytes of one step of one page in the buffer of steps: eight numbers, then the moment. */
 const ROW = 256, MOST = (AT_ONCE + 1) * FOAM_PAGES + 1;
 export class LivingFoam {
   readonly clock = new FoamClock(); bytes = 0;

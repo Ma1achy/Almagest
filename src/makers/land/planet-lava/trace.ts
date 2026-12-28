@@ -1,4 +1,3 @@
-// Ground march, lava as area lights, gas volume lit by lava, sun and sky. One march, one camera; metres, z up; light in linear BT.2020 cd/m2.
 import { bil, mix, quad, rnd, sat, shared, smooth } from './fast.ts';
 
 export interface Grid { n: number; size: number; cx: number; cy: number; h: Float32Array; max: Float32Array; b: number;   blend?: number }
@@ -48,7 +47,7 @@ let TOP = 1e9; export const setTop = (z: number) => { TOP = z; };
 export interface Hit { x: number; y: number; z: number; t: number; fp: number; nx: number; ny: number; nz: number; dx: number; dy: number; dz: number; r: number }
 export interface View {
   W: number; H: number; eye: number[]; f: number[]; r: number[]; u: number[]; tan: number; gs: Grid[]; add: number; far: number; planetR: number;
-    /** Height with fine detail for a footprint, m. */ height: (x: number, y: number, fp: number) => number;
+     height: (x: number, y: number, fp: number) => number;
     cap?: (x: number, y: number, fp: number) => number;
     gap?: (x: number, y: number, z: number, fp: number) => number;
     shade: (h: Hit, out: Float32Array) => void;
@@ -102,7 +101,6 @@ export function rows(v: View, F: Frame, j0: number, j1: number, seed = 1): void 
     F.rgb[q * 3] = col[0]!; F.rgb[q * 3 + 1] = col[1]!; F.rgb[q * 3 + 2] = col[2]!;
   }
 }
-/** Light falling on a surface from all patches, cd/m2 x sr. `rays` shadow tests are aimed at the strongest contributors by chance. */
 const acc = new Float64Array(4096);
 export function irradiance(gs: Grid[], L: Lights, x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, rays: number, out: Float32Array | Float64Array): void {
   const m = L.length / LIGHT_WORDS; let R = 0, G = 0, B = 0, S = 0; for (let q = 0; q < m; q++) { const e = q * LIGHT_WORDS, dx = L[e]! - x, dy = L[e + 1]! - y, dz = L[e + 2]! - z, A = L[e + 9]!, d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2) + 1e-6, iso = L[e + 3]! === 0 && L[e + 4]! === 0 && L[e + 5]! === 0, c = iso ? 0.25 : -(L[e + 3]! * dx + L[e + 4]! * dy + L[e + 5]! * dz) / d, n = (nx * dx + ny * dy + nz * dz) / d, soft = 0.25 * Math.sqrt(A) / d, cn = n > soft ? n : n > -soft ? (n + soft) ** 2 / (4 * soft) : 0, w = c > 0 ? c * cn / (d2 + A / Math.PI) : 0; R += w * L[e + 6]!; G += w * L[e + 7]!; B += w * L[e + 8]!; S += w * (L[e + 6]! + L[e + 7]!); acc[q] = S; }

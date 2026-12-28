@@ -11,10 +11,9 @@ import { wood } from '../../../../src/makers/flora/sites/causes/stand';
 import { INVENTED, TREES } from '../../../../src/makers/flora/trees/all';
 import old from './ages.reference.json';
 
-/** Written by the old program (cloud/dinosaurs, ages.ts with its own copy of living-places): of each kind of plant within 60 m number and sums of place and age, the fallen trunks, and the height at six points. */
-type Then = { stems: Record<string, [number, number, number, number]>; fallen: number; high: number[] };
+// source: cloud/dinosaurs, ages.ts
 const POINTS = [[0, 0], [12, 30], [-25, 40], [60, -14], [14, 3], [7, -2.6]] as const;
-it.each(Object.entries(old as unknown as Record<string, Then>))('%s has its wood and its ground as in the old program', (id, was) => {
+it.each(Object.entries(old))('%s has its wood and its ground as in the old program', (id, was) => {
   const P = AGES[id]!(), L = country(P.ground), [x, y] = P.eye, W = P.wood ? wood(L, P.wood, x - 60, y - 60, x + 60, y + 60) : { stems: [], fallen: [] }, now: Record<string, number[]> = {};
   for (const s of W.stems) { const b = now[s.S.name + (s.bush ? ' bush' : '')] ??= [0, 0, 0, 0]; b[0]!++; b[1]! += s.x; b[2]! += s.y; b[3]! += s.age; }
   expect(Object.keys(now).sort()).toEqual(Object.keys(was.stems).sort()); for (const [k, v] of Object.entries(was.stems)) v.forEach((q, i) => expect(now[k]![i], k).toBeCloseTo(q, 2)); expect(W.fallen.length).toBe(was.fallen);

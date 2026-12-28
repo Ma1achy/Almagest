@@ -3,8 +3,7 @@ import { bulk } from '../../../../../src/makers/fauna/plans/anatomy';
 import { DESIGNS, body } from '../../../../../src/makers/fauna/plans/bodies';
 import old from './bodies.reference.json';
 
-const OLD = old as unknown as Record<string, { cell: number; n: number; nt: number; V: number; c: number[]; lo: number[]; hi: number[] }>;
-const entries = Object.entries(OLD), breath = () => new Promise<void>(r => setImmediate(r));
+const entries = Object.entries(old), breath = () => new Promise<void>(r => setImmediate(r));
 const slices = Array.from({ length: 4 }, (_, i) => [i * 13 + 1, Math.min(entries.length, (i + 1) * 13), entries.slice(i * 13, (i + 1) * 13)] as const);
 describe('the bodies of the designs', () => {
   it('has all thirty-six, and the twenty-two that were drawn out, six of them settlers', () => { expect(Object.keys(DESIGNS).filter(n => n.startsWith('first ')).length).toBe(36); expect(Object.keys(DESIGNS).filter(n => DESIGNS[n]!.coat).length).toBe(22); expect(entries.length).toBe(52); });

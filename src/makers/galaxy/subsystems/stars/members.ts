@@ -1,6 +1,6 @@
 import { stellarProfile } from '../../physics/stellar/profile';
 import { nmgyOfMagnitude } from '../../../../universe/units';
-import { localBubble, localDust } from '../../physics/gas/field';
+import { localBubble, localDust } from '../../physics/gas/structure/layers';
 import { KAPPA_D } from '../../physics/gas/light/metallicity';
 import type { GalaxyStructureContext } from '../galaxy-field';
 import { randF32 } from '../../../../core/random/rng';
@@ -15,12 +15,7 @@ export function detectionLimit(co: Float32Array, beamPixels: number, foregroundN
   return electrons / Math.max(1e-30, co[17]! * reads);
 }
 
-// The bright tail has dN/dL = A/L². Below the turnoff use the
-// catalogue main-sequence approximation L ~ M^4. A Salpeter mass
-// function then gives N(>L) ~ L^(-1.35/4). With lifetime ~ M/L,
-// the turnoff is (10 Gyr / age)^(4/3) solar luminosities. Integrate
-// both branches for A instead of extending L^-2 to arbitrarily faint
-// magnitudes, where it would spend the entire budget each decade.
+// source: Salpeter IMF with L ∝ M⁴ gives N(>L) ∝ L^(−1.35/4). Main-sequence lifetime ∝ M/L gives a turnoff at (10 Gyr / age)^(4/3).
 const beta = 1.35 / 4;
 export function clusterLuminosityFunction(total: number, logAge: number) {
   const top = maxPhysicalStarLum1e6LsunR(logAge);
@@ -40,9 +35,6 @@ export function memberRankStep(seed: number, id: number, j: number) {
   return -Math.log1p(-.999999 * randF32(seed, STREAM_PHOTO_KNOTS, id, 80 + j));
 }
 
-// Most clusters near the plane are hidden by dust many times over. Such a
-// verdict stands while the eye moves by less than this share of the range:
-// no member is drawn either way, so the picture never depends on the path.
 export const DARK_MARGIN = 2;
 
 export function foreground(ctx: GalaxyStructureContext) {
@@ -56,7 +48,6 @@ export function foreground(ctx: GalaxyStructureContext) {
     const clear = corrected(limit, 0, 0);
     if (clear >= cutoff) return clear;
     const length = Math.max(0, Math.min(range - near, 6, 3 * range / Math.max(.001, Math.abs(z))));
-    // Quadratic spacing resolves the thin gas layer at the source.
     let tau = 0, column = 0, crossed = false;
     for (let i = 15; i >= 0; i--) {
       const step = (2*i + 1) * length / 256;

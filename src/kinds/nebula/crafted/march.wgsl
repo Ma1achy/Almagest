@@ -1,6 +1,4 @@
-// Crafted gas and small young-star bodies in the march. hii-march.wgsl calls the crf_ functions marked [hook]; a region
-// without a block (row 6 x = 0) costs one comparison. Physics: makers/galaxy/physics/nebular/crafted/front.ts and young.ts;
-// CPU twin: tools/nebular/craft/march.ts.
+// source: makers/galaxy/physics/nebular/crafted/front.ts, young.ts
 const CRF_SKIN: f32 = 0.12;
 const CRF_SOURCE_PC: f32 = 1.0;
 const CRF_SCATTERED: f32 = 0.12;
@@ -70,7 +68,6 @@ fn crf_bubble(seed: f32, shape: f32, p: vec3f) -> vec3f {
   let e = (0.12 + 0.88 * smoothstep(-0.9, 0.7, mu)) * (0.55 + 0.45 * sin(2.7 * p.x + 3.3 * p.y - 2.1 * p.z + 11.0 * seed)) * exp(select(d / thick, -d / (0.35 * thick), d > 0.0));
   return vec3f(e, 0.25 * e * exp(min(d, 0.0) / (0.4 * thick)), 0.0);
 }
-// Rows: place (pc from the star), size | axis, kind | light over its unit sum, number, shape, first pixel size it shows at.
 fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, hi: f32) {
   let r0 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k];
   let r2 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_LOOK];
@@ -129,8 +126,6 @@ fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, h
   (*c).glows += 1u;
 }
 
-// oc: ray origin from the star (pc); d: ray direction, pc per ray t. px: pixel (pc) where it passes;
-// lo, hi: the span along the ray, pc.
 fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32) {
   let at = crf_block(row);
   crf_at[slot] = CrfActive(at, 0u, false, CrfKnot(0.0, 0.0, 0.0, 0.0, 0.0), 0u, 0u);
@@ -147,7 +142,6 @@ fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32
   crf_at[slot].ids = ids;
   for (var k = 0u; k < u32(head.y); k++) { crf_small(at, k, oc, v, px, slot, lo, hi); }
 }
-// [hook] hii_limit: longest step (pc) from p that still follows a piece.
 fn crf_limit(slot: u32, p: vec3f, px: f32) -> f32 {
   let c = &crf_at[slot];
   if ((*c).ids == 0u) { return 1e30; }
@@ -192,15 +186,13 @@ fn crf_refill(a: f32, b: f32, rho: f32, R: f32) -> f32 {
 
 struct CrfStep {
   glow: f32,
-  skin: f32,    // light of the skins, 1e49/s per pc^3
+  skin: f32,
   left: f32,
   shade: f32,
   star: f32,
-  gas: f32,     // crafted gas here, H per cm^3
+  gas: f32,
   over: f32,
 }
-// [hook] hii_step: p0, p1 the step's ends, pm a point in it (pc from the star). R, K, w, V: the direction's cavity profile;
-// used: share of its light that profile uses; q: the region's ionising light.
 fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f32, K: f32, w: f32, V: f32, used: f32, q: f32) -> CrfStep {
   var o = CrfStep(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
   let c = &crf_at[slot];
@@ -240,7 +232,6 @@ fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f3
   o.over = cover * shade * o.gas * max(-0.5 * (e0 + e1), 0.0);
   return o;
 }
-// [hook] hii_step: small bodies between ray depths ta and tb (pc along the ray): hydrogen, low ions, dust.
 fn crf_bodies(slot: u32, tb: f32) -> vec3f {
   var o = vec3f(0.0);
   let c = &crf_at[slot];

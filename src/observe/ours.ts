@@ -14,8 +14,21 @@ import type { Horizontal } from './sky/ephemeris';
 const DEG = Math.PI / 180, SUN_W = 3.828e26, SUN_V = -26.74, MOON_V = -12.74;
 const BEHIND = [60, 45] as const;
 export const lambert = (a: number) => (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
-export interface Lamp extends Horizontal { id: string; name: string;   v: number; /** Its width in the sky, degrees. */ wide: number; sun: boolean; /** Between sun and eye as seen from it, degrees; 0 full. */ phaseDeg: number; kelvin: number }
-export interface Spot { world: string; /** Radians. */ lat: number; lon: number; heightM: number }
+type Degrees = number;
+type Radians = number;
+type Seconds = number;
+type Share = number;
+
+export interface Lamp extends Horizontal {
+  id: string;
+  name: string;
+  v: number;
+  wide: Degrees;
+  sun: boolean;
+  phaseDeg: Degrees;
+  kelvin: number;
+}
+export interface Spot { world: string; lat: Radians; lon: Radians; heightM: number }
 
 export class Sky {
   readonly sys: System;
@@ -31,8 +44,7 @@ export class Sky {
       return { id: b.id, name: b.name, altDeg: alt, azDeg: az, v: light > 0 ? SUN_V - 2.5 * log10(light) : 99, wide: 2 * Math.asin(Math.min(1, b.radius / d)) / DEG, sun, phaseDeg: phase / DEG, kelvin: sun ? b.temperature : 5772 };
     });
   }
-  /** Is there air enough to scatter and glow? Over Earth's at the ground, 0 to 1. */
-  get air() { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / 101325, 0, 1); }
+  get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / 101325, 0, 1); }
   at(t: number, haze = 1): { night: Night; lamps: Lamp[] } {
     const lamps = this.lamps(t), suns = lamps.filter(l => l.sun), sun = suns.reduce((a, b) => b.v - Math.max(-9, b.altDeg) * .5 < a.v - Math.max(-9, a.altDeg) * .5 ? b : a), up = lamps.filter(l => !l.sun && l.altDeg > -.8).sort((a, b) => a.v - b.v)[0], air = this.air;
     const same = air > 1e-6 ? -7996 * Math.log((bodyOf(this.s, this.spot.world)!.air || 1) / 101325) : 1.2e5, lit = up ? (1 + Math.cos(up.phaseDeg * DEG)) / 2 : 0;
@@ -41,8 +53,11 @@ export class Sky {
       from: h => { const away = apart(h, pole); return { sunDeg: away, planeDeg: 0 }; } } }) };
   }
 }
-/** Degrees between two places of the sky. */
-export function apart(a: Horizontal, b: Horizontal) { const c = Math.sin(a.altDeg * DEG) * Math.sin(b.altDeg * DEG) + Math.cos(a.altDeg * DEG) * Math.cos(b.altDeg * DEG) * Math.cos((a.azDeg - b.azDeg) * DEG); return Math.acos(clamp(c, -1, 1)) / DEG; }
+export function apart(a: Horizontal, b: Horizontal): Degrees {
+  const c = Math.sin(a.altDeg * DEG) * Math.sin(b.altDeg * DEG)
+    + Math.cos(a.altDeg * DEG) * Math.cos(b.altDeg * DEG) * Math.cos((a.azDeg - b.azDeg) * DEG);
+  return Math.acos(clamp(c, -1, 1)) / DEG;
+}
 export const skyV = (n: Night, l: Lamp) => surfaceMagnitude(n.toward({ altDeg: Math.max(.5, l.altDeg), azDeg: l.azDeg }).all);
 const dimmed = (n: Night, l: Lamp) => l.v + 1.0857 * n.depths.all[23]! * airMass(Math.max(.5, l.altDeg));
 export type Seen = 'Below the horizon' | 'Too faint' | 'Faint' | 'Seen';
@@ -56,7 +71,14 @@ export function byCamera(sky: Sky, t: number, id: string, g: Gear, e: Exposure):
   const a = of(2, 1.6), b = of(.6, .8); return b > 0 ? [Math.min(a, b), Math.max(a, b)] : null;
 }
 export interface Hour { t: number; sunAlt: number; moonAlt: number; alt: number;   worth: number }
-export interface NightPlan { hours: Hour[]; /** Seconds from now, where there is one. */ dark?: number; dawn?: number; moonset?: number; moonrise?: number; best?: number }
+export interface NightPlan {
+  hours: Hour[];
+  dark?: Seconds;
+  dawn?: Seconds;
+  moonset?: Seconds;
+  moonrise?: Seconds;
+  best?: Seconds;
+}
 export function plan(sky: Sky, id: string | null, points = 72): NightPlan | null {
   const day = Math.abs(sky.sys.get(sky.spot.world).day ?? 0); if (!day || !Number.isFinite(day)) return null;
   const sunAlt = (t: number) => Math.max(...sky.lamps(t).filter(l => l.sun).map(l => l.altDeg)), n = 96, step = day / n; let from: number | undefined, to: number | undefined;

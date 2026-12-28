@@ -7,7 +7,8 @@
  * dust field, coarse to fine. Each slot still forms one complex, so nothing
  * above that scale changes.
  */
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { vtDustField } from '../dust/gas/eddy';
 import { sceneShear } from '../dust/scene-shear';
 import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../dust/field';
@@ -63,7 +64,6 @@ export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: n
 interface Births { dust: string; at: Map<string, V3> }
 const cache = new WeakMap<AnalyticDiscGas, Births>();
 
-/** Scene position of the birth clump. r in kpc, phi in the disc plane, share: height of births over that of the H2 (makers/galaxy/physics/nebular/census.ts). Fixed in the disc per slot and generation. */
 export function birthplace(gas: AnalyticDiscGas, dust: SceneDust, slot: number, generation: number, r: number, phi: number, share = 1): V3 {
   const field = JSON.stringify(dust), key = `${slot}.${generation}.${r}.${phi}${share === 1 ? '' : `.${share}`}`;
   let births = cache.get(gas);

@@ -24,10 +24,8 @@ function seaOf(id: string): number | null {
 }
 const lands = new Map<string, (d: Vector3) => number>();
 function bare({ place: _, ...land }: Land, R: number): (d: Vector3) => number { const k = JSON.stringify([land, R]); let f = lands.get(k); if (!f) { if (lands.size > 2) lands.clear(); lands.set(k, f = groundHeight(world(land as Land, R), Math.max(0, Math.round(Math.log2(texelM(R, 0) / 100))))); } return f; }
-const unit = (p: readonly number[]): Vector3 => { const m = Math.hypot(...p); return p.map(x => x / m) as unknown as Vector3; };
-/** Rise over 30 km, m, on a world of the Earth's pull; a weaker one has higher hills. */
+const unit = (p: readonly number[]): Vector3 => { const m = Math.hypot(...p); return [p[0]! / m, p[1]! / m, p[2]! / m]; };
 const MOST = 1500;
-/** Heights on three rings round it, 1.5 to 15 km wide, and in its middle. */
 function round(h: (d: Vector3) => number, d: Vector3, R: number): { mid: number; lo: number; hi: number } {
   const l = Math.hypot(d[0], d[1]), e = [-d[1] / l, d[0] / l, 0], n = [-d[2] * e[1]!, d[2] * e[0]!, l], mid = h(d), all = [mid];
   for (const m of [1500, 6000, 15000]) for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4) * m / R, s = Math.sin(k * Math.PI / 4) * m / R; all.push(h(unit(d.map((x, i) => x + e[i]! * c + n[i]! * s)))); }
@@ -40,7 +38,6 @@ function look(id: string): Site | null {
   const h = bare(ball.land, R), sea = seaOf(id), d0 = direction(first.at[0], first.at[1], first.at[2]), a = Math.asin(d0[2]), o0 = Math.atan2(d0[1], d0[0]); let best: { cost: number; site: Site } | null = null;
   for (let k = 0; k < 120; k++) {
     const o = o0 + 2 * Math.PI * k / 120, f = faceOf([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]), at: [number, number, number] = [f.face, short(f.u, 1e6), short(f.v, 1e6)], { mid, lo, hi } = round(h, direction(at[0], at[1], at[2]), R);
-    // In the sea: all under water, the deeper the better, to 300 m. On land: near 80 m, even, and out of the water.
     const cost = sea !== null ? 10 * Math.max(0, hi + 30) + Math.max(0, 300 + mid) : Math.abs(mid - 80) + (hi - lo) + 5 * Math.max(0, 5 - mid) + 0.5 * Math.max(0, -lo);
     if (!best || cost < best.cost) best = { cost, site: [...at, short(sea !== null ? -sea : mid, 1000)] };
   }

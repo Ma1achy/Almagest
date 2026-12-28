@@ -4,8 +4,17 @@ import { type Stem, life, shade, sharedForm, wood as stems } from '../../places/
 import type { Site } from '../site';
 
 export type { Stem };
-/** Who may stand there. `young`, `bushy`: over the usual share of young trees and of bushes. `browse`: height eaten clean by animals, m. `large`: leaves out the young. `about`: trees in this circle also learn which side their light comes from. */
-export interface Woods { trees: readonly string[]; bushes?: readonly string[]; dense?: number; young?: number; bushy?: number; browse?: number; large?: boolean; about?: readonly [number, number, number] }
+type Metres = number;
+export interface Woods {
+  trees: readonly string[];
+  bushes?: readonly string[];
+  dense?: number;
+  young?: number;
+  bushy?: number;
+  browse?: Metres;
+  large?: boolean;
+  about?: readonly [Metres, Metres, Metres];
+}
 
 export interface Turn { autumn: number; bare: number }
 const seen = <P extends Partial<Place>>({ ivy: _i, epi: _e, liana: _l, T: _t, ...rest }: P): Omit<P, 'ivy' | 'epi' | 'liana' | 'T'> => rest;

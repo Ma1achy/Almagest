@@ -3,7 +3,8 @@ import { type Affine, Mesh, Rand, Scene, TAU, UNIT, type Vector3, along, transfo
 import { leafColour } from '../living-ground/light.ts';
 import type { Axis, Genome, Organ, PlantPlan } from './genome.ts';
 export interface Mats { sheet: number; under: number; flesh: number; lamp: number }
-export interface Spark { p: Vector3; r: number; /** m2 of glowing skin */ area: number }
+type Metres2 = number;
+export interface Spark { p: Vector3; r: number; area: Metres2 }
 export interface Grown { M: Mesh; sparks: Spark[]; H: number; tips: number }
 export function organ(M: Mesh, o: Organ, m: Affine, L: number, mats: Mats, R: Rand, lv: number, glow: { on: number; at: number }, tint: Vector3): { rim: Vector3[]; mid: Vector3 } {
   const fine = lv < 0, level = Math.max(0, lv);

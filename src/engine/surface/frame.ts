@@ -1,3 +1,4 @@
+import { each } from '../../core/math/components';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
 import type { BodyFrame } from '../worlds/frame';
 import type { BodyScene } from '../worlds/scene';
@@ -16,27 +17,35 @@ export function worldOf(s: Seen, scene: BodyScene, f: BodyFrame): number {
   return best;
 }
 export function restKelvin(row: number, f: BodyFrame): number {
-  const n = f.order.length, at = f.sourceRow.reduce((a, s) => { const o = (row * n + s) * 4, d2 = f.pairs[o]! ** 2 + f.pairs[o + 1]! ** 2 + f.pairs[o + 2]! ** 2; return a + (d2 > 0 ? f.order[s]!.temperatureK ** 4 * f.pairs[o + 3]! ** 2 / d2 : 0); }, 0);
+  const n = f.order.length,
+    at = f.sourceRow.reduce(
+      (a, s) => {
+        const o = (row * n + s) * 4, d2 = f.pairs[o]! ** 2 + f.pairs[o + 1]! ** 2 + f.pairs[o + 2]! ** 2;
+        return a + (d2 > 0 ? f.order[s]!.temperatureK ** 4 * f.pairs[o + 3]! ** 2 / d2 : 0);
+      },
+      0
+    );
   return Math.max(2.7, (at / 4) ** 0.25);
 }
 
 export type SoilAt = (sphere: string, way: Vector3) => Vector3 | null;
 export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames, soilAt?: SoilAt) {
-  const c = f.eyeKm[row]!, from = s.at.map((x, k) => x / 1e3 - c[k]!) as unknown as Vector3, far = Math.hypot(...from), up = s.axes.map(a => dot(a, from) / Math.max(far, 1e-9)) as unknown as Vector3;
-  const star = f.eyeKm[f.sourceRow[0] ?? row]!, way = s.at.map((x, k) => star[k]! - x / 1e3) as unknown as Vector3, l = Math.max(Math.hypot(...way), 1e-9), sun = s.axes.map(a => dot(a, way) / l) as unknown as Vector3;
+  const c = f.eyeKm[row]!, from = each(k => s.at[k]! / 1e3 - c[k]!), far = Math.hypot(...from), up = each(k => dot(s.axes[k]!, from) / Math.max(far, 1e-9));
+  const star = f.eyeKm[f.sourceRow[0] ?? row]!, way = each(k => star[k]! - s.at[k]! / 1e3), l = Math.max(Math.hypot(...way), 1e-9), sun = each(k => dot(s.axes[k]!, way) / l);
   let wind: Vector3 = [0, 0, 0], kelvin = restKelvin(row, f);
   const solid = flight.solid?.find(x => x.ground.id === s.entry.item.place.frame);
   if (solid && fields.who('medium') !== 'stub') {
     const o = s.offset, l = Math.hypot(...o), m = fields.at('medium', { body: f.order[row]!.id, dir: [o[0] / l, o[1] / l, o[2] / l], radiusM: f.order[row]!.radiusM });
-    wind = s.own.map(a => dot(a, m.velocity)) as unknown as Vector3; kelvin = m.kelvin;
+    wind = each(k => dot(s.own[k]!, m.velocity)); kelvin = m.kelvin;
   }
-  const rise = far - f.order[row]!.radiusM / 1e3, l0 = Math.hypot(...s.offset), stands = solid && l0 > 0 && rise - (solid.height ? solid.height(s.offset.map(x => x / l0) as [number, number, number]) * solid.ground.unitPc * 3.0856775814913673e13 : 0) < 0.1;
+  const rise = far - f.order[row]!.radiusM / 1e3,
+    l0 = Math.hypot(...s.offset),
+    stands = solid && l0 > 0 && rise - (solid.height ? solid.height(s.offset.map(x => x / l0) as [number, number, number]) * solid.ground.unitPc * 3.0856775814913673e13 : 0) < 0.1;
   const mine = stands ? soilAt?.(f.order[row]!.id, s.offset) : null, soil = mine ? [...mine.map(x => Math.sqrt(x)), 1] : [0, 0, 0, 0];
   return { soil, at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: rise, shown: 1 };
 }
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-/** Pixels that a ball may touch: never too few. */
 export function boxOf(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, nearM: number): Box | null {
   const r = s.entry.reachM, [x, y, z] = s.at, near = -z - r, far = -z + r, w = camera.width, h = camera.height;
   if (far <= nearM) return null;
@@ -46,5 +55,6 @@ export function boxOf(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, fo
   const [x0, x1] = side(x, w / 2, w), [y0, y1] = side(y, h / 2, h);
   return x0 < x1 && y0 < y1 ? { x0, y0, x1, y1 } : null;
 }
-export const cut = (b: Box, top: number, rows: number): Box | null => { const y0 = Math.max(b.y0, top), y1 = Math.min(b.y1, top + rows); return y0 < y1 ? { ...b, y0, y1 } : null; };
+export const cut = (b: Box, top: number, rows: number): Box | null => { const y0 = Math.max(b.y0, top), y1 = Math.min(b.y1, top + rows);
+return y0 < y1 ? { ...b, y0, y1 } : null; };
 export const around = (a: Box | undefined, b: Box): Box => a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : b;

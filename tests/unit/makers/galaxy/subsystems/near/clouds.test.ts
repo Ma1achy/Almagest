@@ -1,4 +1,3 @@
-// The clouds measured round the Sun hold the gas the smooth layer leaves out there.
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../engine/views/measured';
 import { MILKY_WAY } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
@@ -9,10 +8,18 @@ import { buildGalaxyStructureContext } from '../../../../../../src/makers/galaxy
 it('stand for the local layer: same mean column out to the seam, broken up in the plane', () => {
   const p = findScenario('milky_way')!.params as Parameters<typeof buildGalaxyStructureContext>[0];
   const ctx = buildGalaxyStructureContext(p), k = ctx.gas!.kpcPerUnit, m = gasMaps(ctx.gas!, ctx, 512, 512);
-  const ring = (d: number) => { let s = 0; const n = 72; for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; s += mapColumn(m, (MILKY_WAY.r0Kpc + d * Math.cos(a)) / k, d * Math.sin(a) / k) / n; } return s; };
+  const ring = (d: number) => {
+    let s = 0;
+    const n = 72;
+    for (let i = 0; i < n; i++) {
+      const a = 2 * Math.PI * i / n;
+      s += mapColumn(m, (MILKY_WAY.r0Kpc + d * Math.cos(a)) / k, d * Math.sin(a) / k) / n;
+    }
+    return s;
+  };
   const columns = [.05, .1, .15, .2, .25, .3, .35, .4, .45, .5, .55].map(ring);
   console.log('face-on column by distance', columns.map(x => x.toFixed(3)).join(' '));
-  // Depth to 420 pc round the plane: the measured lane is a string of clouds and windows (map: mean .43, spread of ln 1.04).
+  // source: Measured map out to 420 pc, mean 0.43 and log spread 1.04.
   const depth = Array.from({ length: 72 }, (_, i) => {
     const l = 2 * Math.PI * i / 72; let t = 0;
     for (let d = 75; d < 420; d += 6) {

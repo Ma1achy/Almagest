@@ -1,4 +1,4 @@
-// The rays of the bed of sand (draw/sand.cpp and draw/grain.h of cloud/inner-zoom, line by line; twin: sand.ts). um, from the address. Light: paths of up to 40 corners through clear grains.
+// source: cloud/inner-zoom draw/sand.cpp, draw/grain.h; twin: sand.ts; um
 
 struct Sand {
   eye: vec3f, px: f32,

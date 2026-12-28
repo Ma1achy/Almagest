@@ -12,7 +12,6 @@ import { SHOTS, type Shot } from './shots.ts';
 export const isFire = (id: string) => id.startsWith('fire-') && id.slice(5) in SHOTS;
 const FAR = 1024, SHORE = 5;
 export interface FirePlace extends SiteMaker { scene: SceneArgs;   stand: { eye: number[]; at: number[] }; R: number; lift: number; wet: boolean; hot: boolean }
-/** Where the old camera stood: `eye` is over the ground there, and `perch` takes the highest spot about it (`sees`: with the target in sight). x, y, z on the plane, m. */
 function standing(o: Shot, gs: Grid[]): { eye: number[]; at: number[] } {
   const up = (v: number[]) => o.abs ? v : [v[0]!, v[1]!, ground(gs, v[0]!, v[1]!) + v[2]!]; let e = o.eye;
   if (o.perch) {

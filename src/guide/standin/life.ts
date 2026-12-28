@@ -2,15 +2,45 @@ import { child, uniform, type Name } from '../../universe/census/chance';
 import { exp, log, pow } from '../../universe/det';
 import { growth, type State } from './world';
 
-export type Life = 'grazer' | 'browser' | 'giant' | 'leaper' | 'digger' | 'chaser' | 'lurker' | 'sifter' | 'flier' | 'climber' | 'wader' | 'tank' | 'slider' | 'swimmer' | 'sitter' | 'soarer' | 'drifter' | 'tree' | 'mat' | 'reed' | 'climbing plant';
-export type Bold = 'sail' | 'horns' | 'comb' | 'pouch' | 'hump' | 'plates' | 'fan' | 'frill' | 'crest' | 'lamps' | 'none';
+type Kilograms = number;
+type Metres = number;
+type MetresPerS = number;
+
+export type Life =
+  | 'grazer' | 'browser' | 'giant' | 'leaper' | 'digger' | 'chaser' | 'lurker'
+  | 'sifter' | 'flier' | 'climber' | 'wader' | 'tank' | 'slider' | 'swimmer'
+  | 'sitter' | 'soarer' | 'drifter' | 'tree' | 'mat' | 'reed' | 'climbing plant';
+export type Bold =
+  | 'sail' | 'horns' | 'comb' | 'pouch' | 'hump' | 'plates'
+  | 'fan' | 'frill' | 'crest' | 'lamps' | 'none';
 export interface Species {
-  seed: Name; life: Life; /** kg. */ mass: number; /** m, length or height. */ size: number;   crowd: number;
-  legs: number; eyes: number; cover: 'bare skin' | 'fur' | 'scales' | 'plates' | 'down' | 'bark' | 'fronds'; mark: 'plain' | 'bars' | 'spots' | 'net' | 'saddle' | 'bands'; tone: string; sign: string;
-  bold: Bold; warm: boolean;   when: 'day' | 'night' | 'dusk';   group: number;   years: number; young: number;
-  where: string;   eats: number | string;   hunter: number; /** m/s. */ pace: number;
-  hides: boolean;   act: 'moult' | 'dance' | 'feeding' | 'nest' | 'flower' | 'call' | 'chase' | 'bask'; /** Metres the call carries. */ call: number;
-  wing?: number;   beat?: number; glows: boolean;
+  seed: Name;
+  life: Life;
+  mass: Kilograms;
+  size: Metres;
+  crowd: number;
+  legs: number;
+  eyes: number;
+  cover: 'bare skin' | 'fur' | 'scales' | 'plates' | 'down' | 'bark' | 'fronds';
+  mark: 'plain' | 'bars' | 'spots' | 'net' | 'saddle' | 'bands';
+  tone: string;
+  sign: string;
+  bold: Bold;
+  warm: boolean;
+  when: 'day' | 'night' | 'dusk';
+  group: number;
+  years: number;
+  young: number;
+  where: string;
+  eats: number | string;
+  hunter: number;
+  pace: MetresPerS;
+  hides: boolean;
+  act: 'moult' | 'dance' | 'feeding' | 'nest' | 'flower' | 'call' | 'chase' | 'bask';
+  call: Metres;
+  wing?: number;
+  beat?: number;
+  glows: boolean;
 }
 export const PLANTS: readonly Life[] = ['tree', 'mat', 'reed', 'climbing plant'];
 const LAWS: Record<Life, { mass: [number, number]; share: number; eats: string; where: string }> = {

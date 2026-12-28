@@ -3,11 +3,13 @@ import type { Vector3 } from '../../../core/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { G, STEFAN, SUN_M } from '../../../universe/systems/record';
 import type { InsideProfile } from '../../inside/records';
-import { buildFieldModel, studyStarAt } from '../dynamo';
+import { buildFieldModel } from '../dynamo';
 import { rotateZ } from '../harmonics';
 import type { FieldFault, FieldLine, FieldModel, StarActivitySummary, StarSpotReading, StarSurfaceReading } from '../records';
+import { fieldAtPoint, fieldOnGround } from '../sample';
+import { traceFieldLine } from '../trace';
+import { studyStarAt } from './model';
 import type { Pair } from './sun-groups';
-import { fieldAtPoint, fieldOnGround, traceFieldLine } from '../trace';
 
 const unit3 = (v: Vector3): Vector3 => {
   const length = Math.hypot(v[0], v[1], v[2]);

@@ -15,9 +15,10 @@ import { homeOf, kinds, planted, sow } from './sow.ts';
 import { herd, bags, swarm } from './herd.ts';
 import { GLOWS, type World, world } from './world.ts';
 export interface View { scene: Scene; view: Record<string, number | number[]>;   site?: Site; mid?: (x: number) => number; w?: World; F?: ReturnType<typeof flora> }
-export interface Ask { bare?: string; keep?: (x: number, y: number) => boolean; eyeAt?: Vector3;   floor?: string[]; herbs?: string }
-export const WORLDVIEWS: Record<string, (o: Record<string, string>) => View> = {};
-const num = (o: Record<string, string>, k: string, d: number) => o[k] === undefined ? d : +o[k]!, pixOf = (fov: number) => 2 * Math.tan(fov * Math.PI / 360) / 1920, live = (n: string, o: Partial<World> = {}): World => world(n, { imaginedLife: true, ...o });
+export interface Ask { bare?: string; keep?: (x: number, y: number) => boolean; eyeAt?: Vector3; floor?: string[]; herbs?: string }
+export type WorldOpt = Ask & { [k: string]: string | Ask[keyof Ask] };
+export const WORLDVIEWS: Record<string, (o: WorldOpt) => View> = {};
+const num = (o: WorldOpt, k: string, d: number) => typeof o[k] === 'string' ? +o[k] : d, pixOf = (fov: number) => 2 * Math.tan(fov * Math.PI / 360) / 1920, live = (n: string, o: Partial<World> = {}): World => world(n, { imaginedLife: true, ...o });
 const at = (eye: Vector3, az: number, el: number): Vector3 => { const a = az * Math.PI / 180, e = el * Math.PI / 180; return [eye[0] + Math.cos(a) * Math.cos(e), eye[1] + Math.sin(a) * Math.cos(e), eye[2] + Math.sin(e)]; }, lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const plan = (w: World, i: number, want: (g: Genome) => boolean, size: number, o: Partial<NonNullable<Genome['plant']>> = {}, organ: Partial<NonNullable<Genome['plant']>['organ']> = {}): Genome => { const h = homeOf(w); for (let k = 0; k < 500; k++) { const f = founders({ ...h, seed: h.seed + i * 7 + k }, 'plant', 1)[0]!; if (!want(f)) continue; return limits({ ...f, id: `${w.name}-${i}`, size, plant: { ...f.plant!, ...o, pigment: { ...f.plant!.pigment, ...pigments(h, new Rand(i + 3)) }, organ: { ...f.plant!.organ, ...organ } } }, h).g; } broken('no such plan'); };
 

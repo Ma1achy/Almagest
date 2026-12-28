@@ -89,7 +89,6 @@ export class Planet {
     pages.forEach((p, i) => p.span.forEach((x, m) => put(this.t.span!, x, i, 8, m)));
     this.pages = pages; this.mixed = NaN; this.lit = false; this.slice = 0;
   }
-  /** Where between the two states the clock stands, 0 to 1. */
   setShare(share: number) { this.share = share; if (share !== this.mixed) this.dev.queue.writeBuffer(this.mix, 0, new Uint32Array([new Uint32Array(new Float32Array([share]).buffer)[0]!, this.pages.length, 0, 0])); }
   setAir(a: AirData) {
     const put = (t: GPUTexture, data: Uint16Array) => this.dev.queue.writeTexture({ texture: t }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: t.width * 8 }, [t.width, t.height]);

@@ -62,7 +62,18 @@ describe('gas carried off its disc', () => {
   });
   it('hangs its bricks on the one octree and leaves the rest of it empty', () => {
     const f = carry(disc(shift))!, tree = new VtTree(), halo = { c: [0, 0, 0] as Vec3, r: .1, z: .1 };
-    tree.addSystem({ rotation: VT_IDENTITY.rotation, scale: 1, translation: [0, 0, 0], aabbLo: [-6, -6, -6], aabbHi: [6, 6, 6], rootLevel: -1, maxLevel: 10, kpcPerUnit: 5, tableRow: 0, eyeRow: 0, key: carriedKey(f) });
+    tree.addSystem({
+      rotation: VT_IDENTITY.rotation,
+      scale: 1,
+      translation: [0, 0, 0],
+      aabbLo: [-6, -6, -6],
+      aabbHi: [6, 6, 6],
+      rootLevel: -1,
+      maxLevel: 10,
+      kpcPerUnit: 5,
+      tableRow: 0,
+      eyeRow: 0,
+      key: carriedKey(f) });
     hangBricks(tree, 0, f, 5, halo);
     const found = new Set<number>(), content = carriedContent(f, halo);
     for (let n = 0; n < tree.count; n++) {
@@ -78,12 +89,18 @@ describe('gas carried off its disc', () => {
 });
 
 describe('maps of rings, second discs and wakes', () => {
-  const at = (m: DeformationMap, x: number, y: number, role: 'gas' | 'star' = 'gas') => { const o = newMapSample(); m.map(x, y, 0, false, o, true, role, 1); return [...o.x]; };
+  const at = (m: DeformationMap, x: number, y: number, role: 'gas' | 'star' = 'gas') => { const o = newMapSample();
+  m.map(x, y, 0, false, o, true, role, 1);
+  return [...o.x]; };
   it('sends the ring outwards with time, and none without a passage', () => {
     const ring = (time: number, kick = .6) => {
       const m = new RingMap(VT_IDENTITY, { kick, size: 1.5, at: [0, 0], time, speed: 200, kpcPerUnit: 5, core: .2 });
       let best = 0, where = 0;
-      for (let r = .9; r < 6; r += .02) { const crowd = .02 * r / Math.max(1e-4, Math.abs(at(m, r + .02, 0)[0]! - at(m, r, 0)[0]!)) / at(m, r, 0)[0]!; best = Math.max(best, crowd); if (crowd > 1.5) where = Math.max(where, at(m, r, 0)[0]!); }
+      for (let r = .9; r < 6; r += .02) {
+        const crowd = .02 * r / Math.max(1e-4, Math.abs(at(m, r + .02, 0)[0]! - at(m, r, 0)[0]!)) / at(m, r, 0)[0]!;
+        best = Math.max(best, crowd);
+        if (crowd > 1.5) where = Math.max(where, at(m, r, 0)[0]!);
+      }
       return { best, where };
     };
     expect(ring(110).best).toBeGreaterThan(2);
@@ -93,7 +110,12 @@ describe('maps of rings, second discs and wakes', () => {
   it('leaves the stars where they are in a wind, and takes the outer gas furthest', () => {
     const m = new WindMap(VT_IDENTITY, { strength: .9, angle: .5, dip: .5, reach: 6, seed: 3, winding: 1 });
     expect(at(m, 1.6, .9, 'star')).toEqual([1.6, .9, 0]);
-    const gone = (r: number) => { let t = 0; for (let k = 0; k < 24; k++) { const f = k * Math.PI / 12, p = at(m, r * Math.cos(f), r * Math.sin(f)); t += Math.hypot(p[0]! - r * Math.cos(f), p[1]! - r * Math.sin(f), p[2]!); } return t / 24; };
+    const gone = (r: number) => {
+      let t = 0;
+      for (let k = 0; k < 24; k++) { const f = k * Math.PI / 12, p = at(m, r * Math.cos(f), r * Math.sin(f));
+      t += Math.hypot(p[0]! - r * Math.cos(f), p[1]! - r * Math.sin(f), p[2]!); }
+      return t / 24;
+    };
     expect(gone(.2)).toBeLessThan(.06);
     expect(gone(2.5)).toBeGreaterThan(gone(1.2));
     expect(gone(2.5)).toBeGreaterThan(1.5);
@@ -109,21 +131,33 @@ describe('nothing where it is off', () => {
   it('leaves a plain galaxy without a map, and the shared shaders without a word of it', () => {
     for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical]) expect(buildGalaxyScene(p).galaxies.map(g => g.map)).toEqual([null]);
     const root = new URL('../../../../src/', import.meta.url);
-    for (const name of readdirSync(root, { recursive: true }) as string[]) if (name.endsWith('.wgsl') && !name.endsWith('carried.wgsl')) expect(readFileSync(new URL(name, root), 'utf8')).not.toMatch(/\bcg_/);
+    for (const name of readdirSync(root, { recursive: true }) as string[]) if (name.endsWith('.wgsl') && !name.endsWith('carried.wgsl'))
+      expect(readFileSync(new URL(name, root), 'utf8')).not.toMatch(/\bcg_/);
   });
 });
 
 it('gives births to the gas that was pressed together, from places that do not hang on the moment', () => {
   const to = (r: number) => r < 1 ? 1.4 * r : r < 2 ? 1.4 + .2 * (r - 1) : r - .4;
-  const map = (way: number) => ({ kind: 'tidal', scale: 1, map: (x: number, y: number, z: number, _h: boolean, out: { x: Vec3 }) => { const r = Math.hypot(x, y), k = 1 + way * (to(r) / Math.max(r, 1e-9) - 1); out.x[0] = k * x; out.x[1] = k * y; out.x[2] = z; } }) as unknown as DeformationMap;
+  const map = (way: number): DeformationMap => ({
+    kind: 'tidal',
+    tailAgeYr: 0,
+    scale: 1,
+    map: (x: number, y: number, z: number, _h: boolean, out: { x: Vec3 }) => {
+      const r = Math.hypot(x, y), k = 1 + way * (to(r) / Math.max(r, 1e-9) - 1);
+      out.x[0] = k * x;
+      out.x[1] = k * y;
+      out.x[2] = z;
+    } });
   const column = (r: number) => 20 * Math.exp(-r), groups: [number, number][] = [];
   for (let i = 0; i < 6000; i++) {
-    // Drawn as the disc at rest bears them.
     let r = 0, k = 0; do { r = 3 * randF32(9, 1, i, k++); } while (randF32(9, 2, i, k) * 8 > r * column(r) / (1 + (12 / column(r)) ** 3));
     const f = 6.283 * randF32(9, 3, i, 0); groups.push([r * Math.cos(f), r * Math.sin(f)]);
   }
   const at = (way: number) => { const place = birthplaces(map(way), VT_IDENTITY, column, 3, 5); return groups.map(([x, y], i) => place(x, y, i)); };
-  const shares = (g: ReturnType<typeof at>) => { const s = [0, 0, 0]; for (const [x, y, w] of g) { const r = Math.hypot(x, y); s[r < 1 ? 0 : r < 2 ? 1 : 2]! += w / groups.length; } return s; };
+  const shares = (g: ReturnType<typeof at>) => { const s = [0, 0, 0];
+  for (const [x, y, w] of g) { const r = Math.hypot(x, y);
+  s[r < 1 ? 0 : r < 2 ? 1 : 2]! += w / groups.length; }
+  return s; };
   const before = groups.reduce((n, [x, y]) => n + +(Math.hypot(x, y) < 1), 0) / groups.length, rest = at(0), moved = at(1), next = at(.99);
   expect(shares(rest)[0]).toBeCloseTo(before, 1);
   expect(shares(moved)[0]! / shares(rest)[0]!).toBeLessThan(.8);

@@ -11,7 +11,6 @@ class Heap { v: Float32Array; k: Int32Array; n = 0; constructor(c: number) { thi
   push(v: number, k: number) { let i = this.n++; while (i) { const p = (i - 1) >> 1; if (this.v[p]! <= v) break; this.v[i] = this.v[p]!; this.k[i] = this.k[p]!; i = p; } this.v[i] = v; this.k[i] = k; }
   pop(): number { const r = this.k[0]!, v = this.v[--this.n]!, k = this.k[this.n]!; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= this.n) break; if (c + 1 < this.n && this.v[c + 1]! < this.v[c]!) c++; if (this.v[c]! >= v) break; this.v[i] = this.v[c]!; this.k[i] = this.k[c]!; i = c; } this.v[i] = v; this.k[i] = k; return r; } }
 const loop = (x: number, y: number, n: number, l: number, s: number) => { const f = (a: number, b: number) => noise(a / l, b / l, 0.5, s), u = x / n, v = y / n; const p = smooth(0, 1, u), q = smooth(0, 1, v); return ((f(x, y) * (1 - p) + f(x - n, y) * p) * (1 - q) + (f(x, y - n) * (1 - p) + f(x - n, y - n) * p) * q) / Math.sqrt((1 - 2 * p * (1 - p)) * (1 - 2 * q * (1 - q))); };
-/** Metres a scarp has to retreat from the streams to reach each cell. Streams come from water routed over a rough tilted plain. */
 export function reach(n: number, dx: number, seed: number, area: number): Float32Array {
   const m = n - 1, N = n * n, z = new Float32Array(N), fill = new Float32Array(N).fill(1e9), to = new Int32Array(N).fill(-1), order = new Int32Array(N), L = n * dx, near = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1, -1, 1, -1, -1]; let c = 0;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let h = 0, l = n / 3, a = 1; for (let o = 0; o < 6; o++, l /= 2, a *= 0.62) h += a * loop(x, y, n, l, seed + o); z[y * n + x] = h; }
@@ -22,9 +21,8 @@ export function reach(n: number, dx: number, seed: number, area: number): Float3
   while (Q.n) { const i = Q.pop(); if (done[i]) continue; done[i] = 1; const x = i & m, y = (i / n) | 0; for (let k = 0; k < 4; k++) { const X = (x + near[2 * k]!) & m, Y = (y + near[2 * k + 1]!) & m, j = Y * n + X; if (done[j]) continue; const a = Math.min(T[Y * n + ((X + 1) & m)]!, T[Y * n + ((X - 1) & m)]!), b = Math.min(T[((Y + 1) & m) * n + X]!, T[((Y - 1) & m) * n + X]!), w = dx * Math.exp(-0.45 * loop(X, Y, n, 420 / dx, seed + 50) - 0.3 * loop(X, Y, n, 130 / dx, seed + 51)), t = Math.abs(a - b) >= w ? Math.min(a, b) + w : 0.5 * (a + b + Math.sqrt(2 * w * w - (a - b) ** 2)); if (t < T[j]!) { T[j] = t; Q.push(t, j); } } }
   void L; return T;
 }
-export interface CliffSpec { seed: number; n?: number; dx?: number;   /** m2 of catchment that keeps a stream */ area?: number;   /** metres the scarps have gone back */ age: number;   relief: number; column?: number; plant?: number }
+export interface CliffSpec { seed: number; n?: number; dx?: number;    area?: number;    age: number;   relief: number; column?: number; plant?: number }
 interface Step { z: number; bed: Bed; hard: boolean }
-/** Height against retreat distance, on a 1 m table with coarser copies. */
 export class Profile {
   lv: Float32Array[]; inv: Float32Array; steps: Step[] = []; width: number; top: number; from: number;
   constructor(seed: number, relief: number) {
@@ -61,7 +59,6 @@ export class Cliffs implements Ground {
     const p = this.p; if (z > this.top + 12) return z - this.top - 10; const d = this.d(x, y, fp), M = faceMost(this.rock), lo = p.at(d - M, 1), hi = p.at(d + M, 1); if (z - 5 > hi + 5) return z - 5 - hi - 3; const p0 = p.at(d, fp); let w = this.wear(x, y, d, fp, false), v = z - w - p0; const t = smooth(3, 8, hi - lo); if (v < 1.6 && v > -0.5 || v > 0 && t > 0 && v < 4) { w = this.wear(x, y, d, fp); v = z - w - p0; } else if (v > 0) v -= 0.8; if (t <= 0 || z - w < lo - 1) return v;
     const q = z - w, i = Math.max(0, Math.min(p.inv.length - 1.001, q)), k = i | 0, r = q > p.top ? 1e3 : p.inv[k]! + (p.inv[k + 1]! - p.inv[k]!) * (i - k) - d - faceOut(this.rock, x, y, q, Math.max(fp, 0.04)); return v * (1 - t) + t * Math.max(Math.min(r, 6) * 1.2, q > p.top ? v : -1e9);
   }
-  /** A place on the edge of the flat top nearest to (x, y), and the way the ground falls away, degrees from north. */
   rim(x: number, y: number, back = 6): { x: number; y: number; az: number } {
     let b = 1e9, X = x, Y = y; for (let j = -80; j <= 80; j++) for (let i = -80; i <= 80; i++) { const u = x + i * 16, v = y + j * 16, d = this.d(u, v, 8) - this.p.width - back, q = Math.abs(d) * 20 + Math.hypot(i, j) * 4; if (q < b) { b = q; X = u; Y = v; } }
     const e = 40, gx = this.T.at(X + e, Y, 30) - this.T.at(X - e, Y, 30), gy = this.T.at(X, Y + e, 30) - this.T.at(X, Y - e, 30); return { x: X, y: Y, az: Math.atan2(-gx, -gy) * 180 / Math.PI };

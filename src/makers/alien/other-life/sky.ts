@@ -1,7 +1,7 @@
 // source: cloud/other-life 6fc4f4dc8 other-life/sky.ts
 import { type Band, BANDS, World } from './matter.ts';
 export interface Shot { w: World; view: Record<string, number | number[] | string>; film: Record<string, string | number> }
-/** Light and air of each place. Star in W/m2/um above the air at the three wavelengths of the band (black body of `star` K, dimmed by distance). */
+// source: Planck blackbody spectral radiance (W/m2/um) and power-law optical depth
 export function sky(site: string, band: Band): Record<string, number | number[]> { const um = BANDS[band].um, B = (T: number, k: number) => um.map(u => k * 1.191e8 / u ** 5 / (Math.exp(14388 / (u * T)) - 1)), vis = band === 'visible', near = band === 'near', ray = (d: number) => um.map(u => d * (0.55 / u) ** 4), haze = (d: number, p: number) => um.map(u => d * (0.55 / u) ** p), base = { um: [...um], wide: BANDS[band].wide }; void vis; void near;
   const S: Record<string, Record<string, number | number[]>> = {
     slag: { star: B(4300, 1.9e-4), sun: [205, 9], gas: ray(0.16), haze: haze(0.30, 0.9), white: [0.90, 0.80, 0.62], hazeg: 0.72, scale: 9000, warm: 500, cloud: 0.12, sunr: 0.012 },

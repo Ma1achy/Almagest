@@ -20,7 +20,8 @@ import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substa
 let state = 7;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
 const between = (a: number, b: number) => a + (b - a) * random();
-const way = (up = false): Vector3 => { const z = up ? between(.05, 1) : between(-1, 1), a = between(0, 6.283), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; };
+const way = (up = false): Vector3 => { const z = up ? between(.05, 1) : between(-1, 1), a = between(0, 6.283), r = Math.sqrt(1 - z * z);
+return [r * Math.cos(a), r * Math.sin(a), z]; };
 const VISIBLE: Bands = { channels: [[[.65, 1]], [[.55, .6], [.53, .4]], [[.45, 1]]], z: 0 };
 const WARM: Bands = { channels: [[[24, 1]], [[12, 1]], [[8, 1]]], z: 0 };
 const { body } = SUBSTANCES[0]!, LIST: Substance[] = [...SUBSTANCES.slice(0, mixes.stuffs),
@@ -31,15 +32,25 @@ const { body } = SUBSTANCES[0]!, LIST: Substance[] = [...SUBSTANCES.slice(0, mix
 const someRow = (): MaterialRow => {
   const n = 1 + Math.floor(random() * 4), sub = [0, 1, 2, 3].map(i => i < n ? Math.floor(random() * LIST.length) : NONE), share = sub.map(s => s === NONE ? 0 : random() + .01);
   return materialRow({ family: 0, form: Math.floor(random() * 256), flags: Math.floor(random() * 65536), seed: Math.floor(random() * 2 ** 32), sub: sub as never, share: share as never,
-    film: random() < .5 ? NONE : 1, filmUm: between(0, 300), rough: between(0, 1), reliefM: between(0, .01), piece: { length: between(0, .5), height: random(), depth: random(), joint: between(0, .02) },
-    answers: { heat: random(), water: random(), wind: random(), life: random(), touch: random(), time: random(), radiation: random() }, own: Array.from({ length: 10 }, () => between(-50, 50)), thickM: random() < .5 ? 0 : 10 ** between(-6, -1) });
+    film: random() < .5 ? NONE : 1, filmUm: between(0, 300), rough: between(0, 1), reliefM: between(0, .01), piece: {
+      length: between(0, .5), height: random(), depth: random(), joint: between(0, .02) },
+    answers: {
+      heat: random(),
+      water: random(),
+      wind: random(),
+      life: random(),
+      touch: random(),
+      time: random(),
+      radiation: random() }, own: Array.from({ length: 10 }, () => between(-50, 50)), thickM: random() < .5 ? 0 : 10 ** between(-6, -1) });
 };
 
 describe('a material row', () => {
-  it('packs and unpacks to the same bytes', () => { for (let i = 0; i < 500; i++) { const w = packMaterial(someRow()); expect([...packMaterial(readMaterial(w))]).toEqual([...w]); } });
+  it('packs and unpacks to the same bytes', () => { for (let i = 0; i < 500; i++) { const w = packMaterial(someRow());
+  expect([...packMaterial(readMaterial(w))]).toEqual([...w]); } });
   it('keeps shares that add up to 1', () => { for (let i = 0; i < 500; i++) expect(readMaterial(packMaterial(someRow())).share.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12); });
   it('refuses what does not fit', () => {
-    expect(() => packMaterial(materialRow({ share: [0, 0, 0, 0] }))).toThrow(); expect(() => packMaterial(materialRow({ share: [.5, .5, 0, 0] }))).toThrow('without a substance');
+    expect(() => packMaterial(materialRow({ share: [0, 0, 0, 0] }))).toThrow();
+    expect(() => packMaterial(materialRow({ share: [.5, .5, 0, 0] }))).toThrow('without a substance');
     expect(() => packMaterial(materialRow({ own: Array(11).fill(1) }))).toThrow(); expect(() => packMaterial(materialRow({ sub: [70000, NONE, NONE, NONE] }))).toThrow();
   });
 });
@@ -51,44 +62,73 @@ describe('substances', () => {
       for (const b of [VISIBLE, WARM]) { const f = substanceFloats(s, b); for (let c = 0; c < 3; c++) expect(f[c]! + f[4 + c]! + f[12 + c]!).toBeCloseTo(1, 12); }
     }
   });
-  it('take one row for the same material twice', () => { const t = new MatterTable(LIST), r = someRow(); expect([t.add(r), t.add(someRow()), t.add({ ...r }), t.version]).toEqual([0, 1, 0, 2]); });
+  it('take one row for the same material twice', () => { const t = new MatterTable(LIST), r = someRow();
+  expect([t.add(r), t.add(someRow()), t.add({ ...r }), t.version]).toEqual([0, 1, 0, 2]); });
 });
 
 describe('the shader', () => {
   it('gives the twin of any plain row, thin ones too, from the same words (the families: matter-twin-*.test.ts)', () => {
     const N = 4096, table = new MatterTable(LIST), given = new Float32Array(N * 8), n: Vector3[] = [];
     const rows = Array.from({ length: N }, () => table.add(someRow()));
-    rows.forEach((row, i) => { n.push(way().map(Math.fround) as unknown as Vector3); given.set([between(-3, 3), between(-3, 3), between(-3, 3), row, ...n[i]!, 10 ** between(-4, 0)], 8 * i); });
+    rows.forEach((row, i) => { const [x, y, z] = way();
+    n.push([Math.fround(x), Math.fround(y), Math.fround(z)]);
+    given.set([between(-3, 3), between(-3, 3), between(-3, 3), row, ...n[i]!, 10 ** between(-4, 0)], 8 * i); });
     const out = run(table.words(VISIBLE), given, N, 20, `let g = given[2u * i]; let h = given[2u * i + 1u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(0.0, 0.5, 1.0, 0.0)); ${LOOK}`);
     let worst = 0;
     rows.forEach((row, i) => {
       const g = given.subarray(8 * i, 8 * i + 8), r = readMaterial(packMaterial(table.materials[row]!));
-      flat(matterAt(r, [g[0]!, g[1]!, g[2]!], n[i]!, g[7]!, NO_CAUSE)).forEach((x, k) => { const w = x === NONE ? -1 : x; worst = Math.max(worst, Math.abs(out[20 * i + k]! - w) / Math.max(1, Math.abs(w)));  });
+      flat(matterAt(r, [g[0]!, g[1]!, g[2]!], n[i]!, g[7]!, NO_CAUSE)).forEach((x, k) => {
+        const w = x === NONE ? -1 : x;
+        worst = Math.max(worst, Math.abs(out[20 * i + k]! - w) / Math.max(1, Math.abs(w)));
+      });
     });
     expect(worst).toBeLessThan(1e-5);
   });
 
   it('gives a lamp its share of a black body\'s light, and mixes lamps by weight; without one there is none', () => {
-    const table = new MatterTable(LIST), row = table.add(someRow()), T = 2700, lamps = [[0, 0], [T, 4e-4], [T, 0]] as const, given = new Float32Array(lamps.flatMap(l => [row, ...l, .25, 0, 0, 0, 0]));
-    const out = run(table.words(VISIBLE), given, 3, 8, `let g = given[2u * i]; var m = mat_at(u32(g.x), vec3f(0.0), vec3f(0.0, 0.0, 1.0), 0.01, Cause(0.0, 0.5, 1.0, 0.0)); var other = m; m.lamp = g.yz; let a = matter_lamp(m);
+    const table = new MatterTable(LIST),
+      row = table.add(someRow()),
+      T = 2700,
+      lamps = [[0, 0], [T, 4e-4], [T, 0]] as const,
+      given = new Float32Array(lamps.flatMap(l => [row, ...l, .25, 0, 0, 0, 0]));
+    const out = run(table.words(VISIBLE), given, 3, 8,
+      `let g = given[2u * i]; var m = mat_at(u32(g.x), vec3f(0.0), vec3f(0.0, 0.0, 1.0), 0.01, Cause(0.0, 0.5, 1.0, 0.0)); var other = m; m.lamp = g.yz; let a = matter_lamp(m);
       let q = matter_over(other, m, g.w); for (var k = 0u; k < 3u; k++) { out[o + k] = a[k]; } out[o + 4u] = q.lamp.x; out[o + 5u] = q.lamp.y;`);
     lamps.forEach(([k, share], i) => {
-      VISIBLE.channels.forEach((c, b) => { const want = share * c.reduce((a, [um, w]) => a + w * radiance(k || 300, um), 0); expect(Math.abs(out[8 * i + b]! - want)).toBeLessThanOrEqual(2e-3 * want); });
-      const m = matterAt(table.materials[0]!, [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), q = mixMatter([[m, { ...m, lamp: [k, share] }, .25]])[0]!.lamp; expect(q).toEqual([[0, 0], [2700, 1e-4], [0, 0]][i]); expect(out[8 * i + 4]).toBe(q[0]); expect(out[8 * i + 5]).toBeCloseTo(q[1], 9);
+      VISIBLE.channels.forEach((c, b) => {
+        const want = share * c.reduce((a, [um, w]) => a + w * radiance(k || 300, um), 0);
+        expect(Math.abs(out[8 * i + b]! - want)).toBeLessThanOrEqual(2e-3 * want);
+      });
+      const m = matterAt(table.materials[0]!, [0, 0, 0], [0, 0, 1], .01, NO_CAUSE),
+        q = mixMatter([[m, { ...m, lamp: [k, share] }, .25]])[0]!.lamp;
+      expect(q).toEqual([[0, 0], [2700, 1e-4], [0, 0]][i]);
+      expect(out[8 * i + 4]).toBe(q[0]);
+      expect(out[8 * i + 5]).toBeCloseTo(q[1], 9);
     });
   });
   it('returns the reference light from the sun and both sides of the sky', () => {
     state = sky.seed;
     expect(sky.light).toHaveLength(600);
     expect(sky.sun).toHaveLength(600);
-    const N = 600, table = new MatterTable(LIST), given = new Float32Array(N * 8), rows = Array.from({ length: N }, () => table.add(someRow())), n: Vector3 = [0, 0, 1], wet = rows.map(() => random());
+    const N = 600,
+      table = new MatterTable(LIST),
+      given = new Float32Array(N * 8),
+      rows = Array.from({ length: N }, () => table.add(someRow())),
+      n: Vector3 = [0, 0, 1],
+      wet = rows.map(() => random());
     rows.forEach((row, i) => given.set([...way(), row, ...way(true), wet[i]!], 8 * i));
     const out = run(table.words(VISIBLE), given, N, 9, `let g = given[2u * i]; let h = given[2u * i + 1u]; var m = mat_at(u32(g.w), vec3f(0.0), vec3f(0.0, 0.0, 1.0), 0.01, Cause(0.0, 0.5, 1.0, 0.0));
-      m.wet = h.w; m.shade = 0.9; let s = matter_skin(m); let a = matter_sun(s, g.xyz, 0.005, h.xyz); let b = matter_sky(s, vec3f(1.0, 2.0, 3.0), h.xyz) + matter_sky_behind(s, vec3f(3.0, 1.0, 2.0), h.xyz);
+      m.wet = h.w;
+      m.shade = 0.9;
+      let s = matter_skin(m);
+      let a = matter_sun(s, g.xyz, 0.005, h.xyz);
+      let b = matter_sky(s, vec3f(1.0, 2.0, 3.0), h.xyz) + matter_sky_behind(s, vec3f(3.0, 1.0, 2.0), h.xyz);
       for (var k = 0u; k < 3u; k++) { out[o + k] = a[k]; out[o + 3u + k] = b[k]; out[o + 6u + k] = s.warm[k]; }`);
     let worst = 0;
     rows.forEach((row, i) => {
-      const g = given.subarray(8 * i, 8 * i + 8), m = matterAt(readMaterial(packMaterial(table.materials[row]!)), [0, 0, 0], n, .01, NO_CAUSE); m.wet = g[7]!; m.shade = .9;
+      const g = given.subarray(8 * i, 8 * i + 8), m = matterAt(readMaterial(packMaterial(table.materials[row]!)), [0, 0, 0], n, .01, NO_CAUSE);
+      m.wet = g[7]!;
+      m.shade = .9;
       const s = matterSkin(m, VISIBLE, LIST);
       [...sky.sun[i]!, ...sky.light[i]!, ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-2)); });
     });
@@ -102,7 +142,13 @@ describe('the shader', () => {
     for (let i = 0; i < N; i++) given.set([rows[2 * i]!, rows[2 * i + 1]!, w[i]!, 0, random(), random(), 0, 0], 8 * i);
     const out = run(table.words(VISIBLE), given, N, 13, `let g = given[2u * i]; let h = given[2u * i + 1u]; let c = Cause(0.0, 0.5, 1.0, 0.0); let n = vec3f(0.0, 0.0, 1.0);
       var a = mat_at(u32(g.x), vec3f(0.0), n, 0.01, c); var b = mat_at(u32(g.y), vec3f(0.0), n, 0.01, c); a.shade = 0.5 + h.x; b.shade = 0.5 + h.y; let m = matter_over(a, b, g.z);
-      for (var k = 0u; k < 4u; k++) { out[o + k] = select(f32(m.sub[k]), -1.0, m.sub[k] == NO_ROW); out[o + 4u + k] = m.share[k]; } out[o + 8u] = m.shade; out[o + 9u] = m.rough; out[o + 10u] = m.thick_m;
+      for (var k = 0u; k < 4u; k++) {
+        out[o + k] = select(f32(m.sub[k]), -1.0, m.sub[k] == NO_ROW);
+        out[o + 4u + k] = m.share[k];
+      }
+      out[o + 8u] = m.shade;
+      out[o + 9u] = m.rough;
+      out[o + 10u] = m.thick_m;
       let q = mat_mixed(vec4u(u32(g.x), u32(g.y), NO_ROW, NO_ROW), vec4f(2.0 * (1.0 - g.z), 2.0 * g.z, 5.0, 0.0), vec3f(0.0), n, 0.01, c); out[o + 11u] = q.rough; out[o + 12u] = q.shade;`);
     let worst = 0;
     const pairs = Array.from({ length: N }, (_, i) => {
@@ -125,7 +171,10 @@ describe('the shader', () => {
     T.forEach((t, i) => { given[8 * i] = Math.log(t); });
     for (const bands of [VISIBLE, WARM]) {
       const out = run(table.words(bands), given, T.length, 3, 'let a = planck(given[2u * i].x); for (var k = 0u; k < 3u; k++) { out[o + k] = a[k]; }');
-      T.forEach((t, i) => bands.channels.forEach((ch, c) => { const real = ch.reduce((a, [um, w]) => a + w * radiance(t, um), 0); if (real > 1e-25) expect(Math.abs(out[3 * i + c]! / real - 1), `${t} K`).toBeLessThan(.003); }));
+      T.forEach((t, i) => bands.channels.forEach((ch, c) => {
+        const real = ch.reduce((a, [um, w]) => a + w * radiance(t, um), 0);
+        if (real > 1e-25) expect(Math.abs(out[3 * i + c]! / real - 1), `${t} K`).toBeLessThan(.003);
+      }));
     }
     expect(PLANCK.steps * 16).toBe(4096);
   });
@@ -135,7 +184,11 @@ describe('a family', () => {
   it.each([['plain', 0]] as const)('is the mean over the pixel: %s', (_, family) => {
     for (let i = 0; i < 40; i++) {
       const r = { ...readMaterial(packMaterial(someRow())), family }, q: Vector3 = [between(-1, 1), between(-1, 1), 0], fp = 10 ** between(-4, -1), sum = [0, 0, 0, 0, 0], n: Vector3 = [0, 0, 1];
-      for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const m = matterAt(r, [q[0] + (a - 3.5) * fp, q[1] + (b - 3.5) * fp, 0], n, fp, NO_CAUSE); m.sub.forEach((s, k) => { const at = r.sub.indexOf(s); if (s !== NONE) sum[at < 0 ? k : at]! += m.share[k]! / 64; }); sum[4]! += m.shade / 64; }
+      for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
+        const m = matterAt(r, [q[0] + (a - 3.5) * fp, q[1] + (b - 3.5) * fp, 0], n, fp, NO_CAUSE);
+        m.sub.forEach((s, k) => { const at = r.sub.indexOf(s); if (s !== NONE) sum[at < 0 ? k : at]! += m.share[k]! / 64; });
+        sum[4]! += m.shade / 64;
+      }
       const wide = matterAt(r, q, n, 8 * fp, NO_CAUSE), got = [0, 0, 0, 0, wide.shade];
       wide.sub.forEach((s, k) => { const at = r.sub.indexOf(s); if (s !== NONE) got[at < 0 ? k : at]! += wide.share[k]!; });
       got.forEach((x, k) => expect(Math.abs(x - sum[k]!)).toBeLessThan(.08));
@@ -154,27 +207,62 @@ describe('light', () => {
   });
   it('a thin thing: what comes back, goes through and stays is what came', () => {
     const s = (loss: number, scatter: number) => ({ sent: [.5, .5, .5] as [number, number, number], metal: 0, loss: [loss, loss, loss] as [number, number, number], scatter });
-    // Without loss nothing stays; without scatter it is Bouguer's law; twice the thickness is two layers one behind the other (Stokes).
-    for (const S of [100, 3000, 1e5]) { const l = thinLayer(s(0, S), 2e-4); expect(l.back[0] + l.through[0]).toBeCloseTo(1, 2); expect(l.through[0]).toBeCloseTo(1 / (1 + S * 2e-4), 2); }
-    for (const K of [10, 1000, 2e4]) { const l = thinLayer(s(K, 0), 2e-4); expect(l.through[0]).toBeCloseTo(Math.exp(-K * 2e-4), 2); expect(l.back[0]).toBeLessThan(.001); }
-    for (let i = 0; i < 200; i++) { const q = s(10 ** between(1, 5), 10 ** between(2, 5)), t = 10 ** between(-5, -3), one = thinLayer(q, t), two = thinLayer(q, 2 * t), [r, h] = [one.back[0], one.through[0]]; expect(r + h).toBeLessThanOrEqual(1); expect(two.through[0]).toBeCloseTo(h * h / (1 - r * r), 3); expect(two.back[0]).toBeCloseTo(r + h * h * r / (1 - r * r), 3); }
+    // source: Bouguer attenuation and Stokes layer composition
+    for (const S of [100, 3000, 1e5]) { const l = thinLayer(s(0, S), 2e-4);
+    expect(l.back[0] + l.through[0]).toBeCloseTo(1, 2);
+    expect(l.through[0]).toBeCloseTo(1 / (1 + S * 2e-4), 2); }
+    for (const K of [10, 1000, 2e4]) { const l = thinLayer(s(K, 0), 2e-4);
+    expect(l.through[0]).toBeCloseTo(Math.exp(-K * 2e-4), 2);
+    expect(l.back[0]).toBeLessThan(.001); }
+    for (let i = 0; i < 200; i++) {
+      const q = s(10 ** between(1, 5), 10 ** between(2, 5)), t = 10 ** between(-5, -3), one = thinLayer(q, t), two = thinLayer(q, 2 * t), [r, h] = [one.back[0], one.through[0]];
+      expect(r + h).toBeLessThanOrEqual(1);
+      expect(two.through[0]).toBeCloseTo(h * h / (1 - r * r), 3);
+      expect(two.back[0]).toBeCloseTo(r + h * h * r / (1 - r * r), 3);
+    }
     expect(thinLayer(s(0, 0), 1e-6)).toEqual({ back: [.5, .5, .5], through: [0, 0, 0] });
   });
   it('through a thin thing is never more than came, both sides together', () => {
     for (let i = 0; i < 25; i++) {
-      const m = matterAt(readMaterial(packMaterial({ ...someRow(), thickM: 10 ** between(-6, -3) })), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), eye = way(true), s = { ...matterSkin(m, VISIBLE, LIST) }; s.rough = Math.max(s.rough, .15); const sum = integrateSun(s, eye, 100, true);
+      const m = matterAt(readMaterial(packMaterial({ ...someRow(), thickM: 10 ** between(-6, -3) })), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE),
+        eye = way(true),
+        s = { ...matterSkin(m, VISIBLE, LIST) };
+      s.rough = Math.max(s.rough, .15);
+      const sum = integrateSun(s, eye, 100, true);
       for (const x of sum) expect(x).toBeLessThan(1.01);
     }
   });
   it('a green leaf against the sun is bright green, and the same matter thick lets none through', () => {
-    const leaf = SUBSTANCES.findIndex(x => x.id === 'oak leaf'), row = materialRow({ sub: [leaf, NONE, NONE, NONE], thickM: 2e-4 }), at = (r: MaterialRow) => matterSkin(matterAt(readMaterial(packMaterial(r)), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), VISIBLE), thin = at(row), thick = at({ ...row, thickM: 0 });
+    const leaf = SUBSTANCES.findIndex(x => x.id === 'oak leaf'),
+      row = materialRow({ sub: [leaf, NONE, NONE, NONE], thickM: 2e-4 }),
+      at = (r: MaterialRow) => matterSkin(matterAt(readMaterial(packMaterial(r)), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), VISIBLE),
+      thin = at(row),
+      thick = at({ ...row, thickM: 0 });
     const ray = new Float64Array([0, 0, -1, .005, 0, 0, 1, 0]);
-    const behind = sunlight(thin, ray); expect(behind[1]!).toBeGreaterThan(3 * behind[0]!); expect(behind[1]!).toBeGreaterThan(8 * behind[2]!); expect(thin.through[1]).toBeGreaterThan(.08); expect(thin.through[1]).toBeLessThan(.4); expect(thick.through).toEqual([0, 0, 0]); expect([...sunlight(thick, ray)]).toEqual([0, 0, 0]); thin.sent.forEach((x, c) => expect(x).toBeLessThanOrEqual(thick.sent[c]! + 1e-9));
+    const behind = sunlight(thin, ray);
+    expect(behind[1]!).toBeGreaterThan(3 * behind[0]!);
+    expect(behind[1]!).toBeGreaterThan(8 * behind[2]!);
+    expect(thin.through[1]).toBeGreaterThan(.08);
+    expect(thin.through[1]).toBeLessThan(.4);
+    expect(thick.through).toEqual([0, 0, 0]);
+    expect([...sunlight(thick, ray)]).toEqual([0, 0, 0]);
+    thin.sent.forEach((x, c) => expect(x).toBeLessThanOrEqual(thick.sent[c]! + 1e-9));
   });
   it('moss on bark sends back what its share says', () => {
-    const [bark, moss] = ['oak bark', 'moss'].map(id => matterAt(materialRow({ sub: [SUBSTANCES.findIndex(x => x.id === id), NONE, NONE, NONE] }), [0, 0, 0], [0, 0, 1], .01, NO_CAUSE)) as [Matter, Matter]; moss.shade = .7; bark.shade = 1.2;
+    const [bark, moss] = ['oak bark', 'moss'].map(id => matterAt(
+      materialRow({ sub: [SUBSTANCES.findIndex(x => x.id === id), NONE, NONE, NONE] }),
+      [0, 0, 0],
+      [0, 0, 1],
+      .01,
+      NO_CAUSE
+    )) as [Matter, Matter];
+    moss.shade = .7;
+    bark.shade = 1.2;
     const [mixed, under, top] = mixMatter([.3, 0, 1].map(w => [bark, moss, w]));
-    const [a, b, both] = [bark, moss, mixed!].map(m => matterSkin(m, VISIBLE)); for (let c = 0; c < 3; c++) expect(both!.sent[c]).toBeCloseTo(.7 * a!.sent[c]! + .3 * b!.sent[c]!, 9); expect(under).toBe(bark); expect(top).toBe(moss);
+    const [a, b, both] = [bark, moss, mixed!].map(m => matterSkin(m, VISIBLE));
+    for (let c = 0; c < 3; c++) expect(both!.sent[c]).toBeCloseTo(.7 * a!.sent[c]! + .3 * b!.sent[c]!, 9);
+    expect(under).toBe(bark);
+    expect(top).toBe(moss);
   });
   it('is the same both ways round', () => {
     const s = matterSkin(matterAt({ ...someRow(), thickM: 0 }, [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), VISIBLE, LIST);

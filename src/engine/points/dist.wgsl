@@ -1,16 +1,9 @@
-// HARD: the first thing in a pixel that lets no light through. One f32 (r32float) in metres; 0 = nothing. It holds 1 cm to 14 Gpc to 6e-8 of itself.
-// SOFT: what glows or dims along a stretch, and kept tiles. One u32 a texel:
-//   bits  0-10  place of the light, 1 to 2047; 0: no light
-//   bits 11-20  place of the middle of its dust, 1 to 1023; 0: no dust
-//   bit  21     the light is a nebula's
-//   bits 22-26  how far the dust reaches before that middle, bits 27-31 past it: 0 not at all, else 2^((k - 31) / 3) of the scale, rounded up
-// A word of 0 is empty. The place of the light is where most of it comes from: the mean of one stretch, but never a mean across a gap. A path that meets a
-// disc twice keeps the brighter meeting.
+// source: dust extent quantisation, 2^((k − 31) / 3) of the scale rounded up
 
 struct DistScale { near: f32, p: f32, c: f32, pad: f32 }
 struct DistSoft {
-  light: f32,   // x of the light; below 0: none
-  dust: f32,    // x of the dust's middle; below 0: none
+  light: f32,
+  dust: f32,
   lo: f32,
   hi: f32,
   nebula: u32,

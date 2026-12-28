@@ -1,9 +1,8 @@
 
 
 export interface PageKey { face: number; level: number; i: number; j: number }
-/** One baked page: 67 x 67 (one texel before, two after), heights in metres from `mid`, slope variance left out, square root of reflectance, roughness over 0.5. */
 export interface BakedPage extends PageKey { mid: number; lo: number; hi: number; high: Uint16Array; look: Uint8Array }
-export interface SolidLook { /** highest ground, km */ top: number; /** pixels a texel */ detail: number; finest: number; soil: boolean; surge: number; width: number;   star: number;   sea: boolean }
+export interface SolidLook { top: number; detail: number; finest: number; soil: boolean; surge: number; width: number; star: number; sea: boolean }
 export type SolidSources = Record<'solid-start' | 'solid-trace' | 'solid-seen', string>;
 export const TILE = 68, PAGE = 67, ROW = 30, ATLAS = 2048, JOBS = 8, ASKS = 8192;
 export const keyOf = (k: PageKey) => `${k.face}/${k.level}/${k.i}/${k.j}`;

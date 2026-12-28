@@ -5,31 +5,79 @@ import type { Maker } from '../makers';
 
 // source: cloud/planet-effects state.rs State
 export interface State {
-  /** Air at 2 m, C. */ t: number;   rh: number; /** Ten-minute wind 8 m up, m/s. */ wind: number; /** Ground warmer than the air by, K. */ excess: number;
-    dust: number;   snow: number; snowAge: number;
-  /** Dry haze near the ground, share of light lost in 1 km. */ haze: number;   cirrus: number;
-  /** Ice cloud 83 km up, seen after sunset. */ nightCloud: number;
-  /** Plants shedding pollen, seeds with sails, leaves ready to fall, and fireflies, each 0 to 1. */ pollen: number; seeds: number; fall: number; fireflies: number;
-  /** Melt near by, K. */ lava: number; /** Seconds since rock came down. */ rockfall: number; /** How high a geyser throws, m. */ geyser: number;
+  t: number;
+  rh: number;
+  wind: number;
+  excess: number;
+  dust: number;
+  snow: number;
+  snowAge: number;
+  haze: number;
+  cirrus: number;
+  nightCloud: number;
+  pollen: number;
+  seeds: number;
+  fall: number;
+  fireflies: number;
+  lava: number;
+  rockfall: number;
+  geyser: number;
 }
-export const MILD: State = { t: 16, rh: 0.6, wind: 4, excess: 2, dust: 0, snow: 0, snowAge: 0, haze: 0.03, cirrus: 0, nightCloud: 0, pollen: 0, seeds: 0, fall: 0, fireflies: 0, lava: 0, rockfall: 0, geyser: 0 };
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Friction speed over snow that moves its grains, m/s (fresh .07 to .25, old .25 to 1). */
+
+export const MILD: State = {
+  t: 16, rh: 0.6, wind: 4, excess: 2, dust: 0, snow: 0, snowAge: 0, haze: 0.03,
+  cirrus: 0, nightCloud: 0, pollen: 0, seeds: 0, fall: 0, fireflies: 0, lava: 0, rockfall: 0, geyser: 0,
+};
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 export const movesSnow = (s: State) => 0.16 + 0.30 * (1 - Math.exp(-s.snowAge / 30)) + 0.1 * smooth(-5, 0, s.t);
 // source: Magnus form (kg/m3)
-const full = (t: number) => 611.2 * Math.exp(17.62 * t / (243.12 + t)) / (461.5 * (t + 273.15)), fullIce = (t: number) => 611.2 * Math.exp(22.46 * t / (272.62 + t)) / (461.5 * (t + 273.15));
-/** Loss of light in the air near the ground, 1/m: from haze that swells with damp, and from drops of 6 um when there is more water than the air can hold. */
-export const damp = (s: State) => s.haze * 1e-3 * Math.max(1 - Math.min(s.rh, 0.985), 0.015) ** -0.5 + 1.5 * Math.max(s.rh - 1, 0) * full(s.t) / (1000 * 6e-6);
-/** Crystals in cold air near the ground, 1/m: below -12 C and with more vapour than ice allows. */
-export const crystals = (s: State) => { const over = s.t > -12 ? 0 : s.rh * full(s.t) - fullIce(s.t); return over <= 0 ? 0 : 0.08 * over * smooth(-12, -20, s.t) / (917 * 25e-6) * 1.5; };
-export const devil = (s: State) => s.dust * smooth(12, 25, s.excess) * smooth(8, 4, s.wind) * Number(s.wind > 0.3) * Number(s.rh < 0.5);
+const full = (t: number) => 611.2 * Math.exp(17.62 * t / (243.12 + t)) / (461.5 * (t + 273.15));
+const fullIce = (t: number) => 611.2 * Math.exp(22.46 * t / (272.62 + t)) / (461.5 * (t + 273.15));
 
-/** A picture of the old program: its ground, the sun's height and, where it was asked for, its bearing (degrees from x to y on the place's axes), how much farther up it looks, its angle across, and how far off the effect stands, m. */
+export const damp = (s: State) =>
+  s.haze * 1e-3 * Math.max(1 - Math.min(s.rh, 0.985), 0.015) ** -0.5
+    + 1.5 * Math.max(s.rh - 1, 0) * full(s.t) / (1000 * 6e-6);
+
+export const crystals = (s: State) => {
+  const over = s.t > -12 ? 0 : s.rh * full(s.t) - fullIce(s.t);
+  return over <= 0 ? 0 : 0.08 * over * smooth(-12, -20, s.t) / (917 * 25e-6) * 1.5;
+};
+
+export const devil = (s: State) =>
+  s.dust * smooth(12, 25, s.excess) * smooth(8, 4, s.wind) * Number(s.wind > 0.3) * Number(s.rh < 0.5);
+
 export type OnMelt = `lava-${string}`;
-/** Another camera of the old program on the same place, m. */
 export interface Stand { eye: Vector3; look: Vector3; fov: number }
-export interface Effect<On extends Maker | OnMelt = Maker> {   on: On; name: string; state: State; el: number; az?: number; up?: number; fov?: number; away?: number; /** A full moon in place of the sun: degrees up, and its bearing. */ moon?: readonly [el: number, az: number]; /** A thin sheet of small drops high up: their radius at its edge and within, um, and how much of the sky it takes. */ sheet?: readonly [from: number, to: number, cover: number]; /** Aurora over it (src/kinds/aurora): which, how many degrees from poleward to its right the picture looks (left out: the map's east lies at bearing 60, as planet-effects had it), and how high the eye stands, m. */ curtains?: { show: CurtainName; /** By how much the old picture multiplied cd m-2. */ shown: number; az?: number; highM?: number }; /** Degrees over level of the picture's middle, in place of `up`. */ tall?: number;   wetRock?: number;   from?: Stand;   bent?: true; /** Bare hills of that height, m, stand round the place from 5 km on, on level land. */ hillsM?: number;   ice?: 'ice-20' | 'ice-low';   gusts?: 'wind-1.5' | 'wind-0.6' | 'wind-14' | 'wind-2.5' | 'wind-3' | 'wind-5' }
-const COLD: State = { ...MILD, t: -20, rh: 0.7, snow: 1, snowAge: 60, wind: 1 }, across = (deg: number) => 360 / Math.PI * Math.atan(0.9 * Math.tan(deg * Math.PI / 360));
+
+export interface Effect<On extends Maker | OnMelt = Maker> {
+  on: On;
+  name: string;
+  state: State;
+  el: number;
+  az?: number;
+  up?: number;
+  fov?: number;
+  away?: number;
+  moon?: readonly [el: number, az: number];
+  sheet?: readonly [from: number, to: number, cover: number];
+  curtains?: { show: CurtainName; shown: number; az?: number; highM?: number };
+  tall?: number;
+  wetRock?: number;
+  from?: Stand;
+  bent?: true;
+  hillsM?: number;
+  ice?: 'ice-20' | 'ice-low';
+  gusts?: 'wind-1.5' | 'wind-0.6' | 'wind-14' | 'wind-2.5' | 'wind-3' | 'wind-5';
+}
+
+const COLD: State = { ...MILD, t: -20, rh: 0.7, snow: 1, snowAge: 60, wind: 1 };
+const across = (deg: number) => 360 / Math.PI * Math.atan(0.9 * Math.tan(deg * Math.PI / 360));
+
 export const EFFECTS: Readonly<Record<string, Effect>> = {
   spindrift: { on: 'snow', name: 'Drifting snow', gusts: 'wind-14', el: 9, state: { ...MILD, t: -12, rh: 0.75, snow: 1, snowAge: 12, wind: 14 } },
   halo: { on: 'snow', name: 'Halo round the sun', el: 20, az: 78, up: 0.42, fov: 92, ice: 'ice-20', state: { ...MILD, t: -24, rh: 0.95, snow: 1, snowAge: 60, wind: 1.5, cirrus: 0.10 } },
@@ -59,23 +107,60 @@ export const EFFECTS: Readonly<Record<string, Effect>> = {
   mirage: { on: 'clay', name: 'Mirage over hot clay', el: 45, bent: true, hillsM: 130, from: { eye: [0, 0, 1.6], look: [0, 100, 1.3], fov: 5 }, state: { ...MILD, t: 36, rh: 0.1, excess: 24, wind: 2 } },
   rockfall: { on: 'river canyon', name: 'Dust of a rockfall', gusts: 'wind-3', el: 50, away: 60, state: { ...MILD, t: 27, rh: 0.2, rockfall: 4, wind: 3 } },
 };
-export const OVER: Readonly<Record<string, Effect<OnMelt>>> = { 'lava-embers': { on: 'lava-embers', name: 'Embers over moving lava', el: -9, gusts: 'wind-5', state: { ...MILD, t: 22, lava: 1400, excess: 60, wind: 5 } } };
+
+export const OVER: Readonly<Record<string, Effect<OnMelt>>> = {
+  'lava-embers': { on: 'lava-embers', name: 'Embers over moving lava', el: -9, gusts: 'wind-5', state: { ...MILD, t: 22, lava: 1400, excess: 60, wind: 5 } },
+};
+
 const WAY = [-0.08854663, -0.9302453] as const;
 export const meanWind = (s: State): [number, number] => [WAY[0] * s.wind, WAY[1] * s.wind];
 
-/** Loss a metre from which damp air is a mist that pools low (mist.wgsl, LAW_FOG). */
+// source: mist.wgsl (LAW_FOG, mist_law)
 export const FOG = 2e-3;
-export const LAWS = { spindrift: 1, devil: 2, rockfall: 3, geyser: 4, damp: 5, crystals: 6, fume: 7, loose: 8, 'night cloud': 9, sheet: 10 } as const;
-/** One of them in the air: `at` on the place's axes, m, where it stands or, for what is all about the eye, below it; `half` the box it is looked for in; `much` and `a` its own numbers (mist.wgsl, mist_law). */
-export interface InAir { law: keyof typeof LAWS; at: Vector3; half: Vector3; much: number; a: number;   sent: Vector3 }
+export const LAWS = {
+  spindrift: 1, devil: 2, rockfall: 3, geyser: 4, damp: 5,
+  crystals: 6, fume: 7, loose: 8, 'night cloud': 9, sheet: 10,
+} as const;
+
+export interface InAir {
+  law: keyof typeof LAWS;
+  at: Vector3;
+  half: Vector3;
+  much: number;
+  a: number;
+  sent: Vector3;
+}
+
 // source: cloud/planet-effects shots.rs Floor
-export const HUG_M = 90, HUG = 300;
-export function inAir({ state: s, away = 0, sheet }: Pick<Effect, 'state' | 'away' | 'sheet'>, eye: Vector3, look: Vector3): InAir[] {
-  const l = Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]), out: InAir[] = [], base = eye[2] - 1.5, far: Vector3 = [eye[0] + (look[0] - eye[0]) / l * away, eye[1] + (look[1] - eye[1]) / l * away, base];
+export const HUG_M = 90;
+export const HUG = 300;
+
+export function inAir(
+  { state: s, away = 0, sheet }: Pick<Effect, 'state' | 'away' | 'sheet'>,
+  eye: Vector3,
+  look: Vector3,
+): InAir[] {
+  const l = Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]);
+  const out: InAir[] = [];
+  const base = eye[2] - 1.5;
+  const far: Vector3 = [
+    eye[0] + (look[0] - eye[0]) / l * away,
+    eye[1] + (look[1] - eye[1]) / l * away,
+    base,
+  ];
   const drag = 0.4 * Math.hypot(...meanWind(s)) / Math.log(8 / 0.02);
-  const k = damp(s), spot = devil(s) > 0 || s.rockfall > 0 || s.geyser > 0, near = crystals(s); if (k > 4e-5 && !spot) out.push({ law: 'damp', at: [eye[0], eye[1], base], half: k > FOG ? [90, 90, 29.5] : [3000, 3000, 901.5], much: k, a: 0, sent: [1, 1, 1] });
-  if (near > 0 || s.cirrus > 0) out.push({ law: 'crystals', at: [eye[0], eye[1], base], half: [5e4, 5e4, 5e4], much: near, a: s.cirrus, sent: [1, 1, 1] });
-  if (s.snow > 0 && 1.5 * drag > movesSnow(s)) out.push({ law: 'spindrift', at: [eye[0], eye[1], base], half: k > 4e-5 ? [3000, 3000, 7.5] : [160, 160, 7.5], much: s.snow, a: movesSnow(s), sent: [1, 1, 1] });
+  const k = damp(s);
+  const spot = devil(s) > 0 || s.rockfall > 0 || s.geyser > 0;
+  const near = crystals(s);
+  if (k > 4e-5 && !spot) {
+    out.push({ law: 'damp', at: [eye[0], eye[1], base], half: k > FOG ? [90, 90, 29.5] : [3000, 3000, 901.5], much: k, a: 0, sent: [1, 1, 1] });
+  }
+  if (near > 0 || s.cirrus > 0) {
+    out.push({ law: 'crystals', at: [eye[0], eye[1], base], half: [5e4, 5e4, 5e4], much: near, a: s.cirrus, sent: [1, 1, 1] });
+  }
+  if (s.snow > 0 && 1.5 * drag > movesSnow(s)) {
+    out.push({ law: 'spindrift', at: [eye[0], eye[1], base], half: k > 4e-5 ? [3000, 3000, 7.5] : [160, 160, 7.5], much: s.snow, a: movesSnow(s), sent: [1, 1, 1] });
+  }
   const high = { at: [eye[0], eye[1], base] as Vector3, half: [5e4, 5e4, 5e4] as Vector3, a: 0, sent: [1, 1, 1] as Vector3 };
   if (sheet) out.push({ law: 'sheet', much: 1, ...high });
   if (s.nightCloud > 0) out.push({ law: 'night cloud', much: s.nightCloud, ...high });
@@ -86,43 +171,120 @@ export function inAir({ state: s, away = 0, sheet }: Pick<Effect, 'state' | 'awa
   return out;
 }
 
-/** How a loose thing takes light and how it falls (blow.rs, Kind): width, m; speed of its fall, m/s; how much it flutters; what it reflects and lets through; how strongly it throws light onward; its shine; whether it is flat. */
-export interface Kind { size: number; fall: number; flutter?: number; c: Vector3; tran: Vector3; onward?: number; gloss?: number; flat?: boolean }
+// source: cloud/planet-effects blow.rs (Kind, Jet)
+export interface Kind {
+  size: number;
+  fall: number;
+  flutter?: number;
+  c: Vector3;
+  tran: Vector3;
+  onward?: number;
+  gloss?: number;
+  flat?: boolean;
+}
 export const GRAIN: Kind = { size: 4e-4, fall: 0.8, c: [0.9, 0.93, 0.96], tran: [0.85, 0.89, 0.94], onward: 2 };
 export const DROP: Kind = { size: 0.0022, fall: 5.5, c: [0.5, 0.52, 0.53], tran: [0.75, 0.77, 0.78], onward: 4, gloss: 0.1 };
-export const ASH: Kind = { size: 0.004, fall: 0.45, flutter: 0.6, c: [0.33, 0.32, 0.31], tran: [0.02, 0.02, 0.02], flat: true }, SPARK: Kind = { size: 0.0035, fall: 2.2, c: [0.05, 0.05, 0.05], tran: [0, 0, 0] };
+export const ASH: Kind = { size: 0.004, fall: 0.45, flutter: 0.6, c: [0.33, 0.32, 0.31], tran: [0.02, 0.02, 0.02], flat: true };
+export const SPARK: Kind = { size: 0.0035, fall: 2.2, c: [0.05, 0.05, 0.05], tran: [0, 0, 0] };
 export const GRIT: Kind = { size: 0.006, fall: 9, c: [0.34, 0.20, 0.12], tran: [0, 0, 0] };
-export const LEAF: Kind = { size: 0.05, fall: 1.1, flutter: 1, c: [0.30, 0.17, 0.045], tran: [0.22, 0.10, 0.012], gloss: 0.04, flat: true }, POLLEN: Kind = { size: 6e-5, fall: 0.03, c: [0.65, 0.58, 0.35], tran: [0.5, 0.42, 0.2], onward: 14 };
-export const SEED: Kind = { size: 0.012, fall: 0.25, flutter: 0.2, c: [0.7, 0.69, 0.66], tran: [0.5, 0.49, 0.46], onward: 5 }, FLY: Kind = { size: 0.006, fall: 0, flutter: 2.5, c: [0.05, 0.05, 0.05], tran: [0, 0, 0] };
-/** Pieces adrift in the air round the eye: how wide and how tall the box, m, and how many a cubic metre. `moves`: they stay down until the wind's friction speed is over this. */
-export interface Adrift { sort: 'adrift' | 'flies'; k: Kind; wide: number; tall: number; perM3: number; seed: number; moves?: number }
-/** Pieces thrown from a spot again and again (blow.rs, Jet). `heat`: hot at first, K; `lift`: speed of the warm air over the spot, m/s; `wide`: of the spot, m. */
-export interface Thrown { sort: 'thrown'; k: Kind; at: Vector3; v: Vector3; spread: number; life: number; n: number; seed: number; heat?: number; lift?: number; wide: number }
+export const LEAF: Kind = { size: 0.05, fall: 1.1, flutter: 1, c: [0.30, 0.17, 0.045], tran: [0.22, 0.10, 0.012], gloss: 0.04, flat: true };
+export const POLLEN: Kind = { size: 6e-5, fall: 0.03, c: [0.65, 0.58, 0.35], tran: [0.5, 0.42, 0.2], onward: 14 };
+export const SEED: Kind = { size: 0.012, fall: 0.25, flutter: 0.2, c: [0.7, 0.69, 0.66], tran: [0.5, 0.49, 0.46], onward: 5 };
+export const FLY: Kind = { size: 0.006, fall: 0, flutter: 2.5, c: [0.05, 0.05, 0.05], tran: [0, 0, 0] };
+
+export interface Adrift {
+  sort: 'adrift' | 'flies';
+  k: Kind;
+  wide: number;
+  tall: number;
+  perM3: number;
+  seed: number;
+  moves?: number;
+}
+
+export interface Thrown {
+  sort: 'thrown';
+  k: Kind;
+  at: Vector3;
+  v: Vector3;
+  spread: number;
+  life: number;
+  n: number;
+  seed: number;
+  heat?: number;
+  lift?: number;
+  wide: number;
+}
 export type Loose = Adrift | Thrown;
-export function looseOf({ state: s, away = 0, el }: Pick<Effect, 'state' | 'away' | 'el'>, eye: Vector3, look: Vector3, floor: (x: number, y: number) => number, /** Open seams of melt near by, with a number of their own, 0 to 1. */ hot: readonly { at: Vector3; own: number }[] = []): Loose[] {
-  const l = Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]), to: Vector3 = [(look[0] - eye[0]) / l, (look[1] - eye[1]) / l, 0], x = eye[0] + to[0] * away, y = eye[1] + to[1] * away, out: Loose[] = [];
-  if (s.snow > 0 && 0.6 * Math.hypot(...meanWind(s)) / Math.log(400) > movesSnow(s)) out.push({ sort: 'adrift', k: GRAIN, wide: 14, tall: 1.6, perM3: 900, seed: 5031, moves: movesSnow(s) });
-  const day = Number(el > 0), pollen = 900 * s.pollen * smooth(0.8, 0.5, s.rh) * smooth(0.3, 2, s.wind) * day, seeds = 0.5 * s.seeds * smooth(0.7, 0.4, s.rh) * smooth(0.5, 3, s.wind), leaves = 0.012 * s.fall * (s.wind / 5) ** 2, flies = s.fireflies * smooth(14, 20, s.t) * smooth(0.45, 0.7, s.rh) * (1 - day);
+
+export function looseOf(
+  { state: s, away = 0, el }: Pick<Effect, 'state' | 'away' | 'el'>,
+  eye: Vector3,
+  look: Vector3,
+  floor: (x: number, y: number) => number,
+  hot: readonly { at: Vector3; own: number }[] = [],
+): Loose[] {
+  const l = Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]);
+  const to: Vector3 = [(look[0] - eye[0]) / l, (look[1] - eye[1]) / l, 0];
+  const x = eye[0] + to[0] * away;
+  const y = eye[1] + to[1] * away;
+  const out: Loose[] = [];
+  if (s.snow > 0 && 0.6 * Math.hypot(...meanWind(s)) / Math.log(400) > movesSnow(s)) {
+    out.push({ sort: 'adrift', k: GRAIN, wide: 14, tall: 1.6, perM3: 900, seed: 5031, moves: movesSnow(s) });
+  }
+  const day = Number(el > 0);
+  const pollen = 900 * s.pollen * smooth(0.8, 0.5, s.rh) * smooth(0.3, 2, s.wind) * day;
+  const seeds = 0.5 * s.seeds * smooth(0.7, 0.4, s.rh) * smooth(0.5, 3, s.wind);
+  const leaves = 0.012 * s.fall * (s.wind / 5) ** 2;
+  const flies = s.fireflies * smooth(14, 20, s.t) * smooth(0.45, 0.7, s.rh) * (1 - day);
   if (pollen > 0) out.push({ sort: 'adrift', k: POLLEN, wide: 9, tall: 5, perM3: Math.min(pollen, 1500), seed: 5001 });
   if (seeds > 0) out.push({ sort: 'adrift', k: SEED, wide: 26, tall: 8, perM3: seeds, seed: 5011 });
   if (leaves > 1e-5) out.push({ sort: 'adrift', k: LEAF, wide: 50, tall: 12, perM3: leaves, seed: 5021 });
   if (flies > 0) out.push({ sort: 'flies', k: FLY, wide: 34, tall: 3, perM3: 0.7 * flies, seed: 5051 });
   const sparks = smooth(1000, 1350, s.lava);
-  if (sparks > 0) { hot.forEach(({ at, own }, i) => out.push({ sort: 'thrown', k: SPARK, at, v: [0, 0, 1.5 + 3.5 * own * own], spread: 0.9, life: 1.6, n: Math.floor(16 * sparks * (0.2 + 1.6 * own)), seed: 5100 + i, heat: 1330, lift: 1.6, wide: 0.05 })); out.push({ sort: 'adrift', k: ASH, wide: 24, tall: 7, perM3: 0.35 * sparks, seed: 5041 }); }
-  if (s.rockfall > 0) out.push({ sort: 'thrown', k: { ...GRIT, size: 0.05 }, at: [x, y, floor(x, y) + 22], v: [-2 * to[0], -2 * to[1], 1], spread: 1.6, life: 2.4, n: 900, seed: 5301, wide: 2.5 });
-  if (s.geyser > 0) { const v = Math.sqrt(2 * 9.81 * s.geyser); out.push({ sort: 'thrown', k: { ...DROP, size: 0.012, fall: 9 }, at: [x, y, floor(x, y) + 0.2], v: [0, 0, 1.05 * v], spread: 0.07 * v, life: 2 * v / 9.81, n: 26000, seed: 5401, wide: 0.3 }); }
+  if (sparks > 0) {
+    hot.forEach(({ at, own }, i) => out.push({
+      sort: 'thrown', k: SPARK, at, v: [0, 0, 1.5 + 3.5 * own * own],
+      spread: 0.9, life: 1.6, n: Math.floor(16 * sparks * (0.2 + 1.6 * own)),
+      seed: 5100 + i, heat: 1330, lift: 1.6, wide: 0.05,
+    }));
+    out.push({ sort: 'adrift', k: ASH, wide: 24, tall: 7, perM3: 0.35 * sparks, seed: 5041 });
+  }
+  if (s.rockfall > 0) {
+    out.push({ sort: 'thrown', k: { ...GRIT, size: 0.05 }, at: [x, y, floor(x, y) + 22], v: [-2 * to[0], -2 * to[1], 1], spread: 1.6, life: 2.4, n: 900, seed: 5301, wide: 2.5 });
+  }
+  if (s.geyser > 0) {
+    const v = Math.sqrt(2 * 9.81 * s.geyser);
+    out.push({ sort: 'thrown', k: { ...DROP, size: 0.012, fall: 9 }, at: [x, y, floor(x, y) + 0.2], v: [0, 0, 1.05 * v], spread: 0.07 * v, life: 2 * v / 9.81, n: 26000, seed: 5401, wide: 0.3 });
+  }
   return out;
 }
-/** Words of one source in the air's store (engine/surface/loose.wgsl, loose_source), and how many pieces are asked for. */
+
+// source: engine/surface/loose.wgsl (loose_source)
 export const LOOSE_WORDS = 32;
+
 export function looseWords(list: readonly Loose[]): { words: Uint32Array<ArrayBuffer>; all: number } {
-  const words = new Uint32Array(LOOSE_WORDS * list.length), f = new Float32Array(words.buffer); let all = 0;
+  const words = new Uint32Array(LOOSE_WORDS * list.length);
+  const f = new Float32Array(words.buffer);
+  let all = 0;
   list.forEach((q, i) => {
-    const o = LOOSE_WORDS * i, k = q.k, drifts = q.sort !== 'thrown', cell = drifts ? Math.max(Math.cbrt(1 / q.perM3), 0.02) : 0, of = (m: number) => Math.min(260, Math.max(1, Math.floor(m / cell))), n = drifts ? of(q.wide) : 0, tall = drifts ? of(q.tall) : 0;
-    const count = drifts ? (2 * Math.floor(n / 2)) ** 2 * tall : q.n; all += count;
-    words.set([{ adrift: 0, thrown: 1, flies: 2 }[q.sort], count, q.seed, n, tall], o); f.set([cell, drifts ? q.wide : 0, 0], o + 5);
+    const o = LOOSE_WORDS * i;
+    const k = q.k;
+    const drifts = q.sort !== 'thrown';
+    const cell = drifts ? Math.max(Math.cbrt(1 / q.perM3), 0.02) : 0;
+    const of = (m: number) => Math.min(260, Math.max(1, Math.floor(m / cell)));
+    const n = drifts ? of(q.wide) : 0;
+    const tall = drifts ? of(q.tall) : 0;
+    const count = drifts ? (2 * Math.floor(n / 2)) ** 2 * tall : q.n;
+    all += count;
+    words.set([{ adrift: 0, thrown: 1, flies: 2 }[q.sort], count, q.seed, n, tall], o);
+    f.set([cell, drifts ? q.wide : 0, 0], o + 5);
     f.set([k.size, k.fall, k.flutter ?? 0, k.gloss ?? 0, ...k.c, k.onward ?? 0, ...k.tran, k.flat ? 1 : 0], o + 8);
-    if (q.sort === 'thrown') f.set([...q.at, q.spread, ...q.v, q.life, q.heat ?? 0, q.lift ?? 0, q.wide, 0], o + 20); else f[o + 31] = q.moves ?? 0;
+    if (q.sort === 'thrown') {
+      f.set([...q.at, q.spread, ...q.v, q.life, q.heat ?? 0, q.lift ?? 0, q.wide, 0], o + 20);
+    } else {
+      f[o + 31] = q.moves ?? 0;
+    }
   });
   return { words, all };
 }

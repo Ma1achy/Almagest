@@ -6,7 +6,6 @@ import { DUST_BETA } from './opacity';
 import { dustTail, spinningDust } from './sources';
 import { channelTransport, topHat, type Passband } from './band';
 
-
 export const DEFAULT_BAND_SIGMA = 0.14;
 export const TABLE_UM = [0.1, 1000] as const;
 const LYMAN_UM = 0.0911267;
@@ -18,7 +17,6 @@ export function gaussianBand(centreUm: number, sigma = DEFAULT_BAND_SIGMA, n = 4
   return { nu: um.map(nuOfUm), weight: w.map((v) => v / sum) };
 }
 
-/** A channel's filter: a top hat `width` wide in ln(wavelength), or the default Gaussian. Throws outside 100 Hz - 1e20 eV. */
 export function channelBand(centreUm: number, width?: number | null): Passband {
   if (width == null) {
     const b = gaussianBand(centreUm);
@@ -44,10 +42,9 @@ export const inTable = (b: Passband) => b.nu.every((nu) => umOfNu(nu) >= TABLE_U
 
 /** Dust temperature at heating U (Draine & Li 2007 grains, 18 K at U = 1). */
 const dustT = (log10U: number) => 18 * 10 ** (log10U / 5.7);
-/** Absorbed power per hydrogen at U = 1 (erg/s) over tau_V per hydrogen (cm^2): ties column emission to heating. */
+// source: Absorbed power per hydrogen at U = 1 divided by visual optical depth per hydrogen.
 const P1_PER_TAU = 4.47e-24 / 4.88e-22;
 const LSUN = 3.828e33, MPC = 3.0856775814913673e24, NMGY = 3.631e-29;
-/** L_nu per erg/s of dust light to the table's nMgy at 1 Mpc per 1e6 L_sun. */
 export const DUST_TABLE_UNIT = 1e6 * LSUN / (4 * Math.PI * MPC * MPC) / NMGY;
 
 export function longWave(nu: number, log10U: readonly number[]) {
@@ -131,4 +128,3 @@ function splitCount(b: Passband) {
   }
   return 64;
 }
-

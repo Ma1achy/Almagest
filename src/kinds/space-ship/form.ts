@@ -9,9 +9,13 @@ import { STUFF_INDEX } from '../../makers/craft/stuff';
 import { placedDrive, type Ship } from './work';
 
 const X: Vector3 = [1, 0, 0], Z: Vector3 = [0, 0, 1];
+type Metres = number;
+
 const even = (n: number, sides: number) => (sides === 3 ? [1, 3, 6, 7, 12, 19, 37] : [1, 2, 3, 4, 5, 7, 9]).find(k => k >= n) ?? 37;
-/** Mouth and throat of a bell in empty space, m, for its push, its chamber at 70 bar and a mouth 220 times as wide as the throat. */
-const bell = (pushN: number) => { const rt = Math.sqrt(pushN / (1.85 * 7e6) / Math.PI); return { rt, re: rt * Math.sqrt(220) }; };
+const bell = (pushN: number): { rt: Metres; re: Metres } => {
+  const rt = Math.sqrt(pushN / (1.85 * 7e6) / Math.PI);
+  return { rt, re: rt * Math.sqrt(220) };
+};
 const packs = (n: number) => n === 1 ? 1 : n === 2 ? 2 : n === 3 ? 2.155 : n === 4 ? 2.414 : 3;
 const engineHigh = (re: number, rt: number) => { const l = 2.75 * (re - rt), top = l + rt * 3.5, rr = Math.max(1.62 * rt * 2, 0.45); return { l, top, rr, high: top + rt + rr * 3.8 }; };
 

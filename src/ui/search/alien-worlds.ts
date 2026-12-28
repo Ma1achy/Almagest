@@ -38,22 +38,25 @@ const HAZE: Partial<Record<ReturnType<typeof sameWorld> | AlienId, number>> = { 
 // source: wild-worlds/places.ts, lands/worlds.ts (1/m at 610, 550, 465 nm)
 const TAKES: Partial<Record<AlienId, readonly [number, number, number]>> = { limn: [0.9, 0.5, 0.55], tethra: [0.55, 0.16, 0.12], mere: [0.10, 0.22, 0.6], salina: [0.55, 0.13, 0.07], ebb: [0.62, 0.36, 0.42], flood: [0.62, 0.36, 0.42], nox: [1.3, 0.55, 0.42], rove: [1.0, 0.55, 0.8] };
 const wildOf = (id: AlienId) => WILD[PLACES[id]!.world]!;
-/** A place without one kept, or one that is being looked for: some way from the pole, or under a ring of its own where the old picture has the ring, so far from the equator, which lies `toward`; `east`: radians along the same latitude. */
-export function firstSite(id: AlienId, east = 0): { at: [face: number, u: number, v: number]; heading: number } {
-  const ring = isStudio(id) && stageOf(id).sky?.find(t => t.of === 'ring') as { lat: number; toward: number } | undefined, a = ring ? ring.lat * RAD : 0.2539, o = (ring ? 0.3 : 0.3006) + east;
+type Degrees = number;
+type Kelvin = number;
+type Metres = number;
+type Radians = number;
+
+export function firstSite(id: AlienId, eastRad: Radians = 0): { at: [face: number, u: number, v: number]; heading: Radians } {
+  const ring = isStudio(id) && stageOf(id).sky?.find(t => t.of === 'ring') as { lat: Degrees; toward: Degrees } | undefined;
+  const a = ring ? ring.lat * RAD : 0.2539, o = (ring ? 0.3 : 0.3006) + eastRad;
   const { face, u, v } = faceOf([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]);
-  return { at: ring || east ? [face, u, v] : [0, 0.31, 0.27], heading: ring ? -(90 + ring.toward) * RAD : 0 };
+  return { at: ring || eastRad ? [face, u, v] : [0, 0.31, 0.27], heading: ring ? -(90 + ring.toward) * RAD : 0 };
 }
-/** Where a place lies on its globe, on the ground's cube, and its level over it, m: on low even land, or in open water if it has the sea round it (tests/unit/makers/alien/sites.test.ts finds it). */
-function siteOf(id: AlienId): { at: [face: number, u: number, v: number]; heading: number; level?: number } {
+function siteOf(id: AlienId): { at: [face: number, u: number, v: number]; heading: Radians; level?: Metres } {
   const first = firstSite(id), kept = spotOf(id);
   return kept ? { ...first, ...kept } : isSea(id) ? { ...first, level: 0 } : first;
 }
 const RAD = Math.PI / 180;
 const SIGMA = 5.670e-8, SOLAR = 1361;
 
-/** A star in the sky of the place: degrees from its x axis towards y, and up; K; light over full sun. */
-export interface SkyLight { az: number; el: number; teff: number; flux: number }
+export interface SkyLight { az: Degrees; el: Degrees; teff: Kelvin; flux: number }
 function lightsOf(v: AlienView): SkyLight[] {
   const id = v.id;
   if (isStudio(id)) return stageOf(id).suns.filter(l => l.seen !== false).map(({ az, el, teff, flux }) => ({ az, el, teff, flux }));
@@ -136,14 +139,22 @@ export function alienWorld(view: AlienView, time: BodyScene['time'] = 0n): BodyS
   if (isFolk(id)) { const o = (folkOf(id).look.place.light.orb as number[] | undefined) ?? []; for (let i = 0; i + 7 < o.length; i += 8) { const d = 4e8; scene.spheres.push({ id: `globe ${i / 8 + 1}`, position: far(way(o[i]!, o[i + 1]!), d), radiusM: d * Math.sin(o[i + 2]! * RAD), temperatureK: 0, albedo: 0.4, reflects: [[0.465, o[i + 5]!], [0.55, o[i + 4]!], [0.61, o[i + 3]!]] }); } }
   const orb = isSea(id) || isFolk(id) || isDark(id) || isIsle(id) || isStudio(id) || isLife(id) || isOther(id) || isCousin(id) || isWild(id) ? undefined : oldView(view).orb as number[] | undefined;
   if (orb) { const d = 4e8; scene.spheres.push({ id: 'giant', position: far(way(orb[0]!, orb[1]!), d), radiusM: d * Math.sin(orb[2]! * RAD), temperatureK: 0, albedo: 0.3, reflects: [[0.465, 0.24], [0.55, 0.28], [0.61, 0.32]] }); }
-  if (isStudio(id)) for (const t of stageOf(id).sky ?? []) hang(t as unknown as Hung);
+  if (isStudio(id)) for (const t of stageOf(id).sky ?? []) hang(t);
   return scene;
   function hang(t: Hung): void {
     if (t.of === 'ring') { world.ring = { inner: t.in! * radius, outer: t.out! * radius, depth: 1.6, ice: 0.95, seed: t.seed ?? 3, kelvin: 120 }; return; }
-    if (t.of === 'globe') { const d = 4e8; scene.spheres.push({ id: 'globe', position: far(way(t.az!, t.el!), d), radiusM: d * Math.sin(t.half! * RAD), temperatureK: 0, albedo: 0.3, reflects: [[0.465, (t.c[2] + t.c2[2]) / 2], [0.55, (t.c[1] + t.c2[1]) / 2], [0.61, (t.c[0] + t.c2[0]) / 2]] }); return; }
+    if (t.of === 'globe' && t.c && t.c2) {
+      const d = 4e8;
+      scene.spheres.push({
+        id: 'globe', position: far(way(t.az!, t.el!), d), radiusM: d * Math.sin(t.half! * RAD),
+        temperatureK: 0, albedo: 0.3,
+        reflects: [[0.465, (t.c[2]! + t.c2[2]!) / 2], [0.55, (t.c[1]! + t.c2[1]!) / 2], [0.61, (t.c[0]! + t.c2[0]!) / 2]],
+      });
+      return;
+    }
   }
 }
-interface Hung { of: string; c: Vector3; c2: Vector3; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number }
+interface Hung { of: string; c?: readonly number[]; c2?: readonly number[]; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number }
 export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
   const old = oldView(view), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place, { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);
   const foot = ball.radiusM + (place?.level ?? 0), put = (v: readonly number[]): Vector3 => inFrame(turn, v as Vector3).map((x, i) => x + up[i]! * foot) as Vector3;

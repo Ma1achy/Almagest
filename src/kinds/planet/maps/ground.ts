@@ -9,8 +9,8 @@ import type { Globe } from '../../../makers/worlds/living/globe';
 const LEVEL = 1;
 export const FINE = CELLS * 2 ** LEVEL;
 export interface Ground {
-    heights: Float32Array;
-  /** Rows of soil, and the share of each by node, 0 to 1. Absent where the ground is colours only. */ soils?: { names: readonly string[]; shares: Float32Array[] };
+  heights: Float32Array;
+  soils?: { names: readonly string[]; shares: Float32Array[] };
 }
 export const canMap = (land: Land): boolean => !(land.made && inWorker({ made: land.made }));
 

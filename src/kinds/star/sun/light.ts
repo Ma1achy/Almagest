@@ -4,7 +4,7 @@ import { atmosphere, atmosphereSteps, LAM, ANGLE_COSINES } from '../atmosphere';
 import type { Bands } from '../../../core/light/bands';
 import type { SunLaws } from '../../../makers/field/star/sun-rows';
 
-export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number; elements?: import('../../../universe/elements').Inventory }
+export interface SurfaceAsk { teff: number; logg: number; feh: number; elements?: import('../../../universe/elements').Inventory }
 export interface SurfaceLight { light: Float32Array }
 export const starLight = {
   id: 'star-light', jobs: { surface: {

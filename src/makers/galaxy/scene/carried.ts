@@ -1,7 +1,7 @@
 import type { DeformationMap, MapSample } from './deformation';
 import { KAPPA_D } from '../physics/gas/light/metallicity';
 import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
-import { radialPair } from '../physics/gas/field';
+import { radialPair } from '../physics/gas/structure/columns';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
@@ -29,7 +29,6 @@ export interface CarriedField {
   level: number;
   edge: number;
   cells: Int32Array;
-  /** CARRY_STORED^3 texels of two rgba16float blocks a brick, x fastest: [origin xyz times c, c], [thinning, loose gas, loose stars, share of the stars still in the sheet]. */
   texels: Uint16Array<ArrayBuffer>;
   lo: [number, number, number]; hi: [number, number, number];
   starsStay: boolean;
@@ -111,8 +110,12 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
         const w00 = (1 - u) * (1 - v), w01 = (1 - u) * v, w10 = u * (1 - v), w11 = u * v;
         const p = [0, 1, 2].map(k => w00 * P[a + k]! + w01 * P[b + k]! + w10 * P[d + k]! + w11 * P[e + k]!) as [number, number, number];
         const kr = 1 / (r1 - r0), kf = nF / (2 * Math.PI * r);
-        const U0 = kr * ((1 - v) * (P[d]! - P[a]!) + v * (P[e]! - P[b]!)), U1 = kr * ((1 - v) * (P[d + 1]! - P[a + 1]!) + v * (P[e + 1]! - P[b + 1]!)), U2 = kr * ((1 - v) * (P[d + 2]! - P[a + 2]!) + v * (P[e + 2]! - P[b + 2]!));
-        const V0 = kf * ((1 - u) * (P[b]! - P[a]!) + u * (P[e]! - P[d]!)), V1 = kf * ((1 - u) * (P[b + 1]! - P[a + 1]!) + u * (P[e + 1]! - P[d + 1]!)), V2 = kf * ((1 - u) * (P[b + 2]! - P[a + 2]!) + u * (P[e + 2]! - P[d + 2]!));
+        const U0 = kr * ((1 - v) * (P[d]! - P[a]!) + v * (P[e]! - P[b]!)),
+          U1 = kr * ((1 - v) * (P[d + 1]! - P[a + 1]!) + v * (P[e + 1]! - P[b + 1]!)),
+          U2 = kr * ((1 - v) * (P[d + 2]! - P[a + 2]!) + v * (P[e + 2]! - P[b + 2]!));
+        const V0 = kf * ((1 - u) * (P[b]! - P[a]!) + u * (P[e]! - P[d]!)),
+          V1 = kf * ((1 - u) * (P[b + 1]! - P[a + 1]!) + u * (P[e + 1]! - P[d + 1]!)),
+          V2 = kf * ((1 - u) * (P[b + 2]! - P[a + 2]!) + u * (P[e + 2]! - P[d + 2]!));
         let n0 = U1 * V2 - U2 * V1, n1 = U2 * V0 - U0 * V2, n2 = U0 * V1 - U1 * V0;
         const cross = Math.hypot(n0, n1, n2), area = Math.max(cross, LEAST_AREA);
         if (cross > 1e-9) { n0 /= cross; n1 /= cross; n2 /= cross; } else { n0 = n1 = 0; n2 = 1; }
@@ -129,7 +132,9 @@ function lay(src: CarrySource, level: number, most: number): CarriedField | null
         N0[0] = n0; N0[1] = n1; N0[2] = n2;
         const m0 = Math.abs(n0), m1 = Math.abs(n1), m2 = Math.abs(n2), K = m2 >= m0 && m2 >= m1 ? 2 : m1 >= m0 ? 1 : 0, A = (K + 1) % 3, B = (K + 2) % 3;
         for (let k = 0; k < 3; k++) C0[k] = p[k]! / h - .5;
-        const ra = wide * Math.sqrt(1 - N0[A]! ** 2) + tall * Math.abs(N0[A]!), rb = wide * Math.sqrt(1 - N0[B]! ** 2) + tall * Math.abs(N0[B]!), rk = wide * Math.sqrt(1 - N0[K]! ** 2) + tall * Math.abs(N0[K]!);
+        const ra = wide * Math.sqrt(1 - N0[A]! ** 2) + tall * Math.abs(N0[A]!),
+          rb = wide * Math.sqrt(1 - N0[B]! ** 2) + tall * Math.abs(N0[B]!),
+          rk = wide * Math.sqrt(1 - N0[K]! ** 2) + tall * Math.abs(N0[K]!);
         for (let ia = Math.ceil(C0[A]! - ra / h); ia <= C0[A]! + ra / h; ia++) for (let ib = Math.ceil(C0[B]! - rb / h); ib <= C0[B]! + rb / h; ib++) {
           const fa = (ia - C0[A]!) * h, fb = (ib - C0[B]!) * h, side = N0[A]! * fa + N0[B]! * fb, flat = fa * fa + fb * fb;
           const e0 = (-tall - side) / N0[K]!, e1 = (tall - side) / N0[K]!, from = Math.max(-rk, Math.min(e0, e1)), upto = Math.min(rk, Math.max(e0, e1));
@@ -191,7 +196,10 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
       for (let k = 0; k < 4; k++) { texels[2 * block * b + to + k] = one(m[o + k]!); texels[2 * block * b + block + to + k] = one(m[o + 4 + k]!); }
     }
   }
-  return { given, level, edge: N * h, left: 1, starsStay: false, born: false, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
+  return {
+    given, level, edge: N * h, left: 1, starsStay: false, born: false, cells: Int32Array.from(cells), texels,
+    lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30)
+  };
 }
 
 // source: Bigiel et al. (2008), H I -> H2 at 9–14 Msun/pc^2
@@ -204,7 +212,10 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
   const lattice = [new Map<number, number>(), new Map<number, number>()] as const, size = .25;
   const round = (p: Float32Array, o: number, each: (cell: number, w: number) => void) => {
     const x = p[o]! / size + 512, y = p[o + 1]! / size + 512, z = p[o + 2]! / size + 512, a = Math.floor(x), b = Math.floor(y), e = Math.floor(z);
-    for (let k = 0; k < 8; k++) each(((a + (k & 1)) * 1024 + b + (k >> 1 & 1)) * 1024 + e + (k >> 2), Math.abs(1 - (k & 1) - x + a) * Math.abs(1 - (k >> 1 & 1) - y + b) * Math.abs(1 - (k >> 2) - z + e));
+    for (let k = 0; k < 8; k++) each(
+      ((a + (k & 1)) * 1024 + b + (k >> 1 & 1)) * 1024 + e + (k >> 2),
+      Math.abs(1 - (k & 1) - x + a) * Math.abs(1 - (k >> 1 & 1) - y + b) * Math.abs(1 - (k >> 2) - z + e)
+    );
   };
   for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) {
     const o = 3 * (i * nF + j), r = radius * (i + .5) / nR, f = turn * (j + .5) / nF, m = r * column(r);
@@ -245,7 +256,10 @@ export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, whe
   for (let i = 0; i < count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
     if (metaComponent(meta) !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SplatArchetype.FRACTAL_DUST) continue;
-    const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0), a = splats[o + Word.log_amp]!, l = a > 20 ? a : Math.log1p(Math.exp(a)), sum = sums.get(kind) ?? [0, 0];
+    const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0),
+      a = splats[o + Word.log_amp]!,
+      l = a > 20 ? a : Math.log1p(Math.exp(a)),
+      sum = sums.get(kind) ?? [0, 0];
     splats[o] = x; splats[o + 1] = y;
     sum[0] += l; sum[1] += l * w; sums.set(kind, sum); rows.push([o, kind, l * w]);
   }

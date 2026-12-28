@@ -8,15 +8,28 @@ import type { Stem } from '../wood';
 import { type Cause, canopy, closure, dead, reach } from './cause';
 import { type Gap, type Wanted, clumps, even, gaps, inside } from './points';
 
-export interface Land extends Site { cause: Cause; /** Metres from the waterline, dry side positive; left out where there is no water. */ bank?: (x: number, y: number) => number; /** How far out from the line a kind may stand, m. */ }
-/** Kinds that bear standing water, and how deep, m. All others stop above the flood line. A need of the kind, not of the place. */
-export const WADES: Record<string, number> = { mangrove: 1.3, 'swamp-cypress': 1.0, willow: 0.05, alder: 0.05 };
-export interface Kind { name: string;   share: number }
-export interface Recipe { standingOnly?: boolean; kinds: Kind[];   first?: Kind[]; bushes?: Kind[];   young?: number; brush?: number;   where?: (x: number, y: number) => number;   kids?: number }
-export interface Fallen { x: number; y: number; z: number;   turn: number; S: Species; /** radius at the foot and length, m */ r: number; L: number;   rot: number;   plate: boolean; id: number }
+type Metres = number;
+export interface Land extends Site {
+  cause: Cause;
+  bank?: (x: Metres, y: Metres) => Metres;
+}
+export const WADES: Record<string, Metres> = { mangrove: 1.3, 'swamp-cypress': 1.0, willow: 0.05, alder: 0.05 };
+export interface Kind { name: string; share: number }
+export interface Recipe { standingOnly?: boolean; kinds: Kind[]; first?: Kind[]; bushes?: Kind[]; young?: number; brush?: number; where?: (x: number, y: number) => number; kids?: number }
+export interface Fallen {
+  x: Metres;
+  y: Metres;
+  z: Metres;
+  turn: number;
+  S: Species;
+  r: Metres;
+  L: Metres;
+  rot: number;
+  plate: boolean;
+  id: number;
+}
 export interface Wood { stems: Stem[]; fallen: Fallen[]; gaps: Gap[]; light: (x: number, y: number) => number }
 const bell = (x: number) => Math.exp(-0.5 * x * x), U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
-/** What a tree needs of its place, each met from 0 to 1. */
 export const TREE_NEEDS = {
   warmth: (S: Species, p: Spot): number => bell((p.T - S.niche.T) / S.niche.dT),
   water: (S: Species, p: Spot): number => bell((p.wet - S.niche.wet) / S.niche.dw),
@@ -24,8 +37,10 @@ export const TREE_NEEDS = {
   soil: (_: Species, p: Spot): number => smooth(0.02, 0.25, p.soil),
 } as const;
 export const fits = (S: Species, p: Spot): number => TREE_NEEDS.warmth(S, p) * TREE_NEEDS.water(S, p) * TREE_NEEDS.slope(S, p) * TREE_NEEDS.soil(S, p);
-/** How near to the waterline a kind may stand, m; below 0: in the water. `u`: its own chance. */
-export const nearestM = (name: string, u = 0.5): number => { const w = WADES[name] ?? 0; return w > 0.5 ? -25 : w ? 0.8 + 2 * u : 2.2 + 3.5 * u; };
+export const nearestM = (name: string, u01 = 0.5): Metres => {
+  const w = WADES[name] ?? 0;
+  return w > 0.5 ? -25 : w ? 0.8 + 2 * u01 : 2.2 + 3.5 * u01;
+};
 export const pressOf = (q: number, own: Pick<Stem, 'S' | 'age'>, other: Pick<Stem, 'S' | 'age'>): number => q * Math.min(1.5, other.S.H * other.age ** 0.5 / (own.S.H * own.age ** 0.5));
 export const stays = (press: number, S: Species): number => Math.exp(-press * press * 0.85 * (1.25 - S.niche.shade));
 export function stands(L: Land, S: Species, p: Spot, x: number, y: number, u = 0.5): boolean { const w = WADES[S.name] ?? 0; if (L.water !== undefined && p.z < L.water + (w ? -w : 0.35 + 0.35 * u)) return false; if (L.bank) { const b = L.bank(x, y); if (b < nearestM(S.name, u)) return false; } return true; }

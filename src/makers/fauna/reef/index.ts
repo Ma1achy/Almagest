@@ -4,12 +4,18 @@ import { Mesh, Scene, type Vector3 } from '../plans/kit';
 import { PIG, BASE, type Spec, type Stuff, table } from './stuff.ts';
 import { FISH, fish, jelly, ray, turtle, whale } from './swim.ts';
 
-/** `kind`: a fish by name, or jelly, ray, turtle, whale. `phase`: of its beat, 0 to 1; `turn`: how it bends into a turn. */
-export interface Swims { kind: string; seed?: number; phase?: number; turn?: number }
-/** Its length, m; of a ray its width, of a turtle its shell's. The last four: by eye. */
-export const reefSize = (kind: string): number => FISH[kind]?.size ?? ({ jelly: 0.3, ray: 2.4, turtle: 0.8, whale: 13 } as Record<string, number>)[kind]!;
+type UnitShare = number;
+type Metres = number;
+export interface Swims { kind: string; seed?: number; phase?: UnitShare; turn?: number }
+// source: ESTIMATE (last four sizes by eye)
+export const reefSize = (kind: string): Metres =>
+  FISH[kind]?.size ?? ({ jelly: 0.3, ray: 2.4, turtle: 0.8, whale: 13 } as Record<string, number>)[kind]!;
 export const REEF = [...Object.keys(FISH), 'jelly', 'ray', 'turtle', 'whale'];
-const three = (s: Spec): Vector3 => [610, 550, 465].map(l => { const x = (l - 400) / 20, i = Math.floor(x), f = x - i; return s[i]! * (1 - f) + s[i + 1]! * f; }) as unknown as Vector3;
+const atNm = (s: Spec, nm: number): number => {
+  const x = (nm - 400) / 20, i = Math.floor(x), f = x - i;
+  return s[i]! * (1 - f) + s[i + 1]! * f;
+};
+const three = (s: Spec): Vector3 => [atNm(s, 610), atNm(s, 550), atNm(s, 465)];
 const row = (s: Stuff): number[] => [61, ...three(s.base ?? BASE.tissue), ...three(s.p1 ?? PIG.none), ...three(s.p2 ?? PIG.none), s.thin ?? 0, s.mirror ?? 0, s.rough ?? 0.8, s.f0 ?? 0.001, s.bump ?? 0.15, s.fine ?? 300, s.skin ?? 0, 0, 0, 0];
 const AMOUNT = 2;
 export function swims(a: Swims, level: number): Scene {

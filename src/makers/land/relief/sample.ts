@@ -16,7 +16,7 @@ export function ground(land: Land, d: Vector3, texel: number, o: Ground): Ground
   const R = land.s.R, L = levelOf(R, texel); o.h = o.A = o.water = o.arm = o.ice = o.fresh = o.Aw = o.broad = 0; o.g = [0, 0, 0];
   const U = L < 12 ? land.inputs(d).ksn : 0;
   if (L === 0) { o.h = land.globe.height(d); if (o.h > 0) o.h += hidden(U, R * 1.57 / land.globe.N, 0) * smooth(0, 60, o.h); o.A = 0; o.dx = R * 1.57 / land.globe.N; o.water = o.h <= 0 ? 0 : 0; o.arm = 1; return o; }
-  const f = sector(d), U0 = faceU, V0 = faceV, s = 2 ** L * CORE / 2, last = LEVELS[LEVELS.length - 1]!, cell = R / s, q0: Vector3 = [d[0] * R, d[1] * R, d[2] * R], u = U0 + (L < last ? bend(q0, 0, cell, land.s.seed) / R : 0), v = V0 + (L < last ? bend(q0, 1, cell, land.s.seed) / R : 0), k = Math.max(0, Math.min(3, Math.round(Math.log2(texel * s / R))));
+  const f = sector(d), U0 = faceU(), V0 = faceV(), s = 2 ** L * CORE / 2, last = LEVELS[LEVELS.length - 1]!, cell = R / s, q0: Vector3 = [d[0] * R, d[1] * R, d[2] * R], u = U0 + (L < last ? bend(q0, 0, cell, land.s.seed) / R : 0), v = V0 + (L < last ? bend(q0, 1, cell, land.s.seed) / R : 0), k = Math.max(0, Math.min(3, Math.round(Math.log2(texel * s / R))));
   const H = land.hold(L, f, u, v), edge = H.edge; let du = 0, dv = 0;
   for (let c = 0; c < H.n; c++) {
     const m = H.m[c]!, M = mip(m, k), w = H.w[c]!, px = (H.x[c]! + 0.5) / M.q - 0.5, py = (H.y[c]! + 0.5) / M.q - 0.5, z = m.step * M.q * 2; o.dx = m.dx;

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CELLS } from '../../../../src/core/math/cube';
-import { workerCrew, type CrewCall, type CrewNews, type CrewReply } from '../../../../src/engine/jobs/crew';
+import { workerCrew, type CrewCall, type CrewNews, type CrewMessage, type CrewReply } from '../../../../src/engine/jobs/crew';
 import { GROUND_MAP } from '../../../../src/engine/fields/near';
 import { ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs } from '../../../../src/engine/jobs/queue';
@@ -23,8 +23,8 @@ it('shares the landing map and makes ground on demand on four workers', async ()
   const crew = workerCrew(() => {
     const hand = next++, worker = workers[hand]!;
     const port = {
-      onmessage: null as ((e: { data: CrewReply }) => void) | null,
-      onerror: null as ((e: Error) => void) | null,
+      onmessage: null as ((e: { data: CrewMessage }) => void) | null,
+      onerror: null as ((e: { message: string }) => void) | null,
       postMessage(call: CrewCall | CrewNews) {
         if ('id' in call) requested++;
         else if (call.topic === GROUND_MAP) maps[hand]!++;
@@ -40,7 +40,7 @@ it('shares the landing map and makes ground on demand on four workers', async ()
       port.onmessage?.({ data });
     });
     worker.on('error', (e: Error) => port.onerror?.(e));
-    return port as unknown as Worker;
+    return port;
   }, workers.length);
   const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index);
   const update = () => placer.update(kinds, [ground], k => settingsOf(k, { amount: 1 }), () => jobs, source);

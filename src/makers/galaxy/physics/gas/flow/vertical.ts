@@ -10,7 +10,7 @@ export const dispersionHI = (u: number) =>
 export const dispersionH2 = (u: number, g: GasProfiles) =>
   g.ring && p.h2Mode === 'marasco' ? g.ring.kms ?? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
 
-const n = 256, gravity = 4 * Math.PI * G * 1000; // pc, km/s
+const n = 256, gravity = 4 * Math.PI * G * 1000;
 function scratch() {
   return { external: new Float64Array(n), a: new Float64Array(n), b: new Float64Array(n) };
 }

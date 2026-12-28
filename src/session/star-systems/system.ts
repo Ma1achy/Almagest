@@ -39,7 +39,15 @@ export { type HeldStar } from '../star';
 import { bentScene, readBent } from '../../engine/light/lens/view/places';
 import type { Bent } from '../../engine/light/lens/view/scene';
 
-export interface SavedSystem extends Spec { at: Vector3; in?: StarPlace;   most?: number;   star?: boolean;   bent?: Bent; /** A bookmark of a world with imagined life has it, 0 to 1, whatever the universe's own setting is; that stays as it was. */ imagined?: number }
+type Share = number;
+export interface SavedSystem extends Spec {
+  at: Vector3;
+  in?: StarPlace;
+  most?: number;
+  star?: boolean;
+  bent?: Bent;
+  imagined?: Share;
+}
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 

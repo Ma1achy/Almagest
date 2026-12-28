@@ -8,7 +8,7 @@ import { COVERS, DRY, type Cover, type Region, clamp, hash2D, mix, noise2D, plan
 
 export interface View {
   name: string; eye: [number, number, number]; at: [number, number, number]; fov: number;
-  sun: [number, number]; // azimuth from north toward east, elevation; degrees
+  sun: [number, number];
   width?: number; height?: number; spp?: number; exposure?: number; air?: string; time?: number; wind?: number;
   wb?: number;
   brink?: boolean;
@@ -96,7 +96,6 @@ export class Drawer {
   trunk = false;
   bedColour(x: number, y: number, z: number, out: RGB): number { const r = this.r, b = r.beds!, P = r.bedPeriod ?? b[b.length - 1]!.top; let s = z - (r.dip ? x * r.dip[0] + y * r.dip[1] : 0) + 1.5 * noise2D(x / 90, y / 90, 71); s -= Math.floor(s / P) * P; let i = 0; while (i < b.length - 1 && b[i]!.top < s) i++; const f = 0.86 + 0.16 * noise2D(s * 0.9, 0.5 + x * 0.004, 72) + 0.08 * noise2D(s * 4, x * 0.01, 73); for (let k = 0; k < 3; k++) out[k] = b[i]!.rgb[k]! * f; return b[i]!.hard; }
   private al: RGB = [0, 0, 0]; private bd: RGB = [0, 0, 0];
-  /** Colour under the liquid or in the open at a ground point already evaluated by ground(). wet 0..1 darkens. */
   paint(x: number, y: number, z: number, fp: number, wet: number, steep: number): RGB {
     const c = this.al, w = this.w; c[0] = c[1] = c[2] = 0; const tone = this.tone, spot = (l: number, s: number) => l > fp * 2 ? noise2D(x / l, y / l, s) : 0;
     this.crack = this.tree ? 0 : this.crack; if (this.tree) { const i = this.names.indexOf('forest'), m = this.mats[i >= 0 ? i : 0]!, q = clamp(0.38 + 0.5 * tone + 0.25 * spot(m.l, 21), 0, 1), f = 1.5 * (1 + 0.3 * this.leaf), v = TR.seen; leafTint(LEAF);

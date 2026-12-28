@@ -1,6 +1,6 @@
 import { type Region, Rand, clamp, cover, fractalNoise2D, hash2D, noise2D, smooth } from '../region.ts';
 
-export interface KarstIn { spacing: number; plateau: number; table: number; deepen: number; widen: number; age: (x: number, y: number) => number; steep: number } // rates in m per Myr; age in Myr
+export interface KarstIn { spacing: number; plateau: number; table: number; deepen: number; widen: number; age: (x: number, y: number) => number; steep: number }
 export function karst(r: Region, q: KarstIn): Float32Array {
   const { n, dx } = r, N = n * n, S = n * dx, C = q.spacing, m = Math.ceil(S / C) + 2, floor = new Float32Array(N), tilt = new Rand(r.seed).u() * 3; const cs = Math.cos(tilt), sn = Math.sin(tilt); void Rand;
   const P: Float64Array = new Float64Array(m * m * 4); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const h = hash2D(i, j, r.seed + 1), k = (j * m + i) * 4; P[k] = (i - 0.5 + 0.9 * (h & 255) / 255) * C; P[k + 1] = (j - 0.5 + 0.9 * ((h >>> 8) & 255) / 255) * C; P[k + 2] = 0.35 + 1.3 * ((h >>> 16) & 255) / 255; P[k + 3] = (h >>> 24) / 255; }

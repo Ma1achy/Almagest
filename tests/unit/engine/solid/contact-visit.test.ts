@@ -1,6 +1,5 @@
 import { valueOf } from '../../names/value';
-import { UniverseChanges } from '../../../../src/names/change/updates';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
 import { resolveStar } from '../../../../src/search/far';
 import { defaultCamera } from '../../../../src/core/camera/state';
@@ -10,22 +9,19 @@ import { drawnOf } from '../../../../src/engine/worlds/scene';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../src/makers/worlds/land/ground/relief';
-import type { BareSession } from '../../../../src/session/index';
+import { sessionFor } from '../session';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { askBare } from '../../../../src/ui/agent/serve';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
-import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 it('tells an agent on the bare page what is under the eye and ahead, and what is not made yet', async () => {
   const camera = defaultCamera(320, 240), place = valueOf(findPlace('ground')), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {},
-    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
-  const ask = async (...words: string[]) => (await askBare(session as unknown as BareSession, ['physics', ...words])).value;
+  const session = sessionFor(place.seed, camera, { params: PRESETS.spiral, address: keyOf(place.where.galaxy) });
+  const ask = async (...words: string[]) => (await askBare(session, ['physics', ...words])).value;
   await expect(ask('ground')).rejects.toThrow('Visit a star first');
-  const trip = session.travel = new BareTravel(session as unknown as BareSession, place.seed);
+  const trip = session.travel = new BareTravel(session, place.seed);
   trip.stars.open({ ...star, star: true, mass: 1 });
   const id = place.where.body!; trip.go(id);
   const ground = trip.ground(id)!, radiusM = trip.sphere(id)!.radiusM, up: Vec3 = [0.36, 0.48, 0.8];

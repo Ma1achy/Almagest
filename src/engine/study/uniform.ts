@@ -2,7 +2,7 @@ import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../makers/galaxy/spectrum/
 import { StudyRows, STUDY_BLOCKS, STUDY_CHANNELS } from './rows';
 import type { StudyBuild, Vector3 } from './types';
 
-/** `power` of a study: erg/s/pc^2 to the unit of nebularGroupLight and the object's own area (join.wgsl). */
+// source: join.wgsl, conversion from erg/s/pc² by nebularGroupLight and area
 export const studyPower = (s: StudyBuild): number => s.brightness / haPerMillionLsunR(NEBULA_LOG_AGE, 0) * s.pcPerUnit ** 2;
 export function studyUniform(s: StudyBuild, colours: readonly Float32Array[], power = 1, axes: readonly Vector3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * StudyRows.rows), row = (a: readonly number[]) => ({ x: a[0]!, y: a[1]!, z: a[2]! });

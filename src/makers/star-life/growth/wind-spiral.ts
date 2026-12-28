@@ -1,5 +1,5 @@
 import { ASTROPHAGE_CELL, PHYSICS, cellMassKg, type CellKind } from '../constants';
-import { Lines } from '../flight/arc';
+import { Lines } from '../flight/field-lines';
 import { clampRange, smoothStep } from '../random';
 import type { ArcMagneticField, Vec3 } from './surface-noise';
 

@@ -10,7 +10,7 @@ export default {
     answer: async ({ args: [action], system, how }) => {
       if (action === 'particle') return { ok: true, value: (await import('./flight/particles')).ASTROPHAGE_PARTICLE };
       if (!system) return { ok: false, error: { kind: 'usage', say: 'No star here. Use go star' } };
-      const [{ starHostFromSystem }, { starLifeOfStar }] = await Promise.all([import('./host'), import('./debug')]), star = starHostFromSystem(system);
+      const [{ starHostFromSystem }, { starLifeOfStar }] = await Promise.all([import('./host'), import('./verb')]), star = starHostFromSystem(system);
       return star ? { ok: true, value: starLifeOfStar(star, how) }
         : { ok: false, error: { kind: 'usage', say: 'The main star here is dead or is a black hole' } };
     },

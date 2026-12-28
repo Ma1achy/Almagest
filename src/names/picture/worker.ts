@@ -52,7 +52,17 @@ export async function answer(q: Ask, post: (m: Reply, t?: Transferable[]) => voi
   const file = result.value && result.value.slice().buffer;
   post({ id, file }, file ? [file] : []);
 }
-const here = globalThis as unknown as Scope;
-if (here.WorkerGlobalScope) here.onmessage = e => {
-  answer(e.data, (m, t = []) => here.postMessage(m, t)).catch((x: unknown) => here.postMessage({ id: e.data?.id ?? 0, error: x instanceof Error ? x.message : 'It did not work' }, []));
-};
+function isScope(scope: unknown): scope is Scope {
+  return typeof scope === 'object' && scope !== null
+    && 'WorkerGlobalScope' in scope && !!scope.WorkerGlobalScope
+    && 'postMessage' in scope && typeof scope.postMessage === 'function';
+}
+const scope: unknown = globalThis;
+if (isScope(scope)) {
+  const here = scope;
+  here.onmessage = e => {
+    answer(e.data, (m, t = []) => here.postMessage(m, t)).catch((x: unknown) => {
+      here.postMessage({ id: e.data?.id ?? 0, error: x instanceof Error ? x.message : 'It did not work' }, []);
+    });
+  };
+}

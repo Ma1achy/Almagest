@@ -1,13 +1,20 @@
-// @ts-nocheck
 // source: cloud/other-peoples f08aa4ddc settlements/people.ts
-// Units: metres, kilograms, years, watts, degrees C, shares 0..1. "craft" numbers are continuous: 0 cannot, 1 as well as people of 2000 could, more than 1 beyond that.
 import { readFileSync, readdirSync } from '../../made/node.ts';
+
+type Metres = number;
+type Metres2 = number;
+type Kilograms = number;
+type Nanometres = number;
+type Celsius = number;
+type Years = number;
+type Watts = number;
+type Degrees = number;
+type UnitShare = number;
 
 export const VERSION = 1;
 export type Craft = 'earth' | 'wood' | 'stone' | 'brick' | 'lime' | 'glass' | 'iron' | 'concrete' | 'steel' | 'beyond';
-/** How a load or a body gets along. Grades are rise over run; `turn` the tightest curve, m; `cost` effort for a tonne moved a kilometre on its own good level way (a person on foot = 1 for their own weight). */
 export type Mover = 'foot' | 'pack' | 'cart' | 'barge' | 'train' | 'tram' | 'car' | 'lorry' | 'boat' | 'sail' | 'ship' | 'wing' | 'swim';
-export interface Move { grade: number; hard: number; turn: number; width: number; speed: number; cost: number; medium: 'land' | 'water' | 'air' }
+export interface Move { grade: number; hard: number; turn: Metres; width: Metres; speed: number; cost: number; medium: 'land' | 'water' | 'air' }
 export const MOVERS: Record<Mover, Move> = {
   foot: { grade: 0.12, hard: 0.60, turn: 0.5, width: 0.9, speed: 1.4, cost: 1, medium: 'land' },
   pack: { grade: 0.12, hard: 0.35, turn: 2, width: 1.6, speed: 1.2, cost: 0.55, medium: 'land' },
@@ -24,25 +31,32 @@ export const MOVERS: Record<Mover, Move> = {
   swim: { grade: 0, hard: 0, turn: 1, width: 0, speed: 1.2, cost: 0.6, medium: 'water' },
 };
 export interface People {
-  v: number; id: string;   base: string; seed: number;
-  body: { /** standing, m */ height: number; mass: number; /** clear way one body needs: width, height, m */ door: [number, number]; /** highest easy reach, m */ reach: number;   step: number; limbs: number;   plan: 'two' | 'radial' | 'none'; /** floor one body needs to live in when poor, m2 */ room: number };
-  senses: {   sight: number; smell: number; sound: number; touch: number; /** light they see, nm */ band: [number, number] };
-  stands: { /** open air they live in without help, year's mean, C */ T: [number, number]; medium: 'air' | 'water'; solvent: string;   plough: number };
-  time: {   now: number;   came: number; /** years from parent to child */ age: number;   here: boolean; left?: number };
-  number: {   dense: number;   grow: number;   house: number;   town: number;   rank: number };
-  food: {   grain: number; paddy: number; herd: number; garden: number; orchard: number; fish: number; brought: number;   land: number;   water: number };
+  v: number; id: string; base: string; seed: number;
+  body: { height: Metres; mass: Kilograms; door: [Metres, Metres]; reach: Metres; step: Metres; limbs: number; plan: 'two' | 'radial' | 'none'; room: Metres2 };
+  senses: { sight: number; smell: number; sound: number; touch: number; band: [Nanometres, Nanometres] };
+  stands: { T: [Celsius, Celsius]; medium: 'air' | 'water'; solvent: string; plough: number };
+  time: { now: Years; came: Years; age: Years; here: boolean; left?: Years };
+  number: { dense: number; grow: number; house: number; town: number; rank: number };
+  food: { grain: number; paddy: number; herd: number; garden: number; orchard: number; fish: number; brought: number; land: number; water: number };
   craft: Record<Craft, number>;
-  carry: Mover[];   piece: number;
-  /** power used for each body beside food, W */ power: number; /** height people will climb without a lift, m; with lifts limited by craft.steel */ lift: boolean;
-  share: {   enclosed: number;   split: number;   order: number;   rich: number;   war: number };
-  sacred: {   much: number; /** preferred ground: height 0..1, water 0..1 */ high: number; water: number; /** bearing buildings for it face, degrees from east, null none */ face: number | null;   dead: 'beside' | 'apart' | 'none' };
-    habits?: Partial<Habits>;
+  carry: Mover[]; piece: number;
+  power: Watts; lift: boolean;
+  share: { enclosed: number; split: number; order: number; rich: number; war: number };
+  sacred: { much: number; high: UnitShare; water: UnitShare; face: Degrees | null; dead: 'beside' | 'apart' | 'none' | 'grove' };
+  habits?: Partial<Habits>;
 }
-/** Choices that differ between peoples of the same needs. All 0..1 unless said. */
-export interface Habits {   green: number;   closed: number;   yard: number;   straight: number;   hedge: number; /** strips curve like a reversed S: turn of the team, 0..1 */ curl: number;   avenue: number;   open: number }
+export interface Habits { green: UnitShare; closed: UnitShare; yard: UnitShare; straight: UnitShare; hedge: UnitShare; curl: UnitShare; avenue: UnitShare; open: UnitShare }
 const HASH = (s: number, k: number): number => { let h = Math.imul(s ^ (k * 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const NAMES: (keyof Habits)[] = ['green', 'closed', 'yard', 'straight', 'hedge', 'curl', 'avenue', 'open'];
-export const habits = (p: People): Habits => Object.fromEntries(NAMES.map((n, i) => [n, p.habits?.[n] ?? HASH(p.seed, i + 1)])) as unknown as Habits;
+export const habits = (p: People): Habits => ({
+  green: p.habits?.green ?? HASH(p.seed, 1),
+  closed: p.habits?.closed ?? HASH(p.seed, 2),
+  yard: p.habits?.yard ?? HASH(p.seed, 3),
+  straight: p.habits?.straight ?? HASH(p.seed, 4),
+  hedge: p.habits?.hedge ?? HASH(p.seed, 5),
+  curl: p.habits?.curl ?? HASH(p.seed, 6),
+  avenue: p.habits?.avenue ?? HASH(p.seed, 7),
+  open: p.habits?.open ?? HASH(p.seed, 8),
+});
 export const kardashev = (p: People, bodies: number): number => (Math.log10(Math.max(1, p.power * bodies)) - 6) / 10;
 export function faults(p: People): string[] {
   const e: string[] = [], one = (n: string, v: number, a: number, b: number) => { if (!(v >= a && v <= b)) e.push(`${n} = ${v}, wanted ${a}..${b}`); }, f = p.food;

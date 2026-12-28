@@ -36,7 +36,7 @@ struct TileProjectedPrim {
   a_row0: vec4<f32>,
   a_row1: vec4<f32>,
   a_row2: vec4<f32>,
-  flux_arch: vec4<f32>, // xyz = F_obs_nmgy / (2*pi*base256^2*sx'*sy'*sz'); w = bitcast<f32>(arch | (flags << 8) | (log2_q8 << 24))
+  flux_arch: vec4<f32>, // source: Gaussian normalisation F_obs_nmgy / (2π × base256² × sx′ × sy′ × sz′)
 }
 
 struct ObsUniform {
@@ -59,7 +59,7 @@ struct ObsUniform {
   low_origin: vec4f,
   low_right: vec4f,
   low_down: vec4f,
-  layer_cfg: vec4f, // x = 1 with a star system in front (engine/body/shaders/trace.wgsl), y = scene units per km, z = where the stars start
+  layer_cfg: vec4f,
 }
 
 fn composes_empty(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&1u) != 0u; }
@@ -154,10 +154,8 @@ fn wide_tile_indices(slots: u32) -> bool {
 }
 
 struct CameraOpticsUniform {
-  // x = camera optics flag, y = significance aperture (arcsec), z = enable_ccd_bleed (1 only for CCD), w = tonemap_mode (0=survey, 1=ACES, 2=Ideal, 3=Cinematic)
   opt0: vec4<f32>,
   opt1: vec4<f32>,
-  // x = motion_blur_dx_px, y = motion_blur_dy_px, z = satellite defocus sigma in pixels, w = encoding (0 SDR, 1 extended, 2 PQ)
   opt2: vec4<f32>,
   opt3: vec4<f32>,
   conversion: vec4<f32>,
@@ -172,7 +170,7 @@ struct CameraOpticsUniform {
   chroma: f32,
   vis: f32,
   detail: f32,
-  exposure: vec4f, // base f-number, base shutter, survey stretch, physical program (2 = Ideal Auto)
+  exposure: vec4f,
   band_gain: vec4f,
   band_read: vec4f,
   band_well: vec4f,

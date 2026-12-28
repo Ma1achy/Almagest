@@ -36,9 +36,8 @@ export const asinh = (x: number): number => x < 0 ? -asinh(-x) : x < 1e-4 ? x - 
 export const sinh = (x: number) => Math.abs(x) < 0.1 ? x * (1 + x * x / 6 * (1 + x * x / 20 * (1 + x * x / 42 * (1 + x * x / 72)))) : (exp(x) - exp(-x)) / 2;
 export const cosh = (x: number) => (exp(x) + exp(-x)) / 2;
 
-/** v turned by w radians about the unit vector n. */
-export function spin(v: Vector3, n: Vector3, w: number): Vector3 {
-  const c = cos(w), s = sin(w), d = dot(n, v) * (1 - c), x = cross(n, v);
+export function spin(v: Vector3, n: Vector3, angleRad: number): Vector3 {
+  const c = cos(angleRad), s = sin(angleRad), d = dot(n, v) * (1 - c), x = cross(n, v);
   return [v[0] * c + x[0] * s + n[0] * d, v[1] * c + x[1] * s + n[1] * d, v[2] * c + x[2] * s + n[2] * d];
 }
 
@@ -68,5 +67,4 @@ export function facing(ahead: Vector3, up: Vector3): Quat {
   if (y[1] > z[2]) { const s = 2 * Math.sqrt(1 + y[1] - x[0] - z[2]); return [(y[0] + x[1]) / s, s / 4, (z[1] + y[2]) / s, (z[0] - x[2]) / s]; }
   const s = 2 * Math.sqrt(1 + z[2] - x[0] - y[1]); return [(z[0] + x[2]) / s, (z[1] + y[2]) / s, s / 4, (x[1] - y[0]) / s];
 }
-/** 0 to 1 with rest at both ends: speed and its change are 0 there. */
 export const ease = (x: number) => { const k = clamp(x, 0, 1); return k * k * k * (10 + k * (6 * k - 15)); };

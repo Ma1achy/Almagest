@@ -18,7 +18,6 @@ export const nlrRestUm = (line: NlrLine) => nlr.airUm[line];
 export interface NlrState {
   qAbs: number;
   log10Z: number;
-  /** Ionising power-law index (f_nu ~ nu^alpha), -2.0 to -1.2. */
   alpha: number;
   log10U0: number;
 }
@@ -45,17 +44,11 @@ export function nlrRatio(line: NlrLine, s: Pick<NlrState, 'log10Z' | 'alpha' | '
   return Math.exp(acc);
 }
 
-/** Line luminosities, erg/s. */
 export function agnNlrLines(s: NlrState): Record<NlrLine, number> {
   const hb = s.qAbs * caseBPerPhoton('Hb', 1e4, 1000);
   return Object.fromEntries(NLR_LINES.map((l) => [l, hb * nlrRatio(l, s)])) as Record<NlrLine, number>;
 }
 
-/**
- * Per-frame NLR band table for the brick volume's AGN prim: [log Z][alpha]
- * [log U0] vec4, xyz the band-mean f_nu (per Hz) per unit Hbeta luminosity,
- * w Hbeta erg per absorbed ionising photon.
- */
 export function nlrBandTable(bandIds: readonly [string, string, string], redshiftZ = 0) {
   const nz = NLR_Z.length, na = NLR_ALPHA.length, nu = NLR_LOG_U.length;
   const out = new Float32Array(nz * na * nu * 4);

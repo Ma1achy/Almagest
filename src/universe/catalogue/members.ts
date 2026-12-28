@@ -13,7 +13,7 @@ import { arrivalAt, arrivals, type Arrival, type Path } from '../census/galaxy';
 import { pathOf } from '../census/population';
 import type { Vec3 } from '../interface';
 import { growth, radiusOf } from '../time/cosmology';
-import { cos, exp, log, sin } from '../det';
+import { exp, hypot, log, log10, turn } from '../det';
 
 export const T_NOW = censusAge(0);
 export interface Moment { z: number; t: number; a: number; D: number }
@@ -25,8 +25,8 @@ export interface Member {
   /** Place from the central galaxy of the family, comoving Mpc. */ at: Vec3;
 }
 export function direction(n: Name, lane: number): Vec3 {
-  const c = 2 * uniform(n, lane) - 1, s = Math.sqrt(1 - c * c), p = 6.283185307179586 * uniform(n, lane + 1);
-  return [s * cos(p), s * sin(p), c];
+  const c = 2 * uniform(n, lane) - 1, s = Math.sqrt(1 - c * c), p = turn(uniform(n, lane + 1));
+  return [s * p.c, s * p.s, c];
 }
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -40,16 +40,17 @@ export function orbit(a: Arrival, host: Path, m: Moment): Vec3 {
     return [e1[0] * s, e1[1] * s, e1[2] * s];
   }
   let ax = cross(e1, direction(a.name, 86));
-  const l = Math.hypot(...ax) || 1; ax = ax.map(v => v / l) as Vec3;
+  const l = hypot(...ax) || 1; ax = ax.map(v => v / l) as Vec3;
   const e2 = cross(ax, e1), since = m.t - a.t, life = a.merges - a.t, left = Math.max(0, 1 - since / life);
   const period = 0.8 * 0.1 * 6.283185307179586 * HUBBLE_GYR / expansion(a.z);
-  const phase = 6.283185307179586 * (since / period) * (1 + 0.8 * since / life), size = edgeProperMpc * exp(0.75 * log(Math.max(1e-9, left))) / m.a;
-  const turn = 0.35 * phase, c = cos(phase), s = a.turn * a.turn * sin(phase), ct = cos(turn), st = sin(turn), u = size * (c * ct - s * st), v = size * (c * st + s * ct);
+  const phase = (since / period) * (1 + 0.8 * since / life), size = edgeProperMpc * exp(0.75 * log(Math.max(1e-9, left))) / m.a;
+  const { c, s } = turn(phase), axis = turn(0.35 * phase), minor = a.turn * a.turn * s;
+  const u = size * (c * axis.c - minor * axis.s), v = size * (c * axis.s + minor * axis.c);
   return [e1[0] * u + e2[0] * v, e1[1] * u + e2[1] * v, e1[2] * u + e2[2] * v];
 }
 
 const BINS = 15;
-const binsFor = (top: number, least: number) => Math.max(1, Math.min(BINS, Math.ceil(2.5 * Math.log10(top / least)) + 1));
+const binsFor = (top: number, least: number) => Math.max(1, Math.min(BINS, Math.ceil(2.5 * log10(top / least)) + 1));
 
 export function family(name: Name, path: Path, m: Moment, least: number, keep = 1): Member[] {
   const out: Member[] = [{ name, path, slots: [], at: [0, 0, 0] }], top = path.mass(0);

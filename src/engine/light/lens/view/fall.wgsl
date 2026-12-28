@@ -1,6 +1,5 @@
 struct Hole {
-  // E, L, S theta', S r' of the light seen along d are linear in d: value = x.w + dot(x.xyz, d). Four rows a frame from the CPU
-  // (64 bits), so no metric is ever evaluated here, inside or outside.
+  // source: linear dependence on ray direction, x.w + dot(x.xyz, d)
   e: vec4f, l: vec4f, t: vec4f, r: vec4f,
   at: vec4f,
   way: vec4f,

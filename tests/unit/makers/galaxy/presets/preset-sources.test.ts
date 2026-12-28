@@ -9,12 +9,11 @@ const table = JSON.parse(readFileSync(new URL('../../../../../docs/preset-source
   sources: Record<string, string>; settings: string[]; heldOutNumbers: number[]; seedsOfHeldOutNumbers: Record<'presets' | 'scenarios', string[]>;
   presets: Table; bases: Table; scenarios: Table;
 };
-/** Values nobody wrote a source for (docs/provenance.md). This only ever goes down. */
 const UNKNOWN = 663;
 
 const recipes = Object.fromEntries(SCENARIO_RECIPES.map(s => [s.id, s.params as Values]));
 const groups: [string, Record<string, Values>, Table][] = [
-  ['presets', PRESETS as unknown as Record<string, Values>, table.presets],
+  ['presets', Object.fromEntries(Object.entries(PRESETS).map(([id, params]) => [id, { ...params }])), table.presets],
   ['bases', { elliptical: ELLIPTICAL_BASE as Values, merger: MERGER_BASE as Values }, table.bases],
   ['scenarios', recipes, table.scenarios],
 ];

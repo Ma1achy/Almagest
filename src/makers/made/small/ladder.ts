@@ -4,18 +4,25 @@ import type { Vector3 } from '../../../core/light/sunlight';
 
 export interface Bed { seed: number; share: readonly [number, number, number, number, number, number] }
 
-/** `unit`: metres in one of the maker's lengths. `at`: the sheet's origin in the maker's lengths; `turn`: its x axis on the sheet, anticlockwise. `down`: view, m, where the next stage takes over, over `wide` decades. */
-export interface Stage { id: string; unit: number; at: readonly [number, number]; turn: number; down: number; wide: number; /** By width of view, m, from the widest: eye, and what is seen, in plain words. */ says: readonly (readonly [from: number, eye: Eye, what: string])[];   live?: true;   lamp?: false;   coarse?: number }
-/** Where the middle of the old picture lies at a width of view, m on the sheet; the turn follows the stage. `lean`: how far the eye stands below the upright, radians. */
+export interface Stage {
+  id: string; unit: number; at: readonly [number, number]; turn: number; down: number; wide: number;
+  says: readonly (readonly [from: number, eye: Eye, what: string])[];
+  live?: true; lamp?: false; coarse?: number;
+}
 interface Key { field: number; x: number; y: number; turn: number; lean?: number }
-export interface Ladder { id: ThingId; name: string; /** Width of the widest page, m, and half the sheet that is anything, m. */ widest: number; half: readonly [number, number];   middle: readonly [number, number]; stages: readonly Stage[]; keys: readonly Key[]; /** Narrowest view with a picture, m. */ least: number;   sunk?: number; /** Lies in the ground: at the first width of view, m, nothing of it is seen yet, at the second all. */ opens?: readonly [number, number];   bed?: Bed }
+export interface Ladder {
+  id: ThingId; name: string; widest: number; half: readonly [number, number]; middle: readonly [number, number];
+  stages: readonly Stage[]; keys: readonly Key[]; least: number;
+  sunk?: number; opens?: readonly [number, number]; bed?: Bed;
+}
 export type ThingId = 'leaf' | 'pond' | 'sand' | 'sea' | 'kiln' | 'smoke';
 
 const turned = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 
 const PLASTID = { x: -2.540955354602276, y: 4.651187578018975, turn: 0.12186099528335037 }, PILE = [0.169, 0.0203] as const, inSkin = turned(PILE[0], PILE[1], PLASTID.turn);
-/** The sheet's origin, the magnesium atom, from the middle of the first pore, um. */
-const ORIGIN = [PLASTID.x + inSkin[0], PLASTID.y + inSkin[1]] as const, slice = turned(-PILE[0] * 1e-6, -PILE[1] * 1e-6, PLASTID.turn), pore = { x: -ORIGIN[0] * 1e-6, y: -ORIGIN[1] * 1e-6, turn: 0 };
+const ORIGIN = [PLASTID.x + inSkin[0], PLASTID.y + inSkin[1]] as const;
+const slice = turned(-PILE[0] * 1e-6, -PILE[1] * 1e-6, PLASTID.turn);
+const pore = { x: -ORIGIN[0] * 1e-6, y: -ORIGIN[1] * 1e-6, turn: 0 };
 const MOLECULE = { field: 59.98152313762127, x: -0.08018042658294755, y: -12.072758385539958 }, whole = turned(MOLECULE.x * 1e-10, MOLECULE.y * 1e-10, PLASTID.turn);
 const T = PLASTID.turn;
 const LEAF: Ladder = {
@@ -32,10 +39,10 @@ const LEAF: Ladder = {
   keys: [{ field: 34e-6, ...pore }, { field: 6.4e-6, x: slice[0], y: slice[1], turn: T }, { field: 1e-6, x: slice[0], y: slice[1], turn: T }, { field: 150e-9, x: 0, y: 0, turn: T }, { field: 85e-9, x: 0, y: 0, turn: T }, { field: MOLECULE.field * 1e-10, x: whole[0], y: whole[1], turn: T }, { field: 6.6e-10, x: 0, y: 0, turn: T }],
 };
 
-/** Place, um, and turn of that rod in the drop; tests/unit/kinds/small/ladder.test.ts holds it to the maker. */
+// source: tests/unit/kinds/small/ladder.test.ts (um, rad)
 export const ROD = { i: 812, x: 212.86340692313388, y: -35.75804352294654, turn: 3.517482457314618 - Math.PI };
-/** The middle of the bacterium in its own old picture, nm: on its axis, which lies 20 nm under that maker's own. */
-const CELL = [-40 + 20 * Math.sin(0.5), -30 - 20 * Math.cos(0.5)] as const, R = ROD.turn - 0.5, ice = turned(-CELL[0] * 1e-9, -CELL[1] * 1e-9, R);
+const CELL = [-40 + 20 * Math.sin(0.5), -30 - 20 * Math.cos(0.5)] as const;
+const R = ROD.turn - 0.5, ice = turned(-CELL[0] * 1e-9, -CELL[1] * 1e-9, R);
 const POND: Ladder = {
   id: 'pond', name: 'Pond water', widest: 2.4e-3, half: [0.75e-3, 0.5e-3], middle: [-ROD.x * 1e-6, -ROD.y * 1e-6], least: 2e-8, sunk: 8 / 130,
   stages: [
@@ -57,12 +64,18 @@ const SAND: Ladder = {
   keys: [{ field: 0.12, x: 0, y: 0, turn: 0 }, { field: 1e-14, x: 0, y: 0, turn: 0 }],
 };
 
-/** In each maker's own lengths, where the way goes: beside the virus, nm; from there outward by the thing two pictures share. */
-const STAIN = [48, 20] as const, HEAD = [8 * Math.sin(0.25), 8 * Math.cos(0.25)] as const, LEAN = 1.25 - Math.PI / 2, beside = turned(STAIN[0] - HEAD[0], STAIN[1] - HEAD[1], LEAN), ICE = [395 + beside[0], 60 + beside[1]] as const;
-const GLASS = [0.15 + (ICE[0] - CELL[0]) / 1e3, 0.1 + (ICE[1] - CELL[1]) / 1e3] as const, BOX = [GLASS[0] + 27, GLASS[1] + 15] as const, GRAZER = [1150 + BOX[0], 650 + BOX[1]] as const, SUNLIT = turned(GRAZER[0] - 60, GRAZER[1] + 30, -0.07);
-export const SODIUM = [-2.739350766401298, -0.8443307471112294] as const, WATER = [-0.8164904309201173, 0.32735896651551455] as const;
-/** Where a place of a stage lies on the sheet, m. */
-const lies = (at: readonly [number, number], unit: number, turn: number, x = 0, y = 0) => { const p = turned((x - at[0]) * unit, (y - at[1]) * unit, turn); return { x: p[0], y: p[1], turn }; };
+const STAIN = [48, 20] as const, HEAD = [8 * Math.sin(0.25), 8 * Math.cos(0.25)] as const;
+const LEAN = 1.25 - Math.PI / 2, beside = turned(STAIN[0] - HEAD[0], STAIN[1] - HEAD[1], LEAN);
+const ICE = [395 + beside[0], 60 + beside[1]] as const;
+const GLASS = [0.15 + (ICE[0] - CELL[0]) / 1e3, 0.1 + (ICE[1] - CELL[1]) / 1e3] as const;
+const BOX = [GLASS[0] + 27, GLASS[1] + 15] as const, GRAZER = [1150 + BOX[0], 650 + BOX[1]] as const;
+const SUNLIT = turned(GRAZER[0] - 60, GRAZER[1] + 30, -0.07);
+export const SODIUM = [-2.739350766401298, -0.8443307471112294] as const;
+export const WATER = [-0.8164904309201173, 0.32735896651551455] as const;
+const lies = (at: readonly [number, number], unit: number, turn: number, x = 0, y = 0) => {
+  const p = turned((x - at[0]) * unit, (y - at[1]) * unit, turn);
+  return { x: p[0], y: p[1], turn };
+};
 const SEA_MIDDLE = lies(SUNLIT, 1e-6, 0.07);
 const SEA: Ladder = {
   id: 'sea', name: 'Sea water', widest: 0.176, half: [0.055, 0.04125], middle: [SEA_MIDDLE.x, SEA_MIDDLE.y], least: 3.4e-15,
@@ -80,8 +93,20 @@ const SEA: Ladder = {
   keys: [{ field: 0.11, ...SEA_MIDDLE }, { field: 3.1e-3, ...lies(GRAZER, 1e-6, 0) }, { field: 6.4e-4, ...lies(BOX, 1e-6, 0) }, { field: 1.5e-4, ...lies(BOX, 1e-6, 0) }, { field: 2.6e-5, ...lies(GLASS, 1e-6, 0) }, { field: 3.6e-6, ...lies(GLASS, 1e-6, 0) }, { field: 1.25e-6, ...lies(ICE, 1e-9, 0) }, { field: 1.5e-7, ...lies(STAIN, 1e-9, LEAN) }, { field: 1.4e-9, ...lies([-SODIUM[0], -SODIUM[1]], 1e-10, LEAN) }, { field: 4.2e-10, ...lies([-WATER[0], -WATER[1]], 1e-10, LEAN) }, { field: 6.2e-11, x: 0, y: 0, turn: LEAN }],
 };
 
-/** hide.ts, stand and kiln.ts, sliceAt, leafTurn, oil; tests/unit/kinds/small/ladder.test.ts holds them to the makers. Millimetres; the slice's place, um; the oil's middle, angstrom. */
-export const KILN_AT = { near: 14.625724491620273, far: { field: 110.5326364658006, y: 2.736261745451716, lean: 0.19092526497554635 }, slice: [-5.397541628391235, -2.391492549899373], leaves: -0.9491785294152038, oil: [3.1370597138758893, -1.3142024461722384] } as { near: number; far: { field: number; y: number; lean: number }; slice: readonly [number, number]; leaves: number; oil: readonly [number, number] };
+// source: hide.ts stand, kiln.ts sliceAt/leafTurn/oil (mm, um, angstrom)
+export const KILN_AT = {
+  near: 14.625724491620273,
+  far: { field: 110.5326364658006, y: 2.736261745451716, lean: 0.19092526497554635 },
+  slice: [-5.397541628391235, -2.391492549899373],
+  leaves: -0.9491785294152038,
+  oil: [3.1370597138758893, -1.3142024461722384],
+} as {
+  near: number;
+  far: { field: number; y: number; lean: number };
+  slice: readonly [number, number];
+  leaves: number;
+  oil: readonly [number, number];
+};
 const BACK: Stage = { id: 'hide', unit: 1e-3, at: [0, 0], turn: 0, down: 1.8e-3, wide: 0.5, live: true, says: [[1, 'camera', 'The back of a Kiln at dusk: it draws its waste out as glass'], [4e-2, 'macro', 'One pore, lined with its own glass against the heat']] };
 const OUTSIDE: Stage = { id: 'smoke', unit: 1e-6, at: [-14, 8], turn: 0, down: 1.4e-4, wide: 0.3, says: [[1, 'sem', 'The skin of the glass: lines of the pull, a crack that stopped'], [6e-5, 'sem', 'Smoke of burnt silicon, frozen as beads of silica']] };
 const DUSK: Pick<Ladder, 'widest' | 'half' | 'middle'> & { first: Key[] } = { widest: 0.2, half: [0.0703125, 0.052734375], middle: [0, KILN_AT.far.y * 1e-3], first: [{ field: KILN_AT.far.field * 1e-3, x: 0, y: KILN_AT.far.y * 1e-3, turn: 0, lean: KILN_AT.far.lean }, { field: KILN_AT.near * 1e-3, x: 0, y: 0, turn: 0 }] };
@@ -124,21 +149,27 @@ export function words(l: Ladder, field: number): { eyes: Eye[]; what: string } {
 }
 
 export const STEP = Math.SQRT2, ASPECT = 3 / 4, KEY_W = 640, KEY_H = 480;
-/** A window on the sheet: its middle, m, how its x axis is turned, its width, and pixels. */
 export interface Page { thing: ThingId; stage: string; x: number; y: number; turn: number; field: number; w: number; h: number; bed?: Bed }
 export const fieldOf = (l: Ladder, k: number) => l.widest / STEP ** k;
-/** What a view covers of the sheet: its middle, its corners from there, m, and its width there. */
 export interface Look { x: number; y: number; corners: readonly (readonly [number, number])[]; field: number }
 function needs(v: Look, x: number, y: number, turn: number, ratio = ASPECT): number {
-  const c = Math.cos(turn), s = Math.sin(turn); let most = 0;
-  for (const [a, b] of v.corners) { const p = v.x - x + a, q = v.y - y + b; most = Math.max(most, Math.abs(p * c + q * s), Math.abs(q * c - p * s) / ratio); }
+  const c = Math.cos(turn), s = Math.sin(turn);
+  let most = 0;
+  for (const [a, b] of v.corners) {
+    const p = v.x - x + a, q = v.y - y + b;
+    most = Math.max(most, Math.abs(p * c + q * s), Math.abs(q * c - p * s) / ratio);
+  }
   return 2 * most;
 }
 export function keyPage(l: Ladder, s: Stage, k: number, v: Look): Page {
-  const field = fieldOf(l, k), a = aimAt(l, field), cell = field / 4, put = (at: number, to: number) => at + Math.round((to - at) / cell) * cell;
-  return { thing: l.id, stage: s.id, x: put(a.x, v.x), y: put(a.y, v.y), turn: s.turn, field, w: KEY_W / (s.coarse ?? 1), h: KEY_H / (s.coarse ?? 1), ...(l.bed ? { bed: l.bed } : {}) };
+  const field = fieldOf(l, k), a = aimAt(l, field), cell = field / 4;
+  const put = (at: number, to: number) => at + Math.round((to - at) / cell) * cell;
+  return {
+    thing: l.id, stage: s.id, x: put(a.x, v.x), y: put(a.y, v.y), turn: s.turn,
+    field, w: KEY_W / (s.coarse ?? 1), h: KEY_H / (s.coarse ?? 1),
+    ...(l.bed ? { bed: l.bed } : {}),
+  };
 }
-/** The step whose page is the narrowest that still holds the look, and how far on to the next one it is, 0 to 1. */
 export function stepOf(l: Ladder, s: Stage, v: Look): { k: number; on: number } {
   let k = Math.max(0, Math.floor(Math.log(l.widest / v.field) / Math.log(STEP) + 1e-9));
   const need = (q: number) => { const p = keyPage(l, s, q, v); return needs(v, p.x, p.y, p.turn); };

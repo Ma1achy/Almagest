@@ -4,7 +4,22 @@ import { SPECIES, dome, egg, spire } from './species';
 import './flora';
 import { Rand, type Vector3, clamp, mix, sat, smooth } from './kit';
 import { from } from './flora';
-export interface World { /** Year's mean, C, and swing between summer and winter, C. */ T: number; swing?: number;   wet: number; /** Steady wind, 0..1; fires; hungry animals. */ wind?: number; fire?: number; browse?: number; /** Gravity and air density over Earth's; star's temperature, K. */ g?: number; air?: number; star?: number; /** Sun's height at noon, rad: low sun favours spires, high sun umbrellas. */ sun?: number }
+type Celsius = number;
+type Kelvin = number;
+type Radians = number;
+type UnitShare = number;
+export interface World {
+  T: Celsius;
+  swing?: Celsius;
+  wet: UnitShare;
+  wind?: UnitShare;
+  fire?: UnitShare;
+  browse?: UnitShare;
+  g?: number;
+  air?: number;
+  star?: Kelvin;
+  sun?: Radians;
+}
 export function traits(w: World, R: Rand): { size: number; toothed: boolean; evergreen: boolean; needle: boolean; H: number; crown: 'spire' | 'dome' | 'umbrella'; planks: number; spiny: boolean; bark: number; lai: number; thick: number; drip: boolean } {
   const g = w.g ?? 1, sw = w.swing ?? 12, dry = 1 - w.wet, cold = smooth(6, -2, w.T), hot = smooth(16, 25, w.T);
   // source: Wright et al. (2017)

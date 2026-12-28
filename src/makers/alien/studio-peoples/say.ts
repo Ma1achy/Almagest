@@ -1,15 +1,13 @@
-// @ts-nocheck
 import { broken } from '../../../core/result';
 // source: cloud/studio-peoples 5d73eeda0 studio-peoples/say.ts
-// Numbers in a record: a plain number, a range [low, high] drawn from the seed, or a short sum in words such as "2 * h + sin(360 * t)". Angles in degrees. Only + - * / and square root are used, so every machine gets the same bits.
+type Degrees = number;
+type UnitShare = number;
 export type Num = number | string | [Num, Num];
 export type Vars = Record<string, number>;
 const RAD = 0.017453292519943295;
-/** Sine of an angle in degrees, by a series after folding to -90..90. */
-export function sind(a: number): number { let x = a - 360 * Math.floor(a / 360); if (x > 270) x -= 360; else if (x > 90) x = 180 - x; const r = x * RAD, q = r * r; return r * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110 * (1 - q / 156 * (1 - q / 210))))))); }
-export const cosd = (a: number): number => sind(a + 90);
-/** 0..1 from whole numbers. */
-export function chance(...k: number[]): number { let h = 0x9e3779b9; for (const v of k) { h = Math.imul(h ^ (v | 0), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; } return (h >>> 0) / 4294967296; }
+export function sind(a: Degrees): number { let x = a - 360 * Math.floor(a / 360); if (x > 270) x -= 360; else if (x > 90) x = 180 - x; const r = x * RAD, q = r * r; return r * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110 * (1 - q / 156 * (1 - q / 210))))))); }
+export const cosd = (a: Degrees): number => sind(a + 90);
+export function chance(...k: number[]): UnitShare { let h = 0x9e3779b9; for (const v of k) { h = Math.imul(h ^ (v | 0), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; } return (h >>> 0) / 4294967296; }
 export const word = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h | 0; };
 export class Lot { k = 0; s: number; constructor(s: number) { this.s = s; } u(): number { return chance(this.s, ++this.k); } }
 const FN: Record<string, (...a: number[]) => number> = { sin: sind, cos: cosd, sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, mix: (a, b, t) => a + (b - a) * t, step: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mod: (a, b) => a - b * Math.floor(a / b), pow4: a => a * a * a * a, if: (c, a, b) => c > 0 ? a : b };

@@ -81,11 +81,34 @@ export const groupOf = (t: Tag): string => SAME[t.id] ?? (t.family === 'has' || 
 export const openIn = (t: Tag, how: Common): boolean => !t.need || how[t.need] > 0;
 
 export interface Measure { id: string; word: string; unit: string; of: readonly ThingKind[]; least: number; most: number; log: boolean; read(x: Thing): number | null }
-const measure = (id: string, word: string, unit: string, of: readonly ThingKind[], least: number, most: number, read: (x: World) => number | null): Measure => ({ id, word, unit, of, least, most, log: true, read: x => of.includes(x.of) ? read(x as World) : null });
+type OfKind<O extends ThingKind> = Thing extends infer T
+  ? T extends { of: infer K }
+    ? [Extract<K, O>] extends [never] ? never : T
+    : never
+  : never;
+const measure = <O extends ThingKind>(
+  id: string, word: string, unit: string, of: readonly O[], least: number, most: number,
+  read: (x: OfKind<O>) => number | null,
+): Measure => ({
+  id, word, unit, of, least, most, log: true,
+  read: x => (of as readonly ThingKind[]).includes(x.of) ? read(x as OfKind<O>) : null,
+});
 export const MEASURES: readonly Measure[] = [
-  measure('warmth', 'Warmth', 'K', ['world'], 20, 3000, x => x.body.warmth), measure('gravity', 'Gravity', 'g', ['world'], .001, 10, x => gravity(x.body) / 9.80665), measure('size', 'Size', 'Earths', ['world'], .001, 20, x => x.body.radius / EARTH_M), measure('mass', 'Mass', 'Earths', ['world'], 1e-9, 5000, x => x.body.mass / EARTH_KG),
-  measure('star-heat', 'Surface', 'K', ['star'], 2000, 50000, x => x.body.temperature || null), measure('star-size', 'Star size', 'Suns', ['star'], 1e-5, 1000, x => x.body.radius / SUN_M), measure('star-mass', 'Star mass', 'Suns', ['star'], .08, 100, x => x.body.mass / SUN_KG),
-  measure('age', 'Age', 'billion years', ['system', 'star', 'world'], .001, 13.8, x => x.system.spec.age), measure('stars', 'Stars', 'Suns', ['galaxy'], 1e6, 1e12, x => (x as unknown as { galaxy: Galaxy }).galaxy.stars),
+  measure('warmth', 'Warmth', 'K', ['world'], 20, 3000, x => x.body.warmth),
+  measure('gravity', 'Gravity', 'g', ['world'], .001, 10, x => gravity(x.body) / 9.80665),
+  measure('size', 'Size', 'Earths', ['world'], .001, 20, x => x.body.radius / EARTH_M),
+  measure('mass', 'Mass', 'Earths', ['world'], 1e-9, 5000, x => x.body.mass / EARTH_KG),
+  measure('star-heat', 'Surface', 'K', ['star'], 2000, 50000, x => x.body.temperature || null),
+  measure('star-size', 'Star size', 'Suns', ['star'], 1e-5, 1000, x => x.body.radius / SUN_M),
+  measure('star-mass', 'Star mass', 'Suns', ['star'], .08, 100, x => x.body.mass / SUN_KG),
+  measure('age', 'Age', 'billion years', ['system', 'star', 'world'], .001, 13.8, x => x.system.spec.age),
+  measure('stars', 'Stars', 'Suns', ['galaxy'], 1e6, 1e12, x => x.galaxy.stars),
 ];
 export const measureOf = (id: string): Measure | undefined => MEASURES.find(m => m.id === id);
-export const thingsIn = (system: StarSystem, how: Common): Thing[] => [{ of: 'system', system, how }, ...system.bodies.flatMap((body): Thing[] => [{ of: body.kind === 'star' ? 'star' : body.kind === 'comet' ? 'comet' : 'world', system, body, how }, ...craftOn(system, body, how).map((craft): Thing => ({ of: 'craft', system, body, craft, how }))])];
+export const thingsIn = (system: StarSystem, how: Common): Thing[] => [
+  { of: 'system', system, how },
+  ...system.bodies.flatMap((body): Thing[] => [
+    { of: body.kind === 'star' ? 'star' : body.kind === 'comet' ? 'comet' : 'world', system, body, how },
+    ...craftOn(system, body, how).map((craft): Thing => ({ of: 'craft', system, body, craft, how })),
+  ]),
+];

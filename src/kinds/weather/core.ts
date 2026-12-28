@@ -9,12 +9,11 @@ export interface Core {
   like(radius: number, omega: number, g: number, p0: number, warmer: number): void;
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
   sky(world: number, cells: number, w: number, hours: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
-  lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): void; whole_sky(world: number, seconds: number): void; whole_layers(world: number, seconds: number): void; whole_roof(world: number, seconds: number, x: number, y: number): void; whole_plans(world: number, seconds: number): void; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): void; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
+  lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'ec56dc0ffd2f');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'b9866ec16ef1');
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }
-/** Texels of a square that hurricanes touch: first texel and length of each run, and 24 numbers for each texel. */
 export interface Stormy { runs: [number, number][]; columns: Float32Array<ArrayBuffer> }
 export type Like = readonly [radiusM: number, omega: number, gravity: number, pressure: number, warmer: number];
 export class Weather {

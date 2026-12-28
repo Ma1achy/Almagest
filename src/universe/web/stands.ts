@@ -45,7 +45,7 @@ const FAMILY = 300, SPLIT = 65536;
 
 export function standShares(seed: number, { level, cell }: LatticeCell, octant: number, n: number): Vec3 {
   const side = standsSide(level), wide = 2 * side;
-  const own = [Math.floor(n / side ** 2) + (octant >> 2) * side, Math.floor(n / side) % side + (octant >> 1 & 1) * side, n % side + (octant & 1) * side];
+  const own = [Math.floor(n / (side * side)) + (octant >> 2) * side, Math.floor(n / side) % side + (octant >> 1 & 1) * side, n % side + (octant & 1) * side];
   const { hi, lo } = hashCell(seed, FAMILY + level, ...own.map((v, a) => v + cell[a]! * wide) as Vec3);
   return [(own[0]! + (hi >>> 16) / SPLIT) / wide, (own[1]! + (hi & 0xffff) / SPLIT) / wide, (own[2]! + (lo >>> 16) / SPLIT) / wide];
 }

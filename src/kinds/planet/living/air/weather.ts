@@ -8,7 +8,6 @@ import { LandUnder } from '../ground/under';
 import { MAP } from '../../../../engine/worlds/weather-files';
 void GLOBE_SIDE;
 
-/** Two layers, 8 bits: heaped, layered and high cloud, sea ice; warmth over 400 K, rain over 8 m, wind over 40 m/s, full. Longitude by sine of latitude. */
 export function weatherMap(p: Planet, g: Globe): Uint8Array<ArrayBuffer> {
   const [W, H] = MAP, out = new Uint8Array(W * H * 8), c = (x: number) => Math.round(255 * sat(x));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -39,7 +38,7 @@ export function whirls(p: Planet, g: Globe, hours: number): Whirl[] {
 }
 
 const FLOW = [[2.1, 0.055, 40], [5.3, 0.02, 43]] as const;
-/** heaped base, top (km), depth (1/km); layered base, top, depth; ice base, top, depth; how heaped the second and the first are; rain. As planet-clouds/export writes them. */
+// source: planet-clouds/export
 export function column(p: Planet, g: Globe, W: readonly Whirl[], d: Vector3, texelKm: number, radiusKm: number, hours: number, o: Float32Array, at: number): void {
   const s = p.seed + 900, c0 = readAt(g.heaps, CLIMATE_SIDE, d), k0 = readAt(g.decks, CLIMATE_SIDE, d), h0 = readAt(g.high, CLIMATE_SIDE, d), rain = readAt(g.rain, CLIMATE_SIDE, d), T = readAt(g.warmth, CLIMATE_SIDE, d);
   let q = d, deep = 0, clear = 0, band = 0;
@@ -87,7 +86,6 @@ export const underOf = (p: Planet, radiusM: number, g: Globe) => (land?.of === g
 export const WEATHER_STEP_H = 0.5;
 export const STRIDES = [1, 2, 6, 24, 48, 192] as const;
 const STATE_S = 2.5;
-/** By the clock's speed alone, hours a second: so far apart that the next state is made before it is needed. At rest and at the usual speeds the half hours. */
 export const strideFor = (speed: number) => STRIDES.find(n => n * WEATHER_STEP_H >= Math.abs(speed) * STATE_S) ?? STRIDES.at(-1)!;
 export const widthKm = (i: number, radiusKm: number, side: number, finest: number) => { const last = 2 * radiusKm / side; return i === CLOUD_PAGES - 1 ? last : finest * (last / finest) ** (i / (CLOUD_PAGES - 1)); };
 export function layFog(f: Fog, o: Float32Array, at: number): void {

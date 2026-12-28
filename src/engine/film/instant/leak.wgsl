@@ -16,12 +16,10 @@ fn mixHash(v: u32) -> u32 {
   h = ((h>>((h>>28u)+4u))^h)*277803737u;
   return (h>>22u)^h;
 }
-// Uniform [0,1) for draw k of this exposure and leak family.
 fn rnd(k: u32) -> f32 {
   let seed = bitcast<u32>(i32(ip[0].w));
   return f32(mixHash(mixHash(seed^0x9e3779b9u)+k*0x85ebca6bu+u32(ip[2].x)*0x27d4eb2fu)>>8u)/16777216.0;
 }
-// Smooth value noise in [-1,1].
 fn noise1(x: f32, k: u32) -> f32 {
   let i = floor(x);
   let t = x-i;
@@ -55,7 +53,6 @@ fn glyph(q: vec2f, digit: u32) -> f32 {
   return f32((rows[digit%10u]>>(14u-(cell.y*3u+cell.x)))&1u);
 }
 
-// Relative stray-light geometry G(u,v), u,v in [-1,1] across the gate.
 fn geometry(u: f32, v: f32, family: i32, width: f32, pos: vec2f) -> f32 {
   let side = select(select(-1.0,1.0,rnd(1u)<0.5),sign(ip[4].y),ip[4].y!=0.0);
   let w = width*(0.6+0.8*rnd(2u));

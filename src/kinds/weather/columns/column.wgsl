@@ -1,9 +1,8 @@
-// Positions are km from the planet's centre. A float holds 6371 km to half a metre, so texels must be 50 m or wider; finer pages need an origin of their own.
 struct Page { c: vec3f, texel: f32, e: vec3f, r: f32, n: vec3f, size: u32, ga: vec4f,   gai: vec4i, gb: vec4f, clock: vec4f, clock2: vec4f, sun: vec4f, top: f32, nz: u32, cell: f32, half: f32 };
 const K = 24u; const C = 37u; const PI = 3.14159265;
 @group(0) @binding(0) var<uniform> P: Page;
 @group(0) @binding(1) var<storage, read> fine: array<f32>;
-@group(0) @binding(2) var<storage, read> land: array<vec2f>;            // height km and relief here, then 45 km upwind
+@group(0) @binding(2) var<storage, read> land: array<vec2f>;
 @group(0) @binding(3) var<storage, read_write> page: array<f32>;
 
 fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }

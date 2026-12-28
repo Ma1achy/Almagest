@@ -18,6 +18,6 @@ export const pictureOf = (id: SmallId) => id.slice(2) as SmallPicture;
 export const OLD_NAME: Partial<Record<SmallPicture, string>> = { plants: 'uv', meadow: 'meadow1', 'wide-meadow': 'meadow5', 'far-meadow': 'meadow50' };
 export const IMAGINED: ReadonlySet<SmallPicture> = new Set(['hearthback', 'shoalwing', 'lenswright', 'reedwalker', 'emberling']);
 export function smallSky(id: SmallId): OldSky { const [az, el, haze, star, thick] = LIGHTS[pictureOf(id)] as Light; return { sun: [az, el], haze, ...thick && { thick }, ...star && { star: [star[0], star[1]] } }; }
-/** The scene goes as far as its meadow, m. */
-export const SMALL_REACH = 70;
+type Metres = number;
+export const SMALL_REACH: Metres = 70;
 export const SMALL_FLOOR = { z: -0.06, sent: [0.055, 0.075, 0.028] as const };

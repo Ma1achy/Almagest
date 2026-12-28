@@ -2,7 +2,7 @@ import type { Moment } from '../../../universe/time/clock';
 import type { Orbit, Vector3 } from '../../../universe/systems/record';
 import type { Recipe } from '../../records/form';
 import type { SpaceWantTag, SpaceWorkFamily } from './bases';
-import type { DriveKind } from './propulsion';
+import type { DriveKind } from './drives';
 import type {
   CubicMetres,
   Kelvin,

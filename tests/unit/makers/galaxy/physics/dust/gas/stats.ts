@@ -1,13 +1,10 @@
-// TypeScript twins of S1, S2, S3, S5, S6 and S8 in tools/ism-distill/ism_stats.py.
-// Same definitions, boundaries and fits; ism-stats-parity.test.ts compares
-// them with the Python values on shared fixtures. Maps are row-major
-// Float64Array of ny rows by nx columns; x is the column axis.
+// source: S1, S2, S3, S5, S6 and S8 in tools/ism-distill/ism_stats.py.
 
 export interface Map2 { data: Float64Array; nx: number; ny: number }
 
 const TRUNCATE = 4;
 
-/** Numerical Recipes 32-bit LCG, uniform in [0, 1). Same stream as fixtures.Lcg. */
+// source: Numerical Recipes 32-bit linear congruential generator, fixtures.Lcg.
 export class Lcg {
   private x: number;
   constructor(seed: number) { this.x = seed >>> 0; }
@@ -41,7 +38,6 @@ export function parityMap(nx = 128, ny = 64, waves = 64, seed = 7): Map2 {
   }
   return { data: a, nx, ny };
 }
-
 
 export function mean(v: ArrayLike<number>): number {
   let s = 0;
@@ -117,7 +113,6 @@ function convZero(f: Map2, sigma: number): Map2 {
   return convolve1d(convolve1d(f, k, 0, 'zero'), k, 1, 'zero');
 }
 
-
 export function pdfStats(a: Map2, tailQ = 0.95) {
   const m = mean(a.data);
   const n = Float64Array.from(a.data, v => v / m);
@@ -139,7 +134,6 @@ export function pdfStats(a: Map2, tailQ = 0.95) {
     s_tail: Math.log(tmin), tail_alpha: k > 0 ? -(k / l) : NaN, mass_frac_z3: hi / tot,
   };
 }
-
 
 function fft1d(re: Float64Array, im: Float64Array): void {
   const n = re.length;
@@ -170,7 +164,6 @@ function fft1d(re: Float64Array, im: Float64Array): void {
   re.set(or); im.set(oi);
 }
 
-/** |FFT2|^2 / N^2 of a real map. */
 export function power2(f: Map2): Float64Array {
   const { nx, ny } = f, re = Float64Array.from(f.data), im = new Float64Array(nx * ny);
   const m = mean(re);
@@ -225,14 +218,13 @@ export function powerStats(a: Map2, kmin = 4) {
   return out as { slope_s: number; aniso_s: number; slope_N: number; aniso_N: number };
 }
 
-
 export function defaultLags(a: Map2): number[] {
   const top = Math.min(a.nx, a.ny) / 4, lags: number[] = [];
   for (let i = 2; i < 40; i++) if (2 ** (i / 2) <= top) lags.push(2 ** (i / 2));
   return lags;
 }
 
-/** S3: Ossenkopf+2008 Mexican-hat Δ-variance of ln N (unmasked twin). */
+// source: Ossenkopf+2008 Mexican-hat Δ-variance of ln N.
 export function deltaVariance(a: Map2, lags = defaultLags(a), ratio = 1.5) {
   const s = logField(a), w: Map2 = { ...a, data: new Float64Array(a.data.length).fill(1) };
   const dvar = lags.map(L => {
@@ -252,7 +244,6 @@ export function deltaVariance(a: Map2, lags = defaultLags(a), ratio = 1.5) {
   return { lags, dvar, slope: fitSlope(lags, dvar), peak_lag: lags[peak]! };
 }
 
-
 export const NU = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
 
 function standardised(f: Map2): Map2 {
@@ -260,7 +251,7 @@ function standardised(f: Map2): Map2 {
   return { ...f, data: Float64Array.from(f.data, v => (v - m) / sd) };
 }
 
-/** S5: area, boundary and Gray quad-count Euler characteristic of {u >= nu} per pixel. */
+// source: Gray quad-count Euler characteristic.
 export function minkowski(a: Map2, sigma = 1) {
   const u = standardised(smooth(logField(a), sigma));
   const { nx, ny, data } = u, N = nx * ny;
@@ -291,7 +282,6 @@ export function minkowski(a: Map2, sigma = 1) {
   return { nu: NU, v0, v1, v2, v2_gauss: vg, lam, v2_asym: amp > 0 ? (v2[i1]! + v2[j1]!) / amp : 0, v2_dev: dev };
 }
 
-
 export function label(mask: Uint8Array, nx: number, ny: number, eight: boolean) {
   const lab = new Int32Array(nx * ny);
   let n = 0;
@@ -313,8 +303,6 @@ export function label(mask: Uint8Array, nx: number, ny: number, eight: boolean) 
   return { lab, n };
 }
 
-
-/** S6: Hessian ridges of smoothed ln N; ridge angle relative to refDeg (mod 180). */
 export function orientation(a: Map2, sigma = 2, refDeg = 0, k = 1) {
   const g = smooth(logField(a), sigma), { nx, ny, data } = g, N = nx * ny;
   const at = (x: number, y: number) => data[y * nx + x]!;
@@ -348,7 +336,6 @@ export function orientation(a: Map2, sigma = 2, refDeg = 0, k = 1) {
     segments_per_1e4: 1e4 * nseg / N, mean_segment_px: nseg ? n / nseg : 0,
   };
 }
-
 
 export function holes(a: Map2, nu = -1, sigma = 1, minArea = 4, rimMin = 0.5) {
   const z = standardised(smooth(logField(a), sigma)), { nx, ny, data } = z, N = nx * ny;

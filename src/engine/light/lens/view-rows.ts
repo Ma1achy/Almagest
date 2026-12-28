@@ -17,10 +17,24 @@ import type { Slide } from './view/slide';
 import { type Bent } from './view/scene';
 
 export type Kind = Bent['kind'];
-export const BentViewRows = new Table('BENT_VIEW', { right: ['x', 'y', 'z', 'width'], up: ['x', 'y', 'z', 'height'], fwd: ['x', 'y', 'z', 'pixel'], x: ['x', 'y', 'z', 'colour'], y: ['x', 'y', 'z', 'beaming'], z: ['x', 'y', 'z', 'first'], eye: ['x', 'y', 'z', 'g'], white: ['r', 'g', 'b', 'side'] } as const);
-/** Struct BentLook; from `axis` on, struct Observer. */
-export const BentLookRows = new Table('BENT_LOOK', { head: ['on', 'hide:u32', 'moves', 'kelvin'], um: ['r', 'g', 'b'], axis: ['x', 'y', 'z', 'w'], boost: ['x', 'y', 'z', 'w'], shown: ['x', 'y', 'z', 'w'], own: ['x', 'y', 'z', 'w'] } as const);
-/** First binding of what a kind of ray reads, and that of the far sky (SkyReader). */
+export const BentViewRows = new Table(
+  'BENT_VIEW',
+  {
+    right: ['x', 'y', 'z', 'width'],
+    up: ['x', 'y', 'z', 'height'],
+    fwd: ['x', 'y', 'z', 'pixel'],
+    x: ['x', 'y', 'z', 'colour'],
+    y: ['x', 'y', 'z', 'beaming'],
+    z: ['x', 'y', 'z', 'first'],
+    eye: ['x', 'y', 'z', 'g'],
+    white: ['r', 'g', 'b', 'side'] } as const
+);
+// source: BentLook and Observer uniform layouts
+export const BentLookRows = new Table(
+  'BENT_LOOK',
+  { head: ['on', 'hide:u32', 'moves', 'kelvin'], um: ['r', 'g', 'b'], axis: ['x', 'y', 'z', 'w'], boost: ['x', 'y', 'z', 'w'], shown: ['x', 'y', 'z', 'w'], own: ['x', 'y', 'z', 'w'] } as const
+);
+// source: SkyReader binding layout
 export const OWN = 6, SKY = 14;
 const bind = (n: number, what: string) => `@group(0) @binding(${OWN + n}) var${what};`;
 const RAYS: Record<Kind, string> = {
@@ -61,20 +75,39 @@ ${bind(1, '<uniform> round_map: Round')}
 fn bent_ray(p: vec2f, d: vec3f) -> BentRay { let s = round_view(d, round_map); if (s.w <= 0.0) { return BentRay(d, 0.0, vec3f(0.0), BENT_DARK); } return BentRay(s.xyz, s.w, vec3f(0.0), BENT_SKY); }`,
   fall: `// #import ../view/fall.wgsl
 ${bind(0, '<uniform> bent_hole: Hole')}
-fn bent_ray(p: vec2f, d: vec3f) -> BentRay { let s = hole_view(d, bent_hole); if (s.w <= 0.0) { return BentRay(d, 0.0, vec3f(0.0), BENT_DARK); } return BentRay(s.xyz, 1.0 / s.w, vec3f(0.0), BENT_SKY); }`,
+fn bent_ray(p: vec2f, d: vec3f) -> BentRay {
+  let s = hole_view(d, bent_hole);
+  if (s.w <= 0.0) { return BentRay(d, 0.0, vec3f(0.0), BENT_DARK); }
+  return BentRay(s.xyz, 1.0 / s.w, vec3f(0.0), BENT_SKY);
+}`,
   space: `struct SpaceNet { width: u32, height: u32, step: u32, pad: u32 }
 ${bind(0, '<storage, read> space_ray: array<vec4f>')}
 ${bind(1, '<uniform> space_net: SpaceNet')}
 fn bent_ray(p: vec2f, d: vec3f) -> BentRay {
-  let at = vec2u(clamp(vec2f(p.x / view.fwd.w + 0.5 * view.right.w, 0.5 * view.up.w - p.y / view.fwd.w), vec2f(0.0), vec2f(view.right.w, view.up.w) - 0.5)) / space_net.step; let i = 2u * (min(at.y, space_net.height - 1u) * space_net.width + min(at.x, space_net.width - 1u));
+  let at = vec2u(clamp(vec2f(p.x / view.fwd.w + 0.5 * view.right.w, 0.5 * view.up.w - p.y / view.fwd.w), vec2f(0.0), vec2f(view.right.w, view.up.w) - 0.5)) / space_net.step;
+  let i = 2u * (min(at.y, space_net.height - 1u) * space_net.width + min(at.x, space_net.width - 1u));
   let a = space_ray[i]; let b = space_ray[i + 1u];
   if (b.y > 0.0) { return BentRay(d, 1.0, glow(b.y, 1.0) * b.z * view.white.xyz, BENT_OWN); }
   if (b.x == 0.0 || b.x == 2.0) { return BentRay(select(a.xyz, vec3f(-a.x, a.y, -a.z), b.x == 2.0), a.w, vec3f(0.0), BENT_SKY); }   // another sky, beyond a wormhole: this one, turned half round
   return BentRay(d, 0.0, vec3f(0.0), BENT_DARK);
 }`,
 };
-const files = { 'engine/light/lens/sky/noise.wgsl': noiseWgsl, 'engine/light/lens/path/kerr.wgsl': kerrWgsl, 'engine/light/lens/shaders/path.wgsl': pathWgsl, 'engine/light/lens/mass/cluster.wgsl': clusterWgsl, 'engine/light/lens/view/observer.wgsl': observerWgsl, 'engine/light/lens/view/round.wgsl': roundWgsl, 'engine/light/lens/view/station.wgsl': stationWgsl, 'engine/light/lens/view/fall.wgsl': fallWgsl };
-export const viewCode = (kind: Kind, sky = '') => resolveWgslModule('engine/light/lens/shaders/whole.wgsl', { ...files, 'engine/light/lens/shaders/whole.wgsl': `${kind === 'cluster' ? viewWgsl.replace(/^\s*\/\/ #sky .*\n/gm, '') : viewWgsl.replace(/^(\s*)\/\/ #sky /gm, '$1')}\n${RAYS[kind]}\n${kind === 'cluster' ? '' : sky}` });
+const files = {
+  'engine/light/lens/sky/noise.wgsl': noiseWgsl,
+  'engine/light/lens/path/kerr.wgsl': kerrWgsl,
+  'engine/light/lens/shaders/path.wgsl': pathWgsl,
+  'engine/light/lens/mass/cluster.wgsl': clusterWgsl,
+  'engine/light/lens/view/observer.wgsl': observerWgsl,
+  'engine/light/lens/view/round.wgsl': roundWgsl,
+  'engine/light/lens/view/station.wgsl': stationWgsl,
+  'engine/light/lens/view/fall.wgsl': fallWgsl };
+export const viewCode = (kind: Kind, sky = '') => resolveWgslModule(
+  'engine/light/lens/shaders/whole.wgsl',
+  {
+    ...files,
+    'engine/light/lens/shaders/whole.wgsl': `${kind === 'cluster' ? viewWgsl.replace(/^\s*\/\/ #sky .*\n/gm, '')
+      : viewWgsl.replace(/^(\s*)\/\/ #sky /gm, '$1')}\n${RAYS[kind]}\n${kind === 'cluster' ? '' : sky}` }
+);
 
 export const bentPart: TracePart = { id: 'bent', module: `${observerWgsl}\n${lookWgsl}`, at: {
   way: `bent_g = 1.0;

@@ -10,8 +10,13 @@ import { path } from '../places/between';
 import { clumps, even } from '../sites/causes/points';
 import { PLACES, far, rockAndSnow, turning } from './more-places';
 const U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
-/** A winding water: metres from its line, dry side positive. x runs along it. */
-export const river = (seed: number, half: number, swing = 14, turn = 0) => (x: number, y: number): number => { const c = Math.cos(turn), s = Math.sin(turn), u = x * c + y * s, v = y * c - x * s, m = swing * 0.6 * (noise(u / (swing * 4.5), 1, 1, seed) + 0.3 * noise(u / (swing * 1.6), 2, 1, seed)), w = half * (1 + 0.18 * noise(u / 30, 5, 2, seed)); return Math.abs(v - m) - w + 0.35 * noise(x / 4, y / 4, 3, seed) + 0.12 * noise(x / 1.1, y / 1.1, 4, seed); };
+export const river = (seed: number, halfWidthM: number, swingM = 14, turnRad = 0) => (xM: number, yM: number): number => {
+  const c = Math.cos(turnRad), s = Math.sin(turnRad);
+  const u = xM * c + yM * s, v = yM * c - xM * s;
+  const m = swingM * 0.6 * (noise(u / (swingM * 4.5), 1, 1, seed) + 0.3 * noise(u / (swingM * 1.6), 2, 1, seed));
+  const w = halfWidthM * (1 + 0.18 * noise(u / 30, 5, 2, seed));
+  return Math.abs(v - m) - w + 0.35 * noise(xM / 4, yM / 4, 3, seed) + 0.12 * noise(xM / 1.1, yM / 1.1, 4, seed);
+};
 export const banked = (b: (x: number, y: number) => number, o: { deep?: number; lip?: number; flat?: number; rise?: number } = {}) => (x: number, y: number): number => { const d = b(x, y), deep = o.deep ?? 1.1, lip = o.lip ?? 0.35; return d < 0 ? -deep * (1 - Math.exp(d / 2.2)) - 0.02 : lip * (1 - Math.exp(-d / 0.8)) + smooth(o.flat ?? 14, (o.flat ?? 14) + 16, d) * (o.rise ?? 0.8); };
 PLANTS.fireweed = PLANTS.loosestrife!; WANTS.fireweed = { n: 1.6, wet: [0.42, 0.22], light: [1, 0.42], T: [5, 8], patch: 8 };
 if (!SPECIES['charred-pine']) SPECIES['charred-pine'] = { ...SPECIES['young-pine']!, name: 'charred-pine', bark: { ...SPECIES.pine!.bark, top: [0.030, 0.027, 0.025], low: [0.010, 0.009, 0.009], odd: [0.075, 0.070, 0.066], moss: 0, lichen: 0 } };

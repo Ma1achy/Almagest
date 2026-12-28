@@ -12,7 +12,6 @@ export interface VectorSheet {
   vec: VectorRecord[];
   type?: string[];
   winding?: string[];
-  /** `whole`: the drawn pitch angle in degrees, or null */
   pitch?: (number | null)[];
   meta?: [string, string, string, number][];
   solid?: number[];
@@ -42,18 +41,7 @@ export const DRAWING_WORDS = 8;
 
 export const DENSIFY_STEP = 0.012;
 
-/**
- * The whole library as GPU tables (ADR 0006):
- * - `table`: per drawing [seg_first, seg_n, dot_first, dot_n, blob_first, blob_n, dens_first,
- *   dens_n], a drawing's index being `first[sheet] + tile`;
- * - `segs`: per segment (ax, ay, bx, by), tile units, each polyline's segments in order;
- * - `dens`: per segment, the exclusive prefix of the densified piece counts over the whole
- *   library, and the total at the end (nSegs + 1 entries), so segment s is cut into
- *   dens[s + 1] − dens[s] pieces;
- * - `dots`: per dot (x, y, r, hash), hash = |round(997x + 131y)| (app23.js:L1215);
- * - `blobs`: per blob (cx, cy, rx, ry), (cos θ, sin θ, hash, 0), hash = |round(991 cx)| (L1217).
- * The counts and hashes are computed in f64 from the records, as v21 computes them.
- */
+// source: ADR 0006, app23.js L1215 and L1217, dot hash |round(997x + 131y)| and blob hash |round(991 cx)|
 export interface PackedVectors {
   first: Record<VectorAtlas, number>;
   nDrawings: number;

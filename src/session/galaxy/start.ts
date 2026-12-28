@@ -13,7 +13,14 @@ export type Start = keyof typeof STARTS;
 export type StartFault = PickFault | { kind: 'catalogue'; message: string; cause: unknown };
 export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => Promise<Result<Address, PickFault>>,
   stopped: () => boolean): Promise<Result<Address, StartFault>> {
-  const wish = structuredClone(STARTS[start]) as unknown as Wish;
+  const chosen = STARTS[start];
+  const wish: Wish = {
+    ...('kinds' in chosen ? { kinds: [...chosen.kinds] } : {}),
+    ...('logStars' in chosen ? { logStars: [chosen.logStars[0], chosen.logStars[1]] } : {}),
+    ...('logHost' in chosen ? { logHost: [chosen.logHost[0], chosen.logHost[1]] } : {}),
+    ...('density' in chosen ? { density: [chosen.density[0], chosen.density[1]] } : {}),
+    ...('satellite' in chosen ? { satellite: chosen.satellite } : {}),
+  };
   const request = (choice: Wish) => attemptAsync(() => ask({ ...choice, eta: now.eta }),
     cause => ({ kind: 'catalogue', message: 'Could not find a starting galaxy', cause } as const));
   let answer = await request(wish);

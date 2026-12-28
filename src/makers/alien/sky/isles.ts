@@ -1,4 +1,5 @@
 // source: cloud/sky-islands (old/sky-islands/core)
+import { madeRecord } from '../../../core/maker-request';
 import { wasmCore } from '../../../core/wasm';
 import { flora } from '../lands/isle.ts';
 import { world } from '../lands/world.ts';
@@ -8,8 +9,8 @@ import '../living-ground/plants/herbs.ts';
 import { BUSHES, SPECIES } from '../living-ground/plants/species.ts';
 import type { Stem } from '../living-ground/place.ts';
 
-interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; plant_names(n: number): void; stand(n: number): number; camera(n: number): void; high(x: number, y: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): void }
-const core = wasmCore<Core>('sky isles', () => new URL('./isles.wasm', import.meta.url), 'a795eedeb9c8');
+interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; plant_names(n: number): number; stand(n: number): number; camera(n: number): number; high(x: number, y: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): void }
+const core = wasmCore<Core>('sky isles', () => new URL('./isles.wasm', import.meta.url), 'e74a5d9ed437');
 export const tableHere = (onHere?: () => void): boolean => core.here(onHere);
 export const tableSoon = () => core.soon();
 export const TABLE = ['wide', 'bridge', 'ledge', 'close', 'below', 'evening', 'life'] as const;
@@ -24,7 +25,7 @@ const put = (c: Core, text: string): number => { const b = new TextEncoder().enc
 const TONES = [0.1, 0.35] as const, ROUGH = [0.3, 0.6, 0.9] as const;
 export interface TableScene { scene: Scene; view: Record<string, unknown>; counts: number[] }
 export function tableScene(v: TableView, words: Readonly<Record<string, string>> = {}): TableScene {
-  const w = core.ask(c => { c.plant_names(put(c, NAMES.join('\n'))); const n = c.stand(put(c, [v, ...Object.entries(words).map(([k, x]) => `${k}=${x}`)].join('\n'))); return new Uint32Array(c.memory.buffer, c.at() >>> 0, n).slice(); }), f = new Float32Array(w.buffer);
+  const w = core.ask(c => { madeRecord(c.plant_names(put(c, NAMES.join('\n'))), 'island plants'); const n = madeRecord(c.stand(put(c, [v, ...Object.entries(words).map(([k, x]) => `${k}=${x}`)].join('\n'))), 'island scene'); return new Uint32Array(c.memory.buffer, c.at() >>> 0, n).slice(); }), f = new Float32Array(w.buffer);
   let i = 0; const one = () => f[i++]!, three = (): Vector3 => [one(), one(), one()], many = () => w[i++]!, frame = (): Affine => Array.from({ length: 12 }, one);
   const eye = three(), look = three(), fov = one(), sun = [one(), one()]; one(); one(); one(); const level = one(), sc = new Scene();
   const mats = Array.from({ length: many() }, () => { const [kind, r, g, b, tr, tg, tb, rough, f0, vein, nv, tex, bump, moss, spot, lichen] = Array.from({ length: 16 }, one) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number]; return { kind, refl: [r, g, b] as Vector3, tran: [tr, tg, tb] as Vector3, rough, f0, vein, nv, tex, bump, moss, spot, lichen }; });
@@ -40,7 +41,7 @@ export function tableScene(v: TableView, words: Readonly<Record<string, string>>
     const seen = new Map<number, number>();
     for (let t = 0; t < nt; t++) {
       const q = [w[tri + 3 * t]!, w[tri + 3 * t + 1]!, w[tri + 3 * t + 2]!], tone = Math.max(...q.flatMap(k => [0, 1, 2].map(a => f[c + 4 * k + a]!))) > 1.95 * TONES[0] ? 1 : 0, rough = q.reduce((a, k) => a + f[c + 4 * k + 3]! / 3, 0), r = ROUGH.reduce((a, x, j) => Math.abs(x - rough) < Math.abs(ROUGH[a]! - rough) ? j : a, 0);
-      const [a, b, d] = q.map(k => { const id = 2 * k + tone; let to = seen.get(id); if (to === undefined) seen.set(id, to = M.vert(at(p + 3 * k), at(n + 3 * k), 0, 0, [0, 1, 2].map(a => f[c + 4 * k + a]! / TONES[tone]!) as unknown as Vector3)); return to; }) as [number, number, number]; M.tri(a, b, d, own(tone, r));
+      const [a, b, d] = q.map(k => { const id = 2 * k + tone; let to = seen.get(id); if (to === undefined) seen.set(id, to = M.vert(at(p + 3 * k), at(n + 3 * k), 0, 0, [f[c + 4 * k]! / TONES[tone]!, f[c + 4 * k + 1]! / TONES[tone]!, f[c + 4 * k + 2]! / TONES[tone]!])); return to; }) as [number, number, number]; M.tri(a, b, d, own(tone, r));
     }
     return sc.single(M);
   });
@@ -59,8 +60,8 @@ export function tableScene(v: TableView, words: Readonly<Record<string, string>>
   if (level > 0) { const d = Math.hypot(look[0] - eye[0], look[1] - eye[1]) || 1; sc.fog.push({ kind: 2, c: [eye[0] + 3800 * (look[0] - eye[0]) / d, eye[1] + 3800 * (look[1] - eye[1]) / d, level / 2], r: [5200, 5200, level / 2 + 90], dens: 0.0065, size: 310, seed: 9 }); }
   return { scene: sc, view: { eye, look, fov, size: [1920, 1080], sun, suns: [] }, counts: Array.from({ length: many() }, one) };
 }
-export function tableCamera(v: TableView): Record<string, unknown> { return core.ask(c => { c.camera(put(c, v)); const f = [...new Float32Array(c.memory.buffer, c.at(), 9)]; return { eye: f.slice(0, 3), look: f.slice(3, 6), fov: f[6]!, size: [1920, 1080], sun: [f[7]!, f[8]!], suns: [] }; }); }
+export function tableCamera(v: TableView): Record<string, unknown> { return core.ask(c => { madeRecord(c.camera(put(c, v)), 'island camera'); const f = [...new Float32Array(c.memory.buffer, c.at(), 9)]; return { eye: f.slice(0, 3), look: f.slice(3, 6), fov: f[6]!, size: [1920, 1080], sun: [f[7]!, f[8]!], suns: [] }; }); }
 // source: place.rs, views.rs (m/s2, m/s)
 const G = 6.4, WIND = [3.6, 1.4] as const;
 export const tableHigh = (x: number, y: number): number => core.ask(c => c.high(x, y));
-export const tableTone = (x: number, y: number, z: number, gx: number, gy: number, fine: number): Vector3 => core.ask(c => { c.tone(x, y, z, gx, gy, fine); return [...new Float32Array(c.memory.buffer, c.at(), 3)] as unknown as Vector3; });
+export const tableTone = (x: number, y: number, z: number, gx: number, gy: number, fine: number): Vector3 => core.ask(c => { c.tone(x, y, z, gx, gy, fine); const v = new Float32Array(c.memory.buffer, c.at(), 3); return [v[0]!, v[1]!, v[2]!]; });

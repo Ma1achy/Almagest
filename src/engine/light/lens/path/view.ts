@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { picture } from '../../../views/picture';
-import type { BodyFrame } from '../../../worlds/frame';
+import type { LensFrame } from '../../../worlds/frame';
 import type { BodyScene } from '../../../worlds/scene';
 import { trace, unit, DENSE, TRUE, type PathMass, type Vector3 } from '../path';
 import { pathMasses } from './masses';
@@ -35,7 +35,7 @@ export function pathReading(way: Vector3, masses: PathMass[], compare: boolean) 
 
 type PathView = { image: ReturnType<typeof picture>; note: string; details: { pitchRad: number; radiusKm: number } };
 type PathFault = { kind: 'path' | 'masses'; message: string };
-export function pathView(renderer: { inspection: { frame: BodyFrame | null }; bodies: BodyScene | null }, id: string): Result<PathView, PathFault> {
+export function pathView(renderer: { inspection: { frame: LensFrame | null }; bodies: Pick<BodyScene, 'bent'> | null }, id: string): Result<PathView, PathFault> {
   const f = renderer.inspection.frame, b = renderer.bodies?.bent;
   if (!f || b?.kind !== 'path') return failed({ kind: 'path', message: 'Lens paths are not in yet for this scene' });
   const scene = pathMasses(b, f);

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../src/makers/galaxy/presets/index';
-import { generateGalaxySplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateGalaxySplats } from '../../../../../../src/makers/galaxy/presets/procedural/emission';
 import { buildGalaxyScene } from '../../../../../../src/makers/galaxy/scene/galaxy-spec';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatFlags, Word } from '../../../../../../src/makers/galaxy/types';
 

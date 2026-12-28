@@ -1,12 +1,12 @@
-// @ts-nocheck
 // source: cloud/settlements d2f53bc62 settlements/history.ts
-import { type People, habits, people } from './people.ts';
+import { type People, habits } from '../../alien/other-peoples/people.ts';
+import { people } from './people.ts';
 import { CELL_WIDTH_M, GRID_SIDE, Region, SETTINGS, WIDE, sat, smooth } from './land/index.ts';
 import { Net, type Way, tightest } from './land/ways.ts';
 import { type Place, type Sites, settle } from './places.ts';
 import { Fields } from './land/fields.ts';
 import { type Point2, dist } from './land/geo.ts';
-import type { Work } from './land/plot.ts';
+import type { Work } from '../../alien/other-peoples/plot.ts';
 // source: ESTIMATE, NW Europe population curve from 1300
 const COURSE: [number, number, number][] = [[700, 0.2, 0.02], [900, 0.35, 0.1], [1100, 0.6, 0.3], [1300, 1, 1], [1360, 0.55, 0.6], [1500, 0.55, 0.8], [1700, 0.75, 3], [1800, 0.95, 9], [1850, 1.1, 22], [1900, 0.9, 55], [1950, 0.75, 120], [2020, 0.8, 270]];
 export function course(year: number, town: boolean): number { const k = town ? 2 : 1; let a = COURSE[0]!; for (const b of COURSE) { if (b[0] >= year) { const t = b[0] === a[0] ? 0 : (year - a[0]) / (b[0] - a[0]); return Math.exp(Math.log(a[k]!) + (Math.log(b[k]!) - Math.log(a[k]!)) * t); } a = b; } return a[k]!; }

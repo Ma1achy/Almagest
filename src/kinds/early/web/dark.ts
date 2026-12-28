@@ -3,10 +3,9 @@ import { above } from '../../../universe/address/field';
 import { DARK, TAN } from './flight';
 
 export const DARK_SIZE = [336, 112, 112] as const, DARK_AT = [4040, 24, 24] as const, LAYERS = 26;
-export interface DarkMade { /** Density over `most`, 8 bits, across fastest. */ field: Int8Array<ArrayBuffer>; most: number;   spread: Float32Array<ArrayBuffer> }
-/** Distance and weight of the layers a picture sums up, `gone` Mpc on. */
-export function layersOf(gone: number): [number, number][] {
-  return Array.from({ length: LAYERS }, (_, s) => { const q = gone / 6, d = 6 + 74 * ((s + 1 - (q - Math.floor(q))) / LAYERS) ** 1.3; return [d, Math.exp(-((d / 60) ** 2)) * Math.min(1, (d - 6) / 6)]; });
+export interface DarkMade { field: Int8Array<ArrayBuffer>; most: number; spread: Float32Array<ArrayBuffer> }
+export function layersOf(goneMpc: number): [number, number][] {
+  return Array.from({ length: LAYERS }, (_, s) => { const q = goneMpc / 6, d = 6 + 74 * ((s + 1 - (q - Math.floor(q))) / LAYERS) ** 1.3; return [d, Math.exp(-((d / 60) ** 2)) * Math.min(1, (d - 6) / 6)]; });
 }
 export function darkOf(seed: number): DarkMade {
   const [nx, n] = DARK_SIZE, all = new Float32Array(nx * n * n);

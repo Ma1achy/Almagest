@@ -1,3 +1,4 @@
+import { isTypedArray } from 'node:util/types';
 import { valueOf } from '../../../names/value';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -7,10 +8,17 @@ import { proceduralParamsFromRecord, recordFromCensusGalaxy, recordFromProcedura
 import { PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { groupMembers } from '../../../../../src/makers/galaxy/scene/galaxy-spec';
 import { groupFlow, groupPaths } from '../../../../../src/makers/galaxy/sim/group';
-import { MERGER_TIME_UNIT_MYR } from '../../../../../src/makers/galaxy/sim/merger/sim';
+import { MERGER_TIME_UNIT_MYR } from '../../../../../src/makers/galaxy/sim/merger/collisions';
 import { showcase } from '../../../../../src/universe/census/population';
 
-const print = (value: unknown) => createHash('sha256').update(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? String(v) : ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v))).digest('hex').slice(0, 16);
+function print(value: unknown) {
+  const encoded = JSON.stringify(value, (_, v: unknown) => {
+    if (typeof v === 'bigint') return String(v);
+    if (isTypedArray(v)) return [...v];
+    return v instanceof DataView ? [] : v;
+  });
+  return createHash('sha256').update(encoded).digest('hex').slice(0, 16);
+}
 const DISCS = Array.from({ length: 80 }, (_, i) => valueOf(showcase(i))).filter(g => g.bulge < 0.5).slice(0, 10);
 const GROUPS = [[3, 5], [4, 1234], [3, 77]] as const;
 
@@ -32,16 +40,16 @@ describe('the accepted look', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
-        "census disc 0": "87fa4f19bd41c45e",
-        "census disc 1": "80c94d99d7fa578b",
-        "census disc 2": "aa11ad023a700764",
-        "census disc 3": "c0e62b5f284ad96f",
-        "census disc 4": "224e3eee0bde629f",
-        "census disc 5": "cd6357b3ae8951c2",
-        "census disc 6": "04cfa375567ad2c9",
-        "census disc 7": "71eb3d884c55008e",
-        "census disc 8": "229114a8e12e51e1",
-        "census disc 9": "c4ab658203f938d2",
+        "census disc 0": "b317eac6e2dfd230",
+        "census disc 1": "e4630627c5e67bcb",
+        "census disc 2": "7cc503df0d697efe",
+        "census disc 3": "8116f81fa03e27a5",
+        "census disc 4": "eecd4a0eb774b21e",
+        "census disc 5": "1685e420970385d1",
+        "census disc 6": "ce65a81d353f4baf",
+        "census disc 7": "b20021d98160ce29",
+        "census disc 8": "dac0e4982a6f09b7",
+        "census disc 9": "7fe951082e87f062",
         "group of 3, seed 5": "fc44a946bd59b041",
         "group of 3, seed 77": "3ba406c472da2838",
         "group of 4, seed 1234": "cd5b78a41b719ae3",

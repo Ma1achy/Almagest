@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/other-peoples f08aa4ddc other-peoples/grow.ts
 import type { PlotFile, Plot, Use } from './plot.ts';
 import { PLOT_VERSION } from './plot.ts';
@@ -6,11 +5,12 @@ import { MOVERS } from './people.ts';
 import { type Ground, LANDS } from './lands.ts';
 import { froth } from './forms.ts';
 import { MORE, type Other, hash } from './population.ts';
-export interface Lot { id: number; form: string; use: Use; x: number; y: number; z: number; /** degrees from east that the building's own x points to */ yaw: number; size: number; len: number; wide: number; high: number; year: number; /** last year it was kept up; Infinity while in use */ left: number; wealth: number; why: string }
+type Degrees = number;
+type Years = number;
+export interface Lot { id: number; form: string; use: Use; x: number; y: number; z: number; yaw: Degrees; size: number; len: number; wide: number; high: number; year: Years; left: Years; wealth: number; why: string }
 export interface Way { pts: [number, number][];   busy: number; year: number }
 export interface Town { p: Other; g: Ground; lots: Lot[]; ways: Way[]; year: number; bodies: number }
 const RAD = Math.PI / 180;
-interface Cand { x: number; y: number; z: number }
 function hits(a: Lot, b: { x: number; y: number; yaw: number; len: number; wide: number }, gap: number): boolean { const box = (q: typeof b, m: number) => { const c = Math.cos(q.yaw * RAD), s = Math.sin(q.yaw * RAD), h = q.len / 2 + m, w = q.wide / 2 + m; return [[h, w], [h, -w], [-h, -w], [-h, w]].map(([u, v]) => [q.x + u! * c - v! * s, q.y + u! * s + v! * c] as const); }, A = box(a, gap / 2), B = box(b, gap / 2); for (const t of [a.yaw, a.yaw + 90, b.yaw, b.yaw + 90]) { const c = Math.cos(t * RAD), s = Math.sin(t * RAD), pr = (l: readonly (readonly [number, number])[]) => { const v = l.map(q => q[0] * c + q[1] * s); return [Math.min(...v), Math.max(...v)] as const; }, p = pr(A), q = pr(B); if (p[1] <= q[0] || q[1] <= p[0]) return false; } return true; }
 function covered(a: Lot | (Omit<Lot, 'id'>), b: typeof a, cone: NonNullable<Other['other']['grow']['cone']>): number { const c = Math.cos(cone.to * RAD), s = Math.sin(cone.to * RAD), dx = b.x - a.x, dy = b.y - a.y, u = dx * c + dy * s, v = Math.abs(-dx * s + dy * c), side = sat01((a.wide / 2 + b.wide / 2 - v) / Math.min(a.wide, b.wide)); if (u <= 0.3 * (a.len + b.len) / 2 || side <= 0) return 0; if (cone.side) { const reach = a.high / cone.slope * 0.5; return side * sat01(1 - u / reach) * sat01(1 - Math.abs(a.z - b.z) / (0.75 * (a.high + b.high))); } return side * sat01((a.z + a.high - cone.slope * (u - b.len / 2) - b.z) / b.high); }
 const sat01 = (v: number): number => v < 0 ? 0 : v > 1 ? 1 : v;

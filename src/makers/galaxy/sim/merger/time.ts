@@ -1,6 +1,6 @@
 import { MERGER_MAX_MTIME } from './settings';
 import { steps, window, YEAR_S, type Moment } from '../../../../universe/time/clock';
-import { MERGER_TIME_UNIT_MYR } from './sim';
+import { MERGER_TIME_UNIT_MYR } from './collisions';
 
 export const STAGE_SECONDS = MERGER_TIME_UNIT_MYR * 1e6 * YEAR_S;
 const LENGTH = steps(MERGER_MAX_MTIME * STAGE_SECONDS);

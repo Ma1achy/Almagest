@@ -1,3 +1,4 @@
+import { each } from '../../../core/math/components';
 import type { Cell, PlaceContext, Tally } from '../../things/kind';
 import type { OwnerOf } from '../../fields/index';
 import type { Vector3 } from '../../../core/matter/types';
@@ -21,10 +22,8 @@ import { isAlien } from '../../../makers/ground/makers';
 import { faceOf } from '../../../core/math/cube';
 import { STANDS, type FormKey } from './form';
 
-/** Width of a cell of the lattice, m, and the room a tree has in a closed wood, m. */
 export const CELL = 130, ROOM = 13;
 const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.floor(i / 9) + 0.5) / 9] as const);
-/** Height of a grown form, m, without the chance in it: nothing need be grown to know it. */
 export function tallOf(k: FormKey): number {
   if (k.log) return 2 * k.log.r;
   const S = TREES[k.species]!, E = k.as ?? STANDS[k.stand]!;
@@ -34,16 +33,35 @@ export const HAND = 10;
 export const handOverM = (heightM: number): number => HAND * heightM;
 
 export interface FarSet { species: string; style: 'own' | 'tree' | 'bush'; g: number; browse?: number }
-export const formsOf = (s: FarSet): FormKey[] => s.style === 'own' ? STANDS.map((_, stand) => ({ species: s.species, stand, g: s.g })) : sharedForms(TREES[s.species]!, s.style === 'bush', s.browse).map((as, i) => ({ species: s.species, stand: i % 3, g: s.g, as }));
-/** A tree where it stands. `at`: its foot in the body's frame, m; `turn`: about `up`. `far`: its place in `set`'s forms. */
-export interface Standing { at: Vector3; up: Vector3; turn: number; form: FormKey; size: number; own: number; turned: number; bare: number; tallM: number; set: FarSet; far: number;   afloat?: true;   open?: number }
+export const formsOf = (s: FarSet): FormKey[] => s.style === 'own' ? STANDS.map((_, stand) => ({ species: s.species,
+  stand, g: s.g })) : sharedForms(TREES[s.species]!, s.style === 'bush', s.browse).map((as, i) => ({ species: s.species, stand: i % 3, g: s.g, as }));
+export interface Standing {
+  at: Vector3;
+  up: Vector3;
+  turn: number;
+  form: FormKey;
+  size: number;
+  own: number;
+  turned: number;
+  bare: number;
+  tallM: number;
+  set: FarSet;
+  far: number;
+  afloat?: true;
+  open?: number }
 
-const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
+const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith(
+  'dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
 const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
 const bell = (x: number) => Math.exp(-0.5 * x * x);
 // source: living-ground/place.ts (suits)
 function sortAt(sorts: string, at: (m: number, seed: number) => number, kelvin: number, wet: number, u: number): string | null {
-  const names = sorts === 'river' ? Object.keys(RIVER) : WHOLE, w = names.map((id, q) => { const N = TREES[id]!.niche; return (sorts === 'river' ? RIVER[id]! : 1) * bell((kelvin - 273.15 - N.T) / N.dT) * bell((wet - N.wet) / N.dw) * (0.12 + smooth(-0.35, 0.5, at(65, 830 + q))); }), all = w.reduce((a, b) => a + b, 0);
+  const names = sorts === 'river' ? Object.keys(RIVER) : WHOLE,
+    w = names.map((id, q) => {
+      const N = TREES[id]!.niche;
+      return (sorts === 'river' ? RIVER[id]! : 1) * bell((kelvin - 273.15 - N.T) / N.dT) * bell((wet - N.wet) / N.dw) * (0.12 + smooth(-0.35, 0.5, at(65, 830 + q)));
+    }),
+    all = w.reduce((a, b) => a + b, 0);
   if (all < 0.01) return null;
   let r = u * all;
   for (let i = 0; i < w.length; i++) { r -= w[i]!; if (r <= 0) return names[i]!; }
@@ -125,17 +143,39 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
   const grown = made?.grown ?? (maker && grownAt(maker));
   const shaded = (t: { x: number; y: number }) => grown && grown.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
-    const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as Vector3;
+    const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = each(i => p[i]! / l);
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
-    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.maker) || made.grown ? g : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
+    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l,
+      bare = t.look?.bare ?? 0,
+      gees = isAlien(made.maker) || made.grown ? g : 10,
+      form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
     const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
-    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...shaded(t) && { open: grown!.open!(t.x, t.y) } };
+    yield {
+      at: [up[0] * r, up[1] * r, up[2] * r],
+      up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up,
+      turn: made.heading + t.turn,
+      form,
+      size: t.size,
+      own: (t.stem.id >>> 7 & 255) / 255,
+      turned: Math.round(8 * (t.look?.autumn ?? 0)),
+      bare,
+      tallM: tallOf(form) * t.size,
+      set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees },
+      far: t.far,
+      ...t.up && { afloat: true as const },
+      ...shaded(t) && { open: grown!.open!(t.x, t.y) } };
   }
   if (made?.grown) return;
   const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = 2 ** Math.max(0, -up);
   for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
     const own: Cell = { frame: cell.frame, level, layer: 0, at: up > 0 ? [face, Math.floor(i0 / 2 ** up), Math.floor(j0 / 2 ** up)] : [face, i0 * wide + a, j0 * wide + b] };
-    yield* lattice(ctx, own, up > 0 ? dir => { const f = faceOf([...dir]), n = 2 ** cell.level; return f.face === face && Math.floor((f.u + 1) / 2 * n) === i0 && Math.floor((f.v + 1) / 2 * n) === j0; } : () => true, madeShareAt);
+    yield* lattice(
+      ctx,
+      own,
+      up > 0 ? dir => { const f = faceOf([...dir]), n = 2 ** cell.level;
+      return f.face === face && Math.floor((f.u + 1) / 2 * n) === i0 && Math.floor((f.v + 1) / 2 * n) === j0; } : () => true,
+      madeShareAt
+    );
   }
 }
 function* lattice(ctx: PlaceContext<Sowing>, cell: Cell, mine: (dir: Vector3) => boolean, madeShareAt: (dir: Vector3) => number): Iterable<Standing> {
@@ -149,12 +189,36 @@ function* lattice(ctx: PlaceContext<Sowing>, cell: Cell, mine: (dir: Vector3) =>
     let species: string = best(ctx.fields.at('climate', here)).id;
     if (ctx.settings.sorts !== 'oak') {
       const year = ctx.fields.at('climate', here), mean = (f: (m: (typeof year)[number]) => number) => year.reduce((a, m) => a + f(m), 0) / year.length, z = ctx.fields.at('land.height', here);
-      if (water === undefined) { water = null; for (const [u, v] of ROUND) { const l = ctx.fields.at('water.level', { ...here, dir: inCell(cell, u, v) }); if (l !== null) water = Math.max(l, water ?? -Infinity); } }
-      const sort = sortAt(ctx.settings.sorts, (m, seed) => noise(dir[0] * body.radiusM / m, dir[1] * body.radiusM / m, dir[2] * body.radiusM / m, seed), mean(m => m.kelvin), wetness(mean(m => m.kelvin), mean(m => m.rainMm), water === null ? 1e9 : Math.max(0, z - water)), chance(k, 8));
+      if (water === undefined) {
+        water = null;
+        for (const [u, v] of ROUND) { const l = ctx.fields.at('water.level', { ...here, dir: inCell(cell, u, v) });
+        if (l !== null) water = Math.max(l, water ?? -Infinity); }
+      }
+      const sort = sortAt(
+        ctx.settings.sorts,
+        (m, seed) => noise(dir[0] * body.radiusM / m, dir[1] * body.radiusM / m, dir[2] * body.radiusM / m, seed),
+        mean(m => m.kelvin),
+        wetness(mean(m => m.kelvin), mean(m => m.rainMm), water === null ? 1e9 : Math.max(0, z - water)),
+        chance(k, 8)
+      );
       if (!sort) continue;
       species = sort;
     }
-    const r = body.radiusM + ctx.fields.at('land.height', here) - 0.05, stand = chance(k, 3) > 1.6 * share ? 0 : 1 + Math.floor((STANDS.length - 1) * chance(k, 7)), form: FormKey = { species, stand, g }, size = 0.85 + 0.3 * chance(k, 5);
-    yield { at: [dir[0] * r, dir[1] * r, dir[2] * r], up: dir, turn: 2 * Math.PI * chance(k, 4), form, size, own: chance(k, 6), turned: 0, bare: 0, tallM: tallOf(form) * size, set: { species, style: 'own', g }, far: stand };
+    const r = body.radiusM + ctx.fields.at('land.height', here) - 0.05,
+      stand = chance(k, 3) > 1.6 * share ? 0 : 1 + Math.floor((STANDS.length - 1) * chance(k, 7)),
+      form: FormKey = { species, stand, g },
+      size = 0.85 + 0.3 * chance(k, 5);
+    yield {
+      at: [dir[0] * r, dir[1] * r, dir[2] * r],
+      up: dir,
+      turn: 2 * Math.PI * chance(k, 4),
+      form,
+      size,
+      own: chance(k, 6),
+      turned: 0,
+      bare: 0,
+      tallM: tallOf(form) * size,
+      set: { species, style: 'own', g },
+      far: stand };
   }
 }

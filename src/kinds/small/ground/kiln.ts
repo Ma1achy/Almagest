@@ -71,9 +71,7 @@ export function section(p: Window, seed = 6): Picture {
   });
   const t = counts(blur(a, w, h, 0.0015 / px).map(v => exp(-1.35 * v)), 420, seed), out = new Float64Array(3 * w * h); t.forEach((v, i) => { const q = clip((v - 0.24) / (0.86 - 0.24), 0, 1); out[3 * i] = out[3 * i + 1] = q; out[3 * i + 2] = 0.985 * q; }); return { w, h, a: out };
 }
-/** How the leaves lie in the middle of the section, radians: along the scroll's turn there. */
 export const leafTurn = (): number => atan2((0.45 + 0.2) * 1.15 ** 2, 0.80 + 0.4) - PI / 2;
-/** The edge of the scroll at full resolution: leaves 2.2 nm apart, in books; rungs of the ladder as a finer beat along them, with faults. nm. */
 export function leaves(p: Window, seed = 8): Picture {
   const { w, h } = p, px = p.field / w, f = new Float64Array(w * h);
   each(p, (x, y, o) => {

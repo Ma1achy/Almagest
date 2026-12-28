@@ -3,14 +3,18 @@ import { generateProceduralSplats, PRESETS } from '../../../../src/makers/galaxy
 import { buildGalaxyScene, groupMembers, groupTides, isComposed, isGroup, takeTides } from '../../../../src/makers/galaxy/scene/galaxy-spec';
 import { newMapSample } from '../../../../src/makers/galaxy/scene/deformation';
 import { MyrTimeline } from '../../../../src/makers/galaxy/sim/merger/time';
-import { CameraStarfieldRefiner, generateBaseStars, starInputs } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
+import { CameraStarfieldRefiner, generateBaseStars } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
+import { starInputs } from '../../../../src/makers/galaxy/subsystems/stars/field/key';
 import { steps } from '../../../../src/universe/time/clock';
 import { groupCores, groupFlow, groupPaths, type GroupMember } from '../../../../src/makers/galaxy/sim/group';
 
 const four: GroupMember[] = [{ mass: 1, type: 'spiral', bulge: .2 }, { mass: .6, type: 'spiral', bulge: .2 }, { mass: .4, type: 'elliptical', bulge: .8 }, { mass: .2, type: 'spiral', bulge: .1 }];
 describe('a group under gravity', () => {
   it('keeps its middle where it is, and draws together', () => {
-    const p = groupPaths(four, 5), weigh = (t: number) => { const c = groupCores(p, t), m = p.frames.map(g => g.mass + g.mHalo), all = m.reduce((a, b) => a + b, 0); return [0, 1, 2].map(k => c.reduce((s, x, i) => s + m[i]! * x[k]! / all, 0)); };
+    const p = groupPaths(four, 5), weigh = (t: number) => {
+      const c = groupCores(p, t), m = p.frames.map(g => g.mass + g.mHalo), all = m.reduce((a, b) => a + b, 0);
+      return [0, 1, 2].map(k => c.reduce((s, x, i) => s + m[i]! * x[k]! / all, 0));
+    };
     for (const t of [0, 3, 11, 30]) expect(Math.hypot(...weigh(t))).toBeLessThan(1e-9);
     const size = (t: number) => { const c = groupCores(p, t); return Math.max(...c.flatMap((a, i) => c.slice(0, i).map(b => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])))); };
     expect(size(34)).toBeLessThan(size(0));
@@ -49,8 +53,11 @@ describe('a group under gravity', () => {
     expect(isComposed(PRESETS.spiral)).toBe(false);
     const p = { ...PRESETS.cartwheel_ring, nStellar: 2500 }, data = generateProceduralSplats(p), refiner = new CameraStarfieldRefiner();
     const { baseStars, baseCount } = refiner.setModel('ring', data.structureCtx, data.resolvedStarLum1e6LsunR);
-    // The ring at 170 Myr stands past three units, where the disc at rest has next to no stars.
-    const out = (f: Float32Array, n: number) => { let k = 0; for (let i = 0; i < n; i++) if (Math.hypot(f[16 * i]!, f[16 * i + 1]!) > 3 && Math.hypot(f[16 * i]!, f[16 * i + 1]!) < 4) k++; return k / n; };
+    const out = (f: Float32Array, n: number) => {
+      let k = 0;
+      for (let i = 0; i < n; i++) if (Math.hypot(f[16 * i]!, f[16 * i + 1]!) > 3 && Math.hypot(f[16 * i]!, f[16 * i + 1]!) < 4) k++;
+      return k / n;
+    };
     const rest = generateBaseStars(data.structureCtx, data.resolvedStarLum1e6LsunR, p.nStellar, 1);
     expect(baseCount).toBeGreaterThan(100);
     expect(out(baseStars, baseCount)).toBeGreaterThan(1.3 * out(rest.buf, rest.count));

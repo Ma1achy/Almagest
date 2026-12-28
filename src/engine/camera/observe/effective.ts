@@ -1,7 +1,7 @@
 import profiles from '../../../generated/effective.json' with { type: 'json' };
 import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
 import type { PhysicalCameraConfig } from '../optics';
-import type { Kernel } from '../telescope/psf';
+import type { Kernel } from '../telescope/response';
 
 type Profile = (typeof profiles)[keyof typeof profiles];
 

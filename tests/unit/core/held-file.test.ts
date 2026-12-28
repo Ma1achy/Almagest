@@ -48,3 +48,12 @@ it('reports an interrupted request and makes a new request on demand', async () 
   expect(await table.soon()).toEqual({ ok: true, value: undefined });
   expect(table.loaded().byteLength).toBe(2);
 });
+
+it('rejects a valid program without the memory all makers require', async () => {
+  vi.stubGlobal('document', {});
+  // source: WebAssembly binary format, magic and version of an empty module
+  const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => bytes.buffer }));
+  const core = wasmCore('empty', () => new URL('empty.wasm', import.meta.url), 'test');
+  expect(await core.soon()).toMatchObject({ ok: false, error: { kind: 'program', name: 'empty' } });
+});

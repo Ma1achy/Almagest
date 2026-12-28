@@ -132,7 +132,6 @@ export function cullGalaxy(X: SkyInputs, b: number, slack = 0): Visible | null {
 
 export const hashUnit = (b: number) => f(f(Math.imul(b, 2654435761) >>> 8) / 16777216);
 
-/** `skyAuto`: the host's thickness, in scale lengths, below which its projected disc is not taken thinner */
 const HOST_THICK = 0.15;
 
 export function thinProb(V: ViewDesc, thin: number, qx: number, qy: number, sc: number) {

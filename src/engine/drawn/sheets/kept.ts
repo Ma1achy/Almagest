@@ -2,7 +2,6 @@ import type { Params } from '../lines/params';
 import { mergerParamsOf } from './merger/sim';
 
 export interface Kept { chosen: Float32Array; horizon: Float32Array }
-/** Whole numbers of 16 bits, three a star, the two ends one after the other; `step`: the length of one; `at`: where a run begins, in numbers. */
 export interface KeptIndex { [run: string]: { at: number; stars: number; step: number } }
 export function runName(P: Params): string { let h = 2166136261; for (const c of JSON.stringify(Object.entries(mergerParamsOf(P)).sort(([a], [b]) => a < b ? -1 : 1))) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); }
 export function recalled(P: Params, index: KeptIndex, all: Int16Array): Kept | undefined {

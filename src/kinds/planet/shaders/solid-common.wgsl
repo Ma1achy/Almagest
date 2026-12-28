@@ -1,17 +1,17 @@
 // source: docs/objects/planet-surfaces.md section 1
 struct Solid {
-  n: vec4f,              // N; w: radius km
+  n: vec4f,
   star: vec4f,
-  shell: vec4f,          // highest ground km, detail (texels a pixel), ladder of levels: finest, soil surge
+  shell: vec4f,
   law: vec4f,
   whole: array<vec4i, 26>,
   part: array<vec4f, 26>,
 }
-struct Slot { mid: f32, born: f32, hi: f32, texel: f32 }   // km; frame it arrived; km; km
-const FADE = 15.0;           // frames a new page takes to come in over the coarser one
+struct Slot { mid: f32, born: f32, hi: f32, texel: f32 }
+const FADE = 15.0;
 @group(1) @binding(0) var<uniform> S: Solid;
-@group(1) @binding(1) var t_table: texture_2d_array<u32>;  // 128 x 128 pages a layer: slot + 1 in 13 bits, 19 of a tag
-@group(1) @binding(2) var t_high: texture_2d_array<f32>;   // height over the page's middle, m; slope variance left out
+@group(1) @binding(1) var t_table: texture_2d_array<u32>;
+@group(1) @binding(2) var t_high: texture_2d_array<f32>;
 @group(1) @binding(3) var t_look: texture_2d_array<f32>;
 @group(1) @binding(4) var<storage, read> slots: array<Slot>;
 const SIDE = 64.0; const TILE = 68.0; const ROW = 30u; const ATLAS = 2048.0;

@@ -1,12 +1,12 @@
 // source: Keller edge-diffraction laws
 import { computeCameraPixelScaleArcsec, computeEffectiveCollectingAreaM2, type PhysicalCameraConfig } from '../optics';
-import { coronaRays } from './psf';
+import { coronaRays } from './spikes';
 
 type V3 = [number, number, number];
 export interface Wings {
-  /** Shares of the light a pixel at r pixels: round r^-3, by channel. */
+  // source: round wings fall as radius to the power −3
   round: V3;
-  /** Rays both ways along (x, y), each channel's light a pixel's length at r: k / (r^2 + r0^2). */
+  // source: ray light per pixel length k / (r² + r0²)
   rays: { x: number; y: number; k: V3; r0: V3 }[];
   scatter: { amp: number; core: number; beta: number };
   corona: Float64Array | null;

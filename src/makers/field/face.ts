@@ -12,7 +12,10 @@ import {
 } from '../../universe/systems/record';
 import type { InsideProfile } from '../inside/records';
 import { insideInputFromBody, solveInside, type InsideBodyInput } from '../inside/face';
+import { auroralOvalOf } from './aurora';
+import { computeMoonFootprints, radiationBeltsOf } from './belts';
 import { buildFieldModel } from './dynamo';
+import { airLossToWind } from './loss';
 import type {
   AtmosphericWindLoss,
   AuroralOval,
@@ -30,17 +33,10 @@ import type {
   StellarWindSample,
   WorldBubble,
 } from './records';
+import { fieldAtPoint, fieldOnGround } from './sample';
 import { starActivityAt } from './star/surface';
-import { fieldAtPoint, fieldOnGround, traceFieldLine } from './trace';
-import {
-  airLossToWind,
-  auroralOvalOf,
-  computeMoonFootprints,
-  radiationBeltsOf,
-  stellarWindAt,
-  worldBubbleOf,
-  type WindStarInput,
-} from './wind';
+import { traceFieldLine } from './trace';
+import { stellarWindAt, worldBubbleOf, type WindStarInput } from './wind';
 
 export function solveField(
   input: InsideBodyInput,
@@ -230,16 +226,11 @@ export function solveBodyEnvironment(
 }
 
 export * from './records';
+export { auroralOvalOf } from './aurora';
+export { computeMoonFootprints, radiationBeltsOf } from './belts';
 export { buildFieldModel } from './dynamo';
-export {
-  airLossToWind,
-  auroralOvalOf,
-  computeMoonFootprints,
-  doseHandoffAtPlace,
-  radiationBeltsOf,
-  stellarWindAt,
-  worldBubbleOf,
-  type WindStarInput,
-} from './wind';
+export { airLossToWind, doseHandoffAtPlace } from './loss';
+export { fieldAtPoint, fieldOnGround, normalizedDivergenceAt } from './sample';
 export { starActivityAt, starSurfaceAt, traceStarFieldLine } from './star/surface';
-export { fieldAtPoint, fieldOnGround, normalizedDivergenceAt, traceFieldLine } from './trace';
+export { traceFieldLine } from './trace';
+export { stellarWindAt, worldBubbleOf, type WindStarInput } from './wind';

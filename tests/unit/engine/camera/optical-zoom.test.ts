@@ -1,11 +1,14 @@
+import { discOctaves } from '../../../../src/core/camera/disc';
 import { stellarLevels } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { expect, it } from 'vitest';
 import { scenarioState } from '../config/scenario-state';
 import { bindCamera } from '../../../../src/engine/camera/state';
-import { cameraFocalPx, discOctaves, pixelFootprint, projectPoint3DToScreen } from '../../../../src/core/camera/state';
+import { cameraFocalPx, pixelFootprint, projectPoint3DToScreen } from '../../../../src/core/camera/state';
 import { setFocalLength, optics } from '../../../../src/engine/camera/optical-zoom';
 import { renderGrid, ARCSEC_PER_RAD } from '../../../../src/makers/galaxy/scene/units';
-import { bandKernel, kernelFwhm, rayleighArcsec } from '../../../../src/engine/camera/telescope/psf';
+import { bandKernel } from '../../../../src/engine/camera/telescope/psf';
+import { kernelFwhm } from '../../../../src/engine/camera/telescope/response';
+import { rayleighArcsec } from '../../../../src/engine/camera/telescope/diffraction';
 import { PHYSICAL_CAMERA_PRESETS, computeCameraFRatio } from '../../../../src/engine/camera/optics';
 
 function setup(id: keyof typeof PHYSICAL_CAMERA_PRESETS = 'ideal_space') {

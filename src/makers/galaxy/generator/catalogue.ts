@@ -5,10 +5,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 
 // source: commit f69cebb74 and 23 Dec showcase
-export { emitDiffuseStellarSubsystem } from './diffuse-stellar';
-export { emitHiiNebulaeSubsystem } from './gas/hii-nebulae';
 export { hiiRegions } from './gas/hii-regions';
-export { emitStarClustersSubsystem } from './star-clusters';
 
 export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureContext) {
   const old = before(p, ctx);

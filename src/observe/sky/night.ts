@@ -9,16 +9,27 @@ export interface Town {
   led?: number;
   azDeg?: number; lean?: number;
 }
+type SolarFluxUnits = number;
+type Share = number;
 export interface NightInput {
-  place: Place; jd: number; air: Air; town?: Town;
-  /** The sun's radio flux at 10.7 cm, solar flux units: 70 quiet, 200 at a high maximum. Drives the airglow. */
-  solarFlux?: number;
+  place: Place;
+  jd: number;
+  air: Air;
+  town?: Town;
+  solarFlux?: SolarFluxUnits;
   noMoon?: boolean;
   noStars?: boolean;
-  ours?: { sun: Horizontal; moon: Night['moon'] | null;   moonGain: number; /** Air over Earth's, 0 to 1: how much there is to glow and to carry dusk. */ air: number;   from(h: Horizontal): { sunDeg: number; planeDeg: number }; stars: readonly [blue: number, red: number] };
+  ours?: {
+    sun: Horizontal;
+    moon: Night['moon'] | null;
+    moonGain: number;
+    air: Share;
+    from(h: Horizontal): { sunDeg: number; planeDeg: number };
+    stars: readonly [blue: number, red: number];
+  };
 }
 
-/** V surface brightness of one S10 unit: a star of magnitude 10 in a square degree. */
+// source: 1 S10 = 10 + 2.5 log10(3600^2) V mag/arcsec^2
 export const S10 = 27.78;
 const fromS10 = (n: number) => S10 - 2.5 * log10(n);
 

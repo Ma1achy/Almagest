@@ -1,6 +1,6 @@
 // source: sea-maker/core foam.rs (Foam::read, Lace::cover); m
 struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }
-struct FoamState { sg: f32, rows: f32, wind: f32, on: f32, way: vec2f, time: f32, cells: f32, page0: vec4f, page1: vec4f, page2: vec4f, page3: vec4f }   // rms fold; how much it lies in rows; m/s; way of the wind; s; of up to four pages, nearest first: middle, half its side (0: none)
+struct FoamState { sg: f32, rows: f32, wind: f32, on: f32, way: vec2f, time: f32, cells: f32, page0: vec4f, page1: vec4f, page2: vec4f, page3: vec4f }
 const FOAM_RATE = 0.080;
 const FOAM_SHARES = 32.0;
 fn foam_ring(rq: u32) -> vec4f { if (rq == 0u) { return foam.page0; } if (rq == 1u) { return foam.page1; } if (rq == 2u) { return foam.page2; } return foam.page3; }
@@ -90,8 +90,7 @@ fn lace_cover(x: vec2f, life0: f32, fp: f32) -> vec2f {
   let row = clamp(2.0 * (log2(max(fp, 1e-4)) + 8.0), 0.0, 25.999); let i = u32(row); let place = (0.5 - sin(asin(1.0 - 2.0 * life) / 3.0)) * 32.0; let j = min(u32(place), 31u); let t = place - f32(j);
   let level = mix(mix(lace_level(i * 33u + j), lace_level(i * 33u + j + 1u), t), mix(lace_level(i * 33u + 33u + j), lace_level(i * 33u + 34u + j), t), row - f32(i)); return vec2f(clamp((level - u) / wide + 0.5, 0.0, 1.0), lump);
 }
-// What comes out of the old water and off its foam: render.rs `wet` and `froth` in open sea. The rows of its light come through sea_row: 0 light turned a metre, 1 sent back by deep water, 2 to 17 the
-// same with a plume of bubbles in 16 steps, 18 to 49 let through by l / (l + 4 m) in 32 steps.
+// source: sea-maker/core render.rs (wet, froth)
 fn sea_bubbles(bd: f32) -> vec3f { let bu = clamp(bd, 0.0, 0.9999) * 15.0; let bi = u32(floor(bu)); return mix(sea_row(2u + bi), sea_row(3u + bi), bu - floor(bu)); }
 fn sea_through(tl: f32) -> vec3f { let tu = clamp(tl / (tl + 4.0), 0.0, 0.9999) * 32.0; let ti = min(u32(floor(tu)), 30u); return mix(sea_row(18u + ti), sea_row(19u + ti), min(tu - f32(ti), 1.0)); }
 fn sea_lobe(lc: f32, lg: f32) -> f32 { return (1.0 - lg * lg) / (12.566371 * pow(max(1.0 + lg * lg - 2.0 * lg * lc, 1e-4), 1.5)); }
@@ -100,8 +99,6 @@ fn froth_light(fr: Froth, lump: f32, facing: f32, star_up: f32, sun: vec3f, sky:
   let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0); let al = (0.32 + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
   return (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85) / 3.14159265;
 }
-/// mirror: light it sends and its share; g: slopes along the plane; v: way to the eye, star: to the star, both east, north, up; x: place on the plane; high: m over the mean sea; sun: the star's light on a face
-/// turned to it, sky: the sky's on level ground; hs: height of the sea, m; fp, dist: m.
 var<private> foam_cover: f32;
 fn old_wet(mirror: vec4f, g: vec2f, v: vec3f, star: vec3f, x: vec2f, high: f32, fr: Froth, sun: vec3f, sky: vec3f, hs: f32, fp: f32, dist: f32) -> vec3f {
   var cover: vec2f;

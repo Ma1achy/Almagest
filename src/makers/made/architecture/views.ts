@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/architecture 3d05d7467 architecture/views.ts
 import type { Row, Street } from './street.ts';
 import { QUIET } from './street.ts';

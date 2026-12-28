@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/buildings 18d744f11 buildings/green.ts
 import { type Scene, Mesh, Rand, UNIT, type Vector3, add, scale, unit, cross } from '../living-ground/kit.ts';
 export { SPECIES } from '../../flora/growth/species';

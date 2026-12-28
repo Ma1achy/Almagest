@@ -1,4 +1,3 @@
-// @ts-nocheck
 // source: cloud/alien-technology 94dbad229 other-peoples/scene-weft.ts
 import { Mesh, Rand, Scene, UNIT, type Vector3, mix, noise, sat, smooth } from '../../living-ground/kit.ts';
 import { starColour } from '../../living-ground/light.ts';

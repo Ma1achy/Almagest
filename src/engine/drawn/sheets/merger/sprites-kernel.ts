@@ -9,7 +9,7 @@ import type { TideData } from '../marks/tide-kernel';
 
 const f = Math.fround;
 
-/** Slots per star: 0–10 the knots or the one mark, 11 a drawn star (merger-sprites.wgsl `SLOTS`). */
+// source: merger-sprites.wgsl SLOTS, 11 knot slots and one drawn star
 export const MERGER_SLOTS = 12;
 const KNOT_POOL = 24;
 

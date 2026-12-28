@@ -1,12 +1,11 @@
-// @ts-nocheck
 export interface WindBody {
   name: string; R: number; g: number;
-  /** Rotation, rad/s; the axis is +z; negative turns the other way. */ spin: number;   locked?: boolean;
-  /** Surface temperature, K, and pressure, Pa; gas constant and heat capacity, J/kg/K; gas viscosity, m2/s. */ T: number; p: number; gas: number; cp: number; nu: number;
-  /** Typical 10 m wind over open ground or sea, m/s. Left out: from the heat engine, see `engineSpeed`. */ mean?: number; /** Absorbed starlight, W/m2. */ flux: number;
-  /** Depth of the stirred layer, m. */ depth: number; /** Surface minus air temperature over water, K. */ dT: number; /** Roughness of open land, m. */ rough: number;
-  /** Day, s, for sea breeze; sun toward +x at t = 0. */ day: number;
-    storms: number;
+  spin: number; locked?: boolean;
+  T: number; p: number; gas: number; cp: number; nu: number;
+  mean?: number; flux: number;
+  depth: number; dT: number; rough: number;
+  day: number;
+  storms: number;
 }
 export const BODIES: Record<string, WindBody> = {
   earth: { name: 'earth', R: 6.371e6, g: 9.81, spin: 7.292e-5, T: 288, p: 101325, gas: 287, cp: 1005, nu: 1.5e-5, mean: 6.6, flux: 240, depth: 900, dT: 1, rough: 0.03, day: 86400, storms: 1.5 },

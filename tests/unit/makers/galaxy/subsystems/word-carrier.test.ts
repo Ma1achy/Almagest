@@ -42,13 +42,7 @@ describe('64-byte splat integer carriers', () => {
     camera.panGal = [0.94, 0.38, 0];
     const worker = new CameraStarfieldRefiner();
     worker.setWorkerContext('word-witness', scene.structureCtx);
-    const cellCache = (worker as unknown as {
-      cellCache: Map<number, Float32Array | { block: Float32Array }>;
-    }).cellCache;
-    const blockFor = (key: number): Float32Array => {
-      const entry = cellCache.get(key)!;
-      return entry instanceof Float32Array ? entry : entry.block;
-    };
+    const blockFor = (key: number) => worker['cellCache'].get(key)!.block;
     const generated = worker.generatePrefetchCellsForPoses([camera], new Set(), 120);
     const nonempty = generated.filter(({ key53 }) => blockFor(key53).length >= stride);
     expect(nonempty.length).toBeGreaterThan(0);

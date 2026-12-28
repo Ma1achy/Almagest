@@ -5,7 +5,6 @@ export const MAT = (['matYellow', 'matOrange', 'matRust', 'matBrown', 'matGreen'
 export const LIVE: [number, number, number, number][] = [[74, 71, 66, 61], [67, 62, 54, 48], [56, 50, 45, 40], [47, 41, 36, 30], [37, 32, 24, 17]];
 export const live = { w: new Float64Array(5), all: 0 };
 export function mats(T: number): void { let s = 0; for (let i = 0; i < 5; i++) { const [a, b, c, d] = LIVE[i]!; live.w[i] = smooth(a, b, T) * smooth(d, c, T); s += live.w[i]!; } live.all = Math.min(1, s * 1.1); if (s > 0) for (let i = 0; i < 5; i++) live.w[i]! /= s; }
-/** Bed under warm or once warm water. temp C, film: water over it now 0..1, age: how long dry 0..1. */
 export function sinter(Q: Site, S: Out, temp: number, film: number, s: number, dry = 0): void {
   const { x, y, fp } = Q; rock(ROCK.sinter!, Q, S, s, 0.8); tint(S, OPAL, 0.80 + 0.08 * fractalNoise2D(x, y, 2.4, 0.4, fp, s + 1, 7)); over(S, OLD, 0.75 * dry, 1); stain(S, COATS.RUST, 0.10 * smooth(0.4, 1.6, fractalNoise2D(x, y, 1.1, 0.5, fp, s + 2, 6)));
   const wart = smooth(-0.5, 0.8, noise2D(x / 1.7, y / 1.7, s + 3)) * (1 - 0.8 * film); for (let l = 0.045, i = 0; i < 3 && l > 2 * fp; i++, l *= 0.4) { cell2D(x / l + 0.3 * noise2D(x / l, y / l, s + 8), y / l, s + 4 + i, 1); S.h += wart * l * 0.34 * Math.sqrt(sat(1 - 2.6 * CELL_SAMPLE.d1 * CELL_SAMPLE.d1)) * (0.4 + 0.6 * bit(CELL_SAMPLE.id, 0)) * smooth(2, 4, l / fp); const t = 1 - 0.13 * wart * smooth(0.12, 0, CELL_SAMPLE.e); S.r *= t; S.g *= t; S.b *= t; }
@@ -18,7 +17,6 @@ export function sinter(Q: Site, S: Out, temp: number, film: number, s: number, d
 }
 interface Vent { x: number; y: number; r: number; deep: number; seed: number }
 export const rim = (v: Vent, x: number, y: number): number => { const dx = x - v.x, dy = y - v.y, d = Math.hypot(dx, dy) || 1e-6, a = dx / d, b = dy / d; return d - v.r * (1 + 0.13 * noise2D(a * 1.1 + 3, b * 1.1, v.seed) + 0.055 * noise2D(a * 3 + 1, b * 3, v.seed + 1) + 0.028 * noise2D(a * 8, b * 8, v.seed + 2) + 0.012 * noise2D(a * 22, b * 22, v.seed + 3)); };
-/** Run-off: thin braids in the way of the slope, finer and finer, wandering. 0..1, 1 in mid thread. (u along the flow, v across, m) */
 export function braid(u: number, a: number, b: number, R: number, L: number, fp: number, s: number, n = 4): number { let o = 0; for (let k = 0, l = L, m = 1; k < n && l > 2 * fp; k++, l *= 0.46, m *= 0.82) { const X = a * R, Y = b * R, w = (0.6 * l * noise3D(u / (3.4 * l), X / (2.4 * l), Y / (2.4 * l), s + k) + 0.22 * l * noise3D(u / (1.2 * l), X / l, Y / l, s + 10 + k)) / R, v = Math.abs(noise3D(u / (9 * l), (X - Y * w) / l, (Y + X * w) / l, s + 20 + k)); o = Math.max(o, m * smooth(0.6, 0.05, v)); } return o; }
 const flowDir = 0.35;
 interface Pool { v: Vent; level: number; shelf: number; hot: number; reach: number; slope: number }

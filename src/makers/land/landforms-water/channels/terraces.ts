@@ -1,7 +1,7 @@
 import { type Region, cover, distance, fractalNoise2D, hash2D, mix, noise2D, smooth, spread } from '../region.ts';
 import { type MeanderIn, type Path, along, migrate } from './meander.ts';
 
-export interface CutIn extends MeanderIn { fall: (t: number) => number; high: (x: number, y: number) => number; side: number } // fall: river level at step t, m; side: steepest slope of the walls
+export interface CutIn extends MeanderIn { fall: (t: number) => number; high: (x: number, y: number) => number; side: number }
 export function cutDown(r: Region, q: CutIn, start: Path): Path {
   const { n, dx } = r, N = n * n, floor = new Float32Array(N).fill(1e6), when = new Float32Array(N).fill(-1), best = new Float32Array(N), st = new Int32Array(N).fill(-1); let mk = 0;
   const last = migrate(start, q, (p, t) => { const z = q.fall(t); along(r, p, q.W * 0.62, (i, o) => { const u = Math.abs(o) / (q.W * 0.62), h = z + 0.6 * u ** 4; if (h < floor[i]!) { floor[i] = h; when[i] = t; } }, best, st, mk++); });

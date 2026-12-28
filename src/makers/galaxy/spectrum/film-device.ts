@@ -13,11 +13,7 @@ export type FilmId = ImaxId | 'cinestill_print' | 'portra_lab' | 'ektar_lab' | '
 export interface Spread {streak?: number; shortfall?: number; rollerMm?: number; roller?: number; spots?: number;
   bubbles?: number; crystals?: number; unspread?: number[]; pressure?: number; blob?: number; mottle?: number; pull?: number}
 export interface InstantChemistry {
-  // Development kinetics (CHEMISTRY.md §4): dye transfer time constants per
-  // dye (cyan, magenta, yellow; s at 21 °C, nominal reagent), onset delay,
-  // pH-clock time scale a0, dye-diffusion, timing-layer and storage activation
-  // energies (J/mol), and for peel-apart the nominal pull time that the
-  // H&D curve was measured at.
+  // source: CHEMISTRY.md §4, dye transfer times at 21 °C and activation energies in J/mol.
   tauS: number[]; delayS: number; clockS: number; dyeEa: number; timingEa: number; storageEa: number; pullS?: number;
   tempYield: number[]; tempShift?: number[];
   clearing?: {od: number[]; halfS: number[]; k?: number; fast?: number; fastS?: number};
@@ -27,16 +23,10 @@ export interface InstantChemistry {
   spread?: Spread;
   aging?: {fade?: number[]; fog?: number; shortfall?: number; stain?: number[]; contrast?: number; bloom?: number;
     speed?: number[]; mottle?: number; opacifier?: number};
-  // Lateral dye diffusion through the reagent, MTF [1+(2πfb)²]^-0.77 with
-  // b in µm (CHEMISTRY.md §4.7); white-layer blur (σ µm) and the
-  // front-sheet veil (share, σ µm). Integral and peel-apart prints have no
-  // base halation.
+  // source: CHEMISTRY.md §4.7, reagent MTF [1+(2πfb)²]⁻⁰·⁷⁷ with b in µm.
   transferUm?: number; whiteUm?: number; veil?: number; veilUm?: number;
   heatFog?: number;
 }
-// Physical print: overall size, image window and its centre offset from
-// the print centre (mm, +y down), border reflectance per frame edition,
-// border texture and the ragged reagent edge of peel-apart prints.
 export interface Notch {edge: 'left'|'right'|'top'|'bottom'; atMm: number; widthMm: number; depthMm: number; shape?: 'v'|'square'}
 export interface PrintGeometry {sizeMm: number[]; offsetMm: number[]; frames: Record<string, number[]>; texture?: number; raggedMm?: number; edge?: number[];
   notches?: Notch[]; codes?: EdgeCode; edgeFog?: number; liftoff?: number}
@@ -55,7 +45,10 @@ export type Medium = Pick<typeof media[number],'id'|'kind'|'version'|'impl'|'in'
   // log scale; the neutral reference is renormalised with it.
   fourthLayer?: {k: number; logSensitivity: number[][]; source?: string};
   ageing?: {kJPerMol?: number; source?: string};
-  halation?: {order?: 'emulsion-first'|'base-first'; source?: string}; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
+  halation?: {
+    order?: 'emulsion-first'|'base-first';
+    source?: string
+  }; nr?: number; cc?: (string|number)[][]; holder?: string; preserveCrossover?: boolean; grain?: number[][][]; times?: number[][]; transmission?: number[][];
   instant?: InstantChemistry; print?: PrintGeometry};
 export interface Leak {family: string; strength: number; probability: number; idleS: number; kelvin: number; doseLuxS?: number; width?: number}
 export type Hardware = typeof hardware[number] & {label?: string; maker?: string; lens?: string};
@@ -72,10 +65,23 @@ const ports: Record<string, [Port, Port]> = {
 };
 
 const overlay = (part: Medium): Medium => {
-  const extra = (instant.existing as unknown as Record<string,Omit<Partial<Medium>,"params"> & {params?: Partial<Medium["params"]>}>)[part.id];
+  const extras: Readonly<Record<string, Omit<Partial<Medium>, 'params'> & { params?: Partial<Medium['params']> }>> = instant.existing;
+  const extra = extras[part.id];
   return extra ? {...part, ...extra, params: {...part.params, ...extra.params}, source: part.source+' '+extra.source} : part;
 };
-const instantStocks = Object.values(instant.stocks) as unknown as Medium[];
+function instantStock(stock: typeof instant.stocks[keyof typeof instant.stocks]): Medium {
+  if (!('print' in stock)) return stock;
+  const { print } = stock;
+  if (!('codes' in print)) return { ...stock, print };
+  const { codes } = print;
+  const { edge } = codes;
+  if (edge !== 'left' && edge !== 'right' && edge !== 'top' && edge !== 'bottom') {
+    return broken(`Invalid print edge in ${stock.id}`);
+  }
+  return { ...stock, print: { ...stock.print, codes: { ...codes, edge } } };
+}
+
+const instantStocks = Object.values(instant.stocks).map(instantStock);
 export const library: (Medium | Hardware)[] = [...hardware, ...imaxHardware, imax.doubleX,
   ...(media as Medium[]).map(overlay), ...(Object.values(catalogue) as Medium[]).map(overlay), ...instantStocks];
 export function compileDevice(doc: FilmDocument, parts: (Medium | Hardware)[] = library) {

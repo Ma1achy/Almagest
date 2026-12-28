@@ -36,7 +36,8 @@ import {
   type SoilFood,
 } from './soil-ores';
 import { crustColumn, excavatedShares } from './strata';
-import { rawProvinceWeights, type BodyRegime, type GroundCauses, type LithologyUnit, type WorldMineralProfile } from './world-profile';
+import { rawProvinceWeights } from './profile/provinces';
+import type { BodyRegime, GroundCauses, LithologyUnit, WorldMineralProfile } from './world-profile';
 
 export type PlaceError =
   | { readonly kind: 'non-unit-direction'; readonly length: number }

@@ -48,9 +48,9 @@ export const CurveIndex = {
 export interface CurvePicks {
   strokes: number[];
   spurs: boolean[];
-  /** the outline arcs' start angle and length, radians (ADR 0018); absent: drawn */
+  // source: ADR 0018, outline arc angles in radians
   outline?: { st: number; len: number }[];
-  /** the tidal tail's start angle, radians (ADR 0018); absent: drawn */
+  // source: ADR 0018, tidal tail angle in radians
   tail?: number;
 }
 

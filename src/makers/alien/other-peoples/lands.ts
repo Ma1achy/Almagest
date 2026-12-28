@@ -1,7 +1,8 @@
-// @ts-nocheck
 // source: cloud/other-peoples f08aa4ddc other-peoples/lands.ts
 import { noise, sat, smooth } from './shape.ts';
-export interface Ground { /** half width shown, m */ reach: number; z: (x: number, y: number) => number; field: Record<string, (x: number, y: number) => number>; /** Where water, wind or light comes from: degrees from east. */ from: number; ways: 'worn' | 'slab' | 'street' | 'cord' | 'none' | 'stream' }
+type Metres = number;
+type Degrees = number;
+export interface Ground { reach: Metres; z: (x: number, y: number) => number; field: Record<string, (x: number, y: number) => number>; from: Degrees; ways: 'worn' | 'slab' | 'street' | 'cord' | 'none' | 'stream' }
 const slope = (z: Ground['z'], x: number, y: number): [number, number] => [(z(x + 1, y) - z(x - 1, y)) / 2, (z(x, y + 1) - z(x, y - 1)) / 2];
 const make = (o: Omit<Ground, 'field'> & { f: (z: Ground['z']) => Ground['field'] }): Ground => ({ reach: o.reach, z: o.z, from: o.from, ways: o.ways, field: o.f(o.z) });
 export const bankY = (x: number): number => 3.5 * Math.sin(x / 17) + 2 * noise(x / 13, 0, 0, 811);

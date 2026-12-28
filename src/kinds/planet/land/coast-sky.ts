@@ -9,8 +9,13 @@ const RAD = Math.PI / 180;
 export const halfWidth = (kelvin: number, light: number): number => Math.asin(SUN_RADIUS_M / AU_M * Math.sqrt(light) * (SUN_K / kelvin) ** 2);
 export function skyOver(id: string, s: OldSkyOver): BodyScene {
   const base = landScene(LAND_VIEWS.find(v => v.id === 'water-coast-air')!), world = base.spheres.find(x => x.id === 'world')!, old = base.look!;
-  const up = unit(old.eye.map((x, i) => x - world.position[i]!)), f = unit(old.fwd.map((x, i) => x - up[i]! * dot(old.fwd, up))), right = cross(f, up), way = (el: number, az: number): Vector3 => [0, 1, 2].map(i => Math.cos(el * RAD) * (Math.cos(az * RAD) * f[i]! + Math.sin(az * RAD) * right[i]!) + Math.sin(el * RAD) * up[i]!) as unknown as Vector3;
-  const eye = world.position.map((x, i) => x + (world.radiusM + s.highM) * up[i]!) as unknown as Vector3, on = (w: Vector3, far: number): Vector3 => eye.map((x, i) => x + far * w[i]!) as unknown as Vector3;
+  const vec3 = (fn: (i: number) => number): Vector3 => [fn(0), fn(1), fn(2)];
+  const up = unit(old.eye.map((x, i) => x - world.position[i]!));
+  const f = unit(old.fwd.map((x, i) => x - up[i]! * dot(old.fwd, up)));
+  const right = cross(f, up);
+  const way = (el: number, az: number): Vector3 => vec3(i => Math.cos(el * RAD) * (Math.cos(az * RAD) * f[i]! + Math.sin(az * RAD) * right[i]!) + Math.sin(el * RAD) * up[i]!);
+  const eye = vec3(i => world.position[i]! + (world.radiusM + s.highM) * up[i]!);
+  const on = (w: Vector3, far: number): Vector3 => vec3(i => eye[i]! + far * w[i]!);
   const suns = s.suns.map(([el, az, kelvin, light], k): Sphere => {
     const far = (1 + 0.4 * k) * AU_M, w = way(el, az), z = unit(cross(w, up)), x = unit(cross(z, w)), radiusM = far * Math.sin(halfWidth(kelvin, light));
 

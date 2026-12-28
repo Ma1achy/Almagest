@@ -19,7 +19,6 @@ fn st_own(i: u32) -> vec4f { return study[STUDY_OWN + i]; }
 fn st_steps() -> f32 { return study[STUDY_FRAME].x; }
 fn st_seed() -> u32 { return bitcast<u32>(study[STUDY_FRAME].z); }
 
-// The whole ray, o from the object's middle and d in the galaxy's own units (length per t), pc: the object's units in one of those.
 struct StRay { o: vec3f, d: vec3f, a: f32, b: f32, speed: f32 }
 fn st_ray(o: vec3f, d: vec3f, per: f32) -> StRay {
   let m = mat3x3f(study[STUDY_AXIS_X].xyz, study[STUDY_AXIS_Y].xyz, study[STUDY_AXIS_Z].xyz);

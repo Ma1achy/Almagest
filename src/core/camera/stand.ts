@@ -11,15 +11,17 @@ export const turnBy = (q: Quat, v: Vector3): Vector3 => {
 
 export const inFrame = (turn: Quat, v: Vector3): Vector3 => mirrored(turnBy(turn, v));
 
-/** The turn that puts a thing's z along `up`, a unit vector of the frame. `heading`, radians, turns it about that, anticlockwise from above; 0 is a fixed way at each place, not north. */
-export function standing(up: Vector3, heading = 0): Quat {
-  const e0 = unit(cross(Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], up)), n0 = cross(e0, up), c = Math.cos(heading), s = Math.sin(heading);
-  const x = mirrored([0, 1, 2].map(i => c * e0[i]! + s * n0[i]!) as unknown as Vector3), y = mirrored([0, 1, 2].map(i => c * n0[i]! - s * e0[i]!) as unknown as Vector3), z = mirrored(up);
+export function standing(up: Vector3, headingRad = 0): Quat {
+  const e0 = unit(cross(Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], up)), n0 = cross(e0, up), c = Math.cos(headingRad), s = Math.sin(headingRad);
+  const east = (i: 0 | 1 | 2) => c * e0[i] + s * n0[i];
+  const north = (i: 0 | 1 | 2) => c * n0[i] - s * e0[i];
+  const x = mirrored([east(0), east(1), east(2)]);
+  const y = mirrored([north(0), north(1), north(2)]);
+  const z = mirrored(up);
   return mat3ToQuat([x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]);
 }
 
-/** The turn that leans z over to `up`, a unit vector on the same axes, after a turn by `yaw`, radians, about it. */
-export const turnTo = (up: Vector3, yaw: number): Quat => {
-  const l = Math.hypot(-up[1], up[0], 1 + up[2]), a = [-up[1] / l, up[0] / l, 0, (1 + up[2]) / l] as const, s = Math.sin(yaw / 2), c = Math.cos(yaw / 2);
+export const turnTo = (up: Vector3, yawRad: number): Quat => {
+  const l = Math.hypot(-up[1], up[0], 1 + up[2]), a = [-up[1] / l, up[0] / l, 0, (1 + up[2]) / l] as const, s = Math.sin(yawRad / 2), c = Math.cos(yawRad / 2);
   return [a[0] * c + a[1] * s, a[1] * c - a[0] * s, a[3] * s, a[3] * c];
 };

@@ -1,67 +1,28 @@
+import { knotDraws, rimBead, polarKnot, barEllipse } from '../knots';
+import { dustLane } from '../lanes';
 import { VolumeKind } from '../../types';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from '../../physics/gas/clouds';
-import type { AnalyticDiscGas } from '../../physics/gas/field';
+import type { showcaseClusters } from '../../generator/star-clusters';
 import { birthplace, sceneDust } from '../../physics/gas/birthplace';
 import { carried, placeContext } from '../../physics/gas/flow/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../../physics/galaxy-model';
 import { oh12 } from '../../physics/gas/light/metallicity';
-import { freeMyr, T_ASSEMBLE } from '../../physics/nebular/front';
+import { freeMyr } from '../../physics/nebular/front';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
-import { SplatArchetype, SplatComponent } from '../../types';
-import {
-  barHook,
-  boxMullerF32,
-  evalYoungMidplaneZ,
-  evalSpiralKinematics,
-  quatFromTangentAndNormal,
-  sampleSfComplexHub,
-  smoothstep01,
-  type GalaxyStructureContext,
-} from '../galaxy-field';
+import { SplatComponent } from '../../types';
+import { barHook, evalSpiralKinematics, smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
+import { quatFromTangentAndNormal } from '../disc/rotation';
+import { evalYoungMidplaneZ } from '../disc/warp';
+import { sampleSfComplexHub } from '../disc/features';
 import type { SplatBufferWriter } from '../writer';
+import { emitNucleus } from './nucleus';
+import { C_ASSOCIATION, C_YOUNG, type StarClusterBudgets } from './cluster-budgets';
+import { emitGlobulars } from './globulars';
+import { associationClock, birthFactor, barShear, OB_STRIDE, ensureObScratch } from './associations';
 
-// ISM interface. The molecular rank supplies kpc and radians and sigma
-// supplies H2 in solar masses per pc². Legacy fields only supply sigma.
-type MolecularSites = {
-  molecularSite?(field: AnalyticDiscGas, id: number, seed: number): { r: number; phi: number };
-};
-const sites = clouds as typeof clouds & MolecularSites;
-
-export function associationClock(seed: number, index: number, timeMyr: number) {
-  const phase = clouds.random(seed, index, 10) * 72 + timeMyr;
-  const generation = Math.floor(phase / 72);
-  const ageMyr = phase - generation * 72;
-  const active = smoothstep01(0, T_ASSEMBLE, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
-  return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
-}
-
-export function birthFactor(ctx: GalaxyStructureContext, birthRadius: number, x: number, y: number): number {
-  const p = ctx.params, q = p.quenchRadius ?? 0, radius = Math.hypot(x, y);
-  const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
-  const quench = 1 - smoothstep01(0, .22, q) * (1 - 1 / (1 + Math.exp(-(birthRadius - q) / .16)));
-  return (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, radius / Math.max(.06, p.bulgeSize)))) * quench * barShear(ctx, radius);
-}
-
-function barShear(ctx: GalaxyStructureContext, radius: number): number {
-  const p = ctx.params;
-  return 1 - .86 * smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen))) * (1 - ctx.wEllip);
-}
-
-const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
-
-let obScratchCap = 0;
-let obF32 = new Float32Array(0);
-const OB_STRIDE = 17;
-
-function ensureObScratch(n: number): Float32Array {
-  if (n > obScratchCap) {
-    obScratchCap = Math.max(n, 4096);
-    obF32 = new Float32Array(obScratchCap * OB_STRIDE);
-  }
-  return obF32;
-}
+export * from './cluster-budgets';
 
 export interface ObRootDonorId {
   readonly family: 'ob-root';
@@ -88,24 +49,12 @@ export interface ObRootDonorCapture {
   readonly records: ObRootDonor[];
 }
 
-export interface StarClusterBudgets {
-  nAgnMax: number;
-  agnLum1e6LsunR: number;
-  agnStrength: number;
-  nGcMax: number;
-  gcLum1e6LsunR: number;
-  gcStrength: number;
-  nObMax: number;
-  obLum1e6LsunR: number;
-  sfActivity: number;
-  exactBudgetMode?: boolean;
-}
-
 export function emitStarClustersSubsystem(
   writer: SplatBufferWriter,
   ctx: GalaxyStructureContext,
   budgets: StarClusterBudgets,
   donorCapture?: ObRootDonorCapture,
+  showcase?: typeof showcaseClusters,
 ): void {
   const p = ctx.params;
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
@@ -113,196 +62,8 @@ export function emitStarClustersSubsystem(
   const chi = ctx.winding;
   const exact = Boolean(budgets.exactBudgetMode);
 
-  const agnStr = Math.min(Math.max(budgets.agnStrength, 0.0), 1.0);
-  if (budgets.nAgnMax > 0 && budgets.agnLum1e6LsunR > 1e-9 && (exact || agnStr > 1e-4)) {
-    const agnCenter = [0, 0, 0];
-    const nConeMax = Math.max(0, budgets.nAgnMax - 1);
-    const gAgn = exact ? 1.0 : Math.pow(agnStr, 0.65);
-    const nConeEff = gAgn * nConeMax;
-    const nConeActive = exact ? nConeMax : Math.min(nConeMax, Math.ceil(nConeEff));
-
-    writer.emit({
-      x: agnCenter[0]!,
-      y: agnCenter[1]!,
-      z: agnCenter[2]!,
-      sx: 0.008,
-      sy: 0.008,
-      sz: 0.008,
-      qx: 0,
-      qy: 0,
-      qz: 0,
-      qw: 1,
-      lum1e6Lsun: budgets.agnLum1e6LsunR * 0.56,
-      u0: 6.3,
-      u1: 0.15,
-      tauV0: 0,
-      microDetail: 0,
-      dustOrNeb: 0,
-      clsId: 2,
-      component: SplatComponent.BULGE,
-      archetype: SplatArchetype.POINT_STAR,
-      seedId: 99000,
-    });
-
-    if (nConeActive > 0 && nConeMax > 0) {
-      const halfConeRad = (Math.min(Math.max(p.agnConeDeg ?? 32, 12), 68) * Math.PI) / 180;
-      let wActiveCone = 0.0;
-      for (let k = 0; k < nConeActive; k++) {
-        const entrance = exact ? 1.0 : Math.min(Math.max(nConeEff - k, 0.0), 1.0);
-        const h =
-          (0.08 + 1.35 * Math.pow(randF32(seed, STREAM_PHOTO_KNOTS, 20000 + k, 0), 0.85)) *
-          (0.35 + 0.65 * Math.pow(agnStr, 0.5));
-        wActiveCone += entrance * Math.exp(-0.55 * h);
-      }
-      const coneTotLum = budgets.agnLum1e6LsunR * 0.44;
-      for (let k = 0; k < nConeActive; k++) {
-        const id = 20000 + k;
-        const entrance = exact ? 1.0 : Math.min(Math.max(nConeEff - k, 0.0), 1.0);
-        const signZ = k % 2 === 0 ? 1 : -1;
-        const h =
-          (0.08 + 1.35 * Math.pow(randF32(seed, STREAM_PHOTO_KNOTS, id, 0), 0.85)) *
-          (0.35 + 0.65 * Math.pow(agnStr, 0.5));
-        const rCone =
-          h * Math.tan(halfConeRad) * Math.sqrt(randF32(seed, STREAM_PHOTO_KNOTS, id, 1));
-        const phi = 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
-        const lx = rCone * Math.cos(phi);
-        const ly = rCone * Math.sin(phi);
-        const lz = signZ * h;
-        const q = quatFromTangentAndNormal(lx, ly, lz, 1, 0, 0);
-        const lumK =
-          entrance * ((coneTotLum * Math.exp(-0.55 * h)) / Math.max(wActiveCone, 1e-8));
-        if (lumK <= 1e-9) continue;
-
-        writer.emit({
-          x: agnCenter[0]! + lx,
-          y: agnCenter[1]! + ly,
-          z: agnCenter[2]! + lz,
-          sx: 0.12 + 0.07 * h,
-          sy: 0.048 + 0.036 * h,
-          sz: 0.048 + 0.036 * h,
-          qx: q[0],
-          qy: q[1],
-          qz: q[2],
-          qw: q[3],
-          lum1e6Lsun: lumK,
-          u0: 6.38,
-          u1: 0.1,
-          tauV0: 0,
-          microDetail: 1.15,
-          dustOrNeb: 0.88,
-          clsId: 2,
-          component: SplatComponent.HALO,
-          archetype: SplatArchetype.AGN_OUTFLOW,
-          seedId: 99100 + k,
-        });
-      }
-    }
-  }
-
-  const gcStr = Math.min(Math.max(budgets.gcStrength, 0.0), 1.2);
-  if (budgets.nGcMax > 0 && budgets.gcLum1e6LsunR > 1e-9 && (exact || gcStr > 1e-4)) {
-    const gGc = exact ? 1.0 : Math.pow(Math.min(gcStr, 1.0), 0.72);
-    const nGcEff = gGc * budgets.nGcMax;
-    const nGcActive = exact ? budgets.nGcMax : Math.min(budgets.nGcMax, Math.ceil(nGcEff));
-
-    if (nGcActive > 0) {
-      const qFlat = Math.min(Math.max(p.bulgeFlat, 0.22), 1.0);
-      const isProlate = Boolean(p.prolate);
-      const cB = Math.cos(ctx.barAngleRad);
-      const sB = Math.sin(ctx.barAngleRad);
-      const rScale =
-        Math.max(p.bulgeSize * (1.0 + 0.38 * ctx.wEllip), 0.08) * (1.0 + 0.35 * Math.min(gcStr, 1.0));
-
-      let gcWActiveSum = 0.0;
-      const gcRecs = new Float32Array(nGcActive * 6);
-
-      for (let i = 0; i < nGcActive; i++) {
-        const id = 30000 + i;
-        const gMag = boxMullerF32(
-          randF32(seed, STREAM_PHOTO_KNOTS, id, 3),
-          randF32(seed, STREAM_PHOTO_KNOTS, id, 4),
-        );
-        const wGclf = Math.pow(10.0, Math.min(Math.max(0.38 * gMag, -0.85), 0.95));
-        const entrance = exact ? 1.0 : Math.min(Math.max(nGcEff - i, 0.0), 1.0);
-        gcWActiveSum += entrance * wGclf;
-
-        const uR = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
-        const uCos = 2 * randF32(seed, STREAM_PHOTO_KNOTS, id, 1) - 1;
-        const phi = 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
-        const uColor = randF32(seed, STREAM_PHOTO_KNOTS, id, 5);
-
-        const r3 = rScale * (0.16 + 3.4 * Math.pow(uR, 1.18));
-        const sinTh = Math.sqrt(Math.max(1 - uCos * uCos, 0));
-        const lx = r3 * sinTh * Math.cos(phi);
-        const ly = r3 * sinTh * Math.sin(phi) * (isProlate ? qFlat : 0.92);
-        const lz = r3 * uCos * (isProlate ? qFlat * 0.96 : 0.52 + 0.48 * qFlat);
-
-        let wx = cB * lx - sB * ly;
-        let wy = sB * lx + cB * ly;
-        let wz = lz;
-
-        const isRedGc = uColor < 0.62 * Math.exp(-r3 / Math.max(1.8 * rScale, 0.15));
-        const sz = 0.0018 + 0.0022 * Math.min(Math.sqrt(wGclf) * 0.4, 1.0);
-        const o = i * 6;
-        gcRecs[o + 0] = wx;
-        gcRecs[o + 1] = wy;
-        gcRecs[o + 2] = wz;
-        gcRecs[o + 3] = sz;
-        gcRecs[o + 4] = isRedGc ? -0.32 : -1.35;
-        gcRecs[o + 5] = wGclf;
-      }
-
-      const denomGc = Math.max(gcWActiveSum, 1e-12);
-      for (let i = 0; i < nGcActive; i++) {
-        const o = i * 6;
-        const entrance = exact ? 1.0 : Math.min(Math.max(nGcEff - i, 0.0), 1.0);
-        const lum = entrance * ((budgets.gcLum1e6LsunR * (gcRecs[o + 5] ?? 1)) / denomGc);
-        if (lum <= 1e-9) continue;
-
-        const wx = gcRecs[o + 0] ?? 0;
-        const wy = gcRecs[o + 1] ?? 0;
-        const wz = gcRecs[o + 2] ?? 0;
-        const sz = gcRecs[o + 3] ?? 0.0025;
-        const logZ = gcRecs[o + 4] ?? -1.2;
-
-        if (ctx.anchors.length < 1600 && entrance > 0.35) {
-          ctx.anchors.push({
-            x: wx,
-            y: wy,
-            z: wz,
-            radius: sz * 4.2,
-            lum1e6Lsun: lum,
-            logAge: 10.06,
-            logZ,
-            kind: 0,
-          });
-        }
-
-        writer.volumeCell({
-          x: wx,
-          y: wy,
-          z: wz,
-          sx: sz,
-          sy: sz,
-          sz,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
-          lum1e6Lsun: lum,
-          u0: 10.06,
-          u1: logZ,
-          tauV0: 0,
-          microDetail: C_GLOBULAR,
-          dustOrNeb: 0,
-          clsId: 0,
-          component: SplatComponent.HALO,
-          archetype: VolumeKind.CLUSTER,
-          seedId: 70000 + i,
-        });
-      }
-    }
-  }
+  emitNucleus({ writer, budgets, p, seed, exact });
+  emitGlobulars({ writer, ctx, budgets, p, seed, exact });
 
   const sfStr = Math.min(Math.max(budgets.sfActivity, 0.0), 1.0);
   if (budgets.nObMax > 0 && budgets.obLum1e6LsunR > 1e-9 && (exact || sfStr > 1e-4)) {
@@ -325,32 +86,19 @@ export function emitStarClustersSubsystem(
     const sepStr = smoothstep01(0.0, 0.45, sep);
     const wEllDusty = ctx.wEllip * smoothstep01(0.25, 0.65, p.dust) * (1.0 - smoothstep01(0.0, 0.35, polar));
 
-
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
     const births: number[] = [];
     let birthSum = 0;
-    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * smoothstep01(0, .05, sfStr) * ASSOCIATION_LIFE * 1e6 : 0;
+    const sfr = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion : 0;
+    const cycleMsun = showcase ? sfr * sfStr * 72e6 : sfr * smoothstep01(0, .05, sfStr) * ASSOCIATION_LIFE * 1e6;
 
     const placed = placeContext(ctx), dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(placed) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
       const u0 = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
-      const u1 = randF32(seed, STREAM_PHOTO_KNOTS, id, 1);
-      const u2 = randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
-      const g1 = boxMullerF32(
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 3),
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 4),
-      );
-      const g2 = boxMullerF32(
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 5),
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 6),
-      );
-      const g3 = boxMullerF32(
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 7),
-        randF32(seed, STREAM_PHOTO_KNOTS, id, 8),
-      );
+      const { u1, u2, g1, g2, g3 } = knotDraws(seed, id);
       const uRole = randF32(seed, STREAM_PHOTO_KNOTS, id, 9);
 
       let x = 0;
@@ -365,21 +113,39 @@ export function emitStarClustersSubsystem(
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
-        const site = sites.molecularSite?.(gas, i, seed);
+        const site = clouds.molecularSite(gas, i, seed, showcase ? true : undefined);
         const hub = sampleSfComplexHub(ctx, u1);
         const radius = site ? site.r / gas.kpcPerUnit : hub?.rShock ?? .1 + 2 * u1;
         const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
         const r = radius * gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
         // source: Corbelli+2017 (M33)
-        const free = freeMyr(clock.ageMyr), downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-        const born = carried(placed, ctx, birthplace(placed.gas!, dust!, i, clock.generation, r, downstream));
-        const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
-        moved = [g1 * dispersion, g2 * dispersion, g3 * dispersion * .32];
-        x = born[0] + moved[0]!;
-        y = born[1] + moved[1]!;
-        z = born[2] + moved[2]!;
-        w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
+        let downstream: number;
+        if (showcase) {
+          const column = Math.max(0, gas.sigma('H2', r, phi));
+          const born = carried(placed, ctx, showcase.birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi));
+          const free = showcase.freeMyr(clock.ageMyr);
+          const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
+          const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
+          downstream = phi + turn;
+          x = ct * born[0] - st * born[1] + g1 * dispersion;
+          y = st * born[0] + ct * born[1] + g2 * dispersion;
+          z = born[2] + g3 * dispersion * .32;
+          moved = [x - born[0], y - born[1], z - born[2]];
+          const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
+          const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
+          w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
+        } else {
+          const free = freeMyr(clock.ageMyr);
+          downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
+          const born = carried(placed, ctx, birthplace(placed.gas!, dust!, i, clock.generation, r, downstream));
+          const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
+          moved = [g1 * dispersion, g2 * dispersion, g3 * dispersion * .32];
+          x = born[0] + moved[0]!;
+          y = born[1] + moved[1]!;
+          z = born[2] + moved[2]!;
+          w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
+        }
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -391,12 +157,7 @@ export function emitStarClustersSubsystem(
         const lx = r * Math.cos(phi);
         const ly = r * Math.sin(phi);
         const lz = warpTilt * rEff + g2 * 0.022 * rEff;
-        const laneTilt = p.prolate ? 1.34 : 1.24 + 0.18 * Math.min(p.warpStrength ?? 0.35, 1.0);
-        const ct = Math.cos(laneTilt);
-        const st = Math.sin(laneTilt);
-        x = lx;
-        y = ct * ly - st * lz;
-        z = st * ly + ct * lz;
+        ({ x, y, z } = dustLane(p, lx, ly, lz));
         w = (0.55 + 1.8 * Math.pow(u0, 2.5)) * evalQuench(r);
         logZ = -0.12;
       } else {
@@ -412,12 +173,7 @@ export function emitStarClustersSubsystem(
           const cxRim = 0.24;
           const cyRim = -0.09;
           const rRimBase = 2.34;
-          const qRim = 0.85;
-          const paRim = 0.34;
-          const cPa = Math.cos(paRim);
-          const sPa = Math.sin(paRim);
-          const beadIdx = i % 18;
-          const beadCenter = ((beadIdx + 0.5) / 18.0) * 2.0 * Math.PI + 0.09 * Math.sin(beadIdx * 2.7 + seed);
+          const { qRim, cPa, sPa, beadCenter } = rimBead(i, seed);
           const phi = u0 < 0.72 ? beadCenter + g1 * 0.058 : 2.0 * Math.PI * u1;
           const drBehind = 0.38 * Math.pow(u2, 1.55);
           const rLoc = rRimBase - drBehind + g2 * 0.022 + 0.04 * Math.sin(3.0 * phi + 1.1);
@@ -454,25 +210,11 @@ export function emitStarClustersSubsystem(
           z = t * cz + g3 * 0.07;
           w = 1.95;
         } else if (polarShare > 1e-4 && uRole < (cursor += polarShare)) {
-          const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
-          const ct = Math.cos(tilt);
-          const st = Math.sin(tilt);
-          const r = 1.48 + 0.84 * u2 + g1 * 0.045;
-          const armP = (i % 2) * Math.PI + 3.2 * Math.log(Math.max(r / 1.5, 0.2));
-          const phi = u1 < 0.70 ? armP + g2 * 0.18 : 2 * Math.PI * u1;
-          const ly = r * Math.sin(phi);
-          const lz = 0.06 * (r - 1.5) * Math.sin(phi) + g3 * 0.024;
-          x = r * Math.cos(phi);
-          y = ct * ly - st * lz;
-          z = st * ly + ct * lz;
+          ({ x, y, z } = polarKnot(p, i, u1, u2, g1, g2, g3));
           w = 1.35;
           logZ = -0.35;
         } else if (!exact && uRole > .84) {
-          const bLen = Math.max(p.barLen, 0.25);
-          const cB = Math.cos(ctx.barAngleRad);
-          const sB = Math.sin(ctx.barAngleRad);
-          const aX2 = ctx.rings?.x2 ?? 0.22 * bLen;
-          const bX2 = 0.80 * aX2;
+          const { bLen, cB, sB, aX2, bX2 } = barEllipse(ctx);
           if (u1 < 0.35) {
             const th = 2.0 * Math.PI * u2;
             const lx = (bX2 + g1 * 0.030 * bLen) * Math.cos(th);
@@ -529,14 +271,18 @@ export function emitStarClustersSubsystem(
 
       const age = 6 + Math.log10(1 + clock.ageMyr);
       const radius = Math.hypot(x, y);
-      w *= barShear(ctx, radius);
-      const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
+      if (showcase) {
+        const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
+        w *= 1 - .86 * shear * (1 - ctx.wEllip);
+      } else w *= barShear(ctx, radius);
+      const edge = !showcase && ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
       const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       birthSum += birth;
       births.push(birth);
-      w = birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
-      // Sample both compact LEGUS clusters and expanding loose associations
-      // in the existing pool. Radii are in pc, converted to Gaussian sigma.
+      w = showcase
+        ? w * (mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr))))
+        : birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
+      // source: LEGUS compact clusters and expanding associations, radii in pc converted to Gaussian sigma.
       const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)
         : 8 * 2 ** (3 * u0) + 1.5 * clock.ageMyr;
       const sz = re / (1.177 * pcPerUnit);

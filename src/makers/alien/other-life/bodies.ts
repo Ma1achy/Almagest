@@ -4,7 +4,10 @@ import { net } from '../lands/net.ts';
 import { type Bone, type Pose, flesh } from '../life-core/beast.ts';
 import type { Root } from '../life-core/accrete.ts';
 export type Flesh = (p: Vector3) => { d: number; part: number; u: number };
-export interface Cloak { cell: number; mat: number | ((p: Vector3, n: Vector3) => number); /** Kelvin and film (nm) at a place. */ uv: (p: Vector3) => [number, number]; tone?: (p: Vector3, n: Vector3, part: number) => Vector3; /** Relief added to the smooth flesh, m, outward. */ more?: (p: Vector3, part: number) => number; rough: number; open?: (p: Vector3, n: Vector3) => number }
+type Kelvin = number;
+type Nanometres = number;
+type Metres = number;
+export interface Cloak { cell: number; mat: number | ((p: Vector3, n: Vector3) => number); uv: (p: Vector3) => [Kelvin, Nanometres]; tone?: (p: Vector3, n: Vector3, part: number) => Vector3; more?: (p: Vector3, part: number) => Metres; rough: number; open?: (p: Vector3, n: Vector3) => number }
 export function cloak(M: Mesh, B: Bone[], S: number, o: Cloak): Mesh { const first = M.nt, f = flesh({ bones: B } as Pose, S), lo: Vector3 = [1e9, 1e9, 1e9], hi: Vector3 = [-1e9, -1e9, -1e9], q: Vector3 = [0, 0, 0]; for (const b of B) for (const p of [b.a, b.b]) for (let i = 0; i < 3; i++) { const r = Math.max(b.ra, b.rb) * Math.max(1, b.deep) + o.rough + 3 * o.cell; lo[i] = Math.min(lo[i]!, p[i]! - r); hi[i] = Math.max(hi[i]!, p[i]! + r); }
   net((x, y, z) => { q[0] = x; q[1] = y; q[2] = z; const e = f(q), d = e.d; return o.more && Math.abs(d) < 3 * o.rough + 2 * o.cell ? d + o.more(q, e.part) : d; }, { lo, hi, cell: o.cell, steep: 1.7, rough: o.rough, mat: o.mat, uv: o.uv, tone: (p, n) => o.tone?.(p, n, f(p).part) ?? [1, 1, 1], ...(o.open ? { open: o.open } : {}) }, M); return outward(M, first); }
 function outward(M: Mesh, from = 0): Mesh { for (let i = from; i < M.nt; i++) { const a = M.f.a[3 * i + 1]!; M.f.a[3 * i + 1] = M.f.a[3 * i + 2]!; M.f.a[3 * i + 2] = a; } return M; }

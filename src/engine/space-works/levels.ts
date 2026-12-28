@@ -1,217 +1,24 @@
-import { convert, type Frame, type Vec3 } from '../../core/camera/frames';
-import {
-  collectorAtSwarmAddress,
-  liftFootPositionAtMoment,
-  type EvaluatedGreatWork,
-  type EvaluatedStationWork,
-  type SwarmShellLevelSummary,
-  type SystemSpaceWorks,
-  type WorkPart,
-  type WorkPartKind,
-} from '../../makers/space-works';
+import type {
+  SpaceWorksLevelContext,
+  SpaceWorksWorldLevels,
+  SpaceSystemCell,
+  SpaceSwarmShellCell,
+  SpaceWorkMarkCell,
+  SpaceWorkBoxCell,
+  SpaceWorkPartsCell,
+  SpaceWorksCostReport,
+} from './cells';
+import type { WorldLevel, Eye, Extent } from '../level/world';
+import { eyePosInSystemMetres, metresPerFrameUnit, toFramePoint, drawInclinedCircle, distM, drawAxisBox } from './geometry';
+import { SPACE_WORK_COLOURS, PART_COLOURS } from './colours';
+import { Shape } from '../debug-picture/scene';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
-import { bodyOf, type StarSystem, type Vector3 } from '../../universe/systems/record';
-import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
-import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
-
-export interface SpaceWorksCostReport {
-  readonly itemsByLevel: Readonly<Record<string, number>>;
-  readonly totalItems: number;
-  readonly trianglesEmitted: number;
-  readonly linesEmitted: number;
-  readonly marksEmitted: number;
-  readonly estimatedBytesPerItem: number;
-}
-
-export interface SpaceWorksLevelContext {
-  readonly systemFrame: Frame;
-  readonly system: StarSystem;
-  readonly works: SystemSpaceWorks;
-}
-
-export interface SpaceSystemCell extends Cell {
-  readonly kind: 'system';
-  readonly context: SpaceWorksLevelContext;
-}
-
-export interface SpaceSwarmShellCell extends Cell {
-  readonly kind: 'swarm-shell';
-  readonly context: SpaceWorksLevelContext;
-  readonly shellSummary: SwarmShellLevelSummary;
-  readonly swarm: EvaluatedGreatWork;
-}
-
-export interface SpaceWorkMarkCell extends Cell {
-  readonly kind: 'work-mark';
-  readonly context: SpaceWorksLevelContext;
-  readonly station: EvaluatedStationWork;
-}
-
-export interface SpaceWorkBoxCell extends Cell {
-  readonly kind: 'work-box';
-  readonly context: SpaceWorksLevelContext;
-  readonly station: EvaluatedStationWork;
-}
-
-export interface SpaceWorkPartsCell extends Cell {
-  readonly kind: 'work-parts';
-  readonly context: SpaceWorksLevelContext;
-  readonly station: EvaluatedStationWork;
-}
+import { bodyOf, type Vector3 } from '../../universe/systems/record';
+import { liftFootPositionAtMoment, collectorAtSwarmAddress, type EvaluatedStationWork, type WorkPart } from '../../makers/space-works';
 
 const BYTES_PER_TRIANGLE = 3 * 8 * 4;
 const BYTES_PER_LINE = 2 * 8 * 4;
 const BYTES_PER_MARK = 12 * 4;
-
-export const SPACE_WORK_COLOURS = {
-  systemInfraredMark: 0xff4478ff,
-  swarmRing: 0xff38a8f8,
-  swarmCollector: 0xff60d8ff,
-  liftTether: 0xffe8e068,
-  greatRing: 0xff98f0b0,
-  groundSlot: 0xff48d090,
-  stationMark: 0xfff2e852,
-  stationBox: 0xffa8b8c8,
-  jointLine: 0xff8894a0,
-} as const;
-
-const PART_COLOURS: Readonly<Record<WorkPartKind, number>> = {
-  hull: 0xffc8d2dc,
-  'spin-ring': 0xffb0d8f0,
-  truss: 0xff7c8692,
-  collector: 0xffb86828,
-  radiator: 0xff6078e8,
-  tank: 0xffd8dce0,
-  engine: 0xff4860a0,
-  mirror: 0xfff4f4e8,
-  dock: 0xff58d8d8,
-  farm: 0xff58b868,
-  shield: 0xff646870,
-  yard: 0xff90a0b0,
-  tether: 0xffe0d860,
-};
-
-function metresPerFrameUnit(frame: Frame): number {
-  // source: IAU 2012 parsec in metres 3.0856775814913673e16
-  return frame.unitPc * 3.0856775814913673e16;
-}
-
-function toFramePoint(posM: Vector3, scaleM: number): FlatPoint {
-  return [posM[0] / scaleM, posM[1] / scaleM, posM[2] / scaleM];
-}
-
-function eyePosInSystemMetres(eye: Eye, systemFrame: Frame): Vec3 {
-  const local = convert(eye.at, systemFrame);
-  const scaleM = metresPerFrameUnit(systemFrame);
-  return [local.offset[0] * scaleM, local.offset[1] * scaleM, local.offset[2] * scaleM];
-}
-
-function distM(a: readonly [number, number, number], b: readonly [number, number, number]): number {
-  return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
-}
-
-function drawAxisBox(
-  scene: FlatScene,
-  frameIdx: number,
-  centerM: Vector3,
-  boxM: Vector3,
-  scaleM: number,
-  colour: number,
-  solidFaces: boolean,
-  insetM = 0,
-): { readonly lines: number; readonly triangles: number } {
-  const hx = Math.max(0.1, 0.5 * boxM[0] - insetM);
-  const hy = Math.max(0.1, 0.5 * boxM[1] - insetM);
-  const hz = Math.max(0.1, 0.5 * boxM[2] - insetM);
-  const corners: FlatPoint[] = [
-    toFramePoint([centerM[0] - hx, centerM[1] - hy, centerM[2] - hz], scaleM),
-    toFramePoint([centerM[0] + hx, centerM[1] - hy, centerM[2] - hz], scaleM),
-    toFramePoint([centerM[0] + hx, centerM[1] + hy, centerM[2] - hz], scaleM),
-    toFramePoint([centerM[0] - hx, centerM[1] + hy, centerM[2] - hz], scaleM),
-    toFramePoint([centerM[0] - hx, centerM[1] - hy, centerM[2] + hz], scaleM),
-    toFramePoint([centerM[0] + hx, centerM[1] - hy, centerM[2] + hz], scaleM),
-    toFramePoint([centerM[0] + hx, centerM[1] + hy, centerM[2] + hz], scaleM),
-    toFramePoint([centerM[0] - hx, centerM[1] + hy, centerM[2] + hz], scaleM),
-  ];
-
-  const edges: readonly (readonly [number, number])[] = [
-    [0, 1], [1, 2], [2, 3], [3, 0],
-    [4, 5], [5, 6], [6, 7], [7, 4],
-    [0, 4], [1, 5], [2, 6], [3, 7],
-  ];
-  for (const [i, j] of edges) {
-    scene.line(frameIdx, corners[i]!, corners[j]!, colour);
-  }
-
-  let triangles = 0;
-  if (solidFaces) {
-    const quads: readonly (readonly [number, number, number, number])[] = [
-      [0, 1, 2, 3],
-      [4, 5, 6, 7],
-      [0, 1, 5, 4],
-      [2, 3, 7, 6],
-      [1, 2, 6, 5],
-      [3, 0, 4, 7],
-    ];
-    for (const [a, b, c, d] of quads) {
-      scene.triangle(frameIdx, corners[a]!, corners[b]!, corners[c]!, colour);
-      scene.triangle(frameIdx, corners[a]!, corners[c]!, corners[d]!, colour);
-      triangles += 2;
-    }
-  }
-  return { lines: edges.length, triangles };
-}
-
-function drawInclinedCircle(
-  scene: FlatScene,
-  frameIdx: number,
-  centerM: Vector3,
-  radiusM: number,
-  incRad: number,
-  nodeRad: number,
-  segments: number,
-  scaleM: number,
-  colour: number,
-): number {
-  const cosI = Math.cos(incRad);
-  const sinI = Math.sin(incRad);
-  const cosN = Math.cos(nodeRad);
-  const sinN = Math.sin(nodeRad);
-
-  const ptAt = (idx: number): FlatPoint => {
-    const a = (2 * Math.PI * idx) / segments;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    return toFramePoint(
-      [
-        centerM[0] + radiusM * (cosN * ca - sinN * sa * cosI),
-        centerM[1] + radiusM * (sinN * ca + cosN * sa * cosI),
-        centerM[2] + radiusM * (sa * sinI),
-      ],
-      scaleM,
-    );
-  };
-
-  let prev = ptAt(0);
-  for (let i = 1; i <= segments; i++) {
-    const next = ptAt(i);
-    scene.line(frameIdx, prev, next, colour);
-    prev = next;
-  }
-  return segments;
-}
-
-export interface SpaceWorksWorldLevels {
-  readonly levels: {
-    readonly 'space-works-system': WorldLevel<SpaceSystemCell>;
-    readonly 'space-works-swarm-shell': WorldLevel<SpaceSwarmShellCell, SpaceSystemCell>;
-    readonly 'space-works-work-mark': WorldLevel<SpaceWorkMarkCell, SpaceSystemCell>;
-    readonly 'space-works-work-box': WorldLevel<SpaceWorkBoxCell, SpaceWorkMarkCell>;
-    readonly 'space-works-work-parts': WorldLevel<SpaceWorkPartsCell, SpaceWorkBoxCell>;
-  };
-  costReport(): SpaceWorksCostReport;
-  resetCost(): void;
-}
 
 export function makeSpaceWorksLevels(
   contexts: readonly SpaceWorksLevelContext[],

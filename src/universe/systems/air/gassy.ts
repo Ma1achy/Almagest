@@ -12,22 +12,22 @@ export type Gassy =
   | { kind: 'brown';   deep: number; top: number; bands: number; lean: number; leanAt: number; oval: number; aurora: number }
     | { kind: 'rubble'; inner: number; outer: number; depth: number }
   | { kind: 'nebula'; parsecs: number; depth: number };
-const skin = (o2: number, level: number, s: number) => { let lo = .05, hi = Math.min(3, det.cbrt(1 / Math.max(o2 * s * s, 1e-9))); for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; if (1 / m + .5 * o2 * (m * s) ** 2 > level) lo = m; else hi = m; } return (lo + hi) / 2; };
-const meanSkin = (o2: number, level: number) => { let a = 0; const n = 64; for (let i = 0; i < n; i++) a += det.whole(skin(o2, level, Math.sqrt(1 - ((i + .5) / n) ** 2)), 3) / n; return det.cbrt(a); };
+const skin = (o2: number, level: number, s: number) => { let lo = .05, hi = Math.min(3, det.cbrt(1 / Math.max(o2 * s * s, 1e-9))); for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; if (1 / m + .5 * o2 * det.whole(m * s, 2) > level) lo = m; else hi = m; } return (lo + hi) / 2; };
+const meanSkin = (o2: number, level: number) => { let a = 0; const n = 64; for (let i = 0; i < n; i++) a += det.whole(skin(o2, level, Math.sqrt(1 - det.whole((i + .5) / n, 2))), 3) / n; return det.cbrt(a); };
 // source: stars-close/shape.py (`rotating`)
 export function flattened(o2: number): { o2: number; level: number; equator: number; pull: number; share: number } {
   let lo = 1, hi = 1.6; for (let i = 0; i < 36; i++) { const m = (lo + hi) / 2; if (meanSkin(o2, m) > 1) lo = m; else hi = m; } const level = (lo + hi) / 2, equator = skin(o2, level, 1); let pull = 0;
-  for (let i = 0; i < 64; i++) { const z = (i + .5) / 64, s = Math.sqrt(1 - z * z), r = skin(o2, level, s); pull += Math.hypot(-s / (r * r) + o2 * r * s, z / (r * r)) / 64; }
+  for (let i = 0; i < 64; i++) { const z = (i + .5) / 64, s = Math.sqrt(1 - z * z), r = skin(o2, level, s); pull += det.hypot(-s / (r * r) + o2 * r * s, z / (r * r)) / 64; }
   return { o2, level, equator, pull, share: Math.sqrt(o2 * det.whole(equator, 3)) };
 }
-export const turningOf = (share: number) => share ** 2 * det.whole(meanSkin(share ** 2, 1 + .5 * share ** 2), 3);
-const own = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => (2 * Math.PI / b.day) ** 2 * det.whole(b.radius, 3) / (G * b.mass);
+export const turningOf = (share: number) => (share * share) * det.whole(meanSkin((share * share), 1 + .5 * (share * share)), 3);
+const own = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => det.whole(2 * Math.PI / b.day, 2) * det.whole(b.radius, 3) / (G * b.mass);
 export const turning = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => Math.min(own(b), turningOf(.99));
 export const spinShare = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => own(b) < 1e-3 ? Math.sqrt(own(b)) : flattened(turning(b)).share;
 /** Depth of a hot star's wind in electrons, from its light: .035 at the 300 000 suns of the study's star; the wind goes as light^1.7 (Kudritzki and Puls 2000), the depth as wind over radius [A]. */
 export const windDepth = (suns: number, radius: number) => clamp(.035 * det.pow(suns / 3e5, 1.7) * (12 / radius), .0005, .2);
 export function gassyOf(b: Body, seed: number): Gassy | null {
-  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * det.whole(SUN_K, 4)), m = b.mass / SUN_KG, R = b.radius / SUN_M;
+  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminosity(b) / (4 * Math.PI * (SUN_M * SUN_M) * 5.670374419e-8 * det.whole(SUN_K, 4)), m = b.mass / SUN_KG, R = b.radius / SUN_M;
   if (b.compact?.kind === 'white dwarf') return !b.feeds && u('rubble') < .04 && T < 25000 ? { kind: 'rubble', inner: 14 + 8 * u('inner'), outer: 45 + 30 * u('outer'), depth: ten(-1 + 1.5 * u('depth')) } : null;      // one in some thirty has dust that is seen (Farihi 2016)
   if (b.make !== 'star' || b.compact || b.birth) return null;
   if (m < .075) return { kind: 'brown', deep: 1.19 * T, top: .985 * T, bands: 5 + 6 * u('bands'), lean: .1 + .35 * u('lean'), leanAt: 2 * Math.PI * u('lean-at'), oval: .22 + .2 * u('oval'), aurora: u('aurora') < .1 ? .4 + 1.2 * u('strong') : .03 };

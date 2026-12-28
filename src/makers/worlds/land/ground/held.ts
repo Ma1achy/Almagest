@@ -7,7 +7,17 @@ import { listOf, type Land } from '../../../../makers/worlds/land/ground/relief'
 import type { Soil } from '../../../../makers/stuffs/land-light';
 
 const MOST = 600 * STORE * STORE, ROOMY = .9 * MOST, DEEP = 21;
-interface Held { mid: number; h: Float32Array; side: number; edge: number; cells: number; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number; /** Width of a sample, m. */ sampleM: number;   soil: Uint8Array | Float32Array; soilAt(x: number, y: number): Soil }
+interface Held {
+  mid: number;
+  h: Float32Array;
+  side: number;
+  edge: number;
+  cells: number;
+  slack: number;
+  sampleM: number;
+  soil: Uint8Array | Float32Array;
+  soilAt(x: number, y: number): Soil;
+}
 interface At { face: number; level: number; i: number; j: number }
 const grounds = new Map<string, Map<number, Held>>(), samples = new WeakMap<Map<number, Held>, number>(), feet = new WeakMap<Map<number, Held>, Vector3>();
 export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
@@ -62,9 +72,10 @@ function ofPatch(land: Land, radiusM: number, at: At, { heightM, shares, waters 
     soilAt: (x, y) => { const k = Math.round(y) * side + Math.round(x), own = shares.subarray(k * list.length, (k + 1) * list.length), all = own.reduce((a, v) => a + v, 0) || 1; return { of: list.flatMap((what, q) => own[q]! > 0 ? [[what, own[q]! / all] as const] : []), water: waters[k]! }; } };
 }
 export function heldWhole(land: Land, radiusM: number): boolean { const all = grounds.get(keyOf(land, radiusM)); return !!all && [0, 1, 2, 3, 4, 5].every(face => all.has(place({ face, level: 0, i: 0, j: 0 }))); }
-/** Height over the sphere, m, that the ground has there at least, by the finest page held; 0 before any came. At least: else a coarse page lifts the eye off a valley's floor before the fine ones are there. */
-export function heldHeight(land: Land, radiusM: number): (d: Vector3) => number { const f = drawnHeight(land, radiusM); return d => { const p = f(d); return p ? p.high - p.slack : 0; }; }
-/** The ground as the finest page held has it: its height, m, by how much that may be off, and how wide its samples are. Null before any came. */
+export function heldHeight(land: Land, radiusM: number): (d: Vector3) => number {
+  const f = drawnHeight(land, radiusM);
+  return d => { const p = f(d); return p ? p.high - p.slack : 0; };
+}
 export interface Drawn { high: number; slack: number; sampleM: number }
 export function drawnHeight(land: Land, radiusM: number): (d: Vector3) => Drawn | null {
   const key = keyOf(land, radiusM);
@@ -74,7 +85,6 @@ export function drawnHeight(land: Land, radiusM: number): (d: Vector3) => Drawn 
     return { high: mid + (h[o]! * (1 - s) + h[o + 1]! * s) * (1 - t) + (h[o + side]! * (1 - s) + h[o + side + 1]! * s) * t, slack, sampleM };
   };
 }
-/** The finest page held at a place, and where in it, in texels. */
 function finest(key: string, d: Vector3): { found: Held; x: number; y: number } | null {
   const all = grounds.get(key), { face, u, v } = faceOf(d); if (!all) return null;
   feet.set(all, d);
@@ -89,8 +99,23 @@ export function heldSoil(land: Land, radiusM: number, d: Vector3): Soil | null {
   const at = finest(keyOf(land, radiusM), d);
   return at && at.found.soilAt(at.x, at.y);
 }
-export function soilOf(names: Page['names'], share: ArrayLike<number>, fifth: number, water: number, list: ReturnType<typeof listOf>): Soil {
-  if (names[0] === PAINTED) return { sent: [0, 1, 2].map(c => (share[c]! / 255) ** 2) as unknown as [number, number, number], water: water / 255 };
-  const w = [0, 1, 2, 3].map(c => share[c]! / 255).concat(fifth / 255), all = w.reduce((a, x) => a + x, 0) || 1;
-  return { of: names.flatMap((n, c) => w[c]! > 0 && list[n] ? [[list[n]!, w[c]! / all] as const] : []), water: water / 255 };
+export function soilOf(
+  names: Page['names'],
+  share: ArrayLike<number>,
+  fifth: number,
+  water: number,
+  list: ReturnType<typeof listOf>,
+): Soil {
+  if (names[0] === PAINTED) {
+    return {
+      sent: [(share[0]! / 255) ** 2, (share[1]! / 255) ** 2, (share[2]! / 255) ** 2],
+      water: water / 255,
+    };
+  }
+  const w = [0, 1, 2, 3].map(c => share[c]! / 255).concat(fifth / 255);
+  const all = w.reduce((a, x) => a + x, 0) || 1;
+  return {
+    of: names.flatMap((n, c) => w[c]! > 0 && list[n] ? [[list[n]!, w[c]! / all] as const] : []),
+    water: water / 255,
+  };
 }

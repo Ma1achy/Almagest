@@ -1,4 +1,3 @@
-
 struct Skin {
   n: vec3f, rough: f32,
   sent: vec3f, front: f32,
@@ -40,7 +39,8 @@ fn told_skin(m: Matter) -> Skin {
   let metal = maker_way.x;
   let sent = maker_told.xyz * (1.0 - metal);
   let front = (maker_front.x + maker_front.y + maker_front.z) / 3.0;
-  return Skin(m.n, clamp(m.rough, LEAST_ROUGH, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0), clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
+  return Skin(m.n, clamp(m.rough, LEAST_ROUGH, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0),
+    clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
     1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal));
 }
 fn told_grow(s: Skin, c: f32) -> vec3f { return s.told_front + (vec3f(1.0) - s.told_front) * (pow(max(1.0 - c, 0.0), 5.0) * (1.0 - s.rough * 0.7)); }
@@ -60,7 +60,9 @@ fn told_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   let hv = normalize(to + out);
   let nh = max(dot(s.n, hv), 0.0);
   let q = nh * nh * (a2 - 1.0) + 1.0;
-  if (max(s.told_front.x, max(s.told_front.y, s.told_front.z)) > 0.0) { o += told_grow(s, max(dot(hv, to), 0.0)) * (a2 / max(3.14159265 * q * q, 1e-30) * told_hidden(a2, nl) * told_hidden(a2, nv) / (4.0 * nv)); }
+  if (max(s.told_front.x, max(s.told_front.y, s.told_front.z)) > 0.0) {
+    o += told_grow(s, max(dot(hv, to), 0.0)) * (a2 / max(3.14159265 * q * q, 1e-30) * told_hidden(a2, nl) * told_hidden(a2, nv) / (4.0 * nv));
+  }
   return o;
 }
 
@@ -110,7 +112,8 @@ fn matter_skin(m: Matter) -> Skin {
   warm += sent - seen;
   front = mix(front, clear * WATER_FRONT, wet);
   return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
-    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
+    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
+      - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
 }
 
 fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
@@ -256,7 +259,7 @@ fn matter_sky_behind(s: Skin, light: vec3f, out: vec3f) -> vec3f { return light 
 
 const PLANCK_LOW = 0.6931472;
 const PLANCK_SPAN = 18.826146;
-// Radiance of a black body in the bands, 2 K to 3e8 K. In Wien's part ln B runs straight in 1 / T, so the steps are joined there.
+// source: Wien approximation, log radiance is linear in reciprocal temperature
 fn planck(ln_kelvin: f32) -> vec3f {
   let steps = f32(matter_table[0].w - 1u);
   let step = PLANCK_SPAN / steps;

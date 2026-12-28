@@ -12,7 +12,6 @@ function plane({ field, w, h, cx, cy }: Window, f: (x: number, y: number, i: num
 const over = (p: Window, f: (x: number, y: number) => number): Float64Array => { const a = new Float64Array(p.w * p.h); plane(p, (x, y, i) => { a[i] = f(x, y); }); return a; };
 const bend = (Y: number) => 2600 * sin(Y / 38000 + 0.4), BENT = bend(6000);
 
-/** Share of vein, 0..1, by order: midrib, side veins, net, fine net. Each order's width follows what it must feed. */
 export function veins(p: Window): Float64Array {
   const px = p.field / p.w, lay = (d: number, w: number) => soft(w * 1.25 + px * 0.6, w * 0.55 - px * 0.2, d) * min(1, w / (px * 0.7));
   let mx = 0, my = 0; plane(p, (x, y) => { const Y = y + 6000; my += abs(Y); mx += abs(x + 23000 + bend(Y) - BENT); });
@@ -71,7 +70,6 @@ export function againstLight(p: Window): Picture {
 }
 
 const STO = 105, DYE: RGB = [0.05, 0.55, 0.75];
-/** Distance to the wall of the cell, um. Walls wave because lobes of one cell grow into the next. */
 function jigsaw(p: Window): Float64Array {
   const q = over(p, (x, y) => {
     const wx = x + 7.5 * sin(y / 4.6 + 2.6 * latticeNoise(x / 30, y / 30, 5)) + 3 * latticeNoise(x / 13, y / 13, 7), wy = y + 7.5 * sin(x / 4.9 + 2.6 * latticeNoise(x / 33, y / 33, 6)) + 3 * latticeNoise(x / 13, y / 13, 8), c = cells(wx / 58, wy / 58, 101);
@@ -90,7 +88,6 @@ export function pores(field: number, reach = 0): Pore[] {
 }
 interface Grain { s: number; u: number; q: number; R: number; z: number }
 const grains = (k: number, n = 11): Grain[] => [-1, 1].flatMap(s => Array.from({ length: n }, (_, i) => ({ s, u: -1.15 + 2.3 * (i + 0.5 + 0.7 * (u01(SEED, k, s, i, 5) - 0.5)) / n, q: u01(SEED, k, s, i, 6), R: 2 + u01(SEED, k, s, i, 7), z: (u01(SEED, k, s, i, 8) - 0.5) * 6 })));
-/** Where the chloroplast we go to lies in the guard cell of the first pore, um, and how it is turned. */
 export const PLASTID = (() => { const g = grains(0).find(g => g.s === 1 && abs(g.u) < 0.13)!, t = 0.5; return { x: -5.3 * sin(t), y: 5.3 * cos(t), turn: t + (g.q - 0.5) * 1.2 }; })();
 export function leafEpidermis(p: Window, mode: 'dic' | 'glow'): Picture {
   const { field, w, h } = p, v = new View(p, field < 90 ? 1.2 : 0.75, 5, 8), n = w * h, glow = mode === 'glow', e = jigsaw(p), P = pores(field, Math.hypot(p.cx, p.cy)), near = new Float64Array(n).fill(1e9), phase = v.phase[2]!, px = v.px;
@@ -135,7 +132,6 @@ export function leafEpidermis(p: Window, mode: 'dic' | 'glow'): Picture {
 }
 
 interface Stack { x: number; y: number; w: number; n: number; t: number }
-/** Piles of thylakoids: middle, width, number of sheets, tilt (um). The one at the origin is where we go on. */
 export const stacks = (() => {
   let kept: Stack[] | undefined;
   return (): Stack[] => {
@@ -150,7 +146,6 @@ export const stacks = (() => {
   };
 })();
 const REP_NM = 15.7, MEM_NM = 4, LUM_NM = 4.5;
-/** Stain across a pile by height z in nm: two membranes to each sack, with lumen between; blurred to the pixel. */
 function sheets(z: number, px: number): number {
   const s = max(px * 0.5, 0.8), v = s * s + (MEM_NM * 0.36) ** 2; let u = z / REP_NM, f = 0; u = (u - floor(u)) * REP_NM;
   for (const c of [REP_NM / 2 - LUM_NM / 2 - MEM_NM / 2, REP_NM / 2 + LUM_NM / 2 + MEM_NM / 2]) for (const k of [-1, 0, 1]) f += exp(-((u - c + k * REP_NM) ** 2) / (2 * v)) * MEM_NM * 0.36 / sqrt(v);
@@ -202,7 +197,6 @@ export function plastid(p: Window, seed = 3): Picture {
   plane(p, (x, y, i) => { const g = clip((t[i]! * (1 + 0.05 * fbm((x - p.cx) / field * 3, (y - p.cy) / field * 3, 153, 2)) - 0.26) / (0.92 - 0.26), 0, 1); out[3 * i] = out[3 * i + 1] = g; out[3 * i + 2] = g * 0.985; });
   return { w, h, a: out };
 }
-/** The same pile, unstained, frozen in ice: a few electrons a square angstrom, seen a little out of focus. Knobs in the lumen are photosystem II. Lengths in nm. */
 export function frozen(p: Window, seed = 5): Picture {
   const { field, w, h } = p, px = field / w, c1 = REP_NM / 2 - LUM_NM / 2 - MEM_NM / 2, c2 = REP_NM / 2 + LUM_NM / 2 + MEM_NM / 2;
   const f = over(p, (x, y) => {
@@ -222,7 +216,6 @@ export function frozen(p: Window, seed = 5): Picture {
   seen.forEach((v, i) => { a[3 * i] = a[3 * i + 1] = a[3 * i + 2] = clip(0.5 + (v - m) / s * 0.17, 0, 1); });
   return { w, h, a };
 }
-/** The face of one sack, felt by a probe in water: photosystem II, in pairs, stands 4 nm proud among the smaller antennas. Lengths in nm. */
 export function membrane(p: Window): Picture {
   const { w, h } = p, z = over(p, (x, y) => {
     let z = 0.25 * fbm(x / 3, y / 3, 171, 3), c = cells(x / 19 + 0.3 * fbm(x / 60, y / 60, 221, 2), y / 19, 173, 0.95);

@@ -1,5 +1,4 @@
-/** Of each river, fall and lake (core.ts): the way to the sun of its old picture, on its own axes, and what is in its water: how it bends light, what it takes, 1/m, and what deep water sends back, at 610, 550 and 465 nm.
- * The maker says the same (`aboutPlace`, `streamOf`; tests/unit/makers/land/rivers.test.ts holds them together), but a link is read before it has come. */
+// source: core.ts (aboutPlace, streamOf; verified by tests/unit/makers/land/rivers.test.ts)
 export const STREAMS: Readonly<Record<string, { sun: readonly number[]; index: number; takes: readonly number[]; deep: readonly number[] }>> = {
   'river gravel': { sun: [-0.1082, 0.7352, 0.6691], index: 1.333, takes: [0.3022, 0.07867, 0.1002], deep: [0.001295, 0.01117, 0.01229] },
   'river torrent': { sun: [-0.1778, 0.7216, 0.6691], index: 1.333, takes: [0.3022, 0.07867, 0.1002], deep: [0.001295, 0.01117, 0.01229] },

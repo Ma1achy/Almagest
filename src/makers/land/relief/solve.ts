@@ -8,7 +8,6 @@ export const AREA_EXPONENT = 0.45;
 // source: ESTIMATE, debris-flow slope exponent
 const HOLLOW = -0.09;
 export interface Net { n: number; off: Int32Array; table: Int32Array | null; dist: Float32Array; distAt: Float32Array | null; W: number }
-/** Regular grid; dist: metres to the eight neighbours in the order of `off`. The outer frame must be marked as outlet. */
 export function regular(W: number, H: number, metric: (i: number, j: number) => number): Net {
   const D = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
   return { n: W * H, W, off: Int32Array.from(D, d => d[0]! + W * d[1]!), table: null, dist: Float32Array.from(D, d => metric(d[0]!, d[1]!)), distAt: null };
@@ -33,8 +32,8 @@ export interface Fields {
   h: Float64Array;
   U: Float32Array;
   K: Float32Array;
-  run: Float32Array; // water shed per cell: cell area times runoff (1 = 1 m a year)
-  kappa: Float32Array | null; // soil creep over softness, m^(2m+1)
+  run: Float32Array;
+  kappa: Float32Array | null;
   limit: Float32Array;
   fix: Uint8Array;
     held?: Int32Array | undefined;
@@ -47,7 +46,7 @@ export class Solver {
     const n = net.n; this.net = net; this.f = f; this.salt = salt; this.G = G;
     this.order = new Int32Array(n); this.pos = new Int32Array(n); this.rec = new Int32Array(n); this.len = new Float32Array(n); this.fill = new Float64Array(n); this.A = new Float64Array(n); this.Q = new Float64Array(n); this.heap = new Heap(f.side ? 6 * n : n); this.pit = new Int32Array(n);
   }
-  count = 0;   /** area where channels begin, m2 */ head: Float64Array | null = null;
+  count = 0;    head: Float64Array | null = null;
     base = -1e9;
     roof = 8200;
   route(): void {

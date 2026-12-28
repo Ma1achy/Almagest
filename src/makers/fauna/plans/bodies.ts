@@ -15,7 +15,14 @@ import { COATS as VESPER_COATS, GLOW } from './records/vesper/coats';
 import { POSES as VESPER_POSES } from './records/vesper/poses';
 import { TEN } from './records/vesper/ten';
 
-export interface Design { plan: Plan; coat?: Coat; poses: Readonly<Record<string, Stance>>; world: 'lyre' | 'sel' | 'vesper' | 'simmer' | 'basin' | 'stillsea'; /** Its living light, for each steradian, in units of the sunlight, of which there are 20. */ glow?: Vector3;   soil?: Vector3 }
+export interface Design {
+  plan: Plan;
+  coat?: Coat;
+  poses: Readonly<Record<string, Stance>>;
+  world: 'lyre' | 'sel' | 'vesper' | 'simmer' | 'basin' | 'stillsea';
+  glow?: Vector3;
+  soil?: Vector3;
+}
 const outline = (n: string): number => { const [lo, hi] = STUDIES[n] ?? [[0, 0, 0], [3.4, 0, 0]]; return Math.max(...hi.map((v, k) => v - lo[k]!)) / 170; };
 const FIRST = Object.fromEntries(IDEAS.map(i => [`first ${i.name}`, { plan: { ...i.plan, cell: outline(`first ${i.name}`) }, poses: { stand: {} }, world: i.world } satisfies Design]));
 // source: cloud/other-peoples

@@ -1,6 +1,6 @@
 import { fbm, mix, noise3D, rnd, sat, smooth } from '../../planet-lava/fast.ts';
 import { MAT, type Patch, cellOf, each, hAt, newPatch, refine } from '../page.ts';
-import { REPOSE, area, ashfall, crater, lava, pond, resetIds, rivers } from '../grow.ts';
+import { REPOSE, ashfall, crater, lava, pond, resetIds, rivers } from '../grow.ts';
 
 const u = (k: number, a: number, s: number) => rnd(k, a, s);
 export const country = (seed: number, amp = 1) => (x: number, y: number) => amp * (170 * fbm(x, y, seed, 9000, 7, 0.47, 20) + 700 * Math.max(0, fbm(x, y, seed + 9, 16000, 8, 0.5, 60)) * smooth(17000, 38000, Math.hypot(x, y)) + 60 * Math.max(0, fbm(x, y, seed + 5, 3500, 5, 0.5, 20)));
@@ -22,7 +22,7 @@ export function strato(o: Strato): Patch {
   ashfall(p, 0, 0, 14, 420, o.wind, MAT.scoria); crater(p, 0, 0, o.crater, o.crater * 0.62, { seed: s, wall: 0.95 });
   each(p, (x, y, q) => { const d = Math.hypot(x, y); p.tint[q] = Math.max(p.tint[q]!, smooth(900, 250, d) * sat(0.45 + 1.3 * fbm(x, y, 6, 500, 6, 0.6, 12))); }); return p;
 }
-void mix; void noise3D; void cellOf; void hAt; void area; void pond;
+void mix; void noise3D; void cellOf; void hAt; void pond;
 
 export interface Cone { x: number; y: number; w: number; years: number; breach?: number; wind?: [number, number] }
 /** Fresh cone: height 0.18 and crater 0.40 of the base width (Wood 1980). Old ones are lowered afterwards by `rivers` with creep. */

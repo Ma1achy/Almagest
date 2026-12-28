@@ -159,7 +159,6 @@ it('keeps an MW analogue flat with a subdominant inner halo', () => {
 
 it('tracks the SPARC BTFR and RAR along the median spiral sequence', () => {
   // Lelli et al. 2019 Table 1, systematic slope range 3.5–4.
-  // Orthogonal scatter 0.026 dex corresponds to ~0.10 dex vertically.
   const sample = sequence('spiral');
   const points = sample.map(btfr);
   const centre = mean(points.map(p => p.x));

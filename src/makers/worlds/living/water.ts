@@ -8,13 +8,16 @@ import { smooth } from '../../../makers/flora/kit';
 import { soaks } from './gas';
 import type { Planet } from './record';
 
-/** What is in the water: living pigment, mg/m3; brown matter dissolved from plants, 1/m at 0.44 um; silt, g/m3; pale chalk or broken shell, 1/m of scattering. */
-export interface Water { chl: number; cdom: number; silt: number; chalk: number; /** What else is dissolved in it: middle and half width, nm, and what it takes there, 1/m. */ dyes?: readonly (readonly [nm: number, half: number, takes: number])[] }
-/** 1/m by nm, every 10 from 300. */
-const PURE = [0.00467, 0.00236, 0.00147, 0.00107, 0.00085, 0.00089, 0.00106, 0.00124, 0.00143, 0.00170, 0.0045, 0.00473, 0.00454, 0.00495, 0.00635, 0.00922, 0.00979, 0.0106, 0.0127, 0.0150, 0.0204, 0.0325, 0.0409, 0.0434, 0.0474, 0.0565, 0.0619, 0.0695, 0.0896, 0.1351, 0.2224, 0.2644, 0.2755, 0.2916, 0.3108, 0.340, 0.410, 0.439, 0.465, 0.516, 0.624, 0.827, 1.231], INFRA = [[720, 1.231], [740, 2.38], [760, 2.60], [800, 2.10], [840, 3.9], [880, 5.6], [900, 6.8], [950, 39]];
-/** nm; absorption A chl^(1 - B), 1/m. */
+export interface Water {
+  chl: number;
+  cdom: number;
+  silt: number;
+  chalk: number;
+  dyes?: readonly (readonly [nm: number, half: number, takes: number])[];
+}
+const PURE = [0.00467, 0.00236, 0.00147, 0.00107, 0.00085, 0.00089, 0.00106, 0.00124, 0.00143, 0.00170, 0.0045, 0.00473, 0.00454, 0.00495, 0.00635, 0.00922, 0.00979, 0.0106, 0.0127, 0.0150, 0.0204, 0.0325, 0.0409, 0.0434, 0.0474, 0.0565, 0.0619, 0.0695, 0.0896, 0.1351, 0.2224, 0.2644, 0.2755, 0.2916, 0.3108, 0.340, 0.410, 0.439, 0.465, 0.516, 0.624, 0.827, 1.231];
+const INFRA = [[720, 1.231], [740, 2.38], [760, 2.60], [800, 2.10], [840, 3.9], [880, 5.6], [900, 6.8], [950, 39]];
 const PIGMENT = [[400, 0.0263, 0.282], [420, 0.0356, 0.299], [440, 0.0403, 0.332], [460, 0.0350, 0.365], [480, 0.0301, 0.377], [500, 0.0230, 0.321], [520, 0.0143, 0.196], [540, 0.0097, 0.090], [560, 0.0062, 0.016], [580, 0.0053, 0.035], [600, 0.0054, 0.092], [620, 0.0065, 0.064], [640, 0.0077, 0.098], [660, 0.0115, 0.121], [680, 0.0182, 0.155], [700, 0.0030, -0.034]];
-/** Degrees; share a steradian of all that is turned; share turned by less. */
 const TURNED = [[0.1, 2983, 0.1254], [0.2, 1028, 0.1717], [0.5, 245.2, 0.2610], [1, 75.9, 0.3522], [2, 21.69, 0.4601], [5, 3.736, 0.6188], [10, 0.9842, 0.7462], [15, 0.4239, 0.8221], [20, 0.2021, 0.8700], [30, 0.0660, 0.9223], [45, 0.01892, 0.9573], [60, 0.00793, 0.9731], [75, 0.00401, 0.9817], [85, 0.002756, 0.9853], [90, 0.002393, 0.9867], [100, 0.001992, 0.9890], [110, 0.00186, 0.9910], [120, 0.001814, 0.9929], [130, 0.001859, 0.9945], [140, 0.002036, 0.9960], [150, 0.002389, 0.9974], [160, 0.003043, 0.9986], [165, 0.003572, 0.9991], [170, 0.004289, 0.9996], [175, 0.004497, 0.9999], [180, 0.004704, 1]] as const;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -29,7 +32,6 @@ export function pigment(nm: number, chl: number): number {
   const u = Math.min(Math.max((nm - 400) / 20, 0), 14.999), i = Math.floor(u), f = (k: number) => PIGMENT[k]![1]! * chl ** (1 - PIGMENT[k]![2]!), v = mix(f(i), f(i + 1), u - i);
   return nm > 700 ? v * smooth(740, 700, nm) : v;
 }
-/** 1/m: taken; turned by the water's own molecules, and by what floats in it. */
 export function optics(w: Water, um: number): { takes: number; molecules: number; grains: number } {
   const nm = um * 1000, brown = Math.min(Math.exp(-0.014 * (nm - 440)), 20);
   return {
@@ -37,7 +39,6 @@ export function optics(w: Water, um: number): { takes: number; molecules: number
     molecules: 1.93e-3 * (550 / nm) ** 4.32, grains: um > 20 ? 0 : (w.chl > 0 ? 0.30 * w.chl ** 0.62 * 550 / nm : 0) + 0.5 * w.silt * (550 / nm) ** 0.3 + w.chalk,
   };
 }
-/** Light turned by less than this, degrees, is blur of the picture and not lost: the peak is too sharp for any other way. */
 export const CUT = 7;
 function between(deg: number, k: 1 | 2): number {
   const d = Math.max(deg, 0.1), i = TURNED.findIndex(p => d <= p[0]);
@@ -61,8 +62,15 @@ export function waterOf(p: Planet): Water {
   const C = p.warmth - 273.15, alive = smooth(-4, 6, C) * smooth(45, 30, C) * smooth(0.002, 0.1, p.gases.o2 ?? 0), cool = 1 + 1.5 * smooth(18, 6, C), haze = p.hazeKind === 'dust' ? 0.02 * p.haze : 0;
   return { chl: 0.12 * alive * cool + 0.01, cdom: 0.003 * alive * cool, silt: haze, chalk: 0, ...p.sea };
 }
-/** Near land: `deep`, m of water; `river`, 0 to 1. Shallows are stirred and fed; rivers bring silt and brown water. */
-export const byShore = (w: Water, deep: number, river: number): Water => { const near = Math.exp(-deep / 25), alive = w.chl > 0.02 ? 1 : 0; return { chl: w.chl * (1 + 5 * near) + 1.2 * river * alive, cdom: w.cdom + (0.03 * near + 0.4 * river) * alive, silt: w.silt + 0.15 * near ** 2 + 5 * river, chalk: w.chalk }; };
+export const byShore = (w: Water, deepM: number, river: number): Water => {
+  const near = Math.exp(-deepM / 25), alive = w.chl > 0.02 ? 1 : 0;
+  return {
+    chl: w.chl * (1 + 5 * near) + 1.2 * river * alive,
+    cdom: w.cdom + (0.03 * near + 0.4 * river) * alive,
+    silt: w.silt + 0.15 * near ** 2 + 5 * river,
+    chalk: w.chalk,
+  };
+};
 
 export const DEPTHS = 16, UPS = 16;
 export const depthAt = (k: number, deepest: number): number => deepest * (k / (DEPTHS - 1)) ** 2;
@@ -101,7 +109,6 @@ export const onLevel = (l: Lit, k: number, up: boolean): number => { let e = 0; 
 export const HEIGHTS = 6, SOURCES = HEIGHTS + 1, INDEX = 1.34, STEEPEST = Math.sqrt(1 - 1 / INDEX ** 2);
 export const TURNS = 64;
 export const WATER_ROWS = 4 + TURNS / 4 + 2 * SOURCES * DEPTHS * UPS + 2 * SOURCES * DEPTHS;
-/** The deepest layer: where a hundredth of a hundredth is left of the clearest colour, at most 400 m. */
 export const deepestOf = (k: readonly number[]): number => Math.min(400, Math.max(20, 9 / Math.min(...k)));
 export type Band = (c: number, f: (um: number) => number) => number;
 export const seaIn = (w: Water, band: Band) => [0, 1, 2].map(c => ({ takes: Math.min(-Math.log(Math.max(band(c, um => Math.exp(-Math.min(4 * optics(w, um).takes, 60))), 1e-26)) / 4, 1e4), molecules: band(c, um => optics(w, um).molecules), grains: band(c, um => optics(w, um).grains) }));

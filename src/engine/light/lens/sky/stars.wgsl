@@ -1,7 +1,7 @@
 struct StarBend {
   hole: vec3f,
   on: f32,
-  r0: f32,        // the eye's distance from it, GM/c^2
+  r0: f32,
   edge: f32,
   lapse: f32,
   least: f32,

@@ -137,7 +137,6 @@ export function haPerMillionLsunR(age: number, logZ: number) {
   return stellarGrid(age, logZ, 0, haBlend);
 }
 
-/** Bolometric UV-NIR (0.09-3.0 um) L_{sun,bol} / L_{sun,r} lookup for CPU dust energy balance. */
 export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fNeb: number): number {
   return stellarGrid(log10AgeYr, log10ZSolar, fNeb);
 }

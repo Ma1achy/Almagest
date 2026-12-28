@@ -12,12 +12,11 @@ describe('dust composition', () => {
       expect(f99(0.44, r) - f99(0.55, r)).toBeGreaterThan(0.95);
       expect(f99(0.44, r) - f99(0.55, r)).toBeLessThan(1.08);
     }
-    // R_V 3.1: A(K)/A(V) ~ 0.11, A(B)/A(V) ~ 1.33; higher R_V is greyer.
+    // source: R_V = 3.1 extinction curve, A(K)/A(V) ≈ 0.11 and A(B)/A(V) ≈ 1.33.
     expect(f99Relative(2.2, 3.1)).toBeCloseTo(0.112, 2);
     expect(f99Relative(0.44, 3.1)).toBeCloseTo(1.34, 1);
     expect(f99Relative(0.44, 5.5)).toBeLessThan(f99Relative(0.44, 4.0));
     expect(f99Relative(0.44, 4.0)).toBeLessThan(f99Relative(0.44, 3.1));
-    // The 2175 A bump weakens relative to V as R_V grows.
     expect(f99Relative(0.2175, 5.5)).toBeLessThan(f99Relative(0.2175, 3.1));
   });
 

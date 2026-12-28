@@ -1,10 +1,16 @@
-import { broken } from '../../core/result';
-import { calibratedPupil } from './stpsf';
+import type { ObsState } from '../../makers/galaxy/obs';
 import { PSF_OUTER_HALF_SPAN_PX } from '../config/psf';
 import { AUTO_EXPOSURE_HIST_BINS, AUTO_EXPOSURE_MIN_LOG2, AUTO_EXPOSURE_MAX_LOG2, EXPOSURE } from '../config/exposure';
-import type { PhysicalCameraPresetId } from '../../makers/galaxy/spectrum/instrument-ids.gen';
 import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
+import type { PhysicalCameraPresetId } from '../../makers/galaxy/spectrum/instrument-ids.gen';
+import type { DiffractionSpikeMode, ViewSurveyModeId, SurveyPresetId } from '../../makers/galaxy/types';
 import { SURVEY_PRESETS } from '../../makers/galaxy/spectrum/survey-presets.gen';
+import { HST_PAD_RADIUS, pupilPhaseScale, evaluatePupilSample } from './telescope/pupil';
+import { fft1dStrided } from './telescope/transform';
+import { broken } from '../../core/result';
+import { calibratedPupil } from './stpsf';
+import { measurePsfFwhmArcsec } from './telescope/profile';
+
 export {
   PSF_OUTER_HALF_SPAN_PX,
   AUTO_EXPOSURE_HIST_BINS,
@@ -12,12 +18,11 @@ export {
   AUTO_EXPOSURE_MAX_LOG2,
   PHYSICAL_CAMERA_PRESETS,
 };
-import { type DiffractionSpikeMode, type SurveyPresetId, type ViewSurveyModeId } from '../../makers/galaxy/types';
 export type { PhysicalCameraPresetId };
 
 export type ApertureShape = 'circular' | 'hexagonal_18' | 'megaprime' | 'gaia_rectangular';
 export type DetectorArchitecture = 'ideal' | 'ccd' | 'h2rg' | 'cmos_abg' | 'retina' | 'mcp' | 'si_as' | 'h4rg_10' | 'hgcdte' | 'insb' | 'bolometer';
-export type ExposureMeteringMode = 'matrix' | 'centre' | 'spot' | 'highlight';
+export type ExposureMeteringMode = NonNullable<ObsState['meteringMode']>;
 export const METERING_PATTERNS: readonly ExposureMeteringMode[] = ['matrix','centre','spot','highlight'];
 export type TonemapOperatorId = 'lupton_asinh' | 'filmic_aces';
 
@@ -69,7 +74,6 @@ export interface PhysicalCameraConfig {
   rotatingSpider?: boolean;
   collectingAreaM2?: number;
   vignetting?: { centre: number; edge: number; radiusDeg: number };
-  /** Local MCP pulse-height bins and delivered FWHM in arcsec. */
   pulseResponse?: Readonly<Record<string, { first: number; widths: readonly number[]; control: 'pulseFuv' | 'pulseNuv' }>>;
   pulseFuv?: number;
   pulseNuv?: number;
@@ -111,7 +115,7 @@ export interface PhysicalCameraConfig {
 
 export interface AutoExposureConfig {
   enabled: boolean;
-  meteringMode: string;
+  meteringMode: ExposureMeteringMode;
   lowPercentile: number;
   highPercentile: number;
   targetKeyLuminance: number;
@@ -206,10 +210,7 @@ export function computeCameraFRatio(cam: Pick<PhysicalCameraConfig, 'apertureDia
   return Math.max(cam.focalLengthM, 1e-4) / Math.max(cam.apertureDiameterM, 1e-4);
 }
 
-/**
- * Compute physical effective light-collecting area A_eff (m^2), strictly proportional to D^2
- * for a fixed dimensionless pupil geometry (doubling D increases A_eff by 4.000x).
- */
+// source: pupil area scales as the square of the aperture diameter
 export function computeEffectiveCollectingAreaM2(
   cam: Pick<
     PhysicalCameraConfig,
@@ -235,238 +236,6 @@ export function computeEffectiveCollectingAreaM2(
   const padFrac = cam.mirrorPadCount * HST_PAD_RADIUS ** 2;
   const netFill = Math.max(fillShape - vaneAreaFrac - padFrac, 0.05);
   return Math.PI * r * r * netFill;
-}
-
-function aaStep(signedDist: number, aaWidth: number): number {
-  const t = 0.5 - signedDist / Math.max(aaWidth, 1e-6);
-  if (t <= 0.0) return 0.0;
-  if (t >= 1.0) return 1.0;
-  return t * t * (3.0 - 2.0 * t);
-}
-
-function sdHexagon(x: number, y: number, a: number): number {
-  const ax = Math.abs(x);
-  const ay = Math.abs(y);
-  return Math.max(ay, 0.86602540378 * ax + 0.5 * ay) - a;
-}
-
-// source: Biretta ISR 2014-10
-const HST_PAD_RADIUS = .065;
-const HST_PADS = [[.8921, 0], [-.4615, .7555], [-.4564, -.7606]].map(
-  ([x, y]) => [(x! - y!) * Math.SQRT1_2, (x! + y!) * Math.SQRT1_2] as const,
-);
-
-// McElwain et al. (2023), projected onto the nominal 6.5 m pupil scale.
-const JWST_FLAT_M = 1.32;
-const JWST_GAP_M = .007;
-const JWST_18_HEX_CENTRES: ReadonlyArray<[number, number]> = (() => {
-  const out: [number, number][] = [];
-  const pitch = (JWST_FLAT_M + JWST_GAP_M) / 3.25;
-  const e1x = pitch;
-  const e1y = 0.0;
-  const e2x = 0.5 * pitch;
-  const e2y = 0.86602540378 * pitch;
-  for (let q = -2; q <= 2; q++) {
-    for (let s = -2; s <= 2; s++) {
-      const ring = Math.max(Math.abs(q), Math.abs(s), Math.abs(q + s));
-      if (ring === 0 || ring > 2) continue;
-      const cx = q * e1x + s * e2x;
-      const cy = q * e1y + s * e2y;
-      out.push([cy, cx]);
-    }
-  }
-  return out;
-})();
-
-/**
- * Evaluate complex exit-pupil amplitude A(u_x, u_y) and optical path difference OPD(u_x, u_y) (in um)
- * at physical pupil coordinates (u_x, u_y) in metres.
- */
-export function evaluatePupilSample(
-  cam: Pick<
-    PhysicalCameraConfig,
-    | 'apertureShape'
-    | 'apertureDiameterM'
-    | 'centralObstructionRatio'
-    | 'spiderVanes'
-    | 'mirrorPadCount' | 'outerPupilRatio'
-    | 'wavefrontRmsNm'
-  > & Partial<Pick<PhysicalCameraConfig, 'detectorType'>>,
-  uxM: number,
-  uyM: number,
-  duM: number,
-): { amp: number; opdUm: number } {
-  const d = Math.max(cam.apertureDiameterM, 1e-5);
-  const rMax = 0.5 * d;
-  const nx = uxM / rMax;
-  const ny = uyM / rMax;
-  const rNorm = Math.hypot(nx, ny);
-  const aaNorm = Math.max(duM / rMax, 1e-4);
-
-  if (rNorm > 1.08 + aaNorm) {
-    return { amp: 0.0, opdUm: 0.0 };
-  }
-
-  let amp = 0.0;
-  if (cam.apertureShape === 'gaia_rectangular') {
-    amp = aaStep(Math.abs(nx) - 1, aaNorm) * aaStep(Math.abs(ny) - .5 / 1.45, aaNorm);
-  } else if (cam.apertureShape === 'hexagonal_18') {
-    const segApothem = JWST_FLAT_M / 6.5;
-    let bestSd = 1e9;
-    for (let i = 0; i < JWST_18_HEX_CENTRES.length; i++) {
-      const c = JWST_18_HEX_CENTRES[i]!;
-      const sd = sdHexagon(nx - c[0], ny - c[1], segApothem);
-      if (sd < bestSd) bestSd = sd;
-    }
-    amp = aaStep(bestSd, aaNorm);
-  } else {
-    const outerCov = aaStep(rNorm - (cam.outerPupilRatio ?? 1), aaNorm);
-    const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-    let distance = rNorm;
-    if (cam.apertureShape === 'megaprime') {
-      const along = (nx + ny) * Math.SQRT1_2;
-      const nearest = Math.max(0, Math.min(.30 / 1.79, along));
-      distance = Math.hypot(along - nearest, (nx - ny) * Math.SQRT1_2);
-    }
-    const innerPass = eps > 1e-4 ? aaStep(eps - distance, aaNorm) : 1.0;
-    amp = outerCov * innerPass;
-  }
-
-  if (amp <= 1e-5) {
-    return { amp: 0.0, opdUm: 0.0 };
-  }
-
-  // source: Stiles-Crawford effect (PMID 8350150)
-  if (cam.detectorType === 'retina')
-    amp *= 10 ** (-.5 * .05 * (rNorm * rMax * 1000) ** 2);
-
-  for (let i = 0; i < cam.spiderVanes.length; i++) {
-    const v = cam.spiderVanes[i]!;
-    const th = (v.angleDeg * Math.PI) / 180.0;
-    const ct = Math.cos(th);
-    const st = Math.sin(th);
-    const off = v.offsetFrac ?? 0.0;
-    const along = nx * ct + ny * st;
-    const perp = -nx * st + ny * ct - off;
-    const halfW = v.widthFrac;
-    if (v.halfChord && along < -0.05) {
-      continue;
-    }
-    const overlap = Math.max(
-      0.0,
-      Math.min(perp + 0.5 * aaNorm, halfW) - Math.max(perp - 0.5 * aaNorm, -halfW),
-    );
-    const vanePass = Math.max(0, 1 - overlap / aaNorm);
-    amp *= vanePass;
-    if (amp <= 1e-5) {
-      return { amp: 0.0, opdUm: 0.0 };
-    }
-  }
-
-  for (let k = 0; k < cam.mirrorPadCount && k < HST_PADS.length; k++) {
-    const [px, py] = HST_PADS[k]!;
-    amp *= aaStep(HST_PAD_RADIUS - Math.hypot(nx - px, ny - py), aaNorm);
-  }
-
-  let opdUm = 0.0;
-  if (cam.wavefrontRmsNm > 0.1) {
-    const rmsUm = cam.wavefrontRmsNm * 1e-3;
-    const r2 = Math.min(rNorm * rNorm, 1.0);
-    if (cam.detectorType === 'retina') {
-      // source: Thibos et al. (PMID 12358314); Salmon & van de Pol (PMID 17137985)
-      // source: Xu (PMID 31044967)
-      const c40 = Math.min(rmsUm, .13 * (d / .006) ** 4);
-      return { amp, opdUm: 6 * Math.sqrt(5) * c40 * r2 * r2 };
-    }
-    const phi = Math.atan2(ny, nx);
-    const zDefocus = Math.sqrt(3.0) * (2.0 * r2 - 1.0);
-    const zSpherical = Math.sqrt(5.0) * (6.0 * r2 * r2 - 6.0 * r2 + 1.0);
-    const zTrefoil = Math.sqrt(8.0) * rNorm * r2 * Math.cos(3.0 * phi);
-    opdUm = rmsUm * (0.55 * zDefocus + 0.58 * zSpherical + 0.35 * zTrefoil);
-  }
-
-  return { amp, opdUm };
-}
-
-const twiddleTables = new Map<number, Float64Array>();
-function twiddleTable(n: number, inverse: boolean) {
-  const key = inverse ? -n : n;
-  let table = twiddleTables.get(key);
-  if (!table) {
-    table = new Float64Array(2 * n);
-    for (let half = 1; half < n; half <<= 1) {
-      const ang = ((inverse ? 1.0 : -1.0) * Math.PI) / half;
-      const stepRe = Math.cos(ang), stepIm = Math.sin(ang);
-      let wRe = 1.0, wIm = 0.0;
-      for (let k = 0; k < half; k++) {
-        table[2 * (half + k)] = wRe;
-        table[2 * (half + k) + 1] = wIm;
-        const next = wRe * stepRe - wIm * stepIm;
-        wIm = wRe * stepIm + wIm * stepRe;
-        wRe = next;
-      }
-    }
-    twiddleTables.set(key, table);
-  }
-  return table;
-}
-
-function fft1dStrided(
-  re: Float64Array,
-  im: Float64Array,
-  offset: number,
-  stride: number,
-  n: number,
-  inverse: boolean,
-): void {
-  let j = 0;
-  for (let i = 0; i < n; i++) {
-    if (i < j) {
-      const ai = offset + i * stride;
-      const aj = offset + j * stride;
-      const tr = re[ai]!;
-      const ti = im[ai]!;
-      re[ai] = re[aj]!;
-      im[ai] = im[aj]!;
-      re[aj] = tr;
-      im[aj] = ti;
-    }
-    let m = n >> 1;
-    while (m >= 1 && j >= m) {
-      j -= m;
-      m >>= 1;
-    }
-    j += m;
-  }
-
-  const twiddles = twiddleTable(n, inverse);
-  for (let len = 2; len <= n; len <<= 1) {
-    const half = len >> 1;
-    for (let start = 0; start < n; start += len) {
-      for (let k = 0; k < half; k++) {
-        const wRe = twiddles[2 * (half + k)]!, wIm = twiddles[2 * (half + k) + 1]!;
-        const uIdx = offset + (start + k) * stride;
-        const vIdx = offset + (start + k + half) * stride;
-        const vr = re[vIdx]! * wRe - im[vIdx]! * wIm;
-        const vi = re[vIdx]! * wIm + im[vIdx]! * wRe;
-        const ur = re[uIdx]!;
-        const ui = im[uIdx]!;
-        re[uIdx] = ur + vr;
-        im[uIdx] = ui + vi;
-        re[vIdx] = ur - vr;
-        im[vIdx] = ui - vi;
-      }
-    }
-  }
-
-  if (inverse) {
-    const invN = 1.0 / n;
-    for (let i = 0; i < n; i++) {
-      const idx = offset + i * stride;
-      re[idx] = re[idx]! * invN;
-      im[idx] = im[idx]! * invN;
-    }
-  }
 }
 
 export function fft2dInPlace(re: Float64Array, im: Float64Array, n: number, inverse = false): void {
@@ -518,25 +287,6 @@ export function realTransfer(re: Float64Array, n: number): Float32Array<ArrayBuf
     }
   }
   return otf;
-}
-
-export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
-  if (cam.detectorType === 'retina' || cam.wavefrontRmsNm <= .1) return 1;
-  const n = 256;
-  const step = 1.1 * cam.apertureDiameterM / n;
-  let weight = 0, sum = 0, second = 0;
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const { amp, opdUm } = evaluatePupilSample(cam,
-        (x + .5 - n / 2) * step, (y + .5 - n / 2) * step, step);
-      const w = amp * amp;
-      weight += w;
-      sum += w * opdUm;
-      second += w * opdUm ** 2;
-    }
-  }
-  const variance = second / weight - (sum / weight) ** 2;
-  return variance > 0 ? cam.wavefrontRmsNm * .001 / Math.sqrt(variance) : 1;
 }
 
 export interface MonochromaticFourierPsfResult {
@@ -598,7 +348,8 @@ export function computeMonochromaticFourierPsf(
 
   fft2dInPlace(re, im, gridSize, false);
 
-  if (cam.seeingFwhmArcsec > 1e-4) {
+  const seeing = cam.seeingFwhmArcsec > 1e-4;
+  if (seeing) {
     for (let i = 0; i < n2; i++) {
       const p = re[i]! * re[i]! + im[i]! * im[i]!;
       re[i] = p;
@@ -619,35 +370,17 @@ export function computeMonochromaticFourierPsf(
       }
     }
     fft2dInPlace(re, im, gridSize, true);
-    const psf = new Float32Array(n2);
-    let sum = 0.0;
-    for (let i = 0; i < n2; i++) {
-      const val = Math.max(re[i]!, 0.0);
-      psf[i] = val;
-      sum += val;
-    }
-    const invSum = sum > 0 ? 1.0 / sum : 1.0;
-    for (let i = 0; i < n2; i++) psf[i] = psf[i]! * invSum;
-    return {
-      gridSize,
-      angularStepArcsec: dThetaArcsec,
-      collectingAreaM2: areaGridM2 > 0 ? areaGridM2 : computeEffectiveCollectingAreaM2(cam),
-      fwhmArcsec: measurePsfFwhmArcsec(psf, gridSize, dThetaArcsec),
-      psf,
-    };
   }
 
   const psf = new Float32Array(n2);
   let totalPower = 0.0;
   for (let i = 0; i < n2; i++) {
-    const p = re[i]! * re[i]! + im[i]! * im[i]!;
-    psf[i] = p;
-    totalPower += p;
+    const power = seeing ? Math.max(re[i]!, 0.0) : re[i]! * re[i]! + im[i]! * im[i]!;
+    psf[i] = power;
+    totalPower += power;
   }
-  const invTot = totalPower > 0 ? 1.0 / totalPower : 1.0;
-  for (let i = 0; i < n2; i++) {
-    psf[i] = psf[i]! * invTot;
-  }
+  const scale = totalPower > 0 ? 1.0 / totalPower : 1.0;
+  for (let i = 0; i < n2; i++) psf[i] = psf[i]! * scale;
 
   return {
     gridSize,
@@ -656,177 +389,6 @@ export function computeMonochromaticFourierPsf(
     fwhmArcsec: measurePsfFwhmArcsec(psf, gridSize, dThetaArcsec),
     psf,
   };
-}
-
-export function measurePsfFwhmArcsec(psf: Float32Array, gridSize: number, angularStepArcsec: number): number {
-  const c = gridSize >> 1;
-  const peak = psf[c * gridSize + c] ?? 0;
-  if (peak <= 0) return 0;
-  const halfMax = 0.5 * peak;
-  const maxR = Math.min(c - 2, 64);
-  const stepR = 0.125;
-  const nAngles = 32;
-
-  let prevVal = peak;
-  let prevR = 0.0;
-  for (let r = stepR; r <= maxR; r += stepR) {
-    let sum = 0.0;
-    for (let a = 0; a < nAngles; a++) {
-      const th = (2.0 * Math.PI * a) / nAngles;
-      sum += sampleCenteredPsfBilinear(psf, gridSize, r * Math.cos(th), r * Math.sin(th));
-    }
-    const v = sum / nAngles;
-    if (v <= halfMax) {
-      const t = (prevVal - halfMax) / Math.max(prevVal - v, 1e-12);
-      const rHalfPx = prevR + Math.min(Math.max(t, 0.0), 1.0) * stepR;
-      return 2.0 * rHalfPx * angularStepArcsec;
-    }
-    prevVal = v;
-    prevR = r;
-  }
-  return 2.0 * maxR * angularStepArcsec;
-}
-
-function sampleCenteredPsfBilinear(psf: Float32Array, n: number, dx: number, dy: number): number {
-  const c = n >> 1;
-  const fx = c + dx;
-  const fy = c + dy;
-  if (fx < 0.0 || fy < 0.0 || fx >= n - 1.001 || fy >= n - 1.001) {
-    return 0.0;
-  }
-  const ix = Math.floor(fx);
-  const iy = Math.floor(fy);
-  const tx = fx - ix;
-  const ty = fy - iy;
-  const r0 = iy * n + ix;
-  const r1 = r0 + n;
-  const v0 = (psf[r0] ?? 0) * (1.0 - tx) + (psf[r0 + 1] ?? 0) * tx;
-  const v1 = (psf[r1] ?? 0) * (1.0 - tx) + (psf[r1 + 1] ?? 0) * tx;
-  return v0 * (1.0 - ty) + v1 * ty;
-}
-
-function cubic(a: number, b: number, c: number, d: number, t: number) {
-  return b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)));
-}
-
-function cubicRow(p: Float32Array, k: number, t: number) {
-  return cubic(p[k-1]!, p[k]!, p[k+1]!, p[k+2]!, t);
-}
-
-function sampleCore(p: Float32Array, n: number, x: number, y: number) {
-  const i = Math.floor(x), j = Math.floor(y);
-  const k = (j + n/2)*n + i + n/2;
-  const t = x-i;
-  return Math.max(0, cubic(cubicRow(p, k-n, t), cubicRow(p, k, t),
-    cubicRow(p, k+n, t), cubicRow(p, k+2*n, t), y-j));
-}
-
-export interface PsfBandSample {
-  wavelengthUm: number;
-  weight: number;
-}
-
-export function psfQuadrature(cam: PhysicalCameraConfig, bandCenterWavelengthUm: number,
-  numSubLambdas: number, bandMix: readonly PsfBandSample[], photonQuantiles?: readonly number[]) {
-  if (numSubLambdas <= 1 && !bandMix.length) return { scales: [1], weights: [1] };
-  const bw = Math.min(Math.max(cam.filterFracBandwidth, 0.02), 0.45);
-  const weights: number[] = [];
-  const scales: number[] = [];
-  const bands = bandMix.length > 0 ? bandMix : [{ wavelengthUm: bandCenterWavelengthUm, weight: 1 }];
-  const totalBandWeight = bands.reduce((sum, band) => sum + band.weight, 0);
-  if (photonQuantiles?.length) {
-    for (const lambda of photonQuantiles) {
-      scales.push(bandCenterWavelengthUm / lambda);
-      weights.push(1 / photonQuantiles.length);
-    }
-  } else for (const band of bands) {
-    const first = weights.length;
-    const samples = Math.max(3, Math.round((numSubLambdas * band.weight) / totalBandWeight));
-    let sampleWeight = 0.0;
-    for (let m = 0; m < samples; m++) {
-      const u = (m / (samples - 1)) * 2.0 - 1.0;
-      const weight = Math.exp(-0.5 * Math.pow(u * 1.45, 4.0));
-      const wavelength = band.wavelengthUm * (1.0 + 0.5 * bw * u);
-      weights.push(weight);
-      scales.push(bandCenterWavelengthUm / wavelength);
-      sampleWeight += weight;
-    }
-    for (let m = first; m < weights.length; m++) {
-      weights[m] = (weights[m]! * band.weight) / (sampleWeight * totalBandWeight);
-    }
-  }
-
-  return { scales, weights };
-}
-
-export function computePolychromaticBandPsf(
-  cam: PhysicalCameraConfig,
-  bandCenterWavelengthUm: number,
-  gridSize: number,
-  angularStepArcsec: number,
-  numSubLambdas = 7,
-  bandMix: readonly PsfBandSample[] = [],
-  pupilSamples = 1,
-  photonQuantiles?: readonly number[],
-): Float32Array {
-  const base = computeMonochromaticFourierPsf(
-    cam,
-    bandCenterWavelengthUm,
-    gridSize,
-    angularStepArcsec,
-    pupilSamples,
-  );
-  if (numSubLambdas <= 1 && bandMix.length === 0) {
-    return base.psf;
-  }
-
-  const n = gridSize;
-  const c = n >> 1;
-  const out = new Float32Array(n * n);
-  const { scales, weights } = psfQuadrature(cam, bandCenterWavelengthUm, numSubLambdas, bandMix, photonQuantiles);
-
-  const core = cam.stpsf ? Math.min(48, (c - 3) / Math.max(...scales)) : 0;
-  const acc = new Float64Array(n * n), cell = new Int32Array(n), part = new Float64Array(n);
-  for (let m = 0; m < scales.length; m++) {
-    const s = scales[m]!;
-    const w = weights[m]! * (s * s);
-    let first = n, last = -1;
-    for (let x = 0; x < n; x++) {
-      const fx = c + (x - c) * s;
-      if (fx < 0.0 || fx >= n - 1.001) continue;
-      first = Math.min(first, x);
-      last = x;
-      cell[x] = Math.floor(fx);
-      part[x] = fx - cell[x]!;
-    }
-    for (let y = 0; y < n; y++) {
-      const dy = y - c, row = y * n, fy = c + dy * s;
-      if (dy * dy < core * core)
-        for (let x = 0; x < n; x++) {
-          const dx = x - c;
-          if (dx * dx + dy * dy < core * core) acc[row + x]! += w * sampleCore(base.psf, n, dx * s, dy * s);
-        }
-      if (fy < 0.0 || fy >= n - 1.001) continue;
-      const iy = Math.floor(fy), ty = fy - iy, psf = base.psf;
-      for (let x = first; x <= last; x++) {
-        if (core && (x - c) * (x - c) + dy * dy < core * core) continue;
-        const r0 = iy * n + cell[x]!, r1 = r0 + n, tx = part[x]!;
-        const v0 = psf[r0]! * (1.0 - tx) + psf[r0 + 1]! * tx;
-        const v1 = psf[r1]! * (1.0 - tx) + psf[r1 + 1]! * tx;
-        acc[row + x]! += w * (v0 * (1.0 - ty) + v1 * ty);
-      }
-    }
-  }
-  let outSum = 0.0;
-  for (let i = 0; i < acc.length; i++) {
-    out[i] = acc[i]!;
-    outSum += acc[i]!;
-  }
-  const invSum = outSum > 0 ? 1.0 / outSum : 1.0;
-  for (let i = 0; i < out.length; i++) {
-    out[i] = out[i]! * invSum;
-  }
-  return out;
 }
 
 export interface DetectorRadiometryResult {

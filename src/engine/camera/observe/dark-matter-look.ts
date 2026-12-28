@@ -1,14 +1,13 @@
+import type { SolarMassPerPc2 } from '../../../core/units';
 import { keyLength, type Key } from '../meter/key';
 import type { DarkObs, DarkRange } from '../../../makers/galaxy/obs';
 
-/** Solar masses per square parsec. One range holds for every view until the user picks another. */
-export const DARK_RANGES: Record<DarkRange, readonly [number, number]> = { galaxy: [.3, 3000], sky: [10, 3000], web: [.03, 300] };
-/** Squared density along the ray, in 1e14 solar masses^2 per kpc^5. */
-const SQUARED_RANGE = [1e-3, 1e4] as const;
+export const DARK_RANGES: Record<DarkRange, readonly [SolarMassPerPc2, SolarMassPerPc2]> = { galaxy: [.3, 3000], sky: [10, 3000], web: [.03, 300] };
+const SQUARED_RANGE_1E14_SOLAR_MASS2_PER_KPC5 = [1e-3, 1e4] as const;
 
 export function darkSettings(o: DarkObs) {
   const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), quantity = o.darkMatterQuantity ?? 'column', squared = quantity === 'squared';
-  const [low, high] = squared ? SQUARED_RANGE : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
+  const [low, high] = squared ? SQUARED_RANGE_1E14_SOLAR_MASS2_PER_KPC5 : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
   return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)),
     dark: mix*(1+.88*(1-mix)), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };

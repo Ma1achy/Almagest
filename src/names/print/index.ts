@@ -3,7 +3,8 @@ import { letters } from './font';
 import { encodeQr, type Matrix } from './qr';
 import { strip } from './strip';
 
-export interface Picture { w: number; h: number; /** RGBA, 8 bits each. */ data: Uint8ClampedArray }
+type Rgba8 = Uint8ClampedArray;
+export interface Picture { w: number; h: number; data: Rgba8 }
 type Ink = readonly [number, number, number];
 const AMBER: Ink = [255, 158, 26], WHITE: Ink = [240, 240, 236], BLACK: Ink = [8, 8, 9], GREEN: Ink = [158, 171, 138], SLATE: Ink = [28, 34, 26];
 export const DESIGNS = {

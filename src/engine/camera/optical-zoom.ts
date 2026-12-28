@@ -1,13 +1,13 @@
+import type { Millimetres } from '../../core/units';
 import { broken } from '../../core/result';
 import { filmDevice } from '../../makers/galaxy/spectrum/film-device';
 import type { ObsState } from '../../makers/galaxy/obs';
 import { cameraFocalPx, type CameraState } from '../../core/camera/state';
 import { instrumentFor } from './state';
 
-export type LensRange = readonly [number, number];
+export type LensRange = readonly [minMm: number, maxMm: number];
 
-// All distances here are mm. A single focal length describes a prime.
-export function lensLimits(native: number, range?: LensRange, unlocked = false) {
+export function lensLimits(native: Millimetres, range?: LensRange, unlocked = false) {
   const [min,max] = range ?? [native,native];
   return {
     min, max, adjustable: unlocked || min < max,
@@ -31,7 +31,7 @@ export function optics(c: CameraState, o: ObsState) {
   return {film, custom, native, focal, relay, ...lensLimits(native,range,o.unlockOptics)};
 }
 
-export function setFocalLength(c: CameraState, o: ObsState, requested: number) {
+export function setFocalLength(c: CameraState, o: ObsState, requested: Millimetres) {
   const lens = optics(c,o);
   const f = lens.resolve(requested);
   if (lens.film) {

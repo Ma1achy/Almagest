@@ -27,24 +27,35 @@ export {
 
 export {
   activeStormsAt,
-  dominantFrontAt,
-  frontalGeometryAt,
   rossbyRadiusM,
   stormName,
   stormTrack,
-  stormVelocityAt,
-  type FrontalGeometry,
   type StormKind,
   type StormRecord,
   type StormTrackPoint,
 } from './sky/storms';
 
 export {
+  dominantFrontAt,
+  frontalGeometryAt,
+  stormVelocityAt,
+  type FrontalGeometry,
+} from './sky/fronts';
+
+export {
   boundaryLayerSpeedFactor,
   busingerDyerPsiM,
   kaimalBandVariance,
   surfaceDrag,
+} from './sky/gusts';
+
+export {
   windAt,
+  type WindOptions,
+  type WindSample,
+} from './sky/wind';
+
+export {
   windForClouds,
   windForParticles,
   windForPlants,
@@ -55,9 +66,7 @@ export {
   type PlantWindView,
   type SandWindView,
   type WaveWindView,
-  type WindOptions,
-  type WindSample,
-} from './sky/wind';
+} from './sky/wind-views';
 
 export {
   classifyHeapsName,
@@ -66,7 +75,6 @@ export {
   CLOUD_KIND_CATALOGUE,
   cloudKindCodeOf,
   cloudKindNameOf,
-  diagnoseSky,
   PRECIPITATION_CODES,
   precipitationCodeOf,
   precipitationKindOf,
@@ -85,7 +93,9 @@ export {
   type SkyDiagnosis,
   type StormCloud,
   type UpperClouds,
-} from './sky/clouds';
+} from './sky/cloud-kinds';
+
+export { diagnoseSky } from './sky/clouds';
 
 export {
   convectiveCellsAt,
@@ -107,12 +117,15 @@ export {
 
 export {
   buildWeatherTile,
-  explainWeatherAt,
-  sampleWeatherTile,
   TILE_CHANNELS,
-  type FastWeatherPoint,
-  type WeatherExplanation,
   type WeatherLevel,
   type WeatherTile,
   type WeatherTileSpec,
 } from './tiles';
+
+export {
+  explainWeatherAt,
+  sampleWeatherTile,
+  type FastWeatherPoint,
+  type WeatherExplanation,
+} from './tile-sample';

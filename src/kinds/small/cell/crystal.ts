@@ -6,7 +6,6 @@ import type { Bed } from '../../../makers/made/small/ladder';
 import type { Picture, Window } from '../view/scope';
 import { add, dot, scale, unit, type Vector3 } from '../view/z';
 
-/** Angstrom between sheets of the rhomb face. */
 const RHOMB = 3.3434, STEP = 2 ** 0.5;
 const cellOf = (a: number, c: number): [Vector3, Vector3, Vector3] => [[a, 0, 0], [-a / 2, a * Math.sqrt(3) / 2, 0], [0, 0, c]];
 export const QUARTZ = ((): { cell: [Vector3, Vector3, Vector3]; base: { e: Element; at: Vector3 }[] } => {
@@ -19,7 +18,6 @@ function lieOf(s: Sand): Lie {
   const g = grain(s, s.target), X = crystal(g), w = sight(s, 1), on = (v: Vector3): Vector3 => [dot(X[0], v), dot(X[1], v), dot(X[2], v)];
   return { R: [on(w.right), on(w.up), on(s.axis)], o: scale(on(g.c), -1e4), sand: s };
 }
-/** The smooth skin meets the sheets of the crystal: a sheet is there where its middle lies under the skin. nm. */
 export function sheets(h: Float64Array, l: Lie): Float64Array { const ph = dot(l.R[2], l.o) / RHOMB, d = RHOMB / 10; return h.map(z => (Math.floor(z / d + ph) - ph) * d); }
 type Skin = (x: number, y: number) => number;
 export function atoms(l: Lie, field: number, deepA: number, skin: Skin, pad: number, z0: number): Atoms {
@@ -68,7 +66,6 @@ export function spot(bed: Bed): Spot {
   const out = { lie, z0, skin, even, a }; spots.set(key, out); return out;
 }
 const keyOf = (m: number) => Math.max(0, Math.round(Math.log(0.12 / m) / Math.log(STEP)));
-/** What the tip of a probe feels: height in false colour, ledges first, then the atoms. nm. */
 export function felt(p: Window, bed: Bed): Picture {
   const { field: nm, w, h } = p, near = clip((Math.log10(60) - Math.log10(nm)) / 0.5, 0, 1), k = keyOf(nm * 1e-9), out = new Float64Array(w * h);
   if (near < 1) { const s = lay(bed, nm * 1e-3), z = blur(sheets(blur(heights(s, w, h, p.cx * 1e-3, p.cy * 1e-3), w, h, 1), lieOf(s)), w, h, Math.max(0.6, 0.8 / (nm / w))); scale01(trace(z, w, h, 0.015, k, 0.3)).forEach((v, i) => { out[i]! += v * (1 - near); }); }

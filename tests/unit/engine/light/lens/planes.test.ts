@@ -65,7 +65,6 @@ it('drifts to displaced planes, including coupling, swap, collapse and the weak 
     for (const distance of [3e6,5e6]) {
       const source = local(distance);
       const result = trace(theta,planes,source);
-      // Independent physical drift/kick integration in local kpc.
       let x = 0, y = 0, vx = theta[0], vy = theta[1];
       for (const centre of [first,second]) {
         x += 1e6*vx;

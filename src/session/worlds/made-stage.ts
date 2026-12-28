@@ -14,8 +14,15 @@ import { RELATED, shipAsk, stationAsk } from './craft-asked';
 import { shipOf } from '../../kinds/space-ship/index';
 import { stationOf } from '../../kinds/space-station/index';
 
-interface View { eye: number[]; look: number[]; up: number[]; lensMm: number; suns: { at: number[]; radiusM: number; kelvin: number; share: number; mirrors: boolean }[]; worlds: { middle: number[]; radiusM: number; kind: string }[] }
-export const VIEWS = views as unknown as Readonly<Record<string, View>>;
+interface View {
+  eye: readonly number[];
+  look: readonly number[];
+  up: readonly number[];
+  lensMm: number;
+  suns: readonly { at: readonly number[]; radiusM: number; kelvin: number; share: number; mirrors: boolean }[];
+  worlds: readonly { middle: readonly number[]; radiusM: number; kind: string }[];
+}
+export const VIEWS: Readonly<Record<string, View>> = views;
 const ROOM_MB: Readonly<Record<string, number>> = { moon: 128, city: 128, swarm: 96, 'wheel-3-day': 128 };
 const UNDER_M = 2000, MOON_M = 1.7374e6, FREE = 5e8;
 
@@ -41,7 +48,9 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
     spheres.push({ ...ground.high < 100 ? { id: 'world', position: at, radiusM: ground.radiusM, temperatureK: 0, albedo: 0.3, gravity: 9.8, air: airOf(WORLDS.wet)! } : ground.kind === 'living' ? livingSphere('world', at, ground.radiusM) : { id: 'world', position: at, radiusM: ground.radiusM, temperatureK: 0, albedo: ground.kind === 'ice' ? 0.6 : 0.12, gravity: 1.6 }, spin: still });
   } else spheres.push({ id: 'world', position: way([0, 0, -(MOON_M + (GROUNDED.has(name) ? UNDER_M : FREE))]), radiusM: MOON_M, temperatureK: 0, albedo: 0.11, gravity: 1.62, spin: still });
   near.filter(w => w !== ground).forEach((w, i) => spheres.push({ ...w.kind === 'living' ? livingSphere(`far ${i + 1}`, way(w.middle), w.radiusM) : { id: `far ${i + 1}`, position: way(w.middle), radiusM: w.radiusM, temperatureK: 0, albedo: 0.12, gravity: 1.6 }, spin: still }));
-  const world = spheres[1]!, offset = scale(world.position, -1), fwd = add(v.look as unknown as Vector3, v.eye.map(x => -x)), l = long(fwd);
+  const world = spheres[1]!, offset = scale(world.position, -1);
+  const fwd: Vector3 = [v.look[0]! - v.eye[0]!, v.look[1]! - v.eye[1]!, v.look[2]! - v.eye[2]!];
+  const l = long(fwd);
   const laid: LaidRecord = { kind: 'made-thing', line, body: 'world', offset, turn, ...ROOM_MB[name] ? { poolWords: ROOM_MB[name] * 2 ** 18 } : {} };
   return succeeded<BodyScene>({ frame, detailed: 1, time: 0n, laid: [laid], look: { eye: add(origin, way(v.eye)), fwd: scale(way(fwd), 1 / l), up: way(v.up), fov: 2 * Math.atan(18 / v.lensMm * 9 / 16) * 180 / Math.PI }, spheres });
 }

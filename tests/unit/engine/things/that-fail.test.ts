@@ -1,6 +1,7 @@
+import { template } from '../../../../src/kinds/template/world';
 import { simulateFrames } from '../gpu/frames';
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
+import { workerCrew, type CrewMessage, type CrewCall } from '../../../../src/engine/jobs/crew';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs, type Crew } from '../../../../src/engine/jobs/queue';
@@ -13,8 +14,8 @@ import { Skeletons, type Plant } from '../../../../src/session/skeletons';
 
 const R = 6e6;
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
-const post = { id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
-  *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } } } as unknown as AnyKind;
+const post: AnyKind = { ...template, id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
+  *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R) as [number, number, number], turn: [0, 0, 0, 1] }, data: {} }; } } };
 const fakeTime = () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); simulateFrames(); };
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -63,9 +64,9 @@ it('says what a cell takes apart from when its worker is taken for hung', async 
   expect(plan.estimateMs).toBeLessThanOrEqual(1000);
   let ended = 0;
   const crew = workerCrew(() => {
-    const worker = { onmessage: null as ((e: { data: CrewReply }) => void) | null, postMessage(call: CrewCall) { void call; }, terminate() { ended++; } };
-    queueMicrotask(() => worker.onmessage?.({ data: { id: 0, ready: true } as never }));
-    return worker as unknown as Worker;
+    const worker = { onmessage: null as ((e: { data: CrewMessage }) => void) | null, postMessage(call: CrewCall) { void call; }, terminate() { ended++; } };
+    queueMicrotask(() => worker.onmessage?.({ data: { id: 0, ready: true } }));
+    return worker;
   }, 1);
   const jobs = new Jobs(crew, () => {});
   jobs.ask(source, 'cell', { kind: 'post' }, 6);
@@ -80,7 +81,18 @@ it('says what a cell takes apart from when its worker is taken for hung', async 
 it('takes detail from plants one at a time where there are too many lines', async () => {
   const kinds = [tree], source = growing(kinds), jobs = new Jobs({ size: 1, stop() {}, run: async (_s, job, data) => source.jobs![job]!.run(data) as object });
   const skeletons = new Skeletons(kinds, jobs), from: FormKey = { species: 'oak', stand: 2, g: 10 };
-  const plant = (pxPerM: number): Plant => ({ kind: tree, from, size: 1, turn: [0, 0, 0, 1], at: [0, 0, 0], heightM: 10, pxPerM, frame: 0, offset: [0, 0, 0], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 });
+  const plant = (pxPerM: number): Plant => ({
+    kind: tree,
+    from,
+    size: 1,
+    turn: [0, 0, 0, 1],
+    at: [0, 0, 0],
+    heightM: 10,
+    pxPerM,
+    frame: 0,
+    offset: [0, 0, 0],
+    axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    metres: 1 });
   const draw = (plants: Plant[]) => { skeletons.draw(new FlatScene(), plants); return skeletons.lines; };
   const many = (grown: number) => Array.from({ length: 300 }, (_, i) => plant(grown * 400 / (1 + i / 10)));
   draw(many(1));

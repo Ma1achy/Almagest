@@ -1,4 +1,3 @@
-// Lengths in metres. `out` is positive where rock stands proud. Used by all landform renderers through their adapters.
 import { hash4, sat, shown, smooth } from '../planet-surfaces/core.ts';
 import { flat, space } from './noise.ts';
 
@@ -9,7 +8,7 @@ export interface Rock {
     relief: number;
     dip?: readonly [number, number];
     stain: number;
-    /** Bearing of the first joint set, rad. */ strike?: number;
+     strike?: number;
   seed: number;
 }
 export const COST = { noise: 0, hash: 0, faces: 0, floors: 0, trees: 0 };
@@ -31,7 +30,6 @@ function blockAt(x: number, y: number, z: number, k: number, J: number, th: numb
   const c = Math.cos(th), s = Math.sin(th), g = Math.floor(k / 5), m = h01(k, 5, 1, seed) < 0.3 ? k + 1000 : g, w = 0.2 * n3(x / (1.7 * J), y / (1.7 * J), z / (2.6 * J), seed + 7), u = (x * c + y * s) / J + w + 9.7 * h01(m, 2, 3, seed), v = (y * c - x * s) / (1.45 * J) - w + 9.7 * h01(m, 4, 3, seed);
   block.edge = 9; block.a = cut(u, m, 11, seed); block.b = cut(v, m, 12, seed);
 }
-/** Everything known of a point on a face. crack 0..1 open joint or parting; tone and pale: a bed's own shade; run: dark water streak; ledge 0..1 near the top of a hard bed. */
 export const face = { out: 0, crack: 0, tone: 0, pale: 0, run: 0, ledge: 0, bed: 0 };
 export function faceOut(R: Rock, x: number, y: number, z: number, fp: number): number {
   COST.faces++; const w = strata(R, x, y, z), s = R.seed, th = (R.strike ?? 0.5); let o = 0, crack = 0;

@@ -1,22 +1,29 @@
 // source: cloud/wild-worlds a1f5b459d life-core/genome.ts
 import { Rand, clamp, mix, sat, smooth } from '../living-ground/kit.ts';
 import type { Pigment } from '../living-ground/light.ts';
+type Radians = number;
+type UnitShare = number;
+type Metres = number;
+type Metres2 = number;
+type Metres3 = number;
 export interface Home { seed: number; g: number; air: number; T: number; wet: number; wind: number; star: number; light: number }
-export interface Organ { L: number;   wide: number; wrap: number; /** Angle to the stem at the foot and how much it turns by the rim, rad: opens (+) into cups, folds down (-) into caps. */ lift: number; turn: number; /** Where along it is widest, 0..1. */ belly: number; ruffle: number; lobes: number; split: number; ribs: number;   gills: number; thick: number; count: number; droop: number }
-export interface Axis { L: number; r: number; taper: number;   up: number; crook: number; coil: number;   n: number; phi: number; angle: number; from: number; swell: number }
-export interface PlantPlan { axes: Axis[]; organ: Organ;   along: number; stems: number; pigment: Pigment;   pale: number; flesh: [number, number, number]; gloss: number; lamp: number; lampAt: number; hue: number; roots: number;   face?: number;   lean?: number }
-export interface Limb { at: number; segs: number; L: number; r: number; /** Angle out from upright, rad, and the bend at each joint. */ splay: number; bend: number; /** Skin between this limb and the body, 0..1 of its length. */ web: number; foot: number;   free: number }
-export interface BeastPlan {   radial: number; L: number;   girth: [number, number, number, number, number]; deep: number; arch: number;   pitch: number; limbs: Limb[]; neck: number; neckUp: number; head: number; snout: number; eyes: number; eye: number; crest: number; feelers: number; tail: number; tailWeb: number;   bag: number; trail: number; plates: number; fur: number; skin: { dark: number; warm: number;   cool: number; pale: number; gloss: number };   mark: number; spots: { feed: number; kill: number; stretch: number; size: number }; lamps: number;   sea?: import('./sea.ts').SeaPart }
-export interface Genome { id: string; line: string; seed: number; kind: 'plant' | 'beast'; /** Metres: a plant's height or a beast's body length. */ size: number; plant?: PlantPlan; beast?: BeastPlan; from?: string }
+export interface Organ { L: number; wide: number; wrap: number; lift: Radians; turn: Radians; belly: UnitShare; ruffle: number; lobes: number; split: number; ribs: number; gills: number; thick: number; count: number; droop: number }
+export interface Axis { L: number; r: number; taper: number; up: number; crook: number; coil: number; n: number; phi: number; angle: number; from: number; swell: number }
+export interface PlantPlan { axes: Axis[]; organ: Organ; along: number; stems: number; pigment: Pigment; pale: number; flesh: [number, number, number]; gloss: number; lamp: number; lampAt: number; hue: number; roots: number; face?: number; lean?: number }
+export interface Limb { at: number; segs: number; L: number; r: number; splay: Radians; bend: Radians; web: UnitShare; foot: number; free: number }
+export interface BeastPlan { radial: number; L: number; girth: [number, number, number, number, number]; deep: number; arch: number; pitch: number; limbs: Limb[]; neck: number; neckUp: number; head: number; snout: number; eyes: number; eye: number; crest: number; feelers: number; tail: number; tailWeb: number; bag: number; trail: number; plates: number; fur: number; skin: { dark: number; warm: number; cool: number; pale: number; gloss: number }; mark: number; spots: { feed: number; kill: number; stretch: number; size: number }; lamps: number; sea?: import('./sea.ts').SeaPart }
+export interface Genome { id: string; line: string; seed: number; kind: 'plant' | 'beast'; size: Metres; plant?: PlantPlan; beast?: BeastPlan; from?: string }
 
 export const LAWS = {
   // source: Greenhill/McMahon buckling, ESTIMATE (E/rho = 1e10/900)
   tall: (d: number, g: number): number => 0.25 * 0.79 * (1.1e7 / (9.81 * g)) ** (1 / 3) * d ** (2 / 3) * 4,
   // source: ESTIMATE, leg radius ~ (m g L)^(1/3) (m)
   leg: (mass: number, g: number, L: number, n: number): number => 0.0052 * (mass * g * L * 10 / Math.max(1, n)) ** (1 / 3),
-  /** Wing area to glide at speed v: S = 2 m g / (rho v^2 C), C = 1. */ wing: (mass: number, g: number, air: number, v: number): number => 2 * mass * 9.81 * g / (1.2 * air * v * v),
+  // source: steady-glide lift S = 2 m g / (rho v^2 C), C = 1
+  wing: (mass: number, g: number, air: number, v: number): Metres2 => 2 * mass * 9.81 * g / (1.2 * air * v * v),
   /* source: ESTIMATE, glide speed ~ m^(1/6) (m/s) */ glide: (mass: number, g: number, air: number): number => 7.5 * mass ** (1 / 6) * Math.sqrt(g / air),
-  /** Gas needed to float a mass, m3: hydrogen in air of this density. */ bag: (mass: number, air: number): number => mass / (1.2 * air * (1 - 2 / 29)),
+  // source: Archimedes buoyancy of H2 (mu = 2) in air (mu = 29)
+  bag: (mass: number, air: number): Metres3 => mass / (1.2 * air * (1 - 2 / 29)),
   /* source: Alexander Froude-number walking, ESTIMATE */ walk: (h: number, g: number, Fr = 0.2): { v: number; stride: number } => ({ v: Math.sqrt(Fr * 9.81 * g * h), stride: 2.3 * h * Fr ** 0.3 }),
     eye: (light: number): number => mix(1.7, 0.8, smooth(0.001, 0.5, light)),
 };
@@ -45,7 +52,6 @@ export function limits(g: Genome, h: Home): { g: Genome; notes: string[]; mass: 
   if (b.bag) { const V = LAWS.bag(mass, h.air), have = vol * b.bag, k = Math.sqrt(V / have) * 1.001;   if (k > 1) { notes.push(`bag grown ${k.toFixed(2)}`); b.girth = b.girth.map(v => Math.min(0.75, v * k)) as BeastPlan['girth']; } }
   const w = b.limbs.filter(l => l.web > 0.5); if (w.length) { const v = LAWS.glide(mass, h.g, h.air), S = LAWS.wing(mass, h.g, h.air, v) / (o.size * o.size), have = w.reduce((s, l) => s + 2 * l.L * 0.42, 0); const k = clamp(Math.sqrt(S / have), 0.7, 2.1); if (Math.abs(k - 1) > 0.05) notes.push(`wings ${k.toFixed(2)}`); w.forEach(l => { l.L = Math.min(2.6, l.L * k); }); } return { g: o, notes, mass };
 }
-/** The same plant with its parts drawn up along the stem: 0 open .. 1 a spindle. Joints swell and shrink as in Mimosa; nothing grows, so every part keeps its length. */
-export function folded(g: Genome, f: number): Genome { if (!g.plant || f <= 0) return g; const p = g.plant, k = 1 - 0.93 * f; return { ...g, id: `${g.id}|${f.toFixed(2)}`, plant: { ...p, axes: p.axes.map((a, i) => i ? { ...a, angle: a.angle * k, up: mix(a.up, 1.1, f), crook: a.crook * mix(1, 0.35, f) } : a), organ: { ...p.organ, lift: p.organ.lift * mix(1, 0.12, f), turn: p.organ.turn * mix(1, 0.1, f), wide: p.organ.wide * mix(1, 0.45, f), droop: p.organ.droop * k, ruffle: p.organ.ruffle * mix(1, 0.4, f) }, lean: mix(1, 0.10, f) } }; }
+export function folded(g: Genome, foldShare: UnitShare): Genome { if (!g.plant || foldShare <= 0) return g; const p = g.plant, k = 1 - 0.93 * foldShare; return { ...g, id: `${g.id}|${foldShare.toFixed(2)}`, plant: { ...p, axes: p.axes.map((a, i) => i ? { ...a, angle: a.angle * k, up: mix(a.up, 1.1, foldShare), crook: a.crook * mix(1, 0.35, foldShare) } : a), organ: { ...p.organ, lift: p.organ.lift * mix(1, 0.12, foldShare), turn: p.organ.turn * mix(1, 0.1, foldShare), wide: p.organ.wide * mix(1, 0.45, foldShare), droop: p.organ.droop * k, ruffle: p.organ.ruffle * mix(1, 0.4, foldShare) }, lean: mix(1, 0.10, foldShare) } }; }
 export const call = (g: Genome): string => { const R = new Rand(g.seed ^ 0x55), a = ['ar', 'el', 'ith', 'or', 'um', 'es', 'ang', 'il', 'ov', 'en', 'ash', 'ur'], b = ['b', 'd', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'th', 'dr', 'h']; for (let i = 0; i < 4; i++) R.u(); let s = ''; const n = 2 + (R.u() < 0.4 ? 1 : 0); for (let i = 0; i < n; i++) s += pick(R, b) + pick(R, a); return s; };
 export { sat };

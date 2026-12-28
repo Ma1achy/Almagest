@@ -8,7 +8,7 @@ import type { Room } from '../core';
 import { sizes, small, starSpec } from '../optics';
 import { FIELDS, type FieldKind, type FieldDisc } from '../../../universe/systems/discs/field';
 
-/** Places in `p`, the order of field.py. */
+// source: field.py
 const [SIG_S, SIG_L, RC, GAM, RIN, CAV, CAVD, H100, FLARE, HL, RMM, , , , , RENV, RHOENV, CC, CAVK, NOISE, ROUT, SEED, , SHARP] = Array.from({ length: 24 }, (_, i) => i) as number[] & { length: 24 };
 export const fieldReach = (f: FieldDisc): number => f.p[ROUT!]!;
 export const fieldNumbers = (f: FieldDisc): Float64Array<ArrayBuffer> => { const a = new Float64Array(41 + 4 * f.gaps.length); a.set(f.p); a[40] = f.gaps.length; f.gaps.forEach((g, i) => a.set(g, 41 + 4 * i)); return a; };
@@ -22,7 +22,6 @@ export const fieldOptics = (um: number): number[] => [...small(um), ...sizes(um,
 const WAVES = 46;
 export function heatNumbers(f: FieldDisc): Float64Array<ArrayBuffer> { const um = Array.from({ length: WAVES }, (_, i) => .12 * (3000 / .12) ** (i / (WAVES - 1))); return Float64Array.from([...um, ...um.flatMap(fieldOptics), f.lum, f.teff]); }
 
-/** Struct Field of kinds/young-disc/belts/field.wgsl. */
 export const FieldRows = new Table('FIELD', { near: ['x', 'y', 'z', 'away'], right: ['x', 'y', 'z', 'pixel'], up: ['x', 'y', 'z', 'width'], fwd: ['x', 'y', 'z', 'height'], star: ['r', 'g', 'b', 'reach'], warm: ['r', 'g', 'b', 'inner'], unit: ['r', 'g', 'b', 'step'],
   wide: ['small', 'large', 'radius', 'power'], tall: ['height', 'power', 'large', 'edge'], hole: ['radius', 'left', 'sharp', 'rough'], fall: ['far', 'dense', 'lands', 'open'], optics: 6, gaps: 12, columns: ['n', 'm', 'nf', 'own'], many: ['n', 'm', 'nf', 'own'], heat: ['n', 'm', 'nf', 'own'], turn: ['done:u32', 'first:u32', 'gaps:u32', 'sand:u32'], seed: ['seed', 'high'] } as const);
 export const fieldCode = () => resolveWgslModule('kinds/young-disc/belts/field.wgsl', { 'kinds/young-disc/belts/field.wgsl': fieldWgsl, 'kinds/young-disc/noise.wgsl': noiseWgsl, 'kinds/young-disc/layer.wgsl': layerWgsl });

@@ -13,10 +13,13 @@ export interface Optics {
   wide?: boolean;
 }
 export interface Gain { label: string;   readE: number;   fullE: number;   ePerStep: number }
+type QuantumEfficiency = readonly [Spectrum] | readonly [red: Spectrum, green: Spectrum, blue: Spectrum];
 export interface Sensor {
-  name: string; width: number; height: number; pixelUm: number;
-  /** Electrons for each photon: one curve, or red, green and blue behind a Bayer pattern (RGGB). */
-  qe: readonly [Spectrum] | readonly [Spectrum, Spectrum, Spectrum];
+  name: string;
+  width: number;
+  height: number;
+  pixelUm: number;
+  qe: QuantumEfficiency;
   gains: readonly [Gain, ...Gain[]];
   bits: number; offset: number;
   darkE: number; darkAtC: number; darkDoublesC: number;
@@ -32,13 +35,16 @@ const R = curve([[380, .03], [420, .06], [440, .04], [540, .06], [560, .12], [58
 export const STOCK_WINDOW = spectrum(curve([[380, 0], [410, .85], [430, .95], [590, .95], [610, .85], [630, .62], [656, .27], [680, .1], [700, .02], [710, 0]]));
 export const CLEAR_WINDOW = spectrum(curve([[380, 0], [400, .9], [420, .97], [680, .97], [700, .5], [710, 0]]));
 // source: ESTIMATE, typical Bayer filter curves
-export const bayer = (peak: number, window: Spectrum) => [R, G, B].map(f => times(spectrum(f), window).map(x => x * peak)) as unknown as [Spectrum, Spectrum, Spectrum];
+export const bayer = (peak: number, window: Spectrum): [Spectrum, Spectrum, Spectrum] => {
+  const channel = (f: (nm: number) => number) => times(spectrum(f), window).map(x => x * peak);
+  return [channel(R), channel(G), channel(B)];
+};
 export const silicon = (peak: number, thick = false) => spectrum(curve(([[320, .3], [350, .5], [400, .78], [450, .92], [500, .98], [550, 1], [600, .99], [650, .95], [700, .88], [750, .78], [800, .66], [850, .53], [900, .38], [950, .22], [1000, .09], [1100, 0]] as const)
   .map(([nm, q]) => [nm, peak * (thick && nm > 600 ? pow(q, .25) : q)] as const)));
 export const box = (from: number, to: number, share = 1) => spectrum(nm => share * clamp((nm + 5 - from) / 10, 0, 1) * clamp((to - nm + 5) / 10, 0, 1));
 
-/** Collecting area, m2. */
-export function area(o: Optics) {
+type SquareMetres = number;
+export function area(o: Optics): SquareMetres {
   const d = o.apertureM, e = o.obstruction ?? 0;
   return Math.PI / 4 * d * d * (1 - e * e) - (o.vanes ? o.vanes.count * o.vanes.widthM * d * (1 - e) / 2 : 0);
 }

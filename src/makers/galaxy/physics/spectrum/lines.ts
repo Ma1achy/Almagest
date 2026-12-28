@@ -1,23 +1,16 @@
 import { C, EV, H, KB, planck } from '../../../../core/light/spectrum-domain';
 
-
-/** Line profile at offset v (km/s) for dispersion sigma, per km/s. */
 export const gaussianProfile = (v: number, sigma: number) =>
   Math.exp(-0.5 * (v / sigma) ** 2) / (Math.sqrt(2 * Math.PI) * sigma);
 
 export const H21 = { nu: 1.420405751768e9, A: 2.8843e-15 } as const;
 const T21 = H * H21.nu / KB;
-/**
- * Optical depth per N_HI (cm^-2) at spin temperature Ts for a profile value
- * phi (per km/s): 3 c^3 A / (32 pi nu^3) (h nu / k Ts) phi, exact in Ts.
- * The familiar form is N = 1.823e18 Ts int tau dv.
- */
+// source: 21 cm opacity 3 c³ A/(32 π ν³) (h ν/k Ts) φ, with N = 1.823e18 Ts ∫ τ dv in the high-temperature limit.
 export function h21OpacityPerColumn(Ts: number, phiPerKms: number) {
   const x = T21 / Ts;
   return 3 * C ** 3 * H21.A / (8 * Math.PI * H21.nu ** 3) * -Math.expm1(-x) / (1 + 3 * Math.exp(-x)) * phiPerKms * 1e-5;
 }
 
-/** CO rotation constant (Hz) and dipole moment (esu cm). */
 const CO = { B0: 57.635968e9, mu: 0.11011e-18 };
 export const coFrequency = (j: number) => 2 * CO.B0 * j;
 export const coEinsteinA = (j: number) =>
@@ -28,7 +21,6 @@ function coLevel(j: number, T: number) {
   for (let k = 0; k < 400; k++) { const t = (2 * k + 1) * Math.exp(-e(k)); z += t; if (k > 5 && t < 1e-12 * z) break; }
   return (2 * j + 1) * Math.exp(-e(j)) / z;
 }
-/** Optical depth per CO column (cm^-2) of J -> J-1 in LTE at Tex, for profile phi (per km/s). */
 export function coOpacityPerColumn(j: number, Tex: number, phiPerKms: number) {
   const nu = coFrequency(j);
   return C ** 3 / (8 * Math.PI * nu ** 3) * coEinsteinA(j) * coLevel(j, Tex) * Math.expm1(H * nu / (KB * Tex)) * phiPerKms * 1e-5;
@@ -42,7 +34,7 @@ export const X_CO = 2e20;
 
 export const lineExcess = (nu: number, Tex: number, bg: number, tau: number) => (planck(nu, Tex) - bg) * -Math.expm1(-tau);
 
-/** Photons per annihilated positron in the 511 keV line: 2 (1 - 3/4 f_Ps), f_Ps the positronium share (0.93-1). */
+// source: Two photons from direct annihilation or para-positronium, 2 (1 − 3 f_Ps/4), positronium share 0.93–1.
 export const annihilationPhotons = (fPs = 0.97) => 2 * (1 - 0.75 * fPs);
 export const E511 = 510998.95 * EV;
 export const AL26 = { erg: 1.80863e6 * EV, perDecay: 0.997, meanLifeS: 1.034e6 * 3.15576e7, massG: 26 * 1.66054e-24 } as const;

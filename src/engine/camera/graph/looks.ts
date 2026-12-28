@@ -1,3 +1,4 @@
+import type { Kelvin } from '../../../core/units';
 import type { ObsState } from '../../../makers/galaxy/obs';
 import { CONE_XYZ, type Hydrogen } from '../../../makers/galaxy/physics/cones';
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
@@ -5,8 +6,7 @@ import { hardware } from './hardware';
 
 export interface Look {
   name: string;
-  /** Colour temperature (K) that renders neutral. 5772 is sunlight, as film and cameras are balanced for the daytime sun; the chroma gain
-   *  turns what lies either side of it into colour. 5000 is the press habit of balancing on a whole spiral galaxy, which makes sunlight blue. */
+  // source: daylight film balance at 5772 K, whole-spiral photographic balance at 5000 K
   white: White;
   atRest: boolean;
   hydrogen: Hydrogen;
@@ -57,13 +57,15 @@ export function lookFor(o: ObsState): Look | undefined {
 type Mat3 = readonly (readonly number[])[];
 const times = (a: Mat3, b: Mat3) => a.map(r => b[0]!.map((_, j) => r.reduce((s, v, k) => s + v*b[k]![j]!, 0)));
 const apply = (a: Mat3, v: readonly number[]) => a.map(r => r.reduce((s, x, i) => s + x*v[i]!, 0));
-function inverse(m: Mat3): Mat3 {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m as number[][] as [[number, number, number], [number, number, number], [number, number, number]];
+type Triple = readonly [number, number, number];
+type Square = readonly [Triple, Triple, Triple];
+function inverse(m: Square): Mat3 {
+  const [[a, b, c], [d, e, f], [g, h, i]] = m;
   const A = e*i-f*h, B = f*g-d*i, C = d*h-e*g, det = a*A+b*B+c*C;
   return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
 }
-const BRADFORD: Mat3 = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
-const RGB_XYZ: Mat3 = [[.4123908, .3575843, .1804808], [.212639, .7151687, .0721923], [.0193308, .1191948, .9505322]];
+const BRADFORD: Square = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
+const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], [.212639, .7151687, .0721923], [.0193308, .1191948, .9505322]];
 export const LUMA = [.212639, .715169, .072192] as const;
 
 /** Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K. */
@@ -95,8 +97,7 @@ export const OLD_FILMS = {
   'planet-geology': { mix: PLAIN, power: 0, curve: { gain: 1.05, a: 1.506, b: .06, c: 1.458, d: .59, e: .1 }, card: 1 },
 } as const satisfies Record<string, OldFilm>;
 export type OldFilmId = keyof typeof OLD_FILMS;
-/** What a look shows as white: a black body, K, to which the eye has got used; or the light `card` (its three channels), by a gain on each of the screen's colours that leaves its brightness alone. */
-export type White = number | 'screen' | { card: readonly [number, number, number] };
+export type White = Kelvin | 'screen' | { card: readonly [number, number, number] };
 export function lookMatrix(white: White): number[][] {
   const screen = apply(RGB_XYZ, [1, 1, 1]), from = apply(BRADFORD, typeof white === 'number' ? planckXyz(white) : screen), to = apply(BRADFORD, screen);
   const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? to[i]!/from[i]! : 0));
@@ -114,8 +115,11 @@ export function lookMatrix(white: White): number[][] {
 export const SUNLIGHT = 5772, STARLIGHT = 4400;
 const CAMERA_WHITE = 5900;
 
-/** The white a visitor has set, K; undefined where it is left to the picture. */
-export const whiteAsked = (o: ObsState): number | undefined => ({ sunlight: SUNLIGHT, starlight: STARLIGHT, kelvin: Math.min(25000, Math.max(1700, o.whiteKelvin ?? SUNLIGHT)), auto: undefined })[o.whiteBalance ?? 'auto'];
+export const whiteAsked = (o: ObsState): Kelvin | undefined => ({
+  sunlight: SUNLIGHT,
+  starlight: STARLIGHT,
+  kelvin: Math.min(25000, Math.max(1700, o.whiteKelvin ?? SUNLIGHT)),
+  auto: undefined })[o.whiteBalance ?? 'auto'];
 
 export function whiteFor(o: ObsState): { to: number; auto: boolean; matrix: number[][] } | undefined {
   const look = lookFor(o);
@@ -157,7 +161,15 @@ function setFilm(out: Float32Array, film: OldFilm) {
   film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
   if (film.curve) { const { a, b, c, d, e, gain, wide } = film.curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); } else out[12] = film.power;
 }
-export function lookUniform(look: Look | undefined, height: number, peak: number, white?: ReturnType<typeof whiteFor>, world?: Look, lit?: FilmUse & { metered?: boolean }, glareMost = 0): Float32Array<ArrayBuffer> {
+export function lookUniform(
+  look: Look | undefined,
+  height: number,
+  peak: number,
+  white?: ReturnType<typeof whiteFor>,
+  world?: Look,
+  lit?: FilmUse & { metered?: boolean },
+  glareMost = 0
+): Float32Array<ArrayBuffer> {
   const out = new Float32Array(LOOK_FLOATS);
   if (white) { white.matrix.forEach((row, i) => out.set(row, 20 + 4*i)); out[23] = white.auto ? 2 : 1; }
   if (!look) return out;

@@ -2,7 +2,7 @@ import { params as p } from '../data/params';
 import { normal } from '../halo';
 import type { GasMasses } from './masses';
 
-const area = 2 * Math.PI * 1e6; // kpc radii, pc² columns
+const area = 2 * Math.PI * 1e6;
 
 // Condition independent log-size and gas draws on the observed diameter
 // covariance. Gaussian posterior in ln radii, with xGASS IQR converted
@@ -86,8 +86,6 @@ function sweptColumn(s: Swept, l: number, r: number) {
 
 type MolecularData = { readonly masses: GasMasses; readonly lH2: number; readonly ring?: ReturnType<typeof milkyWayMolecular>; readonly swept?: Swept };
 
-/** Molecular surface density, Msun/pc^2 at r kpc. A free function on plain
- * data, so the LOD worker's structured clone of the profiles still works. */
 export function molecularColumn(g: MolecularData, r: number) {
   if (g.ring) return g.ring.scale * MW_H2_SHAPE(r) + g.ring.cmz * Math.exp(-r / MW_CMZ_SCALE) / (area * MW_CMZ_SCALE ** 2);
   if (g.swept) return sweptColumn(g.swept, g.lH2, r);
@@ -135,7 +133,6 @@ export class GasProfiles {
   readonly hiProfileClamped: boolean;
   readonly rHIeff: number;
 
-  /** Milky Way molecular profile: cumulative mass outside r on a fine grid (kpc). */
   readonly ring?: ReturnType<typeof milkyWayMolecular>;
 
   readonly swept?: Swept;
@@ -193,7 +190,6 @@ export class GasProfiles {
     return molecularColumn(this, r);
   }
 
-  /** Radius (kpc) outside which a share of the molecular gas lies: the inverse of outside('H2'). `guess` is the exponential disc's own answer. */
   molecularRadius(share: number, guess: number) {
     const shaped = this.ring ?? this.swept;
     if (!shaped) return guess;

@@ -3,7 +3,7 @@
 // source: photoreal/tools/objects/discs-systems/belts.py, field.py
 struct Belts {
   near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,
-  star: vec4f, warm: vec4f, wave: vec4f, unit: vec4f, turn: vec4u,   // light at 1 au, how far belts go; h nu / k over 5772 K, root of the star's light; um; light of 1; passes done, first row, belts, steps
+  star: vec4f, warm: vec4f, wave: vec4f, unit: vec4f, turn: vec4u,
   all: array<vec4f, 16>,
 }
 @group(0) @binding(0) var<uniform> m: Belts;

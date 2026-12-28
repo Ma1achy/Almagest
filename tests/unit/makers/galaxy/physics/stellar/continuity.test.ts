@@ -1,16 +1,18 @@
+import { MEASURED as PRESETS } from '../../measured';
 import { BAR_Q, barShape } from '../../../../../../src/makers/galaxy/physics/stellar/bar';
 import { ClusterFrame } from '../../../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';
 import { defaultCamera } from '../../../../../../src/core/camera/state';
 import { VolumeKind } from '../../../../../../src/makers/galaxy/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../../../../../src/makers/galaxy/presets/procedural/index';
+import { f16BitsToF32, generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
+import { generateGalaxySplats } from '../../../../../../src/makers/galaxy/presets/procedural/emission';
 import { buildGalaxyScene } from '../../../../../../src/makers/galaxy/scene/galaxy-spec';
 import { GalaxyPotential } from '../../../../../../src/makers/galaxy/physics/potential';
 import { findScenario as accepted, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
 import { stellarLight } from '../../../../../../src/makers/galaxy/scene/stellar/populations';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../../../../../src/makers/galaxy/physics/galaxy-model';
-import { associationClock } from '../../../../../../src/makers/galaxy/subsystems/stars/star-clusters';
+import { associationClock } from '../../../../../../src/makers/galaxy/subsystems/stars/associations';
 import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../../../../../src/makers/galaxy/types';
 
 const controls = {
@@ -23,8 +25,6 @@ const controls = {
   coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
-const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
@@ -128,7 +128,7 @@ it('preserves spiral dust heating when the camera resolves the bright tail', () 
   const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
   expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
   expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
-  // The diffuse field stores its effective log age in half precision: 5.1e-5 apart on 24 December 2026.
+  // source: Measured effective log age difference 5.1e-5 in half precision on 24 December 2026.
   expect(Math.abs(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun - 1)).toBeLessThan(1e-4);
 });
 
@@ -205,7 +205,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
     if (x < -.6) left += light;
     if (x > .6) right += light;
   }
-  // The profile of makers/galaxy/physics/stellar/bar.ts over the same slice.
+  // source: Profile in makers/galaxy/physics/stellar/bar.ts.
   let s0 = 0, s2 = 0;
   for (let i = 0; i < 40; i++) for (let j = 0; j < 100; j++) {
     const v = (j + .5) / 250, s = barShape((i + .5) / 100, v, BAR_Q);
@@ -229,7 +229,6 @@ it('lights a scene of a given mass by the stars it forms, and finds that mass ag
   for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical, findScenario('milky_way')!.params, findScenario('real_m33')!.params]) {
     const { stellarMass, recentLight } = stellarBudget(p), ctx = buildGalaxyStructureContext(p), light = stellarLight(p, ctx);
     expect(lightOfMass(p, stellarMass).light / (p.intrinsicLum1e6LsunR * 1e6)).toBeCloseTo(1, 9);
-    // The light drawn as stars under 1 Gyr is the light the mass was found with.
     if (p !== PRESETS.elliptical) expect((light.ob + light.hii + light.dispersed + light.field + light.resolved) / recentLight).toBeCloseTo(1, 1);
   }
 });

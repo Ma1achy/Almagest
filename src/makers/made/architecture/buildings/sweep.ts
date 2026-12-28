@@ -1,9 +1,8 @@
-// @ts-nocheck
 // source: cloud/architecture 3d05d7467 buildings/sweep.ts
 import { type Face, type Hands, type Vector3, add, cross, mix, noise, sat, scale, smooth, sub, tint, unit } from './solid.ts';
 import { MATTER } from './matter.ts';
 import { type Frame3, type Roof, layCover, place, thatch } from './house/cover.ts';
-import { type Shape, dim, shapeRise, slope, turnUp } from './shape.ts';
+import { dim, shapeRise, slope, turnUp } from './shape.ts';
 export function shaped(H: Hands, F: Frame3, R: Roof, w: number, d: number, z: number, wear: number): void {
   const S = R.shape!, { T, peak, e0 } = dim(R, d), r = H.r, hip = S.form !== 'gable', V = hip ? R.eaves : R.verge, g = S.form === 'hip' ? 1 : S.form === 'gable' ? 0 : S.hipped ?? 0.5, lost = R.lost ?? 0, sd = H.seed & 255, px = H.px(place(F, w / 2, d / 2, z + peak * 0.5)), under = S.under ?? R.timber, edge = S.edge ?? 0.10;
   if (lost > 0.97) return; 

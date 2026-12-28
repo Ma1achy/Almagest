@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { attempt, attemptAsync, broken, failed, succeeded, type Result } from '../../core/result';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
 
@@ -17,7 +18,7 @@ export function packSky(sky: FirstSky): Uint8Array<ArrayBuffer> {
     put(p, a[0]!, 16); p += 2;
     for (let k = 1; k < 7; k++, p += 4) v.setInt32(p, a[k]!, true);
     v.setUint32(p, e.name[2 * i]!, true); p += 4;
-    for (let b = 0; b < 8; b++, p += 2) { const x = e.light[8 * i + b]!; put(p, x > 0 ? Math.max(1, Math.round((Math.log10(x) + 1) * LIGHT)) : 0, 'u16'); }
+    for (let b = 0; b < 8; b++, p += 2) { const x = e.light[8 * i + b]!; put(p, x > 0 ? Math.max(1, Math.round((det.log10(x) + 1) * LIGHT)) : 0, 'u16'); }
     v.setFloat32(p, e.rank[i]!, true);
   }
   return out;
@@ -48,7 +49,7 @@ export function unpackSky(bytes: Uint8Array): Result<FirstSky, SkyFault> {
     e.address[7 * i] = v.getInt16(p, true); p += 2;
     for (let k = 1; k < 7; k++, p += 4) e.address[7 * i + k] = v.getInt32(p, true);
     e.name[2 * i] = v.getUint32(p, true); p += 4; e.name[2 * i + 1] = v.getUint32(o + 20, true);
-    for (let b = 0; b < 8; b++, p += 2) { const x = v.getUint16(p, true); e.light[8 * i + b] = x ? 10 ** (x / LIGHT - 1) : 0; }
+    for (let b = 0; b < 8; b++, p += 2) { const x = v.getUint16(p, true); e.light[8 * i + b] = x ? det.pow10(x / LIGHT - 1) : 0; }
     e.rank[i] = rowBytes === ROW ? v.getFloat32(p, true) : v.getInt16(p, true) / 1000;
   }
   return succeeded({ from, looks, entries: e });

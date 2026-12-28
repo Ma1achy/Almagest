@@ -47,7 +47,11 @@ export function wasmCore<E extends Exports>(name: string, url: () => URL, versio
   const create = (): Result<E, FileFault> => {
     const bytes = file.bytes();
     if (!bytes.ok) return bytes;
-    return attempt(() => new WebAssembly.Instance(new WebAssembly.Module(bytes.value), imports).exports as unknown as E, unreadable(name, 'program'));
+    const instance = attempt(() => new WebAssembly.Instance(new WebAssembly.Module(bytes.value), imports), unreadable(name, 'program'));
+    if (!instance.ok) return instance;
+    const api = instance.value.exports;
+    if (!(api.memory instanceof WebAssembly.Memory)) return failed(unreadable(name, 'program')('missing memory export'));
+    return succeeded(api as WebAssembly.Exports & E);
   };
   const own = () => {
     const made = create();

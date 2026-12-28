@@ -10,7 +10,7 @@ import {
 } from '../layout';
 
 export interface VtSystemDesc {
-  rotation: number[]; // 3x3 row-major, orthonormal
+  rotation: number[];
   scale: number;
   translation: [number, number, number];
   aabbLo: [number, number, number];

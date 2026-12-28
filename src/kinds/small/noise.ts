@@ -12,7 +12,6 @@ export function unitHash3(a: number, b: number, c: number): number {
 }
 export const vhash = (a: number, b: number, c: number): number => unitHash3(Math.trunc(a), Math.trunc(b), c);
 export function soft(a: number, b: number, x: number): number { const t = clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-/** Smooth value noise by cell address, -1..1. */
 export function latticeNoise(x: number, y: number, s: number): number {
   const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j;
   u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10);

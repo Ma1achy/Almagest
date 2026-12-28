@@ -1,12 +1,3 @@
-//   0  light of the high ions, hydrogen, the low ions (l_nebula's units), its star (1e6 Lsun r)
-//   1  corner of its map in the atlas (x, y), directions n (0: no map), slices m along z
-//   2  grid radius (pc), rms radius (pc), outer radius of its plain shell (pc), first row of its globules (0: none)
-// Globules (one nebula at a time, the largest on the screen; pn-gpu.ts globuleRows):
-//   0  first axis of the grid on the sky, share of the light the globules drawn give
-//   1  second axis, half width of the grid (outer radii)
-//   then PN_CELLS x PN_CELLS cells, four a row: 16 x first place in the list + how many; the list, four a row;
-//   and three rows a globule: place (outer radii), radius of its head; axis its tail lies along, its length; light, stretch, bend, seed
-// Its maps lie in the texture of small tiles, VT_TILES_NEBULAE rows in.
 // rows of PN: written by tools/rows/write.mjs, do not edit
 const PN_ROWS: u32 = 3u;
 const PN_LIGHT: u32 = 0u;  // high, hydrogen, low, star

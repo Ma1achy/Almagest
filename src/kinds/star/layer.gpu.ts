@@ -1,10 +1,4 @@
-/**
- * What covers a star, from its record and the clock: granules, spots, bright faculae round them, flares. The makers are those of cloud/stars-look-3 (cells and granules,
- * the few huge cells of giants, spots from magnetic poles buried under the surface, the colour that molecules leave), taken over rule by rule.
- * A star is a function of its seed and the moment: groups live in windows of time, each cell has its own clock, nothing is remembered.
- * Shares of light are over the mean surface's, and the mean over the ball stays 1 but for flares, so a star keeps its light when its surface shows.
- * [M] measured, [A] assumed; sources in docs/ports/port-stars-holes.md.
- */
+// source: cloud/stars-look-3, docs/ports/port-stars-holes.md
 import type { Bands } from '../../core/light/bands';
 import type { BodyFrame } from '../../engine/worlds/frame';
 import type { PartLayer } from '../../engine/worlds/trace-part.gpu';

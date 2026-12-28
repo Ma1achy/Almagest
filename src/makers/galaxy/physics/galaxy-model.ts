@@ -36,16 +36,15 @@ export const discMetals = (stellarMass: number, lengths: number) =>
   Math.min(.25, Math.max(-1.45, metalsOfMass(stellarMass) - .156 * (lengths - 8.2 / 2.6)));
 export const thickMetals = (stellarMass: number) => metalsOfMass(stellarMass) - .35;
 
-/** Oldest star, Myr, followed as a group of its birth place (stellar-ages.ts); associations are gone by `ASSOCIATION_LIFE`. */
+// source: Stellar age groups in stellar-ages.ts and the association lifetime.
 export const YOUNG_LIFE = 100, ASSOCIATION_LIFE = 72;
-/** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */
+// source: The two young populations in stellar-spectra.wgsl.
 export const KNOT_LIFE = 10;
 // source: Corbelli+2017 (M33); ESTIMATE for 1/5 outside gas and 36 Myr half-life
 export function youngPlace(ageMyr: number) {
   const cluster = smooth(0, 2, ageMyr) * (.2 + .8 * smooth(3, 6, ageMyr)), bound = 1 - smooth(0, ASSOCIATION_LIFE, ageMyr);
   return { region: 1 - cluster, association: cluster * bound, dispersed: cluster * (1 - bound) };
 }
-/** Light and mass of the three parts per M_sun/yr, over the ages above, on either side of KNOT_LIFE. */
 const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
   const light = [0, 0], mass = [0, 0];
   const n = 2000, dt = YOUNG_LIFE / n;
@@ -56,12 +55,10 @@ const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
   }
   return { light, mass };
 });
-/** Light per present M_sun/yr and mass-to-light ratio of the region, association and dispersed parts, for births that ran at `births` times the present rate. */
 export const youngParts = (births: readonly number[] = [1, 1]) => YOUNG.map(y => {
   const light = y.light[0]! * births[0]! + y.light[1]! * births[1]!;
   return { light, ml: (y.mass[0]! * births[0]! + y.mass[1]! * births[1]!) / light };
 });
-/** Light and mass-to-light ratio per M_sun/yr of births held from `YOUNG_LIFE` to 1 Gyr. */
 export const MIDDLE = (() => {
   let light = 0;
   for (let i = 0; i < 900; i++) light += 1e6 * lightPerFormed(YOUNG_LIFE + i + .5);
@@ -93,11 +90,7 @@ function gasPhases(p: ProceduralGalaxyParams, stellarMass: number, bulgeFraction
   return phases;
 }
 
-/**
- * r light (L_sun) of a scene of this stellar mass, part by part. The stars
- * under 1 Gyr shine by the rate its gas forms them at (stellarLight draws the
- * same light); the rest of the mass is an old bulge and a disc of 6 Gyr.
- */
+// source: stellarLight, stars under 1 Gyr from the gas birth rate and the remaining mass in an old bulge and a 6 Gyr disc.
 export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
@@ -120,7 +113,6 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   return { light: bulgeLight + discLight, bulgeLight, discLight, recentLight, discMass, bulgeFraction, activity };
 }
 
-/** r light (L_sun) that a galaxy of this stellar mass has under its generator. */
 export function lightFor(p: ProceduralGalaxyParams, stellarMass: number): number {
   return isAccepted(p) && !p.ages ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
 }

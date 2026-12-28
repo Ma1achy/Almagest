@@ -2,10 +2,8 @@ import { hash4, sat, smooth } from '../planet-surfaces/core.ts';
 import { flat, space } from './noise.ts';
 import { COST } from './face.ts';
 
-export interface Wood {   /** Full height, m. */ H: number;   spire: number; seed: number }
-/** What stands here: h above ground (0 none), tone -0.5..0.5 of this tree, lit 0..1 from skirt to tip, kind 0 none 1 spire 2 broad 3 scrub, floor: how dark the ground between is. */
+export interface Wood {    H: number;   spire: number; seed: number }
 export const tree = { h: 0, tone: 0, lit: 0, kind: 0, floor: 1, seen: 0 };
-/** Density with clearings of every size (area falls with size, none favoured), thinner on steep and on dry ground. d: 0..1 from the map. */
 export function stand(d: number, x: number, y: number, slope: number, seed: number, fp: number): number {
   if (d <= 0.004) return 0; let v = 0; for (let l = 640, a = 0.42, k = 0; k < 6 && l > 2 * fp; k++, l *= 0.41, a *= 0.8) { COST.noise++; v += a * flat(x / l, y / l, seed + k); }
   return sat(d * 1.12 + (0.52 * v) * (1 - Math.abs(2 * d - 1) * 0.55)) * smooth(1.9, 0.9, slope) * smooth(0, 0.12, d);
@@ -15,8 +13,6 @@ export function canopy(W: Wood, x: number, y: number, dens: number, fp: number):
   let wide = 0; for (let l = 290, a = 0.34, k = 0; k < 4 && l > 2 * fp; k++, l *= 0.36, a *= 0.85) { COST.noise++; wide += a * flat(x / l, y / l, W.seed + 20 + k); }
   COST.hash++; if ((hash4(Math.floor(x / fp * 1.3), Math.floor(y / fp * 1.3), 9, W.seed) & 1023) / 1024 > dens * 1.08) return; tree.kind = 2; tree.h = dens * W.H * 0.55 * (1 + 0.45 * wide); tree.lit = 0.6; tree.tone = wide;
 }
-/** Clearance in metres to the nearest crown or trunk, for a point h above the ground; never more than half a cell. Sets tree to the nearest one. Crowns are solids in
- *  space: tiers of drooping boughs on conifers, several rounded masses on broad trees, clear stems and shade below. */
 export function treeGap(W: Wood, x: number, y: number, h: number, dens: number, fp: number): number {
   tree.kind = 0; const D = W.H * 0.42; if (dens <= 0.004 || fp >= 0.5 * D) return 1e9; if (h > 1.14 * W.H) return h - 1.13 * W.H + 0.3; COST.trees++; tree.seen = 1; best = 0.28 * D;
   crowns(W, x, y, h, D, dens * 1.05, 1, fp, W.seed); if (dens < 0.93 && h < 0.42 * W.H) { best = Math.min(best, 0.14 * D); crowns(W, x, y, h, D * 0.46, 0.55 * dens * (1 - 0.6 * dens) + 0.02 * smooth(0, 0.2, dens), 0.34, fp, W.seed + 9); } else if (dens < 0.93) best = Math.min(best, h - 0.385 * W.H); return best;

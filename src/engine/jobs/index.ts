@@ -1,14 +1,14 @@
 import { profileMs } from '../../core/profile';
 import { isMobile } from '../../core/browser';
-import { workerCrew } from './crew';
+import { workerCrew, type CrewPort } from './crew';
 import { Jobs } from './queue';
 import { Memory, memoryBytes } from '../memory/usage';
 import { browserShelf } from '../memory/shelf';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
 
-let make: () => Worker;
+let make: () => CrewPort;
 export const hasWorkers = () => typeof make === 'function' && typeof Worker !== 'undefined';
-export function supplyWorkers(factory: () => Worker): void { make = factory; }
+export function supplyWorkers(factory: () => CrewPort): void { make = factory; }
 
 let current: Jobs | undefined;
 

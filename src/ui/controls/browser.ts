@@ -17,7 +17,7 @@ export interface Options {
   stick?: (at: { x0: number; y0: number; x: number; y: number; reach: number } | null) => void;
   flies?: () => boolean;
   began?: () => void;
-  /** Pixels of the picture for a place on the screen. */ place?: (x: number, y: number) => readonly [number, number];
+  place?: (xPx: number, yPx: number) => readonly [xPx: number, yPx: number];
 }
 export const SLOP = 7, HOLD_MS = 550;
 export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<Options, 'thumb' | 'place' | 'stick' | 'began' | 'flies'> = {}): () => void {

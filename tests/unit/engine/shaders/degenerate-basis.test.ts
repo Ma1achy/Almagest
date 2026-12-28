@@ -7,7 +7,6 @@ const cov = (V: M, w: M) => {
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) C[r * 3 + c] = C[r * 3 + c]! + V[r * 3 + k]! * w[k]! * V[c * 3 + k]!;
   return C;
 };
-// Rotation about unit axis a by angle t (row-major).
 const rot = (a: number[], t: number) => {
   const [x, y, z] = a as [number, number, number]; const c = Math.cos(t), s = Math.sin(t), C = 1 - c;
   return Float64Array.from([c + x * x * C, x * y * C - z * s, x * z * C + y * s, y * x * C + z * s, c + y * y * C, y * z * C - x * s, z * x * C - y * s, z * y * C + x * s, c + z * z * C]);

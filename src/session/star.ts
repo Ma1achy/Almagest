@@ -12,7 +12,16 @@ import { redLight } from '../universe/systems/bodies';
 import { SUN_M, type Vector3 } from '../universe/systems/record';
 import { BORN, lone, remnant } from '../universe/systems/stars/remnant';
 
-export interface HeldStar { at: Vector3;   light: number; /** Gyr */ age: number; metals: number; word: number; pixels: number; distance: number }
+type Gyr = number;
+export interface HeldStar {
+  at: Vector3;
+  light: number;
+  age: Gyr;
+  metals: number;
+  word: number;
+  pixels: number;
+  distance: number;
+}
 
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
 export const lightOf = (a: number) => a <= -22 ? 0 : a > 20 ? a : Math.log1p(Math.exp(a));

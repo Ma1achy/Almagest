@@ -10,7 +10,11 @@ import { len, sub, type Turn, type Vector3 } from './vec';
 const sources = new WeakMap<AnyKind, JobSource>();
 const sourceOf = (k: AnyKind): JobSource => {
   const had = sources.get(k); if (had) return had;
-  const s = k.solid!, made: JobSource = { id: `${k.id} solid`, ...import.meta.env.DEV && { revision: (k as JobSource).revision }, jobs: { solid: { estimateMs: s.estimateMs, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: unknown) => sorted(s.faces(q)) } } };
+  const s = k.solid!,
+    made: JobSource = {
+      id: `${k.id} solid`,
+      ...import.meta.env.DEV && { revision: (k as JobSource).revision },
+      jobs: { solid: { estimateMs: s.estimateMs, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: object) => sorted(s.faces(q)) } } };
   sources.set(k, made); return made;
 };
 export const solidsOf = (kinds: readonly AnyKind[]): JobSource[] => kinds.filter(k => k.solid).map(sourceOf);
@@ -40,7 +44,11 @@ export class Near {
       const { own } = placeAt(item.place, time, metres), size = item.size ?? 1, list: readonly unknown[] = solid.at ? item.pieces ?? [] : [null];
       list.forEach((p, n) => {
         const put = solid.at ? solid.at(p, item.data) : { rows: UNIT, part: 0 }; if (!put) return;
-        const m = put.rows, part = put.part ?? 0, on = (k: number) => [0, 1, 2].map(c => size * (m[k]! * own[0][c]! + m[4 + k]! * own[1][c]! + m[8 + k]! * own[2][c]!)) as Vector3, rows: Turn = [on(0), on(1), on(2)], t = on(3);
+        const m = put.rows,
+          part = put.part ?? 0,
+          on = (k: number) => [0, 1, 2].map(c => size * (m[k]! * own[0][c]! + m[4 + k]! * own[1][c]! + m[8 + k]! * own[2][c]!)) as Vector3,
+          rows: Turn = [on(0), on(1), on(2)],
+          t = on(3);
         const at: Vector3 = [o[0] * metres + t[0], o[1] * metres + t[1], o[2] * metres + t[2]], r = this.reachOf(bodies, part) * stretch(rows);
         if (r > 0 && len(sub(at, eye)) - r < REACH_M) out.push({ name: `${e.key}#${n}`, what: e.kind.id, stuff: solid.stuff?.(item.data), at, r, rows, bodies, part });
       });
@@ -57,7 +65,11 @@ export class Near {
     if (all[part] === undefined) {
       let r = 0; const f = b.parts!;
       for (let i = f[part]!; i < f[part + 1]!; i++) { const o = 3 * b.f[i]!; r = Math.max(r, Math.hypot(b.p[o]!, b.p[o + 1]!, b.p[o + 2]!)); }
-      if (b.cones) for (let o = 0; o < b.cones.length; o += 8) r = Math.max(r, Math.hypot(b.cones[o]!, b.cones[o + 1]!, b.cones[o + 2]!) + b.cones[o + 6]!, Math.hypot(b.cones[o + 3]!, b.cones[o + 4]!, b.cones[o + 5]!) + b.cones[o + 7]!);
+      if (b.cones) for (let o = 0; o < b.cones.length; o += 8) r = Math.max(
+        r,
+        Math.hypot(b.cones[o]!, b.cones[o + 1]!, b.cones[o + 2]!) + b.cones[o + 6]!,
+        Math.hypot(b.cones[o + 3]!, b.cones[o + 4]!, b.cones[o + 5]!) + b.cones[o + 7]!
+      );
       all[part] = r;
     }
     return all[part]!;

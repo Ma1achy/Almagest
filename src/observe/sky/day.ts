@@ -1,9 +1,12 @@
 import type { Lamp, Sky } from '../ours';
 import { apart } from '../ours';
 
-/** Seconds from the sky's own moment. */
-export interface Eclipse { from: number; most: number; to: number;   by: string; /** Share of the sun's width that is covered at most, 0 to 1. */ deep: number }
-export interface Day { from: number; to: number; /** Height of the sun, degrees, evenly over the day. */ sun: number[]; rise?: number; set?: number; eclipses: Eclipse[] }
+type Seconds = number;
+type Share = number;
+type Degrees = number;
+
+export interface Eclipse { from: Seconds; most: Seconds; to: Seconds; by: string; deep: Share }
+export interface Day { from: Seconds; to: Seconds; sun: Degrees[]; rise?: Seconds; set?: Seconds; eclipses: Eclipse[] }
 
 export function mainSun(sky: Sky): string | null { const suns = sky.lamps(0).filter(l => l.sun); return suns.length ? suns.reduce((a, b) => b.v < a.v ? b : a).id : null; }
 const find = (l: Lamp[], id: string) => l.find(x => x.id === id)!;

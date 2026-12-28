@@ -98,7 +98,7 @@ export interface ShellArc {
   open: number;
 }
 
-/** `dynAuto` (ADR 0127): the share of polar angles inside a shell's opening, and its clamp (rad) */
+// source: ADR 0127, polar angle share and clamp in radians
 export const OPEN_PCT_AUTO = 0.95;
 export const OPEN_MIN_AUTO = 0.6;
 export const OPEN_MAX_AUTO = 1.5;

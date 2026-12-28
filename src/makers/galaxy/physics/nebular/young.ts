@@ -1,27 +1,13 @@
-/**
- * Small things round young stars, for views from inside a nebula: discs whose
- * skins boil off in teardrops (the Orion proplyds), thin two-sided jets with
- * knots and bow shocks (HH 34, HH 46/47), and the bubbles single stars blow.
- *
- * Each is a small analytic body in its own frame (unit size, x along its axis)
- * that a ray crosses in a few samples. `unit` is its light at density one,
- * summed over its volume, so `light` is exactly what it sends out.
- *
- * Whose light: a teardrop and a bubble turn ultraviolet photons they catch into
- * lines, so theirs comes off the region's (`caught`). A jet shines by its own
- * shocks, driven by the infall onto its star.
- *
- * Units: pc from the region's star. Tags: [R] read, [M] recalled, [A] assumed.
- */
+import type { Fraction } from '../../laws/types';
+// source: Orion proplyds, HH 34 and HH 46/47. [R] read, [M] recalled, [A] assumed.
 import { random } from '../gas/clouds';
 import type { CraftedGas, Vector3 } from './crafted';
 
 export const YoungKind = { TEARDROP: 0, JET: 1, BUBBLE: 2 } as const;
 export interface YoungBody {
-  kind: number; at: Vector3; /** pc per unit of its own frame. */ size: number;   axis: Vector3;
+  kind: number; at: Vector3; size: number;   axis: Vector3;
   light: number;
-  /** Own random number 0..1, and its shape: teardrop tail length, jet opening, bubble lopsidedness. */
-  seed: number; shape: number;
+  seed: Fraction; shape: number;
 }
 export interface YoungBodies { bodies: YoungBody[];   caught: number }
 export const YOUNG_MAX = 48;
@@ -30,7 +16,6 @@ export const YOUNG_REACH = [6.5, 1.12, 1.35] as const;
 const fract = (x: number) => x - Math.floor(x);
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const KNOTS = 7;
-/** Cheap repeatable number in 0..1 for knot k: the shader has the same one, and 32-bit floats agree on it. */
 export const knotNoise = (seed: number, k: number) => { let p = fract((k + 1 + 57 * seed) * 0.1031); p *= p + 33.33; return fract(p * 2 * p); };
 
 export function youngAt(kind: number, seed: number, shape: number, x: number, y: number, z: number, out: Float64Array) {
@@ -65,7 +50,11 @@ export function youngAt(kind: number, seed: number, shape: number, x: number, y:
     out[0] = side * (0.55 * e + bow); out[1] = side * (e + 0.6 * bow);
     return out;
   }
-  const l = Math.sqrt(x * x + rho2), mu = l > 0 ? x / l : 0, R = 1 + 0.18 * shape * mu + 0.07 * Math.sin(3.1 * y + 2 * z + 9 * seed) + 0.05 * Math.sin(5.3 * z - 4.1 * x + 17 * seed), d = l - R, thick = 0.035 + 0.02 * (1 - mu);
+  const l = Math.sqrt(x * x + rho2),
+    mu = l > 0 ? x / l : 0,
+    R = 1 + 0.18 * shape * mu + 0.07 * Math.sin(3.1 * y + 2 * z + 9 * seed) + 0.05 * Math.sin(5.3 * z - 4.1 * x + 17 * seed),
+    d = l - R,
+    thick = 0.035 + 0.02 * (1 - mu);
   const e = (0.12 + 0.88 * smooth(-0.9, 0.7, mu)) * (0.55 + 0.45 * Math.sin(2.7 * x + 3.3 * y - 2.1 * z + 11 * seed)) * (d > 0 ? Math.exp(-d / (0.35 * thick)) : Math.exp(d / thick));
   out[0] = e; out[1] = 0.25 * e * Math.exp(Math.min(d, 0) / (0.4 * thick));
   return out;
@@ -81,7 +70,16 @@ export function youngUnit(kind: number, seed: number, shape: number, cells = 32)
   const nx = kind === YoungKind.JET ? 6 * cells : 2 * cells, dx = (x1! - x0!) / nx, dr = 2 * r! / cells;
   let sum = 0;
   const at = (i: number) => { const a = 2 * (i + 0.5) / cells - 1; return kind === YoungKind.JET ? [r! * a * a * a, 3 * a * a * dr] : [r! * a, dr]; };
-  for (let k = 0; k < cells; k++) { const [z, wz] = at(k) as [number, number]; for (let j = 0; j < cells; j++) { const [y, wy] = at(j) as [number, number]; for (let i = 0; i < nx; i++) { youngAt(kind, seed, shape, x0! + (i + 0.5) * dx, y, z, out); sum += (out[0]! + out[1]!) * wy * wz; } } }
+  for (let k = 0; k < cells; k++) {
+    const [z, wz] = at(k) as [number, number];
+    for (let j = 0; j < cells; j++) {
+      const [y, wy] = at(j) as [number, number];
+      for (let i = 0; i < nx; i++) {
+        youngAt(kind, seed, shape, x0! + (i + 0.5) * dx, y, z, out);
+        sum += (out[0]! + out[1]!) * wy * wz;
+  }
+  }
+  }
   sum *= dx;
   if (units.size > 4096) units.clear();
   units.set(key, sum);
@@ -123,17 +121,17 @@ export function youngBodies(s: YoungSite): YoungBodies {
 
 export const YOUNG_SHOW = [[0.7, 1.5], [8, 16], [4, 8]] as const;
 export const YOUNG_SAMPLES = 32;
-/**
- * One body along a ray (o + t v, pc, v unit): hydrogen and low-ion light as columns (1e49/s per pc^2) and V optical
- * depth; returns the depth t it sits at, or NaN if missed. `jitter` 0..1 moves the samples.
- */
 export function youngRay(b: YoungBody, o: readonly number[], v: readonly number[], px: number, jitter: number, out: Float64Array) {
   const [lo, hi] = YOUNG_SHOW[b.kind]!, show = smooth(lo!, hi!, b.size / Math.max(px, 1e-9));
   if (show <= 0) return NaN;
   const p = [0, 1, 2].map(a => (o[a]! - b.at[a]!) / b.size), tm = -(p[0]! * v[0]! + p[1]! * v[1]! + p[2]! * v[2]!), n = [0, 1, 2].map(a => p[a]! + tm * v[a]!);
   const reach = b.kind === YoungKind.TEARDROP ? 1.1 * b.shape : YOUNG_REACH[b.kind]!, h2 = reach * reach - n[0]! ** 2 - n[1]! ** 2 - n[2]! ** 2;
   if (h2 <= 0) return NaN;
-  const e = b.axis, f0 = Math.abs(e[2]) < 0.9 ? [e[1], -e[0], 0] : [0, e[2], -e[1]], fl = Math.hypot(...f0), f = f0.map(x => x / fl), g = [e[1] * f[2]! - e[2] * f[1]!, e[2] * f[0]! - e[0] * f[2]!, e[0] * f[1]! - e[1] * f[0]!];
+  const e = b.axis,
+    f0 = Math.abs(e[2]) < 0.9 ? [e[1], -e[0], 0] : [0, e[2], -e[1]],
+    fl = Math.hypot(...f0),
+    f = f0.map(x => x / fl),
+    g = [e[1] * f[2]! - e[2] * f[1]!, e[2] * f[0]! - e[0] * f[2]!, e[0] * f[1]! - e[1] * f[0]!];
   const P = [e, f, g].map(w => n[0]! * w[0]! + n[1]! * w[1]! + n[2]! * w[2]!), D = [e, f, g].map(w => v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!);
   let a = -Math.sqrt(h2), z = -a;
   if (b.kind !== YoungKind.BUBBLE) {

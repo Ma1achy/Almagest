@@ -4,7 +4,6 @@ import { ashfall, crater, lava, resetIds, rivers } from '../grow.ts';
 import { cone, country } from './index.ts';
 
 const flood = (p: Patch, level = 0) => { for (let q = 0; q < p.h.length; q++) p.water[q] = p.h[q]! < level + 40 ? level : NOWATER; };
-/** Reef: coral keeps pace with a sinking shore, so it stands where the old shore was. d: distance outside (+) or inside (-) the reef line, m. Lagoon behind it. */
 function reef(h: number, d: number, w: number, lagoon: number, x: number, y: number, s: number): number {
   const flat = -0.9 + 0.5 * fbm(x, y, s, 260, 5, 0.55, 8), out = flat - Math.max(0, d) * 0.55 - 6 * smooth(0, 60, d), inn = flat - (lagoon - 0.9) * smooth(w, 2.6 * w, -d) + 7 * smooth(0.25, 0.6, noise3D(x / 330, y / 330, s + 3)) * smooth(1.5 * w, 3 * w, -d); return Math.max(h, d > 0 ? out : inn);
 }

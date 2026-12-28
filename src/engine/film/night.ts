@@ -1,3 +1,4 @@
+import type { CandelaPerM2, MagnitudesPerArcsec2 } from '../../core/units';
 import { onTurningGround, type CameraState } from '../../core/camera/state';
 import type { Sphere } from '../worlds/scene';
 
@@ -7,5 +8,5 @@ export function underAir(cam: CameraState, balls: readonly Sphere[] | undefined)
   const id = cam.place!.at.frame.id.split('/').at(-2);
   return !!balls?.find(b => b.id === id)?.air;
 }
-/** cd/m². `set`: what the visitor chose, in mag/arcsec²; it counts anywhere. */
-export const skyGlow = (cam: CameraState, balls: readonly Sphere[] | undefined, set?: number) => set === undefined && !underAir(cam, balls) ? 0 : 108864 * 10 ** (-.4 * (set ?? DARK_MAG_ARCSEC2));
+export const skyGlow = (cam: CameraState, balls: readonly Sphere[] | undefined, set?: MagnitudesPerArcsec2): CandelaPerM2 =>
+  set === undefined && !underAir(cam, balls) ? 0 : 108864 * 10 ** (-.4 * (set ?? DARK_MAG_ARCSEC2));

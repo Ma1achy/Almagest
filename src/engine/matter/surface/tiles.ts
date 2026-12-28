@@ -1,11 +1,4 @@
-/**
- * Matter kept instead of worked out again: squares of a flat pattern, made when first seen. For the families that are laid flat and do not
- * ask what happened at the point (grains, courses); years are put on afterwards, by mat_aged, so one tile serves every age. A tile has an
- * address in the plane of its pattern, never a repeat. What is not there yet is drawn straight from the row: no hole, no wait, the same surface.
- *
- * Two words a texel (8 bytes): slope of the normal along and across, roughness, shade; three shares (the fourth is what is left), openness.
- * The host does not use this yet: it binds `matter_tiles`, asks for tiles and runs the bake (docs/objects/materials.md says how).
- */
+// source: docs/objects/materials.md, two words per texel
 import { matterCode } from '../compose';
 import { FAMILIES } from '../families/index';
 import type { MaterialRow, Matter } from '../../../core/matter/types';
@@ -57,7 +50,6 @@ struct Ask { row: u32, slot: u32, side: u32, spare: u32, corner: vec2i, texel: f
   matter_tiles[a.slot * ${TILE * TILE}u + id.y * ${TILE}u + id.x] = texel_pack(m, dot(m.n, at.u), dot(m.n, at.v));
 }`;
 
-/** Side: axis the face looks along (0 z, 1 x, 2 y). Level: texels are 2^level mm wide. x, y: whole tiles from the item's origin. */
 export interface TileAddress { row: number; side: 0 | 1 | 2; level: number; x: number; y: number }
 export const texelM = (level: number) => 2 ** level / 1000;
 export const levelOf = (fp: number) => Math.floor(Math.log2(Math.max(fp, 1e-6) * 1000) + 1e-9);
@@ -73,7 +65,10 @@ export class TileStore {
   frame(asked: readonly { tile: TileAddress; pixels: number }[]): { tile: TileAddress; slot: number }[] {
     this.time++;
     const want = new Map<string, { tile: TileAddress; pixels: number }>();
-    for (const a of asked) { const key = tileKey(a.tile), had = this.at.get(key), before = want.get(key); if (had) had.used = this.time; else want.set(key, { tile: a.tile, pixels: a.pixels + (before?.pixels ?? 0) }); }
+    for (const a of asked) {
+      const key = tileKey(a.tile), had = this.at.get(key), before = want.get(key);
+      if (had) had.used = this.time; else want.set(key, { tile: a.tile, pixels: a.pixels + (before?.pixels ?? 0) });
+    }
     const out: { tile: TileAddress; slot: number }[] = [];
     for (const [key, { tile }] of [...want].sort((a, b) => b[1].pixels - a[1].pixels || (a[0] < b[0] ? -1 : 1)).slice(0, this.each)) {
       const slot = this.free.pop() ?? this.oldest();

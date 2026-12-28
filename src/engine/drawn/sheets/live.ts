@@ -10,7 +10,6 @@ function add(a: Float64Array, i: number, v: number): void {
   a[i] = (a[i] as number) + v;
 }
 
-/** The tracers' softening squared, in units of the galaxy's size squared. */
 export const LIVE_SOFT2 = 0.012;
 
 export interface LiveGalaxy {

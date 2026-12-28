@@ -1,5 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { solveCoupledNets, type FlowSolveContext } from './flow';
+import { solveCoupledNets } from './coupled-flow';
+import type { FlowSolveContext } from './flow';
 import type {
   InfrastructureFault,
   Net,

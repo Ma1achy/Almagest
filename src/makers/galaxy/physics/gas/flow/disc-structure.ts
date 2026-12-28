@@ -1,8 +1,4 @@
-// Kiloparsec structure of a gas disc: how far each arm wanders from its
-// log spiral and how patchy the gas is between the arm spacing and the
-// 0.35 kpc top period of the turbulent field (makers/galaxy/physics/dust/gamer.ts). Read by the
-// gas maps, the 64-bin mesh, the clouds and the young stars, so dust and
-// star formation share one pattern. GPU twin: gas-maps.wgsl `structure`.
+// source: structure in gas-maps.wgsl, meeting the 0.35 kpc top period of physics/dust/gamer.ts.
 import { hash } from './profile.twin';
 import { unevenScale } from './uneven';
 import { MILKY_WAY } from '../../../catalogue/milky-way';
@@ -11,7 +7,7 @@ import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import { gamerNoise, gamerResolve } from '../../dust/gamer';
 import type { GalaxyStructureContext } from '../../../subsystems/galaxy-field';
 
-/** Periods in kpc. Shear narrows them across the pattern by about 2.6, so the last one meets the turbulent field. */
+// source: Shear narrows periods by about 2.6 across the pattern to meet the turbulent field.
 export const STRUCTURE_PERIODS = [8, 4, 2, 1, .5] as const;
 /**
  * Mean strain of structure that forms round and is sheared for one epicycle:
@@ -65,7 +61,7 @@ export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
     sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0 };
 }
 
-/** Radius (Gaussian) of the neighbourhood of the Sun where the random field fades out, kpc: the named clouds that stand in for it lie at .12-.4 kpc. */
+// source: Named clouds 0.12–0.4 kpc from the Sun.
 export const STRUCTURE_LOCAL = .3;
 
 /** Atomic and molecular gas at the Sun over their ring's means: the ring's own atomic column, and 1.0 Msun/pc^2 of H2 (McKee+2015 arXiv:1509.05334) where the ring has 2.3. */
@@ -74,11 +70,6 @@ export const SUN_COLUMN = [1, .43] as const;
 const RIDGE = { off: .15, mean: .2645, rms: .1896 } as const;
 const ridge = (n: number) => (RIDGE.mean - Math.abs(n + RIDGE.off)) * (STRUCTURE_RMS / RIDGE.rms);
 
-/**
- * `shift`: displacement normal to the arm in units of its rms; `log`: unit
- * normal log density. `cell` is the reader's cell in kpc: octaves with fewer
- * than two cells a period are left out. Without `shifted` the displacement, half the work, is left at 0.
- */
 export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true) {
   const angle = phi + s.twist * Math.log(r), x = r * Math.cos(angle), y = r * Math.sin(angle);
   let shift = 0, log = 0, kept = 0;
@@ -107,11 +98,11 @@ export const patchGain = (sigma: number, log: number, gate: number) => Math.exp(
  * & Palous 2005 astro-ph/0503443). The cover grows with the square root of
  * the star formation rate: more bubbles, in gas of higher pressure (assumed).
  */
-export const HOLE_SIZES = [1, .5, .25] as const;       // kpc, middle of an octave of diameters
+export const HOLE_SIZES = [1, .5, .25] as const;
 export const HOLE_FULL = Math.PI / 4 * (2 - .5) / (2 * Math.LN2) / HOLE_CELL ** 2;
 const HOLE_COVER = .4;
 export const HOLE_SUN = (1 - (1 - HOLE_COVER) ** (1 / HOLE_SIZES.length)) / HOLE_FULL;
-/** Star formation at the Sun, Msun / pc^2 / Gyr: the model's own molecular column over its depletion time. */
+// source: Solar molecular column divided by its depletion time, in solar masses per pc² per Gyr.
 export const SFR_SUN = 2.8;
 // source: ESTIMATE, LMC supergiant shells ~1 kpc
 const HOLE_REACH = 6;
@@ -131,7 +122,7 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
  * 1 + `COMPLEX_PEAK` times the gas around, sheared longer the larger they are.
  * Those three choices are assumed.
  */
-export const COMPLEX_SIZES = [1.6, .8, .4] as const;    // kpc, middle of an octave of diameters
+export const COMPLEX_SIZES = [1.6, .8, .4] as const;
 const COMPLEX_MASS = .2;
 const COMPLEX_FALL = 2 ** -.8;
 export const COMPLEX_TWIST = [1, .8, .6] as const;

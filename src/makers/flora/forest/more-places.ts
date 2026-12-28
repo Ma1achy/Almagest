@@ -26,6 +26,16 @@ export const PLACES: Record<string, () => Placed> = {
 };
 export const mosaic = (seed: number, open = 0.75) => (x: number, y: number): number => 1 - open * smooth(0.75, 1.5, noise(x / 380, y / 380, 1, seed) + 0.55 * noise(x / 120, y / 120, 2, seed) + 0.25 * noise(x / 38, y / 38, 3, seed)) * smooth(60, 170, Math.hypot(x, y));
 export function far(c: Vector3, from: number, vary: number, c2: Vector3 = c) { return (x: number, y: number, _z: number, slope: number, v: Vector3, fp: number): Vector3 => { const w = smooth(from * 0.6, from, Math.hypot(x, y)) * 0.85, n = noise(x / 60, y / 60, 3, 8) + 0.6 * noise(x / 400, y / 400, 3, 9) + (fp < 9 ? 0.5 * noise(x / 13, y / 13, 3, 10) : 0), t2 = smooth(-0.08, 0.22, noise(x / 85, y / 85, 5, 11) + 0.7 * noise(x / 24, y / 24, 5, 12) * (fp < 14 ? 1 : 0) + 0.5 * noise(x / 7, y / 7, 5, 13) * (fp < 5 ? 1 : 0)), b = scale([mix(c[0], c2[0], t2), mix(c[1], c2[1], t2), mix(c[2], c2[2], t2)], Math.max(0.4, 1 + vary * 0.6 * n)), gone = smooth(1.15, 1.4, noise(x / 47, y / 47, 6, 14) + 0.6 * noise(x / 15, y / 15, 6, 15) * (fp < 9 ? 1 : 0)),   r = smooth(0.4, 0.8, slope + 0.15 * n); const q = r > 0 && w > 0 ? rockTone(x, y, _z, fp) : b; return [0, 1, 2].map(i => mix(v[i]!, mix(mix(b[i]!, v[i]! * 1.15, 0.8 * gone), q[i]!, r), w)) as Vector3; }; }
-/** High ground: snow lies where it is high and not too steep, rock shows where nothing holds. `line`: height above the place where snow lasts, m. */
-export function rockAndSnow(line: number, tone?: Vector3) { return (x: number, y: number, z: number, slope: number, v: Vector3, fp: number): Vector3 => { const n = 0.5 * noise(x / 160, y / 160, 3, 8) + 0.35 * noise(x / 40, y / 40, 3, 9) * (fp < 25 ? 1 : 0) + 0.25 * noise(x / 7, y / 7, 3, 10) * (fp < 4 ? 1 : 0), rock = smooth(0.60, 0.82, slope + 0.22 * n + smooth(line * 0.05, line * 0.2, z) * 0.35), snow = smooth(line * 0.10, line * 0.16, z + 110 * n) * smooth(1.0, 0.7, slope + 0.15 * n), q0 = rock > 0 ? rockTone(x, y, z, fp, tone) : v; const r1 = v.map((q, i) => mix(q, q0[i]!, rock)); return r1.map((q, i) => mix(q, [0.80, 0.82, 0.85][i]!, snow)) as Vector3; }; }
+export function rockAndSnow(snowLineM: number, tone?: Vector3) {
+  return (x: number, y: number, z: number, slope: number, v: Vector3, fp: number): Vector3 => {
+    const n = 0.5 * noise(x / 160, y / 160, 3, 8)
+      + 0.35 * noise(x / 40, y / 40, 3, 9) * (fp < 25 ? 1 : 0)
+      + 0.25 * noise(x / 7, y / 7, 3, 10) * (fp < 4 ? 1 : 0);
+    const rock = smooth(0.60, 0.82, slope + 0.22 * n + smooth(snowLineM * 0.05, snowLineM * 0.2, z) * 0.35);
+    const snow = smooth(snowLineM * 0.10, snowLineM * 0.16, z + 110 * n) * smooth(1.0, 0.7, slope + 0.15 * n);
+    const q0 = rock > 0 ? rockTone(x, y, z, fp, tone) : v;
+    const r1 = v.map((q, i) => mix(q, q0[i]!, rock));
+    return r1.map((q, i) => mix(q, [0.80, 0.82, 0.85][i]!, snow)) as Vector3;
+  };
+}
 void Rand; void TAU; void along; void sat; void unit; void plant; void marks;

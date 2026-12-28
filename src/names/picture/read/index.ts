@@ -6,7 +6,15 @@ import { layout, PILOT_GAIN, PILOTS, shape, SPACE, TILE, RMIN, RMAX, type LayerN
 import { decodeLayer, type Layers } from '../words';
 
 export type Map8 = [number, number, number, number, number, number, number, number];
-export interface Found extends Partial<Layers> { core: Uint8Array; map: Map8; /** Pixels of the picture given, along one tile. */ period: number; turn: number; mirror: boolean;   sure: number }
+type Pixels = number;
+export interface Found extends Partial<Layers> {
+  core: Uint8Array;
+  map: Map8;
+  period: Pixels;
+  turn: number;
+  mirror: boolean;
+  sure: number;
+}
 
 interface Block { u: number; v: number; re: Float32Array[]; im: Float32Array[] }
 const place = (m: Map8, u: number, v: number): [number, number] => { const w = m[6] * u + m[7] * v + 1; return [(m[0] * u + m[1] * v + m[2]) / w, (m[3] * u + m[4] * v + m[5]) / w]; };

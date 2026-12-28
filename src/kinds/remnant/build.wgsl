@@ -1,6 +1,6 @@
 // source: tools/remnants/remnant.cpp, physics/nebular/remnant.ts
 struct RbJob {
-  centre: vec3f, pc: f32,          // local units; pc per local unit
+  centre: vec3f, pc: f32,
   axis: vec3f, stretch: f32,
   field: vec3f, along: f32,
   phase: vec3f, slope: f32,
@@ -273,7 +273,7 @@ fn rb_warp(q: vec3f, gain: f32) -> vec3f {
 fn rb_neutral(d: vec3f, gas: f32) -> f32 {
   return 0.35 * rb_fbm(1.5 * d + job.phase, 3u, 0.5) + 0.8 * gas + 0.6 * dot(d, job.field);
 }
-// v7: speed in 100 km/s; x: log10 of the swept column over what cooling takes. RB_LINES: physics/nebular/shock.ts.
+// source: physics/nebular/shock.ts
 fn rb_lines(v7: f32, x: f32) -> vec4f {
   var i = 0u;
   var j = 0u;
@@ -297,7 +297,6 @@ fn rb_line(p: vec3f, t1: vec3f, t2: vec3f, ax: vec3f, l: f32, keep: f32, seed: v
 }
 fn rb_both(a: f32, b: f32) -> f32 { return sign(a) * sign(b) * min(abs(a), abs(b)); }
 
-// Per direction: radius (pc), light of the plain sheet, then for two sets of strands distance and brightness.
 struct RbShine { r: f32, l: vec4f, s: vec4f }
 struct RbSheet { d: vec3f, F: vec4f, e: vec3f, t1: vec3f, t2: vec3f, lean: f32 }
 fn rb_sheet(d0: vec3f) -> RbSheet {
@@ -561,7 +560,7 @@ fn rb_strand(t: u32, wide: f32) -> vec2f {
   let s = vec2f(work[q], work[q + 2u]);
   return 0.39894228 / w * exp(-0.5 * min(s * s / (w * w), vec2f(80.0))) * vec2f(work[q + 1u], work[q + 3u]);
 }
-// Light of texel t of level 0 with its strands. Twin of rm_light.
+// source: kinds/remnant/march.wgsl (rm_light)
 fn rb_lit(t: u32, wide: f32) -> vec4f {
   let o = rb_light_at(0u) + 4u * t;
   let g = rb_strand(t, wide);

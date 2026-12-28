@@ -7,8 +7,10 @@ const ROWS = 7, PARITY = 24;
 const CRC = Uint32Array.from({ length: 256 }, (_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0x82f63b78 : c >>> 1; return c; });
 // source: CRC-32C (Castagnoli)
 export function crc32c(b: Uint8Array, end = b.length): number { let c = 0xffffffff; for (let i = 0; i < end; i++) c = CRC[(c ^ b[i]!) & 255]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-/** Data bytes and data columns of the two sizes: a first layer of 60 or 84 bytes, its length and check. */
-export const SIZES = [{ data: 65, columns: 102 }, { data: 89, columns: 130 }] as const;
+export const SIZES: readonly { readonly data: number; readonly columns: number }[] = [
+  { data: 65, columns: 102 },
+  { data: 89, columns: 130 },
+];
 const veil = (() => { let a = 0x2f6e2b1; return Uint8Array.from({ length: 113 }, () => { a ^= a << 13; a ^= a >>> 17; a ^= a << 5; return a & 255; }); })();
 
 export function strip(data: Uint8Array): Result<Matrix & { width: number; height: number }, { kind: 'strip'; message: string }> {

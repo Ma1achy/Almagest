@@ -81,7 +81,7 @@ export function growingWorldsAt(
     const sort: GrowingWorld['sort'] = g.isGiant && g.finalAu < 0.2 ? 'hot' : g.isGiant ? (p.make === 'giant' ? 'giant' : 'icy') : g.finalAu < 0.5 ? 'tight' : 'rocky';
     // source: Lambrechts, Johansen & Morbidelli 2014, A&A 572, A35, pebble isolation mass about 20 Earths * (H / 0.05 r)^3 * (M_star / M_sun).
     const soundMs = Math.sqrt(8.314462618 * midplaneTemperatureK(hostDisc.iceLinesAu.water, Math.max(g.formedAu, 0.05)) / 0.00234);
-    const omega = Math.sqrt(G * hostMassKg / ((g.formedAu * AU) ** 3));
+    const omega = Math.sqrt(G * hostMassKg / det.whole(g.formedAu * AU, 3));
     const aspect = clamp((soundMs / omega) / (g.formedAu * AU), 0.02, 0.14);
     const twin = matureSystem.bodies.find(m => m.about === p.id && m.twin);
     const waterShare = p.mix?.water ?? (g.formedAu >= hostDisc.iceLinesAu.water ? 0.35 : 0.001);
@@ -103,7 +103,7 @@ export function growingWorldsAt(
       envelopeMassKg: g.envelopeMassKg,
       radiusM: done && !twin ? p.radius : Math.max(coreRadiusM, p.radius * det.pow(g.share, 1 / 3) * swollen),
       circumplanetaryDiscAu: hostDisc.alive && (g.isGiant || g.massKg > 0.5 * EARTH_KG) ? 0.33 * hillAu : 0,
-      pebbleIsolationMassKg: 20 * EARTH_KG * ((aspect / 0.05) ** 3) * (hostMassKg / SUN_KG),
+      pebbleIsolationMassKg: 20 * EARTH_KG * det.whole(aspect / 0.05, 3) * (hostMassKg / SUN_KG),
       growthShare: g.share,
     };
   });
@@ -129,12 +129,12 @@ export function thrownOutWorldsAt(
       const wSeed = childOf(hostSeed, 'body', k);
       const discLife = Math.max(disc.lifetimeMyr, 0.5);
       // source: Dai et al. 2024 (arXiv:2406.06885), resonant-chain breaking & scattering mostly within 5-80 Myr after disc dispersal
-      const ejectedAtMyr = discLife + 1.5 + 52 * (draw(wSeed, 'ej.when') ** 1.6);
+      const ejectedAtMyr = discLife + 1.5 + 52 * det.pow(draw(wSeed, 'ej.when'), 1.6);
       const formedAu = Math.max(disc.iceLinesAu.water * (0.9 + 2.8 * draw(wSeed, 'ej.a')), 1.8);
       const preEjectionAu = formedAu * (0.72 + 0.25 * draw(wSeed, 'ej.mig'));
       const massEarths = hasGiant && draw(wSeed, 'ej.big') < 0.28
         ? 4 + 24 * draw(wSeed, 'ej.m')
-        : 0.12 + 2.4 * (draw(wSeed, 'ej.m') ** 1.5);
+        : 0.12 + 2.4 * det.pow(draw(wSeed, 'ej.m'), 1.5);
       const massKg = massEarths * EARTH_KG;
       const make: Body['make'] = massEarths > 25 ? 'giant' : massEarths > 3.5 ? 'neptune' : 'ice';
       const radiusM = (massEarths > 3.5 ? 1.7 * det.pow(massEarths, 0.52) : solid(massEarths, 0.15, 0.42)) * EARTH_M;
@@ -163,7 +163,7 @@ export function thrownOutWorldsAt(
       if (ageMyr > 0) {
         if (stateAtMoment !== 'ejected') {
           const around = G * Math.max(disc.targetHostMassKg, 0.1 * SUN_KG);
-          const radPerSAt = (auAt: number) => Math.sqrt(around / (auAt * AU) ** 3);
+          const radPerSAt = (auAt: number) => Math.sqrt(around / det.whole(auAt * AU, 3));
           const auAt = (age: number) => formedAu + (preEjectionAu - formedAu) * smooth(0, discLife, age);
           const ahead = turnsAhead(age => radPerSAt(auAt(age)), radPerSAt(preEjectionAu), ageMyr, discLife);
           const lane = (au: number) => kepler3(au * AU, around / G + massKg);
@@ -343,7 +343,7 @@ export function formationEventsOf(
       const rSeed = byName(matureSystem.spec.seed, 'place', `res:${disc.hostId}`);
       // source: Dai et al. 2024, AJ 168, 239 (arXiv:2406.06885), ~70% born resonant, most break between 10 and 100 Myr
       if (draw(rSeed, 'res.born') < 0.70 && draw(rSeed, 'res.breaks') < 0.78) {
-        const breakAge = Math.max(disc.lifetimeMyr + 2, 8 + 75 * (draw(rSeed, 'res.when') ** 1.4));
+        const breakAge = Math.max(disc.lifetimeMyr + 2, 8 + 75 * det.pow(draw(rSeed, 'res.when'), 1.4));
         put(`res-break:${disc.hostId}`, 'resonance-break', `Resonant chain broke around ${disc.hostId}`, disc.hostId, breakAge, 1.5,
           hostPlanets.length, 'worlds', 0.81,
           'Overstable librations and planetesimal scattering broke the natal mean-motion resonant chain into wider eccentric lanes.',
@@ -412,8 +412,8 @@ export function systemBodiesAtEarlyAge(
     if (!impact || !parent || !b.orbit) return b.orbit?.a ?? 0;
     // source: tidal recession, da/dt as a^-11/2 (Goldreich & Soter 1966, Icarus 5, 375), from 3.5 planet radii after the blow.
     const share = clamp((age - impact.ageMyr) / Math.max(todayMyr - impact.ageMyr, 1), 0, 1);
-    const from = (3.5 * parent.radius) ** 6.5;
-    return det.pow(from + (b.orbit.a ** 6.5 - from) * share, 1 / 6.5);
+    const from = det.pow(3.5 * parent.radius, 6.5);
+    return det.pow(from + (det.pow(b.orbit.a, 6.5) - from) * share, 1 / 6.5);
   };
 
   for (const b of matureSystem.bodies) {
@@ -421,7 +421,7 @@ export function systemBodiesAtEarlyAge(
       const disc = discByHost.get(b.id);
       if (disc && ageMyr < STARS_SETTLED_MYR) {
         const tempK = Math.max(disc.effectiveTemperatureK, 2500);
-        const radiusM = Math.sqrt(disc.totalLuminosityWatts / (4 * Math.PI * STEFAN * (tempK ** 4)));
+        const radiusM = Math.sqrt(disc.totalLuminosityWatts / (4 * Math.PI * STEFAN * det.whole(tempK, 4)));
         bodies.push({ ...b, mass: disc.hostMassKg, radius: radiusM, temperature: tempK, warmth: tempK });
       } else {
         bodies.push(b);
@@ -483,7 +483,7 @@ export function systemBodiesAtEarlyAge(
     anchoredPhase(orbit.phase, periodNowS, periodFinalS, turnsAhead(radPerS, 2 * Math.PI / periodFinalS, ageMyr, endMyr, fromMyr), moment);
 
   for (const pair of early.pairs) {
-    const radPerS = (age: number) => Math.sqrt(G * massAt(pair.id, age) / pair.orbit.a ** 3);
+    const radPerS = (age: number) => Math.sqrt(G * massAt(pair.id, age) / det.whole(pair.orbit.a, 3));
     const final = matureSystem.pairs.find(p => p.id === pair.id)!;
     pair.orbit.phase = anchor(final.orbit, radPerS, changesUntil, periodOf(early, pair.id), periodOf(matureSystem, pair.id));
   }
@@ -492,7 +492,7 @@ export function systemBodiesAtEarlyAge(
     if (!final?.orbit || !b.orbit || !b.about) continue;
     const disc = discByHost.get(b.about);
     const auAt = (age: number) => b.kind === 'planet' && disc ? growthOf(matureSystem, final, disc, age).currentAu * AU : b.kind === 'moon' && !b.twin ? moonLane(final, age) : final.orbit!.a;
-    const radPerS = (age: number) => Math.sqrt(G * (massAt(b.about!, age) + massAt(b.id, age)) / auAt(age) ** 3);
+    const radPerS = (age: number) => Math.sqrt(G * (massAt(b.about!, age) + massAt(b.id, age)) / det.whole(auAt(age), 3));
     const endMyr = b.kind === 'moon' && !b.twin ? Math.max(todayMyr, changesUntil) : changesUntil;
     const blow = b.kind === 'moon' ? events.find(ev => ev.kind === 'impact-moon' && ev.targetId === b.about) : undefined;
     bodies[i] = { ...b, orbit: { ...b.orbit, phase: anchor(final.orbit, radPerS, endMyr, periodOf(early, b.id), periodOf(matureSystem, b.id), blow?.ageMyr) } };

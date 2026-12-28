@@ -1,5 +1,5 @@
 import { galacticDirection, MILKY_WAY } from '../../../catalogue/milky-way';
-import { evalYoungMidplaneZ } from '../../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../../subsystems/disc/warp';
 import { sunScene } from '../../../subsystems/local-ism';
 import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../../dust/gas/maps';
 import { ALPHA_B, PC_CM, ABSORBED_PER_SFR } from '../light/ionisation';
@@ -18,7 +18,7 @@ interface Region {
 const associations = [
   [5.8, 23.7, 135, 5, .08],
   [258, -6.6, 450, 22.7, 8],
-  [85, -.5, 800, 3, 5.1 * .64], // Sh 2-117, Bajamar
+  [85, -.5, 800, 3, 5.1 * .64], // source: Sh 2-117, Bajamar
   [195, -12, 400, 5, .72],
   [209, -19, 400, 2, .4],
   [190, -30, 400, 20, 1.2],

@@ -4,13 +4,9 @@ import { bodiesOf, grown } from '../../../../../../src/makers/fauna/cast/index';
 import { CASTS } from '../../../../../../src/makers/fauna/cast/casts';
 import old from './checks.reference.json';
 
-/** Written by the old program (cloud/dinosaurs 9aba078c8, `dinosaurs CAST OUT coarse=100000 t=…`, on level ground): mass, points of the grown net, and of the first four meshes (skin, eyes, horn) points, triangles, middles of places, slopes and colours, and their room. */
+// source: cloud/dinosaurs 9aba078c8
 interface Then { kg: number; points: number; mats: number; mesh: number[][]; more: number; tri: number }
-const FEATHERED = ['microraptor', 'quetzalcoatlus', 'ossar'], OLD = old as unknown as Record<string, Record<string, Then>>, level = (cast: string) => CASTS[cast]!.text.replace(/^place .*$/m, '');
-/**
- * The old program ran on the machine's own sines and powers; the core has its own, the same on every machine, so that a creature is the same everywhere. Where the two differ in the last place, a sliver of skin at some
- * threshold is cut or not: one to four points among 24 000 to 170 000 in the twenty-nine bodies measured. Outline and size are held below.
- */
+const FEATHERED = ['microraptor', 'quetzalcoatlus', 'ossar'], OLD: Record<string, Record<string, Then>> = old, level = (cast: string) => CASTS[cast]!.text.replace(/^place .*$/m, '');
 const close = (a: number, b: number, by: number, what: string) => expect(Math.abs(a - b), `${what}: ${a}, then ${b}`).toBeLessThanOrEqual(by);
 export function castsHold(names: readonly string[]): void {
   const keys = Object.keys(OLD).filter(k => names.includes(k.slice(0, k.lastIndexOf(' '))));

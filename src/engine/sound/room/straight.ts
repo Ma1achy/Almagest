@@ -126,6 +126,22 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
   const effectiveSpeed = Math.max(10, activeMedium.soundMps + windAlong);
   const shift = dopplerShift(activeMedium, source.velocity, ears.velocity, arc.launchDir, arc.arriveTravelDir);
 
+  const through = (walls: Wall[], gain: Path['gain'], massKgPerM2?: number): TracedPath => {
+    const layers = walls.map(w => `${w.thickM.toFixed(2)} m ${w.hit.what}`).join(', ');
+    return {
+      from: source.address,
+      delay: directM / effectiveSpeed,
+      gain,
+      direction: [-chordDir[0], -chordDir[1], -chordDir[2]],
+      shift,
+      order: 0,
+      way: 'through',
+      stuffs: walls.map(w => w.hit.what),
+      points: [srcPos, ...walls.map(w => w.hit.at), earPos],
+      why: massKgPerM2 === undefined ? `hull-borne through ${layers}` : `through ${layers} (${massKgPerM2.toFixed(1)} kg/m2)`,
+    };
+  };
+
   if (!medSrc) {
     const { walls, blockedSolid } = collectThinWalls(world, s, chordDir, directM, coarsenessM);
     if (blockedSolid || !walls.length) return [];
@@ -136,18 +152,7 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
       return trans * spread * keeps(medEar, b, directM);
     });
     if (Math.max(...gain) < minGain) return [];
-    return [{
-      from: source.address,
-      delay: directM / effectiveSpeed,
-      gain,
-      direction: [-chordDir[0], -chordDir[1], -chordDir[2]],
-      shift,
-      order: 0,
-      way: 'through',
-      stuffs: walls.map(w => w.hit.what),
-      points: [srcPos, ...walls.map(w => w.hit.at), earPos],
-      why: `hull-borne through ${walls.map(w => `${w.thickM.toFixed(2)} m ${w.hit.what}`).join(', ')}`,
-    }];
+    return [through(walls, gain)];
   }
 
   const arcHit = tracePolyline(world, arc.points, coarsenessM);
@@ -190,18 +195,7 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
     });
     if (Math.max(...gain) >= minGain) {
       const mass = walls.reduce((acc, w) => acc + w.surface.densityKgM3 * w.thickM, 0);
-      out.push({
-        from: source.address,
-        delay: directM / effectiveSpeed,
-        gain,
-        direction: [-chordDir[0], -chordDir[1], -chordDir[2]],
-        shift,
-        order: 0,
-        way: 'through',
-        stuffs: walls.map(w => w.hit.what),
-        points: [srcPos, ...walls.map(w => w.hit.at), earPos],
-        why: `through ${walls.map(w => `${w.thickM.toFixed(2)} m ${w.hit.what}`).join(', ')} (${mass.toFixed(1)} kg/m2)`,
-      });
+      out.push(through(walls, gain, mass));
     }
   }
 

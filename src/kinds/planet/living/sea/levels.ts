@@ -7,12 +7,11 @@ export const FOAM_CELLS = 512, FOAM_PAGES = 4, WINDOW_S = 11;
 export const frothCode = () => resolveWgslModule('sea-froth.wgsl', { 'sea-froth.wgsl': froth, 'sea-common.wgsl': common, 'sea-read.wgsl': read });
 const LOW_M = [30, 150, 700, 3000], HIGH_M = [400, 1600, 6400];
 export const AGES: readonly number[] = (() => { const a: number[] = []; for (let t = 0; t < WINDOW_S; t += t < 3 ? 0.15 : 0.45) a.push(t); return a.reverse(); })();
-/** Steps of a new window in one frame; the longest step of the clock that still carries the pages on; and the shortest that is worth one, s. */
 export const AT_ONCE = 3;
 const LONGEST_S = 0.6, SHORTEST_S = 0.05;
 
 export type Page = readonly [x: number, y: number, half: number];
-export interface FoamWant { /** The eye on the plane, and its height, m. */ at: readonly [number, number]; high: number;   ahead: readonly [number, number] | null; seconds: number;   waves: string }
+export interface FoamWant { at: readonly [number, number]; high: number; ahead: readonly [number, number] | null; seconds: number; waves: string }
 interface Pages { slot: 0 | 1; at: number; pages: readonly Page[]; key: string; waves: string }
 export interface FoamStep { slot: 0 | 1; seconds: number; dt: number; first: boolean; show: boolean; pages: readonly Page[] }
 
@@ -45,7 +44,6 @@ export class FoamClock {
 
 export interface Levels { from: number; step: number; winds: number; of: Float32Array }
 export const levelsOf = (b: ArrayBuffer): Levels => { const f = new Float32Array(b); return { from: f[0]!, step: f[1]!, winds: f[2]!, of: f.subarray(6) }; };
-/** The state of the foam and its levels, as old-foam.wgsl reads them: 6 rows and 40. `pages`: null, the water alone; `tall`: height of the sea, m, kept with the last page. */
 export function foamRows(l: Levels, sg: number, wind: number, way: readonly [number, number], seconds: number, pages: readonly Page[] | null, tall: number): Float32Array<ArrayBuffer> {
   const o = new Float32Array(4 * 46), row = Math.min(Math.max((wind - 5) / 4, 0), 1), kinds = pages?.length === HIGH_M.length ? [4, 5, 6] : [0, 1, 2, 3], x = Math.min(Math.max((wind - l.from) / l.step, 0), l.winds - 1.001), i = Math.floor(x), f = x - i;
   o.set([sg, row * row * (3 - 2 * row), wind, pages ? 2 : 1, ...way, seconds, FOAM_CELLS]); pages?.forEach((p, k) => o.set(p, 8 + 4 * k)); o[23] = tall;

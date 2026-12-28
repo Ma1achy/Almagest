@@ -1,17 +1,11 @@
-/**
- * Galaxies whose gas, or gas and stars, stand away from a flat disc: a ring a passing galaxy sent outwards (Cartwheel), a second
- * disc at a tilt (polar ring), gas swept off by the wind of a cluster (jellyfish). Each is an ordinary galaxy of the one model and
- * a map that takes its disc to where it is now, as in a merger. No kind has gas, dust, stars or shaders of its own: the map is
- * read forward by makers/galaxy/scene/carried.ts, and the points go through it like every other placed point.
- *
- * Maps are closed forms in time, so any moment can be asked for. Canonical units (disc scale length .55), Myr, km/s.
- */
+// source: Cartwheel collisional ring, polar disc and ram-pressure stripping models. Canonical disc scale length 0.55.
 import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from './placement';
 import { SCENE_RD } from '../../../core/math/dynamics-units';
 import { randF32 } from '../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../universe/stream/names';
-import type { DeformationMap, MapSample, RelaxRole, Vec3 } from './deformation';
+import type { DeformationMap, MapSample, Vec3 } from './deformation';
+import type { RelaxRole } from './tides/map';
 
 const KPC_PER_KMS_MYR = 1.0227e-3;
 const TURN = 2 * Math.PI;
@@ -133,7 +127,10 @@ export function displacedParts(p: ProceduralGalaxyParams, kpc: number): Displace
   if (ram > 1e-3) map = new WindMap(REST, { strength: ram, angle: (p.ramAngleDeg ?? 32) * Math.PI / 180, dip: .5, reach: 6 * ram, seed: p.seed >>> 0, winding });
   else if (ring > 1e-3) {
     map = new RingMap(REST, { kick: .7 * ring, size: 1.5, at: [.42 * ring * Math.cos(way), .42 * ring * Math.sin(way)], time: p.encounterMyr ?? RING_MYR, speed, kpcPerUnit: kpc, core: .2 });
-    parts.push({ key: 1, share: .08 * ring, map: null, params: { ...plain, bulge: .86, bulgeSize: .4, bulgeFlat: .78, sersicN: 3, arms: 0, armStrength: 0, flocc: 0, bar: 0, ring: 0, dust: 0, knots: 0, gasFraction: 0 } });
+    parts.push({
+      key: 1, share: .08 * ring, map: null,
+      params: { ...plain, bulge: .86, bulgeSize: .4, bulgeFlat: .78, sersicN: 3, arms: 0, armStrength: 0, flocc: 0, bar: 0, ring: 0, dust: 0, knots: 0, gasFraction: 0 }
+    });
   }
   if (polar > 1e-3) {
     const tilt = (p.polarTiltDeg ?? 84) * Math.PI / 180, c = Math.cos(tilt), s = Math.sin(tilt);

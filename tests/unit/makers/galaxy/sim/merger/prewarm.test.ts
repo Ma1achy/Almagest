@@ -21,7 +21,6 @@ describe('idle-time prewarm of the merger timeline', () => {
     const late = { ...params, mTime: 23 };
     const reference = digest((await freshSim()).evaluateDynamicalMerger(late));
     const sim = await freshSim();
-    // Tiny budgets stop the integration between snapshots, often mid-way.
     let slices = 0;
     while (!sim.prewarmMerger({ ...params, mTime: 1 }, 0.05)) slices++;
     expect(slices).toBeGreaterThan(20);

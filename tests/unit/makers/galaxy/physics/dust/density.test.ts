@@ -49,7 +49,6 @@ describe('dust density function', () => {
         mass += cloudDensity(m, [c[0]! - h + (i + .5) * d, c[1]! - h + (j + .5) * d, c[2]! - h + (k + .5) * d], footprint) * d ** 3;
       expect(mass / 5e-4).toBeCloseTo(1, 3);
     }
-    // Face-on column: the vertical integral of the density.
     let column = 0;
     const dz = 1e-4;
     for (let z = -.1; z < .1; z += dz) column += cloudDensity(m, [-1.105, .405, z], 0) * dz;
@@ -64,21 +63,18 @@ describe('dust density function', () => {
     expect(split).toBeCloseTo(whole, 10);
     const total = dustS2Band(fp, w, g, 0, Infinity);
     expect(dustS2Band(fp, w, g, 0, mid) + dustS2Band(fp, w, g, mid, Infinity)).toBeCloseTo(total, 10);
-    // The full field carries the local Mach variance.
     expect(total).toBeCloseTo(g * g * FIELD_VARIANCE, 6);
   });
 });
 
 describe('gas maps', () => {
   it('carry the face-on dust column of the gas rules and integrate vertically to it', () => {
-    const prm = (findScenario('spiral') as unknown as { params: Parameters<typeof buildGalaxyStructureContext>[0] }).params;
+    const prm = findScenario('spiral')!.params;
     const ctx = buildGalaxyStructureContext(prm), gas = ctx.gas!;
     const maps = gasMaps(gas), bare = gasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, false);
     const k = gas.kpcPerUnit;
     for (const r of [1, 3, 6]) {
       const i = Math.round(Math.log(r / (maps.rMin * k)) / maps.lnSpan * GAS_MAP_R - .5);
-      // Named clouds take their dust from the clumped map nearby: compare
-      // the map without them; the next test keeps their mass in the books.
       let map = 0, mesh = 0;
       for (let j = 0; j < GAS_MAP_PHI; j++) {
         const o = 4 * (i * GAS_MAP_PHI + j);
@@ -100,7 +96,7 @@ describe('gas maps', () => {
   }, 60000);
 
   it('moves clumped dust into named clouds without changing its mass', () => {
-    const prm = (findScenario('milky_way') as unknown as { params: Parameters<typeof buildGalaxyStructureContext>[0] }).params;
+    const prm = findScenario('milky_way')!.params;
     const ctx = buildGalaxyStructureContext(prm), gas = ctx.gas!;
     const n = 128, a = gasMaps(gas, ctx, n, n, false), b = gasMaps(gas, ctx, n, n);
     const area = (i: number) => Math.PI * a.rMin ** 2 * (Math.exp(2 * a.lnSpan * (i + 1) / n) - Math.exp(2 * a.lnSpan * i / n)) / n;
@@ -111,14 +107,12 @@ describe('gas maps', () => {
     }
     const clouds = namedClouds(gas, ctx);
     let named = 0;
-    // All but the clouds measured round the Sun, which stand for the smooth layer there.
     const near = b.params[4 * GAS_PARAM_VEC4 - 1]!;
     for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]! - near; k++) named += b.clouds[16 * k + 3]!;
     expect((after + named) / before).toBeCloseTo(1, 4);
     expect(named).toBeGreaterThan(0);
-    // The 17 measured complexes round the Sun, and none in a galaxy without it.
     expect(clouds.length).toBe(17);
-    const other = buildGalaxyStructureContext((findScenario('spiral') as unknown as { params: Parameters<typeof buildGalaxyStructureContext>[0] }).params);
+    const other = buildGalaxyStructureContext(findScenario('spiral')!.params);
     expect(namedClouds(other.gas!, other)).toEqual([]);
   }, 60000);
 });

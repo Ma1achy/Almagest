@@ -1,17 +1,16 @@
 export type Range = readonly [from: number, best: number, till: number, to: number];
-/** How well a value lies in a range, 0 to 1. */
 export const within = ([a, b, c, d]: Range, x: number): number => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
 
 export interface Needs {
   why: string;
-  /** Warmth of the star that gives most light, K; that light over the Earth's; pull over the Earth's; pressure at the ground, bar. */ star: Range; light: Range; pull: Range; air: Range;
-  /** Mean warmth of the place, C, and how wet its ground is, 0 to 1 (makers/worlds/living/ground/causes.ts). */ T: Range; wet: Range;
-    still?: boolean;
-    height?: Range;
-    suns?: number;
-  /** Height over the sea, m, of what lives by its tide. */ shore?: Range;
-  /** Share of the ordinary trees and plants that give way to it, 0 to 1: the old pictures of some lands had common wood and grass between their own kinds. */ displaces: number;
-  /** What lies there bare: light sent back at 610, 550 and 465 nm, by the old picture. */ soil: readonly [number, number, number];
+  star: Range; light: Range; pull: Range; air: Range;
+  T: Range; wet: Range;
+  still?: boolean;
+  height?: Range;
+  suns?: number;
+  shore?: Range;
+  displaces: number;
+  soil: readonly [number, number, number];
 }
 const ANY: Range = [-1, 0, 1e9, 1e10], EVEN: Range = [0.2, 0.5, 1.7, 2.4];
 

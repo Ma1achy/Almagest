@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { broken } from '../../../core/result';
 // source: cloud/alien-technology 94dbad229 alien-technology/thing.ts
 import RECORDS from './records.json';
@@ -9,13 +8,28 @@ import { KINDS, type Parameters, type Stuffed } from './parts.ts';
 import { STUFF, TASTE, aged, use } from './stuff.ts';
 import { type Hold, type Known, type Place, PLACES, holdOf, known } from './tree.ts';
 export type Num = number | string;
-export interface Part { kind: string; stuff: string;   on?: string; at?: [Num, Num, Num]; /** degrees: about z, then y, then x */ rot?: [Num, Num, Num]; s?: Num; p: Record<string, unknown>;   ring?: { n: Num; r?: Num; from?: Num; to?: Num; out?: Num }; line?: { n: Num; step: [Num, Num, Num]; turn?: [Num, Num, Num]; shrink?: Num }; many?: { n: Num; box: [Num, Num, Num]; size?: [number, number]; tilt?: number }; mirror?: 'x' | 'y'; move?: Move[];   vary?: number;   breaks?: { at: Vector3; way: Vector3 };   only?: 'new' | 'mended';   solid?: number;   load?: boolean }
+export interface Part { kind: string; stuff: string; on?: string; at?: [Num, Num, Num]; rot?: [Num, Num, Num]; s?: Num; p: Record<string, unknown>; ring?: { n: Num; r?: Num; from?: Num; to?: Num; out?: Num }; line?: { n: Num; step: [Num, Num, Num]; turn?: [Num, Num, Num]; shrink?: Num }; many?: { n: Num; box: [Num, Num, Num]; size?: [number, number]; tilt?: number }; mirror?: 'x' | 'y'; move?: Move[]; vary?: number; breaks?: { at: Vector3; way: Vector3 }; only?: 'new' | 'mended'; solid?: number; load?: boolean }
 export interface Link { a: [string, [Num, Num, Num]]; b: [string, [Num, Num, Num]]; stuff: string; r: Num; sag?: Num; way?: 'cord' | 'rod' | 'spring'; strands?: number }
 export interface Var { v: Num; lo?: number; hi?: number; what?: string }
 export interface Beat {   what: 'thud' | 'ring' | 'drip' | 'hum' | 'rush' | 'click' | 'creak'; per: Num; phase?: number;   f: Num;   long: number; loud: number }
-export interface Thing { v: 1; id: string; name: string; people: string; level: 1 | 2 | 3 | 4; need: string;   what: string;   use: string;   idea: string;   bent?: string; made: 'built' | 'grown' | 'bred' | 'taught' | 'asked'; uses: string[]; seed: number; vars: Record<string, Var>; parts: Record<string, Part>; links?: Link[];   hold?: { pose: string; at: [Num, Num, Num]; yaw: number; /** the thing itself is lifted so far, m */ up?: Num };   hands?: number; still?: boolean;   rests: 'ground' | 'held' | 'hung' | 'afloat'; sound?: Beat[]; moves?: string; wear: string; base: string }
+export interface Thing { v: 1; id: string; name: string; people: string; level: 1 | 2 | 3 | 4; need: string; what: string; use: string; idea: string; bent?: string; made: 'built' | 'grown' | 'bred' | 'taught' | 'asked'; uses: string[]; seed: number; vars: Record<string, Var>; parts: Record<string, Part>; links?: Link[]; hold?: { pose: string; at: [Num, Num, Num]; yaw: number; up?: Num }; hands?: number; still?: boolean; rests: 'ground' | 'held' | 'hung' | 'afloat'; sound?: Beat[]; moves?: string; wear: string; base: string }
+type ThingRecord = (typeof RECORDS)[keyof typeof RECORDS];
+function hasCoordinates(t: ThingRecord): t is ThingRecord & Thing {
+  return Object.values<{ kind: string; at?: Num[]; rot?: Num[] }>(t.parts)
+    .every(p => (!p.at || p.at.length === 3) && (!p.rot || p.rot.length === 3));
+}
 const kept = new Map<string, Thing>();
-export const thing = (id: string): Thing => { let t = kept.get(id); if (!t) kept.set(id, t = structuredClone(RECORDS[id]) as Thing); return structuredClone(t); };
+export function thing(id: string): Thing {
+  let t = kept.get(id);
+  if (!t) {
+    if (!Object.hasOwn(RECORDS, id)) broken(`no thing ${id}`);
+    const record = RECORDS[id as keyof typeof RECORDS];
+    if (!hasCoordinates(record)) broken(`invalid coordinates for thing ${id}`);
+    t = structuredClone(record);
+    kept.set(id, t);
+  }
+  return structuredClone(t);
+}
 export const things = (): Thing[] => Object.keys(RECORDS).map(thing).sort((a, b) => a.level - b.level || (a.people < b.people ? -1 : a.people > b.people ? 1 : a.id < b.id ? -1 : 1));
 export type Env = Record<string, number>;
 export function evaluateNumber(x: Num | undefined, e: Env, d = 0): number { if (x === undefined) return d; if (typeof x === 'number') return x; const s = x.replace(/^=/, ''); let i = 0; const ws = (): void => { while (s[i] === ' ') i++; }, sum = (): number => { let a = prod(); for (;;) { ws(); if (s[i] === '+') { i++; a += prod(); } else if (s[i] === '-') { i++; a -= prod(); } else return a; } }, prod = (): number => { let a = atom(); for (;;) { ws(); if (s[i] === '*') { i++; a *= atom(); } else if (s[i] === '/') { i++; a /= atom(); } else return a; } }, atom = (): number => { ws(); if (s[i] === '(') { i++; const a = sum(); ws(); i++; return a; } if (s[i] === '-') { i++; return -atom(); } const m = /^[0-9.]+|^[A-Za-z_]+[0-9]*/.exec(s.slice(i)); if (!m) broken(`cannot read "${x}"`); i += m[0].length; if (/^[0-9.]/.test(m[0])) return +m[0]; ws(); if (s[i] === '(') { i++; const a = [sum()]; ws(); while (s[i] === ',') { i++; a.push(sum()); ws(); } i++; if (m[0] === 'min') return Math.min(...a); if (m[0] === 'max') return Math.max(...a); if (m[0] === 'sqrt') return Math.sqrt(a[0]!); broken('no sum ' + m[0]); } const v = e[m[0]]; if (v === undefined) broken(`no number "${m[0]}" in "${x}"`); return v; }; const r = sum(); ws(); if (i < s.length) broken(`left over in "${x}"`); return r; }
@@ -23,7 +37,7 @@ const deep = (x: unknown, e: Env): unknown => typeof x === 'string' && x[0] === 
 export const peopleOf = (id: string): { p: Other; w: Place; h: Hold; k: (l: number) => Known } => { const p = other(id), w = PLACES[p.other.world]!, h = holdOf(id, p); return { p, w, h, k: l => known(w, h, l) }; };
 export function envOf(t: Thing): Env { const { w, h } = peopleOf(t.people), e: Env = { hand: h.hand, digits: h.digits, arms: h.arms, reach: h.reach, high: h.height, force: h.force, mass: h.mass, g: w.g, rho: w.rho, flow: w.flow, grip: h.hand * 0.40 }; for (const [k, v] of Object.entries(t.vars)) e[k] = evaluateNumber(v.v, e); return e; }
 export interface Piece { name: string; copy: number; mesh: Mesh; m: Affine; stuff: string; load: boolean }
-export interface Ask { /** s */ t?: number; seed?: number; fine?: number; grey?: boolean; /** years since it was left */ years?: number;   state?: 'new' | 'used' | 'broken' | 'mended' | 'left'; hide?: string[]; only?: string[] }
+export interface Ask { t?: number; seed?: number; fine?: number; grey?: boolean; years?: number; state?: 'new' | 'used' | 'broken' | 'mended' | 'left'; hide?: string[]; only?: string[] }
 const turnZYX = (z: number, y: number, x: number, o: Vector3, s = 1): Affine => { const [cz, sz, cy, sy, cx, sx] = [cos(z * RAD), sin(z * RAD), cos(y * RAD), sin(y * RAD), cos(x * RAD), sin(x * RAD)]; return [s * cz * cy, s * (cz * sy * sx - sz * cx), s * (cz * sy * cx + sz * sx), o[0], s * sz * cy, s * (sz * sy * sx + cz * cx), s * (sz * sy * cx - cz * sx), o[1], -s * sy, s * cy * sx, s * cy * cx, o[2]]; };
 const about = (k: Vector3, deg: number): Affine => { const [x, y, z] = unit(k), c = cos(deg * RAD), s = sin(deg * RAD), d = 1 - c; return [c + x * x * d, x * y * d - z * s, x * z * d + y * s, 0, y * x * d + z * s, c + y * y * d, y * z * d - x * s, 0, z * x * d - y * s, z * y * d + x * s, c + z * z * d, 0]; };
 export const moved = (mv: Move[] | undefined, t: number, copy: number): Affine => (mv ?? []).reduce((m, q) => { const w = wave(q, t, copy); if (q.turn) m = mul(m, about(q.turn, w * (q.wave === 'spin' || q.wave === 'step' ? q.deg ?? 360 : q.deg ?? 20))); if (q.slide) m = mul(m, [1, 0, 0, q.slide[0] * w, 0, 1, 0, q.slide[1] * w, 0, 0, 1, q.slide[2] * w]); return m; }, UNIT);
@@ -49,8 +63,15 @@ function fallen(l: Piece[], seed: number, years: number, rests: Thing['rests']):
 export function weigh(t: Thing, a: Ask = {}): { kg: number; box: ReturnType<typeof box>; low: number; mid: Vector3 } { const l = build(t, { ...a, fine: 0.4 }); let kg = 0; const mid: Vector3 = [0, 0, 0]; for (const q of l) { let v = 0; const c: Vector3 = [0, 0, 0]; for (let i = 0; i < q.mesh.nt; i++) { const [x, y, z] = [0, 1, 2].map(k => put3(q.m, q.mesh.at(q.mesh.f.a[3 * i + k]!))) as [Vector3, Vector3, Vector3], d = (x[0] * (y[1] * z[2] - y[2] * z[1]) + x[1] * (y[2] * z[0] - y[0] * z[2]) + x[2] * (y[0] * z[1] - y[1] * z[0])) / 6; v += d; for (let k = 0; k < 3; k++) c[k]! += d * (x[k]! + y[k]! + z[k]!) / 4; } const w = Math.abs(v) * (STUFF[q.stuff]?.rho ?? 1000) * (q.load ? 0 : t.parts[q.name]?.solid ?? (STUFF[q.stuff]?.by === 'alloy' ? 0.08 : 1)); kg += w; if (Math.abs(v) > 1e-12) for (let k = 0; k < 3; k++) mid[k]! += w * c[k]! / v; } const b = box(l); return { kg, box: b, low: b.lo[2], mid: kg ? mid.map(v => v / kg) as Vector3 : mid }; }
 export function wrong(t: Thing): string[] { const o: string[] = [], { k, h, w } = peopleOf(t.people), K = k(t.level); for (const u of t.uses) if (!K.open[u]) o.push(`${u}: ${K.shut[u] ?? 'above this level'}`); for (const s of new Set([...Object.values(t.parts).map(p => p.stuff), ...(t.links ?? []).map(l => l.stuff)])) { const q = STUFF[s]; if (!q) o.push('no stuff ' + s); else if (!K.open[q.by] && q.by !== 'time') o.push(`${s} needs ${q.by}: ${K.shut[q.by] ?? (q.by === 'beyond' && t.level === 4 ? '' : 'above this level')}`); } if (t.level === 4 && !t.bent) o.push('bends a rule and does not say which'); if (t.level < 4 && t.bent) o.push('bends a rule below level 4'); const m = weigh(t); if (t.rests === 'held') { const load = m.kg * Math.max(0.1, w.g) * Math.max(0, 1 - w.rho / 2000), can = h.force * Math.min(2, t.hands ?? 1) * (t.hands ?? 1 > 1 ? 1 : 1); if (load > can) o.push(`${m.kg.toFixed(1)} kg is ${load.toFixed(0)} N, a grip holds ${can.toFixed(0)}`); } return o.filter(s => !s.endsWith(': ')); }
 export function set(sc: Scene, t: Thing, m: Affine, a: Ask = {}): Piece[] { const l = build(t, a, sc); for (const q of l) sc.put(meshOf(sc, q.mesh), mul(m, q.m)); return l; }
-export const mark = (sc: Scene): number[] => [sc.ni, sc.mesh.length, sc.obj.length, sc.rods.length, sc.lamps.length];
-export function back(sc: Scene, m: number[]): void { [sc.ni, sc.mesh.length, sc.obj.length, sc.rods.length, sc.lamps.length] = m as [number, number, number, number, number]; const k = ids.get(sc); if (k) for (const [q, i] of k) if (i >= m[2]!) k.delete(q); }
+export const mark = (sc: Scene) => ({ instances: sc.ni, meshes: sc.mesh.length, objects: sc.obj.length, lamps: sc.lamps.length });
+export function back(sc: Scene, saved: ReturnType<typeof mark>): void {
+  sc.ni = saved.instances;
+  sc.mesh.length = saved.meshes;
+  sc.obj.length = saved.objects;
+  sc.lamps.length = saved.lamps;
+  const cached = ids.get(sc);
+  if (cached) for (const [mesh, id] of cached) if (id >= saved.objects) cached.delete(mesh);
+}
 const ids = new WeakMap<Scene, Map<Mesh, number>>(); const meshOf = (sc: Scene, M: Mesh): number => { let k = ids.get(sc); if (!k) ids.set(sc, k = new Map()); let i = k.get(M); if (i === undefined) k.set(M, i = sc.single(M)); return i; };
 const whole = (v: Var, x: number): number => [v.v, v.lo, v.hi].every(q => q === undefined || Number.isInteger(q)) ? Math.round(x) : x;
 export function kin(t: Thing, seed: number, far = 1): Thing { const o = structuredClone(t); o.id = `${t.id}-${seed}`; o.seed = t.seed + seed * 101; Object.entries(o.vars).forEach(([, v], i) => { if (v.lo === undefined || v.hi === undefined || typeof v.v !== 'number') return; const u = hash(seed * 7 + 13, i), x = v.lo + (v.hi - v.lo) * u; v.v = whole(v, v.v + (x - v.v) * far); }); return o; }

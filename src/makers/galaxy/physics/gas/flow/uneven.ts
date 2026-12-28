@@ -23,7 +23,6 @@ export const UNEVEN = {
   // source: ESTIMATE
   gaps: 1, gapKpc: [.6, 1.8],
   forks: .5, fork: [.45, .8],
-  /** Bar off the disc's centre, kpc: only in light, late discs. */
   offset: [.25, .5, 1.5],
   // source: ESTIMATE (kpc max, kpc patch size)
   torn: [.6, .09, 1.6],
@@ -75,7 +74,11 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
   const sigma = UNEVEN.strength[0] + many * (UNEVEN.strength[1] - UNEVEN.strength[0]);
   const arms = ctx.arms.map((_, a) => {
     const id = 100 + 40 * a, gaps: [number, number][] = [], reach = 4 / sin * d1 * k;
-    for (let g = 0; g < 4; g++) if (draw(seed, id + 10 + g) < .25 * UNEVEN.gaps * s) gaps.push([reach * (.15 + .8 * draw(seed, id + 14 + g)), .5 * (UNEVEN.gapKpc[0] + (UNEVEN.gapKpc[1] - UNEVEN.gapKpc[0]) * draw(seed, id + 18 + g))]);
+    for (let g = 0; g < 4; g++) if (draw(seed, id + 10 + g) < .25 * UNEVEN.gaps * s) gaps.push(
+      [
+        reach * (.15 + .8 * draw(seed, id + 14 + g)),
+        .5 * (UNEVEN.gapKpc[0] + (UNEVEN.gapKpc[1] - UNEVEN.gapKpc[0]) * draw(seed, id + 18 + g))]
+    );
     return { id, own: s * sigma * normal(seed, id), wide: s * UNEVEN.width[0] * normal(seed, id + 2), end: Math.exp(.18 * s * normal(seed, id + 4)), gaps };
   });
   const forks = ctx.armBranches.filter((b, i) => b.parentArmIdx < Math.max(1, p.arms) && draw(seed, 60 + i) < .5 * UNEVEN.forks * s)
@@ -140,7 +143,10 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
 export function unevenAt(t: UnevenTable, x: number, y: number): { gas: number; stars: number; height: number; births: number; shift: [number, number] } {
   const u = Math.min(UNEVEN_R - 1.001, Math.max(0, Math.hypot(x, y) / UNEVEN_REACH * UNEVEN_R - .5)), v = (Math.atan2(y, x) / (2 * Math.PI) + 1) * UNEVEN_PHI - .5;
   const i = Math.floor(u), f = u - i, j = Math.floor(v), g = v - j, a = j % UNEVEN_PHI, b = (j + 1) % UNEVEN_PHI;
-  const at = (c: number) => { const o = (q: number, w: number) => t.cells[4 * (q * UNEVEN_PHI + w) + c]!; return (1 - f) * ((1 - g) * o(i, a) + g * o(i, b)) + f * ((1 - g) * o(i + 1, a) + g * o(i + 1, b)); };
+  const at = (c: number) => {
+    const o = (q: number, w: number) => t.cells[4 * (q * UNEVEN_PHI + w) + c]!;
+    return (1 - f) * ((1 - g) * o(i, a) + g * o(i, b)) + f * ((1 - g) * o(i + 1, a) + g * o(i + 1, b));
+  };
   const s = (c: number) => (1 - f) * t.shift[2 * i + c]! + f * t.shift[2 * i + 2 + c]!;
   return { gas: at(0), stars: at(1), height: at(2), births: at(3), shift: [s(0), s(1)] };
 }

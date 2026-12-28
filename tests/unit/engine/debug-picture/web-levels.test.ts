@@ -7,7 +7,8 @@ import { NEAR_M } from '../../../../src/engine/debug-picture/view';
 import { emptyWebSelection, webFrustum, webLevel } from '../../../../src/engine/level/web';
 import code from '../../../../src/engine/debug-picture/pass.wgsl?raw';
 import { EMERGE_SHAPE_BIT } from '../../../../src/engine/level/growth';
-import { mpcToMetres, WebTree, type WebCell } from '../../../../src/engine/web/tree';
+import { mpcToMetres } from '../../../../src/engine/web/entries';
+import { WebTree, type WebCell } from '../../../../src/engine/web/tree';
 import { makeFrame } from '../../../../src/engine/frame/world';
 import { loadWeb } from '../../../../src/session/flight/load';
 import { webCentreMpc } from '../../../../src/session/flight/web';
@@ -51,15 +52,20 @@ function checkNoAncestorDrawnBesideChild(chosen: readonly WebCell[]) {
   }
 }
 
-it('builds summary marks strictly from their members, preserves sums, culls off-view cells and never draws a parent beside its child', () => {
+function sampleWeb(radiusMpc: number) {
   const sky = openCatalogue({ seed: 1 });
   const origin = placeOf(webCentreMpc).cell;
   const root = universeFrame();
   const space = { frame: root, cell: origin };
   const tree = new WebTree(origin);
   let clock = 0;
-  loadWeb(sky, 'Test', () => ++clock, (cell, rows) => tree.addTile(cell, rows), 36, webCentreMpc);
+  loadWeb(sky, 'Test', () => ++clock, (cell, rows) => tree.addTile(cell, rows), radiusMpc, webCentreMpc);
   tree.ensureBuilt();
+  return { root, space, tree, origin };
+}
+
+it('builds summary marks strictly from their members, preserves sums, culls off-view cells and never draws a parent beside its child', () => {
+  const { root, space, tree } = sampleWeb(36);
   expect(tree.count).toBeGreaterThan(70_000);
 
   let rootTotal = 0, rootLight = 0, allLight = 0;
@@ -113,14 +119,7 @@ it('builds summary marks strictly from their members, preserves sums, culls off-
 }, 120_000);
 
 it('opens a cell at 1 pixel of error, emerges marks out of the parent place in flat.wgsl with zero jump, and keeps filament and void picture counts within a tenth', () => {
-  const sky = openCatalogue({ seed: 1 });
-  const origin = placeOf(webCentreMpc).cell;
-  const root = universeFrame();
-  const space = { frame: root, cell: origin };
-  const tree = new WebTree(origin);
-  let clock = 0;
-  loadWeb(sky, 'Test', () => ++clock, (cell, rows) => tree.addTile(cell, rows), 32, webCentreMpc);
-  tree.ensureBuilt();
+  const { root, space, tree, origin } = sampleWeb(32);
 
   const target = tree.nodes.find(n => n.level === 12 && n.moments.count > 80 && n.errorMpc > 0)!;
   expect(target).toBeDefined();

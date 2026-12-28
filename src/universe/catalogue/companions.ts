@@ -1,3 +1,4 @@
+import * as det from '../det';
 import type { Vec3 } from '../interface';
 import { SUN } from '../time/light';
 import type { Seen } from '../sky/index';
@@ -12,8 +13,8 @@ export function companions(list: readonly Seen[], host: string, centreMpc: Vec3,
   for (const s of list) {
     if (s.key === host) continue;
     const offset = s.at.map((x, i) => (x - centreMpc[i]!) * scale) as Vec3;
-    if (Math.hypot(...offset) > NEAR_MPC) continue;
-    const mr = SUN - 2.5 * Math.log10(s.light[4]! * scale ** 2);
+    if (det.hypot(...offset) > NEAR_MPC) continue;
+    const mr = SUN - 2.5 * det.log10(s.light[4]! * (scale * scale));
     const atKpc = rotate(offset).map(x => x * 1000) as Vec3;
     near.push({ key: s.key, mr, atKpc, axis: rotate(s.axis), satellite: s.satellite && s.key.startsWith(host + '/') });
   }

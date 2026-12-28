@@ -62,7 +62,7 @@ export function gasBody(mass: number, centre: Vec3, core: number, stretch: Vec3 
 }
 
 
-const MEAN = physics.omegaM*2.775e11*.677**2/1e9; // mean matter density, solar masses per kpc^3
+const MEAN = physics.omegaM*2.775e11*.677**2/1e9;
 
 export function threads(nodes: { at: Vec3; mass: number }[], seed: number): DarkBody[] {
   const out: DarkBody[] = [], joined = [0], rest = nodes.map((_, i) => i).slice(1), u = random(seed^0x7e4ead);
@@ -77,7 +77,7 @@ export function threads(nodes: { at: Vec3; mass: number }[], seed: number): Dark
     // source: arXiv 2109.06198 (0.25 Mpc wide, 67x mean)
     const scale = Math.min(1, (a.mass*b.mass/1e26)**(1/6)), width = 45+150*scale, count = Math.max(4, Math.ceil(length/(1.1*width)));
     const bend = point(.12*length*(.4+u()), u), centre = (t: number) => a.at.map((x, i) => x+t*d[i]!+4*t*(1-t)*bend[i]!) as Vec3;
-    const line = MEAN*(12+40*scale)*Math.PI*width*width; // mass per kpc
+    const line = MEAN*(12+40*scale)*Math.PI*width*width;
     for (let i = 0; i < count; i++) {
       const t = (i+.5)/count, p = centre(t), q = centre(Math.min(1, t+.02)), o = centre(Math.max(0, t-.02));
       const along = q.map((x, k) => x-o[k]!) as Vec3, uneven = Math.exp(.45*gaussian(u)-.1);
@@ -94,7 +94,7 @@ export function axesAlong(n: Vec3): Vec3[] {
 }
 
 
-const N = 64, CELL = 1500, BOX = N*CELL; // 96 Mpc on a side
+const N = 64, CELL = 1500, BOX = N*CELL;
 export interface WebHalo { at: Vec3; mass: number }
 export interface Web { cells: Float32Array<ArrayBuffer>; count: number; halos: WebHalo[]; box: number }
 export const WEB_FLOATS = 16;
@@ -131,16 +131,17 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   const n3 = N**3, u = random(seed^0x3eb), re = new Float64Array(n3), im = new Float64Array(n3), h = .677;
   for (let i = 0; i < n3; i++) re[i] = gaussian(u);
   cube(re, im, -1);
-  const wave = (i: number) => 2*Math.PI*(i <= N/2 ? i : i-N)/(BOX/1000*h); // h/Mpc
+  const wave = (i: number) => 2*Math.PI*(i <= N/2 ? i : i-N)/(BOX/1000*h);
   let s8 = 0;
-  for (let i = 0; i < 2000; i++) { const k = 10**(-3+5*i/2000), x = 8*k, W = 3*(Math.sin(x)-x*Math.cos(x))/x**3; s8 += power(k)*W*W*k**3/(2*Math.PI**2)*5*Math.LN10/2000; }
-  const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.05; // Mpc/h, where the field is just non-linear
+  for (let i = 0; i < 2000; i++) { const k = 10**(-3+5*i/2000), x = 8*k, W = 3*(Math.sin(x)-x*Math.cos(x))/x**3;
+  s8 += power(k)*W*W*k**3/(2*Math.PI**2)*5*Math.LN10/2000; }
+  const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.05;
   const psi = [0, 1, 2].map(() => [new Float64Array(n3), new Float64Array(n3)] as const);
   for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const k = [wave(x), wave(y), wave(z)], k2 = k[0]!**2+k[1]!**2+k[2]!**2;
     if (!k2) continue;
     const kk = Math.sqrt(k2), f = amp*Math.sqrt(power(kk)/cell**3)*Math.exp(-.5*k2*smooth**2)/n3;
-    // psi = i k delta / k^2, in Mpc/h.
+    // source: Fourier displacement ψ = i k δ / k²
     for (const a of [0, 1, 2]) { const g = f*k[a]!/k2; psi[a]![0][i] = -im[i]!*g; psi[a]![1][i] = re[i]!*g; }
   }
   for (const [a, b] of psi) cube(a, b, 1);

@@ -1,7 +1,7 @@
 import { GROUND } from './colours';
 import type { Part, World } from './record';
 import * as L from './laws';
-import { PI, clamp, cos, draw, hash, sin } from './num';
+import { PI, clamp, cos, draw, hash, sin } from '../../makers/alien/studio-life/num';
 type C = [number, number, number]; const W = 300, H = 200;
 const f = (x: number) => String(Math.round(x * 10) / 10), hex = (c: C) => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
 const mix = (a: C, b: C, t: number): C => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

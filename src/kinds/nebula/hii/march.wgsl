@@ -1,34 +1,10 @@
-// Ionised regions round young clusters as the march reads them (DESIGN in
-// makers/galaxy/physics/nebular/front.ts; CPU twin kinds/nebula/hii/map.ts). A region is a prim on
-// the octree's nodes (VT_PRIM_HII); its rows sit in vt_tables:
-//   0  mean front radius (pc), ionising light used by hydrogen (1e49/s, all directions),
-//      mean share of it absorbed, largest front radius (pc)
-//   1  atlas cell x, y, map size n (0: no map), share of the starlight in no single star
-//   2  birth cloud centre from the star (pc), its sigma (pc)
-//   3  birth cloud peak (V optical depth per pc, before the field), V optical depth per pc per H/cm^3,
-//      line light per 1e49 photons/s (1e6 Lsun r), starlight (1e6 Lsun r)
-//   4  giant cloud centre from the star (pc), its sigma (pc)
-//   5  giant cloud peak (V optical depth per pc, before the field), radius (pc) where it ends and, for the view
-//      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
-//      radius (pc) the region stays within
-//   6  crafted gas (crafted-march.wgsl): first row of its block (0: none), share of the swept gas left in the walls,
-//      share of the region's light left for the map, starlight on its dust (1e6 Lsun r; with the association's other stars)
-//   7  its high- and low-ion lines against the reference region of VT_SYS_COLOUR rows 0 and 2, share of photons left where
-//      O++ gives way to O+ in even gas, mean share of its gas in O++ (hii-clusters.ts, lineMix)
-//   8  star (system's local units), radius (pc) at which its light outside itself has gone
-//   9  pc per local unit, system, leaked photons the thin gas takes over the layer's own, times r^2 (pc^2),
-//      V optical depth of its wall before it has a map
-//   10 1 where the stored sum in use holds it, 1 where the next set does (hii-sum.wgsl), its eddies' speed at 1 pc over
-//      that of ionised gas (0: the same push everywhere), and how far they go by its age (pc at 1 pc)
-//   11 [S II] over the reference region's over its mean share, mean share of the [N II] zone
-// VT_SYS_COLOUR rows of its galaxy: band light of the three line groups and of the young stars, per 1e6 Lsun r.
+// source: makers/galaxy/physics/nebular/front.ts, kinds/nebula/hii/map.ts
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 
 var<private> hii_n: u32 = 0u;
 var<private> hii_at: array<HiiActive, 12>;
 
-// Line light per 1e6 Lsun r of hydrogen light for a mix of the four groups.
 fn hii_lines(row: u32, mix: vec4f) -> Light {
   let own = vt_tables[row + HII_LINES];
   return m_neb_high * (mix.x * own.x) + m_neb_h * mix.y + m_neb_low * (mix.z * own.y) + m_neb_rim * (mix.w * vt_tables[row + HII_RIM].x);
@@ -165,8 +141,8 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let lum = vt_tables[row + HII_LIGHT];
     let p1 = (*h).oc + t1 * (*h).dl;
     let star = 0.5 * ((*h).oc + t0 * (*h).dl + p1);
-    let ds = (t1 - t0) * (*h).scale;             // pc
-    let part = (*h).show * ds;
+    let ds_pc = (t1 - t0) * (*h).scale;
+    let part = (*h).show * ds_pc;
     let more = vt_tables[row + HII_GIANT_GAS];
     var giant = 0.0;
     if (more.x > 0.0) {
@@ -199,7 +175,6 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let dm = 0.5 * (d0 + d1);
     let V = max(hii_volume(K, w), 1e-5);
     let cut = exp(-clamp(k * D, -60.0, 60.0));
-    // Emission per volume that uses this direction's photons, 1e49/s per pc^3.
     let craft = vt_tables[row + HII_CRAFT];
     let J = 0.5 * (A.used + B.used) * g.y * craft.z / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     // source: Lancaster+2021; 0.3 rms ESTIMATE
@@ -217,7 +192,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let glow = ion * cr.glow * window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc, R);
     if (cr.skin > 0.0) {
       let L = hii_layers(row, cr.left, 1.0, 3.0);
-      o.add += hii_lines(row, L) * ((*h).show * window * lum.z * cr.skin * ds * per_world * per_world);
+      o.add += hii_lines(row, L) * ((*h).show * window * lum.z * cr.skin * ds_pc * per_world * per_world);
     }
     let small = crf_bodies(i, t1 * (*h).scale);
     if (small.x + small.y > 0.0) {
@@ -227,7 +202,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
       let s = 1.0 - 0.5 * (A.used + B.used) * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
       let L = hii_layers(row, s, rs / R, hii_x);
       let c = hii_lines(row, L);
-      o.add += c * ((*h).show * lum.z * glow * ds * per_world * per_world);
+      o.add += c * ((*h).show * lum.z * glow * ds_pc * per_world * per_world);
     }
     let inside = window * ion * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
     let W = max(0.5 * (A.wall + B.wall), a);
@@ -247,7 +222,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let rm = max(0.5 * (A.r + B.r), 0.02 * R);
     let half_k = max(0.5 * k, 1e-3 / R);
     let crossed = sqrt(J / HII_RECOMB) * lum.y * max(exp(-half_k * clamp(dm, 0.0, D)) - exp(-half_k * D), 0.0) / half_k;
-    let through = crossed + nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
+    let through = crossed + nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds_pc, 1e-20)) + cr.over * lum.y;
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
     let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     flux += l_mul(reach, m_neb_young) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec4f(vec3f(1.0), HII_RIM_MEAN))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
@@ -276,9 +251,6 @@ fn hii_chord(s0: f32, s1: f32, b2: f32, within2: f32, reach2: f32) -> f32 {
   let x1 = clamp(s1, -c, c);
   return select(0.0, hii_taper(x1, b2, reach2) - hii_taper(x0, b2, reach2), x1 > x0);
 }
-// xyz: light scattered to the viewer by a unit of dust in a froxel cell, over the bands' opacity and albedo; w: the thin
-// gas's ionising light over the layer's own. at: the cell's middle from the star, pc; d: pc per t; [t0, t1]: the cell's
-// depth from there; half: half its width, pc; kappa: V optical depth per pc; px: the region's radius in pixels.
 fn hii_shine(row: u32, sys: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f32, kappa: f32, px: f32, per_world: f32) -> vec4f {
   let g = vt_tables[row];
   let reach = vt_tables[row + HII_PLACE].w;

@@ -1,14 +1,11 @@
-/**
- * Laws of supernova remnants and wind bubbles (docs/objects/dying-stars.md section 1; tags there).
- * Units: kyr, pc, km/s, H per cm^3, erg/s; E in 1e51 erg.
- */
+// source: docs/objects/dying-stars.md §1.
 import { HA_PER_PHOTON, KMS, blastRadius, shellTime } from '../blast';
 
 export { HA_PER_PHOTON, blastRadius, shellTime };
 const PC_CM = 3.0857e18;
 // source: Kroupa IMF 8-100 Msun (pop.py)
 export const CC_PER_MSUN = 0.0105;
-/** Stars of 8-100 Msun die between these ages, Myr [U]. */
+// source: Lifetimes of 8–100 solar mass stars in Myr [U].
 export const CC_FROM = 3, CC_UNTIL = 40;
 // source: Milky Way Type Ia / core-collapse rate
 export const IA_PER_CC = 0.2;
@@ -16,7 +13,6 @@ export const IA_PER_CC = 0.2;
 export const OUTSIDE = 0.45;
 // source: ESTIMATE, optical shock floor
 export const OPTICAL_KMS = 70;
-/** Wolf-Rayet stars per Msun/yr and the share of them with a ring. */
 export const WR_PER_SFR = 700, WR_RINGS = 0.31;
 
 export const shellRadius = (n: number, E = 1) => 22.6 * E ** 0.29 * n ** -0.42;

@@ -208,7 +208,7 @@ it('asks the shared planet queue for bare ground and reuses its pages', async ()
       calls.push(call);
       hand.onmessage({ data: { id: call.id, made: { page, ms: 0 } } });
     } };
-    return hand as unknown as Worker;
+    return hand;
   });
   try {
     const view: GroundView = { eye: [0, 0, 100000], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], widthPx: 100, heightPx: 100, focalPx: 100 };

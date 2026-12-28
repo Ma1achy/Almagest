@@ -1,10 +1,8 @@
-// source: cloud/wild-worlds a1f5b459d wild-worlds/stairs.ts
-// Stairs of pools below a hot spring. Water drops its lime where it is thin and quick, which is at the rim, so every pool raises its own dam (Goldenfeld, Chan and Veysey 2006). Here each pool is a cell of the slope with its own level; dams stand between, the higher pool's dam falls to the lower pool. No water is simulated.
+// source: cloud/wild-worlds a1f5b459d wild-worlds/stairs.ts; Goldenfeld, Chan & Veysey 2006 (travertine terrace dams)
 import { type Scene, type Vector3, hash4, mix, noise, smooth } from '../living-ground/kit.ts';
 import { blend, rolls } from './land.ts';
 import { runOff } from './laws.ts';
-export interface Pool { /** Ground, m; level of water, or below the ground where dry; warmth, C; 0 at the dam .. 1 in the open pool. */ z: number; water: number; T: number; open: number; dry: number; id: number }
-/** slope: the hill before any lime; from: distance run from the spring; size: width of a pool, m. */
+export interface Pool { z: number; water: number; T: number; open: number; dry: number; id: number }
 export interface Stairs { slope: (x: number, y: number) => number; run: (x: number, y: number) => number; size: number; seed: number; hot: number; air: number }
 const at = (s: Stairs, i: number, j: number) => { const h = hash4(i, j, 5, s.seed), px = (i + 0.12 + 0.76 * (h & 1023) / 1023) * s.size, py = (j + 0.12 + 0.76 * (h >>> 10 & 1023) / 1023) * s.size * 0.62; return { px, py, h }; };
 export function pools(s: Stairs, x0: number, y0: number, fp: number): Pool {

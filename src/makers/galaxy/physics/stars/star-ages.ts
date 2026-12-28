@@ -1,7 +1,3 @@
-//   0 surviving stars, Msun per r-band Lsun; 1..3 spheroid: share of the light,
-//   log10 age (yr), log10 metals (solar); then four discs of
-//   share, log10 age, metals at the centre, metals per scene unit, scale length (scene units).
-// Groups: under 10 Myr, 10 to 100, 100 to 1000, older. Shares are of the r light before dust.
 import type { ProceduralGalaxyParams } from '../../types';
 
 export interface AgeLayer { share: number; logAge: number; metals: number; slope: number; scale: number }

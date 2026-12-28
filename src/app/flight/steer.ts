@@ -1,5 +1,8 @@
 import { heard } from '../../core/spawn';
-import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly, orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../core/camera/state';
+import {
+  cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly,
+  orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
+} from '../../core/camera/state';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/camera/frames';
 import { drawnOf, type Sphere } from '../../engine/worlds/scene';
 import { Feet } from '../../engine/solid/feet';
@@ -119,19 +122,19 @@ export class BareSteer {
     this.session.markDirty();
   }
 
-  /** A drag or a stick: pixels of the picture. */
-  look(dx: number, dy: number, pan = false) {
+  look(dxPx: number, dyPx: number, pan = false) {
     const camera = this.camera, travel = this.travel;
     if (!travel && this.mode === 'orbit') {
-      if (pan) panOrbitScreenDelta(camera, dx, dy); else orbitDragScreenDelta(camera, dx, dy);
+      if (pan) panOrbitScreenDelta(camera, dxPx, dyPx);
+      else orbitDragScreenDelta(camera, dxPx, dyPx);
       this.session.markDirty();
       return;
     }
-    if (travel && this.mode === 'orbit') { this.turnAbout(-dx * .006, -dy * .006, 1); return; }
+    if (travel && this.mode === 'orbit') { this.turnAbout(-dxPx * .006, -dyPx * .006, 1); return; }
     const k = .0024;
-    if (!travel) { this.yaw += dx * k; this.pitch += dy * k; this.session.markDirty(); return; }
+    if (!travel) { this.yaw += dxPx * k; this.pitch += dyPx * k; this.session.markDirty(); return; }
     const under = this.under(), r = this.rows(), up: Vector3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
-    this.put({ ...this.pose(), rows: looked(r, dx * k, dy * k, up, under ? this.walking ? 1 : .15 : 0) });
+    this.put({ ...this.pose(), rows: looked(r, dxPx * k, dyPx * k, up, under ? this.walking ? 1 : .15 : 0) });
   }
 
   approach(by: number, at?: [number, number]) {
@@ -151,8 +154,13 @@ export class BareSteer {
   private turnRound(dt: number, v: Move, held: boolean) {
     const camera = this.camera, travel = this.travel, pace = v.fast ? 4 : 1;
     if (held) {
-      if (travel) this.turnAbout(-v.right * dt * pace, v.up * dt * pace, Math.exp(-v.forward * dt * 1.4 * pace));
-      else { orbitDragScreenDelta(camera, -v.right * 260 * dt * pace, v.up * 260 * dt * pace); this.glide += v.forward * dt * 1.4 * pace; this.session.markDirty(); }
+      if (travel) {
+        this.turnAbout(-v.right * dt * pace, v.up * dt * pace, Math.exp(-v.forward * dt * 1.4 * pace));
+      } else {
+        orbitDragScreenDelta(camera, -v.right * 260 * dt * pace, v.up * 260 * dt * pace);
+        this.glide += v.forward * dt * 1.4 * pace;
+        this.session.markDirty();
+      }
     }
     if (!this.glide) return;
     const rest = Math.abs(this.glide) < 5e-4 ? 0 : this.glide * Math.exp(-dt / .085), now = this.glide - rest;
@@ -167,12 +175,16 @@ export class BareSteer {
     if (!under || !travel) { this.walking = false; return; }
     const { sphere, ground } = under, solid = this.session.flightFrames().solid?.find(s => s.frame.id.endsWith('/' + sphere.id));
     if (solid?.waits) return;
-    const land = () => travel.sphere(sphere.id)?.land, drawn = (way: Vector3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
+    const land = () => travel.sphere(sphere.id)?.land;
+    const drawn = (way: Vector3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
     if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, {
       ...footing(sphere, way => drawn(way)?.high ?? solid?.height?.(way) ?? 0, () => 0, () => heldCount),
       uncertainM: way => land() ? drawn(way)?.slack ?? NOT_MADE : 0,
     }, EYES);
-    const to = walked(this.feet, travel.stars.frame!, ground, travel.place(ground).at, this.rows(), { ...v, pace: this.pace.walkingMs }, [], dt * STEPS);
+    const to = walked(
+      this.feet, travel.stars.frame!, ground, travel.place(ground).at, this.rows(),
+      { ...v, pace: this.pace.walkingMs }, [], dt * STEPS,
+    );
     if (to) this.put(to, ground);
   }
 
@@ -320,17 +332,32 @@ export class BareSteer {
     if (!choice.ok) { this.message = choice.error.message; return; }
     this.still();
     const lat = latitudeDeg * Math.PI / 180, lon = longitudeDeg * Math.PI / 180;
-    const up = unit(convertVector([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], ground, travel.stars.frame!) as Vector3);
+    const up = unit(convertVector(
+      [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)],
+      ground, travel.stars.frame!,
+    ) as Vector3);
     const radiusM = sphere.radiusM;
-    this.fly({ at: add(sphere.position, up, radiusM + WAIT_HIGH_M), rows: horizon(this.pose().rows, up) }, sphere.position, radiusM, () => { this.land(); });
+    this.fly(
+      { at: add(sphere.position, up, radiusM + WAIT_HIGH_M), rows: horizon(this.pose().rows, up) },
+      sphere.position, radiusM, () => { this.land(); },
+    );
   }
 
   async nearestGround() {
     let id = this.travel?.stars.system ? this.nearestHere() : undefined, from: Vector3 | undefined;
     if (!id) {
-      const outside = !this.travel?.stars.system, travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
-      const star = travel.nearestGroundedStar(this.camera.mode === 'fly' ? convert(at, this.session.flightFrames().scene).offset : cameraEye(this.camera));
-      if (!star) { if (!travel.stars.system) this.session.leave(); this.message = 'No world with ground found near'; return false; }
+      const outside = !this.travel?.stars.system;
+      const travel = await this.session.visit();
+      const at = cameraPlace(this.camera, this.session.flightFrames());
+      const eye = this.camera.mode === 'fly'
+        ? convert(at, this.session.flightFrames().scene).offset
+        : cameraEye(this.camera);
+      const star = travel.nearestGroundedStar(eye);
+      if (!star) {
+        if (!travel.stars.system) this.session.leave();
+        this.message = 'No world with ground found near';
+        return false;
+      }
       this.still();
       this.enter(travel, star);
       id = this.nearestHere();

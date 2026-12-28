@@ -48,8 +48,6 @@ fn bh_slope(h: Hide, g: vec3f) -> vec3f {
   return h.e0 * ((u * c - v * b) / d) + h.e1 * ((v * a - u * b) / d);
 }
 
-// COVERINGS: one material for bare skin, pebbles, creases, horn, wet and scales. uv: size of a pebble and of a crease, m. Relief at three sizes, each left out once finer than a pixel;
-// colour lies in the pieces, dirt in the seams.
 struct Relief { z: f32, seam: f32, tone: f32, id: f32 }
 fn bh_keep(s: f32, fp: f32) -> f32 { return clamp(1.7 - 1.6 * fp / s, 0.0, 1.0); }
 fn bh_cover_relief(h: Hide, q: vec3f, s1: f32, s2: f32, fp: f32) -> Relief {
@@ -135,7 +133,6 @@ fn bh_cover(h: Hide, soil: vec3f, bump: f32, wander: f32, n0: vec3f, fp: f32) ->
   return Covered(n, rough * (1.0 - 0.55 * h.silver), clamp(c, vec3f(0.0), vec3f(0.85)), 0.030 + 0.016 * h.plate + 0.50 * h.silver * (0.7 + 0.6 * r.id), tran, soft);
 }
 
-// HIDE of the first makers' animals, and webs, leaves and bags of living skin with vessels in them and light through them. Lengths over `long`, the body's own: 1 where a skin is asked in metres.
 fn bh_hide_relief(h: Hide, q: vec3f, w: f32, fp: f32, sz: f32, cr: f32) -> vec3f {
   let x = q + vec3f(old_noise(q * 11.0), old_noise(q * 11.0 + vec3f(5.0, 1.0, 3.0)), old_noise(q * 11.0 + vec3f(2.0, 9.0, 4.0))) * 0.012;
   var z = 0.0;
@@ -200,10 +197,9 @@ fn bh_vessels(u: f32, v: f32) -> f32 {
   let fine = bh_crowd(vec3f(p.x * 3.1, p.y * 2.7, 3.5), 0.95, vec3f(0.0), 1.0).wall;
   return max(1.0 - old_smooth(0.0, 0.05, broad), 0.6 * (1.0 - old_smooth(0.0, 0.07, fine)));
 }
-// What a material of these kinds carries: w its scales over the body, gl gloss, wander how far light goes inside, m; vein 1: colours of the material, vessels by uv; else of the skin.
-struct Stuff { refl: vec3f, tran: vec3f, w: f32, bump: f32, gl: f32, wander: f32, long: f32, vein: f32, thin: f32 }
+struct Stuff { refl: vec3f, tran: vec3f, w: f32, bump: f32, gl: f32, wanderM: f32, longM: f32, vein: f32, thin: f32 }
 fn bh_hide(h: Hide, m: Stuff, n0: vec3f, foot: f32) -> Covered {
-  let fp = foot / m.long;
+  let fp = foot / m.longM;
   let e = max(fp * 0.6, 0.00030);
   let sz = select(max(h.uv.x, 0.2), 0.6, m.thin > 0.5);
   let cr = select(h.uv.y, 0.6, m.thin > 0.5);
@@ -211,7 +207,7 @@ fn bh_hide(h: Hide, m: Stuff, n0: vec3f, foot: f32) -> Covered {
   let flat_n = bh_unit(cross(h.r0 / length(h.r0), h.r1 / length(h.r1)));
   let a = bh_side(flat_n);
   let b = cross(flat_n, a);
-  let g = bh_slope(h, a * ((bh_hide_relief(h, h.q + a * e, m.w, fp, sz, cr).x - r.x) / e) + b * ((bh_hide_relief(h, h.q + b * e, m.w, fp, sz, cr).x - r.x) / e)) * (m.bump * m.long);
+  let g = bh_slope(h, a * ((bh_hide_relief(h, h.q + a * e, m.w, fp, sz, cr).x - r.x) / e) + b * ((bh_hide_relief(h, h.q + b * e, m.w, fp, sz, cr).x - r.x) / e)) * (m.bump * m.longM);
   let n = bh_unit(n0 - g * (1.6 / max(length(g), 1.6)));
   let seam = r.y;
   let grain = old_noise(h.q * 260.0) * clamp(1.6 - fp * 420.0, 0.0, 1.0);
@@ -223,7 +219,7 @@ fn bh_hide(h: Hide, m: Stuff, n0: vec3f, foot: f32) -> Covered {
   let film = clamp(h.wet + 0.9 * h.wet * (old_noise(h.q * 23.0) + 0.6 * old_noise(h.q * 71.0)) - 0.35 * seam, 0.0, 1.0);
   rough = rough * (1.0 - film) + (0.27 + 0.10 * old_noise(h.q * 130.0)) * film;
   rough = clamp(rough + min(0.5 * fp / max(m.w, 1e-4), 1.0) * 0.12 * h.scaly, 0.13, 0.97);
-  let soft = min(vec3f(1.0, 0.55, 0.30) * (m.wander / (0.012 * m.long + foot)), vec3f(0.85)) * (1.0 - 0.5 * h.plate);
+  let soft = min(vec3f(1.0, 0.55, 0.30) * (m.wanderM / (0.012 * m.longM + foot)), vec3f(0.85)) * (1.0 - 0.5 * h.plate);
   var tran = vec3f(0.0);
   if (m.vein > 0.5 || h.thin > 0.3) {
     let at = select(vec2f(h.q.x * 5.0, h.q.z * 3.0 + abs(h.q.y) * 2.0), h.uv, m.vein > 0.5);
@@ -457,9 +453,7 @@ fn bh_crusted(o: u32, q: vec3f, u: f32) -> f32 {
   let big = old_fbm(q / (c.x * 26.0) + vec3f(old_f(o + 30u), 1.0, 2.0), 4);
   return old_smooth(0.35 - 0.7 * c.y, 0.42 - 0.7 * c.y, big + 0.6 * (old_smooth(c.z - 0.12, c.z + 0.2, u) - 1.0));
 }
-// Sizes of the two smallest patterns of a hide, tiles and pores, m.
 fn bh_tiles(o: u32) -> vec2f { let f = max(old_f(o + 20u), 0.02); return vec2f(f / 40.0, f / 420.0); }
-// Height of folds and grain over the sheet, m.
 fn bh_folds(o: u32, q: vec3f, uv: vec2f, slack: f32, fp: f32) -> f32 {
   var l = max(old_f(o + 20u), 1e-4);
   var a = old_f(o + 21u) * l * (0.35 + 1.3 * slack);
@@ -580,10 +574,9 @@ fn bh_aloft(s0: Hide, o: u32, d: vec3f, n0: vec3f, fp0: f32) -> Matter {
   }
   var lit = 1.0;
   switch u32(old_f(o + 29u)) { case 1u: { lit = rib; } case 2u: { lit = mk; } case 3u: { lit = old_smooth(0.80, 1.0, uv.x); } default: {} }
-  // A clear layer of index 1.5 on wet tissue; `film` nm thick gives interference.
   var front = 0.045;
-  let film = old_f(o + 11u);
-  if (film > 0.0) { let ph = 18.849556 * film * 1e-3 * sqrt(1.0 - (1.0 - 0.8) / 2.25) / 0.55; front *= 2.6 * (0.5 - 0.5 * cos(ph)); }
+  let filmNm = old_f(o + 11u);
+  if (filmNm > 0.0) { let ph = 18.849556 * filmNm * 1e-3 * sqrt(1.0 - (1.0 - 0.8) / 2.25) / 0.55; front *= 2.6 * (0.5 - 0.5 * cos(ph)); }
   return bh_out(Covered(n, max(old_f(o + 10u), 0.02), refl, front * gloss * (1.0 - 0.8 * cr), tran, vec3f(0.0)), n0, old_v(o + 26u) * lit);
 }
 
@@ -624,8 +617,7 @@ fn bh_eye(h: Hide, d: vec3f, n: vec3f, iris1: vec3f, iris2: vec3f, slit: f32, sp
   return Covered(m, 0.10 + 0.10 * white, max(o, vec3f(0.0)), 0.03, vec3f(0.0), vec3f(0.0));
 }
 
-// WHAT A JOB MADE (words.ts). Sixteen words in front: frames, bones, then where the corners, the triangles, the materials and the strands or scales begin, all counted from the first
-// word; how many there are, how many go to one piece of the thing; and for strands the corner and width of their box, the longest step and the widest root.
+// source: words.ts
 const BEING_HEAD = 16u;
 const BEING_CORNER = 17u;
 const BEING_ROW = 20u;
@@ -658,7 +650,7 @@ fn bh_carried(by: Bones, p: vec3f, n: vec3f) -> Posed {
   return c;
 }
 fn bh_shares(o: u32) -> vec4f { return vec4f(unpack2x16unorm(pool[o]), unpack2x16unorm(pool[o + 1u])); }
-// The number of a triangle or of a slip of a strand travels in 32 bits: part, edge and own (kind.wgsl); uv is free for the place on it.
+// source: kind.wgsl
 fn bh_named(p: Posed, uv: vec2f, id: u32) -> Vertex { return Vertex(p.p, p.n, uv, id & 0xffffu, f32((id >> 16u) & 255u) / 255.0, f32((id >> 24u) & 255u) / 255.0); }
 fn bh_name(h: Hit) -> u32 { return h.part | (u32(round(h.edge * 255.0)) << 16u) | (u32(round(h.own * 255.0)) << 24u); }
 fn bh_nothing() -> Vertex { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.0), 0u, 0.0, 0.0); }
@@ -674,7 +666,6 @@ fn being_corner(first: u32, number: u32, v: u32, now: f32) -> Vertex {
   return bh_named(bh_corner(first, pool[first + pool[first + 3u] + 3u * id + k] & 0xffffffu, now), vec2f(f32(k == 1u), f32(k == 2u)), id);
 }
 
-// HAIR: strands of four points, three pieces, each a slip as wide as the rod it stands for, turned to the eye. uv: along the piece, and across from -1 to 1.
 const BEING_WIDE = array<f32, 4>(1.0, 0.92, 0.66, 0.08);
 struct Slip { a: vec3f, b: vec3f }
 fn bh_step(w: u32) -> vec3f { let v = vec3f(f32(w & 1023u), f32((w >> 10u) & 1023u), f32((w >> 20u) & 1023u)); return (v - 1024.0 * floor(v / 512.0)) / 511.0; }
@@ -766,8 +757,7 @@ fn bh_out(l: Covered, plain: vec3f, glow: vec3f) -> Matter {
 }
 fn being_plain(c: vec3f, n: vec3f) -> Matter { return bh_out(Covered(n, 0.7, c, 0.03, vec3f(0.0), vec3f(0.0)), n, vec3f(0.0)); }
 
-// A hair of a pelt, by what is in it: two pigments at four points along it, and mud. Its mean colour for the light from all sides; `fur_light` for suns. narrow: pixels over its width.
-fn bh_pelt(m: OldMat, o: u32, k: u32, h: Hit, n: vec3f, ax: vec3f, narrow: f32) -> Matter {
+fn bh_pelt(m: OldMat, o: u32, k: u32, h: Hit, n: vec3f, ax: vec3f, widthPx: f32) -> Matter {
   let eu = unpack4x8unorm(pool[o + 5u]);
   let ph = pool[o + 6u];
   let t = clamp(h.uv.x, 0.0, 1.0);
@@ -780,7 +770,7 @@ fn bh_pelt(m: OldMat, o: u32, k: u32, h: Hit, n: vec3f, ax: vec3f, narrow: f32) 
   let a = 0.9 * takes;
   let mean = max(1.0 + a - sqrt(a * a + 2.0 * a), vec3f(0.0));
   let made = bh_out(Covered(n, 1.0, mean, 0.0, vec3f(0.0), vec3f(0.0)), n, vec3f(0.0));
-  let fine = old_smooth(1.3, 0.3, 1.0 / max(narrow, 1e-6));
+  let fine = old_smooth(1.3, 0.3, 1.0 / max(widthPx, 1e-6));
   tissue.strand = ax;
   tissue.takes = takes;
   tissue.spread = vec4f(min(min(m.rough + 0.35 * mud, 0.9) + 0.16 * fine, 0.95), min(min(m.nv + 0.35 * mud, 0.9) + 0.24 * fine, 0.95), m.f0, m.bump * (1.0 - 0.5 * wet));

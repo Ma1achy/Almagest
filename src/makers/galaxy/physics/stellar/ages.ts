@@ -1,13 +1,11 @@
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { birthFactor } from '../../subsystems/stars/star-clusters';
+import { birthFactor } from '../../subsystems/stars/associations';
 import { SCENE_RD } from '../../../../core/math/dynamics-units';
 import { historyOf } from '../galaxy-model';
 import { shapeAt } from '../stars/star-history';
 import { BAR_AREA, BAR_Q, barShape, barShare } from './bar';
 
-/** Ages that part the groups, Myr. */
 export const AGE_EDGES = [10, 100, 1000] as const;
-/** Radii of the table, scene units: i / 64. */
 export const AGE_ROWS = 256, AGE_ROW_STEP = 1 / 64;
 
 export type LightByAge = Float64Array;

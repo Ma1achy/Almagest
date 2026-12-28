@@ -93,7 +93,7 @@ it('splits across worker deliveries and preserves every mark in order without ti
 it('refuses a missing canvas and keeps the previous picture when the rows exceed device limits', async () => {
   const { workerFaults } = await import('../../../../src/core/spawn');
   const { device, canvas, write } = simulated();
-  const missing = { getContext: () => null } as unknown as HTMLCanvasElement;
+  const missing = { ...canvas, getContext: () => null };
   expect(await FlatHost.create(device, missing)).toMatchObject({ ok: false, error: { kind: 'canvas' } });
   const host = valueOf(await FlatHost.create(device, canvas));
   const scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();

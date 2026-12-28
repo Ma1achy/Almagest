@@ -1,3 +1,4 @@
+import * as det from '../det';
 import type { Look } from '../catalogue/found';
 import type { Stored } from './batch';
 import type { Vec3 } from '../interface';
@@ -10,14 +11,14 @@ export function distance2(row: Stored, eye: Vec3) {
 }
 
 export function apparent(row: Stored, squaredMpc: number) {
-  return row.rank + 2.5 * Math.log10(Math.max(squaredMpc, 1e-12) / Math.max(row.far * row.far, 1e-12));
+  return row.rank + 2.5 * det.log10(Math.max(squaredMpc, 1e-12) / Math.max(row.far * row.far, 1e-12));
 }
 
 function inside(row: Stored, field: Field, keepNear: boolean) {
   const x = row.at[0] - field.eye[0], y = row.at[1] - field.eye[1], z = row.at[2] - field.eye[2];
-  const distanceMpc = Math.hypot(x, y, z);
+  const distanceMpc = det.hypot(x, y, z);
   return field.half >= Math.PI || keepNear && distanceMpc < 1 ||
-    x * field.axis[0] + y * field.axis[1] + z * field.axis[2] >= Math.cos(field.half) * distanceMpc;
+    x * field.axis[0] + y * field.axis[1] + z * field.axis[2] >= det.cos(field.half) * distanceMpc;
 }
 
 interface Candidate { row: Stored; visible: boolean; magnitude: number }

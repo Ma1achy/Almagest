@@ -46,7 +46,7 @@ it('finds the critical knee from photon paths independently of the geometric pre
   expect(red.slice(40,90).every(v=>v>0)).toBe(true);
   console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
   const {um,n}=support(stock);
-  // Check the interface at the exact Snell angle independently.
+  // source: Snell's law
   const critical=2*um/Math.sqrt(n*n-1);
   expect(half).toBeCloseTo(critical,-1);
   expect(peak).toBeGreaterThan(critical);
@@ -156,8 +156,7 @@ it('tags plate paths without changing the random walk or rebalancing the exposur
 });
 
 it('enhances the weak red overlap on return without converting green photons',()=>{
-  // 501 nm is outside the sampled cyan-forming curve. 525 nm is
-  // inside it and overlaps the green and blue records.
+  // source: sampled cyan-forming curve and green and blue records at 501 and 525 nm
   expect(sum(transport(stock,501,2,1024).returned[0]!)).toBe(0);
   const {direct,returned}=transport(stock,525,2,8192);
   const ratios=returned.map((row,i)=>sum(row)/sum(direct[i]!));

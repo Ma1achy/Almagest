@@ -20,7 +20,6 @@ export const GROUP_INDEX = 1 << 24;
 export const GROUP_STRIDE = 256;
 
 export interface RingKnotPick {
-  /** angle on the ring, radians */
   t: number;
   R: number;
   count: number;

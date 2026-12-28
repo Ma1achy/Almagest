@@ -14,8 +14,20 @@ import { faceOf } from '../../core/math/cube';
 import { onOld, siteOf, TURN, there } from '../../makers/worlds/site-place';
 import { PAINT_UM } from '../../makers/stuffs/paint';
 
-/** A column of the lattice, `i` and `j` of its `side` on the plane; where rock is in it, m; and how much face it has, m2, about. */
-export interface Column { site: string; side: number; i: number; j: number; low: number; high: number; faceM2: number; /** Round the cubes in which it was found, from the column's middle, m, and its colour there: what stands until the first is cut. */ from: Vector3; to: Vector3; sent: Vector3 }
+type Metres = number;
+
+export interface Column {
+  site: string;
+  side: Metres;
+  i: number;
+  j: number;
+  low: Metres;
+  high: Metres;
+  faceM2: number;
+  from: Vector3;
+  to: Vector3;
+  sent: Vector3;
+}
 export const SIDE = 16, WORDS = 5;
 const FINE = [8, 20, 48, 128] as const, BLOCK = 4;
 const LAYERS = [{ cellM: 160, reachM: 700 }, { cellM: 12, reachM: 45 }, { cellM: 1000, reachM: 9500 }] as const, layerOf = (r: HangingRock) => { const side = r.side ?? SIDE; return side < 8 ? 1 : side > 32 ? 2 : 0; };
@@ -40,7 +52,22 @@ function column(m: RockMaker, site: string, i: number, j: number): Column | null
   for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) for (let z = from + b / 2; z < to + b / 2; z += b) if (Math.abs(r.gap(i * side + (u + 0.5) * b, j * side + (v + 0.5) * b, z, b / 2)) / r.scale < reach) { full++; [u * b, v * b, z - b / 2].forEach((x, a) => { lo[a] = Math.min(lo[a]!, x); hi[a] = Math.max(hi[a]!, x + b); }); }
   if (!full) return null;
   const low = lo[2]! - b / 2, high = hi[2]! + b / 2, mid = [side / 2, side / 2, (low + high) / 2], one: Painting = { sent: new Float64Array(3), rough: 0, soil: false }; m.paint(i * side + (lo[0]! + hi[0]!) / 2, j * side + (lo[1]! + hi[1]!) / 2, hi[2]! - b / 2, 1, b, one, [0, -0.7071, 0.7071]);
-  return { site, side, i, j, low, high, faceM2: full * b * b * 0.8, from: lo.map((x, a) => x - mid[a]!) as unknown as Vector3, to: hi.map((x, a) => x - mid[a]!) as unknown as Vector3, sent: [...one.sent].map(x => Math.sqrt(Math.min(Math.max(x, 0), 1))) as unknown as Vector3 };
+  return {
+    site,
+    side,
+    i,
+    j,
+    low,
+    high,
+    faceM2: full * b * b * 0.8,
+    from: [lo[0]! - mid[0]!, lo[1]! - mid[1]!, lo[2]! - mid[2]!],
+    to: [hi[0]! - mid[0]!, hi[1]! - mid[1]!, hi[2]! - mid[2]!],
+    sent: [
+      Math.sqrt(Math.min(Math.max(one.sent[0]!, 0), 1)),
+      Math.sqrt(Math.min(Math.max(one.sent[1]!, 0), 1)),
+      Math.sqrt(Math.min(Math.max(one.sent[2]!, 0), 1)),
+    ],
+  };
 }
 const middle = (c: Column): Vector3 => [(c.i + 0.5) * c.side, (c.j + 0.5) * c.side, (c.low + c.high) / 2];
 

@@ -1,9 +1,8 @@
 import { hash4, noise, type Vector3 } from '../planet-surfaces/core.ts';
 
 export interface Bed { top: number; thick: number; hard: number; tint: number; kind: number }
-export const CYCLE = 3072; // m; the column repeats below this
+export const CYCLE = 3072;
 const columns = new Map<number, { beds: Bed[]; look: Uint16Array }>();
-/** One region's column. Kinds: 0 shale, 1 sandstone, 2 limestone, 3 lava. Thickness is log-spread, 8 to 150 m. */
 export function column(seed: number): { beds: Bed[]; look: Uint16Array } {
   let c = columns.get(seed); if (c) return c;
   const beds: Bed[] = []; let z = 0, k = 0, last = -1;

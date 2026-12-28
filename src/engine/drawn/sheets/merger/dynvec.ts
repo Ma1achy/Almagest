@@ -64,7 +64,6 @@ export function dynUniform(
 }
 
 export interface DynRow {
-  /** tile → plate, column-major */
   m: readonly [number, number, number, number];
   x: number;
   y: number;

@@ -1,8 +1,22 @@
 import { GOLD, Mesh, Rand, TAU, type Vector3, basis, cross, dot, mad, mix, noise as noise4, rot, sat, scale, sub, tube, unit } from '../kit';
 const noise = (x: number, y: number, z = 0, s = 1): number => noise4(x, y, z, s);
-export interface Petal { /** Length and half width, m. */ L: number; W: number; /** Angle from the flower's axis at the foot, and how much it turns outward along its length, rad. */ open: number; curl: number;
-  /** Where it is widest, 0..1; width at the foot as a share; end: 0.5 round, 1 pointed. */ wide?: number; claw?: number; end?: number;   dish?: number; ruff?: number; notch?: number;
-    foot?: Vector3; tip?: Vector3 }
+type Metres = number;
+type Radians = number;
+type UnitShare = number;
+export interface Petal {
+  L: Metres;
+  W: Metres;
+  open: Radians;
+  curl: Radians;
+  wide?: UnitShare;
+  claw?: UnitShare;
+  end?: number;
+  dish?: number;
+  ruff?: number;
+  notch?: number;
+  foot?: Vector3;
+  tip?: Vector3;
+}
 export interface Bloom { n: number; p: Petal;   rings?: number;   stamens?: number; reach?: number;   disc?: number; jitter?: number }
 export function petal(M: Mesh, o: Vector3, d: Vector3, x: Vector3, s: Petal, mat: number, far: number, seed: number): void {
   const nu = far > 2 ? 2 : far > 1 ? 4 : 8, nv = far > 2 ? 2 : far > 1 ? 4 : 10, y = unit(cross(d, x)), wide = s.wide ?? 0.62, claw = s.claw ?? 0.22, end = s.end ?? 0.5, P: Vector3[][] = [], foot = s.foot ?? [1, 1, 1], tip = s.tip ?? [1, 1, 1], hw = (v: number) => s.W * (v < wide ? mix(claw, 1, Math.sin(Math.PI / 2 * v / wide) ** 1.2) : Math.max(0.0, 1 - ((v - wide) / (1 - wide)) ** 2) ** end);

@@ -3,7 +3,7 @@ import { broken, failed, succeeded, type Result } from '../../../core/result';
 import { type World, grows, lifts, unfit, world as base } from '../lands/world.ts';
 import * as L from './laws.ts';
 export interface Reason {   so: string;   why: string; value?: number; unit?: string;   mark: 'KNOWN' | 'GUESS' | 'INVENTED' | 'DERIVED' }
-export interface Light { /** Degrees from east, degrees up. */ az: number; el: number; teff: number; /** Half width, degrees. */ half: number;   flux: number; seen?: boolean }
+export interface Light { az: number; el: number; teff: number; half: number; flux: number; seen?: boolean }
 export interface Wild extends World { title: string; cause: string; air0: string; lights: Light[]; reasons: Reason[];   ground: boolean; mu: number }
 const earth = base('earth'), D = (so: string, why: string, value?: number, unit?: string, mark: Reason['mark'] = 'DERIVED'): Reason => ({ so, why, value, unit, mark });
 const make = (name: string, title: string, cause: string, o: Partial<Wild>, lights: Light[], reasons: (w: Wild) => Reason[]): Wild => { const w: Wild = { ...earth, name, title, cause, air0: name, lights, reasons: [], ground: true, mu: 0.029, stars: lights.filter(l => l.seen !== false).map(l => ({ flux: l.flux * 1361, teff: l.teff })).concat(lights.length ? [] : [{ flux: 0, teff: 5200 }]), imaginedLife: false, imaginedLand: false, ...o }; w.reasons = reasons(w); return w; };

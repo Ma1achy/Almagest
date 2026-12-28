@@ -7,14 +7,18 @@ import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv,
 import { f16BitsToF32 } from '../../../../../../src/makers/galaxy/presets/procedural/half';
 import { chords, pnSteps } from './chords';
 import { PN_COARSE, PN_UNIT, pnTexels } from '../../../../../../src/kinds/nebula/planetary/map';
-import { evalDiscWarpZ, type GalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalDiscWarpZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 
 describe('one nebula', () => {
   it('is the same object as in tools/planetary/pn.cpp (./pn probe SEED)', () => {
     const cpp = [
       [1, 0.556709408, 5.22512426, 0.094932086, 0.295112569, 0.0564294673, 0.156752917, 0.212244335, 0.223484523, 0.12427339, 0.0673160687, 0.0279488191, 0.0814586953, 0.0311546354, 0.0281349969],
       [5, 0.0764262837, 3.76688254, 0.185096407, 1.65322117, 2.05979975, 3.51522499, 0.0559111823, 0.0312949752, 0.0369429607, 0.0225597752, 0.0115370612, 0.0129792894, 0.0162378964, 0.0090012092],
-      [12, 0.408094841, 2.24585561, 0.0961486029, 0.0736113162, 0.086624839, 0.108557171, 0.0918457546, 0.158199265, 0.00688242572, 0.212743603, 0.0321369276, 0.00633992362, 0.00464203711, 0.00315831977],
+      [
+        12, 0.408094841, 2.24585561, 0.0961486029, 0.0736113162, 0.086624839, 0.108557171, 0.0918457546, 0.158199265,
+        0.00688242572, 0.212743603, 0.0321369276, 0.00633992362, 0.00464203711, 0.00315831977
+      ],
       [21, 0.672957476, 4.79897212, 0.0238196424, 0.0800501881, 0.198706322, 0.02024978, 0.0641566303, 0.0295352763, 0.038939881, 0.433476369, 0.0640973362, 0.00482469134, 0.534490393, 0.0694136872],
     ];
     for (const [id, radius, rOut, ...rho] of cpp) {
@@ -125,7 +129,9 @@ describe('a galaxy of them', () => {
   });
   it('sits in the old disc, bipolar ones lower', () => {
     const kpc = ctx.gas!.kpcPerUnit, mean: Record<string, number[]> = { bipolar: [], round: [] };
-    for (let i = 0; i < p.count; i++) if (Math.hypot(at(i, 0), at(i, 1)) > 1.1) mean[nebulaClass(p.ids[i]!).kind]?.push(Math.abs(at(i, 2) - evalDiscWarpZ(ctx, Math.hypot(at(i, 0), at(i, 1)), Math.atan2(at(i, 1), at(i, 0)))) * kpc);
+    for (let i = 0; i < p.count; i++) if (Math.hypot(at(i, 0), at(i, 1)) > 1.1) mean[nebulaClass(p.ids[i]!).kind]?.push(
+      Math.abs(at(i, 2) - evalDiscWarpZ(ctx, Math.hypot(at(i, 0), at(i, 1)), Math.atan2(at(i, 1), at(i, 0)))) * kpc
+    );
     const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
     expect(Math.abs(avg(mean['bipolar']!) / 0.285 - 1)).toBeLessThan(0.08);
     expect(Math.abs(avg(mean['round']!) / 0.424 - 1)).toBeLessThan(0.08);

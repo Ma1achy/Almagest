@@ -1,15 +1,20 @@
 import { broken } from '../../core/result';
-// One conic, asked for at any moment. Ellipse, parabola and hyperbola go through the same universal-variable sums from the
-// closest point, so nothing special happens near a parabola. Metres, seconds, radians; right-handed axes.
 import { cos, pow, sin } from '../../universe/det';
 import { add, across, asinh, atan2, cosh, cross, dot, len, PI, scale, sinh, TAU, unit, type Vector3 } from './vec';
 
+type GravityParamM3S2 = number;
+type Metres = number;
+type Radians = number;
+type Seconds = number;
+
 export interface Elements {
-  /** Pull of the body in the focus, m3/s2. */ mu: number;
-  /** Closest distance to the focus, m. */ q: number;
-    e: number;
-  inc: number; node: number; peri: number;
-  /** Journey time of (one) closest passage, s. */ tp: number;
+  mu: GravityParamM3S2;
+  q: Metres;
+  e: number;
+  inc: Radians;
+  node: Radians;
+  peri: Radians;
+  tp: Seconds;
 }
 export interface State { r: Vector3; v: Vector3 }
 

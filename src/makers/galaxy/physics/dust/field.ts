@@ -1,6 +1,10 @@
+import { bitReversal } from '../fourier';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
+import type { DustFieldParams, ShearFn } from './frame';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
+
+export * from './frame';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -17,13 +21,7 @@ export const DUST_OCTAVES = [1, 1.5, 2, 2.25, 2.5, 2.75, 3, 3.2, 3.4, 3.6, 3.8, 
 
 
 export function fft3(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
-  const swaps: number[] = [];
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    while (j & bit) { j ^= bit; bit >>= 1; }
-    j ^= bit;
-    if (i < j) swaps.push(i, j);
-  }
+  const swaps = bitReversal(n);
   const sign = inverse ? 1 : -1;
   for (const stride of [1, n, n * n]) {
     for (let line = 0; line < n * n; line++) {
@@ -128,21 +126,6 @@ export function bakeDustTile(n = DUST_TILE) {
   }
 }
 
-
-export interface DustFieldParams {
-  topPeriod: number;
-  ratio: number;
-  shear: number;
-  core: number;
-  vertical: number;
-  strength: number;
-  regime: number;
-  phase: [number, number, number];
-  depth?: number;
-  drive?: [number, number];
-  flat?: boolean;
-}
-
 // source: noise-fit relations.csv (0.30..0.85 R25; Msun/pc^2)
 export function columnTargets(rOverR25: number) {
   if (!(rOverR25 >= .30 && rOverR25 <= .85)) return undefined;
@@ -172,21 +155,6 @@ export const OCTAVE_ROTATIONS = DUST_OCTAVES.map((_, k) => {
   ];
 });
 export const OCTAVE_OFFSETS = DUST_OCTAVES.map((_, k) => [0.6180339 * (k + 1) % 1, 0.7548777 * (k + 1) % 1, 0.5698403 * (k + 1) % 1]);
-
-export type ShearFn = (r: number) => readonly [number, number];
-
-export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
-  const c2 = p.core * p.core, r2 = r * r;
-  return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
-};
-
-export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
-  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
-  const theta = angle * p.shear, g = strain * p.shear;
-  const c = Math.cos(theta), s = Math.sin(theta);
-  const stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
-  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch };
-}
 
 export type TileSampler = (uvw: readonly [number, number, number], lod: number) => readonly [number, number, number, number];
 

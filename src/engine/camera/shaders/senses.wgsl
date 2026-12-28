@@ -1,19 +1,18 @@
-// Echoes of knocks, or a laser's way there and back, from the distances of the picture (engine/camera/senses/pass.gpu.ts). The law of `answer` is that of
-// engine/camera/senses/sense.ts. View axes: right, down, back; metres from the eye. Follows nothing; the entry points share one set of bindings.
+// source: camera/senses/sense.ts, echo delay and return energy
 struct Knocks { at: vec4f, e: vec4f }
 struct Sense {
-  size: vec2f, focal: f32, each_px: f32,   // of the picture; pixels an answer is wide
-  up: vec3f, sound: f32,                   // straight up; m/s, 0: a laser
-  loss: vec3f, at: f32,                    // energy lost, 1/m, in each pitch; s
+  size: vec2f, focal: f32, each_px: f32,
+  up: vec3f, sound: f32,
+  loss: vec3f, at: f32,
   pad: vec3f, running: f32,
-  wave: vec3f, every: f32,                 // m; s
+  wave: vec3f, every: f32,
   bell: vec3f, count: f32,
-  scale: vec2f, front: f32, memory: f32,   // the laser's near end and 1 / log(far / near); s, s
+  scale: vec2f, front: f32, memory: f32,
   knocks: array<Knocks, 4>,
   skins: array<vec4f, 6>,
 }
 @group(0) @binding(0) var<uniform> sense: Sense;
-@group(0) @binding(1) var way: texture_2d<f32>;                              // km along the ray, 0: nothing
+@group(0) @binding(1) var way: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> stood: array<vec4f, 4>;
 @group(0) @binding(3) var heard: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var from_t: texture_2d<f32>;

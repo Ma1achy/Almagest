@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../../../engine/views/measured';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { PRESETS } from '../../../../engine/views/measured';
-import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 import { verticalAt } from '../../../../../../src/makers/galaxy/physics/gas/flow/vertical';
 import { gasMaps } from '../dust/gas/maps';
 import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../../../../../src/makers/galaxy/physics/stellar/layers';
@@ -25,8 +25,7 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
   it('stands as high as measured near the Sun, by age', () => {
     const k = mw.gas!.kpcPerUnit, pc = (kpc: number) => youngHeight(mw)(kpc / k).map(h => h * k * 1000);
     expect(pc(8.2)[1]).toBeGreaterThan(80); expect(pc(8.2)[1]).toBeLessThan(120);   // A dwarfs: 100 pc (Bovy 2017)
-    expect(pc(6)[0]! * .881).toBeGreaterThan(40); expect(pc(6)[0]! * .881).toBeLessThan(70);  // Cepheids: 51 pc
-    // The gas moves at 4.5 km/s, stars of 100 Myr to 1 Gyr at 5.8, and a thin layer's height goes as its speed.
+    expect(pc(6)[0]! * .881).toBeGreaterThan(40); expect(pc(6)[0]! * .881).toBeLessThan(70);  // source: Cepheids: 51 pc
     expect(pc(8.2)[1]! / pc(8.2)[0]!).toBeCloseTo(1.32, 1);
   });
 
@@ -43,7 +42,7 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
         const z = starLayers(ctx, 1, () => [r * Math.cos(phi), r * Math.sin(phi)])[0]!;
         worst = Math.max(worst, Math.abs(z - m.aux[4 * (a * n + j)]!) * k * 1000);
       }
-      expect(worst).toBeLessThan(3);   // pc
+      expect(worst).toBeLessThan(3);
     }
   });
 

@@ -1,11 +1,3 @@
-// The host declares
-//   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
-//            (COMP_NOH x COMP_NF rows; any indexable array, BRICKS: uniform, binding 5)
-//   vt_neb   nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Hα, Hα per photon
-//            (770 rows; BRICKS: uniform, binding 19)
-//   u_neb    struct NebFrame { units: vec4f } (x band units per unit j_rec x weight)
-// and imports this file. The smooth H II / DIG state is per system and is
-// passed to neb_emit3 (BRICKS: system table row VT_SYS_NEB).
 
 const COMP_OH0: f32 = 7.0;
 const COMP_DOH: f32 = 0.05;

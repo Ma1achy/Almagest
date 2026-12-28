@@ -78,7 +78,6 @@ it('reads all diffusion-transfer kinetics from data, with no per-stock code', ()
   }
   expect(transfer(21,1,'instax_mini')[1]).toBeCloseTo(.49,1);
   expect(transfer(21,3,'instax_mini')[1]).toBeCloseTo(.89,1);
-  // Polaroid B.V. is still developing at 5 min, unlike Time-Zero.
   expect(transfer(21,5,'polaroid_bv_color_600')[1]).toBeLessThan(.8);
   expect(transfer(21,5,'time_zero')[1]).toBeGreaterThan(.93);
 });
@@ -104,12 +103,11 @@ it('follows CHEMISTRY.md: pH clock, veil sigmoid, Instax order, hot 600 loss', (
   expect(developAt(mid,.6).veil[0]!).toBeLessThan(developAt(mid,1).veil[0]!);
   const short = transfer(21,0.25,'polacolor_669');
   expect(short[0]!).toBeLessThan(short[2]!);
-  // Dye transfer blur: the Gaussian shares the T-600 MTF50 (2.45 lp/mm by the sheet).
+  // source: T-600 datasheet MTF50, 2.45 lp/mm
   const sigma = transferSigma(filmDevice('polaroid_600').stock.instant!.transferUm!)/1000;
   const f50 = Math.sqrt(Math.LN2/2)/(Math.PI*sigma);
   expect(f50).toBeGreaterThan(2.2); expect(f50).toBeLessThan(2.6);
   expect((1+(2*Math.PI*f50*.083)**2)**-.77).toBeCloseTo(.5,6);
-  // Corp opacifier keeps ejection fog far below an early Impossible's.
   const fog = (id: FilmId) => ejectionTransmission(frame(id,{}));
   expect(fog('impossible_px70_color_ff')).toBeGreaterThan(1e3*fog('polaroid_600'));
 });
@@ -169,13 +167,10 @@ it('ages with storage heat and exposes each spread defect as a seeded control', 
 });
 
 it('sizes large-format prints, grain and view from the format', () => {
-  // The same 640 px view spans more film on bigger formats: coarser pitch,
-  // so grain and dye bloom (fixed in µm) are finer relative to the frame.
   const pitch = (id: FilmId) => filmParameters(frame(id),640,480)[0*4+2]!;
   const p45 = pitch('polacolor_59' as FilmId), p810 = pitch('polacolor_809' as FilmId), p2024 = pitch('polacolor_20x24' as FilmId);
   expect(p810/p45).toBeCloseTo(241/114,1);
   expect(p2024).toBeGreaterThan(2*p810);
-  // Real lenses per format: a 300 mm lens is long on 4×5 and normal on 8×10.
   const fov = (id: FilmId) => { const {lens, body} = filmDevice(id); return 2*Math.atan(body.formatMm![0]!/2/lens.focalMm!); };
   expect(fov(rigId({lens:'lf_300',body:'lf_545',stock:'polacolor_59',reader:'print'}))).toBeLessThan(fov(rigId({lens:'lf_300',body:'lf_8x10',stock:'polacolor_809',reader:'print'})));
   expect(check({lens:'lf_150',body:'lf_550',stock:'polacolor_59',reader:'print'}).filter(i=>!i.note)).toEqual([]);

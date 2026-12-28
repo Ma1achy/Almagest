@@ -3,7 +3,6 @@ import { chiAt } from '../../universe/time/cosmology';
 import { look } from './view-blocks';
 import type { WebView } from './web/view';
 
-/** Width of the field, seconds of arc, and of the old picture, points; faintest light, Lsun / Mpc^2 (5 nJy is .08); farthest redshift; Mpc in one piece of work. */
 export const DEEP = { arcsec: 130, wide: 1600, faint: .03, z: 15, piece: 96, near: 192 } as const;
 export const WEIGHT = [.8, 1, 1.25] as const;
 export interface Grain { noise: readonly number[]; dark: readonly number[] }

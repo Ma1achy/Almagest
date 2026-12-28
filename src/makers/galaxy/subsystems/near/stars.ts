@@ -14,7 +14,7 @@ import { brighter, fieldInput, fieldShare, lightOf, magnitudeOf, NearField, type
 import { SplatBufferWriter } from '../writer';
 
 export const NEAR_CAP = 131072;
-/** Faintest point, r magnitude, where a pixel is PIXEL arcsec wide: as many stars a pixel at any zoom, were their number to rise tenfold in 2.5 mag. */
+// source: Magnitude count slope of a factor of ten per 2.5 mag at constant sources per pixel.
 const PIXEL = 47.6;
 const CELLS = 11;
 const BUDGET = .8 * NEAR_CAP;
@@ -34,7 +34,6 @@ const SHARE = (() => {
   return point.map(p => [Math.min(1, p[0] / light[0]!), Math.min(1, p[1] / light[1]!)] as const);
 })();
 
-/** Share of each population's light in points at `kpc`: over 1 Gyr, knots, skirt, .1-1 Gyr, as the march's `surf`. */
 export function pointShare(kpc: number, limit: number): [number, number, number, number] {
   const l = nearThreshold(kpc, limit), u = Math.min(SHARES - 1.001, Math.max(0, 2 * (magnitudeOf(l) + 10))), i = Math.floor(u), f = inReach(kpc);
   const young = (c: 0 | 1) => f * (SHARE[i]![c] + (u - i) * (SHARE[i + 1]![c] - SHARE[i]![c]));
@@ -74,15 +73,27 @@ export function memberPlace(seed: number, id: number, j: number, sigmaPc: number
   }
 }
 
-interface Group { id: number; x: number; y: number; z: number; sigma: number; light: number; logAge: number; stars: number; raw: Float64Array; records: Float32Array; t: number; done: boolean; lf: ReturnType<typeof clusterLuminosityFunction> }
+interface Group {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  sigma: number;
+  light: number;
+  logAge: number;
+  stars: number;
+  raw: Float64Array;
+  records: Float32Array;
+  t: number;
+  done: boolean;
+  lf: ReturnType<typeof clusterLuminosityFunction>
+}
 
-/** What a list is made from: the group rows of young-stars.ts, their light (1e6 Lsun) and the scene's scale. */
 export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput;   short?: number }
 
 export interface NearView { eye: number[]; ahead: number[]; half: number; limit: number }
 export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ eye: [...eye], ahead: [1, 0, 0], half: Math.PI, limit });
 
-/** The faintest point the picture itself asks for: by the solid angle of a pixel (arcsec^2) and the faintest star the exposure can show (nanomaggies). */
 export const pictureLimit = (pixel: number, detected: number) => Math.min(LIMIT - 2.5 * Math.log10(pixel / PIXEL ** 2), 22.5 - 2.5 * Math.log10(Math.max(detected, 1e-30)));
 
 export function nearInput(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0): NearInput | undefined {
@@ -103,9 +114,7 @@ export class NearStars {
   private previous = new Set<number>();
   private centre?: [number, number, number];
   private readonly writer = new SplatBufferWriter(1);
-  /** Light (1e6 Lsun) of the last list's stars that real ones stand in for, and of those there was no room for. */
   owned = 0; lost = 0;
-  /** Light (1e6 Lsun) of the members in the last view that the look leaves out: neither points nor glow. */
   left = 0;
 
   older = 0; limit = LIMIT;
@@ -127,7 +136,8 @@ export class NearStars {
         seen.push([r * kpc, w * old, w * middle]);
       }
     }
-    const groups = this.near.map(g => [g, Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!)] as const).filter(([g, d]) => d < reach && inside(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!, 4 * g.sigma));
+    const groups = this.near.map(g => [g, Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!)] as const).filter(
+      ([g, d]) => d < reach && inside(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!, 4 * g.sigma));
     const count = (limit: number) => seen.reduce((n, [d, old, middle]) => { const m = magnitudeOf(faintest(d, limit)); return n + old * brighter(0, m) + middle * brighter(1, m); },
       groups.reduce((n, [g, d]) => n + g.lf.brighterThan(faintest(Math.max(d, .5 * g.sigma) * kpc, limit)), 0));
     if (count(view.limit) <= BUDGET) return view.limit;
@@ -148,7 +158,11 @@ export class NearStars {
       let g = this.held.get(i);
       if (!g) {
         const l = rows[o + 3]! * light[0] + rows[o + 4]! * light[1], logAge = stars[2 * i]!;
-        g = { id: i, x: rows[o]!, y: rows[o + 1]!, z: stars[2 * i + 1]!, sigma: rows[o + 2]!, light: l, logAge, stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, done: false, lf: clusterLuminosityFunction(l, logAge) };
+        g = {
+          id: i, x: rows[o]!, y: rows[o + 1]!, z: stars[2 * i + 1]!, sigma: rows[o + 2]!, light: l, logAge,
+          stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, done: false,
+          lf: clusterLuminosityFunction(l, logAge)
+        };
       }
       held.set(i, g);
     }

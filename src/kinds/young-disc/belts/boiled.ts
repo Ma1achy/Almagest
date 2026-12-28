@@ -32,7 +32,6 @@ export function boiledNumbers(e: { eye: Vector3; near: Vector3; away: number; ri
     wallRight: { ...xyz(WALL.right), cells: WALL.cells / WALL.wide }, wallUp: { ...xyz(WALL.up), seed: WALL.seed }, wallFwd: { ...xyz(WALL.fwd), light: WALL.light }, hot: { x: WALL.hot[0], y: WALL.hot[1] }, unit: { r: BOIL_UNIT, g: BOIL_UNIT, b: BOIL_UNIT }, turn: { done: 0, first: 0, count: all.length },
     all: [...all.flatMap(o => [o[0]!, o[1]!, o[2]!, o[3]!, o[9]!, o[10]!, o[11]!, o[4]!, o[6]!, o[7]!, o[8]!, o[5]!, ...o.slice(12, 16)]), ...Array<number>(192).fill(0)].slice(0, 192) }).data as Float32Array<ArrayBuffer>;
 }
-/** Their stars and the hot one. The old picture put so much light into one of its pixels: flux times au^2 for the eye it had. */
 export function boiledPoints(): { at: Vector3; flux: number[] }[] {
   const eye = [-600, -9000, 2300], of = (at: Vector3, light: number[]) => ({ at, flux: light.map(x => x * 1.7011753385265442e-4 ** 2 * ((at[0] - eye[0]!) * WALL.fwd[0] + (at[1] - eye[1]!) * WALL.fwd[1] + (at[2] - eye[2]!) * WALL.fwd[2]) ** 2) });
   return [...BOILED.map(o => of([o[0]!, o[1]!, o[2]!], [1.2, 1, .7].map(x => x * o[13]! * 5e-2))), of(HOT, [.8, 1, 1.35].map(x => x * 9e4))];

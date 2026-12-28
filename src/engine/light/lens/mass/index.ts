@@ -60,8 +60,8 @@ export interface Component {
   readonly parent: string;
   readonly matter: 'dark' | 'baryon';
   readonly profile: Readonly<Profile>;
-  readonly centre: Vec; // physical kpc relative to plane origin
-  readonly inclination: number; // radians from face-on
+  readonly centre: Vec;
+  readonly inclination: number;
   readonly angle: number;
 }
 

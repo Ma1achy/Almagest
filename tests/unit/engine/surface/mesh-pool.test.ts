@@ -1,3 +1,4 @@
+import { template } from '../../../../src/kinds/template/world';
 import { expect, it } from 'vitest';
 import { answer, type CrewCall } from '../../../../src/engine/jobs/crew';
 import { identical } from '../../../../src/engine/surface/measure';
@@ -24,7 +25,7 @@ it('uses a prepared worker result only for the matching version and record, incl
   source.jobs.near.keep = 'v2';
   run(call);
   expect(calls).toBe(2);
-  const kind = { ...source, levels: [{ needs: { job: 'near' } }] } as unknown as AnyKind;
+  const kind: AnyKind = { ...template, ...source, levels: [{ ...template.levels[0]!, needs: { job: 'near' } }] };
   expect(preparePool([[kind, data], [kind, data]], { latencyMs: 1e9, bytesPerMs: 1 }, 'out').size).toBe(0);
   expect(calls).toBe(3);
 });

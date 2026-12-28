@@ -18,7 +18,6 @@ const axes = (n: Vec3): Vec3[] => {
 };
 
 function numeric(f: (t: number) => number, near: number, reach: number) {
-  // Sinh steps about the closest approach resolve the centre and the far edge.
   const h = .002, lim = Math.asinh(reach);
   let sum = 0;
   const lo = Math.asinh(Math.max(-near, -reach)), n = Math.ceil((lim-lo)/h), d = (lim-lo)/n;
@@ -108,7 +107,7 @@ describe('rotation curve', () => {
   const old = new GalaxyPotential(galaxyInput(params, true));
   const now = new GalaxyPotential(galaxyInput({ ...params, haloModel: 'contracted' }, true));
   it('follows the measured Milky Way and leaves the default alone', () => {
-    // Eilers et al. 2019: 229.0 - 1.7 (R - 8.122) km/s from 5 to 25 kpc, systematic 2 to 5 %.
+    // source: Eilers et al. 2019: 229.0 - 1.7 (R - 8.122) km/s from 5 to 25 kpc, systematic 2 to 5 %.
     for (const r of [6, 8.2, 12, 16, 20, 24]) expect(Math.abs(now.circularSpeed(r)/(229-1.7*(r-8.122))-1)).toBeLessThan(.05);
     expect(old.halo).not.toBeInstanceOf(ContractedHalo);
     expect(now.rd).toBe(old.rd);

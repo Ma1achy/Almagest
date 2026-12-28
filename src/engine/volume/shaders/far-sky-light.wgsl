@@ -1,11 +1,11 @@
 // #import ./far-sky.wgsl
 struct FsView {
   ends: vec4f,
-  k_ext: vec4f,   // extinction of the bands; w: from the store's light to nMgy a steradian
+  k_ext: vec4f,
   level: vec4u,
 }
 struct FarLight {
-  light: vec3f,   // nMgy a steradian, dimmed by the dust on its way. Times the middle pixel's steradians, over the cube of the ray's length through the picture (unit reach along the axis): what the march gives a pixel
+  light: vec3f,   // source: pixel solid angle at unit axial distance, central solid angle divided by ray length cubed
   through: vec3f,
   whole: bool,
 }

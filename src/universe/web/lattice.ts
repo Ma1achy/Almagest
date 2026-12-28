@@ -6,6 +6,7 @@
  * arch/dust-volume-noise (a6b15438, 1543e1b3: dust-bricks.ts dbCellSize,
  * dbVoxel, dbRootLevel, DB_LEVEL_BIAS) and camera-starfield.ts (keys).
  */
+import * as det from '../det';
 import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
 
 export const latticeLayout = { VT_INTERIOR: 16, VT_LEVEL_BIAS: 32, VT_ANCHOR_LEVEL: 20 } as const;
@@ -22,7 +23,7 @@ export const binaryVerticalScale = 0.3;
 export const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
 
 export function vtCellSize(level: number): number {
-  return CLIPMAP_CELL * 2 ** (1 - level);
+  return CLIPMAP_CELL * det.two(1 - level);
 }
 
 export function vtVoxel(level: number): number {
@@ -30,8 +31,8 @@ export function vtVoxel(level: number): number {
 }
 
 export function vtRootLevel(halfXY: number, halfZ = 0): number {
-  let level = Math.min(1, 1 - Math.ceil(Math.log2(Math.max(halfXY, 1e-9) / (2 * CLIPMAP_CELL))));
-  const cells = () => (2 * Math.ceil(halfXY / vtCellSize(level))) ** 2 * 2 * Math.ceil(halfZ / vtCellSize(level));
+  let level = Math.min(1, 1 - Math.ceil(det.log2(Math.max(halfXY, 1e-9) / (2 * CLIPMAP_CELL))));
+  const cells = () => det.whole(2 * Math.ceil(halfXY / vtCellSize(level)), 2) * 2 * Math.ceil(halfZ / vtCellSize(level));
   while (cells() > VT_ROOT_MOST && level > 1 - VT_LEVEL_BIAS) level--;
   return level;
 }
@@ -40,7 +41,7 @@ export const VT_ROOT_MOST = 4096;
 // source: BRICKS.md section 7.2, voxel size at the requested footprint.
 export function vtLevel(fp: number, rootLevel: number, maxLevel: number): number {
   const eRoot = vtCellSize(rootLevel);
-  const l = rootLevel + Math.log2(eRoot / (VT_INTERIOR * Math.max(fp, 1e-30)));
+  const l = rootLevel + det.log2(eRoot / (VT_INTERIOR * Math.max(fp, 1e-30)));
   return Math.min(Math.max(l, rootLevel), maxLevel);
 }
 

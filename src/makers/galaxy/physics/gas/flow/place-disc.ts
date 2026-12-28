@@ -1,4 +1,5 @@
-import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ } from '../../../subsystems/disc/warp';
 import type { ProceduralGalaxyParams } from '../../../types';
 import { verticalAt } from './vertical';
 

@@ -12,8 +12,7 @@ import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';
 import { bedOf, body, frameOf, type Body, type Isle } from '../../makers/ground/isles/index';
 import { net } from '../../makers/ground/isles/net';
 
-/** One box of a piece: its low corner on the piece's own axes and its side, m; `mid`: its middle on the place's axes, from which its corners are counted. */
-export interface Box { isle: Isle; lo: Vector3; sideM: number; mid: Vector3; reachM: number;   mists?: readonly Mist[] }
+export interface Box { isle: Isle; lo: Vector3; sideM: number; mid: Vector3; reachM: number; mists?: readonly Mist[] }
 const FINE = [8, 20, 48, 100] as const, WORDS = 5;
 const WHOLE_M = 45;
 const solids = new Map<string, Body>();

@@ -12,7 +12,8 @@ export function realStars(): readonly Star[] {
   if (real) return real;
   const bytes = Uint8Array.from(atob(HIPPARCOS_DATA), c => c.charCodeAt(0)), a = new Float32Array(bytes.buffer, 0, HIPPARCOS_COUNT * 5);
   return real = Array.from({ length: HIPPARCOS_COUNT }, (_, i) => {
-    const [x, y, z, r, gr] = a.subarray(5 * i, 5 * i + 5) as unknown as [number, number, number, number, number], pc = Math.hypot(x, y, z), av = meanExtinctionV(pc / 1000, z / pc);
+    const o = 5 * i, x = a[o]!, y = a[o + 1]!, z = a[o + 2]!, r = a[o + 3]!, gr = a[o + 4]!;
+    const pc = Math.hypot(x, y, z), av = meanExtinctionV(pc / 1000, z / pc);
     const q = fromGalactic(Math.atan2(y, -x) * 180 / Math.PI, Math.asin(z / pc) * 180 / Math.PI);
     return { ...q, v: r + 5 * Math.log10(pc / 10) + .41 * gr - .01 + av, bv: (gr + .22) / 1.02 + av / 3.1 };
   }).sort((p, q) => p.v - q.v);
@@ -68,8 +69,8 @@ export function madeUpStars(centre: Equatorial, radiusDeg: number, from: number,
   }
   return out;
 }
-/** Light of all stars between two magnitudes, S10 a square degree: to take drawn stars out of the smooth glow. */
-export function lightBetween(from: number, to: number, lDeg: number, bDeg: number) {
+type S10PerDeg2 = number;
+export function lightBetween(from: number, to: number, lDeg: number, bDeg: number): S10PerDeg2 {
   let sum = 0;
   for (let v = from; v < to; v += .25) sum += (starsPerDegree(Math.min(to, v + .25), lDeg, bDeg) - starsPerDegree(v, lDeg, bDeg)) * dex(.4 * (10 - v - .125));
   return sum;

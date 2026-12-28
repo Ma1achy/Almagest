@@ -28,8 +28,14 @@ export class SensePass {
 
   constructor(private readonly device: GPUDevice, private readonly onReady: () => void) {
     const buffer = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
-    this.view = buffer('senses', SENSE_BYTES, GPUBufferUsage.UNIFORM); this.look = buffer('senses key', TONE_BYTES, GPUBufferUsage.UNIFORM); this.stood = buffer('knocks', 64, GPUBufferUsage.STORAGE);
-    this.ways = [[1, 0, 0, 0], [0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 1, 0]].map(v => { const b = buffer('senses way', 16, GPUBufferUsage.UNIFORM); device.queue.writeBuffer(b, 0, new Float32Array(v)); return b; });
+    this.view = buffer('senses', SENSE_BYTES, GPUBufferUsage.UNIFORM);
+    this.look = buffer('senses key', TONE_BYTES, GPUBufferUsage.UNIFORM);
+    this.stood = buffer('knocks', 64, GPUBufferUsage.STORAGE);
+    this.ways = [[1, 0, 0, 0], [0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 1, 0]].map(v => {
+      const b = buffer('senses way', 16, GPUBufferUsage.UNIFORM);
+      device.queue.writeBuffer(b, 0, new Float32Array(v));
+      return b;
+    });
     this.tone = device.createShaderModule({ code: toneWgsl, label: 'senses key' });
   }
 
@@ -49,8 +55,17 @@ export class SensePass {
   private keys(format: GPUTextureFormat) {
     let set = this.over.get(format);
     if (!set) {
-      const make = (entryPoint: string, blend?: GPUBlendState) => this.device.createRenderPipeline({ label: entryPoint, layout: 'auto', vertex: { module: this.tone, entryPoint: 'sense_full' }, fragment: { module: this.tone, entryPoint, targets: [{ format, blend }] } });
-      this.over.set(format, set = { key: make('sense_tone'), legend: make('sense_legend', { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } }) });
+      const make = (entryPoint: string, blend?: GPUBlendState) => this.device.createRenderPipeline({
+        label: entryPoint,
+        layout: 'auto',
+        vertex: { module: this.tone, entryPoint: 'sense_full' },
+        fragment: { module: this.tone, entryPoint, targets: [{ format, blend }] } });
+      this.over.set(
+        format,
+        set = {
+          key: make('sense_tone'),
+          legend: make('sense_legend', { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } }) }
+      );
     }
     return set;
   }
@@ -58,26 +73,61 @@ export class SensePass {
     const size = `${w}x${h}`;
     if (this.planes?.size === size) return this.planes;
     this.drop();
-    const make = (label: string, w: number, h: number) => this.device.createTexture({ label, size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }), sw = Math.ceil(w / 4), sh = Math.ceil(h / 4);
-    return this.planes = { size, answers: make('senses, answers', w, h), between: make('senses, rows', w, h), fine: make('senses, high pitches', w, h), small: make('senses, coarse', sw, sh), smallBetween: make('senses, coarse rows', sw, sh), wide: make('senses, low pitch', sw, sh) };
+    const make = (label: string, w: number, h: number) => this.device.createTexture({
+      label,
+      size: [w, h],
+      format: 'rgba16float',
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }),
+      sw = Math.ceil(w / 4),
+      sh = Math.ceil(h / 4);
+    return this.planes = {
+      size,
+      answers: make('senses, answers', w, h),
+      between: make('senses, rows', w, h),
+      fine: make('senses, high pitches', w, h),
+      small: make('senses, coarse', sw, sh),
+      smallBetween: make('senses, coarse rows', sw, sh),
+      wide: make('senses, low pitch', sw, sh) };
   }
   private drop() { const p = this.planes; if (p) retire(this.device, p.answers, p.between, p.fine, p.small, p.smallBetween, p.wide); this.planes = null; }
 
   private run(enc: GPUCommandEncoder, entry: Entry, to: GPUTexture | null, buffers: [number, GPUBuffer][], textures: [number, GPUTexture][]) {
     const pipe = this.pipes.get(entry)!, p = enc.beginComputePass({ label: entry });
     p.setPipeline(pipe);
-    p.setBindGroup(0, this.device.createBindGroup({ label: entry, layout: pipe.getBindGroupLayout(0), entries: [...buffers.map(([binding, buffer]) => ({ binding, resource: { buffer } })), ...textures.map(([binding, t]) => ({ binding, resource: t.createView() })), ...to ? [{ binding: 3, resource: to.createView() }] : []] }));
+    p.setBindGroup(
+      0,
+      this.device.createBindGroup({
+        label: entry,
+        layout: pipe.getBindGroupLayout(0),
+        entries: [
+          ...buffers.map(([binding, buffer]) => ({ binding, resource: { buffer } })),
+          ...textures.map(([binding, t]) => ({ binding, resource: t.createView() })),
+          ...to ? [{ binding: 3, resource: to.createView() }] : []
+        ] })
+    );
     p.dispatchWorkgroups(to ? Math.ceil(to.width / 8) : 1, to ? Math.ceil(to.height / 8) : 1);
     p.end();
   }
 
-  /** Over the finished picture. `way`: distances along each ray, km; `through`: what passes, and what a sound meets. `highM`: the eye over the ground. */
-  encode(enc: GPUCommandEncoder, target: () => GPUTextureView, format: GPUTextureFormat, o: { obs: SenseObs; frame: BodyFrame | null; way: GPUTexture; through: GPUTexture;   light: GPUTexture; highM: number; clock: Moment; width: number; height: number }) {
+  encode(enc: GPUCommandEncoder, target: () => GPUTextureView, format: GPUTextureFormat, o: {
+    obs: SenseObs;
+    frame: BodyFrame | null;
+    way: GPUTexture;
+    through: GPUTexture;
+    light: GPUTexture;
+    highM: number;
+    clock: Moment;
+    width: number;
+    height: number }) {
     const { obs, frame: f, way, through } = o, dev = this.device, laser = obs.sense === 'laser', warm = obs.sense === 'heat';
     this.pending = false;
     if (!obs.sense || this.failed) return;
     if (!warm && !this.ready()) { this.pending = true; return; }
-    const medium = laser || warm || !f ? null : mediumOf(f.order[0]?.air), running = o.clock !== 0n, at = momentOf(o.clock, obs.senseAt), each = eachPx(o.width), p = warm ? null : this.sized(Math.ceil(o.width / each), Math.ceil(o.height / each));
+    const medium = laser || warm || !f ? null : mediumOf(f.order[0]?.air),
+      running = o.clock !== 0n,
+      at = momentOf(o.clock, obs.senseAt),
+      each = eachPx(o.width),
+      p = warm ? null : this.sized(Math.ceil(o.width / each), Math.ceil(o.height / each));
     const empty = !f || !laser && !warm && !medium, told: Told = warm ? 'heat' : laser ? f ? 'laser' : 'nothing' : medium ? 'sound' : 'no air', range = warm ? heatScale(obs) : reach(o.highM);
     if (!empty && p) {
       dev.queue.writeBuffer(this.view, 0, senseRow(f, medium, laser, o.highM, at, running));
@@ -93,13 +143,41 @@ export class SensePass {
     const zoom = keyZoom(o.height), pad = 12 * zoom, key = JSON.stringify([zoom, told, range, running || warm ? null : at]);
     if (obs.senseLegend !== false && key !== this.legendOf) {
       this.legendOf = key; const canvas = keyPicture(senseKey(told, range, running ? null : at), zoom), size: [number, number] = [canvas.width, canvas.height];
-      if (this.legend?.width !== size[0] || this.legend.height !== size[1]) { retire(dev, this.legend); this.legend = dev.createTexture({ label: 'senses legend', size, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT }); }
+      if (this.legend?.width !== size[0] || this.legend.height !== size[1]) {
+        retire(dev, this.legend);
+        this.legend = dev.createTexture({
+          label: 'senses legend',
+          size,
+          format: 'rgba8unorm',
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+      }
       dev.queue.copyExternalImageToTexture({ source: canvas }, { texture: this.legend }, size);
     }
     const size = this.legend ? [this.legend.width, this.legend.height] as const : [0, 0] as const;
-    dev.queue.writeBuffer(this.look, 0, new Float32Array([o.width, o.height, each, Number(laser), pad, o.height - pad - size[1], ...size, ...KEY.flatMap(c => [...c, 0]), ...WEIGH, empty ? 1e-3 : SPAN, ...RAMP.flatMap(c => [...c, 0])]));
-    const pipes = this.keys(format), q = enc.beginRenderPass({ label: 'senses key', colorAttachments: [{ view: target(), loadOp: empty ? 'clear' : 'load', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
-    const draw = (pipe: GPURenderPipeline, entries: GPUBindGroupEntry[]) => { q.setPipeline(pipe); q.setBindGroup(0, dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.look } }, ...entries] })); q.draw(3); };
+    dev.queue.writeBuffer(
+      this.look,
+      0,
+      new Float32Array([
+        o.width,
+        o.height,
+        each,
+        Number(laser),
+        pad,
+        o.height - pad - size[1],
+        ...size,
+        ...KEY.flatMap(c => [...c, 0]),
+        ...WEIGH,
+        empty ? 1e-3 : SPAN,
+        ...RAMP.flatMap(c => [...c, 0])
+      ])
+    );
+    const pipes = this.keys(format),
+      q = enc.beginRenderPass({ label: 'senses key', colorAttachments: [{ view: target(), loadOp: empty ? 'clear' : 'load', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    const draw = (pipe: GPURenderPipeline, entries: GPUBindGroupEntry[]) => {
+      q.setPipeline(pipe);
+      q.setBindGroup(0, dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.look } }, ...entries] }));
+      q.draw(3);
+    };
     if (!empty && warm) this.warmth(q, format, heatRow(o.width, o.height, f.focal, range), o.light);
     if (!empty && p) draw(pipes.key, [{ binding: 1, resource: p.fine.createView() }, { binding: 2, resource: p.wide.createView() }]);
     if (obs.senseLegend !== false) draw(pipes.legend, [{ binding: 3, resource: this.legend!.createView() }]);
@@ -107,10 +185,27 @@ export class SensePass {
   }
 
   private warmth(q: GPURenderPassEncoder, format: GPUTextureFormat, row: Float32Array<ArrayBuffer>, light: GPUTexture) {
-    const d = this.device, H = this.heat ??= { row: d.createBuffer({ label: 'warmth', size: 4 * HEAT_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), module: d.createShaderModule({ label: 'warmth', code: heatCode }), of: new Map() };
-    let pipe = H.of.get(format); if (!pipe) H.of.set(format, pipe = d.createRenderPipeline({ label: 'warmth', layout: 'auto', vertex: { module: H.module, entryPoint: 'heat_full' }, fragment: { module: H.module, entryPoint: 'heat_tone', targets: [{ format }] } }));
+    const d = this.device,
+      H = this.heat ??= {
+        row: d.createBuffer({ label: 'warmth', size: 4 * HEAT_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        module: d.createShaderModule({ label: 'warmth', code: heatCode }),
+        of: new Map() };
+    let pipe = H.of.get(format);
+    if (!pipe) H.of.set(
+      format,
+      pipe = d.createRenderPipeline({
+        label: 'warmth',
+        layout: 'auto',
+        vertex: { module: H.module, entryPoint: 'heat_full' },
+        fragment: { module: H.module, entryPoint: 'heat_tone', targets: [{ format }] } })
+    );
     d.queue.writeBuffer(H.row, 0, row);
-    q.setPipeline(pipe); q.setBindGroup(0, d.createBindGroup({ label: 'warmth', layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: H.row } }, { binding: 1, resource: light.createView() }] })); q.draw(3);
+    q.setPipeline(pipe);
+    q.setBindGroup(
+      0,
+      d.createBindGroup({ label: 'warmth', layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: H.row } }, { binding: 1, resource: light.createView() }] })
+    );
+    q.draw(3);
   }
 
   destroy() { this.drop(); for (const x of [this.heat?.row, this.view, this.look, this.stood, this.legend, ...this.ways]) x?.destroy(); }

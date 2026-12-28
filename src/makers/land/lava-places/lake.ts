@@ -1,17 +1,14 @@
 import { fbm, hash, mix, noise3D, rnd, sat, shared, smooth } from '../planet-lava/fast.ts';
 
 export interface LakeSpec { seed: number; size: number; n: number; speed: number; plates: number; dt: number; time: number; shots: number[]; overturn?: { t: number; speed: number; dir: number }; round?: number }
-/** One moment. age s; id plate; pu, pv metres in the plate's own frame; spat 0..1 spatter; mask distance inside the shore, m. */
 export interface LakeMap { n: number; size: number; age: Float32Array; id: Float32Array; pu: Float32Array; pv: Float32Array; shore: Float32Array; stir: Float32Array }
 interface Plate { x: number; y: number; a: number; vx: number; vy: number; w: number; rank: number; birth: Float32Array; seen: Int32Array; area: number; sx: number; sy: number; svx: number; svy: number; sw: number; sr: number; kx: number; ky: number; gain: number; alive: boolean; cx: number; cy: number; split: number }
 
-/** Signed distance inside the shore (m, positive inside) of a rough oval. */
 export function shoreAt(s: LakeSpec, x: number, y: number): number {
   const a = Math.atan2(y, x), R = s.size * 0.44, q = s.round ?? 0.8, r = Math.hypot(x, y / q);
   const lim = R * (1 + 0.10 * noise3D(Math.cos(a) * 1.3 + s.seed, Math.sin(a) * 1.3, 2.5) + 0.05 * noise3D(Math.cos(a) * 4 + s.seed, Math.sin(a) * 4, 7.5) + 0.018 * noise3D(Math.cos(a) * 14, Math.sin(a) * 14 + s.seed, 1.5) + 0.008 * noise3D(Math.cos(a) * 45, Math.sin(a) * 45 + s.seed, 1.5));
   return (lim - r) * mix(q, 1, Math.abs(Math.cos(a)));
 }
-/** Drive under the crust: away from the source, toward the sinking shore, with slow eddies. m/s. */
 function drive(s: LakeSpec, x: number, y: number, t: number, o: number[]): void {
   const R = s.size / 2, a0 = rnd(s.seed, 1, 1) * 6.283, sx = Math.cos(a0) * R * 0.45, sy = Math.sin(a0) * R * 0.36, kx = -Math.cos(a0 + 0.5) * R * 0.95, ky = -Math.sin(a0 + 0.5) * R * 0.76;
   const ax = x - sx, ay = y - sy, d = Math.hypot(ax, ay) + R * 0.12, bx = kx - x, by = ky - y, e = Math.hypot(bx, by) + R * 0.15, L = R * 0.8, q = 0.02 * L, T = t / 400;
@@ -20,7 +17,6 @@ function drive(s: LakeSpec, x: number, y: number, t: number, o: number[]): void 
 }
 const kink = (x: number, seed: number) => { const i = Math.floor(x), f = x - i; return mix(rnd(i, seed, 5), rnd(i + 1, seed, 5), f) - 0.5; };
 
-/** Places on the sinking shore that spatter: x, y, radius (m), period (s). */
 export function spatter(s: LakeSpec): number[][] { const half = s.size / 2, h = s.size / s.n; return [0, 1, 2, 3].map(i => { const a0 = rnd(s.seed, 1, 1) * 6.283 + 3.64 + (rnd(i, s.seed, 6) - 0.5) * 2.6; let r = half; while (shoreAt(s, Math.cos(a0) * r, Math.sin(a0) * r) < s.size * 0.012) r -= h; return [Math.cos(a0) * r, Math.sin(a0) * r, s.size * (0.012 + 0.02 * rnd(i, s.seed, 7)), 25 + 50 * rnd(i, s.seed, 8)]; }); }
 export function solveLake(s: LakeSpec, onShot: (k: number, m: LakeMap) => void): { steps: number; plates: number } {
   const n = s.n, h = s.size / n, N = n + 2, half = s.size / 2, own = new Int16Array(n * n).fill(-1), nxt = new Int16Array(n * n).fill(-1), shore = new Float32Array(n * n), plates: Plate[] = [], o = [0, 0]; let ranks = 0;
@@ -30,7 +26,6 @@ export function solveLake(s: LakeSpec, onShot: (k: number, m: LakeMap) => void):
     if (k >= 0) plates[k] = p; else { k = plates.length; plates.push(p); } return k;
   };
   const wrap = (u: number) => { u %= N; return u < 0 ? u + N : u; };
-  /** index in plate p's raster of a lake point (m) */
   const cellOf = (p: Plate, x: number, y: number) => { const c = Math.cos(p.a), q = Math.sin(p.a), dx = x - p.x, dy = y - p.y, u = c * dx + q * dy, v = -q * dx + c * dy; return wrap(Math.floor(v / h)) * N + wrap(Math.floor(u / h)); };
   const K = s.plates, cs = Array.from({ length: K }, (_, i) => { const a = i * 2.4, r = half * 0.85 * Math.sqrt((i + 0.5) / K); return [Math.cos(a) * r, Math.sin(a) * r, make(Math.cos(a) * r, Math.sin(a) * r)]; });
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (shore[q]! <= 0) continue; const x = (i + 0.5) * h - half, y = (j + 0.5) * h - half, wx = x + 0.09 * s.size * fbm(x, y, s.seed, s.size / 6, 4, 0.5, h), wy = y + 0.09 * s.size * fbm(x, y, s.seed + 50, s.size / 6, 4, 0.5, h); let b = 1e9, w = 0; for (const c of cs) { const d = (wx - c[0]!) ** 2 + (wy - c[1]!) ** 2; if (d < b) { b = d; w = c[2]!; } } own[q] = w; const p = plates[w]!, k = cellOf(p, x, y); p.birth[k] = -60 - 900 * rnd(w, s.seed, 3); p.seen[k] = 0; }

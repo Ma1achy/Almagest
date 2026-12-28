@@ -4,7 +4,7 @@ import { camera, poseOf } from '../../../../../src/makers/alien/beasts/scenes';
 import { Scene } from '../../../../../src/makers/alien/living-ground/kit';
 import old from './beast-places.reference.json';
 
-/** Written by the old program (cloud/alien-beasts): of each animal of a place its seed, size, all numbers of its form, mass, where it stands and turns, all numbers of its stance; and the three cameras. */
+// source: cloud/alien-beasts
 const sum = (o: unknown): number => typeof o === 'number' ? Math.abs(o) : o && typeof o === 'object' ? Object.values(o).reduce((a: number, v) => a + sum(v), 0) : 0;
 const same = (now: readonly number[], was: readonly number[], what: string) => { expect(now.length).toBe(was.length); now.forEach((v, i) => expect(Math.abs(v - was[i]!), `${what}, ${i}: ${v}, then ${was[i]}`).toBeLessThan(1e-6 * (1 + Math.abs(was[i]!)))); };
 it('has the twelve places of the old beasts', () => expect(Object.keys(CASES).sort()).toEqual(Object.keys(old).sort()));

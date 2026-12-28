@@ -1,25 +1,23 @@
-// Shared by every planet pass. Lengths in km. The local frame stands on the sea-level point under the camera:
-// x east, y north, z up, so single precision holds to a millimetre near the eye. The CPU makes every offset in doubles.
 struct PlanetPage {
-  e: vec4f,      // page axes in the local frame; w: the local origin along that axis from the planet's centre, km
+  e: vec4f,
   n: vec4f,
   c: vec4f,
-  k: vec4f,      // texel km, half width km, layer, 1 if resident
+  k: vec4f,
 }
 struct Octave { frac: vec4f, cell: vec4i }
 struct Planet {
   eye: vec4f,
-  right: vec4f,  // per pixel of the full picture, w: cloud top km
-  up: vec4f,     // per pixel, w: radians per pixel
-  fwd: vec4f,    // w: altitude km
-  star: vec4f,   // toward the star, w: air top km above the ground
+  right: vec4f,
+  up: vec4f,
+  fwd: vec4f,
+  star: vec4f,
   size: vec4f,
   frame: vec4u,
   jitter: vec4f,
   axis: mat3x4f,
   p_eye: vec4f, p_right: vec4f, p_up: vec4f, p_fwd: vec4f,
   light: vec4f,
-  tune: vec4f,   // history kept 0..1, far steps, shadow steps, debug
+  tune: vec4f,
   pages: array<PlanetPage, 4>,
   billow: array<Octave, 8>,
   coarse: array<Octave, 24>,
@@ -30,7 +28,6 @@ struct Planet {
 @group(0) @binding(2) var s_rep: sampler;
 const PI = 3.14159265;
 
-/// Height over the sphere, km, without losing the metres.
 fn height_of(p: vec3f) -> f32 {
   let R = P.eye.w; let q = dot(p.xy, p.xy) + p.z * (p.z + 2.0 * R);
   return q / (sqrt(max(q + R * R, 1.0)) + R);
@@ -65,7 +62,6 @@ fn noise3(cell: vec3i, x: vec3f, s: u32) -> f32 {
 fn octave(i: u32, body: vec3f) -> f32 { let o = P.coarse[i]; let q = o.frac.xyz + body * o.frac.w; let f = floor(q); return noise3(o.cell.xyz + vec3i(f), q - f, u32(o.cell.w)); }
 fn to_body(p: vec3f) -> vec3f { return vec3f(dot(P.axis[0].xyz, p), dot(P.axis[1].xyz, p), dot(P.axis[2].xyz, p)); }
 fn cdf(x: f32) -> f32 { return 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x)); }
-/// Distance and number of samples in 32 bits: 24 of a logarithm (one part in 800,000), 8 of count.
 fn pack_place(t: f32, age: f32) -> u32 { return (u32(clamp((log2(max(t, 1e-3)) + 10.0) / 36.0, 0.0, 0.9999999) * 16777215.0) << 8u) | u32(clamp(age, 0.0, 255.0)); }
 fn place_of(v: u32) -> f32 { return exp2(f32(v >> 8u) / 16777215.0 * 36.0 - 10.0); }
 fn age_of(v: u32) -> f32 { return f32(v & 255u); }

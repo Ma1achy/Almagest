@@ -1,7 +1,8 @@
-import type { DeformationMap } from './deformation';
+import { broken } from '../../../core/result';
+import type { DeformationMap, Vec3, Mat3 } from './deformation';
+import type { TidalMapInputs } from './tides/sheet';
 
 export interface VtPlace {
-  /** canonical = rotation (row-major) * (world - centre) / scale */
   rotation: number[];
   scale: number;
   centre: [number, number, number];
@@ -12,17 +13,25 @@ export const VT_IDENTITY: VtPlace = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], sca
 
 export function vtPlace(map: DeformationMap | null): VtPlace {
   if (!map) return VT_IDENTITY;
-  const given = (map as { place?: VtPlace }).place;
-  if (given) return given;
-  const m = map as unknown as { origin?: number[]; rot?: ArrayLike<number>; m?: {
-    coreSim: number[]; frameCentre: number[]; frameScale: number; simPerCanonical: number; rot: ArrayLike<number> } };
-  const T = (R: ArrayLike<number>) => [R[0]!, R[3]!, R[6]!, R[1]!, R[4]!, R[7]!, R[2]!, R[5]!, R[8]!];
-  if (map.kind === 'rigid' && m.origin && m.rot) {
-    return { rotation: T(m.rot), scale: map.scale, centre: [m.origin[0]!, m.origin[1]!, m.origin[2]!], tidal: false };
-  }
-  const t = m.m!;
-  return { rotation: T(t.rot), scale: t.frameScale * t.simPerCanonical, tidal: true,
-    centre: [0, 1, 2].map(k => (t.coreSim[k]! - t.frameCentre[k]!) * t.frameScale) as [number, number, number] };
+  return map.place ?? broken('A deformation map used for placement needs a place');
+}
+
+function transpose(r: Mat3) {
+  return [r[0]!, r[3]!, r[6]!, r[1]!, r[4]!, r[7]!, r[2]!, r[5]!, r[8]!];
+}
+
+export function rigidPlace(rot: Mat3, origin: Vec3, scale: number): VtPlace {
+  return { rotation: transpose(rot), scale, centre: [...origin], tidal: false };
+}
+
+export function tidalPlace(t: TidalMapInputs): VtPlace {
+  const offset = (k: 0 | 1 | 2) => (t.coreSim[k] - t.frameCentre[k]) * t.frameScale;
+  return {
+    rotation: transpose(t.rot),
+    scale: t.frameScale * t.simPerCanonical,
+    tidal: true,
+    centre: [offset(0), offset(1), offset(2)],
+  };
 }
 
 export function vtPose({ rotation, scale, centre }: VtPlace) {

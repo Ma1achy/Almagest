@@ -1,35 +1,217 @@
 import { broken } from '../../core/result';
-// Units are those a person would say: Earth masses and radii, hours, degrees C, bar, AU, thousands of km. adapt.ts turns a record into the SI records above.
 import worlds from './data/worlds.json';
+
+type SolarMass = number;
+type SolarLuminosity = number;
+type Kelvin = number;
+type Au = number;
+type EarthMass = number;
+type EarthRadius = number;
+type Hours = number;
+type Degrees = number;
+type Gigayears = number;
+type WattsPerSqM = number;
+type ThousandKm = number;
+type Bar = number;
+type Celsius = number;
+type MetresPerS = number;
+type KgPerSqM = number;
+type Watts = number;
+type Scale1To9 = number;
+
 export const VERSION = 1;
 export type Group = 'quiet' | 'strange' | 'life' | 'people';
 export type Honesty = 'ordinary' | 'plausible' | 'speculative' | 'invented';
 export type Kind = 'planet' | 'moon' | 'giant' | 'small' | 'star' | 'compact' | 'cloud' | 'ring' | 'built';
-export type Food = 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine' |   'wind' | 'tide' | 'nuclear' | 'radiation' | 'spin' | 'made';
-export interface Star {   kind: string;   mass: number; lum: number; /** [C] K */ teff: number; /** AU from the world, or from the first star for a companion */ far: number }
-export interface World {
-  v: number; id: string;   name: string;   title: string;   seed: number; group: Group; honesty: Honesty;   sources: string[];
-    idea: string;
-  body: { kind: Kind; made: 'rock' | 'iron' | 'ice' | 'gas' | 'other';   mass: number; radius: number; /** [L] h, sunrise to sunrise */ day: number;   locked: boolean; /** [C] degrees */ tilt: number;   ecc: number; /** Gyr */ age: number; /** heat from within, W/m2 */ inner: number;   albedo: number };
-    stars: Star[];
-    host?: { mass: number; radius: number; far: number; rings: boolean; /** K, if it glows */ glow?: number };
-  moons: { mass: number; radius: number; far: number }[];   rings: boolean;
-  air: { /** [O] bar at the ground, or where one stands */ p: number;   mix: Record<string, number> };
-  /** [L] Mean where one stands, C, and swing over a year or day. */ T: number; swing: number; /** steady wind, m/s ([L] wind, 0..1, follows) */ wind: number;
-  liquid: {   what: string;   cover: number };
-  ground: string; weather: string; sky: string;
-  life: null | {   chem: string; feeds: Food; /** living matter, kg/m2 */ stand: number; /** W/m2 it says it gets; left out where the checker can work it out */ gets?: number; plans: string; web: string; moves: string };
-  people: null | { who: string; state: 'living' | 'leaving' | 'asleep' | 'gone'; /** W, all of them */ power: number; high: string; build: string; why: string; ruins: string };
-    see: string; later: string; stand: { where: string; when: string };
-  /** For the sketch, and as a first word to the makers: parts by name, each with a size 1..9 and a number. */ look: { land: Part; ground: string; grow: Part[]; beasts: Part[]; build: Part[]; sky: string[] };
-    uses: string[]; needs: string[]; lends: string[];
-    asks: Partial<Record<'life' | 'people' | 'ground', Ask>>;
-    broken: { rule: string; why: string }[];
+export type Made = 'rock' | 'iron' | 'ice' | 'gas' | 'other';
+export type Food =
+  | 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine'
+  | 'wind' | 'tide' | 'nuclear' | 'radiation' | 'spin' | 'made';
+
+export interface Star {
+  kind: string;
+  mass: SolarMass;
+  lum: SolarLuminosity;
+  teff: Kelvin;
+  far: Au;
 }
-export interface Ask { on: 'ground' | 'cloud' | 'none' | 'built'; T?: [number, number]; p?: [number, number] }
-export interface Part { kind: string; size: number; n: number }
-const ALL = worlds as unknown as World[], byId = new Map(ALL.map(w => [w.id, w]));
-export const read = (id: string): World => { const w = byId.get(id); if (!w) broken(`No world is called ${id}`, RangeError); return structuredClone(w); };
+export interface WorldBody {
+  kind: Kind;
+  made: Made;
+  mass: EarthMass;
+  radius: EarthRadius;
+  day: Hours;
+  locked: boolean;
+  tilt: Degrees;
+  ecc: number;
+  age: Gigayears;
+  inner: WattsPerSqM;
+  albedo: number;
+}
+export interface World {
+  v: number;
+  id: string;
+  name: string;
+  title: string;
+  seed: number;
+  group: Group;
+  honesty: Honesty;
+  sources: string[];
+  idea: string;
+  body: WorldBody;
+  stars: Star[];
+  host?: { mass: EarthMass; radius: EarthRadius; far: ThousandKm; rings: boolean; glow?: Kelvin };
+  moons: { mass: EarthMass; radius: EarthRadius; far: ThousandKm }[];
+  rings: boolean;
+  air: { p: Bar; mix: Record<string, number> };
+  T: Celsius;
+  swing: Celsius;
+  wind: MetresPerS;
+  liquid: { what: string; cover: number };
+  ground: string;
+  weather: string;
+  sky: string;
+  life: null | {
+    chem: string;
+    feeds: Food;
+    stand: KgPerSqM;
+    gets?: WattsPerSqM;
+    plans: string;
+    web: string;
+    moves: string;
+  };
+  people: null | {
+    who: string;
+    state: 'living' | 'leaving' | 'asleep' | 'gone';
+    power: Watts;
+    high: string;
+    build: string;
+    why: string;
+    ruins: string;
+  };
+  see: string;
+  later: string;
+  stand: { where: string; when: string };
+  look: { land: Part; ground: string; grow: Part[]; beasts: Part[]; build: Part[]; sky: string[] };
+  uses: string[];
+  needs: string[];
+  lends: string[];
+  asks: Partial<Record<'life' | 'people' | 'ground', Ask>>;
+  broken: { rule: string; why: string }[];
+}
+export interface Ask { on: 'ground' | 'cloud' | 'none' | 'built'; T?: [Celsius, Celsius]; p?: [Bar, Bar] }
+export interface Part { kind: string; size: Scale1To9; n: number }
+
+const GROUPS: ReadonlySet<string> = new Set<Group>(['quiet', 'strange', 'life', 'people']);
+const HONESTIES: ReadonlySet<string> = new Set<Honesty>(['ordinary', 'plausible', 'speculative', 'invented']);
+const KINDS: ReadonlySet<string> = new Set<Kind>([
+  'planet', 'moon', 'giant', 'small', 'star', 'compact', 'cloud', 'ring', 'built',
+]);
+const MADES: ReadonlySet<string> = new Set<Made>(['rock', 'iron', 'ice', 'gas', 'other']);
+const FOODS: ReadonlySet<string> = new Set<Food>([
+  'light', 'redox', 'heat', 'field', 'charge', 'brine',
+  'wind', 'tide', 'nuclear', 'radiation', 'spin', 'made',
+]);
+const STATES: ReadonlySet<string> = new Set(['living', 'leaving', 'asleep', 'gone']);
+const ONS: ReadonlySet<string> = new Set<Ask['on']>(['ground', 'cloud', 'none', 'built']);
+
+function expectIn<T extends string>(value: string, set: ReadonlySet<string>, label: string): T {
+  if (!set.has(value)) broken(`Invalid ${label}: ${value}`, RangeError);
+  return value as T;
+}
+
+export function parseMix(raw: Record<string, number | undefined>): Record<string, number> {
+  const mix: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number') mix[k] = v;
+  }
+  return mix;
+}
+
+export function parseBody(raw: {
+  kind: string;
+  made: string;
+  mass: number;
+  radius: number;
+  day: number;
+  locked: boolean;
+  tilt: number;
+  ecc: number;
+  age: number;
+  inner: number;
+  albedo: number;
+}): WorldBody {
+  return {
+    ...raw,
+    kind: expectIn<Kind>(raw.kind, KINDS, 'body.kind'),
+    made: expectIn<Made>(raw.made, MADES, 'body.made'),
+  };
+}
+
+function parsePair(raw: readonly number[] | undefined, label: string): [number, number] | undefined {
+  if (raw === undefined) return undefined;
+  if (raw.length !== 2) broken(`Invalid ${label} range length: ${raw.length}`, RangeError);
+  return [raw[0]!, raw[1]!];
+}
+
+function parseAsk(raw: { on: string; T?: readonly number[]; p?: readonly number[] } | undefined): Ask | undefined {
+  if (!raw) return undefined;
+  const T = parsePair(raw.T, 'ask.T');
+  const p = parsePair(raw.p, 'ask.p');
+  return {
+    on: expectIn<Ask['on']>(raw.on, ONS, 'ask.on'),
+    ...(T ? { T } : {}),
+    ...(p ? { p } : {}),
+  };
+}
+
+type RawWorld = typeof worlds[number];
+function parseWorld(raw: RawWorld): World {
+  const asks: World['asks'] = {};
+  const rawAsks: {
+    ground?: { on: string; T?: readonly number[]; p?: readonly number[] };
+    life?: { on: string; T?: readonly number[]; p?: readonly number[] };
+    people?: { on: string; T?: readonly number[]; p?: readonly number[] };
+  } = raw.asks;
+  const ground = parseAsk(rawAsks.ground);
+  const life = parseAsk(rawAsks.life);
+  const people = parseAsk(rawAsks.people);
+  if (ground) asks.ground = ground;
+  if (life) asks.life = life;
+  if (people) asks.people = people;
+  return {
+    ...raw,
+    group: expectIn<Group>(raw.group, GROUPS, 'group'),
+    honesty: expectIn<Honesty>(raw.honesty, HONESTIES, 'honesty'),
+    body: parseBody(raw.body),
+    air: { p: raw.air.p, mix: parseMix(raw.air.mix) },
+    life: raw.life ? { ...raw.life, feeds: expectIn<Food>(raw.life.feeds, FOODS, 'life.feeds') } : null,
+    people: raw.people
+      ? {
+          ...raw.people,
+          state: expectIn<'living' | 'leaving' | 'asleep' | 'gone'>(raw.people.state, STATES, 'people.state'),
+        }
+      : null,
+    asks,
+  };
+}
+
+const ALL: World[] = worlds.map(parseWorld);
+const byId = new Map(ALL.map(w => [w.id, w]));
+
+export const read = (id: string): World => {
+  const w = byId.get(id);
+  if (!w) broken(`No world is called ${id}`, RangeError);
+  return structuredClone(w);
+};
 export const all = (): World[] => structuredClone(ALL);
-export const write = (w: World): string => JSON.stringify(w, null, 1).replace(/\{\s*"kind": ("[^"]*"),\s*"size": (\d+),\s*"n": (\d+)\s*\}/g, '{ "kind": $1, "size": $2, "n": $3 }') + '\n';
-export const shown = (w: World, o: { imaginedLife?: boolean; imaginedPeople?: boolean } = {}): World => ({ ...w, life: o.imaginedLife ? w.life : null, people: o.imaginedLife && o.imaginedPeople ? w.people : null });
+export const write = (w: World): string =>
+  JSON.stringify(w, null, 1).replace(
+    /\{\s*"kind": ("[^"]*"),\s*"size": (\d+),\s*"n": (\d+)\s*\}/g,
+    '{ "kind": $1, "size": $2, "n": $3 }',
+  ) + '\n';
+export const shown = (w: World, o: { imaginedLife?: boolean; imaginedPeople?: boolean } = {}): World => ({
+  ...w,
+  life: o.imaginedLife ? w.life : null,
+  people: o.imaginedLife && o.imaginedPeople ? w.people : null,
+});

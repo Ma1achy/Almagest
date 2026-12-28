@@ -15,8 +15,9 @@ import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 export interface Patch { widthM: number; reachM: number; seenM: number; material: MaterialRow }
 export interface Stone { at: Vector3; turn: Quat; sizeM: number; shape: number; own: number }
 
-/** Widths of the largest of each size, m, each half of the one before. */
-export const WIDTHS = ALL.slice(0, BODIES);
+type Metres = number;
+
+export const WIDTHS: Metres[] = ALL.slice(0, BODIES);
 const SEEN = 450;
 const SHAPE_BITS = 7;
 
@@ -26,7 +27,8 @@ export function patch(n: number, place: Item<Patch>['place'], widthM: number, ma
   const pieces = blocks.flat(), body = REACH * widthM;
   if (!pieces.length) return null;
   const groups = blocks.filter(b => b.length).map((b): PieceGroup => {
-    const at = [0, 1, 2].map(i => { const v = b.map(s => s.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3;
+    const mid = (k: 0 | 1 | 2) => (Math.min(...b.map(s => s.at[k])) + Math.max(...b.map(s => s.at[k]))) / 2;
+    const at: Vector3 = [mid(0), mid(1), mid(2)];
     return { count: b.length, at, reachM: body + Math.max(...b.map(s => Math.hypot(...minus(s.at, at)))) };
   });
   return { n, place, data: { widthM, material, seenM: SEEN * widthM, reachM: body + Math.max(...pieces.map(s => Math.hypot(...s.at))) }, pieces, groups };

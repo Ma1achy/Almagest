@@ -6,7 +6,7 @@ import { draw } from '../../../core/chain';
 export interface ShellLook { years: number; speed: number; power: number; seed: number; axes: number[] }
 export const shellRadius = (s: ShellLook) => s.years * YEAR_S * s.speed;
 // source: ESTIMATE, century-old novae 1e31-1e33 erg/s (from memory), W
-export const shellPower = (years: number) => 1e25 * Math.min(1, (100 / Math.max(years, 20)) ** 2);
+export const shellPower = (years: number) => 1e25 * Math.min(1, det.whole(100 / Math.max(years, 20), 2));
 // source: PRIOR: one each time 3e-5 suns have fallen on it.
 const BETWEEN_KG = 3e-5 * 1.98847e30, LONGEST_S = 1e6 * YEAR_S;
 export const betweenNovaeS = (rateKgS: number): number => { const everyS = BETWEEN_KG / rateKgS; return everyS < LONGEST_S ? everyS : Infinity; };

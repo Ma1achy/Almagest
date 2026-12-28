@@ -2,12 +2,27 @@ import { nearestM, pressOf, stays, TREE_NEEDS } from './causes/stand';
 import { HERBS, herbNeeds, treeGround, treesAt, type Growth } from './grown';
 
 export type Need = 'warmth' | 'water' | 'light' | 'slope' | 'soil' | 'dry ground' | 'snow' | 'salt' | 'room';
-export interface Reason { name: string; /** How well each need is met, 0 to 1. */ needs: Partial<Record<Need, number>>;   all: number;   least: Need }
+type UnitShare = number;
+type Metres = number;
+type Celsius = number;
+export interface Reason {
+  name: string;
+  needs: Partial<Record<Need, UnitShare>>;
+  all: number;
+  least: Need;
+}
 export interface Why {
-  warmthC: number; /** 0 to 1. */ wet: number; soil: number;   slope: number;   light: number;
-  /** From the nearest water, m, as far as it counts; below 0: in it. */ bankM: number; snow: number; salt: number;
-    under: { name: string; footM: number; bush: boolean }[];
-    trees: Reason[]; plants: Reason[];
+  warmthC: Celsius;
+  wet: UnitShare;
+  soil: UnitShare;
+  slope: number;
+  light: UnitShare;
+  bankM: Metres;
+  snow: UnitShare;
+  salt: UnitShare;
+  under: { name: string; footM: Metres; bush: boolean }[];
+  trees: Reason[];
+  plants: Reason[];
 }
 const ROUND_M = 26;
 

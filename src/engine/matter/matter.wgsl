@@ -1,6 +1,4 @@
-// What a surface is made of at a point (types.ts explains the words). Binds nothing: whoever takes this in declares
-//   var<storage, read> matter_table: array<vec4u>;
-// one buffer for the whole engine, made by table.ts: a head (first row of substances, materials, black body; steps of the last), then those three.
+// source: matter/table.ts, substance, material and black body offsets
 
 const NO_ROW = 0xffffffffu;
 
@@ -12,12 +10,12 @@ struct Matter {
   kelvin: f32,
   shade: f32,
   open: f32,
-  wet: f32,        // 0 to 1, from water and weather, never from the material
+  wet: f32,
   film: u32,
   film_um: f32,
   thick_m: f32,
   below: u32,
-  lamp: vec2f,     // light of its own, from what burns behind or in it: colour temperature, K, and share of a black body's light at that heat
+  lamp: vec2f,
 }
 var<private> heard_as: u32 = 0u;
 struct Cause { edge: f32, own: f32, up: f32, age: f32 }
@@ -26,7 +24,7 @@ struct MaterialRow {
   family: u32, form: u32, flags: u32, seed: u32,
   sub: vec4u, share: vec4f,
   film: u32, film_um: f32, rough: f32, relief: f32,
-  piece: vec4f,          // length, height, depth, joint, m
+  piece: vec4f,
   answers: vec4f,
   ages: vec4f,
   own: array<f32, 10>,
@@ -88,7 +86,7 @@ fn substance_row(row: u32) -> SubstanceRow {
   return SubstanceRow(a.xyz, a.w, b.xyz, b.w, c.xyz, c.w, d.xyz, d.w);
 }
 
-// A thickness as one byte, 0 to 1 here: 0 is none, the rest runs evenly in the logarithm from 1 um to 0.1 m (row.ts).
+// source: matter/row.ts, logarithmic thickness from 1 µm to 0.1 m in codes 1–255
 fn thin_m(code: f32) -> f32 { return select(0.0, 1e-6 * exp((code * 255.0 - 1.0) / 254.0 * 11.512925), code > 0.002); }
 
 fn matter_of(r: MaterialRow, n: vec3f) -> Matter {
@@ -141,7 +139,7 @@ fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
 }
 
 struct TissueLight {
-  soft: vec3f,      // light that has wandered in a skin forgets its small slopes: how far, for each channel, 0 to 1
+  soft: vec3f,
   front: f32,
   plain: vec3f,
   strand: vec3f,

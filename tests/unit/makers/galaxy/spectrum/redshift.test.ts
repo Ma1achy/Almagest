@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import sed from '../../../../../src/generated/default_sed_v2.json';
 import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../../../../src/makers/galaxy/spectrum/band-table';
-import { compileBandLut, observationAt } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { compileBandLut } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { observationAt } from '../../../../../src/makers/galaxy/spectrum/photometry';
 import { bandGrainOptics } from '../../../../../src/makers/galaxy/physics/dust/grain';
 import { makeDefaultObs } from '../../../../../src/engine/camera/defaults';
 
@@ -32,7 +33,6 @@ describe('bands of a galaxy at any redshift', () => {
   it('goes on past z = 4 without a step or a stop', () => {
     for (const id of ['jwst.nircam.f200w', 'jwst.miri.f770w']) for (let z = 3.5; z < 12.5; z += .05)
       expect(Math.abs(Math.log(star(id, z + .05, 7) / star(id, z, 7))), `${id} ${z}`).toBeLessThan(.12);
-    // F200W at z = 12 sees 1,540 A, at z = 4 sees 4,000 A.
     const uv = um.findIndex((x) => x > 2 / 13), a = sed.grids.log10_age_yr.findIndex((x) => x > 6.95);
     const spec = sed.scrubber.star_cont[3]![a]!, blue = um.findIndex((x) => x > .4);
     expect(star('jwst.nircam.f200w', 12, 7) / star('jwst.nircam.f200w', 4, 7) / (spec[uv]! / spec[blue]!)).toBeCloseTo(1, 0);

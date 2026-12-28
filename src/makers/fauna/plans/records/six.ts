@@ -1,4 +1,4 @@
-// The six creatures kept, each as one record of the shared anatomy (life-core/anatomy.ts): bones, then flesh with its attachments, then sheets and organs. Metres and degrees.
+// source: life-core/anatomy.ts
 import type { Flesh, Plan } from '../anatomy';
 import { makeAxis } from './ideas';
 const m = (from: Flesh['from'], to: Flesh['to'], w: number, d = w, o: Partial<Flesh> = {}): Flesh => ({ from, to, w, d, ...o });

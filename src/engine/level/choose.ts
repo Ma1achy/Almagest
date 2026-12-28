@@ -12,7 +12,7 @@ export const MOST_ITEMS = 4096;
 export interface LevelChoice { lengthM: number; light: number; pxPerM?: number }
 export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e, pxPerM: focalPx / distM });
 export const DETAIL_STEP = 1.19;
-export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelChoice,
+export function wanted<R>(levels: readonly Level<R>[], data: R, off: LevelChoice,
   errorAt: (i: number) => LevelChoice = i => levels[i]!.error(data), previous = -1): number {
   const i = levels.findIndex((_, index) => {
     const x = errorAt(index);
@@ -21,7 +21,7 @@ export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelC
   });
   return i < 0 ? levels.length - 1 : i;
 }
-export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean,
+export function choose(kind: AnyKind, data: object, off: LevelChoice, ready: (level: number) => boolean,
   errorAt?: (i: number) => LevelChoice, previous?: number): { want: number; draw: number } {
   const preview = import.meta.env.DEV ? kind.previewLevel?.(data) : undefined;
   const want = preview ?? wanted(kind.levels, data, off, errorAt, previous);
@@ -38,9 +38,16 @@ export function inView(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, f
   return (Math.abs(x) + w * z) / Math.hypot(1, w) < r && (Math.abs(y) + h * z) / Math.hypot(1, h) < r;
 }
 
-export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data); return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
+export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data);
+return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
 const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
-export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS, previous?: ReadonlySet<string>): { items: Seen[]; small: number; over: number } {
+export function pick(
+  all: Iterable<Seen>,
+  camera: Pick<CameraState, 'width' | 'height'>,
+  focalPx: number,
+  most = MOST_ITEMS,
+  previous?: ReadonlySet<string>
+): { items: Seen[]; small: number; over: number } {
   let small = 0;
   const kept: Seen[] = [];
   for (const s of all) {

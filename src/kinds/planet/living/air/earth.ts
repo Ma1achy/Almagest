@@ -24,4 +24,10 @@ function coneOf(i: number, kelvin: number): [number, number][] {
 }
 // source: cloud/planet-clouds-4 render.rs (lerp)
 const at = (x: readonly [number, number, number, number], l: number) => { const i = l < 0.5 ? 0 : l < 0.6 ? 1 : 2; return x[i]! + (x[i + 1]! - x[i]!) * Math.min(Math.max((l - [0.4, 0.5, 0.6, 0.7][i]!) / 0.1, -0.2), 1); };
-export const oldSea = (b: Bands, kelvin?: number): Vector3[] => { const shares = sharesOf(b, kelvin); return ([[0.050, 0.022, 0.0025, 0.0004], [0.10, 0.20, 0.10, 0.03], [0.62, 0.66, 0.60, 0.50]] as const).map(x => shares.map(s => s.reduce((t, w, l) => t + w * at(x, BANDS_UM[l]!), 0)) as unknown as Vector3); };
+export const oldSea = (b: Bands, kelvin?: number): Vector3[] => {
+  const shares = sharesOf(b, kelvin);
+  return ([[0.050, 0.022, 0.0025, 0.0004], [0.10, 0.20, 0.10, 0.03], [0.62, 0.66, 0.60, 0.50]] as const).map(x => {
+    const c = shares.map(s => s.reduce((t, w, l) => t + w * at(x, BANDS_UM[l]!), 0));
+    return [c[0]!, c[1]!, c[2]!];
+  });
+};

@@ -1,0 +1,193 @@
+import {
+  EARTH_GRAVITY_MS2,
+  EARTH_OMEGA_RADS,
+  EARTH_PRESSURE_PA,
+  HALF_PI,
+  PI,
+  TAU,
+  clamp,
+  cos,
+  exp,
+  mix,
+  pow,
+  smooth,
+} from '../math';
+import { airDensityKgM3, spinRadS } from '../record';
+import type { SolverState } from './state';
+
+export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {
+  const g = st.grid, r = st.record, c = g.c;
+  const u3 = st.wind3[m]!, uE = st.windE[m]!, uN = st.windN[m]!;
+  const gu = st.gust[m]!, us = st.upslope[m]!, hvOut = st.heave[m]!;
+
+  if (r.pressurePa < 1) {
+    u3.fill(0); uE.fill(0); uN.fill(0); gu.fill(0); us.fill(0); hvOut.fill(0);
+    return;
+  }
+
+  const om = r.sky.spinWay * spinRadS(r);
+  const rho = Math.max(airDensityKgM3(r), 1e-6);
+  const B = 90;
+  const wideRounds = Math.max(1, Math.round(9 * (g.n / 32) * (g.n / 32)));
+  const wide = g.wide(sl, wideRounds);
+
+  const z = new Float32Array(B), w = new Float32Array(B);
+  for (let i = 0; i < c; i++) {
+    const dz = g.dir[3 * i + 2]!;
+    const k = Math.min(B - 1, Math.max(0, Math.floor((dz + 1) * 0.5 * B)));
+    const ar = g.area[i]!;
+    z[k] = z[k]! + wide[i]! * ar;
+    w[k] = w[k]! + ar;
+  }
+  for (let k = 0; k < B; k++) z[k] = z[k]! / Math.max(w[k]!, 1e-9);
+  const zTmp = new Float32Array(B);
+  for (let s = 0; s < 3; s++) {
+    zTmp.set(z);
+    for (let k = 0; k < B; k++) {
+      z[k] = 0.5 * zTmp[k]! + 0.25 * (zTmp[k > 0 ? k - 1 : 0]! + zTmp[k + 1 < B ? k + 1 : B - 1]!);
+    }
+  }
+  const zone = (sz: number) => {
+    const x = clamp((sz + 1) * 0.5 * B - 0.5, 0, B - 1.001);
+    const i = Math.floor(x);
+    return z[i]! + (z[i + 1]! - z[i]!) * (x - i);
+  };
+
+  let peak = -1e9;
+  for (let k = 0; k < B; k++) if (z[k]! > peak) peak = z[k]!;
+
+  const Q = 36;
+  const mt0 = new Float32Array(Q), mt1 = new Float32Array(Q);
+  const lon = g.lon;
+  const invTau = 1 / TAU;
+  for (let i = 0; i < c; i++) {
+    const q = Math.min(Q - 1, Math.max(0, Math.floor((lon[i]! * invTau + 0.5) * Q)));
+    const e = exp(clamp((wide[i]! - peak) * 0.9, -40, 20)) * g.area[i]!;
+    mt0[q] = mt0[q]! + e;
+    mt1[q] = mt1[q]! + e * g.lat[i]!;
+  }
+  const o0 = new Float32Array(Q), o1 = new Float32Array(Q);
+  for (let s = 0; s < 8; s++) {
+    o0.set(mt0); o1.set(mt1);
+    for (let q = 0; q < Q; q++) {
+      const qp = (q + 1) % Q, qm = (q + Q - 1) % Q;
+      mt0[q] = 0.5 * o0[q]! + 0.25 * (o0[qp]! + o0[qm]!);
+      mt1[q] = 0.5 * o1[q]! + 0.25 * (o1[qp]! + o1[qm]!);
+    }
+  }
+  const itczQ = new Float32Array(Q);
+  for (let q = 0; q < Q; q++) itczQ[q] = 0.5 * mt1[q]! / Math.max(mt0[q]!, 1e-20);
+
+  // source: Hadley cell half-width scaling with spin (Kaspi & Showman 2015; photoreal/tools/objects/planet-climate)
+  const spin = Math.abs(om) / EARTH_OMEGA_RADS;
+  const half = clamp(30 * pow(Math.max(spin, 0.01), -0.4), 7, 85) * PI / 180;
+  const swing = r.sky.locked;
+  const warmContrast = peak - 0.5 * (z[0]! + z[B - 1]!);
+  const strong = 600 * clamp(warmContrast / 45, 0.2, 1.8) * (r.pressurePa / EARTH_PRESSURE_PA);
+
+  const belts = (lat: number, itczVal: number) => {
+    if (swing) return 0;
+    const x = (lat - itczVal) / half;
+    const a = Math.abs(x);
+    const damp = a < 1 ? 1 : exp(-0.35 * (a - 1));
+    const edge = 1 - smooth(0.92, 1.0, Math.abs(lat) / HALF_PI);
+    return -strong * cos(PI * Math.min(a, 12)) * damp * edge;
+  };
+
+  // source: Lindzen & Nigam 1987 thermal pressure anomaly over ~3 km boundary layer (photoreal/tools/objects/planet-climate)
+  const kt = 130 * (r.pressurePa / EARTH_PRESSURE_PA) * Math.min(EARTH_GRAVITY_MS2 / Math.max(r.gravityMS2, 0.2), 2.0);
+  const wob = 10 * PI / 180 * Math.min(half / 0.5236, 1.6);
+  const p = st.sP;
+  for (let i = 0; i < c; i++) {
+    const dz = g.dir[3 * i + 2]!;
+    const tAnom = wide[i]! - (swing ? 0 : zone(dz));
+    const lat = g.lat[i]!;
+    const sx = (lon[i]! * invTau + 0.5) * Q - 0.5;
+    const si = Math.floor(sx), sp = sx - si;
+    const qi = ((si % Q) + Q) % Q;
+    const itczVal = itczQ[qi]! + (itczQ[(qi + 1) % Q]! - itczQ[qi]!) * sp;
+    p[i] = 0.4 * belts(lat, itczVal) + 0.3 * (belts(lat - wob, itczVal) + belts(lat + wob, itczVal)) - kt * tAnom;
+  }
+
+  const r1 = 1 / r.radiusM;
+  const kk = swing ? 0.35 : 1.0;
+  const gradP = new Float32Array(3), gradT = new Float32Array(3), gradH = new Float32Array(3);
+  const hv = st.sHv;
+  const beta = 2 * Math.abs(om) * r1;
+  const eastVec = g.eastVec, northVec = g.northVec;
+
+  for (let i = 0; i < c; i++) {
+    const dx = g.dir[3 * i]!, dy = g.dir[3 * i + 1]!, dz = g.dir[3 * i + 2]!;
+    const f = 2 * om * dz;
+    g.gradAt(p, i, gradP, 0);
+    const eScale = -kk * r1 / rho;
+    const ex = gradP[0]! * eScale, ey = gradP[1]! * eScale, ez = gradP[2]! * eScale;
+    const cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
+    const fric = mix(3.0e-5, 1.8e-5, st.sea[i]!);
+    const dn = 1 / (fric * fric + f * f);
+    let vx = (ex * fric - cx * f) * dn;
+    let vy = (ey * fric - cy * f) * dn;
+    let vz = (ez * fric - cz * f) * dn;
+
+    g.gradAt(wide, i, gradT, 0);
+    const gtx = gradT[0]! * r1, gty = gradT[1]! * r1, gtz = gradT[2]! * r1;
+    const fl = Math.abs(f) < 3e-5 ? 3e-5 * (f < 0 ? -1 : 1) : f;
+    const thScale = r.gravityMS2 * 1500 / (fl * 285);
+    const thx = (dy * gtz - dz * gty) * thScale;
+    const thy = (dz * gtx - dx * gtz) * thScale;
+    const thz = (dx * gty - dy * gtx) * thScale;
+    const sCor = smooth(0.8e-5, 5e-5, Math.abs(f));
+    const thLen = Math.sqrt(thx * thx + thy * thy + thz * thz);
+    const thCap = Math.min(18 / Math.max(thLen, 1e-6), 1) * sCor;
+    vx += thx * thCap; vy += thy * thCap; vz += thz * thCap;
+
+    // source: equatorial superrotation on tidally locked worlds (Showman & Polvani 2011; photoreal/tools/objects/planet-climate)
+    const evx = eastVec[3 * i]!, evy = eastVec[3 * i + 1]!, evz = eastVec[3 * i + 2]!;
+    if (swing) {
+      const sr = r.sky.spinWay * 7 * (1 - dz * dz);
+      vx += evx * sr; vy += evy * sr; vz += evz * sr;
+    }
+
+    g.gradAt(hs, i, gradH, 0);
+    const ghx = gradH[0]! * r1, ghy = gradH[1]! * r1, ghz = gradH[2]! * r1;
+    const slopeMag = Math.sqrt(ghx * ghx + ghy * ghy + ghz * ghz);
+    if (slopeMag > 1e-5) {
+      const nx = ghx / slopeMag, ny = ghy / slopeMag, nz = ghz / slopeMag;
+      const into = vx * nx + vy * ny + vz * nz;
+      if (into > 0) {
+        const stop = smooth(0.0008, 0.012, slopeMag) * 0.6;
+        vx -= nx * into * stop; vy -= ny * into * stop; vz -= nz * into * stop;
+        const ax = dy * nz - dz * ny, ay = dz * nx - dx * nz, az = dx * ny - dy * nx;
+        const sgn = vx * ax + vy * ay + vz * az >= 0 ? 1 : -1;
+        vx += ax * sgn * into * stop * 0.6;
+        vy += ay * sgn * into * stop * 0.6;
+        vz += az * sgn * into * stop * 0.6;
+      }
+    }
+
+    const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    const vCap = Math.min(24 / Math.max(sp, 1e-6), 1);
+    vx *= vCap; vy *= vCap; vz *= vCap;
+    u3[3 * i] = vx; u3[3 * i + 1] = vy; u3[3 * i + 2] = vz;
+
+    uE[i] = vx * evx + vy * evy + vz * evz;
+    uN[i] = vx * northVec[3 * i]! + vy * northVec[3 * i + 1]! + vz * northVec[3 * i + 2]!;
+
+    const gtMag = Math.sqrt(gtx * gtx + gty * gty + gtz * gtz);
+    gu[i] = Math.min(gtMag / 8e-6, 1.1) * sCor;
+    us[i] = Math.max(0, vx * ghx + vy * ghy + vz * ghz);
+
+    // source: Sverdrup balance beta*v = f*dw/dz drying horse-latitude west coasts (Rodwell & Hoskins 2001)
+    const fa = Math.max(Math.abs(f), 2.5e-5);
+    const poleward = uN[i]! * (dz >= 0 ? 1 : -1);
+    const cosLat = Math.sqrt(Math.max(0, 1 - dz * dz));
+    hv[i] = clamp(beta * cosLat * poleward / fa * 3e6 * smooth(0.02, 0.25, Math.abs(dz)), -6, 6);
+  }
+
+  if (swing) {
+    hvOut.fill(0);
+  } else {
+    const blurRounds = Math.max(1, Math.round((g.n / 32) * (g.n / 32)));
+    hvOut.set(g.blur(hv, blurRounds));
+  }
+}

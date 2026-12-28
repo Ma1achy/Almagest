@@ -6,9 +6,8 @@ import { Scene } from '../../../../../src/makers/fauna/plans/kit';
 import { strike } from '../../../../../src/makers/fauna/plans/stance';
 import old from './dress.reference.json';
 
-/** Written by the old programs (cover.ts of cloud/aliens-2 and cloud/aliens-vesper; for the six settlers dress.ts of cloud/other-peoples f08aa4ddc): bodies grown three times as coarse, each in two poses, with skin, eyes, webs, scales and a twentieth of the hairs. Counts, colours of the materials, and sums over all places, slopes and colours. */
-interface Then { tri: number; hairs: number; mats: number[][]; mesh: number[][]; rods: number[] }
-const all = Object.entries(old as unknown as Record<string, Then>), byDesign = [...new Set(all.map(([k]) => k.split(' ')[0]!))].map(n => [n, all.filter(([k]) => k.startsWith(`${n} `))] as const);
+// source: cloud/aliens-2, cloud/aliens-vesper cover.ts; cloud/other-peoples f08aa4ddc dress.ts
+const all = Object.entries(old), byDesign = [...new Set(all.map(([k]) => k.split(' ')[0]!))].map(n => [n, all.filter(([k]) => k.startsWith(`${n} `))] as const);
 const LATE = ['latch', 'pend', 'thrum', 'toll', 'umbrel', 'weft'];
 describe('the coats of the twenty-two designs', () => {
   it('has all of them', () => { expect(byDesign.map(([n]) => n).sort()).toEqual(Object.keys(DESIGNS).filter(n => DESIGNS[n]!.coat).sort()); });
@@ -23,7 +22,6 @@ describe('the coats of the twenty-two designs', () => {
       now.slice(0, LATE.includes(id) ? 1 : undefined).forEach((s, i) => s.forEach((v, k) => expect(Math.abs(v - was.mesh[i]![k + 2]!), `${key}, mesh ${i}, sum ${k}`).toBeLessThan((k < 6 ? 1e-5 : 1e-3) * (10 + was.mesh[i]![0]!))));
       sc.mat.forEach((m, i) => [m.kind, ...m.refl, m.nv ?? 0].forEach((v, k) => expect(v, `${key}, material ${i}`).toBeCloseTo(was.mats[i]![k]!, 5)));
       if (LATE.includes(id)) continue;
-      // Fewer hairs are drawn wider, by the later law of aliens-2; the ten of Vesper were made before it. All hairs have one width in both.
       const wider = d.soil ? 0.05 ** -0.6 : 1, n = sc.rods.reduce((s, r) => s + r.n, 0), rods = [sc.rods.length, n, ...[0, 1, 2].map(k => sc.rods.reduce((s, r) => s + sum(r.p, 3, r.p.length)[k]!, 0)), sc.rods.reduce((s, r) => s + sum(r.w, 1, r.n)[0]!, 0) / wider, ...[0, 1, 2, 3, 4, 5, 6, 7].map(k => sc.rods.reduce((s, r) => s + sum(r.c, 8, r.c.length)[k]!, 0))];
       rods.forEach((v, k) => expect(Math.abs(v - was.rods[k]!), `${key}, hairs, sum ${k}`).toBeLessThanOrEqual(k < 2 ? 0 : (k < 6 ? 4e-5 : 1e-2) * (1 + n)));
     }

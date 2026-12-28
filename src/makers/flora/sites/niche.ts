@@ -29,7 +29,19 @@ export class NichePlace implements Living {
     const o = solved(id.slice(2) as LandName), V = o.view, a0 = V[3]! * Math.PI / 180, e0 = V[4]! * Math.PI / 180, [ex, ey] = [V[0]!, V[1]!]; this.levels = o.levels; this.sky = nicheSky(id); this.fov = V[5]!;
     const eye = this.eye = [ex, ey, Math.max(this.top(ex, ey), this.wet(ex, ey)) + V[2]!], herbs: string[] = [], all: Stem[] = []; this.way = [Math.cos(a0) * Math.cos(e0), Math.sin(a0) * Math.cos(e0), Math.sin(e0)];
     for (let i = 0; i < o.plants.length; i += PLANT_WORDS) {
-      const [kk, x, y, z, s, yaw, gx, gy, crowd, id, T, sit] = o.plants.subarray(i, i + PLANT_WORDS) as unknown as [number, number, number, number, number, number, number, number, number, number, number, number], k = o.kinds[kk]!, d = Math.hypot(x - eye[0], y - eye[1], z - eye[2]), S = SPECIES[k.shape] ?? BUSHES[k.shape];
+      const kk = o.plants[i]!;
+      const x = o.plants[i + 1]!;
+      const y = o.plants[i + 2]!;
+      const z = o.plants[i + 3]!;
+      const s = o.plants[i + 4]!;
+      const yaw = o.plants[i + 5]!;
+      const gx = o.plants[i + 6]!;
+      const gy = o.plants[i + 7]!;
+      const crowd = o.plants[i + 8]!;
+      const id = o.plants[i + 9]!;
+      const T = o.plants[i + 10]!;
+      const sit = o.plants[i + 11]!;
+      const k = o.kinds[kk]!, d = Math.hypot(x - eye[0], y - eye[1], z - eye[2]), S = SPECIES[k.shape] ?? BUSHES[k.shape];
       if (S) {
         const hx = x - ex, hy = y - ey, hd = Math.hypot(hx, hy), big = S.H * k.scale * s, R = S.R * k.scale * s, front = (hx * Math.cos(a0) + hy * Math.sin(a0)) / Math.max(hd, 0.1) > 0.8;
         if (d < big * 0.32 + 0.5 || front && hd < R + Math.max(4, 2.2 * V[2]!) && big > 1.1 * V[2]!) continue;
@@ -54,7 +66,8 @@ export class NichePlace implements Living {
   deep(x: number, y: number): number { const [a, b] = this.eye; return Math.max(0, this.wet(x + a, y + b) - this.top(x + a, y + b)); }
   ground(x: number, y: number, sample: number): { z: number; sent: Vector3 } {
     const X = x + this.eye[0], Y = y + this.eye[1], first = this.levels[0]!, far = smooth(...CROWNS_M, sample) * between(first, first.tree, 1, 0, X, Y);
-    return { z: this.top(X, Y), sent: [0, 1, 2].map(c => mix(this.mixed(X, Y, l => between(l, l.c, 4, c, X, Y)), WOOD[c]!, far)) as unknown as Vector3 };
+    const band = (c: number) => mix(this.mixed(X, Y, l => between(l, l.c, 4, c, X, Y)), WOOD[c]!, far);
+    return { z: this.top(X, Y), sent: [band(0), band(1), band(2)] };
   }
   *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
     const [a, b] = this.eye;

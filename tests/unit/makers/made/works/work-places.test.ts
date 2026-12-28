@@ -1,4 +1,4 @@
-import { country } from '../../../../../src/makers/made/living-places/land.ts';
+import { country } from '../../../../../src/makers/flora/sites/causes/land';
 import { expect, it } from 'vitest';
 import { broadAt, fullAt } from '../../../../../src/makers/ground/makers';
 import { livingPlace } from '../../../../../src/makers/flora/sites/all';

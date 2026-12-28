@@ -6,9 +6,14 @@ import { HIT } from './blocks.ts'; import { PILLAR } from './columns.ts'; import
 const P = { id: 0, edge: 9, hard: 0.5, bed: 0, age: 0.5 };
 export function blockSkin(R: Rock, Q: Site, S: Out, s: number, big = 1): void { P.id = HIT.id; P.edge = Math.max(0, HIT.edge); P.hard = HIT.hard; P.bed = HIT.bed; P.age = bit(HIT.id, 15); rock(R, Q, S, s, big, P); }
 export function stoneSkin(R: Rock, Q: Site, S: Out, s: number, size = 1): void { const id = STONE.id; P.id = id; P.edge = 9; P.hard = bit(id, 3); P.bed = id & 1023; P.age = 0.55 * bit(id, 13); rock(R, Q, S, s + (id & 7), size, P); }
-export const BASALT: Rock = { ...ROCK.basalt!, crack: undefined, pits: { L: 0.014, deep: 0.35, share: 0.10 }, rust: 0.22, dark: 0.35, lichen: 0, mottle: 0.09, rough: 0.011 } as unknown as Rock;
+const { crack: _basaltCrack, ...basaltBase } = ROCK.basalt!;
+export const BASALT: Rock = {
+  ...basaltBase,
+  pits: { L: 0.014, deep: 0.35, share: 0.10 },
+  rust: 0.22, dark: 0.35, lichen: 0, mottle: 0.09, rough: 0.011,
+};
 const WEED = blend({ humus: 0.5, moss: 0.42, goethite: 0.2 }), TAR = blend({ lichenBlack: 1 });
-export interface Shore {   /** water level, m */ sea: number;   /** height the swell wets, m */ wet: number }
+export interface Shore { sea: number; wet: number }
 export function columnSkin(Q: Site, S: Out, s: number, sea?: Shore): void {
   const { x, y, fp } = Q, z = Q.at, w = PILLAR.width, id = PILLAR.id, side = Math.abs(Q.nz) < 0.6; P.id = PILLAR.piece; P.edge = Math.max(PILLAR.joint, 0.004); P.hard = 0.5; P.bed = PILLAR.piece & 1023; P.age = 0.3 + 0.7 * bit(PILLAR.piece, 5); rock(BASALT, Q, S, s, 0.9, P);
   if (side) { const L = 0.085 * w / 0.5 * (0.8 + 0.5 * bit(hash(id, PILLAR.face, 3), 0)); if (L > 2.5 * fp) { bed(z + 0.012 * noise3D(x / 0.12, y / 0.12, z / 0.12, s + 61), L, hash(id, PILLAR.face, 7)); const k = smooth(2.5, 6, L / fp) * (0.4 + 0.6 * sat(0.5 + noise3D(x / 0.4, y / 0.4, z / 0.3, s + 62))); S.h += k * L * (0.022 * smooth(0, 0.5, BED_SAMPLE.t) * smooth(1, 0.8, BED_SAMPLE.t) + 0.016 * (bit(BED_SAMPLE.id, 0) - 0.5)); } }

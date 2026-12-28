@@ -1,7 +1,7 @@
 import { shuffled, chance } from './bits';
 import { polarEncode } from './read/polar';
 
-export const TILE = 128;          // cells of the reader's grid along one tile
+export const TILE = 128;
 export const RMIN = 10, RMAX = 50;
 export const PILOTS = 96;
 export const PILOT_GAIN = 3.1;

@@ -31,10 +31,6 @@ export function viewSystems(systems: Float32Array, places: readonly VtPlace[], l
   return out;
 }
 
-/**
- * The row `afar` for an eye in the galaxy's frame, kpc: gas back in the map over what its dense clouds have left, and the share of the bodies that is
- * gone. The two add up to the same dust. Height counts CLOUDS_HEIGHT times: a cloud reads as a round spot sooner to an eye over the dust than to one in it.
- */
 export function cloudsAt(lent: number, eye: readonly number[]): [number, number] {
   const gone = lent > 0 ? smoothstep01(...CLOUDS_BACK_KPC, Math.hypot(eye[0]!, eye[1]!, CLOUDS_HEIGHT * eye[2]!)) : 0;
   return [lent * gone, gone];

@@ -143,7 +143,7 @@ export const CAPSULE_WORDS = CAPSULE_LAYOUT.size / 4;
 export interface PackedPen {
   table: Uint32Array<ArrayBuffer>;
   segs: Float32Array<ArrayBuffer>;
-  /** per dot (x, y, r, hash): hash = |round(997x + 131y)| (expandVector, app23.js:L1215) */
+  // source: app23.js expandVector L1215, hash |round(997x + 131y)|
   dots: Float32Array<ArrayBuffer>;
   blobs: Float32Array<ArrayBuffer>;
 }
@@ -406,11 +406,7 @@ export function ribUniform(R: RibbonDesc, cam: Camera, P: Params, nDotPool: numb
 
 export const NATURAL_TAU_FLOOR = 0.5;
 
-/**
- * `barEnds`: the gap the sampler carves across a bar narrows as cos(incl) in the plate, so the lane
- * cull grows with the tilt to keep a slit of about the same width (ADR 0125). Plate px at zoom 1;
- * 0 face-on and edge-on (the midplane hatches are the lane there).
- */
+// source: ADR 0125, bar gap narrows as cosine of inclination
 export const BAR_LANE_TILT_R = 2;
 export const BAR_LANE_P = 0.6;
 export function barLaneExtra(P: Params, incl: number): number {

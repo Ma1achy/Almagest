@@ -18,11 +18,8 @@ const POOL = { whips: 6, beats: 8, rods: 6 } as const, EACH = POOL.whips * POOL.
 // source: pond.wgsl (40 rad/s)
 const BEAT = rate(2 * Math.PI / 40);
 const SIZES = { whip: [5, 14], rod: [1.2, 3.2] } as const, middle = (kind: 'whip' | 'rod', i: number) => { const [lo, hi] = SIZES[kind]; return lo + (hi - lo) * (i + 0.5) / POOL[`${kind}s`]; };
-/** Distances from the plane of focus, um, that a room's planes have. */
 function depths(o: Optics): number[] { const v = Array.from({ length: o.planes }, (_, i) => Math.abs(-o.deep + i * 2 * o.deep / (o.planes - 1))); return [...new Set(v.map(x => +x.toFixed(6)))].sort((a, b) => a - b); }
-/** Half-float light in red, green and blue, and where each of the pool lies: corner and size in texels; its middle on its own axes and size of a texel, um; what it measures, um. */
 export interface Pool { texels: Uint16Array<ArrayBuffer>; w: number; h: number; at: Float32Array<ArrayBuffer> }
-/** Pixels of a picture for which a pool is made, um: a pool serves up to twice as wide ones. */
 export const poolFor = (px: number): number => 2 ** Math.max(-4, Math.floor(Math.log2(px)));
 export function poolOf({ room, px }: { room: RoomName; px: number }): Pool {
   const o = opticsOf(room), made: { d: Float64Array; w: number; h: number; at: number[] }[] = [];
@@ -42,7 +39,6 @@ export function poolOf({ room, px }: { room: RoomName; px: number }): Pool {
   return { texels, w, h, at };
 }
 
-/** Floats of one that is drawn: its middle from the view's middle, and its long axis, times a texel's width, in widths of the view; its corner and size among the texels; its strength. */
 export const ONE = 12;
 interface Swimming { s: Swimmer; x: number; y: number; first: number; size: number; whip: boolean; beat: number }
 export class Swarm {
@@ -57,7 +53,6 @@ export class Swarm {
     });
   }
   get most(): number { return this.all.length; }
-  /** Those in a view about x, y (um) that reaches `reach` um, at a moment. Answers how many there are. */
   see(t: Moment, pool: Pool, view: { x: number; y: number; field: number; reach: number; px: number }, strength: number, out: Float32Array, from: number): number {
     const beat = phase(t, BEAT), now = nowOf(t); let n = 0;
     for (const q of this.all) {

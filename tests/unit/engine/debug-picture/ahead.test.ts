@@ -1,3 +1,4 @@
+import { template } from '../../../../src/kinds/template/world';
 import { expect, it, vi } from 'vitest';
 import { CELLS, direction, faceOf, nodeAt } from '../../../../src/core/math/cube';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
@@ -19,7 +20,12 @@ const later = () => new Promise(r => setImmediate(r));
 it('makes the ground of a view to come once nothing is lacking here, and shows it whole on arriving', () => {
   const R = 6.4e6, asked: { errorPx: number; tell(): void }[] = [];
   const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, _reason, errorPx) => {
-    asked.push({ errorPx: errorPx!(), tell: () => done({ heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined }, 0) });
+    asked.push({
+      errorPx: errorPx!(),
+      tell: () => done(
+        { heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined },
+        0
+      ) });
   } };
   const view = (upKm: number): GroundView => ({ eye: [0, 0, R / 1e3 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 });
   const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, maker), out = new FlatScene(), ahead = [view(20)];
@@ -29,7 +35,11 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
     ground.end(soon);
     return names;
   };
-  const settle = (at: GroundView, soon: GroundView[]) => { let names: string[] = []; for (let i = 0; i < 400; i++) { names = drawn(at, soon); if (!asked.length) return names; for (const { tell } of asked.splice(0)) tell(); } throw Error('Never whole'); };
+  const settle = (at: GroundView, soon: GroundView[]) => {
+    let names: string[] = [];
+    for (let i = 0; i < 400; i++) { names = drawn(at, soon); if (!asked.length) return names; for (const { tell } of asked.splice(0)) tell(); }
+    throw Error('Never whole');
+  };
   const alone = settle(view(2000), []);
   expect(drawn(view(2000), ahead)).toEqual(alone);
   expect(asked.length).toBeGreaterThan(0);
@@ -43,8 +53,18 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
 });
 
 it('makes what stands where the eye will be, and keeps it back until it is there', async () => {
-  const R = 6e6, ground = (x: number): NearGround => { const l = Math.hypot(x, R); return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [x / l * (R + 2), 0, R / l * (R + 2)] }; };
-  const kind = { id: 'post', place: { layers: [{ cellM: 100, reachM: 150 }], *items(_: unknown, c: Parameters<typeof inCell>[0]) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } }, reachM: () => 1 } as unknown as AnyKind;
+  const R = 6e6,
+    ground = (x: number): NearGround => { const l = Math.hypot(x, R);
+    return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [x / l * (R + 2), 0, R / l * (R + 2)] }; };
+  const kind: AnyKind = {
+    ...template,
+    id: 'post',
+    place: {
+      layers: [{ cellM: 100, reachM: 150 }],
+      *items(_: unknown, c: Parameters<typeof inCell>[0]) {
+        yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R) as [number, number, number], turn: [0, 0, 0, 1] }, data: {} };
+      } },
+    reachM: () => 1 };
   const source = placing([kind]), index = new ItemIndex(), placer = new Placer(index), jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => source.jobs!.cell!.run(data) as object });
   const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, undefined, 1, ahead); };
   for (let i = 0; i < 100; i++) { update(ground(0), soon); await later(); }

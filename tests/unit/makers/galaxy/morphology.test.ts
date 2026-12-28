@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { fromVotesPhotometricFull, votedBar } from '../../../../src/makers/galaxy/presets/from-votes-photometric';
 import { defaultParams } from '../../../../src/makers/galaxy/presets/procedural/index';
-import { mergerProgenitorInputs } from '../../../../src/makers/galaxy/sim/merger/sim';
+import { mergerProgenitorInputs } from '../../../../src/makers/galaxy/sim/merger/inputs';
 import {
   buildGalaxyStructureContext, spiralArmAngleAtR,
 } from '../../../../src/makers/galaxy/subsystems/galaxy-field';

@@ -1,9 +1,9 @@
 // source: cloud/stars-look-3 corona.h (quiet_corona), look.cpp (euv)
 @group(0) @binding(21) var hole_seen: texture_2d<u32>;
-struct Corona { mm: f32, seed: u32, t: f32, sort: f32, super_: f32, heat: f32, poles: u32, unit: f32 }      // radius, Mm; hours; 0: nothing, 1: hot gas, 2: cool threads in the line, 3: the electrons' white light; a supergranule; strength of its corona over the Sun's; light of a column of 1
+struct Corona { mm: f32, seed: u32, t: f32, sort: f32, super_: f32, heat: f32, poles: u32, unit: f32 }
 var<private> co: Corona;
 const CO_POLES = 17u;
-const CO_LINES = 2701u;                                                    // where the field line of a place lands and its length, 16 heights of 40 latitudes of 80 longitudes; then the field on the source surface, 32 of 64
+const CO_LINES = 2701u;
 const CO_BELT = 54020u;
 fn co_row(i: u32) -> vec4f { return table_texel((view.remnants >> 24u) & 255u, i); }
 fn co_here(b: Ball) -> bool { return co_row(0u).w == f32(b.id) && b.radius * view.focal > 6.0 * max(b.dist - b.radius, 1e-6); }
@@ -80,7 +80,7 @@ fn co_white(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, id: vec2u) -> v
   let u0 = asinh(t0 / h); let u1 = asinh(t1 / h); let steps = 110u; let jitter = sn_01(sn_hash(i32(id.x), i32(id.y), 3, 17u)); let fronts = u32(mask.z); var sum = 0.0; var old = array<CoFront, 2>(); var last = 0.0;
   for (var i = 0u; i < steps; i++) {
     let u = mix(u0, u1, (f32(i) + jitter) / f32(steps)); let t = h * sinh(u); let ds = h * cosh(u) * (u1 - u0) / f32(steps); let p0 = off + way * t; var at = p0; let r = max(length(p0), 1.001); let cs = dot(p0, way) / r; let bm = sqrt(max(1.0 - 1.0 / (r * r), 0.0));
-    let sent = 6.652e-17 * 0.5 * (1.0 - bm) * ((1.0 - bm) + bm * 0.75 * (1.0 + cs * cs)) * ds * co.mm; var left = 1.0; var thrown = 0.0;      // a cross section a cm2, 1e8 cm in a Mm
+    let sent = 6.652e-17 * 0.5 * (1.0 - bm) * ((1.0 - bm) + bm * 0.75 * (1.0 + cs * cs)) * ds * co.mm; var left = 1.0; var thrown = 0.0;
     for (var j = 0u; j < fronts; j++) {
       let A = co_front(11u + 3u * j, p0); if (i > 0u) { thrown += co_front_mean(11u + 3u * j, old[j], A, r) * (t - last) / ds; } old[j] = A; left *= mix(0.13, 1.0, sn_smooth(0.93, 1.03, A.f));
       if (A.f > 0.9 && A.f < 2.2) { let k = co_row(11u + 3u * j).xyz; at -= (p0 - k * dot(p0, k)) * (0.24 * exp(-max(A.f - 1.0, 0.0) / 0.28) * sn_smooth(1.2, 2.5, r)); }

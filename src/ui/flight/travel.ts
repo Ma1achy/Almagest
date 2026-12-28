@@ -35,11 +35,10 @@ export function upright(r: Rows, up: Vector3, share: number): Rows {
   const ahead: Vector3 = [-r[2][0], -r[2][1], -r[2][2]], level = facing(ahead, up), right = unit(add(r[0], add(level[0], r[0], -1), share));
   return facing(ahead, unit(cross(right, r[2])));
 }
-/** Where a drag turns the eyes in a star system, radians: about `up`, then about the picture's right. Near a world (`level` above 0) the horizon comes level. */
-export function looked(r: Rows, yaw: number, pitch: number, up: Vector3, level: number): Rows {
-  let rows = r.map(v => turned(v, up, yaw * hand(r))) as Rows;
-  rows = rows.map(v => turned(v, rows[0], pitch * hand(r))) as Rows;
-  return level && Math.abs(dot(rows[2], up)) < .995 ? upright(rows, up, level) : rows;
+export function looked(r: Rows, yawRad: number, pitchRad: number, up: Vector3, levelShare: number): Rows {
+  let rows = r.map(v => turned(v, up, yawRad * hand(r))) as Rows;
+  rows = rows.map(v => turned(v, rows[0], pitchRad * hand(r))) as Rows;
+  return levelShare && Math.abs(dot(rows[2], up)) < .995 ? upright(rows, up, levelShare) : rows;
 }
 export const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); return t * t * t * (10 - 15 * t + 6 * t * t); };
 

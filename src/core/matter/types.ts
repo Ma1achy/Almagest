@@ -33,6 +33,9 @@ export interface SolidBody extends Solid {
   source: string;
 }
 
+type ThermalInertiaJPerM2KRootS = number;
+type MillimetresPerDay = number;
+type Metres = number;
 export interface Substance {
   id: string;
   um: readonly number[];
@@ -41,8 +44,7 @@ export interface Substance {
   lossPerM?: readonly number[];
   scatterPerM?: number;
   index: number;
-  /** Thermal inertia, J m-2 K-1 s-1/2. */
-  inertia: number;
+  inertia: ThermalInertiaJPerM2KRootS;
   body: SolidBody;
   source: string;
   measured: boolean;
@@ -53,7 +55,7 @@ export type Stuff = MaterialName | MaterialRow;
 
 export interface Answers { heat: number; water: number; wind: number; life: number; touch: number; time: number; radiation: number }
 
-/** One material, 64 bytes packed (row.ts). Lengths in metres. */
+// source: engine/matter/row.ts packs each MaterialRow in 64 bytes
 export interface MaterialRow {
   family: number;
   form: number;
@@ -65,7 +67,7 @@ export interface MaterialRow {
   filmUm: number;
   rough: number;
   reliefM: number;
-  piece: { length: number; height: number; depth: number; joint: number };
+  piece: { length: Metres; height: Metres; depth: Metres; joint: Metres };
   answers: Answers;
   thickM: number;
   own: readonly number[];
@@ -87,8 +89,7 @@ export interface Family {
 
 export interface PlaceFacts {
   kelvin: number;
-  /** Water that falls, mm a day. */
-  rainMm: number;
+  rainMm: MillimetresPerDay;
   gravity: number;
   ground: readonly number[];
   imagined: boolean;

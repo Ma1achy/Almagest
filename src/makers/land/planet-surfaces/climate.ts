@@ -1,7 +1,7 @@
 import { clamp, smooth } from './core.ts';
 
 export interface ClimateIn {
-    /** Starlight at the planet, W/m2. */ flux: number; tilt: number;
+     flux: number; tilt: number;
   // source: ESTIMATE, Earth OLR 203.3+2.09 T (W/m2), D 0.6 W/m2/K
   A: number; B: number; D: number;
   ocean: number; clouds: number;
@@ -20,7 +20,6 @@ export function insolation(x: number, tilt: number): number {
 }
 
 export const BANDS = 90;
-/** Planet albedo of a zone at temperature T (C): ice under it, clouds over it. */
 const zoneAlbedo = (t: number, x: number, c: ClimateIn) => {
   const ice = 1 - smooth(-14, -3, t), ground = 0.07 * c.ocean + 0.2 * (1 - c.ocean), sun = 1 + 0.35 * x * x;
   const clear = 0.06 + (ground + (0.62 - ground) * ice) * 0.82;

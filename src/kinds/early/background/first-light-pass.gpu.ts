@@ -146,10 +146,7 @@ export class FirstLight {
     return f;
   }
 
-  /**
-   * Once a frame, before the picture. `waves`: um, as the eye there has them. `whole`: nothing may be left for a later frame. True: the plane is another texture now.
-   */
-  update(jobs: Jobs, s: FirstLightSettings, eye: Eye, waves: readonly number[], whole: boolean): boolean {
+  update(jobs: Jobs, s: FirstLightSettings, eye: Eye, wavesUm: readonly number[], whole: boolean): boolean {
     const far = Math.hypot(...eye.at), ahead = unit(eye.at).reduce((a, x, i) => a + x * unit(s.axis)[i]!, 0), toGo = LAYER.middle - far * (far < 1 ? 1 : Math.max(0, ahead)), share = s.sheet ? 1 : mapShare(toGo);
     this.follow(jobs, s, eye, toGo, share);
     if (s.sheet) return this.unplane();
@@ -162,20 +159,20 @@ export class FirstLight {
       }), 'The first light cannot be drawn');
     }
     if (!this.pipe) { this.pending = !this.refused; return false; }
-    const names = [...waves, s.matched].join();
-    if (names !== this.waves) { this.waves = names; this.device.queue.writeBuffer(this.tables, 0, lightTable(waves, s.matched)); }
+    const names = [...wavesUm, s.matched].join();
+    if (names !== this.waves) { this.waves = names; this.device.queue.writeBuffer(this.tables, 0, lightTable(wavesUm, s.matched)); }
     const key = [this.version, names, JSON.stringify(s), eye.width, eye.height, eye.focal, ...eye.at, ...eye.rows.flatMap(r => Array.from(r))].join();
     if (key !== this.key) { this.key = key; this.row = whole ? 0 : -1; }
     const before = this.plane;
     if (this.row < 0) {
       this.draft = this.sized(this.draft, Math.ceil(eye.width / 8), Math.ceil(eye.height / 8));
-      this.run(this.draft, [0], this.draft.height, this.floats(s, eye, toGo, share, this.draft.width / eye.width, waves));
+      this.run(this.draft, [0], this.draft.height, this.floats(s, eye, toGo, share, this.draft.width / eye.width, wavesUm));
       this.plane = this.draft; this.row = 0; this.pending = true;
     } else {
       const w = Math.ceil(eye.width / 2), h = Math.ceil(eye.height / 2);
       if (this.row < h) {
         this.whole = this.sized(this.whole, w, h);
-        const f = this.floats(s, eye, toGo, share, w / eye.width, waves);
+        const f = this.floats(s, eye, toGo, share, w / eye.width, wavesUm);
         do { const rows = Array.from({ length: STRIPS }, (_, i) => this.row + i * STRIP).filter(r => r < h); this.run(this.whole, rows, STRIP, f); this.row += STRIPS * STRIP; } while (whole && this.row < h);
         if (this.row >= h) this.plane = this.whole; else this.pending = true;
       }

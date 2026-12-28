@@ -7,9 +7,6 @@ import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../
 import { hash, SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/galaxy/scene/stellar/tree';
 import { resolvedStarFracOf } from '../../../../../../src/makers/galaxy/scene/stellar/populations';
 
-// Integrate the finite detector response including partial stars on both
-// sides of the aperture. Interior stars have unit weight by partition of
-// unity. Do not allocate the empty pixels of a trillion-pixel mosaic.
 const radius = 11.5;
 function enclosed(x: number, r: number) {
   if (Math.abs(x) < r - radius) return 1;
@@ -38,9 +35,6 @@ it('conserves flux across a fixed off-axis sky aperture while the sensor pitch c
   const field = new StellarField();
   const bins = stellarBins(100, 10, 0, fieldLF(reserved));
   const tree = new StellarTree();
-  // Independent fixed two-base-pixel aperture in an old Gaussian packet.
-  // Include the PSF outside the aperture. Use the actual bin handoffs
-  // from the full off-axis scene, without allocating a trillion pixels.
   const pitch = 0.45;
   let previous = 1;
   for (const zoom of [1, 100, 1000, 10000, 1000000]) {
@@ -174,7 +168,7 @@ it('retains star positions, luminosities and colours when the viewing cone skips
   expect(points(true)).toEqual(full);
 });
 
-it('reuses the worker cones without changing the lens-selected star records', () => {
+function spiralCamera(zoom: number) {
   const { camera, params } = scenarioState(384, 320, 'spiral');
   const data = generateProceduralSplats(params);
   Object.assign(camera, {
@@ -185,9 +179,14 @@ it('reuses the worker cones without changing the lens-selected star records', ()
     paDeg: 0,
     sensorShortMm: 6.4,
     framingCrop: 1,
-    focalLength_mm: 12798.3,
+    focalLength_mm: 12798.3 * zoom,
   });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
+  return { camera, data, reserved };
+}
+
+it('reuses the worker cones without changing the lens-selected star records', () => {
+  const { camera, data, reserved } = spiralCamera(1);
   const warm = new StellarField();
   warm.project(data, camera, reserved);
   warm.ingest(new StellarField().prefetch(data, camera, reserved));
@@ -206,7 +205,7 @@ it('reuses the worker cones without changing the lens-selected star records', ()
           bytes = new Uint8Array(raw.slice(from, from + length));
         },
       },
-    } as unknown as GPUDevice;
+    };
     field.upload(
       device,
       {} as GPUBuffer,
@@ -229,22 +228,10 @@ it('reuses the worker cones without changing the lens-selected star records', ()
 });
 
 it('filters one wider list over a moving orbit with the records of a fresh traversal', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral');
-  const data = generateProceduralSplats(params);
-  Object.assign(camera, {
-    orbitDistance: 20912.27087115975,
-    panGal: [0.95, 0.42, 0],
-    inclDeg: 22,
-    azDeg: 18,
-    paDeg: 0,
-    sensorShortMm: 6.4,
-    framingCrop: 1,
-    focalLength_mm: 12798.3 * 30,
-  });
-  const reserved = resolvedStarFracOf(params, data.structureCtx);
+  const { camera, data, reserved } = spiralCamera(30);
   const snapshot = (field: StellarField) => {
     const n = field.project(data, camera, reserved);
-    const records = (field as unknown as {records: Float32Array}).records;
+    const records = field.list;
     return {n, bytes: new Uint8Array(records.buffer.slice(0, n * 64)), fades: [...field.fades], residual: field.residual};
   };
   const moving = new StellarField();
@@ -253,11 +240,11 @@ it('filters one wider list over a moving orbit with the records of a fresh trave
     camera.azDeg = 18 + 0.002 * i;
     camera.inclDeg = 22 + 0.001 * i;
     camera.focalLength_mm = 12798.3 * 30 * (1 + 0.002 * i);
-    const cones = (moving as unknown as {cones: unknown[]}).cones.slice();
+    const cones = moving['cones'].slice();
     const actual = snapshot(moving);
-    if ((moving as unknown as {cones: unknown[]}).cones.some((c, b) => c && c === cones[b])) filtered++;
+    if (moving['cones'].some((c, b) => c && c === cones[b])) filtered++;
     const direct = new StellarField();
-    (direct as unknown as {crowded: Int32Array}).crowded.fill(1000);
+    direct['crowded'].fill(1000);
     const expected = snapshot(direct);
     expect(actual.n).toBeGreaterThan(0);
     expect(actual.n).toBe(expected.n);
@@ -327,7 +314,7 @@ it('keeps light, spectrum and seed of every single star in their words, as its p
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   let bytes = new ArrayBuffer(0);
-  const device = { queue: { writeBuffer: (_b: unknown, _o: number, raw: ArrayBuffer, from: number, length: number) => { bytes = raw.slice(from, from + length); } } } as unknown as GPUDevice;
+  const device = { queue: { writeBuffer: (_b: unknown, _o: number, raw: ArrayBuffer, from: number, length: number) => { bytes = raw.slice(from, from + length); } } };
   const n = new StellarField().upload(device, {} as GPUBuffer, 0, new Float32Array(65536), data, camera, reserved), f = new Float32Array(bytes), u = new Uint32Array(bytes);
   expect(n).toBeGreaterThan(100);
   const packets = new Map<number, number>();
@@ -336,7 +323,6 @@ it('keeps light, spectrum and seed of every single star in their words, as its p
     const o = 16 * i, x = [0, 1, 2].map(c => f[o + c]!);
     expect(packets.has(u[o + 15]!)).toBe(true);
     expect(u[o + 13]).toBe(packets.get(u[o + 15]!));
-    // log_amp: the softplus' inverse of its light at .62 um, 1e6 Lsun, as every packet has it.
     const light = Math.log1p(Math.exp(f[o + 12]!)); expect(light).toBeGreaterThan(0); expect(light).toBeLessThan(1);
     expect([f[o + 11], f[o + 5], f[o + 6]]).toEqual([2, Math.fround(0.0001), Math.fround(0.0001)]);
     for (let c = 0; c < 3; c++) expect(Math.abs(f[o + 8 + c]!)).toBeLessThanOrEqual(Math.max(Math.abs(x[c]!), 1e-6) * 2 ** -23);

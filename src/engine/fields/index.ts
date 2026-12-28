@@ -1,52 +1,50 @@
+import type { Kelvin, KgPerM3, Metres, UnitInterval, VelocityMps } from '../../core/units';
 import { broken } from '../../core/result';
 import type { Vector3 } from '../../core/matter/types';
 import type { MaterialRow } from '../../core/matter/types';
 
-export interface GroundPoint { body: string; dir: Vector3;   radiusM: number }
+export interface GroundPoint { body: string; dir: Vector3; radiusM: number }
 export interface FieldTypes {
-  'land.height': number;
-  /** What the ground is, how wet, and how much broken rock lies on it, 0 to 1. */
-  'land.matter': { material: MaterialRow; wet: number; broken: number };
-  'water.level': number | null;
-  /** m of water over the ground here; 0: none. `land.height` over fresh water is the water's own surface, over the sea its floor. */
-  'water.depth': number;
-  /** m/s, on the ground's axes. */
-  'water.flow': Vector3;
+  'land.height': Metres;
+  'land.matter': { material: MaterialRow; wet: UnitInterval; broken: UnitInterval };
+  'water.level': Metres | null;
+  'water.depth': Metres;
+  'water.flow': VelocityMps;
   'climate': readonly { kelvin: number; rainMm: number; wind: Vector3 }[];
-  /** What one moves through: kg m-3, m/s on the ground's axes, K. */
-  'medium': { density: number; velocity: Vector3; kelvin: number };
-  /**
-   * What stands over the ground: share of it under crowns, how high they are, m, and the share of the sky's light that comes down between them, 1 in the open. A mean
-   * about the place, some 20 m wide, not one crown's shade. The owner is `tree`; low plants read it for their light, trees for how close their neighbours stand.
-   */
-  'cover': { share: number; heightM: number; light: number };
+  'medium': { density: KgPerM3; velocity: VelocityMps; kelvin: Kelvin };
+  'cover': { share: UnitInterval; heightM: Metres; light: UnitInterval };
 }
 export type FieldId = keyof FieldTypes;
 
 export interface Owner<F extends FieldId = FieldId> { id: string; field: F; reads?: readonly FieldId[]; value(p: GroundPoint, fields: Fields): FieldTypes[F] }
-export interface Change<F extends FieldId = FieldId> { id: string; field: F; order: number; reads?: readonly FieldId[]; value(p: GroundPoint, before: FieldTypes[F], fields: Fields): FieldTypes[F] }
+export interface Change<F extends FieldId = FieldId> {
+  id: string;
+  field: F;
+  order: number;
+  reads?: readonly FieldId[];
+  value(p: GroundPoint, before: FieldTypes[F], fields: Fields): FieldTypes[F] }
 export type OwnerOf = { [F in FieldId]: Owner<F> }[FieldId];
 export type ChangeOf = { [F in FieldId]: Change<F> }[FieldId];
 
 export class Fields {
-  private readonly owners = new Map<FieldId, Owner>();
-  private readonly changes = new Map<FieldId, Change[]>();
+  private readonly owners: { [F in FieldId]?: Owner<F> } = {};
+  private readonly changes: { [F in FieldId]?: Change<F>[] } = {};
   private sealed = false;
 
   constructor(private readonly stubs: { readonly [F in FieldId]: Owner<F> }) {}
 
   own(o: OwnerOf): this {
     this.open(o.id);
-    const other = this.owners.get(o.field);
+    const other = this.owners[o.field];
     if (other) broken(`Field '${o.field}' belongs to '${other.id}': '${o.id}' cannot own it too, only change it`);
-    this.owners.set(o.field, o as Owner);
+    Object.assign(this.owners, { [o.field]: o });
     return this;
   }
   change(c: ChangeOf): this {
     this.open(c.id);
-    const all = this.changes.get(c.field) ?? [], same = all.find(x => x.order === c.order);
+    const all = this.changes[c.field] ?? [], same = all.find(x => x.order === c.order);
     if (same) broken(`Field '${c.field}': '${same.id}' and '${c.id}' both change it at ${c.order}; their order must be certain`);
-    this.changes.set(c.field, [...all, c as Change].sort((a, b) => a.order - b.order));
+    Object.assign(this.changes, { [c.field]: [...all, c].sort((a, b) => a.order - b.order) });
     return this;
   }
 
@@ -56,7 +54,7 @@ export class Fields {
       if (state.get(f) === 'done') return;
       if (state.get(f) === 'open') broken(`Fields wait for one another in a ring: ${[...way.slice(way.findIndex(w => w.startsWith(`${f} `))), f].join(' -> ')}`);
       state.set(f, 'open');
-      for (const w of [this.owners.get(f) ?? this.stubs[f], ...this.changes.get(f) ?? []]) for (const r of w.reads ?? []) { way.push(`${f} (${w.id})`); visit(r); way.pop(); }
+      for (const w of [this.owners[f] ?? this.stubs[f], ...this.changes[f] ?? []]) for (const r of w.reads ?? []) { way.push(`${f} (${w.id})`); visit(r); way.pop(); }
       state.set(f, 'done');
     };
     for (const f of Object.keys(this.stubs) as FieldId[]) visit(f);
@@ -66,11 +64,11 @@ export class Fields {
 
   at<F extends FieldId>(field: F, p: GroundPoint): FieldTypes[F] {
     if (!this.sealed) broken('Fields are read before they are sealed');
-    let v = ((this.owners.get(field) ?? this.stubs[field]) as unknown as Owner<F>).value(p, this);
-    for (const c of (this.changes.get(field) ?? []) as unknown as Change<F>[]) v = c.value(p, v, this);
+    let v = (this.owners[field] ?? this.stubs[field]).value(p, this);
+    for (const c of this.changes[field] ?? []) v = c.value(p, v, this);
     return v;
   }
-  who(field: FieldId): string { return [(this.owners.get(field) ?? this.stubs[field]).id, ...(this.changes.get(field) ?? []).map(c => c.id)].join(' + '); }
+  who(field: FieldId): string { return [(this.owners[field] ?? this.stubs[field]).id, ...(this.changes[field] ?? []).map(c => c.id)].join(' + '); }
 
   private open(id: string) { if (this.sealed) broken(`'${id}' comes too late: the fields are sealed`); }
 }

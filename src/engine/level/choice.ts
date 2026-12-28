@@ -177,31 +177,16 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
       const rank = pool.rankByLevel.get(level) ?? 0;
       const steady = pool.steadyByRank[rank]!;
       const items = source.here(cell, eye);
-      if (Array.isArray(items)) {
-        for (let k = 0; k < items.length; k++) {
-          const item = items[k]!;
-          reading.asked++;
-          try {
-            const { radiusM, distanceM, errorM } = source.size(item, eye);
-            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) {
-              fault(reading, level, item, 'Supply non-negative distances in metres');
-              continue;
-            }
-            pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
-          } catch (error) { fault(reading, level, item, error); }
-        }
-      } else {
-        for (const item of items) {
-          reading.asked++;
-          try {
-            const { radiusM, distanceM, errorM } = source.size(item, eye);
-            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) {
-              fault(reading, level, item, 'Supply non-negative distances in metres');
-              continue;
-            }
-            pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
-          } catch (error) { fault(reading, level, item, error); }
-        }
+      for (const item of items) {
+        reading.asked++;
+        try {
+          const { radiusM, distanceM, errorM } = source.size(item, eye);
+          if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) {
+            fault(reading, level, item, 'Supply non-negative distances in metres');
+            continue;
+          }
+          pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
+        } catch (error) { fault(reading, level, item, error); }
       }
     } catch (error) { fault(reading, level, cell, error); }
   }

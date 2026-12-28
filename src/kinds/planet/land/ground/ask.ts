@@ -1,18 +1,12 @@
 import { direction, texelM } from '../../../../core/math/cube';
 import type { Vector3 } from '../../../../core/light/sunlight';
 
-/** Where the ground is looked at from, on the ground's own axes: km and pixels. */
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
 export const TEXEL_PX = 1.2;
 const UNSEEN = 0.075, MARGIN = 1.15;
 
-/** Ground of one page: its middle (unit vector), how far its corners are from that, and its lowest and highest ground over the radius, km. */
 export interface Patch { mid: Vector3; reach: number; low: number; high: number }
 
-/**
- * Whether texels `voxel` km wide are read on this ground. `texelPx`: TEXEL_PX, or more where that would not fit the store. `floor`: the lowest
- * ground of the ball over its radius, km: what lies behind the round of that is not seen.
- */
 export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false): boolean {
   const m = radius + (g.low + g.high) / 2;
   const wider = uneven ? Math.max(m / radius, 0.05) : 1;

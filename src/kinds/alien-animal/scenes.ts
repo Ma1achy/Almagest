@@ -21,9 +21,30 @@ const HERE = onSite(0, [0, 0, 0], 0).place, rad = Math.PI / 180, SHAPE = 10 / 16
 const high = (wide: number, shape = SHAPE) => 2 / rad * Math.atan(Math.tan(wide * rad / 2) * shape);
 const bearing = (az: number) => (((90 - az) % 360) + 360) % 360;
 function study(design: string, pose: string, name: string, more: Partial<Being> = {}): KindScene<Animal, Part> {
-  const ten = design in TEN_WORLD, wall = design === 'fanhand', az = wall ? 24 : -48, el = ten ? 6 : 8, a = az * rad, e = el * rad, b = STUDIES[design] ?? [[-1, -1, 0], [1, 1, 2]], lo = b[0] as unknown as Vector3, hi = b[1] as unknown as Vector3, big = Math.max(...hi.map((v, k) => v - lo[k]!)), low = Math.max(0, lo[2]);
-  const mid: Vector3 = [(lo[0] + hi[0]) / 2, ten ? (lo[1] + hi[1]) / 2 : 0, (low + hi[2]) / 2 - 0.02 * big], wide = ten ? 1.14 * Math.max(Math.abs(Math.sin(a)) * (hi[0] - lo[0]) + Math.abs(Math.cos(a)) * (hi[1] - lo[1]), 1.6 * (hi[2] - low)) : 1.12 * Math.max(Math.hypot(hi[0] - lo[0], 0.4 * (hi[1] - lo[1])), 1.6 * (hi[2] - low)), D = wide / 2 / Math.tan(11 * rad);
-  return { name, get items() { return placedAnimal(1, HERE, { design, pose, ...more }); }, eye: [mid[0] + D * Math.cos(a) * Math.cos(e), mid[1] + D * Math.sin(a) * Math.cos(e), Math.max(0.05, mid[2] + D * Math.sin(e))], to: mid, fovDeg: high(22), sun: { heightDeg: ten ? 26 : 24, azimuthDeg: bearing(az + (ten ? 62 : 75)) } };
+  const ten = design in TEN_WORLD;
+  const wall = design === 'fanhand';
+  const az = wall ? 24 : -48;
+  const el = ten ? 6 : 8;
+  const a = az * rad;
+  const e = el * rad;
+  const b = STUDIES[design] ?? [[-1, -1, 0], [1, 1, 2]];
+  const lo: Vector3 = [b[0]![0]!, b[0]![1]!, b[0]![2]!];
+  const hi: Vector3 = [b[1]![0]!, b[1]![1]!, b[1]![2]!];
+  const big = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  const low = Math.max(0, lo[2]);
+  const mid: Vector3 = [(lo[0] + hi[0]) / 2, ten ? (lo[1] + hi[1]) / 2 : 0, (low + hi[2]) / 2 - 0.02 * big];
+  const wide = ten
+    ? 1.14 * Math.max(Math.abs(Math.sin(a)) * (hi[0] - lo[0]) + Math.abs(Math.cos(a)) * (hi[1] - lo[1]), 1.6 * (hi[2] - low))
+    : 1.12 * Math.max(Math.hypot(hi[0] - lo[0], 0.4 * (hi[1] - lo[1])), 1.6 * (hi[2] - low));
+  const D = wide / 2 / Math.tan(11 * rad);
+  return {
+    name,
+    get items() { return placedAnimal(1, HERE, { design, pose, ...more }); },
+    eye: [mid[0] + D * Math.cos(a) * Math.cos(e), mid[1] + D * Math.sin(a) * Math.cos(e), Math.max(0.05, mid[2] + D * Math.sin(e))],
+    to: mid,
+    fovDeg: high(22),
+    sun: { heightDeg: ten ? 26 : 24, azimuthDeg: bearing(az + (ten ? 62 : 75)) },
+  };
 }
 const TEN_WORLD = Object.fromEntries(Object.entries(DESIGNS).filter(([, d]) => d.soil).map(([n]) => [n, 1]));
 function placed(id: AnimalPlace | CousinId, cam?: 'body' | 'face' | 'wide' | 'eye' | 'close'): KindScene<Animal, Part> {

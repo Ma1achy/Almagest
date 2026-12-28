@@ -5,7 +5,9 @@ import type { System } from './system';
 import type { Kick, Route } from './orbits/transfer';
 import { add, asin, atan2, cross, dot, len, scale, sub, unit, type Vector3 } from './orbits/vec';
 
-export interface Ship { /** Mean push while an engine works, m/s2. */ push: number; /** Shortest burn, s. */ least: number }
+type MetresPerS2 = number;
+type Seconds = number;
+export interface Ship { push: MetresPerS2; least: Seconds }
 export const SHIP: Ship = { push: 12, least: 20 };
 
 export function burnTime(k: Kick, ship: Ship) {
@@ -59,14 +61,20 @@ export function rise(sys: System, id: string, orbit: Elements, at: number, start
   const d = add(scale(g.from, ca(a)), g.ahead, sa(a));
   return { pieces: [p], dv: vh + Math.sqrt(2 * w.mu / w.radius) * 0.1, lat: asin(d[2]), lon: atan2(d[1], d[0]), t: at - D };
 }
-/** The round orbit that a rise from a given site ends in at `at`, heading `heading` radians from east towards north. */
-export function above(sys: System, id: string, lat: number, lon: number, heading: number, height: number, at: number, brake = 5): Elements {
-  const w = sys.get(id), g = sys.ground(id, at), q = w.radius + height, v = Math.sqrt(w.mu / q), cl = ca(lat), S = add(add(scale(g.x, cl * ca(lon)), g.y, cl * sa(lon)), g.z, sa(lat));
-  const E = unit(cross(g.z, S)), N = cross(S, E), H = add(scale(E, ca(heading)), N, sa(heading)); let vr = v, r: Vector3 = S, u: Vector3 = H;
+export function above(
+  sys: System, id: string, latRad: number, lonRad: number, headingRad: number, heightM: number, atS: number, brake = 5,
+): Elements {
+  const w = sys.get(id), g = sys.ground(id, atS), q = w.radius + heightM, v = Math.sqrt(w.mu / q), cl = ca(latRad);
+  const S = add(add(scale(g.x, cl * ca(lonRad)), g.y, cl * sa(lonRad)), g.z, sa(latRad));
+  const E = unit(cross(g.z, S)), N = cross(S, E), H = add(scale(E, ca(headingRad)), N, sa(headingRad));
+  let vr = v, r: Vector3 = S, u: Vector3 = H;
   for (let i = 0; i < 8; i++) {
-    const A = vr / q * Math.max(vr / brake, 120) * 0.5; r = add(scale(S, ca(A)), H, sa(A)); u = add(scale(S, -sa(A)), H, ca(A));
-    const G = cross(g.w, scale(r, q)), b = dot(u, G); vr = -b + Math.sqrt(Math.max(0, b * b + v * v - dot(G, G)));
+    const A = vr / q * Math.max(vr / brake, 120) * 0.5;
+    r = add(scale(S, ca(A)), H, sa(A));
+    u = add(scale(S, -sa(A)), H, ca(A));
+    const G = cross(g.w, scale(r, q)), b = dot(u, G);
+    vr = -b + Math.sqrt(Math.max(0, b * b + v * v - dot(G, G)));
   }
-  return through(w.mu, { r: scale(r, q), v: add(scale(u, vr), cross(g.w, scale(r, q))) }, at);
+  return through(w.mu, { r: scale(r, q), v: add(scale(u, vr), cross(g.w, scale(r, q))) }, atS);
 }
 

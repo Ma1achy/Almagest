@@ -1,8 +1,7 @@
 import { type Vector3, cross, dot, hash4, len, scale, shown, smooth, unit } from '../planet-surfaces/core.ts';
 
-/** Stripes across `side` (unit, along the contour) of wavelength l: a phase that is random from cell to cell but
- *  locally one wave. After phasor noise (Tricard 2019) and its cheap cousins; our own form. Returns cos, sets sine. */
-export let sine = 0;
+// source: Tricard 2019 phasor noise, adapted
+let sine = 0;
 export function stripes(p: Vector3, side: Vector3, l: number, seed: number): number {
   const S = 1.9 * l, x = p[0] / S, y = p[1] / S, z = p[2] / S, ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), k = S / l; let a = 0, b = 0;
   const x0 = x - ix > 0.5 ? 0 : -1, y0 = y - iy > 0.5 ? 0 : -1, z0 = z - iz > 0.5 ? 0 : -1;
@@ -12,14 +11,13 @@ export function stripes(p: Vector3, side: Vector3, l: number, seed: number): num
   }
   const m = Math.hypot(a, b) + 0.12; sine = b / m; return a / m;
 }
-/** Height to add for gullies from wavelength l0 down to the texel. g: slope vector of the mapped ground (3D, per metre).
- *  The slope left out below the texel is returned in lostSlope. */
-export let lostSlope = 0;
+let lastLostSlope = 0;
+export const lostGullySlope = (): number => lastLostSlope;
 export function gullies(p: Vector3, n: Vector3, g: Vector3, l0: number, texel: number, lmin: number, seed: number, strength: number): number {
-  let h = 0, G: Vector3 = [g[0], g[1], g[2]]; lostSlope = 0; const s0 = len(g), on = smooth(0.12, 0.55, s0) * strength; if (on <= 0.01) return 0;
+  let h = 0, G: Vector3 = [g[0], g[1], g[2]]; lastLostSlope = 0; const s0 = len(g), on = smooth(0.12, 0.55, s0) * strength; if (on <= 0.01) return 0;
   for (let l = l0, o = 0; l > lmin; l /= 2.15, o++) {
     const w = shown(l, texel), s = len(G); if (s < 0.02) break; const a = 0.085 * l * Math.min(s, 1.1) * on * (o ? 0.8 : 1);
-    if (w < 1) lostSlope += (1 - w * w) * 19.7 * (a / l) ** 2 * 0.5;
+    if (w < 1) lastLostSlope += (1 - w * w) * 19.7 * (a / l) ** 2 * 0.5;
     if (w <= 0) { if (l < texel / 6) break; continue; }
     const side = unit(cross(n, G)), c = stripes(p, side, l, seed + o * 13), v = c * (0.72 + 0.28 * c);
     h += w * a * v; const d = -w * a * 6.2832 / l * sine * (0.72 + 0.56 * c); G = [G[0] + side[0] * d, G[1] + side[1] * d, G[2] + side[2] * d];

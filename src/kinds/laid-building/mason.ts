@@ -5,7 +5,9 @@ import { packNormal } from '../../core/math/normal';
 
 export const PART = { wall: 0, brick: 1, mortar: 2, tile: 3, wood: 4, glass: 5 } as const;
 export type Part = typeof PART[keyof typeof PART];
-/** Words a corner: place, normal, part with edge and own number, place on the piece. */
+type UnitInterval = number;
+type Metres = number;
+
 export const CORNER_WORDS = 6;
 
 const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
@@ -30,8 +32,7 @@ export class Mason {
   private readonly places: number[] = []; private readonly words: number[] = []; readonly index: number[] = [];
   private count = 0; private drawn = 0;
   constructor(private readonly seed: number) {}
-  /** 0 to 1, the next one of this building. */
-  u(): number { return randF32(this.seed, 7003, this.drawn++, 0); }
+  u(): UnitInterval { return randF32(this.seed, 7003, this.drawn++, 0); }
 
   corner(p: Vector3, n: Vector3, part: Part, edge: number, own: number, u = 0, v = 0): number {
     this.places.push(...p); this.words.push(packNormal(unit(n)), part | Math.round(edge * 255) << 8 | Math.round(own * 255) << 16, uvWord(u, v));
@@ -97,5 +98,7 @@ export class Mason {
     return { index: Uint32Array.from(this.index), words: w };
   }
 }
-/** Two lengths from 0 to 16 m in one word, a quarter of a millimetre apart. */
-function uvWord(u: number, v: number): number { const q = (x: number) => Math.round(Math.min(Math.max(x / 16, 0), 1) * 65535); return (q(v) << 16 | q(u)) >>> 0; }
+function uvWord(uM: Metres, vM: Metres): number {
+  const q = (x: number) => Math.round(Math.min(Math.max(x / 16, 0), 1) * 65535);
+  return (q(vM) << 16 | q(uM)) >>> 0;
+}

@@ -1,6 +1,7 @@
 import { steps, window, type Moment } from '../../../universe/time/clock';
 import { PHYSICS } from '../constants';
-import { SOL, course, phase } from '../rules';
+import { SOL } from '../infection';
+import { course, phase } from '../rules';
 import { smoothStep } from '../random';
 import {
   starGradientNoise,

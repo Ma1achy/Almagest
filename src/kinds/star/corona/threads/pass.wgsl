@@ -1,10 +1,9 @@
 // source: cloud/stars-look-3 stars-look/threads.h
-struct ThreadView { right: vec4f, up: vec4f, ahead: vec4f, eye: vec4f, size: vec4f, line: array<vec4f, 5> }      // w of the axes: focal length, least half width, both pixels; points a curve; 0: line, 1: hot, 3: two sorts of light; eye in radii; pixels; light of each family in the bands, w: 1
+struct ThreadView { right: vec4f, up: vec4f, ahead: vec4f, eye: vec4f, size: vec4f, line: array<vec4f, 5> }
 struct ThreadPoint { at: vec4f, gas: vec4f }
 @group(0) @binding(0) var<uniform> v: ThreadView;
 @group(0) @binding(1) var<storage, read> points: array<ThreadPoint>;
 struct ThreadOut { @builtin(position) at: vec4f, @location(0) @interpolate(flat) ends: vec4f, @location(1) @interpolate(flat) wide: vec4f, @location(2) @interpolate(flat) a: vec3f, @location(3) @interpolate(flat) b: vec3f }
-// How strongly each family of lines shines at a heat: 30.4, 17.1, 19.3, 21.1 and 9.4 nm.
 fn thread_light(gas: vec4f) -> vec3f {
   if (v.ahead.w < 0.5) { return vec3f(gas.xy, 0.0); }
   if (v.ahead.w > 2.5) { return v.line[0].rgb * gas.x + v.line[1].rgb * gas.y; }

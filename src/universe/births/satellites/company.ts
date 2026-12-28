@@ -151,7 +151,7 @@ export function deadSunWorldsOf(system: StarSystem): readonly DeadSunWorldRecord
     let aAu = 0.18 + 0.18 * draw(fSeed, 'fb.a0');
     for (let k = 0; k < count; k++) {
       const pSeed = childOf(fSeed, 'body', k);
-      const massEarths = 0.02 + 3.8 * (draw(pSeed, 'fb.m') ** 1.8);
+      const massEarths = 0.02 + 3.8 * det.pow(draw(pSeed, 'fb.m'), 1.8);
       const make: Body['make'] = 'rock';
       const id = `${star.id}f${k + 1}`;
       records.push({

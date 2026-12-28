@@ -58,11 +58,7 @@ export const PartIndex = {
   streamTilt: 40,
 } as const;
 
-/**
- * Every random choice of `parts()`, as data. Angles in radians, positions in plate px. `null` or
- * empty where the part is not drawn. v21's values are stored as v21 computes them (for example
- * `spin = r() · 6.28`), so both engines build the same rows from the same picks.
- */
+// source: v21 parts, spin drawn as r() × 6.28 radians
 export interface PartPicks {
   env: { tile: number; spin: number } | null;
   whole: { tile: number; spin: number } | null;
@@ -108,7 +104,6 @@ export interface VectorRow {
   tile: number;
   x: number;
   y: number;
-  /** tile → plate px, column-major */
   m: Mat2;
   ps: number;
   alpha: number;
@@ -355,10 +350,7 @@ export function ownPartPicks(P: Params, V: Variation, meta: DrawingsMeta, incl: 
   return picks;
 }
 
-/**
- * How far stream q's orbit is tilted out of the galaxy's plane, radians (ADR 0085): drawn on the
- * stream's own counter, so a stream keeps its plane whatever else changes.
- */
+// source: ADR 0085, orbital inclination on the stream counter
 export function streamTilt(seed: number, q: number): number {
   return 0.35 + 0.95 * new Draws(seed, Stream.parts, PartIndex.streamTilt + q).f32();
 }

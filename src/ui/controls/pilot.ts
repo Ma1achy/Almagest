@@ -1,12 +1,20 @@
 import type { CameraState } from '../../core/camera/state';
 import { STEP_SECONDS, pair, type Said } from './hands';
 
+type DragPx = readonly [xPx: number, yPx: number];
+
 export interface Move {
-  forward: number; right: number; up: number; roll: number; fast: boolean;
-    glance: boolean;
-  /** Pixels of a drag. */ turn: readonly [number, number]; pan: readonly [number, number];
-    near: number; zoom: number;
-    at?: readonly [number, number];
+  forward: number;
+  right: number;
+  up: number;
+  roll: number;
+  fast: boolean;
+  glance: boolean;
+  turn: DragPx;
+  pan: DragPx;
+  near: number;
+  zoom: number;
+  at?: readonly [number, number];
 }
 export const STILL: Move = Object.freeze<Move>({ forward: 0, right: 0, up: 0, roll: 0, fast: false, glance: false, turn: [0, 0], pan: [0, 0], near: 0, zoom: 0 });
 // source: radians of turn in one pixel of a drag, as actions.ts `turn`
@@ -23,7 +31,15 @@ export interface Flown {
     fresh(): void;
 }
 
-const noted = (c: CameraState): CameraState => { const out = { ...c } as Record<string, unknown>; for (const k in out) { const v = out[k]; if (Array.isArray(v)) out[k] = [...v]; else if (k === 'goToFlight' && v) out[k] = { ...v }; } return out as unknown as CameraState; };
+function noted(c: CameraState): CameraState {
+  const out: CameraState = { ...c };
+  for (const k of Object.keys(out) as (keyof CameraState)[]) {
+    const v = out[k];
+    if (Array.isArray(v)) Object.assign(out, { [k]: [...v] });
+    else if (k === 'goToFlight' && v && typeof v === 'object') Object.assign(out, { [k]: { ...v } });
+  }
+  return out;
+}
 export function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;

@@ -10,7 +10,7 @@ function population(physical: boolean) {
   const rows: (ReturnType<typeof btfr> & { size: number })[] = [];
   for (let i = 0; i <= 30; ++i) {
     const mass = 1e9 * 200 ** (i / 30);
-    // Shen+2003 astro-ph/0301527 late-type z-band R50, kpc
+    // source: Shen+2003 astro-ph/0301527 late-type z-band R50, kpc
     const shen = 0.10 * mass ** 0.14 * (1 + mass / 3.98e10) ** 0.25;
     for (let seed = 0; seed < 32; ++seed) {
       const m = new GalaxyPotential(galaxyInput({ ...p, seed, intrinsicLum1e6LsunR: mass * light }, physical));

@@ -118,7 +118,7 @@ export function dustCompositionUniform(opts: {
   albedo: readonly [number, number, number];
   g: readonly [number, number, number];
   kpcPerUnit: number;
-  /** 12 + log(O/H) at R = 0 and its gradient per kpc, from makers/galaxy/physics/gas/light/metallicity.ts oh12 (linear inside 1.2 R25). */
+  // source: oh12 in physics/gas/light/metallicity.ts, linear inside 1.2 R25.
   oh0: number;
   ohGradPerKpc: number;
 }) {
@@ -136,7 +136,6 @@ export function dustCompositionUniform(opts: {
   }
   const [lo, hi] = P.rVDensityLog10nH.value as [number, number];
   u.set([P.rVDiffuse.value, P.rVDense.value, lo, hi], 24);
-  // tau_V per scene unit per cm^-3, metallicity at the centre and its gradient per scene unit.
   u.set([P.tauVPerKpcPerNH.value * opts.kpcPerUnit, opts.oh0, opts.ohGradPerKpc * opts.kpcPerUnit, P.qPAH.value.breakOH], 28);
   u.set([P.qPAH.value.low, P.qPAH.value.high, 0, 0], 32);
   return u;

@@ -5,13 +5,13 @@ import { choosePeopleNetSuite, type PeopleNetChoice } from '../choice';
 import { buildRegionInfrastructure, type RegionInfrastructure } from './region';
 import {
   buildStarSectorInfrastructure,
-  buildWorldScaleNets,
   unifiedScaleForKardashev,
   type StarSectorFace,
   type StarSectorInfrastructure,
 } from './space';
+import { buildWorldScaleNets } from './world-nets';
 import { buildSystemInfrastructure, type SystemInfrastructure, type SystemSpace } from './system';
-import type { TownInfrastructure } from './town';
+import type { TownInfrastructure } from './town/context';
 import type {
   InfrastructureFault,
   InfrastructureSlot,

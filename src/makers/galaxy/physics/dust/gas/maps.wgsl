@@ -1,5 +1,3 @@
-// GPU twin of ringWeights (gas-field.ts). One workgroup per radius
-// per integer arm pattern. Each invocation owns up to four azimuths.
 struct Row {
   geom: vec4f, column: vec4f, emission: vec4f,
   arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
@@ -15,7 +13,7 @@ struct Row {
 @group(0) @binding(5) var<storage, read_write> dig: array<f32>;
 
 const TURN = 6.28318530718;
-const DIFFUSE = .4;  // params.diffuseH2
+const DIFFUSE = .4;  // source: params.diffuseH2
 fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
 fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }
 fn phiAt(q: Row, j: u32) -> f32 { return TURN * (f32(j) + .5) / q.geom.w + q.geom.z; }
@@ -172,7 +170,6 @@ fn complexes(q: Row, phi: f32, gate: f32) -> f32 {
   return 1. + gate * COMPLEX_PEAK * sum;
 }
 
-// W, the shocked lane, fragments and the log density of the patches.
 fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let field = structure(q, angle);
   let arm = angle - q.wander.x * field.x;
@@ -190,7 +187,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   }
   shock /= max(norm, 1e-30);
   let patchy = exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.));
-  // Feathers: crossings of this ring as azimuth, gain, 1 / width. Twin: feathers.ts featherSum.
+  // source: featherSum in feathers.ts.
   var feather = 0.;
   for (var i = u32(q.fleece.y); i < min(u32(q.spurs.x), arrayLength(&data)); i += 3u) {
     let x = wrap(arm - data[i]) * data[i+2u];
@@ -239,7 +236,7 @@ fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
 // source: Gnedin & Draine 2014, eq. 9, shielding exponent from gas/field.ts.
 fn dense(x: f32) -> f32 { let a = pow(max(x, 0.), SHIELD_INDEX); return a / (1. + a); }
 var<workgroup> cells: array<f32, 512>;
-// Log of that column for a ring of `cells`, solved by Newton's method. Twin: equalColumn.
+// source: Newton’s method for equalColumn.
 fn equalColumn(t: u32, n: u32, ratio: f32) -> f32 {
   var sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) { sums.x += cells[j]; }
@@ -390,7 +387,6 @@ fn youngAt(i: u32, j: i32, n: i32) -> f32 {
   if (rows[i].cnm.w > 1.) { w += weights[k + u32(n * n)].y; }
   return w * rows[i].emission.y;
 }
-// Radius (kpc) and area (kpc^2) of a grid cell on ring i of m, from the map's innermost row.
 fn digRing(i: u32, m: u32, n: u32) -> vec2f {
   let span = rows[0].corr.w;
   let inner = rows[0].geom.x * exp(-.5 * span / f32(n));

@@ -9,7 +9,6 @@ describe('dust IR field', () => {
     let worst = 0;
     const lam = dustIr.lambdaUm;
     dustIr.log10LnuPerP.forEach((rows) => rows.forEach((row) => {
-      // int L_nu dnu / P over 1-1000 um (the spectrum below 1 um is < 0.1 %).
       let s = 0;
       for (let i = 1; i < lam.length; i++) {
         const nu = (l: number) => 2.99792458e14 / l;
@@ -22,7 +21,7 @@ describe('dust IR field', () => {
   });
 
   it('reproduces Draine & Li band emissivities through the real filters', () => {
-    // DL07 U1.00_1.00_MW3.1_30 header: nu P_nu(band) per H (erg/s/H) at the band reference wavelength.
+    // source: DL07 U1.00_1.00_MW3.1_30 header: nu P_nu(band) per H (erg/s/H) at the band reference wavelength.
     const ref: [string, number, number][] = [['spitzer.irac.i4', 7.872, 4.992e-25], ['spitzer.mips.24', 23.68, 1.715e-25],
       ['spitzer.mips.70', 71.42, 1.454e-24], ['spitzer.mips.160', 155.9, 2.683e-24], ['herschel.spire.psw', 250, 1.054e-24]];
     const rows: string[] = [];
@@ -46,7 +45,6 @@ describe('dust IR field', () => {
     const p = 4.45e-24 / DUST_MASS_PER_H;
     const a = dustIrEmit3(t, p, 1, 0.025), b = dustIrEmit3(t, 30 * p, 1, 0.025);
     expect(b[0] / b[1]).toBeGreaterThan(a[0] / a[1]);
-    // PAH-rich dust is brighter at 8 um, per unit absorbed power.
     const i = dustIrBandTable(['spitzer.irac.i4', 'spitzer.irac.i4', 'spitzer.irac.i4']);
     expect(dustIrEmit3(i, p, 1, 0.0458)[0]).toBeGreaterThan(2 * dustIrEmit3(i, p, 1, 0.0047)[0]);
   });

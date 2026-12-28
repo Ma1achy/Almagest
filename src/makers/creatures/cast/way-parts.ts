@@ -1,5 +1,5 @@
 import { WAY_FIELD_SPECS, wayBase, type WayBaseId, type WayBodyRecord, type WayParts } from '../../ways/record';
-import { maxFlierMassForAirKg } from '../growth/limits';
+import { maxFlierMassForAirKg } from '../growth/mass';
 import { MEDIA, type Medium } from '../media';
 import type { GrownBody, WorldLimitsInput } from '../growth/types';
 

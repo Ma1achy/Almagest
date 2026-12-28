@@ -1,0 +1,118 @@
+fn stuffs(s: &Set) -> Vec<Stuff> {
+    match s {
+        Set::Base(q, _) => q
+            .mats
+            .iter()
+            .map(|m| Stuff {
+                rho: m.rho,
+                f0: m.f0,
+                metal: m.metal,
+                rough: m.rough,
+                size: m.size,
+                temp: m.temp,
+                glow: m.glow,
+                kelvin: m.kelvin,
+                listed: m.listed,
+                worn: m.worn,
+                sided: false,
+                craft: false,
+                wear: [0.0; 13],
+                pat: pats!(
+                    m.pat,
+                    crate::base::mats::Pat,
+                    Plain = 0,
+                    Blanket = 1,
+                    Cells = 2,
+                    Panel = 3,
+                    Radiator = 4,
+                    Regolith = 5,
+                    Printed = 6,
+                    Rock = 7,
+                    Grass = 8,
+                    Water = 9,
+                    Fouled = 10,
+                    Tank = 11,
+                    Cloth = 12,
+                    Windows = 13,
+                    Glass = 14,
+                    Lamp = 15,
+                    Mirror = 16,
+                    Leaf = 17,
+                    Bark = 18,
+                    Roof = 19,
+                    Wall = 20,
+                    Road = 21,
+                    Weave = 22,
+                    Shell = 23,
+                    Foil = 24,
+                    Veil = 25,
+                    Mesh = 26,
+                    Grain = 27,
+                    Drift = 28
+                ),
+            })
+            .collect(),
+        Set::Craft(q, _) => q
+            .mats
+            .iter()
+            .map(|m| {
+                let w = &m.wear;
+                Stuff {
+                    rho: m.rho,
+                    f0: m.f0,
+                    metal: m.metal,
+                    rough: m.rough,
+                    size: m.size,
+                    temp: m.temp,
+                    glow: m.glow,
+                    kelvin: m.kelvin,
+                    listed: m.listed,
+                    worn: m.worn,
+                    sided: m.name.ends_with("sided"),
+                    craft: true,
+                    wear: [
+                        w.soot, w.sz.0, w.sz.1, w.frost, w.fz.0, w.fz.1, w.char_, w.wind.0, w.wind.1, w.wind.2, w.age, w.blue,
+                        w.hot,
+                    ],
+                    pat: pats!(
+                        m.pat,
+                        crate::craft::mats::Pat,
+                        Plain = 0,
+                        Blanket = 1,
+                        Cells = 2,
+                        Panel = 3,
+                        Radiator = 4,
+                        Regolith = 5,
+                        Printed = 6,
+                        Rock = 7,
+                        Grass = 8,
+                        Water = 9,
+                        Fouled = 10,
+                        Tank = 11,
+                        Cloth = 12,
+                        Windows = 13,
+                        Glass = 14,
+                        Lamp = 15,
+                        Mirror = 16,
+                        Leaf = 17,
+                        Bark = 18,
+                        Roof = 19,
+                        Wall = 20,
+                        Road = 21,
+                        Weave = 22,
+                        Shell = 23,
+                        Foil = 24,
+                        Mesh = 26,
+                        Tiles = 32,
+                        Weld = 33,
+                        Ribs = 34,
+                        Tubes = 35,
+                        Wound = 36,
+                        Scales = 37,
+                        Veins = 38
+                    ),
+                }
+            })
+            .collect(),
+    }
+}

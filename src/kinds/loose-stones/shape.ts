@@ -39,7 +39,6 @@ export function way(s: Shape, d: Vector3): number {
   return r + GRAIN * skin(7, 11) + 0.4 * GRAIN * skin(19, 12);
 }
 
-/** Words a point: place, normal in one word, how near an edge. */
 export const POINT_WORDS = 5;
 export const pointsOf = (n: number): number => 10 * n * n + 2;
 export function cut(n: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } {
@@ -47,7 +46,9 @@ export function cut(n: number): { index: Uint32Array<ArrayBuffer>; words: Uint32
   LIBRARY.forEach((s, k) => points.forEach((d, i) => {
     const o = (k * points.length + i) * POINT_WORDS, a = unit(Math.abs(d[2]) < 0.9 ? [-d[1], d[0], 0] : [0, -d[2], d[1]]), b: Vector3 = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
     const at = (x: number, y: number): Vector3 => { const q = unit([d[0] + x * a[0] + y * b[0], d[1] + x * a[1] + y * b[1], d[2] + x * a[2] + y * b[2]]), r = way(s, q); return [q[0] * r, q[1] * r, q[2] * r]; };
-    const p = at(0, 0), [r, l, u, v] = [at(e, 0), at(-e, 0), at(0, e), at(0, -e)], x = r.map((t, m) => t - l[m]!) as unknown as Vector3, y = u.map((t, m) => t - v[m]!) as unknown as Vector3;
+    const p = at(0, 0), [r, l, u, v] = [at(e, 0), at(-e, 0), at(0, e), at(0, -e)];
+    const x: Vector3 = [r[0] - l[0], r[1] - l[1], r[2] - l[2]];
+    const y: Vector3 = [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
     const m = unit([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]), side = dot(m, d) < 0 ? -1 : 1;
     f.set(p, o); words[o + 3] = packNormal([m[0] * side, m[1] * side, m[2] * side]);
     const mid = Math.hypot(...p), about = [r, l, u, v].reduce((t, q) => t + Math.hypot(...q) / 4, 0);
@@ -59,6 +60,5 @@ export const SWELL = 1.06;
 
 export const REACH = Math.max(...LIBRARY.flatMap(s => ballMesh(4).points.map(d => plainWay(s, d).r))) * SWELL + GRAIN;
 
-/** For the shader: normal and distance of each plane, middle and radius of each bite (0: none). */
 export const planesWgsl = (): string => `const STONE_PLANES = array<vec4f, ${SHAPES * PLANES}>(${LIBRARY.flatMap(s => s.planes.map(p => `vec4f(${[...p.n, p.d].map(x => x.toFixed(6)).join(', ')})`)).join(',\n  ')});
 const STONE_BITES = array<vec4f, ${SHAPES * BITES}>(${LIBRARY.flatMap(s => Array.from({ length: BITES }, (_, i) => s.bites[i] ? `vec4f(${[...s.bites[i]!.c, s.bites[i]!.r].map(x => x.toFixed(6)).join(', ')})` : 'vec4f(0.0)')).join(',\n  ')});`;

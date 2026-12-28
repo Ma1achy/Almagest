@@ -1,68 +1,151 @@
-/** What each air allows: lift, fall, flight, warmth, food. SI units. No world is named in a rule; the table at the end only holds numbers.
- *  EXACT given its inputs: gas law, buoyancy, buckling, level flight. APPROXIMATE: heat loss, drag, light with depth. OURS: shares marked so. */
+type MetresPerS2 = number;
+type WattsPerM2 = number;
+type Kelvin = number;
+type Metres2PerS = number;
+type MetresPerS = number;
+type PerSecond = number;
+type UnitShare = number;
+type PascalSeconds = number;
+type WattsPerMK = number;
+type Metres = number;
+type Metres2 = number;
+type Kilograms = number;
+type KilogramsPerM2 = number;
+type KilogramsPerM3 = number;
+type GramsPerM2 = number;
+type Bar = number;
+type Days = number;
 export const R = 8.314462, SIGMA = 5.670374e-8, KB = 1.380649e-23;
 export interface Air {
-  name: string; /** m/s2 */ g: number;   mu: number;   cp: number;
-    p0: number; T0: number; nabla: number;
-    at: number[]; /** star's light at the top, mean over day and night, W/m2, and its colour, K */ flux: number; star: number;
-    depth: number; more: number;
-  /** eddy mixing m2/s, storm updraught m/s, wind change m/s per m */ mix: number; rise: number; shear: number;
-  /** heat carried up by moving air, W/m2 */ convect: number; /** all energy of lightning, W/m2 */ bolts: number;
-    drop: string; rhoDrop: number; /** water activity, 0..1 */ wet: number; /** viscosity at 300 K, Pa s */ eta: number; /** heat conduction at 300 K, W/m/K */ k: number;
+  name: string;
+  g: MetresPerS2;
+  mu: number;
+  cp: number;
+  p0: Bar;
+  T0: Kelvin;
+  nabla: number;
+  at: Bar[];
+  flux: WattsPerM2;
+  star: Kelvin;
+  depth: number;
+  more: number;
+  mix: Metres2PerS;
+  rise: MetresPerS;
+  shear: PerSecond;
+  convect: WattsPerM2;
+  bolts: WattsPerM2;
+  drop: string;
+  rhoDrop: KilogramsPerM3;
+  wet: UnitShare;
+  eta: PascalSeconds;
+  k: WattsPerMK;
 }
 export const bar = 1e5;
 export const heat = (a: Air, p: number): number => Math.max(a.T0 * (p / a.p0) ** a.nabla, 60);
 export const rho = (a: Air, p: number, mu = a.mu, T = heat(a, p)): number => (p * bar * mu * 1e-3) / (R * T);
 export const eta = (a: Air, T: number): number => a.eta * (T / 300) ** 0.7;
 export const scaleHeight = (a: Air, p: number): number => (R * heat(a, p)) / (a.mu * 1e-3 * a.g);
-/** Light left at a level: two-stream slab, tau scaled for forward scattering, W/m2 */
-export const light = (a: Air, p: number): number => { const t = Math.max(0, a.depth + a.more * Math.log(p)); return a.flux / (1 + 0.75 * 0.18 * t) * Math.exp(-0.02 * t); };
+export const light = (a: Air, pBar: Bar): WattsPerM2 => {
+  const t = Math.max(0, a.depth + a.more * Math.log(pBar));
+  return a.flux / (1 + 0.75 * 0.18 * t) * Math.exp(-0.02 * t);
+};
 
-/** kg each cubic metre can carry: pure gas of molar mass m, or the air itself, warmer by dT */
-export const lift = (a: Air, p: number, m = a.mu, dT = 0): number => rho(a, p) - rho(a, p, m, heat(a, p) + dT);
-/** Radius of a sphere that just floats: skin kg/m2, load = all other mass over skin mass */
-export const floatRadius = (skin: number, up: number, load = 1): number => up > 0 ? (3 * skin * (1 + load)) / up : Infinity;
-/** Warming of a big dark float by light, K. Heat leaves by natural convection on both faces and by infrared. */
-export function warming(a: Air, p: number, absorb = 0.9): number {
-  const T = heat(a, p), q = light(a, p) * absorb / 4, r = rho(a, p), nu = eta(a, T) / r, k = a.k * (T / 300) ** 0.7, al = k / (r * a.cp * R / (a.mu * 1e-3)); let d = 1;
-  for (let i = 0; i < 60; i++) { const h = 0.5 * 0.1 * k * ((a.g * d) / (T * nu * al)) ** (1 / 3) + 4 * 0.5 * SIGMA * T ** 3; d = 0.5 * d + 0.5 * q / h; } return d;
+export const lift = (a: Air, pBar: Bar, molarMass = a.mu, dTK: Kelvin = 0): KilogramsPerM3 =>
+  rho(a, pBar) - rho(a, pBar, molarMass, heat(a, pBar) + dTK);
+export const floatRadius = (skinKgM2: KilogramsPerM2, upKgM3: KilogramsPerM3, loadRatio = 1): Metres =>
+  upKgM3 > 0 ? (3 * skinKgM2 * (1 + loadRatio)) / upKgM3 : Infinity;
+export function warming(a: Air, pBar: Bar, absorb = 0.9): Kelvin {
+  const T = heat(a, pBar), q = light(a, pBar) * absorb / 4, r = rho(a, pBar);
+  const nu = eta(a, T) / r, k = a.k * (T / 300) ** 0.7, al = k / (r * a.cp * R / (a.mu * 1e-3));
+  let d = 1;
+  for (let i = 0; i < 60; i++) {
+    const h = 0.5 * 0.1 * k * ((a.g * d) / (T * nu * al)) ** (1 / 3) + 4 * 0.5 * SIGMA * T ** 3;
+    d = 0.5 * d + 0.5 * q / h;
+  }
+  return d;
 }
-/** Heat a great float loses through each m2 to stay dT warmer than the air, W/m2: still air on both faces and infrared. Against `larder().made` this says whether living heat could hold a body up. */
-export function holdWarm(a: Air, p: number, dT: number): number { const T = heat(a, p), r = rho(a, p), nu = eta(a, T) / r, k = a.k * (T / 300) ** 0.7, al = k / (r * a.cp * R / (a.mu * 1e-3)); return dT * (0.05 * k * ((a.g * dT) / (T * nu * al)) ** (1 / 3) + 2 * SIGMA * T ** 3); }
-export const refine = (T: number, share: number): number => -R * T * Math.log(share);
-/** Vacuum cells. A bare sphere floats if t/R <= rho/(3 s) and stands if 2E(t/R)^2/sqrt(3(1-n^2)) >= p. Returns need/have: under 1 it holds, `knock` is the share of the ideal strength real shells reach. */
-export const vacuum = (a: Air, p: number, E: number, s: number, knock = 1): number => { const t = rho(a, p) / (3 * s); return (p * bar) / (knock * 2 * E * t * t / Math.sqrt(3 * (1 - 0.2 ** 2))); };
+export function holdWarm(a: Air, pBar: Bar, dTK: Kelvin): WattsPerM2 {
+  const T = heat(a, pBar), r = rho(a, pBar), nu = eta(a, T) / r;
+  const k = a.k * (T / 300) ** 0.7, al = k / (r * a.cp * R / (a.mu * 1e-3));
+  return dTK * (0.05 * k * ((a.g * dTK) / (T * nu * al)) ** (1 / 3) + 2 * SIGMA * T ** 3);
+}
+export const refine = (T: Kelvin, share: UnitShare): number => -R * T * Math.log(share);
+export const vacuum = (a: Air, pBar: Bar, youngPa: number, densityKgM3: KilogramsPerM3, knock: UnitShare = 1): number => {
+  const t = rho(a, pBar) / (3 * densityKgM3);
+  return (pBar * bar) / (knock * 2 * youngPa * t * t / Math.sqrt(3 * (1 - 0.2 ** 2)));
+};
 // source: Akhmeteli & Gavrilin vacuum sandwich, ESTIMATE (numbers)
 export const vacuumSandwich = (a: Air, p: number, E: number, s: number, knock = 1): number => { const m = rho(a, p) / 3, tf = m / 3 / s, h = m / 3 / (0.02 * s); return (p * bar) / (knock * 2 * E * tf * h * 2 / Math.sqrt(1 - 0.2 ** 2)); };
 export const STUFF = { diamond: [1.05e12, 3520], 'boron carbide': [4.6e11, 2520], 'silicon carbide': [4.3e11, 3210], silica: [7.2e10, 2200], nacre: [7e10, 2700], chitin: [7e9, 1400], cellulose: [1.3e11, 1500] } as const;
 
-/** Speed at which a ball of radius r (m) and density s falls: Stokes with slip, then drag rising to .47 */
-export function fall(a: Air, p: number, r: number, s: number): number {
-  const T = heat(a, p), d = rho(a, p), e = eta(a, T), free = (e / (p * bar)) * Math.sqrt(Math.PI * R * T / (2 * a.mu * 1e-3)), slip = 1 + 1.26 * free / r; let v = (2 * (s - d) * a.g * r * r * slip) / (9 * e);
-  for (let i = 0; i < 80; i++) { const Re = Math.max(2 * r * v * d / e, 1e-9), cd = 24 / Re * (1 + 0.15 * Re ** 0.687) + 0.42 / (1 + 42500 * Re ** -1.16); v = 0.5 * v + 0.5 * Math.sqrt((8 * r * (s - d) * a.g * slip) / (3 * d * cd)); } return v;
+export function fall(a: Air, pBar: Bar, radiusM: Metres, densityKgM3: KilogramsPerM3): MetresPerS {
+  const T = heat(a, pBar), d = rho(a, pBar), e = eta(a, T);
+  const free = (e / (pBar * bar)) * Math.sqrt(Math.PI * R * T / (2 * a.mu * 1e-3));
+  const slip = 1 + 1.26 * free / radiusM;
+  let v = (2 * (densityKgM3 - d) * a.g * radiusM * radiusM * slip) / (9 * e);
+  for (let i = 0; i < 80; i++) {
+    const Re = Math.max(2 * radiusM * v * d / e, 1e-9);
+    const cd = 24 / Re * (1 + 0.15 * Re ** 0.687) + 0.42 / (1 + 42500 * Re ** -1.16);
+    v = 0.5 * v + 0.5 * Math.sqrt((8 * radiusM * (densityKgM3 - d) * a.g * slip) / (3 * d * cd));
+  }
+  return v;
 }
-/** Days aloft in a layer H thick: falling through it against mixing. Mixing wins while v H < K. */
-export function aloft(a: Air, p: number, r: number, s: number, H = 0.5 * scaleHeight(a, p)): number { const v = fall(a, p, r, s), Pe = v * H / a.mix; return (Pe < 1e-3 ? H * H / (2 * a.mix) : (H / v) * (1 - (1 - Math.exp(-Pe)) / Pe)) / 86400; }
-/** Largest ball that a storm's updraught still lifts, m */
-export function lofted(a: Air, p: number, s: number, up = a.rise): number { let lo = 1e-7, hi = 10; for (let i = 0; i < 60; i++) { const m = Math.sqrt(lo * hi); if (fall(a, p, m, s) < up) lo = m; else hi = m; } return lo; }
+export function aloft(a: Air, pBar: Bar, radiusM: Metres, densityKgM3: KilogramsPerM3, layerM: Metres = 0.5 * scaleHeight(a, pBar)): Days {
+  const v = fall(a, pBar, radiusM, densityKgM3), Pe = v * layerM / a.mix;
+  return (Pe < 1e-3 ? layerM * layerM / (2 * a.mix) : (layerM / v) * (1 - (1 - Math.exp(-Pe)) / Pe)) / 86400;
+}
+export function lofted(a: Air, pBar: Bar, densityKgM3: KilogramsPerM3, upMS: MetresPerS = a.rise): Metres {
+  let lo = 1e-7, hi = 10;
+  for (let i = 0; i < 60; i++) {
+    const m = Math.sqrt(lo * hi);
+    if (fall(a, pBar, m, densityKgM3) < upMS) lo = m;
+    else hi = m;
+  }
+  return lo;
+}
 
-export interface Flyer { mass: number; /** m2 */ wing: number;   cl?: number; ld?: number }
+export interface Flyer {
+  mass: Kilograms;
+  wing: Metres2;
+  cl?: number;
+  ld?: number;
+}
 export function fly(a: Air, p: number, f: Flyer) { const w = f.mass * a.g, v = Math.sqrt((2 * w) / (rho(a, p) * f.wing * (f.cl ?? 1))), power = w * v / (f.ld ?? 12); return { speed: v, power, perKg: power / f.mass, sink: v / (f.ld ?? 12) }; }
 // source: ESTIMATE, 12 W/kg at 1 kg after birds
 export function heaviest(a: Air, p: number, ld = 14): number { let m = 1e-6; while (m < 1e7) { const f = fly(a, p, { mass: m, wing: 0.18 * m ** (2 / 3), ld }); if (f.perKg > 12 * m ** -0.25) break; m *= 1.05; } return m; }
 
 export const KEEP = { light: 0.5 * 0.01, bolts: 0.01 * 0.5, shear: 1e-4, step: 0.1 }, DRY = 17e6;
-export interface Larder { light: number; bolts: number; wind: number; /** W/m2 kept as food */ made: number; /** dry g/m2 standing: makers that live `days`, then grazers and hunters a tenth each with longer lives */ makers: number; grazers: number; hunters: number }
-export function larder(a: Air, p: number, days = 10): Larder { const l = light(a, p) * KEEP.light, b = a.bolts * KEEP.bolts, w = a.convect * KEEP.shear, made = l + b + w, s = made * 86400 / DRY * 1e3; return { light: l, bolts: b, wind: w, made, makers: s * days, grazers: s * KEEP.step * 40, hunters: s * KEEP.step ** 2 * 60 }; }
-/** W/m2 of drogue area that a body pair gains from two winds `span` metres apart */
-export const shearPower = (a: Air, p: number, span: number): number => { const v = Math.min(a.shear * span, 60); return (2 / 27) * rho(a, p) * v ** 3 * 1.2; };
+export interface Larder {
+  light: WattsPerM2;
+  bolts: WattsPerM2;
+  wind: WattsPerM2;
+  made: WattsPerM2;
+  makers: GramsPerM2;
+  grazers: GramsPerM2;
+  hunters: GramsPerM2;
+}
+export function larder(a: Air, pBar: Bar, days: Days = 10): Larder {
+  const l = light(a, pBar) * KEEP.light, b = a.bolts * KEEP.bolts, w = a.convect * KEEP.shear;
+  const made = l + b + w, s = made * 86400 / DRY * 1e3;
+  return { light: l, bolts: b, wind: w, made, makers: s * days, grazers: s * KEEP.step * 40, hunters: s * KEEP.step ** 2 * 60 };
+}
+export const shearPower = (a: Air, pBar: Bar, spanM: Metres): WattsPerM2 => {
+  const v = Math.min(a.shear * spanM, 60);
+  return (2 / 27) * rho(a, pBar) * v ** 3 * 1.2;
+};
 
-export interface Verdict { ok: boolean; why: string; p: number; T: number }
-/** Could anything we can imagine with a liquid live here, floating? Heat 180 to 395 K for some liquid, wet enough, food enough. */
-export function live(a: Air, p: number): Verdict {
-  const T = heat(a, p), m = larder(a, p).made; const no = (why: string): Verdict => ({ ok: false, why, p, T });
-  if (!a.drop) return no('no liquid ever forms'); if (a.drop === 'water' && T > 395) return no('too hot'); if (a.drop === 'water' && T < 253) return no('frozen'); if (a.drop === 'acid' && (T > 395 || T < 263)) return no('too hot or too cold for the drops');
-  if (a.drop === 'methane' && (T > 115 || T < 80)) return no('methane boils or freezes'); if (a.wet < 0.585 && a.drop !== 'methane') return no('too dry: water activity ' + a.wet); if (m < 1e-7) return no('nothing to live on'); return { ok: true, why: a.drop === 'methane' ? 'only if life can use methane' : 'mild, wet, fed', p, T };
+export interface Verdict { ok: boolean; why: string; p: Bar; T: Kelvin }
+export function live(a: Air, pBar: Bar): Verdict {
+  const T = heat(a, pBar), m = larder(a, pBar).made;
+  const no = (why: string): Verdict => ({ ok: false, why, p: pBar, T });
+  if (!a.drop) return no('no liquid ever forms');
+  if (a.drop === 'water' && T > 395) return no('too hot');
+  if (a.drop === 'water' && T < 253) return no('frozen');
+  if (a.drop === 'acid' && (T > 395 || T < 263)) return no('too hot or too cold for the drops');
+  if (a.drop === 'methane' && (T > 115 || T < 80)) return no('methane boils or freezes');
+  if (a.wet < 0.585 && a.drop !== 'methane') return no('too dry: water activity ' + a.wet);
+  if (m < 1e-7) return no('nothing to live on');
+  return { ok: true, why: a.drop === 'methane' ? 'only if life can use methane' : 'mild, wet, fed', p: pBar, T };
 }
 const H2 = { eta: 8.9e-6, k: 0.17, cp: 3.4 }, CO2 = { eta: 1.5e-5, k: 0.017, cp: 4.5 }, N2 = { eta: 1.8e-5, k: 0.026, cp: 3.5 };
 // source: docs/objects/cloud-life.md section 3

@@ -49,19 +49,18 @@ fn cx_div(a: vec2f, b: vec2f) -> vec2f { return vec2f(a.x * b.x + a.y * b.y, a.y
 fn cx_root(a: vec2f) -> vec2f { let r = length(a); let y = sqrt(max((r - a.x) * 0.5, 0.0)); return vec2f(sqrt(max((r + a.x) * 0.5, 0.0)), select(y, -y, a.y < 0.0)); }
 fn stuff_waves(r1: vec2f, r2: vec2f, turn: vec2f) -> f32 { let x = cx_mul(r2, turn); let r = cx_div(r1 + x, vec2f(1.0, 0.0) + cx_mul(r1, x)); return dot(r, r); }
 fn stuff_step(p: vec2f, q: vec2f) -> vec2f { return cx_div(p - q, p + q); }
-// A film of index f, d nm thick, on a body of index b, met from air at cosine c: all waves inside added up, both ways of swinging.
-fn stuff_airy(c: f32, um: f32, f: vec2f, d: f32, b: vec2f) -> f32 {
-  let s2 = vec2f(1.0 - c * c, 0.0);
+fn stuff_airy(cosAngle: f32, wavelengthUm: f32, filmIndex: vec2f, thicknessNm: f32, bodyIndex: vec2f) -> f32 {
+  let s2 = vec2f(1.0 - cosAngle * cosAngle, 0.0);
   let one = vec2f(1.0, 0.0);
-  let cf = cx_root(one - cx_div(s2, cx_mul(f, f)));
-  let cb = cx_root(one - cx_div(s2, cx_mul(b, b)));
-  let ph = cx_mul(f, cf);
-  let w = 12.56637 * d * 1e-3 / um;
+  let cf = cx_root(one - cx_div(s2, cx_mul(filmIndex, filmIndex)));
+  let cb = cx_root(one - cx_div(s2, cx_mul(bodyIndex, bodyIndex)));
+  let ph = cx_mul(filmIndex, cf);
+  let w = 12.56637 * thicknessNm * 1e-3 / wavelengthUm;
   let e = exp(-w * max(ph.y, 0.0));
   let turn = e * vec2f(cos(w * ph.x), sin(w * ph.x));
-  let c0 = vec2f(c, 0.0);
-  let s = stuff_waves(stuff_step(c0, cx_mul(f, cf)), stuff_step(cx_mul(f, cf), cx_mul(b, cb)), turn);
-  let p = stuff_waves(stuff_step(cx_mul(f, c0), cf), stuff_step(cx_mul(b, cf), cx_mul(f, cb)), turn);
+  let c0 = vec2f(cosAngle, 0.0);
+  let s = stuff_waves(stuff_step(c0, cx_mul(filmIndex, cf)), stuff_step(cx_mul(filmIndex, cf), cx_mul(bodyIndex, cb)), turn);
+  let p = stuff_waves(stuff_step(cx_mul(filmIndex, c0), cf), stuff_step(cx_mul(bodyIndex, cf), cx_mul(filmIndex, cb)), turn);
   return clamp(0.5 * (s + p), 0.0, 1.0);
 }
 fn stuff_airy3(c: f32, n: f32, k: vec3f, d: f32, bn: vec3f, bk: vec3f) -> vec3f {

@@ -4,7 +4,6 @@ export const mix = (h: number) => {
 };
 export const name = (a: number, b = 0, c = 0, d = 0) => mix(mix(mix(mix(a | 0) + (b | 0) + 0x9e3779b9 | 0) + (c | 0) + 0x7f4a7c15 | 0) + (d | 0) + 0x94d049bb | 0);
 export const unit = (n: number, lane = 0) => (mix(n + Math.imul(lane, 0x9e3779b1) | 0) + 0.5) / 4294967296;
-/** Smooth noise along a line, -1 to 1, one value a unit. */
 export function noise1(seed: number, x: number) {
   const i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f), a = unit(seed, i), b = unit(seed, i + 1);
   return 2 * (a + (b - a) * s) - 1;

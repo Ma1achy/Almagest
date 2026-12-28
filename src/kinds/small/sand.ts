@@ -1,9 +1,6 @@
 import { noteFault } from '../../core/spawn';
 import { broken, failed, succeeded, type Result } from '../../core/result';
-/**
- * A bed of sand, one geometry down to the last nanometres (draw/grain.h and draw/sand.cpp of cloud/inner-zoom, line by line). Every grain is a function of its cell and the bed's seed; a bed is
- * a seed and shares of minerals, so any beach has one (bed.ts). um, from the address: the top of one clear quartz grain near the middle.
- */
+// source: cloud/inner-zoom draw/grain.h, draw/sand.cpp; um
 import { direction, faceOf } from '../../core/math/cube';
 import type { Bed } from '../../makers/made/small/ladder';
 import type { SmallThing } from '../../makers/made/small/thing';
@@ -59,7 +56,6 @@ class Seats {
     return { x, y, z, w: exp(0.32 * (u(4) + u(5) + u(6) - 1.5) * 2), on: z < this.top(x, y) };
   }
   private readonly round: Seat[][] = []; private mid = '';
-  /** Radius of the grain of a cell, 0: none. */
   radius(i: number, j: number, k: number): number {
     const s = this.at(i, j, k); if (!s.on) return 0; let r = 1e9;
     const mid = `${i},${j}`; if (mid !== this.mid) { this.mid = mid; for (let a = -2, n = 0; a <= 2; a++) for (let b = -2; b <= 2; b++) this.round[n++] = this.column(i + a, j + b); }
@@ -70,7 +66,6 @@ class Seats {
 }
 
 
-/** Small things that sit in cells on the skin: V-shaped blows (0), etch pits (1), chips that stick (2). `q`, um, on the grain's own axes; `n`: the way out there. */
 function marks(q: Vector3, n: Vector3, size: number, share: number, deep: number, s: number, form: number, fp: number): number {
   const vis = smooth(1, 3.5, size / fp); if (vis <= 0) return 0;
   const cx = floor(q[0] / size - 0.5), cy = floor(q[1] / size - 0.5), cz = floor(q[2] / size - 0.5), n0 = n[0], n1 = n[1], n2 = n[2], up = abs(n2) < 0.9, tl = 1 / (up ? sqrt(n0 * n0 + n1 * n1) : sqrt(n1 * n1 + n2 * n2)); let out = 0;
@@ -86,7 +81,6 @@ function marks(q: Vector3, n: Vector3, size: number, share: number, deep: number
   }
   return vis * out;
 }
-/** Trains of ledges of the crystal: risers of 90, 21 and 4 nm. The last step, one sheet of atoms, is made by the atoms themselves. */
 const RISE = [0.09, 0.021, 0.0042] as const;
 export interface Sand { bed: Bed; field: number; ids: Int32Array<ArrayBuffer>;   balls: Float64Array<ArrayBuffer>; target: number;   axis: Vector3;   org: Vector3; lo: Vector3;   cell: number; n: Vector3; from: Uint32Array<ArrayBuffer>; list: Uint32Array<ArrayBuffer> }
 const kept = new Map<string, Grain>();
@@ -95,7 +89,6 @@ export function grain(s: Sand, i: number): Grain {
   if (!g) { if (kept.size > 20000) kept.clear(); kept.set(key, g = grainOf(s.ids[i]!, s.balls[4 * i + 3]!, [s.balls[4 * i]!, s.balls[4 * i + 1]!, s.balls[4 * i + 2]!], s.bed)); }
   return g;
 }
-/** Height of the skin over the plain form, um. `axis`: the ledges stand across it. */
 function skin(g: Grain, l: Vector3, p: Vector3, fp: number, axis: Vector3): number {
   const q = on(g.R, add(p, g.c, -1)), n = unit(over(l, g.ax)), k = 0.5 + 0.5 * noise(scale(q, 1 / 95), g.id ^ 31), worn = smooth(0.25, 0.75, k);
   let h = g.r * 0.035 * fbm(q, g.r * 0.9, g.r * 0.2, 1, fp, g.id ^ 1) + 0.42 * (1 - 0.75 * worn) * fbm(q, 24, 0.9, 1.05, fp, g.id ^ 2), stuck = 0;
@@ -109,7 +102,6 @@ function skin(g: Grain, l: Vector3, p: Vector3, fp: number, axis: Vector3): numb
   }
   return h;
 }
-/** Under 0 in the solid. `fp`: size of a pixel there, um. Not a true distance; its slope stays under 1.35. */
 export function solid(g: Grain, p: Vector3, fp: number, axis: Vector3): number {
   const { R, ax, pn, pd, round, r } = g, x = p[0] - g.c[0], y = p[1] - g.c[1], z = p[2] - g.c[2], lx = (R[0][0] * x + R[0][1] * y + R[0][2] * z) / ax[0] / r, ly = (R[1][0] * x + R[1][1] * y + R[1][2] * z) / ax[1] / r, lz = (R[2][0] * x + R[2][1] * y + R[2][2] * z) / ax[2] / r;
   let d = -1e9; for (let a = 0; a < PLANES; a++) { const n = pn[a]!, q = n[0] * lx + n[1] * ly + n[2] * lz - pd[a]!, h = round - abs(d - q); d = (d > q ? d : q) + (h > 0 ? h * h / round * 0.25 : 0); }
@@ -159,14 +151,12 @@ function seen(S: Seats, bed: Bed, T: Grain, n: Vector3, p: Vector3): boolean {
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let k = -2; k <= 3; k++) { const g = S.grain(I[0]! + i, I[1]! + j, I[2]! + k, bed); if (!g || g.id === T.id) continue; const e = add(g.c, p, -1), t = max(dot(e, n), 0); if (len(add(e, n, -t)) < g.r * 1.17 && !free(g, max(0, t - g.r * 1.2))) return false; }
   return true;
 }
-/** The highest place of that face, um. */
 export function address(bed: Bed): Result<{ axis: Vector3; org: Vector3; id: number }, SandFault> {
   const key = JSON.stringify(bed), had = roads.get(key); if (had) return succeeded(had);
   const target = goal(bed);
   if (!target.ok) return target;
   const { axis, T, p } = target.value, out = { axis, org: climbed(T, axis, p, FINE), id: T.id }; roads.set(key, out); return succeeded(out);
 }
-/** The bed about the address, for a view `field` um wide. */
 export function lay(bed: Bed, field: number): Sand {
   const location = address(bed);
   if (!location.ok) return broken(`No quartz in placed sand ${location.error.seed}`, RangeError);
@@ -194,7 +184,6 @@ export function sight(s: Pick<Sand, 'axis' | 'field'>, W: number, o: { tilt?: nu
   const bk = unit(add(scale(N, cos(tilt)), up, -sin(tilt))), cu = unit(add(up, bk, -dot(up, bk))), sh0 = (o.high ?? 24) * PI / 180, sh = sh0 + (0.20 - sh0) * wide, sa = (o.side ?? 118) * PI / 180, sunCos = cos((F > 30000 ? 6 : 17) * PI / 180);
   return { back: bk, right: cross(cu, bk), up: cu, dist: F * (o.film ? 14 : 2.2), px: F / W, sun: [cos(sh) * cos(sa), cos(sh) * sin(sa), sin(sh)], sunCos, sunCol: scale([1, 0.84, 0.64], 1.15 / (1 - sunCos)) };
 }
-/** Height along the summit's axis, nm, for the probe; its middle at `cx`, `cy`, um. `only`: at these pixels. */
 export function heights(s: Sand, W: number, H: number, cx = 0, cy = 0, only?: readonly (readonly [number, number])[]): Float64Array<ArrayBuffer> {
   const w = sight(s, W), g = grain(s, s.target), px = w.px, at = (x: number, y: number) => { const q = add(scale(w.right, cx + (x + 0.5 - W * 0.5) * px), w.up, cy + (H * 0.5 - y - 0.5) * px); let m = 0; for (let i = 0; i < 14; i++) m -= lim(solid(g, add(q, w.back, m), px, s.axis), -0.3 * s.field, 0.3 * s.field); return m * 1e3; };
   if (only) return Float64Array.from(only, ([x, y]) => at(x, y));

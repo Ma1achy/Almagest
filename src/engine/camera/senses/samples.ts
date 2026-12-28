@@ -4,14 +4,13 @@ import packedWgsl from '../../volume/light/packed.wgsl?raw';
 import heatWgsl from './heat.wgsl?raw';
 import { EVERY, FRONT, KNOCKS, MEMORY, PITCH, SKINS, blurOf, reach, type Medium } from './sense';
 
-/** An answer is this many pixels wide: about 1600 of them across a large picture, as the first sound pictures had. */
+// source: first sound pictures, about 1600 samples across
 export const eachPx = (width: number) => Math.max(1, Math.round(width / 1600));
-/** Seconds since the last knock, by the universe's clock; `at` counts on. Away from the clock's zero the knocks return. */
 export const momentOf = (clock: Moment, at = 0.12) => cut(clock, BigInt(EVERY) * SECOND).share * EVERY + at;
 export const heatCode = `${packedWgsl}\n${heatWgsl}`;
 export const SENSE_BYTES = 336, TONE_BYTES = 192;
 
-/** Struct Sense of senses.wgsl. */
+// source: Sense layout in camera/shaders/senses.wgsl
 export function senseRow(f: Pick<BodyFrame, 'width' | 'height' | 'focal' | 'eyeKm'>, medium: Medium | null, laser: boolean, highM: number, at: number, running: boolean): Float32Array<ArrayBuffer> {
   const each = eachPx(f.width), c = f.eyeKm[0]!, l = Math.hypot(...c), [near, far] = reach(highM), m = medium ?? { sound: 0, loss: [0, 0, 0] };
   const row = new Float32Array(SENSE_BYTES / 4);

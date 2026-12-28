@@ -2,7 +2,7 @@
 // began: 0 fringing, a few hundred m barrier with a peak in the lagoon, more: a ring. The outer slope is steep because the reef grows upward.
 import { type Region, Rand, clamp, cover, distance, fractalNoise2D, mix, noise2D, smooth } from '../region.ts';
 
-export interface ReefIn { rim: (a: number) => number; x: number; y: number; island?: Float32Array; sunk: number; wind: number; lagoon: number } // wind: direction it blows from, rad
+export interface ReefIn { rim: (a: number) => number; x: number; y: number; island?: Float32Array; sunk: number; wind: number; lagoon: number }
 export function atoll(r: Region, q: ReefIn): void {
   const { n, dx } = r, N = n * n, g = new Rand(r.seed), inside = (i: number) => { const x = (i % n + 0.5) * dx - q.x, y = (((i / n) | 0) + 0.5) * dx - q.y, a = Math.atan2(y, x); return Math.hypot(x, y) < q.rim(a) * (1 + 0.035 * noise2D(x / 420, y / 420, r.seed + 1) + 0.012 * noise2D(x / 90, y / 90, r.seed + 2)); }, out = distance(inside, n, dx), inn = distance(i => !inside(i), n, dx), sand = cover(r, 'sand'), forest = cover(r, 'forest'), foam = cover(r, 'foam'), dark = cover(r, 'dark'), grass = cover(r, 'grass'); void g;
   const pass: number[] = []; for (let k = 0; k < 3; k++) pass.push(q.wind + 3.14 + (g.u() - 0.5) * 3);

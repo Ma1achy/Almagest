@@ -19,7 +19,6 @@ export interface SheetAt { c: Vector3; half: number; size: number }
 export const spanCount = (size: number) => [8, 32, 128].reduce((s, b) => s + 8 * (Math.floor(size / b) + 1) ** 2, 0);
 const whole = (x: number) => x - 16 * Math.floor(x / 16);
 export const WIDE_WORD = 3 * 2 ** 25;
-/** `eye`: direction of the point under it. `sheets`: finest first. `flow`: wind that carries the billows, km an hour; `hours` of the weather's clock, which stands at 48 for the block as it is. */
 export function skyWords(o: { radiusKm: number; topKm: number; hours: number; eye: Vector3; flow: Vector3; sheets: readonly SheetAt[] }): ArrayBuffer {
   if (o.sheets.length > SHEETS) broken(`the march holds ${SHEETS} pages`);
   const b = new ArrayBuffer(SKY_BYTES), f = new Float32Array(b), u = new Uint32Array(b), Z = o.eye, [E, N] = frameAt(Z), R = o.radiusKm, gone = o.hours - 48, on = (v: Vector3): Vector3 => [dot(v, E), dot(v, N), dot(v, Z)];

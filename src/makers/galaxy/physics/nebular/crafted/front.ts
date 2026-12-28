@@ -1,23 +1,6 @@
-/**
- * The second pair of distances of a front map: where light first stops on
- * crafted gas (a), and where that gas ends again (b).
- *
- * The first map (front.ts) is built as if the pieces were not there, so the
- * natural walls keep every fold they have. Along a direction whose light meets
- * a piece at a:
- *   r < a   the cavity glows as before;
- *   at a    every photon the cavity has not used is used up in a skin of gas
- *           boiling off the piece, 0.12 of its radius thick (Henney+2005 [R]);
- *   a to b  shadow: the piece keeps its gas and nothing ionises it;
- *   r > b   light comes back round the piece, because the cluster is about 1 pc
- *           across and the cavity's own gas shines too.
- * Photons that come back are taken evenly from the whole region (`balance`), so
- * a region never shines more than its stars allow.
- *
- * Four numbers a texel, all times the covered share c so they filter: c ln(a / R0),
- * c ln(b / R0), c ln(piece radius / R0), c. R0 is the region's mean radius.
- */
-import { C_II, MYR_S, octDecode, octEncode, octWrap, shellVolume, type FrontMap } from '../front';
+// source: Henney+2005 [R], photoevaporating skin thickness 0.12 of the piece radius.
+import { octDecode, octEncode, octWrap } from '../octa';
+import { C_II, MYR_S, shellVolume, type FrontMap } from '../front';
 import { PC_CM } from '../../gas/light/ionisation';
 import { craftDensity, type CraftedGas, type CraftSample, type TileRead } from './index';
 
@@ -30,7 +13,6 @@ export const CRAFT_STEPS = 160;
 
 export interface CraftMap { n: number;   data: Float32Array;   balance: number }
 
-/** Share of the light that has come back, averaged from b to the front R. a: skin radius, rho: the piece's radius (pc). */
 export function refill(a: number, b: number, rho: number, R: number) {
   const gap = R - b;
   if (gap <= 0) return 0;
@@ -44,7 +26,6 @@ export function lightWithin(K: number, w: number, x: number) {
   return Math.exp(-K * (1 - x)) * x ** 3 * shellVolume(K * x, w / x) / Math.max(shellVolume(K, w), 1e-9);
 }
 
-/** Along one direction: a, b (pc), the piece's radius there and the covered share; c = 0 where the light gets through. */
 export function craftRay(g: CraftedGas, tile: TileRead, d: readonly number[], width: number, meanR: number, nII: number, R: number, ids: readonly number[], out: Float64Array) {
   out.fill(0);
   let from = 1e9, to = 0;

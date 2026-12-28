@@ -39,7 +39,7 @@ it('meters variations inside a stop and counts only incident light towards the s
   const u = uniform(view);
   u[16] = .02;
   const dark = step(u,histogram([[1,night]],u));
-  // S/N 40 with shot noise alone, using the measured stop's centre.
+  // source: shot-noise S/N of 40 at the measured stop centre
   const bin = 2 ** (Math.floor(Math.log2(night)) + .5);
   expect(dark[4]).toBe(Math.ceil(40**2/(bin*u[16]!*dark[0]!)));
   const saved = [...dark];

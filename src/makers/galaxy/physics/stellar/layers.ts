@@ -16,25 +16,23 @@
  * Older stars, and those of 100 Myr on, have crossed the plane too often to
  * follow a ripple and keep the warp.
  */
-import { evalDiscWarpZ, evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalDiscWarpZ, evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { dispersionH2, verticalAt } from '../gas/flow/vertical';
 import { lightPerFormed } from '../galaxy-model';
 import { params as measured } from '../data/params';
 
 export const SECH2_RMS = Math.PI / Math.sqrt(12);
-/** Radii of the height table, scene units: i / 64. */
 const ROWS = 1024;
 
 /** Vertical speed of stars near the Sun by age, km/s (Aumer & Binney 2009). */
 export const sigmaW = (ageGyr: number) => 23.831 * ((ageGyr + .001) / 10.001) ** .445;
-/** (km/s)^2 that clouds have added to the gas's own by the ages of the 100 Myr-1 Gyr group, weighted by light. */
 export const HEATED = (() => {
   let w = 0, v = 0;
   for (let i = 0; i < 90; i++) { const age = 105 + 10 * i, l = lightPerFormed(age); w += l; v += l * sigmaW(age / 1000) ** 2; }
   return Math.max(0, v / w - measured.mwSigma ** 2);
 })();
 
-/** The sech^2 heights, scene units, by radius: x of the stars under 100 Myr, y of those of 100 Myr to 1 Gyr. */
 export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonly [number, number] {
   const t = ctx.gas?.tables?.vertical, g = ctx.gas?.tables?.profiles, k = ctx.gas?.kpcPerUnit ?? 1;
   if (!t || !g) { const flat = .25 * Math.max(.01, ctx.params.thick); return () => [flat, flat]; }
@@ -48,7 +46,6 @@ export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonl
   };
 }
 
-/** x mid-plane of the stars under 100 Myr, y of the older disc, z and w the heights of those under 100 Myr and of 100 Myr to 1 Gyr; at the points `at` gives. */
 export function starLayers(ctx: GalaxyStructureContext | undefined, n: number, at: (i: number) => readonly [number, number]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * n);
   if (!ctx) return out.fill(.01);

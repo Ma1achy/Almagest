@@ -106,8 +106,18 @@ describe('the bodies that were here', () => {
 });
 
 describe('a species of the web of life', () => {
-  const needs = Object.fromEntries(Object.entries({ warmthC: [5, 20, 'C'], coldestMonthC: [0, 10, 'C'], warmestMonthC: [10, 25, 'C'], rainMmYr: [300, 900, 'mm/yr'], lightShare: [0.3, 1, 'share'], soilShare: [0.2, 0.8, 'share'], saltPpt: [0, 35, 'ppt'], depthM: [0, 20, 'm'], gravityMS2: [9, 11, 'm/s2'], pressurePa: [9e4, 1.1e5, 'Pa'], oxygenShare: [0.18, 0.24, 'share'] } as const).map(([k, [optLo, optHi, unit]]) => [k, { min: optLo, optLo, optHi, max: optHi, unit }])) as unknown as WebSpecies['needs'];
-  const q = (value: number, unit: string) => ({ value, unit, range: [value, value] as const }), body = { massKg: q(3, 'kg'), heightM: q(0.4, 'm'), lengthM: q(0.6, 'm'), canopyRadiusM: q(0.2, 'm'), generationYr: q(2, 'yr') } as unknown as WebSpecies['body'];
+  const b = (optLo: number, optHi: number, unit: string) => ({ min: optLo, optLo, optHi, max: optHi, unit });
+  const needs: WebSpecies['needs'] = {
+    warmthC: b(5, 20, 'C'), coldestMonthC: b(0, 10, 'C'), warmestMonthC: b(10, 25, 'C'),
+    rainMmYr: b(300, 900, 'mm/yr'), lightShare: b(0.3, 1, 'share'), soilShare: b(0.2, 0.8, 'share'),
+    saltPpt: b(0, 35, 'ppt'), depthM: b(0, 20, 'm'), gravityMS2: b(9, 11, 'm/s2'),
+    pressurePa: b(9e4, 1.1e5, 'Pa'), oxygenShare: b(0.18, 0.24, 'share'),
+  };
+  const q = (value: number, unit: string) => ({ value, unit, range: [value, value] as const });
+  const body: WebSpecies['body'] = {
+    massKg: q(3, 'kg'), heightM: q(0.4, 'm'), lengthM: q(0.6, 'm'), canopyRadiusM: q(0.2, 'm'), generationYr: q(2, 'yr'),
+    metabolicW: q(10, 'W'), speedMS: q(1, 'm/s'), groupSize: q(1, 'count'), homeRangeM2: q(100, 'm2'), lai: q(0, 'share'),
+  };
   it.each([['land', 'land'], ['sea', 'water'], ['air', 'air']] as const)('of the %s grows a body for %s', (domain, medium) => {
     const b = grown(speciesFromWeb({ id: 'web-1', seed: 9, role: 'eater', domain, baseDesign: { originalName: 'none here' }, needs, body, parts: [], ways: { locomotion: 'walk' } }));
     expect(b.living.ways[medium].share).toBeGreaterThan(0.4); expect(b.totalMassKg).toBeCloseTo(3, 6);

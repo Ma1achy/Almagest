@@ -4,7 +4,8 @@ import { share, type Common } from '../../../universe/common';
 import { origins, type Law as OriginLaw, type Origin } from '../../../universe/web/origins';
 import { PHYSICS } from '../constants';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, evaluateHostSuitability, lawsWithDose, ruleStarOf, type StarHost } from '../host';
-import { LAW, outbreak, type Course, type RuleStar } from '../rules';
+import { outbreak } from '../outbreak';
+import { LAW, type Course, type RuleStar } from '../rules';
 import type { Vec3 } from './surface-noise';
 
 export const STAR_LIFE_ORIGINS_LAW: OriginLaw = { name: 'star-life.origins', cellPc: LAW.cube, windowS: LAW.span * PHYSICS.julianYearS, many: LAW.births };

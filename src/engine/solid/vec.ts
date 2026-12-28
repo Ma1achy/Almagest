@@ -1,4 +1,3 @@
-/** Small vectors in doubles, by + - * / and roots alone: the same bits on every machine. Metres on the axes of a body's turning ground. */
 export type Vector3 = [number, number, number];
 export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const len = (a: Vector3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);

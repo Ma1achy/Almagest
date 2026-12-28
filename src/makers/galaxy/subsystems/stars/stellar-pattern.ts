@@ -1,4 +1,4 @@
-import { ciottiSersicBn } from './diffuse-stellar';
+import { ciottiSersicBn } from './diffuse/profile';
 import { acceptedMark, isAccepted } from '../../generator/index';
 import { SCENE_RD } from '../../../../core/math/dynamics-units';
 import { layerReach } from '../../physics/stellar/layers';

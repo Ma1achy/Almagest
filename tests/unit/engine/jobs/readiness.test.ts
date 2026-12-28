@@ -30,7 +30,7 @@ it('replies with the missing job and rejects an unpostable call with its cause',
   const call = { id: 2, source: 'land', job: 'rock', data: null };
   expect(answer([])(call)).toEqual({ reply: { id: 2, error: "No job 'rock' of 'land'" }, move: [] });
   const cause = Error('transfer refused');
-  const crew = workerCrew(() => ({ postMessage() { throw cause; }, terminate() {} } as unknown as Worker), 1);
+  const crew = workerCrew(() => ({ postMessage() { throw cause; }, terminate() {} }), 1);
   await expect(crew.run('land', 'rock', null, 1)).rejects.toBe(cause);
   expect(crew.available?.()).toBe(true);
   crew.stop();
@@ -38,9 +38,9 @@ it('replies with the missing job and rejects an unpostable call with its cause',
 
 it('tells of the lost worker before passing the work to another', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const hands: Worker[] = [];
+  const hands: import('../../../../src/engine/jobs/crew').CrewPort[] = [];
   const crew = workerCrew(() => {
-    const worker = { postMessage() {}, terminate() {} } as unknown as Worker;
+    const worker = { postMessage() {}, terminate() {} };
     hands.push(worker);
     return worker;
   }, 1);

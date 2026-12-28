@@ -1,3 +1,4 @@
+import * as det from './det';
 import { type CellFault } from './rows';
 import { type SavedTileFault } from './catalogue/restore';
 import { type Result } from '../core/result';
@@ -57,8 +58,8 @@ export interface HaloTile {
 }
 
 export const KNOTS: Float64Array = (() => {
-  const n = 40, top = Math.log(31);
-  return Float64Array.from({ length: n }, (_, i) => i ? Math.expm1(top * i / (n - 1)) : 0);
+  const n = 40, top = det.log(31);
+  return Float64Array.from({ length: n }, (_, i) => i ? det.expm1(top * i / (n - 1)) : 0);
 })();
 
 /** Bytes of one far galaxy on the GPU: 16 words of 32 bits, little endian.

@@ -11,7 +11,6 @@ import { Table } from '../../core/memory/table';
 
 export const VtFillRows = new Table('VT_FILL', {
   head: ['parts:u32', 'count:u32', 'oh', 'gas:u32'],
-  /** Local cavity: centre (local), radius in the plane (the solar blend is over one to two of them; 0 = off). */
   cavity: ['x', 'y', 'z', 'radius'],
   solar: ['h2', 'cold', 'warm', 'lifted'],
   halo: ['x', 'y', 'z', 'strength'], cone: ['x', 'y', 'z', 'cos'], misc: ['agn', 'bound', 'wisp', 'wispOn'],
@@ -75,10 +74,16 @@ export function vtFillRows(i: VtFillRowInput): Float32Array {
   if (gas?.solarLayer && (i.ctx.params.localBubble ?? 0) > 0) {
     const cav = localCavity(k, i.ism.localIsm ?? 0, i.ism.localBubble);
     const l = vtSolarLayer(i.ctx)!;
-    VtFillRows.writeSome({ cavity: { x: cav[0]!, y: cav[1]!, z: cav[2]!, radius: cav[3]! }, solar: { h2: l.amp[0]!, cold: l.amp[1]!, warm: l.amp[2]!, lifted: l.amp[3]! }, plane: { z: l.plane } }, rows);
+    VtFillRows.writeSome(
+      { cavity: { x: cav[0]!, y: cav[1]!, z: cav[2]!, radius: cav[3]! }, solar: { h2: l.amp[0]!, cold: l.amp[1]!, warm: l.amp[2]!, lifted: l.amp[3]! }, plane: { z: l.plane } },
+      rows
+    );
   }
   const [x, y, z] = i.halo.centre, [ax, ay, az, cos] = i.halo.cone;
-  VtFillRows.writeSome({ halo: { x, y, z, strength: i.halo.strength }, cone: { x: ax, y: ay, z: az, cos }, misc: { agn: i.halo.agn, bound: i.halo.bound, wisp: i.wisp.frequency, wispOn: i.wisp.on ? 1 : 0 } }, rows);
+  VtFillRows.writeSome(
+    { halo: { x, y, z, strength: i.halo.strength }, cone: { x: ax, y: ay, z: az, cos }, misc: { agn: i.halo.agn, bound: i.halo.bound, wisp: i.wisp.frequency, wispOn: i.wisp.on ? 1 : 0 } },
+    rows
+  );
   void solarLayer;
   return rows;
 }
@@ -122,7 +127,9 @@ export function vtFillData(systems: { rows: Float32Array; comps: Float32Array }[
   systems.forEach((x, k) => {
     out.set(x.rows, 4 * VT_FILL_ROWS * k);
     const head = 4 * VT_FILL_ROWS * k;
-    u[head + VtFillRows.float('head', 'parts')] = row; u[head + VtFillRows.float('head', 'count')] = x.comps.length / VT_FILL_COMP_FLOATS; u[head + VtFillRows.float('head', 'gas')] = gasRow0;
+    u[head + VtFillRows.float('head', 'parts')] = row;
+    u[head + VtFillRows.float('head', 'count')] = x.comps.length / VT_FILL_COMP_FLOATS;
+    u[head + VtFillRows.float('head', 'gas')] = gasRow0;
     out.set(x.comps, 4 * row);
     row += x.comps.length / 4;
   });

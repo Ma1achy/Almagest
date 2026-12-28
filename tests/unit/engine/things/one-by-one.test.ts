@@ -1,5 +1,6 @@
+import { template } from '../../../../src/kinds/template/world';
 import { expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/jobs/crew';
+import { workerCrew, type CrewMessage, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/jobs/crew';
 import { ItemIndex } from '../../../../src/engine/things/items';
 import { Jobs } from '../../../../src/engine/jobs/queue';
 import type { AnyKind, Cell } from '../../../../src/engine/things/kind';
@@ -8,16 +9,20 @@ import { slices } from '../../../../src/engine/memory/slices';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
-const row = { id: 'row', reachM: () => 1, place: { layers: [{ cellM: 1e9, reachM: 150 }], tally: function* () { yield; return { count: 3, what: 'oak', tallM: 9 }; },
-  *items(_: unknown, c: Cell) { for (let n = 0; n < 3; n++) yield { n, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } } } as unknown as AnyKind;
+const row: AnyKind = { ...template, id: 'row', reachM: () => 1, place: { layers: [{ cellM: 1e9, reachM: 150 }], tally: function* () { yield;
+return { count: 3, what: 'oak', tallM: 9 }; },
+  *items(_: unknown, c: Cell) {
+    for (let n = 0; n < 3; n++) yield { n, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R) as [number, number, number], turn: [0, 0, 0, 1] }, data: {} };
+  } } };
 
 it('shows the things of a cell as they are made, each in place of one that was told', async () => {
   const source = placing([row]), run = slices([source]), waiting: (() => Promise<void>)[] = [];
   const crew = workerCrew(() => {
-    const worker = { onmessage: null as ((e: { data: CrewReply }) => void) | null, terminate() {},
-      postMessage(call: CrewCall | CrewStep) { waiting.push(async () => { const out = await run(call); if (out) worker.onmessage!({ data: structuredClone(out.reply) as CrewReply }); }); } };
-    queueMicrotask(() => worker.onmessage?.({ data: { id: 0, ready: true } as never }));
-    return worker as unknown as Worker;
+    const worker = { onmessage: null as ((e: { data: CrewMessage }) => void) | null, terminate() {},
+      postMessage(call: CrewCall | CrewStep) { waiting.push(async () => { const out = await run(call);
+      if (out) worker.onmessage!({ data: structuredClone(out.reply) as CrewReply }); }); } };
+    queueMicrotask(() => worker.onmessage?.({ data: { id: 0, ready: true } }));
+    return worker;
   }, 1);
   const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index);
   placer.tallies = true;

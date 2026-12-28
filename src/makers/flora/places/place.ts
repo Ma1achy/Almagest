@@ -11,17 +11,57 @@ import { type Make, PLANTS, litter, plant, stone } from '../herbs/plants';
 import { HERB_WANTS } from '../herbs/index';
 import { keeping, spell } from './keep';
 
-export interface Spot { z: number; gx: number; gy: number; /** Year's mean, C. */ T: number;   wet: number;   soil: number }
-export interface Site { at(x: number, y: number): Spot; /** How much wood the climate can bear, 0..1. */ cover: number; /** Broad pattern of wood and open land, 0..1. */ land?: (x: number, y: number) => number; seed: number;   water?: number; /** Share of larger trees that stand dead; browse line, m. */ snags?: number; browse?: number }
+type Metres = number;
+type Celsius = number;
+type UnitShare = number;
+export interface Spot {
+  z: Metres;
+  gx: number;
+  gy: number;
+  T: Celsius;
+  wet: UnitShare;
+  soil: UnitShare;
+}
+export interface Site {
+  at(x: Metres, y: Metres): Spot;
+  cover: UnitShare;
+  land?: (x: Metres, y: Metres) => UnitShare;
+  seed: number;
+  water?: Metres;
+  snags?: UnitShare;
+  browse?: Metres;
+}
 export function life(s: { S: Species; id: number; age: number; T: number; wet: number; bush: boolean; snag?: boolean }, browse = 0): Partial<Place> { const u = (k: number) => ((s.id >>> k) & 255) / 255, tree = !s.bush && s.S.form !== 'column' && s.S.form !== 'fork', humid = smooth(0.62, 0.9, s.wet), warm = smooth(13, 21, s.T); if (s.snag && s.S.form !== 'palm' && tree) return { snag: true }; if (!tree) return {}; const o: Partial<Place> = { storm: s.age > 0.5 ? u(5) ** 2 * 0.9 : 0, dieback: s.age > 0.9 && u(11) > 0.55 ? 0.7 * u(2) : 0.12 * u(2) }; if (browse) o.browse = browse; if (s.S.form === 'crown' && s.T > 5 && s.wet > 0.42 && s.T < 21 && u(17) > 0.68) o.ivy = 0.25 + 0.75 * u(8); if (humid > 0.05 && s.S.form !== 'palm') { o.epi = humid * (warm > 0.5 ? 0.55 : 0.8) * (0.3 + 0.7 * u(14)); o.T = Math.round(s.T); } if (warm * humid > 0.3 && s.S.form === 'crown') o.liana = humid * u(20); return o; }
 export interface Stem { x: number; y: number; z: number; S: Species; age: number; crowd: number; side: Vector3; lean: number; yaw: number; id: number; R: number; bush: boolean; T: number; wet: number; snag?: boolean }
 const u01 = (i: number, j: number, k: number, s: number) => hash4(i, j, k, s) / 4294967296, bell = (x: number) => Math.exp(-0.5 * x * x);
 export const suits = (S: Species, p: Spot): number => bell((p.T - S.niche.T) / S.niche.dT) * bell((p.wet - S.niche.wet) / S.niche.dw) * smooth(1.3, 0.5, Math.hypot(p.gx, p.gy)) * smooth(0, 0.25, p.soil);
-export function wood(site: Site, kinds: string[], x0: number, y0: number, x1: number, y1: number, o: {   large?: boolean; /** Classes of tree set out closer than this, m, are left out; ground that no one sees is skipped (cloud/alien-lands). */ least?: number; seen?: (x: number, y: number) => boolean; bushes?: string[]; dense?: number;   young?: number; bushy?: number;   about?: [number, number, number] } = {}): Stem[] {
+// source: cloud/alien-lands
+export function wood(
+  site: Site,
+  kinds: string[],
+  x0: Metres,
+  y0: Metres,
+  x1: Metres,
+  y1: Metres,
+  o: {
+    large?: boolean;
+    least?: Metres;
+    seen?: (x: Metres, y: Metres) => boolean;
+    bushes?: string[];
+    dense?: number;
+    young?: number;
+    bushy?: number;
+    about?: [Metres, Metres, Metres];
+  } = {},
+): Stem[] {
   const seed = site.seed, out: Stem[] = [], K = kinds.map(k => SPECIES[k]!), dens = (x: number, y: number, p: Spot) => stand(site.cover * (site.land?.(x, y) ?? 1) * (o.dense ?? 1) * smooth(0.02, 0.2, p.soil) * (site.water !== undefined ? smooth(-0.35, 0.15, p.z - site.water) : 1), x, y, Math.hypot(p.gx, p.gy), seed + 40, 1);
   const pick = (x: number, y: number, p: Spot, shade: number, r: number): { S: Species; w: number } | null => { let t = 0; const w = K.map((S, q) => { const v = suits(S, p) * (0.12 + smooth(-0.35, 0.5, noise(x / 65 + q * 17, y / 65, q * 3.3, seed) + 0.5 * noise(x / 19, y / 19 + q * 11, q, seed))) * mix(1, sat(S.niche.shade * 1.6 - 0.15), shade); t += v; return v; }); if (t < 0.02) return null; r *= t; for (let i = 0; i < w.length; i++) { r -= w[i]!; if (r <= 0) return { S: K[i]!, w: w[i]! }; } return { S: K[K.length - 1]!, w: 0.1 }; };
   const big = Math.max(...K.map(S => S.R)), CL = [{ d: big * 1.12, age: [0.75, 1.15], p: 0.92, k: 1 }, { d: big * 0.62, age: [0.28, 0.6], p: 0.55, k: 0.9 }, { d: Math.max(1.6, big * 0.28), age: [0.05, 0.2], p: 0.4, k: 0.7 }];
-  interface C { x: number; y: number; r: number; rank: number } const cells = new Map<string, Stem[]>(), G = big * 1.2, near = (x: number, y: number, f: (s: Stem) => void) => { const a = Math.floor(x / G), b = Math.floor(y / G); for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) for (const s of cells.get(`${a + i},${b + j}`) ?? []) f(s); }; void (0 as unknown as C);
+  const cells = new Map<string, Stem[]>(), G = big * 1.2;
+  const near = (x: number, y: number, f: (s: Stem) => void) => {
+    const a = Math.floor(x / G), b = Math.floor(y / G);
+    for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) for (const s of cells.get(`${a + i},${b + j}`) ?? []) f(s);
+  };
   CL.forEach((c, q) => { if (q === 2 && o.large || o.least && q && c.d < o.least) return; const i0 = Math.floor((x0 - big) / c.d), i1 = Math.ceil((x1 + big) / c.d), j0 = Math.floor((y0 - big) / c.d), j1 = Math.ceil((y1 + big) / c.d), cand: { s: Stem; rank: number }[] = [];
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) { const x = (i + u01(i, j, 1 + 9 * q, seed)) * c.d, y = (j + u01(i, j, 2 + 9 * q, seed)) * c.d; if (o.seen && !o.seen(x, y)) continue; const p = site.at(x, y), D = dens(x, y, p); if (u01(i, j, 3 + 9 * q, seed) > (q ? c.p * (o.young ?? 1) * (0.10 + 0.9 * sat(3.2 * D * (1.25 - D))) : c.p) * smooth(0.02, 0.5, D) ** (q ? 0.6 : 1.1)) continue; const s = pick(x, y, p, q ? D * 0.85 : 0, u01(i, j, 4 + 9 * q, seed)); if (!s) continue; const e = 6, close = !o.about || Math.hypot(x - o.about[0], y - o.about[1]) < o.about[2], gx = !close ? 0 : dens(x + e, y, site.at(x + e, y)) - dens(x - e, y, site.at(x - e, y)), gy = !close ? 0 : dens(x, y + e, site.at(x, y + e)) - dens(x, y - e, site.at(x, y - e)), g = Math.hypot(gx, gy), age = mix(c.age[0]!, c.age[1]!, u01(i, j, 5 + 9 * q, seed)) * (1 + 0.28 * noise(x / 90, y / 90, 6.6, seed)) * mix(0.75, 1, smooth(0.1, 0.6, D)); cand.push({ rank: age * (0.6 + 0.6 * u01(i, j, 6 + 9 * q, seed)) * (0.5 + s.w), s: { x, y, z: p.z, S: s.S, age, crowd: sat(smooth(0.35, 0.95, D) * (q === 2 ? 0.7 : 1)), side: g > 0.02 ? [-gx / g, -gy / g, 0] : [0, 0, 0], lean: sat(g * 1.6), T: p.T, wet: p.wet, snag: q < 2 && u01(i, j, 151 + q, seed) < (site.snags ?? 0.05), yaw: u01(i, j, 7 + 9 * q, seed) * TAU, id: hash4(i, j, 8 + 9 * q, seed), R: s.S.R * Math.min(1, age ** 0.7) * (1 - 0.45 * smooth(0.35, 0.95, D)), bush: false } }); }
     cand.sort((a, b) => b.rank - a.rank); for (const { s } of cand) { let ok = true; near(s.x, s.y, t => { const d = Math.hypot(t.x - s.x, t.y - s.y); if (d < (q === 0 ? 0.80 * (s.R + t.R) : q === 1 ? 0.45 * (s.R + t.R) : 0.35 + 0.18 * t.R)) ok = false; }); if (!ok) continue; const k = `${Math.floor(s.x / G)},${Math.floor(s.y / G)}`, l = cells.get(k); if (l) l.push(s); else cells.set(k, [s]); if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s); } });
@@ -31,14 +71,35 @@ export function wood(site: Site, kinds: string[], x0: number, y0: number, x1: nu
 const memo = new Map<string, Skel>();
 export const grown = (S: Species, E: Place): Skel => atOnce(growingKept(S, E));
 export function* growingKept(S: Species, E: Place): Generator<undefined, Skel> { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = yield* keeping('skel2' + spell(S) + spell(E), function* () { const G = yield* growing(S, E); return { ...G, n: G.n } as Skel;   }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
-export interface Draw { eye: Vector3; /** Metres at which each level starts: whole, few-sided, quarter of the leaves, cells. */ near?: [number, number, number, number?]; look?: Look; looks?: (s: Stem) => Look; place?: Partial<Place>; fine?: number;   blend?: boolean; /** Height eaten clean by animals, m. */ browse?: number;   wind?: { at: WindAt; t: number } }
+export interface Draw {
+  eye: Vector3;
+  near?: [Metres, Metres, Metres, Metres?];
+  look?: Look;
+  looks?: (s: Stem) => Look;
+  place?: Partial<Place>;
+  fine?: Metres;
+  blend?: boolean;
+  browse?: Metres;
+  wind?: { at: WindAt; t: number };
+}
+// source: cloud/buildings 18d744f11 living-ground/place.ts
+export function treeDistanceM(s: Stem, distanceM: Metres, horizontalM: Metres, blend = false): Metres {
+  const edge = blend || s.bush ? 1 : sat(1 - 0.7 * s.R / Math.max(1, horizontalM)) + 0.02;
+  return distanceM * edge * (s.bush ? 2.2 : 1) * (0.86 + 0.28 * ((s.id >>> 3) & 255) / 255);
+}
 export function sharedForm(s: Pick<Stem, 'S' | 'bush' | 'id' | 'age' | 'crowd' | 'T' | 'wet' | 'snag'>, L: number, o: Pick<Draw, 'browse' | 'blend' | 'place'>) {
   const ag = s.bush ? 1 : Math.min(3, Math.floor(s.age * 3.2)), cr = s.crowd > 0.45 ? 1 : 0, dead = !!life(s, o.browse).snag, v = s.id % (s.bush ? 2 : L >= 3 || o.blend ? 4 : 3), mid = s.bush ? 0.8 : [0.12, 0.45, 0.8, 1.05][ag]!, E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(dead ? { snag: true } : ag > 1 && !s.bush ? life({ S: s.S, id: Math.imul(v * 7 + ag, 0x9E3779B1) >>> 0, age: mid, T: s.T, wet: Math.round(s.wet * 5) / 5, bush: false }, o.browse) : {}), ...(o.place ?? {}) }, f = Math.max(0.8, Math.min(1.25, (s.age / mid) ** 0.4));
   const far = dead ? 24 + ag : s.bush ? v : ag * 6 + cr * 3 + v;
   return { ag, cr, dead, v, E, f, far };
 }
-/** The ground plants' wants: how many a square metre where they thrive; wetness and light liked, with half widths; warmth; size of patches, m; far thinning allowed. */
-export const WANTS: Record<string, { n: number; wet: [number, number]; light: [number, number]; T: [number, number]; patch: number; s?: number }> = {
+export const WANTS: Record<string, {
+  n: number;
+  wet: [UnitShare, UnitShare];
+  light: [UnitShare, UnitShare];
+  T: [Celsius, Celsius];
+  patch: Metres;
+  s?: number;
+}> = {
   lawn: { n: 26, wet: [0.5, 0.22], light: [1, 0.35], T: [11, 7], patch: 3, s: 1.2 }, fescue: { n: 20, wet: [0.36, 0.17], light: [1, 0.45], T: [10, 8], patch: 2.5 }, meadow: { n: 22, wet: [0.52, 0.18], light: [1, 0.35], T: [12, 7], patch: 5 }, tussock: { n: 1.4, wet: [0.72, 0.2], light: [0.9, 0.4], T: [8, 7], patch: 4 }, feathergrass: { n: 7, wet: [0.2, 0.09], light: [1, 0.3], T: [21, 9], patch: 5, s: 1.25 }, sedge: { n: 3, wet: [0.84, 0.10], light: [0.8, 0.45], T: [12, 9], patch: 4 },
   reed: { n: 7, wet: [1.0, 0.06], light: [1, 0.35], T: [13, 9], patch: 9 }, cattail: { n: 1.4, wet: [0.99, 0.05], light: [1, 0.3], T: [14, 8], patch: 6 }, bracken: { n: 2.4, wet: [0.5, 0.15], light: [0.45, 0.25], T: [10, 6], patch: 11 }, fern: { n: 1.6, wet: [0.72, 0.17], light: [0.12, 0.28], T: [12, 6], patch: 6 }, moss: { n: 9, wet: [0.7, 0.2], light: [0.05, 0.3], T: [8, 8], patch: 2, s: 1.1 }, heather: { n: 7, wet: [0.36, 0.15], light: [1, 0.3], T: [6, 4], patch: 9 },
   daisy: { n: 1.8, wet: [0.5, 0.16], light: [1, 0.25], T: [12, 6], patch: 3 }, poppy: { n: 1.6, wet: [0.42, 0.1], light: [1, 0.2], T: [14, 5], patch: 4 }, buttercup: { n: 2.4, wet: [0.6, 0.14], light: [1, 0.3], T: [11, 6], patch: 4 }, bluebell: { n: 9, wet: [0.55, 0.16], light: [0.35, 0.42], T: [10, 3.5], patch: 16 }, parsley: { n: 0.7, wet: [0.58, 0.14], light: [0.75, 0.3], T: [11, 6], patch: 5 }, lupin: { n: 0.8, wet: [0.5, 0.15], light: [0.9, 0.25], T: [8, 6], patch: 5 }, clover: { n: 3.2, wet: [0.5, 0.15], light: [1, 0.3], T: [12, 6], patch: 3 }, dandelion: { n: 0.8, wet: [0.5, 0.2], light: [1, 0.3], T: [12, 7], patch: 4 }, thistle: { n: 0.10, wet: [0.42, 0.15], light: [1, 0.25], T: [13, 7], patch: 6 },
@@ -49,7 +110,20 @@ Object.assign(WANTS, HERB_WANTS);
 export function adopt(name: string, make: Make, want: (typeof WANTS)[string]): void { PLANTS[name] = make; WANTS[name] = want; }
 export const wants = (name: string): (typeof WANTS)[string] => WANTS[name]!;
 export function shade(stems: Stem[], x0: number, y0: number, n: number): (x: number, y: number) => number { const g = new Float32Array(n * n).fill(1); for (const s of stems) { const R = s.R * 1.02, t = s.bush ? 0.5 : 0.30; for (let j = Math.floor(s.y - R - y0); j <= s.y + R - y0; j++) for (let i = Math.floor(s.x - R - x0); i <= s.x + R - x0; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; const d = Math.hypot(i + 0.5 + x0 - s.x, j + 0.5 + y0 - s.y) / R; if (d < 1) g[j * n + i]! *= mix(1, t, smooth(1, 0.6, d) * sat(s.S.lai / 4)); } } return (x, y) => { const i = Math.floor(x - x0), j = Math.floor(y - y0); return i < 0 || j < 0 || i >= n || j >= n ? 1 : g[j * n + i]!; }; }
-export interface Floor { eye: Vector3; /** Outer edge of drawn plants, m. */ reach?: number; kinds: string[]; light: (x: number, y: number) => number; look?: Look; more?: number;   much?: Record<string, number>; /** No plants this close to the lens, m. */ clear?: number;   appear?: number;   sway?: (x: number, y: number, h: number) => [number, number]; cone?: { dir: Vector3; cos: number };   blend?: boolean }
+export interface Floor {
+  eye: Vector3;
+  reach?: Metres;
+  kinds: string[];
+  light: (x: Metres, y: Metres) => UnitShare;
+  look?: Look;
+  more?: number;
+  much?: Record<string, number>;
+  clear?: Metres;
+  appear?: UnitShare;
+  sway?: (x: Metres, y: Metres, h: Metres) => [number, number];
+  cone?: { dir: Vector3; cos: number };
+  blend?: boolean;
+}
 export function floor(sc: Scene, site: Site, o: Floor): Map<string, number> {
   const out = new Map<string, number>(), reach = o.reach ?? 90, bands: [number, number, number][] = [[0, 9, 1], [9, 26, 2], [26, 60, 4], [60, reach, 7]], look: Look = { star: o.look?.star, autumn: Math.min(o.look?.autumn ?? 0, 0.55), ...(o.look?.turf ? { turf: o.look.turf } : {}) };
   o.kinds.forEach((name, q) => { const W = WANTS[name]!, few = W.n < 1.2; for (const [r0, r1, f] of bands) { const rim = Math.min(r1, reach); if (rim <= r0) continue; const thin = few ? 1 : f, size = few ? 1 : Math.min(2.4, f ** 0.55), n = W.n * (o.more ?? 1) * (o.much?.[name] ?? 1) / (few ? 1 : size * size), d = 1 / Math.sqrt(n * 1.6), i0 = Math.floor((o.eye[0] - rim * 1.15) / d), i1 = Math.ceil((o.eye[0] + rim * 1.15) / d), j0 = Math.floor((o.eye[1] - rim * 1.15) / d), j1 = Math.ceil((o.eye[1] + rim * 1.15) / d);

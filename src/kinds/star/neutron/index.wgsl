@@ -1,14 +1,14 @@
 // source: cloud/compact-look-4 compact-look/star3.cpp
-const NS_LIGHT = 2701u;                                                     // the light of a black body, ln by ln T: a layer of its own behind the rows
-const NS_CRUST = 5402u;                                                    // heat of a crust with buried poles, 512 rows of 1024, four to a texel
+const NS_LIGHT = 2701u;
+const NS_CRUST = 5402u;
 const NS_CAPS = 12u;
 const NS_SKIN = 36u;
 const NS_LEAST_PX = 3.0;
 struct Neutron {
-  m: f32, turn: f32, caps: u32, grid: f32,                                  // GM/c^2; speed of the equator over light's; heated caps; light of a net drawn on it, 0: none
+  m: f32, turn: f32, caps: u32, grid: f32,
   axis: vec3f, pole4: f32, belt4: f32, smear: f32,
   edge: vec3f, fire: f32,
-  size: f32, span: f32, core: f32, load: f32,                               // largest line; half width in longitude; heat in the middle, K; opacity
+  size: f32, span: f32, core: f32, load: f32,
   soft: f32, halo: f32, wide: f32, thread: f32,
   ring: vec3f, back: f32,
   reach: f32, field: f32, twist: f32, step: f32,
@@ -32,7 +32,7 @@ fn ns_load() {
   let i = ns_row(11u); ns.points = u32(i.x); ns.rays = u32(i.y); ns.crust = i.z;
 }
 fn ns_glow(kelvin: f32) -> vec3f {
-  let x = clamp((log(max(kelvin, 1.0)) - 6.2146081) / 16.811243, 0.0, 1.0) * 2700.0;      // 500 K to 1e10 K
+  let x = clamp((log(max(kelvin, 1.0)) - 6.2146081) / 16.811243, 0.0, 1.0) * 2700.0;
   let i = min(u32(x), 2699u);
   return exp(mix(ns_row(NS_LIGHT + i).rgb, ns_row(NS_LIGHT + i + 1u).rgb, x - f32(i)));
 }
@@ -50,7 +50,7 @@ fn ns_heat4(n: vec3f) -> f32 {
   var t4 = ns.pole4 * c2 + ns.belt4 * (1.0 - c2); var lie = 1.0;
   if (ns.crust > 0.0) { let own = ns_crust(n); t4 = ns.pole4 * own; lie = 0.45 + 0.55 * own; }
   for (var i = 0u; i < ns.caps; i++) {
-    let at = ns_row(NS_CAPS + 3u * i); let cut = ns_row(NS_CAPS + 3u * i + 1u); let q = ns_row(NS_CAPS + 3u * i + 2u);      // q: heat^4, softness of the edge, how much brighter outward
+    let at = ns_row(NS_CAPS + 3u * i); let cut = ns_row(NS_CAPS + 3u * i + 1u); let q = ns_row(NS_CAPS + 3u * i + 2u);
     let a = acos(clamp(dot(n, at.xyz), -1.0, 1.0));
     var w = 1.0 / (1.0 + exp(min((a - at.w) / q.y, 80.0)));
     if (cut.w > 0.0) { w /= 1.0 + exp(min(-(acos(clamp(dot(n, cut.xyz), -1.0, 1.0)) - cut.w) / q.y, 80.0)); }
@@ -72,7 +72,6 @@ fn ns_line(p: vec3f, r: f32) -> NsLine {
   let w = ns_patch(ph) - 1.0;
   return NsLine(select((L - 1.0) / max(w, 1e-6) + 1.2 * sn_smooth(0.45, 0.12, w), 9.0, w < 0.12), L, ph, mu, w, s2 * sqrt(s2) / sqrt(1.0 + 3.0 * mu * mu), normalize(er * (3.0 * mu) - m));
 }
-// keV of an electron's turn there; how strongly light of the weak mode is scattered: as (energy / that)^2, over a floor, since a little of it turns into the strong mode and back.
 fn ns_turning(r: f32, mu: f32) -> f32 { return 5.8 * ns.field * sqrt(1.0 + 3.0 * mu * mu) / (r * r * r); }
 fn ns_weak(E: f32, ec: f32) -> f32 { return 0.0004 + min(sn_sq(E / ec), 1.0); }
 fn ns_plasma(f: NsLine, r: f32) -> vec2f {

@@ -45,7 +45,7 @@ describe('photoelectric absorption', () => {
   it('has the published threshold values', () => {
     near(photoionisation('HI', 13.6), 6.346e-18, 1e-3);     // Verner et al. 1996 photo.dat, evaluated from the file
     near(photoionisation('HeI', 24.59), 7.435e-18, 1e-3);
-    near(photoionisation('HeII', 54.42), 6.30e-18 / 4, 0.01);   // Z^-2
+    near(photoionisation('HeII', 54.42), 6.30e-18 / 4, 0.01);
     expect(photoionisation('HI', 13.59)).toBe(0);
   });
 
@@ -74,10 +74,10 @@ describe('photoelectric absorption', () => {
 describe('basis', () => {
   it('admits when a fit is carried past its range', () => {
     const gas = (e: number) => gasCrossSection(nuOfEv(e)).basis;
-    expect(gas(20)).toBe('extrapolated');   // metals held flat below 30 eV
+    expect(gas(20)).toBe('extrapolated');
     expect(gas(1000)).toBe('measured');
-    expect(gas(1.5e4)).toBe('extrapolated');   // E^-3 above 10 keV
-    expect(gas(1e6)).toBe('theory');           // all Compton
+    expect(gas(1.5e4)).toBe('extrapolated');
+    expect(gas(1e6)).toBe('theory');
     const band = (um: number) => channelTransport(topHat(um)).basis;
     expect(band(0.55)).toBe('measured');
     expect(band(0.062)).toBe('extrapolated');
@@ -90,7 +90,7 @@ describe('Compton scattering and pairs', () => {
   it('meets both limits of Klein-Nishina', () => {
     near(kleinNishina(1), SIGMA_T, 1e-5);
     near(step(kleinNishina, 0.01 * MEC2_EV), 1, 1e-5);
-    const x = 1e5;   // 3/8 sigma_T / x (ln 2x + 1/2)
+    const x = 1e5;
     near(kleinNishina(x * MEC2_EV), 3 / 8 * SIGMA_T / x * (Math.log(2 * x) + 0.5), 1e-3);
     near(kleinNishina(MEC2_EV), 0.4307 * SIGMA_T, 2e-3);
   });
@@ -99,7 +99,6 @@ describe('Compton scattering and pairs', () => {
     expect(pairOnAtom(1.02e6, 'H')).toBe(0);
     expect(pairOnAtom(1.1e6, 'H')).toBeGreaterThan(0);
     near(pairOnAtom(1e13, 'H'), 7 / 9 * 1.008 / (6.02214e23 * 63.04), 0.01);
-    // A galaxy is clear at 1 GeV: a column of 1e23 is under 1 % deep.
     expect(1e23 * gasCrossSection(nuOfEv(1e9)).total).toBeLessThan(0.01);
   });
 
@@ -122,7 +121,6 @@ describe('dust', () => {
   it('is the renderer\'s grain table, unchanged, from 912 A to 1 mm', () => {
     for (const rV of [3.1, 4, 5.5]) for (let um = 0.0913; um < 999; um *= 1.13) {
       const d = dustOptics(nuOfUm(um), rV);
-      // nu to um and back costs a rounding, nothing more.
       near(d.k, grainK(um, rV), 1e-9);
       expect(d.albedo).toBeCloseTo(grainAlbedo(um, rV), 9);
       expect(d.g).toBeCloseTo(grainG(um, rV), 9);
@@ -146,7 +144,6 @@ describe('dust', () => {
   });
 
   it('scatters X-rays into arcminute halos', () => {
-    // 1 - g = theta^2-ish: 6 arcmin at 1 keV is forward to one part in 1e4.
     expect(1 - dustOptics(nuOfEv(1000)).g).toBeLessThan(1e-3);
     near(dustOptics(nuOfEv(1000)).k * dustOptics(nuOfEv(1000)).albedo, 0.15 * 1.0857, 0.01);
   });
@@ -162,7 +159,7 @@ describe('free-free and plasma', () => {
   });
 
   it('matches the radio formula and its limits', () => {
-    // Mezger & Henderson 1967: tau = 3.28e-7 (T / 1e4)^-1.35 (nu / GHz)^-2.1 EM.
+    // source: Mezger & Henderson 1967: tau = 3.28e-7 (T / 1e4)^-1.35 (nu / GHz)^-2.1 EM.
     near(freeFreeOpacity(1e9, 1e4) * PC, 3.28e-7, 0.02);
     const slope = Math.log(freeFreeOpacity(2e9, 1e4) / freeFreeOpacity(1e9, 1e4)) / Math.LN2;
     expect(slope).toBeGreaterThan(-2.16);
@@ -207,7 +204,6 @@ describe('one band at any wavelength', () => {
   });
   it('does not let the ionising wing of a filter black out an ultraviolet band', () => {
     const band = channelBand(0.15), t = channelTransport(band);
-    // Against the band's own transmission through 1e21 H cm^-2.
     let through = 0, total = 0;
     band.nu.forEach((nu, i) => { total += band.weight[i]!; through += band.weight[i]! * Math.exp(-1e21 * gasCrossSection(nu, ATOMIC).total); });
     near(Math.exp(-1e21 * t.gas.atomic), through / total, 1e-6);
@@ -218,10 +214,9 @@ describe('one band at any wavelength', () => {
   it('flags a band too wide to be one colour', () => {
     expect(channelTransport(topHat(0.55, 0.1)).spread).toBeLessThan(1.3);
     expect(channelTransport(topHat(0.0912, 0.4)).spread).toBeGreaterThan(100);
-    // One band of pure 1.2 A: photoelectric tau of 1e22 H nuclei is small.
     expect(channelTransport(topHat(1.24e-4)).gas.atomic * 1e22).toBeLessThan(0.1);
   });
   it('gives the aperture an ideal view implies', () => {
-    near(apertureFor(211061, 1), 53100, 0.01);   // 1 arcsec at 21 cm needs 53 km
+    near(apertureFor(211061, 1), 53100, 0.01);
   });
 });

@@ -42,8 +42,20 @@ export const ringAngles = (n: number) => ask(null, c => c.rings(n));
 export const CLUSTER = { w: 960, h: 540, step: 32 / 60 * Math.PI / 180 / 960, steps: 110, rows: 54 } as const;
 export const clusterPart = (row: number, rows: number) => ask(null, c => c.merger(CLUSTER.w, CLUSTER.h, CLUSTER.step, row, rows, CLUSTER.steps));
 
-/** A source of light in a block of gas, box units (glow_view.py): its place; the cloud round it: strength, width, steepness, and a swept shell's radius and strength; finer threads: strength and scale. */
-export interface Site { at: Triple; core: readonly [number, number, number, number, number]; threads: readonly [number, number]; seed: number; /** Atoms a cm^3 at the mean, cm across the box, photons a second, seconds, clumping. */ n0: number; across: number; photons: number; seconds: number; clump: number;   axis: Triple; cosine: number }
+// source: cloud/early-universe glow_view.py
+export interface Site {
+  at: Triple;
+  core: readonly [number, number, number, number, number];
+  threads: readonly [number, number];
+  seed: number;
+  n0: number;
+  across: number;
+  photons: number;
+  seconds: number;
+  clump: number;
+  axis: Triple;
+  cosine: number;
+}
 export const FRONT = { a: 128, b: 256 } as const;
 export const blurred = (matter: ArrayLike<number>, n: number) => ask(matter, c => c.blurred(n));
 export function fronts(s: Site, gas: ArrayLike<number>, n: number, row = 0, rows: number = FRONT.a) {

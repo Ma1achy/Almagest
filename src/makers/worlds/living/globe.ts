@@ -26,7 +26,6 @@ const warped = (d: Vector3, f: number, a: number, s: number): Vector3 => {
 };
 const sum = (d: Vector3, f: number, n: number, H: number, s: number) => { let v = 0; for (let k = 0, a = 1; k < n; k++, a *= 2 ** -H, f *= 2.03) v += a * noise(d[0] * f, d[1] * f, d[2] * f, s + 13 * k); return v; };
 
-/** Degrees into a land of this outline, or out of it: less than nought. */
 function inland(o: NonNullable<Planet['outlines']>[number], lat: number, lon: number): number {
   let near = Infinity, inside = false; const wide = Math.max(0.05, Math.cos(lat * Math.PI / 180));
   for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
@@ -47,7 +46,6 @@ export function large(p: Planet, d: Vector3): Large {
   }
   return { land: 1.0 * sum(w, 0.85, 1, 1, s + 90) + 0.62 * sum(w, 1.9, 7, 0.85, s + 100) + 0.22 * range, range, rough: sat(0.25 + 0.9 * range + 0.18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, s + 270)) };
 }
-/** Height of the large forms, m: shelf, slope and deep floor under the sea; plains, uplands and the feet of ranges over it. */
 export function broad(l: Large, shore: number, p: Planet): number {
   const x = l.land - shore, up = 9.81 / p.gravity;
   if (x > 0) return up * (900 * x ** 1.35 + 1700 * l.range ** 1.6 * smooth(0, 0.35, x));
@@ -62,14 +60,11 @@ export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: numb
   return { h: h + wave * (210 - 148 * land + 300 * range * land), range, rough: sat(.22 + .9 * range + .18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, p.seed + 270)) };
 }
 
-/** One reach of a river: from node to node; ends in the grid's places, unit vectors; levels, m; m3 a second. */
 export const REACH = 10;
 export interface Globe {
   shore: number;
-  /** Nodes of the air's grid: mean warmth at sea level, K; rain, m a year; cloud: share under heaped, layered and high cloud; mean wind, m/s east and north. */
   warmth: Float32Array; rain: Float32Array; heaps: Float32Array; decks: Float32Array; high: Float32Array; east: Float32Array; north: Float32Array;
   moist: Float32Array; flows: Float32Array;
-  /** Share of land within some 190 km: 0 far out, 1 far inland; nothing where there is no sea. */
   inland: Float32Array;
   rivers: Float32Array;
   lakes: Float32Array;
@@ -93,7 +88,6 @@ export const level = (p: Planet, sin: number): number => warmthAcross(bandsOf(p)
 const starUp = (d: Vector3) => d[0];
 export const daylight = (p: Planet, d: Vector3): number => p.still ? smooth(-0.03, 0.1, starUp(d)) : 1;
 export const levelAt = (p: Planet, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
-/** Warmth at sea level in even shares of the surface, `u` from 0 to 1: for means over a whole world. */
 export const levelOver = (p: Planet, u: number): number => level(p, p.still ? 2 * u - 1 : u);
 export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
 export const cellEdge = (p: Planet) => clamp(30 * (86164 / p.day) ** -0.4, 14, 80) * Math.PI / 180;
@@ -246,7 +240,6 @@ function sorted(rivers: Float32Array, lakes: Float32Array, radiusM: number): { s
   return { start, list: Uint32Array.from(list) };
 }
 export const VALLEY_M = 42000;
-/** How far from its middle a lake of this radius may still shape the ground, m: its ragged edge, its banks (livingSheet) and the waves that bend the place. Every sheet must know all lakes in this reach, or two side by side disagree on their seam. */
 export const lakeReachM = (r: number) => 2.6 * r + 14000;
 export function cellOf(d: Vector3): number {
   const x = Math.abs(d[0]), y = Math.abs(d[1]), z = Math.abs(d[2]), a = x >= y && x >= z ? 0 : y >= z ? 1 : 2, m = Math.abs(d[a]!), f = 2 * a + Number(d[a]! < 0), q = (v: number) => Math.min(BIN_SIDE - 1, Math.floor((v / m + 1) * BIN_SIDE / 2));

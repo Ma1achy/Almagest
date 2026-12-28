@@ -4,7 +4,7 @@ struct AutoExposureUniform {
   cfg0: vec4<f32>,
   cfg1: vec4<f32>,
   cfg2: vec4<f32>,
-  // The subject (meter-subject.ts): xy = its middle, z = its radius, pixels, w = weight of a block on it over one beside it
+  // source: camera/meter/subject.ts, block weights inside the projected subject
   cfg3: vec4<f32>,
   response: vec4f,
   sky: vec4f,
@@ -16,7 +16,6 @@ struct AutoExposureUniform {
   channel_exposure: vec4f,
   world: vec4f,
   world_: vec4f,
-  // The strongest sun in the picture: xy = its place, z = radius about it that a film does not meter, pixels, w = how much of the picture is film.
   sun: vec4f,
   sky_side: vec4f,
   lit: vec4f,

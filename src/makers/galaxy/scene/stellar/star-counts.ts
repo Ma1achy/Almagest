@@ -19,10 +19,9 @@
 export const LF_M0 = -8;
 export const LF_DM = 1;
 export const LF_N = 25;
-/** Brightest absolute G magnitude the diffuse population holds. */
 export const LF_TOP = -2.5;
 
-// M_G = -8 .. 16 in steps of 1.
+// source: Absolute G magnitude grid −8 to 16 in unit steps.
 const LOG_PHI = [
   -9.5, -9.0, -8.4, -7.8, -7.2, -6.6, -6.1, -5.6, -4.9, -4.1, -3.6, -3.25, -2.85,
   -2.55, -2.4, -2.35, -2.3, -2.2, -2.1, -2.0, -1.95, -1.9, -1.95, -2.0, -2.1,

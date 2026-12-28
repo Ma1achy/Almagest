@@ -14,38 +14,35 @@ export interface Planet {
   crust?: import('../../../universe/elements').Inventory;
   solution?: import('../../../universe/systems/air/layers').PlanetMix['solution'];
   seed: number;
-  /** m s-2; Gyr */
-  gravity: number; age: number;
-  /** Share of the surface under the sea, 0 to 1. */
+  gravity: number;
+  age: number;
   water: number;
-  /** Its lands, where they are known: outlines in degrees of latitude and longitude. Then `water` does not count. */
   outlines?: readonly (readonly (readonly [lat: number, lon: number])[])[];
   tectonics?: { seed: number; heat: number; grain: number };
-  /** What that water takes, 1/m at 0.61, 0.55 and 0.465 um, where it is not the sea of an earth. */
   takes?: readonly [number, number, number];
   sea?: Partial<Water>;
-  /** Mean warmth at sea level, K. */
   warmth: number;
-  pressure: number; gases: Gases;
-  /** Depth of its haze or dust at 0.55 um over level ground, and what it is. */
-  haze: number; hazeKind: 'salt' | 'dust' | 'tar' | 'damp' | 'fine' | 'clear' | 'spray' | 'ice' | 'red' | 'soot' | 'sulphur';
-  /** What lies in its lakes and rivers, where that is not water: how it bends light, and the warmth, K, below which it is ice. */
-  liquid?: { index: number; freezes: number; /** Light lost in it, 1/m, and what a deep body of it sends back, at the three colours of old makers (makers/worlds/land/paint.ts PAINT_UM). Left out: clear water. */ takes?: readonly number[]; deep?: readonly number[] };
-  /** Colour of its bare ground, as a look rather than a measurement: light sent back at 0.61, 0.55 and 0.465 um, linear, 0 to 1. Its soils keep their differences; leaves and snow stay as they are, and so does its heat. Absent: its soils' own. */
+  pressure: number;
+  gases: Gases;
+  haze: number;
+  hazeKind: 'salt' | 'dust' | 'tar' | 'damp' | 'fine' | 'clear' | 'spray' | 'ice' | 'red' | 'soot' | 'sulphur';
+  liquid?: { index: number; freezes: number; takes?: readonly number[]; deep?: readonly number[] };
   ground?: readonly [number, number, number];
   leaf?: Pigment;
   past?: Past;
   imagined?: number;
   suns?: number;
-  /** Seconds a turn, and the pole's tilt, rad. */
-  day: number; tilt: number;
+  day: number;
+  tilt: number;
   sky?: ClimateSky;
   still?: boolean;
-  /** Direction of that tilt, rad: 0 square to the line to the sun when its year begins (even days and nights), a quarter turn: a pole towards the sun. */
   lean?: number;
   giant?: boolean;
   like?: 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' | 'puffy' | 'helium' | 'spinner' | 'dwarf' | 'losing';
-  clouds?: 'off' | 'cheap' | 'usual' | 'fine' | 'still';   weather?: 'first-earth'; waves?: 'off' | 'on'; rivers?: boolean;
+  clouds?: 'off' | 'cheap' | 'usual' | 'fine' | 'still';
+  weather?: 'first-earth';
+  waves?: 'off' | 'on';
+  rivers?: boolean;
 }
 
 export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * Math.log10(p.pressure / 101325);
@@ -78,7 +75,6 @@ export const wetGround = (l: { planet?: Planet }) => !!l.planet && wet(l.planet)
 export const landOf = (p: Planet) => p.giant ? undefined : { ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
 export interface BodyLike { mix?: import('../../../universe/systems/air/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number;   still?: boolean }
-/** What a world's own past makes of its air and leaves. `world`: its seed in the chain; `star`: its sun's warmth, K; `light`: of its sun, over what the Earth gets. */
 export interface Past { world: number; star: number; light: number }
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // source: Kiang et al. 2007

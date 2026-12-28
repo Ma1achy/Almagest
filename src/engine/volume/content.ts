@@ -5,7 +5,6 @@ import { discContent, type Vector3, type VtContent } from './tree/residency';
 export const GAS_OFFSETS = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,
   count: GasParams.float('clouds', 'count'), near: GasParams.float('clouds', 'near') } as const;
 
-/** Radius of a galaxy's halo of dust, scene units. */
 export const HALO_R = 5;
 export const discThick = (lifted: number) => Math.max(8 * lifted, 0.05);
 
@@ -24,7 +23,8 @@ export function sceneContent(parts: { content: VtContent; R: number[]; s: number
   };
   return {
     holds: (lo, e) => inHalo(lo, e) || parts.some(p => { const b = toCanon(p, lo, e); return p.content.holds(b.lo, b.e); }),
-    level: (lo, e) => Math.min(cap, Math.max(-64, ...parts.map(p => { const b = toCanon(p, lo, e); return p.content.holds(b.lo, b.e) ? p.content.level(b.lo, b.e) : -64; }))),
+    level: (lo, e) => Math.min(cap, Math.max(-64, ...parts.map(p => { const b = toCanon(p, lo, e);
+    return p.content.holds(b.lo, b.e) ? p.content.level(b.lo, b.e) : -64; }))),
     full: () => parts.length > 1,
   };
 }

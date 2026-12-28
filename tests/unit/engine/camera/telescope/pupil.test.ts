@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { atRotator, ocularRmsNm, evaluatePupilSample, pupilPhaseScale } from '../../../../../src/engine/camera/optics';
+import { atRotator, ocularRmsNm } from '../../../../../src/engine/camera/optics';
+import { evaluatePupilSample, pupilPhaseScale } from '../../../../../src/engine/camera/telescope/pupil';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../src/engine/config/physical-cameras.gen';
 import { REGISTERED_BANDS } from '../../../../../src/makers/galaxy/spectrum/bands.gen';
 
@@ -98,7 +99,7 @@ it('maps the posterior pole scale to an equal-area foveal cone sample',()=>{
 });
 
 it('uses local MCP pulse height independently on each ultraviolet detector',async()=>{
-  const {registeredFwhm}=await import('../../../../../src/engine/camera/telescope/psf');
+  const { registeredFwhm } = await import('../../../../../src/engine/camera/telescope/response');
   const uv=cameras.galex_uv;
   expect(registeredFwhm(uv,.155)).toBe(4.2);
   expect(registeredFwhm({...uv,pulseFuv:7},.155)).toBe(5.58);
@@ -152,7 +153,8 @@ it('delivers one unresolved ridge per ground spike beyond the pupil FFT and cons
 });
 
 it('resolves a compact foveal core with faint wings on the native grid', async () => {
-  const {bandKernel, kernelFwhm} = await import('../../../../../src/engine/camera/telescope/psf');
+  const { bandKernel } = await import('../../../../../src/engine/camera/telescope/psf');
+  const { kernelFwhm } = await import('../../../../../src/engine/camera/telescope/response');
   const k = bandKernel(cameras.human_eye, .55);
   const i = (k.flux.length-1)/2;
   expect(kernelFwhm(k)).toBeLessThan(2);

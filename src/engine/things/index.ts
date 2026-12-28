@@ -1,3 +1,4 @@
+import { broken } from '../../core/result';
 import { ItemIndex } from './items';
 import type { AnyKind, Cell } from './kind';
 import type { Item } from '../../makers/records/things';
@@ -9,6 +10,11 @@ import { remember } from '../surface/level/decisions';
 export type Chosen = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 const landsOf = (scene: BodyScene): unknown[] => [scene.laid, ...scene.spheres.flatMap(s => [s.land, s.planet, s.air])];
+function hasRecords(items: readonly Item<unknown, unknown>[]): items is readonly Item<object, object>[] {
+  const record = (value: unknown) => typeof value === 'object' && value !== null;
+  return items.every(item => record(item.data) && (!item.pieces || item.pieces.every(record)));
+}
+
 export class Things {
   private visible: readonly Draw[] = [];
   shown(draws: readonly Draw[]) {
@@ -47,7 +53,11 @@ export class Things {
   wantedIn(kinds: readonly AnyKind[], scene: BodyScene): boolean {
     return this.index.size > 0 || Object.keys(this.on ?? this.ownOf(kinds, scene, landsOf(scene))).length > 0;
   }
-  put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[]): void { this.index.put(cell, kind, items); this.changed(); }
+  put(cell: Cell, kind: AnyKind, items: readonly Item<unknown, unknown>[]): void {
+    if (!hasRecords(items)) broken(`Give '${kind.id}' a record for each item and piece`);
+    this.index.put(cell, kind, items);
+    this.changed();
+  }
   drop(cell: Cell, kind?: AnyKind): void { this.index.drop(cell, kind); this.changed(); }
   get none(): boolean { return this.index.size === 0 && Object.keys(this.chosen).length === 0; }
   private changed(): void { this.edits++; this.onChange?.(); }

@@ -7,9 +7,7 @@ export const TIDE_CELLS = 21;
 export const TIDE_CELL_COUNT = 441;
 export const TIDE_GN = 48;
 export const TIDE_GV = 49;
-/** header words */
 export const TIDE_HEADER = 10;
-/** words per grid vertex: plate x, plate y, depth scale */
 export const TIDE_VW = 3;
 // source: app23.js:L834, L1250
 export const TEAR = 1.8;
@@ -109,7 +107,7 @@ export class TideData {
     }
   }
 
-  /** `tide_nn`: `tidal(g, false)(x, y)` at a point in tile units, the 4 nearest by (distance, index). */
+  // source: tidal(g, false), four nearest neighbours ordered by distance then index
   nn(g: number, x: number, y: number): [number, number, number] {
     const { starOff, offOff, idsOff } = this.L;
     const nx = Math.min(Math.max(f(x * 2), -1), 1);

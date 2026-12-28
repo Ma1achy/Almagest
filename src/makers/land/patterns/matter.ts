@@ -1,5 +1,4 @@
 import { broken } from '../../../core/result';
-// One record for each rock, soil, sand, ice and salt; one routine that turns a record into height, colour and gloss at any scale. Heights in metres along the ground's normal.
 import { BED_SAMPLE, CELL_SAMPLE, COST, PACK_SAMPLE, WAVE_SAMPLE, bed, bit, cell2D, cell3D, crest, fractalNoise2D, fractalNoise3D, hash, hex, mix, noise2D, noise3D, pack, sat, smooth, wave } from './lib.ts';
 import { type Mineral, type RGB, blend, coat, spectrum } from './light.ts';
 import { type Out, type Site, over, stain, tint } from './tiles.ts';
@@ -13,7 +12,7 @@ export interface Rock {
     beds?: { L: number; step: number; tone: number; lam?: number; dip?: [number, number]; cross?: number; folds?: number };
     crack?: { kind: 'block' | 'slab' | 'column' | 'shell'; L: number; open: number; step: number; stretch?: number; turn?: number };
     pits?: { L: number; deep: number; share: number };
-    /** Coats: iron rust along cracks, black desert varnish or dirt on old faces, lichen. 0..1 */ rust?: number; dark?: number; lichen?: number;   mottle?: number;
+     rust?: number; dark?: number; lichen?: number;   mottle?: number;
 }
 export const ROCK: Record<string, Rock> = {
   granite: { of: { quartz: 0.30, orthoclase: 0.33, albite: 0.27, biotite: 0.10 }, grain: 0.0055, show: [['quartz', 0.30], ['orthoclase', 0.36], ['albite', 0.34]], flakes: 0.10, rough: 0.012, a: 0.7, crack: { kind: 'block', L: 1.7, open: 0.02, step: 0.10, stretch: 1.6 }, rust: 0.35, dark: 0.25, lichen: 0.35, mottle: 0.10 },
@@ -36,7 +35,6 @@ export const COATS = { RUST, RED, DARK };
 export const LICHEN = [blend({ lichenGrey: 1 }), blend({ lichenBlack: 1 }), blend({ lichenOrange: 1 }), blend({ lichenGreen: 1 })];
 function make(R: Rock): Made { let m = made.get(R); if (!m) { let u = 0; const t = (R.show ?? []).reduce((a, b) => a + b[1], 0); m = { c: blend(R.of), g: (R.show ?? []).map(([n, w]) => ({ c: blend({ [n]: 1 }), upto: (u += w / t) })), k: [0, 0, 0] }; if (m.g.length) { const a: RGB = [0, 0, 0]; let p = 0; for (const g of m.g) { for (let i = 0; i < 3; i++) a[i]! += g.c[i]! * (g.upto - p); p = g.upto; } for (const g of m.g) for (let i = 0; i < 3; i++) g.c[i]! *= m.c[i]! / a[i]!; } made.set(R, m); if (made.size > 400) broken('rock records are being built at every call'); } return m; }
 export const bodyColour = (R: Rock): RGB => make(R).c;
-/** What the body of a rock knows about a point on it, when it has one (makers/land/rock-look/blocks.ts, columns.ts): the piece, how far its nearest joint is (m), its strength, and its age 0..1. */
 export interface Piece { id: number; edge: number; hard: number; bed: number; age: number }
 const cells = (wall: boolean, x: number, y: number, z: number, s: number, j = 0.95) => { if (wall) cell3D(x, y, z, s); else cell2D(x, y, s, j); };
 export const along = (Q: Site): number => { const a = Math.round(Math.atan2(Q.gy, Q.gx) / 0.7853981634) * 0.7853981634; return Q.y * Math.cos(a) - Q.x * Math.sin(a) + 13.7 * a; };
@@ -69,7 +67,6 @@ export function lichen(share: number, Q: Site, S: Out, s: number, gold = 0.03): 
   const { x, y, fp } = Q, z = Q.at, wall = Q.slope > 0.8 || Q.solid, like = sat(0.35 + 0.75 * Q.nz) * sat(0.45 + 0.8 * noise3D(x / 0.9, y / 0.9, z / 0.7, s + 20)); share *= like; if (share < 0.01) return;
   for (let q = 0; q < 3; q++) { const L = q === 0 ? 0.17 : q === 1 ? 0.07 : 0.026; if (L < 2 * fp) { over(S, LICHEN[0]!, share * 0.16); break; } const wob = 0.10 * noise3D(x / L * 3, y / L * 3, z / L * 3, s + q) + 0.06 * noise3D(x / L * 8, y / L * 8, z / L * 8, s + 5 + q); cells(wall, x / L, y / L, z / L, s + 10 + q, 1); const id = CELL_SAMPLE.id; if (bit(id, 0) > share * (q ? 1.2 : 0.8)) continue; const R = 0.10 + 0.34 * bit(id, 10) ** 1.6, d = CELL_SAMPLE.d1 + wob; if (d > R) continue; const k = bit(id, 20), c = k < gold ? 2 : k < 0.62 ? 0 : k < 0.86 ? 1 : 3, rim = smooth(R, R - 0.07, d), crumb = 0.45 + 0.55 * sat(0.7 + 0.8 * noise3D(x / L * 13, y / L * 13, z / L * 13, s + 30)), old = 1 - 0.35 * smooth(0.6 * R, 0, d); over(S, LICHEN[c]!, 0.62 * rim * crumb * old * smooth(2, 4, L / fp), 0.80 + 0.25 * smooth(0.6 * R, R, d)); S.h += 0.0006 * rim * crumb; S.a = mix(S.a, 1, rim); }
 }
-/** Broken pieces of a rock lying loose. D largest, m; every size down to the pixel, each half the last. */
 export function rubble(R: Rock, D: number, cover: number, round: number, flat: number, Q: Site, S: Out, s: number, bedC: readonly number[], kinds?: readonly Rock[], small = Math.min(D, 0.004), grow = 1.08): void {
   const m = make(R), fp = Q.fp; tint(S, bedC); S.h += 0.1 * D * fractalNoise2D(Q.x, Q.y, 4 * D, 0.7, fp, s + 3, 3) * 0.3; pack(Q.x, Q.y, D, Math.max(small, D / 2 ** Math.max(0, Math.floor(Math.log2(D / (1.3 * fp))))), cover, round, flat, fp, s, grow); const far = Math.max(0, 1 - D / (1.6 * fp)); S.a = 1;
   const lost = cover * (0.5 + 0.5 * far) * smooth(0.3, 2, fp / small); over(S, m.c, sat(lost), 0.92);
@@ -96,7 +93,6 @@ export function earth(c: readonly number[], D: number, Q: Site, S: Out, s: numbe
   const { x, y, fp } = Q; tint(S, c, 1 + 0.10 * fractalNoise2D(x, y, 1.7, 0.4, fp, s, 5)); S.a = 1; S.h += 0.35 * D * fractalNoise2D(x, y, 9 * D, 0.7, fp, s + 1, 8); pack(x, y, D, Math.max(D / 32, D / 2 ** Math.max(0, Math.floor(Math.log2(D / (1.4 * fp))))), 0.55, 0.5, 0.62, fp, s + 2, 1.05); if (PACK_SAMPLE.h > 0) { S.h += PACK_SAMPLE.h * 0.9 + 0.05 * PACK_SAMPLE.D * fractalNoise2D(x, y, 0.5 * PACK_SAMPLE.D, 0.7, fp, s + 8, 4); const t = 0.86 + 0.26 * bit(PACK_SAMPLE.id, 0) - 0.12 * smooth(0.6, 1, PACK_SAMPLE.r); S.r *= t; S.g *= t; S.b *= t; } else { S.r *= 0.86; S.g *= 0.84; S.b *= 0.82; }
   if (stones && share > 0) { const h0 = S.h, k: Out = { ...S, h: 0 }; pack(x + 3, y, 5 * D, Math.max(D / 4, 5 * D / 2 ** Math.max(0, Math.floor(Math.log2(5 * D / (1.4 * fp))))), share, 0.45, 0.6, fp, s + 90, 1.05); if (PACK_SAMPLE.h > 0.1 * D) { tint(k, bodyColour(stones), 0.8 + 0.4 * bit(PACK_SAMPLE.id, 0)); S.r = k.r; S.g = k.g; S.b = k.b; S.h = h0 + PACK_SAMPLE.h; } }
 }
-/** Snow: wind-packed, small dunes and cuts, or sun-cupped when old. cups 0..1. */
 export function snow(Q: Site, S: Out, s: number, cups: number, wind = 0.4, dirt = 0): void {
   const { x, y, fp } = Q; tint(S, SNOW, 0.97); S.a = 0.75; S.f0 = 0.03; if (cups < 1) { const l = 0.9, gx = Math.cos(wind), gy = Math.sin(wind), a = (x * gx + y * gy) / 2.6, b = (y * gx - x * gy); S.h += (1 - cups) * 0.022 * (fractalNoise2D(a, b * 0.9, l, 0.95, fp, s, 7) + 0.7 * Math.max(0, noise2D(a / 0.5, b / 0.42, s + 9)) * smooth(0, 1, noise2D(a / 2, b / 2, s + 10))); }
   if (cups > 0) { const L = 0.42; if (L > 2 * fp) { const wx = 0.12 * noise2D(x / L, y / L, s + 3), wy = 0.12 * noise2D(x / L + 7, y / L, s + 4); cell2D(x / L + wx, y / L + wy, s + 5, 0.8); const e = CELL_SAMPLE.e; S.h += cups * L * 0.42 * (Math.min(CELL_SAMPLE.d1 * CELL_SAMPLE.d1, 0.6) * 1.0 + 0.10 * Math.exp(-e * 7)) * smooth(2, 5, L / fp); if (dirt) stain(S, RUST, dirt * 0.10 * smooth(0.25, 0, e)); } }

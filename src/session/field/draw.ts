@@ -63,7 +63,6 @@ export function webSlice(stand: Stand, page: FieldPage, universe: Frame, sceneFr
   cells(stand, page, i => [points[i]![0], points[i]![1], points[i]![2] + lift(raise, i) * LIFT * half]);
 }
 
-/** A square of the disc or of the system seen from its own plane: positions in kpc, or in the record's metres. */
 export function spaceSlice(stand: Stand, page: FieldPage, sideStep: number, raise?: Raise) {
   const flip = outward({ spec: { seed: page.seed! } } as Parameters<typeof outward>[0]);
   const up = flip([0, 0, 1]), half = Math.abs(page.positions[3 * (page.side - 1)]! - page.positions[0]!) / 2;

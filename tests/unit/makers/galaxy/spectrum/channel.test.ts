@@ -1,26 +1,52 @@
+import { channelNotes } from '../../../../../src/makers/galaxy/spectrum/passbands';
 import { describe, expect, it } from 'vitest';
 import {
-  BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
+  BAND_LUT_HEADER_VEC4S as H,
+  BAND_LUT_N_AGE as A,
+  BAND_LUT_N_STAR as N,
+  SURVEY_PRESETS,
+  channelGrainOptics,
+  compileBandLut,
 } from '../../../../../src/makers/galaxy/spectrum/spectra';
+import { bandScattering } from '../../../../../src/makers/galaxy/spectrum/photometry';
+import { channelExposure, hydrogenLineFlux, compileLineTapLut, drawsClearGas, idealSpectralView, lineTapWavelengthsUm } from '../../../../../src/makers/galaxy/spectrum/lines';
 import type { ObsState } from '../../../../../src/makers/galaxy/obs';
 import { grainK } from '../../../../../src/makers/galaxy/physics/dust/grain';
 import { nuOfUm, umOfNu } from '../../../../../src/core/light/spectrum-domain';
 import { freeFreeEmissivity } from '../../../../../src/makers/galaxy/physics/spectrum/freefree';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../../../../../src/makers/galaxy/physics/spectrum/passband';
 
-const obs = (um: [number, number, number], widths?: ObsState['bandWidths']) => ({
+type BandObservation = Parameters<typeof compileBandLut>[0];
+const obs = (um: [number, number, number], widths?: ObsState['bandWidths']): BandObservation => ({
   surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: um, bandWidths: widths,
-  bandLabels: ['', '', ''], distanceMpc: 10, redshiftZ: 0, presentMode: 1,
-}) as unknown as ObsState;
+  distanceMpc: 10, redshiftZ: 0, presentMode: 1,
+});
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
-const light = (o: ObsState, c = 0) => {
+const light = (o: BandObservation, c = 0) => {
   const l = compileBandLut(o).lut;
   return { star: l[4 * (H + 4 * A + A - 3) + c]!, neb: l[4 * (H + N + 4 * A + 2) + c]!, dust: l[4 * (H + 2 * N + 24) + c]! };
 };
 
+it('isolates the redshifted Balmer lines from continuum and dust', () => {
+  const rest = lineTapWavelengthsUm(0);
+  const shifted = lineTapWavelengthsUm(1);
+  expect(shifted).toEqual(rest.map(um => 2 * um));
+  const observation = { ...obs(shifted), redshiftZ: 1 };
+  expect(bandScattering(observation).restUm).toEqual(rest);
+  expect(idealSpectralView(observation, 'ideal_space')).toBe(true);
+  expect(drawsClearGas(observation, [1, 1, 0])).toBe(true);
+  const { lut, kExt } = compileLineTapLut(observation);
+  expect(drawsClearGas(observation, kExt)).toBe(false);
+  const original = compileBandLut(observation).lut;
+  const continuum = lut.subarray(4 * H, 4 * (H + N));
+  const lines = lut.subarray(4 * (H + N), 4 * (H + 2 * N));
+  expect(continuum.every((value, i) => value === (i % 4 === 3 ? original[4 * H + i] : 0))).toBe(true);
+  expect(lines.some((value, i) => i % 4 !== 3 && value > 0)).toBe(true);
+  expect(lut.subarray(4 * (H + 2 * N)).every(value => value === 0)).toBe(true);
+});
+
 describe('continuous wavelength', () => {
   it('draws the same light through both quadratures where they meet', () => {
-    // The table's own filter ends at 704 um and 0.172 um; the general average takes over.
     for (const um of [703, 0.1725]) {
       const a = light(obs([um * 0.995, um, um])), b = light(obs([um * 1.01, um, um]));
       near(a.star, b.star, 0.06);
@@ -33,7 +59,6 @@ describe('continuous wavelength', () => {
     const a = light(obs([1e4, 1, 1], [0.01, null, null])), b = light(obs([1e5, 1, 1], [0.01, null, null]));
     near(a.star / b.star, 100, 0.01);
     near(a.neb / b.neb, freeFreeEmissivity(nuOfUm(1e4), 8000) / freeFreeEmissivity(nuOfUm(1e5), 8000), 0.01);
-    // Spinning dust makes dust brighter at 1.4 cm than its thermal tail at 3 mm falls to.
     expect(light(obs([1.4e4, 1, 1], [0.1, null, null])).dust).toBeGreaterThan(light(obs([5e3, 1, 1], [0.1, null, null])).dust);
   });
 
@@ -52,11 +77,10 @@ describe('continuous wavelength', () => {
     expect(v!.missingEmission).toEqual([]);
   });
   it('draws the 21 cm line with the power of the standard column', () => {
-    // N_HI = 1.813e18 int T_B dv for A = 2.8843e-15 /s (the usual 1.823e18 is for the older 2.868e-15): a sheet of N atoms per cm^2 against its brightness temperature, 2 k nu^2 / c^2 T.
+    // source: N_HI = 1.813e18 ∫ T_B dv for A = 2.8843e-15/s. The 1.823e18 coefficient uses A = 2.868e-15/s.
     const width = 0.001, [f, optical] = hydrogenLineFlux(obs([211061.14, 0.55, 1], [width, null, null]));
     const N = 1e21, nu = 1.420405751768e9, dv = width * 2.99792458e5, T = N / 1.813e18 / dv;
     const area = 4 * Math.PI * (10 * 3.0856775814913673e24) ** 2;
-    // Isotropic: 4 pi times the sheet's surface brightness is its emission per cm^2.
     near(f * 3.631e-29 * area * N / (4 * Math.PI), 2 * 1.380649e-16 * nu ** 2 / 2.99792458e10 ** 2 * T, 0.005);
     expect(optical).toBe(0);
     expect(hydrogenLineFlux({ ...obs([211061.14, 1, 1], [width, null, null]), redshiftZ: 0.023 })[0]).toBe(0);

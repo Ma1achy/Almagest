@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
 import { computeMonochromaticFourierPsf } from '../../../../../src/engine/camera/optics';
 import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../../../../src/engine/config/physical-cameras.gen';
-import { bandKernel, integralImage, telescopeKernels } from '../../../../../src/engine/camera/telescope/psf';
+import { bandKernel, telescopeKernels } from '../../../../../src/engine/camera/telescope/psf';
+import { integralImage } from '../../../../../src/engine/camera/telescope/blocks';
 import { measure, transfer, sample, crossing } from '../../../../psf/measure';
 
 const pi = Math.PI;
-// Independent Bessel integral (integer orders, Schläfli representation).
+// source: Schläfli integral for Bessel functions of integer order
 function j(order:number, x:number) {
   let sum=0;
   for (let i=0; i<96; i++) {

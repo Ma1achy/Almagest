@@ -1,7 +1,7 @@
 // source: cloud/living-places adea8756b, photoreal/tools/objects/living-places/between.ts
 // What lies between the plants. Each thing has a maker: trees drop leaves, twigs and boughs, fungi and moss eat them, animals dig, tread and shed, water stands in hollows, spiders hang nets.
 import { type Affine, Mesh, Rand, Scene, TAU, UNIT, type Vector3, add, along, cross, frame, hash4, mad, mix, noise, resmooth, sat, scale, smooth, sub, tube, unit } from '../growth/kit';
-import { litter, plant } from '../herbs/plants';
+import { litter, plant, stone } from '../herbs/plants';
 import { ready, type Look } from '../growth/tree';
 import type { Species } from '../growth/grow';
 import type { Stem } from './place';
@@ -40,6 +40,11 @@ export function underTrees(sc: Scene, L: Country, W: Wood, o: Lie & { leaves?: n
   for (const f of W.fallen) { const d = Math.hypot(f.x + Math.cos(f.turn) * f.L / 2 - e[0], f.y + Math.sin(f.turn) * f.L / 2 - e[1]); if (d > 170) continue; let hit = false; for (let i = 0; i <= 12; i++) { const t = i / 12; if (Math.hypot(f.x + Math.cos(f.turn) * f.L * t - e[0], f.y + Math.sin(f.turn) * f.L * t - e[1]) < 1.1 + f.r) hit = true; } if (hit) continue; trunk(sc, L, f, d < 26, o.look, wet); n.trunks++; }
   return n; }
 
+// source: cloud/buildings 18d744f11 living-places/between.ts
+export function stones(sc: Scene, land: Land, o: Lie & { much: number; col?: Vector3; max?: number }): number {
+  const shapes = Array.from({ length: 9 }, (_, i) => stone(sc, i, U(i, 1), i < 5 ? 26 : 16, o.col));
+  return stonePositions(land, o, (i, m, tint) => sc.put(shapes[i]!, m, tint));
+}
 export function stonePositions(L: Land, o: Lie & { much: number; max?: number }, put: (i: number, m: Affine, tint: Vector3) => void, clip?: readonly [number, number, number, number]): number {
   let n = 0;
   const e = o.eye;

@@ -1,8 +1,8 @@
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'._";
 const ROWS = `EHHVHHH UHHUHHU FGGGGGF UHHHHHU VGGUGGV VGGUGGG FGGJHHE HHHVHHH V44444V 31111HE HIKOKIH GGGGGGV HRLLHHH HPLLJHH EHHHHHE UHHUGGG EHHHLID UHHUKIH FGGE11U V444444 HHHHHHE HHHHHA4 HHHLLRH HHA4AHH HHA4444 V1248GV EHJLPHE 4C4444E EH1248V U11E11U HHHV111 VGGU11U EGGUHHE V124444 EHHEHHE EHHF11E 000E000 4400000 0000044 000000V`.split(' ');
 export const drawable = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/ß|ẞ/g, 'SS').replace(/Æ/g, 'AE').replace(/Ø/g, 'O').replace(/Œ/g, 'OE').replace(/’/g, "'");
-/** Calls `dot` for every filled pixel; returns the width in pixels. */
-export function letters(s: string, dot: (x: number, y: number) => void): number {
+type Pixels = number;
+export function letters(s: string, dot: (xPx: Pixels, yPx: Pixels) => void): Pixels {
   let x = 0;
   for (const c of drawable(s)) {
     const g = ROWS[CHARS.indexOf(c)];

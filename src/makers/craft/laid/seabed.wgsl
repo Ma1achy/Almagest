@@ -1,6 +1,4 @@
-// Rock of the alien seas: `coat` and `crust` of makers/alien-seas/core/planet-ocean/src/alien/land.rs and `ice_from_below` of makers/alien-seas/core/planet-ocean/src/dive/trace.rs (cloud/alien-seas-2 289eefed4), line by line, in three of their eight bands. A row, by
-// src/makers/alien-seas/rock.ts: 0 kind, 1 form (1 springs and towers, 2 basin, 3 blocks and slopes, 0 the others), 2 seed, then colours, each in one number: 3 loose ground, 4 rock, 5 stain, 6 film, 7 other film, 8 white
-// mineral, 9 rust; 10 cover of the film, 11 share of the other, 12 level of the brine. l: on the maker's own axes.
+// source: makers/alien-seas/core/planet-ocean/src/alien/land.rs, dive/trace.rs (cloud/alien-seas-2 289eefed4)
 var<private> bed_at: vec3f;
 var<private> bed_fp: f32;
 var<private> bed_seed: u32;
@@ -55,7 +53,6 @@ fn bed_done(r: vec3f, through: vec3f, n: vec3f, n0: vec3f) -> Matter {
   tissue.plain = n0;
   return hide;
 }
-// q: how much white mineral, and what it is of (0 rock, 1 to 2 a piece of rock, 2 to 3 of what stains it, by its shade; 4 ice); near: 1 where the shape is fine; open: share of the open water it sees.
 fn bed_matter(o: u32, q: vec2f, near: f32, open: f32, p: vec3f, n0: vec3f, fp: f32) -> Matter {
   let form = u32(old_f(o + 1u));
   bed_at = p; bed_fp = fp; bed_seed = u32(old_f(o + 2u));

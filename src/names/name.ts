@@ -12,8 +12,8 @@ import type { GalaxyAt } from '../universe/address/index';
 import { isAddress, worldKind, type StarAt, type Where } from './place/where';
 import { MOON, RINGED, WORLD } from './words';
 
-/** Side of a region, Mpc. */
-export const REGION = 256;
+type Megaparsec = number;
+export const REGION: Megaparsec = 256;
 export interface Named {   name: string;   full: string }
 
 const floor = (c: readonly number[], n: number) => c.map(v => Math.floor(v / n)) as Vec3;

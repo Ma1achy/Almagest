@@ -19,10 +19,21 @@ export default {
     { order: 3, id: 'lod', label: 'Level of detail', sentence: 'Show the first dust level against the light.', scale: 'Blue 0, green 1, amber 2, pink 3 or more', mode: 3 },
     { order: 5, id: 'scattering', label: 'Scattering', sentence: 'Show scattered light alone.', scale: 'Display black 0 to white 1', mode: 6 },
     { order: 6, id: 'population', label: 'Stellar population', sentence: 'Show which kind of star each point stands for.', scale: 'One hue per stellar archetype', mode: 4 },
-    { order: 8, id: 'volume', label: 'Volume cells', sentence: 'Draw the cells the march reads. Late ones are counted apart.', scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'dust', aliases: ['missing'] },
+    {
+      order: 8, id: 'volume', label: 'Volume cells',
+      sentence: 'Draw the cells the march reads. Late ones are counted apart.',
+      scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'dust',
+      aliases: ['missing']
+    },
     { order: 9, id: 'gas', label: 'Gas cells', sentence: 'Draw the cells that hold gas.', scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'gas' },
-    { order: 10, id: 'ionised', label: 'Ionised gas cells', sentence: 'Draw the cells that hold ionised regions.', scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'ionised' },
-    { order: 11, id: 'stars', label: 'Star cells', sentence: 'Draw the cells the near stars come from.', scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'stars' },
+    {
+      order: 10, id: 'ionised', label: 'Ionised gas cells', sentence: 'Draw the cells that hold ionised regions.',
+      scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'ionised'
+    },
+    {
+      order: 11, id: 'stars', label: 'Star cells', sentence: 'Draw the cells the near stars come from.',
+      scale: 'Red for the largest through green to violet for the finest, with a key', channel: 'stars'
+    },
     { order: 30, id: 'clouds', label: 'Clouds', sentence: 'Count cloud records read from march lists.' },
     { order: 31, id: 'regions', label: 'Gas regions', sentence: 'Count ionised region records read from march lists.' },
     { order: 32, id: 'shells', label: 'Shells', sentence: 'Count shell records read from march lists.' },

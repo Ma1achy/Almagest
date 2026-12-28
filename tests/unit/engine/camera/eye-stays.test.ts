@@ -40,30 +40,53 @@ describe.each(scenes)('%s', (_, begin) => {
   it('is back as it was once the first camera is taken again', () => {
     const wrong: string[] = [], list = all(begin()), hubble = list.find(d => d.name === 'Hubble ACS')!;
     for (const startDevice of [hubble, list.find(d => d.name === 'Ideal space camera')!]) for (const d of list) {
-      const s = begin(); film.useDevice(s, startDevice); const eye = cameraEye(s.camera), before = [reach(s.camera), s.camera.digitalZoom ?? 1]; film.useDevice(s, d); film.useDevice(s, startDevice);
-      if (JSON.stringify(cameraEye(s.camera)) !== JSON.stringify(eye)) wrong.push(`${startDevice.name}, ${d.name}: eye`); if (!nearly(reach(s.camera), before[0]!) || (s.camera.digitalZoom ?? 1) !== before[1]) wrong.push(`${startDevice.name}, ${d.name}: lens ${before[0]} to ${reach(s.camera)}`);
+      const s = begin();
+      film.useDevice(s, startDevice);
+      const eye = cameraEye(s.camera), before = [reach(s.camera), s.camera.digitalZoom ?? 1];
+      film.useDevice(s, d);
+      film.useDevice(s, startDevice);
+      if (JSON.stringify(cameraEye(s.camera)) !== JSON.stringify(eye)) wrong.push(`${startDevice.name}, ${d.name}: eye`);
+      if (!nearly(reach(s.camera), before[0]!) || (s.camera.digitalZoom ?? 1) !== before[1]) wrong.push(`${startDevice.name}, ${d.name}: lens ${before[0]} to ${reach(s.camera)}`);
     }
     expect(wrong).toEqual([]);
   }, 120000);
   it('stays so through all of them one after another', () => {
-    const s = begin(), list = all(s), eye = JSON.stringify(cameraEye(s.camera)), hubble = list.find(d => d.name === 'Hubble ACS')!; film.useDevice(s, hubble); const was = reach(s.camera);
-    for (const d of list) film.useDevice(s, d); film.useDevice(s, hubble); expect(JSON.stringify(cameraEye(s.camera))).toBe(eye); expect(reach(s.camera) / was).toBeCloseTo(1, 7);
+    const s = begin(), list = all(s), eye = JSON.stringify(cameraEye(s.camera)), hubble = list.find(d => d.name === 'Hubble ACS')!;
+    film.useDevice(s, hubble);
+    const was = reach(s.camera);
+    for (const d of list) film.useDevice(s, d);
+    film.useDevice(s, hubble);
+    expect(JSON.stringify(cameraEye(s.camera))).toBe(eye);
+    expect(reach(s.camera) / was).toBeCloseTo(1, 7);
   }, 60000);
 });
 it('says which lens a film camera needs for a far galaxy, and keeps its own near by', () => {
   const s = start('spiral'); film.useFilm(s, 'portra'); expect(s.camera.filmFocalMm).toBeGreaterThan(8 * 50); expect(reach(seen(s))).toBeCloseTo(reach(s.camera), 6);
-  s.camera.filmFocalMm = undefined; s.camera.mode = 'fly'; s.camera.fovYDeg = 45; s.camera.focalLength_mm = s.camera.sensorShortMm = undefined; film.useDevice(s, { name: '', film: 'portra' }); expect(s.camera.filmFocalMm).toBeUndefined(); expect(seen(s).focalLength_mm).toBe(filmDevice('portra').lens.focalMm);
+  s.camera.filmFocalMm = undefined;
+  s.camera.mode = 'fly';
+  s.camera.fovYDeg = 45;
+  s.camera.focalLength_mm = s.camera.sensorShortMm = undefined;
+  film.useDevice(s, { name: '', film: 'portra' });
+  expect(s.camera.filmFocalMm).toBeUndefined();
+  expect(seen(s).focalLength_mm).toBe(filmDevice('portra').lens.focalMm);
 });
 it('leaves alone what somebody has zoomed since', () => {
-  const s = start('spiral'), list = all(s); film.useDevice(s, list.find(d => d.name === 'WISE')!); Object.assign(s.camera, { zoom: s.camera.zoom * 1.7, framingCrop: (s.camera.framingCrop ?? 1) * 1.7 }); const eye = JSON.stringify(cameraEye(s.camera)), k = reach(s.camera);
+  const s = start('spiral'),
+    list = all(s);
+  film.useDevice(s, list.find(d => d.name === 'WISE')!);
+  Object.assign(s.camera, { zoom: s.camera.zoom * 1.7, framingCrop: (s.camera.framingCrop ?? 1) * 1.7 });
+  const eye = JSON.stringify(cameraEye(s.camera)), k = reach(s.camera);
   film.useDevice(s, list.find(d => d.name === 'Hubble ACS')!); expect(JSON.stringify(cameraEye(s.camera))).toBe(eye); expect(reach(s.camera) / k).toBeCloseTo(1, 6);
 });
 const SKY = [...new Set([...[...stageFor].filter(([, stage]) => stage === 'Scene' || stage === 'Propagation').map(([id]) => id), 'enableDeepField', 'universeSeed', 'universeAt', 'farSky',
   'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'enableForegroundStars', 'cirrusStrength', 'distanceMpc', 'redshiftZ', 'enableLensing', 'shearGamma', 'shearPhiDeg', 'web', 'webAge'])];
 describe('the sky', () => {
-  const sky = (s: Session) => Object.fromEntries(SKY.map(k => [k, (s.obs as unknown as Record<string, unknown>)[k]]));
+  const sky = (s: Session) => Object.fromEntries(SKY.map(k => [k, Reflect.get(s.obs, k)]));
   const skies: [string, Partial<Session['obs']>][] = [['as the scene has it', {}], ['switched off', { enableDeepField: false, enableForegroundStars: false, cirrusStrength: 0 }],
-    ['full', { enableDeepField: true, enableForegroundStars: true, cirrusStrength: .4, enableLensing: true, einsteinRadius: 1.2 }], ['of the universe itself', { enableDeepField: true, universeSeed: 7, farSky: true }]];
+    [
+      'full',
+      { enableDeepField: true, enableForegroundStars: true, cirrusStrength: .4, enableLensing: true, einsteinRadius: 1.2 }
+    ], ['of the universe itself', { enableDeepField: true, universeSeed: 7, farSky: true }]];
   it.each(skies)('%s stays with every camera in turn', (_, own) => {
     const wrong: string[] = [], s = start('spiral'); Object.assign(s.obs, own); const first = JSON.stringify(sky(s)), stars = JSON.stringify(s.params);
     for (const d of all(s)) {

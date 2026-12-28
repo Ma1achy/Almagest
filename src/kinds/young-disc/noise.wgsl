@@ -1,4 +1,4 @@
-// Noise of photoreal/tools/objects/planet-discs-2/volume.py (hsh, grad, gnoise, fbm), line by line; its twin is kinds/young-disc/core/src/noise.rs.
+// source: photoreal/tools/objects/planet-discs-2/volume.py (hsh, grad, gnoise, fbm); twin: kinds/young-disc/core/src/noise.rs
 fn hsh(i: i32, j: i32, k: i32, s: i32) -> u32 {
   var x = bitcast<u32>(i) * 1664525u + 1013904223u;
   var y = bitcast<u32>(j) * 1664525u + 1013904223u;

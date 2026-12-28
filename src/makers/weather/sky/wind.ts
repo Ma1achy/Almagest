@@ -1,24 +1,18 @@
 import { hourAngleAt, summerAt } from '../sun';
-import { stream } from '../../../core/stream/index';
 import type { Vector3 } from '../../../core/light/sunlight';
-import { seconds, steps, window, type Moment } from '../../../universe/time/clock';
+import type { Moment } from '../../../universe/time/clock';
 import { giantWeatherAt } from '../giants';
 import {
   advectedStreamCurl,
   clamp01,
   clampValue,
   cross3,
-  dot3,
-  drawUnit,
   eastNorthToTangent,
   lerpValue,
   smoothRange,
-  sphereNoiseWithGrad3,
   tangentProject,
   tangentToEastNorth,
   tropopauseHeightM,
-  unit3,
-  windowSeed,
 } from '../math';
 import {
   hadleyEdgeRad,
@@ -31,18 +25,12 @@ import {
 } from '../records';
 import { succeeded, type Result } from '../../../core/result';
 import type { WeatherError } from '../faults';
-import {
-  activeStormsAt,
-  dominantFrontAt,
-  rossbyRadiusM,
-  stormVelocityAt,
-  type StormRecord,
-} from './storms';
+import { dominantFrontAt, stormVelocityAt } from './fronts';
+import { boundaryLayerSpeedFactor, surfaceDrag, turbulentGustAt } from './gusts';
+import { activeStormsAt, rossbyRadiusM, type StormRecord } from './storms';
 
 // source: sea breeze is strongest some three hours after noon (Simpson 1994)
 const BREEZE_AFTER_NOON_RAD = 0.8;
-// source: von Karman constant for turbulent boundary layers (Kaimal & Finnigan 1994)
-const VON_KARMAN = 0.4;
 
 export interface WindOptions {
   readonly detailM?: number;
@@ -71,94 +59,6 @@ export interface WindSample {
   readonly seaShare: number;
   readonly pressureAnomalyPa: number;
   readonly anticycloneCalm: number;
-}
-
-export interface CloudWindView {
-  readonly velocityMS: Vector3;
-  readonly eastMS: number;
-  readonly northMS: number;
-  readonly upMS: number;
-  readonly shearPerS: number;
-}
-
-export interface WaveWindView {
-  readonly speed10mMS: number;
-  readonly frictionSpeedMS: number;
-  readonly roughnessM: number;
-  readonly gustSpeedMS: number;
-  readonly eastMS: number;
-  readonly northMS: number;
-  readonly invObukhovM: number;
-}
-
-export interface SandWindView {
-  readonly frictionSpeedMS: number;
-  readonly thresholdFrictionSpeedMS: number;
-  readonly saltationExcessMS: number;
-  readonly dustUpliftIntensity: number;
-}
-
-export interface PlantWindView {
-  readonly instantMS: Vector3;
-  readonly feltMS: Vector3;
-  readonly vogelPushMS: Vector3;
-}
-
-export interface ParticleWindView {
-  readonly velocityMS: Vector3;
-  readonly speedMS: number;
-  readonly upMS: number;
-}
-
-export function surfaceDrag(
-  speed10mMS: number,
-  gravityMS2: number,
-  kinematicViscosityM2S: number,
-  landRoughnessM: number,
-): { frictionSpeedMS: number; roughnessM: number } {
-  // source: Charnock (1955) sea surface roughness z0 = 0.014 u*^2 / g + 0.11 nu / u* (planet-wind wind.ts)
-  let uStar = 0.035 * speed10mMS + 1e-5;
-  let z0 = landRoughnessM;
-  for (let i = 0; i < 8; i++) {
-    if (landRoughnessM <= 0) {
-      z0 = Math.min((0.014 * uStar * uStar) / gravityMS2 + (0.11 * kinematicViscosityM2S) / Math.max(uStar, 1e-5), 0.0033);
-    }
-    uStar = (VON_KARMAN * speed10mMS) / Math.log(10 / Math.max(z0, 1e-6) + 1);
-  }
-  return { frictionSpeedMS: uStar, roughnessM: z0 };
-}
-
-export function busingerDyerPsiM(altitudeM: number, invObukhovM: number): number {
-  // source: Businger et al. (1971) & Dyer (1974) surface-layer stability correction
-  const zeta = altitudeM * invObukhovM;
-  if (zeta >= 0) return -5 * Math.min(zeta, 1);
-  const x = (1 - 16 * Math.max(zeta, -5)) ** 0.25;
-  return 2 * Math.log((1 + x) / 2) + Math.log((1 + x * x) / 2) - 2 * Math.atan(x) + Math.PI / 2;
-}
-
-export function boundaryLayerSpeedFactor(
-  altitudeM: number,
-  frictionSpeedMS: number,
-  roughnessM: number,
-  invObukhovM: number,
-  mixedDepthM: number,
-): number {
-  const surfaceTop = Math.max(0.1 * mixedDepthM, 15);
-  const evalAt = (z: number): number => {
-    const y = Math.min(Math.max(z, roughnessM), surfaceTop);
-    const logTerm = (frictionSpeedMS / VON_KARMAN) * Math.max(Math.log((y + roughnessM) / roughnessM) - busingerDyerPsiM(y, invObukhovM), 0);
-    if (z <= surfaceTop) return logTerm;
-    const q = Math.min((z - surfaceTop) / Math.max(mixedDepthM - surfaceTop, 10), 1);
-    return logTerm + (frictionSpeedMS / VON_KARMAN) * 0.315 * (1 - (1 - q) * (1 - q));
-  };
-  const at10 = Math.max(evalAt(10), 1e-4);
-  return evalAt(altitudeM) / at10;
-}
-
-export function kaimalBandVariance(lambdaLowM: number, lambdaHighM: number, altitudeM: number): number {
-  // source: Kaimal et al. (1972) longitudinal turbulence spectrum integral (planet-wind wind.ts)
-  const cdf = (wavelengthM: number) => (105 / 33) * 1.5 * (1 - (1 + (33 * altitudeM) / Math.max(wavelengthM, 0.1)) ** (-2 / 3));
-  return Math.max(0, cdf(lambdaLowM) - cdf(lambdaHighM));
 }
 
 function synopticWaveWind(world: WeatherWorld, dir: Vector3, moment: Moment): Vector3 {
@@ -206,81 +106,13 @@ function jetStreamAloftMS(world: WeatherWorld, dir: Vector3, altitudeM: number, 
   if (jetVertical <= 1e-4) return [0, 0, 0];
 
   const summer = summerAt(world, moment) * (sinLat < 0 ? -1 : 1);
-  const peakJetMS = 38 * clampValue((starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12, 0.3, 2.5);
+  const peakJetMS = 38 * clampValue(
+    (starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12,
+    0.3,
+    2.5,
+  );
   const zonalMS = lerpValue(-6, peakJetMS, belt) * (1 - 0.22 * summer) * jetVertical * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
   return eastNorthToTangent(dir, world.sky.spinWay * zonalMS, 0);
-}
-
-function turbulentGustAt(
-  world: WeatherWorld,
-  dir: Vector3,
-  altitudeM: number,
-  moment: Moment,
-  meanVelMS: Vector3,
-  frictionSpeedMS: number,
-  invObukhovM: number,
-  mixedDepthM: number,
-  detailM: number,
-  includeVertical: boolean,
-): { gustMS: Vector3; unresolvedRmsMS: number } {
-  const speed = Math.hypot(meanVelMS[0], meanVelMS[1], meanVelMS[2]);
-  const safeZ = Math.max(altitudeM, 2);
-  const heatFactor = invObukhovM < 0
-    ? Math.cbrt(1 - (mixedDepthM * invObukhovM) / 24)
-    : Math.max(0.55, 1 - 6 * invObukhovM);
-  const aloftFade = smoothRange(mixedDepthM * 2.4, mixedDepthM * 0.85, altitudeM);
-
-  let gx = 0;
-  let gy = 0;
-  let gz = 0;
-  let unresolvedVar = 0;
-  let wavelengthM = Math.max(2 * mixedDepthM, 400);
-  const minLambda = Math.max(4, detailM * 0.5);
-  const meanRefSpeed = Math.max(speed, 1.5);
-
-  for (let octave = 0; octave < 10 && wavelengthM > 4; octave++, wavelengthM *= 0.5) {
-    const bandVar = frictionSpeedMS * frictionSpeedMS
-      * (kaimalBandVariance(wavelengthM / 1.414, wavelengthM * 1.414, Math.min(safeZ, 0.1 * mixedDepthM)) + (octave < 2 ? 0.45 : 0))
-      * heatFactor * heatFactor
-      * (0.18 + 0.82 * aloftFade);
-    const visible = smoothRange(1.5, 3.0, wavelengthM / Math.max(detailM, 0.2));
-    if (visible < 1) unresolvedVar += (1 - visible * visible) * bandVar;
-    if (visible <= 0 || wavelengthM < minLambda) continue;
-
-    const lifeS = clampValue((3 * wavelengthM) / (0.12 * meanRefSpeed), 4, 3600);
-    const lifeTicks = steps(lifeS);
-    const halfTicks = lifeTicks >> 1n;
-    const freq = (world.radiusM + altitudeM) / wavelengthM;
-    const sigma = Math.sqrt(bandVar);
-
-    for (let gen = 0; gen < 2; gen++) {
-      const win = window(moment, lifeTicks, gen === 0 ? 0n : halfTicks);
-      const weight = Math.sin(Math.PI * win.share);
-      if (weight < 1e-3) continue;
-      const ageS = (win.share - 0.5) * lifeS;
-      const shiftX = (meanVelMS[0] * ageS) / wavelengthM;
-      const shiftY = (meanVelMS[1] * ageS) / wavelengthM;
-      const shiftZ = (meanVelMS[2] * ageS) / wavelengthM;
-      const px = dir[0] * freq - shiftX + 7.1 * octave;
-      const py = dir[1] * freq - shiftY - 4.3 * octave;
-      const pz = dir[2] * freq - shiftZ + 2.9 * gen;
-      const seed = windowSeed(world.seed, `weather.gust.${octave}`, win.number, gen);
-      const sample = sphereNoiseWithGrad3(px, py, pz, seed);
-      const curl = cross3(dir, sample.grad);
-      const amp = (sigma * visible * weight) / 2.6;
-      gx += curl[0] * amp;
-      gy += curl[1] * amp;
-      gz += curl[2] * amp;
-      if (includeVertical) {
-        const verticalAmp = 0.42 * sigma * visible * weight * smoothRange(0, 25, altitudeM) * sample.value;
-        gx += dir[0] * verticalAmp;
-        gy += dir[1] * verticalAmp;
-        gz += dir[2] * verticalAmp;
-      }
-    }
-  }
-
-  return { gustMS: [gx, gy, gz], unresolvedRmsMS: Math.sqrt(Math.max(0, unresolvedVar)) };
 }
 
 export function windAt(
@@ -418,16 +250,7 @@ export function windAt(
 
   const gustOut = includeGusts
     ? turbulentGustAt(
-      world,
-      d,
-      altitudeM,
-      moment,
-      meanTan,
-      frictionSpeedMS,
-      invObukhovM,
-      mixedDepthM,
-      detailM,
-      options.includeVerticalGust ?? false,
+      world, d, altitudeM, moment, meanTan, frictionSpeedMS, invObukhovM, mixedDepthM, detailM, options.includeVerticalGust ?? false,
     )
     : { gustMS: [0, 0, 0] as Vector3, unresolvedRmsMS: frictionSpeedMS * 2.1 };
 
@@ -460,160 +283,4 @@ export function windAt(
     pressureAnomalyPa: stormOut.pressureAnomalyPa,
     anticycloneCalm: stormOut.anticycloneCalm,
   });
-}
-
-export function windForClouds(sample: WindSample): CloudWindView {
-  return {
-    velocityMS: sample.meanMS,
-    eastMS: sample.eastMS,
-    northMS: sample.northMS,
-    upMS: sample.upMS,
-    shearPerS: sample.shearPerS,
-  };
-}
-
-export function windForWaves(sample: WindSample): WaveWindView {
-  const gustSpeedMS = Math.hypot(
-    sample.meanMS[0] + sample.gustMS[0],
-    sample.meanMS[1] + sample.gustMS[1],
-    sample.meanMS[2] + sample.gustMS[2],
-  );
-  return {
-    speed10mMS: sample.speed10mMS,
-    frictionSpeedMS: sample.frictionSpeedMS,
-    roughnessM: sample.roughnessM,
-    gustSpeedMS,
-    eastMS: sample.eastMS,
-    northMS: sample.northMS,
-    invObukhovM: sample.invObukhovM,
-  };
-}
-
-export function windForSand(
-  sample: WindSample,
-  world: WeatherWorld,
-  airDensityKgM3: number,
-  grainDiameterM = 1.8e-4,
-  grainDensityKgM3 = 2650,
-): SandWindView {
-  // source: Bagnold (1941) & Kok (2010) fluid/impact threshold friction velocity for saltation
-  const thresholdFluid = 0.1 * Math.sqrt((grainDensityKgM3 / Math.max(airDensityKgM3, 1e-4)) * world.gravityMS2 * grainDiameterM);
-  const excess = Math.max(0, sample.frictionSpeedMS - thresholdFluid);
-  const uplift = clamp01((excess / Math.max(thresholdFluid, 0.05)) * world.dustSupply * (1 - sample.seaShare));
-  return {
-    frictionSpeedMS: sample.frictionSpeedMS,
-    thresholdFrictionSpeedMS: thresholdFluid,
-    saltationExcessMS: excess,
-    dustUpliftIntensity: uplift,
-  };
-}
-
-export function windForPlants(
-  sample: WindSample,
-  worldSeed: number,
-  localPosM: Vector3,
-  canopyHeightM: number,
-  naturalFreqHz: number,
-  dampingRatio: number,
-  moment: Moment,
-): PlantWindView {
-  // source: Kaimal spectral wave sum & harmonic spring transfer function (fauna/motion/core/src/wind.rs)
-  const meanSpeed = Math.hypot(sample.meanMS[0], sample.meanMS[1], sample.meanMS[2]);
-  const safeSpeed = Math.max(meanSpeed, 0.25);
-  const forward: Vector3 = meanSpeed > 1e-4
-    ? [sample.meanMS[0] / meanSpeed, sample.meanMS[1] / meanSpeed, sample.meanMS[2] / meanSpeed]
-    : [1, 0, 0];
-  const refUp: Vector3 = Math.abs(forward[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const side = unit3(cross3(refUp, forward));
-  const waveCount = 16;
-  const topLambda = 320;
-  const lowLambda = Math.max(1.2, 2.2 * canopyHeightM);
-  const rootSeed = stream(worldSeed, 'weather.plant.waves', 0);
-
-  let energySum = 0;
-  const waveK: Vector3[] = [];
-  const waveOmega: number[] = [];
-  const waveAmp: Vector3[] = [];
-  const wavePhase: number[] = [];
-
-  for (let i = 0; i < waveCount; i++) {
-    const u = (i + 0.15 + 0.7 * drawUnit(rootSeed, i)) / waveCount;
-    const lambda = topLambda * (lowLambda / topLambda) ** u;
-    const freqNorm = 10 / lambda;
-    let energy = freqNorm / (1 + 33 * freqNorm) ** (5 / 3);
-    const canopyRoll = Math.log(lambda / (4 * Math.max(canopyHeightM, 0.1))) / 0.6;
-    energy += 0.03 * Math.exp(-canopyRoll * canopyRoll);
-    const amp = Math.sqrt(energy);
-    energySum += 0.5 * amp * amp;
-
-    const skew = 0.55 * (2 * drawUnit(rootSeed, 100 + i) - 1) * (1 + 0.5 * u);
-    const cosS = Math.cos(skew);
-    const sinS = Math.sin(skew);
-    const dirK: Vector3 = [
-      forward[0] * cosS + side[0] * sinS,
-      forward[1] * cosS + side[1] * sinS,
-      forward[2] * cosS + side[2] * sinS,
-    ];
-    const kMag = (2 * Math.PI) / lambda;
-    waveK.push([dirK[0] * kMag, dirK[1] * kMag, dirK[2] * kMag]);
-    const ownBeat = 0.1 * ((2 * Math.PI * safeSpeed) / lambda) * (2 * drawUnit(rootSeed, 200 + i) - 1);
-    waveOmega.push(((2 * Math.PI) / lambda) * safeSpeed * 1.25 + ownBeat);
-    const sideShare = 0.45 * (2 * drawUnit(rootSeed, 300 + i) - 1);
-    waveAmp.push([
-      (forward[0] + side[0] * sideShare) * amp,
-      (forward[1] + side[1] * sideShare) * amp,
-      (forward[2] + side[2] * sideShare) * amp,
-    ]);
-    wavePhase.push(2 * Math.PI * drawUnit(rootSeed, 400 + i));
-  }
-
-  const gustRms = Math.max(2.2 * sample.frictionSpeedMS, 0.05);
-  const norm = gustRms / Math.sqrt(Math.max(energySum, 1e-6));
-  const wrappedS = seconds(moment - window(moment, steps(86400)).number * steps(86400));
-
-  let instX = sample.meanMS[0];
-  let instY = sample.meanMS[1];
-  let instZ = sample.meanMS[2];
-  let feltX = sample.meanMS[0];
-  let feltY = sample.meanMS[1];
-  let feltZ = sample.meanMS[2];
-
-  const omega0 = 2 * Math.PI * Math.max(naturalFreqHz, 0.05);
-  for (let i = 0; i < waveCount; i++) {
-    const k = waveK[i]!;
-    const omega = waveOmega[i]!;
-    const amp = waveAmp[i]!;
-    const arg = dot3(k, localPosM) - omega * wrappedS + wavePhase[i]!;
-    const c = Math.cos(arg);
-    instX += amp[0] * norm * c;
-    instY += amp[1] * norm * c;
-    instZ += amp[2] * norm * c;
-
-    const r = omega / omega0;
-    const realPart = 1 - r * r;
-    const imagPart = 2 * dampingRatio * r;
-    const gain = 1 / Math.hypot(realPart, imagPart);
-    const lag = Math.atan2(imagPart, realPart);
-    const cf = Math.cos(arg + lag) * gain;
-    feltX += amp[0] * norm * cf;
-    feltY += amp[1] * norm * cf;
-    feltZ += amp[2] * norm * cf;
-  }
-
-  // source: Vogel (1989) flexible-plant drag reconfiguration law
-  const feltSpeed = Math.hypot(feltX, feltY, feltZ);
-  const vogelScale = feltSpeed / (1 + feltSpeed / 14);
-  return {
-    instantMS: [instX, instY, instZ],
-    feltMS: [feltX, feltY, feltZ],
-    vogelPushMS: [feltX * vogelScale, feltY * vogelScale, feltZ * vogelScale],
-  };
-}
-
-export function windForParticles(sample: WindSample): ParticleWindView {
-  return {
-    velocityMS: sample.velocityMS,
-    speedMS: sample.speedMS,
-    upMS: sample.upMS,
-  };
 }

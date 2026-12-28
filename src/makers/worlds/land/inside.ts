@@ -3,11 +3,10 @@ import { bellDraw, childOf, draw } from '../../../core/chain';
 import type { Vector3 } from '../../../core/light/sunlight';
 import { add, cross, dot, scale, unit } from '../../../makers/land/noise';
 
-export interface Shield { at: Vector3; /** m */ height: number; /** radians */ radius: number }
-export interface Swell { at: Vector3; /** m */ high: number; /** radians */ wide: number }
-/** `pole`: of the great circle that it follows; `ahead`: along it, a quarter turn from `from`. `wide`: half its width, radians; `begins`, `ends`: radians from its swell. */
-export interface Rift { pole: Vector3; from: Vector3; ahead: Vector3; deep: number; wide: number; begins: number;   closes: number; ends: number }
-export interface Inside { swells: readonly Swell[]; shields: readonly Shield[]; rift: Rift | null;   low: Vector3 }
+export interface Shield { at: Vector3; height: number; radius: number }
+export interface Swell { at: Vector3; high: number; wide: number }
+export interface Rift { pole: Vector3; from: Vector3; ahead: Vector3; deep: number; wide: number; begins: number; closes: number; ends: number }
+export interface Inside { swells: readonly Swell[]; shields: readonly Shield[]; rift: Rift | null; low: Vector3 }
 
 const sideways = (at: Vector3): [Vector3, Vector3] => { const east = unit(cross(Math.abs(at[2]) < 0.95 ? [0, 0, 1] : [1, 0, 0], at)); return [east, cross(at, east)]; };
 const rifted = (at: Vector3, north: number, more: Pick<Rift, 'deep' | 'wide' | 'begins' | 'closes' | 'ends'>, way = 1): Rift => { const [e, n] = sideways(at), pole = unit(cross(at, unit(add(scale(e, way), scale(n, north))))); return { pole, from: at, ahead: unit(cross(pole, at)), ...more }; };

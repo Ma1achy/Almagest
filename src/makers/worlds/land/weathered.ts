@@ -8,9 +8,9 @@ import { WORLDS, type World as Climate } from '../../land/history/world.ts';
 import { clamp } from '../../land/noise';
 
 export const ROCKS = ['basalt', 'sandstone'] as const;
-/** Tangent of the slope; sand the wind brings, 0 to 1; height, m. */
-const SLOPE = [0, 0.1, 0.2, 0.35, 0.5, 0.7, 1, 1.5], SAND = [0, 0.01, 0.03, 0.06, 0.12, 0.25, 0.5, 1], HEIGHT = [-8000, 0, 8000, 16000, 24000];
-/** Shares of the ground: bare rock, dust, moving sand; the rest is soil. Then the share under stones. */
+const SLOPE = [0, 0.1, 0.2, 0.35, 0.5, 0.7, 1, 1.5];
+const SAND = [0, 0.01, 0.03, 0.06, 0.12, 0.25, 0.5, 1];
+const HEIGHT = [-8000, 0, 8000, 16000, 24000];
 const FIELDS = 4;
 export type Weathered = Float64Array;
 

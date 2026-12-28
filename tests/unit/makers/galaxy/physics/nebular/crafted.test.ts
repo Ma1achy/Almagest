@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { craftDensity, craftGas, hasCrafted, pieceHydrogen, sweptGas, CRAFT_PIECES, CRAFT_SEGMENTS, type CraftSample, type CraftSite } from '../../../../../../src/makers/galaxy/physics/nebular/crafted/index';
+import { craftDensity, craftGas, hasCrafted, pieceHydrogen, sweptGas, CRAFT_PIECES, CRAFT_SEGMENTS, type CraftSample,
+  type CraftSite } from '../../../../../../src/makers/galaxy/physics/nebular/crafted/index';
 import { buildCraftMap, craftRay, lightWithin, refill } from '../../../../../../src/makers/galaxy/physics/nebular/crafted/front';
-import { buildFrontMap, octDecode } from '../../../../../../src/makers/galaxy/physics/nebular/front';
+import { buildFrontMap } from '../../../../../../src/makers/galaxy/physics/nebular/front';
+import { octDecode } from '../../../../../../src/makers/galaxy/physics/nebular/octa';
 import { readTile, stirTile } from '../../../../../../src/makers/galaxy/physics/nebular/stir';
 import { youngAt, youngBodies, youngRay, youngUnit, YoungKind } from '../../../../../../src/makers/galaxy/physics/nebular/young';
 
 const tile = stirTile(1.33), read = (u: readonly number[]) => readTile(tile, u);
-const gas = (d: readonly number[], r: number) => 300 * Math.exp(0.8 * [0, 1, 2].reduce((s, a) => s + Math.sin(r * d[a]! * (0.7 + 0.4 * a) + a) + 0.5 * Math.sin(2.3 * r * d[a]! + r * d[(a + 1) % 3]!), 0) - 0.6);
+const gas = (d: readonly number[], r: number) => 300 * Math.exp(
+  0.8 * [0, 1, 2].reduce((s, a) => s + Math.sin(r * d[a]! * (0.7 + 0.4 * a) + a) + 0.5 * Math.sin(2.3 * r * d[a]! + r * d[(a + 1) % 3]!), 0) - 0.6
+);
 const map = buildFrontMap({ q: 5e49, ageMyr: 0.8, rMax: 30 }, gas, 48, 64);
 const site = (key: number): CraftSite => ({ seed: 1719, key, ageMyr: 0.8, meanR: map.meanR, front: () => map.meanR, swept: sweptGas(map) });
 
@@ -62,7 +66,10 @@ describe('second pair of distances', () => {
     expect(covered).toBeGreaterThan(10); expect(covered).toBeLessThan(0.5 * m.n * m.n);
   });
   it('lets light through where nothing stands, and stops it on dense gas', () => {
-    const ball = (n: number) => ({ pieces: [{ kind: 'globule' as const, centre: [3, 0, 0] as [number, number, number], reach: 1, period: 5, fold: 0, rough: 0, phase: [0, 0, 0] as [number, number, number],
+    const ball = (n: number) => ({
+      pieces: [
+        { kind: 'globule' as const, centre: [3, 0, 0] as [number, number, number],
+          reach: 1, period: 5, fold: 0, rough: 0, phase: [0, 0, 0] as [number, number, number],
       segments: [{ a: [3, 0, 0] as [number, number, number], b: [3.01, 0, 0] as [number, number, number], ra: 0.4, rb: 0.4, na: n, nb: n }] }], hydrogen: 0, share: 0 });
     const out = new Float64Array(4);
     craftRay(ball(2e4), read, [1, 0, 0], 0.01, 6, 100, 6, [0], out);
@@ -73,7 +80,6 @@ describe('second pair of distances', () => {
     craftRay(ball(120), read, [1, 0, 0], 0.01, 6, 100, 6, [0], out); expect(out[3]).toBe(0);
   });
   it('sends out as much light as the plain map', () => {
-    // Light of each direction: cavity up to a, skin, and what comes back behind, against the plain map's.
     let plain = 0, with2 = 0;
     for (let t = 0; t < m.n * m.n; t++) {
       const c = m.data[4 * t + 3]!, used = map.absorbed[t]!, solid = map.solid[t]!, K = map.K[t]!, w = map.w[t]!, R = map.R[t]!;
@@ -120,7 +126,11 @@ describe('small bodies round young stars', () => {
     const o = new Float64Array(3);
     for (const kind of [0, 1, 2]) {
       expect(youngUnit(kind, 0.2, kind === 1 ? 0.02 : 1, 24)).toBeGreaterThan(0);
-      for (let i = 0; i < 2000; i++) { const d = octDecode((i * 0.618) % 1, (i * 0.755) % 1), r = 2 * ((i * 0.313) % 1); youngAt(kind, 0.7, kind === 0 ? 4 : 0.02, d[0] * r, d[1] * r, d[2] * r, o); expect(o.every(x => Number.isFinite(x) && x >= 0)).toBe(true); }
+      for (let i = 0; i < 2000; i++) {
+        const d = octDecode((i * 0.618) % 1, (i * 0.755) % 1), r = 2 * ((i * 0.313) % 1);
+        youngAt(kind, 0.7, kind === 0 ? 4 : 0.02, d[0] * r, d[1] * r, d[2] * r, o);
+        expect(o.every(x => Number.isFinite(x) && x >= 0)).toBe(true);
+      }
     }
   });
 });

@@ -1,6 +1,6 @@
 import { type Vector3, Rand, clamp, normalQuantile, normalCdf, noise, shown, smooth } from './core.ts';
 
-export interface Liquid { g: number;   /** surface tension over density, m3/s2 */ tension: number; n: number;   push: number }
+export interface Liquid { g: number;    tension: number; n: number;   push: number }
 export const WATER: Liquid = { g: 9.81, tension: 7.3e-5, n: 1.34, push: 1 };
 // source: ESTIMATE, Titan sea 560 kg/m3, 0.018 N/m
 export const METHANE: Liquid = { g: 1.35, tension: 3.2e-5, n: 1.29, push: 9.9 };

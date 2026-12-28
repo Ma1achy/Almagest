@@ -1,11 +1,8 @@
-// What an island that floats does to the sea about it (makers/alien-seas/core/planet-ocean/src/isle/views.rs, `lay`): quiet water behind it, a smooth trail of film, waves worn out over its bench, foam where they break
-// on the bench's lip, and the wash at its shore. Each island has two rows of `living.rims`: middle and which way its lee lies (cosine, sine); half its length and width, width of the bench, depth at
-// the lip. How far a place lies from the shore line is told by the depth of the water, as the bench's own profile has it. Lengths in m on the place's axes.
+// source: makers/alien-seas/core/planet-ocean/src/isle/views.rs (lay)
 const RIMS = 6u;
 fn rim_smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 fn rim_noise(x: f32, y: f32, s: u32) -> f32 { return 0.36 * noise2(vec2f(x, y), s); }
 fn rim_fine(p: vec2f, l: f32, s: u32, fp: f32) -> f32 { if (fp >= 0.6 * l) { return 0.0; } return rim_noise(p.x / l, p.y / l, s); }
-// x: what is left of the waves' slopes, y: of those of the film's trail, z: share of foam. deep: m of water; fp: width of the pixel there, m.
 fn rims_at(p: vec2f, deep: f32, fp: f32, blow: f32) -> vec3f {
   var c = 1.0;
   var film = 1.0;

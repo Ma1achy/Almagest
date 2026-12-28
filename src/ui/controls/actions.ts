@@ -2,16 +2,23 @@ export const CONTEXTS = ['orbit', 'fly', 'menu'] as const;
 export type Context = typeof CONTEXTS[number];
 export type Kind = 'press' | 'hold' | 'axis' | 'pair';
 
+type Seconds = number;
+type PerSecond = number;
+type PerPixel = number;
+
 export interface Action {
-  id: string; label: string; kind: Kind; in: readonly Context[];
-    ends?: readonly string[];
-  /** How the value is given. Absent: a level, -1 to 1. Else an amount for each step: `rate` a second at full push, `pixel` for each pixel of a pointer or wheel. */
-  rate?: number; pixel?: number;
-    most?: number;
-  /** Seconds over which the wheel's push is spread. */ glide?: number;
-    raw?: true;
-    repeat?: true;
-    help?: string;
+  id: string;
+  label: string;
+  kind: Kind;
+  in: readonly Context[];
+  ends?: readonly string[];
+  rate?: PerSecond;
+  pixel?: PerPixel;
+  most?: number;
+  glide?: Seconds;
+  raw?: true;
+  repeat?: true;
+  help?: string;
 }
 const ALL: readonly Context[] = CONTEXTS, HERE: readonly Context[] = ['orbit', 'fly'], EYE: readonly Context[] = ['fly'], MENU: readonly Context[] = ['menu'];
 const TABLE = [

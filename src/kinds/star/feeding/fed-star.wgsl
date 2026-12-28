@@ -3,8 +3,8 @@ struct FedStar {
   radius: f32, tilt: f32, high: f32, wall: f32,
   thick: f32, bubble: f32, rin: f32, fall: f32,
   fall_w: f32, fall_t: f32, arc: f32, back: f32,
-  m: f32, turn: f32, t: f32, wide: f32,                                     // GM/c^2; its place in its turn; time of the patterns; width of a wall
-  pole4: f32, belt4: f32, swell: f32, swell_t: f32,                         // heat of the crust; radius of a lifted atmosphere, 0: none, and its heat
+  m: f32, turn: f32, t: f32, wide: f32,
+  pole4: f32, belt4: f32, swell: f32, swell_t: f32,
   burnt: f32, burn_t: f32, cool: f32, spare: f32, spot: vec3f,
 }
 fn fs_load() {
@@ -50,7 +50,6 @@ fn fs_stride(q: vec3f) -> f32 {
   }
   return h;
 }
-// The crust, K: heat along the field, light of the columns on it, and a burst's front spreading over a turning ocean of fuel, one Rossby radius wide, its ash cooling and combed into bands.
 fn fs_flame(n: vec3f, t0: f32) -> f32 {
   let d = acos(clamp(dot(n, fs.spot), -1.0, 1.0)); let cor = 0.25 + 0.75 * abs(n.z); let u = n * 3.4 + vec3f(0.0, 0.0, 0.1 * fs.t); var q = n + vec3f(sn_noise(u, 41u) * 0.07 * cor, sn_noise(u + vec3f(7.0, 0.0, 0.0), 42u) * 0.07 * cor, sn_noise(n * 3.4 + vec3f(0.0, 7.0, 0.0), 43u) * 0.04);
   q.x += 0.010 * sn_noise(q * 14.0, 44u); q.y += 0.010 * sn_noise(q * 14.0 + vec3f(5.0, 0.0, 0.0), 45u); q.z += 0.008 * sn_noise(q * 14.0 + vec3f(0.0, 5.0, 0.0), 46u);

@@ -1,40 +1,164 @@
 // source: tools/alien-seas/places.ts (metres, z up from mean sea)
+import { broken } from '../../core/result';
 import facts from './places.json';
 
+type Metres = number;
+type Seconds = number;
+type MetresPerS = number;
+type MetresPerS2 = number;
+type Kelvin = number;
+type WattsPerM2 = number;
+type Pascals = number;
+type Degrees = number;
+type Radians = number;
+type PerMetre = number;
+type PerM3 = number;
+type MillimetresPerHour = number;
+
 export type SeaV3 = [number, number, number];
-export interface SeaWorld { name: string; seed: number; radiusM: number; gravity: number; /** K. */ star: number; /** W m-2. */ flux: number; dayS: number; locked: boolean; /** Pa. */ pressure: number; /** K. */ warmth: number; /** Mean depth of the sea and ice over it, m. */ deep: number; ice: number; oxygen: boolean }
-/** A lamp that is carried with the eye: from it to the right, up and ahead, m, and where it points, the same way; light on a card a metre ahead over that of the star; half angles of its bright middle and of its edge, 0 where it shines all round; how white. */
-export interface SeaLamp { at: SeaV3; to: SeaV3; power: number; hot: number; edge: number; warm: number }
-export interface SeaSeen {
-  world: SeaWorld; form: string;
-    depth: number; under: number;
-  /** On those axes; bearing, pitch and width of the view, degrees. */ eye: SeaV3; az: number; pitch: number; fov: number;
-  /** Bearing and height of the star, degrees. */ sun: [number, number]; gain: number; sunless: boolean;
-  /** Thickness of the ice, m, and share of the daylight that passes it. */ lid: number; pass: number; /** m/s. */ wind: number;
-  sea: { chl: number; cdom: number; silt: number; chalk: number }; /** What else its water takes: middle and half width, nm, and strength, 1/m. */ dyes: SeaV3[]; /** White scatter, 1/m. */ milk: number;
-  /** How uneven the water is; sheets of cloudier water: height, half thickness, m, and how much more. */ murk: number; strata: SeaV3[]; /** Drifting pieces a cubic metre. */ specks: number;
-  lamps: SeaLamp[]; /** Way to each, half its width, rad, m to it, share it sends back. */ /** mm an hour. */ rain?: number; moons: { to: SeaV3; half: number; far: number; albedo: number }[]; ev: number; wb: number;
+
+export interface SeaWorld {
+  name: string;
+  seed: number;
+  radiusM: Metres;
+  gravity: MetresPerS2;
+  star: Kelvin;
+  flux: WattsPerM2;
+  dayS: Seconds;
+  locked: boolean;
+  pressure: Pascals;
+  warmth: Kelvin;
+  deep: Metres;
+  ice: Metres;
+  oxygen: boolean;
 }
-const FACTS = facts as unknown as Readonly<Record<string, SeaSeen>>;
-export const SEA_PLACES = ['shallows', 'stalks', 'rafts', 'twilight', 'cave', 'brine', 'vents', 'giant', 'dark', 'ice', 'soda', 'purple', 'gaze', 'hoops', 'window', 'climb', 'climb-dusk', 'climb-midnight', 'skin', 'skin-red', 'line', 'study-bodies', 'study-sheet', 'study-walk', 'study-grow'] as const;
+
+export interface SeaLamp {
+  at: SeaV3;
+  to: SeaV3;
+  power: number;
+  hot: Radians;
+  edge: Radians;
+  warm: number;
+}
+
+export interface SeaSeen {
+  world: SeaWorld;
+  form: string;
+  depth: Metres;
+  under: Metres;
+  eye: SeaV3;
+  az: Degrees;
+  pitch: Degrees;
+  fov: Degrees;
+  sun: [azimuthDeg: Degrees, elevationDeg: Degrees];
+  gain: number;
+  sunless: boolean;
+  lid: Metres;
+  pass: number;
+  wind: MetresPerS;
+  sea: { chl: number; cdom: number; silt: number; chalk: number };
+  dyes: SeaV3[];
+  milk: PerMetre;
+  murk: number;
+  strata: SeaV3[];
+  specks: PerM3;
+  lamps: SeaLamp[];
+  rain?: MillimetresPerHour;
+  moons: { to: SeaV3; half: Radians; far: Metres; albedo: number }[];
+  ev: number;
+  wb: number;
+}
+
+const vec3 = (values: readonly number[], label: string): SeaV3 => {
+  if (values.length !== 3) broken(`expected 3 numbers for ${label}`);
+  return [values[0]!, values[1]!, values[2]!];
+};
+
+const vec2 = (values: readonly number[], label: string): [number, number] => {
+  if (values.length !== 2) broken(`expected 2 numbers for ${label}`);
+  return [values[0]!, values[1]!];
+};
+
+type RawSeen = typeof facts[keyof typeof facts];
+
+const readSeen = (id: string, raw: RawSeen): SeaSeen => ({
+  ...raw,
+  eye: vec3(raw.eye, `${id}.eye`),
+  sun: vec2(raw.sun, `${id}.sun`),
+  dyes: raw.dyes.map((d, i) => vec3(d, `${id}.dyes[${i}]`)),
+  strata: raw.strata.map((s, i) => vec3(s, `${id}.strata[${i}]`)),
+  lamps: raw.lamps.map((l, i) => ({
+    ...l,
+    at: vec3(l.at, `${id}.lamps[${i}].at`),
+    to: vec3(l.to, `${id}.lamps[${i}].to`),
+  })),
+  moons: raw.moons.map((m, i) => ({
+    ...m,
+    to: vec3(m.to, `${id}.moons[${i}].to`),
+  })),
+});
+
+const FACTS: Readonly<Record<string, SeaSeen>> = Object.fromEntries(
+  Object.entries(facts).map(([id, raw]) => [id, readSeen(id, raw)]),
+);
+
+export const SEA_PLACES = [
+  'shallows', 'stalks', 'rafts', 'twilight', 'cave', 'brine', 'vents', 'giant', 'dark', 'ice', 'soda', 'purple',
+  'gaze', 'hoops', 'window', 'climb', 'climb-dusk', 'climb-midnight', 'skin', 'skin-red', 'line',
+  'study-bodies', 'study-sheet', 'study-walk', 'study-grow',
+] as const;
 export type SeaPlace = typeof SEA_PLACES[number];
 // source: cloud/ocean-world porter/zones.rs
-export const ALL_SEA_PLACES = ['eaves', 'keel', 'keel-night', 'alone', 'calm', 'dawn', 'rise', 'break', 'fall', 'quarry', 'drowned', 'roof', 'icefront', 'bench', 'rains', 'dusk', 'still'] as const;
+export const ALL_SEA_PLACES = [
+  'eaves', 'keel', 'keel-night', 'alone', 'calm', 'dawn', 'rise', 'break', 'fall',
+  'quarry', 'drowned', 'roof', 'icefront', 'bench', 'rains', 'dusk', 'still',
+] as const;
 export type AllSeaPlace = typeof ALL_SEA_PLACES[number];
 export type SeaView = SeaPlace | `all-sea-${AllSeaPlace}`;
 export const isAllSea = (v: SeaView): v is `all-sea-${AllSeaPlace}` => v.startsWith('all-sea-');
 export type SeaId = `sea-${SeaPlace}` | `all-sea-${AllSeaPlace}`;
-export const SEA_IDS = SEA_PLACES.map((v): SeaId => `sea-${v}`), ALL_SEA_IDS = ALL_SEA_PLACES.map((v): SeaId => `all-sea-${v}`);
+export const SEA_IDS = SEA_PLACES.map((v): SeaId => `sea-${v}`);
+export const ALL_SEA_IDS = ALL_SEA_PLACES.map((v): SeaId => `all-sea-${v}`);
 const IDS: ReadonlySet<string> = new Set([...SEA_IDS, ...ALL_SEA_IDS]);
 export const isSea = (id: string): id is SeaId => IDS.has(id);
 export const seaOf = (id: SeaId): SeaView => (id.startsWith('sea-') ? id.slice(4) : id) as SeaView;
 export const seaSeen = (v: SeaView): SeaSeen => FACTS[v]!;
+
 export function seaCamera(v: SeaView): { eye: SeaV3; look: SeaV3; fov: number } {
-  const { eye: [x, y, z], under, az, pitch, fov } = seaSeen(v), a = az * Math.PI / 180, p = pitch * Math.PI / 180, h = z - under;
-  return { eye: [x, y, h], look: [x + 10 * Math.cos(a) * Math.cos(p), y + 10 * Math.sin(a) * Math.cos(p), h + 10 * Math.sin(p)], fov };
+  const { eye: [x, y, z], under, az, pitch, fov } = seaSeen(v);
+  const azRad = az * Math.PI / 180;
+  const pitchRad = pitch * Math.PI / 180;
+  const heightM = z - under;
+  return {
+    eye: [x, y, heightM],
+    look: [
+      x + 10 * Math.cos(azRad) * Math.cos(pitchRad),
+      y + 10 * Math.sin(azRad) * Math.cos(pitchRad),
+      heightM + 10 * Math.sin(pitchRad),
+    ],
+    fov,
+  };
 }
-export function lampStands(v: SeaView, l: SeaLamp): { at: SeaV3; to: SeaV3 } {
-  const { az, pitch } = seaSeen(v), a = az * Math.PI / 180, p = pitch * Math.PI / 180, f = [Math.cos(a) * Math.cos(p), Math.sin(a) * Math.cos(p), Math.sin(p)], r = [Math.sin(a), -Math.cos(a), 0], u = [-Math.cos(a) * Math.sin(p), -Math.sin(a) * Math.sin(p), Math.cos(p)];
-  const out = (q: SeaV3): SeaV3 => [0, 1, 2].map(i => r[i]! * q[0] + u[i]! * q[1] + f[i]! * q[2]) as SeaV3, { eye } = seaCamera(v), at = out(l.at), to = out(l.to), n = Math.hypot(...to);
-  return { at: [eye[0] + at[0], eye[1] + at[1], eye[2] + at[2]], to: [to[0] / n, to[1] / n, to[2] / n] };
+
+export function lampStands(v: SeaView, lamp: SeaLamp): { at: SeaV3; to: SeaV3 } {
+  const { az, pitch } = seaSeen(v);
+  const azRad = az * Math.PI / 180;
+  const pitchRad = pitch * Math.PI / 180;
+  const forward: SeaV3 = [Math.cos(azRad) * Math.cos(pitchRad), Math.sin(azRad) * Math.cos(pitchRad), Math.sin(pitchRad)];
+  const right: SeaV3 = [Math.sin(azRad), -Math.cos(azRad), 0];
+  const up: SeaV3 = [-Math.cos(azRad) * Math.sin(pitchRad), -Math.sin(azRad) * Math.sin(pitchRad), Math.cos(pitchRad)];
+  const toWorld = (q: SeaV3): SeaV3 => [
+    right[0] * q[0] + up[0] * q[1] + forward[0] * q[2],
+    right[1] * q[0] + up[1] * q[1] + forward[1] * q[2],
+    right[2] * q[0] + up[2] * q[1] + forward[2] * q[2],
+  ];
+  const { eye } = seaCamera(v);
+  const at = toWorld(lamp.at);
+  const to = toWorld(lamp.to);
+  const norm = Math.hypot(to[0], to[1], to[2]);
+  return {
+    at: [eye[0] + at[0], eye[1] + at[1], eye[2] + at[2]],
+    to: [to[0] / norm, to[1] / norm, to[2] / norm],
+  };
 }

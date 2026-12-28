@@ -10,7 +10,6 @@ import { livingPlace } from '../../makers/flora/sites/all';
 import { NICHE_MAKER, nicheOf, solved, type LandName } from '../../makers/ground/niches';
 import { noise } from '../../makers/flora/kit';
 
-/** A square of `ROOF_TILE_CELLS` cells of the land's finest map from cell `i`, `j`; its middle on the place's axes, m. */
 export interface Tile { land: LandName; i: number; j: number; mid: Vector3; reachM: number; cellM: number }
 const ROOF_TILE_CELLS = 64, STEPS = [8, 2, 1] as const, WORDS = 5, OVER_M = 9;
 const byLand = new Map<LandName, readonly Tile[]>();

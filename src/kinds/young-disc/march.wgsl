@@ -8,8 +8,8 @@ struct March {
   small: array<vec4f, 3>, medium: array<vec4f, 3>,
   star: vec4f, wind: vec4f, jet: vec4f,
   jet_cells: vec4f, lines: array<vec4f, 3>,
-  warm: vec4f, kv: vec4f, heat: vec4f,                // h nu / k over 5772 K, 1 where dust glows; extinction in V of both grains, disc radius; three temperatures
-  sand: vec4f, sand_b: vec4f, tilt: vec4f, spin: vec4f, // surface density, opacity, glow, outer radius; scale height, r_s, root of the star's light, beam in texels; break, tilt, node, warp; r_map, turn, inner edge, rows of its map
+  warm: vec4f, kv: vec4f, heat: vec4f,
+  sand: vec4f, sand_b: vec4f, tilt: vec4f, spin: vec4f,
   unit: vec4f, turn: vec4u,
   planets: array<Planet, 4>,
   painted: array<vec4f, 4>,
@@ -40,7 +40,6 @@ fn read_many(r: f32, lat: f32, phi: f32) -> Many {
   return Many(p.xyz, vec3f(p.w, q.xy));
 }
 fn hg(mu: vec3f, g: vec3f) -> vec3f { let d = 1.0 + g * g - 2.0 * g * mu; return 0.0795774715 * (1.0 - g * g) / (d * sqrt(d)); }
-// Glow of a black body over that of 5772 K.
 fn em1(x: vec3f) -> vec3f { return select(exp(x) - 1.0, x * (1.0 + 0.5 * x), x < vec3f(1e-3)); }
 fn glow(t: f32) -> vec3f { let x = min(m.warm.xyz * 5772.0 / t, vec3f(80.0)); return em1(min(m.warm.xyz, vec3f(80.0))) / em1(x) * select(vec3f(1.0), vec3f(0.0), x >= vec3f(80.0)); }
 

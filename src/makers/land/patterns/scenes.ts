@@ -6,5 +6,13 @@ import { DRY } from './lands/dry.ts';
 import { WET } from './lands/wet.ts';
 import { WORLDS } from './lands/worlds.ts';
 import { COUNTRY } from './lands/country.ts';
-export interface Entry<M = any> { maps?: () => M; make(m: M): Land }
+
+export interface MapCache<T> { get(): T; clear(): void }
+
+export function mapCache<T>(build: () => T): MapCache<T> {
+  let held: T | null = null;
+  return { get: () => (held ??= build()), clear: () => { held = null; } };
+}
+
+export interface Entry { cache?: { clear(): void }; make(): Land }
 export const LANDS: Record<string, Entry> = { ...CLOSE, ...SPRINGS, ...SPRINGS2, ...DRY, ...WET, ...WORLDS, ...COUNTRY };

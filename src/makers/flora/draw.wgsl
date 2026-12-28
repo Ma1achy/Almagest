@@ -1,6 +1,13 @@
 struct Grown { p: vec3f, n: vec3f, four: vec4f, tone: f32, lit: f32, mid: vec3f }
 fn flora_corner(o: u32) -> Grown {
-  return Grown(vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])), unfolded(unpack2x16snorm(pool[o + 3u])), unpack4x8unorm(pool[o + 4u]), 0.5, 1.0, vec3f(0.0));
+  return Grown(
+    vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])),
+    unfolded(unpack2x16snorm(pool[o + 3u])),
+    unpack4x8unorm(pool[o + 4u]),
+    0.5,
+    1.0,
+    vec3f(0.0),
+  );
 }
 fn flora_bunch(made: u32, bunch: u32, v: u32) -> Grown {
   let most = pool[made];
@@ -20,8 +27,7 @@ fn flora_bunch(made: u32, bunch: u32, v: u32) -> Grown {
   g.lit = f32((last >> 28u) & 15u) / 15.0;
   return g;
 }
-// Of many blades, so many stay that `share` of them are there, each for good or not at all but for a few on their way: 0 to 1 for blade `number` of a thing with its own number.
-fn far_stays(number: f32, own: f32, share: f32) -> f32 {
-  let turn_ = fract(0.618034 * number + 7.31 * own);
-  return clamp((1.05 * share - turn_) / 0.05, 0.0, 1.0);
+fn far_stays(bladeIndex: f32, own: f32, keptShare: f32) -> f32 {
+  let turn_ = fract(0.618034 * bladeIndex + 7.31 * own);
+  return clamp((1.05 * keptShare - turn_) / 0.05, 0.0, 1.0);
 }

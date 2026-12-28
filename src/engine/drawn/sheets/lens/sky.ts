@@ -7,7 +7,7 @@ const f = Math.fround;
 const sqrt = (x: number) => f(Math.sqrt(x));
 type M2 = [number, number, number, number];
 
-/** The Newton steps and the floor on |det A| of `lensImage`; sky.wgsl `lens_image` carries the same. */
+// source: lensImage and sky.wgsl lens_image, Newton iterations and determinant floor
 export const LENS_STEPS = 5;
 export const LENS_STEPS_SIDE = 10;
 export const LENS_DET_MIN = 0.15;
@@ -15,9 +15,7 @@ export const LENS_DET_MAP_NAT = 0.05;
 const LENS_STEP_MAX = 0.4;
 const LENS_H = 0.01;
 
-/** A counter-image is accepted when its lens equation holds to this (lens units) ... */
 export const LENS_CONV = 0.005;
-/** ... and it lies at least this far (lens units) from the primary image. */
 export const LENS_SEP = 0.05;
 
 interface Solved {
@@ -97,7 +95,6 @@ function newton(
   return [tx, ty];
 }
 
-/** The image at θ = `t` as the plate place and the plate-space map A⁻¹ (column-major). */
 function imageAt(
   L: SkyLens,
   S: Pick<Solved, 'jac'>,
@@ -126,13 +123,7 @@ function imageAt(
   return { x: at[0], y: at[1], m: [S11, S21, S12, S22] };
 }
 
-/**
- * The primary image of the plate point (px, py) seen through the lens (ADR 0097): the point is
- * a source β, its image θ solves θ − α(θ) = β by damped Newton steps from θ = β + α(β), and a
- * shape at the source is stretched by A⁻¹ there. `m` is the plate-space map (column-major) taking
- * a shape at the source to its image; the position is where the image sits. `kz` is the object's
- * share of the lens (`lensDepthK`, ADR 0102).
- */
+// source: ADR 0097, damped Newton solution of θ − α(θ) = β, lensDepthK from ADR 0102
 export function lensImage(
   L: SkyLens,
   px: number,

@@ -1,6 +1,14 @@
-struct View { eye: vec3f, w: f32, right: vec3f, h: f32, up: vec3f, pixel: f32, fwd: vec3f, reach: f32, step: f32, depth: f32, row: u32, first: u32, unit: vec3f, rays: f32, frame: u32, finest: f32, aside: vec2f }     // rays: a pixel; 0: by how far apart they land. finest: that of the kind. aside: of the middle of the picture, pixels. unit: of the light in memory, a power of two a channel, fixed by record and band
+struct View {
+  eye: vec3f, w: f32,
+  right: vec3f, h: f32,
+  up: vec3f, pixel: f32,
+  fwd: vec3f, reach: f32,
+  step: f32, depth: f32, row: u32, first: u32,
+  unit: vec3f, rays: f32, frame: u32, finest: f32,
+  aside: vec2f,
+}
 @group(0) @binding(6) var<uniform> view: View;
-@group(0) @binding(7) var seen: texture_storage_2d<rgba32uint, write>;   // light over its unit and share let through as half floats, then the distance of the light, GM/c^2 (0: none), whole
+@group(0) @binding(7) var seen: texture_storage_2d<rgba32uint, write>;
 const RAYS_RING = 12u;
 const RAYS_MOST = 4.0;
 fn light_put(l: vec3f, unit: vec3f) -> vec3f { return min(l / unit, vec3f(65504.0)); }

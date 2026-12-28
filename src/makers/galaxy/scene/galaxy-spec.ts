@@ -1,14 +1,9 @@
 
 import { SCENE_RD } from '../../../core/math/dynamics-units';
-import {
-  evaluateDynamicalMerger,
-  isDynamicalMergerEnabled,
-  mergerProgenitorInputs,
-  MERGER_TIME_UNIT_MYR,
-  type EvaluatedMergerState,
-  type MergerFlowLattice,
-  type MergerProgenitorInputs,
-} from '../sim/merger/sim';
+import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger/sim';
+import { mergerProgenitorInputs } from '../sim/merger/inputs';
+import { MERGER_TIME_UNIT_MYR } from '../sim/merger/collisions';
+import { type EvaluatedMergerState, type MergerFlowLattice, type MergerProgenitorInputs } from '../sim/merger/records';
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import type { NodeFrame } from './frame';
@@ -49,11 +44,6 @@ export interface GalaxyComponent {
   readonly gasMassMsun: number;
 }
 
-/**
- * G1 physical extension for U placement. Keep the complete budget together until the
- * procedural adaptor supplies it. Each component owns its mass once across all LODs.
- * Canonical fields use (R/h_R, φ in radians, z/h_z). Detail redistributes that budget.
- */
 export interface PhysicalGalaxySpec extends GalaxySpec {
   readonly frame: NodeFrame;
   readonly discScaleLengthKpc: number;
@@ -220,17 +210,29 @@ function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
   const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = groupTime(params);
   let paths = PATHS.get(key);
   if (!paths) { if (PATHS.size > 3) PATHS.clear(); PATHS.set(key, paths = groupPaths(members, params.seed)); }
-  const cores = groupCores(paths, time), scale = 1 / simPerCanonical(paths.frames[0]!.rd), all = members.reduce((t, m) => t + m.mass, 0), kpc = galaxyScale(params), dust = sceneDustBudget(params, params.nStellar <= 1800);
+  const cores = groupCores(paths, time),
+    scale = 1 / simPerCanonical(paths.frames[0]!.rd),
+    all = members.reduce((t, m) => t + m.mass, 0),
+    kpc = galaxyScale(params),
+    dust = sceneDustBudget(params, params.nStellar <= 1800);
   const tides = tidesKey(params), flows = TIDES.get(tides) ?? members.map((_, i) => groupFlow(paths, i, time));
   takeTides({ key: tides, flows });
   const galaxies = members.map((m, i): PlacedGalaxy => {
     const G = paths.frames[i]!, share = m.mass / all, s = simPerCanonical(G.rd), seed = childSeed(params.seed, i), u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15200, l);
     const own: ProceduralGalaxyParams = { ...params, groupMembers: 0, seed, tidalProgenitor: true, companions: 0, kpcPerUnit: kpc * scale * s,
       nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share), intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: i ? 0 : params.nFgStars,
-      ...(i && (m.type === 'elliptical' ? ELLIPTICAL_STRUCTURE : { bulge: m.bulge, bar: .7 * Math.max(0, u(0) - .4), barAngleDeg: 360 * u(1), arms: m.type === 'lenticular' ? 0 : 2 + Math.floor(1.4 * u(2)), flocc: u(3), pitchDeg: 13 + 14 * u(4) })) };
+      ...(i && (m.type === 'elliptical' ? ELLIPTICAL_STRUCTURE : {
+        bulge: m.bulge, bar: .7 * Math.max(0, u(0) - .4),
+        barAngleDeg: 360 * u(1), arms: m.type === 'lenticular' ? 0 : 2 + Math.floor(1.4 * u(2)), flocc: u(3),
+        pitchDeg: 13 + 14 * u(4)
+      })) };
     const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(own)), flow = flows[i]!, core = cores[i]!;
     const near = Math.min(...cores.map((c, j) => j === i ? Infinity : Math.hypot(c[0] - core[0], c[1] - core[1], c[2] - core[2]) * Math.cbrt(m.mass / (m.mass + members[j]!.mass) / 2)));
-    return { spec: { key: i, params: own }, map: flow ? new TidalMap({ coreSim: core, frameCentre: [0, 0, 0], frameScale: scale, simPerCanonical: s, rot, e1: G.e1, e2: G.e2, n: G.n, flow, jacobiR: Math.max(near, G.rd), rd: G.rd, tailAgeYr: 0 })
+    return { spec: { key: i, params: own },
+      map: flow ? new TidalMap({
+        coreSim: core, frameCentre: [0, 0, 0], frameScale: scale, simPerCanonical: s, rot,
+        e1: G.e1, e2: G.e2, n: G.n, flow, jacobiR: Math.max(near, G.rd), rd: G.rd, tailAgeYr: 0
+      })
       : new RigidMap(core.map(c => c * scale) as Vec3, rot, scale * s) };
   });
   return { galaxies, starburstGain: 1, dynamics: null };

@@ -2,6 +2,10 @@ import { broken } from '../../../core/result';
 import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
 import type { TracePart } from '../../../engine/worlds/trace-part.gpu';
 import worldWgsl from './world.wgsl?raw';
+import airLightWgsl from './air/light.wgsl?raw';
+import puffsWgsl from './air/puffs.wgsl?raw';
+import seaLightPartWgsl from './sea/light.wgsl?raw';
+import groundLightWgsl from './ground/light.wgsl?raw';
 import shadeWgsl from './shade.wgsl?raw';
 import oldWeatherWgsl from './air/earth.wgsl?raw';
 import oldWaterWgsl from './sea/reflection.wgsl?raw';
@@ -17,7 +21,23 @@ import seaReadWgsl from '../shaders/sea-read.wgsl?raw';
 import rimsWgsl from './air/rims.wgsl?raw';
 import giantWgsl from './giants/model.wgsl?raw';
 
-export const LIVING_SOURCES = { 'kinds/planet/living/air/rims.wgsl': rimsWgsl, 'kinds/planet/living/world.wgsl': worldWgsl, 'kinds/planet/living/shade.wgsl': shadeWgsl, 'kinds/planet/living/air/earth.wgsl': oldWeatherWgsl, 'kinds/planet/living/sea/reflection.wgsl': oldWaterWgsl, 'kinds/planet/living/air/cloud-read.wgsl': cloudReadWgsl, 'kinds/planet/living/sea/waves.wgsl': wavesWgsl, 'kinds/planet/living/sea/water.wgsl': waterWgsl, 'kinds/planet/living/giants/model.wgsl': giantWgsl, 'kinds/planet/living/stream/index.wgsl': streamWgsl, 'kinds/planet/living/stream/read.wgsl': streamReadWgsl };
+export const LIVING_SOURCES = {
+  'kinds/planet/living/air/rims.wgsl': rimsWgsl,
+  'kinds/planet/living/air/light.wgsl': airLightWgsl,
+  'kinds/planet/living/air/puffs.wgsl': puffsWgsl,
+  'kinds/planet/living/sea/light.wgsl': seaLightPartWgsl,
+  'kinds/planet/living/ground/light.wgsl': groundLightWgsl,
+  'kinds/planet/living/world.wgsl': worldWgsl,
+  'kinds/planet/living/shade.wgsl': shadeWgsl,
+  'kinds/planet/living/air/earth.wgsl': oldWeatherWgsl,
+  'kinds/planet/living/sea/reflection.wgsl': oldWaterWgsl,
+  'kinds/planet/living/air/cloud-read.wgsl': cloudReadWgsl,
+  'kinds/planet/living/sea/waves.wgsl': wavesWgsl,
+  'kinds/planet/living/sea/water.wgsl': waterWgsl,
+  'kinds/planet/living/giants/model.wgsl': giantWgsl,
+  'kinds/planet/living/stream/index.wgsl': streamWgsl,
+  'kinds/planet/living/stream/read.wgsl': streamReadWgsl,
+};
 export const WIND_ROWS = 564;
 export const FOAM_ROWS = { state: 244, levels: 250, water: 290, lace: 340 } as const;
 const foamText = () => `${oldFoamWgsl}

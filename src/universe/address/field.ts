@@ -1,12 +1,13 @@
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
 import { power } from '../time/cosmology';
-import { cos, sin } from '../det';
+import { cos, log2, two, whole } from '../det';
+import { sphericalBessel } from './bessel';
 import { addField, clear, fastLength, floats, kernels, noise, room, wavesOf, waveRoom, mark, back } from '../kernels';
 
 export const TOP = 512, REACH = 28, REACH2 = 20;
 export const COARSEST = 6, TIDE = 7;
-export const spacing = (level: number) => TOP / 2 ** level;
+export const spacing = (level: number) => TOP / two(level);
 export const RADII = [2.5198421, 3.1748021, 4, 5.0396842] as const;
 export const marginOf = (level: number) => level <= TIDE ? 23 : 20;
 
@@ -16,30 +17,29 @@ const KTOP_RAD_PER_CELL = 1.12 * PI / 2;
 export function window2(k: number, band: number) {
   const x = k * 4 * spacing(band) / PI;
   if (band === 0 && x < 1) return 1;
-  const a = Math.min(1, Math.abs(Math.log2(x))), s = a * a * a * (a * (6 * a - 15) + 10), c = cos(PI / 2 * s);
+  const a = Math.min(1, Math.abs(log2(x))), s = a * a * a * (a * (6 * a - 15) + 10), c = cos(PI / 2 * s);
   return c * c;
 }
 const taper = (r: number, reach: number, soft: number) => { const t = Math.max(0, Math.min(1, (reach - r) / (soft * reach))); return t * t * (3 - 2 * t); };
-const sinc = (x: number) => x < 1e-3 ? 1 - x * x / 6 : sin(x) / x;
-const j1 = (x: number) => x < 1e-2 ? x / 3 * (1 - x * x / 10) : (sin(x) / x - cos(x)) / x;
 
 interface Gains { density: Float64Array; pull: Float64Array }
 const gains = new Map<number, Gains>();
 function gainsOf(band: number, n: number): Gains {
   const key = band * 1000 + n, old = gains.get(key);
   if (old) return old;
+  const wave = { j0: 0, j1: 0 };
   const h = spacing(band), nk = 600, nr = 8 * REACH;
   const g = new Float64Array(nr + 1), u = new Float64Array(nr + 1);
   for (let i = 0; i < nk; i++) {
     const f = (i + 0.5) / nk, k = PI / 2 * f * f, dk = PI * f / nk, a = Math.sqrt(power(k / h) * window2(k / h, band) / (h * h * h)) * k * k * dk / (2 * PI * PI);
     if (a === 0) continue;
-    for (let r = 0; r <= nr; r++) { g[r]! += a * sinc(k * r / 8); u[r]! -= a / k * j1(k * r / 8); }
+    for (let r = 0; r <= nr; r++) { sphericalBessel(k * r / 8, wave); g[r]! += a * wave.j0; u[r]! -= a / k * wave.j1; }
   }
-  const top = Math.ceil((KTOP_RAD_PER_CELL * n / (2 * PI)) ** 2), density = new Float64Array(top), pull = new Float64Array(top);
+  const top = Math.ceil(whole(KTOP_RAD_PER_CELL * n / (2 * PI), 2)), density = new Float64Array(top), pull = new Float64Array(top);
   for (let r = 0; r <= nr; r++) { const x = r / 8, w = taper(x, REACH, 0.35) * x * x * 4 * PI / 8 * (r === 0 || r === nr ? 1 / 3 : r % 2 ? 4 / 3 : 2 / 3); g[r]! *= w; u[r]! *= -w * h; }
   for (let i = 0; i < top; i++) {
     const q = Math.sqrt(i), k = 2 * PI / n * q;
-    for (let r = 0; r <= nr; r++) { density[i]! += g[r]! * sinc(k * r / 8); if (i) pull[i]! += u[r]! * j1(k * r / 8) / q; }
+    for (let r = 0; r <= nr; r++) { sphericalBessel(k * r / 8, wave); density[i]! += g[r]! * wave.j0; if (i) pull[i]! += u[r]! * wave.j1 / q; }
   }
   const made = { density, pull };
   gains.set(key, made);
@@ -94,11 +94,11 @@ function coarseTerms() {
 }
 export interface Packed { lo: Vec3; n: number; data: Int16Array[]; scale: number[] }
 export function pack(fields: number[], from: Vec3, size: number, lo: Vec3, n: number): Packed {
-  const k = kernels(), out: Packed = { lo, n, data: [], scale: [] }, d = lo.map((v, i) => v - from[i]!) as Vec3, keep = mark(), to = room(n ** 3 / 2 + 1);
+  const k = kernels(), out: Packed = { lo, n, data: [], scale: [] }, d = lo.map((v, i) => v - from[i]!) as Vec3, keep = mark(), count = whole(n, 3), to = room(count / 2 + 1);
   for (const f of fields) {
     const s = 32767 / (k.largest(f, size, ...d, n) || 1);
     k.pack(f, size, ...d, n, s, to);
-    out.data.push(new Int16Array(k.memory.buffer, to, n ** 3).slice()); out.scale.push(Math.fround(1 / s));
+    out.data.push(new Int16Array(k.memory.buffer, to, count).slice()); out.scale.push(Math.fround(1 / s));
   }
   back(keep);
   return out;
@@ -115,21 +115,21 @@ export function sample(f: Packed, c: number, x: number, y: number, z: number) {
 export interface Region { lo: Vec3; n: number;   total: number[];   smooth: number[] }
 export function region(seed: number, level: number, lo: Vec3, n: number, parent: Packed | undefined, smooth: boolean): Region {
   clear();
-  const k = kernels(), N = fastLength(n + 2 * REACH), at = Math.floor((N - n) / 2), m = Math.floor(KTOP_RAD_PER_CELL * N / (2 * PI)), size = n ** 3;
-  const re = room(waveRoom(m)), im = room(waveRoom(m)), start = mark(), w = room(N ** 3);
+  const k = kernels(), N = fastLength(n + 2 * REACH), at = Math.floor((N - n) / 2), m = Math.floor(KTOP_RAD_PER_CELL * N / (2 * PI)), size = whole(n, 3);
+  const re = room(waveRoom(m)), im = room(waveRoom(m)), start = mark(), w = room(whole(N, 3));
   noise(w, lo[0] - at, lo[1] - at, lo[2] - at, N, level, seed);
   const waves = wavesOf(w, N, m, re, im);
   back(start);
   const total = Array.from({ length: 4 }, () => room(size)), balls = smooth ? RADII.map(() => room(size)) : [];
   for (const p of [...total, ...balls]) if (!parent) floats(p, size).fill(0);
   if (parent) {
-    const pn = parent.n, keep = mark(), f = parent.data.map(() => room(pn ** 3)), t1 = room(pn * pn * n), t2 = room(pn * n * n), raw = room(pn ** 3 / 2 + 1);
+    const pn = parent.n, parentCount = whole(pn, 3), keep = mark(), f = parent.data.map(() => room(parentCount)), t1 = room(pn * pn * n), t2 = room(pn * n * n), raw = room(parentCount / 2 + 1);
     const fine = (from: number, out: number) => k.refine(from, ...parent.lo, pn, ...lo, n, out, t1, t2);
     parent.data.forEach((d, c) => { new Int16Array(k.memory.buffer, raw, d.length).set(d); k.unpack(raw, d.length, parent.scale[c]!, f[c]!); fine(f[c]!, total[c]!); });
     if (smooth) {
-      const l = [f[1]!, f[2]!, f[3]!], t = room(pn ** 3);
+      const l = [f[1]!, f[2]!, f[3]!], t = room(parentCount);
       k.laplacian(f[0]!, pn, l[0]!); k.laplacian(l[0]!, pn, l[1]!); k.laplacian(l[1]!, pn, l[2]!);
-      coarseTerms().forEach(([a, b, c], r) => { k.blend(f[0]!, l[0]!, l[1]!, l[2]!, a!, b!, c!, pn ** 3, t); fine(t, balls[r]!); });
+      coarseTerms().forEach(([a, b, c], r) => { k.blend(f[0]!, l[0]!, l[1]!, l[2]!, a!, b!, c!, parentCount, t); fine(t, balls[r]!); });
     }
     back(keep);
   }
@@ -151,14 +151,15 @@ export function above(seed: number, level: number, lo: Vec3, n: number): Packed 
 
 let greenGain: { n: number; gain: Float64Array } | undefined;
 export function secondOrder(r: Region, level: number): { lo: Vec3; n: number; fields: number[] } {
+  const wave = { j0: 0, j1: 0 };
   const h = spacing(level), m = r.n - 4, N = fastLength(m), half = N / 2 - 1, out = m - 2 * REACH2;
-  const fields = [0, 1, 2].map(() => room(out ** 3)), re = room(waveRoom(half)), im = room(waveRoom(half)), src = room(N ** 3);
-  for (const f of fields) floats(f, out ** 3).fill(0);
+  const count = whole(out, 3), fields = [0, 1, 2].map(() => room(count)), re = room(waveRoom(half)), im = room(waveRoom(half)), src = room(whole(N, 3));
+  for (const f of fields) floats(f, count).fill(0);
   kernels().tides(r.total[1]!, r.total[2]!, r.total[3]!, r.n, h, src, N);
   if (greenGain?.n !== N) {
-    const top = Math.ceil(3 * (N / 2) ** 2), gain = new Float64Array(top), nr = 8 * REACH2;
+    const top = Math.ceil(3 * whole(N / 2, 2)), gain = new Float64Array(top), nr = 8 * REACH2;
     const t = Float64Array.from({ length: nr + 1 }, (_, r) => -taper(r / 8, REACH2, 0.5) / 8 * (r === 0 || r === nr ? 1 / 3 : r % 2 ? 4 / 3 : 2 / 3));
-    for (let i = 1; i < top; i++) { const q = Math.sqrt(i), k = 2 * PI / N * q; for (let r = 0; r <= nr; r++) gain[i]! += t[r]! * j1(k * r / 8); gain[i]! /= q; }
+    for (let i = 1; i < top; i++) { const q = Math.sqrt(i), k = 2 * PI / N * q; for (let r = 0; r <= nr; r++) { sphericalBessel(k * r / 8, wave); gain[i]! += t[r]! * wave.j1; } gain[i]! /= q; }
     greenGain = { n: N, gain };
   }
   const w = wavesOf(src, N, half, re, im), g = greenGain.gain.map(v => v * h);

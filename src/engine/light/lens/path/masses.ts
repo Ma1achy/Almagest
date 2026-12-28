@@ -1,9 +1,9 @@
-import type { BodyFrame } from '../../../worlds/frame';
+import type { LensFrame } from '../../../worlds/frame';
 import { pathGroup, pathHole, type Vector3 } from '../path';
 import { SUN_KM, type Bent } from '../view/scene';
 
 export const flipY = (v: readonly number[]): Vector3 => [v[0]!, -v[1]!, v[2]!];
-export function pathMasses(b: Extract<Bent,{kind:'path'}>, f: BodyFrame) {
+export function pathMasses(b: Extract<Bent,{kind:'path'}>, f: LensFrame) {
   const at = (id: string) => {
     const i = f.order.findIndex(s => s.id === id);
     return i < 0 ? null : { s: f.order[i]!, km: flipY(f.eyeKm[i]!) };

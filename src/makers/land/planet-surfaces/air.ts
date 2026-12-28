@@ -34,7 +34,6 @@ export class Air {
     const n = this.n, y = Math.sqrt(clamp((r - this.R) / this.k.top, 0, 1)) * (MR - 1), x = clamp((mu + 0.4) / 1.4, 0, 1) * (MM - 1), i = Math.min(y | 0, MR - 2), j = Math.min(x | 0, MM - 2), a = y - i, b = x - j;
     for (let l = 0; l < n; l++) { const o = (i * MM + j) * n + l, p = o + MM * n; out[l] = (this.M[o]! * (1 - b) + this.M[o + n]! * b) * (1 - a) + (this.M[p]! * (1 - b) + this.M[p + n]! * b) * a; }
   }
-  /** Haze (per unit starlight) and transmittance from t0 to t1 along a ray. sunDir unit. `shade` 0..1 dims single scattering. */
   segment(o: Vector3, d: Vector3, t0: number, t1: number, sunDir: Vector3, L: Float64Array, Tr: Float64Array, steps = 24, useMulti = true): void {
     const n = this.n, k = this.k; L.fill(0); Tr.fill(1);
     const rt = this.R + k.top, b = dot(o, d), c = dot(o, o) - rt * rt, q = b * b - c; if (q <= 0) return;

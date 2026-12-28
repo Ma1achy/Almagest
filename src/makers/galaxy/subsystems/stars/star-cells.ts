@@ -3,7 +3,8 @@ import { smoothstep01 } from '../../../../core/math/smooth';
 import { binaryLevel, cellReach, vtCellSize, VT_LEVEL_MAX } from '../../../../universe/web/lattice';
 import { twoRings, type Neighbourhood } from '../../../../universe/web/octree';
 import { stellarFocus } from '../../scene/stellar/focus';
-import { evalDiscWarpZ, type GalaxyStructureContext } from '../galaxy-field';
+import { type GalaxyStructureContext } from '../galaxy-field';
+import { evalDiscWarpZ } from '../disc/warp';
 
 const focusAt = (edge: number, distance: number, target: number) => smoothstep01(1.15*edge, 2.4*edge, distance) * target;
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
+import { workerCrew, type CrewMessage, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
 import { Jobs } from '../../../../src/engine/jobs/queue';
 import { ItemIndex } from '../../../../src/engine/things/items';
 import { Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
@@ -15,12 +15,12 @@ it('starts nearby cells across kinds by projected size and discards stale reques
   const calls: CrewCall[] = [];
   const crew = workerCrew(() => {
     const worker = {
-      onmessage: null as ((e: { data: CrewReply }) => void) | null,
+      onmessage: null as ((e: { data: CrewMessage }) => void) | null,
       postMessage(call: CrewCall) { calls.push(call); },
       terminate() {},
     };
     finish.push(() => worker.onmessage!({ data: { id: calls.at(-1)!.id, made: { items: [] } } }));
-    return worker as unknown as Worker;
+    return worker;
   }, 1);
   const finish: (() => void)[] = [];
   const source = placing(kinds), jobs = new Jobs(crew), p = new Placer(new ItemIndex());
@@ -44,7 +44,7 @@ it('a fast worker can drain cells while the other is still on the first one', as
   const crew = workerCrew(() => {
     const port = { calls: [] as CrewCall[], postMessage(c: CrewCall) { this.calls.push(c); }, terminate() {} };
     ports.push(port);
-    return port as unknown as Worker;
+    return port;
   }, 2);
   const jobs = new Jobs(crew), source = placing([]);
   try {

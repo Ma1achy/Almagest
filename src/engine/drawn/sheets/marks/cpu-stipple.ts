@@ -120,7 +120,7 @@ export function streamLayers(vo: VectorOut): InkLayer[] {
 export interface CpuTide {
   data: TideData;
   g: 0 | 1;
-  /** the plate px the map's grid spans (2 · 4.2 · s0, app23.js:L1243) */
+  // source: app23.js L1243, grid span 2 × 4.2 × s0
   r2: number;
 }
 

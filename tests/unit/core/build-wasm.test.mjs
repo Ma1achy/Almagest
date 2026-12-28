@@ -29,3 +29,11 @@ test('the engineer maker can use every shared deer body method in a release buil
     expect(body.split(declaration)[0].trimEnd()).not.toMatch(/#\[cfg\(test\)\]$/);
   }
 });
+
+test('a maker linking an rlib without bindings has a separate build directory from its cdylib', () => {
+  const folder = resolve('src/makers/fauna');
+  const motion = destination(join(folder, 'motion/core'), 'rosse-motion');
+  const cast = destination(join(folder, 'cast/core'), 'cast');
+  const small = destination(join(folder, 'small/core'), 'small-animals');
+  expect(new Set([motion.directory, cast.directory, small.directory]).size).toBe(3);
+});

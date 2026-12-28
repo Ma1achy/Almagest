@@ -4,7 +4,6 @@ export const smooth = (a: number, b: number, x: number) => { const t = sat((x - 
 export const COST = { noise: 0, cell: 0, wave: 0, stone: 0, matter: 0, read: 0, rays: 0, steps: 0 };
 export function hash(x: number, y: number, s: number): number { let h = (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(s, 0x165667b1)) | 0; h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return h ^ (h >>> 15); }
 export function hash3(x: number, y: number, z: number, s: number): number { let h = (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(z, 0xcb1ab31f) + Math.imul(s, 0x165667b1)) | 0; h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return h ^ (h >>> 15); }
-/** 0..1 from ten bits of a hash. */
 export const bit = (h: number, k: number) => ((h >>> k) & 1023) / 1023;
 const N = 256, CX = new Float64Array(N), CY = new Float64Array(N), GX = new Float64Array(N), GY = new Float64Array(N), GZ = new Float64Array(N);
 for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * 4.636; CY[i] = Math.sin(a) * 4.636; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
@@ -22,7 +21,6 @@ export function fractalNoise3D(x: number, y: number, z: number, L: number, H: nu
 export function ridgedNoise2D(x: number, y: number, L: number, H: number, fp: number, s: number, n = 7): number { let o = 0, a = 1, w = 1; const q = 0.47, g = q ** H; for (let k = 0; k < n && L > 2 * fp; k++) { const v = 1 - Math.min(1, Math.abs(noise2D(x / L + k * 7.7, y / L + k * 3.1, s + k)) * 1.1), r = v * v * w; o += a * smooth(2, 3.4, L / fp) * r; w = sat(0.25 + 1.2 * r); const t = x; x = 0.8 * x - 0.6 * y; y = 0.6 * t + 0.8 * y; L *= q; a *= g; } return o; }
 
 export const CELL_SAMPLE = { d1: 0, d2: 0, e: 0, id: 0, id2: 0, cx: 0, cy: 0 };
-/** Cells on a plane. `j` 0..1: 0 square grid, 1 fully scattered. */
 export function cell2D(x: number, y: number, s: number, j = 0.9): void {
   COST.cell++; const i0 = Math.floor(x), j0 = Math.floor(y); let a = 1e9, b = 1e9, ax = 0, ay = 0, bx = 0, by = 0, ia = 0, ib = 0;
   for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const h = hash(i0 + p, j0 + q, s), X = i0 + p + 0.5 + j * (bit(h, 0) - 0.5) - x, Y = j0 + q + 0.5 + j * (bit(h, 10) - 0.5) - y, d = X * X + Y * Y; if (d < a) { b = a; bx = ax; by = ay; ib = ia; a = d; ax = X; ay = Y; ia = h; } else if (d < b) { b = d; bx = X; by = Y; ib = h; } }
@@ -47,9 +45,7 @@ export function wave(x: number, y: number, ux: number, uy: number, spread: numbe
 }
 export const crest = (ph: number, lean: number) => { const t = ph / 6.2831853 + 0.5, c = 0.5 + 0.35 * lean; return t < c ? 0.5 - 0.5 * Math.cos(Math.PI * t / c) : 0.5 + 0.5 * Math.cos(Math.PI * (t - c) / (1 - c)); };
 
-/** One size class of stones, top height above the ground (0: none here). */
 export const STONE_SAMPLE = { h: 0, id: 0, r: 9 };
-/** D: largest width, m. cover: share of places with a stone. round: 0 broken, 1 river-worn. flat: height over width. */
 export function stone(x: number, y: number, D: number, cover: number, round: number, flat: number, s: number): number {
   COST.stone++; STONE_SAMPLE.h = 0; STONE_SAMPLE.r = 9; const g = D * 1.12, X = x / g, Y = y / g, i0 = Math.floor(X), j0 = Math.floor(Y);
   for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) {
@@ -64,6 +60,5 @@ export const PACK_SAMPLE = { h: 0, id: 0, D: 0, r: 0, seen: 0 };
 export function pack(x: number, y: number, D: number, small: number, cover: number, round: number, flat: number, fp: number, s: number, grow = 1): void {
   PACK_SAMPLE.h = 0; PACK_SAMPLE.id = 0; PACK_SAMPLE.D = 0; PACK_SAMPLE.r = 1; let under = 0; for (let d = small, k = Math.round(Math.log2(D / small)); d <= D * 1.01; d *= 2, k--) { if (d < 1.6 * fp) continue; const f = smooth(1.6, 3, d / fp), h = stone(x + k * 3.7 * D, y - k * 1.9 * D, d, cover * grow ** k, round, flat, s + 31 * k) * f; if (h > 0) { const t = h + 0.35 * under; if (t > PACK_SAMPLE.h) { PACK_SAMPLE.h = t; PACK_SAMPLE.id = STONE_SAMPLE.id | 1; PACK_SAMPLE.D = d; PACK_SAMPLE.r = STONE_SAMPLE.r; } } under = PACK_SAMPLE.h; }
 }
-/** Beds in a pile, thickness L on average, varying three to one. BD.id of the bed, BD.t 0..1 up through it, BD.e distance to the nearest parting in units of L. */
 export const BED_SAMPLE = { id: 0, t: 0, e: 0 };
 export function bed(z: number, L: number, s: number): void { const u = z / L, i = Math.floor(u), b = i + 0.7 * (bit(hash(i, 3, s), 0) - 0.5) + 0.35, k = u < b ? i - 1 : i, lo = k + 0.7 * (bit(hash(k, 3, s), 0) - 0.5) + 0.35, hi = k + 1 + 0.7 * (bit(hash(k + 1, 3, s), 0) - 0.5) + 0.35; BED_SAMPLE.id = hash(k, 11, s); BED_SAMPLE.t = (u - lo) / (hi - lo); BED_SAMPLE.e = Math.min(u - lo, hi - u); }

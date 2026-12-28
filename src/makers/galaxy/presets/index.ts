@@ -11,7 +11,7 @@ import {
   GZ2_PEAK_VOTE_ARCHETYPES,
 } from './from-votes-photometric';
 import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
-import { realGalaxyScenarios } from '../catalogue/real-galaxies';
+import { realGalaxyScenarios } from '../catalogue/observations';
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams, QualityTierId } from '../types';
 import type { ObsState } from '../obs';

@@ -3,7 +3,7 @@ import catalogue from '../../../../data/parts/catalogue.json';
 import {sample, type Medium} from '../../../makers/galaxy/spectrum/film-device';
 
 export const bands = [365,390,415,440,460,480,500,520,540,555,570,580,589,596,605,620,635,650,670,695,720,760,810,870];
-export const bins = 1501; // 2 µm centres, last cell includes overflow
+export const bins = 1501;
 // source: ESTIMATE, legacy prior
 export const coating = {um:17, scatter:.12, g:.72};
 
@@ -63,8 +63,7 @@ export function transport(stock:Medium, nm:number, f:number, photons:number, fit
     const peak = detailed ? (fit.peakOD??negative800.peakOD)[c]!/3 : mono ? .6 : [.25,1,.8][c]!;
     return Math.LN10*sensitivity*peak/thickness[i]!;
   });
-  // Effective grain radii in µm for the high speed stack. A smooth
-  // Rayleigh-to-geometric cross section and forward HG moment proxy.
+  // source: high speed grain model, Rayleigh to geometric cross section with a forward Henyey–Greenstein moment estimate
   const size=records.map((_,i)=>2*Math.PI*n*1000*[.55,.32,.18][speed(i)]!/nm);
   const scatter = records.map((c,i)=>fit.scatter*(c<0 ? .1 :
     detailed ? 1/(1+(3/size[i]!)**4) : 1));

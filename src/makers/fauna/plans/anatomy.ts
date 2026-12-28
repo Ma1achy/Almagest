@@ -1,28 +1,105 @@
 import { broken } from '../../../core/result';
-// A body from the inside out, as one record for every creature: axes (things with a length: trunk, neck, leg, arm, tail, rib, finger), the flesh slung between them, sheets of skin stretched over them,
-// and the organs set into them. No function per animal: a leg, a neck and a comb are the same thing with other numbers. Metres; x forward, y to the left, z up, ground at z = 0.
 import { skinOf } from '../flesh/core';
 import { TAU, hash4, type Vector3, add, clamp, cross, dot, held, len, mad, mix, rot, scale, sub, unit } from './kit';
 
-/** One stiff piece: length, then the way it points: degrees above level, degrees to the left of straight ahead. */
-export type Piece = [L: number, pitch: number, yaw?: number];
+type Metres = number;
+type Degrees = number;
+type UnitShare = number;
+type KilogramsPerM3 = number;
+type CubicMetres = number;
+export type Piece = [L: Metres, pitchDeg: Degrees, yawDeg?: Degrees];
 export type Task = 'trunk' | 'bear' | 'head' | 'neck' | 'reach' | 'steer' | 'sail' | 'hold' | 'feel' | 'filter' | 'none';
 export interface Axis {
-  id: string; does: Task;   on?: string; at?: number; out?: [number, number];
-    root?: Vector3; pieces: Piece[];   soft?: number;
-    w: number[]; d?: number[];   n?: number;
-  /** How far it melts into its neighbours, m; and as a whole into the body it grows from. */ k?: number; join?: number;
-  pair?: boolean;   ring?: number; /** Turn of the first of a ring, degrees. */ ringAt?: number;
-  row?: { n: number; to: number; L?: number[]; w?: number[]; pitch?: number[]; yaw?: number[]; out?: number[];   wild?: number };
-    socket?: [number, number];
-    rings?: { n: number; deep: number; from?: number; to?: number; sharp?: number };
-    touch?: number; /** The sole is flat this far below the last joint, m. */ sole?: number; carve?: boolean;   hidden?: boolean;   thread?: boolean;   apart?: boolean;
-    hide?: string; /** A resting curl added by the seed, degrees. */ loose?: number }
-export interface Flesh { from: [string, number, number, number]; to: [string, number, number, number]; w: number; d?: number; /** Where it is thickest, 0..1; how full it is toward the ends. */ belly?: number; full?: number; k?: number; hide?: string; pair?: boolean }
-export interface Sheet { id: string;   over?: string[]; row?: string;   from?: number; to?: number;   sag?: number; hollow?: number;
-  /** Or a blade: on this axis, height along it, its lean from upright in degrees, pleats, how it is swept back (over its height), raggedness of the edge. */ on?: string; h?: number[]; lean?: number; pleats?: number; pleat?: number; sweep?: number; rag?: number; curl?: number; wave?: number; pair?: boolean;   square?: Vector3; thick: number; hide: string; close?: boolean }
-export interface Eye { on: string; at: number; /** Round the axis from the top, degrees. */ round: number; r: number;   out?: number; /** Opening of the lids: height, width, over r; slope of the slit, degrees. */ open?: number; wide?: number; tilt?: number; lid?: number; brow?: number; iris: Vector3; iris2: Vector3; pupil: number; pair?: boolean; /** Look: turned ahead, up, degrees. */ ahead?: number; up?: number }
-export interface Plan { name: string; axes: Axis[]; flesh: Flesh[]; sheets?: Sheet[]; eyes?: Eye[]; /** kg by m3 of the whole; air sacs make it light. */ density: number; /** Cell of the skin, m, at near. */ cell: number;   fine?: { on: string; at: number; r: number; k: number }[] }
+  id: string;
+  does: Task;
+  on?: string;
+  at?: number;
+  out?: [number, number];
+  root?: Vector3;
+  pieces: Piece[];
+  soft?: number;
+  w: Metres[];
+  d?: Metres[];
+  n?: number;
+  k?: Metres;
+  join?: Metres;
+  pair?: boolean;
+  ring?: number;
+  ringAt?: Degrees;
+  row?: { n: number; to: number; L?: number[]; w?: number[]; pitch?: Degrees[]; yaw?: Degrees[]; out?: number[]; wild?: number };
+  socket?: [number, number];
+  rings?: { n: number; deep: number; from?: number; to?: number; sharp?: number };
+  touch?: number;
+  sole?: Metres;
+  carve?: boolean;
+  hidden?: boolean;
+  thread?: boolean;
+  apart?: boolean;
+  hide?: string;
+  loose?: Degrees;
+}
+export interface Flesh {
+  from: [string, number, number, number];
+  to: [string, number, number, number];
+  w: Metres;
+  d?: Metres;
+  belly?: UnitShare;
+  full?: number;
+  k?: Metres;
+  hide?: string;
+  pair?: boolean;
+}
+export interface Sheet {
+  id: string;
+  over?: string[];
+  row?: string;
+  from?: number;
+  to?: number;
+  sag?: number;
+  hollow?: number;
+  on?: string;
+  h?: Metres[];
+  lean?: Degrees;
+  pleats?: number;
+  pleat?: number;
+  sweep?: number;
+  rag?: number;
+  curl?: number;
+  wave?: number;
+  pair?: boolean;
+  square?: Vector3;
+  thick: Metres;
+  hide: string;
+  close?: boolean;
+}
+export interface Eye {
+  on: string;
+  at: number;
+  round: Degrees;
+  r: Metres;
+  out?: number;
+  open?: number;
+  wide?: number;
+  tilt?: Degrees;
+  lid?: number;
+  brow?: number;
+  iris: Vector3;
+  iris2: Vector3;
+  pupil: number;
+  pair?: boolean;
+  ahead?: Degrees;
+  up?: Degrees;
+}
+export interface Plan {
+  name: string;
+  axes: Axis[];
+  flesh: Flesh[];
+  sheets?: Sheet[];
+  eyes?: Eye[];
+  density: KilogramsPerM3;
+  cell: Metres;
+  fine?: { on: string; at: number; r: Metres; k: number }[];
+}
 
 export interface Station { p: Vector3; s: Vector3; u: Vector3; t: Vector3; w: number; d: number; b: [number, number]; bw: number }
 export interface Limb { a: Axis; key: string; side: 1 | -1; i: number; spin: number; st: Station[]; joints: Vector3[]; bone0: number; parent?: Limb; at: number; limb: number; strand: number }
@@ -74,7 +151,23 @@ export function grow(P: Plan, o: { cell?: number; limbs?: Limb[]; plain?: boolea
     for (const a of A) for (const b of B) { if (!kin(a, b)) continue; const host = a.limb ? a : b, sides = (host.limb && (host.a.pair || host.side === -1) ? [host.side] : f.pair ? [1, -1] : [host.side]) as (1 | -1)[]; for (const s of sides) { const p = beside(a, f.from[1], f.from[2], f.from[3], s), q = beside(b, f.to[1], f.to[2], f.to[3], s), ba = where(a, f.from[1]).b[0], bb = where(b, f.to[1]).b[0], t = unit(sub(q, p)), up0 = where(a, f.from[1]).u, u = unit(mad(up0, t, -dot(up0, t))), sd = cross(u, t), N = 10, belly = f.belly ?? 0.42, full = f.full ?? 0.75; const st: Station[] = []; for (let i = 0; i <= N; i++) { const x = i / N, y = x < belly ? x / belly / 2 : 0.5 + (x - belly) / (1 - belly) / 2, r = 0.10 + 0.90 * Math.sin(Math.PI * y) ** full; st.push({ p: mad(p, sub(q, p), x), s: sd, u, t, w: Math.max(f.w * r, 1e-4), d: Math.max((f.d ?? f.w) * r, 1e-4), b: [ba, bb], bw: x }); } put(host.limb, f.k ?? 0.8 * Math.min(f.w, f.d ?? f.w), false, st, 2, f.hide ?? host.a.hide ?? 'body', undefined, fi); } } });
   for (const e of eyes(P, L)) { const r = e.r * (1 + (e.e.lid ?? 0.16)), b = where(e.l, e.e.at).b, S = (p: Vector3, w: number, d: number): Station => ({ p, s: e.side, u: e.up, t: e.look, w, d, b, bw: 0 }); put(e.l.limb, 0.55 * e.r, false, [S(mad(e.c, e.look, -0.05 * r), r, r), S(mad(e.c, e.look, 0.05 * r), r, r)], 2, e.e.on === e.l.a.id ? 'lid' : 'lid', undefined, -1); if (e.e.brow) { const p = (x: number): Vector3 => mad(mad(mad(e.c, e.side, x * e.r), e.up, e.r * (0.95 - 0.35 * x * x)), e.look, 0.25 * e.r), q = [-1.3, -0.6, 0, 0.6, 1.3]; put(e.l.limb, 0.5 * e.r, false, q.map((x, i) => ({ ...S(p(x), 0.40 * e.e.brow! * e.r * (1 - 0.35 * Math.abs(x)), 0.30 * e.e.brow! * e.r * (1 - 0.35 * Math.abs(x))), s: e.look, u: e.up, t: e.side, i })), 2, 'lid', undefined, -1); }
     const h = (e.e.open ?? 0.6) * e.r, w = (e.e.wide ?? 0.95) * e.r, c = Math.cos((e.e.tilt ?? 0) * Math.PI / 180), z = Math.sin((e.e.tilt ?? 0) * Math.PI / 180), ax = add(scale(e.side, c), scale(e.up, z)), uy = add(scale(e.up, c), scale(e.side, -z)), st = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((x): Station => ({ p: mad(mad(e.c, ax, x * w), e.look, e.r * 0.80), s: e.look, u: uy, t: ax, w: e.r * 0.80, d: h * Math.sqrt(Math.max(0.02, 1 - x * x * 0.97)), b, bw: 0 })); put(0, 0.10 * e.r, true, st, 2, 'lid', undefined, -1); }
-  const balls = o.plain ? [] : (P.fine ?? []).flatMap(f => L.filter(l => l.a.id === f.on).map(l => ({ c: where(l, f.at).p, r: f.r, k: f.k }))), one = (cell: number, inside: boolean, B: typeof balls) => { const buf = skinOf([cell, inside ? 1 : 0, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]), [n, nt] = new Uint32Array(buf, 0, 2) as unknown as [number, number]; return { n, nt, rec: new Float32Array(buf, 8, n * REC), tri: new Uint32Array(buf, 8 + 4 * n * REC, 3 * nt) }; }, G = [one(cell, false, balls), ...[...new Set(balls.map(b => b.k))].map(k => one(cell / k, true, balls.filter(b => b.k === k)))], n = G.reduce((s, g) => s + g.n, 0), nt = G.reduce((s, g) => s + g.nt, 0), rec = new Float32Array(n * REC), tri = new Uint32Array(3 * nt); let a = 0, t = 0; for (const g of G) { rec.set(g.rec, a * REC); for (let i = 0; i < g.tri.length; i++) tri[t++] = g.tri[i]! + a; a += g.n; } return { n, nt, rec, tri, strands, limbs: L };
+  const balls = o.plain ? [] : (P.fine ?? []).flatMap(f => L.filter(l => l.a.id === f.on).map(l => ({ c: where(l, f.at).p, r: f.r, k: f.k })));
+  const one = (cell: number, inside: boolean, B: typeof balls) => {
+    const buf = skinOf([cell, inside ? 1 : 0, B.length, ...B.flatMap(b => [...b.c, b.r]), nl, ...join, count, ...out]);
+    const head = new Uint32Array(buf, 0, 2);
+    const n = head[0]!, nt = head[1]!;
+    return { n, nt, rec: new Float32Array(buf, 8, n * REC), tri: new Uint32Array(buf, 8 + 4 * n * REC, 3 * nt) };
+  };
+  const G = [one(cell, false, balls), ...[...new Set(balls.map(b => b.k))].map(k => one(cell / k, true, balls.filter(b => b.k === k)))];
+  const n = G.reduce((s, g) => s + g.n, 0), nt = G.reduce((s, g) => s + g.nt, 0);
+  const rec = new Float32Array(n * REC), tri = new Uint32Array(3 * nt);
+  let a = 0, t = 0;
+  for (const g of G) {
+    rec.set(g.rec, a * REC);
+    for (let i = 0; i < g.tri.length; i++) tri[t++] = g.tri[i]! + a;
+    a += g.n;
+  }
+  return { n, nt, rec, tri, strands, limbs: L };
 }
 export function eyes(P: Plan, L: Limb[]): { e: Eye; l: Limb; c: Vector3; look: Vector3; side: Vector3; up: Vector3; r: number; sd: 1 | -1 }[] { return (P.eyes ?? []).flatMap(e => L.filter(l => l.a.id === e.on).flatMap(l => ((e.pair ?? true) && !l.a.pair && l.side === 1 ? [1, -1] : [l.side]).map(sd0 => { const sd = sd0 as 1 | -1, q = where(l, e.at), a = e.round * Math.PI / 180, o = add(scale(q.s, Math.sin(a) * sd), scale(q.u, Math.cos(a))), R = 1 / Math.hypot(Math.sin(a) / q.w, Math.cos(a) / q.d), h = (e.ahead ?? 0) * Math.PI / 180, v = (e.up ?? 0) * Math.PI / 180; let look = unit(add(scale(o, Math.cos(h)), scale(q.t, Math.sin(h)))); look = unit(mad(look, q.u, Math.tan(v))); let up = unit(mad(q.u, look, -dot(q.u, look))); if (Math.abs(dot(q.u, look)) > 0.93) up = unit(mad(scale(q.t, -1), look, dot(q.t, look))); return { e, l, look, up, side: cross(up, look), r: e.r, sd, c: mad(q.p, o, R + e.r * ((e.out ?? 0.2) - 0.5)) }; }))); }
 const bears = (q: Station): number[] => [q.b[0], 1 - q.bw, q.b[1], q.bw];
@@ -89,8 +182,7 @@ export function cloths(P: Plan, L: Limb[], fine = 1): Cloth[] {
   return out;
 }
 function mesh(c: Cloth, nu: number, nv: number): void { const w = nv + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const q = (a: number, b: number) => c.p[clamp(a, 0, nu) * w + clamp(b, 0, nv)]!, n = cross(sub(q(i + 1, j), q(i - 1, j)), sub(q(i, j + 1), q(i, j - 1))); c.n.push(len(n) > 1e-14 ? unit(n) : [0, 0, 1]); if (i < nu && j < nv) { const o = i * w + j; c.tri.push(o, o + w, o + w + 1, o, o + w + 1, o + 1); } } }
-/** Volume of a skin, m3, and its middle. */
-export function bulk(S: Skin): { V: number; c: Vector3; lo: Vector3; hi: Vector3 } { let V = 0; const c: Vector3 = [0, 0, 0], lo: Vector3 = [9e9, 9e9, 9e9], hi: Vector3 = [-9e9, -9e9, -9e9], at = (i: number): Vector3 => [S.rec[REC * i]!, S.rec[REC * i + 1]!, S.rec[REC * i + 2]!]; for (let i = 0; i < S.nt; i++) { const a = at(S.tri[3 * i]!), b = at(S.tri[3 * i + 1]!), d = at(S.tri[3 * i + 2]!), v = dot(a, cross(b, d)) / 6; V += v; for (let k = 0; k < 3; k++) c[k]! += v * (a[k]! + b[k]! + d[k]!) / 4; } for (let i = 0; i < S.n; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, S.rec[REC * i + k]!); hi[k] = Math.max(hi[k]!, S.rec[REC * i + k]!); } return { V, c: scale(c, 1 / V), lo, hi }; }
+export function bulk(S: Skin): { V: CubicMetres; c: Vector3; lo: Vector3; hi: Vector3 } { let V = 0; const c: Vector3 = [0, 0, 0], lo: Vector3 = [9e9, 9e9, 9e9], hi: Vector3 = [-9e9, -9e9, -9e9], at = (i: number): Vector3 => [S.rec[REC * i]!, S.rec[REC * i + 1]!, S.rec[REC * i + 2]!]; for (let i = 0; i < S.nt; i++) { const a = at(S.tri[3 * i]!), b = at(S.tri[3 * i + 1]!), d = at(S.tri[3 * i + 2]!), v = dot(a, cross(b, d)) / 6; V += v; for (let k = 0; k < 3; k++) c[k]! += v * (a[k]! + b[k]! + d[k]!) / 4; } for (let i = 0; i < S.n; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, S.rec[REC * i + k]!); hi[k] = Math.max(hi[k]!, S.rec[REC * i + k]!); } return { V, c: scale(c, 1 / V), lo, hi }; }
 export function soup(S: Skin, C: Cloth[]): Float32Array { const W = wires(S.limbs, 4, 6); let n = S.nt + W.tri.length / 3; for (const c of C) n += c.tri.length / 3; const o = new Float32Array(9 * n); let k = 0; for (let i = 0; i < 3 * S.nt; i++) { const j = REC * S.tri[i]!; o[k++] = S.rec[j]!; o[k++] = S.rec[j + 1]!; o[k++] = S.rec[j + 2]!; } for (const c of C) for (const i of c.tri) { const p = c.p[i]!; o[k++] = p[0]; o[k++] = p[1]; o[k++] = p[2]; } for (const i of W.tri) { const p = W.p[i]!; o[k++] = p[0]; o[k++] = p[1]; o[k++] = p[2]; } return o; }
 export const threads = (L: Limb[]): Limb[] => L.filter(l => l.a.thread);
 export function wires(L: Limb[], sides = 5, every = 3): { p: Vector3[]; n: Vector3[]; l: Limb[]; t: number[]; tri: number[] } { const o = { p: [] as Vector3[], n: [] as Vector3[], l: [] as Limb[], t: [] as number[], tri: [] as number[] }; for (const l of threads(L)) { const idx: number[] = []; for (let i = 0; i < l.st.length; i += every) idx.push(i); if (idx[idx.length - 1] !== l.st.length - 1) idx.push(l.st.length - 1); idx.forEach((i, j) => { const q = l.st[i]!, b = o.p.length; for (let a = 0; a < sides; a++) { const x = Math.cos(TAU * a / sides), y = Math.sin(TAU * a / sides); o.p.push(mad(mad(q.p, q.s, x * q.w), q.u, y * q.d)); o.n.push(unit(add(scale(q.s, x / q.w), scale(q.u, y / q.d)))); o.l.push(l); o.t.push(i / (l.st.length - 1)); } if (j) for (let a = 0; a < sides; a++) { const c = (a + 1) % sides, e = b - sides; o.tri.push(e + a, e + c, b + c, e + a, b + c, b + a); } }); } return o; }

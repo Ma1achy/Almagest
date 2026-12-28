@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import film from '../../../../src/engine/film/pass.wgsl?raw';
+import film from '../../../../src/engine/film/shaders/grain.wgsl?raw';
 
 type U3 = [number, number, number];
 const [add] = [...film.matchAll(/var h = v\*1664525u\+vec3u\((\d+)u,(\d+)u,(\d+)u\);/g)].map(m => [+m[1]!, +m[2]!, +m[3]!] as U3);

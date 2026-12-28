@@ -42,7 +42,8 @@ function matterOf(id: PlantId, late = false): Record<string, MaterialRow> {
   if (!m) slots.set(key, m = Object.fromEntries(['a', 'b', 'c', 'd'].flatMap((k, i) => { const s = PLANT[id].slots[i] ?? PLANT[id].slots[0]!; const of = late && s.autumn || s.of; return [[k, row(of, s.rough, s.thin)], [`${k}2`, row(late && s.autumnGone || s.gone || of, s.rough, s.thin)]]; })));
   return m;
 }
-/** The material that stands highest and is not the leaves': what one sees of its flowers from afar; 0: none. */
+type UnitInterval = number;
+
 const flowerOf = (id: PlantId) => PLANT[id].slots.reduce((best, s, i, all) => i && /petal|skin/.test(s.name) && (!best || s.area > all[best]!.area) ? i : best, 0);
 const KEYS = new Map<PlantId, { plant: PlantId }>();
 const keyOf = (b: Bed) => { let k = KEYS.get(b.plant); if (!k) KEYS.set(b.plant, k = { plant: b.plant }); return k; };
@@ -51,14 +52,20 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
   const full = blocks.filter(b => b.length), pieces = full.flat(), reach = PLANT[plant].reach;
   if (!pieces.length) return null;
   const groups = full.map((b): PieceGroup => {
-    const at = [0, 1, 2].map(i => { const v = b.map(f => f.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as Vector3;
+    const mid = (i: 0 | 1 | 2) => {
+      const v = b.map(f => f.at[i]);
+      return (Math.min(...v) + Math.max(...v)) / 2;
+    };
+    const at: Vector3 = [mid(0), mid(1), mid(2)];
     return { count: b.length, at, reachM: Math.max(...b.map(f => reach * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
   return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
 }
 
-/** How well a place suits a plant, 0 to 1. */
-export const fits = (id: string, C: number, wet: number, light: number): number => { const W = WANTS[id]!; return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]); };
+export const fits = (id: string, C: number, wet: number, light: number): UnitInterval => {
+  const W = WANTS[id]!;
+  return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]);
+};
 const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sort() as PlantId[];
 
 function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb> | undefined> {
@@ -99,7 +106,18 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
       if (ctx.chance(a, 3) >= fit * (0.12 + 0.88 * lumps)) continue;
       if (lily) z = own!; else if (own !== null) z = own - deep;
       const r = R + z - 0.004, d: Vector3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], h = Math.PI * ctx.chance(a, 4);
-      blocks[Math.min(BLOCKS - 1, Math.floor(v * BLOCKS)) * BLOCKS + Math.min(BLOCKS - 1, Math.floor(u * BLOCKS))]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as Vector3, turn: [0, 0, Math.sin(h), Math.cos(h)], size: size * (0.7 + 0.6 * ctx.chance(a, 5)) * (0.6 + 0.4 * smooth(0.05, 0.5, fit)), form: Math.min(FORMS - 1, Math.floor(FORMS * ctx.chance(a, 6))), own: ctx.chance(a, 7) });
+      const at: Vector3 = [
+        d[0] * axes[0][0] + d[1] * axes[0][1] + d[2] * axes[0][2],
+        d[0] * axes[1][0] + d[1] * axes[1][1] + d[2] * axes[1][2],
+        d[0] * axes[2][0] + d[1] * axes[2][1] + d[2] * axes[2][2],
+      ];
+      blocks[Math.min(BLOCKS - 1, Math.floor(v * BLOCKS)) * BLOCKS + Math.min(BLOCKS - 1, Math.floor(u * BLOCKS))]!.push({
+        at,
+        turn: [0, 0, Math.sin(h), Math.cos(h)],
+        size: size * (0.7 + 0.6 * ctx.chance(a, 5)) * (0.6 + 0.4 * smooth(0.05, 0.5, fit)),
+        form: Math.min(FORMS - 1, Math.floor(FORMS * ctx.chance(a, 6))),
+        own: ctx.chance(a, 7),
+      });
     }
     const item = bed(q, id, { frame: cell.frame, offset: [...origin], turn }, blocks, wide ? WIDE.reachM : NEAR.reachM, wide ? NEAR.reachM * 0.8 : 0);
     if (item) yield item;
@@ -130,7 +148,13 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
       if (!(++seen & 15)) yield undefined;
       let p = made!.there(s.x, s.y, s.z); const at = made!.uv(p);
       if (!at) continue;
-      if (!made!.grown && Math.hypot(s.x, s.y) > made!.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as Vector3; if (share(dir) < 0.5) continue; const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }); p = [dir[0] * k, dir[1] * k, dir[2] * k]; }
+      if (!made!.grown && Math.hypot(s.x, s.y) > made!.wholeM) {
+        const l = Math.hypot(...p);
+        const dir: Vector3 = [p[0] / l, p[1] / l, p[2] / l];
+        if (share(dir) < 0.5) continue;
+        const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM });
+        p = [dir[0] * k, dir[1] * k, dir[2] * k];
+      }
       blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, form: s.form % FORMS, own: s.own, ...open && { open: open(s.x, s.y) } });
     }
     const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, to, from, late);

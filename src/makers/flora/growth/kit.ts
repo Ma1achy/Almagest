@@ -6,7 +6,7 @@ export { add, len, mix, sat, smooth, clamp, hash4, noise } from './core';
 export const TAU = 2 * Math.PI, GOLD = 2.399963;
 
 class Nums { a = new Float32Array(256); n = 0; push3(x: number, y: number, z: number): void { if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z; } get(): Float32Array { return this.a.subarray(0, this.n); } }
-/** Triangles with smooth normals, leaf or bark coordinates, colour factors (1 = as the material) and an openness 0..1 to the sky. */
+type UnitShare = number;
 export class Mesh {
   p = new Nums(); q = new Nums(); t = new Nums(); c = new Nums(); o = new Nums(); f = new Nums(); m: number[] = []; nv = 0;
   vert(p: Vector3, n: Vector3, u: number, v: number, col: Vector3 = [1, 1, 1], open = 1): number { this.p.push3(p[0], p[1], p[2]); this.q.push3(n[0], n[1], n[2]); this.t.push3(u, v, open); this.c.push3(col[0], col[1], col[2]); return this.nv++; }
@@ -29,7 +29,20 @@ export function along(d: Vector3, up: Vector3, o: Vector3, s = 1): Affine { cons
 export const spin = (a: number): Affine => [Math.cos(a), -Math.sin(a), 0, 0, Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0];
 export const rot = (v: Vector3, k: Vector3, a: number): Vector3 => { const c = Math.cos(a), s = Math.sin(a), x = cross(k, v), d = dot(k, v) * (1 - c); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
 
-export interface Material {   kind: number; refl: Vector3;   tran?: Vector3; rough?: number; f0?: number;   vein?: number; nv?: number; tex?: number; bump?: number; moss?: number; /** Blemishes of old or sick leaves, 0..1; crusts of lichen on bark, 0..1. */ spot?: number; lichen?: number }
+export interface Material {
+  kind: number;
+  refl: Vector3;
+  tran?: Vector3;
+  rough?: number;
+  f0?: number;
+  vein?: number;
+  nv?: number;
+  tex?: number;
+  bump?: number;
+  moss?: UnitShare;
+  spot?: UnitShare;
+  lichen?: UnitShare;
+}
 export interface Skin { w: number; h: number; d: Uint8Array }
 export interface Part { mesh?: number; vol?: number; m: Affine; tint?: Vector3 }
 export interface Volume { n: [number, number, number]; lo: Vector3; hi: Vector3; dens: Float32Array; col: Uint8Array; leaf: number; wood: number }

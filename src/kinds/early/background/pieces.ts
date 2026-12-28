@@ -1,7 +1,6 @@
 import { PIECE } from '../ask';
 import { LAYER, unit, type Vector3 } from './sky';
 
-/** Numbers of `View` in the shader, and bytes from one copy of it to the next. */
 export const RINGS = 1536;
 export interface Eye { rows: readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>]; focal: number; width: number; height: number; at: Vector3 }
 

@@ -1,16 +1,7 @@
-export {
-  drawAuroralOval,
-  drawCoreCut,
-  drawDeepFieldDebug,
-  drawFieldLines,
-  MATTER_FLAT_COLOUR,
-  type CoreCutCounts,
-  type CoreCutOptions,
-  type FieldLinesDrawCounts,
-  type FieldLinesDrawOptions,
-  type OvalDrawCounts,
-  type OvalDrawOptions,
-} from './draw';
+export { drawAuroralOval, type OvalDrawCounts, type OvalDrawOptions } from './oval';
+export { drawCoreCut, MATTER_FLAT_COLOUR, type CoreCutCounts, type CoreCutOptions } from './core-cut';
+export { drawDeepFieldDebug } from './draw';
+export { drawFieldLines, type FieldLinesDrawCounts, type FieldLinesDrawOptions } from './lines';
 export {
   askDeepField,
   describeFieldFault,

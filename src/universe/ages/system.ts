@@ -180,7 +180,7 @@ export class SystemLife {
     const inOrbit = planet.orbit && planet.about && !m.twin && !planet.twin && m.mass < .5 * planet.mass;
     if (inOrbit) {
       const gas = planet.make === 'giant' || planet.make === 'neptune', inward = planet.locked || o.inc > Math.PI / 2 || planet.day > kepler3(o.a, planet.mass + m.mass);
-      const law = 19.5 * (gas ? GIVES.gas : GIVES.ground) * m.mass * Math.sqrt(G / planet.mass) * det.pow(planet.radius, 5) * SECONDS_A_GYR;
+      const law = 19.5 * (gas ? GIVES.gas : GIVES.ground) * m.mass * Math.sqrt(G / planet.mass) * det.whole(planet.radius, 5) * SECONDS_A_GYR;
       const grains = 3 * m.mass / (4 * Math.PI * det.whole(m.radius, 3)), tears = 2.456 * planet.radius * det.pow(3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 1 / 3), p65 = (x: number) => det.pow(x, 6.5);
       const widest = (gyr: number) => { const r = this.railAt(planet.id, this.momentOf(gyr)); return WIDEST_MOON * r.orbit.a * (1 - r.orbit.e) * det.pow(planet.mass / (3 * r.hostKg), 1 / 3) / (1 + o.e); };
       // source: a moon of one great impact began at 3.5 radii (systems/make.ts); the others no nearer than they hold together, no wider than they are held.
@@ -220,7 +220,7 @@ export class SystemLife {
     const tracks = new Map(stars(s).map(b => [b.id, this.trackAt(b, moment)])), gone = new Map([...this.ends].filter(([, c]) => c.moment <= moment));
     const system = moment === 0n ? s : (ageGyr < this.settledGyr() ? this.born(moment) : null) ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
     // source: BARE warmth between which water stays liquid, systems/planet.ts.
-    const edge = (kelvin: number) => (278.3 / kelvin) ** 2 * Math.sqrt(suns);
+    const edge = (kelvin: number) => det.whole(278.3 / kelvin, 2) * Math.sqrt(suns);
     return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone });
   }
 

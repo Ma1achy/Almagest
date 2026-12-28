@@ -1,7 +1,7 @@
 import { broken } from '../core/result';
 // Hands memory to the WebAssembly loops of kernels.wasm.gen.ts (source: tools/objects/universe/kernels.as.ts).
 import bytes from './kernels.wasm.gen';
-import { log, turn } from './det';
+import { log, turn, whole } from './det';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -75,7 +75,7 @@ export function wavesOf(w: number, n: number, m: number, re: number, im: number)
   back(keep);
   return { n, m, wide, re, im };
 }
-export const waveRoom = (m: number) => (2 * m + 1) ** 2 * Math.ceil((m + 1) / 4) * 4;
+export const waveRoom = (m: number) => whole(2 * m + 1, 2) * Math.ceil((m + 1) / 4) * 4;
 export function addField(w: Waves, gain: Float64Array, axis: number, lo: number, size: number, out: number) {
   setLength(w.n);
   const keep = mark(), my = 2 * w.m + 1, g = room(gain.length), t1 = room(2 * size * my * w.wide), t2 = room(2 * size * w.wide), t3 = room(16 * w.wide);

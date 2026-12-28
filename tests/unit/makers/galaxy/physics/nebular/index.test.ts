@@ -60,10 +60,7 @@ describe('nebular lines from physical state', () => {
     console.log('[NII]/Hα inside F658N at solar O/H, 2 Myr, by log U:', rows.join('; '));
   });
 
-  // Gate (audit S3): 0.3-0.45 at solar O/H. The band tables use one
-  // Strömgren U for every region (Q = 1e50 s^-1 in n = 10 cm^-3, a chosen
-  // typical region, log U -2.55), which gives less: the gate fails until U is
-  // carried per record.
+  // source: Audit S3, 0.3–0.45 at solar O/H. Table reference Q = 1e50 s⁻¹ and n = 10 cm⁻³, log U = −2.55.
   it.fails('puts [NII] into F658N in the measured proportion at solar O/H (rendered U)', () => {
     const nii = f658n(nebularLines({ ...region(8.69, stromgrenLogU(1e50, 10)), neCm3: 10 }));
     console.log('[NII]/Hα inside F658N at the band tables\' U:', nii.toFixed(3));
@@ -72,7 +69,7 @@ describe('nebular lines from physical state', () => {
   });
 
   it('derives Hα from the ionising rate, not a weight (Kennicutt & Evans 2012)', () => {
-    // L(Hα) = 10^41.27 erg/s per Msun/yr for Q = 1.36e53 s^-1 per Msun/yr, all absorbed.
+    // source: L(Hα) = 10^41.27 erg/s per Msun/yr for Q = 1.36e53 s^-1 per Msun/yr, all absorbed.
     const perSfr = 1.36e53 * HA_PER_PHOTON;
     expect(Math.abs(lg(perSfr) - 41.27)).toBeLessThan(0.02);
     const rendered = ABSORBED_PER_SFR * HA_PER_PHOTON;
@@ -84,14 +81,9 @@ describe('nebular lines from physical state', () => {
     const w = sedTable.scrubber.wavelength_um;
     const at = (um: number) => w.reduce((b, x, k) => Math.abs(x - um) < Math.abs(w[b]! - um) ? k : b, 0);
     const oh = 8.19, c = continuumOverHa(oh, 2e6), te = electronTemperature(oh);
-    // Balmer and Paschen jumps: bound-free edges at 3646 and 8204 Å.
     expect(c[at(.354)]! / c[at(.37)]!).toBeGreaterThan(1.3);
     expect(c[at(.81)]! / c[at(.86)]!).toBeGreaterThan(1);
-    // In the infrared free-free carries a fixed part of it (Rybicki & Lightman
-    // eps_ff = 6.8e-38 T^-1/2 e^(-h nu/kT) g_ff per n_e n_p, against Case-B
-    // 4 pi j_Hα = 3.56e-25 (T/1e4)^-0.9): the total is ff times the Gaunt
-    // factor (1.2-1.5) plus Paschen and Brackett free-bound. A per-Hz against
-    // per-ln-lambda slip or a stray Lsun would be many decades out.
+    // source: Rybicki & Lightman ε_ff = 6.8e-38 T^-1/2 exp(−hν/kT) g_ff, Case B 4πj_Hα = 3.56e-25 (T/1e4)^-0.9, Gaunt factor 1.2–1.5.
     const nu = 2.99792458e14 / w[at(4)]!;
     const ff = 6.8e-38 / Math.sqrt(te) * Math.exp(-6.62607e-27 * nu / (1.380649e-16 * te)) / (3.56e-25 * (te / 1e4) ** -.9);
     const r = c[at(4)]! / ff;
@@ -126,7 +118,6 @@ describe('nebular lines from physical state', () => {
     const rows: string[] = [];
     for (const oh of [7.69, 8.69]) {
       const T = electronTemperature(oh - 0.05), c = continuumOverHa(oh, 2e6), ha = caseBEmissivity('Ha', T, 100);
-      // Bins clear of the Balmer and Paschen edges.
       for (const um of [0.25, 0.33, 0.42, 0.5, 0.6, 1.0, 4.0]) {
         const i = at(um), r = c[i]! / (theory(2.99792458e14 / w[i]!, T) / ha);
         rows.push(`${oh}@${um}: ${r.toFixed(2)}`);
@@ -138,7 +129,6 @@ describe('nebular lines from physical state', () => {
   });
 
   it('computes U from Q and n_e', () => {
-    // Q = 1e49, n = 100: R_S = 3.1 pc... U ~ 10^-2.3.
     expect(stromgrenLogU(1e49, 100)).toBeGreaterThan(-2.6);
     expect(stromgrenLogU(1e49, 100)).toBeLessThan(-2.0);
     expect(stromgrenLogU(1e49, 1)).toBeLessThan(stromgrenLogU(1e49, 100));
@@ -158,7 +148,6 @@ describe('band tables carry the physical line spectrum', () => {
       const i = offSn + (iz * BAND_LUT_N_AGE + ia) * 4;
       return lut[i + 1]! / lut[i]!;
     };
-    // 2 Myr (age index 2), Z/Zsun 10^-1.5 vs 10^0.25.
     console.log('nebular g/r at 2 Myr: low Z', ratio(0, 2).toFixed(3), 'solar', ratio(3, 2).toFixed(3), 'high Z', ratio(4, 2).toFixed(3));
     expect(ratio(0, 2)).toBeGreaterThan(1.3 * ratio(4, 2));
   });

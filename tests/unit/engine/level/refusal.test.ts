@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { ask, choose, make } from '../../../../src/engine/level/choice';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import type { FrameReading, World } from '../../../../src/engine/level/world';
+import { emptyReading, makeTestEye } from './sample';
+import { universeFrame } from '../../../../src/core/camera/frames';
+import type { World } from '../../../../src/engine/level/world';
 
 it.each([false, true])('keeps the parent when a child repeats it, using slots %s', slots => {
   const parent = { address: 'home', ...slots && { slot: 1 } };
@@ -12,7 +14,7 @@ it.each([false, true])('keeps the parent when a child repeats it, using slots %s
       children: () => ['land'], flat: () => {},
     },
   } };
-  const reading = { eye: { focalPx: 1 }, faults: [], asked: 0, choices: [], chosen: {} } as unknown as FrameReading;
+  const reading = emptyReading({ ...makeTestEye(universeFrame(), [0, 0, 0], 0n), focalPx: 1 });
   const roots = ask(world, reading, parent, world.roots);
   const chosen = choose(world, reading, roots, { budget: 2, errorPx: 1 });
   make(world, reading, chosen, new FlatScene());

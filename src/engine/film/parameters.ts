@@ -66,7 +66,7 @@ export const developC = (frame: Pick<FilmFrame,'temperatureC'|'pocket'>) =>
   frame.pocket ? Math.max(frame.temperatureC ?? 21, 30) : frame.temperatureC ?? 21;
 
 export const clockExponent = 1.15;
-// σ (µm) of the Gaussian with the MTF50 of [1+(2πfb)²]^-0.77.
+// source: Gaussian with the MTF50 of [1 + (2πfb)²]^-0.77
 export const transferSigma = (b: number) => Math.sqrt(Math.LN2/2)*2*b/Math.sqrt(2**(1/.77)-1);
 export interface Development {
   tau: number[]; t: number; kd: number; a: number; delay: number;
@@ -128,23 +128,7 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
   return {radius, weights:kernel.map(v=>v*norm*Math.min(1,42.5389/pitch))};
 }
 
-// cfg slot map, 980-1023 (vec4 index; update here when a branch lands):
-//   980-984  grain kernel weights (788 + r^2, r <= 14)
-//   985      handling defects: dust, hair, scratches, seed        (film-audit2)
-//   986      stray light: piping, leader, backing paper, pressure (film-audit2)
-//   987      frame half-size um x,y, dust D, scratch D            (film-audit2)
-//   988      stray-light flash per layer, lux s                   (film-audit2)
-//   989      discrete iris count and up to three f-numbers
-//   990-999  free
-//   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
-//   1004     scanner film term; 1005 scanner black point          (film-stocks)
-//   1006     speed layers, scanner flare, line amplitude flag, grain in density
-//   1007-1019 free
-//   1020     instant dye/white/veil blur                          (film-instant)
-//   1021-1023 flat-field transport response
-// Raw-stock ageing (data/parts/ageing.json): radiation and thermal fog as
-// an equivalent uniform flash on each layer's own curve, toe speed loss
-// and contrast loss about the fogged base. Identity when fresh.
+// source: data/parts/ageing.json, radiation and thermal fog, toe speed and contrast loss
 export function aged(stock: Medium, hd: number[][], frame: Pick<FilmFrame,'ageYears'|'storageC'|'doseMRPerYear'>, mono: boolean) {
   const curve = (c: number) => (x: number) => sample(hd,x,mono ? 1 : c+1);
   const years = frame.ageYears ?? 0;
@@ -321,9 +305,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(6,...lens.focusShiftUm!,lens.lateralUm!);
   put(7,...p.mtf50,lens.aberrationUm!);
   const base = stock.base;
-  // Support travel (µm), index, bare pressure plate and FD field model.
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
-  // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
+  // source: Double-Gauss 8 to 4 ray intercept at f/1.8
   put(468,-1.19545,904.6);
   put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]),stock.impl === 'photochemical_reversal' ? SLIDE_AIM : PRINT_AIM);
   if (!chem) {

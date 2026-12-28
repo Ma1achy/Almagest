@@ -19,7 +19,7 @@ const ICY_GRAIN_RHO = 1400;
 export function iceLinesAt(waterLineAu: number): Readonly<Record<Condensate, number>> {
   const out = {} as Record<Condensate, number>;
   // source: systems/fronts.ts, temperature falls as the inverse square root of the distance.
-  for (const phase of condensates) out[phase] = waterLineAu * (freezeK.water / freezeK[phase]) ** 2;
+  for (const phase of condensates) out[phase] = waterLineAu * det.whole(freezeK.water / freezeK[phase], 2);
   return out;
 }
 
@@ -112,7 +112,7 @@ export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfil
   const stFrag = 0.37 * (vFrag * vFrag) / (3 * ALPHA_TURB * soundMs * soundMs);
   const dustToGasLocal = gasSurfaceKgM2 > 1e-12 ? clamp(dustSurfaceKgM2 / gasSurfaceKgM2, 1e-6, 0.5) : 1e-4;
   const pressureSlope = 2.75 + rAu / Math.max(ctx.scaleAu, 1);
-  const stDrift = 0.55 * dustToGasLocal * ((keplerMs / soundMs) ** 2) / pressureSlope * gap.trapBoost;
+  const stDrift = 0.55 * dustToGasLocal * det.whole(keplerMs / soundMs, 2) / pressureSlope * gap.trapBoost;
   const stMax = Math.max(1e-7, Math.min(stFrag, stDrift));
   const aMaxM = (2 * Math.max(gasSurfaceKgM2, 1e-5) / (Math.PI * grainRho)) * stMax;
   const maxGrainRadiusMm = clamp(aMaxM * 1000, MONOMER_MM, MAX_PEBBLE_MM);

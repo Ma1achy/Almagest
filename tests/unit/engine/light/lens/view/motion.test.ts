@@ -1,4 +1,4 @@
-/** Falling into a hole, fast flight and the warp bubble against the old studies' own programs (tools/lens/truth_motion.py), 60 directions each. */
+// source: tools/lens/truth_motion.py, 60 directions per study
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fallingRays } from './fall';
@@ -8,10 +8,20 @@ import observer from '../../../../../../src/engine/light/lens/view/observer.wgsl
 import round from '../../../../../../src/engine/light/lens/view/round.wgsl?raw';
 import { toShip, toStars, warpRay, warpTable } from '../../../../../../src/engine/light/lens/view/flight';
 
-const old = JSON.parse(readFileSync(new URL('./motion.json', import.meta.url), 'utf8')) as { ways: number[][]; flight: { beta: number[]; seen: number[][] }[]; fall: { a: number; th: number; end: number; r: number; state: Carried; seen: number[][]; hover: number[][] }[]; warp: { v: number; seen: number[][] }[] };
+const old = JSON.parse(readFileSync(new URL('./motion.json', import.meta.url), 'utf8')) as {
+  ways: number[][];
+  flight: { beta: number[]; seen: number[][] }[];
+  fall: { a: number; th: number; end: number; r: number; state: Carried; seen: number[][]; hover: number[][] }[];
+  warp: { v: number; seen: number[][] }[] };
 const apart = (now: (d: number[], i: number) => { dir: number[]; g: number } | null, seen: number[][]) => {
   let way = 0, g = 0;
-  old.ways.forEach((d, i) => { const t = seen[i]!, n = now(d, i); expect(!!n && n.g > 0).toBe(t[3]! > 0); if (!n || !n.g) return; way = Math.max(way, Math.hypot(...n.dir.map((x, k) => x - t[k]!))); g = Math.max(g, Math.abs(n.g / t[3]! - 1)); });
+  old.ways.forEach((d, i) => {
+    const t = seen[i]!, n = now(d, i);
+    expect(!!n && n.g > 0).toBe(t[3]! > 0);
+    if (!n || !n.g) return;
+    way = Math.max(way, Math.hypot(...n.dir.map((x, k) => x - t[k]!)));
+    g = Math.max(g, Math.abs(n.g / t[3]! - 1));
+  });
   return { way, g };
 };
 it('leaves both light and frequency unchanged for a stationary observer', () => {
@@ -24,7 +34,11 @@ it('leaves both light and frequency unchanged for a stationary observer', () => 
 
 describe('fast flight', () => { for (const f of old.flight) it(`speed ${Math.hypot(...f.beta).toFixed(4)}`, () => {
   const m = apart(d => toStars(d, f.beta), f.seen); expect(m.way).toBeLessThan(1e-10); expect(m.g).toBeLessThan(1e-10);
-  for (const d of old.ways) { const there = toStars(d, f.beta), back = toShip(there.dir, f.beta); expect(Math.hypot(...back.dir.map((x, k) => x - d[k]!))).toBeLessThan(1e-9); expect(back.g / there.g).toBeCloseTo(1, 9); }
+  for (const d of old.ways) {
+    const there = toStars(d, f.beta), back = toShip(there.dir, f.beta);
+    expect(Math.hypot(...back.dir.map((x, k) => x - d[k]!))).toBeLessThan(1e-9);
+    expect(back.g / there.g).toBeCloseTo(1, 9);
+  }
 }); });
 describe('falling in', () => {
   const falls = new Map<number, Fall>();

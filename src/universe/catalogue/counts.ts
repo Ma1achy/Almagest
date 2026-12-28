@@ -1,3 +1,4 @@
+import * as det from '../det';
 import { chiAt } from '../time/cosmology';
 import { openCatalogue } from './index';
 import { KNOTS } from '../interface';
@@ -12,13 +13,13 @@ export function countBins(um: number, edges: readonly number[], sky = openCatalo
   const out = edges.slice(1).map(() => 0);
   for (let k = 0; k < KNOTS.length - 1; k++) {
     if (um / (1 + KNOTS[k]!) < .0912) break;
-    const lo = Math.log1p(KNOTS[k]!), hi = Math.log1p(KNOTS[k + 1]!);
-    const parts = k ? 6 : 40, at = (f: number) => Math.expm1(lo + (hi - lo) * f);
+    const lo = det.log1p(KNOTS[k]!), hi = det.log1p(KNOTS[k + 1]!);
+    const parts = k ? 6 : 40, at = (f: number) => det.expm1(lo + (hi - lo) * f);
     const early = sky.sampleAt(k + 1), late = sky.sampleAt(k);
     for (let j = 0; j < parts; j++) {
       const f = (j + .5) / parts, z = at(f), rest = um / (1 + z);
       if (rest < .0912) continue;
-      const volume = (chiAt(at((j + 1) / parts)) ** 3 - chiAt(at(j / parts)) ** 3) / 3 * (Math.PI / 180) ** 2;
+      const volume = (det.whole(chiAt(at((j + 1) / parts)), 3) - det.whole(chiAt(at(j / parts)), 3)) / 3 * det.whole(Math.PI / 180, 2);
       const flux = dimming(chiAt(z), z) * hydrogen(um, z);
       for (const [{ light, weight }, share] of [[late, 1 - f], [early, f]] as const) {
         for (let i = 0; i < weight.length; i++) {

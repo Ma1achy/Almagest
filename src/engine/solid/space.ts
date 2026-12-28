@@ -1,10 +1,11 @@
+import { type Vector3, len, sub, type Turn, mul, into, dot, along, outOf, aside } from './vec';
 import type { Stuff } from '../../core/matter/types';
+import { type Shape, boundOf, type Cone, gap, out, type Kind, gapLine } from './shapes';
+import { type Bodies, boxed, backOf, crossed } from './bodies';
+import { type Relief, Ground, gapTriangle, off, NOT_MADE, ROCK, type Matter } from './ground';
+import type { Metres } from '../../core/units';
+import { cellsOf } from './cells';
 import { ballEntry } from '../../core/camera/ground-contact';
-import { faceOf } from '../../core/math/cube';
-import { Ground, NOT_MADE, ROCK, gapTriangle, off, type Matter, type Relief } from './ground';
-import { boundOf, gap, gapLine, out, type Cone, type Kind, type Shape } from './shapes';
-import { backOf, boxed, crossed, type Bodies } from './bodies';
-import { along, aside, dot, into, len, mul, outOf, sub, type Turn, type Vector3 } from './vec';
 
 export interface Body { r: number; tall: number; up: Vector3 }
 export interface Touch {
@@ -17,7 +18,7 @@ export interface Touch {
 
 export interface Strewn {
     cellM: number;
-  /** Nothing solid of it is higher over the highest ground near it, m, or farther from its foot. */ tall: number; wide: number;
+  tall: number; wide: number;
   in(face: number, n: number, i: number, j: number): readonly Shape[];
 }
 export interface Group { name: string; c: Vector3; r: number; shapes: readonly Shape[] }
@@ -32,8 +33,7 @@ export interface Cave { c: Vector3; r: number; hollows: readonly Cone[]; what?: 
 
 export interface Contents { relief: Relief; strewn?: readonly Strewn[]; groups?: readonly Group[]; movers?: readonly Mover[]; caves?: readonly Cave[] }
 
-/** The gap kept between a body and what it touches, m. */
-export const SKIN = 0.001;
+export const SKIN: Metres = 0.001;
 const NEAR_M = 4;
 export const FAR_COUNT = 512, NEAR_COUNT = 64;
 export const TOO_LONG = 'too long a way', UNMADE = 'not made yet';
@@ -57,7 +57,9 @@ export class Space {
     this.ground = new Ground(contents.relief);
     this.groups = (contents.groups ?? []).map(g => ({ ...g, cell: cellOf(g.shapes) }));
     this.movers = [...contents.movers ?? []].sort((a, b) => a.address < b.address ? -1 : 1).map(m => ({ address: m.address, r: m.r, shapes: m.shapes, pose: s => m.pose(s), cell: cellOf(m.shapes) }));
-    this.rules = (contents.strewn ?? []).map(rule => { let n = 1; while (Math.PI / 2 * contents.relief.radiusM / (2 * n) >= rule.cellM) n *= 2; return { rule, n, cells: new Map() }; });
+    this.rules = (contents.strewn ?? []).map(rule => { let n = 1;
+    while (Math.PI / 2 * contents.relief.radiusM / (2 * n) >= rule.cellM) n *= 2;
+    return { rule, n, cells: new Map() }; });
     this.tall = Math.max(0, ...this.rules.map(r => r.rule.tall)); this.bare = !this.rules.length;
     this.at(0);
   }
@@ -91,8 +93,18 @@ export class Space {
       }
     }
     for (const g of this.groups) { const f = len(sub(p, g.c)) - g.r; if (f < c) c = Math.min(c, Math.max(f, this.inCell(g.cell, p, c))); }
-    for (const g of this.puts) { const f = len(sub(p, g.at)) - g.r; if (f < c) { let n = Math.min(Math.max(c, 0), 1.5 * NEAR_M); this.put(g, p, n, (t, o) => { n = Math.min(n, gapTriangle(t, o, p, UP, 0, true)); }, s => { n = Math.min(n, gap(s, p)); }); c = Math.min(c, Math.max(f, n)); } }
-    for (let k = 0; k < this.movers.length; k++) { const m = this.movers[k]!, q = this.poses[k]!, f = len(sub(p, q.at)) - m.r; if (f < c) c = Math.min(c, Math.max(f, this.inCell(m.cell, into(q.turn, sub(p, q.at)), c))); }
+    for (const g of this.puts) {
+      const f = len(sub(p, g.at)) - g.r;
+      if (f < c) {
+        let n = Math.min(Math.max(c, 0), 1.5 * NEAR_M);
+        this.put(g, p, n, (t, o) => { n = Math.min(n, gapTriangle(t, o, p, UP, 0, true)); }, s => { n = Math.min(n, gap(s, p)); });
+        c = Math.min(c, Math.max(f, n));
+      }
+    }
+    for (let k = 0; k < this.movers.length; k++) {
+      const m = this.movers[k]!, q = this.poses[k]!, f = len(sub(p, q.at)) - m.r;
+      if (f < c) c = Math.min(c, Math.max(f, this.inCell(m.cell, into(q.turn, sub(p, q.at)), c)));
+    }
     return c;
   }
   private over(p: Vector3, d: Vector3, alt: number, more: number): number {
@@ -112,7 +124,9 @@ export class Space {
   }
   private inCell(cell: Cell, p: Vector3, most: number): number {
     let c = most;
-    for (let k = 0; k < cell.r.length; k++) { const f = len(sub(p, cell.c[k]!)) - cell.r[k]!; if (f < c) { this.count.shapes++; c = Math.min(c, Math.max(f, gap(cell.shapes[k]!, p))); } }
+    for (let k = 0; k < cell.r.length; k++) { const f = len(sub(p, cell.c[k]!)) - cell.r[k]!;
+    if (f < c) { this.count.shapes++;
+    c = Math.min(c, Math.max(f, gap(cell.shapes[k]!, p))); } }
     return c;
   }
   private among(p: Vector3, d: Vector3): number {
@@ -137,13 +151,25 @@ export class Space {
     const l = len(p), d = mul(p, 1 / l), under = l - this.contents.relief.radiusM < this.ground.height(d), t = this.nearby;
     t.length = 0; this.ground.triangles(p, reach, t); this.count.triangles += t.length / 9;
     let c = reach; out[0] = d[0]; out[1] = d[1]; out[2] = d[2];
-    for (let o = 0; o < t.length; o += 9) { const f = Math.abs(gapTriangle(t, o, p, d, 0)); if (f < c) { c = f; const s = f > 1e-9 && under && dot(off, d) < 0 ? -1 : 1; out[0] = off[0] * s; out[1] = off[1] * s; out[2] = off[2] * s; } }
+    for (let o = 0; o < t.length; o += 9) {
+      const f = Math.abs(gapTriangle(t, o, p, d, 0));
+      if (f < c) { c = f; const s = f > 1e-9 && under && dot(off, d) < 0 ? -1 : 1; out[0] = off[0] * s; out[1] = off[1] * s; out[2] = off[2] * s; }
+    }
     return under ? -c : c;
   }
 
-  nearest(p: Vector3, body: Body, reach: number, each?: (gap: number, n: Vector3, kind: Kind, mover?: string) => void): { gap: number; n: Vector3; what: string; grip?: number; mover?: string } | undefined {
+  nearest(
+    p: Vector3,
+    body: Body,
+    reach: number,
+    each?: (gap: number, n: Vector3, kind: Kind, mover?: string) => void
+  ): { gap: number; n: Vector3; what: string; grip?: number; mover?: string } | undefined {
     let best: ReturnType<Space['nearest']>;
-    const is = (g: number, n: Vector3, kind: Kind, mover?: string) => { if (g > reach) return; each?.(g, [...n], kind, mover); if (!best || g < best.gap) best = { gap: g, n: [...n], what: kind.what, grip: kind.grip, mover }; };
+    const is = (g: number, n: Vector3, kind: Kind, mover?: string) => {
+      if (g > reach) return;
+      each?.(g, [...n], kind, mover);
+      if (!best || g < best.gap) best = { gap: g, n: [...n], what: kind.what, grip: kind.grip, mover };
+    };
     const mid = along(p, body.up, body.tall / 2), wide = body.r + body.tall / 2 + reach, l = len(mid), d = mul(mid, 1 / l), alt = l - this.contents.relief.radiusM;
     if (alt - wide < this.contents.relief.most) {
       const caves = this.cavesNear(mid, wide);
@@ -157,27 +183,46 @@ export class Space {
       for (let k = 0; k < this.rules.length; k++) this.strewnNear(k, d, wide, cell => this.those(cell, mid, wide, s => is(gapLine(s, p, body.up, body.tall) - body.r, out, s)));
     }
     for (const g of this.groups) if (len(sub(mid, g.c)) < g.r + wide) this.those(g.cell, mid, wide, s => is(gapLine(s, p, body.up, body.tall) - body.r, out, s));
-    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(g, mid, wide, (t, o) => is(gapTriangle(t, o, p, body.up, body.tall, true) - body.r, off, g), s => is(gapLine(s, p, body.up, body.tall) - body.r, out, g));
+    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(
+      g,
+      mid,
+      wide,
+      (t, o) => is(gapTriangle(t, o, p, body.up, body.tall, true) - body.r, off, g),
+      s => is(gapLine(s, p, body.up, body.tall) - body.r, out, g)
+    );
     this.movers.forEach((m, k) => { const q = this.poses[k]!; if (len(sub(mid, q.at)) >= m.r + wide) return;
       const P = into(q.turn, sub(p, q.at)), U = into(q.turn, body.up);
       this.those(m.cell, along(P, U, body.tall / 2), wide, s => { const g = gapLine(s, P, U, body.tall) - body.r; is(g, outOf(q.turn, out), s, m.address); }); });
     return best;
   }
   private put(g: Put, p: Vector3, reach: number, sheet: (t: ArrayLike<number>, o: number) => void, cone: (s: Cone) => void): void {
-    const m = g.rows, on = (v: ArrayLike<number>, o: number): Vector3 => { const x = v[o]!, y = v[o + 1]!, z = v[o + 2]!; return [g.at[0] + m[0][0] * x + m[1][0] * y + m[2][0] * z, g.at[1] + m[0][1] * x + m[1][1] * y + m[2][1] * z, g.at[2] + m[0][2] * x + m[1][2] * y + m[2][2] * z]; };
+    const m = g.rows,
+      on = (v: ArrayLike<number>, o: number): Vector3 => {
+        const x = v[o]!, y = v[o + 1]!, z = v[o + 2]!;
+        return [g.at[0] + m[0][0] * x + m[1][0] * y + m[2][0] * z, g.at[1] + m[0][1] * x + m[1][1] * y + m[2][1] * z, g.at[2] + m[0][2] * x + m[1][2] * y + m[2][2] * z];
+      };
     const t = this.sheet;
     boxed(g.bodies, g.part, m, sub(p, g.at), reach, (f, o) => {
       const a = on(g.bodies.p, 3 * f[o]!), b = on(g.bodies.p, 3 * f[o + 1]!), c = on(g.bodies.p, 3 * f[o + 2]!);
-      for (let k = 0; k < 3; k++) { t[k] = a[k]!; t[3 + k] = b[k]!; t[6 + k] = c[k]!; if (Math.min(a[k]!, b[k]!, c[k]!) > p[k]! + reach || Math.max(a[k]!, b[k]!, c[k]!) < p[k]! - reach) return; }
+      for (let k = 0; k < 3; k++) { t[k] = a[k]!;
+      t[3 + k] = b[k]!;
+      t[6 + k] = c[k]!;
+      if (Math.min(a[k]!, b[k]!, c[k]!) > p[k]! + reach || Math.max(a[k]!, b[k]!, c[k]!) < p[k]! - reach) return; }
       this.count.triangles++; sheet(t, 0);
     });
     const c = g.bodies.cones; if (!c) return;
     const size = Math.max(len(m[0]), len(m[1]), len(m[2]));
-    for (let o = 0; o < c.length; o += 8) { const s: Cone = { form: 'cone', what: g.what, a: on(c, o), b: on(c, o + 3), ra: size * c[o + 6]!, rb: size * c[o + 7]! }; if (gap(s, p) < reach) { this.count.shapes++; cone(s); } }
+    for (let o = 0; o < c.length; o += 8) {
+      const s: Cone = { form: 'cone', what: g.what, a: on(c, o), b: on(c, o + 3), ra: size * c[o + 6]!, rb: size * c[o + 7]! };
+      if (gap(s, p) < reach) { this.count.shapes++; cone(s); }
+    }
   }
   private readonly sheet = new Float64Array(9);
   private those(cell: Cell, p: Vector3, reach: number, each: (s: Shape) => void): void {
-    for (let k = 0; k < cell.r.length; k++) { const c = cell.c[k]!, x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], r = cell.r[k]! + reach; if (x * x + y * y + z * z < r * r && gap(cell.shapes[k]!, p) < reach) { this.count.shapes++; each(cell.shapes[k]!); } }
+    for (let k = 0; k < cell.r.length; k++) {
+      const c = cell.c[k]!, x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], r = cell.r[k]! + reach;
+      if (x * x + y * y + z * z < r * r && gap(cell.shapes[k]!, p) < reach) { this.count.shapes++; each(cell.shapes[k]!); }
+    }
   }
 
   sweep(p: Vector3, way: Vector3, body: Body): Touch | undefined {
@@ -193,7 +238,9 @@ export class Space {
       s = Math.max(s, 0); at = along(m, u, -h); if (s === 0) at = p;
       end = Math.min(L, b + h);
     }
-    if (end - s <= 0.5) { this.count.pieces++; const hit = this.piece(at, u, end - s, body); return hit && { ...hit, t: Math.min((s + hit.t) / L, 1), at: along(at, u, hit.t) }; }
+    if (end - s <= 0.5) { this.count.pieces++;
+    const hit = this.piece(at, u, end - s, body);
+    return hit && { ...hit, t: Math.min((s + hit.t) / L, 1), at: along(at, u, hit.t) }; }
     let balls_ = 0, pieces = 0;
     for (;;) {
       const rest = end - s;
@@ -222,7 +269,9 @@ export class Space {
   private piece(p: Vector3, u: Vector3, L: number, body: Body): Touch | undefined {
     const { count } = this, wide = L / 2 + body.r + body.tall / 2 + SKIN, mid = along(along(p, u, L / 2), body.up, body.tall / 2), l = len(mid), d = mul(mid, 1 / l);
     let first = L, best: Touch | undefined;
-    const take = (t: number, n: Vector3, { what, grip, stuff }: Kind, more?: Pick<Touch, 'mover' | 'land'>) => { if (t < first || !best && t <= first) { first = t; best = { t, at: p, n: [...n], what, grip, stuff, ...more }; } };
+    const take = (t: number, n: Vector3, { what, grip, stuff }: Kind, more?: Pick<Touch, 'mover' | 'land'>) => {
+      if (t < first || !best && t <= first) { first = t; best = { t, at: p, n: [...n], what, grip, stuff, ...more }; }
+    };
     if (l - this.contents.relief.radiusM - wide < this.contents.relief.most) {
       if (this.contents.relief.uncertainM?.(d) === NOT_MADE) return { t: 0, at: p, n: d, what: UNMADE };
       const caves = this.cavesNear(mid, wide);
@@ -231,15 +280,38 @@ export class Space {
         const t = this.nearby; t.length = 0;
         const tilt = body.tall > 0 ? 0.5 * len(along(body.up, d, -dot(body.up, d))) * body.tall + 0.1 : 0;
         this.ground.triangles(mid, wide, t, { from: along(p, body.up, body.tall / 2), way: mul(u, L), wide: body.r + tilt + SKIN }); count.triangles += t.length / 9;
-        for (let o = 0; o < t.length; o += 9) { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall), off, p, u, first, body.r); if (h !== undefined) take(h, off, GROUND, LAND); }
+        for (let o = 0; o < t.length; o += 9) { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall), off, p, u, first, body.r);
+        if (h !== undefined) take(h, off, GROUND, LAND); }
       }
-      for (let k = 0; k < this.rules.length; k++) this.strewnNear(k, d, wide, cell => this.those(cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s); }));
+      for (let k = 0; k < this.rules.length; k++) this.strewnNear(
+        k,
+        d,
+        wide,
+        cell => this.those(cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r);
+        if (h !== undefined) take(h, out, s); })
+      );
     }
-    for (const g of this.groups) if (len(sub(mid, g.c)) < g.r + wide) this.those(g.cell, mid, wide, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s); });
-    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(g, mid, wide, (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g); }, s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g); });
+    for (const g of this.groups) if (len(sub(mid, g.c)) < g.r + wide) this.those(
+      g.cell,
+      mid,
+      wide,
+      s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, s); }
+    );
+    for (const g of this.puts) if (len(sub(mid, g.at)) < g.r + wide) this.put(
+      g,
+      mid,
+      wide,
+      (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g); },
+      s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g); }
+    );
     this.movers.forEach((m, k) => { const q = this.poses[k]!; if (len(sub(mid, q.at)) >= m.r + wide) return;
       const P = into(q.turn, sub(p, q.at)), U = into(q.turn, u), up = into(q.turn, body.up);
-      this.those(m.cell, along(along(P, U, L / 2), up, body.tall / 2), wide, s => { const h = stop(x => gapLine(s, x, up, body.tall), out, P, U, first, body.r); if (h !== undefined) take(h, outOf(q.turn, out), s, { mover: m.address }); }); });
+      this.those(
+        m.cell,
+        along(along(P, U, L / 2), up, body.tall / 2),
+        wide,
+        s => { const h = stop(x => gapLine(s, x, up, body.tall), out, P, U, first, body.r); if (h !== undefined) take(h, outOf(q.turn, out), s, { mover: m.address }); }
+      ); });
     return best;
   }
   private through(caves: readonly Cave[], p: Vector3, u: Vector3, L: number, body: Body): { t: number; n: Vector3; wall?: Cave } | undefined {
@@ -247,7 +319,11 @@ export class Space {
     const bs = balls(p, body);
     for (let n = 0; n < 2048 && t < L; n++) {
       let c = Infinity, way: Vector3 = [0, 0, 1];
-      for (const b of bs) { const f = this.free(caves, along(b, u, t)) - body.r - SKIN; if (f <= 1e-4 && dot(out, u) < -1e-9) return { t, n: [...out], wall: this.lastWall }; if (f < c) { c = f; way = [...out]; } }
+      for (const b of bs) {
+        const f = this.free(caves, along(b, u, t)) - body.r - SKIN;
+        if (f <= 1e-4 && dot(out, u) < -1e-9) return { t, n: [...out], wall: this.lastWall };
+        if (f < c) { c = f; way = [...out]; }
+      }
       if (n === 2047) return { t, n: way };
       t += Math.max(c, 0.002);
     }
@@ -272,7 +348,13 @@ export class Space {
 
   within(p: Vector3): boolean {
     const up = mul(p, 1 / len(p)), side = aside(up), ways = [up, along(mul(side, 0.8), up, 0.6), along(mul(side, -0.8), up, 0.6)];
-    return this.puts.some(g => { if (len(sub(p, g.at)) >= g.r) return false; const { q, D } = backOf(g.rows); if (!D) return false; const own = (v: Vector3): Vector3 => [dot(q[0], v) / D, dot(q[1], v) / D, dot(q[2], v) / D], o = own(sub(p, g.at)); return ways.every(w => crossed(g.bodies, g.part, o, own(w)) % 2 === 1); });
+    return this.puts.some(g => {
+      if (len(sub(p, g.at)) >= g.r) return false;
+      const { q, D } = backOf(g.rows);
+      if (!D) return false;
+      const own = (v: Vector3): Vector3 => [dot(q[0], v) / D, dot(q[1], v) / D, dot(q[2], v) / D], o = own(sub(p, g.at));
+      return ways.every(w => crossed(g.bodies, g.part, o, own(w)) % 2 === 1);
+    });
   }
   clearanceM(p: Vector3): number {
     const bound = this.clear(p);
@@ -283,11 +365,16 @@ export class Space {
     if (!land) return { what, hold: grip, slide: 0.6 * grip };
     const on = along(at, n, -r), l = len(on); return this.ground.matter(mul(on, 1 / l), l - this.contents.relief.radiusM);
   }
-  fits(p: Vector3, body: Body): boolean { if (this.puts.length && this.within(along(p, body.up, body.tall))) return false; const n = this.nearest(p, body, 0); return !n || n.gap > -SKIN; }
+  fits(p: Vector3, body: Body): boolean { if (this.puts.length && this.within(along(p, body.up, body.tall))) return false;
+  const n = this.nearest(p, body, 0);
+  return !n || n.gap > -SKIN; }
 }
 const GROUND: Kind = { what: 'ground' }, LAND = { land: true } as const, UP: Vector3 = [0, 0, 1], NO_CAVES: readonly Cave[] = [];
 export const NO_WIDTH: Body = { r: 0, tall: 0, up: UP };
-function balls(p: Vector3, body: Body): Vector3[] { const n = body.tall > 0 ? Math.ceil(body.tall / (0.7 * body.r)) : 0; return Array.from({ length: n + 1 }, (_, k) => along(p, body.up, n ? body.tall * k / n : 0)); }
+function balls(p: Vector3, body: Body): Vector3[] {
+  const n = body.tall > 0 ? Math.ceil(body.tall / (0.7 * body.r)) : 0;
+  return Array.from({ length: n + 1 }, (_, k) => along(p, body.up, n ? body.tall * k / n : 0));
+}
 
 function stop(gapAt: (p: Vector3) => number, way: Vector3, p: Vector3, u: Vector3, L: number, r: number): number | undefined {
   let t = 0;
@@ -304,17 +391,4 @@ function stop(gapAt: (p: Vector3) => number, way: Vector3, p: Vector3, u: Vector
 export function sweepBall(radius: number, p: Vector3, way: Vector3): { at: Vector3; n: Vector3 } | undefined {
   const hit = ballEntry(radius, p, way);
   return hit && { at: mul(hit.normal, radius + SKIN), n: hit.normal };
-}
-
-function cellsOf(d: Vector3, reach: number, R: number, n: number, each: (face: number, i: number, j: number) => void): void {
-  const { face, u, v } = faceOf(d), l2 = 1 + u * u + v * v, du = reach * l2 / (R * Math.sqrt(1 + v * v)) * n / 2 * 1.02, dv = reach * l2 / (R * Math.sqrt(1 + u * u)) * n / 2 * 1.02;
-  const x = (u + 1) / 2 * n, y = (v + 1) / 2 * n, x0 = Math.floor(x - du), x1 = Math.floor(x + du), y0 = Math.floor(y - dv), y1 = Math.floor(y + dv);
-  if (x0 >= 0 && y0 >= 0 && x1 < n && y1 < n) { for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) each(face, i, j); return; }
-  const seen = new Set<number>(), once = (f: number, i: number, j: number) => { const k = (f * n + j) * n + i; if (!seen.has(k)) { seen.add(k); each(f, i, j); } };
-  for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-    if (i >= 0 && j >= 0 && i < n && j < n) { once(face, i, j); continue; }
-    const a = 2 * (i + 0.5) / n - 1, b = 2 * (j + 0.5) / n - 1, k = face >> 1, q: Vector3 = [0, 0, 0]; q[k] = face & 1 ? -1 : 1; q[(k + 1) % 3] = a; q[(k + 2) % 3] = b;
-    const f = faceOf(q), e = Math.floor((f.u + 1) / 2 * n), h = Math.floor((f.v + 1) / 2 * n);
-    for (let y = Math.max(h - 1, 0); y <= Math.min(h + 1, n - 1); y++) for (let x = Math.max(e - 1, 0); x <= Math.min(e + 1, n - 1); x++) once(f.face, x, y);
-  }
 }

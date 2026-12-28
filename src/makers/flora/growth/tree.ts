@@ -8,7 +8,20 @@ import { reader, skin } from './bark';
 import { keep, spell } from '../places/keep';
 import { plant } from '../herbs/plants';
 import '../herbs/index';
-export interface Look {   autumn?: number; /** Star temperature, K. */ star?: number; /** Leaves already down, 0..1. */ bare?: number; /** Size of the skin in texels. */ skin?: number; /** Spots, holes and burnt edges, 0..1. */ spot?: number;   spring?: number;   turf?: import('../../../core/light/pigment').Pigment; /** Snow lying on boughs, 0..1 of what they can hold. */ snow?: number;   flower?: boolean }
+type Kelvin = number;
+type UnitShare = number;
+type Texels = number;
+export interface Look {
+  autumn?: UnitShare;
+  star?: Kelvin;
+  bare?: UnitShare;
+  skin?: Texels;
+  spot?: UnitShare;
+  spring?: UnitShare;
+  turf?: import('../../../core/light/pigment').Pigment;
+  snow?: UnitShare;
+  flower?: boolean;
+}
 export interface Kit { S: Species; bark: number; leaf: number; stem: number; extra: number; dry: number;   plain: number; read: (u: number, v: number) => number; shoots: Shoot[];   parts: Map<string, number>; look: Look; sc: Scene }
 const NV = 6;
 // source: ESTIMATE, flower/fruit reflectance

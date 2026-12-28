@@ -1,84 +1,214 @@
 use crate::{globe::*, grid::*, m::*, noise::*, optics::*, patch::*, plates::*, rock::*};
-pub struct Scene<'a> { pub g: &'a Globe, pub rk: &'a Rocks, pub s: &'a Site, pub nodes: Nodes, /** how much soil the place's climate makes, 0..1 */ pub wet: f32,   pub cold: f32, pub fine: bool, pub grey: bool }
-#[derive(Clone, Copy, Default)] pub struct Spot { pub h: f32, pub gx: f32, pub gy: f32 }
-#[inline] fn h01(a: i32, b: i32, c: i32, s: u32) -> f32 { (hash(a, b, c, s) >> 9 & 0xffff) as f32 / 65536.0 }
+pub struct Scene<'a> {
+    pub g: &'a Globe,
+    pub rk: &'a Rocks,
+    pub s: &'a Site,
+    pub nodes: Nodes,
+    pub wet: f32,
+    pub cold: f32,
+    pub fine: bool,
+    pub grey: bool,
+}
+#[derive(Clone, Copy, Default)]
+pub struct Spot {
+    pub h: f32,
+    pub gx: f32,
+    pub gy: f32,
+}
+#[inline]
+fn h01(a: i32, b: i32, c: i32, s: u32) -> f32 {
+    (hash(a, b, c, s) >> 9 & 0xffff) as f32 / 65536.0
+}
 
 impl<'a> Scene<'a> {
-    #[inline] pub fn mapped(&self, x: f64, y: f64, fp: f32) -> (f32, f32) {
-        let m = x.abs().max(y.abs()); let mut h = 0.0; let mut left = 1f32; let mut dx = 0.0;
-        for p in self.s.p.iter().rev() { let q = 1.0 - smooth(0.80, 0.93, (m / p.half) as f32); if q <= 0.0 { continue } let w = left * q; let read = |k: usize| { let (a, n) = if k == 0 { (&p.h, p.w) } else { (&p.mips[k - 1].1, p.mips[k - 1].0) }; let c = 2.0 * p.half / n as f64; let (u, v) = ((x + p.half) / c - 0.5, (y + p.half) / c - 0.5); if k == 0 { spl(a, n, u, v) } else { bil(a, n, u, v) } };
-            let l = (fp / (1.2 * p.dx as f32)).max(1.0).log2().min(p.mips.len() as f32 - 0.01); let k = l as usize; let t = l - k as f32; h += w * if t < 0.02 { read(k) } else { read(k) * (1.0 - t) + read(k + 1) * t }; dx += w * p.dx as f32; left -= w; if left < 1e-3 { return (h, dx) } }
-        let d = f3(self.s.f.dir(x, y)); (h + left * cubic(&self.g.w.h, self.g.n, d), dx + left * self.g.dx())
+    #[inline]
+    pub fn mapped(&self, x: f64, y: f64, fp: f32) -> (f32, f32) {
+        let m = x.abs().max(y.abs());
+        let mut h = 0.0;
+        let mut left = 1f32;
+        let mut dx = 0.0;
+        for p in self.s.p.iter().rev() {
+            let q = 1.0 - smooth(0.80, 0.93, (m / p.half) as f32);
+            if q <= 0.0 {
+                continue;
+            }
+            let w = left * q;
+            let read = |k: usize| {
+                let (a, n) = if k == 0 { (&p.h, p.w) } else { (&p.mips[k - 1].1, p.mips[k - 1].0) };
+                let c = 2.0 * p.half / n as f64;
+                let (u, v) = ((x + p.half) / c - 0.5, (y + p.half) / c - 0.5);
+                if k == 0 {
+                    spl(a, n, u, v)
+                } else {
+                    bil(a, n, u, v)
+                }
+            };
+            let l = (fp / (1.2 * p.dx as f32)).max(1.0).log2().min(p.mips.len() as f32 - 0.01);
+            let k = l as usize;
+            let t = l - k as f32;
+            h += w * if t < 0.02 { read(k) } else { read(k) * (1.0 - t) + read(k + 1) * t };
+            dx += w * p.dx as f32;
+            left -= w;
+            if left < 1e-3 {
+                return (h, dx);
+            }
+        }
+        let d = f3(self.s.f.dir(x, y));
+        (h + left * cubic(&self.g.w.h, self.g.n, d), dx + left * self.g.dx())
     }
-    fn layer(&self, x: f64, y: f64, f: &dyn Fn(&Patch) -> &Vec<f32>, g: &dyn Fn(D3) -> f32) -> f32 { let m = x.abs().max(y.abs()); for p in self.s.p.iter().rev() { if m < 0.9 * p.half { return bil(f(p), p.w, (x + p.half) / p.dx - 0.5, (y + p.half) / p.dx - 0.5) } } g(self.s.f.dir(x, y)) }
-    /// Height with its broad slope, and gullies, soil bumps and stones below the maps' cells. fp: width of the asking pixel on the ground, m.
+    fn layer(&self, x: f64, y: f64, f: &dyn Fn(&Patch) -> &Vec<f32>, g: &dyn Fn(D3) -> f32) -> f32 {
+        let m = x.abs().max(y.abs());
+        for p in self.s.p.iter().rev() {
+            if m < 0.9 * p.half {
+                return bil(f(p), p.w, (x + p.half) / p.dx - 0.5, (y + p.half) / p.dx - 0.5);
+            }
+        }
+        g(self.s.f.dir(x, y))
+    }
+
     pub fn ground(&self, x: f64, y: f64, fp: f32, full: bool) -> Spot {
-        let (h, dx) = self.mapped(x, y, fp); let e = (dx * 0.9).max(fp) as f64; if !full || !self.fine || fp > dx * 2.2 { return Spot { h, gx: 0.0, gy: 0.0 } }
-        let gx = (self.mapped(x + e, y, fp).0 - self.mapped(x - e, y, fp).0) / (2.0 * e) as f32; let gy = (self.mapped(x, y + e, fp).0 - self.mapped(x, y - e, fp).0) / (2.0 * e) as f32; let sl = (gx * gx + gy * gy).sqrt(); let mut o = Spot { h, gx, gy }; let rc = &self.g.s.rc; 
-        if h <= 0.0 && rc.sea > 0.0 { return o }
-        let wet = if rc.rain > 0.0 { 1.0 } else if rc.ice > 0.5 { 0.55 } else { 0.30 }; let (mut sx, mut sy) = (gx, gy);
+        let (h, dx) = self.mapped(x, y, fp);
+        let e = (dx * 0.9).max(fp) as f64;
+        if !full || !self.fine || fp > dx * 2.2 {
+            return Spot { h, gx: 0.0, gy: 0.0 };
+        }
+        let gx = (self.mapped(x + e, y, fp).0 - self.mapped(x - e, y, fp).0) / (2.0 * e) as f32;
+        let gy = (self.mapped(x, y + e, fp).0 - self.mapped(x, y - e, fp).0) / (2.0 * e) as f32;
+        let sl = (gx * gx + gy * gy).sqrt();
+        let mut o = Spot { h, gx, gy };
+        let rc = &self.g.s.rc;
+        if h <= 0.0 && rc.sea > 0.0 {
+            return o;
+        }
+        let wet = if rc.rain > 0.0 {
+            1.0
+        } else if rc.ice > 0.5 {
+            0.55
+        } else {
+            0.30
+        };
+        let (mut sx, mut sy) = (gx, gy);
         // source: Johansen erosion filter idea (search)
-        let mut l = dx * 5.0; let mut k = 0; while l > fp * 2.5 && k < 9 { let s = (sx * sx + sy * sy).sqrt(); let amt = smooth(0.12, 0.55, s) * wet * smooth(1.25, 0.75, sl);   if amt > 0.01 && l > 0.8 { let on = smooth(2.5, 5.0, l / fp); let (vx, vy) = (-sy / s, sx / s); let (qx, qy) = (x / l as f64, y / l as f64); let (cx, cy) = (qx.floor() as i64, qy.floor() as i64); let (mut a, mut b, mut wt, mut deep) = (0f32, 0f32, 1e-4f32, 0f32); let wid = 1.35 * (1.0 + 0.45 * noise([qx * 0.23, qy * 0.23, k as f64 + 0.5], 612));
-                for j in -1..=1i64 { for i in -1..=1i64 { let hh = hash((cx + i) as i32, (cy + j) as i32, k, 611); let own = 0.25 + 1.5 * (hh >> 24) as f32 / 255.0; let px = (cx + i) as f64 + (hh & 255) as f64 / 255.0; let py = (cy + j) as f64 + (hh >> 8 & 255) as f64 / 255.0; let (ux, uy) = ((qx - px) as f32, (qy - py) as f32); let r2 = ux * ux + uy * uy; if r2 > 2.2 { continue } let w = exp(-2.3 * r2) - 0.0063; let ph = 6.2832 * ((ux * vx + uy * vy) * wid + (hh >> 16 & 255) as f32 / 255.0); a += own * w * cos(ph as f64) as f32; b += own * w * sin(ph as f64) as f32; deep += own * w; wt += w } }
-                let m = (a * a + b * b).sqrt(); let c = a / m.max(0.25 * wt); let z = 0.5 - (0.5 - 0.5 * c).max(0.0).powf(0.62); let amp = 0.105 * l * s.min(1.1) * amt * on * (deep / wt).min(1.5); o.h += amp * z; let ds = amp / l * 8.0 * (b / m.max(0.25 * wt)); sx += vx * ds * 0.5; sy += vy * ds * 0.5; } l *= 0.46; k += 1 }
-        let p = [x, y, 0.37]; let mut l = (dx * 1.6).min(90.0); let rough = 0.016 + 0.035 * smooth(0.25, 0.9, sl) + 0.016 * (1.0 - self.wet); let mut z = 0; while l > fp * 2.2 && l > 0.02 { let w = smooth(2.2, 4.4, l / fp); o.h += w * l * rough * noise([p[0] / l as f64, p[1] / l as f64, 0.37 + z as f64], 900 + z); l *= 0.46; z += 1 }
-        if fp < 1.2 { let cold = self.cold * smooth(0.30, 0.18, sl); let (rim, rise) = if cold > 0.0 { crate::forms::frost(x, y, gx, gy) } else { (0.0, 0.0) }; o.h += cold * smooth(1.2, 0.5, fp) * (rise + 0.10 * rim); if fp < 0.8 { let s = self.stones(x, y, fp, sl, 0.95 * cold * rim - 0.75 * cold * (1.0 - rim)); o.h += s } }
-        if let Some(k) = &self.s.spring { let (h, _, _) = k.at(x as f32, y as f32, o.h); o.h = h; }
+        let mut l = dx * 5.0;
+        let mut k = 0;
+        while l > fp * 2.5 && k < 9 {
+            let s = (sx * sx + sy * sy).sqrt();
+            let amt = smooth(0.12, 0.55, s) * wet * smooth(1.25, 0.75, sl);
+            if amt > 0.01 && l > 0.8 {
+                let on = smooth(2.5, 5.0, l / fp);
+                let (vx, vy) = (-sy / s, sx / s);
+                let (qx, qy) = (x / l as f64, y / l as f64);
+                let (cx, cy) = (qx.floor() as i64, qy.floor() as i64);
+                let (mut a, mut b, mut wt, mut deep) = (0f32, 0f32, 1e-4f32, 0f32);
+                let wid = 1.35 * (1.0 + 0.45 * noise([qx * 0.23, qy * 0.23, k as f64 + 0.5], 612));
+                for j in -1..=1i64 {
+                    for i in -1..=1i64 {
+                        let hh = hash((cx + i) as i32, (cy + j) as i32, k, 611);
+                        let own = 0.25 + 1.5 * (hh >> 24) as f32 / 255.0;
+                        let px = (cx + i) as f64 + (hh & 255) as f64 / 255.0;
+                        let py = (cy + j) as f64 + (hh >> 8 & 255) as f64 / 255.0;
+                        let (ux, uy) = ((qx - px) as f32, (qy - py) as f32);
+                        let r2 = ux * ux + uy * uy;
+                        if r2 > 2.2 {
+                            continue;
+                        }
+                        let w = exp(-2.3 * r2) - 0.0063;
+                        let ph = 6.2832 * ((ux * vx + uy * vy) * wid + (hh >> 16 & 255) as f32 / 255.0);
+                        a += own * w * cos(ph as f64) as f32;
+                        b += own * w * sin(ph as f64) as f32;
+                        deep += own * w;
+                        wt += w
+                    }
+                }
+                let m = (a * a + b * b).sqrt();
+                let c = a / m.max(0.25 * wt);
+                let z = 0.5 - (0.5 - 0.5 * c).max(0.0).powf(0.62);
+                let amp = 0.105 * l * s.min(1.1) * amt * on * (deep / wt).min(1.5);
+                o.h += amp * z;
+                let ds = amp / l * 8.0 * (b / m.max(0.25 * wt));
+                sx += vx * ds * 0.5;
+                sy += vy * ds * 0.5;
+            }
+            l *= 0.46;
+            k += 1
+        }
+        let p = [x, y, 0.37];
+        let mut l = (dx * 1.6).min(90.0);
+        let rough = 0.016 + 0.035 * smooth(0.25, 0.9, sl) + 0.016 * (1.0 - self.wet);
+        let mut z = 0;
+        while l > fp * 2.2 && l > 0.02 {
+            let w = smooth(2.2, 4.4, l / fp);
+            o.h += w * l * rough * noise([p[0] / l as f64, p[1] / l as f64, 0.37 + z as f64], 900 + z);
+            l *= 0.46;
+            z += 1
+        }
+        if fp < 1.2 {
+            let cold = self.cold * smooth(0.30, 0.18, sl);
+            let (rim, rise) = if cold > 0.0 { crate::forms::frost(x, y, gx, gy) } else { (0.0, 0.0) };
+            o.h += cold * smooth(1.2, 0.5, fp) * (rise + 0.10 * rim);
+            if fp < 0.8 {
+                let s = self.stones(x, y, fp, sl, 0.95 * cold * rim - 0.75 * cold * (1.0 - rim));
+                o.h += s
+            }
+        }
+        if let Some(k) = &self.s.spring {
+            let (h, _, _) = k.at(x as f32, y as f32, o.h);
+            o.h = h;
+        }
         o
     }
-    pub fn stones(&self, x: f64, y: f64, fp: f32, sl: f32, more: f32) -> f32 {
-        let rc = &self.g.s.rc; let base = if rc.rain > 0.0 { mix(0.42, 0.12, self.wet) + 0.75 * smooth(0.35, 0.7, sl) } else { 0.42 } + more; let mut h = 0f32; let mut r = if more != 0.0 { 0.19f32 } else { 1.6f32 }; let mut k = 0; while r > 0.02 && r > 0.7 * fp { let l = (r * if r < 0.12 { 2.5 } else { 4.2 }) as f64; let (qx, qy) = (x / l, y / l); let (cx, cy) = (qx.floor() as i64, qy.floor() as i64); let patchy = if more > 0.2 { 1.0 } else { (0.5 + 0.9 * noise([x / 23.0, y / 23.0, k as f64 * 0.2], 77)) * if r < 0.15 { 1.7 } else { 1.0 } }; let on = smooth(0.7, 1.6, r / fp); let mut top = 0f32;
-            for j in 0..2i64 { for i in 0..2i64 { let (a, b) = (cx + i - ((qx - cx as f64) < 0.5) as i64, cy + j - ((qy - cy as f64) < 0.5) as i64); let hh = hash(a as i32, b as i32, k, 1234); if (hh & 255) as f32 / 255.0 > base * patchy { continue } let px = a as f64 + 0.25 + 0.5 * (hh >> 8 & 255) as f64 / 255.0; let py = b as f64 + 0.25 + 0.5 * (hh >> 16 & 255) as f64 / 255.0; let (u, v) = (((qx - px) * l) as f32, ((qy - py) * l) as f32); let rr = r * (0.55 + 0.55 * (hh >> 24) as f32 / 255.0); if u * u + v * v > rr * rr * 1.7 { continue }
-                let mut side = 9f32; for f in 0..7u32 { let g = hash(f as i32, hh as i32, 3, 5); let t = (f as f32 + 0.8 * (g & 255) as f32 / 255.0) * 0.8976; let st = 0.55 + 1.9 * ((g >> 8 & 255) as f32 / 255.0).powi(2); let off = rr * (0.60 + 0.42 * (g >> 16 & 255) as f32 / 255.0); let d = off - (u * cos(t as f64) as f32 + v * sin(t as f64) as f32); side = side.min(d * st) }
-                let lean = |s: u32| (hh >> s & 15) as f32 / 8.0 - 1.0; let cap = (rr * 0.62 + 0.42 * (u * lean(3) + v * lean(11))).min(rr * 0.70 + 0.55 * (u * lean(7) - v * lean(18))); let skin = if rr > 5.0 * fp { rr * (0.030 * noise([u as f64 / (0.23 * rr) as f64, v as f64 / (0.23 * rr) as f64, (hh & 63) as f64], 78) + 0.016 * noise([u as f64 / (0.08 * rr) as f64, v as f64 / (0.08 * rr) as f64, (hh & 63) as f64], 79)) } else { 0.0 }; let z = side.min(cap + skin); top = top.max(z - 0.12 * rr) } } h = h.max(top * on); r *= 0.44; k += 1 } h
+
+    #[inline]
+    pub fn solid(&self, sl: f32) -> f32 {
+        let w = self.wet;
+        smooth(mix(0.32, 0.62, w), mix(0.75, 1.05, w), sl)
     }
-    pub fn lie(&self, x: f64, y: f64) -> (Lie, f32) { let m = x.abs().max(y.abs()); for p in self.s.p.iter().rev() { if m < 0.92 * p.half { let (u, v) = ((x + p.half) / p.dx - 0.5, (y + p.half) / p.dx - 0.5); let r = |k: usize| bil(&p.lie[k], p.w, u, v); let i = (v.round().clamp(0.0, p.w as f64 - 1.0) as usize) * p.w + u.round().clamp(0.0, p.w as f64 - 1.0) as usize; let salt = bil(&p.laid.salt, p.w, u, v); let lava = if p.lava[i].is_finite() { let l = bil(&p.lava, p.w, u, v); if l.is_finite() { l } else { p.lava[i] } } else { f32::NAN }; return (Lie { top: r(0), cover: r(1), pluton: r(2), grain: r(3), start: p.start, salt }, lava) } }
-        let d = self.s.f.dir(x, y); let i = cell_of(self.g.n, f3(d)); let l = self.g.s.lie(f3(d), self.g.dx()); let young = self.g.w.laid.lava[i] < 1e8; (l, if young { self.g.w.form[i] } else { f32::NAN }) }
-    /// How far the rock stands out of the mean slope at a point in space, m, and how open a crack it lies in. Hard beds stand proud of soft ones at every size of bed;
-    /// upright joints a bed's thickness or so apart let blocks fall and leave ledges.
-    pub fn face(&self, l: &Lie, lava: f32, p: [f32; 3], fp: f32, broad: f32) -> (f32, f32) {
-        let r = self.rk.at(l, p[2], fp.max(0.5), lava); let pile = if r.flows { &self.rk.flows } else { &self.rk.beds }; let u = r.u; let mut o = 0f32; let mut crack = 0f32; let lay = 1.0 - 0.8 * r.mass;
-        for (w, k) in [(48.0f32, 0.10), (11.0, 0.20), (2.4, 0.30), (0.6, 0.30)] { if w > broad { continue } let on = smooth(1.2, 3.0, w / fp); if on <= 0.0 { break } let a = pile.mean(u, w)[0]; let b = pile.mean(u, w * 5.0)[0]; o += on * lay * w * k * (b - a).clamp(-1.3, 1.3) }
-        if r.bed > 1.5 * fp { let b = pile.at(u); let f = ((u - b.top) / b.thick).min(1.0 - (u - b.top) / b.thick) * b.thick; let g = (0.01 + 0.03 * (hash(b.top.to_bits() as i32, 2, 2, 8) & 255) as f32 / 255.0).max(1.2 * fp); let c = smooth(g, 0.0, f) * smooth(1.5, 4.0, b.thick / fp); o -= c * (0.07 * b.thick).min(0.25); crack = c * 0.4 }
-        if r.bed > 1.5 * fp && lay > 0.3 { let b = pile.at(u); let f = ((u - b.top) / b.thick).clamp(0.0, 1.0); o += lay * smooth(1.5, 4.0, b.thick / fp) * b.thick.min(2.6) * 0.17 * b.tone.clamp(-1.0, 1.0) * smooth(0.0, 0.12, f) * smooth(0.0, 0.12, 1.0 - f) }
-        let th = 0.6 + 0.5 * noise([p[0] as f64 / 900.0, p[1] as f64 / 900.0, 0.5], 40) as f64; let (c, s) = (cos(th) as f32, sin(th) as f32); let k = MATS[r.kind as usize].joint;
-        for (z, sp) in [(0, 27.0f32), (3, 8.3), (1, (r.bed * k).clamp(0.7, 11.0)), (2, (r.bed * k * 0.3).clamp(0.12, 2.0))] { let on = smooth(1.5, 4.0, sp / fp); if on <= 0.0 { continue } let lv = if z == 0 { 0 } else if z == 3 { (u / 17.0 + 0.4 * noise([p[0] as f64 / 60.0, p[1] as f64 / 60.0, 3.1], 47) as f32).floor() as i32 } else { (pile.at(u).top * 4.0) as i32 }; let bend = 0.22 * noise([p[0] as f64 / (2.6 * sp) as f64, p[1] as f64 / (2.6 * sp) as f64, p[2] as f64 / (4.0 * sp) as f64], 44 + z); let row = if r.mass > 0.5 { (p[2] / (sp * 1.3) + 0.8 * bend).floor() as i32 } else if z == 2 { (u / (sp * 0.8)).floor() as i32 } else { lv };
-            let mut edge = 9f32; let mut id = [0i32; 2]; for (q, v) in [p[0] * c + p[1] * s, p[1] * c - p[0] * s].into_iter().enumerate() { let v = v / (sp * if q == 0 { 1.0 } else { 1.5 }) + bend * if q == 0 { 1.0 } else { -1.0 } + 7.3 * h01(row, q as i32, z as i32, 71); let i = v.floor(); let at = |i: i32| i as f32 + 0.62 * (h01(i, q as i32, row, 72 + z) - 0.5); let shut = |i: i32| h01(i, q as i32, row, 82 + z) < 0.45; let mut a = i as i32; if v < at(a) { a -= 1 } else if v >= at(a + 1) { a += 1 } let mut b = a + 1; if shut(a) { a -= 1 } if shut(a) { a -= 1 } if shut(b) { b += 1 } if shut(b) { b += 1 } edge = edge.min((v - at(a)).min(at(b) - v)); id[q] = a }
-            let d = edge * sp; let lost = h01(id[0], id[1], row, 91 + z); let gap = (0.015 + 0.05 * h01(id[0], id[1], row, 95)) * sp; let g = smooth(0.0, gap.max(1.3 * fp), d); let amp = sp * [0.16, 0.24, 0.26, 0.17][z as usize] * if r.soft > 0.9 { 0.35 } else { 1.0 }; o += on * amp * ((lost - 0.55) * g - if lost < 0.16 { 0.8 * g } else { 0.0 } - 0.22 * (1.0 - g)); crack = crack.max(on * (1.0 - g) * 0.8) }
-        let mut l2 = 6.4f32; let mut z = 0; while l2 > 2.0 * fp && l2 > 0.015 { o += smooth(2.0, 4.0, l2 / fp) * l2 * 0.072 * noise([p[0] as f64 / l2 as f64, p[1] as f64 / l2 as f64, 1.5 * p[2] as f64 / l2 as f64], 130 + z); l2 *= 0.42; z += 1 }
-        (o, crack)
+
+    pub fn clear(&self, x: f64, y: f64, z: f64, fp: f32) -> (f32, Spot) {
+        let (c, s) = self.clear0(x, y, z, fp);
+        if let Some(a) = &self.s.arch {
+            let p = [x as f32, y as f32, z as f32];
+            let mut d = a.solid(p);
+            if d < 3.0 && d > -6.0 && fp < 2.0 {
+                let (l, v) = self.lie(x, y);
+                d -= 0.62 * self.face(&l, v, p, fp, 3.0).0.clamp(-3.6, 1.6)
+            } else {
+                d *= 0.6
+            }
+            let d = 0.7 * d;
+            if d < c {
+                return (d, Spot { gx: 2.0, gy: 0.0, ..s });
+            }
+        }
+        (c, s)
     }
-    #[inline] pub fn solid(&self, sl: f32) -> f32 { let w = self.wet; smooth(mix(0.32, 0.62, w), mix(0.75, 1.05, w), sl) }
-    /// Clearance of a point over the ground, m. Close to steep rock the solid itself is asked.
-    pub fn clear(&self, x: f64, y: f64, z: f64, fp: f32) -> (f32, Spot) { let (c, s) = self.clear0(x, y, z, fp); if let Some(a) = &self.s.arch { let p = [x as f32, y as f32, z as f32]; let mut d = a.solid(p); if d < 3.0 && d > -6.0 && fp < 2.0 { let (l, v) = self.lie(x, y); d -= 0.62 * self.face(&l, v, p, fp, 3.0).0.clamp(-3.6, 1.6) } else { d *= 0.6 } let d = 0.7 * d; if d < c { return (d, Spot { gx: 2.0, gy: 0.0, ..s }) } } (c, s) }
-    fn clear0(&self, x: f64, y: f64, z: f64, fp: f32) -> (f32, Spot) { let far = self.mapped(x, y, fp); let c0 = z as f32 - far.0; let room = (far.1 * 0.75).max(3.0).min(900.0); let by = self.s.spring.map(|k| (x as f32 - k.x).hypot(y as f32 - k.y) < 330.0).unwrap_or(false); if !self.fine || !by && (c0 > room || c0 < -room) { return (if c0 > 0.0 { c0 - room * 0.6 } else { c0 }.max(if c0 > 0.0 { 0.25 * c0 } else { -1e9 }), Spot { h: far.0, gx: 0.0, gy: 0.0 }) }
-        let s = self.ground(x, y, fp, true); let mut c = z as f32 - s.h; let sl = (s.gx * s.gx + s.gy * s.gy).sqrt(); let st = self.solid(sl) * sl.clamp(0.85, 2.5); if st > 0.0 && c.abs() < 26.0 * st + 1.0 && fp < 9.0 { let (l, v) = self.lie(x, y); let (o, _) = self.face(&l, v, [x as f32, y as f32, z as f32], fp, 99.0); c -= st * if o > 0.0 { 0.55 * o } else { o } } (c, s) }
+    fn clear0(&self, x: f64, y: f64, z: f64, fp: f32) -> (f32, Spot) {
+        let far = self.mapped(x, y, fp);
+        let c0 = z as f32 - far.0;
+        let room = (far.1 * 0.75).max(3.0).min(900.0);
+        let by = self.s.spring.map(|k| (x as f32 - k.x).hypot(y as f32 - k.y) < 330.0).unwrap_or(false);
+        if !self.fine || !by && (c0 > room || c0 < -room) {
+            return (
+                if c0 > 0.0 { c0 - room * 0.6 } else { c0 }.max(if c0 > 0.0 { 0.25 * c0 } else { -1e9 }),
+                Spot { h: far.0, gx: 0.0, gy: 0.0 },
+            );
+        }
+        let s = self.ground(x, y, fp, true);
+        let mut c = z as f32 - s.h;
+        let sl = (s.gx * s.gx + s.gy * s.gy).sqrt();
+        let st = self.solid(sl) * sl.clamp(0.85, 2.5);
+        if st > 0.0 && c.abs() < 26.0 * st + 1.0 && fp < 9.0 {
+            let (l, v) = self.lie(x, y);
+            let (o, _) = self.face(&l, v, [x as f32, y as f32, z as f32], fp, 99.0);
+            c -= st * if o > 0.0 { 0.55 * o } else { o }
+        }
+        (c, s)
+    }
 }
-pub struct Skin { pub mix: Vec<(usize, f32)>, pub rust: f32, pub dark: f32, pub temp: f32, pub water: f32, pub melt: f32, pub rough: f32,   /** depth of a small pool, m */ pub pool: f32 }
-impl<'a> Scene<'a> {
-    pub fn skin(&self, x: f64, y: f64, z: f32, n: V, bn: V, fp: f32) -> Skin { let broad = (1.0 - bn[2] * bn[2]).max(0.0).sqrt() / bn[2].max(0.05);
-        let g = self.g; let rc = &g.s.rc; let d = f3(self.s.f.dir(x, y)); let gi = cell_of(g.n, d); let (l, lava) = self.lie(x, y); let slope = ((1.0 - n[2] * n[2]).max(0.0).sqrt() / n[2].max(0.05)).min(9.0); let r = self.rk.at(&l, z, fp * slope.clamp(0.06, 2.0), lava); let q = |f: f64, s: u32| noise([x / f, y / f, z as f64 / f], s); let shown = |f: f32| smooth(1.0, 3.0, f / fp);
-        let temp = rc.t_at(d, z); let mut s = Skin { mix: vec![], rust: r.fe, dark: 1.0, temp, water: 0.0, melt: 0.0, rough: 0.5, pool: 0.0 }; let mut left = 1f32; let put = |s: &mut Skin, left: &mut f32, k: usize, a: f32| { let v = a.clamp(0.0, 1.0) * *left; if v > 1e-3 { s.mix.push((k, v)); *left -= v } };
-        let mut mott = 0f32; for (i, (l, a)) in [(230.0, 0.075f32), (95.0, 0.06), (38.0, 0.06), (15.0, 0.06), (6.2, 0.06), (2.6, 0.06), (1.05, 0.06), (0.43, 0.06), (0.17, 0.065), (0.07, 0.07), (0.03, 0.07)].into_iter().enumerate() { let on = shown(l as f32); if on > 0.0 { mott += on * a * q(l, 400 + i as u32) } }
-        if rc.ice > 0.5 { let st = self.layer(x, y, &|p| &p.laid.stain, &|d| cubic(&g.w.laid.stain, g.n, f3(d))); let ray = self.layer(x, y, &|p| &p.laid.ray, &|d| cubic(&g.w.laid.ray, g.n, f3(d))); let old = 0.30 + 0.25 * swell(d, 2100.0, 700) + 0.14 * swell(d, 500.0, 701) + 0.10 * swell(d, 90.0, 702); put(&mut s, &mut left, id::SNOW, 0.6 * ray + 0.12 * smooth(0.2, 0.5, slope)); put(&mut s, &mut left, id::STAIN, (0.95 * st + 0.42 * old * (1.0 - st) - 0.25 * smooth(0.15, 0.45, slope)).max(0.0)); put(&mut s, &mut left, Kind::DirtyIce as usize, 0.30 + 0.5 * old); put(&mut s, &mut left, Kind::Ice as usize, 1.0); s.dark = 1.0 + mott; return s }
-        if let Some(k) = &self.s.spring { let (h, w, on) = k.at(x as f32, y as f32, -1e6); if on > 0.5 { let _ = h; if w > z { s.water = 1.0; s.pool = w - z; return s } let mat = smooth(-0.2, 0.7, q(2.1, 90) + 0.6 * q(9.0, 91)) * smooth(0.9, 0.3, slope); put(&mut s, &mut left, id::STAIN, 0.55 * mat); put(&mut s, &mut left, Kind::Lime as usize, 1.0); s.rust = 0.10 + 0.35 * mat; s.dark = 1.18 + mott; return s } }
-        if rc.sea > 0.0 && z <= 0.05 { s.water = 1.0; s.temp = temp.max(271.0); return s }
-        let lakes = self.layer(x, y, &|p| &p.wet, &|d| smooth(0.0, 25.0, g.w.lake[cell_of(g.n, f3(d))])); s.water = lakes * smooth(0.12, 0.05, broad.min(slope)); let melt = self.layer(x, y, &|p| &p.laid.melt, &|d| cubic(&g.w.laid.melt, g.n, f3(d))); s.melt = melt; if melt > 0.0 {
-            let p = d3(d); let k = rc.radius / (3.4e5 * (1.0 + 0.55 * swell(d, 2600.0, 724) as f64)); let w = [0.6 * swell(d, 420.0, 720) as f64 + 0.2 * swell(d, 90.0, 725) as f64, 0.6 * swell(d, 420.0, 721) as f64 + 0.2 * swell(d, 90.0, 726) as f64, 0.0]; let (e0, e1, id) = worley([p[0] * k + w[0], p[1] * k + w[1], p[2] * k], 722); let (f0, f1, _) = worley([p[0] * k * 4.3 + w[1], p[1] * k * 4.3, p[2] * k * 4.3 + w[0]], 723); let seam = (smooth(0.055, 0.0, e1 - e0) * (0.55 + 0.6 * swell(d, 500.0, 727))).clamp(0.0, 1.0).max(0.35 * smooth(0.07, 0.0, f1 - f0) * smooth(1.0, 5.0, 6.0e4 / fp)); let t0 = rc.t_at(d, 0.0).max(1400.0); let skin = t0 * (0.855 + 0.045 * (id >> 5 & 255) as f32 / 255.0 + 0.03 * swell(d, 900.0, 728)); s.temp = mix(s.temp.min(1250.0), mix(skin, t0, seam), melt) }
-        let rain = runoff(rc, d); let bare = smooth(mix(0.30, 0.60, self.wet), mix(0.65, 0.85, self.wet), slope.max(0.75 * broad) + 0.25 * q(37.0, 65) * shown(37.0) + 0.12 * q(6.0, 66) * shown(6.0));
-        let rk0 = r.kind as usize;
-        if rc.rain > 0.0 {
-            let ice = if z > 0.0 { self.g.w.ice[gi].min(200.0) / 200.0 } else { 0.0 };
-            let (mut t, mut hid) = (temp + 1.2 * q(3100.0, 69) + 3.0 * bn[1] * d[2].signum() + 1.6 * (slope - 0.55), 0.10f32); for (i, (l, a)) in [(700.0, 0.9f32), (260.0, 0.8), (95.0, 0.75), (34.0, 0.7), (12.0, 0.6), (4.5, 0.5), (1.6, 0.4), (0.6, 0.3)].into_iter().enumerate() { let on = shown(l as f32); if on > 0.0 { t += on * a * q(l, 340 + i as u32) } hid += (1.0 - on) * a * 0.45 } let cold = smooth(267.2 + hid, 267.2 - hid, t); put(&mut s, &mut left, id::SNOW, (cold * smooth(1.25, 0.75, slope)).max(ice)); 
-            let warm = smooth(270.0, 276.0, temp); let green = smooth(0.05, 0.40, rain) * warm; let wood = smooth(0.22, 0.5, rain) * smooth(273.5, 277.0, temp + 1.2 * q(300.0, 69)) * smooth(0.95, 0.6, slope) * smooth(-0.35, 0.2, q(700.0, 70) + 0.7 * q(140.0, 71) * shown(140.0) + 0.5 * q(24.0, 72) * shown(24.0)); put(&mut s, &mut left, id::WOOD, 0.93 * wood * (1.0 - bare)); put(&mut s, &mut left, id::GRASS, 0.75 * green * (1.0 - bare) * smooth(0.12, 0.45, rain)); put(&mut s, &mut left, id::STRAW, 0.5 * warm * smooth(0.01, 0.1, rain) * (1.0 - bare) * (0.6 + 0.5 * q(50.0, 73) * shown(50.0))); }
-        else { let sf = self.layer(x, y, &|p| &p.laid.sulph, &|d| cubic(&g.w.laid.sulph, g.n, f3(d))); let hot = lava.is_finite() && rc.sulphur > 0.0; if rc.sulphur > 0.0 && !hot { let f = 0.5 + 0.35 * swell(d, 420.0, 710) + 0.25 * swell(d, 90.0, 711); let pole = smooth(0.55, 0.85, d[2].abs()); let f = f + 0.16 * swell(d, 33.0, 716) + 0.10 * swell(d, 9.0, 717);
-                put(&mut s, &mut left, id::FROST, rc.sulphur * smooth(0.35, 1.15, f + 0.45 * sf - 0.35 * pole) * 0.85 * (1.0 - 0.6 * bare)); put(&mut s, &mut left, Kind::Breccia as usize, 0.10 + 0.32 * pole + 0.30 * smooth(0.55, 0.1, f) + 0.25 * bare); put(&mut s, &mut left, id::STAIN, 0.22 + 0.30 * smooth(0.6, 0.2, f) + 0.25 * pole); put(&mut s, &mut left, id::SULPHUR, 0.9) } if hot { put(&mut s, &mut left, id::GLASS, 0.75) }
-            let ray = self.layer(x, y, &|p| &p.laid.ray, &|d| cubic(&g.w.laid.ray, g.n, f3(d))); s.dark *= 1.0 + 0.55 * ray * (1.0 - rc.air.min(0.01) * 60.0);
-            s.rust = rc.rust * (0.8 + 0.25 * swell(d, 900.0, 712)); let dust = rc.rust * smooth(0.9, 0.35, slope) * smooth(-0.5, 0.5, swell(d, 1500.0, 713) + 0.6 * swell(d, 260.0, 714) + 0.35 * q(900.0, 715)); put(&mut s, &mut left, Kind::Soil as usize, 0.85 * dust) }
-        if rc.rain <= 0.0 && rc.sulphur <= 0.0 { let a = self.layer(x, y, &|p| &p.laid.ray, &|_| 0.0); let _ = a; let young = smooth(0.25, 0.60, rc.age - g.s.rd(&g.s.fresh, unit([d[0] + 0.016 * swell(d, 330.0, 731) + 0.008 * swell(d, 110.0, 732) + 0.004 * swell(d, 37.0, 733), d[1] + 0.016 * swell(d, 330.0, 734) + 0.008 * swell(d, 110.0, 735), d[2] + 0.016 * swell(d, 330.0, 736) + 0.004 * swell(d, 37.0, 737)])) - 0.05 + 0.08 * swell(d, 60.0, 738)); put(&mut s, &mut left, Kind::Basalt as usize, 0.72 * young * (1.0 - bare)) } let rk = r.kind as usize; let tone = (1.0 + 0.24 * r.tone).clamp(0.55, 1.5); if rc.rain <= 0.0 { put(&mut s, &mut left, Kind::Breccia as usize, 0.9 * (1.0 - bare)); }
-        if self.cold > 0.0 && fp < 1.2 { let k = self.cold * smooth(0.30, 0.18, broad); if k > 0.0 { let (rim, _) = crate::forms::frost(x, y, -bn[0] / bn[2], -bn[1] / bn[2]); let shows = smooth(1.2, 0.4, fp); put(&mut s, &mut left, id::STRAW, 0.5 * k * (1.0 - rim) * smooth(-0.3, 0.5, q(1.1, 95))); put(&mut s, &mut left, rk0, 0.75 * k * rim * shows) } }
-        let flat = if rc.rain > 0.0 { self.layer(x, y, &|p| &p.silt, &|_| 0.0).min(20.0) / 20.0 * smooth(0.10, 0.02, broad) * smooth(0.25, 0.08, rain) } else { 0.0 }; put(&mut s, &mut left, Kind::Lime as usize, 0.45 * flat);
-        put(&mut s, &mut left, Kind::Soil as usize, 0.55 * (1.0 - bare)); if l.salt > 0.5 { put(&mut s, &mut left, Kind::Soil as usize, (0.62 * (1.0 - 0.6 * bare) + 0.3 * q(120.0, 92) * shown(120.0)).max(0.1)); put(&mut s, &mut left, Kind::Salt as usize, 1.0) } let varnish = if rain < 0.12 && rc.rain > 0.0 { 0.22 * bare * smooth(-0.1, 0.5, q(9.0, 74) + 0.6 * q(60.0, 75)) } else { 0.0 }; put(&mut s, &mut left, id::VARNISH, varnish); put(&mut s, &mut left, rk, 1.0); s.dark *= mix(1.0, tone, 0.35 + 0.65 * bare) * (1.0 + mott); s.rough = 0.35 + 0.4 * bare; s
-    }
-    pub fn reflect(&self, s: &Skin) -> [f32; 3] { if self.grey { return [0.3; 3] } let nd = &self.nodes; let mut c = [0f32; 3]; for &(k, a) in &s.mix { let t = nd.r[k]; let ru = if matches!(k, 14..=21) { 0.0 } else { s.rust }; for q in 0..3 { c[q] += a * t[q] * mix(1.0, nd.rust[q], ru) * if k == 14 { 1.0 } else { s.dark } } } c.map(|x| x.clamp(0.0, 0.96)) }
-}
+
+#[path = "outcrop.rs"]
+mod outcrop;
+#[path = "skin.rs"]
+mod skin;
+#[path = "stones.rs"]
+mod stones;

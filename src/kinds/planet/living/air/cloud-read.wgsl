@@ -1,7 +1,6 @@
-// Depth of cloud between a place and the first sun, from the light volumes of the cloud passes (kinds/planet/shaders/cloud-light.wgsl), at 0.55 um.
 @group(2) @binding(6) var t_cloud_sun: texture_3d<f32>;
-struct SunPage { e: vec4f, n: vec4f, c: vec4f }   // axes on the view's; w: half the page's width, km; its layer; -
-@group(2) @binding(7) var<uniform> sun_pages: array<SunPage, 5>;   // the last: x pages, y side, z slices, w cloud top, km
+struct SunPage { e: vec4f, n: vec4f, c: vec4f }
+@group(2) @binding(7) var<uniform> sun_pages: array<SunPage, 5>;
 fn cloud_depth(p: vec3f) -> f32 {
   let cfg = sun_pages[4].e;
   let r = length(p);

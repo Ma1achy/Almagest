@@ -1,13 +1,12 @@
-// The page of ground that the fire landforms read and write: one square map in metres, z up, with named planes.
 import { fbm, quad, bil, rnd, shared } from '../planet-lava/fast.ts';
 
 export interface Site {
-  g: number; // m/s2
-  air: number; // surface pressure, Pa
-  T: number; // mean surface temperature, K
+  g: number;
+  air: number;
+  T: number;
   rain: number;
-  wind: [number, number]; // steady wind that carries ash and dunes, m/s (x east, y north)
-  sea: number | null; // level of the nearest sea, m, or none
+  wind: [number, number];
+  sea: number | null;
   seed: number;
 }
 export const EARTH: Site = { g: 9.81, air: 101325, T: 285, rain: 1, wind: [6, 2], sea: null, seed: 1 };

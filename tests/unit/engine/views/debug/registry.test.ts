@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { makeDefaultDebugConfig } from '../../../../../src/engine/camera/defaults';
 import { isSnapshot, levelViews, viewByName, views } from '../../../../../src/engine/views/debug/views';
 import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../src/engine/views/view-choice';
 
@@ -13,7 +14,7 @@ it('lists the levels of every host and kind with the other views', () => {
   expect(viewByName('stars')?.levels).toBeUndefined();
 });
 it('switches off what a view asked for when another is chosen', () => {
-  const s = { debug: {}, obs: {}, markDirty() {} } as ViewHost;
+  const s: ViewHost = { debug: makeDefaultDebugConfig(), obs: {}, markDirty() {} };
   let off = 0;
   selectView(s, 'universe');
   expect(liveView(s)?.id).toBe('levels/universe');
@@ -23,7 +24,7 @@ it('switches off what a view asked for when another is chosen', () => {
   expect(off).toBe(1);
 });
 it('has one choice for the photograph, the cells, the snapshots and the bare picture', () => {
-  const s = { debug: {}, obs: {}, markDirty() {} } as unknown as ViewHost;
+  const s: ViewHost = { debug: makeDefaultDebugConfig(), obs: {}, markDirty() {} };
   for (const { id } of views) {
     selectView(s, id);
     expect(selectedView(s)).toBe(id);

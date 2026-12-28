@@ -53,7 +53,6 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   }
   expect(last.reading.faults).toEqual([]);
   expect(last.reading.choices.filter(c => c.level === 'stars').map(c => c.address)).toContain(address + '/stars');
-  // Rows of 48 bytes: stars, beside the web's marks, which the chip keeps.
   expect(last.reading.bytes).toBeGreaterThan(500 * 48);
   expect(models).toBe(1);
   const there = await ask(request);

@@ -26,7 +26,6 @@ export function ready(sheet: Sheet, sums: Sums, across: number): Ready {
   }
   return { sheet, across, big, lay, layF, hue, hueF };
 }
-/** Numbers for each stretch: what passes; light of the stones once scattered, three; of the dust; light scattered on, three. */
 export const LOOK = 8;
 export function halves(row: Float32Array<ArrayBuffer>, across: number, k: number): Float32Array<ArrayBuffer> {
   const out = new Float32Array(2 * across * k); out.set(row);
@@ -55,7 +54,6 @@ export function look(r: Ready, sums: Sums, slabs: Slabs, mu0: number, mu: number
   }
   return halves(out, across, LOOK);
 }
-/** What the star's side does not depend on: light the ring sends back of an even glow, three, and how its clumps lean; then what passes toward each of four suns. */
 export const COMMON = 8;
 export function common(r: Ready, mu0s: readonly number[]): Float32Array<ArrayBuffer> {
   const { sheet: S, across, big } = r, each = S.tau.length / across, out = new Float32Array(across * COMMON), m = mu0s.map(x => Math.sqrt(x * x + S.thick ** 2));

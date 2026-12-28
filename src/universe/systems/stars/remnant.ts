@@ -35,12 +35,12 @@ export function left(m: number, metals: number, u = .5): number {
   if (m < NEUTRON) return Math.min(1.35, m < 2.85 ? .08 * m + .489 : m < 3.6 ? .187 * m + .184 : .107 * m + .471);
   if (m < HOLE) return 1.2 + .4 * u;
   // source: ESTIMATE, lower metallicity yields heavier black holes
-  return clamp(.35 * m * pow(10, -.3 * clamp(metals, -2, .3)), 5, .85 * m);
+  return clamp(.35 * m * det.pow10(-.3 * clamp(metals, -2, .3)), 5, .85 * m);
 }
 export const kindLeft = (m: number): Gone['kind'] => m < NEUTRON ? 'white dwarf' : m < HOLE ? 'neutron star' : 'black hole';
 export function remnant(m: number, gyr: number, metals: number, u: number): Pick<Body, 'make' | 'mass' | 'radius' | 'temperature' | 'day' | 'warmth' | 'gone'> {
   const since = Math.max(1e-6, gyr - life(m)), kind = kindLeft(m), mass = left(m, metals, u), gone: Gone = { kind, born: Number(m.toPrecision(4)), since: Number(since.toPrecision(4)) }, kg = mass * SUN_KG;
-  if (kind === 'black hole') return { make: 'hole', mass: kg, radius: 2 * G * kg / 299792458 ** 2, temperature: 0, warmth: 0, day: 1, gone };
+  if (kind === 'black hole') return { make: 'hole', mass: kg, radius: 2 * G * kg / det.whole(299792458, 2), temperature: 0, warmth: 0, day: 1, gone };
   if (kind === 'neutron star') {
     const t = Number(crustHeat(since * 1e9).toPrecision(6)); return { make: 'star', mass: kg, radius: 12000, temperature: t, warmth: t, day: 1, gone };
   }

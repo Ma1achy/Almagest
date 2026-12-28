@@ -24,7 +24,6 @@ fn gs_edge(kelvin: f32, mu: f32) -> vec3f {
   let x = clamp(5800.0 / kelvin, 0.16, 1.9); let a = min(vec3f(0.44, 0.60, 0.76) * select(1.0 + 0.16 * (x - 1.0), 0.30 + 0.70 * x, x < 1.0), vec3f(0.93, 0.94, 0.96)); let b = select(0.55 + 0.25 * x, 0.80 - 0.10 * (x - 1.0), x > 1.0); return 1.0 - a * (1.0 - pow(max(mu, 1e-4), b));
 }
 
-// ---- winds. a: depth of its electrons, lines, second lines, clumps; b: streams, where they stood when the pattern began, their winding, law of speed; c: Wolf-Rayet, disc, square of the turning, equator over pole; d: level and mean pull of the flattened surface
 fn gs_pull(p: vec3f) -> vec3f { let r = max(length(p), 1e-5); return p * (-1.0 / (r * r * r)) + vec3f(p.xy, 0.0) * gs.c.z; }
 fn gs_inside(p: vec3f) -> bool { return length(p) < gs.c.w * 1.02 && 1.0 / max(length(p), 1e-5) + 0.5 * gs.c.z * dot(p.xy, p.xy) > gs.d.x; }
 fn gs_flat(o: vec3f, d: vec3f) -> f32 {
@@ -32,7 +31,6 @@ fn gs_flat(o: vec3f, d: vec3f) -> f32 {
   for (var i = 1; i <= 90; i++) { let s = a + (w.y - a) * f32(i) / 90.0; if (gs_inside(o + d * s)) { var lo = from_; var hi = s; for (var k = 0; k < 18; k++) { let m = 0.5 * (lo + hi); if (gs_inside(o + d * m)) { hi = m; } else { lo = m; } } return hi; } from_ = s; }
   return 1e9;
 }
-// x: gas times r^2 v; y: shocks. Three streams from bright patches: a sharp leading edge where fast gas rams slow, a soft trailing one, thin gas ahead; clumps that ride out and stretch.
 fn gs_gale(p: vec3f, r: f32) -> vec2f {
   let v = max(pow(max(1.0 - 0.99 / r, 0.01), gs.b.w), 0.03); if (gs.a.w <= 0.0) { return vec2f(1.0 / (r * r * v), 0.0); }
   let n = p / r; let lr = log(r); let tr = r - 1.0 + 2.2 * log(max(r, 1.0)); let adv = tr - gs.t; var cir = 0.0; var hole = 0.0;
@@ -143,7 +141,6 @@ fn gs_rubble(o: vec3f, d: vec3f, pix: f32) -> GsSeen {
   return GsSeen(light, vec3f(tr), f32(on));
 }
 
-// ---- gas thrown off by a Wolf-Rayet star: lumps with tails, broken arcs, a bright bow side; its square gives the lines. Lengths here in radii of the nebula. a: that radius, depth, light, its scattered part
 fn gs_thrown(p: vec3f) -> vec2f {
   let s = gs.seed; let r = length(p); if (r > 1.25 || r < 0.02) { return vec2f(0.0); } let n = p / r; let R0 = 0.80 + 0.085 * sn_noise(n * 1.15 + vec3f(0.37, 5.2, 8.6), s + 1u) + 0.075 * sn_noise(n * 2.9 + vec3f(0.2, 0.6, 0.4), s + 2u) + 0.035 * sn_noise(n * 7.3, s + 12u); let x = r / R0; let env = sn_smooth(1.16, 0.90, x) * (0.16 + 0.84 * sn_smooth(0.22, 0.86, x)); if (env <= 0.001) { return vec2f(0.0); }
   let side = 1.0 + 0.55 * dot(n, vec3f(0.7598, 0.2026, 0.6281)); let w = sn_noise3(p * 2.1, s + 3u) * 0.09 + sn_noise3(p * 5.5, s + 4u) * 0.010 + sn_noise3(p * 17.0, s + 15u) * 0.004; let q = p + w; let rad = log(r + 0.15); let fil = sn_ridge(q / (r + 0.25) * 3.4 + vec3f(rad * 1.6, 0.0, 0.0), s + 5u, 4u, 0.60, 1.0); let fan = sn_fbm(n * 6.5 + vec3f(rad * 2.6, 0.0, 0.0) + w * 9.0, s + 6u, 4u, 0.6);

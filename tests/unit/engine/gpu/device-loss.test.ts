@@ -1,3 +1,4 @@
+import { recording } from './recording';
 import { simulateFrames } from './frames';
 import { recovery } from '../../../../src/app/recovery';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
@@ -98,9 +99,9 @@ it('selects compatible features and limits and caps canvas allocations', () => {
     if (!result.ok) throw Error(result.error.name);
     return result.value;
   }
-  const a = adapter as unknown as GPUAdapter;
+  const a = recording<GPUAdapter>(adapter);
   expect(plan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
-  const all = { ...a, features: new Set(['timestamp-query', 'float32-blendable']) } as unknown as GPUAdapter, none = { ...a, features: new Set() } as unknown as GPUAdapter;
+  const all = recording<GPUAdapter>({ ...a, features: new Set(['timestamp-query', 'float32-blendable']) }), none = recording<GPUAdapter>({ ...a, features: new Set() });
   expect([0, 1, 2].map(t => plan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
   expect(plan(none, 1).descriptor.requiredFeatures).toEqual([]);
   Object.assign(adapter, {isFallbackAdapter:true});
@@ -116,7 +117,7 @@ it('selects compatible features and limits and caps canvas allocations', () => {
 it('attributes validation and OOM to their pipeline and balances scopes on throws', async () => {
   const {device} = fakeAdapter();
   const fail = vi.fn();
-  const lease = new Lease(device as unknown as GPUDevice, 0, fail);
+  const lease = new Lease(recording<GPUDevice>(device), 0, fail);
   device.popErrorScope.mockResolvedValueOnce({message:'Metal'});
   expect(lease.scope('Pipeline raster', () => {}).ok).toBe(true);
   await vi.runAllTimersAsync();
@@ -136,7 +137,7 @@ it('destroys failed maps and ignores a stale map rejection', async () => {
   const buffer = {mapAsync: vi.fn().mockRejectedValue(Error('map')), destroy: vi.fn()};
   for (const active of [true,false]) {
     lease.active = active;
-    await expect(lease.map(buffer as unknown as GPUBuffer)).resolves.toEqual({
+    await expect(lease.map(recording<GPUBuffer>(buffer))).resolves.toEqual({
       ok: false, error: active ? { kind: 'mapping', cause: Error('map') } : { kind: 'changed' },
     });
     expect(fail).toHaveBeenCalledOnce();
@@ -268,7 +269,8 @@ it('asks for the clock again after a loss, and does without where that is refuse
   const refusing = fakeAdapter(); refusing.adapter.requestDevice.mockRejectedValueOnce(Error('no clock')); requestAdapter.mockResolvedValueOnce(refusing.adapter);
   adapters[0]!.lost.resolve({reason: 'unknown', message: ''} as GPUDeviceLostInfo); await vi.advanceTimersByTimeAsync(5000);
   expect(owner.phase).toBe('ready'); expect(refusing.adapter.requestDevice.mock.calls[0]![0].requiredFeatures).toEqual(['timestamp-query']);
-  expect(owner.telemetry).toMatchObject({gpuTier: 1, reducedFeatures: true}); expect(adapters.at(-1)!.adapter.requestDevice.mock.calls[0]![0].requiredFeatures).toEqual([]);
+  expect(owner.telemetry).toMatchObject({gpuTier: 1, reducedFeatures: true});
+  expect(adapters.at(-1)!.adapter.requestDevice.mock.calls[0]![0].requiredFeatures).toEqual([]);
 });
 
 it('reports a feature retry even when the replacement still has tier zero', async () => {
@@ -334,9 +336,9 @@ it('hears an error of its own while it asks for a device again, and does not wai
   expect(owner.phase).toBe('failed');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const asked = requestAdapter.mock.calls.length;
-  const real = (owner as unknown as {unconnected(m: string): void}).unconnected.bind(owner);
+  const real = owner['unconnected'].bind(owner);
   let thrown = false;
-  (owner as unknown as {unconnected(m: string): void}).unconnected = m => { if (!thrown) { thrown = true; throw new Error('a listener of ours'); } real(m); };
+  owner['unconnected'] = m => { if (!thrown) { thrown = true; throw new Error('a listener of ours'); } real(m); };
   expect(owner.askAgain()).toBe(true);
   await vi.advanceTimersByTimeAsync(10);
   expect(requestAdapter.mock.calls.length).toBe(asked + 1);

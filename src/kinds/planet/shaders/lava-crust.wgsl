@@ -1,10 +1,10 @@
 // source: cloud/planet-lava crust.ts
-struct Lake { size: f32, n: f32, speed: f32, footprint: f32, corner: vec2f, step_: f32, dt: f32 }   // m; texels; m/s; m; corner of the patch, m a texel; -
+struct Lake { size: f32, n: f32, speed: f32, footprint: f32, corner: vec2f, step_: f32, dt: f32 }
 @group(0) @binding(0) var<uniform> L: Lake;
-@group(0) @binding(1) var t_lake: texture_2d<f32>;     // log age s, plate (-1 none), place in the plate x, y, m
+@group(0) @binding(1) var t_lake: texture_2d<f32>;
 @group(0) @binding(2) var t_perm: texture_2d<u32>;
 @group(0) @binding(3) var t_grad: texture_2d<f32>;
-@group(0) @binding(4) var<storage, read> heat: array<f32>;   // 181 skin temperatures by log10 seconds from -2 in steps of 0.05; then log light rgb by 5 K from 300 K
+@group(0) @binding(4) var<storage, read> heat: array<f32>;
 @group(0) @binding(5) var o_light: texture_storage_2d<rgba32float, write>;
 fn n3(p: vec3f) -> f32 {
   let c = floor(p); let f = p - c; let i = vec3i(c) & vec3i(255); let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); let h = (textureLoad(t_perm, i.xy, 0) + u32(i.z)) & vec4u(255u); let k = (h + 1u) & vec4u(255u);
@@ -37,7 +37,6 @@ fn crust_light(x: vec2f, fp: f32) -> vec4f {
     let w = W[i] * (0.3 + 1.2 * rnd(bitcast<i32>(c.id), 1, 2)) * smoothstep(-0.25, 0.35, n3(vec3f(k.at / (S[i] * 0.8), id + 3.0))); if (w <= 0.0) { continue; } let q = clamp((w + fp * 0.5 - c.edge * S[i]) / max(fp, 0.25 * w), 0.0, 1.0) * min(1.0, w / max(fp, 1e-3) + select(0.0, 1.0, fp < w)); if (q > share) { share = q; hot = 6.0 + 90.0 * rnd(bitcast<i32>(c.id), 3, 3); } }
   var l = shine(T); if (share > 0.0 && k.age > 25.0) { l = mix(l, shine(skin(min(hot, k.age))), share); } return vec4f(l, T);
 }
-/// Relief, m: folds along the seam it was born at, sagging pans, raised rims.
 fn crust_height(x: vec2f, fp: f32) -> f32 {
   let k = plate_at(x); if (k.id < -0.5) { return 0.0; } let old = smoothstep(5.0, 90.0, k.age); let id = k.id * 7.7; var h = 0.0; let p = k.at;
   if (fp < 1.4) { let ph = k.age * L.speed * 3.3069 + 2.2 * n3(vec3f(p / 3.5, id)) + 0.9 * n3(vec3f(p / 0.9, id)); h += old * 0.055 * smoothstep(1.4, 0.3, fp) * sin(ph) * clamp(0.6 + 1.2 * n3(vec3f(p / 9.0, id + 4.0)), 0.0, 1.0); }

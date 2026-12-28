@@ -1,10 +1,15 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { steps, type Moment } from '../../universe/time/clock';
 import type { Common } from '../../universe/common';
 import { PHYSICS } from './constants';
-import { course as courseOf, grown, infection, LAW, OWNERS, type Phase, type Stage } from './rules';
+import { assembleStarLifeFace, type StarLifeFace } from './face';
+import { strands as strandsOf } from './flight/arc';
+import { approvedArc, straightFlightS } from './flight/flown';
+import { crowdAt, crowdDepth, LAND } from './flight/quarry';
 import { seenCoverFromDirection } from './growth/cover';
-import { assembleStarLifeFace, starLifeFaceAt, type StarLifeFace } from './face';
+import { evenly } from './growth/mat';
+import { spreadToStarAt, type SpreadFault, type StarSpreadAsk } from './growth/spread';
+import { KEPT_ARC_FIELD, type Vec3 } from './growth/surface-noise';
+import { traceWindSpiralStrand } from './growth/wind-spiral';
 import {
   DEFAULT_HUNTER_LETHAL_N2_BAR,
   evaluateHostSuitability,
@@ -12,15 +17,8 @@ import {
   type HostReason,
   type StarHost,
 } from './host';
-import { evaluateStarLifeLevels } from './growth/levels';
-import { evenly } from './growth/mat';
-import { ASTROPHAGE_PARTICLE, particleCountsOf } from './flight/particles';
-import { crowdAt, crowdDepth, LAND } from './flight/quarry';
-import { spreadToStarAt, type PlacedHost, type SpreadFault, type StarSpreadAsk } from './growth/spread';
-import { KEPT_ARC_FIELD, type Vec3 } from './growth/surface-noise';
-import { traceWindSpiralStrand } from './growth/wind-spiral';
-import { strands as strandsOf } from './flight/arc';
-import { approvedArc, straightFlightS } from './flight/flown';
+import { infection } from './infection';
+import { course as courseOf, grown, LAW, OWNERS, type Phase, type Stage } from './rules';
 
 export interface DebugCoverMark {
   readonly positionM: Vec3;
@@ -44,7 +42,8 @@ export interface StarLifeDebugOverlay {
   readonly label: string;
 }
 
-const EVERY = 20, FIELD_LINES = 6;
+const EVERY = 20;
+const FIELD_LINES = 6;
 // source: the slow wind of the Sun, some 400 km/s
 const SLOW_WIND_MPS = 4e5;
 
@@ -94,17 +93,48 @@ export function buildStarLifeDebugOverlay(options: {
       const inM = points.map(([x, y, z]): Vec3 => [x * host.radiusM, y * host.radiusM, z * host.radiusM]);
       inM.slice(1).forEach((toM, i) => arcSegments.push({ fromM: inM[i]!, toM, kind, petrovaPowerW }));
     };
-    const { arc } = face, yearDays = 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS, straightS = straightFlightS(orbitM);
-    const place = { field: KEPT_ARC_FIELD, radiusM: host.radiusM, seed: face.origin?.originSeed ?? 1, strands: Math.max(8, options.strandCount ?? 12), planet: angle, au: quarryWorld.orbitAu, planetM: quarryWorld.radiusM, yearDays };
-    const line = approvedArc(place, arc.outboundCellsPerS, arc.inboundCellsPerS, arc.petrovaPowerOutW * straightS / Math.max(arc.flightDurationS, 1), arc.petrovaPowerBackW * straightS / Math.max(arc.flightBackS, 1));
-    for (const outbound of [true, false]) for (const strand of strandsOf(line, outbound)) {
-      radii(strand.W.filter((_, i) => i % EVERY === 0 || i === strand.W.length - 1), outbound ? 'outbound' : 'inbound', strand.share * (outbound ? arc.petrovaPowerOutW : arc.petrovaPowerBackW));
+    const { arc } = face;
+    const yearDays = 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS;
+    const straightS = straightFlightS(orbitM);
+    const place = {
+      field: KEPT_ARC_FIELD,
+      radiusM: host.radiusM,
+      seed: face.origin?.originSeed ?? 1,
+      strands: Math.max(8, options.strandCount ?? 12),
+      planet: angle,
+      au: quarryWorld.orbitAu,
+      planetM: quarryWorld.radiusM,
+      yearDays,
+    };
+    const line = approvedArc(
+      place,
+      arc.outboundCellsPerS,
+      arc.inboundCellsPerS,
+      arc.petrovaPowerOutW * straightS / Math.max(arc.flightDurationS, 1),
+      arc.petrovaPowerBackW * straightS / Math.max(arc.flightBackS, 1),
+    );
+    for (const outbound of [true, false]) {
+      for (const strand of strandsOf(line, outbound)) {
+        radii(
+          strand.W.filter((_, i) => i % EVERY === 0 || i === strand.W.length - 1),
+          outbound ? 'outbound' : 'inbound',
+          strand.share * (outbound ? arc.petrovaPowerOutW : arc.petrovaPowerBackW),
+        );
+      }
     }
     for (let s = 0; s < FIELD_LINES; s++) {
-      const az = 2 * Math.PI * s / FIELD_LINES, polar = s % 2 === 0 ? 1 : -1;
+      const az = 2 * Math.PI * s / FIELD_LINES;
+      const polar = s % 2 === 0 ? 1 : -1;
       radii(traceWindSpiralStrand({
-        starField: KEPT_ARC_FIELD, starRadiusM: host.radiusM, starRotationPeriodS: Math.max(host.rotationPeriodS, PHYSICS.dayS), windSpeedMps: SLOW_WIND_MPS, planetOrbitM: orbitM, planetAngleRad: angle,
-        planetRadiusM: quarryWorld.radiusM, planetDipoleTesla: quarryWorld.magneticDipoleTesla ?? 0, startDirection: [0.28 * Math.cos(az), 0.28 * Math.sin(az), polar * 0.96],
+        starField: KEPT_ARC_FIELD,
+        starRadiusM: host.radiusM,
+        starRotationPeriodS: Math.max(host.rotationPeriodS, PHYSICS.dayS),
+        windSpeedMps: SLOW_WIND_MPS,
+        planetOrbitM: orbitM,
+        planetAngleRad: angle,
+        planetRadiusM: quarryWorld.radiusM,
+        planetDipoleTesla: quarryWorld.magneticDipoleTesla ?? 0,
+        startDirection: [0.28 * Math.cos(az), 0.28 * Math.sin(az), polar * 0.96],
       }).pointsRadii, 'field-line', 0);
     }
 
@@ -138,6 +168,7 @@ export interface TimelinePoint {
 
 // source: free: when the story is told, in shares of the time to the bloom
 const TOLD_AT = [0, 0.4, 0.8, 0.95, 1.001, 1.02, 1.05, 1.1, 1.3] as const;
+
 export function buildStageTimeline(options: {
   readonly host: StarHost;
   readonly seed: number;
@@ -148,7 +179,8 @@ export function buildStageTimeline(options: {
   const how: Common = { imagined: 1, peoples: 0 };
   const suitability = evaluateHostSuitability(options.host, how);
   if (!suitability.quarryWorld) return [];
-  const star = ruleStarOf(options.host), landed = courseOf(star, 0, options.seed, -1, 0, options.seed, OWNERS);
+  const star = ruleStarOf(options.host);
+  const landed = courseOf(star, 0, options.seed, -1, 0, options.seed, OWNERS);
   if (!landed) return [];
   const course = { ...landed, home: options.isHomeBalance, hunter: options.hunterArrivalYear ?? Infinity };
   const bloomYear = grown(course.first, course.K, course.r, LAW.bloom);
@@ -167,7 +199,7 @@ export function buildStageTimeline(options: {
   });
 }
 
-const REASON_ENGLISH: Readonly<Record<HostReason, string>> = {
+export const REASON_ENGLISH: Readonly<Record<HostReason, string>> = {
   'imagined-life-off': 'Imagined life is off in this universe.',
   'star-too-young-for-ancestors': 'Star is under 1 billion years old: too young for plasma helices to evolve.',
   'star-too-stormy-for-ancestors': 'Frequent young-star flares tear naked plasma helices apart.',
@@ -295,109 +327,4 @@ export function starLifeRegisterFields(
     });
   }
   return fields;
-}
-
-export type VerbFault =
-  | SpreadFault
-  | { readonly kind: 'unknown-action'; readonly action: string; readonly allowed: readonly string[] };
-
-export interface StarLifeVerbAnswer {
-  readonly action: 'inspect' | 'why' | 'timeline' | 'particle';
-  readonly stage?: Stage;
-  readonly coverMean?: number;
-  readonly orbitalPlaneCover?: number;
-  readonly polarCover?: number;
-  readonly ageYears?: number;
-  readonly lightShareLost?: number;
-  readonly energy?: StarLifeFace['energy'];
-  readonly population?: ReturnType<typeof particleCountsOf>;
-  readonly levels?: ReturnType<typeof evaluateStarLifeLevels>;
-  readonly why?: WhyThisStarReport;
-  readonly timeline?: readonly TimelinePoint[];
-  readonly particle?: typeof ASTROPHAGE_PARTICLE;
-  readonly overlayCounts?: { readonly marks: number; readonly arcSegments: number };
-}
-
-export function starLifeOfStar(host: StarHost, how: Common): object {
-  const can = evaluateHostSuitability(host, how);
-  return {
-    star: host.starId, canHaveIt: can.canHostShelledLife, canBeginHere: can.canOriginateShelledLife, why: can.reasons.map(code => REASON_ENGLISH[code]),
-    carbonWorld: can.quarryWorld?.id ?? null, hunterLives: can.hunterSurvivesOnQuarry,
-    ifOneCellHasLanded: can.canHostShelledLife ? buildStageTimeline({ host, seed: host.starSeed, isHomeBalance: false }) : [],
-    arrival: 'Not in yet: whether an outbreak has reached this star',
-  };
-}
-
-const ALLOWED_VERB_ACTIONS = ['inspect', 'why', 'timeline', 'particle'] as const;
-
-// source: MCP & bare-engine data verb handler (ui/verbs.mjs & ui/agent/serve.ts contract).
-export function runStarLifeVerb(request: {
-  readonly action?: string;
-  readonly galaxySeed: number;
-  readonly starPositionPc: Vec3;
-  readonly host: StarHost;
-  readonly neighbours?: readonly PlacedHost[];
-  readonly neighboursWithinPc?: number;
-  readonly moment?: Moment;
-  readonly yearsFromZero?: number;
-  readonly how: Common;
-}): Result<StarLifeVerbAnswer, VerbFault> {
-  const action = request.action ?? 'inspect';
-  if (action !== 'inspect' && action !== 'why' && action !== 'timeline' && action !== 'particle') {
-    return failed({ kind: 'unknown-action', action, allowed: ALLOWED_VERB_ACTIONS });
-  }
-  if (action === 'particle') {
-    return succeeded({ action: 'particle', particle: ASTROPHAGE_PARTICLE });
-  }
-
-  const moment =
-    request.moment ??
-    (request.yearsFromZero !== undefined ? steps(request.yearsFromZero * PHYSICS.julianYearS) : 0n);
-
-  const { galaxySeed, starPositionPc, host, how, neighbours = [], neighboursWithinPc = 0 } = request;
-  const ask: StarSpreadAsk = { galaxySeed, starPositionPc, host, neighbours, neighboursWithinPc, moment, how };
-  const faceResult = starLifeFaceAt(ask);
-  if (!faceResult.ok) return failed(faceResult.error);
-  const face = faceResult.value;
-
-  const whyResult = explainWhyThisStar(ask);
-  if (!whyResult.ok) return failed(whyResult.error);
-
-  if (action === 'why') {
-    return succeeded({ action: 'why', stage: face.stage, why: whyResult.value });
-  }
-
-  if (action === 'timeline') {
-    const timeline = face.suitability.imaginedEnabled
-      ? buildStageTimeline({
-          host: request.host,
-          seed: face.origin?.originSeed ?? request.host.starSeed,
-          isHomeBalance: face.origin?.isHomeBalance ?? false,
-        })
-      : [];
-    return succeeded({ action: 'timeline', stage: face.stage, timeline });
-  }
-
-  const overlay = buildStarLifeDebugOverlay({ face, host: request.host });
-  return succeeded({
-    action: 'inspect',
-    stage: face.stage,
-    coverMean: face.coverMean,
-    orbitalPlaneCover: face.orbitalPlaneCover,
-    polarCover: face.polarCover,
-    ageYears: face.ageYears,
-    lightShareLost: face.lightShareLost,
-    energy: face.energy,
-    population: particleCountsOf(face, request.host.radiusM),
-    levels: evaluateStarLifeLevels({
-      face,
-      starLuminosityW: request.host.luminosityW,
-      starRadiusM: request.host.radiusM,
-    }),
-    why: whyResult.value,
-    overlayCounts: {
-      marks: overlay.coverMarks.length,
-      arcSegments: overlay.arcSegments.length,
-    },
-  });
 }

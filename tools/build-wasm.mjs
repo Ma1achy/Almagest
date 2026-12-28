@@ -27,7 +27,8 @@ export function destination(folder, name) {
     throw Error(`Declare ${wasm} once with wasmCore and its twelve hex digits before building`);
   }
   const { path, text, match } = urls[0];
-  return { wasm, path, version: match[2], stamp(version) {
+  const targetRoot = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, 'target');
+  return { wasm, path, directory: join(targetRoot, name), version: match[2], stamp(version) {
     if (match[2]) writeFileSync(path, text.replace(match[0], () => match[0].replace(match[2], version)));
   } };
 }
@@ -42,7 +43,7 @@ function build(folder) {
   const out = destination(folder, pkg.name);
   const flags = [`--remap-path-prefix=${homedir()}=/build`, `--remap-path-prefix=${resolve(root)}=/src`];
   if (pkg.name === 'early') flags.push('-Ctarget-feature=+simd128');
-  const directory = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, 'target');
+  const { directory } = out;
   execFileSync('cargo', ['build', '--offline', '--locked', '--release', '--lib', '--target', target, '--target-dir', directory], {
     cwd: folder, stdio: 'inherit', env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') },
   });

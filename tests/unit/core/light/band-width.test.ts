@@ -3,7 +3,7 @@ import { onLine, type Bands } from '../../../../src/core/light/bands';
 import { channelBands, channelWidths } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { scenarioState } from '../../engine/config/scenario-state';
 
-const HA = .65628, SOLAR = 5e-5 / HA;   // a filter of .05 nm
+const HA = .65628, widthUm = 5e-5, SOLAR = widthUm / HA;
 
 it('tells a filter on a line from a broad one at the same wavelength', () => {
   const at = (width: number | null, um = HA, z = 0): Bands => ({ channels: [[[um, 1]], [[.55, 1]], [[.45, 1]]], z, widths: [width, null, null] });
