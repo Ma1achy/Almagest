@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { CameraState } from '../../../../src/core/camera/state';
-import { positionAt, childFrame, PC_PER_AU, universeFrame } from '../../../../src/core/camera/frames';
+import type { CameraState } from '../../../../src/engine/render/camera/flight/state';
+import { positionAt, childFrame, PC_PER_AU, universeFrame } from '../../../../src/core/physics/frames/frames';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { buildSpaceWorksPeopleMaps, dissectSpaceWork, inspectWorkTimeline, makeSpaceWorksLevels, runSpaceWorksVerb, spaceWorksRegisterFields } from '../../../../src/engine/render/space-works';
 import { ask, choose, make } from '../../../../src/engine/render/level/choice';

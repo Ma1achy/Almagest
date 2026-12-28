@@ -12,7 +12,7 @@ import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '.
 import { GEOLOGY, type GeoWorld } from '../../land/geology';
 import { LAVA_WORLDS, type WorldKind } from '../../land/planet-lava/globe.ts';
 import { CELLS, direction, nodeAt, texelM } from '../../../core/math/cube';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Sheet } from '../land/ground/relief';
 import type { Substance } from '../land/spectra';
 import { onOld, type SiteWorld } from '../site-place';

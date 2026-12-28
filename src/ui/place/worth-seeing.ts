@@ -1,4 +1,4 @@
-import { byName, draw } from '../../core/chain';
+import { byName, draw } from '../../core/random/chain';
 import type { Look } from '../../search/find';
 import type { Sign } from '../drawing/rows/index';
 

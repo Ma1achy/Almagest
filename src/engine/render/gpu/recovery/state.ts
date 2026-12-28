@@ -1,6 +1,6 @@
 import type { Pixels } from '../../../../core/units';
 import { broken } from '../../../../core/result';
-import type { Progress } from '../../../../core/progress';
+import type { Progress } from '../../../../core/messages/progress';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';

@@ -1,4 +1,4 @@
-import type { Stuff } from '../../../core/matter/types';
+import type { Stuff } from '../../../core/physics/matter/types';
 
 export type Rows = readonly number[];
 export interface Faces { p: Float32Array; f: Uint32Array; parts?: Uint32Array; cones?: Float32Array }

@@ -1,8 +1,8 @@
 import { Lease } from './lease.gpu';
-import { frameAction } from '../../../core/frame-action';
+import { frameAction } from '../../../core/workers/frame-action';
 import { broken, failed, succeeded, unhandled, type Result } from '../../../core/result';
-import { browserOf } from '../../../core/browser';
-import { heard } from '../../../core/spawn';
+import { browserOf } from '../../../core/runtime/browser';
+import { heard } from '../../../core/workers/spawn';
 import { sanitise } from './finite';
 import { askDevice, takeDevice, mark } from './request.gpu';
 import type { BodyScene } from '../../simulate/worlds/scene';

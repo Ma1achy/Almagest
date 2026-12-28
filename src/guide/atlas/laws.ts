@@ -1,3 +1,4 @@
+import { kepler3 } from '../../core/physics/orbits/period';
 import { PI, clamp, exp, naturalLog, pow, sin } from '../../makers/alien/studio-life/num';
 import type { World } from './record';
 
@@ -15,7 +16,7 @@ export const density = (m: number, r: number): number =>
   m * ME / (4 / 3 * PI * (r * RE) * (r * RE) * (r * RE));
 export const light = (w: World): number => w.stars.reduce((s, a) => s + a.lum / (a.far * a.far), 0);
 // source: Kepler's third law
-export const round = (m: number, a: number): Hours => 2 * PI * Math.sqrt(a * a * a / (G * m)) / 3600;
+export const round = (m: number, a: number): Hours => kepler3(a, m) / 3600;
 export const year = (w: World): number =>
   w.stars.length ? round(w.stars[0]!.mass * MS, w.stars[0]!.far * AU) / 24 : 0;
 export const hostHeat = (w: World): number => {

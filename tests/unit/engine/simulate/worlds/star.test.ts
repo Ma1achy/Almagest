@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { StarLayer } from '../../../../../src/kinds/star/layer.gpu';
 import { boil, granule, POLES, spotsAt, spotsSeen, spotted, FLARES, flaresAt, HEATS, heatRow, hotGas, leaves, STAR_ROWS, starRows, STARS } from '../../../../../src/kinds/star/flares';
 import { spotLight, type StarLook } from '../../../../../src/makers/field/star/look';
-import { radiance } from '../../../../../src/core/light/planck';
+import { radiance } from '../../../../../src/core/physics/light/planck';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
 import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';

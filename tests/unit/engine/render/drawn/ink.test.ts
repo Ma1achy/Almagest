@@ -14,9 +14,9 @@ import { MODES } from '../../../../../src/engine/render/drawn/marks/paper';
 import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../../../../src/engine/render/drawn/records';
 import { unit } from '../../../../../src/engine/render/drawn/placement/chance';
 import { DOTS, coverOf, dotted } from '../../../../../src/engine/render/drawn/marks/tone';
-import { sheet } from '../../../../../tools/drawn/files';
+import { sheet } from '../../../../../tools/studies/drawn/files';
 import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/galaxy/presets/procedural/index';
-import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/core/camera/state';
+import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 
 const at = new URL('../../../../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
 const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), stars = sheet('stars', from);

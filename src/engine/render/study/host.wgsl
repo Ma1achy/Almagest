@@ -2,7 +2,7 @@
 @group(1) @binding(28) var t_study: texture_3d<f32>;
 @group(1) @binding(29) var t_study_list: texture_3d<u32>;
 @group(1) @binding(30) var s_study: sampler;
-// rows of STUDY: written by tools/rows/write.mjs, do not edit
+// rows of STUDY: written by tools/build/rows/write.mjs, do not edit
 const STUDY_ROWS: u32 = 328u;
 const STUDY_FRAME: u32 = 0u;  // steps, reach, seed, power
 const STUDY_AXIS_X: u32 = 1u;  // x, y, z

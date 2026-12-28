@@ -10,7 +10,7 @@ import { onOld, siteOf } from '../site-place';
 import { PAINTED, PAINT_UM } from '../land/paint';
 import { add, clamp, cross, len, sat, scale, unit } from '../../land/noise';
 import { HALF, DIRECTIONS, bounds, packShares, type Page } from '../land/pack';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Sheet } from '../land/ground/relief';
 
 const RINGS = [0, 1, 3, 5, 7], WAYS = 10;

@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../../core/chain';
+import { byName, draw } from '../../../../core/random/chain';
 import { type Limb, type Plan as AnatomyPlan, limbs as growAnatomyLimbs } from '../../../fauna/plans/anatomy';
 import type { Coat } from '../../../fauna/plans/cover';
 import { IN_THE_SEA } from '../../home-air';

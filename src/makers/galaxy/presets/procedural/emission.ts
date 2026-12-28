@@ -10,7 +10,7 @@ import { absorbedLuminosity } from '../../physics/dust-budget';
 import { bins } from '../../physics/gas/field';
 import { radialPair } from '../../physics/gas/structure/columns';
 import { solveVertical } from '../../physics/gas/flow/vertical';
-import { DUST_RD_RATIO, SCENE_RD } from '../../../../core/math/dynamics-units';
+import { DUST_RD_RATIO, SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { impliedPhotons } from '../../physics/gas/light/ionisation';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { stellarLight } from '../../scene/stellar/populations';

@@ -1,4 +1,4 @@
-import { pow } from '../../../universe/det';
+import { pow } from '../../../core/math/det';
 import type { Sea as WildSeaInput } from '../../alien/life-core/sea';
 import type { OtherId } from '../../alien/life/others';
 import type { Rec as RockWorldRec } from '../../alien/rock-world/globe';

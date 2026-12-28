@@ -1,10 +1,11 @@
-import { childOf } from '../../../core/chain';
-import * as det from '../../det';
+import { childOf } from '../../../core/random/chain';
+import * as det from '../../../core/math/det';
 import { balance, radiusOf } from '../bodies';
 import { acos, Chance, clamp, log10Deterministic, rayleigh, STREAM_IDS, ten } from '../chance';
 import { retain, type Ingredients } from '../discs/ingredients';
 import { differentiate } from './layers';
-import { AU, EARTH_KG, EARTH_M, G, SUN_KG, kepler3, type Body, type Make, type Orbit, type Spec } from '../record';
+import { AU, EARTH_KG, EARTH_M, SUN_KG, type Body, type Make, type Orbit, type Spec } from '../record';
+import { gravityM3KgS2 as G, kepler3 } from '../../../core/physics/orbits/period';
 import type { Seedling } from '../orbits/seeds';
 
 const TAU = 2 * Math.PI, SUN_W = 3.828e26, pow = det.pow;

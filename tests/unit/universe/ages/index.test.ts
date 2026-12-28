@@ -19,7 +19,8 @@ import { etaOf, snap, zAtAge } from '../../../../src/universe/time/cosmology';
 import { nowAt } from '../../../../src/universe/time/now';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, bodyOf, G, massOf, periodOf, stars, SUN_M, type Spec, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
+import { AU, bodyOf, massOf, periodOf, stars, SUN_M, type Spec, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../../src/core/physics/orbits/period';
 
 const YEAR: Moment = BigInt(YEAR_S) * SECOND, sky = openCatalogue({ seed: 1 });
 const good = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => { if (!r.ok) throw Error(JSON.stringify(r.error)); return r.value; };

@@ -1,5 +1,5 @@
-import { noteFault } from '../../core/spawn';
-import { fetchBytes } from '../../core/held-file';
+import { noteFault } from '../../core/workers/spawn';
+import { fetchBytes } from '../../core/loading/held-file';
 // source: cloud/planet-discs-3
 import { workerCrew } from '../../engine/run/jobs/crew';
 import type { Crew } from '../../engine/run/jobs/queue';

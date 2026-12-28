@@ -1,5 +1,5 @@
 import { stellarBudget } from '../galaxy-model';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalDiscWarpZ } from '../../subsystems/disc/warp';
 import { mix, nebulaClass, rnd, PN_MAX_PC, type NebulaKind } from './shape';

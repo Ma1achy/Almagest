@@ -1,6 +1,6 @@
 import { skyOf } from '../../../makers/land/climate';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import type { Magnet } from '../../../makers/field/records';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { crustCause } from './crust';

@@ -1,4 +1,4 @@
-import type { Mist } from '../../../core/matter/mist';
+import type { Mist } from '../../../core/physics/matter/mist';
 import { hangerOf } from '../../flora/herbs/hang';
 import { HOLM_TREES } from '../../flora/trees/invent';
 import { wood, type Stem } from '../../flora/sites/wood';

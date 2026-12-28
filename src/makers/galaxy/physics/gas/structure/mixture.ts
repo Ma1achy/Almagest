@@ -1,7 +1,7 @@
 import { fft } from '../../fourier';
 import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
-import { MYR_PER_KPC_PER_KMS } from '../../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/dynamics-units';
 import { MILKY_WAY } from '../../../catalogue/milky-way';
 import { gaussian } from '../flow/profile.twin';
 import { leroyPressure } from '../pressure';

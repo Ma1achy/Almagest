@@ -1,5 +1,5 @@
 import type { Result } from '../../../../core/result';
-import { EV, H, evOfNu } from '../../../../core/light/spectrum-domain';
+import { EV, H, evOfNu } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import {
   burstAt,
@@ -8,7 +8,7 @@ import {
   slipAt,
   spinPower,
 } from '../../../../universe/systems/stars/compact';
-import { freeFreeEmissivity } from '../../../galaxy/physics/spectrum/freefree';
+import { freeFreeEmissivity } from '../../../../core/physics/light/gas/freefree';
 import {
   WATTS_PER_ERG_S,
   blackBodySurfaceWatts,
@@ -58,7 +58,7 @@ export function deadStarGives(
         watts: wd.watts,
         temperatureK: r.temperatureK,
         basis: 'theory',
-        source: 'universe/systems/stars/compact.ts + core/light/spectrum-domain.ts thermal',
+        source: 'universe/systems/stars/compact.ts + core/physics/light/spectrum-domain.ts thermal',
       });
     }
     if (r.novaShellYears !== undefined && r.novaShellYears > 0) {

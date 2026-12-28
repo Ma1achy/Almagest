@@ -1,5 +1,5 @@
-import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/light/spectrum-domain';
-import { freeFreeEmissivity } from './freefree';
+import { C, EV, H, KB, MP, MSUN, assertInDomain, evOfNu, integrateLog, planck } from '../../../../core/physics/light/spectrum-domain';
+import { freeFreeEmissivity } from '../../../../core/physics/light/gas/freefree';
 
 /**
  * Emission of 0.5-2 keV X-rays by the Milky Way's hot halo gas, erg cm^3 s^-1

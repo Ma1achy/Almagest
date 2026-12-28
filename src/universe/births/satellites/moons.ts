@@ -1,6 +1,6 @@
-import { childOf } from '../../../core/chain';
+import { childOf } from '../../../core/random/chain';
 import type { Moment } from '../../time/clock';
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { enrich } from '../../elements';
 import { solar } from '../../time/solar';
 import { birthDisc } from '../../systems/orbits/birth-disc';

@@ -2,11 +2,12 @@ import { bandKernel } from '../../../../../src/engine/render/camera/telescope/op
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
-  screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../../../../src/core/camera/state';
+  screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../../../../src/engine/render/camera/state';
 import { scenarioState } from '../../run/config/scenario-state';
 import { luminosityDistanceMpc } from '../../../../../src/universe/time/scene-cosmology';
-import { displayAreaRatio, galaxyScale, renderGrid } from '../../../../../src/makers/galaxy/scene/units';
+import { displayAreaRatio, renderGrid } from '../../../../../src/engine/render/camera/grid';
+import { galaxyScale } from '../../../../../src/makers/galaxy/scene/units';
 import { seenObs } from '../../../../../src/engine/render/camera/senses/seen';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
 import { observedFluxScale } from '../../../../../src/makers/galaxy/spectrum/spectra';

@@ -3,10 +3,10 @@ import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units
 import { DEFAULT_LOOK, LUMA, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type White } from '../graph/looks';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
 import type { ObsState } from '../../../../makers/galaxy/obs';
-import { observer } from '../../../../makers/galaxy/physics/cones';
-import type { Bands } from '../../../../core/light/bands';
-import { radiance } from '../../../../core/light/planck';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import { observer } from '../../../../core/physics/light/filters/cones';
+import type { Bands } from '../../../../core/physics/light/bands';
+import { radiance } from '../../../../core/physics/light/planck';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyScene } from '../../../simulate/worlds/scene';
 
 export const FILM = { eye: { white: 0.5905, stretch: 0.6188 } } as const;

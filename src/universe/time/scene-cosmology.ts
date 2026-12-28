@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { broken } from '../../core/result';
 import { hubbleOver100, lightSpeedKmS } from './cosmic-numbers';
 // astropy.cosmology.Planck18 (Planck 2018 VI, Table 2, final column).

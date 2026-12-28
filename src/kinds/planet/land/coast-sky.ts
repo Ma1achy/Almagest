@@ -2,7 +2,7 @@ import { SUN_RADIUS_M, AU_M, type BodyScene, type Sphere } from '../../../engine
 import { SUN_K, type OldSkyOver } from '../../../engine/render/worlds/light/skies';
 import { landScene, LAND_VIEWS } from './views';
 import { unit, dot, cross } from '../../../engine/simulate/worlds/light/eclipse';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 // source: cloud/many-suns, tools/objects/one-world/world/shots
 const RAD = Math.PI / 180;

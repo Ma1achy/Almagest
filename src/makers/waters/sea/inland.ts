@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../land/noise';
 import type { InlandWaterHit } from './level';
 

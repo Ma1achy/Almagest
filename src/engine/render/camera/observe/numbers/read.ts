@@ -2,7 +2,7 @@ import { ELEMENTS, alphaFePrior, composition, type Element } from '../../../../.
 import { params as p } from '../../../../../makers/galaxy/physics/data/params';
 import { oh12 } from '../../../../../makers/galaxy/physics/gas/light/metallicity';
 import { DIG_FRACTION, GAS_PHASES, GAS_PARAM_VEC4, GAS_TABLE, HALPHA_UNIT } from '../../../../../makers/galaxy/physics/dust/gas/maps';
-import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../core/light/spectrum-domain';
+import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../core/physics/light/spectrum-domain';
 import { KAPPA_D } from '../../../../../makers/galaxy/physics/gas/light/metallicity';
 import { stellarML } from '../../../../../makers/galaxy/physics/galaxy-model';
 import type { GasProfiles } from '../../../../../makers/galaxy/physics/gas/profiles';

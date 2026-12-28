@@ -2,7 +2,7 @@ import common from './paint/shaders/common.wgsl?raw';
 import cellsWgsl from './paint/shaders/cells.wgsl?raw';
 import marksWgsl from './paint/shaders/marks.wgsl?raw';
 import pageWgsl from './paint/shaders/page.wgsl?raw';
-import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../../core/camera/state';
+import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../camera/flight/state';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import type { DrawnScene, Strand } from './placement/anchors';
 import { cellOf, penOf } from './draw';

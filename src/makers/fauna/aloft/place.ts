@@ -1,5 +1,5 @@
 import { type Air, heat, rho, lift, live, larder, floatRadius, warming, heaviest, light, scaleHeight, fly } from './air.ts';
-import { exp, log, pow } from '../../../universe/det.ts';
+import { exp, log, pow } from '../../../core/math/det.ts';
 import { rnd } from './maker.ts';
 export type Way = 'haze' | 'great float' | 'gas float' | 'swimmer' | 'flier' | 'guest';
 type Metres = number;

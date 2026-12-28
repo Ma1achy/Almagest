@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 // source: cloud/inner-zoom draw/grain.h, draw/sand.cpp; um
 import { direction, faceOf } from '../../core/math/cube';

@@ -4,7 +4,7 @@ import { type Name, uniform } from '../census/chance';
 import { galaxy, type Galaxy } from '../census/galaxy';
 import { BAND_NAMES, BANDS, BAND_COUNT } from '../census/starlight';
 import { ENTRY_BYTES, LOG_STEP, LOG_ZERO, type GalaxyRecord, type Vec3 } from '../interface';
-import { exp, log, log10, pow, pow10, whole } from '../det';
+import { exp, log, log10, pow, pow10, whole } from '../../core/math/det';
 import { direction, type Member, type Moment } from '../catalogue/members';
 
 export const recordOf = (m: Member, t: Moment): Galaxy =>

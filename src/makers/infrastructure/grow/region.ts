@@ -1,4 +1,4 @@
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import type { CivilisationSnapshot, WorldCauses, WorldPeopleRecord } from '../../settlements/people/index';
 import type { RouteNetwork, RouteSegment } from '../../settlements/routes';
 import type { RegionSettlements } from '../../settlements/sites';

@@ -2,7 +2,8 @@ import { broken } from '../../../../core/result';
 import { visitCells, type FrameWalk } from '../../../../universe/web/octree';
 import { starCells } from './star-cells';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS } from '../../types';
-import { cameraFrame, pixelFootprint, cameraViewKey, type CameraState } from '../../../../core/camera/state';
+import type { StellarView } from '../../scene/stellar/view';
+import { pixelFootprint } from '../../../../core/math/projection';
 import { CORE_CELLS } from '../../scene/stellar/focus';
 import { galaxyScale } from '../../scene/units';
 import { smoothstep01 } from '../galaxy-field';
@@ -20,7 +21,7 @@ export { stellarLevels } from './star-cells';
 export class CameraStarfieldRefiner extends StarfieldCells {
 
   updateDynamicOctree(
-    camera: CameraState,
+    sight: StellarView,
     outSplats: Float32Array,
     outWeights: Float32Array,
     weightStartIdx: number,
@@ -45,7 +46,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
     ) {
       const changed = this.prevCopiedCount !== 0;
       this.prevCopiedCount = this.drawn = this.spans.length = 0;
-      const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
+      const key = this.ctx?.params.solarNeighbourhood ? sight.eye.join('/') : '';
       const weightsUnchanged = !changed && key === this.lastPoseKey;
       this.lastPoseKey = key;
       return {
@@ -61,7 +62,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
     }
 
     const poseKey = !collectDebug
-      ? `${cameraViewKey(camera)}:${weightStartIdx}:${maxDynamicSlots}:${projected}:${this.past}`
+      ? `${sight.key}:${weightStartIdx}:${maxDynamicSlots}:${projected}:${this.past}`
       : '';
     if (
       poseKey !== '' &&
@@ -79,7 +80,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
         weightsUnchanged: true,
       };
     }
-    const view = starCells(camera, this.ctx, this.past);
+    const view = starCells(sight, this.ctx, this.past);
     const { eye: [eyeX, eyeY, eyeZ], nearClip, focalPx } = view;
     let written = 0;
     let hits = 0;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bindCamera } from '../../../../src/engine/render/camera/state';
 import { Namer } from '../../../../src/names/name';
-import { defaultCamera, cameraFocalPx, cameraRotationMatrix, cameraEye } from '../../../../src/core/camera/state';
+import { defaultCamera, cameraFocalPx, cameraRotationMatrix, cameraEye } from '../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
 import { ensureParamDefaults, makeDefaultDebugConfig, makeDefaultObs } from '../../../../src/engine/render/camera/defaults';
@@ -10,7 +10,7 @@ import { flatGround } from '../../../../src/engine/render/debug-picture/cells';
 import { FlatScene, SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { treeBudget } from '../../../../src/engine/render/volume/tree/budget';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';
 import { Pool, type Call, type Post } from '../../../../src/universe/web/pool';
 import { serve } from '../../../../src/universe/serve';

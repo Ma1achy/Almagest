@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { keepingDevice } from '../../../../tools/look/bare-device.mjs';
-import { bareTwin } from '../../../../tools/look/bare-twin.mjs';
-import { settings } from '../../../../tools/look/driver.mjs';
-import { answerFor } from '../../../../tools/look/answer.mjs';
+import { keepingDevice } from '../../../../tools/cli/twin/device.mjs';
+import { bareTwin } from '../../../../tools/cli/twin/page.mjs';
+import { settings } from '../../../../tools/cli/session/driver.mjs';
+import { answerFor } from '../../../../tools/cli/answer.mjs';
 import { parse } from '../../../../src/ui/verbs.mjs';
 
 let page;

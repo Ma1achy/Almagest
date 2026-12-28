@@ -1,5 +1,5 @@
 import type { Skin } from '../../../../../src/engine/render/matter/light';
-import type { Vector3 } from '../../../../../src/core/matter/types';
+import type { Vector3 } from '../../../../../src/core/physics/matter/types';
 import airless from '../../../../../src/engine/render/matter/airless-law.wgsl?raw';
 import matter from '../../../../../src/engine/render/matter/base.wgsl?raw';
 import light from '../../../../../src/engine/render/matter/light/pass.wgsl?raw';

@@ -1,5 +1,5 @@
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
-import { noteFault } from '../../../../core/spawn';
+import { noteFault } from '../../../../core/workers/spawn';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type StorageFault = { kind: 'read' | 'write' | 'remove'; key: string; cause: unknown };

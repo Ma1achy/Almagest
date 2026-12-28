@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nuOfUm, planck } from '../../../../../src/core/light/spectrum-domain';
+import { nuOfUm, planck } from '../../../../../src/core/physics/light/spectrum-domain';
 import {
   planckRadianceSiWPerM2SrHz,
   TWELVE_BANDS,

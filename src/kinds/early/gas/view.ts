@@ -1,4 +1,4 @@
-// source: cloud/early-universe scenes.py, tools/early/lit-numbers.py
+// source: cloud/early-universe scenes.py, tools/studies/early/lit-numbers.py
 import OLD from './lit.json';
 import { look } from '../view-blocks';
 

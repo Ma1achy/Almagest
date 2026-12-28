@@ -6,7 +6,7 @@ import type { FirstLightSettings } from './settings';
 import type { Jobs } from '../../../engine/run/jobs/queue';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 import wgsl from './first-light.wgsl?raw';
-import { heard, noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/workers/spawn';
 import { computePipeline } from '../../../engine/render/gpu/pipelines.gpu';
 import { retire } from '../../../engine/render/gpu/memory/retired.gpu';
 import { RINGS, type Eye, piecesInView } from './pieces';

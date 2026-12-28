@@ -5,11 +5,11 @@ import { buildGalaxyStructureContext } from '../../../../../src/makers/galaxy/su
 import { discDustRatio } from '../../../../../src/makers/galaxy/physics/gas/field';
 import { dispersionHI, dispersionH2 } from '../../../../../src/makers/galaxy/physics/gas/flow/vertical';
 import { atomicColumn } from '../../../../../src/makers/galaxy/physics/gas/profiles';
-import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../src/core/light/spectrum-domain';
+import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../src/core/physics/light/spectrum-domain';
 import { gasMaps } from '../physics/dust/gas/maps';
 import { GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../../../../src/makers/galaxy/physics/dust/gas/maps';
 import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../../../../src/makers/galaxy/physics/dust/density';
-import { radialSummary } from '../../../../../tools/dust/dust-metrics';
+import { radialSummary } from '../../../../../tools/measure/dust/dust-metrics';
 
 it('limits the measured Milky Way CO dispersion to the ring model', () => {
   const gas = (id: string) => buildGalaxyStructureContext(findScenario(id)!.params).gas!.tables.profiles;

@@ -2,7 +2,7 @@
 // (Paranjape, Sheth & Desjacques 2013, "Excursion set peaks"; numbers from memory).
 import { TILE, type Vec3 } from '../interface';
 import { DELTA_C, massIn, sigmaR } from '../time/cosmology';
-import { exp, log, whole } from '../det';
+import { exp, log, whole } from '../../core/math/det';
 import { BALLS, RADII, sample, spacing, type Packed, type Region } from '../address/field';
 import { floats, kernels } from '../kernels';
 import { oneNoise } from '../noise';

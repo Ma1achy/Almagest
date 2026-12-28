@@ -8,7 +8,7 @@ const VT_HI:    u32 = 32u;
 const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // source: universe/web/clipmap.ts CLIPMAP_CELL
-// rows of VT_GRID: written by tools/rows/write.mjs, do not edit
+// rows of VT_GRID: written by tools/build/rows/write.mjs, do not edit
 const VT_INTERIOR: f32 = 16.;
 const VT_STORED = 18u;
 const VT_FLAT_STORED_Z = 6u;
@@ -24,7 +24,7 @@ const VT_EMPTY: u32 = 0x1000000u;
 const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
-// rows of VT_FRAME: written by tools/rows/write.mjs, do not edit
+// rows of VT_FRAME: written by tools/build/rows/write.mjs, do not edit
 const VT_FRAME_ROWS: u32 = 14u;
 const VT_FRAME_GAMER: u32 = 0u;  // all, one, two, three
 const VT_FRAME_STEPS: u32 = 1u;  // least, hydrogen
@@ -34,7 +34,7 @@ const VT_FRAME_REGIONS: u32 = 4u;  // first, seats, list, shares
 const VT_FRAME_PLACES: u32 = 5u;  // 8 rows
 const VT_FRAME_SHELLS: u32 = 13u;  // least
 // end of the rows of VT_FRAME
-// rows of VT_SYS: written by tools/rows/write.mjs, do not edit
+// rows of VT_SYS: written by tools/build/rows/write.mjs, do not edit
 const VT_SYS_ROWS: u32 = 227u;
 const VT_SYS_FIELD_SCALE: u32 = 0u;  // 1 row
 const VT_SYS_FIELD_SHAPE: u32 = 1u;  // 1 row
@@ -57,13 +57,13 @@ const VT_SYS_CELL: u32 = 224u;  // x, y, z
 const VT_SYS_CELL_REST: u32 = 225u;  // x, y, z
 const VT_SYS_AFAR: u32 = 226u;  // back, gone
 // end of the rows of VT_SYS
-// rows of VT_PART: written by tools/rows/write.mjs, do not edit
+// rows of VT_PART: written by tools/build/rows/write.mjs, do not edit
 const VT_PART_ROWS: u32 = 6u;
 const VT_PART_FROM: u32 = 0u;  // 4 rows
 const VT_PART_INFO: u32 = 4u;  // layer, flags, block, count
 const VT_PART_GEOM: u32 = 5u;  // length, amplitude
 // end of the rows of VT_PART
-// rows of VT_BAND: written by tools/rows/write.mjs, do not edit
+// rows of VT_BAND: written by tools/build/rows/write.mjs, do not edit
 const VT_BAND_ROWS: u32 = 5u;
 const VT_BAND_EXT: u32 = 0u;  // r, g, b, dust
 const VT_BAND_ALBEDO: u32 = 1u;  // r, g, b, more
@@ -71,12 +71,12 @@ const VT_BAND_PHASE: u32 = 2u;  // r, g, b
 const VT_BAND_WARM: u32 = 3u;  // none, power, pah, on
 const VT_BAND_LINE: u32 = 4u;  // boost, r, g, b
 // end of the rows of VT_BAND
-// rows of GAS_BLOCK: written by tools/rows/write.mjs, do not edit
+// rows of GAS_BLOCK: written by tools/build/rows/write.mjs, do not edit
 const GAS_BLOCK_ROWS: u32 = 149u;
 const GAS_BLOCK_PARAMS: u32 = 0u;  // 133 rows
 const GAS_BLOCK_HYDROGEN: u32 = 133u;  // 16 rows
 // end of the rows of GAS_BLOCK
-// rows of GAS_PARAM: written by tools/rows/write.mjs, do not edit
+// rows of GAS_PARAM: written by tools/build/rows/write.mjs, do not edit
 const GAS_PARAM_ROWS: u32 = 133u;
 const GAS_PARAM_GEOM: u32 = 0u;  // rMin, lnSpan, nR, nPhi
 const GAS_PARAM_BUBBLE0: u32 = 1u;  // x, y, z, radius
@@ -85,7 +85,7 @@ const GAS_PARAM_MISC: u32 = 3u;  // lifted, driving, digHeight, digShare
 const GAS_PARAM_PROFILE: u32 = 4u;  // 128 rows
 const GAS_PARAM_CLOUDS: u32 = 132u;  // count, halpha, warm, near
 // end of the rows of GAS_PARAM
-// rows of VT_EYE: written by tools/rows/write.mjs, do not edit
+// rows of VT_EYE: written by tools/build/rows/write.mjs, do not edit
 const VT_EYE_ROWS: u32 = 3u;
 const VT_EYE_AXIS: u32 = 0u;  // x, y, packing, far
 const VT_EYE_TOWARD: u32 = 1u;  // x, y, packing, gasMass
@@ -93,7 +93,7 @@ const VT_EYE_EYE: u32 = 2u;  // x, y, z
 // end of the rows of VT_EYE
 const VT_GAS_TABLE: i32 = 64;
 const VT_CELL_BIAS: i32 = 0x40000000;
-// rows of HII: written by tools/rows/write.mjs, do not edit
+// rows of HII: written by tools/build/rows/write.mjs, do not edit
 const HII_ROWS: u32 = 12u;
 const HII_FRONT: u32 = 0u;  // radius, used, absorbed, widest
 const HII_MAP: u32 = 1u;  // x, y, size, core

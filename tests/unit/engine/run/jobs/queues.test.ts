@@ -11,7 +11,7 @@ import { simulateFrames } from '../../render/gpu/frames';
 import { type NearGround, cellsRound, cellMiddle, inCell, placing, Placer } from '../../../../../src/engine/run/things/place';
 import { groundHeight, world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { groundOfCell } from '../../../../../src/engine/run/fields/near';
-import { universeFrame, childFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
 
 let state = 5;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

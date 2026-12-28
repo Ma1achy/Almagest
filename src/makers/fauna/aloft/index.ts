@@ -1,4 +1,4 @@
-import { madeRecord } from '../../../core/maker-request';
+import { madeRecord } from '../../../core/loading/maker-request';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/cloud-life
 import { FPS, castCore, filmed, type Grown } from '../cast/index';

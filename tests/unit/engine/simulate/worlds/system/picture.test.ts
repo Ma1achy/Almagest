@@ -4,7 +4,7 @@ import { dayOf } from '../../../../../../src/engine/simulate/worlds/light/day';
 import { ringsOf } from '../../../../../../src/kinds/ring/record';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../../../../src/session/star-systems/scene';
 import { systemFrames, type BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
-import { convertVector } from '../../../../../../src/core/camera/frames';
+import { convertVector } from '../../../../../../src/core/physics/frames/frames';
 import { sceneFrame } from '../../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../../src/universe/systems/make';

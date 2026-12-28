@@ -3,7 +3,7 @@ import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
 import {
   bremsEmissivity, electronLIS, inverseComptonEmissivity, kelnerGamma, nucleonFlux, pionEmissivity, protonLIS, sigmaPi0, synchrotronEmissivity, synchrotronG,
 } from '../../../../../src/makers/galaxy/physics/spectrum/cosmic-rays';
-import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv, nuOfUm, planck, thermal } from '../../../../../src/core/light/spectrum-domain';
+import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv, nuOfUm, planck, thermal } from '../../../../../src/core/physics/light/spectrum-domain';
 import { CMB } from '../../../../../src/makers/galaxy/physics/spectrum/opacity';
 import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../../../../src/makers/galaxy/physics/spectrum/sources';
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../../../../src/makers/galaxy/physics/spectrum/galaxy';

@@ -1,5 +1,5 @@
 import { WAVES, DEG, curve, spectrum, type Spectrum } from '../light';
-import { exp, pow, sin, cos } from '../../universe/det';
+import { exp, pow, sin, cos } from '../../core/math/det';
 
 type OpticalDepth550 = number;
 export interface Air {

@@ -1,11 +1,11 @@
 import { GalaxyRecords, reportRecord } from './galaxy/records';
 import { openedStage, StartPicker } from './galaxy/open';
 import { succeeded } from '../core/result';
-import { heard, noteFault } from '../core/spawn';
-import { mark } from '../core/start';
+import { heard, noteFault } from '../core/workers/spawn';
+import { mark } from '../core/tape/start';
 import type { Start } from './galaxy/start';
 export { STARTS, type Start } from './galaxy/start';
-import { cameraFocalPx, type CameraState, type FlyInputState } from '../core/camera/state';
+import { cameraFocalPx, type CameraState, type FlyInputState } from '../engine/render/camera/flight/state';
 import { galaxyScale } from '../makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { ObsState } from '../makers/galaxy/obs';

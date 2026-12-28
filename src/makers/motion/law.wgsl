@@ -2,7 +2,7 @@ const MOTION_PI: f32 = 3.14159265;
 const MOTION_TAU: f32 = 6.28318531;
 const MOTION_HALF_PI: f32 = 1.57079633;
 
-// source: src/universe/det.ts, Taylor series on [-pi/4, pi/4] from + - * / floor alone.
+// source: src/core/math/det.ts, Taylor series on [-pi/4, pi/4] from + - * / floor alone.
 fn motion_sin(angle_rad: f32) -> f32 {
   let turns = angle_rad / MOTION_TAU;
   let u = turns - floor(turns);
@@ -25,7 +25,7 @@ fn motion_cos(angle_rad: f32) -> f32 {
   return motion_sin(angle_rad + MOTION_HALF_PI);
 }
 
-// source: src/universe/det.ts, range reduction by ln(2) and 7th-order Taylor polynomial.
+// source: src/core/math/det.ts, range reduction by ln(2) and 7th-order Taylor polynomial.
 fn motion_exp(x_raw: f32) -> f32 {
   let x = clamp(x_raw, -80.0, 80.0);
   let k = i32(floor(x * 1.44269504 + 0.5));
@@ -44,7 +44,7 @@ fn motion_exp(x_raw: f32) -> f32 {
   return poly * scale;
 }
 
-// source: src/universe/det.ts, Padé/atanh series ln(m) = 2 s (1 + s^2/3 + s^4/5 + ...), s = (m-1)/(m+1).
+// source: src/core/math/det.ts, Padé/atanh series ln(m) = 2 s (1 + s^2/3 + s^4/5 + ...), s = (m-1)/(m+1).
 fn motion_ln(x_raw: f32) -> f32 {
   var m: f32 = max(x_raw, 1e-30);
   var k: i32 = 0;

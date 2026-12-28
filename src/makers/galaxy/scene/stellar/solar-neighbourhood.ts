@@ -26,7 +26,7 @@ export function meanExtinctionV(dKpc: number, sinB: number) {
   return x > 1e-6 ? EXTINCTION_A0 * EXTINCTION_H / s * -Math.expm1(-x) : EXTINCTION_A0 * dKpc;
 }
 
-// source: Hipparcos V selection in tools/stars/hipparcos.py and the distance modulus at 1 kpc.
+// source: Hipparcos V selection in tools/build/tables/hipparcos.py and the distance modulus at 1 kpc.
 const LIMIT_NMGY = 10 ** (.4 * (22.5 - CATALOGUE_V));
 const SUN_POWER_KPC2 = 1e6 * 10 ** (.4 * (CATALOGUE_V - M_R_SUN - 10));
 
@@ -94,7 +94,7 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   const unit = 1e-3 / kpcPerUnit;
   return Array.from({length: HIPPARCOS_COUNT}, (_, i) => {
     const o = 5 * i;
-    // source: tools/stars/hipparcos.py
+    // source: tools/build/tables/hipparcos.py
     const pc = Math.hypot(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!);
     const av = meanExtinctionV(pc / 1000, decoded![o + 2]! / pc);
     const v = decoded![o + 3]! + 5 * Math.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;

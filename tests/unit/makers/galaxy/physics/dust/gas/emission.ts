@@ -15,7 +15,7 @@ import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../../
 import { nebularFraction, recombination, stromgrenPc } from '../../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
 import { sfActivityOf } from '../../../../../../../src/makers/galaxy/scene/stellar/populations';
 import { haPerMillionLsunR } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
-import { catalogueMetrics } from '../../../../../../../tools/dust/dust-metrics';
+import { catalogueMetrics } from '../../../../../../../tools/measure/dust/dust-metrics';
 import { p } from './samples';
 
 export function checkEmission() {

@@ -1,4 +1,4 @@
-import { type CameraState } from '../../../../core/camera/state';
+import { type CameraState } from '../../camera/flight/state';
 import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
 import type { Art } from '../paint/textures.gpu';
 import type { SvgJob } from './export';

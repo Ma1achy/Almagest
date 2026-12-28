@@ -1,4 +1,4 @@
-import { spawn } from '../../../../core/spawn';
+import { spawn } from '../../../../core/workers/spawn';
 import { DEPTH_PC, edgeShape } from '../edge-gas';
 import { EDGE_GRID } from './planes';
 

@@ -1,4 +1,4 @@
-import { G } from '../../../core/math/dynamics-units';
+import { G } from '../../../core/physics/dynamics/dynamics-units';
 export { Hernquist as Bulge } from './halo';
 
 // Smith et al. (2015) 3MN construction. Their Table 2 coefficients

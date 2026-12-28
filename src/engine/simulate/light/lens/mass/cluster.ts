@@ -1,4 +1,4 @@
-// source: lensing study cluster.py / tools/lens/truth_path.py
+// source: lensing study cluster.py / tools/measure/lens/truth/truth_path.py
 import data from './clusters.json';
 
 export type ClusterId = 'cluster' | 'dark' | 'ring' | 'arc';

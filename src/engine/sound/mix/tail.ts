@@ -1,4 +1,4 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import { along, aside, cross, dot, len, mul, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
 import { cellRayDirections } from '../room/rays';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';

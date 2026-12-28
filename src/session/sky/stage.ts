@@ -1,4 +1,4 @@
-import { SCENE_RD } from '../../core/math/dynamics-units';
+import { SCENE_RD } from '../../core/physics/dynamics/dynamics-units';
 import { stellarBudget } from '../../makers/galaxy/physics/galaxy-model';
 import { galaxyScale } from '../../makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../makers/galaxy/types';

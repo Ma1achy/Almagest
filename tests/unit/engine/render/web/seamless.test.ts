@@ -1,8 +1,8 @@
 import { valueOf } from '../../../names/value';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { positionAt, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../../../../src/core/camera/frames';
+import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { positionAt, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../../../../src/core/physics/frames/frames';
 import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
 import { WebTree } from '../../../../../src/engine/render/web/tree';

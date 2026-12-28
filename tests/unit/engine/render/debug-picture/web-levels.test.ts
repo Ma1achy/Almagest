@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../../../../../src/core/camera/state';
-import { universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../../../../src/core/camera/frames';
+import { cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../../../src/core/physics/frames/rotation';
+import { universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../../../../src/core/physics/frames/frames';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
 import { emptyWebSelection, webFrustum, webLevel } from '../../../../../src/engine/render/level/web';

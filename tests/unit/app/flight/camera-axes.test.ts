@@ -1,8 +1,8 @@
 import { recovery } from '../../../../src/app/recovery';
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
-import { enterFlyFromOrbit } from '../../../../src/core/camera/state';
-import { childFrame, universeFrame } from '../../../../src/core/camera/frames';
+import { enterFlyFromOrbit } from '../../../../src/engine/render/camera/flight/state';
+import { childFrame, universeFrame } from '../../../../src/core/physics/frames/frames';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';

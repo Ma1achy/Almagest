@@ -2,7 +2,7 @@
 import { half } from '../../data';
 import type { SeaPlan } from '../../sea/plan';
 import type { Made } from './plan';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
 export function seaPlan(m: Made, gravity: number, tension: number, radiusM: number): SeaPlan {
   return { n: Math.sqrt(m.amp.length / 2 / m.bands.length), bands: m.bands, foamBands: breaking(m), amp: m.amp, table: m.table, lie: m.lie, Hs: m.height, depth: 1e9, along: 0.55, choppy: m.choppy, g: gravity, tension, index: 1.34, water: [0, 0, 0], soak: [0, 0, 0], bubble: [0, 0, 0],

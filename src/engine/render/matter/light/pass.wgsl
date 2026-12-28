@@ -16,7 +16,7 @@ var<private> maker_way: vec3f;
 var<private> maker_mirror: vec3f;
 var<private> maker_airless: bool;
 
-// rows of OPTICS: written by tools/rows/write.mjs, do not edit
+// rows of OPTICS: written by tools/build/rows/write.mjs, do not edit
 const WATER_INDEX = 1.33;
 const WATER_FRONT = 0.020059317350387573;
 const LEAST_ROUGH = 0.02;

@@ -1,4 +1,4 @@
-import paints from '../../../core/light/paints.json';
+import paints from '../../../core/physics/light/paints.json';
 import { PLANT, type PlantId } from './records';
 import type { Vector3 } from '../kit';
 

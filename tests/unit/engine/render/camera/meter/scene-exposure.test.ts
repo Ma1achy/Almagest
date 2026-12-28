@@ -8,8 +8,8 @@ import { OLD_FILMS } from '../../../../../../src/engine/run/config/films';
 import { FILM, sceneLevels, sceneLook } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/planet/land/views';
 import { livingScene } from '../../../../../../src/kinds/planet/living/example';
-import { EYE_WAVELENGTHS_UM } from '../../../../../../src/makers/galaxy/physics/cones';
-import { radiance } from '../../../../../../src/core/light/planck';
+import { EYE_WAVELENGTHS_UM } from '../../../../../../src/core/physics/light/filters/cones';
+import { radiance } from '../../../../../../src/core/physics/light/planck';
 
 const worldOf = (id: string) => id === 'wet-world' ? livingScene('wet') : landScene(LAND_VIEWS.find(v => v.id === id)!);
 

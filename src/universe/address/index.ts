@@ -1,5 +1,5 @@
-import * as det from '../det';
-import { byName, childOf, inSpace, wideChild } from '../../core/chain';
+import * as det from '../../core/math/det';
+import { byName, childOf, inSpace, wideChild } from '../../core/random/chain';
 import type { Address } from '../interface';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
 import { CLIPMAP_DEPTH } from '../web/clipmap';

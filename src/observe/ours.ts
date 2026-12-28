@@ -1,6 +1,6 @@
-import { rootOf, systemOf } from '../journey/worlds';
-import type { System } from '../journey/system';
-import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../journey/orbits/vec';
+import { rootOf, systemOf } from '../journey/worlds/worlds';
+import type { System } from '../journey/worlds/system';
+import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
 import type { Moment } from '../universe/time/clock';
 import { AU, bodyOf, luminosity, type StarSystem } from '../universe/systems/record';
 import { airMass, usualHaze, usualSeeing } from './sky/air';

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { childOf } from '../../../../src/core/chain';
+import { childOf } from '../../../../src/core/random/chain';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
-import { positionAt, childFrame, PC_PER_KM, type Vec3 } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, PC_PER_KM, type Vec3 } from '../../../../src/core/physics/frames/frames';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
-import { above, onGround } from '../../../../src/core/camera/ground-contact';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import { above, onGround } from '../../../../src/engine/simulate/solid/ground-contact';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { FlatGround, patchMesh } from '../../../../src/session/things/ground';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { SIDE } from '../../../../src/kinds/planet/land/ground/under';

@@ -1,5 +1,5 @@
 import type { Result } from '../../../../core/result';
-import { nuOfUm, umOfNu } from '../../../../core/light/spectrum-domain';
+import { nuOfUm, umOfNu } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import dustIr from '../../../galaxy/physics/data/light/dust-ir.json';
 import { DUST_BETA, dustOptics } from '../../../galaxy/physics/spectrum/opacity';

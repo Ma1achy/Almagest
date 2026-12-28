@@ -1,5 +1,5 @@
 import { substance } from '../stuffs/substances';
-import { NONE, materialRow, type MaterialRow } from '../../core/matter/types';
+import { NONE, materialRow, type MaterialRow } from '../../core/physics/matter/types';
 
 export const STUFF = [
   'blanket', 'white', 'alu', 'steel', 'gold', 'foil', 'cell', 'amber',

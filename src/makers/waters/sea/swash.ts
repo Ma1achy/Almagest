@@ -1,6 +1,6 @@
 import { moment, phase, rate, steps, type Moment } from '../../../universe/time/clock';
 import { clamp, sat, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { streakShare, whitecapShare } from '../light/spectrum';
 import { evaluate3DLatticeModes, type CornerWaveEval, type WaveMode } from './wave-modes';
 import type { BreakerKind, WaveLodLevel } from './waves';

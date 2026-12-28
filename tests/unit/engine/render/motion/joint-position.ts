@@ -1,5 +1,5 @@
 import kind from '../../../../../src/engine/render/shaders/kind.wgsl?raw';
-import type { Vector3 } from '../../../../../src/core/matter/types';
+import type { Vector3 } from '../../../../../src/core/physics/matter/types';
 import { compute } from '../shaders/compute';
 
 const position = compute(`

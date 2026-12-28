@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { steps } from '../../../universe/time/clock';
 import type { weatherAt } from './column';
 import type { ClimateMean, WeatherWorld } from '../records';

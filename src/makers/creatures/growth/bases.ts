@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { KINDS as ALOFT_KINDS } from '../../fauna/aloft/kinds';
 import { DESIGNS } from '../../fauna/plans/bodies';

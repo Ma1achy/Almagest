@@ -1,12 +1,12 @@
 import { succeeded, type Result } from '../../../../core/result';
 import { checkAnimal, type AnimalFault } from '../../../../makers/fauna/request';
-import { mat3ToQuat } from '../../../../core/camera/state';
+import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 import { stream } from '../../../../core/stream';
 import { worldKind, type Kind } from '../../../run/things/kind';
 import type { Item, Made } from '../../../../makers/records/things';
-import type { Quat } from '../../../../core/matter/types';
-import type { RowSpec } from '../../../../core/row-spec';
-import { materialRow, type MaterialRow } from '../../../../core/matter/types';
+import type { Quat } from '../../../../core/physics/matter/types';
+import type { RowSpec } from '../../../run/things/row-spec';
+import { materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
 import { limbs } from '../../../../makers/fauna/plans/anatomy';
 import { stand } from '../../../../makers/fauna/beasts/bones';
 import { tones } from '../../../../makers/fauna/beasts/paint';

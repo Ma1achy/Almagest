@@ -6,7 +6,7 @@ import { siteMaker } from '../../../../src/makers/land/site';
 import { keptOf } from '../../../../src/makers/ground/kept';
 import { columnsIn } from '../../../../src/kinds/hanging-rock/world';
 import { mistOfPlace } from '../../../../src/kinds/standing-mist/world';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 
 it('distinguishes absent ground, cloud and overhang from an empty area', () => {
   expect(siteMaker('absent', [])).toEqual({ ok: false, error: { kind: 'site', id: 'absent' } });

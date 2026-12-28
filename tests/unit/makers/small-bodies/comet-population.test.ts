@@ -1,10 +1,11 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, G, massOf, SUN_KG, type Body, type StarSystem } from '../../../../src/universe/systems/record';
+import { AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../src/universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../../src/core/physics/orbits/period';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { outward, placed, systemFrame } from '../../../../src/session/star-systems/scene';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../src/makers/small-bodies/comet';

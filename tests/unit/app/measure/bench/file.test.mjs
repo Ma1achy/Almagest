@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { routeCosts } from '../../../../../tools/look/bench.mjs';
+import { routeCosts } from '../../../../../tools/cli/profile/bench.mjs';
 import { pageWords } from '../../../../../src/ui/agent/verbs.mjs';
-import { compact } from '../../../../../tools/look/artifacts.mjs';
+import { compact } from '../../../../../tools/cli/artifacts.mjs';
 import { benchFile } from '../../../../../src/app/bench/file';
 
 it('sends a large comparison a row at a time and validates the full set before measuring', async () => {

@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/matter/types';
+import type { Vector3 } from '../../../../core/physics/matter/types';
 import type { PieceGroup } from '../../../../makers/records/things';
 import { dimensions, stubM } from '../../../../makers/flora/growth/grow';
 import { formOf, nameOf, placedSpecies, placeOf, type FormKey } from './form';

@@ -1,7 +1,7 @@
 import type { HuntRequest, Progress } from './hunt-request';
 import type { scan } from './hunt-scan';
-import { noteFault } from '../core/spawn';
-import { nextTurn } from '../core/turn';
+import { noteFault } from '../core/workers/spawn';
+import { nextTurn } from '../core/workers/turn';
 import { openCatalogue } from '../universe/catalogue';
 import type { Where } from '../names/place/where';
 import type { StarAt } from '../names/place/where';

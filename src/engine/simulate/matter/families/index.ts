@@ -1,5 +1,5 @@
 import { broken } from '../../../../core/result';
-import type { Family } from '../../../../core/matter/types';
+import type { Family } from '../../../../core/physics/matter/types';
 import { plain } from './plain';
 import { grains } from './grains';
 import { crystal, ice, layered } from './rock';

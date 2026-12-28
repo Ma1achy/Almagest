@@ -1,4 +1,4 @@
-import { mark } from '../../core/start';
+import { mark } from '../../core/tape/start';
 import type { Shelf } from '../../engine/run/memory/shelf';
 import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../../universe/catalogue/found';
 import type { FirstSky } from '../../universe/sky/opening';

@@ -1,4 +1,4 @@
-import { noteFault, heard } from '../core/spawn';
+import { noteFault, heard } from '../core/workers/spawn';
 import { attemptAsync, failed, succeeded, unhandled, type Result } from '../core/result';
 import { loopback } from '../ui/agent/verbs.mjs';
 

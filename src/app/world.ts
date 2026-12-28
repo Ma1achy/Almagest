@@ -4,7 +4,7 @@ import type { PageWorld } from '../ui/page/world';
 import { savesOf } from '../ui/saving/door';
 import { FIRST, fromFile, randomSeed, STARTING, toFile, Universes, type Made } from '../ui/universe/list';
 import { failed, succeeded, type Result } from '../core/result';
-import { heard, noteFault } from '../core/spawn';
+import { heard, noteFault } from '../core/workers/spawn';
 import { validMoment } from '../universe/time/clock';
 import type { SaveFault } from '../names/saving/fault';
 import { eyeOf, holdEye, readEye, visitEye, type Eye } from './flight/eye';

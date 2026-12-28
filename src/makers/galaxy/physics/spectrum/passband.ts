@@ -1,7 +1,7 @@
 import { broken } from '../../../../core/result';
-import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../core/light/spectrum-domain';
-import { freeFreeEmissivity } from './freefree';
-import { H21, coFrequency } from './lines';
+import { C, EV, H, NU_MAX, NU_MIN, nuOfUm, umOfNu } from '../../../../core/physics/light/spectrum-domain';
+import { freeFreeEmissivity } from '../../../../core/physics/light/gas/freefree';
+import { H21, coFrequency } from '../../../../core/physics/light/gas/lines';
 import { DUST_BETA } from './opacity';
 import { dustTail, spinningDust } from './sources';
 import { channelTransport, topHat, type Passband } from './band';

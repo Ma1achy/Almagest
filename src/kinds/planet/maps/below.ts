@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { readAt } from '../../../makers/worlds/living/globe';
 import { EDGE_ROW, PLATE_ROW, VENT_ROW, atAge, plateMotionMmYr, plateNode } from '../../../makers/worlds/living/crust';
 import { addMaps, type Edge, type Known, type Spot, type WorldMap } from './record';

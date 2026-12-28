@@ -1,4 +1,4 @@
-import { browserOf } from '../../core/browser';
+import { browserOf } from '../../core/runtime/browser';
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
 export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];
 export type Units = [length: number, heat: number, numbers: number];

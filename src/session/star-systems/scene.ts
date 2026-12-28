@@ -1,6 +1,6 @@
 import { largest } from '../../engine/run/level/visible';
 import { recordSystem } from '../../engine/run/worlds/records';
-import { childFrame, PC_PER_KM, type Frame } from '../../core/camera/frames';
+import { childFrame, PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
 import { phase, rate, seconds, type Moment } from '../../universe/time/clock';
 import { feedsOf } from '../../universe/systems/stars/feeding';
 import { gassyOf } from '../../universe/systems/air/gassy';

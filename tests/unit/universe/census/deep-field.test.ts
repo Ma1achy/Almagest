@@ -31,7 +31,7 @@ it('counts the local shell in r and measures how seed scatter compares with SDSS
     const values = fields.map(f => f[i]!);
     const mean = values.reduce((a,b) => a+b, 0) / values.length;
     const scatter = Math.sqrt(values.reduce((sum,x) => sum + (x-mean)**2, 0) / (values.length-1));
-    // source: lower bounds on mean ratios from tools/objects/universe/counts.ts at seeds 1, 2, 3, rounded down.
+    // source: lower bounds on mean ratios from tools/studies/objects/universe/counts.ts at seeds 1, 2, 3, rounded down.
     expect(mean / n).toBeGreaterThan([.85,.91,.84,.62][i]!);
     return Math.abs(mean - n) > scatter ? [n] : [];
   });

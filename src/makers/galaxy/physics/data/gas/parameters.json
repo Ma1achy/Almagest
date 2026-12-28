@@ -882,14 +882,14 @@
     "bubbleSouth": {
       "value": 200,
       "unit": "pc",
-      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, South polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/milky-way/poles.py)",
+      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, South polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/studies/milky-way/poles.py)",
       "prov": "Abs",
       "gate": "soft"
     },
     "bubbleNorth": {
       "value": 141,
       "unit": "pc",
-      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, North polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/milky-way/poles.py)",
+      "source": "Edenhofer+2024 arXiv:2308.01295 doi:10.5281/zenodo.10658339, North polar dust onset from peak median extinction density within the 20 x 10 deg aperture, 35 pc smoothing (tools/studies/milky-way/poles.py)",
       "prov": "Abs",
       "gate": "soft"
     },

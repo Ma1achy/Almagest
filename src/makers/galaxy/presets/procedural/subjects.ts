@@ -1,6 +1,6 @@
 import { VolumeKind } from '../../types';
 import { metaArchetype, metaComponent } from '../../types';
-import { DUST_RD_RATIO, SCENE_RD } from '../../../../core/math/dynamics-units';
+import { DUST_RD_RATIO, SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_FGSTARS } from '../../../../universe/stream/names';
 import { unevenAt } from '../../physics/gas/flow/uneven';

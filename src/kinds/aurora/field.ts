@@ -1,7 +1,7 @@
 // source: cloud/planet-aurora field.py, wind.py
-import { bellDraw, childOf, draw } from '../../core/chain';
+import { bellDraw, childOf, draw } from '../../core/random/chain';
 import { coreFieldT, giantFieldT, ovalBand, ovalPowerW, poleCoefficients, reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from '../../makers/field/scaling';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { Magnet } from '../../makers/field/records';
 import type { Globe, Own } from '../../makers/worlds/aurora';
 

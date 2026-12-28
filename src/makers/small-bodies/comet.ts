@@ -1,8 +1,9 @@
-import { bellDraw } from '../../core/chain';
+import { bellDraw } from '../../core/random/chain';
 import { direction, faceOf } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { add, cross, dot, fbm, len, scale, smooth, unit } from '../land/noise';
-import { AU, G } from '../../universe/systems/record';
+import { AU } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { reach, waysRound, type Form } from './form';
 
 // source: CODATA 2018 & Fanale and Salvail (1984) water ice sublimation constants

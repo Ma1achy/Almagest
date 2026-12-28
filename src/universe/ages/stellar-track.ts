@@ -1,8 +1,9 @@
-import { draw } from '../../core/chain';
-import * as det from '../det';
+import { draw } from '../../core/random/chain';
+import * as det from '../../core/math/det';
 import { dwarf, life, redLight } from '../systems/bodies';
 import { crustHeat } from '../systems/stars/compact';
-import { G, luminosity, SUN_K, SUN_KG, SUN_M, type Body } from '../systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
+import { luminosity, SUN_K, SUN_KG, SUN_M, type Body } from '../systems/record';
 import { kindLeft, left, type Gone } from '../systems/stars/remnant';
 
 // source: IAU 2015 nominal solar luminosity (Prsa et al. 2016, AJ 152, 41).

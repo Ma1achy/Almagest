@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { privateCommits, privatePlaces } from '../../tools/private.mjs';
+import { privateCommits, privatePlaces } from '../../tools/checks/code/private.mjs';
 
 const at = (...parts: string[]) => parts.join('');
 const HOME = at('/Us', 'ers/marta/engine'), DISC = at('/Vol', 'umes/Archive/films'), KEY = at('gh', 'p_', 'a1'.repeat(18));

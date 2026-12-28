@@ -1,4 +1,4 @@
-import { tape } from '../tape';
+import { tape } from '../tape/tape';
 export function random(seed: number) {
   let s = seed>>>0;
   let n = 0;

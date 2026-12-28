@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../core/camera/frames';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 
 export const EMERGE_SHAPE_BIT = 8;
 export const GROW_SHAPE_BIT = 16;

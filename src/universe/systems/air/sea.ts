@@ -1,4 +1,4 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { oxygenHistory } from './oxygen';
 
 export interface Gases { co2?: number; o2?: number; ch4?: number; h2?: number; he?: number; so2?: number }

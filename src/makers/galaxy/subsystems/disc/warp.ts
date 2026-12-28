@@ -42,7 +42,7 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
   if (Math.abs(dx) >= LOCAL_DISC_KPC || Math.abs(dy) >= LOCAL_DISC_KPC) return background;
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d >= LOCAL_DISC_KPC) return background;
-  // source: Edenhofer 2024 (tools/milky-way/complexes.py --plane)
+  // source: Edenhofer 2024 (tools/studies/milky-way/complexes.py --plane)
   const wall = gasPriors.bubbleRadius / 1000;
   const inner = smoothstep01(0, wall, d), w = Math.min(1, strength) * smoothstep01(0, wall, LOCAL_DISC_KPC - d);
   let z = 0, index = localPlane.length;

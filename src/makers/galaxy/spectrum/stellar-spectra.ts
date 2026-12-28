@@ -1,6 +1,6 @@
 import mastar from '../../../generated/mastar.json';
 import sedTableRaw from '../../../generated/default_sed_v2.json';
-import { grainK } from '../physics/dust/grain';
+import { grainK } from '../../../core/physics/light/dust/grain';
 import type { RegisteredBandInfo } from './spectra';
 
 export interface BakedBandEntry {
@@ -40,7 +40,7 @@ interface SedTableV2 {
   };
 }
 
-// source: MaStar (tools/phase0/mastar.py, public/mastar.txt)
+// source: MaStar (tools/build/tables/mastar.py, public/mastar.txt)
 export const raw: SedTableV2 = sedTableRaw;
 export const wavelengths = raw.scrubber.wavelength_um;
 
@@ -64,7 +64,7 @@ export const SED_TABLE = {
   scrubber: { ...raw.scrubber, star_cont },
 };
 
-// source: WD01/D03 grain model (makers/galaxy/physics/dust/grain.ts)
+// source: WD01/D03 grain model (core/physics/light/dust/grain.ts)
 export function attenuationKLambda(lamUm: number, rV = 3.1): number {
   return grainK(lamUm, rV);
 }

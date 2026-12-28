@@ -1,5 +1,5 @@
 import { attempt } from '../core/result';
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import type { Recovery } from '../engine/render/gpu/recovery/restore';
 
 export function recovery(store: Storage | undefined): Recovery {

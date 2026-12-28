@@ -1,4 +1,4 @@
-import { PC_PER_KM, positionAt as frameAt, separationPc, type Frame } from '../../../core/camera/frames';
+import { PC_PER_KM, positionAt as frameAt, separationPc, type Frame } from '../../../core/physics/frames/frames';
 import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
 import type { GroupFarSummary, MindRegion } from '../../../makers/minds/index';

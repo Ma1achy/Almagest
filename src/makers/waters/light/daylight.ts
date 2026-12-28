@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { places } from '../../../universe/systems/orbits/orbit';
 import { STEFAN, bodyOf, stars, type StarSystem } from '../../../universe/systems/record';

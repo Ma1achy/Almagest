@@ -2,13 +2,13 @@ import { Table } from '../../core/memory/table';
 import starWgsl from './shaders/star.wgsl?raw';
 import { SUN_K, SUN_M } from '../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../universe/systems/chance';
-import * as det from '../../universe/det';
+import * as det from '../../core/math/det';
 import { steps, window, words, type Moment } from '../../universe/time/clock';
-import type { Bands } from '../../core/light/bands';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Bands } from '../../core/physics/light/bands';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { boil, boilS, granule, kept, POLES, spotsSeen, spotted, SUN_G, type Spot } from '../../makers/field/star/spots';
 import type { TracePart } from '../../engine/render/worlds/trace-part.gpu';
-import { radiance } from '../../core/light/planck';
+import { radiance } from '../../core/physics/light/planck';
 import { spotLight, type StarLook } from '../../makers/field/star/look';
 import { type Sphere } from '../../engine/simulate/worlds/scene';
 

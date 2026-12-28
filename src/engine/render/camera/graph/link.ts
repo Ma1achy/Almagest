@@ -1,5 +1,6 @@
 import { broken } from '../../../../core/result';
-import type { ObsState, PersistentGalaxyState } from '../../../../makers/galaxy/obs';
+import type { ObsState } from '../../../../makers/galaxy/obs';
+import type { PersistentGalaxyState } from '../persistent';
 import { PHYSICAL_CAMERA_PRESETS } from '../optics';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../../../makers/galaxy/spectrum/spectra';
 import { continuousWavelengthTriplet } from '../settings';

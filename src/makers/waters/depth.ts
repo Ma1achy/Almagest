@@ -1,6 +1,6 @@
 import type { Moment } from '../../universe/time/clock';
 import { clamp, hash4, noise, smooth } from '../land/noise';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { freezingWarmthK, liquidDensityKgM3, type LiquidRecord } from './liquids';
 import { opticsAtDepth, type DepthOpticsReading, type DissolvedMatter } from './light/optics';
 import {

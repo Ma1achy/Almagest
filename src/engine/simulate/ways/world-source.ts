@@ -1,5 +1,5 @@
 import { CELLS, faceOf } from '../../../core/math/cube';
-import type { Vec3 } from '../../../core/camera/frames';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 import { groundSourceFromPlanet, type WayGroundSource } from '../../../makers/ways/ground-sample';
 import { groundOfCell } from '../../run/fields/near';
 

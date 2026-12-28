@@ -1,9 +1,10 @@
-import { byName, childOf, draw } from '../../core/chain';
+import { byName, childOf, draw } from '../../core/random/chain';
 import { SECOND, YEAR_S, moment as checkMoment, type Moment } from '../time/clock';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { balance, solid } from '../systems/bodies';
 import { clamp, smooth } from '../systems/chance';
-import { AU, EARTH_KG, EARTH_M, G, SUN_KG, kepler3, luminosity, periodOf, starsUnder, STEFAN, type Belt, type Body, type Orbit, type StarSystem } from '../systems/record';
+import { AU, EARTH_KG, EARTH_M, SUN_KG, luminosity, periodOf, starsUnder, STEFAN, type Belt, type Body, type Orbit, type StarSystem } from '../systems/record';
+import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { starTrackAtAge } from './disc';
 import { midplaneTemperatureK } from './grains';
 import { anchoredPhase, turnsAhead } from './rails';

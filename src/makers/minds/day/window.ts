@@ -1,7 +1,7 @@
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import { SECOND, words, type Moment } from '../../../universe/time/clock';
 import { floorDiv } from './grid';
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import { streamOf } from '../../../core/stream/index';
 import type { PlaceHappening, PlaceWay } from '../faces';
 import {

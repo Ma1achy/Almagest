@@ -6,11 +6,11 @@ import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import { AU } from '../../../src/universe/systems/record';
 import {
   distanceMpc, homeOf, lightYears, newSky, randomStop, route, sighting, type Stop,
-} from '../../../tools/proof/catalogue';
-import { compare, floatBits } from '../../../tools/proof/check';
-import { figures } from '../../../tools/proof/figures';
-import { tables } from '../../../tools/proof/tables';
-import { visit, type Visit } from '../../../tools/proof/visit';
+} from '../../../tools/measure/proof/catalogue';
+import { compare, floatBits } from '../../../tools/measure/proof/check';
+import { figures } from '../../../tools/measure/proof/figures';
+import { tables } from '../../../tools/measure/proof/tables';
+import { visit, type Visit } from '../../../tools/measure/proof/visit';
 
 describe('Catalogue visits from HOME', () => {
   it('samples ten increasing distances on each of three rays, plus seeded far places', () => {

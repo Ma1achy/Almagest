@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build, type Rollup } from 'vite';
 import { expect, it } from 'vitest';
-import { workersOnce } from '../../../../tools/page/workers-once';
+import { workersOnce } from '../../../../tools/build/page/workers-once';
 
 it('loads under 130 kB before the first picture, without the photograph, the steering, the web or the systems', async () => {
   const root = resolve('.'), once = workersOnce(root);

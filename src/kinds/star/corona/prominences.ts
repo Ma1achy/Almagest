@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
 import { type Moment, window, steps } from '../../../universe/time/clock';
 import { DAY } from '../../../universe/systems/record';

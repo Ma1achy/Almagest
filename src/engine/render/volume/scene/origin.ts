@@ -3,7 +3,7 @@ import { smoothstep01 } from '../../../../makers/galaxy/subsystems/galaxy-field'
 import { dustAnchor } from '../../../../makers/galaxy/physics/dust/anchor';
 import { latticeLayout, vtCellSize } from '../../../../universe/web/lattice';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VtSysRow, VtSystemFloat } from '../layout';
-import { positionAt, childFrame, convert, type Frame, type Vec3 } from '../../../../core/camera/frames';
+import { positionAt, childFrame, convert, type Frame, type Vec3 } from '../../../../core/physics/frames/frames';
 import type { VtPlace } from '../../../../makers/galaxy/scene/placement';
 
 export const { VT_ANCHOR_LEVEL } = latticeLayout;

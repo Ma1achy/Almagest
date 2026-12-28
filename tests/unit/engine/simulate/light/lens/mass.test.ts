@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { galaxyInput } from '../../../../../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../../../../../src/makers/galaxy/physics/potential';
-import { G } from '../../../../../../src/core/math/dynamics-units';
+import { G } from '../../../../../../src/core/physics/dynamics/dynamics-units';
 import { bend, hernquist, nfw, nfwParameters, type Vec } from '../../../../../../src/engine/simulate/light/lens/mass/fields';
 import { clusterMass, composite, galaxyMass, projectedDisc } from '../../../../../../src/engine/simulate/light/lens/mass/index';
 import { local, sigmaCritical, trace } from '../../../../../../src/engine/simulate/light/lens/mass/planes';

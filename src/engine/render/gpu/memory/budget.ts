@@ -1,6 +1,6 @@
 // source: ESTIMATE, GPU budget (half deviceMemory <=8 GB; 1.5 GB mobile, 4 GB desktop)
 
-import { isMobile } from '../../../../core/browser';
+import { isMobile } from '../../../../core/runtime/browser';
 
 export interface DeviceMemoryBudget {
   budgetBytes: number;

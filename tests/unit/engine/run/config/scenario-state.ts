@@ -1,4 +1,4 @@
-import { defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
+import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { DEFAULT_LOOK } from '../../../../../src/engine/render/camera/graph/looks';
 import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
 import { INITIAL_SCENARIO } from '../../../../../src/engine/run/config/initial-scenario';

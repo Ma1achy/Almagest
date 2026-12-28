@@ -1,4 +1,4 @@
-/** Discs under falling gas, held against the third renderer of cloud/discs-systems (tools/birth/reference-field.py): the core by numbers, the shader's march on the processor, whole rays through tables as the page makes them. */
+/** Discs under falling gas, held against the third renderer of cloud/discs-systems (tools/studies/birth/reference-field.py): the core by numbers, the shader's march on the processor, whole rays through tables as the page makes them. */
 import { describe, expect, test } from 'vitest';
 import { fieldAt, fieldRow, fieldSoft, fieldWarm, fieldWarmed, type Room } from '../../../../src/kinds/young-disc/core';
 import { FieldTables } from '../../../../src/kinds/young-disc/belts/field.gpu';

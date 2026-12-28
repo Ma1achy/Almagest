@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import { hands } from '../tools/look/hand.mjs';
+import { hands } from '../tools/cli/session/hand.mjs';
 import { ACTIONS } from '../src/ui/controls/actions';
 import type { frameCounts } from '../src/ui/agent/serve';
 import type { look } from '../src/ui/agent/frame-data.gpu';
@@ -11,7 +11,7 @@ import { checkPicture } from './page-picture';
 
 const PAGE = 'index.html';
 const visit = PAGE + '?' + visitQuery;
-// source: tools/look/hand-page.mjs, time allowed to open the page and make the first picture
+// source: tools/cli/session/hand-page.mjs, time allowed to open the page and make the first picture
 const withinS = 180;
 const timeout = withinS * 1000;
 const universe = (page: Page) => page.locator('canvas[aria-label="Universe"]');

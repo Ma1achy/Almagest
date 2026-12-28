@@ -1,5 +1,5 @@
 import { attemptAsync } from '../core/result';
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 
 export async function untilLoaded<T>(what: string, load: () => Promise<T>): Promise<T> {

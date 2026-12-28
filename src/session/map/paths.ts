@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import { faded } from '../../engine/render/debug-picture/cells';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import type { Moment } from '../../universe/time/clock';
@@ -6,7 +6,7 @@ import type { SystemMap } from './system';
 import { beltColour, orbitColour } from './ink';
 import { SystemRows } from './rows';
 
-// source: core/drawing/screen.ts FAINT
+// source: engine/render/drawing/screen.ts FAINT
 const LINE_SHARE = .55;
 
 export class SystemPaths {

@@ -1,5 +1,5 @@
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { moment, seconds, steps, type Moment } from '../../../universe/time/clock';
 import { AU, bodyOf, type StarSystem } from '../../../universe/systems/record';
 import {

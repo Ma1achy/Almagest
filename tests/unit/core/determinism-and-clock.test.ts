@@ -2,7 +2,7 @@ import { valueOf } from '../names/value';
 import { describe, expect, it } from 'vitest';
 import { addressRow, keyOf, openCatalogue } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/time/cosmology';
-import * as det from '../../../src/universe/det';
+import * as det from '../../../src/core/math/det';
 import { type Cone, type FarEntries, type Place } from '../../../src/universe/interface';
 import { Pool, type Call, type Post } from '../../../src/universe/web/pool';
 import { serve } from '../../../src/universe/serve';

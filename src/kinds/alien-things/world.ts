@@ -1,4 +1,4 @@
-import type { Mist } from '../../core/matter/mist';
+import type { Mist } from '../../core/physics/matter/mist';
 import { madeCell } from '../../engine/run/things/made-land';
 import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';

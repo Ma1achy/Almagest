@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { child, uniform } from '../census/chance';
 import type { Path } from '../census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../census/starlight';

@@ -1,4 +1,4 @@
-import { absorb, type Pigment } from '../../core/light/pigment';
+import { absorb, type Pigment } from '../../core/physics/light/pigment';
 
 type Three = readonly number[];
 export interface ThinLight { readonly wavelengthUm: readonly number[]; readonly sent: readonly number[]; readonly lossPerM: readonly number[]; readonly scatterPerM: number }

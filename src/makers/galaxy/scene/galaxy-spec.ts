@@ -1,5 +1,5 @@
 
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import { evaluateDynamicalMerger, isDynamicalMergerEnabled } from '../sim/merger/sim';
 import { mergerProgenitorInputs } from '../sim/merger/inputs';
 import { MERGER_TIME_UNIT_MYR } from '../sim/merger/collisions';

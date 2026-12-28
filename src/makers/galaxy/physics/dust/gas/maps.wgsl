@@ -83,7 +83,7 @@ fn structure(q: Row, phi: f32) -> vec3f {
 }
 
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
-// rows of DISC: written by tools/rows/write.mjs, do not edit
+// rows of DISC: written by tools/build/rows/write.mjs, do not edit
 const LANE_SIGMA = 0.65;
 const HOLE_CELL = 1.5;
 const COMPLEX_PEAK = 3.;

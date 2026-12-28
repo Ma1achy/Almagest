@@ -4,7 +4,7 @@ import noiseWgsl from '../noise.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import boiledWgsl from './boiled.wgsl?raw';
 import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export const BOILED: readonly (readonly number[])[] = [
   [0, 0, 0, 210, 1500, 88, 0.352208224, 0.754731908, 0.553470066, 0.932054649, 0.18641093, 0.310684883, 1, 1600, 0.7, 5],

@@ -2,7 +2,7 @@ import { meshLevels } from '../../engine/simulate/surface/level/mesh';
 import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
-import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/matter/types';
+import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../core/physics/matter/types';
 import { substance } from '../../makers/stuffs/substances';
 import { BRICK, COURSE, Mason, PART, facePoint, face, type Face, type Hole } from './mason';
 

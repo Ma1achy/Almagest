@@ -1,6 +1,6 @@
 import type { Milliseconds } from '../../../../core/units';
-import { heard, noteFault } from '../../../../core/spawn';
-import { profileMs } from '../../../../core/profile';
+import { heard, noteFault } from '../../../../core/workers/spawn';
+import { profileMs } from '../../../../core/tape/profile';
 
 
 const USUAL_MS = (() => {

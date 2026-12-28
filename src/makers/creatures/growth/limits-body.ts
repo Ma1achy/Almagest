@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import { log, pow } from '../../../universe/det';
+import { log, pow } from '../../../core/math/det';
 import type { BodyBuildFault, LawNote, WorldLimitsInput } from './types';
 import type { RawBodyPlanMetrics } from './limits';
 import type { MutablePlanState } from './limits-medium';

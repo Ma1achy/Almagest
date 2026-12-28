@@ -8,10 +8,10 @@ import { faceOf } from '../../../../../../src/core/math/cube';
 import { livingScene } from '../../../../../../src/kinds/planet/living/example';
 import { systemFrames } from '../../../../../../src/engine/simulate/worlds/scene';
 import { dayOf } from '../../../../../../src/engine/simulate/worlds/frame';
-import { convertVector } from '../../../../../../src/core/camera/frames';
+import { convertVector } from '../../../../../../src/core/physics/frames/frames';
 import { add, cross, scale, unit } from '../../../../../../src/makers/land/noise';
 import { steps } from '../../../../../../src/universe/time/clock';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 
 const P = WORLDS.wet, R = 6.2e6, g = globeOf(P, R), rad = Math.PI / 180, under = new LandUnder({ planet: P, radiusM: R, globe: g });
 const at = (la: number, lo: number): Vector3 => [Math.cos(la * rad) * Math.cos(lo * rad), Math.cos(la * rad) * Math.sin(lo * rad), Math.sin(la * rad)];

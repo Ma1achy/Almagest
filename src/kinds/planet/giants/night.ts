@@ -1,8 +1,8 @@
 // source: cloud/planet-giants bands.py (night), beyond.py (tail_light)
-import type { Bands } from '../../../core/light/bands';
-import { linesIn } from '../../../core/light/lines';
-import type { Vector3 } from '../../../core/light/sunlight';
-import { radiance } from '../../../core/light/planck';
+import type { Bands } from '../../../core/physics/light/bands';
+import { linesIn } from '../../../core/physics/light/lines';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { radiance } from '../../../core/physics/light/planck';
 import { Dice } from '../../../core/random/dice';
 
 export const H_ALPHA = .6563, H_BETA = .4861;

@@ -1,4 +1,4 @@
-import { heard, noteFault } from '../../../../core/spawn';
+import { heard, noteFault } from '../../../../core/workers/spawn';
 import { retire } from '../../gpu/memory/retired.gpu';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { BodyFrame } from '../../../simulate/worlds/frame';

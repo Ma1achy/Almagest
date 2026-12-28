@@ -1,6 +1,6 @@
 import { valueOf } from '../../names/value';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { FlatHost, FlatScene } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { selectView } from '../../../../src/engine/render/views/view-choice';

@@ -1,6 +1,6 @@
 import { reportRecord } from './records';
-import { profileMs } from '../../core/profile';
-import { PC_PER_KM, type Frame } from '../../core/camera/frames';
+import { profileMs } from '../../core/tape/profile';
+import { PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/stars';
 import { firstStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';

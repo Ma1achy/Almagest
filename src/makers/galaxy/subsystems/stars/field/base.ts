@@ -1,6 +1,6 @@
 import { BAR_Q, barPoint } from '../../../physics/stellar/bar';
 import { maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
-import { SCENE_RD } from '../../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../../core/physics/dynamics/dynamics-units';
 import { SplatArchetype, SplatComponent, SplatProvenance, packPopulationBits, packSplatFlags } from '../../../types';
 import { associationClock } from '../associations';
 import {

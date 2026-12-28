@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { bundle } from '../../../../../tools/look/twin.mjs';
+import { bundle } from '../../../../../tools/cli/twin/bundle.mjs';
 
 const FORM = /(?:\bfrom|\bimport)\s*\(?\s*(['"])([^'"\n]+)\?([^'"\n]+)\1/g;
 const forms = new Map();

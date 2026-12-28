@@ -1,5 +1,6 @@
-import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../core/camera/state';
-import { convert } from '../core/camera/frames';
+import { cameraPlace, cameraRotationMatrix, type CameraState } from '../engine/render/camera/flight/state';
+import { type FlightFrames } from '../core/physics/frames/flight';
+import { convert } from '../core/physics/frames/frames';
 import type { BareSession } from '../session/index';
 import { seconds } from '../universe/time/clock';
 

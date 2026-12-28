@@ -1,6 +1,6 @@
-import { noteFault } from '../../../../core/spawn';
-import { cameraEye, type CameraState } from '../../../../core/camera/state';
-import type { Frame } from '../../../../core/camera/frames';
+import { noteFault } from '../../../../core/workers/spawn';
+import { cameraEye, type CameraState } from '../../camera/flight/state';
+import type { Frame } from '../../../../core/physics/frames/frames';
 import { GAS_MAP_R, GAS_MAP_PHI, prepareGasMaps } from '../../../../makers/galaxy/physics/dust/gas/maps';
 import type { GeneratedSplatBuffers } from '../../../../makers/galaxy/presets/procedural/index';
 import { VT_IDENTITY, type VtPlace } from '../../../../makers/galaxy/scene/placement';

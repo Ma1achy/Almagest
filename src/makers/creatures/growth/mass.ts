@@ -1,4 +1,4 @@
-import { pow } from '../../../universe/det';
+import { pow } from '../../../core/math/det';
 import type { SpeciesRecord, WorldLimitsInput } from './types';
 
 // source: src/makers/fauna/aloft/place.ts, HIDE: skins of a leaf's thickness and of a hide's, and what else a float carries as a share of its skin

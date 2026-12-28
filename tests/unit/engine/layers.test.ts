@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { places, read, SAYS } from '../../../tools/rules.mjs';
+import { places, read, SAYS } from '../../../tools/checks/rules.mjs';
 
 it('keeps each engine subject and its tests in the same four groups', () => {
   for (const root of ['src/engine', 'tests/unit/engine']) {

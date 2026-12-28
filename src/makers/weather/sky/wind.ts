@@ -1,5 +1,5 @@
 import { hourAngleAt, summerAt } from '../sun';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { giantWeatherAt } from '../giants';
 import {

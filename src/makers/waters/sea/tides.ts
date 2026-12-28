@@ -1,7 +1,8 @@
 import { eastNorthAt } from '../compass';
 import { moment, seconds, steps, type Moment } from '../../../universe/time/clock';
 import { places } from '../../../universe/systems/orbits/orbit';
-import { G, bodyOf, periodOf, type Body, type StarSystem, type Vector3 } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { bodyOf, periodOf, type Body, type StarSystem, type Vector3 } from '../../../universe/systems/record';
 import { balancedTideM, lowsOf, pullsOn } from '../../happenings/sky';
 
 export interface TideContributor {

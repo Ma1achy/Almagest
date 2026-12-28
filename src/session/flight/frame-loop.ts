@@ -1,5 +1,5 @@
 import type { BareSession } from '../index';
-import { profileMs } from '../../core/profile';
+import { profileMs } from '../../core/tape/profile';
 
 type FrameLoop = Pick<BareSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'uncapped' | 'gpu' | 'ready' | 'flat'>;
 

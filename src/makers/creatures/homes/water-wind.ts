@@ -1,5 +1,5 @@
-import { byName, childOf, draw } from '../../../core/chain';
-import { pow } from '../../../universe/det';
+import { byName, childOf, draw } from '../../../core/random/chain';
+import { pow } from '../../../core/math/det';
 import { type Sea as WildSeaInput, WATER as WILD_SEA_WATER, ways as wildSeaWays } from '../../alien/life-core/sea';
 import type { WindBodyLogic } from '../growth/bases/wind-lith';
 import type { BuilderKind, PartRecord, SpeciesRecord } from '../growth/types';

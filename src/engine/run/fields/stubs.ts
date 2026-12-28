@@ -1,4 +1,4 @@
-import { materialRow } from '../../../core/matter/types';
+import { materialRow } from '../../../core/physics/matter/types';
 import { substance } from '../../../makers/stuffs/substances';
 import { Fields, type FieldId, type Owner } from './index';
 

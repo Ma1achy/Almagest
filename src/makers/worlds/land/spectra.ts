@@ -1,4 +1,4 @@
-import { slab, type Pigment } from '../../../core/light/pigment';
+import { slab, type Pigment } from '../../../core/physics/light/pigment';
 import { LAND_LIGHT as SUBSTANCES, LAND_UM as UM } from '../../stuffs/land-light';
 
 export { SUBSTANCES };

@@ -1,6 +1,6 @@
 import { broken } from '../../core/result';
 import type { Moment as Time } from '../../universe/time/clock';
-import type { Bands } from '../../core/light/bands';
+import type { Bands } from '../../core/physics/light/bands';
 
 interface Exports {
   memory: WebAssembly.Memory;

@@ -1,4 +1,4 @@
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 import { bed, bit, BED_SAMPLE, hash, noise2D, smooth } from '../patterns/lib.ts'; import { type World } from '../history/world.ts'; import { type Cond, type Spot, conditions } from '../history/conditions.ts'; import type { Stone } from '../history/stone.ts'; import * as L from '../history/laws.ts';
 import { type Episode, bareYears, historyOf, live, wearRate } from '../history/index.ts'; import { type Pal, palette } from '../history/operators.ts'; import { GROUND_INDEX, GROUND_FIELDS, get, log2Clamped, set } from '../history/state.ts'; import { splits, SPLIT_SAMPLE } from './cells.ts';
 export const DOWN = 4;

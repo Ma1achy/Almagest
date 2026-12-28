@@ -1,4 +1,4 @@
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 import { attemptAsync, succeeded } from '../../../core/result';
 import { chipTimes } from '../../../engine/render/debug-picture/time.gpu';
 import { COLUMNS, frameRing } from '../../../engine/run/profile/frame-ring';

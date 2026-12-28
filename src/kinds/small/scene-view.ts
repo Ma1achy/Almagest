@@ -1,6 +1,8 @@
 import { type SheetPose, poseAt } from './way';
-import { type Frame, type Vec3, convert, convertVector } from '../../core/camera/frames';
-import { type FlightFrames, type CameraState, mat3ToQuat } from '../../core/camera/state';
+import { type Frame, type Vec3, convert, convertVector } from '../../core/physics/frames/frames';
+import { type FlightFrames } from '../../core/physics/frames/flight';
+import { type CameraState } from '../../engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { onSheet } from '../../makers/made/small/thing';
 import type { SmallScene } from './view/scene-list';
 import { LADDERS } from '../../makers/made/small/ladder';

@@ -1,5 +1,5 @@
 import { sunHeightAt } from '../../land/climate';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { phase, rate, steps, window, type Moment } from '../../../universe/time/clock';
 import { giantVortexRecordsAt } from './vortices';
 import { stormName, type StormRecord } from './storm-record';

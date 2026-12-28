@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { steps, window, type Moment } from '../../../universe/time/clock';
 import { clampValue, cross3, smoothRange, sphereNoiseWithGrad3, windowSeed } from '../math';
 import type { WeatherWorld } from '../records';

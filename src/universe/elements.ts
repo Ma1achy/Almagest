@@ -1,5 +1,5 @@
-import * as det from './det';
-// source: IUPAC standard atomic weights, rounded as in tools/objects/elements/table.py
+import * as det from '../core/math/det';
+// source: IUPAC standard atomic weights, rounded as in tools/studies/objects/elements/table.py
 export const atomicMassU = {
   H: 1.008, He: 4.0026, Li: 6.94, C: 12.011, N: 14.007, O: 15.999, Ne: 20.180, Na: 22.990,
   Mg: 24.305, Al: 26.982, Si: 28.085, S: 32.06, Cl: 35.45, Ar: 39.948, Ca: 40.078, Fe: 55.845, Ni: 58.693,
@@ -20,7 +20,7 @@ export const totalMass = (x: Inventory) => x.H + x.He + x.Li + x.C + x.N + x.O +
   + x.Al + x.Si + x.S + x.Cl + x.Ar + x.Ca + x.Fe + x.Ni + x.rest;
 export const atomsPerH = (x: Inventory, e: Atom) => x[e] / atomicMassU[e] / (x.H / atomicMassU.H);
 
-// source: tools/objects/elements/galaxy.py, primordial helium and helium yield per unit of new metals
+// source: tools/studies/objects/elements/galaxy.py, primordial helium and helium yield per unit of new metals
 export const initialHelium = .247, heliumYield = 1.4;
 export function fromMetalsPerH(mass: Inventory): Inventory {
   const metals = totalMass(mass) - mass.H - mass.He;

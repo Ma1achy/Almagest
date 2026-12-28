@@ -1,8 +1,8 @@
 import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Bands } from '../../../../src/core/light/bands';
-import { radiance } from '../../../../src/core/light/planck';
+import type { Bands } from '../../../../src/core/physics/light/bands';
+import { radiance } from '../../../../src/core/physics/light/planck';
 import { fedHole } from '../../../../src/engine/simulate/worlds/scene';
 import { hottest, makeTables, useCore } from '../../../../src/kinds/black-hole/index';
 import type { DiscTables } from '../../../../src/kinds/black-hole/core';
@@ -14,7 +14,7 @@ import { planckRows } from '../../../../src/engine/render/light/lens/sky/planck-
 import { compute } from '../../engine/render/shaders/compute';
 import disc from '../../../../src/kinds/black-hole/disc.wgsl?raw';
 import { HEAD, ROW, rowsWgsl } from '../../../../src/kinds/black-hole/rows';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { unit } from '../../../body/poses';
 
 const SECOND = 1n << 32n, scene = fedHole(), hole = scene.spheres[0]!.hole!, bands: Bands = { channels: [[[.62, 1]], [[.55, 1]], [[.45, 1]]], z: 0 };

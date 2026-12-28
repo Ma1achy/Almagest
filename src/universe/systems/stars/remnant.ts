@@ -1,10 +1,11 @@
 // source: Cummings et al. 2018 (WD); Mestel cooling; Renzo et al. 2019 (86% unbound); 8/20 Msun ESTIMATE
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { clamp } from '../chance';
 import { life } from '../bodies';
 import { compactOf, crustHeat, spinOf } from './compact';
-import { lobe } from '../orbits/roche';
-import { G, SUN_K, SUN_KG, SUN_M, type Body } from '../record';
+import { lobe } from '../../../core/physics/orbits/roche';
+import { kepler3, gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { SUN_K, SUN_KG, SUN_M, type Body } from '../record';
 
 const pow = det.pow, NEUTRON = 8, HOLE = 20, MOST = 150;
 export interface Gone { kind: 'white dwarf' | 'neutron star' | 'black hole';   born: number; /** Gyr since its end. */ since: number }
@@ -70,7 +71,7 @@ export function steady(m: number): number {
 export function feeding(giver: Pick<Body, 'mass' | 'radius'>, eater: Pick<Body, 'mass'>, near: number): null | 'merged' | { a: number; rate: number } {
   const q = giver.mass / eater.mass, share = lobe(q); if (giver.radius < share * near) return null;
   const m = giver.mass / SUN_KG, m1 = eater.mass / SUN_KG, swollen = giver.radius / SUN_M > 1.6 * pow(m, .8); if (q > (swollen ? .8 : steady(m))) return 'merged';
-  const a = giver.radius / share, hours = 2 * Math.PI * Math.sqrt(a * a * a / (G * (giver.mass + eater.mass))) / 3600, answer = 2 * q - 5 / 3;
+  const a = giver.radius / share, hours = kepler3(a, giver.mass + eater.mass) / 3600, answer = 2 * q - 5 / 3;
   const waves = 2.52e-8 / (1 - answer) * m1 * m * m / pow(m1 + m, 1 / 3) * pow(hours, -8 / 3), more = swollen ? 7.26e-10 / -answer * pow(m, 1.46) * pow(hours / 24, .93) : hours > 3 ? 1e-9 * pow(Math.min(hours, 6) / 3, 3.3219) : 0;
   return { a, rate: Number(((waves + more) * SUN_KG / YEAR).toPrecision(4)) };
 }

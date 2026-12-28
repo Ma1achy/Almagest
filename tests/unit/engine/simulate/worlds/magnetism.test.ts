@@ -17,7 +17,7 @@ import {
   traceStarFieldLine,
 } from '../../../../../src/makers/field/face';
 import { SOLAR_SYSTEM_PRESETS, solveInside, solarDistanceM } from '../../../../../src/makers/inside/face';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { steps, YEAR_S, filmMoment } from '../../../../../src/universe/time/clock';
 import { SUN_M, AU } from '../../../../../src/universe/systems/record';
 

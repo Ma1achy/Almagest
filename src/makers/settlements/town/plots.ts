@@ -1,4 +1,4 @@
-import { childOf, draw } from '../../../core/chain';
+import { childOf, draw } from '../../../core/random/chain';
 import type { ArchitectureWaySummary } from '../architecture-ways';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
 import type { SettlementSite } from '../sites';

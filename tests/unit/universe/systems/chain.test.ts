@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { childOf, inSpace, wideChild } from '../../../../src/core/chain';
+import { childOf, inSpace, wideChild } from '../../../../src/core/random/chain';
 import { galaxyScene } from '../../../../src/session/galaxy/scene';
 import { deadBeside, held, starOf } from '../../../../src/session/star';
 import { HOME, STARTS } from '../../../../src/session/universe';

@@ -1,4 +1,4 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
 import { blend } from '../../records/design/blend';
 import { designs } from '../../records/design/designs';

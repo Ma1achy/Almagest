@@ -10,7 +10,7 @@ import { packNoise } from '../../../../../src/engine/render/drawn/lines/noise';
 import type { InkLayer } from '../../../../../src/engine/render/drawn/sheets/layers';
 import { CpuStipple } from '../../../../../src/engine/render/drawn/sheets/marks/cpu-stipple';
 import { buildScene } from '../../../../../src/engine/render/drawn/sheets/scene';
-import { defaultCamera, cameraEye, projectPoint3DToScreen } from '../../../../../src/core/camera/state';
+import { defaultCamera, cameraEye, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
 import { pageCamera } from '../../../../../src/engine/render/drawn/lines/page/camera';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';

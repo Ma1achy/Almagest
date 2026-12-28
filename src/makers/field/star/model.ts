@@ -1,5 +1,5 @@
-import { childOf, draw } from '../../../core/chain';
-import type { Vector3 } from '../../../core/light/sunlight';
+import { childOf, draw } from '../../../core/random/chain';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { seconds, type Moment } from '../../../universe/time/clock';
 import { spinOf } from '../../../universe/systems/stars/compact';
 import { DAY, gravity, SUN_K, SUN_KG, SUN_M } from '../../../universe/systems/record';

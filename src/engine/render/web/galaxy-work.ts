@@ -38,7 +38,7 @@ export function madeGalaxy(params: ProceduralGalaxyParams): GalaxyMade {
   return { data, middles: midplanesOf(data), stars, order: Uint32Array.from([...first, ...spread(Array.from({ length: all }, (_, i) => i).filter(i => !had.has(i)))]) };
 }
 
-// source: tools/perf on a busy machine: 0.1 to 0.6 s for the first stars, 2 to 8 s for all of a galaxy
+// source: tools/measure/perf on a busy machine: 0.1 to 0.6 s for the first stars, 2 to 8 s for all of a galaxy
 export const galaxyJobs = { id: 'galaxy', jobs: {
   first: { estimateMs: 600, key: ({ address }: GalaxyAsk) => address, run: ({ params }: GalaxyAsk) => firstStars(params) },
   made: { estimateMs: 5000, key: ({ address }: GalaxyAsk) => address, run: ({ params }: GalaxyAsk) => madeGalaxy(params) },

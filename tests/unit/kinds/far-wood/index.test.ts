@@ -4,7 +4,7 @@ import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/run/f
 import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../src/makers/records/things';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
-import { inFrame } from '../../../../src/core/camera/stand';
+import { inFrame } from '../../../../src/core/physics/frames/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import type { Stem } from '../../../../src/makers/flora/sites/wood/index';
 import { SCENES } from '../../../../src/kinds/scenes';

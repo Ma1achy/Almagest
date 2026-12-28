@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 export function lonLatDir(lonDeg: number, latDeg: number): Vector3 {
   const lon = (lonDeg * Math.PI) / 180;

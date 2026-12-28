@@ -2,7 +2,7 @@ import type { Millimetres } from '../../../core/units';
 import { broken } from '../../../core/result';
 import { filmDevice } from '../../../makers/galaxy/spectrum/film-device';
 import type { ObsState } from '../../../makers/galaxy/obs';
-import { cameraFocalPx, type CameraState } from '../../../core/camera/state';
+import { cameraFocalPx, type CameraState } from './flight/state';
 import { instrumentFor } from './state';
 
 export type LensRange = readonly [minMm: number, maxMm: number];

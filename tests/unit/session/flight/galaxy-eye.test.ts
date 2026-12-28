@@ -3,7 +3,7 @@ import { recovery } from '../../../../src/app/recovery';
 import { expect, it, vi } from 'vitest';
 import { eyeOf, holdEye, readEye } from '../../../../src/app/flight/eye';
 import { BareSteer } from '../../../../src/app/flight/steer';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, zoomOrbitAtScreenPoint } from '../../../../src/core/camera/state';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, zoomOrbitAtScreenPoint } from '../../../../src/engine/render/camera/flight/state';
 import { BareSession } from '../../../../src/session/index';
 import { openAddress } from '../../../../src/session/workers/address';
 import { STILL } from '../../../../src/ui/controls/pilot';

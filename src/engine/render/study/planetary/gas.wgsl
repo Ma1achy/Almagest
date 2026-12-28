@@ -1,4 +1,4 @@
-// source: tools/planetary/pn.cpp gas(), wind(), shine()
+// source: tools/studies/planetary/pn.cpp gas(), wind(), shine()
 // Own rows (engine/render/study/planetary/map.ts nebulaRows): 0 warp, clump, threads, stretch; 1 freq, fold, lump, ismPush; 2 ism; 3 lop; 4 rays, edge, slope, halo;
 // 5 ringAmp, ringStep, ringPhase, haloR; 6 torus, torusR, torusW, shells; 7 torus axis; 8 q, uLow, nitrogen, dust; 9 hot, rOut, qHe, qHe1;
 // 10 jet, jetBend; 11 jetLight, its ends (- and +), knots; 12 star, skin; 16 on: shells, PN_SHELL_ROWS each.

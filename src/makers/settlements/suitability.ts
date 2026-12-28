@@ -1,4 +1,4 @@
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import type { PeopleBaseRecord } from './records';
 import { gridPointOf, type RegionGrid } from './terrain';
 import {

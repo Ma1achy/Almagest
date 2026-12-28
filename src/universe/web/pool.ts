@@ -2,7 +2,7 @@ import { type SavedTileFault } from '../catalogue/restore';
 import { type Result } from '../../core/result';
 import type { FirstSky } from '../sky/opening';
 import type { Survey } from '../address/survey';
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { pickRows } from '../catalogue/entries';
 import { addressRow, compareAddress } from '../rows';
 import type { Options } from '../catalogue/index';

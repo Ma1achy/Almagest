@@ -1,5 +1,5 @@
-import { bellDraw, byName, childOf, draw } from '../../../core/chain';
-import { MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
+import { bellDraw, byName, childOf, draw } from '../../../core/random/chain';
+import { MYR_PER_KPC_PER_KMS } from '../../../core/physics/dynamics/dynamics-units';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../universe/time/clock';
 import { memberRandom } from '../physics/nebular/census';

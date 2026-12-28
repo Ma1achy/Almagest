@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import python from './index.python.json';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, Sky } from '../../../src/universe/catalogue/index';
 import * as co from '../../../src/universe/time/cosmology';
-import * as det from '../../../src/universe/det';
+import * as det from '../../../src/core/math/det';
 import { sample } from '../../../src/universe/address/field';
 import { ENTRY_BYTES, KNOTS, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../../src/universe/interface';
 import { clear, floats, noise, room } from '../../../src/universe/kernels';

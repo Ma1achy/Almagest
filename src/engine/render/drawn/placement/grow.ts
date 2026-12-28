@@ -1,4 +1,4 @@
-// source: tools/drawn/intake/learn.py (hand.json)
+// source: tools/studies/drawn/intake/learn.py (hand.json)
 import { unit } from './chance';
 import type { Stroke } from '../hand';
 

@@ -1,4 +1,4 @@
-import type { MaterialRow } from '../../core/matter/types';
+import type { MaterialRow } from '../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { SoundSolid } from '../../makers/sound/making';
 import type { SoundMedium } from '../../makers/sound/wave/medium';

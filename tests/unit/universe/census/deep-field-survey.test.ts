@@ -1,7 +1,7 @@
 import { valueOf } from '../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { detectionLimit } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/galaxy/types';

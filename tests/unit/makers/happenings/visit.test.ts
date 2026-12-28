@@ -3,7 +3,7 @@ import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
 import { resolveStar } from '../../../../src/search/far';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';

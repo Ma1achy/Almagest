@@ -1,4 +1,4 @@
-import { cameraFrame, cameraRotationMatrix, type CameraState } from '../../../../core/camera/state';
+import { cameraFrame, cameraRotationMatrix, type CameraState } from '../../camera/flight/state';
 import { walkOctree, type CellView } from '../../../../universe/web/octree';
 import type { Vector3 } from './residency';
 import { VT_PREDICT_S, type VtScene } from '../scene/index';

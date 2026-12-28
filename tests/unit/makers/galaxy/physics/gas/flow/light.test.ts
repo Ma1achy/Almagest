@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineFilterWeight } from '../../../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { lineFilterWeight } from '../../../../../../../src/core/physics/light/gas/recombination';
 import { FLOW_SPECTRA } from '../../../../../../../src/makers/galaxy/physics/gas/flow/spectra';
 import { bandRedshift } from '../../../../../../../src/makers/galaxy/spectrum/spectra';
 import { flowLineRows } from '../../../../../../../src/makers/galaxy/spectrum/lines';

@@ -3,7 +3,7 @@ import { traceBouncePaths, type BounceOptions } from './bounces';
 import { TailCells, type CellsHeard } from './cells';
 import { metresIn, METRES_PER_PC, traceStraightPaths, type TracedPath } from './straight';
 import type { TailOptions } from '../mix/tail';
-import { positionAt } from '../../../core/camera/frames';
+import { positionAt } from '../../../core/physics/frames/frames';
 import { along, dot, len, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
 import type { SoundWorld } from '../world';
 

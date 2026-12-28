@@ -1,6 +1,7 @@
+import { stellarView } from '../../../../src/engine/render/camera/flight/stellar';
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { FlatStars } from '../../../../src/engine/render/debug-picture/stars';
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { pointRows } from '../../../../src/engine/render/light/lens/sky/points';
@@ -30,7 +31,7 @@ it('makes the same stars for the bare picture without making the dust and nebula
   const camera = { ...defaultCamera(320, 240), mode: 'fly' as const, flyPos: [.3, .1, .005] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
   const near = (refiner: CameraStarfieldRefiner) => {
     const room = 20_000, rows = new Float32Array(room * RADIATIVE_SPLAT_3D_FLOATS), weights = new Float32Array(room);
-    const { dynamicPrimCount } = refiner.updateDynamicOctree(camera, rows, weights, 0, room, false);
+    const { dynamicPrimCount } = refiner.updateDynamicOctree(stellarView(camera), rows, weights, 0, room, false);
     return rows.slice(0, dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS);
   };
   const fullStars = new CameraStarfieldRefiner();

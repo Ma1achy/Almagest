@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { findScenario } from '../../../../src/makers/galaxy/presets/index';
-import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../../../src/makers/galaxy/physics/remnant/laws';
+import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../../../src/core/physics/dynamics/remnant';
 import { ShellKind } from '../../../../src/makers/galaxy/physics/remnant/population';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;

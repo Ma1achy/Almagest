@@ -1,4 +1,4 @@
-import { enterFlyFromOrbit } from '../../core/camera/state';
+import { enterFlyFromOrbit } from '../../engine/render/camera/flight/state';
 import type { BareSteer } from '../../app/flight/steer';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
@@ -78,7 +78,7 @@ export async function walk(s: BareSession, steer: BareSteer, waits: Waits, withi
 interface Setting { readonly unit: string; readonly range?: readonly [number, number]; read(s: BareSession): number | boolean; write(s: BareSession, value: number | boolean): void }
 const flag = (read: Setting['read'], write: (s: BareSession, on: boolean) => void): Setting => ({ unit: 'true or false', read, write: (s, v) => { write(s, v === true); } });
 const SETTINGS: Readonly<Record<string, Setting>> = {
-  // source: core/camera/state.ts, a picture as narrow as a telescope's to one as wide as a fish's eye
+  // source: engine/render/camera/flight/state.ts, a picture as narrow as a telescope's to one as wide as a fish's eye
   'camera.fovYDeg': { unit: 'degrees', range: [0.001, 170], read: s => s.camera.fovYDeg ?? 55, write: (s, v) => { s.camera.fovYDeg = Number(v); } },
   'camera.zoom': { unit: 'times', range: [1e-6, 1e12], read: s => s.camera.zoom, write: (s, v) => { s.camera.zoom = Number(v); } },
   uncapped: flag(s => s.uncapped, (s, on) => { s.uncapped = on; }),

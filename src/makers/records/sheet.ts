@@ -1,4 +1,4 @@
-import { childOf } from '../../core/chain';
+import { childOf } from '../../core/random/chain';
 import type { Bases } from './design/bases';
 import { sayFault } from './faults';
 import type { DesignRecord } from './form';

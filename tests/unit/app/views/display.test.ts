@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { lookKey, rampKey, said, underKey } from '../../../../src/app/views/page';
 import { drawsOnBare, findViews, viewOptions } from '../../../../src/app/views/cards';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { views } from '../../../../src/engine/render/views/debug/views';
 import { FlatHost, FlatScene } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';

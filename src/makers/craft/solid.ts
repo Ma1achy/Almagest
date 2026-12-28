@@ -1,7 +1,7 @@
 // source: cloud/space-stations 1352827d9 space-builders/src/mesh.rs (metres)
 import { randF32 } from '../../core/random/rng';
 import type { Made } from '../records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { packNormal } from '../../core/math/normal';
 import type { Stuff } from './stuff';
 

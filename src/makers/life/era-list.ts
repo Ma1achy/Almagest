@@ -1,4 +1,4 @@
-import { byName, childOf, draw } from '../../core/chain';
+import { byName, childOf, draw } from '../../core/random/chain';
 import type { Moment } from '../../universe/time/clock';
 import type { BarrierGraph, RegionInfo } from './habitat/barriers';
 import { earthFloraBases, earthFungiBases } from './bases/flora';

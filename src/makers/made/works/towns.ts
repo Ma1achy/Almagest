@@ -1,5 +1,5 @@
 // source: cloud/settlements
-import { heldFile } from '../../../core/wasm';
+import { heldFile } from '../../../core/loading/wasm';
 import { unpackGrid } from '../towns/grid';
 import { revived } from '../towns/grown';
 import { untold } from '../towns/told';

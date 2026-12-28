@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { placedItems } from '../../makers/made/placement';
 import { failed, succeeded, type Result } from '../../core/result';
 import { onSite, type KindScene } from '../../engine/run/things/scene';

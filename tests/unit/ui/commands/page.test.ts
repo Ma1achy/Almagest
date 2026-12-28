@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../../src/core/camera/state';
-import { convertVector, type Vec3 } from '../../../../src/core/camera/frames';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../../src/engine/render/camera/flight/state';
+import { convertVector, type Vec3 } from '../../../../src/core/physics/frames/frames';
 import { faceOf } from '../../../../src/core/math/cube';
 import type { Cell, PlaceContext } from '../../../../src/engine/run/things/kind';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';

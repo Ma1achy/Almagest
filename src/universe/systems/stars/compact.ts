@@ -1,6 +1,6 @@
 // source: cloud/compact-look-4 (neutron.py, pulsar.py, population.py)
-import { bellDraw, draw } from '../../../core/chain';
-import * as det from '../../det';
+import { bellDraw, draw } from '../../../core/random/chain';
+import * as det from '../../../core/math/det';
 import { steps, window, words, YEAR_S, type Moment } from '../../time/clock';
 import { acos, clamp, ten } from '../chance';
 import { SUN_KG, type Body, type Spec, type StarSystem } from '../record';

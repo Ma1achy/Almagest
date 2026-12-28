@@ -14,7 +14,7 @@ import { starCells } from '../star-cells';
 import { mainSequenceWeight, maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
 import { STREAM_OCTREE_BASE } from '../../volume-grid';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../../../types';
-import { type CameraState } from '../../../../../core/camera/state';
+import type { StellarView } from '../../../scene/stellar/view';
 import { pcg4d } from '../../../../../core/random/rng';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, SplatProvenance, Word, packPopulationBits, packSplatFlags } from '../../../types';
 import { smoothstep01 } from '../../galaxy-field';
@@ -68,7 +68,7 @@ export class StarfieldCells extends StarfieldModel {
   }
 
   generatePrefetchCellsForPoses(
-    poses: readonly CameraState[],
+    poses: readonly StellarView[],
     known: Set<number>,
     maxNewCells = 36,
     shard = 0,
@@ -77,9 +77,9 @@ export class StarfieldCells extends StarfieldModel {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
 
-    for (const camera of poses) {
+    for (const sight of poses) {
       if (out.length >= maxNewCells) break;
-      visitCells(starCells(camera, this.ctx, this.past, true), ({ level, edge }, x, y, z, key53) => {
+      visitCells(starCells(sight, this.ctx, this.past, true), ({ level, edge }, x, y, z, key53) => {
         if (((x + y + z) % shards + shards) % shards !== shard) return true;
         const held = known.delete(key53);
         known.add(key53);

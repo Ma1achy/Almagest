@@ -1,6 +1,6 @@
 // source: cloud/fungi, cloud/small-green (metres here, mm in wasm)
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 import { slow } from '../ground/slow';
 import type { OldSky } from './sites/places';
 

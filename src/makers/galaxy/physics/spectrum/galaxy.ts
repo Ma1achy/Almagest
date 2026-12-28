@@ -5,15 +5,15 @@ import { MILKY_WAY } from '../../catalogue/milky-way';
 import type { ProceduralGalaxyParams } from '../../types';
 import { buildGalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { stellarBudget } from '../galaxy-model';
-import { alphaB } from '../gas/light/lines';
+import { alphaB } from '../../../../core/physics/light/gas/recombination';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { ABSORBED_PER_SFR } from '../gas/light/ionisation';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import {
   bremsEmissivity, electronLIS, gevOfNu, inverseComptonEmissivity, pionEmissivity, synchrotronEmissivity,
 } from './cosmic-rays';
-import { C, EV, H, KPC, MP, MSUN, PC, integrateLog, nuOfUm, umOfNu } from '../../../../core/light/spectrum-domain';
-import { freeFreeEmissivity, freeFreeOpacity } from './freefree';
+import { C, EV, H, KPC, MP, MSUN, PC, integrateLog, nuOfUm, umOfNu } from '../../../../core/physics/light/spectrum-domain';
+import { freeFreeEmissivity, freeFreeOpacity } from '../../../../core/physics/light/gas/freefree';
 import { CMB, DUST_BETA, dustOptics, gasCrossSection, photonPairOpacity, type PhotonField } from './opacity';
 import { HALO_GAS, XRB, dustTail, hotGasContinuum, spinningDust, xrayBinarySpectrum } from './sources';
 

@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 stars-look/threads.py, threads.h, solar.h
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { starFieldPacked } from '../../../../makers/field/star/law';
 
 export interface Region { plus: Vector3; minus: Vector3; area: number; uid: number }

@@ -61,12 +61,12 @@ describe('a table declared once', () => {
     expect(() => new Table('A', { a: ['b', 'b:u32'] })).toThrow(/one to four/);
   });
   test('its constants go between the marks, again and again the same', () => {
-    const text = 'fn a() {}\n// rows of REG: written by tools/rows/write.mjs, do not edit\nold\n// end of the rows of REG\nfn b() {}\n', once = withRows(text, T);
+    const text = 'fn a() {}\n// rows of REG: written by tools/build/rows/write.mjs, do not edit\nold\n// end of the rows of REG\nfn b() {}\n', once = withRows(text, T);
     expect(once).toContain('const REG_ROWS: u32 = 5u;\nconst REG_FRONT: u32 = 0u;  // radius, used\n');
     expect(once).not.toContain('old');
     expect(once.startsWith('fn a() {}\n') && once.endsWith('\nfn b() {}\n')).toBe(true);
     expect(withRows(once, T)).toBe(once);
-    const beside = `${text}// rows of REG_TWO: written by tools/rows/write.mjs, do not edit\n// end of the rows of REG_TWO\n`;
+    const beside = `${text}// rows of REG_TWO: written by tools/build/rows/write.mjs, do not edit\n// end of the rows of REG_TWO\n`;
     expect(withRows(withRows(beside, T), new Table('REG_TWO', { a: ['a'] }))).toContain('const REG_TWO_A: u32 = 0u;');
     expect(() => withRows('fn a() {}', T)).toThrow(/marks/);
     expect(() => withRows(text + text, T)).toThrow(/marks/);

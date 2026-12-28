@@ -1,6 +1,6 @@
 import type { World, Visitor, Wish } from './visitor';
 import { len, type Vector3, cross, add, mul, dot, unit, clamp, flat, carry } from './geometry/vec';
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 
 export const near = (w: World, s: Visitor) => len(s.eye) < 1.3 * w.space.contents.relief.radiusM;
 const turned = (v: Vector3, k: Vector3, a: number): Vector3 => { const c = cos(a), t = sin(a), x = cross(k, v);

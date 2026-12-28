@@ -1,11 +1,12 @@
 // source: cloud/compact-look-4 (compact-look/scenes3.py)
-import * as det from '../../det';
-import { draw } from '../../../core/chain';
+import * as det from '../../../core/math/det';
+import { draw } from '../../../core/random/chain';
 import { acos } from '../chance';
-import { DAY, G, SUN_KG, type Body, type Spec, type StarSystem } from '../record';
+import { DAY, SUN_KG, type Body, type Spec, type StarSystem } from '../record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { burstAge, burstAt, type Burst } from './compact';
 import { steps, type Moment } from '../../time/clock';
-import { circleRadius, lobe } from '../orbits/roche';
+import { circleRadius, lobe } from '../../../core/physics/orbits/roche';
 
 export interface Feeds {
   /** suns, m, K of its surface */ eater: { kind: 'white dwarf' | 'neutron star' | 'black hole'; mass: number; radius: number; kelvin: number };

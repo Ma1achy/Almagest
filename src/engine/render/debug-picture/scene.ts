@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { Frame, FramePosition, Vec3 } from '../../../core/camera/frames';
+import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/frames';
 import { FlatRows, type FlatEdits } from './rows.gpu';
 
 export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;

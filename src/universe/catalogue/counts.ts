@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { chiAt } from '../time/cosmology';
 import { openCatalogue } from './index';
 import { KNOTS } from '../interface';
@@ -8,7 +8,7 @@ import { dimming } from '../sky/index';
 
 // source: Hubble F606W counts (error 0.06 dex ESTIMATE)
 export const HUBBLE: readonly [magnitude: number, log: number, error: number][] = [[23.5, 4.594, .08], [24.5, 4.864, .06], [25.5, 5.134, .06], [26.5, 5.404, .06], [27.5, 5.674, .06], [28.5, 5.94, .1]];
-// source: tools/objects/universe/counts.ts, shell volume d(chi³)/3 with samples interpolated in log(1+z).
+// source: tools/studies/objects/universe/counts.ts, shell volume d(chi³)/3 with samples interpolated in log(1+z).
 export function countBins(um: number, edges: readonly number[], sky = openCatalogue()): number[] {
   const out = edges.slice(1).map(() => 0);
   for (let k = 0; k < KNOTS.length - 1; k++) {

@@ -1,4 +1,5 @@
-import { mat3ToQuat, type CameraState } from '../../core/camera/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { type CameraState } from '../../engine/render/camera/flight/state';
 
 export function armPose(): Partial<CameraState> {
   const camera: Partial<CameraState> = {fovYDeg:55};

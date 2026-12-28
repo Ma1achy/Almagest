@@ -1,5 +1,5 @@
 import { add, bend, bumps, cells2, ease, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, materialRandom, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
-import type { Family, Vector3 } from '../../../../core/matter/types';
+import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 
 export const courses: Family = {

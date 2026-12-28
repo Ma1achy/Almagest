@@ -8,7 +8,7 @@ export { discAge, MASS_NORMALIZATION, stellarML };
 import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import { starAges } from './stars/star-ages';
 
 /** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */

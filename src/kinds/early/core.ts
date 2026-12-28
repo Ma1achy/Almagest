@@ -1,5 +1,5 @@
-// source: cloud/cmb, cloud/early-universe, tools/objects/cmb/make-tables.py
-import { heldFile, loadMakerFile, wasmCore } from '../../core/wasm';
+// source: cloud/cmb, cloud/early-universe, tools/studies/objects/cmb/make-tables.py
+import { heldFile, loadMakerFile, wasmCore } from '../../core/loading/wasm';
 
 export type Triple = readonly [number, number, number];
 interface Core {

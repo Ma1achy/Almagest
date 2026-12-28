@@ -1,8 +1,8 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { attempt } from '../../../core/result';
-import { frameAction } from '../../../core/frame-action';
-import { profileMs } from '../../../core/profile';
-import { isMobile } from '../../../core/browser';
+import { frameAction } from '../../../core/workers/frame-action';
+import { profileMs } from '../../../core/tape/profile';
+import { isMobile } from '../../../core/runtime/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
 import { spanLog } from '../profile/span-log';
 

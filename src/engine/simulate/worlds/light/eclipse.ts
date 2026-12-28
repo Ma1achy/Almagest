@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sphere } from '../scene';
 import { each } from '../../../../core/math/components';
 

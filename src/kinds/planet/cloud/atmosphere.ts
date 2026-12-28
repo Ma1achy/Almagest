@@ -9,7 +9,7 @@ import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
 import { CHEAP, DEFAULT, type Settings, type Sources } from '../settings';
 import { MEAN, PHASE, SUN, airless, half, type AirData } from '../data';
 import { DEPTH, DEPTHS, LATER, LATERS, SKIES, SKY, grains, ANGLES } from '../../../makers/worlds/air';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export const COSTS: Record<'cheap' | 'usual' | 'fine' | 'still', { scale: number; side: number; settle: number; set: Settings }> = {
   cheap: { scale: 1 / 3, side: 256, settle: 32, set: { ...CHEAP, lightPerFrame: 4, part: true } },

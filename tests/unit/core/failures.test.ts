@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attempt, attemptAsync, broken, failed, succeeded, unhandled, type Result } from '../../../src/core/result';
-import { places } from '../../../tools/rules.mjs';
+import { places } from '../../../tools/checks/rules.mjs';
 
 const rules = (files: Record<string, string>) => places(new Map(Object.entries(files))).map(p => p.rule).filter(r => r !== 'layer' && r !== 'place');
 const ts = (text: string) => rules({ 'src/engine/a.ts': text }), rust = (text: string) => rules({ 'src/makers/a/src/lib.rs': text });

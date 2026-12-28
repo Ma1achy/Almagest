@@ -1,6 +1,6 @@
 // source: cloud/motion (core/)
-import { madeRecord } from '../../../core/maker-request';
-import { wasmCore } from '../../../core/wasm';
+import { madeRecord } from '../../../core/loading/maker-request';
+import { wasmCore } from '../../../core/loading/wasm';
 export type Vector3 = [number, number, number];
 type Metres = number;
 type Kilograms = number;

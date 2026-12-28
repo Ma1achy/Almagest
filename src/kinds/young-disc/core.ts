@@ -1,5 +1,5 @@
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 import { recordOf, type Birth, type Cells, type Flow } from '../../makers/worlds/young-disc';
 
 interface Core {
@@ -15,7 +15,7 @@ const out = (c: Core) => { const p = c.at(); return c.memory.buffer.slice(p, p +
 
 const half = (h: number): number => { const s = h & 0x8000 ? -1 : 1, e = h >> 10 & 31, m = h & 1023; return s * (e === 31 ? m ? NaN : Infinity : e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); };
 const halves = (b: ArrayBuffer, at: number, n: number) => Float32Array.from(new Uint16Array(b, at, n), half);
-// source: tools/birth/pack-flows.py
+// source: tools/studies/birth/pack-flows.py
 export function readFlow(b: ArrayBuffer): Flow {
   const h = new Float64Array(b, 0, 7), [nr, nf, nt, nq, edge, cavity, np] = [...h] as [number, number, number, number, number, number, number], p = new Float64Array(b, 56, 3 * np), rc = new Float64Array(b, 56 + 24 * np, nr).slice(), o = 56 + 24 * np + 8 * nr, n = nr * nf;
   return { nr, nf, nt, nq, edge, cavity: cavity > 0, planets: Array.from({ length: np }, (_, i) => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!]), rc, s: halves(b, o, n), d: halves(b, o + 2 * n, n), t: halves(b, o + 4 * n, nt * nq) };

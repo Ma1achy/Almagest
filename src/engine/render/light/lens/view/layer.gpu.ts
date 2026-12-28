@@ -1,8 +1,8 @@
-import { heard, noteFault } from '../../../../../core/spawn';
+import { heard, noteFault } from '../../../../../core/workers/spawn';
 import { computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import { seconds } from '../../../../../universe/time/clock';
-import type { Bands } from '../../../../../core/light/bands';
+import type { Bands } from '../../../../../core/physics/light/bands';
 import type { LensFrame } from '../../../../simulate/worlds/frame';
 import type { PartLayer } from '../../../worlds/trace-part.gpu';
 import type { BodyScene } from '../../../../simulate/worlds/scene';

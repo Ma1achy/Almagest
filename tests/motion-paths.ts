@@ -1,6 +1,6 @@
 import {sunPose} from '../src/makers/galaxy/catalogue/milky-way';
 import {armPose} from '../src/ui/flight/arm-pose';
-import {stepFlyCamera, type CameraState} from '../src/core/camera/state';
+import {stepFlyCamera, type CameraState} from '../src/engine/render/camera/flight/state';
 import {evaluateMergerCores} from '../src/makers/galaxy/sim/merger/sim';
 import type {ProceduralGalaxyParams} from '../src/makers/galaxy/types';
 

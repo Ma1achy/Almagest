@@ -1,5 +1,5 @@
-import { cameraViewKey, type CameraState } from '../../core/camera/state';
-import { profileMs } from '../../core/profile';
+import { cameraViewKey, type CameraState } from '../../engine/render/camera/flight/state';
+import { profileMs } from '../../core/tape/profile';
 import { succeeded } from '../../core/result';
 import { unusable } from '../../session/agent-tools/answer';
 import type { BareSession } from '../../session/index';

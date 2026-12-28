@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { keyOf, addressRow } from '../rows';
 import { addLight } from '../census/starlight';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';

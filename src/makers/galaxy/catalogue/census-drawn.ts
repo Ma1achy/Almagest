@@ -1,6 +1,6 @@
 import { defaultParams } from '../presets/procedural/index';
 import { params as laws } from '../physics/data/params';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import type { ProceduralGalaxyParams } from '../types';
 import { galaxyInput } from '../physics/galaxy-model';
 import { discDustRatio } from '../physics/gas/field';

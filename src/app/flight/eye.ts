@@ -1,8 +1,8 @@
-import { noteFault } from '../../core/spawn';
-import type { CameraState } from '../../core/camera/state';
+import { noteFault } from '../../core/workers/spawn';
+import type { CameraState } from '../../engine/render/camera/flight/state';
 import { attempt } from '../../core/result';
 import type { BareSession } from '../../session/index';
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 
 const CAMERA = ['mode', 'azDeg', 'inclDeg', 'paDeg', 'orbitDistance', 'zoom', 'panGal', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed'] as const;
 type Held = Partial<Pick<CameraState, typeof CAMERA[number]>>;

@@ -1,4 +1,4 @@
-import type { Bed } from '../../../core/matter/types';
+import type { Bed } from '../../../core/physics/matter/types';
 import { broken } from '../../../core/result';
 import type { BondingRegime, ElementShares } from './elements';
 import { EXPANSION_PER_K } from '../expansion';

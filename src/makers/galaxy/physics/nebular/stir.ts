@@ -2,7 +2,7 @@
 import { fft3 } from '../dust/field';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
-import { G } from '../../../../core/math/dynamics-units';
+import { G } from '../../../../core/physics/dynamics/dynamics-units';
 import { C_II } from './front';
 import { atOnce } from '../../slices';
 

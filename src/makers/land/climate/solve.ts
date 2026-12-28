@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gridOf } from './grid';
 import { greenhouseFromWarmth, type ClimateRecord } from './record';
 import { finalize } from './solve/finalize';

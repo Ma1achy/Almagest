@@ -1,8 +1,8 @@
 import type { Result } from '../../../../core/result';
-import { EV, H, KB, evOfNu, umOfNu } from '../../../../core/light/spectrum-domain';
-import { bellDraw, draw } from '../../../../core/chain';
+import { EV, H, KB, evOfNu, umOfNu } from '../../../../core/physics/light/spectrum-domain';
+import { bellDraw, draw } from '../../../../core/random/chain';
 import { steps, window, words, type Moment } from '../../../../universe/time/clock';
-import { freeFreeEmissivity, plasmaFrequency } from '../../../galaxy/physics/spectrum/freefree';
+import { freeFreeEmissivity, plasmaFrequency } from '../../../../core/physics/light/gas/freefree';
 import { photoionisation } from '../../../galaxy/physics/spectrum/opacity';
 import { lineDeficit } from '../../../galaxy/physics/spectrum/sources';
 import {
@@ -132,7 +132,7 @@ export function starGives(
       watts: photo.watts,
       temperatureK: r.temperatureK,
       basis: 'theory',
-      source: 'core/light/spectrum-domain.ts planck + kinds/star/layer.gpu.ts leaves + Verner et al. 1996',
+      source: 'core/physics/light/spectrum-domain.ts planck + kinds/star/layer.gpu.ts leaves + Verner et al. 1996',
     });
   }
   if (cor.watts > 0) {

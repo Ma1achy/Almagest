@@ -1,4 +1,4 @@
-// source: tools/lens/truth_motion.py, 60 directions per study
+// source: tools/measure/lens/truth/truth_motion.py, 60 directions per study
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fallingRays } from './fall';

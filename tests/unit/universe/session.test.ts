@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat } from '../../../src/core/camera/state';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 import { ensureParamDefaults, makeDefaultObs } from '../../../src/engine/render/camera/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../../src/session/universe';
 import { PRESETS } from '../../../src/makers/galaxy/presets/galaxies';

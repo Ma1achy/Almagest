@@ -1,6 +1,6 @@
 import type { SolarMassPerKpc2 } from '../../../../../core/units';
 import { broken } from '../../../../../core/result';
-import { G } from '../../../../../core/math/dynamics-units';
+import { G } from '../../../../../core/physics/dynamics/dynamics-units';
 import type { Halo } from '../../../../../makers/galaxy/physics/halo';
 
 export const C = 299792.458;

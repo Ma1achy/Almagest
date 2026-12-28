@@ -1,5 +1,5 @@
 import { failed, succeeded } from '../../../../src/core/result';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 import { expect, it } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';

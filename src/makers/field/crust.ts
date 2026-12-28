@@ -1,5 +1,5 @@
-import { childOf, draw } from '../../core/chain';
-import type { Vector3 } from '../../core/light/sunlight';
+import { childOf, draw } from '../../core/random/chain';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { steps, window, words, YEAR_S, type Moment } from '../../universe/time/clock';
 import type { InsideProfile } from '../inside/records';
 import { evaluatePointDipoleT } from './harmonics';

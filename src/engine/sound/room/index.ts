@@ -1,4 +1,4 @@
-import { positionAt, type Frame } from '../../../core/camera/frames';
+import { positionAt, type Frame } from '../../../core/physics/frames/frames';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import type { Relief } from '../../simulate/solid/ground';

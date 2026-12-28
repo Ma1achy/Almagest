@@ -1,7 +1,7 @@
-import type { Heater } from '../../../../core/light/heater';
+import type { Heater } from '../../../../core/physics/light/heater';
 import { atOnce } from '../../../../makers/galaxy/slices';
-import type { Bands } from '../../../../core/light/bands';
-import { radiance } from '../../../../core/light/planck';
+import type { Bands } from '../../../../core/physics/light/bands';
+import { radiance } from '../../../../core/physics/light/planck';
 import type { Sphere } from '../scene';
 
 export const STEFAN = 5.670374e-8;

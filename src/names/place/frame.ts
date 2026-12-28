@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { cameraEye } from '../../core/camera/state';
+import { cameraEye } from '../../engine/render/camera/flight/state';
 import { decodeStateFromHash } from '../../engine/render/frame/export';
 import type { PlaceCamera, PlaceRecord } from './index';
 

@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
-import { NONE, NONE16, type Answers, type MaterialRow } from '../../../core/matter/types';
+import { NONE, NONE16, type Answers, type MaterialRow } from '../../../core/physics/matter/types';
 
 export const MATERIAL_WORDS = 16;
 export const OWN_NUMBERS = 10;

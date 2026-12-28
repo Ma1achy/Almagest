@@ -1,5 +1,5 @@
 import { stream } from '../../../core/stream/index';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { seconds, steps, window, type Moment } from '../../../universe/time/clock';
 import { clamp01, cross3, dot3, drawUnit, unit3 } from '../math';
 import type { WeatherWorld } from '../records';

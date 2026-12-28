@@ -8,7 +8,7 @@ import { DESIGNS } from '../../../../src/makers/fauna/plans/bodies';
 import { filmOf } from '../../../../src/makers/fauna/plans/words';
 import { KINDS } from '../../../../src/makers/fauna/aloft/kinds';
 import { speciesOf } from '../../../../src/engine/simulate/life/tree/form';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 
 it('refuses unknown designs, poses and movement before growing the animal', () => {
   const design = Object.keys(DESIGNS).find(id => !filmOf(id))!;

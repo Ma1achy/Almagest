@@ -1,4 +1,4 @@
-import { positionAt } from '../../../../../src/core/camera/frames';
+import { positionAt } from '../../../../../src/core/physics/frames/frames';
 import { succeeded } from '../../../../../src/core/result';
 import type { Emit } from '../../../../../src/engine/sound/emit';
 import type { Bands, Ears, Path, SoundScene, Source, UnitVec3 } from '../../../../../src/engine/sound/room/faces';

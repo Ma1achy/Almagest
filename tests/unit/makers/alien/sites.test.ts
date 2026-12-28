@@ -8,10 +8,10 @@ import { alienBall, firstSite, planetOf } from '../../../../src/ui/search/alien-
 import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../src/makers/flora/sites/all';
 import { broadAt, deepAt, reachOf, type Maker } from '../../../../src/makers/ground/makers';
-import { gasScaleM } from '../../../../src/core/matter/gas-scale';
+import { gasScaleM } from '../../../../src/core/physics/matter/gas-scale';
 import { direction, faceOf, texelM } from '../../../../src/core/math/cube';
 import { groundHeight, world, type Land } from '../../../../src/makers/worlds/land/ground/relief';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import type { Sphere } from '../../../../src/engine/simulate/worlds/scene';
 
 type Site = [face: number, u: number, v: number, level: number];

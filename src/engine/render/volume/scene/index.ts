@@ -1,6 +1,6 @@
 import type { Shell } from '../../../../makers/galaxy/physics/remnant/population';
 import type { ShellScene } from './shell';
-import type { Frame } from '../../../../core/camera/frames';
+import type { Frame } from '../../../../core/physics/frames/frames';
 import type { GalaxyStructureContext } from '../../../../makers/galaxy/subsystems/galaxy-field';
 import type { CarriedField } from '../../../../makers/galaxy/scene/carried';
 import type { CarriedBricks } from '../carried.gpu';

@@ -24,7 +24,7 @@ const STAGES = [
   'src/engine/render/camera/telescope/meter.wgsl',
   'src/engine/render/camera/meter/bins.wgsl',
   'src/engine/render/camera/meter/auto-exposure-hist.wgsl',
-  'tools/generate-instruments.mjs',
+  'tools/build/instruments/generate.mjs',
 ];
 
 const EXCEPTIONS: Record<string, Record<string, string>> = {

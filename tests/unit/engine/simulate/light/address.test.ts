@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { gives, TWELVE_BANDS, bandFromUm, telescopeFeed, type ContactOcclusionFace, sourcesForPlace } from '../../../../../src/makers/light/index';
 import { contactShade } from '../../../../../src/engine/simulate/light/contact-shade';
-import type { Frame } from '../../../../../src/core/camera/frames';
+import type { Frame } from '../../../../../src/core/physics/frames/frames';
 import { AU, SUN_M } from '../../../../../src/universe/systems/record';
 
 describe('addresses, redshift and what stands in the way', () => {

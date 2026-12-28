@@ -1,4 +1,4 @@
-// source: tools/fauna/sizes.ts (m)
+// source: tools/build/fauna/sizes.ts (m)
 export interface Size { lo: readonly [number, number, number]; hi: readonly [number, number, number]; px: number; triangles: number; mean: readonly [number, number, number]; kg: number;   hairs?: number }
 export const SIZES: Readonly<Record<string, Size>> = {
   "run a": {"lo":[-0.6879,-0.1284,-0.0762],"hi":[0.2157,0.15,0.3257],"px":0.001456,"triangles":650413,"mean":[0.0309,0.0257,0.0224],"kg":0.5},

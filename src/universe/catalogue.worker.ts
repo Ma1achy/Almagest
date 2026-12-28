@@ -1,4 +1,4 @@
-import { answering } from '../core/spawn';
+import { answering } from '../core/workers/spawn';
 import type { Call } from './web/pool';
 import { serve } from './serve';
 

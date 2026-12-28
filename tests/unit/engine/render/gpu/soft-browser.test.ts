@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { findShell, guarded, realAdapter } from '../../../../../tools/soft-browser.mjs';
+import { findShell, guarded, realAdapter } from '../../../../../tools/cli/browser/soft-browser.mjs';
 
 const build = (store: string, name: string, lib?: string) => { const d = join(store, name, 'chrome-mac'); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'headless_shell'), ''); if (lib) writeFileSync(join(d, lib), ''); return join(d, 'headless_shell'); };
 const place = () => mkdtempSync(join(tmpdir(), 'browsers-'));
@@ -20,7 +20,7 @@ it('refuses where there is none, and a browser that opens the chip by itself, al
   const s = place(); build(s, 'chromium_headless_shell-1', 'liboptimization_guide_internal.dylib'); expect(() => findShell({ PLAYWRIGHT_BROWSERS_PATH: s })).toThrow('opens the graphics chip');
   const app = join(place(), 'Some.app/Contents'); mkdirSync(join(app, 'MacOS'), { recursive: true }); mkdirSync(join(app, 'Frameworks')); writeFileSync(join(app, 'MacOS/browser'), ''); writeFileSync(join(app, 'Frameworks/liboptimization_guide_internal.dylib'), ''); expect(() => findShell({ SOFT_CHROME: join(app, 'MacOS/browser') })).toThrow('opens the graphics chip');
 });
-it('is what the software tools start', () => { for (const f of ['validate-wgsl', 'kinds/chrome', 'look/hand-page', 'look/page']) expect(readFileSync(`tools/${f}.mjs`, 'utf8'), f).toMatch(/(soft|open|chip)Browser/); });
+it('is what the software tools start', () => { for (const f of ['checks/wgsl/validate', 'checks/wgsl/chrome', 'cli/session/hand-page', 'cli/session/page']) expect(readFileSync(`tools/${f}.mjs`, 'utf8'), f).toMatch(/(soft|open|chip)Browser/); });
 it('hears what the started program writes, a real adapter too, and hands on its arguments', () => {
   const dir = place(), shell = join(dir, "it's a shell"); writeFileSync(shell, '#!/bin/sh\necho "I0000 environment.cc:564] Selected adapter: Apple M3 Pro, backend=Metal, adapterType=Integrated GPU" >&2\necho "$1|$2"\n'); chmodSync(shell, 0o755);
   const g = guarded(shell, dir), lines: string[] = [], ear = g.watch(l => lines.push(l)); expect(ear.heard()).toBe(false);
@@ -28,7 +28,7 @@ it('hears what the started program writes, a real adapter too, and hands on its 
   expect(lines[0]).toBe('soft-browser: listening'); expect(lines.map(realAdapter).filter(Boolean)).toEqual(['Apple M3 Pro, backend=Metal, adapterType=Integrated GPU']);
 });
 it('opens the chip only where the guard lets a job start', () => {
-  const go = (env: Record<string, string>) => { const e = { ...process.env, ...env }; if (!env.GPU_STOP_FILE) delete e.GPU_STOP_FILE; return spawnSync(process.execPath, ['--input-type=module', '-e', `import { chipBrowser } from ${JSON.stringify(new URL('../../../../../tools/soft-browser.mjs', import.meta.url).href)}; await chipBrowser({ name: () => 'chromium', launch: async () => { console.log('LAUNCHED'); process.exit(0); } });`], { env: e, encoding: 'utf8' }); };
+  const go = (env: Record<string, string>) => { const e = { ...process.env, ...env }; if (!env.GPU_STOP_FILE) delete e.GPU_STOP_FILE; return spawnSync(process.execPath, ['--input-type=module', '-e', `import { chipBrowser } from ${JSON.stringify(new URL('../../../../../tools/cli/browser/soft-browser.mjs', import.meta.url).href)}; await chipBrowser({ name: () => 'chromium', launch: async () => { console.log('LAUNCHED'); process.exit(0); } });`], { env: e, encoding: 'utf8' }); };
   const s = place(), shell = build(s, 'x'), stop = join(s, 'stop'); expect(go({ SOFT_CHROME: shell }).status).toBe(86);
   writeFileSync(stop, 'lost'); const held = go({ SOFT_CHROME: shell, GPU_STOP_FILE: stop }); expect(held.status).toBe(86); expect(held.stdout).not.toContain('LAUNCHED'); expect(go({ SOFT_CHROME: shell, GPU_STOP_FILE: join(s, 'none') }).stdout).toContain('LAUNCHED');
 });

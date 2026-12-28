@@ -1,11 +1,13 @@
-import { byName, childOf, draw } from '../../../core/chain';
+import { byName, childOf, draw } from '../../../core/random/chain';
 import { phase, rate, type Moment } from '../../time/clock';
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { balance, solid } from '../../systems/bodies';
 import { Chance, clamp, ten } from '../../systems/chance';
-import { along, anomaly, orbitAxes, phaseOf, places } from '../../systems/orbits/orbit';
+import { along, eccentricAnomaly } from '../../../core/physics/orbits/ellipse';
+import { orbitAxes, phaseOf, places } from '../../systems/orbits/orbit';
 import { BACK, ground } from '../../systems/air/planet';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, kepler3, luminosity, massOf, starsUnder, type Body, type Orbit, type StarSystem, type Vector3 } from '../../systems/record';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, luminosity, massOf, starsUnder, type Body, type Orbit, type StarSystem, type Vector3 } from '../../systems/record';
+import { kepler3 } from '../../../core/physics/orbits/period';
 import type { DeadSunWorldRecord, TrojanWorldRecord } from '../types';
 
 const SUN_W = 3.828e26;
@@ -71,7 +73,7 @@ export function trojansAt(system: StarSystem, moment: Moment): readonly TrojanWo
       const baseOffsetTurns = point === 'L4' ? 1 / 6 : -1 / 6;
       const phaseOffsetRad = baseOffsetTurns * TAU + librationAmplitudeRad * det.sin(TAU * librationTurn);
       const trojanTurn = leaderTurn + phaseOffsetRad / TAU;
-      const relM = along(leader.orbit, anomaly(trojanTurn - Math.floor(trojanTurn), leader.orbit.e), axes);
+      const relM = along(leader.orbit, eccentricAnomaly(trojanTurn - Math.floor(trojanTurn), leader.orbit.e), axes);
       const positionM: Vector3 = [hostPos[0] + relM[0], hostPos[1] + relM[1], hostPos[2] + relM[2]];
 
       const id = `${leader.id}-${point}`;

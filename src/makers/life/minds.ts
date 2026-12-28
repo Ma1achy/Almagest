@@ -1,4 +1,4 @@
-import { byName, draw } from '../../core/chain';
+import { byName, draw } from '../../core/random/chain';
 import type { Moment } from '../../universe/time/clock';
 import type { MediaUse } from './habitat/media';
 import type { NumbersNow } from './habitat/swings';

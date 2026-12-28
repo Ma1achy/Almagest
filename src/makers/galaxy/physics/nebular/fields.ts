@@ -2,7 +2,7 @@ import grid from '../data/gas/nebular-lines.json';
 import sedTable from '../../../../generated/default_sed_v2.json';
 import dustIr from '../data/light/dust-ir.json';
 import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
-import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/light/lines';
+import { bandMean, caseBPerPhoton, lineFilterWeight } from '../../../../core/physics/light/gas/recombination';
 import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/light/nebula';
 
 export const COMP_OH0 = 7.0, COMP_DOH = 0.05, COMP_NOH = 49, COMP_NF = 21;

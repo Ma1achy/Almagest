@@ -21,8 +21,8 @@ it('keeps old spike banks, dust splats and the untiled cloud pass out of the ren
 
 it('keeps the offline meter in the drawing tool and obsolete layouts out of production', () => {
   expect(existsSync('src/makers/land/terrain/' + 'exposure.ts')).toBe(false);
-  expect(read('tools/objects/terrain/exposure.ts')).toContain('whiteCard');
-  const settings = [...readdirSync('src/engine/run/config').map(f => 'src/engine/run/config/' + f), 'src/core/camera/defaults.ts', 'src/universe/web/clipmap.ts'];
+  expect(read('tools/studies/objects/terrain/exposure.ts')).toContain('whiteCard');
+  const settings = [...readdirSync('src/engine/run/config').map(f => 'src/engine/run/config/' + f), 'src/engine/render/camera/flight/defaults.ts', 'src/universe/web/clipmap.ts'];
   expect(settings.length).toBeGreaterThan(5);
   for (const file of settings) expect(read(file), file).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
   expect(read('src/engine/render/drawn/lines/camera.ts')).not.toMatch(/packView|INCL_BUCKETS\s*=/);

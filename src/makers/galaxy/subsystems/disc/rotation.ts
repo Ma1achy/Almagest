@@ -1,4 +1,4 @@
-import { mat3ToQuat } from '../../../../core/camera/state';
+import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 
 export function wrapAnglePi(a: number): number {
   return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;

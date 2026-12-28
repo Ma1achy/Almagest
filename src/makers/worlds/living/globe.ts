@@ -1,10 +1,10 @@
-import { profileMs } from '../../../core/profile';
-import { tape } from '../../../core/tape';
+import { profileMs } from '../../../core/tape/profile';
+import { tape } from '../../../core/tape/tape';
 import { atOnce } from '../../../makers/galaxy/slices';
 import { direction } from '../../../core/math/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../../makers/land/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../../makers/land/climate';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { wet, type Planet } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
 import { balance, settle, type Basins, type Nodes } from './basins';

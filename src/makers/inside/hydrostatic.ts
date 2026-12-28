@@ -1,4 +1,4 @@
-import { G } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { RadialGrid, ShapeSolution } from './records';
 
 export const RADIAL_NODES = 129;

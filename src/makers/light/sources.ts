@@ -1,4 +1,4 @@
-import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen } from '../../core/light/sunlight';
+import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen } from '../../core/physics/light/sunlight';
 import { type Moment } from '../../universe/time/clock';
 import type { Vec3 } from './records';
 import { subVec, normVec, dotVec } from './sources/vector';
@@ -28,7 +28,7 @@ export interface ContactOcclusionAnswer {
   readonly hiddenBehind?: string;
 }
 
-// source: core/light/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/simulate/light/contact-shade.ts adds what stands on the ground.
+// source: core/physics/light/sunlight.ts lightAt (eclipse and horizon) for round bodies; engine/simulate/light/contact-shade.ts adds what stands on the ground.
 export interface ContactOcclusionFace {
   visibility(query: ContactOcclusionQuery): ContactOcclusionAnswer;
 }

@@ -1,7 +1,7 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 // source: cloud/dinosaurs (body, reptiles, animals-2, creature-generator, feathers, dinosaurs)
-import { madeRecord } from '../../../core/maker-request';
-import { wasmCore } from '../../../core/wasm';
+import { madeRecord } from '../../../core/loading/maker-request';
+import { wasmCore } from '../../../core/loading/wasm';
 import { Mesh, Scene, type Affine, type Material, type Vector3 } from '../plans/kit';
 import { CASTS } from './casts';
 import { landOf, placeOf } from './land';

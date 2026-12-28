@@ -1,6 +1,6 @@
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { pow } from '../../../universe/det';
+import { pow } from '../../../core/math/det';
 import { invent as inventTree } from '../../flora/growth/invent';
 import { getBaseBodyDesign, isParkedDesignId, type BaseBodyDesign } from '../growth/bases';
 import { adaptTreeSpeciesBase } from '../growth/bases/tree';

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { filesOf, patternOf, withFiles } from '../../../tools/look/file-patterns.mjs';
-import { bundle } from '../../../tools/look/twin.mjs';
+import { filesOf, patternOf, withFiles } from '../../../tools/cli/twin/file-patterns.mjs';
+import { bundle } from '../../../tools/cli/twin/bundle.mjs';
 
 const src = join(import.meta.dirname, '../../../src');
 it('reads patterns as Vite does', () => {

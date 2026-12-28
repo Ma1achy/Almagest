@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { cellLevel } from '../../../../../src/engine/run/things/place';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
 import { madeCell } from '../../../../../src/engine/run/things/made-land';
-import { inFrame } from '../../../../../src/core/camera/stand';
+import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { Things } from '../../../../../src/engine/run/things/index';
 import { groundPieces } from '../../../../../src/kinds/ground-pieces/world';
 import { WORLD_KINDS } from '../../../../../src/kinds/world';
@@ -12,7 +12,7 @@ import { PAINTED } from '../../../../../src/makers/worlds/made/placed';
 import { groundHeight } from '../../../../../src/makers/worlds/land/ground/relief';
 import { blockLevel } from '../../../../../src/makers/worlds/made/strewn';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const R = 3.3895e6, dry = { seed: 4, gravity: 3.71, oldestGyr: 3.85, strewn: 'mars' as const }, bare = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, levelOf = (m: number) => Math.round(Math.log2(texelM(R, 0) / m));
 const at = (u: number, v: number): Vector3 => [...direction(2, u, v)] as Vector3, n = 2 ** blockLevel(R);

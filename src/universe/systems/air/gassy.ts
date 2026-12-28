@@ -1,8 +1,9 @@
 // source: cloud/stars-look-3 (scenes.py)
-import { draw } from '../../../core/chain';
-import * as det from '../../det';
+import { draw } from '../../../core/random/chain';
+import * as det from '../../../core/math/det';
 import { clamp, ten } from '../chance';
-import { DAY, G, luminosity, SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
+import { DAY, luminosity, SUN_K, SUN_KG, SUN_M, type Body, type Spec, type StarSystem } from '../record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 
 export type Gassy =
     | { kind: 'wind'; depth: number; clump: number; streams: number }

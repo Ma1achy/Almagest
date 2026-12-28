@@ -3,7 +3,7 @@ import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/run/f
 import type { AnyKind } from '../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../src/makers/records/things';
 import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/run/things/place';
-import { inFrame, turnBy } from '../../../../src/core/camera/stand';
+import { inFrame, turnBy } from '../../../../src/core/physics/frames/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import { LivingPlace } from '../../../../src/makers/flora/sites/places';
 import { fern } from '../../../../src/kinds/fern/index';

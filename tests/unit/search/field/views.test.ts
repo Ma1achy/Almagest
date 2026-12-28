@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { elementMaps } from '../../../../tools/universe/element-maps';
+import { elementMaps } from '../../../../tools/measure/universe/element-maps';
 import { totalMass } from '../../../../src/universe/elements';
 import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/worlds/land/ground/relief';
@@ -14,7 +14,7 @@ import { colourSamples } from '../../../../src/search/field/colours';
 import { fieldAnswer, fieldOf, fields } from '../../../../src/search/fields';
 import { fieldPage, type FieldPage, type FieldView } from '../../../../src/search/field/page';
 import { serveSearch, type FromSearch } from '../../../../src/search/service';
-import { writeFieldSheet } from '../../../../tools/universe/field-sheet';
+import { writeFieldSheet } from '../../../../tools/measure/universe/field-sheet';
 import { FieldSource } from '../../../../src/search/field/site';
 
 it('keeps zero, missing data, labels and powers of ten distinct', () => {

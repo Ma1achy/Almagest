@@ -1,6 +1,5 @@
 import type { Settings as UniverseSettings } from '../../universe/common';
-import type { CameraState } from '../../core/camera/state';
-import type { Torch } from '../../core/light/torch';
+import type { Torch } from '../../core/physics/light/torch';
 import type { Element } from './physics/abundances';
 import type { BandColour } from './spectrum/band-colours';
 import type { ImaxId } from '../../../data/devices/imax';
@@ -11,7 +10,6 @@ import type {
   CameraPresetSelectionId,
   DiffractionSpikeMode,
   ModeATelescopeOpticsId,
-  ProceduralGalaxyParams,
   ShaderDebugMode,
   StrongLensMode,
   SurveyPresetId,
@@ -253,16 +251,4 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   preferHdrDisplay?: boolean;
   displayHeadroom?: number;
   motionBlurStrength?: number;
-}
-
-export interface PersistentGalaxyState {
-  whole?: 1;
-  version:
-    | 'galaxy-jepa-s0-v2'
-    | 'galaxy-jepa-s0-v3'
-    | 'galaxy-jepa-s0-v4'
-    | 'galaxy-jepa-s0-v5';
-  params: ProceduralGalaxyParams;
-  camera: CameraState;
-  obs: ObsState;
 }

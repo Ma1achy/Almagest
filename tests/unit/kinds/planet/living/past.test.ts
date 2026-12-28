@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { childOf } from '../../../../../src/core/chain';
+import { childOf } from '../../../../../src/core/random/chain';
 import { fromBody, leafOf, seaAir } from '../../../../../src/makers/worlds/living/record';
 import { groundSent, reflectance } from '../../../../../src/makers/worlds/land/spectra';
 

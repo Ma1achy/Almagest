@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GASSY, gassyOf, gassySystem, flattened, spinShare, turningOf, type GassyName } from '../../../../../src/universe/systems/air/gassy';
 import { gasReach } from '../../../../../src/kinds/star/gas/light';
 import { gasRows, GasRows } from '../../../../../src/kinds/star/gas/star';
-import { HYDROGEN, lineShare } from '../../../../../src/core/light/lines';
+import { HYDROGEN, lineShare } from '../../../../../src/core/physics/light/lines';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
 const bands = { channels: [.62, .54, .45].map(x => [[x, 1]]) as [number, number][][], z: 0 }, view = (v: readonly number[]) => [v[0]!, v[1]!, v[2]!] as [number, number, number], spec = (compact: string) => ({ seed: 1, mass: 1, age: 1, metals: 0, compact });

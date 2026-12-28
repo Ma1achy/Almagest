@@ -1,5 +1,5 @@
 import { Rand, hash4, len, scale, smooth } from './noise';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 
 // source: arXiv:2303.17736; N(>=1 km)/km^2, t in Gyr
 export const exposure = (t: number) => 5.44e-14 * (Math.exp(6.93 * t) - 1) + 8.38e-4 * t;

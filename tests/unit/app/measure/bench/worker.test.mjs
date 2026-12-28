@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { workerBundle } from '../../../../../tools/look/twin.mjs';
+import { workerBundle } from '../../../../../tools/cli/twin/bundle.mjs';
 
 it('reads the real geology maker beside the module in a twin worker even when the page is open', async () => {
   vi.stubGlobal('document', {});

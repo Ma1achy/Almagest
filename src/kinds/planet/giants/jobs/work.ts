@@ -1,4 +1,4 @@
-import { type FileFault } from '../../../../core/held-file';
+import { type FileFault } from '../../../../core/loading/held-file';
 import { succeeded, type Result } from '../../../../core/result';
 import { work } from '../../../../engine/run/jobs/index';
 import type { Plan, Reason, Jobs } from '../../../../engine/run/jobs/queue';

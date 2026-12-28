@@ -7,8 +7,9 @@ import { deserializeGroundTile, isZeroTile, type GroundTileDiff } from './ground
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { decodeStateFromHash, encodeStateToHash } from '../../engine/render/frame/export';
 import { SCENARIO_BY_ID } from '../../makers/galaxy/presets/index';
-import type { PersistentGalaxyState } from '../../makers/galaxy/obs';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../../core/camera/state';
+import type { PersistentGalaxyState } from '../../engine/render/camera/persistent';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 import { readSystem, type SavedSystem } from '../../session/star-systems/system';
 import { readEdits } from '../../universe/systems/edit';

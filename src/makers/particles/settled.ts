@@ -1,5 +1,5 @@
-import { log } from '../../universe/det';
-import { byName } from '../../core/chain';
+import { log } from '../../core/math/det';
+import { byName } from '../../core/random/chain';
 import { seconds, steps, window, type Moment } from '../../universe/time/clock';
 import type { ParticleSourceRecord, Vector3M } from './types';
 

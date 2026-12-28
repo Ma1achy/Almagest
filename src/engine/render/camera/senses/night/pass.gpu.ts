@@ -1,5 +1,5 @@
 import { succeeded } from '../../../../../core/result';
-import { heard, noteFault } from '../../../../../core/spawn';
+import { heard, noteFault } from '../../../../../core/workers/spawn';
 import { compiled, renderPipeline, computePipeline } from '../../../gpu/pipelines.gpu';
 import { retire } from '../../../gpu/memory/retired.gpu';
 import type { Moment } from '../../../../../universe/time/clock';

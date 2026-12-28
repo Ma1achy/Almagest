@@ -20,7 +20,7 @@ import type { Parsecs, SolarMasses, SolarMassesPerPc2 } from '../../laws/types';
  * stars once past it. 32 Msun/pc^2 at P/k = 1e4 K/cm^3, and as P^0.5. P is the disc gas's own, each phase's density
  * times its speed squared, so it falls with height as the gas does.
  */
-import { G } from '../../../../core/math/dynamics-units';
+import { G } from '../../../../core/physics/dynamics/dynamics-units';
 import { MSUN_PC3_PER_H } from '../nebular/front';
 
 type V3 = readonly [number, number, number];

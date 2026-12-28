@@ -2,7 +2,7 @@ import type { lineAbundance } from './line-abundance';
 import grid from '../../data/gas/nebular-lines.json';
 import continuum from '../../data/gas/nebular-continuum.json';
 import { gasPhase, totalAbundances, type Phase } from '../../abundances';
-import { caseBPerPhoton, lineFilterWeight } from './lines';
+import { caseBPerPhoton, lineFilterWeight } from '../../../../../core/physics/light/gas/recombination';
 
 // Hydrogen recombination lines are Case B (Storey & Hummer 1995) from the
 // ionising rate Q at the region's T_e and n_e: L = Q alpha_eff h nu / alpha_B,

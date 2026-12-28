@@ -1,5 +1,5 @@
 import type { SettlementCostReport } from '../../run/level/cost';
-import type { Frame, Vec3 } from '../../../core/camera/frames';
+import type { Frame, Vec3 } from '../../../core/physics/frames/frames';
 import type { WorldCivilisation, WorldRegionPatch } from '../../../makers/settlements/world';
 import type { Cell, WorldLevel } from '../level/world';
 import type { SettlementSite } from '../../../makers/settlements/sites';

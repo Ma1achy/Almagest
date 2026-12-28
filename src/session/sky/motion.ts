@@ -1,5 +1,6 @@
-import { gone } from '../../journey/gone';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, mat3ToQuat, type CameraState } from '../../core/camera/state';
+import { gone } from '../../journey/telling/gone';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, type CameraState } from '../../engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import type { Galaxy } from '../../universe/census/galaxy';
 import type { GalaxyRecord, Place, Vec3 } from '../../universe/interface';
 import { between, keyOf, type View } from '../../universe/sky';

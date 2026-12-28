@@ -1,4 +1,4 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { condensates, freezeK, type Condensate } from '../orbits/condensation';
 
 type Line = `${Condensate}LineAu`;

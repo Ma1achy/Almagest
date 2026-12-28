@@ -81,7 +81,7 @@ export function nearClouds(kpcPerUnit: number): Complex[] {
 }
 export const NEAR_WARM = nearby.warmKept;
 
-// source: Edenhofer 2024 via tools/milky-way/complexes.py
+// source: Edenhofer 2024 via tools/studies/milky-way/complexes.py
 export function cloudComponents(c: Complex): Complex[] {
   if (c.parts) return c.parts.map(p => ({ name: c.name, centre: c.centre.map((x, i) => x + p.offset[i]!) as Vec, axes: p.axes, sigma: p.sigma, mass: c.mass * p.share }));
   const rows = (mixture as Record<string, number[][]>)[c.name];

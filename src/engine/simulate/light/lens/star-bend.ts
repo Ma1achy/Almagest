@@ -1,5 +1,5 @@
 import type { RayTable } from './mass/table';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { bentTo } from './bend';
 
 export interface StarBend { holeKm: readonly number[]; rays: RayTable; least: number; past: number }

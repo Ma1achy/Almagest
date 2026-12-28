@@ -4,7 +4,7 @@ import { CRAG_MAKER, meshOf, THING, things, type CragPlace } from '../../makers/
 import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { packNormal } from '../../core/math/normal';
 import { faceOf } from '../../core/math/cube';
 import { siteOf, TURN, there } from '../../makers/worlds/site-place';

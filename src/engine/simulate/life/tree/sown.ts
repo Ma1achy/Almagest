@@ -1,7 +1,7 @@
 import { each } from '../../../../core/math/components';
 import type { Cell, PlaceContext, Tally } from '../../../run/things/kind';
 import type { OwnerOf } from '../../../run/fields/index';
-import type { Vector3 } from '../../../../core/matter/types';
+import type { Vector3 } from '../../../../core/physics/matter/types';
 import { grownCell, madeCell, madeShare } from '../../../run/things/made-land';
 import { inCell } from '../../../run/things/place';
 import { cellLevel } from '../../../run/things/strewn';

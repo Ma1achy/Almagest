@@ -1,4 +1,5 @@
-import { anomaly, equator, orbitAxes } from '../../../universe/systems/orbits/orbit';
+import { eccentricAnomaly, meanTurnAt } from '../../../core/physics/orbits/ellipse';
+import { equator, orbitAxes } from '../../../universe/systems/orbits/orbit';
 import {
   bodyOf,
   luminosity,
@@ -38,16 +39,9 @@ export interface SunHeight {
 
 export const share = (turn: number): number => turn - Math.floor(turn);
 
-// source: Kepler's equation from the true anomaly, Murray & Dermott 1999, eq. 2.46 and 2.52
-function meanTurnAt(trueAnomalyRad: number, e: number): number {
-  const half = trueAnomalyRad / 2;
-  const eccentric = 2 * atan2(Math.sqrt(1 - e) * sin(half), Math.sqrt(1 + e) * cos(half));
-  return (eccentric - e * sin(eccentric)) / TAU;
-}
-
 export function sunHeightAt(sky: ClimateSky, yearTurn: number): SunHeight {
   const e = sky.eccentricity, perihelionRad = TAU * sky.perihelionTurn;
-  const E = anomaly(yearTurn + meanTurnAt(-perihelionRad, e), e), cosE = cos(E);
+  const E = eccentricAnomaly(yearTurn + meanTurnAt(-perihelionRad, e), e), cosE = cos(E);
   const trueAnomaly = atan2(Math.sqrt(1 - e * e) * sin(E), cosE - e);
   const longitudeRad = trueAnomaly + perihelionRad;
   const distance = 1 - e * cosE;

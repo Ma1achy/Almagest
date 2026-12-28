@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { lightFor } from '../physics/galaxy-model';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import type { GalaxyScenarioSpec } from '../presets/index';
 import type { ProceduralGalaxyParams } from '../types';
 import type { ObsState } from '../obs';
@@ -51,7 +51,7 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
   ],
 };
 
-// source: tools/real-galaxies/solve.ts
+// source: tools/build/real-galaxies/solve.ts
 export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: number; dust: number }> = {
   real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.9318 },
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },

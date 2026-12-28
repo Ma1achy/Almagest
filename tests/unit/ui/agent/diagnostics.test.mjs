@@ -4,9 +4,9 @@ import { parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
 import { sampleGrid } from '../../../../src/ui/field/sample-grid';
 import { surveySystems } from '../../../../src/ui/survey/systems';
 import { bodyFaults } from '../../../../src/ui/inspect/body-faults';
-import { findingsOf } from '../../../../tools/look/answer.mjs';
+import { findingsOf } from '../../../../tools/cli/answer.mjs';
 
-const cli=(...args)=>JSON.parse(execFileSync(process.execPath,['tools/almagest.mjs',...args],{encoding:'utf8'}));
+const cli=(...args)=>JSON.parse(execFileSync(process.execPath,['tools/cli/almagest.mjs',...args],{encoding:'utf8'}));
 it('discovers every command and reads its schema without a device',()=>{
   const help=cli('help','--json');
   expect(help.data.verbs.map(v=>v.name)).toEqual(verbs.map(v=>v.name));

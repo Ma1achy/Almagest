@@ -1,6 +1,6 @@
 import { attempt, failed, type Result } from '../../core/result';
-import { profileMs } from '../../core/profile';
-import { universeFrame } from '../../core/camera/frames';
+import { profileMs } from '../../core/tape/profile';
+import { universeFrame } from '../../core/physics/frames/frames';
 import type { Opening } from '../../engine/render/frame/choice';
 import { isUniverse, USUAL_UNIVERSE } from '../../core/random/universe';
 import { keyOf, openCatalogue, placeOf, webTileOf, type Sky } from '../../universe/catalogue';

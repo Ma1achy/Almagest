@@ -1,5 +1,5 @@
-import { matterOf } from '../../../../core/matter/base.twin';
-import type { Family } from '../../../../core/matter/types';
+import { matterOf } from '../../../../core/physics/matter/base.twin';
+import type { Family } from '../../../../core/physics/matter/types';
 
 export const plain: Family = {
   id: 'plain',

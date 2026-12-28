@@ -1,4 +1,4 @@
-import type { CameraGeometryPolicy } from '../../../core/camera/state';
+import type { CameraGeometryPolicy } from './flight/state';
 import type { SessionLinearTap as LinearSceneStage } from './observe/stages';
 
 export interface LinearReadbackOptions {

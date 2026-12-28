@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { pow } from '../../universe/det';
+import { pow } from '../../core/math/det';
 import type { Moment } from '../../universe/time/clock';
 import type { Skeleton } from '../skeleton';
 import { buildExactAnatomyOriginalGraph } from './make/exact-anatomy';

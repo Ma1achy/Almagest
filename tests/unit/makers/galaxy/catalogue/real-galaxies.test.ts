@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/core/camera/state';
+import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { stellarBudget } from '../../../../../src/makers/galaxy/physics/galaxy-model';
 import { findScenario, withGenerator } from '../../../../../src/makers/galaxy/presets/index';
 import { M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, type MeasuredGalaxy } from '../../../../../src/makers/galaxy/catalogue/real-galaxies';
 import { INEXPRESSIBLE, discOrientation, skyOffsetArcsec } from '../../../../../src/makers/galaxy/catalogue/observations';
 import { galaxyScale } from '../../../../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
-import { emittedObservables, engineGas, engineSfr } from '../../../../../tools/real-galaxies/observables';
+import { emittedObservables, engineGas, engineSfr } from '../../../../../tools/build/real-galaxies/observables';
 
 // source: cited papers in src/makers/galaxy/catalogue/real-galaxies.ts
 const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {

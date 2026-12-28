@@ -1,5 +1,5 @@
 import { type Result } from '../../../core/result';
-import { type FileFault } from '../../../core/held-file';
+import { type FileFault } from '../../../core/loading/held-file';
 export interface Files { air: () => Promise<Result<ArrayBuffer, FileFault>>; state?: () => Promise<Result<ArrayBuffer, FileFault>> }
 
 // source: export_air.py

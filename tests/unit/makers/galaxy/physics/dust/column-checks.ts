@@ -1,6 +1,7 @@
+import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { USE_GAS_FIELD } from '../../../../../../src/makers/galaxy/physics/galaxy-model';
-import { sightlines, solarCamera } from '../../../../../../tools/dust/dust-metrics';
-import { defaultCamera } from '../../../../../../src/core/camera/state';
+import { sightlines, solarCamera } from '../../../../../../tools/measure/dust/dust-metrics';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { tierBudgets } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { it, expect } from 'vitest';
@@ -84,7 +85,7 @@ function cameraClouds() {
   const cap = tierBudgets(scene.structureCtx.params.qualityTier).octreeDynamicCap;
   const buf = new Float32Array(cap * RADIATIVE_SPLAT_3D_FLOATS);
   const weights = new Float32Array(cap);
-  const stats = refiner.updateDynamicOctree(camera, buf, weights, 0, cap);
+  const stats = refiner.updateDynamicOctree(stellarView(camera), buf, weights, 0, cap);
   expect(stats.dynamicPrimCount).toBeGreaterThan(0);
   return readClouds(buf.subarray(0, stats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS), weights);
 }

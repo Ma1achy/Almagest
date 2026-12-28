@@ -1,6 +1,6 @@
 // source: cloud/buildings 18d744f11 planet-land/store.ts
 import { attempt, type Result } from '../../../core/result';
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '../node.ts';
 import { SIDE, type Map2 } from '../../land/relief/surface.ts';
 

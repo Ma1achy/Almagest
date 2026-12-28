@@ -1,4 +1,4 @@
-// source: tools/alien-seas/places.ts (metres, z up from mean sea)
+// source: tools/build/alien/seas-places.ts (metres, z up from mean sea)
 import { broken } from '../../core/result';
 import facts from './places.json';
 

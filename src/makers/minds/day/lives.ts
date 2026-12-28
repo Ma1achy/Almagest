@@ -1,5 +1,5 @@
-import { exp } from '../../../universe/det';
-import { byName } from '../../../core/chain';
+import { exp } from '../../../core/math/det';
+import { byName } from '../../../core/random/chain';
 import { streamOf } from '../../../core/stream/index';
 import { words } from '../../../universe/time/clock';
 import { broken } from '../../../core/result';

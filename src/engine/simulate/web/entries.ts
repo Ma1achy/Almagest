@@ -1,4 +1,4 @@
-import { type Vec3, PC_PER_KM, UNIVERSE_CELL_PC } from '../../../core/camera/frames';
+import { type Vec3, PC_PER_KM, UNIVERSE_CELL_PC } from '../../../core/physics/frames/frames';
 import { DEEPEST, LEAST } from '../../../universe/catalogue/hosts';
 import { FINEST } from '../../../universe/web/tree';
 import { type FarEntries, type LatticeCell, ENTRY_BYTES } from '../../../universe/interface';

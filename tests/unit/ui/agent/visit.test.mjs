@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { unlinkSync, writeFileSync } from 'node:fs';
-import { left, names } from '../../../../tools/look/mcp.mjs';
+import { left, names } from '../../../../tools/cli/mcp.mjs';
 import { onBare, verbs } from '../../../../src/ui/verbs.mjs';
 import { client } from './mcp-client.mjs';
-import { mcp } from '../../../../tools/look/mcp.mjs';
+import { mcp } from '../../../../tools/cli/mcp.mjs';
 import { EventEmitter } from 'node:events';
 
 // Its moon C2-a has ground and air, which some of the examples ask about. The star in the first picture has no such world.

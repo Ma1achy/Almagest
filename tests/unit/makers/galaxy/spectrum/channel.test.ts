@@ -11,9 +11,9 @@ import {
 import { bandScattering } from '../../../../../src/makers/galaxy/spectrum/photometry';
 import { channelExposure, hydrogenLineFlux, compileLineTapLut, drawsClearGas, idealSpectralView, lineTapWavelengthsUm } from '../../../../../src/makers/galaxy/spectrum/lines';
 import type { ObsState } from '../../../../../src/makers/galaxy/obs';
-import { grainK } from '../../../../../src/makers/galaxy/physics/dust/grain';
-import { nuOfUm, umOfNu } from '../../../../../src/core/light/spectrum-domain';
-import { freeFreeEmissivity } from '../../../../../src/makers/galaxy/physics/spectrum/freefree';
+import { grainK } from '../../../../../src/core/physics/light/dust/grain';
+import { nuOfUm, umOfNu } from '../../../../../src/core/physics/light/spectrum-domain';
+import { freeFreeEmissivity } from '../../../../../src/core/physics/light/gas/freefree';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../../../../../src/makers/galaxy/physics/spectrum/passband';
 
 type BandObservation = Parameters<typeof compileBandLut>[0];

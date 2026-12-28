@@ -4,7 +4,7 @@ import { downloadBlob } from '../ui/picture/download';
 import { Glass } from '../ui/drawing/glass';
 import { MenuPage } from '../ui/page/menu';
 import { UniversePage } from '../ui/universe/page';
-import { heard } from '../core/spawn';
+import { heard } from '../core/workers/spawn';
 import type { BareWorld } from './world';
 import { saysOfSave } from '../names/saving/fault';
 

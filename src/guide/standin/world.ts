@@ -1,5 +1,5 @@
 import { child, uniform, type Name } from '../../universe/census/chance';
-import { exp, log, pow } from '../../universe/det';
+import { exp, log, pow } from '../../core/math/det';
 import type { Sun, World } from '../shapes';
 
 type MetresPerS2 = number;

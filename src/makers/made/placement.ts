@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { madeItems } from './things';
 
 export function placedItems(...request: Parameters<typeof madeItems>) {

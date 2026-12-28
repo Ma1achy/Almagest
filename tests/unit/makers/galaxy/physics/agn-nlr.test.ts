@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NLR_ALPHA, NLR_LOG_U, agnNlrLines, nlrBandTable, nlrRatio } from '../../../../../src/makers/galaxy/physics/gas/light/agn';
-import { caseBPerPhoton } from '../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { caseBPerPhoton } from '../../../../../src/core/physics/light/gas/recombination';
 
 const kewley = (x: number) => 0.61 / (x - 0.47) + 1.19;
 const kauffmann = (x: number) => 0.61 / (x - 0.05) + 1.3;

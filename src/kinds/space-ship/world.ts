@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { craftLevels } from '../../engine/simulate/surface/level/craft';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';

@@ -1,6 +1,6 @@
-import { byName, childOf } from '../../../core/chain';
+import { byName, childOf } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { HA_PER_PHOTON, blastRadius } from '../physics/blast';
+import { HA_PER_PHOTON, blastRadius } from '../../../core/physics/dynamics/blast';
 import { YEAR_S, seconds, steps, type Moment } from '../../../universe/time/clock';
 import { nebularTemperature } from '../physics/gas/light/nebula';
 import { drawCensus, type Census, type Complex } from '../physics/nebular/census';

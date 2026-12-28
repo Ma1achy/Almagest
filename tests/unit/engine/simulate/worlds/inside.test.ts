@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { childOf } from '../../../../../src/core/chain';
+import { childOf } from '../../../../../src/core/random/chain';
 import { FIRST, insideOf } from '../../../../../src/makers/worlds/land/inside';
 import { BOTTOM_M, TOP_M, sheet, world } from '../../../../../src/makers/worlds/land/ground/relief';
 

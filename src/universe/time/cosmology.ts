@@ -7,7 +7,7 @@
 // measurement: it is what the CMB branch's own Boltzmann code makes of A_s.
 import { FURTHEST_GYR } from '../census/cosmos';
 import type { Cosmology } from '../interface';
-import { exp, log, pow, sin, turn, whole } from '../det';
+import { exp, log, pow, sin, turn, whole } from '../../core/math/det';
 import { firstLightKelvin as T0, hubbleOver100 as H, lightSpeedKmS, matterShare as OM, ordinaryMatterShare as OB, rippleStrength as S8, rippleTilt as NS } from './cosmic-numbers';
 
 export { H, OM, OB, NS, S8, T0 };

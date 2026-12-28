@@ -1,7 +1,8 @@
-import { cos, exp, log, pow, sin } from '../../universe/det';
-import { atTime, type Elements, type State } from '../orbits/conic';
-import { frameOf, mover, type Piece } from '../record';
-import { add, asinh, clamp, cosh, cross, dot, len, PI, scale, sinh, sub, unit, type Vector3 } from '../orbits/vec';
+import { repelled, type Repulsion } from '../../core/physics/orbits/repulsion';
+import { cos, exp, log, pow, sin } from '../../core/math/det';
+import { atTime, type Elements, type State } from '../../core/physics/orbits/conic';
+import { frameOf, mover, type Piece } from '../ship/record';
+import { add, clamp, cross, dot, len, PI, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
 type Seconds = number;
@@ -88,22 +89,8 @@ mover<Sail>('sail', (p, t) => {
   return { r: scale(out, r), v: scale(add(scale(out, k), on), v / n) };
 });
 
-export interface Repel extends Piece {
-  kind: 'repel';
-  mu: GravityParamM3S2;
-  a: Metres;
-  e: number;
-  x: Vector3;
-  y: Vector3;
-  tp: Seconds;
-}
-mover<Repel>('repel', (p, t) => {
-  const m = Math.sqrt(p.mu / p.a) / p.a * (t - p.tp); let f = asinh(m / (p.e + 1));
-  f = m < 0 ? Math.min(f, -Math.min(-m, asinh(-m / p.e))) : Math.max(f, Math.min(m, asinh(m / p.e)));
-  for (let i = 0; i < 40; i++) { const d = (p.e * sinh(f) + f - m) / (p.e * cosh(f) + 1); f -= d; if (Math.abs(d) < 1e-15 * (1 + Math.abs(f))) break; }
-  const C = cosh(f), S = sinh(f), k = Math.sqrt(p.e * p.e - 1), n = Math.sqrt(p.mu / p.a) / (p.e * C + 1);
-  return { r: add(scale(p.x, p.a * (p.e + C)), p.y, p.a * k * S), v: add(scale(p.x, n * S), p.y, n * k * C) };
-});
+export interface Repel extends Piece, Repulsion { kind: 'repel' }
+mover<Repel>('repel', repelled);
 
 export interface Hook extends Piece {
   kind: 'hook';

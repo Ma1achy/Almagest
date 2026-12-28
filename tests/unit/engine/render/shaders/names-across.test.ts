@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { places } from '../../../../../tools/rules.mjs';
+import { places } from '../../../../../tools/checks/rules.mjs';
 
 const names = (path: string, shader: string) => {
   const sources = [path, shader].map(name => 'src/' + name);
@@ -12,7 +12,7 @@ it.each([
   ['universe/address/field.ts', 'kinds/young-disc/belts/field.wgsl'],
   ['kinds/planet/living/air/earth.ts', 'kinds/planet/living/air/earth.wgsl'],
   ['engine/render/drawn/marks/coats.ts', 'engine/render/drawn/paint/shaders/oil.wgsl'],
-  ['core/matter/types.ts', 'engine/render/matter/base.wgsl'],
+  ['core/physics/matter/types.ts', 'engine/render/matter/base.wgsl'],
   ['names/picture/alpha.ts', 'kinds/planet/shaders/solid-common.wgsl'],
   ['kinds/rock-roof/world.ts', 'kinds/planet/shaders/solid-common.wgsl'],
   ['session/star.ts', 'kinds/star/shaders/star.wgsl'],

@@ -6,7 +6,7 @@ const SHOCK: Groups = [
     [.37284, .45], [.51998, .1], [1.25702, .3], [1.64400, .24]]),
   norm([[.50082, .749], [.49603, .251], [.43642, .03]]),
 ];
-// source: tools/objects/jets-2/radio.py; ESTIMATE past stored range
+// source: tools/studies/objects/jets-2/radio.py; ESTIMATE past stored range
 export const RADIO = { ghz: [.15, 1.4, 8], slope: .65, shortestUm: 3000 } as const;
 const um = (ghz: number) => 299792.458 / ghz;
 export function radioWeights(restUm: number): [number, number, number] {

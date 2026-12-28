@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CELLS, faceOf, nodeAt, direction } from '../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import type { Land } from '../../../../src/makers/worlds/land/ground/relief';
 import { sheet, world } from '../../../../src/makers/worlds/land/ground/relief';
 

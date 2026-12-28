@@ -1,7 +1,7 @@
 import type { UnitInterval } from '../../../core/units';
 import { each } from '../../../core/math/components';
-import { profileMs } from '../../../core/profile';
-import type { Vec3 } from '../../../core/camera/frames';
+import { profileMs } from '../../../core/tape/profile';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 import { direction, faceOf } from '../../../core/math/cube';
 import type { Land } from '../../../makers/worlds/land/ground/relief';
 import type { Fields } from '../fields/index';
@@ -13,7 +13,7 @@ import { jobKey, PERHAPS_PX, type JobSource, type Jobs } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/records/things';
 import { atOnce } from '../../../makers/galaxy/slices';
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './strewn';
 
 export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land }

@@ -1,4 +1,4 @@
-import { turn } from '../det';
+import { turn } from '../../core/math/det';
 
 const angle = { s: 0, c: 0 };
 

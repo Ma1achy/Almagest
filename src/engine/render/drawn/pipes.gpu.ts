@@ -1,4 +1,4 @@
-import { heard, noteFault } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/workers/spawn';
 import { broken } from '../../../core/result';
 import { compiled, type Compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 

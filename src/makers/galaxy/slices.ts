@@ -1,5 +1,5 @@
-import { profileMs } from '../../core/profile';
-import { nextTurn } from '../../core/turn';
+import { profileMs } from '../../core/tape/profile';
+import { nextTurn } from '../../core/workers/turn';
 // source: 4 ms page budget, reserving half for the last step and the handoff.
 export const SLICE_MS = 2;
 export const breath = nextTurn;

@@ -63,7 +63,7 @@ jobs:
       - shell: bash
         run: |
           set +e
-          npx vitest run tests/unit --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
+          npx vitest run tests/unit tools/ --exclude 'tools/studies/objects/**' --shard=${{ matrix.part }}/16 --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
           code=${PIPESTATUS[0]}
           [ "$code" = 0 ] && exit 0
           sed 's/\x1b\[[0-9;]*m//g' out.txt > plain.txt

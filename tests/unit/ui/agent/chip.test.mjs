@@ -2,16 +2,16 @@ import { expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { inflateSync } from 'node:zlib';
-import { barePage, bareGuard } from '../../../../tools/look/bare-page.mjs';
-import { published } from '../../../../tools/look/remote.mjs';
-import { bareFilm } from '../../../../tools/look/bare-film.mjs';
-import { keepingDevice } from '../../../../tools/look/bare-device.mjs';
-import { mcp } from '../../../../tools/look/mcp.mjs';
+import { barePage, bareGuard } from '../../../../tools/cli/session/page-guard.mjs';
+import { published } from '../../../../tools/cli/remote.mjs';
+import { bareFilm } from '../../../../tools/cli/twin/film.mjs';
+import { keepingDevice } from '../../../../tools/cli/twin/device.mjs';
+import { mcp } from '../../../../tools/cli/mcp.mjs';
 import { depthGrey } from '../../../../src/ui/agent/frame-values';
 import { pngOf } from '../../../../src/ui/picture/png';
 import { pictureOf } from '../../../../src/ui/universe/making';
 import { turn } from '../../../../src/ui/flight/moves';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 
 const fakePage = () => {
   const seen = [];

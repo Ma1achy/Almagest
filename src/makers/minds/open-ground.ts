@@ -1,4 +1,4 @@
-import { cos, sin } from '../../universe/det';
+import { cos, sin } from '../../core/math/det';
 import type { PlaceGround } from './faces';
 import { clampScalar, hypot2, TAU_RAD, type Vec3M } from './math';
 import type { MindChange } from './store';

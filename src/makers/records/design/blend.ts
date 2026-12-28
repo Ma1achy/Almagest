@@ -1,4 +1,4 @@
-import { byName, draw } from '../../../core/chain';
+import { byName, draw } from '../../../core/random/chain';
 import { failed, type Result } from '../../../core/result';
 import { untouched, type Bases } from './bases';
 import type { RecordFault } from '../faults';

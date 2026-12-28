@@ -1,8 +1,8 @@
 import {expect,it} from 'vitest';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync,unlinkSync,readFileSync} from 'node:fs';
-import {mcp} from '../../../../tools/look/mcp.mjs';
-import {pairing} from '../../../../tools/look/pair.mjs';
+import {mcp} from '../../../../tools/cli/mcp.mjs';
+import {pairing} from '../../../../tools/cli/session/pair.mjs';
 import {pageRequest} from '../../../../src/ui/agent/verbs.mjs';
 import {parse} from '../../../../src/ui/verbs.mjs';
 
@@ -12,9 +12,9 @@ const ready=rpc(undefined,'notifications/initialized');
 const ask=(name,args={})=>rpc(4,'tools/call',{name,arguments:args});
 it('speaks newline JSON-RPC on stdio with the same structured answer as the CLI',async()=>{
   const lines=[init,ready,rpc(2,'tools/list'),ask('open',{on:'twin'}),ask('do',{verb:'read',args:['counts.bodies']}),ask('close')];
-  const run=(words,input)=>spawnSync(process.execPath,['tools/almagest.mjs',...words],{encoding:'utf8',input});
+  const run=(words,input)=>spawnSync(process.execPath,['tools/cli/almagest.mjs',...words],{encoding:'utf8',input});
   const response=await new Promise((done,no)=>{
-    const child=spawn(process.execPath,['tools/almagest.mjs','mcp']);
+    const child=spawn(process.execPath,['tools/cli/almagest.mjs','mcp']);
     let stdout='',stderr='';
     child.stdout.on('data',d=>{ stdout+=d; if (stdout.split('\n').length>5) child.stdin.end(); });
     child.stderr.on('data',d=>{ stderr+=d; });
@@ -142,9 +142,9 @@ it('only invites loopback on request, keeps a visible mark and ends access on di
   } finally {pair.drop();vi.unstubAllGlobals();}
 });
 it('returns a picture as MCP image content and serves both picture files by byte offset',async()=>{
-  const {pageHost}=await import('../../../../tools/look/remote.mjs');
-  const {start}=await import('../../../../tools/look/driver.mjs');
-  const {pngBytes}=await import('../../../../tools/drawn/files');
+  const {pageHost}=await import('../../../../tools/cli/remote.mjs');
+  const {start}=await import('../../../../tools/cli/session/driver.mjs');
+  const {pngBytes}=await import('../../../../tools/studies/drawn/files');
   const bytes=pngBytes(2,1,Uint8Array.of(4,7,9,255,255,255));
   const server=mcp({launch:async ask=>start(ask,await pageHost({
     call(q) {

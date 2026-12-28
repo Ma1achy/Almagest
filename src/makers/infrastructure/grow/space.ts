@@ -1,4 +1,4 @@
-import { byName, childOf, draw } from '../../../core/chain';
+import { byName, childOf, draw } from '../../../core/random/chain';
 import type { WorldPeopleRecord } from '../../settlements/people/index';
 import type { Metres, Moment, Ratio } from '../../settlements/units';
 import { ruinAgedState, stampAgedElement } from '../age';

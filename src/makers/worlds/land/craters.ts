@@ -1,5 +1,5 @@
 // source: cloud/planet-land-2 planet-surfaces/craters.ts
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import {
   REACH,
   basins,

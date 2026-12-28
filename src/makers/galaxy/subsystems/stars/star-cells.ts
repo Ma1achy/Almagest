@@ -1,4 +1,5 @@
-import { cameraFocalPx, cameraFrame, cameraRotationMatrix, pixelFootprint, type CameraState } from '../../../../core/camera/state';
+import type { StellarView } from '../../scene/stellar/view';
+import { pixelFootprint } from '../../../../core/math/projection';
 import { smoothstep01 } from '../../../../core/math/smooth';
 import { binaryLevel, cellReach, vtCellSize, VT_LEVEL_MAX } from '../../../../universe/web/lattice';
 import { twoRings, type Neighbourhood } from '../../../../universe/web/octree';
@@ -31,11 +32,11 @@ export interface StarWindow extends Neighbourhood {
     coverage(distance: number): number;
 }
 
-export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past: number, ahead = false) {
-  const r = cameraRotationMatrix(camera), { eye, origin, shift } = cameraFrame(camera);
+export function starCells(sight: StellarView, ctx: GalaxyStructureContext, past: number, ahead = false) {
+  const r = sight.rotation, { eye, origin, shift } = sight;
   const [ex, ey, ez] = eye;
-  const focalPx = cameraFocalPx(camera), nearClip = Math.max(camera.nearClip ?? .012, 1.5e-4);
-  const halfX = camera.width / 2, halfY = camera.height / 2;
+  const focalPx = sight.focalPx, nearClip = Math.max(sight.nearClip ?? .012, 1.5e-4);
+  const halfX = sight.widthPx / 2, halfY = sight.heightPx / 2;
   const more = (half: number) => past ? focalPx * Math.tan(Math.min(1.5, Math.atan(half / focalPx) + past)) - half : 0;
   const moreX = more(halfX), moreY = more(halfY);
   const visible = (x: number, y: number, z: number, radius: number) => {
@@ -47,7 +48,7 @@ export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past
     const sx = halfX + (r[0]! * dx + r[1]! * dy + r[2]! * dz) * scale;
     const sy = halfY + (r[3]! * dx + r[4]! * dy + r[5]! * dz) * scale;
     const pad = radius * (focalPx / Math.max(depth - radius, nearClip)) * (ahead ? 1.5 : 1.35) + (ahead ? 40 : 24);
-    return sx + pad >= -moreX && sx - pad <= camera.width + moreX && sy + pad >= -moreY && sy - pad <= camera.height + moreY;
+    return sx + pad >= -moreX && sx - pad <= sight.widthPx + moreX && sy + pad >= -moreY && sy - pad <= sight.heightPx + moreY;
   };
 
   const radial = Math.hypot(ex, ey);
@@ -56,7 +57,7 @@ export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past
   const disc = Math.hypot(Math.max(radial - 3.4, 0), Math.max(Math.abs(ez - mid) - height, 0));
   const sphere = ctx.wEllip > .5 ? 2.4 : Math.max(ctx.params.bulgeSize * 1.4, .22);
   const distance = Math.min(disc, Math.max(Math.hypot(radial, ez) - sphere, 0));
-  const { tOrigin: centre, tRayTarget: target, focus: focusOf } = stellarFocus(camera, distance);
+  const { tOrigin: centre, tRayTarget: target, focus: focusOf } = stellarFocus(sight, distance);
   const levels = stellarLevels(focalPx, target, distance, nearClip);
   const miss = Math.hypot(ex - centre * r[6]!, ey - centre * r[7]!, ez - centre * r[8]!);
   const windows: StarWindow[] = [], extra: StarWindow[] = [];

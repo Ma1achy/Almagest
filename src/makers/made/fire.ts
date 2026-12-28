@@ -1,7 +1,7 @@
-import type { Fume } from '../../core/matter/fume';
-import type { Lamp } from '../../core/light/lamp';
-import type { Vector3 } from '../../core/matter/types';
-import { radiance } from '../../core/light/planck';
+import type { Fume } from '../../core/physics/matter/fume';
+import type { Lamp } from '../../core/physics/light/lamp';
+import type { Vector3 } from '../../core/physics/matter/types';
+import { radiance } from '../../core/physics/light/planck';
 import { fumesOf, lampsOf, type Line } from './core';
 
 export function firesIn(line: Line): Fume[] {

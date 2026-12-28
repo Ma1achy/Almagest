@@ -1,5 +1,5 @@
-import * as det from '../det';
-import { byName } from '../../core/chain';
+import * as det from '../../core/math/det';
+import { byName } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { isPlace, type StarPlace } from '../address';
 import type { Moment } from '../time/clock';

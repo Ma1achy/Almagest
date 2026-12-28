@@ -1,5 +1,5 @@
 import { faceOf } from '../../core/math/cube';
-import { universeFrame, type Frame, type Vec3 } from '../../core/camera/frames';
+import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/frames';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';

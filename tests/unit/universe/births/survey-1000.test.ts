@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { systemAt } from '../../../../src/universe/births/face';
 import { YEAR_S } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
-import { AU, DAY, EARTH_KG, EARTH_M, kepler3, stars, type StarSystem } from '../../../../src/universe/systems/record';
+import { AU, DAY, EARTH_KG, EARTH_M, stars, type StarSystem } from '../../../../src/universe/systems/record';
+import { kepler3 } from '../../../../src/core/physics/orbits/period';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
 
 describe('1,000 generated systems beside published astronomical surveys', () => {

@@ -1,4 +1,4 @@
-import { profileMs } from '../../core/profile';
+import { profileMs } from '../../core/tape/profile';
 import { TILE, type Vec3 } from '../interface';
 import { above, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
 import { findPeaks, judge, nearOf, patches, pullOn, type Chain, type Patch, type Peaks } from './peaks';

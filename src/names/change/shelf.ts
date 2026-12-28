@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import type { Settings } from '../../universe/common';
 import { saveKey, universeKey, UniverseChanges } from './updates';
 import type { Snapshot } from './log';

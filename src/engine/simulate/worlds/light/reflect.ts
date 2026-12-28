@@ -1,7 +1,7 @@
 import type { Body } from '../../../../universe/systems/record';
 import type { Sphere } from '../scene';
-import type { Bands } from '../../../../core/light/bands';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Bands } from '../../../../core/physics/light/bands';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { each } from '../../../../core/math/components';
 
 export function sentAt(table: Table, um: number): number {

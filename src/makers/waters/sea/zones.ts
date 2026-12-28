@@ -1,6 +1,6 @@
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { boilingWarmthK, freezingWarmthK, type LiquidRecord } from '../liquids';
 import type { WildSeaZone } from '../depth';
 

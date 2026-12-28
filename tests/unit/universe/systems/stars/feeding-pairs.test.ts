@@ -5,7 +5,7 @@ import { skinMap, warmMap } from '../../../../../src/kinds/star/feeding/star';
 import { FEED_OFFSETS, feedingRows, FeedingRows, ringTable } from '../../../../../src/kinds/star/feeding/index';
 import { pairOf } from '../../../../../src/kinds/star/feeding/pair';
 import { feedingState, feedsOf, PAIRS, pairSystem, steadyOver, throughAt, type Feeds, type PairName } from '../../../../../src/universe/systems/stars/feeding';
-import { fall, gradient, innerPoint, lobe, potential } from '../../../../../src/universe/systems/orbits/roche';
+import { fall, gradient, innerPoint, lobe, potential } from '../../../../../src/core/physics/orbits/roche';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 
 const feeds = (n: PairName): Feeds => { const s = pairSystem({ seed: 1, mass: 1, age: 5, metals: 0, compact: n }); return feedsOf(s.bodies[0]!, s.bodies[1]!, s.bodies[1]!.day, 1, 0); };

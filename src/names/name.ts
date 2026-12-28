@@ -1,4 +1,4 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { unhandled } from '../core/result';
 import type { Address, Vec3 } from '../universe/interface';
 import { TILE } from '../universe/interface';

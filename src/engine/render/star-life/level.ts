@@ -1,6 +1,6 @@
-import type { CameraState } from '../../../core/camera/state';
-import { convert, PC_PER_KM, type Vec3 } from '../../../core/camera/frames';
-import { cameraIn } from '../../../core/camera/view-axes';
+import type { CameraState } from '../camera/flight/state';
+import { convert, PC_PER_KM, type Vec3 } from '../../../core/physics/frames/frames';
+import { cameraIn } from '../camera/flight/view-axes';
 import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';
 import type { FlatScene } from '../debug-picture/scene';

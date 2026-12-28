@@ -1,4 +1,4 @@
-// source: tools/objects/nebula-physics/ref/net.py and its random draws in net.json
+// source: tools/studies/objects/nebula-physics/ref/net.py and its random draws in net.json
 import data from './map.json';
 import buildSrc from './build.wgsl?raw';
 import { NET_N, type NetName, netShape } from './channels';

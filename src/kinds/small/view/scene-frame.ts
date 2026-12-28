@@ -1,5 +1,5 @@
-import type { FlightFrames } from '../../../core/camera/state';
-import type { Frame } from '../../../core/camera/frames';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
+import type { Frame } from '../../../core/physics/frames/frames';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { smallFrameId, type SmallThing } from '../../../makers/made/small/thing';
 

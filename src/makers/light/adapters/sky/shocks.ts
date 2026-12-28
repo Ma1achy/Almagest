@@ -9,7 +9,7 @@ export function shockEmission(
   r: GasCloudRecord, band: SpectralBand, parts: EmissionPart[], areaM2: number, volumeCm3: number,
   hydrogenDensityCm3: number, electronDensityCm3: number, plasmaFrequencyHz: number, cosmicRayScale: number,
 ): void {
-  // source: Radiative + Sedov shock (Dopita & Sutherland 1996, makers/galaxy/physics/remnant/laws.ts shockHbeta, flow-spectra.ts SHOCK).
+  // source: Radiative + Sedov shock (Dopita & Sutherland 1996, core/physics/dynamics/remnant.ts shockHbeta, flow-spectra.ts SHOCK).
   // source: Post-shock T = (3/16) mu m_p v^2 / k_B X-rays & SNR synchrotron.
   const vKmS = Math.max(40, r.shockSpeedKmS ?? 250);
   const tShockK = Math.min(5e8, Math.max(2e4, 1.38e5 * (vKmS / 100) ** 2));

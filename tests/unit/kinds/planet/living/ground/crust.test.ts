@@ -6,7 +6,7 @@ import { WORLDS, type Planet } from '../../../../../../src/makers/worlds/living/
 import { globeOf, livingSheet } from '../../../../../../src/makers/worlds/living/ground/relief';
 import { OLD_LANDS, livingPlanet } from '../../../../../../src/makers/worlds/living/of-body';
 import { belowMaps } from '../../../../../../src/kinds/planet/maps/below';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 import { makeSystem } from '../../../../../../src/universe/systems/make';
 
 const R = 6.371e6, round = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = i * 2.399963, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });

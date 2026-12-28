@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { cameraViewKey } from '../../../../../src/core/camera/state';
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { cameraViewKey } from '../../../../../src/engine/render/camera/flight/state';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { findPlace } from '../../../../../src/app/bench/places';
 import { poses } from '../../../../../src/app/bench/pose';
 import { baseline, compareRuns, costs, difference, type Trial } from '../../../../../src/app/measure/bench/repeated';

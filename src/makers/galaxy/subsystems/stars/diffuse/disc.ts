@@ -1,6 +1,6 @@
 import { VolumeKind } from '../../../types';
 import { KNOT_LIFE, YOUNG_LIFE, discMetals, thickMetals, youngPlace } from '../../../physics/galaxy-model';
-import { SCENE_RD } from '../../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../../core/physics/dynamics/dynamics-units';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../../../../universe/stream/names';
 import { SplatComponent } from '../../../types';

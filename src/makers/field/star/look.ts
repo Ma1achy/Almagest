@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Inventory } from '../../../universe/elements';
 import { smooth } from '../../../universe/systems/chance';
 import type { Moment } from '../../../universe/time/clock';

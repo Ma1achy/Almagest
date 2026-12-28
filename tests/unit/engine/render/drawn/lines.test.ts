@@ -13,7 +13,7 @@ import { inclKeep, type Drawings, drawPoints, penOf } from '../../../../../src/e
 import { spiralArmAngleAtR, evalYoungMidplaneZ } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { allRibbons, ribbonRows, hatchRows, beaded, beads, beadKey, repeats, linesOf, limbsOf } from '../../../../../src/engine/render/drawn/marks/ribbon';
 import { drawnScene } from '../../../../../src/engine/render/drawn/placement/anchors';
-import { defaultCamera, projectPoint3DToScreen } from '../../../../../src/core/camera/state';
+import { defaultCamera, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
 import { MODES } from '../../../../../src/engine/render/drawn/marks/paper';
 import { limbAlphas } from '../../../../../src/engine/render/drawn/lines/galaxy/shells';

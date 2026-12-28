@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byElementShare } from '../../../../../tools/universe/element-order';
+import { byElementShare } from '../../../../../tools/measure/universe/element-order';
 
 it('ranks each element group at the selected point, with absent readings after zero', () => {
   const reading = (id: string, value: number | null) => ({ id, answer: { value } });

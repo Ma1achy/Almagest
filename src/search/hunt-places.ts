@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../core/result';
-import { dot, sub, unit } from '../journey/orbits/vec';
+import { dot, sub, unit } from '../core/math/vec';
 import { numberOf } from '../names/number';
 import { webCentreMpc } from '../session/flight/web';
 import { placeOf, mpcOf } from '../universe/catalogue/index';

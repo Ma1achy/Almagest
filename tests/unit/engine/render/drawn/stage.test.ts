@@ -1,7 +1,7 @@
 import { type DrawnScene, drawnScene } from '../../../../../src/engine/render/drawn/placement/anchors';
 import { readFileSync } from 'node:fs';
 import { firstDots } from '../../../../../src/engine/render/drawn/lines/dots';
-import { type CameraState, defaultCamera } from '../../../../../src/core/camera/state';
+import { type CameraState, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { beforeAll, vi, describe, it, expect } from 'vitest';
 import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { recorder } from './recorder';

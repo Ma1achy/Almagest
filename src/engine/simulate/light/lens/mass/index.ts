@@ -1,7 +1,7 @@
 import { broken } from '../../../../../core/result';
 import type { GalaxyPotential } from '../../../../../makers/galaxy/physics/potential';
 import type { Disc } from '../../../../../makers/galaxy/physics/disc';
-import { G } from '../../../../../core/math/dynamics-units';
+import { G } from '../../../../../core/physics/dynamics/dynamics-units';
 import { bend, empty, hernquist, nfw, nfwParameters, pointMass, positive, sis, type Lens, type Vec } from './fields';
 import { integrate } from '../../../../../core/math/quadrature';
 

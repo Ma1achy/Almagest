@@ -1,5 +1,5 @@
-import type { CameraState } from '../../../../core/camera/state';
-import { eyeNearby } from '../../../../makers/galaxy/scene/units';
+import type { CameraState } from '../flight/state';
+import { eyeNearby } from '../grid';
 import type { ProceduralGalaxyParams } from '../../../../makers/galaxy/types';
 import type { ObsState } from '../../../../makers/galaxy/obs';
 import { heatObs } from './heat';

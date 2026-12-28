@@ -1,4 +1,4 @@
-import { positionAt, separationPc, type Frame, type Vec3 } from '../../../core/camera/frames';
+import { positionAt, separationPc, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
 import type { FoundWay, WayKnot } from '../../../makers/ways/search';
 import { Shape, type FlatScene } from '../debug-picture/scene';
 import type { Cell, Extent, Eye, WorldLevel } from '../level/world';

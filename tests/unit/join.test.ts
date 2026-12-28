@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { addedBreaches, outside, readResults, redThenGreen } from '../../tools/join.mjs';
-import type { Listed } from '../../tools/rules.mjs';
+import { addedBreaches, outside, readResults, redThenGreen } from '../../tools/checks/join.mjs';
+import type { Listed } from '../../tools/checks/rules.mjs';
 
 const report = (status: string, ...tests: [string, string][]) => readResults({ testResults: [{ status, assertionResults: tests.map(([fullName, status]) => ({ fullName, status })) }] });
 const none = report('failed'), nothing = readResults(null);
@@ -19,7 +19,7 @@ it('one that is green without it, red with it, or never runs, does not', () => {
   expect(redThenGreen(none, report('passed', ['a', 'skipped'])).ok).toBe(false);
 });
 it('names what lies outside the job', () => {
-  expect(outside(['src/kinds/fern/a.ts', 'src/kinds/fern-tree/a.ts', 'tests/unit/a.test.ts', 'tools/slop.json', 'src/core/a.ts'], ['src/kinds/fern/', 'src/core/a.ts'])).toEqual(['src/kinds/fern-tree/a.ts']);
+  expect(outside(['src/kinds/fern/a.ts', 'src/kinds/fern-tree/a.ts', 'tests/unit/a.test.ts', 'tools/checks/slop/slop.json', 'src/core/a.ts'], ['src/kinds/fern/', 'src/core/a.ts'])).toEqual(['src/kinds/fern-tree/a.ts']);
 });
 it('a breach put on the list is found, also a second of the same text; one of a rule that is new is not', () => {
   const a: Listed = { rule: 'clock', key: 'a' }, b: Listed = { rule: 'switch', key: 'b' };

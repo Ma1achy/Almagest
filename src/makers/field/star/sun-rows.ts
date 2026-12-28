@@ -1,5 +1,5 @@
 // source: cloud/stars-look-3 star.py, look.py
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { groupOf, mirrored, rand, starPairs, type Draw, type Pair, type StarBelts } from './sun-groups';
 
 export interface SunStar {

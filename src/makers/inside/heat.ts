@@ -1,5 +1,6 @@
 import { solid } from '../../universe/systems/bodies';
-import { EARTH_KG, EARTH_M, G } from '../../universe/systems/record';
+import { EARTH_KG, EARTH_M } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { BodyClass, InsideBodyInput, TectonicRegime } from './records';
 
 // source: Turcotte & Schubert 2002 Geodynamics Table 4.2 bulk silicate Earth radiogenic power at 4.5 Gyr (~5.0e-12 W/kg)

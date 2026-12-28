@@ -1,3 +1,4 @@
+import { stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
@@ -7,8 +8,8 @@ import {
   projectPoint3DToScreen,
   zoomOrbitAtScreenPoint,
   screenPointToGalaxyTarget3D,
-} from '../../../../../src/core/camera/state';
-import { computeSharedViewDepthSlabs } from '../../../../../src/core/math/depth-slabs';
+} from '../../../../../src/engine/render/camera/flight/state';
+import { computeSharedViewDepthSlabs } from '../../../../../src/engine/render/camera/flight/depth-slabs';
 import { fbm3d, vnoise2d } from '../../../../../src/universe/stream/noise';
 import { pcg4d, randF32 } from '../../../../../src/core/random/rng';
 import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../../src/universe/stream/names';
@@ -26,7 +27,8 @@ import {
   SURVEY_PRESETS,
 } from '../../../../../src/makers/galaxy/spectrum/spectra';
 import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS } from '../../../../../src/makers/galaxy/types';
-import type { ObsState, PersistentGalaxyState } from '../../../../../src/makers/galaxy/obs';
+import type { ObsState } from '../../../../../src/makers/galaxy/obs';
+import type { PersistentGalaxyState } from '../../../../../src/engine/render/camera/persistent';
 import { makeTestObs } from './observation';
 
 export function checkBuffers() {
@@ -222,11 +224,11 @@ export function checkBuffers() {
       cam.panGal = [1.1, 0.3, 0.0];
       const dynBuf = new Float32Array(4096 * RADIATIVE_SPLAT_3D_FLOATS);
       const lodW = new Float32Array(8192);
-      const s1 = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 4096, true);
+      const s1 = refiner.updateDynamicOctree(stellarView(cam), dynBuf, lodW, 100, 4096, true);
       expect(s1.dynamicPrimCount).toBeGreaterThan(0);
       expect(s1.cellMisses).toBeGreaterThan(0);
 
-      const s2 = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 4096, false);
+      const s2 = refiner.updateDynamicOctree(stellarView(cam), dynBuf, lodW, 100, 4096, false);
       expect(s2.dynamicPrimCount).toBe(s1.dynamicPrimCount);
       expect(s2.cellMisses).toBe(0);
       expect(s2.cellHits).toBeGreaterThan(0);

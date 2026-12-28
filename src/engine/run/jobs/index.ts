@@ -1,5 +1,5 @@
-import { profileMs } from '../../../core/profile';
-import { isMobile } from '../../../core/browser';
+import { profileMs } from '../../../core/tape/profile';
+import { isMobile } from '../../../core/runtime/browser';
 import { workerCrew, type CrewPort } from './crew';
 import { Jobs } from './queue';
 import { Memory, memoryBytes } from '../memory/usage';

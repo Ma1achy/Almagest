@@ -1,4 +1,4 @@
-import { childOf, draw } from '../../../core/chain';
+import { childOf, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { atomicMassU, emptyInventory, inventory, totalMass, type Inventory } from '../../../universe/elements';

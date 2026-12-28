@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../src/core/camera/state';
+import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../src/engine/run/config/debug-overlay';
 import { workerCrew, type CrewCall } from '../../../src/engine/run/jobs/crew';
 import { Jobs } from '../../../src/engine/run/jobs/queue';

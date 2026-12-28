@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { universeFrame, type Vec3 } from '../../../../../src/core/camera/frames';
+import { universeFrame, type Vec3 } from '../../../../../src/core/physics/frames/frames';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { OpenGalaxies } from '../../../../../src/session/galaxy/galaxies';
 import { addressRow, keyOf, openCatalogue } from '../../../../../src/universe/catalogue/index';

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { newerThan } from '../../../tools/look/newer.mjs';
+import { newerThan } from '../../../tools/cli/session/newer.mjs';
 
 it('finds a source file changed after the page was built, however deep', () => {
   const folder = mkdtempSync(join(tmpdir(), 'built-')), deep = join(folder, 'a', 'b'), file = join(deep, 'c.ts');

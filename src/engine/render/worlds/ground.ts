@@ -1,7 +1,8 @@
-import { cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera/state';
-import { convert } from '../../../core/camera/frames';
-import { viewAxes } from '../../../core/camera/view-axes';
-import type { Vector3 } from '../../../core/light/sunlight';
+import { cameraPlace, type CameraState } from '../camera/flight/state';
+import { type FlightFrames } from '../../../core/physics/frames/flight';
+import { convert } from '../../../core/physics/frames/frames';
+import { viewAxes } from '../camera/flight/view-axes';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export interface Ground {
   origin: Vector3;

@@ -1,5 +1,5 @@
 import { direction, faceOf, onFace } from '../../core/math/cube';
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import type { Moment } from '../../universe/time/clock';
 import type { BuildingSample, GroundSample, WayGroundSource } from './ground-sample';
 

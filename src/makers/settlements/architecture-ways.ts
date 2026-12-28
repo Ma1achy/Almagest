@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import archRaw from '../made/architecture/records.json';
 import { kelvinToCelsius, type Kelvin, type Metres } from './units';
 

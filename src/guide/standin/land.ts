@@ -1,5 +1,5 @@
 import { child, uniform, type Name } from '../../universe/census/chance';
-import { cos, exp, log, pow, sin } from '../../universe/det';
+import { cos, exp, log, pow, sin } from '../../core/math/det';
 import type { State } from './world';
 
 type Degrees = number;

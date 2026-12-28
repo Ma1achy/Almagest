@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { failed, succeeded, type Result } from '../../core/result';
 import { surfaceOf } from '../../session/star-systems/scene';
 import { held } from '../../makers/worlds/living/ground/relief';

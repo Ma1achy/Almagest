@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type Vector3 } from '../../../../../src/core/light/sunlight';
+import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const OPEN: SkyCut = { x: 0, y: 1, at: -9 };
 const U: Vector3 = [0.6, 0.6, 0.6];

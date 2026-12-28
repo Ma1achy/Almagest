@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 export interface Name { hi: number; lo: number }
 
 function mix(x: number) {

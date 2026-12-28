@@ -1,6 +1,6 @@
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import { streamOf } from '../../../core/stream/index';
-import { cos, sin } from '../../../universe/det';
+import { cos, sin } from '../../../core/math/det';
 import { SECOND, words, type Moment } from '../../../universe/time/clock';
 import { isFemaleBeing, lifeInSlotAtYear, type BeingId } from './lives';
 import { addVec3, mixVec3, TAU_RAD, turnFlatVec3, type Vec3M } from '../math';

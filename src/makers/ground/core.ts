@@ -1,6 +1,6 @@
 // source: cloud/ground-close (core/), cloud/photo-real (valley/); coords in m
-import { madeRecord } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
+import { madeRecord } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
 import { OTHERS, RIVERS, withLand, type Core, type Other, type River } from './abi';
 
 export const isRiver = (m: string): m is River => m in RIVERS;

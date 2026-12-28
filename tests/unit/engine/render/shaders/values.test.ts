@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
-import { differences } from '../../../../../tools/moves/text.mjs';
+import { differences } from '../../../../../tools/checks/bindings/text.mjs';
 // @ts-expect-error plain JavaScript, without types
-import { valued } from '../../../../../tools/moves/values.mjs';
+import { valued } from '../../../../../tools/checks/bindings/values.mjs';
 
 const say = (a: string, b: string): string[] => differences(a, b, valued);
 const f = (body: string, before = '') => `${before}\nvar<private> rows: array<vec4f, 64>;\nfn g(x: u32) -> u32 { return x; }\nfn f(at: u32, y: f32, k: i32) -> f32 { ${body} }`;

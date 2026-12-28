@@ -1,5 +1,5 @@
 import { attempt } from '../../../../core/result';
-import { noteFault } from '../../../../core/spawn';
+import { noteFault } from '../../../../core/workers/spawn';
 import { type GpuMemory, textureBytes } from './size';
 
 export class GpuMemoryTracker implements GpuMemory {

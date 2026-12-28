@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { attempt, attemptAsync, broken, failed, succeeded, type Result } from '../../core/result';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
 

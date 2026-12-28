@@ -1,9 +1,9 @@
-import { madeRecord } from '../../core/maker-request';
+import { madeRecord } from '../../core/loading/maker-request';
 // source: cloud/alien-seas-2 planet-ocean/src/alien
 import { asked, type Sea } from '../alien/life-core/sea.ts';
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../craft/laid/scene';
-import type { Lamp } from '../../core/light/lamp';
-import { wasmCore } from '../../core/wasm';
+import type { Lamp } from '../../core/physics/light/lamp';
+import { wasmCore } from '../../core/loading/wasm';
 import { SEA_PLACES, type SeaPlace, type SeaView, lampStands, seaSeen } from './places';
 
 interface Core {

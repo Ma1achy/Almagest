@@ -1,7 +1,7 @@
 // source: cloud/engine-light e6a4ee21
 import { expect, it } from 'vitest';
 import { beside, stand } from '../../../../../src/makers/worlds/standing';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const OLD = {"stand":[[34759.1407,0.999999583,0.000677400723,0.000611776039,1.7,232.646292,-4,5.00001531,64,0.945786151],[84995.6408,0.999999583,0.000677400723,0.000611776039,1.7,121.046332,-4,20.0001207,109,0.855799891]],"beside":[0.820927124,0.568378093,0.055,-0.237270782,0.25191031,0.938213074,0.87023065,79.4436398]} as Record<string, unknown>;
 const unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

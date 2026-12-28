@@ -3,7 +3,7 @@ import { watch } from '../../../../src/app/measure/frame/watch';
 import { frameReports, watchFrames } from '../../../../src/app/measure/frame/late';
 import { spanLog } from '../../../../src/engine/run/profile/span-log';
 import { chipTimes } from '../../../../src/engine/render/debug-picture/time.gpu';
-import { keepingDevice } from '../../../../tools/look/bare-device.mjs';
+import { keepingDevice } from '../../../../tools/cli/twin/device.mjs';
 import { verbs, parse } from '../../../../src/ui/verbs.mjs';
 
 it('reports the 40 ms maker, repeated buffer, arriving tiles, pipelines and delayed chip time on their own frames', async () => {

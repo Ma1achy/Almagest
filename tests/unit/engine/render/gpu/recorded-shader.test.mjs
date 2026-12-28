@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createContext, runInContext } from 'node:vm';
-import { recordDevice } from '../../../../../tools/look/record.mjs';
-import { shader } from '../../../../../tools/look/shader.mjs';
+import { recordDevice } from '../../../../../tools/cli/inspect/record.mjs';
+import { shader } from '../../../../../tools/cli/inspect/shader.mjs';
 
 it('runs a shader on the device that supplied it to the page', async () => {
   const submitted = [];

@@ -1,5 +1,5 @@
 import type { FrameTelemetry } from './telemetry';
-import type { CameraState } from '../../../core/camera/state';
+import type { CameraState } from '../camera/flight/state';
 import type { PointSourceBuffer } from '../points/buffer.gpu';
 import type { ProceduralGalaxyParams } from '../../../makers/galaxy/types';
 import type { ObsState } from '../../../makers/galaxy/obs';

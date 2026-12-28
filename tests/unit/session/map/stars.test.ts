@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { aimCamera, cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { positionAt, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../../src/core/camera/frames';
+import { aimCamera, cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
+import { positionAt, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../../src/core/physics/frames/frames';
 import { scenarioState } from '../../engine/run/config/scenario-state';
 import { twoSuns } from '../../../../src/engine/simulate/worlds/scene';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../src/engine/render/camera/optics';
@@ -9,9 +9,10 @@ import { detectorUniforms, idealCamera } from '../../../../src/engine/render/cam
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../src/makers/galaxy/scene/stellar/populations';
 import { StellarField } from '../../../../src/engine/render/points/stellar/footprint.gpu';
-import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
+import { projectedFraction, stellarView } from '../../../../src/engine/render/camera/flight/stellar';
 import { PopulationWeights } from '../../../../src/makers/galaxy/scene/stellar/partition';
-import { galaxyScale, renderGrid } from '../../../../src/makers/galaxy/scene/units';
+import { galaxyScale } from '../../../../src/makers/galaxy/scene/units';
+import { renderGrid } from '../../../../src/engine/render/camera/grid';
 import { seenObs } from '../../../../src/engine/render/camera/senses/seen';
 import { compileBandLut, resolveBandWavelengthsUm } from '../../../../src/makers/galaxy/spectrum/spectra';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars } from '../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
@@ -117,7 +118,7 @@ function galaxy(model = ctx) {
   population.setResident(baseStars, model.params.solarNeighbourhood ? kpcPerUnit : undefined);
   return (camera: CameraState) => {
     const eye = cameraEye(camera), { limit, sky, members } = picture(camera);
-    const { dynamicPrimCount } = refiner.updateDynamicOctree(camera, dynamic, fades, baseCount, cap, false, undefined, projectedFraction(camera));
+    const { dynamicPrimCount } = refiner.updateDynamicOctree(stellarView(camera), dynamic, fades, baseCount, cap, false, undefined, projectedFraction(camera));
     const weights = population.compute(data.resolvedStarLum1e6LsunR, baseStars, dynamic, fades, 0, baseCount + dynamicPrimCount, 0, eye);
     const groups = near.list(wholeSky(eye, limit));
     const count = field.project(data, camera, resolvedStarFracOf(params, ctx));
@@ -186,13 +187,13 @@ it('resolves distant cells only when they cover the picture, including prefetche
   refiner.setModel('map', ctx, data.resolvedStarLum1e6LsunR);
   const wide = view(unitsFromLy(80000), [.25, -.55, .8]);
   const narrow = { ...wide, fovYDeg: 3 };
-  const cells = (camera: CameraState) => refiner.generatePrefetchCellsForPoses([camera], new Set(), 100);
+  const cells = (camera: CameraState) => refiner.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 100);
   expect(cells(wide)).toHaveLength(0);
   expect(cells(narrow).length).toBeGreaterThan(0);
   const cap = tierBudgets(params.qualityTier).octreeDynamicCap;
   const records = new Float32Array(cap * stride), weights = new Float32Array(cap);
   const count = (camera: CameraState) => {
-    const { dynamicPrimCount } = refiner.updateDynamicOctree(camera, records, weights, 0, cap);
+    const { dynamicPrimCount } = refiner.updateDynamicOctree(stellarView(camera), records, weights, 0, cap);
     return weights.subarray(0, dynamicPrimCount).filter(w => w > 0).length;
   };
   expect(count(wide)).toBe(0);
@@ -204,7 +205,7 @@ it('refreshes the resident weights for a new eye even when no octree slots are d
   const refiner = new CameraStarfieldRefiner(), empty = new Float32Array();
   refiner.setModel('map', ctx, data.resolvedStarLum1e6LsunR);
   const unchanged = (distanceLy: number) =>
-    refiner.updateDynamicOctree(view(unitsFromLy(distanceLy)), empty, empty, 0, 0).weightsUnchanged;
+    refiner.updateDynamicOctree(stellarView(view(unitsFromLy(distanceLy))), empty, empty, 0, 0).weightsUnchanged;
   expect(unchanged(100)).toBe(false);
   expect(unchanged(100)).toBe(true);
   expect(unchanged(3000)).toBe(false);

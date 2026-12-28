@@ -2,7 +2,7 @@ import type { DeformationMap, MapSample } from './deformation';
 import { KAPPA_D } from '../physics/gas/light/metallicity';
 import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
 import { radialPair } from '../physics/gas/structure/columns';
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../generated/abi.gen';

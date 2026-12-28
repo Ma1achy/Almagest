@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import mhd from '../../../../../../../tools/ism-distill/mhd256.json';
+import mhd from '../../../../../../../tools/measure/ism/baselines/mhd256.json';
 import { params as p } from '../../../../../../../src/makers/galaxy/physics/data/params';
 import { eddyStrain, SHEAR_SAMPLES } from '../../../../../../../src/makers/galaxy/physics/gas/field';
 import { localDust } from '../../../../../../../src/makers/galaxy/physics/gas/structure/layers';

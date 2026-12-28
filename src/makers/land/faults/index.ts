@@ -1,6 +1,6 @@
 // source: cloud/faults-and-fire
-import { madeRecord } from '../../../core/maker-request.ts';
-import { wasmCore, type Exports } from '../../../core/wasm.ts';
+import { madeRecord } from '../../../core/loading/maker-request.ts';
+import { wasmCore, type Exports } from '../../../core/loading/wasm.ts';
 
 export const FAULTS = ['ridge-air', 'ridge-stand', 'ridge-down', 'columns', 'rope', 'rope-close', 'lake', 'rift-air', 'scarp', 'slip', 'slip-stand', 'cone', 'ash', 'neck', 'folds', 'shield-rim', 'shield-space', 'ice', 'io', 'mud', 'maar', 'skylight', 'wrinkle', 'ladder-0', 'ladder-1', 'ladder-2', 'ladder-3', 'ladder-4', 'ridge-high', 'ice-air'] as const;
 export type Fault = (typeof FAULTS)[number];

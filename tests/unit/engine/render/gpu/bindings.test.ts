@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 // @ts-expect-error a tool without types
-import { faultsOf, usedBy } from '../../../../../tools/moves/bindings.mjs';
+import { faultsOf, usedBy } from '../../../../../tools/checks/bindings/bindings.mjs';
 
 const CODE = `
 @group(0) @binding(0) var<uniform> frame: vec4f;

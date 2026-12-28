@@ -1,12 +1,12 @@
 import type { PlaceContext } from '../../engine/run/things/kind';
-import type { Lamp } from '../../core/light/lamp';
+import type { Lamp } from '../../core/physics/light/lamp';
 import { grownCell } from '../../engine/run/things/made-land';
 import type { Ground as Grown } from '../../makers/flora/sites/grown';
 import { item, laidKind } from '../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../makers/craft/laid/shapes';
 import type { Vector3 } from '../../makers/craft/laid/scene';
 import { grows } from '../../makers/worlds/site-place';
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { along } from '../../makers/alien/living-ground/kit.ts';
 import { type Land, landOf, lightAt } from '../../makers/alien/wild/claim';
 import { plants, sizeOf } from '../../makers/alien/wild/stand';

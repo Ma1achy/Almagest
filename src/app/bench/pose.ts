@@ -1,5 +1,7 @@
-import { convert, convertVector, positionAt, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../core/camera/frames';
-import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '../../core/camera/state';
+import { convert, convertVector, positionAt, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../core/physics/frames/frames';
+import { defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { type FlightFrames } from '../../core/physics/frames/flight';
 import { succeeded } from '../../core/result';
 import { along, cross, mul, unit } from '../../engine/simulate/solid/geometry/vec';
 import { AU_M } from '../../engine/simulate/worlds/scene';

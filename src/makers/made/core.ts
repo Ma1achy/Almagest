@@ -1,8 +1,8 @@
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 // source: cloud/space-builders, space-stations, spacecraft, instruments
-import { madeRecord, makerRequest } from '../../core/maker-request';
-import { wasmCore } from '../../core/wasm';
-import type { Vector3 } from '../../core/matter/types';
+import { madeRecord, makerRequest } from '../../core/loading/maker-request';
+import { wasmCore } from '../../core/loading/wasm';
+import type { Vector3 } from '../../core/physics/matter/types';
 
 export const TRIANGLE = 19;
 export type Line = string;

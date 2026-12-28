@@ -1,7 +1,7 @@
-import { noteFault } from '../core/spawn';
+import { noteFault } from '../core/workers/spawn';
 import { attempt, attemptAsync } from '../core/result';
-import { nextTurn } from '../core/turn';
-import { profileMs } from '../core/profile';
+import { nextTurn } from '../core/workers/turn';
+import { profileMs } from '../core/tape/profile';
 import type { Sky } from '../universe/catalogue';
 import { lawsAt, nowIn, type Now } from '../universe/time/now';
 import type { StarPlace } from '../universe/address';

@@ -10,7 +10,7 @@ import {
   planRegionSettlements,
 } from '../../../../../src/makers/settlements';
 import { LAND } from '../../simulate/settlements/land';
-import { universeFrame, childFrame } from '../../../../../src/core/camera/frames';
+import { universeFrame, childFrame } from '../../../../../src/core/physics/frames/frames';
 import { makeSettlementLevels, buildPeopleWorldMaps, makeSettlementHeightChange, runSettlementsVerb } from '../../../../../src/engine/render/settlements';
 import type { World } from '../../../../../src/engine/render/level/world';
 import { makeTestEye, sampleLevels } from '../level/sample';

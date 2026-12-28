@@ -1,4 +1,4 @@
-// rows of SHELL: written by tools/rows/write.mjs, do not edit
+// rows of SHELL: written by tools/build/rows/write.mjs, do not edit
 const SHELL_ROWS: u32 = 6u;
 const SHELL_RADII: u32 = 0u;  // mean, least, most, behind
 const SHELL_MAPS: u32 = 1u;  // shapeX, shapeY, lightX, lightY

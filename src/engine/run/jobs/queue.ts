@@ -1,4 +1,4 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
 import type { Shelf } from '../memory/shelf';
 import type { Memory } from '../memory/usage';

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { withRows } from '../../../../../src/core/memory/table';
-import { blocks } from '../../../../../tools/rows/blocks';
-import { numbers } from '../../../../../tools/rows/numbers';
-import { grid, values } from '../../../../../tools/rows/values';
+import { blocks } from '../../../../../tools/build/rows/blocks';
+import { numbers } from '../../../../../tools/build/rows/numbers';
+import { grid, values } from '../../../../../tools/build/rows/values';
 
 for (const table of [grid, ...values.map(([, values]) => values)]) {
   it(`restores each number in ${table.prefix} from the processor's record`, () => {

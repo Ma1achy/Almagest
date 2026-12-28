@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { places } from '../../../../../tools/rules.mjs';
+import { places } from '../../../../../tools/checks/rules.mjs';
 
 const files = new Map<string, string>();
 for (const root of ['src/engine/render/drawn/lines', 'src/engine/render/drawn/sheets']) {

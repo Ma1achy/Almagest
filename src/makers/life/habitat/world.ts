@@ -1,4 +1,4 @@
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 import { phase, rate, seconds, steps, YEAR_S, type Moment } from '../../../universe/time/clock';
 import { LEAF_OXYGEN, oxygenHistory } from '../../../universe/systems/air/oxygen';
 import { leafFor } from '../../land/patterns/biomes';

@@ -108,7 +108,7 @@ it('tells a failed distant lookup apart from a missing star', async () => {
 });
 
 it('reports a damaged catalogue when looking up a galaxy', async () => {
-  const { workerFaults } = await import('../../../src/core/spawn');
+  const { workerFaults } = await import('../../../src/core/workers/spawn');
   const finder = new Finder({ hosts: sky.hosts.bind(sky), around: sky.around.bind(sky), recordNow() { throw Error('bad record'); } });
   expect(finder.about({ galaxy: HOME })).toBeNull();
   expect(workerFaults).toContain('Could not look up this galaxy. Error: bad record');

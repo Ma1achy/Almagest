@@ -1,5 +1,5 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
-import { turn } from '../../../universe/det.ts';
+import { turn } from '../../../core/math/det.ts';
 import { mixInk, LAMPS } from './worlds.ts';
 export interface Skin { scat: number; ink: Record<string, number>; mark?: Record<string, number>; rib?: number; gloss?: number; rough?: number; film?: number; spot?: [number, number, number]; band?: [number, number]; counter?: number; vein?: [number, number]; fold?: [number, number]; crust?: [number, number, number]; scar?: number; glow?: [string, number]; glows?: 0 | 1 | 2 | 3 }
 interface On { on?: string; t?: number }

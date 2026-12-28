@@ -1,6 +1,6 @@
 import { succeeded } from '../../../../../src/core/result';
 import { expect, it, vi } from 'vitest';
-import { cameraFocalPx, defaultCamera } from '../../../../../src/core/camera/state';
+import { cameraFocalPx, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { Hosts, type FlatFrame, type Host } from '../../../../../src/engine/render/frame/hosts';
 import { makeFrame, showFrame } from '../../../../../src/engine/render/frame/world';

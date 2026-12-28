@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { onlySession, restingBrowser } from '../../../../tools/look/rest.mjs';
+import { onlySession, restingBrowser } from '../../../../tools/cli/rest.mjs';
 import { parse } from '../../../../src/ui/verbs.mjs';
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -26,7 +26,7 @@ it('stops a browser that nobody asks, and wakes it for the next question', async
 it('leaves no stopped browser behind when its owner is killed', async () => {
   const owner = spawn(process.execPath, ['--input-type=module', '-e', `
     import { spawn } from 'node:child_process';
-    const { restingBrowser } = await import(${JSON.stringify(resolve('tools/look/rest.mjs'))});
+    const { restingBrowser } = await import(${JSON.stringify(resolve('tools/cli/rest.mjs'))});
     const browser = spawn(process.execPath, ['-e', 'for (;;);', 'headless_shell'], { stdio: 'ignore' });
     restingBrowser({ afterMs: 200 });
     console.log(browser.pid);

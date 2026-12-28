@@ -1,5 +1,6 @@
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
-import type { FramePosition, Vec3 } from '../../../core/camera/frames';
+import type { CameraState } from '../camera/flight/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
+import type { FramePosition, Vec3 } from '../../../core/physics/frames/frames';
 import type { Moment } from '../../../universe/time/clock';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 

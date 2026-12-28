@@ -1,4 +1,4 @@
-import { type Bands, onLine } from '../../../core/light/bands';
+import { type Bands, onLine } from '../../../core/physics/light/bands';
 
 // source: The red hydrogen line, um, and its width in ln(wavelength): the study's picture is the middle .05 nm of it.
 export const H_ALPHA = .65628, LINE_WIDTH = 1.5e-4;

@@ -1,6 +1,6 @@
-import { bellDraw, draw } from '../../../core/chain';
+import { bellDraw, draw } from '../../../core/random/chain';
 import { YEAR_S, phase, rate, seconds, steps, window, type Moment } from '../../../universe/time/clock';
-import { cos, exp, pow } from '../../../universe/det';
+import { cos, exp, pow } from '../../../core/math/det';
 import type { BaseBodyDesign } from './bases';
 import { treeLeafDensity, treeNumberOf, treeTopless, type TreeLean } from './vary-tree';
 import type { IndividualSpec, WorldLimitsInput, WoundSpec } from './types';

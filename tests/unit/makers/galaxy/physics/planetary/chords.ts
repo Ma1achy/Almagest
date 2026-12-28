@@ -2,7 +2,7 @@ import traverse from '../../../../../../src/engine/render/volume/shaders/vt-trav
 import shader from '../../../../../../src/kinds/nebula/planetary/march.wgsl?raw';
 import type { PnTexels } from '../../../../../../src/kinds/nebula/planetary/map';
 import { f16BitsToF32 } from '../../../../../../src/makers/galaxy/presets/procedural/half';
-import { declaration } from '../../../../../../tools/twin.mjs';
+import { declaration } from '../../../../../../tools/build/twin.mjs';
 import { runNative } from '../../../made/core/native';
 
 const steps = ['PN_STEP', 'PN_STEPS', 'pn_steps'].map(name => declaration(shader, name)).join('\n');

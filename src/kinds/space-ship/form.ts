@@ -1,7 +1,7 @@
 import { broken } from '../../core/result';
 // source: cloud/spacecraft b4b2229cd (ship.rs, kit.rs, grow.rs)
 import type { Made } from '../../makers/records/things';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { box, dish, port, tank, window } from '../../makers/craft/parts';
 import { assembled, body, madeAt } from '../../makers/craft/pieces';
 import { Chance, HERE, Solid, TAU, add, frameAt, face, joined, long, mix, transformPoint, round, sub, times, way, type Frame3, type Profile } from '../../makers/craft/solid';

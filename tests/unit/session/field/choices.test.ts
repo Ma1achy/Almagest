@@ -3,9 +3,9 @@ import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../../../src/app/bench/places';
 import { resolveStar } from '../../../../src/search/far';
-import { defaultCamera } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
-import { universeFrame } from '../../../../src/core/camera/frames';
+import { universeFrame } from '../../../../src/core/physics/frames/frames';
 import { WebTree } from '../../../../src/engine/render/web/tree';
 import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
@@ -33,7 +33,7 @@ import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/in
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields';
-import { GLYPHS } from '../../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../../src/engine/render/drawing/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));

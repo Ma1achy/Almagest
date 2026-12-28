@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { workerFaults } from '../../../src/core/spawn';
+import { workerFaults } from '../../../src/core/workers/spawn';
 import { Pool, type Call, type Post } from '../../../src/universe/web/pool';
 
 beforeEach(() => { workerFaults.splice(0); vi.spyOn(console, 'error').mockImplementation(() => {}); }); afterEach(() => { vi.restoreAllMocks(); });

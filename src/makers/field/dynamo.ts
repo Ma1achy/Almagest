@@ -1,5 +1,5 @@
-import { bellDraw, childOf, draw } from '../../core/chain';
-import type { Vector3 } from '../../core/light/sunlight';
+import { bellDraw, childOf, draw } from '../../core/random/chain';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { phase, rate, type Moment } from '../../universe/time/clock';
 import { DAY } from '../../universe/systems/record';
 import type { InsideProfile } from '../inside/records';

@@ -1,6 +1,6 @@
 import { broken } from '../../../core/result';
 import { params } from './data/params';
-import { G, H0 } from '../../../core/math/dynamics-units';
+import { G, H0 } from '../../../core/physics/dynamics/dynamics-units';
 
 function uniform(seed: number, lane: number): number {
   let x = seed ^ Math.imul(lane + 1, 0x9e3779b9);

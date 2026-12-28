@@ -1,4 +1,4 @@
-import { type Answers, type MaterialRow, materialRow, NONE, NO_ANSWERS } from '../../../core/matter/types';
+import { type Answers, type MaterialRow, materialRow, NONE, NO_ANSWERS } from '../../../core/physics/matter/types';
 import { family } from './families/index';
 import { GROWS } from './age';
 import { substance } from '../../../makers/stuffs/substances';

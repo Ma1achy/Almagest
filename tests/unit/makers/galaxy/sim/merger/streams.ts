@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../src/makers/galaxy/presets/index';
 import { newMapSample, quatToMat3 } from '../../../../../../src/makers/galaxy/scene/deformation';
-import { orbitRotationMatrix } from '../../../../../../src/core/camera/state';
+import { orbitRotationMatrix } from '../../../../../../src/engine/render/camera/flight/state';
 import { SplatArchetype, metaArchetype } from '../../../../../../src/makers/galaxy/types';
 import { F, PRESETS, wordsOf, f16, quantile, axes, angleDeg, flowStretch, placed } from './measure';
 

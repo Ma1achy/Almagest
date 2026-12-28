@@ -1,13 +1,13 @@
 import { readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { expect,it } from 'vitest';
-import { analyse, frameNumbers, recordFrames } from '../../../../tools/look/metrics.mjs';
-import { describeLook, describePixels, sheet } from '../../../../tools/look/evidence.mjs';
-import { answerFor } from '../../../../tools/look/answer.mjs';
+import { analyse, frameNumbers, recordFrames } from '../../../../tools/cli/inspect/metrics.mjs';
+import { describeLook, describePixels, sheet } from '../../../../tools/cli/inspect/evidence.mjs';
+import { answerFor } from '../../../../tools/cli/answer.mjs';
 import { parse } from '../../../../src/ui/verbs.mjs';
 import { sampleGrid } from '../../../../src/ui/field/sample-grid';
-import { readPng, writePng } from '../../../../tools/drawn/files';
+import { readPng, writePng } from '../../../../tools/studies/drawn/files';
 import { linear,LUMA } from '../../../../src/app/measure/picture';
-import { start } from '../../../../tools/look/driver.mjs';
+import { start } from '../../../../tools/cli/session/driver.mjs';
 
 const file='.measurement-'+process.pid, discard=paths=>{for (const path of paths) if (existsSync(path)) unlinkSync(path);};
 it('detects a planted frame spike and a shift beyond the measured noise',async()=>{

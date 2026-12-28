@@ -1,5 +1,5 @@
-import { draw } from '../../core/chain';
-import { exp, log } from '../../universe/det';
+import { draw } from '../../core/random/chain';
+import { exp, log } from '../../core/math/det';
 import { LEAF_OXYGEN } from '../../universe/systems/air/oxygen';
 import type { WorldCauses } from './people';
 import type { PeopleBaseRecord } from './records';

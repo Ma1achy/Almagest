@@ -3,7 +3,7 @@ import fieldWgsl from './field.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import noiseWgsl from '../noise.wgsl?raw';
 import { resolveWgslModule } from '../../../engine/render/gpu/wgsl-modules';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Room } from '../core';
 import { sizes, small, starSpec } from '../optics';
 import { FIELDS, type FieldKind, type FieldDisc } from '../../../universe/systems/discs/field';

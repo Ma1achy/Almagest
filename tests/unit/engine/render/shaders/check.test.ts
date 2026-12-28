@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
-import { bare, declarations, differences } from '../../../../../tools/moves/text.mjs';
+import { bare, declarations, differences } from '../../../../../tools/checks/bindings/text.mjs';
 // @ts-expect-error plain JavaScript, without types
-import { exportsMoved } from '../../../../../tools/moves/exports.mjs';
+import { exportsMoved } from '../../../../../tools/checks/bindings/exports.mjs';
 
 const text = `enable f16;
 struct Ray { o: vec3f, d: vec3f }

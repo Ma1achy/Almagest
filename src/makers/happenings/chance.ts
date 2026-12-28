@@ -1,8 +1,8 @@
-import { childOf, draw } from '../../core/chain';
+import { childOf, draw } from '../../core/random/chain';
 import { streamId, streamOf } from '../../core/stream';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { SECOND, steps, window, words, type Moment } from '../../universe/time/clock';
-import { exp } from '../../universe/det';
+import { exp } from '../../core/math/det';
 import { MOST_TOLD, type Span } from './record';
 
 export interface Source { readonly key: string; readonly seed: number; readonly ratePerS: number; placeOf(seed: number): Vector3 | undefined }

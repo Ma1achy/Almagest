@@ -1,5 +1,5 @@
 import { enrich } from './elements';
-import { byName, draw } from '../core/chain';
+import { byName, draw } from '../core/random/chain';
 import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;

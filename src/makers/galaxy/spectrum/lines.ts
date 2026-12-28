@@ -2,14 +2,14 @@ import { attenuationKLambda, integratedBlend, scrubberWeights, SED_TABLE, solarL
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_Z, BAND_LUT_N_AGE, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_DUST } from './band-table';
 import { SURVEY_PRESETS } from './survey-presets.gen';
 import { filmDevice, layerBasis } from './film-device';
-import { radiance } from '../../../core/light/planck';
+import { radiance } from '../../../core/physics/light/planck';
 import { channelMixFor } from './band-colours';
-import { caseBPerPhoton, lineRestUm } from '../physics/gas/light/lines';
+import { caseBPerPhoton, lineRestUm } from '../../../core/physics/light/gas/recombination';
 import { FLOW_SPECTRA, flowSpectrumIndex, radioWeights } from '../physics/gas/flow/spectra';
-import { lineFilterWeight } from '../physics/gas/light/lines';
+import { lineFilterWeight } from '../../../core/physics/light/gas/recombination';
 import { type Passband } from '../physics/spectrum/band';
-import { H, M_H, MSUN, PC } from '../../../core/light/spectrum-domain';
-import { H21 } from '../physics/spectrum/lines';
+import { H, M_H, MSUN, PC } from '../../../core/physics/light/spectrum-domain';
+import { H21 } from '../../../core/physics/light/gas/lines';
 import {
   type BandObservation,
   bands,

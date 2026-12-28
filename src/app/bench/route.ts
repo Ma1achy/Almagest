@@ -1,6 +1,6 @@
 import { attemptAsync, succeeded } from '../../core/result';
 import { unit } from '../../engine/simulate/solid/geometry/vec';
-import { universeFrame } from '../../core/camera/frames';
+import { universeFrame } from '../../core/physics/frames/frames';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { openCatalogue } from '../../universe/catalogue';
 import { selectedView } from '../../engine/render/views/view-choice';

@@ -1,4 +1,4 @@
-import { convertVector, type Frame } from '../../core/camera/frames';
+import { convertVector, type Frame } from '../../core/physics/frames/frames';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet, type Footing, type Steps } from '../../engine/simulate/solid/feet';
 import type { Put } from '../../engine/simulate/solid/space';

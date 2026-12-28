@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const run = (...args: string[]) => {
-  const call = spawnSync(process.execPath, ['tools/almagest.mjs', ...args], { encoding:'utf8' });
+  const call = spawnSync(process.execPath, ['tools/cli/almagest.mjs', ...args], { encoding:'utf8' });
   expect(call.stdout.trim().split('\n')).toHaveLength(1);
   const result = JSON.parse(call.stdout);
   expect(result.asked).toEqual(args);
@@ -13,7 +13,7 @@ const run = (...args: string[]) => {
 };
 it('keeps ten commands in order, isolates sessions, closes, times out and reports a dead session', async () => {
   const open = async (idle = 180) => {
-    const {stdout} = await promisify(execFile)(process.execPath, ['tools/almagest.mjs','open','--on','twin','--idle',String(idle)]);
+    const {stdout} = await promisify(execFile)(process.execPath, ['tools/cli/almagest.mjs','open','--on','twin','--idle',String(idle)]);
     const result = JSON.parse(stdout);
     expect(result.ok,result.error).toBe(true);
     return result.result;
@@ -53,5 +53,5 @@ it('reports usage errors before opening any device', () => {
   expect(run('look','--on','twin').error).toContain('soft');
   expect(run('look','--vie','depth').error).toContain('--view');
   expect(run('close','../test').ok).toBe(false);
-  expect(JSON.parse(execFileSync(process.execPath,['tools/almagest.mjs','help','--json'],{encoding:'utf8'})).result.verbs.length).toBeGreaterThan(20);
+  expect(JSON.parse(execFileSync(process.execPath,['tools/cli/almagest.mjs','help','--json'],{encoding:'utf8'})).result.verbs.length).toBeGreaterThan(20);
 });

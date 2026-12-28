@@ -1,4 +1,4 @@
-import { childOf } from '../../../core/chain';
+import { childOf } from '../../../core/random/chain';
 import type { Moment } from '../../../universe/time/clock';
 import type { Common } from '../../../universe/common';
 import { origins, type Law, type Origin } from '../../../universe/web/origins';

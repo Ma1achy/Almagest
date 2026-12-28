@@ -1,7 +1,7 @@
 // Three parts: spheroid, disc (stars over 100 Myr) and young disc. A disc is an
 // exponential, a spheroid a de Vaucouleurs profile, each as Gaussians (Hogg & Lang
 // 2013 give the idea; fitted here, 2 % between 0.2 (0.1) and 4 half-light radii).
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import type { Galaxy } from './galaxy';
 import { BAND_NAMES, BAND_COUNT, REDDENING as RED, type Band } from './starlight';
 

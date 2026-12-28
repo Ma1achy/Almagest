@@ -1,11 +1,11 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import views from '../../makers/made/views.json';
-import { PC_PER_KM, childFrame } from '../../core/camera/frames';
-import { inFrame, standing } from '../../core/camera/stand';
-import type { Quat } from '../../core/matter/types';
+import { PC_PER_KM, childFrame } from '../../core/physics/frames/frames';
+import { inFrame, standing } from '../../core/physics/frames/stand';
+import type { Quat } from '../../core/physics/matter/types';
 import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
 import type { LaidRecord } from '../../makers/records/things';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { WORLDS, airOf } from '../../makers/worlds/living/record';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../makers/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../universe/time/scene-frames';

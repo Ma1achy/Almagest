@@ -1,13 +1,13 @@
-import { logMessage } from '../../core/messages';
+import { logMessage } from '../../core/messages/messages';
 import { Fine } from './fine';
-import { Dots, EDGE } from '../../core/drawing/screen';
+import { Dots, EDGE } from '../../engine/render/drawing/screen';
 import { fieldKey } from '../field/keys';
 import { paint, type Laid, type Zone } from './paint';
 import { formOf, grown, type Hold } from '../signs/form';
 import { HOLD_MS, SLOP, listenKeys } from '../controls/browser';
 import type { Pads } from '../controls/pads';
 import type { Digicam } from '../camera/digicam';
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
   const points = Math.min(4, Math.max(1.5, Math.min(width / 1440, height / 900) * 2)) * [1, 1.25, 1.5][size]!;
   return Math.max(1, Math.round(points * ratio));

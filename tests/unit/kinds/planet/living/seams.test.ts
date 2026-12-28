@@ -4,7 +4,7 @@ import { globeOf } from '../../../../../src/makers/worlds/living/ground/relief';
 import { column, weatherMap, whirls } from '../../../../../src/kinds/planet/living/air/weather';
 import { MAP } from '../../../../../src/engine/render/worlds/weather-files';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const P = WORLDS.wet, g = globeOf(P, 6.2e6), unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 it('nothing in the maps jumps at the edges of the cube, nor anywhere else', () => {

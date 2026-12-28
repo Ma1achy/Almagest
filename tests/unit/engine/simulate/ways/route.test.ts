@@ -28,7 +28,7 @@ import { exhaustiveDijkstraOnFace0 } from './dijkstra';
 import { way, wayPart, sure } from '../../../makers/ways/kit';
 import { makeTestPlanetSource } from './planet';
 import { moment, YEAR_S, SECOND, filmMoment } from '../../../../../src/universe/time/clock';
-import { draw } from '../../../../../src/core/chain';
+import { draw } from '../../../../../src/core/random/chain';
 
 describe('near best against a full search on small maps', () => {
   it('matches exhaustive full Dijkstra on direct level and stays within 5% across coarse-to-fine refinement', () => {

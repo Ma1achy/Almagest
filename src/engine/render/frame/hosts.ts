@@ -1,6 +1,7 @@
 import { succeeded, type Result } from '../../../core/result';
-import { profileMs } from '../../../core/profile';
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
+import { profileMs } from '../../../core/tape/profile';
+import type { CameraState } from '../camera/flight/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { FlatScene } from '../debug-picture/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';

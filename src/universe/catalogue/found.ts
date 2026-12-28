@@ -1,5 +1,5 @@
-import * as det from '../det';
-import { profileMs } from '../../core/profile';
+import * as det from '../../core/math/det';
+import { profileMs } from '../../core/tape/profile';
 import { type FarEntries, type Place, type Vec3 } from '../interface';
 import { readEntries, type Seen } from '../sky/index';
 import { SkyRows } from '../sky/rows';

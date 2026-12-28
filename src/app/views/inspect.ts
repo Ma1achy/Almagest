@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 
 let panel: HTMLElement | undefined;
 

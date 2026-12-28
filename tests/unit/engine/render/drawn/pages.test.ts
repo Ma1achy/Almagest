@@ -17,7 +17,7 @@ import { ALL_SCENARIOS, findScenario } from '../../../../../src/makers/galaxy/pr
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
 import { pageCamera } from '../../../../../src/engine/render/drawn/lines/page/camera';
 import { drawnUniform } from '../../../../../src/engine/render/drawn/records';
-import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../../../../src/core/camera/state';
+import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { PagePicture } from '../../../../../src/engine/render/drawn/lines/page/picture';
 import { inkOf, rgbOf } from '../../../../../src/engine/render/drawn/lines/galaxy/placed';
 import { PALETTES } from '../../../../../src/engine/render/drawn/sheets/palette';

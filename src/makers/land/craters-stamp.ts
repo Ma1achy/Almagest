@@ -1,5 +1,5 @@
 import { dot, hash4, len, mix, noise, sat, shown, smooth } from './noise';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { REACH, density, shape, type Crater, type CraterLaw } from './craters-law';
 
 const bite = (n: number) => {

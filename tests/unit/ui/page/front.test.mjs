@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
 import viteConfig from '../../../../vite.config';
-import { handPage, pagePaths } from '../../../../tools/look/hand-page.mjs';
-import { published } from '../../../../tools/look/remote.mjs';
-import { bareTwin } from '../../../../tools/look/bare-twin.mjs';
+import { handPage, pagePaths } from '../../../../tools/cli/session/hand-page.mjs';
+import { published } from '../../../../tools/cli/remote.mjs';
+import { bareTwin } from '../../../../tools/cli/twin/page.mjs';
 
 function inlineScripts(html) {
   const found = [];

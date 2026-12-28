@@ -1,7 +1,7 @@
 import { DAY, SUN_K } from '../../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../../universe/systems/chance';
 import { seconds, steps, window, type Moment } from '../../../universe/time/clock';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { spotSet, type Draw, type SpotLaw } from '../../../makers/field/star/sun-groups';
 import type { StarLook } from '../../../makers/field/star/look';
 

@@ -1,5 +1,5 @@
 import { clamp, curve, spectrum, times, type Spectrum } from './light';
-import { pow } from '../universe/det';
+import { pow } from '../core/math/det';
 
 export interface Optics {
   apertureM: number; focalM: number;

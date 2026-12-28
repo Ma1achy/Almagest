@@ -1,7 +1,7 @@
 import { starField } from '../../field/star/law';
 import keptStar from '../kept.json';
 
-import type { Vec3 } from '../../../core/camera/frames';
+import type { Vec3 } from '../../../core/physics/frames/frames';
 
 export type { Vec3 };
 

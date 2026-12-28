@@ -1,6 +1,7 @@
-import { cameraFocalPx, cameraFrame, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../../core/camera/state';
-import { convert, PC_PER_KM } from '../../../core/camera/frames';
-import { viewAxes } from '../../../core/camera/view-axes';
+import { cameraFocalPx, cameraFrame, cameraPlace, cameraRotationMatrix, type CameraState } from '../camera/flight/state';
+import { type FlightFrames } from '../../../core/physics/frames/flight';
+import { convert, PC_PER_KM } from '../../../core/physics/frames/frames';
+import { viewAxes } from '../camera/flight/view-axes';
 import { FlatRows } from './rows.gpu';
 import type { FlatSpace } from './scene';
 import { GROW_S } from '../../run/level/growth';

@@ -1,4 +1,4 @@
-// source: tools/lens/truth_metrics.py reference rays
+// source: tools/measure/lens/truth/truth_metrics.py reference rays
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { general, HITS, ROW, spaceRays, SPACES, STUDIES, type SpaceView } from '../../../../../../../src/engine/simulate/light/lens/metric';

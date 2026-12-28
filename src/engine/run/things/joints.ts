@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
 
 export const JOINT_WORDS = 8;
 export interface Joints<R, T> {

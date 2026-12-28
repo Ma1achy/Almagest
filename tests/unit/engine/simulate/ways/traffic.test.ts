@@ -14,7 +14,7 @@ import {
 import { steps } from '../../../../../src/universe/time/clock';
 import { way, sure } from '../../../makers/ways/kit';
 import { makeTestPlanetSource } from './planet';
-import { draw } from '../../../../../src/core/chain';
+import { draw } from '../../../../../src/core/random/chain';
 
 describe('roads from use and rivers of ants', () => {
   it('coalesces subsequent routes onto worn roads and reduces traversal cost deterministically', () => {

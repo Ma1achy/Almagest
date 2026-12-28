@@ -3,7 +3,7 @@ import { neededLens } from '../../film/camera';
 import { imaxFilms } from '../../../../../data/devices/imax';
 import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
-import { eyeBands, EYE_WAVELENGTHS_UM } from '../../../../makers/galaxy/physics/cones';
+import { eyeBands, EYE_WAVELENGTHS_UM } from '../../../../core/physics/light/filters/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../../../../makers/galaxy/spectrum/film-device';
 import { filmName } from '../../film/rig';

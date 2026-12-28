@@ -8,7 +8,7 @@ import {filmParameters} from '../../../../../src/engine/render/film/parameters';
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
 import {compileBandLut} from '../../../../../src/makers/galaxy/spectrum/spectra';
 import {makeDefaultObs} from '../../../../../src/engine/render/camera/defaults';
-import {defaultCamera} from '../../../../../src/core/camera/state';
+import {defaultCamera} from '../../../../../src/engine/render/camera/flight/state';
 
 const golden = new URL('./presets.golden.json', import.meta.url);
 const ids = [...documents.map(d => d.id), ...imaxDocuments.map(d => d.id), 'cinestill_print',

@@ -4,7 +4,7 @@ import type { BareSession } from '../../../../src/session/index';
 import { Digicam } from '../../../../src/ui/camera/digicam';
 import { MenuPage } from '../../../../src/ui/page/menu';
 import { paint } from '../../../../src/ui/drawing/paint';
-import { Dots } from '../../../../src/core/drawing/screen';
+import { Dots } from '../../../../src/engine/render/drawing/screen';
 import { UniversePage } from '../../../../src/ui/universe/page';
 
 function page(query = '', kept = new Map<string, string>()) {

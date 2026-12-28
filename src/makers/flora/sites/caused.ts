@@ -1,5 +1,5 @@
 // source: cloud/living-places
-import { leafColour, season } from '../../../core/light/pigment';
+import { leafColour, season } from '../../../core/physics/light/pigment';
 import { TAU, type Vector3, mix, noise, sat, scale, smooth, unit } from '../kit';
 import { SHEDS } from '../herbs/litter';
 import '../forest/more';

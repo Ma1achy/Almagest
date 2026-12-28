@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 import { buildWorldClimate, type ClimateRecord } from '../../../../src/makers/land/climate';
 import { climateOverDryGround } from '../../../../src/kinds/planet/living/air/weather-climate';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, WATER_VAPOUR, type ClimateMean, type WeatherWorld } from '../../../../src/makers/weather';

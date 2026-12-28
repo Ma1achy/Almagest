@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { nodeAt, direction } from '../../../../../src/core/math/cube';
-import { fromKeys, Hands } from '../../../../../tools/solid/controls';
+import { fromKeys, Hands } from '../../../../../tools/measure/solid/controls';
 import { Ground, type Matter, type Relief } from '../../../../../src/engine/simulate/solid/ground';
 import { gap, gapLine, out, upright, type Shape } from '../../../../../src/engine/simulate/solid/geometry/shapes';
 import { Space, group, type Contents, type Mover } from '../../../../../src/engine/simulate/solid/space';
 import { CROUCH, STAND, STILL, advance, between, bodyOf, gait, nearLimit, step, stepOf, viewOf, visitor, type Visitor, type Wish, type World } from '../../../../../src/engine/simulate/solid/visitor';
 import { add, along, cross, dot, flat, len, mul, sub, unit, type Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';
-import { MadeRelief, compass, forest, moon, planet, roll, values, village } from '../../../../../tools/solid/worlds';
-import { WORLDS, chances, run } from '../../../../../tools/solid/paths';
+import { MadeRelief, compass, forest, moon, planet, roll, values, village } from '../../../../../tools/measure/solid/worlds';
+import { WORLDS, chances, run } from '../../../../../tools/measure/solid/paths';
 
 const mid = unit([0.4, 0.55, 0.5]), bits = (s: unknown) => JSON.stringify(s);
 function place(f: (x: number, y: number) => number, most: number, least: number, o: Partial<Relief> & { R?: number; at?: Vector3 } = {}): Relief {

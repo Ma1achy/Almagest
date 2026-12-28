@@ -11,7 +11,7 @@ import {
   prepareCrowdPlan,
   evaluateCrowdAtMoment,
 } from '../../../../../src/makers/ways';
-import { universeFrame, childFrame, positionAt, type Vec3 } from '../../../../../src/core/camera/frames';
+import { universeFrame, childFrame, positionAt, type Vec3 } from '../../../../../src/core/physics/frames/frames';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import {
   wayCostColour,
@@ -28,7 +28,7 @@ import {
 import { way, sure } from '../../../makers/ways/kit';
 import { steps } from '../../../../../src/universe/time/clock';
 import type { Eye, World } from '../../../../../src/engine/render/level/world';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { emptyReading } from '../level/sample';
 import { choose, ask, make } from '../../../../../src/engine/render/level/choice';
 

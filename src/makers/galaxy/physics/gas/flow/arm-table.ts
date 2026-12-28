@@ -1,4 +1,4 @@
-// source: tools/gas/roberts-table.json
+// source: tools/build/gas-table/roberts-table.json
 export interface ResponseTable { axes: number[][]; peaks: Uint8Array; profiles: Float64Array }
 
 const N = 64, BYTES = 4;

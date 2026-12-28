@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { stream } from '../../core/stream';
-import type { Vec3 } from '../../core/camera/frames';
+import type { Vec3 } from '../../core/physics/frames/frames';
 import type { Moment } from '../../universe/time/clock';
 import { cross3, dot3, unitDir } from './ground-sample';
 import type { FoundWay } from './search';

@@ -74,7 +74,7 @@ export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
 export type CameraPresetSelectionId = import('./spectrum/instrument-ids.gen').PhysicalCameraPresetId;
 
-import type { FieldChoice, OctreeChannel, ShaderDebugMode } from '../../core/drawing/views';
+import type { FieldChoice, OctreeChannel, ShaderDebugMode } from '../../core/plugs/views';
 export type { FieldChoice, OctreeChannel, ShaderDebugMode };
 export interface DebugOverlayConfig {
   fields?: FieldChoice;

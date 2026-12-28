@@ -1,4 +1,4 @@
-import type { CameraState } from '../../../src/core/camera/state';
+import type { CameraState } from '../../../src/engine/render/camera/flight/state';
 import type { SurveyPresetId } from '../../../src/makers/galaxy/types';
 import type { ObsState } from '../../../src/makers/galaxy/obs';
 import { USUAL_UNIVERSE } from '../../../src/core/random/universe';
@@ -14,7 +14,7 @@ import type { Call, Post, Reply } from '../../../src/universe/web/pool';
 import { keyOf } from '../../../src/universe/sky/index';
 import { pickRows } from '../../../src/universe/catalogue/index';
 
-const eight = JSON.parse(readFileSync('tools/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
+const eight = JSON.parse(readFileSync('tools/studies/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 export interface Kept { at: Address; what: string; /** Mpc from home. */ place: Vec3 }
 export const HOME_AT: Address = HOME;
 export const KEPT: Kept[] = [

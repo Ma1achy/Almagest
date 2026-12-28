@@ -3,7 +3,7 @@ import type { StudyId } from './index';
 import type { ShellStudyId } from './debris/shells';
 
 type Channel = { um: number; width: number };
-// source: makers/galaxy/physics/cones.ts HALPHA_GAIN
+// source: core/physics/light/filters/cones.ts HALPHA_GAIN
 export const NEBULA_HYDROGEN = 2.5;
 export interface NebulaScene { id: string; name: string; kind: 'Nebula'; study: StudyId | ShellStudyId; hydrogen: number;
   channels?: readonly [Channel, Channel, Channel];

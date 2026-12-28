@@ -3,7 +3,7 @@ import {
   cameraRotationMatrix,
   projectPoint3DToScreen,
   type CameraState,
-} from '../../../../core/camera/state';
+} from '../../camera/flight/state';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../../../../makers/galaxy/sim/merger/sim';
 import { resolveBandWavelengthsUm } from '../../../../makers/galaxy/spectrum/spectra';
 import { SURVEY_PRESETS } from '../../../../makers/galaxy/spectrum/survey-presets.gen';

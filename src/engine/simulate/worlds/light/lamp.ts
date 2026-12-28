@@ -1,6 +1,6 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
-import type { Bands } from '../../../../core/light/bands';
-import { radiance } from '../../../../core/light/planck';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
+import type { Bands } from '../../../../core/physics/light/bands';
+import { radiance } from '../../../../core/physics/light/planck';
 
 export interface Lamp { at: Vector3; lumens: number; kelvin: number; radiusM: number }
 

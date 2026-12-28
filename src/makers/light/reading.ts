@@ -1,5 +1,5 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { Basis } from '../../core/light/spectrum-domain';
+import type { Basis } from '../../core/physics/light/spectrum-domain';
 import { bandWidthHz, type SpectralBand } from './bands';
 import { DIRECTION_CLASSES, type DirectionClass, type FamilyId, type LightFault } from './faults';
 import type { Vec3 } from './records';

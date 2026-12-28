@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
 import { galaxyInput } from '../../../../../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../../../../../src/makers/galaxy/physics/potential';
-import { G } from '../../../../../../src/core/math/dynamics-units';
+import { G } from '../../../../../../src/core/physics/dynamics/dynamics-units';
 import { findScenario } from '../../../../../../src/makers/galaxy/presets/index';
 import { layer, solveVertical, verticalAt } from '../../../../../../src/makers/galaxy/physics/gas/flow/vertical';
 

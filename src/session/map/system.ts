@@ -1,4 +1,4 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { broken } from '../../core/result';
 import { roundsOf, type Round } from '../../makers/craft/round';
 import type { Place } from '../../makers/records/things';
@@ -6,7 +6,8 @@ import { roundOf } from '../../makers/ways/way';
 import { onOrbit } from '../../makers/made/orbit';
 import { outward } from '../star-systems/scene';
 import type { Moment } from '../../universe/time/clock';
-import { along, anomaly, orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';
+import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
+import { orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';
 import { bodyOf, massOf, periodOf, type Body, type Orbit, type StarSystem, type Vector3 } from '../../universe/systems/record';
 
 export type MapKind = Body['kind'] | 'ship';
@@ -32,7 +33,7 @@ export function systemMap(s: StarSystem, moment: Moment): SystemMap {
   const at = (id: string) => flip(where.get(id)!);
   const orbits: OrbitLine[] = [], ships: MapShip[] = [];
   function orbit(id: string, name: string, kind: MapKind, about: string, axesOf: string | null, o: Orbit, turn: number, period: number, part = 1) {
-    const centre = at(about), start = anomaly(turn, o.e), axes = orbitAxes(s, axesOf, o);
+    const centre = at(about), start = eccentricAnomaly(turn, o.e), axes = orbitAxes(s, axesOf, o);
     const point = (p: Vector3): Vector3 => {
       const v = flip(p);
       return [centre[0] + v[0] * part, centre[1] + v[1] * part, centre[2] + v[2] * part];

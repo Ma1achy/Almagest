@@ -1,7 +1,7 @@
 import type { Kelvin, KgPerM3, Metres, UnitInterval, VelocityMps } from '../../../core/units';
 import { broken } from '../../../core/result';
-import type { Vector3 } from '../../../core/matter/types';
-import type { MaterialRow } from '../../../core/matter/types';
+import type { Vector3 } from '../../../core/physics/matter/types';
+import type { MaterialRow } from '../../../core/physics/matter/types';
 
 export interface GroundPoint { body: string; dir: Vector3; radiusM: number }
 export interface FieldTypes {

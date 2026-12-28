@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { startCatalogue } from '../../../../src/makers/galaxy/catalogue/work';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/procedural';
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 
 afterEach(() => vi.unstubAllGlobals());
 

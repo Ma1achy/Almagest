@@ -1,4 +1,4 @@
-import { heard } from '../../core/spawn';
+import { heard } from '../../core/workers/spawn';
 import { PAD } from './inputs';
 import type { Event } from './hands';
 import type { PadMap } from './profile';

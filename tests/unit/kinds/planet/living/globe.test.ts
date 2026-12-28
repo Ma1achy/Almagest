@@ -5,7 +5,7 @@ import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } fr
 import { world } from '../../../../../src/makers/worlds/land/ground/relief';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
 import { landOf } from '../../../../../src/makers/worlds/living/record';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const R = 6.2e6, P: Planet = WORLDS.wet, g = globeOf(P, R);
 const spread = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.399963 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });

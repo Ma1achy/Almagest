@@ -1,8 +1,8 @@
 // source: cloud/ground-close (src/makers/ground/core)
-import { inFrame, standing } from '../../../core/camera/stand';
+import { inFrame, standing } from '../../../core/physics/frames/stand';
 import { GROUND, type Wide } from '../../ground/core';
 import { broadAt, fullAt } from '../../ground/makers';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { direction, faceOf, texelM } from '../../../core/math/cube';
 import { hash4, smooth } from '../../land/noise';
 

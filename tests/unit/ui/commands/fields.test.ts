@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { commandPlaces } from '../../../../tools/commands.mjs';
+import { commandPlaces } from '../../../../tools/checks/code/commands.mjs';
 
 const pipe = ['| xargs', 'kill'].join(' '), ends = ['pk', 'ill'].join(''), finds = ['pg', 'rep'].join(''), all = ['kill', 'all'].join(''), chrome = ['Google', 'Chrome'].join(' ');
 const rules = (file: string, text: string) => commandPlaces(new Map([[file, text]])).map(p => p.rule);
@@ -21,7 +21,7 @@ it.each([
 ])('%s in %s: %s', (rule, file, text) => { expect(rules(file, text)).toEqual([rule]); });
 
 it.each([
-  ['tools/soft-browser.mjs', 'await type.launch(options);'],
+  ['tools/cli/browser/soft-browser.mjs', 'await type.launch(options);'],
   ['tools/a.mjs', 'const browser = await softBrowser(chromium);'],
   ['tools/a.mjs', `// ${ends} is not for us, nor chromium.launch()`],
   ['src/kinds/rocket/a.ts', 'rocket.launch(at);'],

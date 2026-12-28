@@ -1,5 +1,5 @@
 import { broken } from '../../core/result';
-import type { Vector3 } from '../../core/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { onLand } from '../ways/way';
 import type { LandWay } from '../records/things';
 import { steps } from '../../universe/time/clock';

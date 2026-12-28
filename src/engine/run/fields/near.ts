@@ -7,7 +7,7 @@ import { DEEP_M, type LivingSheet } from '../../../makers/worlds/living/ground/r
 import { wet } from '../../../makers/worlds/living/record';
 import type { AnyKind, Cell } from '../things/kind';
 import type { Fields } from './index';
-import { materialRow, type Vector3 } from '../../../core/matter/types';
+import { materialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { substance } from '../../../makers/stuffs/substances';
 import { newFields } from './stubs';
 

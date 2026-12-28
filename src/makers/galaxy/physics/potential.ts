@@ -2,7 +2,7 @@ import { broken } from '../../../core/result';
 import { coupledDisc, GasProfiles } from './gas/profiles';
 import type { GasMasses } from './gas/masses';
 import { params } from './data/params';
-import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from '../../../core/math/dynamics-units';
+import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from '../../../core/physics/dynamics/dynamics-units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
 import { galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, enclosedOf, type GalaxyHalo } from './dark-matter';

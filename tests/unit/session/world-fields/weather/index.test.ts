@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { globe } from '../../../../../src/makers/worlds/living/globe';
 import { WORLDS } from '../../../../../src/makers/worlds/living/record';
 import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/planet/living/air/weather-climate';

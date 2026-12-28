@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { obstacles } from '../../../../src/journey/clear';
-import { atTime, circle } from '../../../../src/journey/orbits/conic';
-import type { AnyPiece } from '../../../../src/journey/record';
-import { arrivalOrbit } from '../../../../src/journey/choice';
-import { ways } from '../../../../src/journey/ride';
-import { len, sub } from '../../../../src/journey/orbits/vec';
-import { systemOf } from '../../../../src/journey/worlds';
+import { obstacles } from '../../../../src/journey/route/clear';
+import { atTime, circle } from '../../../../src/core/physics/orbits/conic';
+import type { AnyPiece } from '../../../../src/journey/ship/record';
+import { arrivalOrbit } from '../../../../src/journey/route/choice';
+import { ways } from '../../../../src/journey/ship/ride';
+import { len, sub } from '../../../../src/core/math/vec';
+import { systemOf } from '../../../../src/journey/worlds/worlds';
 import {
   planApproachAndDock,
   type DockingTarget,

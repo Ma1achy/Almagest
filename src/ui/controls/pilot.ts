@@ -1,4 +1,4 @@
-import type { CameraState } from '../../core/camera/state';
+import type { CameraState } from '../../engine/render/camera/flight/state';
 import { STEP_SECONDS, pair, type Said } from './hands';
 
 type DragPx = readonly [xPx: number, yPx: number];

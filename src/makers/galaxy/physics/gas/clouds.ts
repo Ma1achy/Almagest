@@ -4,7 +4,7 @@ import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../universe/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
-import { G } from '../../../../core/math/dynamics-units';
+import { G } from '../../../../core/physics/dynamics/dynamics-units';
 import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './flow/disc-structure';
 import { bins, type AnalyticDiscGas } from './field';
 import { azimuth, modulation, radialPair, ringIndex } from './structure/columns';

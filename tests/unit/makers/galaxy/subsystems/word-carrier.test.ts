@@ -1,9 +1,10 @@
+import { stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../../../../src/makers/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../src/makers/galaxy/subsystems/writer';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../../../../src/makers/galaxy/types';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 
 const seedWitnesses = [0, 0x80000000, 0x7f800000, 0xff800000, 0x7f800001, 0xff802342, 0x7fc08302];
 const stride = RADIATIVE_SPLAT_3D_FLOATS;
@@ -43,7 +44,7 @@ describe('64-byte splat integer carriers', () => {
     const worker = new CameraStarfieldRefiner();
     worker.setWorkerContext('word-witness', scene.structureCtx);
     const blockFor = (key: number) => worker['cellCache'].get(key)!.block;
-    const generated = worker.generatePrefetchCellsForPoses([camera], new Set(), 120);
+    const generated = worker.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 120);
     const nonempty = generated.filter(({ key53 }) => blockFor(key53).length >= stride);
     expect(nonempty.length).toBeGreaterThan(0);
 
@@ -53,7 +54,7 @@ describe('64-byte splat integer carriers', () => {
       words[15] = 0x7f800001;
       if (words.length >= 2 * stride) words[stride + 15] = 0xff802342;
     }
-    const prefetched = worker.generatePrefetchCellsForPoses([camera], new Set(), 120);
+    const prefetched = worker.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 120);
     const delivered = structuredClone(prefetched, { transfer: prefetched.map(({ buffer }) => buffer) });
     expect(prefetched.every(({ buffer }) => buffer.byteLength === 0)).toBe(true);
     expect(delivered.some(({ buffer }) => buffer.byteLength >= 2 * stride * 4 &&
@@ -65,7 +66,7 @@ describe('64-byte splat integer carriers', () => {
     const staging = new Float32Array(12000 * stride);
     const weights = new Float32Array(12000);
     for (const pose of [camera, { ...camera, panGal: [0.945, 0.38, 0] as [number, number, number] }, camera]) {
-      const { dynamicPrimCount } = main.updateDynamicOctree(pose, staging, weights, 0, 12000);
+      const { dynamicPrimCount } = main.updateDynamicOctree(stellarView(pose), staging, weights, 0, 12000);
       const upload = new Uint32Array(staging.buffer, staging.byteOffset, dynamicPrimCount * stride);
       const ids = new Set<number>();
       for (let off = 15; off < upload.length; off += stride) ids.add(upload[off]!);

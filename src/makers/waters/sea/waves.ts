@@ -1,7 +1,7 @@
 import { eastNorthAt } from '../compass';
 import type { Moment } from '../../../universe/time/clock';
 import { clamp, smooth } from '../../land/noise';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { LiquidRecord } from '../liquids';
 import {
   dispersionOmegaRadS,

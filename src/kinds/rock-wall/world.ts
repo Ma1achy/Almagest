@@ -1,12 +1,12 @@
 import { facesOf } from '../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../engine/run/things/kind';
 import type { Made } from '../../makers/records/things';
-import type { Quat } from '../../core/matter/types';
-import type { Vector3 } from '../../core/matter/types';
+import type { Quat } from '../../core/physics/matter/types';
+import type { Vector3 } from '../../core/physics/matter/types';
 import { madeCell } from '../../engine/run/things/made-land';
 import { packNormal } from '../../core/math/normal';
 import { GROUND_MAKER, VALLEY_MAKER, WALL_POINT, dropsOf, isRiver, wallAt, wallsOf, type Drop, type Maker } from '../../makers/ground/core';
-import type { Mist } from '../../core/matter/mist';
+import type { Mist } from '../../core/physics/matter/mist';
 import { isStony } from '../../makers/ground/makers';
 
 export interface Tile { maker: Maker; wall: number; s0: number; z0: number; sideM: number; mid: Vector3; reachM: number;   corners: readonly [Vector3, Vector3, Vector3, Vector3]; sent: Vector3;   drops?: readonly Drop[];   noise?: number }

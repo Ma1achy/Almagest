@@ -1,4 +1,4 @@
-import { positionAt, PC_PER_KM, type Frame } from '../../core/camera/frames';
+import { positionAt, PC_PER_KM, type Frame } from '../../core/physics/frames/frames';
 import { failed, succeeded, type Result } from '../../core/result';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { solidFrom } from '../../engine/simulate/matter/surface/solid';

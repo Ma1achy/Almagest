@@ -1,4 +1,4 @@
-import { heard, noteFault } from '../../../../core/spawn';
+import { heard, noteFault } from '../../../../core/workers/spawn';
 // source: makers/sea/core/src/foam.rs
 import { computePipeline } from '../../../../engine/render/gpu/pipelines.gpu';
 import type { SeaRender } from '../../sea/pass.gpu';

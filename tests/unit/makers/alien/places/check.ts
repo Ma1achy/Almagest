@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import kept from '../../../../../src/makers/alien/places/views.json';
 import { ALIENS, alienSoon, type AlienId } from '../../../../../src/makers/alien/places/index';
 import { isSea } from '../../../../../src/makers/alien-seas/places';
-import { camsOf, viewSaid } from '../../../../../tools/alien/cams';
+import { camsOf, viewSaid } from '../../../../../tools/build/alien/cams';
 
 export const VIEWS = ALIENS.filter(id => !isSea(id)).flatMap(id => camsOf(id).map(cam => ({ name: `${id}-${cam}`, id: id as AlienId, cam })));
 export function differs(a: unknown, b: unknown, at = 'view'): string[] {

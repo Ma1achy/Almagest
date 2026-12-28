@@ -1,6 +1,6 @@
 import type { LatticeCell, Vec3 } from '../interface';
 import { TILE } from '../interface';
-import { whole } from '../det';
+import { whole } from '../../core/math/det';
 import { COARSEST, spacing } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { hashCell } from '../noise';

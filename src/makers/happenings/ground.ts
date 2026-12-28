@@ -1,9 +1,10 @@
-import { byName, draw, inCell } from '../../core/chain';
+import { byName, draw, inCell } from '../../core/random/chain';
 import { direction } from '../../core/math/cube';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { YEAR_S, seconds, steps } from '../../universe/time/clock';
-import { exp, log, pow } from '../../universe/det';
-import { EARTH_M, G } from '../../universe/systems/record';
+import { exp, log, pow } from '../../core/math/det';
+import { EARTH_M } from '../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { drawnBetween, tooManyFor, type Drawn, type Source } from './chance';
 import { inArea, overlaps, type Area, type Happening, type HappeningLaw, type Span, type Told, type TooMany } from './record';
 

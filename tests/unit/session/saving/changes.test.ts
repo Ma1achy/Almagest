@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { defaultCamera, mat3ToQuat } from '../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
 import { PRESETS } from '../../../../src/makers/galaxy/presets/galaxies';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { changeLevel } from '../../../../src/session/saving/change-level';

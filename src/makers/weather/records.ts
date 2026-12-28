@@ -1,6 +1,6 @@
 import type { ClimateSky } from '../land/climate';
 import type { Moment } from '../../universe/time/clock';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { WeatherError } from './faults';
 

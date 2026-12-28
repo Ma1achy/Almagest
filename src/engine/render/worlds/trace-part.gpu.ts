@@ -1,7 +1,8 @@
-import type { Vector3 } from '../../../core/light/sunlight';
-import type { Bands } from '../../../core/light/bands';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import type { Bands } from '../../../core/physics/light/bands';
 import type { BodyFrame } from '../../simulate/worlds/frame';
-import type { CameraState, FlightFrames } from '../../../core/camera/state';
+import type { CameraState } from '../camera/flight/state';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { TableRoom } from './layers';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import type { SkyReader } from '../light/lens/sky/reader';

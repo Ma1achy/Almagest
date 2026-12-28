@@ -1,6 +1,6 @@
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { SECOND, type Moment } from '../../universe/time/clock';
-import { byName } from '../../core/chain';
+import { byName } from '../../core/random/chain';
 import { selectMindRecords } from './bases';
 import {
   buildCompanyBlock,

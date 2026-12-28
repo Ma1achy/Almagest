@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { proof } from '../../../../../src/app/measure/bench/proof';
-import { matchedDigest } from '../../../../../tools/proof/tour';
-import { deepEqual } from '../../../../../tools/proof/bits';
-import { compare } from '../../../../../tools/proof/check';
+import { matchedDigest } from '../../../../../tools/measure/proof/tour';
+import { deepEqual } from '../../../../../tools/measure/proof/bits';
+import { compare } from '../../../../../tools/measure/proof/check';
 import { parse, verbs } from '../../../../../src/ui/verbs.mjs';
-import { answerFor } from '../../../../../tools/look/answer.mjs';
-import { mcp } from '../../../../../tools/look/mcp.mjs';
+import { answerFor } from '../../../../../tools/cli/answer.mjs';
+import { mcp } from '../../../../../tools/cli/mcp.mjs';
 
 function ask(...args) {
   const flat = { numbers: { error: '' }, host: { stats: { frame: 7, marks: 12 } }, answer: { reading: { chosen: { web: 9, stars: 0 } } } };
@@ -56,9 +56,9 @@ it('matches the offline proof digest and catches changed heights, missing keys a
 });
 
 it('cancels an answered worker deadline even during the same turn of a twin proof', async () => {
-  const { bareTwin } = await import('../../../../../tools/look/bare-twin.mjs');
-  const { settings } = await import('../../../../../tools/look/driver.mjs');
-  const { frameAction } = await import('../../../../../src/core/frame-action');
+  const { bareTwin } = await import('../../../../../tools/cli/twin/page.mjs');
+  const { settings } = await import('../../../../../tools/cli/session/driver.mjs');
+  const { frameAction } = await import('../../../../../src/core/workers/frame-action');
   const host = await bareTwin({ size: '64x48' }, settings.define);
   try {
     const deadline = frameAction(), seen = [];

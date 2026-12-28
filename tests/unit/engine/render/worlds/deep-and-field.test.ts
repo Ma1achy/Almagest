@@ -1,7 +1,8 @@
 import deepFieldPlug from '../../../../../src/session/deep-field/plug';
 import { describe, it, expect } from 'vitest';
 import { SOLAR_SYSTEM_PRESETS, solveInside, insideAtDepth, insideAt } from '../../../../../src/makers/inside/face';
-import { G, EARTH_KG, SUN_M, AU } from '../../../../../src/universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/period';
+import { EARTH_KG, SUN_M, AU } from '../../../../../src/universe/systems/record';
 import { totalMass } from '../../../../../src/universe/elements';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import {

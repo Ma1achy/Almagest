@@ -1,5 +1,5 @@
 import { attempt, succeeded, type Result } from '../core/result';
-import { spawn } from '../core/spawn';
+import { spawn } from '../core/workers/spawn';
 import { unusable, type Answer } from '../session/agent-tools/answer';
 import type { VerbAsk, VerbFault } from '../session/plug/contract';
 import { huntRequest, type Progress } from './hunt-request';

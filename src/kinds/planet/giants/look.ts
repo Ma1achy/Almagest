@@ -1,9 +1,9 @@
-import { heldFile, fetchBytes, unreadable, type FileFault } from '../../../core/held-file';
+import { heldFile, fetchBytes, unreadable, type FileFault } from '../../../core/loading/held-file';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import type { Reason } from '../../../engine/run/jobs/queue';
 import { work } from '../../../engine/run/jobs/index';
-import type { Bands } from '../../../core/light/bands';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Bands } from '../../../core/physics/light/bands';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../makers/worlds/living/record';
 import { LAM, sumsOf, type Sends } from '../../../engine/simulate/light/visible-bands';

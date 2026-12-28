@@ -1,5 +1,5 @@
-import { childOf } from '../../../core/chain';
-import { pow } from '../../../universe/det';
+import { childOf } from '../../../core/random/chain';
+import { pow } from '../../../core/math/det';
 import { lith as growLith } from '../../alien/life-core/lith';
 import { OTHERS, type OtherId, otherSky } from '../../alien/life/others';
 import {

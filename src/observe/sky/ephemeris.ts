@@ -1,3 +1,4 @@
+import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
 import { DEG } from '../light';
 import { toUnixMs, type Moment } from '../../universe/time/clock';
 
@@ -10,7 +11,7 @@ export interface Equatorial { raDeg: Degrees; decDeg: Degrees }
 export interface Horizontal { altDeg: Degrees; azDeg: Degrees }
 export interface Ecliptic { lonDeg: Degrees; latDeg: Degrees; distance: AuOrKm }
 
-const { sin, cos, atan2, asin, hypot, sqrt, abs } = Math;
+const { sin, cos, atan2, asin, hypot } = Math;
 export const wrap = (d: number) => ((d % 360) + 360) % 360;
 export const half = (d: number) => wrap(d + 180) - 180;
 export const julian = (t: Moment) => toUnixMs(t) / 86400000 + 2440587.5;
@@ -112,12 +113,8 @@ const PLANETS = {
 export type PlanetName = Exclude<keyof typeof PLANETS, 'earth'>;
 export const PLANET_NAMES = Object.keys(PLANETS).filter(p => p !== 'earth') as PlanetName[];
 export function orbit(a: number, e: number, iDeg: number, nodeDeg: number, argPeriDeg: number, meanDeg: number): [number, number, number] {
-  const m = half(meanDeg) * DEG;
-  let E = m + e * sin(m);
-  for (let i = 0; i < 50; i++) { const step = (E - e * sin(E) - m) / (1 - e * cos(E)); E -= step; if (abs(step) < 1e-13) break; }
-  const x = a * (cos(E) - e), y = a * sqrt(1 - e * e) * sin(E), w = argPeriDeg * DEG, n = nodeDeg * DEG, i = iDeg * DEG;
-  const cw = cos(w), sw = sin(w), cn = cos(n), sn = sin(n), ci = cos(i);
-  return [(cw * cn - sw * sn * ci) * x + (-sw * cn - cw * sn * ci) * y, (cw * sn + sw * cn * ci) * x + (-sw * sn + cw * cn * ci) * y, sw * sin(i) * x + cw * sin(i) * y];
+  const ellipse = { a, e, inc: iDeg * DEG, node: nodeDeg * DEG, peri: argPeriDeg * DEG };
+  return along(ellipse, eccentricAnomaly(half(meanDeg) / 360, e));
 }
 function around(p: keyof typeof PLANETS, T: number) {
   const [at, by] = PLANETS[p], [a, e, i, L, peri, node] = at.map((v, k) => v + by[k]! * T) as [number, number, number, number, number, number];

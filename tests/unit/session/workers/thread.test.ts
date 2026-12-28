@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/makers/alien/living-ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/alien/living-ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
 vi.mock('../../../../src/makers/made/living-ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/made/living-ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
-vi.mock('../../../../src/core/wasm', async whole => { const w = await whole<typeof import('../../../../src/core/wasm')>(); return { ...w, wasmCore: (name: string, _: unknown, version: string) => ({ version, here: () => true, soon: async () => {}, drop: () => {}, ask: () => { throw new Error(`The core '${name}' was asked on the page`); } }) }; });
+vi.mock('../../../../src/core/loading/wasm', async whole => { const w = await whole<typeof import('../../../../src/core/loading/wasm')>(); return { ...w, wasmCore: (name: string, _: unknown, version: string) => ({ version, here: () => true, soon: async () => {}, drop: () => {}, ask: () => { throw new Error(`The core '${name}' was asked on the page`); } }) }; });
 
 vi.mock('../../../../src/makers/flora/sites/all', async whole => { const a = await whole<typeof import('../../../../src/makers/flora/sites/all')>(); return { ...a, livingPlace: (id: string) => { throw new Error(`The maker of '${id}' was asked on the page`); } }; });
 

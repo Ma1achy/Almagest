@@ -1,4 +1,4 @@
-import * as det from './det';
+import * as det from '../core/math/det';
 const ARCSEC_PER_RAD = 648000 / Math.PI;
 
 export const nmgyOfMagnitude = (magnitudeAb: number) => det.pow10(0.4 * (22.5 - magnitudeAb));

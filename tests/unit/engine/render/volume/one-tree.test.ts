@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { cameraEye, cameraFocalPx, defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { positionAt, childFrame, convert, PC_PER_KM, universeFrame } from '../../../../../src/core/camera/frames';
+import { cameraEye, cameraFocalPx, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { positionAt, childFrame, convert, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { VtTree } from '../../../../../src/engine/render/volume/tree/index';
 import { VtResidency, type Vector3, type VtContent } from '../../../../../src/engine/render/volume/tree/residency';
 import { VT_BUDGET, VT_CONTENT_CAP } from '../../../../../src/engine/render/volume/scene/index';
@@ -22,7 +22,7 @@ import { sunPose } from '../../../../../src/makers/galaxy/catalogue/milky-way';
 import { findScenario } from '../../../../../src/makers/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
-import { projectedFraction } from '../../../../../src/makers/galaxy/scene/stellar/projection';
+import { projectedFraction, stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../../src/makers/galaxy/types';
 
 const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
@@ -77,7 +77,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     const poses = [camera, { ...camera, azDeg: camera.azDeg + .25, flyQuat: sunPose(.25, 0).flyQuat }];
     const picture = (frame: number) => {
       const cam = poses[frame % 2]!;
-      const stats = stars.updateDynamicOctree(cam, records, weights, 0, weights.length, false, undefined, projectedFraction(cam),
+      const stats = stars.updateDynamicOctree(stellarView(cam), records, weights, 0, weights.length, false, undefined, projectedFraction(cam),
         view => cut.gather(sc, view, velocity));
       cut.fills(sc, cameraEye(cam), velocity, 2 / Math.fround(cameraFocalPx(cam)), frame);
       return stats.dynamicPrimCount;
@@ -124,7 +124,7 @@ it('uses the same level and address order in the worker, through the brick tree 
   const sc = scene(1, 40), cut = new TreeFrame();
   const keys = (combined: boolean) => {
     const selected: number[] = [];
-    visitCells(starCells(inside, ctx, 0), (w, x, y, z, key, owner) => {
+    visitCells(starCells(stellarView(inside), ctx, 0), (w, x, y, z, key, owner) => {
       if (combined && owner >= 0) {
         const cell = sc.tree.cell(owner), step = 2 ** (w.level - sc.tree.level(owner));
         expect([x,y,z].map(i => Math.floor(i / step))).toEqual(cell);
@@ -141,7 +141,7 @@ it('uses the same level and address order in the worker, through the brick tree 
   const worker = new CameraStarfieldRefiner();
   worker.setWorkerContext('disc', ctx);
   const cells = (shard: number, total: number) =>
-    worker.generatePrefetchCellsForPoses([inside], new Set(), 4096, shard, total).map(c => c.key53);
+    worker.generatePrefetchCellsForPoses([stellarView(inside)], new Set(), 4096, shard, total).map(c => c.key53);
   const ahead = cells(0, 1), both = [...cells(0, 2), ...cells(1, 2)];
   expect(new Set(both)).toEqual(new Set(ahead));
   expect(both.length).toBe(ahead.length);
@@ -152,7 +152,7 @@ it('uses the same level and address order in the worker, through the brick tree 
 it('reserves once at encode, totals every galaxy and discards a skipped view or replaced scene', () => {
   const cut = new TreeFrame(), sc = scene(3), other = scene(1);
   const branch = vi.spyOn(sc.res, 'branch');
-  const view = starCells(inside, ctx, 0), velocity: Vector3 = [1,2,3], pix = 2 / Math.fround(view.focalPx);
+  const view = starCells(stellarView(inside), ctx, 0), velocity: Vector3 = [1,2,3], pix = 2 / Math.fround(view.focalPx);
   cut.gather(other, view, velocity);
   cut.gather(sc, view, velocity);
   expect(sc.res.slotOf(0)).toBeUndefined();
@@ -182,7 +182,7 @@ it('shows placed content and reports the occupied device bytes against the same 
   stars.setWorkerContext('disc', ctx);
   const room = treeBudget(76000, true, 64);
   const records = new Float32Array(room.stars * stride), weights = new Float32Array(room.stars);
-  const stats = stars.updateDynamicOctree(inside, records, weights, 0, room.stars, true, undefined, 0,
+  const stats = stars.updateDynamicOctree(stellarView(inside), records, weights, 0, room.stars, true, undefined, 0,
     view => cut.gather(sc, view, [0,0,0]));
   const jobs = cut.fills(sc, cameraEye(inside), [0,0,0], 2 / Math.fround(cameraFocalPx(inside)), 1);
   expect(stars.cells.some(c => c.owner >= 0)).toBe(true);
@@ -211,7 +211,7 @@ it('gives the bare picture the bricks and stars of the photograph, and a box rou
   const flat = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data)), stars = new CameraStarfieldRefiner();
   stars.setWorkerContext('disc', data.structureCtx);
   const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
-  stars.updateDynamicOctree(inside, records, weights, 0, weights.length, true, undefined, 0, view => flat.gather(view));
+  stars.updateDynamicOctree(stellarView(inside), records, weights, 0, weights.length, true, undefined, 0, view => flat.gather(view));
   const visited = flat.select(inside, 2 / Math.fround(cameraFocalPx(inside)));
   expect(visited).toBe(flat.tree.count);
   expect(stars.cells.some(c => c.owner >= 0)).toBe(true);

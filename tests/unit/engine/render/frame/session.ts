@@ -1,5 +1,5 @@
 import { broken } from '../../../../../src/core/result';
-import type { CameraState } from '../../../../../src/core/camera/state';
+import type { CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import type { Opening } from '../../../../../src/engine/render/frame/choice';
 import { BareSession } from '../../../../../src/session/index';
 import { BareChanges } from '../../../../../src/session/saving/kept-changes';

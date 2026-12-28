@@ -1,5 +1,6 @@
+import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultCamera, type CameraState } from '../../../../../../src/core/camera/state';
+import { defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
@@ -78,7 +79,7 @@ it('makes the other stars for the very picture that asks, whatever was drawn bef
     return { ...defaultCamera(640, 400), mode: 'fly', flyPos: [...EYE], flyQuat: [0, Math.sin(a), 0, Math.cos(a)], fovYDeg: 50 };
   };
   const stars = (r: CameraStarfieldRefiner, deg: number) => {
-    const cap = 20000, out = new Float32Array(cap * STRIDE), w = new Float32Array(cap), n = r.updateDynamicOctree(camera(deg), out, w, 0, cap).dynamicPrimCount, s = new Set<string>();
+    const cap = 20000, out = new Float32Array(cap * STRIDE), w = new Float32Array(cap), n = r.updateDynamicOctree(stellarView(camera(deg)), out, w, 0, cap).dynamicPrimCount, s = new Set<string>();
     for (let i = 0; i < n; i++) if (w[i]! > 1e-3) s.add([...out.subarray(i * STRIDE, i * STRIDE + 3)].join());
     return s;
   };

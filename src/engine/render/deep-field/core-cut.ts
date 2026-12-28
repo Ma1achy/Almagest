@@ -1,5 +1,5 @@
 import type { MatterKind, InsideProfile } from '../../../makers/inside/face';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { FlatScene, type FlatPoint } from '../debug-picture/scene';
 import { addOffset } from './basis';
 

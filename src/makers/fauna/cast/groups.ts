@@ -1,6 +1,6 @@
 import type { Bred } from './index';
 import type { Vector3 } from '../plans/kit';
-// source: tools/fauna/groups.ts (label px of 2400; going m/s, s)
+// source: tools/build/fauna/groups.ts (label px of 2400; going m/s, s)
 export interface Group { like: string; eye: Vector3; to: Vector3; fovDeg: number; yawDeg: number; sun: Vector3; going?: readonly [number, number]; who: readonly { a: Bred; at: Vector3; label: number }[] }
 export const GROUPS: Readonly<Record<string, Group>> = {"family-lyre-0-1":{"like":"sheets/family-lyre-0","eye":[9.6229,-159.4419,13.9263],"to":[9.6229,0,2.7471],"fovDeg":2.2378318611343775,"yawDeg":16,"sun":[-0.45,-0.72,0.55],"who":[{"a":{"world":"sel","seed":1,"group":{"is":"person"}},
   "at":[0.13,0,0],"label":66.7606},

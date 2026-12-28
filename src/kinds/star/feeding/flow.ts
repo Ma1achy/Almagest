@@ -1,5 +1,5 @@
 // source: cloud/compact-look-4 compact-look/flow.cpp
-import { bellDraw, draw } from '../../../core/chain';
+import { bellDraw, draw } from '../../../core/random/chain';
 
 export const FLOW = { frames: 20, rows: 80, cells: 1024, solved: 160 } as const, SPAN = 1.6;
 export const FLOW_WIDE = Math.ceil(FLOW.cells / 3), FLOW_TEXELS = FLOW.frames * FLOW.rows / 2 * FLOW_WIDE;

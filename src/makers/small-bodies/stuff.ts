@@ -1,4 +1,4 @@
-import { draw } from '../../core/chain';
+import { draw } from '../../core/random/chain';
 import { densityOf } from '../stuffs/face';
 import type { SmallBody } from './form';
 

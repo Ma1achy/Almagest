@@ -1,9 +1,9 @@
-import { mark } from '../../../core/start';
+import { mark } from '../../../core/tape/start';
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
-import { heard } from '../../../core/spawn';
+import { heard } from '../../../core/workers/spawn';
 import { devicePlan, type InsufficientLimit } from './memory/plan';
 
-export { mark } from '../../../core/start';
+export { mark } from '../../../core/tape/start';
 
 interface Connection { adapter: GPUAdapter; device: GPUDevice }
 type RequestFault = InsufficientLimit | { kind: 'no-adapter' } | { kind: 'adapter'; cause: unknown }

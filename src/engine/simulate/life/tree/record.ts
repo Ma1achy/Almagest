@@ -1,7 +1,7 @@
 import type { Item } from '../../../../makers/records/things';
-import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../../core/matter/types';
+import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../../core/physics/matter/types';
 import { TURNED } from '../../../../makers/stuffs/leaves';
-import { season } from '../../../../core/light/pigment';
+import { season } from '../../../../core/physics/light/pigment';
 import { leafMix, paintMix, type Mixed } from '../../../../makers/stuffs/wild';
 import { isWild } from '../../../../makers/flora/trees/wild';
 import { LEAF_M, hasSubstance, substance } from '../../../../makers/stuffs/substances';

@@ -1,5 +1,5 @@
-import paints from '../../../core/light/paints.json';
-import { season, type Pigment } from '../../../core/light/pigment';
+import paints from '../../../core/physics/light/paints.json';
+import { season, type Pigment } from '../../../core/physics/light/pigment';
 import { formulaElements, mixElementShares } from './elements';
 import type { StuffSeed } from './numbers';
 import { LEAF_M, TURNED, barkLight, leafLight, slabOf, thinLight, type ThinLight } from '../leaves';

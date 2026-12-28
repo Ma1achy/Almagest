@@ -7,7 +7,7 @@ import { starlightS10 } from './night';
 
 export interface Star extends Equatorial { v: number; bv: number;   madeUp?: true }
 let real: Star[] | undefined;
-// source: tools/stars/hipparcos.py (J2000)
+// source: tools/build/tables/hipparcos.py (J2000)
 export function realStars(): readonly Star[] {
   if (real) return real;
   const bytes = Uint8Array.from(atob(HIPPARCOS_DATA), c => c.charCodeAt(0)), a = new Float32Array(bytes.buffer, 0, HIPPARCOS_COUNT * 5);

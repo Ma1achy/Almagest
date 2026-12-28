@@ -1,4 +1,4 @@
-import { log } from '../../universe/det';
+import { log } from '../../core/math/det';
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export function two(x: number, figures = 2): number { if (!x) return 0; const a = Math.abs(x); let p = 1; while (a / p >= 10 ** figures) p *= 10; while (a / p < 10 ** (figures - 1)) p /= 10; const r = Math.round(x / p) * p; return p < 1 ? Math.round(r * Math.round(1 / p)) / Math.round(1 / p) : r; }
 const plain = (x: number) => { const [a, b] = String(two(x)).split('.'); return a!.replace(/\B(?=(\d{3})+$)/g, a!.length > 4 ? ',' : '') + (b ? `.${b.slice(0, 3)}` : ''); };

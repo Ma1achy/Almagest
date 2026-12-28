@@ -1,5 +1,5 @@
 /** Twin of engine/render/study/shaders/star-noise.wgsl and of `sn_network` in star-sun.wgsl, for what is laid out before it is drawn (star-curves.ts). From cloud/stars-look-3 (stars-look/base.h, solar.h). */
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import { starField, type StarField } from '../../makers/field/star/law';
 
 const m = Math.imul, u = (x: number) => x >>> 0, mix = (a: number, b: number, t: number) => a + (b - a) * t;

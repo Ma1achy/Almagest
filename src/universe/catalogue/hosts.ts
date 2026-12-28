@@ -5,7 +5,7 @@ import { child, normal, uniform, type Name } from '../census/chance';
 import { LAW, haloPath, type Path } from '../census/galaxy';
 import { TILE, type Vec3 } from '../interface';
 import { growth2, haloBias, haloCount, massIn, radiusOf } from '../time/cosmology';
-import { exp, log, log10, pow, pow10, two, whole } from '../det';
+import { exp, log, log10, pow, pow10, two, whole } from '../../core/math/det';
 import { RADII, sample, spacing } from '../address/field';
 import { hashCell } from '../noise';
 import { SURE } from '../web/peaks';
@@ -155,7 +155,7 @@ export function peakHosts(k: Knot, seed: number): HostTile {
   return t;
 }
 export const SUBS = 8;
-// source: tools/objects/universe/stray.ts (Mpc)
+// source: tools/studies/objects/universe/stray.ts (Mpc)
 export const STRAY = { peaks: 6, law: 4.5 };
 const none = new Float64Array(0);
 function reachOf(k: Knot, fromCells: Vec3, wideCells: number, cellMpc: number, law: boolean) {

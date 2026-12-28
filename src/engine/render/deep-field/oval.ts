@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { FlatScene, type FlatPoint, Shape } from '../debug-picture/scene';
 import type { AuroralOval } from '../../../makers/field/face';
 import { basisAround, unit3, addOffset } from './basis';

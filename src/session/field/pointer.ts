@@ -1,7 +1,8 @@
-import type { CameraState, FlightFrames } from '../../core/camera/state';
-import { cameraFocalPx } from '../../core/camera/state';
-import type { Vec3 } from '../../core/camera/frames';
-import { FramesNow } from '../../engine/run/things/items';
+import type { CameraState } from '../../engine/render/camera/flight/state';
+import type { FlightFrames } from '../../core/physics/frames/flight';
+import { cameraFocalPx } from '../../engine/render/camera/flight/state';
+import type { Vec3 } from '../../core/physics/frames/frames';
+import { FramesNow } from '../../engine/render/camera/flight/frames-now';
 import { SCREEN, type FlatPoint, type FlatScene } from '../../engine/render/debug-picture/scene';
 import type { Moment } from '../../universe/time/clock';
 

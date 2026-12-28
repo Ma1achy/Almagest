@@ -3,14 +3,16 @@
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
  * Axes are right-handed here, the system's plane square to z; place.ts turns them into the scene's, which are left-handed.
  */
-import * as det from '../det';
-import { byName, childOf } from '../../core/chain';
+import { kepler3, gravityM3KgS2 as G } from '../../core/physics/orbits/period';
+import type { Vector3 as Triple } from '../../core/math/vec';
+import * as det from '../../core/math/det';
+import { byName, childOf } from '../../core/random/chain';
 import type { Gone } from './stars/remnant';
 import type { Compact } from './stars/compact';
 import type { DiscState } from './stars/hole';
 import type { Gassy } from './air/gassy';
 
-export type Vector3 = [number, number, number];
+export type Vector3 = Triple;
 
 export interface Orbit { a: number; e: number; inc: number; node: number; peri: number; phase: number }
 export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
@@ -76,7 +78,7 @@ export interface Spec { elements?: import('../elements').Inventory; seed: number
     birth?: string; since?: string;   compact?: string }
 export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
-export const G = 6.6743e-11, AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;
+export const AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;
 
 export const ownSeed = (s: StarSystem, b: Body): number => b.seed ?? byName(s.spec.seed, 'body', b.id);
 export const faceSeed = (s: StarSystem, b: Body): number => (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0;
@@ -95,7 +97,6 @@ export function periodOf(s: StarSystem, id: string): number {
   if (b?.orbit && b.about) return kepler3(b.orbit.a, massOf(s, b.about) + b.mass);
   return p ? kepler3(p.orbit.a, massOf(s, id)) : Infinity;
 }
-export const kepler3 = (a: number, mass: number) => 2 * Math.PI * Math.sqrt(a * a * a / (G * mass));
 /** The shortest day of a heap held by its own pull alone, s: a round over its equator. Faster, it flies apart: some 2.2 h for rock, 4.7 for light ice. Bodies under 200 m can be one piece and turn faster. */
 export const shortestDay = (mass: number, radius: number) => kepler3(radius, mass);
 export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * det.whole(b.temperature, 4);

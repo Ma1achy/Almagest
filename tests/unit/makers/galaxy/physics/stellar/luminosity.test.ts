@@ -4,7 +4,7 @@ import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR,
 import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../../../../../src/makers/galaxy/scene/stellar/luminosity';
 import { instrumentFor, bindCamera } from '../../../../../../src/engine/render/camera/state';
 import { detectorUniforms } from '../../../../../../src/engine/render/camera/observe/detector';
-import { defaultCamera } from '../../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
 import { PHYSICAL_CAMERA_PRESETS } from '../../../../../../src/engine/run/config/physical-cameras.gen';
 

@@ -1,10 +1,11 @@
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 import { expect, it } from 'vitest';
 import { calendarOf, calendarsOf, read, write, type Calendar } from '../../../../src/universe/time/calendar';
 import { steps, type Moment } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { equator, places, turnOf } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_K, SUN_M, bodyOf, kepler3, type Body, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_K, SUN_M, bodyOf, type Body, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
+import { kepler3 } from '../../../../src/core/physics/orbits/period';
 
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a: Vector3): Vector3 => a.map(x => x / Math.hypot(...a)) as Vector3, RAD = Math.PI / 180;
 const body = (b: Partial<Body> & { id: string }): Body => ({ name: b.id, kind: 'planet', make: 'rock', about: 'sun', orbit: null, mass: EARTH_KG, radius: EARTH_M, temperature: 0, day: DAY, tilt: 0, lean: 0, turn: .3, locked: false, warmth: 280, air: 1e5, ...b });

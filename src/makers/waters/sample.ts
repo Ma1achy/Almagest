@@ -1,6 +1,6 @@
 import { eastNorthAt } from './compass';
 import { succeeded, type Result } from '../../core/result';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import { add, clamp, sat, scale, smooth, unit } from '../land/noise';
 import { currentAt, measureStrait } from './sea/currents';

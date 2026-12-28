@@ -1,8 +1,8 @@
-import { type Vector3, innerPoint, tideRadius, fall } from '../../../universe/systems/orbits/roche';
+import { type Vector3, innerPoint, tideRadius, fall } from '../../../core/physics/orbits/roche';
 import { type StarAsk, skinPotential, type DiscShape, meanPull } from './star';
 import { type Feeds, feedingState, fieldReach } from '../../../universe/systems/stars/feeding';
-import type { Bands } from '../../../core/light/bands';
-import { radiance } from '../../../core/light/planck';
+import type { Bands } from '../../../core/physics/light/bands';
+import { radiance } from '../../../core/physics/light/planck';
 
 // source: cloud/compact-look-4, compact-look/feed2.py System and scenes3.py
 export const HEATS = 512, WAY = 434, NETS = 160, LEVELS = 3;

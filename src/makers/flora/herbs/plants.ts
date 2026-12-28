@@ -1,6 +1,6 @@
 import { type Scene, GOLD, Mesh, Rand, TAU, type Vector3, add, along, basis, cross, mad, mix, noise, resmooth, sat, scale, smooth, sub, tube, unit } from '../kit';
 import { type LeafSpec, blade, leaf } from '../leaf';
-import { type Pigment, leafColour, season } from '../../../core/light/pigment';
+import { type Pigment, leafColour, season } from '../../../core/physics/light/pigment';
 import type { Look, Palette } from './palette';
 export const UP_DIRECTION: Vector3 = [0, 0, 1], ring = (a: number, e = 0): Vector3 => [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
 export interface Mats { green: number; pale: number; dark: number; grey: number; straw: number; brown: number; stem: number; moss: number; petal: (n: string, c: Vector3, thin?: number) => number;   thin: (n: string, refl: Vector3, tran: Vector3, rough: number) => number; stone: number; lichen: number; skin: (n: string, c: Vector3, r?: number) => number; leaf: (n: string, p: Pigment) => number }

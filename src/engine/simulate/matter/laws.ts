@@ -1,5 +1,5 @@
 import { each } from '../../../core/math/components';
-import { NONE, type MaterialRow, type Vector3 } from '../../../core/matter/types';
+import { NONE, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export const lawsWgsl = /* wgsl */`
 // The offline interpreter keeps a product as a double and loses its low bits: tests put an exact one in this place.
@@ -250,7 +250,7 @@ export function oneOf(share: readonly number[], k: number, x: number, f: number)
   if (w[i]! <= 0) i = 0;
   return mix4(w, [0, 1, 2, 3].map(j => +(j === i)) as Vector4, f);
 }
-export { matterOf } from '../../../core/matter/base.twin';
+export { matterOf } from '../../../core/physics/matter/base.twin';
 export const lineOf = (d: number, wide: number, fp: number) => { const w = Math.max(fp, 1e-6);
 return Math.min(Math.max((0.5 * (wide + w) - d) / w, 0), Math.min(1, wide / w)); };
 export const slot = (r: MaterialRow, i: number): Vector4 => [0, 1, 2, 3].map(j => +(j === (r.sub[i] === NONE ? 0 : i))) as Vector4;

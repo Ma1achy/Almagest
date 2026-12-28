@@ -1,7 +1,7 @@
 import type { Fraction } from '../../laws/types';
 /**
  * One planetary nebula: gas on a star-centred grid and the light it gives, and the globules too small for that grid.
- * The gas is the twin of tools/planetary/pn.cpp (same hash, noise, draws and formulas; tests/unit/makers/galaxy/physics/planetary/index.test.ts
+ * The gas is the twin of tools/studies/planetary/pn.cpp (same hash, noise, draws and formulas; tests/unit/makers/galaxy/physics/planetary/index.test.ts
  * holds the two together), without its small globules, thin jets and dust.
  *
  * Shells are star-shaped surfaces from the slow wind's density

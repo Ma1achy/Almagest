@@ -1,4 +1,5 @@
-import { defaultCamera, mat3ToQuat } from '../../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
+import { mat3ToQuat } from '../../../../../../src/core/physics/frames/rotation';
 import { subjectOf } from '../../../../../../src/engine/render/camera/meter/subject';
 import { expect, it } from 'vitest';
 import { band, cd, disc, ground, H, mag, moon, night, read, W, histogram, step, uniform, type Patch } from './planet';

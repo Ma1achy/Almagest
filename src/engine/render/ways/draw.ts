@@ -1,5 +1,5 @@
 import { direction } from '../../../core/math/cube';
-import { positionAt, convert, type Frame, type Vec3 } from '../../../core/camera/frames';
+import { positionAt, convert, type Frame, type Vec3 } from '../../../core/physics/frames/frames';
 import type { Moment } from '../../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from '../../../makers/ways/cost';
 import { wayAtMoment, type RepeatingWaySchedule } from '../../../makers/ways/closed-form';

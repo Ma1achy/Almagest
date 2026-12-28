@@ -18,7 +18,7 @@ export interface Look {
   skin?: Texels;
   spot?: UnitShare;
   spring?: UnitShare;
-  turf?: import('../../../core/light/pigment').Pigment;
+  turf?: import('../../../core/physics/light/pigment').Pigment;
   snow?: UnitShare;
   flower?: boolean;
 }

@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { COARSEST, spacing } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { FINEST } from '../web/tree';

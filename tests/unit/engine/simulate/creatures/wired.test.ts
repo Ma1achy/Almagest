@@ -1,5 +1,5 @@
 import { sessionFor } from '../../render/frame/session';
-import { defaultCamera } from '../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { expect, it } from 'vitest';
 import { askBare } from '../../../../../src/ui/agent/serve';
 

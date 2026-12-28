@@ -1,4 +1,4 @@
-import { byName } from '../../../core/chain';
+import { byName } from '../../../core/random/chain';
 import { leafFor } from '../../land/patterns/biomes';
 import { GUTS, quantity, tolerance, type SpeciesRecord } from '../record';
 import { AT_HOME, LOW_OXYGEN, MARINE_SALT, SALT_TOLERANT, makeBodyFromParams, makeCoat } from './common';

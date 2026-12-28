@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { add, dot, scale, unit } from '../../../makers/land/noise';
 import { CLIMATE_SIDE, LAKE, REACH, cellOf, lapse, readAt } from '../../../makers/worlds/living/globe';
 import { wet } from '../../../makers/worlds/living/record';

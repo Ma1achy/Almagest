@@ -1,6 +1,6 @@
 import type { Digicam, Page } from '../camera/digicam';
 import type { Laid } from '../drawing/paint';
-import { DIM, GREY, WHITE, type Dots } from '../../core/drawing/screen';
+import { DIM, GREY, WHITE, type Dots } from '../../engine/render/drawing/screen';
 
 export function follow(p: Page, n: number, fits: number, row = p.row): number {
   if (row >= 0 && p.seen !== row) { if (row < p.top) p.top = row; if (row >= p.top + fits) p.top = row - fits + 1; }

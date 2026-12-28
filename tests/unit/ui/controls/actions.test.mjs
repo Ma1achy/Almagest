@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { differences, findThing } from '../../../../tools/look/hand.mjs';
-import { journey, turnedDeg } from '../../../../tools/look/journey.mjs';
-import { standingFaults } from '../../../../tools/look/see.mjs';
-import { signature } from '../../../../tools/look/faults.mjs';
-import { mcp, tools } from '../../../../tools/look/mcp.mjs';
+import { differences, findThing } from '../../../../tools/cli/session/hand.mjs';
+import { journey, turnedDeg } from '../../../../tools/cli/session/journey.mjs';
+import { standingFaults } from '../../../../tools/cli/session/see.mjs';
+import { signature } from '../../../../tools/cli/session/faults.mjs';
+import { mcp, tools } from '../../../../tools/cli/mcp.mjs';
 import { parse } from '../../../../src/ui/verbs.mjs';
 
 const thing = (ref, name, more = {}) => ({ ref, role: 'button', name, at: [0, 0, 40, 20], presses: true, reach: true, point: [20, 10], within: [], ...more });

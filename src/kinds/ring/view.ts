@@ -1,6 +1,6 @@
 import { rungOf, RUNGS, LOW } from './table';
 import type { BodyFrame } from '../../engine/simulate/worlds/frame';
-import type { Vector3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/physics/light/sunlight';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 
 export function rungsFor(low: number, high: number, held: number, now?: { rung: number; each: number }): { rung: number; each: number } {

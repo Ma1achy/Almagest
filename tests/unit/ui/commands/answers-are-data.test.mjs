@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { asText } from '../../../../src/ui/verbs.mjs';
-import { encode } from '../../../../tools/look/artifacts.mjs';
+import { encode } from '../../../../tools/cli/artifacts.mjs';
 
 it('refuses a function in an answer and says where it stands', () => {
   for (const text of [asText, encode]) expect(() => text({ rows: [{ id: 'a', make: () => 1 }] })).toThrow('The answer holds a function at make, beside id');

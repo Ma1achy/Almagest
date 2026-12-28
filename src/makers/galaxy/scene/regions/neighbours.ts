@@ -2,7 +2,7 @@ import { gatherEffect, clumpColumn, type Gather } from '../../physics/gas/gather
 import { random } from '../../physics/gas/clouds';
 import { T_ASSEMBLE } from '../../physics/nebular/front';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
-import type { Vec3 as V3 } from '../../../../core/camera/frames';
+import type { Vec3 as V3 } from '../../../../core/physics/frames/frames';
 import { CLUMP_EFFICIENCY } from './birth';
 import type { HiiCluster, HiiPopulation } from './population';
 import { frontReach, apart, farthest } from './reach';

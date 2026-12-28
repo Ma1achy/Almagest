@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { barePage, places, read } from '../../../tools/rules.mjs';
+import { barePage, places, read } from '../../../tools/checks/rules.mjs';
 
 it.each([
   "import '../engine/renderer'",

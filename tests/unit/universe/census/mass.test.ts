@@ -6,7 +6,7 @@ import { pathOf } from '../../../../src/universe/census/population';
 import { PRESETS } from '../../engine/render/views/measured';
 import { galaxyInput, lightOfMass, stellarBudget } from '../../../../src/makers/galaxy/physics/galaxy-model';
 
-const eight = JSON.parse(readFileSync('tools/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
+const eight = JSON.parse(readFileSync('tools/studies/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 const record = (q: typeof eight[number]) => { const name = { hi: q.hi, lo: q.lo }; return galaxy({ name, path: pathOf(name, q.halo, q.z), t: q.t, infall: q.infall ?? undefined }); };
 
 it.each(eight.map(q => [q.what, q] as const))('%s: stars, gas and light are those of its record', (_, q) => {

@@ -11,7 +11,7 @@ import { type GalaxyStructureContext } from '../../../../../../src/makers/galaxy
 import { evalDiscWarpZ } from '../../../../../../src/makers/galaxy/subsystems/disc/warp';
 
 describe('one nebula', () => {
-  it('is the same object as in tools/planetary/pn.cpp (./pn probe SEED)', () => {
+  it('is the same object as in tools/studies/planetary/pn.cpp (./pn probe SEED)', () => {
     const cpp = [
       [1, 0.556709408, 5.22512426, 0.094932086, 0.295112569, 0.0564294673, 0.156752917, 0.212244335, 0.223484523, 0.12427339, 0.0673160687, 0.0279488191, 0.0814586953, 0.0311546354, 0.0281349969],
       [5, 0.0764262837, 3.76688254, 0.185096407, 1.65322117, 2.05979975, 3.51522499, 0.0559111823, 0.0312949752, 0.0369429607, 0.0225597752, 0.0115370612, 0.0129792894, 0.0162378964, 0.0090012092],

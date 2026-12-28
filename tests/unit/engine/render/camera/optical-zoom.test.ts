@@ -1,11 +1,13 @@
-import { discOctaves } from '../../../../../src/core/camera/disc';
+import { discOctaves } from '../../../../../src/engine/render/camera/flight/disc';
 import { stellarLevels } from '../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
 import { expect, it } from 'vitest';
 import { scenarioState } from '../../run/config/scenario-state';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
-import { cameraFocalPx, pixelFootprint, projectPoint3DToScreen } from '../../../../../src/core/camera/state';
+import { cameraFocalPx, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
+import { pixelFootprint } from '../../../../../src/core/math/projection';
 import { setFocalLength, optics } from '../../../../../src/engine/render/camera/optical-zoom';
-import { renderGrid, ARCSEC_PER_RAD } from '../../../../../src/makers/galaxy/scene/units';
+import { renderGrid } from '../../../../../src/engine/render/camera/grid';
+import { ARCSEC_PER_RAD } from '../../../../../src/makers/galaxy/scene/units';
 import { bandKernel } from '../../../../../src/engine/render/camera/telescope/optics/psf';
 import { kernelFwhm } from '../../../../../src/engine/render/camera/telescope/optics/response';
 import { rayleighArcsec } from '../../../../../src/engine/render/camera/telescope/optics/diffraction';

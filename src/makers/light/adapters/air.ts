@@ -1,7 +1,7 @@
 import type { Result } from '../../../core/result';
-import { evOfNu, umOfNu } from '../../../core/light/spectrum-domain';
+import { evOfNu, umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
-import { plasmaFrequency } from '../../galaxy/physics/spectrum/freefree';
+import { plasmaFrequency } from '../../../core/physics/light/gas/freefree';
 import { gasCrossSection, kleinNishina } from '../../galaxy/physics/spectrum/opacity';
 import {
   integrateBandMean,
@@ -228,7 +228,7 @@ export function airGives(
       watts: thermal.watts,
       temperatureK: effectiveAirK,
       basis: 'theory',
-      source: 'makers/worlds/living/gas.ts molecular depths + core/light/spectrum-domain.ts planck',
+      source: 'makers/worlds/living/gas.ts molecular depths + core/physics/light/spectrum-domain.ts planck',
     });
   }
 

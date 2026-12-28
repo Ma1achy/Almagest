@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { type FieldLevel, type MoonCouplingInput, type FieldModel, traceFieldLine } from '../../../makers/field/face';
 import { FlatScene } from '../debug-picture/scene';
 import { rotateZ } from '../../../makers/field/harmonics';

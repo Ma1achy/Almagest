@@ -2,7 +2,7 @@ import { patchOf, reads, texelKm, type GroundView } from './ask';
 import type { Page } from '../page/index';
 import { finestLevel } from '../../../../core/math/cube';
 import { cross, dot, unit } from '../../../../makers/land/noise';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
 export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; uneven?: boolean; unmadeKm?: number }

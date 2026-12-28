@@ -1,4 +1,4 @@
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import { discTransmission, GAS_TO_DISC } from './attenuation';
 import { ageAt, BARYONS, expansion, FURTHEST_GYR, HUBBLE_GYR, r200, redshiftAt, v200 } from './cosmos';
 import type { GalaxyCauses } from '../common';

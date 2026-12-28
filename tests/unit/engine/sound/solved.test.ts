@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { positionAt } from '../../../../src/core/camera/frames';
+import { positionAt } from '../../../../src/core/physics/frames/frames';
 import { TailCells } from '../../../../src/engine/sound/room/cells';
 import type { UnitVec3 } from '../../../../src/engine/sound/room/faces';
 import { solveSound } from '../../../../src/engine/sound/room/solve';

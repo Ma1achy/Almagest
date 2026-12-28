@@ -1,6 +1,6 @@
 import { recovery } from '../../../src/app/recovery';
 import { vi } from 'vitest';
-import { defaultCamera } from '../../../src/core/camera/state';
+import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { answer, type CrewCall } from '../../../src/engine/run/jobs/crew';
 import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
 import { webTileJobs } from '../../../src/engine/simulate/web/work';
@@ -10,7 +10,7 @@ import { groundJobs } from '../../../src/kinds/planet/land/page/work';
 import { planetPlan } from '../../../src/kinds/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
-import { GLYPHS } from '../../../src/core/drawing/dots';
+import { GLYPHS } from '../../../src/engine/render/drawing/dots';
 import { simulated } from './device';
 import { markPositions } from '../engine/render/debug-picture/mark-positions';
 

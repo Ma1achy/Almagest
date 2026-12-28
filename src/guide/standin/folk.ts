@@ -1,5 +1,5 @@
 import { child, uniform, type Name } from '../../universe/census/chance';
-import { exp, log } from '../../universe/det';
+import { exp, log } from '../../core/math/det';
 import type { State } from './world';
 
 export interface Folk {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mappedStars } from '../../../../../src/makers/galaxy/scene/regions/hii-clusters';
-import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../../../../src/core/camera/state';
+import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../../../../src/makers/galaxy/catalogue/milky-way';
 import { findScenario, withGenerator } from '../../../../../src/makers/galaxy/presets/index';
 import { galaxyInput, stellarBudget } from '../../../../../src/makers/galaxy/physics/galaxy-model';

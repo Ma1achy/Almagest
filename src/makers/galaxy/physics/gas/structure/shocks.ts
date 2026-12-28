@@ -1,5 +1,5 @@
 import { params as p } from '../../data/params';
-import { MYR_PER_KPC_PER_KMS } from '../../../../../core/math/dynamics-units';
+import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/dynamics-units';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import { isAccepted } from '../../../generator';

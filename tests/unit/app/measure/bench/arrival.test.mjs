@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { defaultCamera } from '../../../../../src/core/camera/state';
-import { universeFrame } from '../../../../../src/core/camera/frames';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { universeFrame } from '../../../../../src/core/physics/frames/frames';
 import { findPlace } from '../../../../../src/app/bench/places';
 import { arrive } from '../../../../../src/app/bench/arrival';
 

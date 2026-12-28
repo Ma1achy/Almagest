@@ -1,8 +1,8 @@
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 import { Planet as CloudPasses } from '../layer.gpu';
 import { type Camera } from '../settings';
 import { skipMaps, type PageData } from '../data';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { unit } from '../../../makers/land/noise';
 import type { SunWay } from '../living/air/fog';
 import type { Globe } from '../../../makers/worlds/living/globe';

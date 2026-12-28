@@ -4,7 +4,7 @@ import { random } from '../gas/clouds';
 import type { AnalyticDiscGas } from '../gas/field';
 import { params as gasParams } from '../data/params';
 import { oh12 } from '../gas/light/metallicity';
-import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, HA_PER_PHOTON, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from './laws';
+import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, HA_PER_PHOTON, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from '../../../../core/physics/dynamics/remnant';
 import { carryFront, FEW, sectorLight, type Surroundings } from '../nebular/surroundings';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import type { SceneMean } from '../gas/scene';

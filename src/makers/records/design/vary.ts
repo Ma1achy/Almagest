@@ -1,4 +1,4 @@
-import { bellDraw, byName, draw } from '../../../core/chain';
+import { bellDraw, byName, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Bases } from './bases';
 import type { RecordFault } from '../faults';

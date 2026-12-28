@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { slopPlaces } from '../../../../tools/slop.mjs';
+import { slopPlaces } from '../../../../tools/checks/slop/index.mjs';
 import { octDecode } from '../../../../src/makers/galaxy/physics/nebular/octa';
 import { packShell, walkShell } from '../../../../src/kinds/remnant/reference';
 

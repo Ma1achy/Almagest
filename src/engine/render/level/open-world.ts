@@ -1,4 +1,4 @@
-import type { CameraState } from '../../../core/camera/state';
+import type { CameraState } from '../camera/flight/state';
 import type { Common } from '../../../universe/common';
 import type { Take } from '../../../universe/address/faces';
 import type { BareRequest } from '../frame/choice';

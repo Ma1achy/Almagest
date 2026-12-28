@@ -1,4 +1,4 @@
-import { SCENE_RD } from '../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../core/physics/dynamics/dynamics-units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word, metaComponent, metaArchetype, VolumeKind, SplatComponent } from '../types';
 import type { SplatBufferWriter } from '../subsystems/writer';
 

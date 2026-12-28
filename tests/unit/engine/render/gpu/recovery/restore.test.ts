@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AREA_STEP, LEAST_AREA, UNSAFE_DAYS, forgetUnsafe, MAX_RECOVERY_RELOADS, RELOAD_WINDOW_MS, allowReload, deviceSignature, keepState, markUnsafe, safeArea, takeState } from '../../../../../../src/engine/render/gpu/recovery/restore';
-import { browserOf } from '../../../../../../src/core/browser';
+import { browserOf } from '../../../../../../src/core/runtime/browser';
 import { viewport } from '../../../../../../src/engine/render/gpu/recovery/state';
 
 function store() {

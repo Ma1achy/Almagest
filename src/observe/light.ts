@@ -1,4 +1,4 @@
-import { exp, pow, log } from '../universe/det';
+import { exp, pow, log } from '../core/math/det';
 
 type Nanometres = number;
 export const WAVES: readonly Nanometres[] = Array.from({ length: 79 }, (_, i) => 320 + 10 * i);

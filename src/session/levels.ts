@@ -1,4 +1,4 @@
-import { widened } from '../core/camera/state';
+import { widened } from '../engine/render/camera/flight/state';
 import type { BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { changeLevel } from './saving/change-level';

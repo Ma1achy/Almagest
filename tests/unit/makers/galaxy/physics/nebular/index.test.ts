@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sedTable from '../../../../../../src/generated/default_sed_v2.json';
 import { continuumOverHa, electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../../../../../src/makers/galaxy/physics/gas/light/nebula';
-import { caseBEmissivity, caseBPerPhoton, lineFilterWeight } from '../../../../../../src/makers/galaxy/physics/gas/light/lines';
+import { caseBEmissivity, caseBPerPhoton, lineFilterWeight } from '../../../../../../src/core/physics/light/gas/recombination';
 import { ABSORBED_PER_SFR, HA_PER_PHOTON } from '../../../../../../src/makers/galaxy/physics/gas/light/ionisation';
 
 const region = (oh: number, log10U = -3, ageYr = 2e6): NebularState => ({ q: 1e50, log10U, oh, ageYr, neCm3: 100 });

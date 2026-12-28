@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { burning, gathered, luminance, perLumen, shining, type Shining, type Lamp } from '../../../../../../src/engine/simulate/worlds/light/lamp';
-import type { Vector3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight';
 
 const bands = { channels: [.61, .547, .462].map(x => [[x, 1] as [number, number]]), z: 0 }, dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 let s = 3; const rnd = () => (s = s * 48271 % 2147483647) / 2147483647;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { against, reach } from '../../tools/dead.mjs';
+import { against, reach } from '../../tools/checks/dead/index.mjs';
 
 const run = (sources: Record<string, string>) => reach(new Map(Object.entries({
   'index.html': '<script type="module" src="/src/main.ts"></script>', ...sources,
@@ -152,7 +152,7 @@ it('requires a worker constructor to be used and follows URLs held in a variable
 
 it('finds both stages of the bare pipelines and the field survey used by the sky tools', () => {
   const shader = 'src/engine/render/debug-picture/pass.wgsl', survey = 'src/universe/address/field-survey.ts';
-  const tools = ['tools/universe/first-sky.ts'];
+  const tools = ['tools/measure/universe/first-sky.ts'];
   const files = [shader, 'src/engine/render/debug-picture/pass.gpu.ts', 'src/engine/render/debug-picture/draws.ts', survey, ...tools];
   const rows = run({
     'src/main.ts': "import './engine/render/debug-picture/pass.gpu';",

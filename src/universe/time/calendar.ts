@@ -1,7 +1,8 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { type Moment, moment, rate, seconds, validMoment } from './clock';
-import * as det from '../det';
-import { along, anomaly, equator, orbitAxes, rateOf } from '../systems/orbits/orbit';
+import * as det from '../../core/math/det';
+import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
+import { equator, orbitAxes, rateOf } from '../systems/orbits/orbit';
 import { type Body, type StarSystem, type Vector3, bodyOf, pairOf } from '../systems/record';
 
 export interface Part { id: 'year' | 'month' | 'day' | 'hour' | 'minute'; name: string }
@@ -52,7 +53,7 @@ function made(s: StarSystem, id: string): Calendar | null {
   if (!(locked && sun.id === id) && over !== 0n) {
     const N = 64; let off = 0, first = 0;
     for (let i = 0; i < N; i++) {
-      const M = (i + .5) / N, d = along(sun.orbit, anomaly(M, e), [p, q]), one = share(angle(-dot(d, y), -dot(d, x)) - way * M);
+      const M = (i + .5) / N, d = along(sun.orbit, eccentricAnomaly(M, e), [p, q]), one = share(angle(-dot(d, y), -dot(d, x)) - way * M);
       if (!i) first = one; off += share(one - first + .5) - .5;
     }
     const ground = locked ? share(b.orbit!.phase + .5) : share(b.turn);

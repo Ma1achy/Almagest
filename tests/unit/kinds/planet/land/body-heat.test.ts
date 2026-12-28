@@ -2,9 +2,9 @@ import { steps } from '../../../../../src/universe/time/clock';
 import { describe, expect, it } from 'vitest';
 import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil, glowMap, greySoil } from '../../../../../src/engine/simulate/worlds/light/heat';
 import { dayOf } from '../../../../../src/engine/simulate/worlds/light/day';
-import { radiance } from '../../../../../src/core/light/planck';
+import { radiance } from '../../../../../src/core/physics/light/planck';
 import { systemFrames, twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
-import { convertVector } from '../../../../../src/core/camera/frames';
+import { convertVector } from '../../../../../src/core/physics/frames/frames';
 import { sentBack } from '../../../../../src/makers/worlds/land/spectra';
 
 const day = (h: Float32Array, soils = 1, k = 0, row = (ROWS - 1) / 2) => Array.from({ length: COLUMNS }, (_, c) => h[(row * COLUMNS + c) * soils + k]!);

@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { FieldChoice } from '../../core/drawing/views';
+import type { FieldChoice } from '../../core/plugs/views';
 import type { Field, Scale, Science, Shape } from '../field';
 import { fields } from '../fields';
 

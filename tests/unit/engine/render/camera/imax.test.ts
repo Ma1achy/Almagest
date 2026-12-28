@@ -4,7 +4,7 @@ import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../../../../
 import {filmCamera} from '../../../../../src/engine/render/film/camera';
 import {filmParameters} from '../../../../../src/engine/render/film/parameters';
 import {analyticalHD} from '../../../../../src/engine/render/film/reader';
-import {defaultCamera,cameraFocalPx} from '../../../../../src/core/camera/state';
+import {defaultCamera,cameraFocalPx} from '../../../../../src/engine/render/camera/flight/state';
 import {migrateCameraV1, instrumentFor} from '../../../../../src/engine/render/camera/state';
 import {scenarioState} from '../../run/config/scenario-state';
 

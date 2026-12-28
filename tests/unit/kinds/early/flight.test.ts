@@ -1,4 +1,4 @@
-// The flight outward as a film, against flight.py of cloud/early-universe (tests/fixtures/flight.json, tools/early/flight-numbers.py).
+// The flight outward as a film, against flight.py of cloud/early-universe (tests/fixtures/flight.json, tools/studies/early/flight-numbers.py).
 import { describe, expect, test } from 'vitest';
 import { DARK_AT, DARK_SIZE, darkOf, layersOf } from '../../../../src/kinds/early/web/dark';
 import { DARK, FPS, SPAN, TAN, darkLook, flight, flightView, flightWords, leaving, neighbourRows } from '../../../../src/kinds/early/web/flight';

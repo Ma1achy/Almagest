@@ -3,7 +3,7 @@ import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from './band-t
 import { filmDevice, layerBasis } from './film-device';
 import type { ProceduralGalaxyParams } from '../types';
 import type { ObsState } from '../obs';
-import { bandGrainOptics, grainOptics, type BandOptics } from '../physics/dust/grain';
+import { bandGrainOptics, grainOptics, type BandOptics } from '../../../core/physics/light/dust/grain';
 import { type BandObservation, resolveBandWavelengthsUm, bands, bandRedshift } from './observation';
 import { channelMixFor } from './band-colours';
 import { NEBULA_LOG_AGE } from './nebular';

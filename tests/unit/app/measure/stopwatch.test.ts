@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { STOPWATCH_SAYS, stopwatchPlaces } from '../../../../tools/stopwatch.mjs';
+import { STOPWATCH_SAYS, stopwatchPlaces } from '../../../../tools/checks/code/stopwatch.mjs';
 
 const check = (text: string, file = 'tests/unit/nested/example.test.ts') => stopwatchPlaces(new Map([[file, text]]));
 const race = 'await Promise.race([work(), new Promise((_, fail) => setTimeout(fail, 25))]);';

@@ -1,4 +1,4 @@
-import { childOf, draw } from '../../../core/chain';
+import { childOf, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Bases } from '../../records/design/bases';
 import type { Animal } from '../../records/families/life/creature';

@@ -81,7 +81,7 @@ export class Table<S extends TableShape = TableShape> {
   }
 }
 
-const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/rows/write.mjs, do not edit`, `// end of the rows of ${prefix}\n`] as const;
+const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/build/rows/write.mjs, do not edit`, `// end of the rows of ${prefix}\n`] as const;
 export function withRows(text: string, table: Pick<Table, 'prefix' | 'wgsl'>): string {
   const [from, to] = marks(table.prefix), a = text.split(from), b = text.split(to);
   if (a.length !== 2 || b.length !== 2 || a[0]!.length > b[0]!.length) broken(`The marks of ${table.prefix} do not stand once each, in order`);

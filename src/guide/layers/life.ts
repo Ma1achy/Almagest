@@ -1,5 +1,5 @@
 import { uniform } from '../../universe/census/chance';
-import { log, pow } from '../../universe/det';
+import { log, pow } from '../../core/math/det';
 import type { World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { PLANTS, speciesOf, type Bold, type Species } from '../standin/life';

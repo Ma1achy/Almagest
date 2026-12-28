@@ -14,7 +14,7 @@ struct Block {
 @group(0) @binding(3) var<storage, read_write> moved: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> sums: array<atomic<u32>>;
 
-// rows of BLOCK: written by tools/rows/write.mjs, do not edit
+// rows of BLOCK: written by tools/build/rows/write.mjs, do not edit
 const SIDE = 39;
 const MARGIN = 3;
 // end of the rows of BLOCK

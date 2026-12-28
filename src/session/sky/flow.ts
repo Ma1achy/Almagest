@@ -1,4 +1,4 @@
-import { profileMs } from '../../core/profile';
+import { profileMs } from '../../core/tape/profile';
 // source: split the 1 ms search allowance between queue work and applying the marker edits.
 const FRAME_MS = 1 / 2;
 

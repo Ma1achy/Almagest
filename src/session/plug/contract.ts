@@ -1,4 +1,4 @@
-import type { ViewCard } from '../../core/drawing/views';
+import type { ViewCard } from '../../core/plugs/views';
 import type { Result } from '../../core/result';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';

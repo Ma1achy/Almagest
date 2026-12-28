@@ -1,5 +1,5 @@
 import { raw } from './stellar-spectra';
-import { caseBPerPhoton, lineRestUm } from '../physics/gas/light/lines';
+import { caseBPerPhoton, lineRestUm } from '../../../core/physics/light/gas/recombination';
 import {
   NEBULAR_LINES,
   continuumOverHa,

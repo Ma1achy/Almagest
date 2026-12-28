@@ -5,7 +5,7 @@ import { GEO, GEOLOGY, geoHeights, geoSheet, type Geology } from '../../../../..
 import { CELLS, STORE } from '../../../../../src/core/math/cube';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../../src/makers/worlds/land/ground/relief';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/geology.json', import.meta.url), 'utf8')) as { id: string; world: Geology; n: number; at: Vector3; halves: number[]; cells: number; steps: number; rays: { d: Vector3; fp: number; z: number; g: number; warm: number; melt: number; slope: number }[] }[];
 const unit = (v: Vector3): Vector3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

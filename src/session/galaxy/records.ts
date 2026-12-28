@@ -1,5 +1,5 @@
 import { attemptAsync, failed, succeeded, unhandled, type Result } from '../../core/result';
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import type { Shelf } from '../../engine/run/memory/shelf';
 import type { Address, GalaxyRecord, Place, RecordFault } from '../../universe/interface';
 import { keyOf } from '../../universe/rows';

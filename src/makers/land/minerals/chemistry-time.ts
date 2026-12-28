@@ -4,7 +4,8 @@ import type { Inventory } from '../../../universe/elements';
 import { waterHydrogen } from '../../../universe/systems/orbits/condensation';
 import { escapedShare } from '../../../universe/systems/air/escape';
 import { oxygenHistory } from '../../../universe/systems/air/oxygen';
-import { EARTH_KG, EARTH_M, G, type Make } from '../../../universe/systems/record';
+import { EARTH_KG, EARTH_M, type Make } from '../../../universe/systems/record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { seaAir, type Gases } from '../../../universe/systems/air/sea';
 import { seawater, type SeaSolution } from '../../../universe/systems/air/seawater';
 

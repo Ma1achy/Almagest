@@ -14,7 +14,7 @@ import { makePage, shareOf } from '../../../../src/kinds/planet/land/page/index'
 import { groundHeight, world } from '../../../../src/makers/worlds/land/ground/relief';
 import { LAND_VIEWS, landScene } from '../../../../src/kinds/planet/land/views';
 import { SUBSTANCES } from '../../../../src/makers/worlds/land/spectra';
-import type { Vector3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/physics/light/sunlight';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {

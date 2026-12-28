@@ -1,4 +1,4 @@
-import { workerFaults } from '../../../../src/core/spawn';
+import { workerFaults } from '../../../../src/core/workers/spawn';
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { viewKey } from '../../../../src/app/views/key';

@@ -1,12 +1,13 @@
-import { byName, draw } from '../../core/chain';
+import { byName, draw } from '../../core/random/chain';
 import type { Moment } from '../time/clock';
-import * as det from '../det';
+import * as det from '../../core/math/det';
 import type { Inventory } from '../elements';
 import { birthDisc } from '../systems/orbits/birth-disc';
 import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
 import type { FieldDisc } from '../systems/discs/field';
-import { AU, G, SUN_K, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
+import { AU, SUN_K, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
 import type {

@@ -1,4 +1,4 @@
-import { plugCards } from '../../core/plugs';
+import { plugCards } from '../../core/plugs/cards';
 import { universeSettings } from '../../universe/common';
 import type { Plug } from './contract';
 

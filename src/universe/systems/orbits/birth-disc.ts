@@ -1,8 +1,9 @@
 import { broken } from '../../../core/result';
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { solarPerH } from '../../time/solar';
 import { atomsPerH, inventory, totalMass, type Inventory } from '../../elements';
-import { AU, G, SUN_KG } from '../record';
+import { AU, SUN_KG } from '../record';
+import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { condensation, freezeK } from './condensation';
 import { fronts } from '../discs/fronts';
 import { grainsAt } from '../discs/grains';

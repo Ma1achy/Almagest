@@ -1,6 +1,6 @@
 import { ciottiSersicBn } from './diffuse/profile';
 import { acceptedMark, isAccepted } from '../../generator/index';
-import { SCENE_RD } from '../../../../core/math/dynamics-units';
+import { SCENE_RD } from '../../../../core/physics/dynamics/dynamics-units';
 import { layerReach } from '../../physics/stellar/layers';
 import { BAR_Q } from '../../physics/stellar/bar';
 import { middleDepth, lightByAge, shapeOf } from '../../physics/stellar/ages';

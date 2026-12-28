@@ -1,6 +1,6 @@
 import { each } from '../../../../core/math/components';
 import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, mixRough, materialRandom, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
-import type { Family, Vector3 } from '../../../../core/matter/types';
+import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 const sat = (x: number) => Math.min(Math.max(x, 0), 1);
 

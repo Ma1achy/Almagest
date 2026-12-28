@@ -7,7 +7,7 @@ import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../
 import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../../../../../src/engine/render/camera/observe/detector';
 import { migrateCameraV1, restoreCamera } from '../../../../../../src/engine/render/camera/state';
 import { PRESETS } from '../../../../../../src/makers/galaxy/presets/galaxies';
-import { defaultCamera } from '../../../../../../src/core/camera/state';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
 it('counts photons and independent readouts before averaging the stack', () => {

@@ -1,6 +1,6 @@
-import { childOf, draw } from '../../core/chain';
-import type { Vector3 } from '../../core/light/sunlight';
-import { G } from '../../universe/systems/record';
+import { childOf, draw } from '../../core/random/chain';
+import type { Vector3 } from '../../core/physics/light/sunlight';
+import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type {
   AuroralOval,
   CrustalAuroraPatch,

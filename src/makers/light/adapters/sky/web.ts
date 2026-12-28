@@ -1,9 +1,9 @@
 import type { Result } from '../../../../core/result';
-import { EV, H, KPC, PC, evOfNu, umOfNu } from '../../../../core/light/spectrum-domain';
+import { EV, H, KPC, PC, evOfNu, umOfNu } from '../../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../../universe/time/clock';
 import { hydrogen } from '../../../../universe/time/light';
 import { slabEscape } from '../../../galaxy/physics/spectrum/galaxy';
-import { AL26, E511, H21, coFrequency } from '../../../galaxy/physics/spectrum/lines';
+import { AL26, E511, H21, coFrequency } from '../../../../core/physics/light/gas/lines';
 import { CMB, EBL, dustOptics, gasCrossSection, photonPairOpacity } from '../../../galaxy/physics/spectrum/opacity';
 import { hotGasContinuum } from '../../../galaxy/physics/spectrum/sources';
 import { WATTS_PER_ERG_S, integrateBandMean, integrateBandWatts, type SpectralBand, type SpectralLine } from '../../bands';

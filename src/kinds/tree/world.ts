@@ -1,8 +1,8 @@
-import { noteFault } from '../../core/spawn';
+import { noteFault } from '../../core/workers/spawn';
 import { unrested, worldKind, type Cell, type PlaceContext } from '../../engine/run/things/kind';
 import type { Item } from '../../makers/records/things';
 import { grownCell, madeCell } from '../../engine/run/things/made-land';
-import { standing } from '../../core/camera/stand';
+import { standing } from '../../core/physics/frames/stand';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';

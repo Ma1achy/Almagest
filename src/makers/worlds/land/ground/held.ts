@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../core/math/cube';
 import type { Page } from '../../../../makers/worlds/land/pack';
 export interface GroundPatch { heightM: Float64Array; shares: Float32Array; waters: Float32Array }

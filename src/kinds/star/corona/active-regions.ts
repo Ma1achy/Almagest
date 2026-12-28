@@ -3,7 +3,7 @@ import { type Moment, seconds } from '../../../universe/time/clock';
 import { type Flare, flaresAt } from '../flares';
 import { sunSpots, SUN_POLES } from '../sun/sunspots';
 import { type SunNow, SOURCE } from '../../../makers/field/star/sun-rows';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { ThreadAsk } from './threads/lines';
 
 const MOST_REGIONS = 14;

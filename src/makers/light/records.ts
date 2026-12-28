@@ -1,4 +1,4 @@
-import type { Pigment } from '../../core/light/pigment';
+import type { Pigment } from '../../core/physics/light/pigment';
 import type { Gases } from '../../universe/systems/air/sea';
 import type { ProceduralGalaxyParams } from '../galaxy/types';
 import type { Material } from '../land/planet-surfaces/materials';

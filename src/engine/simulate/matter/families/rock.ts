@@ -1,6 +1,6 @@
 import { each } from '../../../../core/math/components';
 import { add, bend, bumps, cells3, dot, ease, lineOf, lose, matterOf, mix, mix4, mixRough, materialHash, materialRandom, mul, oneOf, own, patchesOf, seen, slot, wave3 } from '../laws';
-import type { Family, Vector3 } from '../../../../core/matter/types';
+import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 const mhBed = (k: number, what: number, seed: number) => materialHash(k, what, 0, seed);
 

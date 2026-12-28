@@ -1,4 +1,4 @@
-import { cos, exp, log } from '../universe/det';
+import { cos, exp, log } from '../core/math/det';
 
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
 export const seedOf = (...words: number[]) => { let h = 0x9e3779b9; for (const w of words) h = mix(Math.imul(h ^ (w >>> 0), 0x9e3779b1) + 0x7f4a7c15 | 0); return h; };

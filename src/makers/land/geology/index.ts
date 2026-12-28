@@ -1,6 +1,6 @@
-import { madeRecord } from '../../../core/maker-request';
+import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/planet-geology
-import { wasmCore } from '../../../core/wasm';
+import { wasmCore } from '../../../core/loading/wasm';
 import { giveMaker, madeBy, type Maker } from '../core';
 
 export const GEOLOGIES = ['terra', 'rust', 'forge', 'rime', 'anvil', 'ember'] as const;

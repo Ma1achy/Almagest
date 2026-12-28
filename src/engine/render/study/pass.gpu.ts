@@ -12,7 +12,7 @@ import { studyPlace } from './place';
 import { StudyRows } from './rows';
 import type { StudyBuild, Vector3 } from './types';
 import { studyPower, studyUniform } from './uniform';
-import { noteFault } from '../../../core/spawn';
+import { noteFault } from '../../../core/workers/spawn';
 
 export interface StudyMaps { texture: GPUTexture; list?: GPUTexture }
 export class VtStudy {

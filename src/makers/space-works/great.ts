@@ -1,8 +1,9 @@
-import { byName, draw } from '../../core/chain';
+import { byName, draw } from '../../core/random/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { phase, rate, type Moment } from '../../universe/time/clock';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
-import { bodyOf, gravity, kepler3, stars, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
+import { bodyOf, gravity, stars, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
+import { kepler3 } from '../../core/physics/orbits/period';
 import { COLLECTOR_KG_M2, MOVES_STAR_SHARE, POWER_PER_YEAR, type DevelopmentStepId } from '../settlements/development';
 import { swarmKelvin } from '../settlements/orbit-nets';
 import type { WorldPeopleRecord } from '../settlements/people';

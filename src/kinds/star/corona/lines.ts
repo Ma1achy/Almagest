@@ -1,6 +1,6 @@
-import type { Bands } from '../../../core/light/bands';
-import type { Vector3 } from '../../../core/light/sunlight';
-import { lineShare } from '../../../core/light/lines';
+import type { Bands } from '../../../core/physics/light/bands';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { lineShare } from '../../../core/physics/light/lines';
 import { lineShare as hydrogenShare } from '../sun/hydrogen';
 
 // source: cloud/stars-look-3

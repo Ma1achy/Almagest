@@ -1,6 +1,6 @@
-import * as det from '../../det';
+import * as det from '../../../core/math/det';
 import { seconds, steps, window, words, YEAR_S, type Moment } from '../../time/clock';
-import { draw } from '../../../core/chain';
+import { draw } from '../../../core/random/chain';
 
 /** Years since it was thrown off, m s-1, W in its lines, its seed and its axes as rows on the scene's. */
 export interface ShellLook { years: number; speed: number; power: number; seed: number; axes: number[] }

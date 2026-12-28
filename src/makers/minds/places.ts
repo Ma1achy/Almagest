@@ -1,4 +1,4 @@
-import { cos, sin } from '../../universe/det';
+import { cos, sin } from '../../core/math/det';
 import { TAU_RAD, dotVec3, turnFlatVec3, wanderWave, type Vec3M } from './math';
 
 // source: golden-ratio phyllotaxis angle 2*pi * (sqrt(5) - 1)/2 (OLD-exact-minds places.rs)

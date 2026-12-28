@@ -1,7 +1,7 @@
 // source: docs/endless-zoom.md §3, pixel target in f32
 import { expect, it } from 'vitest';
-import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../../src/core/camera/state';
-import { projectedFraction } from '../../../../../src/makers/galaxy/scene/stellar/projection';
+import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
+import { projectedFraction } from '../../../../../src/engine/render/camera/flight/stellar';
 
 type V3 = [number, number, number];
 const f = Math.fround, SUN: V3 = [-1.7331, 0.0412, 0.0043], W = 1600;

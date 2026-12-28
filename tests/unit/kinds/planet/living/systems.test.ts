@@ -4,7 +4,7 @@ import { outward, placed, systemFrame } from '../../../../../src/session/star-sy
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { wet } from '../../../../../src/makers/worlds/living/record';
-import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 
 describe('living planets in the systems of stars', () => {
   it('stand at every ball from its own record, near or far', () => {

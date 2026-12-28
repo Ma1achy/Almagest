@@ -1,4 +1,4 @@
-import { profileMs } from '../../../core/profile';
+import { profileMs } from '../../../core/tape/profile';
 import { type Vector3, cross, dot, fromSector, len, noise, sector, faceU, faceV, unit, mix, smooth, sat, clamp, hash4 } from '../planet-surfaces/core.ts';
 import { type World, prepare } from '../planet-surfaces/worlds.ts';
 import { AREA_EXPONENT, Solver, regular, type Net } from './solve.ts';

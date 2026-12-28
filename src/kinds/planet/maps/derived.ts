@@ -1,7 +1,7 @@
 import { exposure } from '../../../makers/worlds/land/craters';
 import { add, cross, dot, scale, unit } from '../../../makers/land/noise';
 import { world } from '../../../makers/worlds/land/ground/relief';
-import type { Vector3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, REACH, eastOf, lapse, readAt } from '../../../makers/worlds/living/globe';
 import { FINE } from './ground';
 import type { Known, Scale, Spot, WorldMap } from './record';

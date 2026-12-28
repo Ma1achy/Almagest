@@ -1,9 +1,9 @@
 import { type BodyScene, type Sphere, systemFrames } from './scene';
-import type { Vector3 } from '../../../core/light/sunlight';
-import type { Heater } from '../../../core/light/heater';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import type { Heater } from '../../../core/physics/light/heater';
 import { unit, dot, cross } from '../../../makers/land/noise';
 import { type Moment, steps } from '../../../universe/time/clock';
-import { convertVector } from '../../../core/camera/frames';
+import { convertVector } from '../../../core/physics/frames/frames';
 import { SIGMA as STEFAN } from '../../../makers/land/planet-surfaces/materials';
 
 export interface BodyFrame {

@@ -1,6 +1,6 @@
 import { succeeded } from '../../../core/result';
-import { heard, noteFault } from '../../../core/spawn';
-import { profileMs } from '../../../core/profile';
+import { heard, noteFault } from '../../../core/workers/spawn';
+import { profileMs } from '../../../core/tape/profile';
 import { attemptAsync, broken } from '../../../core/result';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import {deviceMemoryBudget} from '../gpu/memory/budget';

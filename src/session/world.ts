@@ -1,4 +1,4 @@
-import type { CameraState } from '../core/camera/state';
+import type { CameraState } from '../engine/render/camera/flight/state';
 import { broken } from '../core/result';
 import type { BareRequest } from '../engine/render/frame/choice';
 import type { FlatSpace } from '../engine/render/debug-picture/scene';

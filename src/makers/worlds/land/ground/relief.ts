@@ -1,6 +1,6 @@
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../core/math/cube';
-import { tape } from '../../../../core/tape';
+import { tape } from '../../../../core/tape/tape';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
 import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../../makers/land/noise';
 import type { Substance } from '../spectra';
@@ -10,7 +10,7 @@ import { broaden, lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';
 import { showsStrewn, strew, type Strewn } from '../../made/strewn';
-import type { Vector3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
 import { madeHeights } from '../../made/page';
 import type { Planet } from '../../living/record';

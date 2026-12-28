@@ -1,7 +1,7 @@
 import type { Result } from '../../../core/result';
-import { umOfNu } from '../../../core/light/spectrum-domain';
+import { umOfNu } from '../../../core/physics/light/spectrum-domain';
 import type { Moment } from '../../../universe/time/clock';
-import { H21 } from '../../galaxy/physics/spectrum/lines';
+import { H21 } from '../../../core/physics/light/gas/lines';
 import {
   FULL_SPECTRUM_BAND,
   integrateBandMean,
