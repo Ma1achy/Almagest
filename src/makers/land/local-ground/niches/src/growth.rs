@@ -1,3 +1,6 @@
+static STRENGTHS: std::sync::LazyLock<Vec<f32>> =
+    std::sync::LazyLock::new(|| all().iter().map(strength).collect());
+
 pub fn grow(site: &Site, p: &Place, v: &Cover, lit: f32, patch: &dyn Fn(usize) -> f32) -> Mix {
     let ks = all();
     let mut o = Mix {
@@ -21,6 +24,7 @@ pub fn grow(site: &Site, p: &Place, v: &Cover, lit: f32, patch: &dyn Fn(usize) -
         o.cov.bare += z;
         return o;
     }
+    let strengths = &*STRENGTHS;
     let here = |i: usize| pool(site.pool, i);
     let g = wo.g - 1.0;
     let pull = |k: &Kind| {
@@ -78,7 +82,11 @@ pub fn grow(site: &Site, p: &Place, v: &Cover, lit: f32, patch: &dyn Fn(usize) -
             if !can(k) {
                 continue;
             }
-            let w = weigh(k, p, if k.l.b < 5.0 { lp } else { lt }) * here(i) * pull(k) * pow(k.h / (k.h + 5.0), 1.6 * v.tree);
+            let weight = weigh(k, p, if k.l.b < 5.0 { lp } else { lt }, || strengths[i]);
+            if weight <= 0.0 {
+                continue;
+            }
+            let w = weight * here(i) * pull(k) * pow(k.h / (k.h + 5.0), 1.6 * v.tree);
             if w <= 0.0 {
                 continue;
             }
@@ -134,10 +142,11 @@ pub fn grow(site: &Site, p: &Place, v: &Cover, lit: f32, patch: &dyn Fn(usize) -
                 o.bloom = (2.2 * fit(k, p, p.light) * smooth(5.0, 7.5, p.snow) * smooth(0.0, 2.5, p.hot)).min(1.0);
                 continue;
             }
-            let mut w = weigh(k, p, lf) * here(i);
+            let mut w = weigh(k, p, lf, || strengths[i]);
             if w <= 0.0 {
                 continue;
             }
+            w *= here(i);
             if l == Layer::Film {
                 w *= 1.0 - exp(-p.age / (0.35 * k.life))
             }

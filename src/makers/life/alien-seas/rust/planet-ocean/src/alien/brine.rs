@@ -65,12 +65,12 @@ impl Brine {
         let up = if level < 2 && f > 0.02 {
             all(s.water_ray(rd, add(p, [0.0, 0.0, 1.0], 0.004), m, px, far, seed ^ 0x77, level + 2))
         } else {
-            s.field.radiance(z, mul(m, -1.0))
+            s.lighting.field.radiance(z, mul(m, -1.0))
         };
         let r = refract(d, n, 1.0 / self.n).map(unit).unwrap_or(d);
         let g = s.water_ray(rd, add(p, [0.0, 0.0, -1.0], 0.004), r, px, far, seed ^ 0x99, level + 1);
         let k = exp(-self.murk * g.t);
-        let mut e = s.field.on(z, [0.0, 0.0, 1.0]);
+        let mut e = s.lighting.field.on(z, [0.0, 0.0, 1.0]);
         if let Some(a) = &s.alien {
             e = sk(e, a.open(p));
             e = sa(e, a.alight(add(p, [0.0, 0.0, 1.0], 0.03), Some([0.0, 0.0, 1.0]), &s.water), 1.0);

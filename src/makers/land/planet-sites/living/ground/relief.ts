@@ -49,7 +49,7 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
   return sheet;
 }
 
-export function livingPlaces(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: LivingSheet; fill(i: number): void; record(): void } {
+export function livingPlaces(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number, page = { x0, y0, nx, ny }): { sheet: LivingSheet; fill(i: number): void; record(): void } {
   const n = nx * ny, R = w.radiusM, p = w.planet, s = p.seed, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y)), none = () => new Float32Array(n), up = Math.min(9.81 / p.gravity, 2);
   const out: LivingSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: none(), age: none(), fresh: none(), held: none(), wake: none(), rubble: none(), m: new Float64Array(n * 6), water: none(), warm: none(), rain: none(), damp: none() };
   const m = new Float64Array(n * F);
@@ -66,8 +66,8 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
     };
   }
   const plates = tape && new Float64Array(n), ranged = tape && new Float64Array(n), watered = tape && new Float64Array(n);
-  const { reaches, lakes } = near(w, at, x0, y0, nx, ny, texel), at_ = new Float64Array(3 * (reaches.length + lakes.length));
-  const crust = w.globe.crust, basins = w.globe.basins, fires = crust ? ventsNear(crust, net(at, x0, y0, nx, ny), texel) : [], low = crust ? 40 : 90;
+  const { reaches, lakes } = near(w, at, page.x0, page.y0, page.nx, page.ny, texel), at_ = new Float64Array(3 * (reaches.length + lakes.length));
+  const crust = w.globe.crust, basins = w.globe.basins, fires = crust ? ventsNear(crust, net(at, page.x0, page.y0, page.nx, page.ny), texel) : [], low = crust ? 40 : 90;
   const fill = (i: number) => {
     const x = i % nx, y = (i - x) / nx, o = i * F;
     if (smoothed) smoothed(x, y, o); else fields(w, at(x0 + x, y0 + y), m, o);

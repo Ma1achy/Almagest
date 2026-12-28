@@ -59,7 +59,7 @@ pub struct Tube {
     pub part: usize,
     pub kind: Kind,
     pub sec: Vec<Sec>,
-    pub step: f32,
+    pub(crate) axis: crate::axis::Axis,
     pub k: f32,
     pub lo: V,
     pub hi: V,
@@ -90,7 +90,7 @@ fn oval(x: f32, z: f32, a: f32, w: f32, r: f32, ra: f32, e: f32) -> f32 {
 }
 impl Tube {
     pub fn rise(&self, p: V) -> f32 {
-        let (_, s) = self.dist(p);
+        let s = self.axis.along(p);
         let i = (s as usize).min(self.sec.len() - 2);
         let u = s - i as f32;
         let (a, b) = (&self.sec[i], &self.sec[i + 1]);
@@ -117,31 +117,7 @@ impl Tube {
             return (oval(q.dot(o), q.dot(f), q.dot(a), r[2], r[1], r[0], 2.0), 0.0);
         }
         let n = self.sec.len();
-        let mut c = [(0f32, 0f32); 160];
-        let mut best = f32::MAX;
-        for i in 0..n - 1 {
-            let (a, b) = (self.sec[i].c, self.sec[i + 1].c);
-            let e = b - a;
-            let t = sat((p - a).dot(e) / e.dot(e).max(1e-12));
-            let q = p - a - e * t;
-            let d = q.dot(q);
-            c[i] = (d, i as f32 + t);
-            best = best.min(d);
-        }
-        let iv = 1.0 / (1.1 * self.step * self.step + 0.025 * best);
-        let (mut ws, mut sw) = (0f32, 0f32);
-        for x in &c[..n - 1] {
-            let g = (x.0 - best) * iv;
-            if g < 7.0 {
-                let w = 1.0 - g * (1.0 / 7.0);
-                let w = w * w;
-                let w = w * w;
-                let w = w * w;
-                ws += w * x.1;
-                sw += w;
-            }
-        }
-        let s0 = ws / sw;
+        let s0 = self.axis.along(p);
         let at = (s0 as usize).min(n - 2);
         let u = s0 - at as f32;
         let over = (self.sec[0].c - p).dot(self.sec[0].t).max((p - self.sec[n - 1].c).dot(self.sec[n - 1].t)).max(0.0);

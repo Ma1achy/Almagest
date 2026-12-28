@@ -11,7 +11,7 @@ fn text(n: &str) -> String {
 }
 pub struct Beast {
     pub body: Body,
-    pub skin: body::Skin,
+    pub skin: std::sync::Arc<body::Skin>,
 }
 pub struct Line {
     pub bones: Vec<usize>,
@@ -33,7 +33,7 @@ impl Beast {
     }
     pub fn raise(t: &str, fine: f32, who: Who) -> Beast {
         let body = Body::grow(t, &text, who);
-        let skin = {
+        let skin = crate::skins::fitted(&body, fine, || {
             let mut k = body.skin(fine);
             mend(&mut k.m.t);
             let mut p: Vec<V> = k.m.p.iter().map(|q| u(*q)).collect();
@@ -41,7 +41,7 @@ impl Beast {
             k.m.p = p.into_iter().map(w).collect();
             k.m.normals();
             k
-        };
+        });
         Beast { body, skin }
     }
     pub fn id(&self, n: &str) -> usize {

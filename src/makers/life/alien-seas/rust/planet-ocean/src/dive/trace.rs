@@ -1,5 +1,5 @@
-use super::{field::*, floor::*, life::*, light::*, matter::*, waves::*};
-use crate::{camera::*, core::*, sky::*, tiles::*};
+use super::{floor::*, life::*, light::*, matter::*, waves::*};
+use crate::{camera::*, core::*, tiles::*};
 use planet_water::{
     mirror,
     noise::{grad3, hash, unit as frac},
@@ -17,16 +17,14 @@ pub struct Lamp {
 pub struct Dive {
     pub strata: Vec<[f32; 3]>,
     pub waves: Waves,
-    pub sky: Sky,
+    pub lighting: super::illumination::Lighting,
     pub water: Water,
     pub for_life: Water,
-    pub field: Field,
     pub nets: Option<Nets>,
     pub floor: Floor,
     pub shelf: Shelf,
     pub cam: Cam,
     pub at: V3,
-    pub sun_in: S,
     pub lamps: Vec<Lamp>,
     pub t: f32,
     pub dome: f32,
@@ -35,7 +33,6 @@ pub struct Dive {
     pub alive: f32,
     pub count: [AtomicU64; 5],
     pub grey: bool,
-    pub ice_light: S,
     pub life: Option<Life>,
     pub current: [f32; 2],
     pub alien: Option<crate::alien::life::Life>,
@@ -156,7 +153,7 @@ impl Dive {
             None => ([0.0; N], 0.0),
             Some(n) => {
                 let z = (-p[2]).max(0.0);
-                (sm(self.sun_in, fade(self.water.k, z / n.sun[2])), 0.0)
+                (sm(self.lighting.sun_in, fade(self.water.k, z / n.sun[2])), 0.0)
             }
         }
     }
@@ -184,7 +181,7 @@ impl Dive {
             if near && o > 0.0 && self.life.as_ref().map_or(false, |l| l.meet(up, d, 0.9, true).is_some()) {
                 o *= 0.15;
             }
-            around = sa(around, self.field.on(z, d), o * w);
+            around = sa(around, self.lighting.field.on(z, d), o * w);
             shut += (1.0 - o) * w;
         }
         let mut hid = 1f32;
@@ -244,7 +241,7 @@ impl Dive {
         } else {
             1.0
         };
-        let bounce = sm(own, sa(self.field.on(z, [0.0, 0.0, 1.0]), sun_e, 0.55));
+        let bounce = sm(own, sa(self.lighting.field.on(z, [0.0, 0.0, 1.0]), sun_e, 0.55));
         e = sa(e, around, pit);
         e = sa(e, bounce, shut * pit);
         if let Some(a) = &self.alien {
@@ -294,12 +291,12 @@ impl Dive {
         sa(sk(sm(e, r), 1.0 / std::f32::consts::PI), shine, 1.0)
     }
     fn sun_disc(&self, r: V3, wide: f32) -> f32 {
-        let cs = dot(r, self.sky.sun);
-        let w = self.sky.disc * 0.7 + wide;
+        let cs = dot(r, self.lighting.sky.sun);
+        let w = self.lighting.sky.disc * 0.7 + wide;
         (-(1.0 - cs).max(0.0) / (w * w) * 2.0 * 0.5).exp() / (std::f32::consts::PI * w * w)
     }
     fn heaven(&self, d: V3, wide: f32) -> S {
-        self.water.bands.lift(self.sky.dome([d[0], d[1], d[2].max(0.004)], wide))
+        self.water.bands.lift(self.lighting.sky.dome([d[0], d[1], d[2].max(0.004)], wide))
     }
     pub fn water_ray(&self, rd: &mut Reader, o: V3, d: V3, px: f32, far0: f32, seed: u32, level: u32) -> Got {
         let w = &self.water;
@@ -387,9 +384,9 @@ impl Dive {
         } else {
             t = end;
             let p = add(o, d, t);
-            l = self.field.radiance((-p[2]).max(0.0), mul(d, -1.0));
+            l = self.lighting.field.radiance((-p[2]).max(0.0), mul(d, -1.0));
         }
-        let col = self.field.column(mul(d, -1.0));
+        let col = self.lighting.field.column(mul(d, -1.0));
         let steps = if level == 0 { self.steps } else { self.steps / 4 };
         let mut haze = [0.0; N];
         let jit = frac(hash(seed as i32, 7, level as i32, 3));
@@ -417,7 +414,7 @@ impl Dive {
             if tr[2].max(tr[3]) < 1e-5 && tr[1] < 1e-5 {
                 break;
             }
-            let mut s = self.field.pick(&col, z);
+            let mut s = self.lighting.field.pick(&col, z);
             if let Some(a) = alive {
                 s = sk(s, a.open(p));
                 s = sa(s, sm(a.alight(p, None, w), each(|i| w.bm[i] + 0.35 * w.bp[i])), 0.0796);
@@ -427,7 +424,7 @@ impl Dive {
                 let u = q.place(p);
                 let net = q.beam(u, z) * q.open(u, z) * alive.map_or(1.0, |a| a.sunlit(p, q.sun, false));
                 let f = fade(w.k, z / q.sun[2]);
-                s = each(|i| s[i] + ph[i] * self.sun_in[i] * f[i] * net);
+                s = each(|i| s[i] + ph[i] * self.lighting.sun_in[i] * f[i] * net);
             }
             if m < 14.0 {
                 for lm in &self.lamps {
@@ -483,7 +480,7 @@ impl Dive {
                     }
                     let k = exp(-s * dt);
                     let tr = fade(w.k, m);
-                    let mut e = sk(self.field.on((-p[2]).max(0.0), mul(d, -1.0)), 0.5);
+                    let mut e = sk(self.lighting.field.on((-p[2]).max(0.0), mul(d, -1.0)), 0.5);
                     for lm in &self.lamps {
                         let (x, to, _) = self.lamp(lm, p);
                         let deep = self.smoke(add(p, to, 0.05)) * 0.12 + self.smoke(add(p, to, 0.16)) * 0.2;
@@ -598,13 +595,13 @@ impl Dive {
             let e = spin + 6.2832 * i as f32 / k as f32;
             let q = if k == 1 { n } else { add(add(mul(n, 0.62), x, 0.785 * e.cos()), y, 0.785 * e.sin()) };
             let open = if near { a.through(up, q, 1.6) } else { 0.8 };
-            front = sa(front, self.field.on(z, q), open / k as f32);
-            front = sa(front, sm(self.field.on(z, q), own), 0.5 * (1.0 - open) / k as f32);
+            front = sa(front, self.lighting.field.on(z, q), open / k as f32);
+            front = sa(front, sm(self.lighting.field.on(z, q), own), 0.5 * (1.0 - open) / k as f32);
         }
         let sky = a.open(up);
         front = sk(front, mix(1.0, sky, 0.75 + 0.25 * n[2]));
         if film {
-            back = sk(self.field.on(z, mul(n, -1.0)), sky.max(0.85 * a.open(add(p, [0.0, 0.0, 1.0], 1.1))));
+            back = sk(self.lighting.field.on(z, mul(n, -1.0)), sky.max(0.85 * a.open(add(p, [0.0, 0.0, 1.0], 1.1))));
         }
         if let Some(q) = &self.nets {
             let s = self.sun_at(p).0;
@@ -673,7 +670,7 @@ impl Dive {
         let sheen = shine * (1.0 + 9.0 * (1.0 - c).powi(5));
         if near && shine > 0.03 {
             let m = add(mul(n, 2.0 * c), v, -1.0);
-            hi = sa(hi, self.field.radiance(z, mul(m, -1.0)), sheen.min(1.0) * a.open(up));
+            hi = sa(hi, self.lighting.field.radiance(z, mul(m, -1.0)), sheen.min(1.0) * a.open(up));
         }
         sa(sk(sa(sm(front, r), sm(back, thru), 1.0), 1.0 / std::f32::consts::PI), hi, 1.0)
     }
@@ -715,7 +712,7 @@ impl Dive {
                 let wide = 1.2 * sd + px;
                 let mut e = self.heaven(q, wide);
                 if self.nets.is_some() {
-                    e = sa(e, self.water.bands.lift(self.sky.e), self.sun_disc(q, wide));
+                    e = sa(e, self.water.bands.lift(self.lighting.sky.e), self.sun_disc(q, wide));
                 }
                 l = sa(l, e, (1.0 - f) * nr * nr / k as f32);
             }
@@ -735,7 +732,7 @@ impl Dive {
                 );
                 sa(g.sharp, g.soft, 1.0)
             } else {
-                self.field.radiance((-p[2]).max(0.0), mul(m, -1.0))
+                self.lighting.field.radiance((-p[2]).max(0.0), mul(m, -1.0))
             };
             l = sa(l, e, back);
         }
@@ -758,7 +755,7 @@ impl Dive {
             + 1.6 * crack * exp(-0.3 * thick);
         let brown = sat(0.3 + 0.9 * g(1.6, 3) + 0.5 * g(0.35, 4));
         let algae = self.shelf.get(CORAL_TAN);
-        let mut e = sk(self.ice_light, t);
+        let mut e = sk(self.lighting.ice_light, t);
         e = each(|i| {
             e[i] * mix(1.0, 0.35 + 2.2 * algae[i], 0.55 * brown)
                 * exp(-0.35 * thick * [0.05, 0.03, 0.03, 0.05, 0.10, 0.22, 0.42, 0.70][i])
@@ -766,7 +763,7 @@ impl Dive {
         let z = thick;
         let mut o = sk(e, 0.55 + 0.45 * n[2].abs());
         let r = self.shelf.get(WATER_ICE);
-        let mut back = self.field.on(z, n);
+        let mut back = self.lighting.field.on(z, n);
         for l in &self.lamps {
             let (x, w, _) = self.lamp(l, p);
             back = sa(back, x, dot(n, w).max(0.0));
@@ -809,7 +806,7 @@ impl Dive {
                 let wide = 1.2 * sd + px;
                 let mut e = self.heaven(q, wide);
                 if self.nets.is_some() {
-                    e = sa(e, b.lift(self.sky.e), self.sun_disc(q, wide));
+                    e = sa(e, b.lift(self.lighting.sky.e), self.sun_disc(q, wide));
                 }
                 l = sa(l, e, f / k as f32);
             }
@@ -828,12 +825,12 @@ impl Dive {
                     );
                     sa(g.sharp, g.soft, 1.0)
                 } else {
-                    self.field.radiance(0.0, mul(q, -1.0))
+                    self.lighting.field.radiance(0.0, mul(q, -1.0))
                 };
                 let up = if t < 90.0 { g } else { g };
                 l = sa(l, up, (1.0 - f0) / (nr * nr));
             }
-            let (add_, tr) = self.sky.veil(o[2].max(0.1), d, t);
+            let (add_, tr) = self.lighting.sky.veil(o[2].max(0.1), d, t);
             return Got { sharp: sa(sm(l, b.lift(tr)), b.lift(add_), 1.0), soft: [0.0; N], t };
         }
         if let Some((t, what, id)) = land {
@@ -841,13 +838,13 @@ impl Dive {
             let fp = t * px;
             let m = self.floor.normal(p, fp * 1.2);
             let c = self.floor.coat(&self.shelf, p, m, what, id, fp);
-            let sun = b.lift(self.sky.e);
-            let s = dot(m, self.sky.sun).max(0.0)
-                * self.floor.free(add(p, m, 0.01), self.sky.sun, 0.02, 30.0, 0.02);
-            let e = sa(sk(sun, s), b.lift(self.sky.amb), 0.5 + 0.5 * m[2]);
+            let sun = b.lift(self.lighting.sky.e);
+            let s = dot(m, self.lighting.sky.sun).max(0.0)
+                * self.floor.free(add(p, m, 0.01), self.lighting.sky.sun, 0.02, 30.0, 0.02);
+            let e = sa(sk(sun, s), b.lift(self.lighting.sky.amb), 0.5 + 0.5 * m[2]);
             return Got { sharp: sk(sm(e, c.r), 1.0 / std::f32::consts::PI), soft: [0.0; N], t };
         }
-        Got { sharp: b.lift(self.sky.view(d)), soft: [0.0; N], t: 1e6 }
+        Got { sharp: b.lift(self.lighting.sky.view(d)), soft: [0.0; N], t: 1e6 }
     }
     fn dry_life(
         &self,
@@ -862,14 +859,14 @@ impl Dive {
         let (r, thru, n, shine, width, _) = a.skin(h, fp);
         let v = mul(d, -1.0);
         let up = add(h.p, h.face, 0.002 + 0.4 * fp);
-        let sun = self.sky.sun;
+        let sun = self.lighting.sky.sun;
         let c0 = dot(n, sun);
         let soft = a.soft(h);
         let sh = a.through(if c0 > 0.0 { up } else { add(h.p, h.face, -0.002 - 0.4 * fp) }, sun, 12.0);
-        let e = b.lift(self.sky.e);
-        let amb = b.lift(self.sky.amb);
+        let e = b.lift(self.lighting.sky.e);
+        let amb = b.lift(self.lighting.sky.amb);
         let open = 0.5 + 0.5 * n[2];
-        let sea = sk(sa(sk(amb, 0.05), self.field.on(0.0, [0.0, 0.0, -1.0]), 0.5), 1.0 - open);
+        let sea = sk(sa(sk(amb, 0.05), self.lighting.field.on(0.0, [0.0, 0.0, -1.0]), 0.5), 1.0 - open);
         let mut front = sa(sk(amb, open * a.through(up, unit(add(n, [0.0, 0.0, 1.0], 0.6)), 1.5)), sea, 1.0);
         front = sa(
             front,
@@ -892,7 +889,7 @@ impl Dive {
         if m[2] > 0.0 {
             l = sa(l, self.heaven(unit(m), 0.12), wet * (1.0 + 20.0 * (1.0 - c).powi(5)));
         }
-        let (add_, tr) = self.sky.veil(o[2].max(0.1), d, h.t);
+        let (add_, tr) = self.lighting.sky.veil(o[2].max(0.1), d, h.t);
         Got { sharp: sa(sm(l, b.lift(tr)), b.lift(add_), 1.0), soft: [0.0; N], t: h.t }
     }
     pub fn eye(&self, rd: &mut Reader, x: f32, y: f32, seed: u32) -> Got {
@@ -920,7 +917,7 @@ impl Dive {
             let s = gap / climb;
             let g = self.air_ray(rd, p, d, px, seed);
             let dark = sk(
-                self.field.radiance(0.3, mul(unit([d[0], d[1], -0.35]), -1.0)),
+                self.lighting.field.radiance(0.3, mul(unit([d[0], d[1], -0.35]), -1.0)),
                 mix(0.85, 0.35, smooth(0.0, 0.4, s)),
             );
             let sky = self.heaven(unit([d[0], d[1], 0.7]), 0.3);

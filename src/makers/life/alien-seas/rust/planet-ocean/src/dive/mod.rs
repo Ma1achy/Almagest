@@ -1,5 +1,6 @@
 pub mod field;
 pub mod floor;
+pub mod illumination;
 pub mod life;
 pub mod light;
 pub mod matter;

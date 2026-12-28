@@ -1,6 +1,6 @@
-use super::{field::*, floor::*, life::Life, light::*, matter::*, motes::*, trace::*, waves::*};
-use crate::{air::*, camera::*, core::*, sky::*, spectrum::*, tiles::*, wind::*};
-use planet_water::{mirror, Record, METHANE, RIVER, SEA};
+use super::{floor::*, life::Life, light::*, matter::*, motes::*, trace::*, waves::*};
+use crate::{air::*, camera::*, core::*, spectrum::*, tiles::*, wind::*};
+use planet_water::{Record, METHANE, RIVER, SEA};
 #[derive(Clone)]
 pub struct Shot {
     pub place: Place,
@@ -477,55 +477,9 @@ pub fn build(v: &Shot, o: &Opts, centre: V3) -> Dive {
     let top = (1.3 * sea.hs).max(0.06);
     let waves = Waves { sea, winds: Winds::even(v.u, dir), calm: v.calm, shut, top, maps: vec![] };
     tick("waves");
-    let sky = Sky::new(&SkySpec {
-        air: v.air.clone(),
-        el: v.el,
-        az: v.sun,
-        faces: String::new(),
-        bearing: 0.0,
-        base: 1000.0,
-        range: 40.0,
-        lid: v.lid,
-        gain: v.gain,
-        mirror: false,
-        moons: v.moons.clone(),
-    });
-    tick("sky");
     let floor = Floor::new(v.place.clone(), centre, o.fine);
     tick("floor");
-    let day = !v.sunless;
-    let sz = (1.0 - (1.0 - sky.sun[2].powi(2)) / (water.n * water.n)).sqrt();
-    let sun = [sky.sun[0] / water.n, sky.sun[1] / water.n, sz];
-    let mask = if day && v.lid <= 0.0 { 1.0 } else { 0.0 };
-    let sun_in = sk(bands.lift(sky.e), sky.sun[2] / sz * mask * (1.0 - 0.0 * mirror(sky.sun[2], water.n)));
-    let deep = v.place.depth;
-    let deep = if v.place.kind == Kind::Wall { 65.0 } else { deep * 1.25 + 1.0 };
-    let up = sa(sk(bands.lift(sky.e), sky.sun[2].max(0.0)), bands.lift(sky.amb), 1.0);
-    let red = bands.mean(|l| 1.0 - 0.55 * smooth(560.0, 720.0, l));
-    let ice_light = sk(sm(up, red), v.pass / std::f32::consts::PI);
-    let black = v.place.under > 300.0;
-    let night = if black || (v.sunless && v.place.lid <= 0.0) {
-        if black {
-            0.0
-        } else {
-            v.gain
-        }
-    } else {
-        1.0
-    };
-    let s = |d: V3| sk(bands.lift(sky.dome(d, 0.05)), night);
-    let field = Field::new(
-        &water,
-        &Top {
-            sun,
-            e: sk(sun_in, 0.96),
-            sky: &s,
-            lid: if v.place.lid > 0.0 { Some(ice_light) } else { None },
-        },
-        deep,
-        floor.mean(&shelf),
-    );
-    tick("light");
+    let lighting = super::illumination::lighting(v, &water, floor.mean(&shelf));
     let p = v.pitch;
     let cam =
         Cam::new(0.0, v.az, p, v.fov * 1.0, (v.w as f32 * o.k) as usize, (v.h as f32 * o.k) as usize, o.ss);
@@ -539,16 +493,14 @@ pub fn build(v: &Shot, o: &Opts, centre: V3) -> Dive {
         alien: None,
         brine: None,
         waves,
-        sky,
+        lighting,
         water,
         for_life,
-        field,
         nets: None,
         floor,
         shelf,
         cam,
         at: v.at,
-        sun_in,
         lamps,
         t: v.t as f32,
         dome: v.dome,
@@ -557,7 +509,6 @@ pub fn build(v: &Shot, o: &Opts, centre: V3) -> Dive {
         alive: 0.0,
         count: Default::default(),
         grey: std::env::var("GREY").is_ok(),
-        ice_light,
         life: None,
         current: v.current,
     };
@@ -582,10 +533,10 @@ impl Dive {
             self.at[2] = v.at[2] + h;
         }
         self.nets = None;
-        if self.sun_in[3] > 0.0 {
-            let sz = (1.0 - (1.0 - self.sky.sun[2].powi(2)) / (self.water.n * self.water.n)).sqrt();
-            let lean = [self.sky.sun[0] / self.water.n / sz, self.sky.sun[1] / self.water.n / sz];
-            let sun = [self.sky.sun[0] / self.water.n, self.sky.sun[1] / self.water.n, sz];
+        if self.lighting.sun_in[3] > 0.0 {
+            let sz = (1.0 - (1.0 - self.lighting.sky.sun[2].powi(2)) / (self.water.n * self.water.n)).sqrt();
+            let lean = [self.lighting.sky.sun[0] / self.water.n / sz, self.lighting.sky.sun[1] / self.water.n / sz];
+            let sun = [self.lighting.sky.sun[0] / self.water.n, self.lighting.sky.sun[1] / self.water.n, sz];
             let c = &self.cam;
             let ahead = if v.detail < 3.0 {
                 let mut n = 0;
@@ -600,7 +551,7 @@ impl Dive {
             let far = if v.place.kind == Kind::Wall { 30.0 } else { v.place.depth * 1.4 };
             self.nets = Some(Nets::new(
                 &self.waves,
-                self.sky.sun,
+                self.lighting.sky.sun,
                 self.water.n,
                 &deep,
                 p[0] - lean[0] * z,
@@ -619,9 +570,9 @@ impl Dive {
     #[cfg(test)]
     pub fn card(&self) -> V3 {
         let z = (-self.at[2]).max(0.0);
-        let mut e = self.field.on(z, [0.0, 0.0, 1.0]);
+        let mut e = self.lighting.field.on(z, [0.0, 0.0, 1.0]);
         if let Some(n) = &self.nets {
-            e = sa(e, sm(self.sun_in, fade(self.water.k, z / n.sun[2])), n.sun[2]);
+            e = sa(e, sm(self.lighting.sun_in, fade(self.water.k, z / n.sun[2])), n.sun[2]);
         }
         for l in &self.lamps {
             let c = &self.cam;
@@ -636,7 +587,7 @@ impl Dive {
 impl Dive {
     #[cfg(test)]
     pub fn daylight(&self, p: V3, n: V3) -> S {
-        let mut e = self.field.on((-p[2]).max(0.0), n);
+        let mut e = self.lighting.field.on((-p[2]).max(0.0), n);
         if let Some(q) = &self.nets {
             let c = dot(n, q.sun);
             if c > 0.0 {
@@ -682,8 +633,8 @@ mod tests {
             sum(s.air_ray(&mut r, [0.0, 0.0, 0.01], d, 1e-3, 5)),
             sum(s.water_ray(&mut r, [0.0, 0.0, -0.01], d, 1e-3, 0.0, 5, 0)),
         );
-        let f = mirror(1.0, s.water.n);
-        let sky = s.water.bands.lift(s.sky.dome([0.0, 0.0, 1.0], 0.01));
+        let f = planet_water::mirror(1.0, s.water.n);
+        let sky = s.water.bands.lift(s.lighting.sky.dome([0.0, 0.0, 1.0], 0.01));
         for i in 0..N {
             let want = b[i] * (1.0 - f) / (s.water.n * s.water.n) + f * sky[i];
             assert!((a[i] / want - 1.0).abs() < 0.05, "{i}: {} {want}", a[i]);

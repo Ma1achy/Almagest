@@ -1,3 +1,6 @@
+import { basename, dirname } from 'node:path';
+import { valueOf } from '../../../../names/value';
+import { checkDesign } from './design';
 import { expect, it } from 'vitest';
 import kept from '../../../../../../src/makers/life/alien/site-catalogue/views.json';
 import { ALIENS, alienSoon, type AlienId } from '../../../../../../src/makers/life/alien/site-catalogue/index';
@@ -10,9 +13,22 @@ export function differs(a: unknown, b: unknown, at = 'view'): string[] {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b ? [] : [`${at}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`];
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => differs((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${at}.${k}`));
 }
-export function heldAgainstMakers(part: number): void {
-  it.each(VIEWS.filter((_, n) => n % 4 === part).map(v => [v.name, v] as const))('keeps the view of %s as its maker has it', async (name, { id, cam }) => {
-    await alienSoon(id); expect(name in kept, name).toBe(true); expect(differs(viewSaid(id, cam), (kept as Record<string, unknown>)[name])).toEqual([]);
-    await new Promise(r => setTimeout(r, 20));
-  }, 600000);
+const firstView = (start: string) => VIEWS.findIndex(v => v.id === start || v.name === start);
+export const starts = Object.keys(import.meta.glob('./parts/views/*/*.test.ts')).map(path => {
+  const group = basename(dirname(path)), name = basename(path, '.test.ts');
+  return firstView(group === 'folk' ? `${group}-${name}` : name);
+});
+
+export function heldAgainstMakers(first: AlienId, camera?: string): void {
+  const start = firstView(camera ? `${first}-${camera}` : first);
+  const next = VIEWS.findIndex((_, i) => i > start && starts.includes(i));
+  const views = VIEWS.slice(start, next < 0 ? VIEWS.length : next);
+  for (const { id, cam, name } of views) {
+    it(`keeps the view of ${name} as its maker has it`, async () => {
+      valueOf(await alienSoon(id));
+      expect(name in kept, name).toBe(true);
+      expect(differs(viewSaid(id, cam), (kept as Record<string, unknown>)[name])).toEqual([]);
+    }, 600000);
+    if (!cam) checkDesign(id);
+  }
 }

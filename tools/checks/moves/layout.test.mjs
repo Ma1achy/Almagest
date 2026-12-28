@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { crateOf } from './crates.mjs';
+import { layoutFaults } from './folders.mjs';
 import { layout } from './layout.mjs';
 
 let root;
@@ -200,12 +200,16 @@ it.each([
 
 it('moves the planner’s imports while preserving the original names in its examples', () => {
   const example = "const files = { 'tools/promises.json': '[]' };";
+  const rules = 'tools/checks/moves/folders.mjs', fixed = 'src/kinds/shared/template/template.wgsl';
   plant([['tools/promises.json', 'tools/rules/promises.json'], ['tools/helper.mjs', 'tools/rules/helper.mjs']], {
     'tools/promises.json': '[]', 'tools/helper.mjs': '',
     'tools/checks/moves/layout.test.mjs': "import '../../helper.mjs';\n" + example,
+    [rules]: readFileSync(rules, 'utf8'), [fixed]: '',
   });
   expect(layout(root, true).ok).toBe(true);
   expect(read('tools/checks/moves/layout.test.mjs')).toBe("import '../../rules/helper.mjs';\n" + example);
+  writeFileSync(at('tools/checks/moves/layout.tsv'), fixed + '\tsrc/kinds/shared/template/draw.wgsl');
+  expect(layout(root)).toMatchObject({ ok: false, error: { kind: 'reference', message: expect.stringContaining(fixed) } });
 });
 
 it('keeps the order of composed shader names and updates the host template', () => {
@@ -235,52 +239,6 @@ it('preserves full and short allowances, and the files covered by stage rules', 
   expect(current.test('src/app/boot.ts')).toBe(false);
   expect(stage.test('src/session/stars/system.ts')).toBe(true);
 });
-
-const literalNames = new Set([
-  ...['first-light-pass.gpu.ts', 'first-light.wgsl'].map(name => join('src/kinds/cosmos/early-universe/background', name)),
-  join('src/makers/shared/emission-reflection/adapters/sky', 'first-light.ts'),
-]);
-const fixedNames = new Set([
-  'src/kinds/shared/template/template.wgsl', 'src/engine/render/matter/base.wgsl',
-  'src/kinds/cosmos/aurora/aurora.wasm', 'src/kinds/cosmos/early-universe/early.wasm', 'src/kinds/land/weather/weather.wasm',
-  'src/makers/life/fauna/small/small.wasm', 'src/makers/land/local-ground/ground.wasm', 'src/makers/built/made/made.wasm',
-  ...['crags', 'faults', 'geology'].map(name => `src/makers/land/terrain-processes/${name}/${name}.wasm`),
-]);
-
-const wholeNames = new Set(['star-life', 'sea-life']);
-
-function layoutFaults(files, moves) {
-  const faults = [], folders = new Set(['src']), paths = files.map(file => moves.get(file) ?? file);
-  for (const [from, to] of moves) {
-    if (!['src/', 'tests/unit/'].some(root => from.startsWith(root) && to.startsWith(root)))
-      faults.push('Move only within src or tests/unit. Leave fixtures in place: ' + from);
-    if (fixedNames.has(from))
-      faults.push('Keep the exact path required by its reader or generator: ' + from);
-    if (/\/(?:plug|register-world|examples|example\.test)\.ts$/.test(from) && basename(from) !== basename(to))
-      faults.push('Keep the name used for discovery: ' + from);
-  }
-  const projected = new Set(paths);
-  for (const path of paths) {
-    if (path.startsWith('src/')) {
-      for (let d = dirname(path); !folders.has(d); d = dirname(d)) folders.add(d);
-    }
-    if (crateOf(projected, path)) continue;
-    if (!literalNames.has(path) && /(^|[./_-])(bare|old|new|two|first|flat|next)(?=[./_-]|$)/.test(path))
-      faults.push('Name the subject instead of the stage: ' + path);
-    const parts = path.split('/').map(p => p.split('.')[0]);
-    if (!fixedNames.has(path) && parts.some((part, i) => i && !wholeNames.has(part) && part.split('-').includes(parts[i - 1])))
-      faults.push('Drop the repeated folder name: ' + path);
-  }
-  for (const [dir, all] of Map.groupBy(paths, dirname)) {
-    if (dir.startsWith('tests/') && !folders.has(dir.replace(/^tests\/unit/, 'src')))
-      faults.push('Mirror the source folder in tests/unit: ' + dir);
-    if (crateOf(projected, all[0])) continue;
-    if (all.length > 12) faults.push('Split by subject to keep at most twelve files in ' + dir);
-    for (const [word, group] of Map.groupBy(all, path => basename(path).split(/[._-]/)[0]))
-      if (group.length >= 3) faults.push('Drop the prefix and group the files under ' + join(dir, word));
-  }
-  return faults;
-}
 
 it('leaves the inside of each crate to Rust, including folders of more than twelve files', () => {
   const files = ['src/makers/ocean/Cargo.toml', ...Array.from({ length: 13 }, (_, i) => 'src/makers/ocean/examples/test-' + i + '.rs')];
@@ -316,14 +274,26 @@ it('lets a whole name stand under its group and still refuses a repeated prefix'
   expect(found('src/makers/life/star-life/plug.ts')).toEqual([]);
   expect(found('src/makers/life/life-cells/plug.ts')).toHaveLength(1);
   expect(found('src/makers/life/star-life/life/life-cells.ts')).toHaveLength(1);
+
+  const cases = Array.from({ length: 12 }, (_, i) => `tests/unit/land/parts/old/old-${i}.test.ts`);
+  const files = ['src/land/hill.ts', 'tests/unit/land/hill.test.mjs', ...cases];
+  const moved = new Map([['tests/unit/land/hill.test.mjs', 'tests/unit/land/parts/hill.test.mjs']]);
+  expect(layoutFaults(files, moved, file => {
+    expect(files).toContain(file);
+    return 'hill();\r\n'.repeat(15);
+  })).toEqual([]);
+  expect(layoutFaults([...files, 'tests/unit/land/parts/old/old-12.test.ts'], moved, () => 'hill();'))
+    .toEqual(['Split by subject to keep at most twelve files in tests/unit/land/parts/old']);
 });
 
 it('checks the table together with every file that stays put', () => {
-  const files = ['src', 'tests/unit'].flatMap(dir => readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)));
+  const files = ['src', 'tests/unit', 'tools'].flatMap(dir => readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && (dir !== 'tools' || entry.parentPath.split('/').includes('parts')))
+    .map(entry => join(entry.parentPath, entry.name)));
   const rows = readFileSync('tools/checks/moves/layout.tsv', 'utf8').trimEnd().split('\n').map(line => line.split('\t'));
   const known = JSON.parse(readFileSync('tools/checks/moves/layout-known.json', 'utf8'));
-  expect(againstLayout(known, layoutFaults(files, new Map(rows)))).toEqual({ fresh: [], mended: [] });
+  const faults = layoutFaults(files, new Map(rows), file => readFileSync(file, 'utf8'));
+  expect(againstLayout(known, faults)).toEqual({ fresh: [], mended: [] });
 });
 
 it('catches new layout faults and requires resolved ones to come off the known list', () => {
@@ -345,5 +315,21 @@ it('catches crowded folders, misleading names, lost discovery and misplaced test
     expect.stringContaining('twelve files'), expect.stringContaining('discovery'), expect.stringContaining('Mirror'),
     expect.stringContaining('fixtures'), expect.stringContaining('exact path'),
   ]));
+
+  const root = 'tests/unit/land/parts';
+  const check = path => layoutFaults(['src/land/hill.ts', path], new Map(), () => 'hill();');
+  expect(check('tests/unit/land/hills/parts/high/near.test.ts')).toEqual(['Mirror the source folder in tests/unit: tests/unit/land/hills']);
+  expect(check('tests/unit/old/old-places/parts/hill.test.ts')).toEqual(expect.arrayContaining([
+    expect.stringContaining('stage'), expect.stringContaining('repeated folder'),
+  ]));
+  for (const dir of ['src/land', 'tools/checks'])
+    expect(check(dir + '/parts/hill.test.ts')).toEqual([expect.stringContaining('only in tests/unit')]);
+  for (const name of ['body.ts', 'deep/body.mjs', 'hill.test.js', 'data.json'])
+    expect(check(join(root, name))).toEqual([expect.stringContaining('*.test.ts or *.test.mjs')]);
+  for (const end of ['', '\n']) {
+    const body = 'hill();\n'.repeat(15) + 'hill();' + end;
+    expect(layoutFaults(['src/land/hill.ts', root + '/high/near.test.ts'], new Map(), () => body))
+      .toEqual([expect.stringContaining('15 lines')]);
+  }
 });
 

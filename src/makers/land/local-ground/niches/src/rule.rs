@@ -64,15 +64,15 @@ pub fn strength(k: &Kind) -> f32 {
 /// source: ESTIMATE, competition exponent
 pub const PUSH: f32 = 1.7;
 pub fn weight(k: &Kind, p: &Place, l: f32) -> f32 {
-    weigh(k, p, light_figure(l))
+    weigh(k, p, light_figure(l), || strength(k))
 }
-fn weigh(k: &Kind, p: &Place, lf: f32) -> f32 {
+fn weigh(k: &Kind, p: &Place, lf: f32, competition: impl FnOnce() -> f32) -> f32 {
     let f = fits(k, p, lf);
     if f <= 0.0 {
         return 0.0;
     }
     let d = (p.stage - k.st) / 0.42;
-    pow(f * strength(k) * (0.12 + 0.88 * exp(-0.5 * d * d)), PUSH)
+    pow(f * competition() * (0.12 + 0.88 * exp(-0.5 * d * d)), PUSH)
 }
 #[derive(Clone, Debug)]
 pub struct Mix {
@@ -150,3 +150,7 @@ pub fn sea(t: f32, depth: f32, clear: f32, food: f32, wave: f32) -> Vec<f32> {
     }
     o
 }
+
+#[cfg(test)]
+#[path = "competition.rs"]
+mod competition;

@@ -58,7 +58,7 @@ interface Core {
   head(): number;
 }
 
-const core = wasmCore<Core>('niches', () => new URL('./niches.wasm', import.meta.url), '4ebd7ae7ecef');
+const core = wasmCore<Core>('niches', () => new URL('./niches.wasm', import.meta.url), '7e8718a08af4');
 export const NICHE_MAKER = core.version;
 export const nicheOf = (maker: string): LandName | null => maker.startsWith('n-') ? maker.slice(2) as LandName : null;
 const apart = slow<Solved>('niches');

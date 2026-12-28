@@ -62,7 +62,7 @@ export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: num
     const w = shown(l, texel), damp = 1 / (1 + 1.6 * (gx * gx + gy * gy + gz * gz));
     if (w > 0) {
       const f = 1 / l;
-      const n = noise(p[0] * f + o * 0.7, p[1] * f + o * 0.3, p[2] * f, seed + o * 57);
+      const n = noise(p[0] * f + o * 0.7, p[1] * f + o * 0.3, p[2] * f, seed + o * 57, noiseGradient);
       const r = Math.sqrt(n * n + 0.01), sg = -n / r * a / l;
       s += w * damp * a * (0.8 - r);
       gx += sg * noiseGradient[0]; gy += sg * noiseGradient[1]; gz += sg * noiseGradient[2];

@@ -2,11 +2,18 @@ import { expect, it } from 'vitest';
 import type { Made } from '../../../../../src/makers/shared/records/things';
 import { onSite } from '../../../../../src/engine/run/things/scene';
 import { form } from '../../../../../src/makers/life/fauna/core';
-import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 import { redDeer, someDeer } from '../../../../../src/kinds/life/red-deer/world';
+import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 import { freeTests, isSlow } from './free';
 
-freeTests(WORLD_KINDS.filter(isSlow), true);
+const together: readonly string[] = ['far-wood', 'fungi', 'ossar', 'sea-life', 'small-life', 'alien-things', 'place-things', 'rock-place', 'sea-isle', 'works'];
+freeTests(WORLD_KINDS.filter(k => isSlow(k) && together.includes(k.id)), true);
+
+it('has a test file for every kind with a slow job', () => {
+  const files = Object.keys(import.meta.glob('./parts/jobs/*/*.test.ts')).map(path => path.split('/').at(-1)!.slice(0, -'.test.ts'.length));
+  expect([...files, ...together].sort()).toEqual(WORLD_KINDS.filter(isSlow).map(k => k.id).sort());
+});
+
 const place = onSite(0, [0, 0, 0], 0).place;
 it('a deer gets finer without moving its outline, and says how much it holds', () => {
     const item = someDeer(1, place, 'hind').data, at = redDeer.levels.map((l, i) => i ? Object.entries(redDeer.jobs!).filter(([n]) => n === l.needs!.job || n === l.more![0]!.needs?.job).map(([, j]) => j.run(item.form) as Made) : []);

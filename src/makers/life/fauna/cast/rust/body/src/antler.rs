@@ -51,7 +51,7 @@ impl Extra {
                 lo = lo.min(s.c - V::all(s.w));
                 hi = hi.max(s.c + V::all(s.w));
             }
-            tubes.push(Tube { part: 0, kind: Kind::Bone, step: step_of(&sec), sec, k: 0.014, lo, hi, ball: None });
+            tubes.push(Tube { part: 0, kind: Kind::Bone, axis: crate::axis::Axis::new(&sec), sec, k: 0.014, lo, hi, ball: None });
         };
         add(&bm, &[r * 1.15, r, r * 0.86, r * 0.80, r * 0.78, r * 0.55]);
         add(&[c - g(0.0, 0.0, 0.03), c + g(-0.004, 0.004, 0.012)], &[r * 0.90, r * 1.26]);

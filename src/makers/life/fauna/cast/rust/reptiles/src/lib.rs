@@ -17,3 +17,7 @@ pub mod kit;
 pub mod m;
 pub mod scales;
 pub mod shade;
+mod skins;
+
+#[cfg(test)]
+mod rest;

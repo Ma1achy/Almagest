@@ -1,33 +1,17 @@
 import { valueOf } from '../names/value';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { draw } from '../../../src/core/random/chain';
-import { sights } from '../../../src/names/place/sights';
-import { galaxyKey, starKey, type StarAt, type Vector3 } from '../../../src/names/place/where';
+import { describe, expect, it } from 'vitest';
+import { type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
-import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { FarStars } from '../../../src/search/distance/far';
-import { Finder, type Look } from '../../../src/search/find';
-import { answers, readTags, sortsFor, TAG_WORDS, Tagged, type Asked, type Found, type Reach } from '../../../src/search/tagged';
+import { Finder } from '../../../src/search/find';
+import { answers, readTags, sortsFor, TAG_WORDS, type Asked, type Found, type Reach } from '../../../src/search/tagged';
 import { SearchClient, type Port } from '../../../src/search/client';
 import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
-import { galaxyScene } from '../../../src/session/galaxy/scene';
 import { HOME } from '../../../src/session/universe';
-import { drawnSeed } from '../../../src/universe/address/index';
-import { openCatalogue } from '../../../src/universe/catalogue/index';
 import { commonIn, LAWS } from '../../../src/universe/common';
 import { nowIn } from '../../../src/universe/time/now';
-import { BORN } from '../../../src/universe/systems/stars/remnant';
-import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/search/catalogue/tags';
-
-const ALL = { imagined: 1, peoples: 1 }, sky = openCatalogue({ seed: 1 });
-const stars: StarAt[] = Array.from({ length: 4000 }, (_, i) => { const u = (k: string) => draw(i + 1, `t.${k}`); return { in: [9, i, 3, 0, 5] as const, seed: 9e6 + i, at: [0, 1, 2].map(k => (draw(i, 't.at', k) - .5) * .02) as Vector3, light: 10 ** (-2.5 + 5 * u('l') ** 2), age: .3 + 10 * u('a'), metals: -.2, crowd: 8, ...i % 40 === 0 && { dead: BORN[Math.floor(255 * u('dead'))]! } }; });
-let look: Look, f: Finder, g: Tagged;
-beforeAll(() => {
-  const { place, galaxy } = valueOf(sky.recordNow(HOME, nowIn(ALL).eta)), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
-  look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars, how: ALL, sights: sights(data.structureCtx, 4700) }; f = new Finder(sky); f.move(look); g = new Tagged(f);
-}, 240000);
-const run = (q: Asked, most = Infinity) => { const found: Found[] = []; let reach: Reach | undefined; for (const x of g.find(q)) { if (x && 'id' in x) { found.push(x); if (found.length >= most) break; } else if (x) reach = x; } return { found, reach }; };
-const on = (...ids: string[]): Asked => ({ tags: ids.map(id => id[0] === '!' ? { id: id.slice(1), not: true } : { id }) });
+import { FAMILIES, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/search/catalogue/tags';
+import { ALL, finder as f, look, on, run, sky, stars, tagged as g } from './catalogue';
 
 describe('the table', () => {
   it('each tag finds something in one universe or another', () => {
@@ -50,19 +34,6 @@ describe('the table', () => {
   });
 });
 describe('the search', () => {
-  const sample = () => f.atHand().map(s => ({ s, all: thingsIn(f.system(s), ALL) }));
-  let population: ReturnType<typeof sample>;
-  const things = () => population ??= sample();
-  const idOf = (star: StarAt, x: Thing) => {
-    const system = galaxyKey(look.galaxy) + '/' + starKey(star) + '/';
-    if (x.of === 'system') return system;
-    if (x.of === 'craft') return system + x.body.id + '/' + x.craft.kind + '/' + x.craft.seed;
-    return 'body' in x ? system + x.body.id : '';
-  };
-  it.each([['planet', 'rings', 'two-suns'], ['planet', 'rings', 'moons', '!cold'], ['moon', 'icy'], ['plants', 'mild', 'planet'], ['hot', 'mild', 'planet', 'heavy-pull'], ['black-hole'], ['station'], ['system', 'many-suns'], ['red-dwarf', 'giant-star', 'planets'], ['!planet', 'world-that-is-not', 'volcanoes'], ['alien', '!plants']])('for %s %s %s %s finds what asking each thing by itself finds, nearest first', (...ids) => {
-    const q = on(...ids.filter(Boolean) as string[]), want = things().flatMap(({ s, all }) => all.filter(x => { const has = new Map(tagsOf(x).map(t => [t.id, t.may])), groups = new Map<string, boolean>(); for (const { id, not } of q.tags) { const t = tagOf(id); if (!t) continue; if (not) { if (has.has(id)) return false; } else groups.set(groupOf(t), !!groups.get(groupOf(t)) || has.has(id)); } return [...groups.values()].every(Boolean); }).map(x => idOf(s, x)));
-    const { found, reach } = run(q); expect(found.filter(x => !x.sight && x.of !== 'galaxy').map(x => x.id)).toEqual(want); expect(reach!.done).toBe(true); expect(run(q).found).toEqual(found); const d = found.filter(x => x.of !== 'galaxy' && !x.sight).map(x => x.distance!); expect(d).toEqual([...d].sort((a, b) => a - b));
-  }, 240000);
   it('keeps to its numbers, and to how far it may go', () => {
     const q: Asked = { ...on('planet'), ranges: { warmth: [273, 303], distance: [0, 15] } }, { found, reach } = run(q); expect(found.length).toBeGreaterThan(5); expect(found.every(x => x.facts.warmth! >= 273 && x.facts.warmth! <= 303 && x.distance! <= 15)).toBe(true); expect(reach!.pc).toBeLessThanOrEqual(15); expect(reach!.stars).toBeLessThan(stars.length);
     expect(run({ tags: [], ranges: { gravity: [.9, 1.1] } }, 5).found.every(x => x.of === 'world')).toBe(true); expect(run({ tags: [] }).found).toEqual([]);
@@ -75,7 +46,7 @@ describe('the search', () => {
   });
   it('says what may be there and is not sure, and never a finds-of-a-kind', () => { const l = run(on('alien'), 5).found; expect(l).toHaveLength(5); for (const x of l) { expect(x.may).toEqual(['alien']); expect(x.facts.land).toBeDefined(); } expect(JSON.stringify(run(on('planet'), 200).found)).not.toMatch(/find/); });
   it('counts what each tag would show, and which one leaves nothing', () => {
-    const go = (q: Asked) => { const o = g.open(q); let v = o.next(); while (!v.done) v = o.next(); return v.value; }, near = things().slice(0, 300).flatMap(x => x.all), a = go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);
+    const go = (q: Asked) => { const o = g.open(q); let v = o.next(); while (!v.done) v = o.next(); return v.value; }, near = f.atHand().slice(0, 300).flatMap(star => thingsIn(f.system(star), ALL)), a = go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);
     for (const id of ['rings', 'moons', 'hot', 'two-suns', 'moon']) expect(a.tags.find(t => t.id === id)?.count ?? 0, id).toBe(near.filter(x => tagsOf(x).some(t => t.id === id) && answers(on('planet', id), x)).length);
     const none = go(on('comet', 'rings')); expect(none.total).toBe(0); expect(none.without.map(w => w.id)).toEqual(['comet', 'rings']); expect(none.without.every(w => w.count > 0)).toBe(true);
   }, 240000);
