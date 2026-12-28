@@ -99,7 +99,7 @@ export function checkAssociations() {
     expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.65);
   };
   it('keeps the barred association median above .65 at 300 pc', barredMedian('accepted'), 30000);
-  it.fails('keeps the barred association median above .65 at 300 pc (measured laws)', barredMedian('measured'), 30000);
+  it('keeps the barred association median above .65 at 300 pc (measured laws)', barredMedian('measured'), 30000);
 
   it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
     const c = build(PRESETS[name]), gas = c.gas!, scale = gas.kpcPerUnit;

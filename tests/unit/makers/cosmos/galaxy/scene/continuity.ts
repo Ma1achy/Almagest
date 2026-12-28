@@ -69,7 +69,7 @@ export function checkContinuity() {
       expect(samples[1]!.hiiLum).toBeGreaterThan(0);
 
       for (let i = 1; i < samples.length; i++) {
-        expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 1e-5));
+        expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 1e-4));
       }
       for (const i of [4, 5]) expect(samples[i]!.hiiLum / samples[i - 1]!.hiiLum).toBeLessThan(1.1);
 

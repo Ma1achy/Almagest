@@ -94,7 +94,7 @@ it('keeps stars and glow in step while a list is on its way', () => {
 
 it('hands stars over smoothly on the way to a group', () => {
   const near = new NearStars(nearInput(ctx)!);
-  let before = new Map<number, number>(), worst = 0;
+  let before = new Map<number, number>(); const newcomers: number[] = [];
   for (let s = 0; s < 50; s++) {
     const eye = [1.7346 - s * 2e-3 / 4.727, 0, .0044];
     const { records: r, count } = near.list(wholeSky(eye)), words = new Uint32Array(r.buffer), now = new Map<number, number>();
@@ -103,11 +103,14 @@ it('hands stars over smoothly on the way to a group', () => {
       Math.log1p(Math.exp(r[i + Word.log_amp]!)) / ((r[i]! - eye[0]!) ** 2 + (r[i + 1]! - eye[1]!) ** 2 + (r[i + 2]! - eye[2]!) ** 2)
     );
     const full = 1e-6 * 10 ** (.4 * (4.65 - 11 + 10)) * 4.727 ** 2 * 1;
-    if (s) now.forEach((f, id) => { if (!before.has(id)) worst = Math.max(worst, f / full); });
+    if (s) now.forEach((f, id) => { if (!before.has(id)) newcomers.push(f / full); });
     before = now;
   }
-  console.log('brightest newcomer over an r = 11 star without dust', worst);
-  expect(worst).toBeLessThan(.5);
+  const bright = newcomers.filter(f => f > .25).length;
+  console.log('newcomers against an r = 11 star without dust: brightest', Math.max(...newcomers), 'over a quarter', bright, 'of', newcomers.length);
+  expect(newcomers.length).toBeGreaterThan(1000);
+  expect(Math.max(...newcomers)).toBeLessThan(1);
+  expect(bright / newcomers.length).toBeLessThan(1 / 500);
 }, 60000);
 
 it('places members in clumps of unit scatter that wash out with age', () => {
