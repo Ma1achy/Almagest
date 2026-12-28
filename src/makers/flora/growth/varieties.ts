@@ -1,8 +1,11 @@
+import { broken } from '../../../core/result';
 import type { Species } from './grow';
+import './flora';
 import { BUSHES, SPECIES } from './species';
 
 export function variety(name: string, from: string, changes: Partial<Species>): string {
-  if (!SPECIES[name]) SPECIES[name] = { ...(SPECIES[from] ?? BUSHES[from])!, name, ...changes };
+  const base = SPECIES[from] ?? BUSHES[from] ?? broken(`There is no plant '${from}' for '${name}' to come from`);
+  if (!SPECIES[name]) SPECIES[name] = { ...base, name, ...changes };
   return name;
 }
 

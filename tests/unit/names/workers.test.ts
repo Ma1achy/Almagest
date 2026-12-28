@@ -4,7 +4,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 async function open(load: () => Promise<unknown>, broken = false) {
   const posted: unknown[] = [], scope = globalThis as unknown as { onmessage: (e: { data: unknown }) => void };
-  vi.resetModules(); vi.stubGlobal('WorkerGlobalScope', class {}); vi.stubGlobal('onmessage', null);
+  vi.resetModules(); vi.stubGlobal('WorkerGlobalScope', class {}); vi.stubGlobal('self', globalThis); vi.stubGlobal('onmessage', null);
   vi.stubGlobal('postMessage', (m: unknown) => { if (broken) { broken = false; throw new Error('Not sent'); } posted.push(m); });
   await load(); return { posted, ask: (data: unknown) => scope.onmessage({ data }) };
 }
