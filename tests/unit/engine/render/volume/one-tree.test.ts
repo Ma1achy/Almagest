@@ -97,7 +97,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     expect(digest()).toBe(first);
     return first;
   });
-  expect(cuts).toEqual(['898e74e2', 'd0a4e29d', '2473d5fb', 'e1a0ae85']);
+  expect(cuts).toEqual(['898e74e2', '63bb4893', '44385820', 'e1a0ae85']);
 }, 60000);
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {

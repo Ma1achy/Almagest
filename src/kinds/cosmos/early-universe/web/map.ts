@@ -1,20 +1,21 @@
 import { noteFault } from '../../../../core/workers/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
 import { openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
-import { RHO, growth, growth2, radiusOf } from '../../../../universe/time/cosmology';
+import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { clear } from '../../../../universe/kernels';
 import { pack, region, sample } from '../../../../universe/address/field';
 import { D2_NOW, pathFor, type HostTile } from '../../../../universe/catalogue/hosts';
 import { TILE, type Vec3 } from '../../../../universe/interface';
 import { BLOCK, LEVEL, MARGIN, POINTS, SIDE } from '../view-blocks';
 import { between, readEntries, spectrumAt } from '../../../../universe/sky/index';
-import { ETA_NOW, etaOf } from '../../../../universe/time/cosmology';
 import { filmRgb } from '../film';
+
+const cosmos = defaultCosmology();
 
 export const LEAST_HALO = 3e11;
 
 // source: cosmology.py (r200, t_virial); cMpc, MK
-export const edgeOf = (M: number): number => Math.cbrt(3 * M / (800 * Math.PI * RHO));
+export const edgeOf = (M: number): number => cosmos.r200MeanMpc(M);
 export function heatOf(M: number, z: number): number { const r = edgeOf(M) / (1 + z), v2 = 4.30091e-9 * M / r * 1e6; return .59 * 1.6726e-27 * v2 / (2 * 1.380649e-23) / 1e6; }
 
 export interface BlockAsk { seed: number;   z: number; cell: Vec3 }
@@ -27,7 +28,7 @@ let open: { seed: number; sky: Sky } | undefined;
 export const held = (seed: number) => open?.seed === seed ? open : open = { seed, sky: openCatalogue({ seed, fieldRoom: 70e6, hostRoom: 12e6 }) };
 
 export function halosIn(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: number, z: number): number[][] {
-  const D = growth(z), D2 = growth2(z), out: number[][] = [];
+  const D = cosmos.growth(z), D2 = cosmos.growth2(z), out: number[][] = [];
   for (let level = 6; level <= LEVEL; level++) {
     const size = TILE * 512 / 2 ** level, reach = 4 * 1.6 * 512 / 2 ** level, lo = cornerMpc.map(c => Math.floor((c - reach) / size)), hi = cornerMpc.map(c => Math.floor((c + wideMpc + reach) / size));
     for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) {
@@ -36,7 +37,7 @@ export function halosIn(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: numbe
       const t: HostTile = tile.value;
       for (let i = 0; i < t.count; i++) {
         if (10 ** t.logM[i]! < LEAST_HALO) break;
-        const M = z > 0 ? pathFor(t.logM[i]!, t.speed[i]!).mass(z) : 10 ** t.logM[i]!, R = radiusOf(M), first = [0, 0, 0], now = [0, 0, 0];
+        const M = z > 0 ? pathFor(t.logM[i]!, t.speed[i]!).mass(z) : 10 ** t.logM[i]!, R = cosmos.radiusMpc(M), first = [0, 0, 0], now = [0, 0, 0];
         if (M < 1e10) continue;
         let d2 = 0;
         for (let q = 0; q < 3; q++) {
@@ -52,7 +53,7 @@ export function halosIn(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: numbe
 }
 
 export function blockOf({ seed, z, cell }: BlockAsk): BlockMade {
-  const { sky } = held(seed), D = growth(z), D2 = growth2(z), corner = cell.map(c => c * BLOCK) as Vec3;
+  const { sky } = held(seed), D = cosmos.growth(z), D2 = cosmos.growth2(z), corner = cell.map(c => c * BLOCK) as Vec3;
   const lo = cell.map(c => c * POINTS - MARGIN) as Vec3, knot = sky.knot(9, cell.map(c => Math.floor(c * BLOCK / TILE)) as Vec3), r = region(seed, LEVEL, lo, SIDE, knot.total, false);
   const f = pack(r.total, lo, SIDE, lo, SIDE); clear();
   const n = SIDE ** 3, d = [0, 1, 2].map(() => new Float32Array(n)), span = new Float32Array(6);
@@ -72,7 +73,7 @@ export function blockOf({ seed, z, cell }: BlockAsk): BlockMade {
 const SUN = .71 * 3.828e33 / (2.99792458e14 / .6166);
 export interface PeopleAsk { seed: number; z: number; at: Vec3; radius: number; from?: number; to?: number }
 export function peopleOf({ seed, z, at, radius, from: low, to: high }: PeopleAsk): { rows: Float32Array<ArrayBuffer> } {
-  const place = placeOf(at), e = held(seed).sky.around(place, radius, { etaNow: z > 0 ? etaOf(z) : ETA_NOW, s: 0, origin: place }, LEAST_HALO), from = between({ cell: [0, 0, 0], offset: [0, 0, 0] }, place), seen = readEntries(e, place, 20000).filter(s => { const x = s.at[0] + from[0]; return x >= (low ?? -Infinity) && x < (high ?? Infinity); }), rows = new Float32Array(12 * seen.length);
+  const place = placeOf(at), e = held(seed).sky.around(place, radius, { etaNow: z > 0 ? cosmos.etaMpc(z) : cosmos.etaNowMpc, s: 0, origin: place }, LEAST_HALO), from = between({ cell: [0, 0, 0], offset: [0, 0, 0] }, place), seen = readEntries(e, place, 20000).filter(s => { const x = s.at[0] + from[0]; return x >= (low ?? -Infinity) && x < (high ?? Infinity); }), rows = new Float32Array(12 * seen.length);
   seen.forEach((s, i) => {
     const size = Math.max(s.discKpc * (1 - s.ball[4]!) + s.ballKpc * s.ball[4]!, 1e-3) * 1e-3 * (1 + z), rgb = filmRgb(um => spectrumAt(s, um) * SUN * s.fade);
     rows.set([s.at[0] + from[0], s.at[1] + from[1], s.at[2] + from[2], size, ...s.axis, 0, ...rgb, 0], 12 * i);

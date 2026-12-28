@@ -11,16 +11,18 @@ import { deadBeside } from '../../../../src/session/galaxy/star';
 import { HOME, seenAt, Universe, type Host } from '../../../../src/session/universe';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
 import { commonIn, NONE, oldestStar, specIn } from '../../../../src/universe/common';
-import { ageAt, ETA_NOW, zOfEta } from '../../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { nowIn, TODAY } from '../../../../src/universe/time/now';
 import { between, dimming, keyOf, type Seen } from '../../../../src/universe/sky/index';
 import type { Address } from '../../../../src/universe/interface';
 import { fake, KEPT, record } from '../fake';
 
+const cosmos = defaultCosmology();
+
 const young = (began: number) => commonIn({ began });
 it('ours is the very moment it was; younger ones are their age, and smaller', () => {
-  expect(nowIn(NONE)).toBe(TODAY); expect(TODAY.eta).toBe(ETA_NOW); expect(nowIn(young(13.8))).toBe(TODAY); let last = 1;
-  for (let t = 13.6; t >= 1; t -= .6) { const how = young(t), n = nowIn(how); expect(Math.abs(ageAt(zOfEta(n.eta)) - how.began!)).toBeLessThan(.02); expect(n.a).toBeLessThan(last); expect(n.eta - ETA_NOW).toBe(Math.round(n.eta - ETA_NOW)); last = n.a; }
+  expect(nowIn(NONE)).toBe(TODAY); expect(TODAY.eta).toBe(cosmos.etaNowMpc); expect(nowIn(young(13.8))).toBe(TODAY); let last = 1;
+  for (let t = 13.6; t >= 1; t -= .6) { const how = young(t), n = nowIn(how); expect(Math.abs(cosmos.ageGyr(cosmos.redshiftAtEtaMpc(n.eta)) - how.began!)).toBeLessThan(.02); expect(n.a).toBeLessThan(last); expect(n.eta - cosmos.etaNowMpc).toBe(Math.round(n.eta - cosmos.etaNowMpc)); last = n.a; }
 });
 it('light and size are those of the true way: brightness as 1 / D_L^2 with the band\'s stretch, size as size over D_A', () => {
   const z = 3, a = .4, chi = 2000, s = { z, ballKpc: 2, discKpc: 5, light: new Float32Array(8).fill(10), dustPower: 1, radio: 1, xray: 1 } as unknown as Seen, x = seenAt(s, a), seenZ = a * (1 + z) - 1, dl = a * chi * (1 + seenZ);

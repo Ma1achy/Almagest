@@ -1,6 +1,6 @@
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
-import { power } from '../time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { cos, log2, two, whole } from '../../core/math/det';
 import { sphericalBessel } from './bessel';
 import { addField, clear, fastLength, floats, kernels, noise, room, wavesOf, waveRoom, mark, back } from '../kernels';
@@ -31,7 +31,7 @@ function gainsOf(band: number, n: number): Gains {
   const h = spacing(band), nk = 600, nr = 8 * REACH;
   const g = new Float64Array(nr + 1), u = new Float64Array(nr + 1);
   for (let i = 0; i < nk; i++) {
-    const f = (i + 0.5) / nk, k = PI / 2 * f * f, dk = PI * f / nk, a = Math.sqrt(power(k / h) * window2(k / h, band) / (h * h * h)) * k * k * dk / (2 * PI * PI);
+    const f = (i + 0.5) / nk, k = PI / 2 * f * f, dk = PI * f / nk, a = Math.sqrt(defaultCosmology().powerMpc3(k / h) * window2(k / h, band) / (h * h * h)) * k * k * dk / (2 * PI * PI);
     if (a === 0) continue;
     for (let r = 0; r <= nr; r++) { sphericalBessel(k * r / 8, wave); g[r]! += a * wave.j0; u[r]! -= a / k * wave.j1; }
   }

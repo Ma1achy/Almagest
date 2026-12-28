@@ -2,7 +2,7 @@ import { valueOf } from '../names/value';
 import { describe, expect, it } from 'vitest';
 import python from './index.python.json';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, Sky } from '../../../src/universe/catalogue/index';
-import * as co from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import * as det from '../../../src/core/math/det';
 import { sample } from '../../../src/universe/address/field';
 import { ENTRY_BYTES, KNOTS, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../../src/universe/interface';
@@ -17,9 +17,10 @@ import { serve } from '../../../src/universe/serve';
 import { haloPath } from '../../../src/universe/census/galaxy';
 import { Web } from '../../../src/universe/web/tree';
 
+const co = defaultCosmology();
 const HOME: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };
 const sky = openCatalogue(), web = new Web(1);
-const cone = (magnitude: number, more: Partial<Cone> = {}): Cone => ({ etaNow: co.ETA_NOW, s: 1, origin: HOME, apex: HOME, axis: [1, 0.2, 0.1], cosHalf: Math.cos(0.12), chi: [0, 150], cut: { magnitude }, ...more });
+const cone = (magnitude: number, more: Partial<Cone> = {}): Cone => ({ etaNow: co.etaNowMpc, s: 1, origin: HOME, apex: HOME, axis: [1, 0.2, 0.1], cosHalf: Math.cos(0.12), chi: [0, 150], cut: { magnitude }, ...more });
 const rows = (e: FarEntries) => new Map(Array.from({ length: e.count }, (_, i) => [`${e.name[2 * i]},${e.name[2 * i + 1]}`, i]));
 const local = (): Post => { const w: Post = { postMessage: m => void answer(m as never), onmessage: null }, answer = serve(r => setTimeout(() => w.onmessage?.({ data: structuredClone(r) }), 0)); return w; };
 const bits = (e: FarEntries, i: number) => [Array.from(e.light.subarray(8 * i, 8 * i + 8)), e.eta[i], Array.from(e.address.subarray(7 * i, 7 * i + 7)), Array.from(e.offset.subarray(3 * i, 3 * i + 3)), Array.from(new Uint8Array(e.gpu, i * ENTRY_BYTES, ENTRY_BYTES)).filter((_, b) => b !== 19)].join('|');
@@ -34,8 +35,8 @@ describe('the web is the one of the Python', () => {
   });
   it('keeps time, distance, growth and power within 1e-4', () => {
     const near = (a: number, b: number) => expect(Math.abs(a / b - 1)).toBeLessThan(1e-4);
-    python.z.forEach((z, i) => { near(co.growth(z), python.growth[i]!); near(co.ageAt(z), python.age[i]!); if (z) near(co.chiAt(z), python.chi[i]!); });
-    python.k.forEach((k, i) => near(co.power(k), python.P[i]!)); python.M.forEach((m, i) => near(co.sigmaM(m), python.sigma[i]!));
+    python.z.forEach((z, i) => { near(co.growth(z), python.growth[i]!); near(co.ageGyr(z), python.age[i]!); if (z) near(co.comovingMpc(z), python.chi[i]!); });
+    python.k.forEach((k, i) => near(co.powerMpc3(k), python.P[i]!)); python.M.forEach((m, i) => near(co.sigmaMassSolar(m), python.sigma[i]!));
   });
   it('uses the shared noise, bit for bit, in names and in blocks', () => {
     python.noise4.forEach((v, i) => expect(oneNoise(-3, 5 + (i >> 2), 1000 + (i & 3), 4, 1)).toBeCloseTo(v, 5));
@@ -167,7 +168,7 @@ describe('nothing is missed, lost or suddenly there', () => {
     expect(checked).toBeGreaterThan(5);
   });
   it('loses a galaxy only by merging as time runs', () => {
-    const at = rows(sky.around(HOME, 6, NOW, 2e11)), e = sky.around(HOME, 6, NOW, 2e11), before = sky.around(HOME, 12, { ...NOW, etaNow: co.ETA_NOW - 40 }, 1e11), then = rows(before);
+    const at = rows(sky.around(HOME, 6, NOW, 2e11)), e = sky.around(HOME, 6, NOW, 2e11), before = sky.around(HOME, 12, { ...NOW, etaNow: co.etaNowMpc - 40 }, 1e11), then = rows(before);
     for (const [name, i] of at) { expect(then.has(name)).toBe(true); const j = then.get(name)!; expect(Math.abs(Math.log10(before.light[8 * j + 7]! / e.light[8 * i + 7]!))).toBeLessThan(0.5); }
   });
   it('adds up: listed light and mean light together do not depend on the cut', async () => {
@@ -194,7 +195,7 @@ describe('light on its way', () => {
   });
   it('keeps its named scenes: each galaxy is still there', () => {
     expect(HOME_GALAXY).toEqual(scenes.find(s => s.name === 'group')!.at);
-    const group = scenes.find(s => s.name === 'group')!, r = valueOf(new Sky().recordNow(group.at as Address, co.ETA_NOW));
+    const group = scenes.find(s => s.name === 'group')!, r = valueOf(new Sky().recordNow(group.at as Address, co.etaNowMpc));
     expect(r.galaxy.kind).toBe(group.numbers.kind); expect(Math.log10(r.galaxy.stars)).toBeCloseTo(group.numbers.logStars as number, 1);
     expect(scenes.map(s => s.name)).toEqual(expect.arrayContaining(['cluster', 'compact-group', 'merger', 'wall', 'void', 'z2', 'z8', 'dark-ages', 'first-light', 'path']));
   });
@@ -209,7 +210,7 @@ describe('groups, search and edits', () => {
       if (at.path.length > 1) continue;
       const p = await sky.pair(at);
       if (!p) continue;
-      const r = valueOf(sky.recordNow(p.other, co.ETA_NOW)), me = valueOf(sky.recordNow(at, co.ETA_NOW));
+      const r = valueOf(sky.recordNow(p.other, co.etaNowMpc)), me = valueOf(sky.recordNow(at, co.etaNowMpc));
       const d = mpcOf(r.place).map((v, a) => v - mpcOf(me.place)[a]!);
       for (let a = 0; a < 3; a++) expect(d[a]).toBeCloseTo(p.orbit[a]!, 2);
       pairs++;
@@ -217,20 +218,20 @@ describe('groups, search and edits', () => {
     expect(pairs).toBeGreaterThan(0);
   });
   it('finds by wish, by name, and hides or changes by edit', async () => {
-    const at: Address = valueOf(await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME)), r = valueOf(sky.recordNow(at, co.ETA_NOW));
+    const at: Address = valueOf(await sky.pick({ logStars: [10, 11.5], reach: 60 }, HOME)), r = valueOf(sky.recordNow(at, co.etaNowMpc));
     expect(Math.log10(r.galaxy.stars)).toBeGreaterThan(10);
     expect(await sky.locate(r.galaxy.name)).toEqual(at);
     sky.edits([{ id: 'a', at, hide: true }]);
-    expect(sky.recordNow(at, co.ETA_NOW)).toMatchObject({ ok: false, error: { kind: 'hidden', address: at } });
+    expect(sky.recordNow(at, co.etaNowMpc)).toMatchObject({ ok: false, error: { kind: 'hidden', address: at } });
     sky.edits([{ id: 'a', at, set: { bar: 0.9 } }]);
-    expect(valueOf(sky.recordNow(at, co.ETA_NOW)).galaxy.bar).toBe(0.9);
+    expect(valueOf(sky.recordNow(at, co.etaNowMpc)).galaxy.bar).toBe(0.9);
     sky.edits([]);
-    expect(valueOf(sky.recordNow(at, co.ETA_NOW)).galaxy).toEqual(r.galaxy);
+    expect(valueOf(sky.recordNow(at, co.etaNowMpc)).galaxy).toEqual(r.galaxy);
   });
   it('knows the time of every place on the three clocks', () => {
-    const near = sky.around(HOME, 4, NOW, 1e11), late = sky.around(HOME, 4, { etaNow: co.ETA_NOW, s: 1, origin: HOME }, 1e11);
-    for (let i = 0; i < near.count; i++) expect(near.eta[i]).toBe(co.ETA_NOW);
-    for (let i = 0; i < late.count; i++) expect(co.ETA_NOW - late.eta[i]!).toBeLessThan(6);
+    const near = sky.around(HOME, 4, NOW, 1e11), late = sky.around(HOME, 4, { etaNow: co.etaNowMpc, s: 1, origin: HOME }, 1e11);
+    for (let i = 0; i < near.count; i++) expect(near.eta[i]).toBe(co.etaNowMpc);
+    for (let i = 0; i < late.count; i++) expect(co.etaNowMpc - late.eta[i]!).toBeLessThan(6);
     expect(T_NOW).toBeCloseTo(13.79, 1);
   });
 }, 60000);

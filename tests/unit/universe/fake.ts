@@ -7,12 +7,14 @@ import { readFileSync } from 'node:fs';
 import { galaxy } from '../../../src/universe/census/galaxy';
 import { pathOf } from '../../../src/universe/census/population';
 import { BAND_NAMES } from '../../../src/universe/census/starlight';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { ENTRY_BYTES, KNOTS, type Address, type FarEntries, type GalaxyRecord, type Vec3 } from '../../../src/universe/interface';
 import { axisOf, beyond, packEntry, placeEntry, turnOf } from '../../../src/universe/time/light';
 import type { Call, Post, Reply } from '../../../src/universe/web/pool';
 import { keyOf } from '../../../src/universe/sky/index';
 import { pickRows } from '../../../src/universe/catalogue/index';
+
+const cosmos = defaultCosmology();
 
 const eight = JSON.parse(readFileSync('tools/studies/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 export interface Kept { at: Address; what: string; /** Mpc from home. */ place: Vec3 }
@@ -29,10 +31,10 @@ const placed = (p: Vec3) => { const cell = p.map((x, i) => CELL[i]! + Math.round
 export function record(at: Address): GalaxyRecord {
   const m = made.find(q => keyOf(q.at) === keyOf(at));
   if (!m) throw new RangeError('No halo at that address');
-  return { galaxy: m.g, address: at, place: placed(m.place), velocity: [0, 0, 0], axis: axisOf(m.g.name), turn: turnOf(m.g.name), eta: ETA_NOW, ...beyond(m.g) };
+  return { galaxy: m.g, address: at, place: placed(m.place), velocity: [0, 0, 0], axis: axisOf(m.g.name), turn: turnOf(m.g.name), eta: cosmos.etaNowMpc, ...beyond(m.g) };
 }
 export function entries(): FarEntries {
-  const n = made.length, gpu = new ArrayBuffer(n * ENTRY_BYTES), v = new DataView(gpu), e = { count: n, missing: 0, gpu, name: new Uint32Array(2 * n), light: new Float32Array(8 * n), rank: new Float32Array(n).fill(10), eta: new Float64Array(n).fill(ETA_NOW), address: new Int32Array(7 * n).fill(-1), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
+  const n = made.length, gpu = new ArrayBuffer(n * ENTRY_BYTES), v = new DataView(gpu), e = { count: n, missing: 0, gpu, name: new Uint32Array(2 * n), light: new Float32Array(8 * n), rank: new Float32Array(n).fill(10), eta: new Float64Array(n).fill(cosmos.etaNowMpc), address: new Int32Array(7 * n).fill(-1), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
   made.forEach((m, i) => {
     const p = placed(m.place); packEntry(m.g, v, i * ENTRY_BYTES, false); placeEntry(v, i * ENTRY_BYTES, p.cell, p.offset.map(x => x / 1e6) as Vec3, 0, 1);
     e.offset.set(p.offset.map(x => x / 1e6), 3 * i); e.name.set([m.g.name.hi, m.g.name.lo], 2 * i); e.light.set(BAND_NAMES.map(b => m.g.seen[b]), 8 * i); e.address.set([m.at.level, ...m.at.cell, ...m.at.path], 7 * i);

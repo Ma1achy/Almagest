@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageAt } from '../../../../src/universe/census/cosmos';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { CLUMPED, COLUMNS, formation, formationTable } from '../../../../src/universe/census/formation';
 import { AGE_GROUPS, galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf } from '../../../../src/universe/census/population';
@@ -8,7 +8,9 @@ import { mixedDisc, packAges, starAges } from '../../../../src/makers/cosmos/gal
 import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
 import { addLight, BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 
-const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: ageAt(z) });
+const cosmos = defaultCosmology();
+
+const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: cosmos.ageGyr(z) });
 const median = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1]!;
 const mags = (a: number, b: number) => -2.5 * Math.log10(a / b);
 

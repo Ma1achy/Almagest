@@ -2,12 +2,14 @@ import { valueOf } from '../../names/value';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { openCatalogue } from '../../../../src/universe/catalogue/index';
-import { ETA_NOW } from '../../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { packSky, unpackSky } from '../../../../src/universe/sky/opening';
 import { KNOTS } from '../../../../src/universe/interface';
 import { HOME } from '../../../../src/universe/address/home';
 import { readEntries } from '../../../../src/universe/sky/index';
 import { entries } from '../fake';
+
+const cosmos = defaultCosmology();
 
 const FILE = 'src/universe/sky/opening.bin';
 it('gives back the same galaxies: name, address and row to the bit, light within .03 %, place within 16 pc', () => {
@@ -27,8 +29,8 @@ it('has room for the extreme galaxies: the most and the least light in each band
 }, 120000);
 it.runIf(existsSync(FILE))('ships what the catalogue finds today: any change of its laws asks for a new file', () => {
   const sky = openCatalogue(), { from, looks, entries: e } = valueOf(unpackSky(new Uint8Array(readFileSync(FILE)))); expect(e.count).toBeGreaterThan(3000); expect(looks[0]!.half).toBe(Math.PI);
-  expect(valueOf(sky.recordNow(HOME, ETA_NOW)).place).toEqual(from);
-  const near = [...sky.stream({ etaNow: ETA_NOW, s: 1, origin: from, apex: from, axis: [1, .2, .1], cosHalf: Math.cos(.3), chi: [0, 9600], cut: { magnitude: 11.5 } })], have = new Map(readEntries(e, from, Infinity).map(s => [s.key, s])); let n = 0;
+  expect(valueOf(sky.recordNow(HOME, cosmos.etaNowMpc)).place).toEqual(from);
+  const near = [...sky.stream({ etaNow: cosmos.etaNowMpc, s: 1, origin: from, apex: from, axis: [1, .2, .1], cosHalf: Math.cos(.3), chi: [0, 9600], cut: { magnitude: 11.5 } })], have = new Map(readEntries(e, from, Infinity).map(s => [s.key, s])); let n = 0;
   for (const part of near) for (const s of readEntries(part, from, Infinity)) { const q = have.get(s.key); expect(q, s.key).toBeDefined(); expect(q!.name).toEqual(s.name); expect(q!.light[4]! / s.light[4]!).toBeCloseTo(1, 3); n++; }
   expect(n).toBeGreaterThan(0);
 }, 180000);

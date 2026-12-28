@@ -1,5 +1,5 @@
 import { cameraEye, cameraFocalPx, type CameraState } from './flight/state';
-import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../core/physics/cosmology';
 import { ARCSEC_PER_RAD, galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 import defaults from '../../../makers/cosmos/galaxy/presets/procedural/defaults.json';
 import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
@@ -20,7 +20,7 @@ export function renderGrid(p: ProceduralGalaxyParams, c: CameraState, o: ObsStat
 }
 
 const zRef = defaults.default_redshift_z;
-const daRefKpc = 1000 * luminosityDistanceMpc(zRef) / (1 + zRef)**2;
+const daRefKpc = 1000 * defaultCosmology().angularDiameterMpc(zRef);
 export function displayAreaRatio(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {
   const reference = ARCSEC_PER_RAD * galaxyScale(p) / (daRefKpc * c.baseScale256);
   return reference**2 / renderGrid(p,c,o).solidAngleArcsec2;

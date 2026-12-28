@@ -1,16 +1,19 @@
+import { lensingDistanceRatioEta } from '../../../../../../src/engine/render/light/lens/lensing';
 import { expect, it } from 'vitest';
 import { bend, pointMass, sis, type Lens, type Vec } from '../../../../../../src/engine/simulate/light/lens/mass/fields';
 import {
   efficiency, images, local, pointEinstein, sisEinstein, survey, trace,
 } from '../../../../../../src/engine/simulate/light/lens/mass/planes';
-import { luminosityDistanceMpc } from '../../../../../../src/universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../../../../src/core/physics/cosmology';
 import { ARCSEC_PER_RAD } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
+
+const cosmos = defaultCosmology();
 
 const l = local(1e6), s = local(2e6);
 const mass = 1e11;
 it('uses physical angular diameter distances and excludes foreground and coincident emitters', () => {
   const lens = survey(.3), source = survey(1);
-  expect(lens.distance).toBeCloseTo(1000*luminosityDistanceMpc(.3)/1.3**2, 8);
+  expect(lens.distance).toBeCloseTo(1000*cosmos.luminosityDistanceMpc(.3)/1.3**2, 8);
   expect(efficiency(lens,source)).toBeCloseTo(1-1.3*lens.distance/(2*source.distance), 14);
   for (const depth of [local(1),l]) {
     expect(pointEinstein(mass,l,depth)).toBe(0);
@@ -109,4 +112,12 @@ it('maps an aligned uniform source disc to the expected annulus for both profile
       expect(areaRatio/expected).toBeCloseTo(1, 12);
     }
   }
+});
+
+it('hands the same distance ratio to the strong lens, bounded for the displayed rings', () => {
+  for (const [lens, source] of [[.2, 1], [1, 3], [3, 10], [1, 1100]] as const) {
+    expect(lensingDistanceRatioEta(lens, source)).toBeCloseTo(efficiency(survey(lens), survey(source)), 13);
+  }
+  expect(lensingDistanceRatioEta(1, 1)).toBe(.05);
+  expect(lensingDistanceRatioEta(0, 10)).toBe(.98);
 });

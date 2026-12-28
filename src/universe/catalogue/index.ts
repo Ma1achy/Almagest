@@ -1,18 +1,20 @@
 import { noteFault } from '../../core/workers/spawn';
 import { restoreTiles } from './restore';
 import { broken, failed, succeeded, type Result } from '../../core/result';
-import { acos, asin, cbrt, cos as cosine, exp, hypot, log, log10, pow10, two, whole } from '../../core/math/det';
+import { acos, asin, cos as cosine, exp, hypot, log, log10, pow10, two, whole } from '../../core/math/det';
 import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, type CellFault, checkTile, compareAddress, keyOf } from '../rows';
 export { addressRow, keyOf } from '../rows';
 import { judgeOf, SkyMean, Z_STOP, type Judge } from '../sky/mean';
 import type { Name } from '../census/chance';
-import { expansion, FURTHEST_GYR, HUBBLE_GYR } from '../census/cosmos';
+import { FURTHEST_GYR } from '../time/limit';
+import { COSMOLOGY, snap } from '../time/epochs';
+import { MYR_PER_KPC_PER_KMS } from '../../core/physics/dynamics/units';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { type Galaxy, type Path } from '../census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { mostLight } from '../address/bounds';
-import { COSMOLOGY, ETA_NOW, etaOf, growth, growth2, radiusOf, snap, zAtAge, zOfEta } from '../time/cosmology';
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
 import { squeeze, type PullTile } from '../web/squeeze';
 import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
@@ -25,27 +27,28 @@ import { massOfRung } from '../web/peaks';
 import { standShares, standsPerOctant, tileMpc } from '../web/stands';
 import { FINEST, Web } from '../web/tree';
 
+const cosmos = defaultCosmology();
+
 const PC = 1e6;
 const FAR_PULL_MPC = 32;
 export { snap };
 const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC) as Vec3;
 export const placeOf = (x: Vec3): Place => ({ cell: x.map(Math.round) as Vec3, offset: x.map(v => (v - Math.round(v)) * PC) as Vec3 });
 export const mpcOf = (p: Place): Vec3 => p.cell.map((c, i) => c + p.offset[i]! / PC) as Vec3;
-export const NOW: Clock = { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0], offset: [0, 0, 0] } };
+export const NOW: Clock = { etaNow: cosmos.etaNowMpc, s: 0, origin: { cell: [0, 0, 0], offset: [0, 0, 0] } };
 
-const DENSER = cbrt(200);
 const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? massOfRung(level, 2) * 3.2 : level === FINEST + 1 ? 1.6e13 : LEAST[level - FINEST - 2]!;
 const moments = new Map<number, Moment>();
 function momentOf(eta: number): Moment {
   let m = moments.get(eta);
-  if (!m) { if (moments.size > 4000) moments.clear(); moments.set(eta, m = momentAt(zOfEta(eta))); }
+  if (!m) { if (moments.size > 4000) moments.clear(); moments.set(eta, m = momentAt(cosmos.redshiftAtEtaMpc(eta))); }
   return m;
 }
 
 interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; reachMpc: number }
 interface Family { eta: number; least: number; lit: Lit[] }
 
-const familyReachMpc = (mass: number, D: number) => 1.5 + radiusOf(mass) * 1.3 * Math.max(0.08, 1 - D);
+const familyReachMpc = (mass: number, D: number) => 1.5 + cosmos.radiusMpc(mass) * 1.3 * Math.max(0.08, 1 - D);
 
 const part = (level: number, c: Vec3, n: number) => { const d = two(Math.max(0, level - TIDE)), [x, y, z] = c.map(v => Math.floor(v / d)) as Vec3; return (((x * 5 + y * 3 + z + (level < TIDE ? 1 : 0)) % n) + n) % n; };
 
@@ -118,7 +121,7 @@ export class Sky implements Catalogue {
     }
     const h = spacing(COARSEST) * TILE, reach = g.far + FAR_PULL_MPC, lo = g.from.map(v => Math.floor((v - reach) / h)), hi = g.from.map(v => Math.floor((v + reach) / h));
     const box = new Float64Array(6), stack: [number, Vec3][] = [];
-    const more = (level: number, near: number) => familyReachMpc(topOf(level), growth(this.zNear(g, near)));
+    const more = (level: number, near: number) => familyReachMpc(topOf(level), cosmos.growth(this.zNear(g, near)));
     for (let x = lo[0]!; x <= hi[0]!; x++) for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) {
       const c: Vec3 = [x, y, z];
       for (let a = 0; a < 3; a++) { box[a] = c[a]! * h - FAR_PULL_MPC; box[a + 3] = (c[a]! + 1) * h + FAR_PULL_MPC; }
@@ -175,7 +178,9 @@ export class Sky implements Catalogue {
   private nameOf(t: HostTile, i: number): Name { return { hi: t.name[2 * i]!, lo: t.name[2 * i + 1]! }; }
   private addressOf(t: HostTile, i: number, slots: number[]): Address { return { level: t.level, cell: [t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!], path: [t.slot[i]!, ...slots] }; }
   private velocity(t: HostTile, i: number, m: Moment): Vec3 {
-    const z2 = m.z >= 0 ? Math.max(0, m.z - 0.01) : Math.max(-0.99, m.z - 0.01), z1 = m.z + 0.01, dt = (momentAt(z2).t - momentAt(z1).t), k = m.a * 977.792 / dt, d1 = growth(z2) - growth(z1), d2 = growth2(z2) - growth2(z1);
+    // source: peculiar velocity a dD/dt = a H dD/d ln a, km/s for comoving displacements in Mpc.
+    const k = m.a * cosmos.hubbleKmSPerMpc * cosmos.expansion(m.z);
+    const d1 = cosmos.growthSlope(m.z), d2 = cosmos.growth2Slope(m.z);
     return [0, 1, 2].map(a => k * (t.pull[3 * i + a]! * d1 + t.pull2[3 * i + a]! * d2)) as Vec3;
   }
   private light(t: HostTile, i: number, m: Moment, eta: number, least: number): Lit[] {
@@ -204,8 +209,9 @@ export class Sky implements Catalogue {
   }
   private speedOf(q: Member, m: Moment, base: Vec3): Vec3 {
     if (!q.from) return base;
-    const dt = 0.002, a = orbit(q.from, q.into!, m), l = q.slots.length, b = orbit(q.from, q.into!, { ...m, t: m.t - dt, D: m.D * (1 - dt * expansion(m.z) / HUBBLE_GYR * 0.6) });
-    return base.map((v, c) => v + (l ? (a[c]! - b[c]!) / dt * 977.792 * m.a : 0)) as Vec3;
+    const dtGyr = Math.min(0.002, m.t / 2), earlier = momentAt(cosmos.redshiftAtAgeGyr(m.t - dtGyr));
+    const a = orbit(q.from, q.into!, m), b = orbit(q.from, q.into!, earlier);
+    return base.map((v, c) => v + (a[c]! - b[c]!) / dtGyr * MYR_PER_KPC_PER_KMS * m.a) as Vec3;
   }
   private edited(g: Galaxy, t: HostTile, i: number, slots: number[]): Galaxy | null {
     if (!this.changes.size) return g;
@@ -360,7 +366,7 @@ export class Sky implements Catalogue {
         name.push(t.name[2 * i]!, t.name[2 * i + 1]!); address.push(t.level, t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!, t.slot[i]!); logMass.push(log10(mass));
       }
       yield { level, count: logMass.length, name: Uint32Array.from(name), address: Int32Array.from(address), cell: Int32Array.from(cell), offset: Float64Array.from(offset), logMass: Float32Array.from(logMass),
-        radius: Float32Array.from(logMass, l => radiusOf(pow10(l)) / DENSER) };
+        radius: Float32Array.from(logMass, l => cosmos.r200MeanMpc(pow10(l))) };
     }
     release();
   }
@@ -460,7 +466,7 @@ export class Sky implements Catalogue {
   async record(address: Address, etaMpc: number, follow = false, origin?: Place): Promise<Result<GalaxyRecord, RecordFault>> {
     return this.recordNow(address, etaMpc, follow, origin);
   }
-  async pair(at: Address, eta = ETA_NOW): Promise<Pair | null> {
+  async pair(at: Address, eta = cosmos.etaNowMpc): Promise<Pair | null> {
     const host = this.hostAt(at);
     if (!host.ok) { noteFault(host.error.message, keyOf(at)); return null; }
     const h = host.value;
@@ -470,8 +476,8 @@ export class Sky implements Catalogue {
     else for (const q of all) if (q.slots.length === 1 && q.from!.ratio > 0.05 && (!best || q.from!.merges < best.from!.merges)) { best = q; other = q.slots; }
     if (!best?.from) return null;
     const a = best.from, span = Math.min(a.merges) - m.t, orbitNow = new Float32Array(96);
-    for (let i = 0; i < 32; i++) { const t = m.t + span * i / 31, z = zAtAge(t); orbitNow.set(orbit(a, best.into!, { ...momentAt(z), t }), 3 * i); }
-    return { other: { ...at, path: [at.path[0]!, ...other] }, ratio: a.ratio, etaMerge: a.merges > FURTHEST_GYR ? Infinity : etaOf(zAtAge(a.merges)), orbit: orbitNow };
+    for (let i = 0; i < 32; i++) { const t = m.t + span * i / 31, z = cosmos.redshiftAtAgeGyr(t); orbitNow.set(orbit(a, best.into!, { ...momentAt(z), t }), 3 * i); }
+    return { other: { ...at, path: [at.path[0]!, ...other] }, ratio: a.ratio, etaMerge: a.merges > FURTHEST_GYR ? Infinity : cosmos.etaMpc(cosmos.redshiftAtAgeGyr(a.merges)), orbit: orbitNow };
   }
   async locate(name: Name, hint?: LatticeCell): Promise<Address | null> {
     const look = (t: HostTile): Address | null => {
@@ -485,7 +491,7 @@ export class Sky implements Catalogue {
     if (!tile.ok) { noteFault(tile.error.message, String(tile.error.index)); return null; }
     const t = tile.value, a = look(t);
     if (a) return a;
-    for (let i = 0; i < t.count; i++) for (const q of family(this.nameOf(t, i), this.pathOf(t, i), momentOf(ETA_NOW), LEAST[2]!)) if (q.name.hi === name.hi && q.name.lo === name.lo) return this.addressOf(t, i, q.slots);
+    for (let i = 0; i < t.count; i++) for (const q of family(this.nameOf(t, i), this.pathOf(t, i), momentOf(cosmos.etaNowMpc), LEAST[2]!)) if (q.name.hi === name.hi && q.name.lo === name.lo) return this.addressOf(t, i, q.slots);
     return null;
   }
   edits(list: Edit[]) { this.changes = new Map(list.map(e => [keyOf(e.at), e])); this.families.clear(); this.litBytes = 0; this.last = undefined; }
@@ -513,7 +519,7 @@ export class Sky implements Catalogue {
     return address ? succeeded(address) : failed({ kind: 'no match', wish, message: 'Nothing like that within reach' });
   }
   search(w: Wish, near: Place, many: number): Address[] {
-    const eta = snap(w.eta ?? ETA_NOW), m = momentOf(eta), clock: Clock = { etaNow: eta, s: 0, origin: NOW.origin }, reach = w.reach ?? 400, out: Address[] = [], from = mpcOf(near);
+    const eta = snap(w.eta ?? cosmos.etaNowMpc), m = momentOf(eta), clock: Clock = { etaNow: eta, s: 0, origin: NOW.origin }, reach = w.reach ?? 400, out: Address[] = [], from = mpcOf(near);
     const inside = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
     const least = w.logHalo ? pow10(w.logHalo[0]) : w.logStars ? pow10(Math.max(9.7, Math.min(12, w.logStars[0] / 1.9 + 5.9))) : 1e11, hostLeast = w.logHost && !w.satellite ? Math.max(least, pow10(w.logHost[0])) : least;
     const x: Vec3 = [0, 0, 0];
@@ -598,8 +604,8 @@ export function webTileOf({ level: from, cell }: Pick<Address, 'level' | 'cell'>
 }
 
 const growths = new WeakMap<Moment, number>();
-const growth2At = (m: Moment) => { let v = growths.get(m); if (v === undefined) growths.set(m, v = growth2(m.z)); return v; };
+const growth2At = (m: Moment) => { let v = growths.get(m); if (v === undefined) growths.set(m, v = cosmos.growth2(m.z)); return v; };
 const etas = new WeakMap<Moment, number>();
-const snapOf = (m: Moment) => { let v = etas.get(m); if (v === undefined) etas.set(m, v = snap(etaOf(m.z))); return v; };
+const snapOf = (m: Moment) => { let v = etas.get(m); if (v === undefined) etas.set(m, v = snap(cosmos.etaMpc(m.z))); return v; };
 export const openCatalogue = (o: Options = {}) => new Sky(o);
 export { lightAt };

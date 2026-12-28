@@ -161,16 +161,13 @@ fn stretch<'a>(t: &'a Tables, s: Source, range: usize, band: usize) -> Option<Ra
     let mut w = vec![0f32; n * c];
     for i in 0..n {
         let x = interp_down(r[i], cs, xs);
-        let mut g = dr * hub(t, x);
+        let mut g = dr * interp(x, xs, &t.get("hubble").v[from..from + count]);
         if i == 0 || i == n - 1 { g *= 0.5; }
         if s == Source::E { g /= r[i] * r[i]; }
         for e in 0..c { w[i * c + e] = (interp(x, xs, &v.v[e * count..(e + 1) * count]) * g) as f32; }
     }
     Some(Ray { band, r, w, u: u.v.chunks(u.dims[1]).collect() })
 }
-/// Conformal Hubble rate at x = ln a, 1/Mpc.
-pub fn hub(t: &Tables, x: f64) -> f64 { let (c, a) = (&t.get("cosmos").v, x.exp()); c[0] * (c[1] / a + c[2] / (a * a) + c[3] * a * a).sqrt() }
-
 pub fn project(t: &Tables, s: Source, d: &[f64], bottom: usize, top: usize, seed: u64, obs: [f64; 3], tile: usize) -> Vec<f64> {
     let np = d.len() / 3;
     let mut out = vec![0f64; np];

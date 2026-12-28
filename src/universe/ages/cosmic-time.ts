@@ -1,13 +1,15 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { moment, SECOND, steps, YEAR_S, type Moment } from '../time/clock';
-import { FURTHEST_GYR } from '../census/cosmos';
+import { FURTHEST_GYR } from '../time/limit';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { NONE, type Common } from '../common';
-import { ageAt, ETA_NOW, etaOf, growth, zAtAge, zOfEta } from '../time/cosmology';
-import { COSMIC_MIN_GYR, elapsedGyr, type TimeLimitFault } from '../time/now';
+import { elapsedGyr, type TimeLimitFault } from '../time/now';
+
+const cosmos = defaultCosmology();
 
 // source: 96-bit signed clock reaches +-292 Gyr; stellar tracks are bounded at 250 Gyr within the clock range.
 export const STELLAR_LAW_END_GYR = 250;
-export const TODAY_COSMIC_GYR = ageAt(0);
+export const TODAY_COSMIC_GYR = cosmos.ageGyr(0);
 // source: Julian year of 31,557,600 s in clock steps of 2^-32 s.
 const YEAR_STEPS = BigInt(YEAR_S) * SECOND;
 
@@ -51,8 +53,8 @@ export function cosmicInstantAt(time: Moment, how: Common = NONE): Result<Cosmic
       validToGyr: FURTHEST_GYR,
     });
   }
-  const redshift = cosmicGyr < COSMIC_MIN_GYR ? zOfEta(Math.max(1e-6, cosmicGyr / COSMIC_MIN_GYR * etaOf(40))) : zAtAge(cosmicGyr);
-  const etaMpc = etaOf(redshift);
+  const redshift = cosmos.redshiftAtAgeGyr(cosmicGyr);
+  const etaMpc = cosmos.etaMpc(redshift);
   const scaleFactor = 1 / (1 + redshift);
   return succeeded({
     moment: time,
@@ -60,24 +62,24 @@ export function cosmicInstantAt(time: Moment, how: Common = NONE): Result<Cosmic
     etaMpc,
     redshift,
     scaleFactor,
-    linearGrowth: growth(redshift),
+    linearGrowth: cosmos.growth(redshift),
   });
 }
 
 export function momentAtEtaMpc(etaMpc: number, how: Common = NONE): Result<Moment, TimeLimitFault> {
   if (etaMpc <= 0) return failed({ kind: 'before-beginning', askedGyr: 0 });
-  const maxEta = etaOf(zAtAge(FURTHEST_GYR));
+  const maxEta = cosmos.etaMpc(cosmos.redshiftAtAgeGyr(FURTHEST_GYR));
   if (etaMpc > maxEta) {
     return failed({
       kind: 'beyond-law',
       law: 'cosmology',
-      askedGyr: FURTHEST_GYR + (etaMpc - maxEta),
+      askedGyr: cosmos.ageGyr(cosmos.redshiftAtEtaMpc(etaMpc)),
       validFromGyr: 0,
       validToGyr: FURTHEST_GYR,
     });
   }
-  if (etaMpc === ETA_NOW && how.began === undefined) return succeeded(0n);
-  const redshift = zOfEta(etaMpc);
-  const cosmicGyr = ageAt(redshift);
+  if (etaMpc === cosmos.etaNowMpc && how.began === undefined) return succeeded(0n);
+  const redshift = cosmos.redshiftAtEtaMpc(etaMpc);
+  const cosmicGyr = cosmos.ageGyr(redshift);
   return succeeded(momentAtCosmicGyr(cosmicGyr, how));
 }

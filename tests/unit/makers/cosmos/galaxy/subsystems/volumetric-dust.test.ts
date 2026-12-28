@@ -42,10 +42,10 @@ describe('volumetric dust', () => {
     },
   );
   it.each([
-    [128, 0.1, 0.16983820413017336],
-    [1600, 0.6, 1.4774362665772787],
-    [4600, 0.6, 1.4951829245354509],
-    [7200, 0.6, 1.496842673081721],
+    [128, 0.1, 0.1698382124905026],
+    [1600, 0.6, 1.4774362056010344],
+    [4600, 0.6, 1.4951828711498036],
+    [7200, 0.6, 1.496842600337412],
   ] as const)('conserves the %i-cloud mass and absorbed luminosity', (count, dust, budget) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, seed: 628, dust });
     const writer = new SplatBufferWriter(count);

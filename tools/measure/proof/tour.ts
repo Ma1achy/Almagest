@@ -2,12 +2,14 @@ import { attempt, broken } from '../../../src/core/result';
 import { HOME } from '../../../src/universe/address/home';
 import { keyOf, mpcOf, placeOf } from '../../../src/universe/catalogue';
 import { AU } from '../../../src/universe/systems/record';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { distanceMpc, homeOf, lightYears, newSky, randomStop, route, sighting, type Stop } from './catalogue';
 import { deepEqual, floatBits, matching, ok } from './bits';
 import { visit, type Visit } from './visit';
 import { tables } from './tables';
 import { figures } from './figures';
+
+const cosmos = defaultCosmology();
 
 export function catalogue() {
   const origin = placeOf([0, 0, 0]), stops = route(origin);
@@ -73,9 +75,9 @@ export function tour() {
       await matchedDigest('light cone', cone, other);
       const satellite = cone.records.find(r => r.address.path.length > 1);
       ok(satellite, 'Missing satellite');
-      const today = second.recordNow(satellite.address, ETA_NOW);
+      const today = second.recordNow(satellite.address, cosmos.etaNowMpc);
       ok(!today.ok && today.error.kind === 'merged', 'The satellite should have merged');
-      ok(lightYears(cone.distanceMpc) > 3.3e9 && cone.counts.galaxies > 0 && cone.seen.eta < ETA_NOW && cone.today.eta === ETA_NOW, 'Wrong light cone');
+      ok(lightYears(cone.distanceMpc) > 3.3e9 && cone.counts.galaxies > 0 && cone.seen.eta < cosmos.etaNowMpc && cone.today.eta === cosmos.etaNowMpc, 'Wrong light cone');
       deepEqual(a.record, cone.today);
       deepEqual(cone.seen.galaxy.name, cone.today.galaxy.name);
       ok(a.system.bodies.some(body => (body.orbit?.a ?? 0) > .01 * AU) && a.page?.height.length, 'Missing orbit or ground page');

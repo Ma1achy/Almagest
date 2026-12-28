@@ -66,14 +66,14 @@ impl Tables {
 
     fn validate(&self) -> Result<(), TableFault> {
         use crate::field::{RANGES_E, RANGES_L, RANGES_T};
-        for (name, min) in [("cosmos", 5), ("primal", 3), ("layer", 5), ("far", 1),
-                            ("lk", 2), ("x", 2), ("lnz", 2), ("restTT", 2)] {
+        for (name, min) in [("cluster", 4), ("primal", 3), ("layer", 5),
+                            ("lk", 2), ("x", 2), ("hubble", 2), ("restTT", 2)] {
             let row = self.required(name)?;
             if row.dims.len() != 1 || row.v.len() < min { return Err(TableFault::Malformed); }
         }
         let x = &self.required("x")?.v;
         let chi = &self.required("chi")?.v;
-        if x.len() != chi.len() { return Err(TableFault::Malformed); }
+        if x.len() != chi.len() || x.len() != self.required("hubble")?.v.len() { return Err(TableFault::Malformed); }
         for (source, ranges) in [('T', RANGES_T.len()), ('E', RANGES_E.len()), ('L', RANGES_L.len()), ('B', 1)] {
             for index in 0..ranges {
                 let prefix = format!("{source}{index}");

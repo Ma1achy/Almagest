@@ -563,14 +563,9 @@
     "reason": "The census and continuous sky can query these galaxy records, growth, distance and light laws by address.",
     "items": [
       "export src/universe/catalogue/index.ts#lightAt",
-      "export src/universe/census/cosmos.ts#comoving",
-      "export src/universe/census/cosmos.ts#haloBias",
       "export src/universe/census/galaxy.ts#magnitude",
-      "export src/universe/time/cosmology.ts#growthRate",
-      "export src/universe/time/cosmology.ts#zAtGrowth",
       "export src/universe/time/light.ts#ENTRY_BYTES",
       "export src/universe/catalogue/members.ts#child",
-      "export src/universe/catalogue/members.ts#redshiftAt",
       "export src/universe/web/peaks.ts#sample",
       "type src/universe/time/light.ts#GalaxyRecord",
       "type src/universe/web/pool.ts#Address"

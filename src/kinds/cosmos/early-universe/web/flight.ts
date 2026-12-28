@@ -1,5 +1,6 @@
+import { firstLightKelvin } from '../../../../core/physics/cosmology/numbers';
 // source: cloud/early-universe flight.py
-import { chiAt, zAtChi } from '../../../../universe/time/cosmology';
+import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { filmRgb } from '../film';
 import OLD from './flight.json';
 import { BLOCK, between, look, type Row } from '../view-blocks';
@@ -14,12 +15,12 @@ export function flightWay(): { x: Float64Array; lit: number } {
   STOPS.forEach(([z, s, n], i) => {
     for (let k = 0; k < n; k++) v.push(s);
     const next = STOPS[i + 1]; if (!next) return;
-    const here = chiAt(z) + s * n, there = chiAt(next[0]), t = Array.from({ length: CROSS }, (_, k) => (k + .5) / CROSS), w = t.map(q => Math.sin(Math.PI * q) ** 2), base = t.map(q => s * (1 - q) + next[1] * q), sum = (a: number[]) => a.reduce((p, q) => p + q, 0), k = (there - here - sum(base)) / sum(w);
+    const here = defaultCosmology().comovingMpc(z) + s * n, there = defaultCosmology().comovingMpc(next[0]), t = Array.from({ length: CROSS }, (_, k) => (k + .5) / CROSS), w = t.map(q => Math.sin(Math.PI * q) ** 2), base = t.map(q => s * (1 - q) + next[1] * q), sum = (a: number[]) => a.reduce((p, q) => p + q, 0), k = (there - here - sum(base)) / sum(w);
     base.forEach((b, j) => v.push(b + w[j]! * k));
   });
-  const x: number[] = []; let at = chiAt(STOPS[0][0]); for (const s of v) { x.push(at); at += s; }
-  const z0 = zAtChi(x[x.length - 1]! + 60), a = Math.log(1 + z0), b = Math.log(1 + 1150);
-  return { x: Float64Array.from([...x, ...Array.from({ length: DARK }, (_, i) => chiAt(Math.exp(a + (b - a) * i / (DARK - 1)) - 1))]), lit: x.length };
+  const x: number[] = []; let at = defaultCosmology().comovingMpc(STOPS[0][0]); for (const s of v) { x.push(at); at += s; }
+  const z0 = defaultCosmology().redshiftAtComovingMpc(x[x.length - 1]! + 60), a = Math.log(1 + z0), b = Math.log(1 + 1150);
+  return { x: Float64Array.from([...x, ...Array.from({ length: DARK }, (_, i) => defaultCosmology().comovingMpc(Math.exp(a + (b - a) * i / (DARK - 1)) - 1))]), lit: x.length };
 }
 export interface Flight { x: Float64Array; lit: number; v: Float64Array; melt: Float64Array }
 let made: Flight | undefined;
@@ -41,20 +42,20 @@ export function leaving(moment: number | undefined): { zoom: number; share: numb
 export const HOME = { label: 'Home', words: 'A spiral of the Milky Way\'s mass in this universe, today', g: OLD.home.g, incl: 52, az: 30, width: 100, exposure: OLD.home.exposure, behind: [] as number[][] } as const;
 
 export interface DarkLook { gone: number; frame: number; share: number; fog: Row; glow: Row; ripple: number }
-export const skyGlow = (z: number): Row => { const T = 2.7255 * (1 + z); return filmRgb(um => um < .36 || um > .78 ? 0 : 1 / (um ** 3 * Math.expm1(Math.min(14387.8 / (um * T), 600)))); };
+export const skyGlow = (z: number): Row => { const T = firstLightKelvin * (1 + z); return filmRgb(um => um < .36 || um > .78 ? 0 : 1 / (um ** 3 * Math.expm1(Math.min(14387.8 / (um * T), 600)))); };
 const bright = (c: Row) => .21 * c[0] + .72 * c[1] + .07 * c[2];
 export function darkLook(i: number, x: number, share = 1): DarkLook {
-  const z = zAtChi(x), strength = Math.min(1, Math.abs(at(OLD.cold, i)) / 42) ** .6, dim = clip(1 - (z - 250) / 250), glow = skyGlow(z), ref = bright(skyGlow(1089));
+  const z = defaultCosmology().redshiftAtComovingMpc(x), strength = Math.min(1, Math.abs(at(OLD.cold, i)) / 42) ** .6, dim = clip(1 - (z - 250) / 250), glow = skyGlow(z), ref = bright(skyGlow(1089));
   const seen = bright(glow) / ref, k = .9 / ref / (seen + 2e-9) ** .86 * clip((z - 60) / 200) ** 2, fog = .16 * strength * dim;
   return { gone: 230 * i / DARK, frame: i, share, fog: [.16 * fog, .55 * fog, .85 * fog], glow: glow.map(c => c * k) as Row, ripple: .03 * clip((z - 500) / 500) };
 }
 
 export const SLAB = 64;
-const slabZ = (k: number) => +zAtChi(Math.max(0, (k + .5) * SLAB)).toFixed(6);
+const slabZ = (k: number) => +defaultCosmology().redshiftAtComovingMpc(Math.max(0, (k + .5) * SLAB)).toFixed(6);
 export const flightBoost = (z: number): number => between(z, [0, 4, 7, 11, 14], [1, 1, 1.6, 2.6, 3]);
 export function flightView(o: WebObs, seed: number, grow: number): WebView {
   const f = flight(), film = o.webMoment !== undefined, i = film ? Math.max(0, o.webMoment! * FPS) : 0, x = film ? at(f.x, i) : Math.max(8, o.webGone ?? f.x[0]!), v = film ? at(f.v, i) : 0, dark = film && i >= f.lit, home = leaving(o.webMoment);
-  const eye: Row = [x, 34, 34], a = .1 * Math.sin(x / 700), z = zAtChi(x), fast = v > 9, shut = v < 2 ? 0 : .4 * v;
+  const eye: Row = [x, 34, 34], a = .1 * Math.sin(x / 700), z = defaultCosmology().redshiftAtComovingMpc(x), fast = v > 9, shut = v < 2 ? 0 : .4 * v;
   const rows = look(eye, [x + 1, 34 + .06 * Math.sin(x / 90), 34 + .05 * Math.cos(x / 75)], [0, Math.sin(a), Math.cos(a)]), share = home ? 1 - home.share : dark ? 0 : film ? clip((f.lit - i) / 30) : 1;
   const subs = v < 2 ? 1 : Math.floor(Math.min(12, Math.max(3, shut / 1.2))), melt = film && !dark ? fast ? 1 : at(f.melt, i) : 0, e0 = 1.35 * between(z, [0, 1.5], [2, 1]);
   const slabs: number[] = []; if (share > 0) for (let k = Math.floor((x - 2) / SLAB); k <= Math.floor((x + 55 + shut) / SLAB); k++) slabs.push(k);
@@ -77,7 +78,7 @@ export function discRows(v: Pick<WebView, 'eye' | 'rows' | 'tan'>, list: readonl
 }
 export function flightWords(moment: number): string {
   if (moment < 0) return `today: a spiral of the Milky Way's mass, view ${Math.round(100 * leaving(moment)!.zoom).toLocaleString('en')} kpc wide`;
-  const f = flight(), i = moment * FPS, z = zAtChi(at(f.x, i));
+  const f = flight(), i = moment * FPS, z = defaultCosmology().redshiftAtComovingMpc(at(f.x, i));
   if (i < f.lit) return `z = ${z < 20 ? z.toFixed(2) : z.toFixed(0)}` + (at(f.v, i) > 6 ? ', at speed: galaxies as streaks, gas blurred to its mean' : z > 5 ? ', gas contrast raised' : '');
-  const T = Math.round(2.7255 * (1 + z)); return `z = ${z.toFixed(0)}, ` + (z < 250 ? `dark ages: an eye sees nothing. Blue-green: hydrogen at 21 cm, ${Math.round(at(OLD.cold, i - f.lit))} mK` : z < 1000 ? `the sky itself glows: ${T} K` : `last scattering: ${T} K`);
+  const T = Math.round(firstLightKelvin * (1 + z)); return `z = ${z.toFixed(0)}, ` + (z < 250 ? `dark ages: an eye sees nothing. Blue-green: hydrogen at 21 cm, ${Math.round(at(OLD.cold, i - f.lit))} mK` : z < 1000 ? `the sky itself glows: ${T} K` : `last scattering: ${T} K`);
 }

@@ -1,4 +1,4 @@
-import { luminosityDistanceMpc } from '../../../universe/time/scene-cosmology';
+import { defaultCosmology } from '../../../core/physics/cosmology';
 
 import { USE_GALAXY_POTENTIAL } from '../../../makers/cosmos/galaxy/physics/galaxy-model';
 import { DEBUG } from '../../run/config/debug-overlay';
@@ -16,7 +16,7 @@ export function makeDefaultObs(): ObsState {
     bandIds: [...s.bandIds] as [string, string, string],
     bandWavelengthsUm: [...s.wavelengthsUm] as [number, number, number],
     bandLabels: [...s.bandLabels] as [string, string, string],
-    distanceMpc: luminosityDistanceMpc(defaults.default_redshift_z),
+    distanceMpc: defaultCosmology().luminosityDistanceMpc(defaults.default_redshift_z),
     redshiftZ: defaults.default_redshift_z,
     enableDust: OBS.enableDust,
     presentMode: OBS.presentMode,

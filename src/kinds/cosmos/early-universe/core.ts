@@ -10,7 +10,7 @@ interface Core {
   deflection(rings: number): void; rings(n: number): void; merger(w: number, h: number, step: number, row: number, rows: number, n: number): void;
   blurred(n: number): void; fronts(n: number, na: number, nb: number, row: number, rows: number): void; cleared(nx: number, ny: number, nz: number, step: number): void;
 }
-const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), '0b05b72263aa');
+const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), 'a2ef6da7f7ac');
 export const TABLES = heldFile('first light', () => new URL('./tables.bin', import.meta.url));
 export const EARLY_MAKER = CORE.version;
 

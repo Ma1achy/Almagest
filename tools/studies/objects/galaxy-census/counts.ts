@@ -2,9 +2,11 @@
 // FIT=n lets the laws of small galaxies move, n rounds of Gauss and Newton over both together; without it, a table of the laws as they stand.
 import measured from './measurements.json';
 import { efficiency, forgetMeans, LAW } from '../../../../src/universe/census/galaxy';
-import { haloDensity } from '../../../../src/universe/census/cosmos';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { sampleSpace } from '../../../../src/universe/census/population';
 import { fieldCounts, HUBBLE } from '../../../../src/universe/catalogue/counts';
+
+const cosmos = defaultCosmology();
 
 type Law = Record<string, number>;
 const law = LAW as unknown as Law, start = { ...law }, M = measured.massFunction.mass, ZS = measured.massFunction.all.map(r => r.z), MAGS = HUBBLE.map(h => h[0]);
@@ -21,7 +23,7 @@ function model(change: Law) {
   });
   const dust = measured.dust.rows.map(d => { const all = sampleSpace(d.z, 420, 7, 10); return measured.dust.mass.map(m => { let a = 0, b = 0; for (const { galaxy: g, weight: w } of all) if (Math.abs(Math.log10(g.stars) - m) < .2) { a += w * g.dust; b += w; } return Math.log10(a / b); }); });
   // The largest share of its infalling gas that any halo turns to stars, at each epoch: of haloes that there are, one or more a factor ten in mass in 100 Mpc cubed.
-  const most = ZS.map(z => { let e = 0; for (let l = 9; l < 15 && haloDensity(l, z) > 1e-6; l += .1) e = Math.max(e, efficiency(10 ** l, z)); return e; });
+  const most = ZS.map(z => { let e = 0; for (let l = 9; l < 15 && cosmos.haloesPerDexMpc3(l, z) > 1e-6; l += .1) e = Math.max(e, efficiency(10 ** l, z)); return e; });
   const counts = fieldCounts(0.59, MAGS); Object.assign(law, start); forgetMeans();
   return { rows, counts, dust, most };
 }

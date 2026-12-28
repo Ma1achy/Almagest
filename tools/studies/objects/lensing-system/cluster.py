@@ -4,6 +4,9 @@ Flat comoving space in Mpc along +z. Sources are galaxies on a few comoving dist
 where the bent path crosses its distance, so different distances get different bends by themselves.
 """
 import math
+import json
+from pathlib import Path
+import subprocess
 import numpy as np
 from numba import njit, prange
 import masses as M
@@ -14,9 +17,10 @@ FM = dict(cache=True, fastmath={'contract', 'arcp', 'nsz', 'reassoc'})
 ARCSEC = math.pi / 648000
 
 
-def chi(z, n=400):
-    x = (np.arange(n) + 0.5) / n * z
-    return 299792.458 / 70 * (z / n) * (1 / np.sqrt(0.3 * (1 + x) ** 3 + 0.7)).sum()
+def distances(zl, mass):
+    tool = Path(__file__).resolve().parents[1] / "universe" / "history.mjs"
+    request = json.dumps(dict(lens=zl, massSolar=mass, sources=ZS))
+    return json.loads(subprocess.check_output(["node", tool, "--lens"], input=request.encode()))
 
 
 def member_mass(sig):
@@ -27,9 +31,11 @@ def member_mass(sig):
 class Cluster:
     def __init__(s, zl=0.35, m200=1.4e15, c=5.5, n=90, seed=4, bcg=1.3e12, second=0.22, stars=True, subhaloes=True, q=0.78, bcg_a=0.018, bcg_re=0.030):
         rng = np.random.default_rng(seed)
-        s.D = chi(zl); s.zl = zl; k = 1 + zl       # comoving size and mass factor
+        geometry = distances(zl, m200)
+        s.sources = np.array(geometry["sourcesMpc"])
+        s.D = geometry["lensMpc"]; s.zl = zl; k = 1 + zl       # comoving size and mass factor
         s.L = P.Lenses(); s.light = []
-        r200 = M.nfw_r200_kpc(m200) / (0.3 * k ** 3 + 0.7) ** (1 / 3) / 1e3
+        r200 = geometry["r200Kpc"] / 1e3
         def halo(m, cc, pos, qq, ang):
             r = r200 * (m / m200) ** (1 / 3)
             t = M.nfw(m * M.MSUN_MPC * k, cc, r * k, 12, (2e-3, 25))
@@ -140,12 +146,12 @@ ZS = (0.75, 1.1, 1.6, 2.2, 3.2, 5.0)
 
 def picture(cl, fov=100.0, w=1200, h=900, centre=(0, 0), bend=True, ss=2, seed=11, dens=0.34, lum=1.0, extra=None):
     L, T = cl.arrays()
-    return render(L, T, cl.light, cl.D, np.array([chi(z) for z in ZS]), centre[0], centre[1], fov / w, w, h, ss, bend, seed, dens, lum, np.zeros((0, 7)) if extra is None else np.array(extra, float))
+    return render(L, T, cl.light, cl.D, cl.sources, centre[0], centre[1], fov / w, w, h, ss, bend, seed, dens, lum, np.zeros((0, 7)) if extra is None else np.array(extra, float))
 
 
 def behind(cl, x, y, lay):
     """Where on source layer `lay` the picture position (x, y) arcsec comes from, in arcsec."""
     L, T = cl.arrays(); d = np.array([x * ARCSEC, y * ARCSEC, 1.0]); d /= np.linalg.norm(d)
-    st, p, e, _, _ = P.final(np.zeros(3), d, L, T, P.FAST); z = chi(ZS[lay])
+    st, p, e, _, _ = P.final(np.zeros(3), d, L, T, P.FAST); z = cl.sources[lay]
     q = p + e * (z - p[2]) / e[2]
     return q[0] / z / ARCSEC, q[1] / z / ARCSEC

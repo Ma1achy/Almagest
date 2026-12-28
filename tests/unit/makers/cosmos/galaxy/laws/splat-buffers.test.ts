@@ -15,9 +15,9 @@ it('keeps the seeded stellar, nebular and dust buffers byte for byte', () => {
     return createHash('sha256').update(splats).update(residuals).digest('hex');
   });
   expect(digests).toEqual([
-    'c3331d5bb570869fa5a09e0aa7102754a15f463a119ec9ea00e42ce2232d7079',
-    '9c687ee879b600eb7c019e9ced41f8cbf8ddb6ad273d43954d657c3b89558d1f',
-    'f7b2b4d937c7c2725dbcd705539a1a6c735e0cfdb23971d7b6f15c68f5387b29',
-    '97a4de507ca50729c2b1b66cdf2e334f1e01b67acfc558af3bb93751205fdc29',
+    '870b68f4bdf35d9e26982fee633b9d3cb8432fb8d753b21e06a2b45f4bc8fa16',
+    'b1edd33f74cef7b0a08c1ff5a47e192338bc3a30b90ece58f1fd05eb34fbd915',
+    '8aa1f206d7e7fd9efe4e6b2f9480f0d6fb6d276283fee903288d6a7fccc64ec8',
+    '1a4ef519323f10152673a82393aa78e9c311f07f2cdf562edd77cc2a80a8cc3a',
   ]);
 });

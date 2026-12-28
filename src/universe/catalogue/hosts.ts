@@ -1,17 +1,18 @@
-// n is Sheth & Tormen (1999); a(M) is chosen so that their clustering is that of Tinker
-// et al. (2010). W and the clustering of each a are averages over the share of space left
+// source: W and the clustering of each a are averages over the share of space left
 // by the peaks, measured on 64 tiles of level 9 (1.7e7 Mpc^3): tools/objects/universe/cal.ts.
 import { child, normal, uniform, type Name } from '../census/chance';
 import { LAW, haloPath, type Path } from '../census/galaxy';
 import { TILE, type Vec3 } from '../interface';
-import { growth2, haloBias, haloCount, massIn, radiusOf } from '../time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { exp, log, log10, pow, pow10, two, whole } from '../../core/math/det';
 import { RADII, sample, spacing } from '../address/field';
 import { hashCell } from '../noise';
 import { SURE } from '../web/peaks';
 import { FINEST, type Knot } from '../web/tree';
 
-export const D2_NOW = growth2(0);
+const cosmos = defaultCosmology();
+
+export const D2_NOW = cosmos.growth2(0);
 export const LAW_LEVELS = [10, 11, 12] as const, LEAST = [3e11, 3.3e10, 4e9] as const;
 export const DEEPEST = 12;
 
@@ -43,7 +44,7 @@ function lawTables(): LawTable[] {
     const lo = log10(LEAST[q]!), hi = q ? log10(LEAST[q - 1]!) : FOUND_FROM + 0.1 * (FOUND.length - 1), step = (hi - lo) / PARTS;
     const logM = Float64Array.from({ length: PARTS }, (_, i) => lo + i * step), rate = new Float64Array(D_N), share = new Float64Array(D_N * PARTS);
     logM.forEach((l, i) => {
-      const M = pow10(l + step / 2), n = haloCount(M, 1) * step * Math.LN10 * (1 - foundAsPeaks(l + step / 2)), t = tiltFor(haloBias(M, 1) - 1);
+      const M = pow10(l + step / 2), n = cosmos.haloesPerLnMassMpc3(M, 1) * step * Math.LN10 * (1 - foundAsPeaks(l + step / 2)), t = tiltFor(cosmos.haloBias(M, 1) - 1);
       for (let d = 0; d < D_N; d++) { const v = n / t.w * exp(t.a * (D_LO + d * D_STEP)); rate[d]! += v; share[d * PARTS + i] = rate[d]!; }
     });
     return { rate, share, logM, step };
@@ -98,7 +99,7 @@ export function sampleHost(n: Name, logM: number, causes?: Path['causes']) {
 
 function gatheredMpc(p: Knot['peaks'], i: number) {
   const D = p.born[i]!, next = p.next[i]!, on = Math.min(1, -log(D) / log(next / D));
-  return radiusOf(massIn(p.radius[i]!) * pow(2, on) * pow(Math.max(1 / next, 1), 0.7));
+  return cosmos.radiusMpc(cosmos.massSolarIn(p.radius[i]!) * pow(2, on) * pow(Math.max(1 / next, 1), 0.7));
 }
 const FALL_REACH = 2;
 // source: DERIVED, spherical collapse
@@ -145,7 +146,7 @@ export function peakHosts(k: Knot, seed: number): HostTile {
     const c = [0, 1, 2].map(a => p.cell[3 * i + a]! + cell[a]! * TILE) as Vec3;
     const name = hashCell(seed, 3 * level - rung, ...c);
     const steps = log(next / D) / Math.LN2, on = Math.max(0, Math.min(1, -log(D) / log(next / D)));
-    const logM = log10(massIn(RADII[rung] * h)) + log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -log10(next));
+    const logM = log10(cosmos.massSolarIn(RADII[rung] * h)) + log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -log10(next));
     const fast = Math.max(-2.6, Math.min(2.6, (PACE[rung]! - log(steps)) / PACE_SPREAD));
     const x: Vec3 = [p.x[i]!, p.y[i]!, p.z[i]!];
     rows.push({ name, x, p: drawnIn(giants(k), x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gatheredMpc(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - whole(LAW.growthSpread, 2) / 2), born: D, slot: rung, cell: c });

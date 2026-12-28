@@ -1,15 +1,18 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { LAWS, type Common } from '../common';
-import { FURTHEST_GYR } from '../census/cosmos';
+import { FURTHEST_GYR } from './limit';
+import { ETA_LAW_END, snap } from './epochs';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { SECOND, seconds, YEAR_S, type Moment } from './clock';
-import { ageAt, ETA_LAW_END, ETA_NOW, etaOf, snap, zAtAge, zOfEta } from './cosmology';
+
+const cosmos = defaultCosmology();
 
 /** `eta`: conformal time, Mpc; `a`: size of the universe over that of today, by which a way in the catalogue's fixed (comoving) Mpc is one that can be flown. */
 export interface Now { eta: number; a: number }
-export const TODAY: Now = { eta: ETA_NOW, a: 1 };
-export const END_OF_LAWS: Now = { eta: ETA_LAW_END, a: 1 / (1 + zOfEta(ETA_LAW_END)) };
-const todayGyr = ageAt(0);
-export const COSMIC_MIN_GYR = ageAt(40);
+export const TODAY: Now = { eta: cosmos.etaNowMpc, a: 1 };
+export const END_OF_LAWS: Now = { eta: ETA_LAW_END, a: 1 / (1 + cosmos.redshiftAtEtaMpc(ETA_LAW_END)) };
+const todayGyr = cosmos.ageGyr(0);
+export const COSMIC_MIN_GYR = cosmos.ageGyr(40);
 // source: Julian year of 31,557,600 s in clock steps of 2^-32 s.
 const YEAR_STEPS = BigInt(YEAR_S) * SECOND;
 const known = new Map<number, Now>();
@@ -26,11 +29,11 @@ export function elapsedGyr(time: Moment): number {
 
 function snappedNow(ageGyr: number): Now {
   if (ageGyr >= FURTHEST_GYR) return END_OF_LAWS;
-  const eta = snap(etaOf(zAtAge(ageGyr)));
-  if (eta === ETA_NOW) return TODAY;
+  const eta = snap(cosmos.etaMpc(cosmos.redshiftAtAgeGyr(Math.max(COSMIC_MIN_GYR, ageGyr))));
+  if (eta === cosmos.etaNowMpc) return TODAY;
   if (eta === ETA_LAW_END) return END_OF_LAWS;
   let now = known.get(eta);
-  if (!now) known.set(eta, now = { eta, a: 1 / (1 + zOfEta(eta)) });
+  if (!now) known.set(eta, now = { eta, a: 1 / (1 + cosmos.redshiftAtEtaMpc(eta)) });
   return now;
 }
 
@@ -51,6 +54,6 @@ export function nowIn(how: Common, time: Moment = 0n): Now {
 
 export function lawsAt(how: Common, now: Now): Common {
   if (now.eta === nowIn(how).eta) return how;
-  if (now.eta === ETA_NOW) return { ...how, began: undefined };
-  return { ...how, began: Math.max(LAWS.began.least, ageAt(zOfEta(now.eta))) };
+  if (now.eta === cosmos.etaNowMpc) return { ...how, began: undefined };
+  return { ...how, began: Math.max(LAWS.began.least, cosmos.ageGyr(cosmos.redshiftAtEtaMpc(now.eta))) };
 }

@@ -2,7 +2,7 @@ import { scheduler } from 'node:timers/promises';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HOME } from '../../../src/session/universe';
 import { keyOf, mpcOf, placeOf } from '../../../src/universe/catalogue/index';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { AU } from '../../../src/universe/systems/record';
 import {
   distanceMpc, homeOf, lightYears, newSky, randomStop, route, sighting, type Stop,
@@ -11,6 +11,8 @@ import { compare, floatBits } from '../../../tools/measure/proof/check';
 import { figures } from '../../../tools/measure/proof/figures';
 import { tables } from '../../../tools/measure/proof/tables';
 import { visit, type Visit } from '../../../tools/measure/proof/visit';
+
+const cosmos = defaultCosmology();
 
 describe('Catalogue visits from HOME', () => {
   it('samples ten increasing distances on each of three rays, plus seeded far places', () => {
@@ -98,11 +100,11 @@ describe('Catalogue visits from HOME', () => {
       compare('cone', cone, other);
       expect(lightYears(cone.distanceMpc)).toBeGreaterThan(3.3e9);
       expect(cone.counts.galaxies).toBeGreaterThan(0);
-      expect(cone.seen.eta).toBeLessThan(ETA_NOW);
-      expect(cone.today.eta).toBe(ETA_NOW);
+      expect(cone.seen.eta).toBeLessThan(cosmos.etaNowMpc);
+      expect(cone.today.eta).toBe(cosmos.etaNowMpc);
       expect(cone.seen.galaxy.name).toEqual(cone.today.galaxy.name);
       const satellite = cone.records.find(r => r.address.path.length > 1)!;
-      expect(second.recordNow(satellite.address, ETA_NOW)).toMatchObject({ ok: false, error: { kind: 'merged', message: 'It has merged by then' } });
+      expect(second.recordNow(satellite.address, cosmos.etaNowMpc)).toMatchObject({ ok: false, error: { kind: 'merged', message: 'It has merged by then' } });
       const a = verified(3);
       expect(a.record).toEqual(cone.today);
       expect(a.system.bodies.some(body => (body.orbit?.a ?? 0) > 0.01 * AU)).toBe(true);

@@ -1,10 +1,13 @@
 """Two-point clustering of galaxies from slice.ts dumps, against the measured power law.
 usage: check_clustering.py X0 X1 Y0 Y1 Z0 Z1 FILES.f64...   (box in Mpc; a border of 20 Mpc is left out)"""
 import sys
+import json
+from pathlib import Path
+import subprocess
 import numpy as np
 from scipy.spatial import cKDTree
 
-H = 0.6766
+H = json.loads(subprocess.check_output(["node", Path(__file__).with_name("history.mjs")]))["hubbleOver100"]
 RB = np.geomspace(0.1, 25, 13)
 
 

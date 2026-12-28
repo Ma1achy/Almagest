@@ -1,9 +1,10 @@
+import { lightSpeedKmS } from '../../../../../core/physics/cosmology/numbers';
 import type { SolarMassPerKpc2 } from '../../../../../core/units';
 import { broken } from '../../../../../core/result';
 import { G } from '../../../../../core/physics/dynamics/units';
 import type { Halo } from '../../../../../makers/cosmos/galaxy/physics/halo';
 
-export const C = 299792.458;
+export const C = lightSpeedKmS;
 export const bend = 4 * G / C ** 2;
 export type Vec = readonly [number, number];
 export type Matrix = readonly [xxPerKpc: number, xyPerKpc: number, yxPerKpc: number, yyPerKpc: number];

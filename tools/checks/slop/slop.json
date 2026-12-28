@@ -47,9 +47,6 @@
  "catalogue/members.ts": {
   "comment-unsure": 3
  },
- "census/cosmos.ts": {
-  "comment-unsure": 3
- },
  "census/formation.ts": {
   "comment-unsure": 6
  },
@@ -100,12 +97,9 @@
   "comment-unsure": 5
  },
  "early-universe/cluster.rs": {
-  "comment-unsure": 3
- },
- "early-universe/door.rs": {
   "comment-unsure": 1
  },
- "early-universe/field.rs": {
+ "early-universe/door.rs": {
   "comment-unsure": 1
  },
  "early-universe/gas.rs": {
@@ -249,9 +243,6 @@
  },
  "time/calendar.ts": {
   "comment-unsure": 1
- },
- "time/cosmology.ts": {
-  "comment-unsure": 5
  },
  "time/now.ts": {
   "comment-unsure": 1

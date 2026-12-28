@@ -1,22 +1,22 @@
 import { succeeded, failed, type Result } from '../../core/result';
 import * as det from '../../core/math/det';
-import { ageAt, haloDensity, redshiftAt } from './cosmos';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { child, uniform, type Name } from './chance';
 import { arrivals, galaxy, growthSpeed, haloPath, type Galaxy, type Path } from './galaxy';
 
 export const pathOf = (n: Name, m: number, z: number, causes?: Path['causes']): Path => haloPath(m, z, growthSpeed(n), causes);
 
 export function satellites(host: Name, path: Path, tGyr: number, least: number, keep = 1): Galaxy[] {
-  const now = path.mass(redshiftAt(tGyr));
+  const now = path.mass(defaultCosmology().redshiftAtAgeGyr(tGyr));
   return arrivals(host, path, tGyr, { bins: 15, least, keep, alive: true })
     .map(a => galaxy({ name: a.name, path: pathOf(a.name, a.halo, a.z, path.causes), t: tGyr, infall: a.t, host: now }));
 }
 
 export interface Weighed { galaxy: Galaxy; /** Galaxies like this per comoving Mpc^3. */ weight: number }
 export function sampleSpace(z: number, hosts: number, seed = 1, low = 9.5, high = 15.2, withSatellites = true): Weighed[] {
-  const out: Weighed[] = [], t = ageAt(z), d = (high - low) / hosts;
+  const out: Weighed[] = [], t = defaultCosmology().ageGyr(z), d = (high - low) / hosts;
   for (let i = 0; i < hosts; i++) {
-    const n = child({ hi: seed >>> 0, lo: i }, 1), logM = low + (i + uniform(n, 41)) * d, w = haloDensity(logM, z) * d;
+    const n = child({ hi: seed >>> 0, lo: i }, 1), logM = low + (i + uniform(n, 41)) * d, w = defaultCosmology().haloesPerDexMpc3(logM, z) * d;
     if (w < 1e-14) continue;
     const m = det.pow10(logM), path = pathOf(n, m, z);
     out.push({ galaxy: galaxy({ name: n, path, t }), weight: w });
@@ -41,7 +41,7 @@ export function interest(g: Galaxy) {
 }
 export type DrawFault = { kind: 'no-galaxy'; seed: number; wish: Wish; message: string };
 function pick(seed: number, wish: Wish, weight: (g: Galaxy) => number): Result<Galaxy, DrawFault> {
-  const z = wish.back ? redshiftAt(ageAt(0) - wish.back) : 0, low = wish.logHost && wish.logHost[0] > 12 ? 10.3 : 10;
+  const z = wish.back ? defaultCosmology().redshiftAtAgeGyr(defaultCosmology().ageGyr(0) - wish.back) : 0, low = wish.logHost && wish.logHost[0] > 12 ? 10.3 : 10;
   for (let round = 0; round < 12; round++) {
     const all = sampleSpace(z, 240, (seed ^ Math.imul(round, 0x9e3779b1)) >>> 0, low).filter(x => fits(x.galaxy, wish));
     let total = 0;

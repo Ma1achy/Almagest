@@ -1,27 +1,29 @@
 // source: cloud/cmb cluster.py
 use crate::noise::fbm;
-use crate::table::{interp, Tables};
+use crate::table::Tables;
 
 const MPC: f64 = 3.0856776e24;
 const SIGT_MPC: f64 = 6.6524587e-25 * MPC;
 const MEC2: f64 = 510.99895;
-const H: f64 = 0.6766;
-fn e_z(t: &Tables, z: f64) -> f64 { let c = &t.get("cosmos").v; (c[1] * (1.0 + z).powi(3) + c[2] * (1.0 + z).powi(4) + c[3]).sqrt() }
-/// Mpc.
-pub fn r500(t: &Tables, m: f64, z: f64) -> f64 { let rc = 2.77536627e11 * H * H * e_z(t, z).powi(2); (3.0 * m / (4.0 * std::f64::consts::PI * 500.0 * rc)).cbrt() }
-/// keV/cm^3
-pub fn p500(t: &Tables, m: f64, z: f64) -> f64 { let h = H / 0.7; 1.65e-3 * e_z(t, z).powf(8.0 / 3.0) * (m / (3e14 / h)).powf(2.0 / 3.0 + 0.12) * h * h }
+fn r500(mass_solar: f64, critical_solar_per_mpc3: f64) -> f64 {
+    (3.0 * mass_solar / (4.0 * std::f64::consts::PI * 500.0 * critical_solar_per_mpc3)).cbrt()
+}
+
+// source: Arnaud et al. 2010, eqs. 5 and 13, keV/cm³.
+fn p500(mass_solar: f64, expansion: f64, hubble_over_100: f64) -> f64 {
+    let h = hubble_over_100 / 0.7;
+    1.65e-3 * expansion.powf(8.0 / 3.0) * (mass_solar / (3e14 / h)).powf(2.0 / 3.0 + 0.12) * h * h
+}
 fn upp(x: f64) -> f64 { let c = 1.177 * x; 8.403 / (c.powf(0.3081) * (1.0 + c.powf(1.0510)).powf((5.4905 - 0.3081) / 1.0510)) }
 
 /// The two clusters of cluster.png, z = 0.3, 1.1e15 and 3.2e14 Suns, on w x h points `step` radians apart; rows [row, row + rows). For each: y, tau v/c, n^2 sqrt(T), tau. Rows run down.
 pub fn merger(t: &Tables, w: usize, h: usize, step: f64, row: usize, rows: usize, n: usize) -> Vec<f32> {
-    let (z, seed, zmax) = (0.3f64, 11i64, 3.6);
-    let far = t.one("far", 0);
-    let ln = &t.get("lnz").v;
-    let even: Vec<f64> = (0..ln.len()).map(|i| i as f64 * far).collect();
-    let d = interp(z.ln_1p(), ln, &even) / (1.0 + z);
-    let (ra, rb) = (r500(t, 1.1e15, z), r500(t, 3.2e14, z));
-    let c = [[-0.10, 0.03, 0.0, ra, p500(t, 1.1e15, z), 0.80, 0.35, 0.0020], [0.62, 0.26, 0.10, rb, p500(t, 3.2e14, z) * 1.3, 0.7, 0.4, -0.0075]];
+    let (seed, zmax) = (11i64, 3.6);
+    let d = t.one("cluster", 0);
+    let critical = t.one("cluster", 1);
+    let pressure = |mass| p500(mass, t.one("cluster", 2), t.one("cluster", 3));
+    let (ra, rb) = (r500(1.1e15, critical), r500(3.2e14, critical));
+    let c = [[-0.10, 0.03, 0.0, ra, pressure(1.1e15), 0.80, 0.35, 0.0020], [0.62, 0.26, 0.10, rb, pressure(3.2e14) * 1.3, 0.7, 0.4, -0.0075]];
     let sh = [0.30, 0.13, 0.92, 0.39, 0.62, 2.6];
     let dz = 2.0 * zmax / n as f64;
     let mut out = vec![0f32; rows * w * 4];

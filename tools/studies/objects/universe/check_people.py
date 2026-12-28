@@ -1,10 +1,13 @@
 """Who lives where: masses, light, types, groups, neighbours, pairs, from slice.ts dumps.
 usage: check_people.py VOLUME_MPC3 REDSHIFT FILES.f64...   prints lines and returns a dict when imported"""
 import sys
+import json
+from pathlib import Path
+import subprocess
 import numpy as np
 from scipy.spatial import cKDTree
 
-H = 0.6766
+H = json.loads(subprocess.check_output(["node", Path(__file__).with_name("history.mjs")]))["hubbleOver100"]
 COL = "id x y z M halo inside ms sfr kind dist tnext fuv nuv u g r i zb k".split()
 
 

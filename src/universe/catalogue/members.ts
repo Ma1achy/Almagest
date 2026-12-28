@@ -8,16 +8,17 @@ import { failed, succeeded, type Result } from '../../core/result';
 // the shell of early matter that comes in at that moment. Nothing appears or vanishes
 // but by merging.
 import { child, uniform, type Name } from '../census/chance';
-import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from '../census/cosmos';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { arrivalAt, arrivals, type Arrival, type Path } from '../census/galaxy';
 import { pathOf } from '../census/population';
 import type { Vec3 } from '../interface';
-import { growth, radiusOf } from '../time/cosmology';
 import { exp, hypot, log, log10, turn } from '../../core/math/det';
 
-export const T_NOW = censusAge(0);
+const cosmos = defaultCosmology();
+
+export const T_NOW = cosmos.ageGyr(0);
 export interface Moment { z: number; t: number; a: number; D: number }
-export const momentAt = (z: number): Moment => ({ z, t: censusAge(z), a: 1 / (1 + z), D: growth(z) });
+export const momentAt = (z: number): Moment => ({ z, t: cosmos.ageGyr(z), a: 1 / (1 + z), D: cosmos.growth(z) });
 
 export interface Member {
   name: Name; path: Path;   slots: number[];
@@ -31,18 +32,18 @@ export function direction(n: Name, lane: number): Vec3 {
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** Radius that holds 200 times the mean density, comoving Mpc: 1 / 200^(1/3) of the ball of early matter. */
-export const edgeOf = (mass: number) => radiusOf(mass) / 5.848;
+export const edgeOf = (mass: number) => cosmos.r200MeanMpc(mass);
 /** Place of an arrival from the centre of its host, comoving Mpc. Continuous through its falling in. */
 export function orbit(a: Arrival, host: Path, m: Moment): Vec3 {
   const e1 = direction(a.name, 84), mass = host.mass(a.z), lastComovingMpc = edgeOf(mass), edgeProperMpc = lastComovingMpc / (1 + a.z);
   if (m.t <= a.t) {
-    const shell = radiusOf(mass * (1 + a.ratio)), s = shell + (lastComovingMpc - shell) * m.D / growth(a.z);
+    const shell = cosmos.radiusMpc(mass * (1 + a.ratio)), s = shell + (lastComovingMpc - shell) * m.D / cosmos.growth(a.z);
     return [e1[0] * s, e1[1] * s, e1[2] * s];
   }
   let ax = cross(e1, direction(a.name, 86));
   const l = hypot(...ax) || 1; ax = ax.map(v => v / l) as Vec3;
   const e2 = cross(ax, e1), since = m.t - a.t, life = a.merges - a.t, left = Math.max(0, 1 - since / life);
-  const period = 0.8 * 0.1 * 6.283185307179586 * HUBBLE_GYR / expansion(a.z);
+  const period = 0.8 * 0.1 * 6.283185307179586 * cosmos.hubbleGyr / cosmos.expansion(a.z);
   const phase = (since / period) * (1 + 0.8 * since / life), size = edgeProperMpc * exp(0.75 * log(Math.max(1e-9, left))) / m.a;
   const { c, s } = turn(phase), axis = turn(0.35 * phase), minor = a.turn * a.turn * s;
   const u = size * (c * axis.c - minor * axis.s), v = size * (c * axis.s + minor * axis.c);
@@ -83,4 +84,4 @@ export function memberAt(name: Name, path: Path, slots: readonly number[], m: Mo
   }
   return succeeded({ name: n, path: p, slots: reached, from, into, at });
 }
-export { child, exp, log, redshiftAt };
+export { child, exp, log };

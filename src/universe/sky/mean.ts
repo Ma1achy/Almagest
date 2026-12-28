@@ -2,7 +2,7 @@ import * as det from '../../core/math/det';
 import { child, uniform } from '../census/chance';
 import type { Path } from '../census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
-import { chiAt, haloCount } from '../time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { LEAST, sampleHost } from '../catalogue/hosts';
 import { KNOTS, type Cut } from '../interface';
 import { magnitudeOf, recordOf } from '../time/light';
@@ -26,7 +26,7 @@ export class SkyMean {
     if (KNOTS[k]! > Z_STOP) return this.fair[k] = { light: new Float32Array(0), weight: new Float32Array(0) };
     const m = momentAt(KNOTS[k]!), light: number[] = [], weight: number[] = [], N = 260, lo = det.log10(LEAST[2]!), hi = 15.4, step = (hi - lo) / N;
     for (let i = 0; i < N; i++) {
-      const n = child({ hi: 7000 + seed, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = haloCount(det.pow10(logM), 1) * step * Math.LN10;
+      const n = child({ hi: 7000 + seed, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = defaultCosmology().haloesPerLnMassMpc3(det.pow10(logM), 1) * step * Math.LN10;
       const { path, keep } = sampleHost(n, logM, this.causes);
       family(n, path, m, LEAST[2]!, keep).forEach((q, j) => { const g = recordOf(q, m); for (const b of BAND_NAMES) light.push(g.seen[b]); weight.push(j ? w / keep : w); });
     }
@@ -35,7 +35,7 @@ export class SkyMean {
   async mean(cut: Cut, seed: number, distance?: number) {
     const out = new Float32Array(KNOTS.length * BAND_COUNT), judge = judgeOf(cut);
     for (let k = 0; k < KNOTS.length; k++) {
-      const { light, weight } = this.sampleAt(k, seed), z = KNOTS[k]!, dl = distance ?? Math.max(1, chiAt(z)) * (1 + z);
+      const { light, weight } = this.sampleAt(k, seed), z = KNOTS[k]!, dl = distance ?? Math.max(1, defaultCosmology().comovingMpc(z)) * (1 + z);
       for (let i = 0; i < weight.length; i++) {
         const rest = weight[i]! * (1 - atLimit(judge.of(light, BAND_COUNT * i, 1 / (1 + z), dl, z), judge.cut));
         for (let b = 0; b < BAND_COUNT; b++) out[k * BAND_COUNT + b]! += rest * light[BAND_COUNT * i + b]!;

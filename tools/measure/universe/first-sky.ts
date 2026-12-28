@@ -4,11 +4,13 @@ import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../src
 import { INITIAL_SCENARIO } from '../../../src/engine/run/config/initial-scenario';
 import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
 import { openCatalogue } from '../../../src/universe/catalogue';
-import { ETA_NOW } from '../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { packSky, unpackSky, type FirstLook } from '../../../src/universe/sky/opening';
 import type { Cone, FarEntries, Place, Vec3 } from '../../../src/universe/interface';
 import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../../src/universe/address/field-survey';
 import { HOME } from '../../../src/universe/address/home';
+
+const cosmos = defaultCosmology();
 
 const OUT = process.env.OUT ?? 'out', ALL = Number(process.env.ALL ?? 14), AHEAD = Number(process.env.AHEAD ?? 25);
 const c = { ...defaultCamera(1600, 1000), ...findScenario(INITIAL_SCENARIO).camera }, m = cameraRotationMatrix({ ...c, width: 1600, height: 1000 });
@@ -38,7 +40,7 @@ if (process.env.JOIN) {
   const all = parts.map(p => p.entries);
   if (process.env.DEEP && !looks.some(l => l.magnitude >= FIELD_SEARCH_R && l.axis.join() === FIELD_AXIS.join() && l.half >= FIELD_HALF_RAD)) {
     const { complete, seed, cone, answers } = deserialize(readFileSync(process.env.DEEP));
-    if (!complete || (seed ?? 1) !== 1 || cone.etaNow !== ETA_NOW || cone.s !== 1 || cone.chi[0] || cone.chi[1] !== 9600 ||
+    if (!complete || (seed ?? 1) !== 1 || cone.etaNow !== cosmos.etaNowMpc || cone.s !== 1 || cone.chi[0] || cone.chi[1] !== 9600 ||
       [cone.origin, cone.apex].some(p => JSON.stringify(p) !== JSON.stringify(from))) throw Error('Use a complete light cone from home today');
     looks.push({ axis: cone.axis, half: Math.acos(cone.cosHalf), magnitude: cone.cut.magnitude });
     all.unshift(...answers);
@@ -46,7 +48,7 @@ if (process.env.JOIN) {
   const entries = join(all), bytes = packSky({ from, looks, entries });
   writeFileSync(`${OUT}/first-sky.bin`, bytes); say(entries, bytes.length); console.log(JSON.stringify(looks));
 } else {
-  const [part, of] = (process.env.PART ?? '0/1').split('/').map(Number) as [number, number], sky = openCatalogue({ hostRoom: 4e8, fieldRoom: 3e8 }), home = await sky.record(HOME, ETA_NOW);
+  const [part, of] = (process.env.PART ?? '0/1').split('/').map(Number) as [number, number], sky = openCatalogue({ hostRoom: 4e8, fieldRoom: 3e8 }), home = await sky.record(HOME, cosmos.etaNowMpc);
   if (!home.ok) { console.error(home.error.message); process.exit(1); }
   const from: Place = home.value.place, found: FarEntries[] = [];
   const keep = (e: FarEntries, had: FirstLook[]) => {
@@ -54,7 +56,7 @@ if (process.env.JOIN) {
     if (back.entries.count !== e.count || back.entries.address.some((a, i) => a !== e.address[i])) throw new Error('What was packed does not come back the same');
     writeFileSync(`${OUT}/part-${part}.bin`, bytes); say(e, bytes.length);
   };
-  const cone = (l: FirstLook): Cone => ({ etaNow: ETA_NOW, s: 1, origin: from, apex: from, axis: l.axis, cosHalf: Math.cos(l.half), chi: [0, 9600], cut: { magnitude: l.magnitude }, share: [part, of] });
+  const cone = (l: FirstLook): Cone => ({ etaNow: cosmos.etaNowMpc, s: 1, origin: from, apex: from, axis: l.axis, cosHalf: Math.cos(l.half), chi: [0, 9600], cut: { magnitude: l.magnitude }, share: [part, of] });
   const small: FirstLook = { axis: [0, 0, 1], half: Math.PI, magnitude: 10 }; keep(join([...sky.stream(cone(small))]), [small]);
   for (const [k, l] of looks.entries()) {
     const t = performance.now(); let last = t, n = 0;

@@ -1,10 +1,12 @@
 import { checked } from './checked';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../../src/universe/catalogue';
-import { ageAt, ETA_NOW, zAtChi } from '../../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { ENTRY_BYTES, KNOTS, type Clock, type Vec3 } from '../../../../src/universe/interface';
 import { cameraOf, colourOf, draw, onto } from './paint';
 import type { Scene } from './scenes';
+
+const cosmos = defaultCosmology();
 
 const [mode, file] = process.argv.slice(2, 4) as [string, string], [from, to, frames, W, H] = process.argv.slice(4, 9).map(Number) as [number, number, number, number, number];
 const sc = JSON.parse(readFileSync(file, 'utf8')) as Scene, s = openCatalogue({ hostRoom: 400e6, fieldRoom: 120e6 });
@@ -12,7 +14,7 @@ const kept = process.argv[9];
 if (kept && existsSync(kept)) { const b = readFileSync(kept); s.load(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
 const add = (a: Vec3, b: Vec3, k = 1) => a.map((x, i) => x + k * b[i]!) as Vec3, sub = (a: Vec3, b: Vec3) => add(a, b, -1), len = (v: Vec3) => Math.hypot(...v), unit = (v: Vec3) => v.map(x => x / len(v)) as Vec3;
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], smooth = (a: number, b: number, x: number) => { const f = Math.max(0, Math.min(1, (x - a) / (b - a))); return f * f * (3 - 2 * f); };
-const A = checked(s.recordNow(sc.at!, ETA_NOW)), home = mpcOf(A.place), clock: Clock = { etaNow: ETA_NOW, s: 1, origin: A.place };
+const A = checked(s.recordNow(sc.at!, cosmos.etaNowMpc)), home = mpcOf(A.place), clock: Clock = { etaNow: cosmos.etaNowMpc, s: 1, origin: A.place };
 
 /** Glare: three widening box blurs of a quarter-size picture; then the film curve of develop.py. */
 function develop(img: Float32Array, light: number): Uint8Array {
@@ -55,7 +57,7 @@ const glow = (z: number): Vec3 => { const k = KNOTS.findIndex(v => v > z), one =
 const planck = (T: number): Vec3 => { const band = [0.1539, 0.2316, 0.355, 0.4686, 0.6166, 0.748, 0.893, 1.99].map(u => u ** -3 / Math.expm1(Math.min(600, 14388 / (u * T)))); return colourOf(band.map(v => v * 1e60), 1).map(v => Math.max(0, v)) as Vec3; };
 
 for (let n = from; n < to; n++) {
-  const t = n / (frames - 1), { p, look } = pose(t), next = pose(t + 1 / (frames - 1)), cam = cameraOf(look, up, fov, W, H), cam2 = cameraOf(next.look, up, fov, W, H), d0 = len(sub(p, home)), z = mode === 'out' ? Math.max(0, zAtChi(d0)) : 0, aCam = 1 / (1 + z), step = len(sub(next.p, p)), img = new Float32Array(3 * W * H);
+  const t = n / (frames - 1), { p, look } = pose(t), next = pose(t + 1 / (frames - 1)), cam = cameraOf(look, up, fov, W, H), cam2 = cameraOf(next.look, up, fov, W, H), d0 = len(sub(p, home)), z = mode === 'out' ? Math.max(0, cosmos.redshiftAtComovingMpc(d0)) : 0, aCam = 1 / (1 + z), step = len(sub(next.p, p)), img = new Float32Array(3 * W * H);
   const single = 1 - smooth(2, 5, step);
   let listed = 0;
   if (single > 0 && z < 12) {
@@ -71,13 +73,13 @@ for (let n = from; n < to; n++) {
     }
   }
   const mean: Vec3 = [0, 0, 0], tiny = 1 / (4 * Math.PI) / cam.scale ** 2 * cam.scale ** 2;
-  for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = zAtChi(d0 + r); if (zz > 18) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = (1 - smooth(7, 18, zz)) ** 2 * tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
-  const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(560, 1500, T) ** 2 * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
+  for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = cosmos.redshiftAtComovingMpc(d0 + r); if (zz > 18) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = (1 - smooth(7, 18, zz)) ** 2 * tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
+  const T = cosmos.numbers.firstLightKelvin * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(560, 1500, T) ** 2 * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
   for (let o = 0; o < img.length; o += 3) for (let c = 0; c < 3; c++) img[o + c]! += mean[c]! + (seen ? seen * light * body[c]! / bright : 0);
   const out = develop(img, light);
   let sum = 0;
   for (let i = 0; i < out.length; i += 3 * 37) sum += out[i]! + out[i + 1]! + out[i + 2]!;
-  process.stderr.write(`${n} mean ${(sum / (out.length / 37)).toFixed(3)} listed ${listed} distance ${d0.toPrecision(4)} z ${z.toPrecision(3)} age ${ageAt(z).toPrecision(3)} step ${step.toPrecision(3)} tiles ${s.web.made}\n`);
+  process.stderr.write(`${n} mean ${(sum / (out.length / 37)).toFixed(3)} listed ${listed} distance ${d0.toPrecision(4)} z ${z.toPrecision(3)} age ${cosmos.ageGyr(z).toPrecision(3)} step ${step.toPrecision(3)} tiles ${s.web.made}\n`);
   await new Promise<void>(r => process.stdout.write(out, () => r()));
 }
 if (kept && !existsSync(kept)) writeFileSync(kept, new Uint8Array(s.save()));

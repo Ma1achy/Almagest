@@ -1,6 +1,7 @@
 import { valueOf } from '../../names/value';
 import { describe, expect, it } from 'vitest';
-import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../../../src/universe/census/cosmos';
+import { meanSolarPerMpc3 as RHO } from '../../../../src/core/physics/cosmology/numbers';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { probit, uniform } from '../../../../src/universe/census/chance';
 import { addLight, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
@@ -9,26 +10,28 @@ import { pathOf, sampleSpace, showcase, trueDraw } from '../../../../src/univers
 import { stellarBudget, galaxyInput } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { generateSurpriseGalaxy } from '../../../../src/makers/cosmos/galaxy/surprise';
 
+const cosmos = defaultCosmology();
+
 const name = (i: number) => ({ hi: 77, lo: i });
-const one = (i: number, m = 1e12, z = 0, t = AGE_NOW) => galaxy({ name: name(i), path: pathOf(name(i), m, z), t });
+const one = (i: number, m = 1e12, z = 0, t = cosmos.ageGyr(0)) => galaxy({ name: name(i), path: pathOf(name(i), m, z), t });
 const median = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1]!;
-const many = (m: number, z: number, n = 200) => Array.from({ length: n }, (_, i) => one(i, m, z, ageAt(z)));
+const many = (m: number, z: number, n = 200) => Array.from({ length: n }, (_, i) => one(i, m, z, cosmos.ageGyr(z)));
 
 describe('time and haloes', () => {
   it('knows the age of the universe and turns it round', () => {
-    expect(AGE_NOW).toBeCloseTo(13.79, 1);
-    for (const z of [0.1, 1, 6]) expect(redshiftAt(ageAt(z))).toBeCloseTo(z, 9);
+    expect(cosmos.ageGyr(0)).toBeCloseTo(13.79, 1);
+    for (const z of [0.1, 1, 6]) expect(cosmos.redshiftAtAgeGyr(cosmos.ageGyr(z))).toBeCloseTo(z, 9);
   });
   it('holds about half of all matter in haloes above 10^10', () => {
     let s = 0;
-    for (let x = 10; x < 15.5; x += 0.05) s += haloDensity(x, 0) * 10 ** x * 0.05;
+    for (let x = 10; x < 15.5; x += 0.05) s += cosmos.haloesPerDexMpc3(x, 0) * 10 ** x * 0.05;
     expect(s / RHO).toBeGreaterThan(0.4); expect(s / RHO).toBeLessThan(0.7);
   });
   it('gives one halo path through any of its points, with the slope of its mass', () => {
     const a = haloPath(1e12, 0, 1.2), b = haloPath(a.mass(2), 2, 1.2);
     for (const z of [0, 1, 5]) expect(b.mass(z) / a.mass(z)).toBeCloseTo(1, 9);
-    const dt = 1e-4, t = ageAt(1);
-    expect((a.mass(redshiftAt(t + dt)) - a.mass(redshiftAt(t - dt))) / (2e9 * dt) / a.slope(1)).toBeCloseTo(1, 3);
+    const dt = 1e-4, t = cosmos.ageGyr(1);
+    expect((a.mass(cosmos.redshiftAtAgeGyr(t + dt)) - a.mass(cosmos.redshiftAtAgeGyr(t - dt))) / (2e9 * dt) / a.slope(1)).toBeCloseTo(1, 3);
   });
 });
 
@@ -50,12 +53,12 @@ describe('chance and light', () => {
 describe('one galaxy', () => {
   it('is the same whatever was asked before', () => {
     const a = one(3); one(9, 1e14); const p = newPast();
-    const b = galaxy({ name: name(3), path: pathOf(name(3), 1e12, 0), t: AGE_NOW, past: p });
+    const b = galaxy({ name: name(3), path: pathOf(name(3), 1e12, 0), t: cosmos.ageGyr(0), past: p });
     expect(b).toEqual(a);
   });
   it('has a past that adds up to its stars', () => {
     for (let i = 0; i < 20; i++) {
-      const p = newPast(), g = galaxy({ name: name(i), path: pathOf(name(i), 2e12, 0), t: AGE_NOW, past: p });
+      const p = newPast(), g = galaxy({ name: name(i), path: pathOf(name(i), 2e12, 0), t: cosmos.ageGyr(0), past: p });
       let s = 0;
       for (let k = 0; k < p.steps; k++) s += p.rate[k]! * (1 - LAW.returned) * (TIMES[k + 1]! - TIMES[k]!) * 1e9 + p.brought[k]!;
       expect(s / g.stars).toBeCloseTo(1, 2);
@@ -75,17 +78,18 @@ describe('one galaxy', () => {
     }
   });
   it('takes growth from a table as well as from the closed form', () => {
-    const h = haloPath(1e12, 0, 1), times = Array.from(TIMES).slice(1), g = { name: name(4), t: AGE_NOW };
-    const a = galaxy({ ...g, path: h }), b = galaxy({ ...g, path: tablePath(times, times.map(t => Math.log10(h.mass(redshiftAt(t))))) });
+    const h = haloPath(1e12, 0, 1), times = Array.from(TIMES).slice(1), g = { name: name(4), t: cosmos.ageGyr(0) };
+    const a = galaxy({ ...g, path: h }), b = galaxy({ ...g, path: tablePath(times, times.map(t => Math.log10(h.mass(cosmos.redshiftAtAgeGyr(t))))) });
     expect(b.stars / a.stars).toBeCloseTo(1, 1); expect(b.halo / a.halo).toBeCloseTo(1, 6);
   });
   it('satellites stop growing their halo and fall quiet after a wait', () => {
-    const quiet = (since: number) => Array.from({ length: 150 }, (_, i) => galaxy({ name: name(i), path: pathOf(name(i), 2e11, redshiftAt(AGE_NOW - since)), t: AGE_NOW, infall: AGE_NOW - since })).filter(g => g.offset < -1).length / 150;
+    const quiet = (since: number) => Array.from({ length: 150 }, (_, i) => galaxy({ name: name(i), path: pathOf(name(i), 2e11, cosmos.redshiftAtAgeGyr(cosmos.ageGyr(0) - since)), t: cosmos.ageGyr(0), infall: cosmos.ageGyr(0) - since })).filter(g => g.offset < -1).length / 150;
     expect(quiet(0.3)).toBeLessThan(0.25); expect(quiet(9)).toBeGreaterThan(0.6);
   });
   it('no arrival is lost or renamed by asking for fewer', () => {
     const p = pathOf(name(2), 1e13, 0), all = arrivals(name(2), p, 13, { bins: 8 }), big = arrivals(name(2), p, 13, { bins: 3 });
     const key = (a: { name: { hi: number; lo: number } }) => `${a.name.hi},${a.name.lo}`, set = new Set(all.map(key));
+    for (const a of all) expect(cosmos.ageGyr(a.z)).toBeCloseTo(a.t, 10);
     expect(big.length).toBeGreaterThan(0); expect(big.every(a => set.has(key(a)))).toBe(true);
   });
 });
@@ -125,7 +129,7 @@ describe('two ways to ask', () => {
     expect(t.filter(g => g.stars < 1e9).length).toBeGreaterThan(12);
     expect(median(s.map(g => g.stars))).toBeGreaterThan(5 * median(t.map(g => g.stars)));
     const g = valueOf(showcase(5, { back: 10, logStars: [10, 11] }));
-    expect(g.t).toBeCloseTo(AGE_NOW - 10, 6); expect(g.stars).toBeGreaterThan(1e10);
+    expect(g.t).toBeCloseTo(cosmos.ageGyr(0) - 10, 6); expect(g.stars).toBeGreaterThan(1e10);
   }, 60000);
   it('satellites come with their hosts', () => {
     const all = sampleSpace(0, 150, 3, 10.5), sat = all.filter(x => x.galaxy.satellite);

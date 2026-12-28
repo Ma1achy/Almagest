@@ -1,16 +1,12 @@
+import { woodland } from '../../../search/field/woodland';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { sceneDust, sceneField } from '../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
-import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
+import { fieldSite } from '../../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../../src/search/fields';
 import { fieldGrid } from '../../../../../src/ui/field/grid.dev';
 import { parse } from '../../../../../src/ui/verbs.mjs';
-import type { Vec3 } from '../../../../../src/universe/interface';
-
-// source: search/field/checks.test.ts
-const source = new FieldSource(1);
-const galaxy = { level: 10, cell: [12, -14, -17] as Vec3, path: [0] };
-const host = source.host({ galaxy, star: [9, 0, 0, 0, 76], body: 'A1', ticks: '0' });
+const host = woodland(), { source } = host;
 
 it('samples disc gas, dust, contrast and red light at the same point as the makers', () => {
   const grid = fieldGrid(host, 'galaxy', { grid: '3', region: 'plane:2,1,0,1' });

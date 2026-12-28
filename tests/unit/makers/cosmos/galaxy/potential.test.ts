@@ -1,3 +1,4 @@
+import { hubbleOver100 } from '../../../../../src/core/physics/cosmology/numbers';
 import { expect, it } from 'vitest';
 import { abundanceMatch, concentration, Halo, spin, stellarMass } from '../../../../../src/makers/cosmos/galaxy/physics/halo';
 import { GalaxyPotential, swingTanPitch } from '../../../../../src/makers/cosmos/galaxy/physics/potential';
@@ -20,7 +21,7 @@ it('recovers the z=0 medians and the 200-critical mass definition', () => {
   for (const m of [1e10, 1e11, 1e12, 1e13, 1e14]) {
     expect(abundanceMatch(stellarMass(m)) / m).toBeCloseTo(1, 10);
     const h = new Halo(m);
-    expect(Math.log10(h.c200)).toBeCloseTo(0.905 - 0.101 * Math.log10(m * 0.677 / 1e12), 8);
+    expect(Math.log10(h.c200)).toBeCloseTo(0.905 - 0.101 * Math.log10(m * hubbleOver100 / 1e12), 8);
     expect(h.nfwMass(h.r200) / m).toBeCloseTo(1, 10);
     expect(G * m / h.r200 ** 3).toBeCloseTo(100 * H0 ** 2, 10);
   }

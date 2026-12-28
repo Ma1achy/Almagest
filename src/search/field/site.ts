@@ -14,7 +14,7 @@ import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
 import { read, type Moment } from '../../universe/time/clock';
 import { NONE, specIn, withLife, type Common } from '../../universe/common';
-import { growth, zOfEta } from '../../universe/time/cosmology';
+import { defaultCosmology } from '../../core/physics/cosmology';
 import { TIDE, type Packed } from '../../universe/address/field';
 import type { StarPlace } from '../../universe/address/index';
 import type { Address, Vec3 } from '../../universe/interface';
@@ -84,7 +84,7 @@ export class FieldSource {
     this.how = lawsAt(initial, now);
     this.far = new FarStars(this.sky, seed, initial, now);
     this.etaMpc = now.eta;
-    this.growth = growth(zOfEta(this.etaMpc));
+    this.growth = defaultCosmology().growth(defaultCosmology().redshiftAtEtaMpc(this.etaMpc));
   }
 
   host(at: Omit<FieldAddress, 'seed' | 'how'>) {

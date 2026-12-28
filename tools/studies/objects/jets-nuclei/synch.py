@@ -1,7 +1,11 @@
 """Synchrotron and inverse-Compton light of power-law electrons. CGS. Exact formulae by quadrature unless marked."""
+import json
+from pathlib import Path
+import subprocess
 import numpy as np
 E_, ME, C, H, KB = 4.80320e-10, 9.10938e-28, 2.99792458e10, 6.62607e-27, 1.380649e-16
-SIGT, TCMB = 6.65246e-25, 2.7255
+SIGT = 6.65246e-25
+TCMB = json.loads(subprocess.check_output(["node", Path(__file__).resolve().parents[1] / "universe" / "history.mjs"]))["firstLightKelvin"]
 
 
 def _k53(x):

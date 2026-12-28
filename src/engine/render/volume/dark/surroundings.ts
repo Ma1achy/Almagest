@@ -1,7 +1,8 @@
 import { abundanceMatch } from '../../../../makers/cosmos/galaxy/physics/halo';
 import { body, enclosedOf, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../../../../makers/cosmos/galaxy/physics/dark-matter';
 import { G } from '../../../../core/physics/dynamics/units';
-import { params as physics } from '../../../../makers/cosmos/galaxy/physics/data/params';
+import { defaultCosmology } from '../../../../core/physics/cosmology';
+import { meanSolarPerMpc3 } from '../../../../core/physics/cosmology/numbers';
 import type { DarkPlace } from '../../../../makers/cosmos/galaxy/obs';
 import { concentration } from '../../../../makers/cosmos/galaxy/physics/halo';
 import { gaussian, random } from '../../../../core/random/scene';
@@ -62,7 +63,7 @@ export function gasBody(mass: number, centre: Vec3, core: number, stretch: Vec3 
 }
 
 
-const MEAN = physics.omegaM*2.775e11*.677**2/1e9;
+const MEAN = meanSolarPerMpc3 / 1e9;
 
 export function threads(nodes: { at: Vec3; mass: number }[], seed: number): DarkBody[] {
   const out: DarkBody[] = [], joined = [0], rest = nodes.map((_, i) => i).slice(1), u = random(seed^0x7e4ead);
@@ -121,31 +122,25 @@ function transform(re: Float64Array, im: Float64Array, axis: number, sign: numbe
 }
 const cube = (re: Float64Array, im: Float64Array, sign: number) => { for (const a of [0, 1, 2]) transform(re, im, a, sign); };
 
-/** Cold dark matter power (Bardeen et al. 1986), shape 0.2, k in h/Mpc. Its height is set by sigma8. */
-const power = (k: number) => { const q = k/.2; return k**.965*(Math.log1p(2.34*q)/(2.34*q))**2/Math.sqrt(1+3.89*q+(16.1*q)**2+(5.46*q)**3+(6.71*q)**4); };
-
 let cached: { key: string; web: Web } | undefined;
 export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   const key = `${seed}/${place}`;
   if (cached?.key === key) return cached.web;
-  const n3 = N**3, u = random(seed^0x3eb), re = new Float64Array(n3), im = new Float64Array(n3), h = .677;
+  const n3 = N**3, u = random(seed^0x3eb), re = new Float64Array(n3), im = new Float64Array(n3), cosmos = defaultCosmology();
   for (let i = 0; i < n3; i++) re[i] = gaussian(u);
   cube(re, im, -1);
-  const wave = (i: number) => 2*Math.PI*(i <= N/2 ? i : i-N)/(BOX/1000*h);
-  let s8 = 0;
-  for (let i = 0; i < 2000; i++) { const k = 10**(-3+5*i/2000), x = 8*k, W = 3*(Math.sin(x)-x*Math.cos(x))/x**3;
-  s8 += power(k)*W*W*k**3/(2*Math.PI**2)*5*Math.LN10/2000; }
-  const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.05;
+  const wave = (i: number) => 2*Math.PI*(i <= N/2 ? i : i-N)/(BOX/1000);
+  const cell = CELL / 1000, smooth = 1.05 / cosmos.numbers.hubbleOver100;
   const psi = [0, 1, 2].map(() => [new Float64Array(n3), new Float64Array(n3)] as const);
   for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const k = [wave(x), wave(y), wave(z)], k2 = k[0]!**2+k[1]!**2+k[2]!**2;
     if (!k2) continue;
-    const kk = Math.sqrt(k2), f = amp*Math.sqrt(power(kk)/cell**3)*Math.exp(-.5*k2*smooth**2)/n3;
+    const kk = Math.sqrt(k2), f = Math.sqrt(cosmos.powerMpc3(kk)/cell**3)*Math.exp(-.5*k2*smooth**2)/n3;
     // source: Fourier displacement ψ = i k δ / k²
     for (const a of [0, 1, 2]) { const g = f*k[a]!/k2; psi[a]![0][i] = -im[i]!*g; psi[a]![1][i] = re[i]!*g; }
   }
   for (const [a, b] of psi) cube(a, b, 1);
-  const at = (x: number, y: number, z: number) => ((z+N)%N*N+(y+N)%N)*N+(x+N)%N, toKpc = 1000/h;
+  const at = (x: number, y: number, z: number) => ((z+N)%N*N+(y+N)%N)*N+(x+N)%N, toKpc = 1000;
   const place0 = new Float64Array(3*n3), stretch: number[][] = new Array(n3), density = new Float64Array(n3);
   for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const D: number[] = [];
@@ -162,13 +157,12 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   }
   const rank = density.map(d => Math.log(d)+.9*gaussian(u));
   const order = Array.from(rank.keys()).sort((a, b) => rank[b]!-rank[a]!), halos: WebHalo[] = [], volume = (BOX/1000)**3;
-  const above = (m: number) => .0018*volume*(m/1e12)**-1*Math.exp(-((m/1.5e14)**.8));
+  const masses = cosmos.rankedMassesSolar(volume, 6e11, 3e15);
   const grid = new Map<string, number[]>(), wrap = (d: number) => d-BOX*Math.round(d/BOX);
   let used = 0;
   for (const i of order) {
-    let lo = 5e11, hi = 3e15;
-    for (let k = 0; k < 40; k++) { const m = Math.sqrt(lo*hi); if (above(m) > halos.length+1) lo = m; else hi = m; }
-    if (lo < 6e11) break;
+    const lo = masses[halos.length];
+    if (lo === undefined) break;
     const M = stretch[i]!, l = Math.sqrt(M[0]!), q = [gaussian(u), gaussian(u), gaussian(u)].map(x => .5*CELL*x), a1 = M[3]!/l, b1 = M[6]!/l;
     const c1 = Math.sqrt(M[4]!-a1*a1), d1 = (M[7]!-a1*b1)/c1, e1 = Math.sqrt(M[8]!-b1*b1-d1*d1);
     const off = [l*q[0]!, a1*q[0]!+c1*q[1]!, b1*q[0]!+d1*q[1]!+e1*q[2]!];

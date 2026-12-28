@@ -1,6 +1,7 @@
+import { hubbleKmSPerMpc } from '../cosmology/numbers';
 type KpcKm2PerS2PerSolarMass = number;
 export const G: KpcKm2PerS2PerSolarMass = 4.30091e-6;
-export const H0 = 0.0677; // source: Planck, km/s/kpc
+export const H0 = hubbleKmSPerMpc / 1000;
 export const KPC_METRES = 3.085677581491367e19;
 export const MYR_PER_KPC_PER_KMS = KPC_METRES / (1000 * 31557600e6);
 export const SCENE_RD = 0.55;

@@ -8,7 +8,7 @@ import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/
 import { herb } from '../../../../../src/kinds/life/herb/world';
 import { tree } from '../../../../../src/kinds/life/tree/world';
 import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
-import { filmGround } from '../../simulate/life/film-ground';
+import { filmGround, LANDING_WOOD } from '../../simulate/life/film-ground';
 import { start, program } from '../things/worker';
 import type { Item } from '../../../../../src/makers/shared/records/things';
 import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
@@ -28,7 +28,7 @@ it('compares item hashes to ten digits across machines while catching tenth-digi
 });
 
 it('measures cold and repeated cells and keeps individual trees and herbs bit for bit', async () => {
-  const { ground, note } = filmGround(), code = await program(true);
+  const { ground, note } = filmGround(LANDING_WOOD), code = await program(true);
   for (const [kind, layer] of [[farWood, 2], [herb, 4], [tree, 2]] as const) {
     const worker = await start(code);
     try {
@@ -68,13 +68,11 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
             expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
             return { ...item, data: bed };
           });
-          const sum = digest(beds);
-          if (sum !== 'e6f3ab5031d5371260f01571b45d82301b4e4dc206d480d3d2cfca20a3a92cda')
-            console.log('ticket same-bits, another machine gives other herbs:', beds.length, beds.map((b, i) => `${i} ${JSON.stringify(b, tenDigits).slice(0, 300)}`).join('\n'));
+          expect(digest(beds)).toBe('bc37583932aeefd20dc57ea7068479d28ac2c1a9504f3e9e7f8b83afb3117ced');
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('b67df4fcc6a1d0c0719009bef83c4d816c56e764757bc8fe9d28d9ad562523c2');
+          expect(digest(full.items)).toBe('3f156b3ebfa5a1f72dffe86fab22244799f9d40227e67fbdd1bb6f2c2b8e4049');
           expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }
@@ -84,7 +82,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
 }, 120000);
 
 it('shares the ground across layers and filters by height before reading tree feet', () => {
-  const { ground: g } = filmGround(), land = g.land!, radiusM = g.radiusM;
+  const { ground: g } = filmGround(LANDING_WOOD), land = g.land!, radiusM = g.radiusM;
   const cells = cellsRound(g, 130, 600).map(c => ({ ...c, layer: 5 }));
   const cell = cells.find(c => treesIn(placeContext(tree, c, g, fieldsWith([tree], groundOfCell(land, radiusM, c)), settingsOf(tree)), c, true, 28, 60)[Symbol.iterator]().next().value)!;
   const page = groundOfCell(land, radiusM, cell);

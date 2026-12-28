@@ -45,11 +45,11 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(density(2 * SCENE_RD) / density(SCENE_RD)).toBeCloseTo(Math.exp(-1), 9);
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
-  expect(units.kpcPerUnit).toBeCloseTo(4.315914, 5);
+  expect(units.kpcPerUnit).toBeCloseTo(4.313010838166551, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = scenarioState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('4.32, 0.00, 0.00) kpc · 8.63 kpc/s');
+    .toContain('4.31, 0.00, 0.00) kpc · 8.63 kpc/s');
 });
 
 it('retains the G2 size prior or measured ruler when the last gas is removed', () => {

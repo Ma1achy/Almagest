@@ -4,23 +4,26 @@ import { HappeningCalendar } from '../../../../src/makers/shared/happenings/cale
 import { joinings, lives } from '../../../../src/makers/shared/happenings/lives';
 import { momentAtCosmicGyr, momentFromDeltaGyr } from '../../../../src/universe/ages/cosmic-time';
 import { stateAt } from '../../../../src/universe/ages/face';
-import { clockGyrOf, joiningIn, kinOf } from '../../../../src/universe/ages/galaxy';
+import { joiningIn, kinOf } from '../../../../src/universe/ages/galaxy';
 import { seenAt } from '../../../../src/universe/ages/seen';
 import { stageEdgesGyr, starBodyAtAge, stellarTrack } from '../../../../src/universe/ages/stellar-track';
 import { lifeOfSystem } from '../../../../src/universe/ages/system';
 import { systemAt } from '../../../../src/universe/births/face';
 import { addressRow, NOW, openCatalogue, placeOf } from '../../../../src/universe/catalogue/index';
-import { ageAt as censusAge, FURTHEST_GYR } from '../../../../src/universe/census/cosmos';
+import { FURTHEST_GYR } from '../../../../src/universe/time/limit';
+import { snap } from '../../../../src/universe/time/epochs';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { efficiency, galaxy, haloPath, LAW, mainSequence } from '../../../../src/universe/census/galaxy';
 import { BAND_NAMES } from '../../../../src/universe/census/starlight';
 import { SECOND, YEAR_S, type Moment } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
-import { etaOf, snap, zAtAge } from '../../../../src/universe/time/cosmology';
 import { nowAt } from '../../../../src/universe/time/now';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
 import { AU, bodyOf, massOf, periodOf, stars, SUN_M, type Spec, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../src/core/physics/orbits/period';
+
+const cosmos = defaultCosmology();
 
 const YEAR: Moment = BigInt(YEAR_S) * SECOND, sky = openCatalogue({ seed: 1 });
 const good = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => { if (!r.ok) throw Error(JSON.stringify(r.error)); return r.value; };
@@ -162,7 +165,7 @@ describe('systems', () => {
 });
 
 describe('galaxies', () => {
-  const at = (i: number, gyr: number) => valueOf(sky.recordNow(around[i]!, snap(etaOf(zAtAge(gyr))))).galaxy, today = censusAge(0);
+  const at = (i: number, gyr: number) => valueOf(sky.recordNow(around[i]!, snap(cosmos.etaMpc(cosmos.redshiftAtAgeGyr(gyr))))).galaxy, today = cosmos.ageGyr(0);
   it('pass today without a step in any band, by one law', () => {
     const name = { hi: 5, lo: 9 };
     for (const mass of [1e11, 1e12, 1e13, 1e14]) for (let lo = 1; lo < 9; lo++) {
@@ -207,7 +210,7 @@ describe('galaxies', () => {
     expect(stateAt({ sky, address: { level: 10, cell: [0, 0, 0], path: [99] } }, 0n)).toMatchObject({ ok: false, error: { kind: 'address-not-found' } });
   });
   it('join on one date, told alike by both, by the record and by the calendar', () => {
-    const host = good(kinOf(sky, around[2]!)), list = joiningIn(host).filter(a => a.merges > today && a.ratio > .01), a = list[0]!, address = { ...host.address, path: [...host.address.path, a.slot] }, late = momentAtCosmicGyr(clockGyrOf(a.merges));
+    const host = good(kinOf(sky, around[2]!)), list = joiningIn(host).filter(a => a.merges > today && a.ratio > .01), a = list[0]!, address = { ...host.address, path: [...host.address.path, a.slot] }, late = momentAtCosmicGyr(a.merges);
     const span = { from: late - YEAR, to: late + YEAR }, [mine, its] = [host, good(kinOf(sky, address))].map(k => good(new HappeningCalendar([joinings(k)]).between(span)).happenings.filter(h => h.id.includes(`/${a.slot}/`)));
     expect(mine).toHaveLength(1); expect(its).toEqual(mine);
     const before = momentFromDeltaGyr(-.01), after = momentFromDeltaGyr(.01);

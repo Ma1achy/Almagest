@@ -1,3 +1,4 @@
+import { woodland } from '../../../search/field/woodland';
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
 import { placeMatter } from '../../../../../src/makers/land/terrain-processes/minerals/place';
@@ -8,7 +9,7 @@ import { rawProvinceWeights } from '../../../../../src/makers/land/terrain-proce
 import { type GroundCauses, buildWorldProfile } from '../../../../../src/makers/land/terrain-processes/minerals/world-profile';
 import { fieldList } from '../../../../../src/search/field/list.dev';
 import { fieldOf, fields, readField } from '../../../../../src/search/fields';
-import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
+import { fieldSite } from '../../../../../src/search/field/site';
 import { YEAR_S, moment, steps } from '../../../../../src/universe/time/clock';
 import { elements, emptyInventory, totalMass } from '../../../../../src/universe/elements';
 import { makeSystem } from '../../../../../src/universe/systems/make';
@@ -253,14 +254,9 @@ describe('field register integration', () => {
     expect(fieldList.find(f => f.id === 'planet.chemistryStage')?.legend).toContain('oxic');
     expect(fields.some(f => f.id === 'planet.cosmic' && f.state === 'not in yet')).toBe(false);
 
-    const address = {
-      galaxy: { level: 10, cell: [12, -14, -17] as [number, number, number], path: [0] },
-      star: [9, 0, 0, 0, 76] as [number, number, number, number, number],
-      ticks: '0',
-      body: 'A1',
-    };
-    const host = new FieldSource(1).host(address);
+    const host = woodland();
     const left = fieldSite(host, { dir: direction(0, 1 - 1e-9, 0.31) });
+    expect(readField(fieldOf('ground.localFe'), left)).toBeGreaterThan(0);
     const right = fieldSite(host, { dir: direction(0, 1 + 1e-9, 0.31) });
     for (const id of ['ground.localFe', 'ground.density', 'ground.radiation', 'ground.radarPermittivity', 'ground.fertility']) {
       const a = readField(fieldOf(id), left) as number;

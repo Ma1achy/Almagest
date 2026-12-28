@@ -11,7 +11,7 @@ import { HOME, moved, Universe, type Host } from '../../../../src/session/univer
 import { openCatalogue, pickRows, placeOf } from '../../../../src/universe/catalogue/index';
 import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
-import { growth, zOfEta } from '../../../../src/universe/time/cosmology';
+import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import type { FirstSky } from '../../../../src/universe/sky/opening';
 import { FADE_IN_MS } from '../../../../src/universe/catalogue/found';
 import { KNOTS, type Address, type Cone } from '../../../../src/universe/interface';
@@ -19,6 +19,8 @@ import { nowIn, TODAY } from '../../../../src/universe/time/now';
 import type { Call, Post } from '../../../../src/universe/web/pool';
 import { keyOf } from '../../../../src/universe/sky/index';
 import { entries, KEPT, record } from '../fake';
+
+const cosmos = defaultCosmology();
 
 const past = steps(-1e9 * YEAR_S);
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -240,7 +242,7 @@ it('changes the field survey epoch with ticks and restores the original field an
     const eta = nowIn(NONE, time).eta;
     expect(host.record()?.eta).toBe(eta);
     const field = valueOf(page({ address, field: 'universe.growth', view: { side: 2, pointer: {} } }));
-    expect(field.pointer?.value).toBe(growth(zOfEta(eta)));
+    expect(field.pointer?.value).toBe(cosmos.growth(cosmos.redshiftAtEtaMpc(eta)));
     return { field, record: host.record() };
   };
   const now = at(0n);

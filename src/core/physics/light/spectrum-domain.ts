@@ -1,3 +1,4 @@
+import { firstLightKelvin } from '../cosmology/numbers';
 import { broken } from '../../result';
 export const C = 2.99792458e10;
 export const H = 6.62607015e-27;
@@ -20,7 +21,7 @@ export const M_H: Grams = 1.6735328e-24;
 export const TAU_V_PER_H = 4.88e-22;
 // source: hydrogen ionisation energy in eV, converted to erg
 export const RYDBERG = 13.605693 * EV;
-export const T_CMB = 2.7255;
+export const T_CMB = firstLightKelvin;
 
 // source: 100 Hz to the frequency of a photon of 1e20 eV
 type Hertz = number;

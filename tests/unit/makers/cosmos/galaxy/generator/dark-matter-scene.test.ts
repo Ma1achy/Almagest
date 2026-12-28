@@ -1,3 +1,4 @@
+import { meanSolarPerMpc3 } from '../../../../../../src/core/physics/cosmology/numbers';
 import { describe, expect, it } from 'vitest';
 import { bodyColumn, densityOf, massOf, type Vec3 } from '../../../../../../src/makers/cosmos/galaxy/physics/dark-matter';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
@@ -85,7 +86,7 @@ describe('surroundings', () => {
       mass += c[o+15]!/det;
       if (det*(.95*1500)**3 < .4) thin++;
     }
-    expect(mass/(96000**3*.30966*2.775e11*.6766**2/1e9)).toBeCloseTo(1, 1);
+    expect(mass/(96**3 * meanSolarPerMpc3)).toBeCloseTo(1, 1);
     expect(thin/w.count).toBeGreaterThan(.02);
   });
 });
