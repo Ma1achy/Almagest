@@ -1,0 +1,300 @@
+// #import ./meter-bins.wgsl
+
+// GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
+@group(0) @binding(0) var<uniform> obs: ObsUniform;
+@group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
+@group(0) @binding(2) var<storage, read> optical_flux: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
+
+var<workgroup> sh_counts: array<u32, 192>;
+
+@compute @workgroup_size(16, 16)
+fn build_lum_histogram(
+  @builtin(global_invocation_id) gid: vec3<u32>,
+  @builtin(local_invocation_index) tid: u32,
+) {
+  let size = max(vec2u(obs.screen_cfg.xy),vec2u(1));
+  let first = gid.xy*4u+1u;
+  if (all(first < size)) {
+    // Average the 4x4 block so a star contributes its light without
+    // flipping a point sample on and off as it moves by a pixel.
+    var em = vec3f(0);
+    for (var j=0u; j<4u; j++) {
+      for (var i=0u; i<4u; i++) {
+        let q = min(gid.xy*4u+vec2u(i,j),size-1u);
+        em += max(optical_flux[q.y*size.x+q.x].xyz,vec3f(0));
+      }
+    }
+    meter_block(em/16.,gid.xy);
+  }
+  workgroupBarrier();
+  publish_bins(tid,256u);
+}
+
+// A dark lane can cover the centre while most of the detector still
+// sees bright extended light. Limit Auto's dose to put the field's mean
+// irradiance at or below the same photographic key. Apply the same 2–98%
+// trim to reject isolated stars. Empty sky occupies area with zero flux.
+fn field_mean() -> f32 {
+  var total = 0.;
+  for (var i=64u; i<128u; i++) { total += f32(sh_counts[i]); }
+  var cum = f32(sh_counts[64u]);
+  var flux = 0.;
+  for (var i=1u; i<64u; i++) {
+    let count = f32(sh_counts[64u+i]);
+    let overlap = min(cum+count,.98*total) - max(cum,.02*total);
+    if (overlap > 0.) {
+      let offset = f32(sh_counts[128u+i]) / (255.*count);
+      flux += overlap * level_start(i) * (1.+LEVEL_SPAN*offset);
+    }
+    cum += count;
+  }
+  return flux / max(.96*total,1e-6);
+}
+
+fn level_percentile(q: f32, total: f32) -> f32 {
+  var cum = f32(sh_counts[64u]);
+  if (cum>=q*total) { return AUTO_EXPOSURE_MIN_LOG2; }
+  for (var i=1u; i<64u; i++) {
+    let c = f32(sh_counts[64u+i]);
+    if (c>0. && cum+c>=q*total) {
+      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*LEVEL_BIN_WIDTH;
+    }
+    cum += c;
+  }
+  return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
+}
+
+// Meter each optical image independently. The spatial block average and
+// trimmed distribution reject isolated stars without a time-dependent lag.
+// Replaying a detector exposure reuses the reading for that optical image.
+// Black and white levels of the displayed frame, in the meter's surface
+// brightness units (sky excluded). A survey or astrophotographer sets
+// black at the sky background and white near the brightest extended
+// light, so these follow the frame, not the exposure: colour and tone
+// stay put while exposure changes only the noise.
+fn display_levels() {
+  var total = 0.0;
+  for (var i=0u; i<64u; i++) { total += f32(sh_counts[64u+i]); }
+  if (total < 1.) { return; }
+  let black = exp2(level_percentile(u_ae.tone.x,total));
+  let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
+  let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
+  auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
+  auto_exp_state[6] = white;
+}
+
+@compute @workgroup_size(64)
+fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
+  if (tid < AUTO_EXPOSURE_HIST_BINS) {
+    // The buffer starts zeroed. Consume and reset every bin before
+    // any early exit so the next metering pass can accumulate directly.
+    sh_counts[tid] = atomicExchange(&hist_bins[tid], 0u);
+    sh_counts[tid+64u] = atomicExchange(&hist_bins[tid+64u], 0u);
+    sh_counts[tid+128u] = atomicExchange(&hist_bins[tid+128u], 0u);
+  }
+  workgroupBarrier();
+
+  if (tid != 0u) {
+    return;
+  }
+  display_levels();
+
+  let manual_mult = max(u_ae.cfg2.z, 1e-3);
+  if (u_ae.cfg0.x < 0.5) {
+    auto_exp_state[0] = manual_mult;
+    auto_exp_state[1] = manual_mult;
+    auto_exp_state[3] = 1.0;
+    return;
+  }
+
+  var active_w: u32 = 0u;
+  for (var b: u32 = 1u; b < AUTO_EXPOSURE_HIST_BINS; b = b + 1u) {
+    active_w = active_w + sh_counts[b];
+  }
+
+  // ISO 2720 reflected light equation, K=12.5. ISO 2721 concerns
+  // automatic camera controls. This virtual program line is our own.
+  // State for physical modes = shutter seconds, f-number, cd/m², ISO.
+  let program = u_ae.cfg0.x;
+  if (program >= 7.) {
+    var t = u_ae.cfg2.y;
+    var n = u_ae.cfg2.x;
+    var count = u_ae.timing.w;
+    if (program == 7.) {
+      // The upper bin edge bounds the 99.8th percentile. Exclude rare
+      // point sources while leaving headroom for unsampled structure.
+      var cumulative = 0u;
+      var peak = exp2(AUTO_EXPOSURE_MIN_LOG2);
+      for (var i=1u; i<64u; i++) {
+        cumulative += sh_counts[i];
+        if (f32(cumulative)>=.998*f32(active_w)) {
+          peak = exp2(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,f32(i)/63.));
+          break;
+        }
+      }
+      let safe = .55/peak;
+      let longest = u_ae.cfg1.z;
+      let shortest = u_ae.cfg2.w;
+      var dose = min(safe,clamp(u_ae.timing.z,shortest,longest));
+      let minDose = shortest*pow(n/u_ae.cfg0.w,2.);
+      dose = max(dose,minDose);
+      let frame = u_ae.timing.x;
+      // The bounded dose can land a few ulps below an
+      // exact tick (599.9997 for 600 s). Preserve legal visit times.
+      let ticks = min(dose,longest)/frame;
+      t = min(longest,max(shortest,floor(ticks+1e-6*ticks)*frame));
+      if (u_ae.response.w>0. && abs(t-u_ae.response.w)<.01) { t=max(shortest,t-frame); }
+      if (u_ae.times[0].x>0.) {
+        t=u_ae.times[0].x;
+        for (var i=1u; i<8u; i++) {
+          let menu=u_ae.times[i/4u][i%4u];
+          if (menu>0. && menu<=dose) { t=menu; }
+        }
+      }
+      n = clamp(n*sqrt(t/dose),n,u_ae.cfg0.w);
+      // Preserve the observing budget when shortening subs for bright
+      // cores. Include the cost of reading out each integration.
+      let budget = max(4.,count)*(min(longest,u_ae.cfg2.y)+u_ae.timing.y);
+      count = clamp(round(budget/(t+u_ae.timing.y)),1.,u_ae.sky.w);
+      auto_exp_state[2] = dose;
+    } else {
+      auto_exp_state[2] = t;
+    }
+    auto_exp_state[0] = t;
+    auto_exp_state[1] = n;
+    auto_exp_state[3] = count;
+    auto_exp_state[4] = count;
+    return;
+  }
+  if (program > 1.5) {
+    // Log mean between the 2nd and 98th weighted percentiles: stars and
+    // hot pixels fall in the top tail, empty corners in the bottom. Bins
+    // straddling a cut contribute their overlap, so the reading moves
+    // continuously as the frame changes.
+    let total = f32(active_w);
+    let lo = .02*total;
+    let hi = .98*total;
+    var cum = 0.0;
+    var logs = 0.0;
+    var kept = 0.0;
+    var highlight = AUTO_EXPOSURE_MIN_LOG2;
+    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
+      let c = f32(sh_counts[i]);
+      let ev = mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,(f32(i)-.5)/63.0);
+      let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
+      logs += ev*overlap;
+      kept += overlap;
+      // 99.5th percentile, interpolated inside its bin.
+      if (c>0. && cum<.995*total && cum+c>=.995*total) {
+        highlight = ev - .5*22./63. + (.995*total-cum)/c*22./63.;
+      }
+      cum += c;
+    }
+    let mean = select(highlight-6.5,logs/max(kept,1e-6),kept>0.);
+    let pattern = u32(round(u_ae.cfg0.y));
+    // The 99.5th percentile sits 6.5 stops over the meter reading at the
+    // camera curve's white (ACES 2 reaches 0.9 at 10x the 0.09 key).
+    // Matrix keeps highlights at or below it. Highlight weighting holds
+    // them 1.5 stops lower, inside the shoulder (ACES 2 ~0.8), and like a
+    // body's highlight mode never exposes brighter than the mean: placing
+    // p99.5 at white overexposed the low-contrast view from the Sun
+    // (floor .56, median .74). Spot always reads its zone alone.
+    var average = exp2(mean);
+    if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
+    if (program == 2. && pattern == 1u) {
+      average = max(average,field_mean()+u_ae.cfg2.z);
+    }
+    if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
+    // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
+    let L = max(1e-10,average*1.08e-4);
+    let base = u_ae.cfg2.x;
+    var N = base;
+    var t = u_ae.cfg2.y;
+    var iso = u_ae.cfg1.w;
+    if (program < 6.) {
+      if (program == 2.) { iso=100.; }
+      let rate = L*iso/12.5;
+      // On a tracking mount, favour photons before increasing gain.
+      // Keep diffraction below a pixel tenth by opening the virtual pupil.
+      if (program != 4.) {
+        let preferred = select(select(300.,120.,program==3.),t,program==5.);
+        N = clamp(sqrt(rate*preferred),u_ae.cfg0.z,u_ae.cfg0.w);
+      }
+      if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,u_ae.cfg1.z); }
+      if (program == 2.) { iso = clamp(12.5*N*N/(L*t),u_ae.times[0].x,u_ae.times[0].y); }
+    }
+    auto_exp_state[0]=t;
+    auto_exp_state[1]=N;
+    auto_exp_state[2]=L;
+    auto_exp_state[3]=iso;
+    // Choose the smallest stack reaching S/N 40 at the metered key.
+    // ISO changes the displayed level, never the photon budget.
+    let duration=t*pow(base/N,2.);
+    let source=max(1e-8,(L/1.08e-4-u_ae.cfg2.z)*u_ae.response.x*duration);
+    let variance=source+u_ae.response.y*duration+u_ae.response.z;
+    let required=ceil(1600.*variance/(source*source));
+    let reads=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
+    auto_exp_state[4]=reads;
+    if (program==2.) {
+      // Never put a blank pixel at the photographic key. After choosing
+      // the real shutter and stack, cap ISO at a 5-sigma key. Leave
+      // priority modes, manual settings and the calibrated tap alone.
+      let rms = sqrt((u_ae.response.y*duration+u_ae.response.z)/reads);
+      let minL = 1.08e-4*5.*rms/max(1e-20,u_ae.response.x*duration);
+      let ceiling = 12.5*N*N/(max(minL,1e-10)*t);
+      auto_exp_state[3]=max(u_ae.times[0].x,min(iso,ceiling));
+    }
+    return;
+  }
+
+  let min_mult = max(u_ae.cfg2.x, 0.02);
+  let max_mult = max(u_ae.cfg2.y, min_mult);
+  var next_target = clamp(1.0, min_mult, max_mult);
+  var metered_lum = 0.24;
+
+  if (active_w >= 16u) {
+    let w_f = f32(active_w);
+    let lo_t = w_f * clamp(u_ae.cfg0.z, 0.05, 0.90);
+    let hi_t = w_f * clamp(u_ae.cfg0.w, clamp(u_ae.cfg0.z, 0.05, 0.90) + 0.05, 0.999);
+    let span_log2 = AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2;
+
+    var cum = 0.0;
+    var sum_log2 = 0.0;
+    var sum_w = 0.0;
+    var p_hi_log2 = AUTO_EXPOSURE_MIN_LOG2;
+
+    for (var b: u32 = 1u; b < AUTO_EXPOSURE_HIST_BINS; b = b + 1u) {
+      let c = f32(sh_counts[b]);
+      if (c <= 0.0) {
+        continue;
+      }
+      let prev = cum;
+      cum = cum + c;
+      let t_bin = (f32(b) - 0.5) / f32(AUTO_EXPOSURE_HIST_BINS - 1u);
+      let b_log2 = AUTO_EXPOSURE_MIN_LOG2 + t_bin * span_log2;
+      if (prev < hi_t && cum >= hi_t) {
+        p_hi_log2 = b_log2;
+      }
+      let seg_lo = max(prev, lo_t);
+      let seg_hi = min(cum, hi_t);
+      if (seg_hi > seg_lo) {
+        let dw = seg_hi - seg_lo;
+        sum_log2 = sum_log2 + dw * b_log2;
+        sum_w = sum_w + dw;
+      }
+    }
+
+    let mean_log2 = select(-3.0, sum_log2 / sum_w, sum_w > 0.0);
+    metered_lum = exp2(0.72 * mean_log2 + 0.28 * (p_hi_log2 - 1.8));
+    let base_gain = u_ae.cfg2.w;
+    let raw_mult = max(u_ae.cfg1.w, 0.02) / max(metered_lum * base_gain, 1e-6);
+    next_target = clamp(raw_mult, min_mult, max_mult);
+  }
+
+  auto_exp_state[0] = next_target;
+  auto_exp_state[1] = next_target;
+  auto_exp_state[2] = metered_lum;
+  auto_exp_state[3] = 1.0;
+}
