@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { depthAt, drops, soaks, takenAt } from '../../../src/kinds/planet/living/gas';
-import { WORLDS } from '../../../src/kinds/planet/living/record';
-import { DRY, listOf } from '../../../src/kinds/planet/land/relief';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { depthAt, drops, soaks, takenAt } from '../../../src/photometric/body/living/gas';
+import { WORLDS } from '../../../src/photometric/body/living/record';
+import { DRY, listOf } from '../../../src/photometric/body/land/relief';
 void depthAt;
 
 describe('the trace of a living planet', () => {
+  it('is a part of the one trace: without it no word of it is there', () => { expect(bodyTraceCode()).not.toContain('living'); expect(bodyTraceCode([livingPart]).split('let alive = life(')).toHaveLength(2); });
   it('leaves the rows of dry ground as they were', () => expect(listOf({})).toBe(DRY));
 });
 

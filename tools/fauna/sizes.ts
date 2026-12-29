@@ -1,21 +1,21 @@
-/** Grows every animal of every cast once and writes src/makers/fauna/cast/sizes.ts: node tools/fauna/run.mjs tools/fauna/sizes.ts [cast ...]. What is known already is kept; it stops by itself after eight minutes. */
+/** Grows every animal of every cast once and writes src/fauna/cast/sizes.ts: node tools/fauna/run.mjs tools/fauna/sizes.ts [cast ...]. What is known already is kept; it stops by itself after eight minutes. */
 import { writeFileSync } from 'node:fs';
-import { bodiesOf, grown, textOf } from '../../src/makers/fauna/cast/cast';
-import { CASTS } from '../../src/makers/fauna/cast/casts';
-import { SIZES, VIEWS, type Size } from '../../src/makers/fauna/cast/sizes';
+import { bodiesOf, grown, textOf } from '../../src/fauna/cast/cast';
+import { CASTS } from '../../src/fauna/cast/casts';
+import { SIZES, VIEWS, type Size } from '../../src/fauna/cast/sizes';
 
-const ORDER = ['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'inland-sea', 'flier', 'herd', 'nest', 'nest-film', 'walk', 'run', 'glide', 'scale', 'w34-spanneck', 'w34-tallwalker', 'w34-twintail', 'w34-reedhorn', 'w30-kilnback', 'ossar-town', 'ossar-hall', 'scale-elsewhere', 'last-day', 'old-rock', 'wolf', 'wolves', 'wolf-walk', 'wolf-face', 'horse', 'horses', 'horse-trot', 'horse-face', ...Object.keys(CASTS).filter(c => c.startsWith('near-'))];
+const ORDER = ['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'inland-sea', 'flier', 'herd', 'nest', 'nest-film', 'walk', 'run', 'glide', 'scale', 'w34-spanneck', 'w34-tallwalker', 'w34-twintail', 'w34-reedhorn', 'w30-kilnback', 'ossar-town', 'ossar-hall', 'scale-elsewhere', 'last-day', 'old-rock', 'wolf', 'wolves', 'wolf-walk', 'wolf-face', 'horse', 'horses', 'horse-trot', 'horse-face'];
 const want = process.argv.slice(2), sizes: Record<string, Size> = { ...SIZES }, views: Record<string, readonly [readonly number[], readonly number[]]> = { ...VIEWS }, t0 = Date.now(), GOAL = 1.1e6, r = (v: number, k = 1e4) => Math.round(v * k) / k;
 /** Pull of the worlds elsewhere, m/s2 (dinosaurs/finals.txt). */
-const pullOf = (c: string) => CASTS[c] ? CASTS[c].pull : c.startsWith('w34') || c.startsWith('ossar') || c === 'scale-elsewhere' ? 5.6 : c.startsWith('w30') ? 7 : 9.81;
+const pullOf = (c: string) => c.startsWith('w34') || c.startsWith('ossar') || c === 'scale-elsewhere' ? 5.6 : c.startsWith('w30') ? 7 : 9.81;
 const cuts = new Map<string, [px: number, triangles: number]>();
-const write = () => writeFileSync('src/makers/fauna/cast/sizes.ts', `/** Of each animal of each cast: its room, m; the finest cut of its skin, m, that leaves it about a million triangles; triangles at that cut; mean colour. Made by tools/fauna/sizes.ts. */
+const write = () => writeFileSync('src/fauna/cast/sizes.ts', `/** Of each animal of each cast: its room, m; the finest cut of its skin, m, that leaves it about a million triangles; triangles at that cut; mean colour. Made by tools/fauna/sizes.ts. */
 export interface Size { lo: readonly [number, number, number]; hi: readonly [number, number, number]; px: number; triangles: number; mean: readonly [number, number, number]; kg: number; /** At its finest here. */ hairs?: number }
 export const SIZES: Readonly<Record<string, Size>> = ${JSON.stringify(sizes).replaceAll('},', '},\n  ')};
 /** Cameras of the casts that aim at one of their animals: from and to. */
 export const VIEWS: Readonly<Record<string, readonly [readonly number[], readonly number[]]>> = ${JSON.stringify(views)};
 `);
-for (const c of want.length ? want : ORDER) for (const l of bodiesOf(CASTS[c]?.text ?? textOf(`${c}.cast`) ?? '')) {
+for (const c of want.length ? want : ORDER) for (const l of bodiesOf(textOf(`${c}.cast`) ?? '')) {
   if (sizes[`${c} ${l.name}`] || Date.now() - t0 > 480e3) continue;
   const t = Date.now();
   try {

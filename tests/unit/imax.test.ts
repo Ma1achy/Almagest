@@ -1,12 +1,12 @@
 import {expect,it} from 'vitest';
 import {imaxFilms} from '../../data/devices/imax';
-import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../src/engine/film/device';
-import {filmCamera} from '../../src/engine/film/camera';
-import {filmParameters} from '../../src/engine/film/parameters';
-import {analyticalHD} from '../../src/engine/film/reader';
+import {filmDevice,effectiveSeconds,sample,trackedSeconds} from '../../src/photometric/film/device';
+import {filmCamera} from '../../src/photometric/film/camera';
+import {filmParameters} from '../../src/photometric/film/parameters';
+import {analyticalHD} from '../../src/photometric/film/reader';
 import {defaultCamera,cameraFocalPx} from '../../src/core/camera';
-import {migrateCameraV1, instrumentFor} from '../../src/engine/camera/camera-state';
-import {scenarioState} from './scenario-state';
+import {migrateCameraV1, instrumentFor} from '../../src/core/camera-state';
+import {defaultSessionState} from '../../src/session/renderer-session';
 
 for (const [mm,h,v] of [[30,99.128,82.512],[40,82.704,66.680],[50,70.299,55.516],[80,47.505,36.416]] as const)
   it('projects the open 15-perf gate at '+mm+' mm',()=>{
@@ -16,7 +16,7 @@ for (const [mm,h,v] of [[30,99.128,82.512],[40,82.704,66.680],[50,70.299,55.516]
   });
 
 it('uses the A3X active area, native sampling and a cinema shutter',()=>{
-  const {camera,params,obs}=scenarioState(6560,3100,'spiral');
+  const {camera,params,obs}=defaultSessionState(6560,3100,'spiral');
   obs.cameraPreset=undefined;
   obs.surveyPreset='alexa65_rgb';
   const device=instrumentFor(obs);
@@ -52,7 +52,7 @@ it('packs Kodak density readings, physical pitch, meter region and support separ
 });
 
 it('matches a flat incident receptor to the A3X centre spot and opens time only on a tracked stack',async()=>{
-  const {incidentStop,alexaSpot}=await import('../../src/engine/camera/imax-meter');
+  const {incidentStop,alexaSpot}=await import('../../src/photometric/imax-meter');
   const scene=new Float32Array(64*64*3);
   const session={obs:{stackCount:1},readback:async()=>({width:64,height:64,pixelScaleArcsec:900,planar:scene})};
   const meter=()=>alexaSpot(session as unknown as Parameters<typeof alexaSpot>[0]);

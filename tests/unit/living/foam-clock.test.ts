@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AGES, FoamClock, foamRows, levelsOf, WINDOW_S, type FoamStep, type FoamWant } from '../../../src/kinds/planet/living/foam';
-import { waterShares } from '../../../src/kinds/planet/living/old-weather';
-import { EYE_WAVELENGTHS_UM } from '../../../src/makers/galaxy/physics/cones';
-import { half, whole } from '../../../src/kinds/planet/data';
-import { answer, seaCore } from '../../../src/makers/sea/core';
-import { sheet, SHEET_SQUARES } from '../../../src/makers/sea/plan';
+import { AGES, FoamClock, foamRows, levelsOf, WINDOW_S, type FoamStep, type FoamWant } from '../../../src/photometric/body/living/foam';
+import { waterShares } from '../../../src/photometric/body/living/old-weather';
+import { EYE_WAVELENGTHS_UM } from '../../../src/photometric/physics/cones';
+import { half, whole } from '../../../src/photometric/planet/data';
+import { answer, seaCore } from '../../../src/sea-maker/core';
+import { sheet, SHEET_SQUARES } from '../../../src/sea-maker/plan';
 
 const want = (seconds: number, more: Partial<FoamWant> = {}): FoamWant => ({ at: [3, 4], high: 12, ahead: [1, 0], seconds, waves: 'a', ...more });
 /** Frames until foam is shown, with every step on the way. */
@@ -39,7 +39,7 @@ describe('the clock of the foam', () => {
   });
 });
 it('has the levels of the core for the wind between two of the table', () => {
-  const b = readFileSync(new URL('../../../src/makers/sea/worlds/foam-levels.bin', import.meta.url)), l = levelsOf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), pages = [[0, 0, 30], [1, 2, 150], [0, 0, 700], [0, 0, 3000]] as const;
+  const b = readFileSync(new URL('../../../src/sea-maker/worlds/foam-levels.bin', import.meta.url)), l = levelsOf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), pages = [[0, 0, 30], [1, 2, 150], [0, 0, 700], [0, 0, 3000]] as const;
   const a = foamRows(l, 0.1, 9, [1, 0], 5, pages, 2), m = foamRows(l, 0.1, 9.5, [1, 0], 5, pages, 2), z = foamRows(l, 0.1, 10, [1, 0], 5, pages, 2); expect(a[3]).toBe(2); expect(a[23]).toBe(2); expect(foamRows(l, 0.1, 9, [1, 0], 5, null, 2)[3]).toBe(1);
   for (let i = 24; i < 152; i++) { expect(m[i]).toBeCloseTo((a[i]! + z[i]!) / 2, 5); if ((i - 24) % 32) expect(a[i]!).toBeLessThanOrEqual(a[i - 1]! + 1e-6); }
   expect(a.every(Number.isFinite)).toBe(true); expect(foamRows(l, 0.1, 80, [1, 0], 5, pages, 2).every(Number.isFinite)).toBe(true);
