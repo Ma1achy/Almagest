@@ -2,25 +2,26 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
-import { cloudLand, grains, groundSent } from '../../src/makers/land/cloud-land';
-import { WORLDS } from '../../src/makers/land/planet-surfaces/worlds';
-import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/core/cube';
-import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../src/kinds/planet/land/made';
-import { madePage } from '../../src/kinds/planet/land/made-page';
-import { scale } from '../../src/makers/land/noise';
-import { makePage, shareOf } from '../../src/kinds/planet/land/page';
-import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
-import { SUBSTANCES } from '../../src/kinds/planet/land/spectra';
-import type { V3 } from '../../src/core/sunlight';
+import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
+import { cloudLand, grains, groundSent } from '../../src/land-makers/cloud-land';
+import { paint as mineralPaint } from '../../src/land-makers/planet-elements/ground/paint';
+import { WORLDS } from '../../src/land-makers/planet-surfaces/worlds';
+import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld, reachOf } from '../../src/photometric/body/land/made';
+import { madePage } from '../../src/photometric/body/land/made-page';
+import { scale } from '../../src/photometric/body/land/noise';
+import { makePage, shareOf } from '../../src/photometric/body/land/page';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { LAND_VIEWS } from '../../src/photometric/body/land/views';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import { SUBSTANCES } from '../../src/photometric/body/land/spectra';
+import type { V3 } from '../../src/photometric/body/light';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
   places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
-// source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 /** What cloud/planet-surfaces, the first version, says itself at the same places. */
 const first = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 /** As the old maker reads its tables: straight in the wavelength. */
@@ -41,6 +42,28 @@ it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice',
   }
   console.log(kind, 'height off by at most', worst.toPrecision(2), 'texels', bad.slice(0, 12));
   expect(bad).toEqual([]);
+}, 120000);
+
+/** What cloud/planet-elements says itself (heightAt, Scene.ground at 610, 550 and 465 nm) at the same places. */
+const minerals = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-minerals.json', import.meta.url), 'utf8')) as (typeof old.places[number] & { surge: number; width: number })[];
+it.each([...new Set(minerals.map(p => p.kind as string))])('raises the old ground of %s and paints it with its minerals', name => {
+  const kind = name as MadeKind, w = madeWorld(kind, oldWorld(kind).R), CHANNELS = w.channels, bad: string[] = [], alb = new Float64Array(3); let worst = 0;
+  for (const p of minerals.filter(q => q.kind === kind)) {
+    const i = Math.min(Math.floor(p.x / CELLS), 2 ** p.level - 1), j = Math.min(Math.floor(p.y / CELLS), 2 ** p.level - 1), s = madeSheet(w, p.face, p.level, i * CELLS - 2, j * CELLS - 2, STORE + 2, STORE + 2), o = (p.y - s.y0) * s.nx + p.x - s.x0, texel = texelM(w.old.R, p.level);
+    const off = Math.abs(s.h[o]! - p.h) / texel; worst = Math.max(worst, off); if (off > 0.03) bad.push(`${p.level}/${p.face} height ${s.h[o]} for ${p.h}`);
+    const d = onOld(direction(p.face, nodeAt(p.level, p.x), nodeAt(p.level, p.y))), rough = mineralPaint(w.skin!, scale(d, w.old.R + p.h), d, p.h, p.tan, Float64Array.from(p.c), texel, alb), law = lawOf({ made: kind });
+    p.sent.forEach((v, c) => { if (Math.abs(alb[c]! - v) > 1e-6) bad.push(`colour ${alb[c]} for ${v}`); });
+    if (rough !== p.rough || law.surge !== p.surge || law.width !== p.width) bad.push('law');
+    for (let k = 1; k < CHANNELS; k++) if (Math.abs(s.c[o * CHANNELS + k]! - p.c[k]!) > 0.05 * Math.max(1, Math.abs(p.c[k]!))) bad.push(`${p.level} channel ${k}: ${s.c[o * CHANNELS + k]} for ${p.c[k]}`);
+  }
+  console.log(name, 'height off by at most', worst.toPrecision(2), 'texels', bad.slice(0, 12)); expect(bad).toEqual([]);
+}, 120000);
+it('leaves room over and under an uneven body for all of its ground', () => {
+  for (const kind of ['s', 'c', 'x', 'v', 'e', 'd', 'a'].map(c => `mineral-asteroid-${c}` as MadeKind)) {
+    const w = madeWorld(kind, oldWorld(kind).R), { top, bottom } = reachOf({ made: kind })!; let low = 0, high = 0;
+    for (let f = 0; f < 6; f++) for (const h of madeSheet(w, f, 0, 0, 0, CELLS + 1, CELLS + 1).h) { low = Math.min(low, h); high = Math.max(high, h); }
+    console.log(kind, 'from', (low / w.old.R).toFixed(2), 'to', (high / w.old.R).toFixed(2), 'radii; room', (bottom / w.old.R).toFixed(2), (top / w.old.R).toFixed(2)); expect(high).toBeLessThan(top); expect(low).toBeGreaterThan(bottom);
+  }
 }, 120000);
 
 it('sees as much of the sky from a slope', () => {
@@ -78,7 +101,7 @@ it('sends light back by the old law, from the shader\'s own text', () => {
 });
 /** How far the eye of an old view stands over its ground, m, and the seconds that took: all of it, from the world's making to the first answer. `bare`: over the ground of its planet, without the place worked out finer. */
 function stands(v: typeof LAND_VIEWS[number], bare = false): number {
-  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
+  const from = performance.now(), scene = systemOf(v.id)!, w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
   const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as V3);
   console.log(v.id, 'over the', bare ? 'planet' : 'ground', over.toFixed(1), 'm; made and asked in', ((performance.now() - from) / 1e3).toFixed(1), 's');
   return over;

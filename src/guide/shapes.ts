@@ -1,5 +1,5 @@
 /** A star system as the guide reads it: the shapes of cloud/names-and-search. Its made-up systems are left behind; ours.ts fills these from the star system record. */
-import type { Name } from '../universe/census/chance';
+import type { Name } from '../photometric/census/chance';
 
 export type WorldKind = 'lava world' | 'rock world' | 'desert world' | 'ocean world' | 'steam world' | 'ice world' | 'gas dwarf' | 'ice giant' | 'gas giant' | 'hot giant';
 export interface World {

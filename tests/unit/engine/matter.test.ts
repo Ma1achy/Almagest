@@ -1,15 +1,15 @@
 // Matter (src/engine/matter): the row, the table, the families and the light. The shader is run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat, run } from './twin';
-import type { Bands } from '../../../src/core/bands';
-import { radiance } from '../../../src/core/planck';
+import type { Bands } from '../../../src/photometric/body/frame';
+import { radiance } from '../../../src/photometric/body/planck';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { matterOver } from '../../../src/engine/matter/bare';
 import { matterSkin, matterSky, matterSkyBehind, matterSun, thinLayer } from '../../../src/engine/matter/light';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
 import { MatterTable, PLANCK, substanceFloats } from '../../../src/engine/matter/table';
-import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type V3 } from '../../../src/core/matter-types';
+import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type V3 } from '../../../src/engine/matter/types';
 
 let state = 7;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
@@ -17,10 +17,10 @@ const between = (a: number, b: number) => a + (b - a) * random();
 const way = (up = false): V3 => { const z = up ? between(.05, 1) : between(-1, 1), a = between(0, 6.283), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; };
 const VISIBLE: Bands = { channels: [[[.65, 1]], [[.55, .6], [.53, .4]], [[.45, 1]]], z: 0 };
 const WARM: Bands = { channels: [[[24, 1]], [[12, 1]], [[8, 1]]], z: 0 };
-const { body } = SUBSTANCES[0]!, LIST: Substance[] = [...SUBSTANCES,
-  { id: 'clear', um: [.4, .7], sent: [0, 0], index: 1.5, inertia: 1000, body, lossPerM: [900, 90], source: 'test', measured: false },
-  { id: 'red', um: [.4, .7], sent: [.05, .6], index: 1.6, inertia: 1200, body, lossPerM: [4000, 400], scatterPerM: 9000, source: 'test', measured: false },
-  { id: 'gold', um: [.45, .55, .65], sent: [0], metal: { n: [1.4, .35, .16], k: [1.9, 2.7, 3.5] }, index: 1, inertia: 25000, body, source: 'test', measured: false }];
+const LIST: Substance[] = [...SUBSTANCES,
+  { id: 'clear', um: [.4, .7], sent: [0, 0], index: 1.5, inertia: 1000, lossPerM: [900, 90], source: 'test', measured: false },
+  { id: 'red', um: [.4, .7], sent: [.05, .6], index: 1.6, inertia: 1200, lossPerM: [4000, 400], scatterPerM: 9000, source: 'test', measured: false },
+  { id: 'gold', um: [.45, .55, .65], sent: [0], metal: { n: [1.4, .35, .16], k: [1.9, 2.7, 3.5] }, index: 1, inertia: 25000, source: 'test', measured: false }];
 
 const someRow = (): MaterialRow => {
   const n = 1 + Math.floor(random() * 4), sub = [0, 1, 2, 3].map(i => i < n ? Math.floor(random() * LIST.length) : NONE), share = sub.map(s => s === NONE ? 0 : random() + .01);

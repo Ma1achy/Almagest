@@ -1,8 +1,8 @@
 /** The noise and the web of the Sun off the card, at the places the shader is held to (tools/star/known.txt, made by the study's own kernels). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import type { V3 } from '../../src/core/sunlight';
-import { starCanopy, starNetwork, starNoise, starWall } from '../../src/kinds/star/star-noise';
+import type { V3 } from '../../src/photometric/body/light';
+import { starCanopy, starNetwork, starNoise, starWall } from '../../src/photometric/body/star-noise';
 const rows = readFileSync(new URL('../../tools/star/known.txt', import.meta.url), 'utf8').split('\n').map(l => l.trim().split(/\s+/)), of = (k: string) => rows.filter(r => r[0] === k).map(r => r.slice(1).map(Number)), star = of('star')[0]!;
 it('is the noise of the study, and its cells', () => { for (const r of of('noise')) { expect(Math.abs(starNoise(r[0]!, r[1]!, r[2]!, 77) - r[3]!)).toBeLessThan(5e-5); expect(Math.abs(starWall(r[0]!, r[1]!, r[2]!, 77, .37) - r[6]!)).toBeLessThan(5e-5); } expect(of('noise').length).toBeGreaterThan(10); });
 it('is the web of the study', () => {

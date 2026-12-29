@@ -3,7 +3,7 @@
  * (tools/objects/creature-generator/src/kin.rs: power, tall, heaviest, flier, share); its own records replace these when they can be read here.
  * No bodies: only what a page can say. All of it is imagined life, off unless the visitor wants it.
  */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { exp, log, pow } from '../../universe/det';
 import { growth, type State } from './world';
 

@@ -1,9 +1,9 @@
-import '../../../src/makers/alien/ossar-code';
+import '../../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
-import { ossarHouses } from '../../../src/makers/alien/ossar';
-import { CAST_PLACES, grown } from '../../../src/makers/flora/old/elsewhere';
-import { wood } from '../../../src/makers/flora/sites/causes/stand';
-import { country } from '../../../src/makers/flora/sites/causes/land';
+import { ossarHouses } from '../../../src/alien/ossar';
+import { CAST_PLACES, grown } from '../../../src/flora/old/elsewhere';
+import { wood } from '../../../src/flora/sites/causes/stand';
+import { country } from '../../../src/flora/sites/causes/land';
 import old from './old-town.old.json';
 
 /** Written by the old program (cloud/dinosaurs, elsewhere/worlds.ts): each lot of the town; of each house raised for the picture of the yard its points, triangles and the sum of its corners; the ground and how worn it is at points. */

@@ -1,5 +1,5 @@
 //! Light thrown by ice crystals in the air, by direction, for a sun at one height: the tracer of cloud/planet-air (phases.py, _ice) with the mix of cloud/planet-effects (py/tables.py, ice). Rays are
-//! followed through six-sided prisms: plates that lie flat, plates that wobble, and crystals turned every way. rustc --edition 2021 -O tools/ground/ice.rs -o ice && ./ice 20 src/makers/ground/effects/ice-20.bin
+//! followed through six-sided prisms: plates that lie flat, plates that wobble, and crystals turned every way. rustc --edition 2021 -O tools/ground/ice.rs -o ice && ./ice 20 src/ground/effects/ice-20.bin
 //! Written: 720 heights from straight down, by 720 bearings from the sun's to the one opposite (both sides are alike), each 4 pi p in red, green and blue as nine bits and a shared power of two (rgb9e5).
 use std::f64::consts::PI;
 struct Rng(u64); impl Rng { fn u(&mut self) -> f64 { self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15); let mut z = self.0; z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9); z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb); ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 } fn n(&mut self) -> f64 { (-2.0 * (1.0 - self.u()).ln()).sqrt() * (2.0 * PI * self.u()).cos() } }
