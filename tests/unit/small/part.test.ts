@@ -1,25 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, ride, stepFlyCamera, type CameraState } from '../../../src/core/camera';
 import { convert, convertVector } from '../../../src/core/frames';
-import { pageBands } from '../../../src/engine/body/page-bands';
-import { PageRows, SmallRows, CrowdRows, SandRows, HideRows, toned } from '../../../src/engine/body/small';
-import { systemFrames } from '../../../src/engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../../src/universe/scene-frames';
-import { LADDERS, aimAt } from '../../../src/kinds/small/ladder';
-import { LEAF_HIGH_M } from '../../../src/kinds/small/scene-thing';
-import { cameraAt, halfOf } from '../../../src/kinds/small/scene-view';
-import { smallScene } from '../../../src/session/small-world';
-import { SMALL_SCENES } from '../../../src/kinds/small/scene-list';
-import { frameOf } from '../../../src/kinds/small/scene-frame';
-import { onSheet } from '../../../src/kinds/small/thing';
-import { poseAt } from '../../../src/kinds/small/way';
+import { pageBands, PageRows, SmallRows, CrowdRows, toned } from '../../../src/photometric/body/small';
+import { systemFrames } from '../../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/photometric/milky-way';
+import { flightFrames } from '../../../src/photometric/scene/frames';
+import { LADDERS, aimAt } from '../../../src/small/ladder';
+import { LEAF_HIGH_M, SMALL_SCENES, cameraAt, frameOf, halfOf, smallScene } from '../../../src/small/scenes';
+import { onSheet } from '../../../src/small/thing';
+import { poseAt } from '../../../src/small/way';
 import { moved, smallNow, told } from '../../../src/ui/small';
-import { EYE_WAVELENGTHS_UM } from '../../../src/makers/galaxy/physics/cones';
-import smallWgsl from '../../../src/engine/body/shaders/small.wgsl?raw';
-import cellWgsl from '../../../src/kinds/small/cell.wgsl?raw';
-import sandWgsl from '../../../src/kinds/small/sand.wgsl?raw';
-import hideWgsl from '../../../src/kinds/small/hide.wgsl?raw';
+import { EYE_WAVELENGTHS_UM } from '../../../src/photometric/physics/cones';
+import smallWgsl from '../../../src/shaders/photometric/body/small.wgsl?raw';
+import cellWgsl from '../../../src/small/cell.wgsl?raw';
 
 const scene = smallScene(SMALL_SCENES[0]!); for (const b of scene.spheres) { delete b.land; delete b.planet; }
 const frames = flightFrames(MILKY_WAY_KPC_PER_UNIT, systemFrames(scene)), frame = frameOf(scene, frames, scene.small![0]!), W = 640, H = 480, FOV = 30;
@@ -56,7 +49,7 @@ describe('a leaf in a star system', () => {
 });
 it('writes its rows as the shaders read them', () => {
   const fields = (text: string, name: string) => { const body = new RegExp(`struct ${name} \\{([\\s\\S]*?)\\n\\}`).exec(text)![1]!.replace(/\/\/.*$/gm, ''); let n = 0; for (const [, t] of body.matchAll(/:\s*(vec4f|vec3f|vec3u|vec2f|vec2u|f32|u32)/g)) n += t!.startsWith('vec') ? Number(t![3]) : 1; return n; };
-  expect(fields(smallWgsl, 'SmallPage')).toBe(4 * PageRows.rows); expect(fields(smallWgsl, 'Small')).toBe(4 * SmallRows.rows); expect(fields(cellWgsl, 'Crowd')).toBe(4 * CrowdRows.rows); expect(fields(sandWgsl, 'Sand')).toBe(4 * SandRows.rows); expect(fields(hideWgsl, 'Hide')).toBe(4 * HideRows.rows);
+  expect(fields(smallWgsl, 'SmallPage')).toBe(4 * PageRows.rows); expect(fields(smallWgsl, 'Small')).toBe(4 * SmallRows.rows); expect(fields(cellWgsl, 'Crowd')).toBe(4 * CrowdRows.rows);
 });
 it('gives overlapping bands the colour of the page, white as white', () => {
   const one = (ums: number[]) => pageBands({ channels: ums.map(u => [[u, 1] as [number, number]]), z: 0 }), bell = (at: number, w: number) => Array.from({ length: 61 }, (_, i) => { const u = 0.4 + i * 0.005; return [u, Math.exp(-(((u - at) / w) ** 2))] as [number, number]; });

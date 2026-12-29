@@ -4,27 +4,20 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { bakePart, clearedAt, clusterPart, deflection, fronts, project, ringAngles, skyPiece, slabDepth } from '../../src/kinds/early/core';
-import { gasBlock, litGas } from '../../src/kinds/early/first-gas';
-import { LIT, VIEW_FLOATS, behindOf, marchRow, stamped, starsOf, type Lit, type LitName } from '../../src/kinds/early/first-gas-view';
-import LITGAS from '../fixtures/lit-gas.json';
-import PAIROLD from '../fixtures/pair.json';
-import YOUNGOLD from '../fixtures/young.json';
-import { clusters, fields, setUp, through } from '../../src/kinds/early/young';
-import { AGES, PAIRS, YOUNG, YOUNG_FLOATS, camera, closeOf, closeUp, depthTo, youngOf, youngRow, type CloseName, type YoungName } from '../../src/kinds/early/young-view';
-import { filmRgb } from '../../src/kinds/early/film';
-import { zAt } from '../../src/kinds/early/far';
-import { FIRST_LIGHT_KEYS, firstLightOf, standsAt } from '../../src/kinds/early/settings';
-import { AXIS, LAYER, LUT, MOTION, SHOWN, SLABS, T0, approachWay, doppler, falseColour, lightTable, lnPlanck, mapShare, patchWay, pictureGain, polarise, ringAngle, slabFor, spinOf, szShape } from '../../src/kinds/early/sky';
-import { blockOf, edgeOf, halosIn, heatOf } from '../../src/kinds/early/web';
-import { blocksInView } from '../../src/kinds/early/view-blocks';
-import { flightWay } from '../../src/kinds/early/flight';
-import { look } from '../../src/kinds/early/view-blocks';
-import { WEB_KEYS, boostAt, webViewOf } from '../../src/kinds/early/web-view';
+import { bakePart, clearedAt, clusterPart, deflection, fronts, project, ringAngles, skyPiece, slabDepth } from '../../src/early/core';
+import { gasBlock } from '../../src/early/first-gas';
+import { BUBBLE } from '../../src/early/first-gas-view';
+import { filmRgb } from '../../src/early/film';
+import { zAt } from '../../src/early/far';
+import { FIRST_LIGHT_KEYS, firstLightOf, standsAt } from '../../src/early/settings';
+import { AXIS, LAYER, LUT, MOTION, SHOWN, SLABS, T0, approachWay, doppler, falseColour, lightTable, lnPlanck, mapShare, patchWay, pictureGain, polarise, ringAngle, slabFor, spinOf, szShape } from '../../src/early/sky';
+import { blockOf, edgeOf, halosIn, heatOf } from '../../src/early/web';
+import { blocksInView } from '../../src/early/view-blocks';
+import { WEB_KEYS, boostAt, flightWay, look, webViewOf } from '../../src/early/web-view';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { oneNoise } from '../../src/universe/noise';
 import { firstLight } from '../../src/universe/sky';
-import clear from '../../src/kinds/early/clear-gas.json';
+import clear from '../../src/early/clear-gas.json';
 import old from '../fixtures/early.json';
 
 const { light, web } = old, rms = (a: ArrayLike<number>) => Math.sqrt(Array.from(a).reduce((s, v) => s + v * v, 0) / a.length);
@@ -84,7 +77,7 @@ describe('the first light', () => {
     // the eye sees the wall itself: 1050 K at 300 Mpc to go
     const near = standsAt({ firstLightToGo: 300 }, null); expect(Math.hypot(...near)).toBeCloseTo(LAYER.middle - 300, 6);
     expect(firstLightOf({ firstLightToGo: 300 }, false, eye, zAt(Math.hypot(...near)), near)).not.toBeNull();
-    expect(FIRST_LIGHT_KEYS.length + WEB_KEYS.length).toBe(18);
+    expect(FIRST_LIGHT_KEYS.length + WEB_KEYS.length).toBe(16);
   });
   test('points of the old whole sky, field and random rest, to 1e-4 of the rms', () => {
     expect(off(skyPiece(light.sky.row, 2, light.sky.col, 4, 7, [0, 0, 0], null), light.sky.v)).toBeLessThan(1e-4);
@@ -102,7 +95,7 @@ test.skipIf(!solver)('the table is what the old solver makes again', () => {
   try {
     execFileSync('python3', [new URL('../../tools/objects/cmb/make-tables.py', import.meta.url).pathname, join(dir, 'a'), join(dir, 'far')], { stdio: 'ignore' });
     const read = (f: string | URL) => { const b = readFileSync(f), v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = new Map<string, { dims: number[]; v: number[] }>(); let at = 4; for (let i = 0; i < v.getUint32(0, true); i++) { const name = b.toString('latin1', at, at + 8).replace(/\0+$/, ''), w = v.getUint32(at + 8, true), a = v.getUint32(at + 12, true), dims = Array.from({ length: a }, (_, q) => v.getUint32(at + 16 + 4 * q, true)); at += 16 + 4 * a; const n = dims.reduce((p, q) => p * q, 1); out.set(name, { dims, v: Array.from({ length: n }, (_, q) => w === 8 ? v.getFloat64(at + 8 * q, true) : v.getFloat32(at + 4 * q, true)) }); at += n * w; } return out; };
-    const a = read(join(dir, 'a')), b = read(new URL('../../src/kinds/early/tables.bin', import.meta.url)); expect([...a.keys()]).toEqual([...b.keys()]);
+    const a = read(join(dir, 'a')), b = read(new URL('../../src/early/tables.bin', import.meta.url)); expect([...a.keys()]).toEqual([...b.keys()]);
     for (const [k, t] of b) {
       if (/^[TELB]\d\d[UV]$/.test(k)) continue;
       expect(a.get(k)!.dims, k).toEqual(t.dims); expect(off(a.get(k)!.v, t.v), k).toBeLessThan(1e-5);
@@ -131,41 +124,8 @@ describe('the web of matter', () => {
     const v = webViewOf({ web: 'picture' }, 1, { eye: [0, 0, 0], rows: [], tan: 1 })!, list = blocksInView(v.eye, v.rows, [v.tan, v.tan * 9 / 16], v.near, v.far); expect(list.length).toBeGreaterThan(300); expect(list.length).toBeLessThan(800);
     expect(v.mean).toBe(55); expect(webViewOf({ web: 'flight', webGone: 6000 }, 1, { eye: [0, 0, 0], rows: [], tan: 1 })!.boost).toBeGreaterThanOrEqual(1); expect(webViewOf({}, 1, { eye: [0, 0, 0], rows: [], tan: 1 })).toBeNull();
   });
-  // lit-gas.json: glow_view.py of cloud/early-universe, every seventh of 512 places of the block and 64 directions.
-  test('the first star and the first stars: the web\'s gas at redshift 22, and how far their light has gone', () => {
-    const at = (front: ArrayLike<number>, i: number) => front[(i >> 3) * 16 * 256 + (i & 7) * 32]!, near = litGas(1, 'first-stars'), far = litGas(1, 'first-star'); let sum = 0;
-    LITGAS.near.forEach((v, i) => expect(Math.abs(at(near.front, i) - Math.max(v, .33))).toBeLessThan(.0014)); LITGAS.star.fronts.forEach((v, i) => expect(Math.abs(at(far.front, i) - v)).toBeLessThan(.003));
-    LITGAS.star.some.forEach((v, k) => { const i = 7 * k, c = [Math.floor(i / 64), Math.floor(i / 8) % 8, i % 8].map(x => 4 + 24 * x); sum += (far.gas[(c[0]! * 192 + c[1]!) * 192 + c[2]!]! - v) ** 2; }); expect(Math.sqrt(sum / LITGAS.star.some.length) / LITGAS.star.rms).toBeLessThan(.05);
-  }, 300000);
-  test('every picture of lit gas has its rows, and the light of what stands behind is all there', () => {
-    for (const [name, l] of Object.entries(LIT) as [LitName, Lit][]) { for (const m of l.marches) { const r = marchRow(l, m, 40, 24, 16); expect(r).toHaveLength(VIEW_FLOATS); expect(r.every(Number.isFinite)).toBe(true); } expect(l.exposure, name).toBeGreaterThan(0); expect(starsOf(name).length).toBeLessThanOrEqual(16); }
-    const one = [[.5, .5, .002, .7, 1, 3, 2, 1]], small = stamped(one, 160, 90)!, large = stamped(one, 640, 360)!, light = (v: Float32Array) => v.reduce((s, x, i) => i % 4 ? s : s + x, 0); expect(light(small) * 100).toBeCloseTo(3, 4); expect(light(large) * 1600 ** 2 / 640 ** 2).toBeCloseTo(3 * 1, 4); expect(stamped(behindOf('bubble'), 16, 9)).toBeNull();
-  });
-  // young.json: galaxy_view.py of cloud/early-universe, its set-ups to seven figures.
-  test('early galaxies from near by: shape, clumps, light and dust of the record, the densities, the star clusters', () => {
-    const far = (a: readonly unknown[] | ArrayLike<number>, b: readonly unknown[]) => { const x = [a].flat(4) as number[], y = [b].flat(4) as number[], top = Math.max(...y.map(Math.abs)); return Math.max(...y.map((v, i) => Math.abs(x[i]! - v) / (Math.abs(v) + 1e-9 * top + 1e-300))); }, o = new Float64Array(5);
-    for (const [name, old] of Object.entries(YOUNGOLD)) {
-      const { g } = YOUNG[name as YoungName], s = setUp(g, name === 'dusty-giant' ? 96 : 6), S = { ...s, nrm: old.nrm }; for (const k of ['p', 'E', 'kap', 'J0', 'stars', 'nuc'] as const) expect(far(s[k], old[k]), `${name} ${k}`).toBeLessThan(1e-5); if (name === 'dusty-giant') expect(far(s.nrm, old.nrm)).toBeLessThan(1e-5);
-      expect(far(s.c.filter((_, i) => i % 5 === 0), old.c)).toBeLessThan(1e-5); expect(far(clusters(g, s).slice(0, 12), old.clusters)).toBeLessThan(1e-5); expect(camera(YOUNG[name as YoungName], s.Rd).dist / old.dist).toBeCloseTo(1, 5);
-      old.fields.forEach(([x, y, z, ...v], i) => { fields(x!, y!, z!, s.p, s.c, 3 + i % 5, s.seed, o); expect(far(Array.from(o), v), `${name} ${i}`).toBeLessThan(2e-3); });
-      const e = camera(YOUNG[name as YoungName], s.Rd).eye, r = s.Rd; expect(depthTo([0, 0, 0], e, S, Math.max(Math.min(6 * s.p[1]!, 2.4), 2.5 * s.p[6]! + .6) * r, 6 * r) / old.tau_nuc).toBeCloseTo(1, 4);
-    }
-  }, 120000);
-  // pair.json: scenes.py, _eye.
-  test('a far galaxy by eye and by bands that follow it: hydrogen on the way, light, dust', () => {
-    const far = (a: readonly unknown[], b: readonly unknown[]) => { const x = [a].flat(4) as number[], y = [b].flat(4) as number[], top = Math.max(...y.map(Math.abs)); return Math.max(...y.map((v, i) => Math.abs(x[i]! - v) / (Math.abs(v) + 1e-6 * top + 1e-300))); };
-    const { gas, lam, ...rows } = PAIROLD; for (const [z, t] of gas as [number, number[]][]) t.forEach((v, i) => expect(Math.abs(through(lam[i]!, z, z === 8 ? .8901473598671449 : 0) - v), `${z} ${lam[i]}`).toBeLessThan(1e-4));
-    expect(PAIRS).toEqual([.2, .8, 1.6, 3, 5, 8]);
-    for (const [z, both] of Object.entries(rows)) for (const [how, old] of Object.entries(both)) { const name = `${how} ${z}` as CloseName, c = closeOf(name), s = setUp(c.g, 6, how === 'eye' ? { z: c.g.z, neutral: z === '8' ? .8901473598671449 : 0 } : undefined); for (const k of ['E', 'kap', 'J0', 'stars', 'nuc'] as const) expect(far(s[k], old[k]), `${name} ${k}`).toBeLessThan(1e-4); expect(s.Rd / old.Rd).toBeCloseTo(1, 5); expect(camera(c, s.Rd).dist / old.dist).toBeCloseTo(1, 5); }
-    expect(youngOf({ web: 'by-eye', webRedshift: 4.6 })).toBe('eye 5'); expect(youngOf({ web: 'by-camera' })).toBe('camera 1.6');
-    const eye = closeUp('eye 8').row, cam = closeUp('camera 8').row; expect(Math.max(...eye.subarray(16, 19))).toBeLessThan(1e-6 * Math.max(...cam.subarray(16, 19)));
-  }, 120000);
-  test('a close view has its rows, and one galaxy its ten ages', () => {
-    const { row, points } = closeUp('compact-starburst'), r = youngRow(row, 640, 360, 32); expect(r).toHaveLength(YOUNG_FLOATS); expect(r.every(Number.isFinite)).toBe(true); expect(points).toHaveLength(5 * 901); expect(points.every(Number.isFinite)).toBe(true); expect([r[7], r[11], r[56]]).toEqual([640, 360, 32]); expect(r[15]).toBeCloseTo(Math.tan(13 * Math.PI / 180), 6);
-    expect(AGES).toHaveLength(10); expect(youngOf({ web: 'one-galaxy' })).toBe('age-13.7'); expect(youngOf({ web: 'one-galaxy', webAge: 1 })).toBe('age-1.2'); expect(youngOf({ web: 'blue-dwarf' })).toBe('blue-dwarf'); expect(youngOf({ web: 'age-1.2' })).toBeNull(); expect(youngOf({ web: 'here' })).toBeNull();
-  }, 120000);
   test('gas round the first galaxy: the block, the reach of its light, the clock of the bubbles', () => {
-    const b = gasBlock(1, [...LIT.bubble.block.centre], 2, 12, 11, 24); expect(off(b, web.block)).toBeLessThan(.05);
+    const b = gasBlock(1, [...BUBBLE.centre], 2, 12, 11, 24); expect(off(b, web.block)).toBeLessThan(.05);
     const f = fronts({ at: [.5, .5, .5], core: [0, 0, 0, 0, 0], threads: [.25, 16], seed: 5, n0: .0004, across: 5e23, photons: 1e52, seconds: 1e15, clump: 3, axis: [0, 0, 1], cosine: 1 }, web.block, 24, web.fronts.row, 1);
     web.fronts.v.forEach((v, i) => expect(Math.abs(f[16 * i]! - v)).toBeLessThan(.0014)); // one step of its walk
     const d = Array.from({ length: 1080 }, (_, i) => 1.5 * Math.sin(i * 1.7)); expect(off(clearedAt(clear, d, [12, 10, 9], 2), web.cleared)).toBeLessThan(2e-3);

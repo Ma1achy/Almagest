@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { animalsOf } from '../../../src/makers/alien/animals';
-import { WORLDS, people } from '../../../src/makers/alien/old/earth-cousins/worlds';
-import { alienScene } from '../../../src/makers/alien/places';
-import '../../../src/makers/flora/trees/all';
+import { animalsOf } from '../../../src/alien/animals';
+import { WORLDS, people } from '../../../src/alien/old/earth-cousins/worlds';
+import { alienScene } from '../../../src/alien/places';
+import '../../../src/flora/trees/all';
 import old from './near-worlds.old.json';
 
 /** Written by the old programs (cloud/earth-cousins): who lives on each of the six worlds near to Earth, and the grazers of one view with every word of theirs. */
