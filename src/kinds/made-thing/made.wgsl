@@ -1,4 +1,4 @@
-// A made thing: triangles as its maker laid them (src/makers/made/core), found again by their place in the pool, so that the skin gets the point, the sheet and the face as the maker's own tracer had them.
+// A made thing: triangles as its maker laid them (src/made/core), found again by their place in the pool, so that the skin gets the point, the sheet and the face as the maker's own tracer had them.
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 
@@ -9,10 +9,9 @@ fn made_put(s: Spot, p: vec3f) -> vec3f { return s.x * p.x + s.y * p.y + s.z * p
 fn made_back(s: Spot, p: vec3f) -> vec3f { return vec3f(dot(cross(s.y, s.z), p), dot(cross(s.z, s.x), p), dot(cross(s.x, s.y), p)) / dot(s.x, cross(s.y, s.z)); }
 fn made_side(s: Spot, n: vec3f) -> vec3f { return normalize((cross(s.y, s.z) * n.x + cross(s.z, s.x) * n.y + cross(s.x, s.y) * n.z) * sign(dot(s.x, cross(s.y, s.z)))); }
 
-// A part that turns after the sun (its axis is a unit vector): cosine and sine from how it was built to where the sun stands now. With the sun on the axis it rests. Or one that turns by the clock, TURN_WAY on from how it was built.
+// A part that turns after the sun (its axis is a unit vector): cosine and sine from how it was built to where the sun stands now. With the sun on the axis it rests.
 fn made_after(it: Head) -> vec2f {
   if (pool[it.row + TURNS] == 0u) { return vec2f(1.0, 0.0); }
-  if (pool[it.row + TURNS] == 2u) { let way = made_f(it.row + TURN_WAY); return vec2f(cos(way), sin(way)); }
   let axis = made_v(it.row + TURN_AXIS); let rest = made_v(it.row + TURN_REST); let to = it.sun - axis * dot(it.sun, axis); let l = length(to);
   if (l < 1e-3) { return vec2f(1.0, 0.0); }
   return vec2f(dot(rest, to), dot(cross(rest, to), axis)) / l;

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { answer, COASTS, PLACES, planOf, seaCore, type Band } from '../../src/makers/sea/core';
+import { answer, COASTS, PLACES, planOf, seaCore, type Band } from '../../src/sea-maker/core';
 
-/** What the same doors answer in a native build of the same files, bit by bit (makers/sea/core/examples/numbers.rs). */
+/** What the same doors answer in a native build of the same files, bit by bit (core/examples/numbers.rs). */
 const native = readFileSync(new URL('../fixtures/sea-maker/native.txt', import.meta.url), 'utf8').trim().split('\n').map(l => new Float32Array(Uint32Array.from(l.split(' '), x => parseInt(x, 16)).buffer));
 const apart = (a: Float32Array, b: Float32Array) => { expect(a.length).toBe(b.length); return a.reduce((m, x, i) => { expect(Number.isFinite(x)).toBe(true); return Math.max(m, Math.abs(x - b[i]!)); }, 0); };
 it('makes the waves of the old program', () => {

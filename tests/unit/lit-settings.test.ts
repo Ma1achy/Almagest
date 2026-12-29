@@ -1,19 +1,19 @@
 /** The three settings of docs/ports/port-engine-light.md: off they leave no trace, a scene with an exposure of its own is left alone, and each works by itself. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import meterWgsl from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
-import histWgsl from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
-import lookWgsl from '../../src/engine/light/sky/look.wgsl?raw';
-import commonWgsl from '../../src/engine/camera/shaders/look-common.wgsl?raw';
+import meterWgsl from '../../src/shaders/photometric/meter-bins.wgsl?raw';
+import histWgsl from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import lookWgsl from '../../src/shaders/photometric/sky-and-lensing/look.wgsl?raw';
+import commonWgsl from '../../src/shaders/photometric/look-common.wgsl?raw';
 import { defaultCamera } from '../../src/core/camera';
-import { FILM, GREY } from '../../src/engine/camera/graph/film-curve';
-import { LOOKS, type Look } from '../../src/engine/camera/graph/looks';
-import { LOOK_FLOATS, lookUniform } from '../../src/engine/gpu/look';
-import { UNLIT, litUse } from '../../src/engine/body/develop';
-import { BodyPass } from '../../src/engine/body/pass';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
-import type { BodyScene } from '../../src/engine/body/scene';
-import { BUDGET, PIECES, PIECE_LINES, SUN_CELLS, SUN_SHEETS, SUN_VIEWS, SunViews, sunviewPart, turns } from '../../src/engine/body/sunview';
+import { FILM, GREY } from '../../src/graph/film-curve';
+import { LOOKS, type Look } from '../../src/graph/looks';
+import { LOOK_FLOATS, lookUniform } from '../../src/photometric/gpu/look';
+import { UNLIT, litUse } from '../../src/photometric/body/develop';
+import { BodyPass } from '../../src/photometric/body/pass';
+import type { BodyFrame } from '../../src/photometric/body/frame';
+import type { BodyScene } from '../../src/photometric/body/scene';
+import { BUDGET, PIECES, PIECE_LINES, SUN_CELLS, SUN_SHEETS, SUN_VIEWS, SunViews, sunviewPart, turns } from '../../src/photometric/body/sunview';
 import type { CameraState, FlightFrames } from '../../src/core/camera';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -114,7 +114,7 @@ describe('the work of the views from the suns', () => {
 });
 describe('the body pass', () => {
   it('makes the views only when the setting asks for them, and gives them back when the scene is left', () => {
-    const { device, log } = card(), pass = new BodyPass(device), bare = log.bytes, world = { frame: { id: 'f' }, spheres: [{ id: 'w', air: {}, albedo: .2 }, { id: 's' }] } as unknown as BodyScene, P = pass as unknown as { ask(s: BodyScene): { wanted: { part: { id: string } }[] }; giveBack(w: unknown[]): void };
+    const { device, log } = card(), pass = new BodyPass(device), bare = log.bytes, world = { spheres: [{ id: 'w', air: {}, albedo: .2 }, { id: 's' }] } as unknown as BodyScene, P = pass as unknown as { ask(s: BodyScene): { wanted: { part: { id: string } }[] }; giveBack(w: unknown[]): void };
     expect(P.ask(world).wanted).toEqual([]); expect(log.bytes).toBe(bare);
     pass.hazeShadows = true; const { wanted } = P.ask(world); expect(wanted.map(l => l.part)).toEqual([sunviewPart]); expect(log.bytes - bare).toBeGreaterThan(6.2e6); expect(log.bytes - bare).toBeLessThan(6.4e6);
     P.giveBack(wanted); expect((pass as unknown as { layers: unknown[] }).layers.filter(Boolean)).toHaveLength(1);

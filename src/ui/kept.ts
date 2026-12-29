@@ -1,5 +1,4 @@
 /** Pictures for a page that cannot draw: three that this engine drew, which come with the page, then the visitor's own. */
-import { heard } from '../core/spawn';
 import type { Digicam } from './digicam';
 
 const OURS = [['start', 'Milky Way, from inside'], ['flight', 'Milky Way, from its edge'], ['merger', 'Two galaxies meeting']] as const;
@@ -14,7 +13,7 @@ export async function keptPictures(m: Digicam, get: (url: string) => Promise<Res
     let file: Blob; try { file = await x.file(); } catch (e) { console.error(e); return; }
     // The engine may have come meanwhile, or another picture been asked for.
     if (mine !== asked || m.engine || !m.fault) return;
-    m.out.show?.(file); m.stills = { name: x.name, at, of: list.length, step: d => { m.sound('detent'); heard(show(at + d), 'The next picture could not be shown'); } }; m.touch();
+    m.out.show?.(file); m.stills = { name: x.name, at, of: list.length, step: d => { m.sound('detent'); void show(at + d); } }; m.touch();
   };
   await show(0);
 }

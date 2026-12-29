@@ -1,20 +1,25 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { ORDER, partsKey, readyFor, withParts } from '../../src/engine/body/parts';
-import { PLACES, type Place } from '../../src/engine/body/trace-part.gpu';
-import { holePart } from '../../src/kinds/black-hole/layer';
-import { ringPart } from '../../src/kinds/ring/ring';
-import { starPart } from '../../src/kinds/star/star';
-import { livingPart } from '../../src/kinds/planet/living/compose';
-import { gasBallPart } from '../../src/engine/body/cut';
-import { fumePart } from '../../src/engine/body/fume';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { ORDER, PLACES, partsKey, readyFor, withParts, type Place } from '../../src/photometric/body/parts';
+import { holePart } from '../../src/photometric/body/hole/layer';
+import { ringPart } from '../../src/photometric/body/ring';
+import { starPart } from '../../src/photometric/body/star';
+import { livingPart } from '../../src/photometric/body/living/compose';
+import { fumePart } from '../../src/photometric/body/fume';
 import { mixes, parts } from './engine/trace-parts';
-import { codeHash } from '../code-hash';
 
+const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 describe('optional parts of the body trace', () => {
-  it('leave no mark when there are none: the text is the one that was seen last', () => {
+  it('leave no mark when there are none: the text is that of before there were places', () => {
     // It changes when the trace itself is edited, and then only.
-    expect(codeHash('wgsl', bodyTraceCode())).toBe('c2b1cf8956f491b7');
+    const now = bodyTraceCode(); expect(hash(now)).toBe('c7716882fac83c70');
+    // What changed with the places for views from the suns and for lamps: two suns' lights may be dimmed there, and the head has a row for where their tables lie. Snow glitters by functions that only a place with snow calls. With that put back it is the text from before, letter for letter.
+    const was = now.replace(/  towns: u32, birth: u32, .*\n/, '')
+      // And trees take their share of the sky from painted ground of every land.
+      .replace(/ else if \(\(names & 255u\) == LAND_PAINTED\) \{ \(\*o\)\.closed \+= w \* state\.w; \}/, '').replace('  // On a painted page of any other land: the share that trees hide.\n', '')
+      .replace('var l = light_at(BodyPoint(b.id, normal, 0.0, 0.0), k);', 'let l = light_at(BodyPoint(b.id, normal, 0.0, 0.0), k);').replace('var l = light_at(BodyPoint(b.id, n, edge, h), k);', 'let l = light_at(BodyPoint(b.id, n, edge, h), k);').replace(/\/\/ Single flakes of snow[\s\S]*?\n  return 0\.0;\n}\n/, '');
+    expect(hash(was)).toBe('7a08e72d57c50714');
     for (const code of Object.values(mixes())) expect(code).not.toContain('#place');
   });
   it('stand in one written order, however they are asked', () => {
@@ -47,8 +52,6 @@ describe('optional parts of the body trace', () => {
     expect(readyFor([ringPart, starPart], has('rings', 'star', 'star+rings'))).toHaveLength(2);
     // Two single ones ready: the same choice however they are asked.
     expect(ids(readyFor([ringPart, starPart], has('rings', 'star')))).toBe(ids(readyFor([starPart, ringPart], has('rings', 'star'))));
-    // A ball of gas is never drawn as a living world without its gas: it stays the plain ball.
-    expect(ids(readyFor([livingPart, gasBallPart], has('living')))).toBe(''); expect(ids(readyFor([livingPart, gasBallPart], has('living', 'living+gas')))).toBe('living+gas'); expect(ids(readyFor([livingPart, ringPart, gasBallPart], has('living', 'living+rings', 'rings')))).toBe('rings');
     // Nothing that is not in the scene is ever drawn.
     expect(ids(readyFor([ringPart], has('star', 'star+rings')))).toBe('');
   });
