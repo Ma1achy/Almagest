@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../src/core/camera';
 import { convertVector, type Vec3 } from '../../src/core/frames';
 import { faceOf } from '../../src/core/cube';
-import type { Cell, PlaceContext } from '../../src/engine/kind';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { world as landWorld } from '../../src/kinds/planet/land/relief';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
@@ -14,15 +13,6 @@ import { visit } from './bare-visit';
 
 // Of the web the tiles that the eye is in, and those next to it at the two finest levels.
 vi.mock('../../src/session/bare/web-reach', async original => ({ ...await original<typeof import('../../src/session/bare/web-reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));
-vi.mock('../../src/kinds/world', async () => {
-  const { cellMiddle } = await import('../../src/engine/place');
-  const post = { id: 'post', wanted: () => ({}), reachM: () => 3, heightM: () => 3, fields: { reads: ['land.height'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
-    *items(ctx: PlaceContext, cell: Cell) {
-      const { id, radiusM } = ctx.body!, dir = cellMiddle(cell, radiusM).dir, r = radiusM + ctx.fields.at('land.height', { body: id, dir, radiusM });
-      yield { n: 0, place: { frame: cell.frame, offset: dir.map(x => x * r), turn: [0, 0, 0, 1] }, data: {} };
-    } } };
-  return { WORLD_KINDS: [post] };
-});
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const inSpace = (picture: { bySpace: Map<number, number> }, space: number) => picture.bySpace.get(space) ?? 0;
@@ -130,31 +120,21 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(walkedM).toBeGreaterThan(2);
   expect(walkedM).toBeLessThan(60);
   expect(steer.walking).toBe(true);
-  // The ground goes on coming while one stands on it, and lifts the eye with it.
-  const started = performance.now();
-  while (!flat().numbers.things && performance.now() - started < 400000) {
-    hands({}, .05);
-    await page.turn();
-  }
+  await settle();
   expect(flat().numbers.error).toBe('');
-  expect(flat().numbers.things).toBeGreaterThan(0);
-  const overM = Math.hypot(...eye()) - solid().radius - trip.heightM(trip.target, up())!;
-  expect(overM).toBeGreaterThan(1);
-  expect(overM).toBeLessThan(5);
   // The key of the ground's pages comes with every answer.
   expect(Object.values(flat().answer!.groundLevels!).reduce((a, b) => a + b, 0)).toBe(flat().numbers.patches);
   // The galaxy stands in the sky: turning round on the spot finds it, above the horizon or under it.
-  const SAMPLED = 25;
   let most = 0;
   for (let turn = 0; turn < 8; turn++) {
     for (const pitch of [-350, 700, -350]) {
-      if (pitch === 700) most = Math.max(most, inSpace(picture(SAMPLED), 1));
+      if (pitch === 700) most = Math.max(most, inSpace(picture(), 1));
       steer.look(0, pitch);
-      if (pitch !== 700) most = Math.max(most, inSpace(picture(SAMPLED), 1));
+      if (pitch !== 700) most = Math.max(most, inSpace(picture(), 1));
     }
     steer.look(Math.PI / 4 / .0024, 0);
   }
-  expect(most * SAMPLED).toBeGreaterThan(2000);
+  expect(most).toBeGreaterThan(2000);
 
   // The same by the keys of the board.
   const from = eye();

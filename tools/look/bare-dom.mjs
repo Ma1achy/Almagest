@@ -1,3 +1,4 @@
+// As much of a page as bare.html and its controls use. What a hand does to it goes to the same handlers as in a browser.
 export function fakePage(context, width, height) {
   const all = [];
   function element(tag) {
@@ -6,7 +7,6 @@ export function fakePage(context, width, height) {
       tagName: tag.toUpperCase(), children: [], style: {}, textContent: '', value: '', hidden: false, disabled: false, width: 0, height: 0,
       clientWidth: width, clientHeight: height, options: [], parent: null,
       append(...nodes) { for (const n of nodes) if (typeof n === 'object') { n.parent = node; node.children.push(n); } },
-      prepend(...nodes) { const later = node.children.splice(0); node.append(...nodes); node.children.push(...later); },
       add(option) { node.options.push(option); if (node.options.length === 1) node.value = option.value; },
       replaceChildren(...options) { node.options = []; for (const o of options) node.add(o); },
       remove() { const list = node.parent?.children; if (list) list.splice(list.indexOf(node), 1); },

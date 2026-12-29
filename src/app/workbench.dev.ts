@@ -1,7 +1,7 @@
 import type { RendererSession } from '../session/renderer-session';
 import type { Interface } from './interface';
 import type { Engine } from '../ui/engine';
-import type { FrameTelemetry } from '../engine/frame-telemetry';
+import type { FrameTelemetry } from '../engine/renderer';
 import { downloadBlob } from '../ui/download';
 import { heard } from '../core/spawn';
 import { recorder } from '../../tools/page/fault';

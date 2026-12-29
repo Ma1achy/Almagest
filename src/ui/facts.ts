@@ -1,4 +1,4 @@
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { Sphere } from '../engine/body/scene';
 import { gasAndBirths, stellarBudget } from '../makers/galaxy/physics/galaxy-model';
 import { worldKind } from '../names/where';

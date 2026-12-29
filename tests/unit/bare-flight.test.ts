@@ -141,15 +141,15 @@ it('splits a catalogue at the binding limit and draws only delivered rows, witho
   const { canvas, device, draw, write } = simulated();
   Object.assign(device.limits, { maxStorageBufferBindingSize: 96 });
   const host = await FlatHost.create(device, canvas);
-  host.webMarks.add(new Uint32Array(60), 12);
+  host.catalogue.add(new Uint32Array(60), 12);
   const scene = new FlatScene(), frames = flightFrames(1);
   scene.space(frames.scene);
   const camera = defaultCamera(640, 360);
-  host.webMarks.count = 3;
+  host.catalogue.count = 3;
   host.draw(scene, camera, frames);
   expect(draw.mock.calls).toEqual([[4,2], [4,1]]);
   write.mockClear();
-  host.webMarks.count = 5;
+  host.catalogue.count = 5;
   host.draw(scene, camera, frames);
   expect(write).not.toHaveBeenCalled();
   expect(draw.mock.calls.slice(2)).toEqual([[4,2], [4,2], [4,1]]);

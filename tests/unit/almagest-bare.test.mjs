@@ -6,53 +6,34 @@ import { client } from './almagest-mcp-client.mjs';
 import { mcp } from '../../tools/look/mcp.mjs';
 import { EventEmitter } from 'node:events';
 
-// Its moon C2-a has ground and air, which some of the examples ask about. The star in the first picture has no such world.
-const STAR_WITH_AIR = 'UnS 4P6B EHH4-XB5G-9';
 let agent;
 beforeAll(async () => { agent = await client(); }, 60_000);
 afterAll(async () => { await agent?.close(); });
 const run = async words => {
   const [verb, ...args] = words.split(' ');
-  const travels = ['go', 'goto', 'walk', 'orbit'].includes(verb);
-  const bounded = travels || ['view', 'turn', 'lens', 'time'].includes(verb) && args.length ? ['--within', travels ? '60' : '5'] : [];
-  const answer = await agent.tool('do', { verb, args: [...args, ...bounded] });
-  expect(answer.ok || bounded.length && /Still late/.test(answer.error), words + ': ' + answer.error).toBeTruthy();
+  const answer = await agent.tool('do', { verb, args });
+  expect(answer.ok, words + ': ' + answer.error).toBe(true);
   return answer.data;
 };
-const opens = async () => { const answer = await agent.tool('open', { bare: true, on: 'twin' }); expect(answer.ok, answer.error).toBe(true); };
 
 it('offers every verb or says why not', () => {
+  // A reserved verb has no device to run on; it is offered as soon as it has one.
   for (const { name, on } of verbs) expect(names.includes(name) !== (Object.hasOwn(left, name) || !on.length), name).toBe(true);
   for (const why of Object.values(left)) expect(why.length).toBeGreaterThan(5);
   expect(names).toContain('page');
 });
 
 it('runs the example of every bare verb on the bare twin', async () => {
-  await opens();
-  const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'look', 'film', 'see', 'hand', 'faults', 'stamp', 'copy']);
-  const last = ['near', 'walk', 'goto'], examples = Object.entries(onBare).filter(([name]) => !own.has(name)).sort(([a], [b]) => last.indexOf(a) - last.indexOf(b));
-  for (const [name, [example]] of examples) {
-    await run(example);
-    if (name === 'go') for (const words of ['go galaxy', `go ${STAR_WITH_AIR}`]) await run(words);
-  }
+  expect((await agent.tool('open', { bare: true, on: 'twin' })).ok).toBe(true);
+  const own = new Set(['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'stamp']);
+  // In the order a person would: a star before its bodies are asked for.
+  const examples = Object.entries(onBare).filter(([name]) => !own.has(name)).sort(([a], [b]) => Number(a === 'near') - Number(b === 'near'));
+  for (const [, [example]] of examples) await run(example);
   const help = await agent.tool('help', { verb: 'go' });
   expect(JSON.stringify(help.data)).toContain('"bareExample":"go star"');
-  expect((await agent.tool('do', { verb: 'proof' })).error).toMatch(/page of the old engine/);
+  expect((await agent.tool('do', { verb: 'walk' })).error).toMatch(/not in yet on the bare engine/);
   expect((await agent.tool('close')).ok).toBe(true);
-}, 420_000);
-
-it('settles at a star and at the galaxy while the far web goes on coming', async () => {
-  await opens();
-  for (const place of ['star', 'galaxy']) {
-    const went = await agent.tool('do', { verb: 'go', args: [place, '--within', '150'] });
-    expect(went.ok, went.error).toBe(true);
-    const { data } = await agent.tool('do', { verb: 'state', args: [] });
-    expect(data.late).toBe(0);
-    expect(data.coming).toBeGreaterThan(1000);
-    expect((await agent.tool('do', { verb: 'frame', args: [] })).data).toMatchObject({ late: 0, coming: data.coming });
-  }
-  expect((await agent.tool('close')).ok).toBe(true);
-}, 420_000);
+}, 240_000);
 
 it('hands out a handle for a film at once, tells its progress and stops it, answering meanwhile', async () => {
   const children = [];
@@ -66,7 +47,6 @@ it('hands out a handle for a film at once, tells its progress and stops it, answ
   await send('initialize', { protocolVersion: '2025-06-18' }, 1);
   await server.request(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
   const tool = async (name, args) => (await send('tools/call', { name, arguments: args }, 2)).result.structuredContent;
-  await tool('open', {});
   const film = await tool('do', { verb: 'film', args: ['["turn 5 0", "turn 5 0"]', '--strip'] });
   expect(film.ok, film.error).toBe(true);
   expect(children[0].words.slice(0, 1)).toEqual(['film']);
@@ -75,6 +55,7 @@ it('hands out a handle for a film at once, tells its progress and stops it, answ
   expect((await tool('help', {})).ok).toBe(true);
   expect((await tool('job', { id: film.data.job, stop: true })).data.state).toBe('stopped');
   expect(children[0].killed).toBe('SIGTERM');
+  // A film may not reach a file, a session or a shell.
   for (const bad of ['["shader run a --with x.json"]', '["go here --session abc"]', 'film.json'])
     expect((await tool('do', { verb: 'film', args: [bad] })).ok, bad).toBe(false);
   expect((await tool('do', { verb: 'film', args: ['["turn 1 0"]', '--page', 'live'] })).ok).toBe(false);

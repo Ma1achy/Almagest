@@ -1,4 +1,5 @@
 import { isSnapshot, viewByName } from '../engine/debug-views';
+import { clearView, pixel, snapshot } from './commands-inspect';
 /**
  * The one command table for the console and for external callers (`window.almagest.run("...")`).
  * Each command is a small record (name, words, help, run), calls the engine's existing functions,
@@ -7,11 +8,12 @@ import { isSnapshot, viewByName } from '../engine/debug-views';
 import { verbs, parse, nearest, wordsOf, type Request } from './verbs.mjs';
 import { selectView } from '../engine/view-choice';
 import { stream } from '../core/stream';
+import { gotoTarget, setClock, setView, teleport } from './commands-engine';
 import type { Console } from './console';
 import { historyFile, historyText } from './console-history';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { PageInstruments as Instruments } from './page-instruments';
+import type { Engine } from './engine';
+import type { Instruments } from '../app/instruments';
 
 export interface CommandEnv {
   console: Console;
@@ -57,7 +59,7 @@ const actions: Record<string, Command['run']> = {
       if (!target) return 'Usage: /goto NAME or ADDRESS';
       const e = needEngine(env);
       if (!e) return 'Engine not ready';
-      const res = e.inspection.gotoTarget(target);
+      const res = gotoTarget(e, target);
       if (res.ok && env.digicam) {
         env.digicam.closePage();
         env.digicam.mode = e.mode;
@@ -73,14 +75,14 @@ const actions: Record<string, Command['run']> = {
         return 'Usage: /tp X [Y Z]';
       }
       const x = parts[0]!, y = parts[1] ?? 0, z = parts[2] ?? 0;
-      const text = e.inspection.teleport(x, y, z);
+      const text = teleport(e, x, y, z);
       if (env.digicam) { env.digicam.mode = e.mode; env.digicam.touch(); }
       return text;
   },
   time(args, env) {
       const e = needEngine(env);
       if (!e) return 'Engine not ready';
-      const text = e.inspection.setClock(args.trim());
+      const text = setClock(e, args.trim());
       env.digicam?.touch();
       return text;
   },
@@ -122,13 +124,13 @@ const actions: Record<string, Command['run']> = {
       if (!e) return 'Engine not ready';
       if (/^fields?(\s|$)/i.test(args.trim())) return import('./commands-fields').then(m => m.fieldCommand(e, args));
       const json = /\s+json$/i.test(args), id = args.trim().toLowerCase().replace(/\s+json$/, ''), v = viewByName(id);
-      if (id === 'list') return e.inspection.snapshot(env, json ? 'json' : id, json);
+      if (id === 'list') return snapshot(e, env, json ? 'json' : id, json);
       if (v && isSnapshot(v)) {
         selectView(e.session, v.id);
-        return e.inspection.snapshot(env, v.id, json);
+        return snapshot(e, env, v.id, json);
       }
-      const res = e.inspection.setView(args.trim());
-      if (res.ok && args) e.inspection.clearView(env);
+      const res = setView(e, args.trim());
+      if (res.ok && args) clearView(e, env);
       if (res.ok && env.digicam) { env.digicam.mode = e.mode; env.digicam.touch(); }
       return res.text;
   },
@@ -144,7 +146,7 @@ const actions: Record<string, Command['run']> = {
         env.digicam.tools.on = on;
         env.digicam.out.numbers?.(env.digicam.tools);
         if (!on && env.digicam.engine) {
-          env.digicam.engine.inspection.clearView(env);
+          clearView(env.digicam.engine, env);
           const s = env.digicam.engine.session;
           s.debug.showOctree = false;
           s.debug.showAxesAndDustBox = false;
@@ -212,7 +214,7 @@ const actions: Record<string, Command['run']> = {
   },
   proof(_args, { digicam }) {
     if (!digicam?.engine) return 'Engine not ready';
-    digicam.heard(digicam.engine.inspection.openProof(digicam), 'The proof tour did not open');
+    digicam.heard(import('./proof-page').then(p => p.openProof(digicam)), 'The proof tour did not open');
     return 'Engine proof';
   },
   bench(args, env) {
@@ -233,7 +235,7 @@ const actions: Record<string, Command['run']> = {
 };
 export const COMMANDS: readonly Command[] = verbs.map(v => ({ ...v, run: actions[v.name] ?? ((args, env) => {
   const ask = parse([v.name, ...wordsOf(args)]), e = needEngine(env);
-  if (e && ask.name === 'pixel' && ask.flags.why) return e.inspection.pixel(ask.args.join(' '));
+  if (e && ask.name === 'pixel' && ask.flags.why) return pixel(e, ask.args.join(' '));
   const value = execute(ask, env), told = (x: unknown) => JSON.stringify(x, jsonValue);
   if (!(value instanceof Promise)) return told(value);
   return value.then(x => {
@@ -296,7 +298,7 @@ declare global {
     almagest?: {
       run: (line: string) => Promise<string>;
       readonly ready: boolean;
-      ask: (words: string[], signal?: AbortSignal, waits?: { turn?(): Promise<void> }) => Promise<unknown>;
+      ask: (words: string[], signal?: AbortSignal, waits?: { settle(): Promise<void> }) => Promise<unknown>;
       console: { readonly entries: Pick<Console['entries'][number],'kind'|'text'>[] };
     };
   }

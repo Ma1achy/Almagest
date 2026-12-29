@@ -96,7 +96,7 @@ export const laidBuilding = worldKind({
     // Brick and joints as one, for faces too far off to tell them apart.
     wall: { ...h.brick, sub: [h.brick.sub[0], h.mortar.sub[0], NONE, NONE] as const, share: [1 - JOINTS, JOINTS, 0, 0] as const },
   }),
-  solid: { estimateMs: 5, stuff: (h: House) => h.brick, faces: (h: House) => facesOf(build(h, false), 6) },
+  solid: { estimateMs: 5, faces: (h: House) => facesOf(build(h, false), 6) },
 });
 
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });

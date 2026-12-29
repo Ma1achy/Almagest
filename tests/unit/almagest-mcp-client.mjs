@@ -1,3 +1,4 @@
+// A client that knows nothing but the protocol: one server process, lines in and lines out.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../src/core/cube';
 import { groundColour } from '../../src/engine/flat-cells';
-import { seenRange } from '../../src/session/bare/field-scale';
+import { seenRange } from '../../src/session/bare/fields';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { patchOf, reads, TEXEL_PX, type GroundView } from '../../src/kinds/planet/land/ask';
 import type { PageMaker } from '../../src/kinds/planet/land/page-maker';

@@ -1,5 +1,5 @@
 // #import ../../points/shaders/splat-types.wgsl
-// #import ../../volume/shaders/dust-depths.wgsl
+// #import ../../volume/shaders/dust-knots.wgsl
 
 // Takes unresolved stars too bright for the pyramid's kernel error out of the
 // raster (after the dust march, before the tile lists) and lists them for the

@@ -19,7 +19,6 @@ export const TWINS = {
       'pose_limb_joints', 'pose_sway_joint',
     ],
   },
-  'src/engine/particles/law.twin.ts': { from: 'src/engine/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
 };
 
 /** The text of one top-level `fn` or `const`, with no more of the file around it. */
@@ -131,8 +130,6 @@ export function translate(source, functions) {
     const widest = a.find(x => x.type.kind === 'vec')?.type ?? a[0]?.type, f = widest && scalar(widest);
     const one = { kind: f }, dot = (x, y) => `[${Array.from({ length: x.type.n }, (_, i) => op('*', f, `p[${i}]!`, `q[${i}]!`)).reduce((s, v) => op('+', f, s, v))}]`;
     if (name === 'abs') return each(a, widest, x => `Math.abs(${x})`);
-    if (['sin', 'cos', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
-    if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
     if (name === 'floor') return each(a, widest, x => `Math.floor(${x})`);
     if (name === 'min' || name === 'max') return each(a, widest, (x, y) => `Math.${name}(${x}, ${y})`);
@@ -208,8 +205,6 @@ export function translate(source, functions) {
           return `${target.code} = ${s.operator === '=' ? v.code : each([target, v], target.type, (a, b) => op(s.operator.slice(0, -1), scalar(target.type), a, b)).code};`;
         }
         case 'return': return `return ${expression(s.value, inner).code};`;
-        case 'break': return 'break;';
-        case 'continue': return 'continue;';
         case 'if': {
           const block = b => `{\n${statements(b, inner, indent + 1)}\n${pad}}`;
           let text = `if (${expression(s.condition, inner).code}) ${block(s.body)}`;

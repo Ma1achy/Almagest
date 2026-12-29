@@ -1,6 +1,6 @@
 import type { RendererSession } from '../../session/renderer-session';
-import { pixelsOf } from '../../engine/body/apparent';
-import type { FrameRecord } from './frame-record';
+import { pixelsOf } from '../../engine/body/frame';
+import type { FrameRecord } from './tap';
 import type { Result } from './proof';
 
 export function checkedPixels(result: Result, before: number, after: number): Result {

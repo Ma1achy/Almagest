@@ -5,10 +5,9 @@ import { STAND } from '../../engine/solid/visitor';
 import { gravityM } from '../../kinds/black-hole';
 import { smooth } from '../../ui/travel';
 import { steps } from '../../universe/clock';
-import type { LoadedPlace } from '../bench/loaded-place';
+import type { LoadedPlace } from '../bench/load-place';
 import type { PlaceId } from '../bench/places';
-import { type Unavailable } from './proof';
-import { Missing } from './missing';
+import { Missing, type Unavailable } from './proof';
 import type { Visit } from './proof-session';
 
 export const RENDERING = [
