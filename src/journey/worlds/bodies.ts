@@ -21,16 +21,27 @@ function airOf(b: Body): Air | undefined {
 }
 export function worldsOf(s: StarSystem): World[] {
   const inPair = new Map(s.pairs.flatMap(p => p.members.map(m => [m, p] as const))), out: World[] = [];
+  const twins = new Map(s.bodies.flatMap(twin => {
+    const primary = twin.twin && twin.orbit && twin.about ? bodyOf(s, twin.about) : undefined;
+    if (!primary?.about || !primary.orbit) return [];
+    const middle = { id: primary.id + '+' + twin.id, primary, twin, orbit: twin.orbit!, massKg: primary.mass + twin.mass };
+    return [[primary.id, middle], [twin.id, middle]] as const;
+  }));
   const place = (id: string, about: string | null, own: Way | null): Pick<World, 'parent' | 'orbit' | 'share' | 'reach'> => {
+    const pair = twins.get(id);
+    if (pair && about !== pair.primary.about) return { parent: pair.id, orbit: elements(pair.orbit, orbitAxes(s, pair.primary.id, pair.orbit), periodOf(s, pair.twin.id)),
+      share: id === pair.twin.id ? pair.primary.mass / pair.massKg : -pair.twin.mass / pair.massKg, reach: reach(pair.orbit, massOf(s, id), pair.massKg) };
     const of = inPair.get(id), m = massOf(s, id);
     if (of) { const [a, b] = of.members, other = massOf(s, id === a ? b : a), all = m + other; return { parent: of.id, orbit: elements(of.orbit, orbitAxes(s, null, of.orbit), periodOf(s, of.id)), share: id === a ? -other / all : other / all, reach: reach(of.orbit, m, Math.max(m, other)) }; }
     if (about && own) return { parent: about, orbit: elements(own, orbitAxes(s, about, own), periodOf(s, id)), reach: reach(own, m, massOf(s, about)) };
     return { parent: about, reach: Infinity };
   };
   for (const p of s.pairs) out.push({ id: p.id, name: '', kind: 'middle', ...place(p.id, p.about, null), mu: G * massOf(s, p.id), radius: 0, pole: orbitAxes(s, null, p.orbit)[2] });
+  for (const { id, primary, orbit, massKg } of new Set(twins.values())) out.push({ id, name: '', kind: 'middle', radius: 0, mu: G * massKg,
+    pole: orbitAxes(s, primary.id, orbit)[2], ...place(primary.id, primary.about, primary.orbit) });
   for (const b of s.bodies) {
     const [x, , pole] = equator(s, b), x0 = across(pole), from = atan2(dot(x, cross(pole, x0)), dot(x, x0)) / TAU, locked = b.locked && b.orbit, giant = b.make === 'giant' || b.make === 'neptune', air = airOf(b);
-    out.push({ id: b.id, name: b.name, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : giant ? 'giant' : 'planet', ...place(b.id, b.about, b.orbit), mu: G * b.mass, radius: b.radius, pole,
+    out.push({ id: b.id, name: b.name, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : giant ? 'giant' : 'planet', ...place(b.id, twins.get(b.id)?.id ?? b.about, b.orbit), mu: G * b.mass, radius: b.radius, pole,
       day: locked ? periodOf(s, b.id) : b.day, dayTurn: from + (locked ? b.orbit!.phase + .5 : b.turn), ...(air ? { air } : {}), ...(b.kind === 'star' ? { light: luminosity(b) } : giant ? {} : { relief: 9000 }),
       ...(b.ring ? { rings: [{ name: 'Ring', inner: b.ring.inner, outer: b.ring.outer, tau: b.ring.depth }] } : {}) });
   }

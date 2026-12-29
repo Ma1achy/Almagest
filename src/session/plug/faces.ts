@@ -1,4 +1,5 @@
 import { attemptAsync, broken, failed, type Result } from '../../core/result';
+import { heard } from '../../core/workers/spawn';
 import type { Face, FaceFault, FaceName, Faces, Take, UniverseAsked } from '../../universe/address/faces';
 import type { Plug } from './contract';
 import { circleFrom, giverOf, isOn } from './register';
@@ -16,11 +17,11 @@ export function facesFor(list: readonly Plug[], universe: UniverseAsked) {
       of: asked => own.of(asked),
       moved: hear => {
         const stops: (() => void)[] = [];
-        let heard = true;
+        let listening = true;
         const listen = (face: Face<unknown>) => { const stop = face.moved?.(hear); if (stop) stops.push(stop); };
         listen(own);
-        for (const face of from) void find(face, asker).then(told => { if (told.ok && heard) listen(told.value); });
-        return () => { heard = false; for (const stop of stops) stop(); };
+        for (const face of from) heard(find(face, asker).then(told => { if (told.ok && listening) listen(told.value); }), 'Word of a change to ' + face);
+        return () => { listening = false; for (const stop of stops) stop(); };
       },
     };
     return heardFrom as Faces[F];
