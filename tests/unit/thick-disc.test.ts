@@ -4,14 +4,14 @@
  */
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
-import { discOf, makeTables, useCore } from '../../src/kinds/black-hole/index';
+import { discOf, makeTables, useCore } from '../../src/photometric/body/hole/index';
 import { DISCS } from '../../src/universe/systems/hole';
 const known = JSON.parse(readFileSync(new URL('./data-thick-disc.json', import.meta.url), 'utf8')) as { width: number; height: number; step: number; first: [number, number]; halves: { rows: [number, number]; study: number[]; drawn: number[] }[] };
 let upper: number[], lower: number[]; const sum = (v: readonly number[]) => v.reduce((a, x) => a + x, 0);
 beforeAll(async () => {
-  const b = readFileSync(new URL('../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+  const b = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
   const d = DISCS.thick, disc = await makeTables(discOf('thick', d.massSun, d.eddington, 1)); disc.bands(null);
-  // The study's camera (kinds/black-hole/core/examples/picture.rs): its distances are isotropic ones, also in its time; two rays a side for each pixel.
+  // The study's camera (core/examples/picture.rs): its distances are isotropic ones, also in its time; two rays a side for each pixel.
   const { width: w, height: h, step, first } = known, far = 110, i = 5 * Math.PI / 180, r = far + 1 + .25 / far, p = 2 * Math.tan(24 * Math.PI / 180) / w, time = 1e5 - 1 - .25 / far;
   const half = ([lo, hi]: [number, number]) => {
     const rays: number[] = []; let n = 0;

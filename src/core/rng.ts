@@ -39,3 +39,11 @@ export function u32ToUnit(u: number): number {
 export function randF32(seed: number, stream: number, index: number, draw: number): number {
   return u32ToUnit(randU32(seed, stream, index, draw));
 }
+
+/** The same for three words. */
+export function pcg3d(a: number, b: number, c: number): [number, number, number] {
+  let x = (Math.imul(a, 1664525) + 1013904223) >>> 0, y = (Math.imul(b, 1664525) + 1013904223) >>> 0, z = (Math.imul(c, 1664525) + 1013904223) >>> 0;
+  const stir = () => { x = (x + Math.imul(y, z)) >>> 0; y = (y + Math.imul(z, x)) >>> 0; z = (z + Math.imul(x, y)) >>> 0; };
+  stir(); x = (x ^ x >>> 16) >>> 0; y = (y ^ y >>> 16) >>> 0; z = (z ^ z >>> 16) >>> 0; stir();
+  return [x, y, z];
+}

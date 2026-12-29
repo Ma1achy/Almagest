@@ -1,0 +1,13 @@
+[package]
+name = "shared"
+version = "0.1.0"
+edition = "2021"
+description = "Maths, chance and noise that the makers of land, sea, life and weather have in common"
+
+[lib]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

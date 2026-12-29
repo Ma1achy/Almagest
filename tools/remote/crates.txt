@@ -1,0 +1,23 @@
+alien-seas/core alien_seas alien-seas/alien-seas.wasm
+alien/old/rock-world/core rock_place alien/rock.wasm
+alien/old/sky-islands/core sky_isles alien/sky-isles.wasm
+early/core early early/early.wasm simd
+fauna/cast/core cast fauna/cast/cast.wasm
+fauna/core fauna fauna/fauna.wasm
+fauna/flesh/core flesh fauna/flesh/flesh.wasm
+fauna/motion/core rosse_motion fauna/motion/motion.wasm
+flora/fungi fungi flora/fungi.wasm
+flora/small-green small_green flora/small-green.wasm
+ground/core ground ground/ground.wasm
+ground/niches niches ground/niches.wasm
+ground/rivers rivers ground/rivers.wasm
+ground/valley valley ground/valley.wasm
+land-makers/crags/core crags land-makers/crags/crags.wasm
+land-makers/faults/core faults land-makers/faults/faults.wasm
+land-makers/geology/core geology land-makers/geology/geology.wasm
+made/core made made/made.wasm
+photometric/body/birth/core planet_disc photometric/body/birth/planet-disc.wasm
+photometric/body/hole/core hole_disc photometric/body/hole/hole-disc.wasm
+photometric/lens/metric/core space_times photometric/lens/metric/space-times.wasm
+sea-maker/core sea sea-maker/sea.wasm
+weather/core weather weather/weather.wasm

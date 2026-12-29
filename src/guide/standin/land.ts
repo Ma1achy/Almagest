@@ -2,7 +2,8 @@
  * STAND-IN. Maps of a world with ground, coarse (160 x 80), from its state alone. The real ones come from the planet's own generators; the finder
  * in places.ts only knows the type `Ground`. Good enough to ask where water falls and which crater is oldest; not good enough to look at.
  */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { share, stirLand } from '../../core/stirs';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { cos, exp, log, pow, sin } from '../../universe/det';
 import type { State } from './world';
 
@@ -29,7 +30,7 @@ const dir = (lat: number, lon: number): [number, number, number] => { const c = 
 /** Square of the straight line between two places on a ball of radius 1. */
 const apart2 = (a: readonly number[], b: readonly number[]) => (a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2;
 
-function hash(k: number, x: number, y: number, z: number) { let h = k ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; }
+function hash(k: number, x: number, y: number, z: number) { return share(stirLand(k ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(z, 0xc2b2ae35))); }
 function noise(k: number, x: number, y: number, z: number) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = (t: number) => t * t * (3 - 2 * t), a = f(x - X), b = f(y - Y), c = f(z - Z), at = (i: number, j: number, l: number) => hash(k, X + i, Y + j, Z + l), m = (p: number, q: number, t: number) => p + (q - p) * t;
   return m(m(m(at(0, 0, 0), at(1, 0, 0), a), m(at(0, 1, 0), at(1, 1, 0), a), b), m(m(at(0, 0, 1), at(1, 0, 1), a), m(at(0, 1, 1), at(1, 1, 1), a), b), c) * 2 - 1;
