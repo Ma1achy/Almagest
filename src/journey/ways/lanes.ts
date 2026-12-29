@@ -24,6 +24,7 @@ export interface ShipEndpoint {
   altitudeM?: number;
   latRad?: number;
   lonRad?: number;
+  heightM?: number;
   nearDir?: Vec3;
   station?: DockingTarget;
 }
@@ -83,7 +84,7 @@ const gentle = (ship: WayBodyRecord, share: number, most: number) => Math.min(sh
 
 interface Lift { readonly pieces: AnyPiece[]; readonly dv: number; readonly site?: LandingSite }
 function liftOff(ship: WayBodyRecord, from: ShipEndpoint, orbitM: number, when: Moment, sys: System, ground?: WayGroundSource): Result<Lift, NoShipWay> {
-  let { latRad, lonRad } = from, heightM = 0, site: LandingSite | undefined;
+  let { latRad, lonRad, heightM = 0 } = from, site: LandingSite | undefined;
   if ((latRad === undefined || lonRad === undefined) && ground) {
     site = chooseLandingSites(ship, from.worldId, sys, ground, when, { nearDir: from.nearDir })[0];
     if (!site) return none(`no safe launch site on ${from.worldId}`);

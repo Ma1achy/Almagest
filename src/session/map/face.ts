@@ -1,4 +1,6 @@
+import { add } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
+import type { TripOrder } from '../../journey/trip/order';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, Face, PlaceAsked, Take } from '../../universe/address/faces';
 import { HOME } from '../../universe/address/home';
@@ -6,8 +8,8 @@ import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceKey, type PlaceParts } 
 import { keyOf } from '../../universe/rows';
 import type { JourneyOrder } from '../../journey/ship/gives';
 import { framing, lensOf, roundLength, type MapCamera, type Stand } from './camera';
-import { courseOnMap } from './course';
-import type { MapOf, MapPath, MapPicture, MapViewport } from './gives';
+import { courseOnMap, routeOnMap } from './course';
+import type { MapOf, MapPath, MapPicture, MapRoute, MapViewport } from './gives';
 import { webNode } from './levels/web';
 import { pickMark, PlaceTree, type PlaceNode } from './tree';
 
@@ -67,6 +69,13 @@ export function mapFace(take: Take): Face<MapOf> {
         return found.ok ? succeeded(pickMark(found.value.marks, xPx, yPx)) : found;
       },
       course: (from: PlaceKey, order: JourneyOrder, most: number) => courseOnMap(take, asked.moment, address, from, order, most),
+      async route(order: TripOrder, most: number): Promise<Answer<MapRoute>> {
+        await standing;
+        if (!stood?.ok) return stood ?? failed({ kind: 'part-not-in-yet', what: 'the place of the map' });
+        if (!chain.length) return failed({ kind: 'outside-law', law: 'route chart', says: 'Draw a route on the map of a galaxy or of a place inside one' });
+        const originM = stood.value.chain.slice(2).reduce<Vec3>((sum, node) => add(sum, node.atM), [0, 0, 0]);
+        return routeOnMap(take, order, address, originM, most);
+      },
     });
   } };
 }

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { succeeded } from '../../../../src/core/result';
 import ages from '../../../../src/session/ages/plug';
+import { stopOf } from '../../../../src/journey/trip/order';
 import { zoomed } from '../../../../src/session/map/camera';
 import map from '../../../../src/session/map/plug';
 import type { Plug } from '../../../../src/session/plug/contract';
@@ -30,9 +31,10 @@ const sky: Plug = {
     'star-tree': { open: async () => ({ of: async () => succeeded({
       near: () => [{ address: star, place: [14, -1, 0, 0, 16403], atPc: [8000, 0, 0], massSun: .08, ageGyr: 6, lightLsunR: .16 }],
       starsPerPc3: () => succeeded(.1),
+      branches: { cells: [], clusters: [], star: () => succeeded({ address: star, place: [14, -1, 0, 0, 16403], atPc: [8000, 0, 0], massSun: .08, ageGyr: 6, lightLsunR: .16, ironDex: 0 }) } as never,
     }) }) },
     ground: { open: async () => ({ of: async () => succeeded({
-      radiusM, at: ({ direction }: { direction: readonly number[] }) => succeeded({ heightM: 10, normal: [...direction], rockId: 'basalt', looseM: 0, flowM3S: direction[2]! > 0 ? 3 : 0 }),
+      radiusM, at: ({ direction }) => succeeded({ heightM: 10, normal: direction, rockId: 'basalt', looseM: 0, flowM3S: direction[2] > 0 ? 3 : 0 }),
     }) }) },
   },
 };
@@ -81,3 +83,19 @@ it('refuses a viewport and a span it cannot draw', async () => {
   const picture = valueOf(await system.settle(view));
   expect(system.view(view, { ...picture.camera, spanM: 0 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });
+
+it('plans a route from a marked spot of the ground and draws it on the galaxy map', async () => {
+  const born = valueOf(await valueOf(await open()('births')).of({ address: star, moment }));
+  radiusM = born.system.bodies.find(body => body.id === 'A5')!.radius;
+  const world = placeKey({ ...valueOf(placeParts(star)), body: 'A5' });
+  const body = await of(world);
+  const globe = valueOf(await body.settle(view));
+  const mark = globe.marks.find(mark => mark.address.startsWith(world + '>ground '))!;
+  const from = valueOf(stopOf(mark.address));
+  expect(from.address).toBe(world);
+  expect(from.spot).toBeDefined();
+  const galaxyMap = await of(galaxy);
+  const { itinerary, path } = valueOf(await galaxyMap.route({ from, to: { address: star + '>A3' }, pushMps2: 12, departMoment: moment }, 32));
+  expect(itinerary.legs.map(leg => leg.kind)).toEqual(['transfer']);
+  expect(path.pointsM).toHaveLength(32);
+}, 300_000);

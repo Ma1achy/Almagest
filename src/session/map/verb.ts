@@ -2,6 +2,7 @@ import { failed, type Result } from '../../core/result';
 import { defaultCamera } from '../../engine/render/camera/flight/state';
 import { placeParts } from '../../universe/address/place-key';
 import type { VerbAsk, VerbFault } from '../plug/contract';
+import { shipPushMps2, stopOf } from '../../journey/trip/order';
 import { turned, zoomed, type MapCamera } from './camera';
 
 const use = (say: string): Result<never, Extract<VerbFault, { kind: 'usage' }>> => failed({ kind: 'usage', say });
@@ -19,7 +20,13 @@ export async function mapVerb({ args, flags, address: visited, moment, take, vis
   const opened = await face.value.of({ address, moment });
   if (!opened.ok) return opened;
   const map = opened.value, most = Number(flags.most ?? 160);
-  if (action === 'course') return map.course(address, { to: x!, mode: 'coast', land: flags.land !== undefined }, most);
+  if (action === 'course') {
+    const from = stopOf(address), to = stopOf(x!);
+    if (!from.ok || !to.ok) return use('Choose two place keys');
+    const starOf = (key: string) => key.split('>').slice(0, 2).join('>');
+    if (!from.value.spot && !to.value.spot && starOf(address) === starOf(x!)) return map.course(address, { to: x!, mode: 'coast', land: flags.land !== undefined }, most);
+    return map.route({ from: from.value, to: to.value, pushMps2: Number(flags.push ?? shipPushMps2()), departMoment: moment }, most);
+  }
   const camera = visit?.camera() ?? defaultCamera();
   const viewport = { widthPx: Number(flags.width ?? camera.width), heightPx: Number(flags.height ?? camera.height), most };
   const first = await map.settle(viewport);

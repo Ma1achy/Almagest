@@ -26,7 +26,7 @@ export interface DockingPlan {
 export interface NoDocking { readonly kind: 'no-docking'; readonly why: string }
 const none = (why: string): Result<never, NoDocking> => failed({ kind: 'no-docking', why });
 
-function integrateMeetDv(piece: Meet, samples = 32): number {
+export function meetDv(piece: Meet, samples = 32): number {
   let dv = 0;
   const dt = (piece.t1 - piece.t0) / samples;
   for (let i = 0; i < samples; i++) {
@@ -140,7 +140,7 @@ export function planApproachAndDock(
   const finalDock = meetSoonest(target.frameWorldId, cursorT, cursorState, portGoal, dockPush);
   pieces.push(finalDock);
 
-  const totalDvMps = pieces.reduce((sum, p) => sum + integrateMeetDv(p), 0);
+  const totalDvMps = pieces.reduce((sum, p) => sum + meetDv(p), 0);
   if (totalDvMps > space.maxDeltaVMps) return none(`docking needs ${totalDvMps.toFixed(1)} m/s, and it carries ${space.maxDeltaVMps}`);
 
   const clearance = minClearanceOverPieces(pieces, target, shipRadiusM, sys);

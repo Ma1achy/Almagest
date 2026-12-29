@@ -3,6 +3,8 @@ import type { Answer, AnswerFault } from '../../universe/address/faces';
 import type { PlaceKey } from '../../universe/address/place-key';
 import type { AddressedJourney, JourneyOrder } from '../../journey/ship/gives';
 import type { MapCamera } from './camera';
+import type { TripOrder } from '../../journey/trip/order';
+import type { itinerary } from '../../journey/trip/itinerary';
 
 export interface MapViewport { readonly widthPx: number; readonly heightPx: number; readonly most: number }
 export interface MapMark {
@@ -17,6 +19,7 @@ export interface MapMark {
   readonly depthM: number;
 }
 export interface MapPath { readonly address: PlaceKey; readonly pointsM: readonly Vec3[] }
+export interface MapRoute { readonly itinerary: ReturnType<typeof itinerary>; readonly path: MapPath }
 export interface MapCourse { readonly journey: AddressedJourney; readonly path: MapPath }
 export interface MapPicture {
   readonly address: PlaceKey;
@@ -32,6 +35,7 @@ export interface MapOf {
   settle(viewport: MapViewport, camera?: MapCamera): Promise<Answer<MapPicture>>;
   pick(viewport: MapViewport, xPx: number, yPx: number, camera?: MapCamera): Answer<MapMark | null>;
   course(from: PlaceKey, order: JourneyOrder, most: number): Promise<Answer<MapCourse>>;
+  route(order: TripOrder, most: number): Promise<Answer<MapRoute>>;
 }
 
 declare module '../../universe/address/faces' {
