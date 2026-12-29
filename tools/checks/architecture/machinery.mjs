@@ -5,6 +5,7 @@ export const MACHINERY_SAYS = {
   'wasm-load': 'Compiled code loaded here fails without a named error. Load it through src/core/loading/wasm.ts.',
   'raw-worker': 'A worker started here can stop unseen. Start it through spawn() in src/core/workers/spawn.ts, or a crew.',
   'deaf-worker': 'A worker that waits for a top-level await loses the questions asked before. Listen first and import inside the listener.',
+  'page-only-config': 'The build configuration runs in Node, where import.meta.glob does not exist. Take what it needs from a file that reaches no glob.',
   'inline-cache': 'A cache with a limit is written once. Use BoundedMap or putBounded from src/core/memory/cache.ts.',
   'png-writer': 'PNG files are written in one place. Use src/names/picture/png.ts on the page and tools/cli/png.mjs in tools.',
   'cli-studies': 'tools/cli may not import tools/studies. Move shared code into tools/cli/ instead.',
@@ -41,25 +42,37 @@ const homeOf = (files, from, path) => {
   return [at, at + '.ts', at + '/index.ts'].find(f => files.has(f));
 };
 
-function deafWorkers(files) {
+const PAGE_GLOB = /\bimport\.meta\.glob\s*[<(]/;
+const CONFIG = /(?:^|\/)(?:vite\.|vitest\.)?config\.(?:ts|mjs)$/;
+
+function firstReached(files, entry, pattern) {
+  const seen = new Set([entry]);
+  for (const file of seen) {
+    const source = files.get(file);
+    if (pattern.test(source)) return file;
+    for (const [, path] of source.matchAll(STATIC_IMPORT)) { const next = homeOf(files, file, path); if (next) seen.add(next); }
+  }
+  return null;
+}
+
+/** Wants every file at once: the way from an entry crosses from tools/ into src/. */
+export function entryPlaces(files) {
   const faults = [];
-  for (const worker of files.keys()) {
-    if (!/(?:^|[./])worker\.ts$/.test(worker) || !worker.startsWith('src/')) continue;
-    const seen = new Set([worker]);
-    for (const file of seen) {
-      const source = files.get(file);
-      if (TOP_AWAIT.test(source)) {
-        faults.push({ rule: 'deaf-worker', file: worker, line: 1, what: `waits for ${file}`, key: `${worker}: waits for ${file}` });
-        break;
-      }
-      for (const [, path] of source.matchAll(STATIC_IMPORT)) { const next = homeOf(files, file, path); if (next) seen.add(next); }
+  const add = (rule, file, what) => faults.push({ rule, file, line: 1, what, key: `${file}: ${what}` });
+  for (const entry of files.keys()) {
+    if (entry.startsWith('src/') && /(?:^|[./])worker\.ts$/.test(entry)) {
+      const late = firstReached(files, entry, TOP_AWAIT);
+      if (late) add('deaf-worker', entry, `waits for ${late}`);
+    } else if (CONFIG.test(entry)) {
+      const glob = firstReached(files, entry, PAGE_GLOB);
+      if (glob) add('page-only-config', entry, `reaches ${glob}`);
     }
   }
   return faults;
 }
 
 export function machineryPlaces(files) {
-  const faults = deafWorkers(files);
+  const faults = [];
   for (const [file, source] of files) {
     if (!/\.(?:[cm]?[jt]s)$/.test(file) || file.endsWith('.d.ts') || file.endsWith('.d.mts')) continue;
     if (file === 'tools/checks/architecture/machinery.mjs') continue;

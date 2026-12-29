@@ -21,7 +21,7 @@ import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
-import { MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
+import { entryPlaces, MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
 import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
 import { PHYSICS_SAYS, physicsPlaces } from './architecture/physics-layers.mjs';
 import { ENGINE_SAYS, enginePlaces } from './architecture/engine-layers.mjs';
@@ -256,7 +256,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
   const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
-  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

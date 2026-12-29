@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { machineryPlaces } from './machinery.mjs';
+import { entryPlaces, machineryPlaces } from './machinery.mjs';
 
 const faults = (file, source) => machineryPlaces(new Map([[file, source]]));
 
@@ -84,7 +84,14 @@ it('rejects inline new WebAssembly.Instance(new WebAssembly.Module(...)) in unit
 
 it('rejects a worker that stands behind a top-level await and allows one that listens first', () => {
   const waits = ['src/a/late.ts', 'export const table = await load();'], by = ['src/a/by.ts', "import { table } from './late';"];
-  const found = source => machineryPlaces(new Map([['src/a/b.worker.ts', source], by, waits]));
+  const found = source => entryPlaces(new Map([['src/a/b.worker.ts', source], by, waits]));
   expect(found("import { x } from './by';\nself.onmessage = () => x;")).toEqual([expect.objectContaining({ rule: 'deaf-worker', what: 'waits for src/a/late.ts' })]);
   expect(found("import type { x } from './by';\nself.onmessage = async () => { await import('./by'); };")).toEqual([]);
+});
+
+it('rejects a build configuration that reaches import.meta.glob and allows a type from the same file', () => {
+  const glob = ['src/a/cards.ts', "export const cards = import.meta.glob<Card>('./*.ts', { eager: true });"];
+  const found = source => entryPlaces(new Map([['vite.config.ts', "import { x } from './src/a/by';"], ['src/a/by.ts', source], glob]));
+  expect(found("import { cards } from './cards';")).toEqual([expect.objectContaining({ rule: 'page-only-config', file: 'vite.config.ts', what: 'reaches src/a/cards.ts' })]);
+  expect(found("import type { Card } from './cards';")).toEqual([]);
 });

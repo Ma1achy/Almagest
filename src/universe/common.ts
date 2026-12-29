@@ -1,11 +1,10 @@
 import { enrich } from './elements';
 import { byName, draw } from '../core/random/chain';
+import { FIRST_STARS_GYR } from './time/limit';
 import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];
-// source: oldestStar, the first stars shone some 200 million years after the beginning.
-export const FIRST_STARS_GYR = .2;
 export interface Law { name: string; unit: string; usual: number; least: number; most: number; step: number; none(v: number): string | null }
 export type LawKey = 'planets' | 'wet' | 'metals' | 'began' | 'mergers' | 'gas' | 'cooling' | 'giants' | 'multiples';
 export interface OrderedLaw extends Law { readonly order: number }
@@ -23,10 +22,6 @@ export type Settings = { -readonly [K in Kind | LawKey]?: number } & { systems?:
 export const lawful = (k: LawKey, x: unknown): number => onStep(LAWS[k], x);
 export function onStep(l: Pick<Law, 'usual' | 'least' | 'most' | 'step'>, x: unknown): number { return typeof x === 'number' && Number.isFinite(x) ? Number((l.least + l.step * Math.round((Math.min(l.most, Math.max(l.least, x)) - l.least) / l.step)).toFixed(4)) : l.usual; }
 export function lawsOf(how: Common): { [K in LawKey]?: number } { const out: { [K in LawKey]?: number } = {}; for (const k of LAW_KEYS) if (how[k] !== undefined) out[k] = how[k]; return out; }
-export type GalaxyCauses = Pick<Common, 'mergers' | 'gas' | 'cooling'>;
-export function galaxiesOf({ mergers, gas, cooling }: GalaxyCauses): GalaxyCauses | undefined {
-  return mergers === undefined && gas === undefined && cooling === undefined ? undefined : { mergers, gas, cooling };
-}
 export const sameSky = (a: Common, b: Common) => a.began === b.began && a.mergers === b.mergers && a.gas === b.gas && a.cooling === b.cooling;
 export const sameLaws = (a: Common, b: Common) => LAW_KEYS.every(k => a[k] === b[k]) && JSON.stringify(a.systems) === JSON.stringify(b.systems);
 function ofSystems(given: unknown): Readonly<Record<string, number>> | undefined {

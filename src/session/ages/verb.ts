@@ -8,7 +8,8 @@ import { seenAt } from '../../universe/ages/seen';
 import { catalogueKey, openCatalogue, type Sky } from '../../universe/catalogue';
 import { written, type Moment } from '../../universe/time/clock';
 import { elapsedGyr, timeLimitWords } from '../../universe/time/now';
-import { galaxiesOf, NONE, type Common } from '../../universe/common';
+import { NONE, type Common } from '../../universe/common';
+import { galaxiesOf } from '../../universe/census/causes';
 import type { Address } from '../../universe/interface';
 import { AU, SUN_KG } from '../../universe/systems/record';
 

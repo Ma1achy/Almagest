@@ -25,7 +25,7 @@ import { family, memberAt, momentAt, orbit, type Member, type Moment } from './m
 import { release } from '../kernels';
 import { massOfRung } from '../web/peaks';
 import { standShares, standsPerOctant, tileMpc, type Stood } from '../web/stands';
-import { galaxiesOf, type GalaxyCauses } from '../common';
+import { galaxiesOf, type GalaxyCauses } from '../census/causes';
 import { TODAY, type Now } from '../time/now';
 import { FINEST, Web } from '../web/tree';
 

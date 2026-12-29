@@ -10,7 +10,7 @@ import { GROW_S } from '../../engine/run/level/growth';
 import { classifyFrustum, webFrustum, type Box } from '../../engine/render/level/web';
 import { WebSea } from '../../engine/render/web/sea';
 import { webTileJobs, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
-import type { GalaxyCauses } from '../../universe/common';
+import type { GalaxyCauses } from '../../universe/census/causes';
 import { TODAY, type Now } from '../../universe/time/now';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';

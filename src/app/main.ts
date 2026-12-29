@@ -72,17 +72,17 @@ function launch(place: import('../session/workers/address').Destination, time: M
       session.look?.frame(now);
       const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
       visit.drawn(!!frame);
-      const flat = session.flat;
+      const flat = session.flat, answer = flat?.answer;
       if (frame || flat?.numbers.error) showTitle();
       const epoch = litNowAt(place.how ?? NONE, session.clock.now);
       if (!epoch.ok) status.value = timeLimitWords(epoch.error);
-      else if (flat?.answer?.reading.eye.address === session.address && flat.answer.galaxyTime && !flat.answer.galaxyTime.ok) {
-        status.value = flat.answer.galaxyTime.error.kind === 'merged' ? 'This galaxy has merged, so its last position is kept.' :
+      else if (answer?.galaxyTime && !answer.galaxyTime.ok && answer.reading.eye.address === session.address) {
+        status.value = answer.galaxyTime.error.kind === 'merged' ? 'This galaxy has merged, so its last position is kept.' :
           'This galaxy has no place at this time, so its last position is kept.';
       }
       else if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
       else if (kept) status.value = kept;
-      else if (frame) status.value = frame.held ? 'Making the galaxy' : flat?.answer?.reading.eye.address ?? '';
+      else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
     await session.gpu.connect();
   }

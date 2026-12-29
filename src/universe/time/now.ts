@@ -1,6 +1,6 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import { FIRST_STARS_GYR, type Common } from '../common';
-import { FURTHEST_GYR } from './limit';
+import type { Common } from '../common';
+import { FIRST_STARS_GYR, FURTHEST_GYR } from './limit';
 import { ETA_LAW_END, snap } from './epochs';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { seconds, YEAR_S, YEAR_STEPS, type Moment } from './clock';

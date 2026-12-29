@@ -1,6 +1,6 @@
 import { catalogueKey, openCatalogue, type Sky } from '../../../universe/catalogue';
 import type { FarEntries, LatticeCell, Vec3 } from '../../../universe/interface';
-import type { GalaxyCauses } from '../../../universe/common';
+import type { GalaxyCauses } from '../../../universe/census/causes';
 import { TODAY, type Now } from '../../../universe/time/now';
 import { FINEST } from '../../../universe/web/tree';
 import type { JobSource } from '../../run/jobs/queue';
