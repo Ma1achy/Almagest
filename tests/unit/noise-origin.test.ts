@@ -3,16 +3,16 @@
 // anchor rows; tests/noise-origin.spec.ts holds the same on a GPU in f32.
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
-import { SAMPLE_WGSL as sample } from '../../src/engine/volume/sample-wgsl';
-import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/makers/galaxy/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/makers/galaxy/physics/dust/field';
-import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/makers/galaxy/physics/dust/gamer';
-import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/engine/volume/layout';
-import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/engine/volume/origin';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { VtTree } from '../../src/engine/volume/tree';
+import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
+import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
+import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
+import { LUT_SLICES, GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/photometric/physics/dust/gamer';
+import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
+import { sceneFrame } from '../../src/photometric/scene/frames';
+import { VtTree } from '../../src/photometric/volume/tree';
 import { cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
 import { lcg } from './vt-fixture';
 
@@ -93,6 +93,7 @@ describe('noise anchor', () => {
           var<private> vt_sys_row: u32 = 0u;
           var<private> u_dust_field: DustFieldParams;
           fn dust_mid(mid: f32) -> f32 { return mid; }
+fn dust_rise() -> f32 { return 0.0; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
           ${shear}
           @compute @workgroup_size(1) fn main() {
@@ -159,6 +160,7 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
         var<private> octave: u32 = 0u;
         var<private> u_dust_field: DustFieldParams;
         fn dust_mid(mid: f32) -> f32 { return mid; }
+fn dust_rise() -> f32 { return 0.0; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
         ${sample.match(/fn dust_anchor[\s\S]*?\n\}\n(?=\n)/)![0]}
         @compute @workgroup_size(1) fn main() {
@@ -184,7 +186,7 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y +
       cases.forEach((c, i) => {
         const drawn: Drawn | undefined = c.inner ? { at: c.at, inner: c.inner, stretch: c.stretch } : undefined, sums = (fp: number) => gamerSum({ ...P, depth: c.depth }, GAMER_DEFAULTS, c.born, fp, shear(PARTS[c.set]!), drawn);
         // The stand-in table (dust_tile above) at the shader's texel coordinates.
-        const whole = (fp: number) => Math.exp(sums(fp).reduce((t, { zr, su }, b) => t + (su >= 1 ? 0 : Math.min(1 - .5 / 64, Math.max(.5 / 64, Math.sqrt(Math.min(zr, 8) / 8))) + 2 * (su * 63 + .5) / 64 + .5 * (b + .5) / 4), 0));
+        const whole = (fp: number) => Math.exp(sums(fp).reduce((t, { zr, su }, b) => t + (su >= 1 ? 0 : Math.min(1 - .5 / 64, Math.max(.5 / 64, Math.sqrt(Math.min(zr, 8) / 8))) + 2 * (su * 63 + .5) / 64 + .5 * (b + .5) / LUT_SLICES), 0));
         [c.fp, 2 * c.fp].forEach((fp, j) => expect(result[12 * i + 8 + j]! / whole(fp), `case ${i} whole ${j}`).toBeCloseTo(1, 2));
         sums(c.fp).forEach((want, b) => {
           expect(Math.abs(result[12 * i + 2 * b]! - want.zr), `case ${i} band ${b}`).toBeLessThan(2e-3);

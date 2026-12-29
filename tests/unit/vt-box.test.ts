@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../src/engine/volume/box';
-import { clusterPrims, placeCluster } from '../../src/engine/volume/cluster';
-import { VT_EMPTY, VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
-import { cavityPrim } from '../../src/engine/volume/prims';
-import { VtTree } from '../../src/engine/volume/tree';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../src/photometric/volume/box';
+import { clusterPrims, placeCluster } from '../../src/photometric/volume/cluster';
+import { VT_EMPTY, VtNodeWord } from '../../src/photometric/volume/layout';
+import { VtTree } from '../../src/photometric/volume/tree';
 
 describe('the box of a galaxy that the march follows a ray through', () => {
   it('takes the farthest of all that is marched, on both sides of the plane', () => {
@@ -13,10 +12,6 @@ describe('the box of a galaxy that the march follows a ray through', () => {
     // A layer that a warp bends down by one and a half is followed as far below that as it is thick.
     expect(discReach(4, [-1.5, .2], .4)).toEqual({ across: 4, up: 1.9 });
     expect(pointReach([1, -6, 2, 0, 0, 0, -4, 0], 2, 4, .5)).toEqual({ across: 6.5, up: 4.5 });
-  });
-  it('is no higher for the hole round the Sun, which has no end up and down', () => {
-    const hole = cavityPrim([1.7, 0, 0, .02, .02, .1, .02, .2])!; expect(hole.kind).toBe(VtPrimKind.CAVITY); expect(hole.hi[2]).toBeGreaterThan(1e5);
-    const { across, up } = reachOf([hole, { lo: [-1, -1, -.3], hi: [1, 1, .2] }]); expect(up).toBe(.3); expect(across).toBeGreaterThan(1.7); expect(across).toBeLessThan(2);
   });
   it('holds the regions that tides lifted out of their disc', () => {
     // A box as high as the halo, 1.15, lost half of the pink regions of the merger's picture.

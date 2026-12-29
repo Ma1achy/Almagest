@@ -1,13 +1,14 @@
 import { expect, it, vi } from 'vitest';
-import { freeRetired } from '../../src/engine/gpu/retired';
-import { defaultParams } from '../../src/makers/galaxy/procedural';
-import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { VolumetricLightingCompiler } from '../../src/engine/volume/volumetric-lighting';
+import { freeRetired } from '../../src/photometric/gpu/retired';
+import { defaultParams } from '../../src/photometric/procedural';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { VtHost, vtSceneVolume } from '../../src/engine/volume/host';
-import { VtPrimKind } from '../../src/engine/volume/layout';
-import { VtTree } from '../../src/engine/volume/tree';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
+import type { CameraState } from '../../src/core/camera';
+import { VtHost, vtSceneVolume } from '../../src/photometric/volume/host';
+import { VtPrimKind } from '../../src/photometric/volume/layout';
+import { VtTree } from '../../src/photometric/volume/tree';
+import type { VtPrimSource } from '../../src/photometric/volume/prims';
 type V3 = [number, number, number];
 
 // Scene builds overlap. One that was superseded can finish last, and must
@@ -60,7 +61,7 @@ it('a list of prims that grows within a frame leaves the buffer that the frame a
   tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: 2, maxLevel: 6, kpcPerUnit: 1, tableRow: 0, eyeRow: 0 });
   const prims = (n: number) => Array.from({ length: n }, (_, i): VtPrimSource => { const c: V3 = [3 * Math.cos(i), 3 * Math.sin(i), 0]; return { kind: VtPrimKind.SHELL, centre: c, rows: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], params: [0, 1, .01, 0], lo: c.map(x => x - .01) as V3, hi: c.map(x => x + .01) as V3 }; });
   const written: unknown[] = [];
-  const host = Object.assign(Object.create(VtHost.prototype), { prims: buffer(96), nodes: buffer(1), flowsAt: '', flows: { version: '', prims: [] }, study: { id: null, version: 0 },
+  const host = Object.assign(Object.create(VtHost.prototype), { prims: buffer(96), nodes: buffer(1), flowsAt: '', flows: { version: '', prims: [] },
     device: { createBuffer: ({ size }: { size: number }) => buffer(size), queue: { writeBuffer: (b: unknown) => written.push(b) } } });
   const scene = { tree, prims: [prims(4)], primsAt: -1, bg: 1, fillBg: 1 } as { tree: VtTree; prims: VtPrimSource[][]; primsAt: number; bg?: number; fillBg?: number };
   host.upload(scene);
@@ -99,10 +100,11 @@ it('hides cluster prims while a tree of another catalogue is still building', ()
 
 it('builds the tree from the same volume whether the dust is shown or not', () => {
   const params = defaultParams({ dust: .7 }), ctx = buildGalaxyStructureContext(params);
+  const camera = { inclDeg: 40, azDeg: 0, paDeg: 0, zoom: 1, width: 640, height: 480, baseScale256: 58, panGal: [0, 0, 0], flyPos: [0, 0, 0] } as unknown as CameraState;
   const compiler = new VolumetricLightingCompiler();
-  const shown = compiler.compile(params, ctx, { ...makeDefaultObs(), enableDust: true });
+  const shown = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: true });
   const on = vtSceneVolume(shown, params.dust);
-  const hidden = compiler.compile(params, ctx, { ...makeDefaultObs(), enableDust: false });
+  const hidden = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: false });
   expect(hidden[3]).toBe(0);
   // The compiler reuses its array; a build reads its input after an await.
   expect(on[3]).toBeCloseTo(.7);

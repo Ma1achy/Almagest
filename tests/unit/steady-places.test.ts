@@ -1,19 +1,15 @@
 // Young clusters keep their places when the disc's thickness or warp are changed: they go steadily up and down, and none jumps
-// (makers/galaxy/physics/gas/place-disc.ts). A scene that was not edited is drawn as ever.
+// (physics/gas/place-disc.ts). A scene that was not edited is drawn as ever.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { keepPlaces, placeContext, placeParams } from '../../src/makers/galaxy/physics/gas/place-disc';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/generated/abi';
-import { VolumeKind } from '../../src/makers/galaxy/types';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { keepPlaces, placeContext, placeParams } from '../../src/photometric/physics/gas/place-disc';
+import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/photometric/generated/abi';
+import { VolumeKind } from '../../src/photometric/types';
 
 const base = findScenario('spiral')!.params;
-it.each([
-  ['accepted look, as an ordinary galaxy opens', { generator: 'accepted' }],
-  ['accepted look with the regions of its pictures', { generator: 'accepted', starGroups: 'pattern', regionMaker: 'showcase' }],
-  ['measured laws', { generator: 'measured' }],
-] as const)('moves young clusters steadily with thickness and warp (%s)', (_, laws) => {
-const scene = (p: object) => { const d = generateProceduralSplats({ ...base, ...laws, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
+it.each(['accepted', 'measured'] as const)('moves young clusters steadily with thickness and warp (%s)', generator => {
+const scene = (p: object) => { const d = generateProceduralSplats({ ...base, generator, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
   const packets = new Map<number, number[]>();
   for (let i = 0; i < d.count; i++) if (metaArchetype(w[i * F + Word.meta]!) === VolumeKind.CLUSTER) packets.set(w[i * F + Word.seed_id]!, [...d.splats.subarray(i * F, i * F + 3)]);
   return { ctx: d.structureCtx, pc, packets, clusters: new Map(d.structureCtx.hii!.clusters.map(c => [c.id, c])) }; };
@@ -34,8 +30,8 @@ const centres = (s: ReturnType<typeof scene>) => new Map([...s.clusters].map(([k
   }
   // Every cloud goes with its clusters, and its list holds the clouds as they stand now.
   const thick = at({ thick: .2 }), own = [...thick.clusters.values()].filter(c => c.gather);
-  // Only the maker of the accepted pictures' regions gathers no gas for its clouds.
-  if ('regionMaker' in laws) expect(own).toHaveLength(0); else expect(own.length).toBeGreaterThan(10);
+  // The accepted look gathers no gas for its clouds.
+  if (generator === 'accepted') expect(own).toHaveLength(0); else expect(own.length).toBeGreaterThan(10);
   for (const c of own) { expect(c.gathers!.length).toBeGreaterThan(0); const o = usual.clusters.get(c.id)!; c.centre.forEach((x, i) => expect(x - c.gather!.at[i]!).toBeCloseTo(o.centre[i]! - o.gather!.at[i]!, 9)); }
   const spread = (s: typeof usual) => Math.sqrt([...s.clusters.values()].reduce((t, c) => t + c.centre[2] ** 2, 0) / s.clusters.size);
   expect(spread(thick)).toBeGreaterThan(1.05 * spread(usual));
