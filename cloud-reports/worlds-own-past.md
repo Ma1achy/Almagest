@@ -71,6 +71,7 @@ Ammonia deck from 0.35 bar, water from 4 bar. 1 bar 188 K, 191 m/s; 10 bar 31 km
 - `universe/ages/addressed.ts`: a new date re-reads the star from the catalogue, about 30 s each; `past` pays it once, `fall` and `locked` once per new date.
 - Bits across machines: `hydrostatic.ts`, `magnetism/loss.ts` and the older interior files use `Math.pow`, `exp` and `**`.
 - `core/physics`: Wien's constant, Koschmieder's 3.912 and the H₂ Rayleigh section belong there; the first two are now written twice.
+- `tools/cli/inspect/every-verb.mjs` and `verb-effects.mjs`: an example and an effect test for `past`, `places`, `locked` and `fall`. `every-verb.test.mjs` already fails on the base; these four add to it.
 - `tools/checks`: list `makers/cosmos/interiors` among the exact files once the above is done.
 
 ## Gone
@@ -81,5 +82,4 @@ Ammonia deck from 0.35 bar, water from 4 bar. 1 bar 188 K, 191 m/s; 10 bar 31 km
 
 - `tsc --noEmit`, `npm run rules`: no new errors or places; both already fail on the base, `pr/bones-2`.
 - `npm run promises`, `npm run validate:wgsl`: pass. `almagest help` lists the four verbs.
-- `npm run test:unit`: stopped at a 50 minute cap with 1095 files not reached. The 64 files that had failures fail on the untouched base too, test for test; no failure is new.
-- The files that import what changed (`vitest related`) were still running when this was written.
+- `npm run test:unit`: one run stopped at a 50 minute cap, so the files it missed that import what changed were run in batches, and every failing file was run again on the base. Each failing test on this branch also fails on the base, with the same message apart from two byte counts and two lists: `layout.test.mjs` (two places of mine, since renamed) and `every-verb.test.mjs` (see Needs). Files that do not import what changed and were missed by the capped run were not run.
