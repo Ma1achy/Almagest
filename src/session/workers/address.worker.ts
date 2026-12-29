@@ -24,7 +24,7 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const { opened, sky, root, near, now } = result.value, how = data.how ?? NONE, causes = galaxiesOf(how);
   const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); }, undefined, now);
-  const worlds = openPlugs(plugs, how, () => { wake(); });
+  const worlds = openPlugs(plugs, { seed: data.seed, how }, () => { wake(); });
   let crew: Promise<Jobs> | undefined;
   const startCrew = async () => {
     const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);

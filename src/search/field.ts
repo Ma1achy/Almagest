@@ -1,3 +1,4 @@
+import type { Answer, PlaceAsked, Take } from '../universe/address/faces';
 import type { FieldSite } from './field/site';
 
 export const scales = ['universe', 'galaxy', 'nebula', 'system', 'star', 'planet', 'ground', 'things'] as const;
@@ -25,6 +26,7 @@ export interface Field {
   reads: readonly string[];
   legend?: readonly string[];
   sample?: Sample;
+  from?: (asked: PlaceAsked, take: Take) => Promise<Answer<Sample>>;
   science?: Science;
   here?: (site: FieldSite) => unknown;
   kinds?: boolean;

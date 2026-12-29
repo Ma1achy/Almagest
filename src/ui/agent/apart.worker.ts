@@ -5,5 +5,5 @@ self.onmessage = answering(async ({ data: { id, name, ask } }: MessageEvent<Apar
   const [{ plugs }, { facesFor }, { verbNamed }] = await Promise.all([
     import('../../session/plug/cards'), import('../../session/plug/faces'), import('../../session/plug/register')]);
   const { plug, card } = verbNamed(name)!;
-  self.postMessage({ id, told: await card.answer({ ...ask, take: facesFor(plugs, ask.how)(plug) }) });
+  self.postMessage({ id, told: await card.answer({ ...ask, take: facesFor(plugs, ask)(plug) }) });
 });

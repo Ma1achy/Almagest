@@ -1,5 +1,9 @@
 import type { ViewCard } from '../../core/plugs/views';
 import type { Result } from '../../core/result';
+import type { CameraState } from '../../engine/render/camera/flight/state';
+import type { FlatFrame, Host, HostName } from '../../engine/render/frame/hosts';
+import type { Lease } from '../../engine/render/gpu/context.gpu';
+import type { ChangeValue } from '../../names/change/record';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { JobSource } from '../../engine/run/jobs/queue';
@@ -7,17 +11,17 @@ import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
 import type { Common, Law, OrderedLaw } from '../../universe/common';
-import type { FaceFault, FaceName, Faces, Take } from '../../universe/address/faces';
+import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '../../universe/address/faces';
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
-  open(take: Take): Promise<Faces[F]>;
+  open(take: Take, universe: UniverseAsked): Promise<Faces[F]>;
 }
 export type { ViewCard };
-export type VerbFault = FaceFault | { readonly kind: 'usage'; readonly say: string };
+export type VerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 export interface Live {
   readonly build?: string;
   measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
@@ -26,6 +30,13 @@ export interface Live {
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;
+}
+export interface Visit {
+  camera(): CameraState;
+  look(camera: CameraState): void;
+  setMoment(moment: Moment): void;
+  go(address: string): Promise<Answer<void>>;
+  change(address: string, key: string, value: ChangeValue): Answer<void>;
 }
 export interface VerbAsk {
   readonly live?: Live;
@@ -39,6 +50,7 @@ export interface VerbAsk {
   readonly system?: StarSystem;
   readonly take: Take;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
+  readonly visit?: Visit;
 }
 export interface VerbCard {
   readonly name: string;
@@ -82,7 +94,8 @@ export interface Plug {
   readonly reads?: readonly FaceName[];
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
   readonly world?: { readonly under?: readonly HostLevel[]; open(host: WorldHost): Promise<OpenWorld> };
-  readonly fields?: { readonly science?: Science; readonly order?: number; open(take: Take): Promise<readonly Field[]> };
+  readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take): Promise<Host<FlatFrame>> };
+  readonly fields?: { readonly science?: Science; readonly order?: number; open(): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];
   readonly verbs?: readonly VerbCard[];
   readonly changes?: Readonly<Record<string, Change>>;

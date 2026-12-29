@@ -26,6 +26,11 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
         return;
       }
       const from = method === 'stream' || method === 'survey' ? args[1] as Place | undefined : undefined;
+      if (method === 'survey') {
+        running.add(id);
+        await import('./address/survey');
+        if (!running.has(id)) { post({ id }, []); return; }
+      }
       const value = method === 'survey' ? (await import('./address/survey')).survey(sky!, args[0] as Cone)
         : method === 'stream' ? sky!.stream(args[0] as Cone)
         : await (sky as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...args);

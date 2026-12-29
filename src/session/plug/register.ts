@@ -1,5 +1,5 @@
 import { commonIn, KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
-import type { FaceFault, FaceName } from '../../universe/address/faces';
+import type { AnswerFault, FaceName } from '../../universe/address/faces';
 import { unhandled } from '../../core/result';
 import { plugs } from './cards';
 import type { Cause, Plug } from './contract';
@@ -34,12 +34,15 @@ export function circleFrom(list: readonly Plug[], face: FaceName, path: readonly
     if (circle) return circle;
   }
 }
-export function sayFault(fault: FaceFault): string {
+export function sayFault(fault: AnswerFault): string {
   switch (fault.kind) {
     case 'not-in-yet': return `Not in yet: ${fault.face}, which ${fault.asker} reads`;
     case 'off': return `${fault.giver} is off in this universe, so there is no ${fault.face}`;
     case 'circle': return 'These read each other: ' + fault.path.join(', ');
     case 'not-loaded': return `${fault.face} did not load: ${fault.why}`;
+    case 'part-not-in-yet': return `Not in yet: ${fault.what}`;
+    case 'nothing-there': return `There is no ${fault.what} at ${fault.address}`;
+    case 'outside-law': return `${fault.law}: ${fault.says}`;
     default: return unhandled(fault);
   }
 }
