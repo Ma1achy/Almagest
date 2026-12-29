@@ -1,6 +1,7 @@
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
 import { defaultCosmology } from '../../core/physics/cosmology';
+import type { Cosmology } from '../common';
 import { cos, log2, two, whole } from '../../core/math/det';
 import { sphericalBessel } from './bessel';
 import { addField, clear, fastLength, floats, kernels, noise, room, wavesOf, waveRoom, mark, back } from '../kernels';
@@ -23,15 +24,21 @@ export function window2(k: number, band: number) {
 const taper = (r: number, reach: number, soft: number) => { const t = Math.max(0, Math.min(1, (reach - r) / (soft * reach))); return t * t * (3 - 2 * t); };
 
 interface Gains { density: Float64Array; pull: Float64Array }
-const gains = new Map<number, Gains>();
-function gainsOf(band: number, n: number): Gains {
-  const key = band * 1000 + n, old = gains.get(key);
+interface Heard { gains: Map<number, Gains>; smooth: Map<number, Float64Array[]> }
+const heard = new WeakMap<Cosmology, Heard>();
+function heardUnder(law: Cosmology): Heard {
+  let h = heard.get(law);
+  if (!h) heard.set(law, h = { gains: new Map(), smooth: new Map() });
+  return h;
+}
+function gainsOf(law: Cosmology, band: number, n: number): Gains {
+  const { gains } = heardUnder(law), key = band * 1000 + n, old = gains.get(key);
   if (old) return old;
   const wave = { j0: 0, j1: 0 };
   const h = spacing(band), nk = 600, nr = 8 * REACH;
   const g = new Float64Array(nr + 1), u = new Float64Array(nr + 1);
   for (let i = 0; i < nk; i++) {
-    const f = (i + 0.5) / nk, k = PI / 2 * f * f, dk = PI * f / nk, a = Math.sqrt(defaultCosmology().powerMpc3(k / h) * window2(k / h, band) / (h * h * h)) * k * k * dk / (2 * PI * PI);
+    const f = (i + 0.5) / nk, k = PI / 2 * f * f, dk = PI * f / nk, a = Math.sqrt(law.powerMpc3(k / h) * window2(k / h, band) / (h * h * h)) * k * k * dk / (2 * PI * PI);
     if (a === 0) continue;
     for (let r = 0; r <= nr; r++) { sphericalBessel(k * r / 8, wave); g[r]! += a * wave.j0; u[r]! -= a / k * wave.j1; }
   }
@@ -66,11 +73,10 @@ function ballWave(b: Ball, kRadPerCell: number) {
 const BALL_STEPS = 48;
 let ballTables: Float64Array[] | undefined;
 const ballTable = () => ballTables ??= BALLS.map(b => Float64Array.from({ length: BALL_STEPS + 2 }, (_, i) => ballWave(b, i * KTOP_RAD_PER_CELL / BALL_STEPS)));
-const smoothGains = new Map<number, Float64Array[]>();
-function smoothed(band: number, n: number) {
-  const key = band * 1000 + n, old = smoothGains.get(key);
+function smoothed(law: Cosmology, band: number, n: number) {
+  const { smooth: smoothGains } = heardUnder(law), key = band * 1000 + n, old = smoothGains.get(key);
   if (old) return old;
-  const g = gainsOf(band, n).density, made = ballTable().map(t => g.map((v, i) => { const x = 2 * PI / n * Math.sqrt(i) / KTOP_RAD_PER_CELL * BALL_STEPS, j = Math.min(BALL_STEPS, Math.floor(x)); return v * (t[j]! + (t[j + 1]! - t[j]!) * (x - j)); }));
+  const g = gainsOf(law, band, n).density, made = ballTable().map(t => g.map((v, i) => { const x = 2 * PI / n * Math.sqrt(i) / KTOP_RAD_PER_CELL * BALL_STEPS, j = Math.min(BALL_STEPS, Math.floor(x)); return v * (t[j]! + (t[j + 1]! - t[j]!) * (x - j)); }));
   smoothGains.set(key, made);
   return made;
 }
@@ -113,7 +119,7 @@ export function sample(f: Packed, c: number, x: number, y: number, z: number) {
 }
 
 export interface Region { lo: Vec3; n: number;   total: number[];   smooth: number[] }
-export function region(seed: number, level: number, lo: Vec3, n: number, parent: Packed | undefined, smooth: boolean): Region {
+export function region(seed: number, level: number, lo: Vec3, n: number, parent: Packed | undefined, smooth: boolean, law: Cosmology = defaultCosmology()): Region {
   clear();
   const k = kernels(), N = fastLength(n + 2 * REACH), at = Math.floor((N - n) / 2), m = Math.floor(KTOP_RAD_PER_CELL * N / (2 * PI)), size = whole(n, 3);
   const re = room(waveRoom(m)), im = room(waveRoom(m)), start = mark(), w = room(whole(N, 3));
@@ -133,10 +139,10 @@ export function region(seed: number, level: number, lo: Vec3, n: number, parent:
     }
     back(keep);
   }
-  const g = gainsOf(level, N);
+  const g = gainsOf(law, level, N);
   addField(waves, g.density, -1, at, n, total[0]!);
   for (let a = 0; a < 3; a++) addField(waves, g.pull, a, at, n, total[a + 1]!);
-  if (smooth) smoothed(level, N).forEach((s, r) => addField(waves, s, -1, at, n, balls[r]!));
+  if (smooth) smoothed(law, level, N).forEach((s, r) => addField(waves, s, -1, at, n, balls[r]!));
   return { lo, n, total, smooth: balls };
 }
 export function parentBox(lo: Vec3, n: number): { lo: Vec3; n: number } {
@@ -144,8 +150,8 @@ export function parentBox(lo: Vec3, n: number): { lo: Vec3; n: number } {
   return { lo: a, n: Math.max(...b.map((v, i) => v - a[i]!)) };
 }
 
-export function above(seed: number, level: number, lo: Vec3, n: number): Packed {
-  const p = level ? parentBox(lo, n) : undefined, r = region(seed, level, lo, n, p && above(seed, level - 1, p.lo, p.n), false);
+export function above(seed: number, level: number, lo: Vec3, n: number, law: Cosmology = defaultCosmology()): Packed {
+  const p = level ? parentBox(lo, n) : undefined, r = region(seed, level, lo, n, p && above(seed, level - 1, p.lo, p.n, law), false, law);
   return pack(r.total, lo, n, lo, n);
 }
 
