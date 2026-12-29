@@ -1,11 +1,15 @@
+import { laidDraw } from '../../../core/random/placed';
+import { placeKey } from '../../../universe/address/place-key';
 import type { KeptPlaceSummary, LaidHome } from './gives';
-import { homeStar } from './place';
 import { HOME_GALAXY_KEY } from './real-sky';
 import { KEPT_HOMES } from './kept';
 
 const elsewhere = import.meta.glob<readonly LaidHome[]>('../../../*/*/laid-homes.ts', { eager: true, import: 'default' });
 
 export const HOMES: readonly LaidHome[] = [...KEPT_HOMES, ...Object.keys(elsewhere).sort().flatMap(path => elsewhere[path]!)];
+
+const homeStar = (universe: number, id: string): string =>
+  placeKey({ galaxy: HOME_GALAXY_KEY, star: [0, 3, 0, 0, Math.floor(laidDraw(universe, 'home', id, 0, 'star') * 4294967296)] });
 
 export interface Placed { readonly summary: KeptPlaceSummary; readonly home: LaidHome }
 
@@ -14,7 +18,7 @@ function placedIn(universe: number): ReadonlyMap<string, Placed> {
   let all = held.get(universe);
   if (!all) {
     all = new Map(HOMES.map(home => {
-      const { id, name, kind, credit } = home, address = homeStar(HOME_GALAXY_KEY, universe, id);
+      const { id, name, kind, credit } = home, address = homeStar(universe, id);
       return [address, { home, summary: { id, name, kind, address, status: 'laid' as const, ...credit ? { credit } : {} } }];
     }));
     held.clear();

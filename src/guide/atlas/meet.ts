@@ -1,4 +1,4 @@
-import { byChance } from '../../makers/shared/laid/place';
+import { byChance } from '../../core/random/placed';
 import type { Planet } from '../../makers/land/planet-sites/living/record';
 import type { Common } from '../../universe/common';
 import { gravity, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';

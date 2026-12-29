@@ -12,12 +12,13 @@ import type { Moment } from '../../universe/time/clock';
 import { GROUND } from './colours';
 import { RE, gravity } from './laws';
 import type { World } from './record';
+import { missing } from './system';
+export { missing };
 
 export type Bodies = Pick<World, 'id' | 'name' | 'title' | 'seed' | 'body' | 'stars' | 'host' | 'moons' | 'rings' | 'air' | 'T' | 'liquid'> & { look: { sky: string[];   ground: string } };
 export const bodiesOf = ({ id, name, title, seed, body, stars, host, moons, rings, air, T, liquid, look }: World): Bodies => ({ id, name, title, seed, body, stars, ...host ? { host } : {}, moons, rings, air, T, liquid, look: { sky: look.sky, ground: look.ground } });
 
 const GASES: Readonly<Record<string, keyof Gases>> = { CO2: 'co2', O2: 'o2', CH4: 'ch4', H2: 'h2', He: 'he', SO2: 'so2' };
-export const missing = (w: Bodies): string | null => !['planet', 'moon', 'giant', 'small'].includes(w.body.kind) ? 'no ball' : !w.stars.length ? 'no star' : w.stars.some(s => /hole/.test(s.kind)) ? 'a black hole' : null;
 
 export function planetOf(w: Bodies): Planet {
   const { body: b, air } = w, has = (t: string) => w.look.sky.includes(t), sea = ['water', 'brine', 'ammonia-water'].includes(w.liquid.what), giant = b.kind === 'giant';

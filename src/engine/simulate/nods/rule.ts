@@ -2,7 +2,7 @@ import type { LocalHour, Seconds, UnitInterval } from '../../../core/units';
 // source: cloud/nods (photoreal/tools/objects/nods/nods.ts)
 import records from './records.json';
 import { broken } from '../../../core/result';
-import { byChance, laidDraw, oneHome } from '../../../makers/shared/laid/place';
+import { byChance, laidDraw, oneHome } from '../../../core/random/placed';
 import { nodRecords, type HostKind } from './records';
 
 export const VERSION = 1;

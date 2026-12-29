@@ -1,5 +1,4 @@
-import { byName, draw } from '../../../core/random/chain';
-import { placeKey } from '../../../universe/address/place-key';
+import { byName, draw } from './chain';
 
 export interface ByChance { readonly id: string; readonly rate: number }
 
@@ -24,6 +23,3 @@ export function oneHome<T>(seed: number, id: string, ask: (k: number, r: (what: 
   }
   return null;
 }
-
-export const homeStar = (galaxy: string, universe: number, id: string): string =>
-  placeKey({ galaxy, star: [0, 3, 0, 0, Math.floor(laidDraw(universe, 'home', id, 0, 'star') * 4294967296)] });

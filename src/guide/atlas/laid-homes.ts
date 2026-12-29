@@ -1,8 +1,8 @@
 import type { LaidHome } from '../../makers/shared/laid/gives';
 import bodies from './data/bodies.json';
 import { parseBody, parseMix } from './record';
-import { atlasSystem } from './system';
-import { missing, type Bodies } from './world';
+import { atlasSystem, missing } from './system';
+import type { Bodies } from './world';
 
 const worlds: readonly Bodies[] = bodies.map(raw => ({ ...raw, body: parseBody(raw.body), air: { p: raw.air.p, mix: parseMix(raw.air.mix) } }));
 

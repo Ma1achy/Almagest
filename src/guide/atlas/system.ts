@@ -4,6 +4,7 @@ import type { Body, Orbit, StarSystem } from '../../universe/systems/record';
 import { ME, RE } from './laws';
 import type { Bodies } from './world';
 
+export const missing = (w: Pick<Bodies, 'body' | 'stars'>): string | null => !['planet', 'moon', 'giant', 'small'].includes(w.body.kind) ? 'no ball' : !w.stars.length ? 'no star' : w.stars.some(s => /hole/.test(s.kind)) ? 'a black hole' : null;
 const orbit = (a: number, e = 0): Orbit => ({ a, e, inc: 0, node: 0, peri: 0, phase: 0 });
 const WATERS = ['water', 'brine', 'ammonia-water'];
 export const seaWorld = (w: Pick<Bodies, 'body' | 'liquid'>): boolean => w.body.kind !== 'giant' && w.liquid.cover > 0 && WATERS.includes(w.liquid.what);

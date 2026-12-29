@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import { laidDraw } from '../../makers/shared/laid/place';
+import { laidDraw } from '../../core/random/placed';
 import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { makeSystem } from '../../universe/systems/make';
 import type { StarSystem } from '../../universe/systems/record';
@@ -8,7 +8,7 @@ import { atlasOn, landedOn, type Met } from './meet';
 import { all, type World } from './record';
 import { missing } from './world';
 
-const usage = (say: string) => failed({ kind: 'usage', say } as const);
+const usage = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say } as const);
 
 function told({ world: w, land, gravityMS2 }: Met) {
   return {
