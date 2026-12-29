@@ -1,4 +1,3 @@
-import { two } from './det';
 import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, checkTile, compareAddress, keyOf } from './rows';
@@ -431,7 +430,7 @@ export class Sky implements Catalogue {
   tileStands({ level, cell }: LatticeCell): Float32Array<ArrayBuffer> {
     const each = standsPerOctant(level), out = new Float32Array(24 * each), law = level >= FINEST;
     if (!each) return out;
-    const down = two(Math.max(0, level - FINEST)), k = this.web.knot(Math.min(level, FINEST), cell.map(c => Math.floor(c / down)) as Vec3);
+    const down = 2 ** Math.max(0, level - FINEST), k = this.web.knot(Math.min(level, FINEST), cell.map(c => Math.floor(c / down)) as Vec3);
     const field = law ? k.calm : k.total, cells = TILE / down / (law ? 2 : 1), wide = tileMpc(level);
     for (let octant = 0, at = 0; octant < 8; octant++) for (let n = 0; n < each; n++, at += 3) {
       const share = standShares(this.seed, { level, cell }, octant, n), [x, y, z] = share.map((v, a) => (v + cell[a]!) * cells) as Vec3;

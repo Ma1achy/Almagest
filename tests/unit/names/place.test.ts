@@ -3,7 +3,7 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from
 import { decodeStateFromHash, encodeStateToHash } from '../../../src/engine/export';
 import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import type { PersistentGalaxyState } from '../../../src/makers/galaxy/types';
-import { scenarioState } from '../scenario-state';
+import { defaultSessionState } from '../../../src/session/renderer-session';
 import type { SavedSystem } from '../../../src/session/star-system';
 import { BORN } from '../../../src/universe/systems/remnant';
 import { starPlace, starSeed } from '../../../src/universe/address';
@@ -13,7 +13,7 @@ import { ROOM } from '../../../src/names/picture/tile';
 import type { V3 } from '../../../src/names/where';
 
 let q = 9; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647, to = (n: number) => (rnd() - .5) * 2 * n;
-const state = (scene: string, cam: Partial<CameraState> = {}, seed?: number): PersistentGalaxyState => { const s = scenarioState(1512, 860, scene); return { version: 'galaxy-jepa-s0-v5', params: { ...s.params, ...seed !== undefined ? { seed } : {} }, obs: s.obs, camera: { ...s.camera, ...cam } }; };
+const state = (scene: string, cam: Partial<CameraState> = {}, seed?: number): PersistentGalaxyState => { const s = defaultSessionState(1512, 860, scene); return { version: 'galaxy-jepa-s0-v5', params: { ...s.params, ...seed !== undefined ? { seed } : {} }, obs: s.obs, camera: { ...s.camera, ...cam } }; };
 const saved = (s: PersistentGalaxyState, more: Partial<SavedPlace> = {}): SavedPlace => ({ hash: encodeStateToHash(s, true), moment: '0', ...more });
 /** As the star field hands a star over: 32-bit places and amplitude, 16-bit age and metals. */
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };

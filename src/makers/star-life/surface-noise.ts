@@ -1,17 +1,15 @@
 import { starField } from '../field/star-law';
 import keptStar from './kept-star.json';
 
-import type { Vec3 } from '../../core/frames';
-
-export type { Vec3 };
+export type V3 = [number, number, number];
 
 export interface MagneticPole {
-  readonly at: Vec3;
+  readonly at: V3;
   readonly q: number;
 }
 
 export interface SurfaceMagneticField {
-  readonly m: Vec3;
+  readonly m: V3;
   readonly rss: number;
   readonly poles: readonly MagneticPole[];
 }
@@ -99,7 +97,7 @@ export function starGradientNoise(posX: number, posY: number, posZ: number, seed
   return 5.2 * lerp(sliceAt(0), sliceAt(1), quintic(fracZ));
 }
 
-export function starNoiseVector(point: Vec3, frequency: number, seed: number): Vec3 {
+export function starNoiseVector(point: V3, frequency: number, seed: number): V3 {
   const sx = point[0] * frequency;
   const sy = point[1] * frequency;
   const sz = point[2] * frequency;
@@ -158,4 +156,4 @@ export function supergranuleCellAt(posX: number, posY: number, posZ: number, see
 export const supergranuleWall = (posX: number, posY: number, posZ: number, seed: number, cellClock: number): number =>
   supergranuleCellAt(posX, posY, posZ, seed, cellClock).wall;
 
-export const surfaceMagneticFieldAt = (field: SurfaceMagneticField, point: Vec3): Vec3 => starField(field, point);
+export const surfaceMagneticFieldAt = (field: SurfaceMagneticField, point: V3): V3 => starField(field, point);

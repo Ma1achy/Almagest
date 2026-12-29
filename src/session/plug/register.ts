@@ -1,4 +1,4 @@
-import { commonIn, KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
+import { KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
 import type { FaceFault, FaceName } from '../../universe/faces';
 import { unhandled } from '../../core/result';
 import { plugs } from './cards';
@@ -70,7 +70,6 @@ export function plugFaults(list: readonly Plug[]): string[] {
 }
 
 export const viewsIn = (list: readonly Plug[]) => list.flatMap(plug => (plug.views ?? []).map(view => ({ ...view, id: plug.id + '/' + view.id, system: plug })));
-export const viewsOn = (settings: Parameters<typeof commonIn>[0]) => viewsIn(plugs.filter(plug => isOn(plug, commonIn(settings))));
 export function viewNamed(name: string, list: readonly Plug[] = plugs) {
   const low = name.toLowerCase();
   return viewsIn(list).find(v => v.id === low || v.label.toLowerCase() === low);

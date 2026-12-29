@@ -1,8 +1,7 @@
 import { phase, rate, type Moment } from '../../universe/clock';
 import { ASTROPHAGE_CELL, PHYSICS, planckRadiance } from './constants';
-import { LUMP_MEAN, LUMPS } from './arc';
-import { POINTS } from './strand';
-import type { Vec3 } from './surface-noise';
+import { LUMP_MEAN, LUMPS, POINTS } from './arc';
+import type { V3 } from './surface-noise';
 
 export interface LineFilter {
   readonly id: string;
@@ -17,7 +16,7 @@ export interface LineFilter {
     readonly thick: readonly [greenOverRed: number, blueOverRed: number];
     readonly from: number;
   };
-  readonly rest: Vec3;
+  readonly rest: V3;
   readonly glow: number;
   readonly exposure: number;
   readonly grain: number;
@@ -142,8 +141,8 @@ export function spreads(
 }
 
 export interface PetrovaEye {
-  readonly eye: Vec3;
-  readonly rows: readonly [Vec3, Vec3, Vec3];
+  readonly eye: V3;
+  readonly rows: readonly [V3, V3, V3];
   readonly focal: number;
   readonly width: number;
   readonly height: number;
@@ -152,7 +151,7 @@ export interface PetrovaEye {
 export interface PetrovaScene {
   readonly cover: number;
   readonly kelvin: number;
-  readonly world: Vec3;
+  readonly world: V3;
   readonly worldRadius: number;
   readonly days: number;
   readonly flying?: { readonly out: number; readonly back: number };
@@ -160,7 +159,7 @@ export interface PetrovaScene {
 
 const LUMP_RATES = LUMPS.map(([periodDays]) => rate(periodDays * PHYSICS.dayS));
 
-export function arcHourPhases(now: Moment, epoch: Moment): Vec3 {
+export function arcHourPhases(now: Moment, epoch: Moment): V3 {
   return [
     phase(now - epoch, LUMP_RATES[0]!),
     phase(now - epoch, LUMP_RATES[1]!),

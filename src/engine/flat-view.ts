@@ -8,20 +8,9 @@ import { GROW_S } from './growth';
 // source: nearest requested depth, one millimetre, reversed infinite projection
 export const NEAR_M = 1e-3;
 
-// source: makers/galaxy/subsystems/camera-starfield.ts, outer disc in galaxy frame units
-export const STELLAR_RADIUS = 4.4;
-// source: OURS, from three discs away a galaxy is one of many
-const CLEAR = 3 * STELLAR_RADIUS;
-export function inGalaxy(camera: CameraState, frames: FlightFrames) {
-  if (frames.scene.kind !== 'galaxy') return 0;
-  const out = Math.hypot(...convert(cameraPlace(camera, frames), frames.scene).offset), share = Math.min(1, Math.max(0, (CLEAR - out) / (CLEAR - STELLAR_RADIUS)));
-  return share * share * (3 - 2 * share);
-}
-
 export class FlatView {
   readonly rows = new FlatRows(24, 1);
   nowS = 0;
-  allFar = false;
   private row = new Float32Array(24);
 
   update(camera: CameraState, frames: FlightFrames, spaces: readonly FlatSpace[]) {
@@ -34,7 +23,6 @@ export class FlatView {
     f[11] = focalPx;
     f[20] = this.nowS;
     f[21] = GROW_S;
-    f[22] = this.allFar ? 0 : inGalaxy(camera, frames);
     for (let n = 0; n < Math.max(spaces.length, 1); n++) {
       const space = spaces[n];
       let frame = space?.frame ?? frames.scene;

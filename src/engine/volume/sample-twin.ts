@@ -11,7 +11,7 @@
  * at the filter's precision (tests/unit/vt-sample-twin.test.ts states it);
  * the interpreter parity (same atlas function) is exact to f32.
  */
-import { CLIPMAP_CELL } from '../../universe/clipmap';
+import { CLIPMAP_CELL } from '../config';
 import { dustPoint, type DustFieldParams, type ShearFn } from '../../makers/galaxy/physics/dust/field';
 import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample } from '../../makers/galaxy/physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from '../../universe/lattice';

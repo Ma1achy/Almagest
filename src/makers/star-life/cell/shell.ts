@@ -1,8 +1,8 @@
 import { PcgGenerator, smoothStep } from '../random';
-import { starGradientNoise, type Vec3 } from '../surface-noise';
+import { starGradientNoise, type V3 } from '../surface-noise';
 import shellData from './shells.json';
 
-export type { Vec3 } from '../surface-noise';
+export type { V3 } from '../surface-noise';
 
 export const SHELL_KEYS = [
   'facet',
@@ -52,13 +52,13 @@ const { sqrt, sin, cos, exp, abs, max, min, floor, acos, atan2, tanh, PI } = Mat
 export const dotVec = (left: ArrayLike<number>, right: ArrayLike<number>): number =>
   left[0]! * right[0]! + left[1]! * right[1]! + left[2]! * right[2]!;
 
-export const crossVec = (left: Vec3, right: Vec3): Vec3 => [
+export const crossVec = (left: V3, right: V3): V3 => [
   left[1] * right[2] - left[2] * right[1],
   left[2] * right[0] - left[0] * right[2],
   left[0] * right[1] - left[1] * right[0],
 ];
 
-export function unitVec(vec: ArrayLike<number>): Vec3 {
+export function unitVec(vec: ArrayLike<number>): V3 {
   const norm = max(sqrt(dotVec(vec, vec)), 1e-12);
   return [vec[0]! / norm, vec[1]! / norm, vec[2]! / norm];
 }
@@ -92,10 +92,10 @@ export function shellFbm(
 }
 
 // source: Householder QR factorization of a 3x3 Gaussian matrix as used by NumPy / cloud/star-life shell.py for uniform SO(3)/O(3) rotations.
-export function turnOf(seed: number): [Vec3, Vec3, Vec3] {
+export function turnOf(seed: number): [V3, V3, V3] {
   const gen = new PcgGenerator([seed, 3]);
   const mat = [0, 1, 2].map(() => [gen.gauss(), gen.gauss(), gen.gauss()]);
-  const rot: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const rot: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let col = 0; col < 2; col++) {
     const belowNorm = sqrt([col + 1, col + 2].reduce((acc, row) => acc + (mat[row]?.[col] ?? 0) ** 2, 0));
     const diag = mat[col]![col]!;
@@ -227,7 +227,7 @@ export function relief(shell: ShellRecord): (dirX: number, dirY: number, dirZ: n
   return (x, y, z) => {
     let bestDot = -9;
     let secondDot = -9;
-    const rotated: Vec3 = [
+    const rotated: V3 = [
       x * rot[0][0] + y * rot[1][0] + z * rot[2][0],
       x * rot[0][1] + y * rot[1][1] + z * rot[2][1],
       x * rot[0][2] + y * rot[1][2] + z * rot[2][2],
@@ -362,7 +362,7 @@ export function dividing(shell: ShellRecord, level = 7, separation = 0.62): Mesh
     const cosTheta = v[3 * i]!;
     const cos2Theta = 2 * cosTheta * cosTheta - 1;
     const cassiniR = sqrt(focus * focus * cos2Theta + sqrt(max(1 - focus ** 4 * (1 - cos2Theta * cos2Theta), 1e-6)));
-    const rawPt: Vec3 = [cosTheta * cassiniR, v[3 * i + 1]! * cassiniR, v[3 * i + 2]! * cassiniR];
+    const rawPt: V3 = [cosTheta * cassiniR, v[3 * i + 1]! * cassiniR, v[3 * i + 2]! * cassiniR];
     const lobeSign = Math.sign(cosTheta);
     const absX = abs(rawPt[0]);
     const lobeNormal = unitVec([rawPt[0] - focus * lobeSign * smoothStep(0, 0.35, absX), rawPt[1], rawPt[2]]);
@@ -395,7 +395,7 @@ export function broken(
   level = 7,
   leafCount = 5,
   tearWidth = 1.15,
-  burstDir: Vec3 = [0.15, -1, 0.35],
+  burstDir: V3 = [0.15, -1, 0.35],
 ): Mesh {
   const seed = Math.trunc(shell.seed);
   const { v, t } = ico(level);
@@ -413,7 +413,7 @@ export function broken(
       const x = v[3 * i]!;
       const y = v[3 * i + 1]!;
       const z = v[3 * i + 2]!;
-      const dir: Vec3 = [x, y, z];
+      const dir: V3 = [x, y, z];
       const cosBurst = dotVec(dir, burstAxis);
       const polarAngle = safeAcos(cosBurst);
       const azimuth = atan2(dotVec(dir, basisB), dotVec(dir, basisA));

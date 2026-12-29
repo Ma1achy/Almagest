@@ -19,12 +19,9 @@ export async function start(ask, connected) {
     if (!supported.includes(on)) usage(`${request.name} needs --on ${supported.join(' or --on ')}`);
   }
   validate(ask);
-  // A load asked of a visit that is not open yet is sampled from the first byte.
-  const early = flags.bare && !connected && on === 'twin' && name === 'profile' && ask.args[0] === 'load'
-    ? await (await import('./profile-bare.mjs')).twinSampler() : undefined;
   const leave = name === 'open' && on === 'soft' && !connected ? onlySession('software browser') : () => {};
-  const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
-  async function opened() { return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+  const host = await opened().catch(e => { leave(); throw e; });
+  async function opened() { return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || !flags.bare && ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     // A window on the screen is used by hand: the bare engine there is the bare page, never another in software.
     : on === 'screen' ? flags.bare ? await startHand({...flags,page:'bare?menu=0'},settings,on) : usage('Use --on screen with --page bare or app')
@@ -36,7 +33,6 @@ export async function start(ask, connected) {
     validate(request);
     host.guardRequest?.();
     const { flags, name, args } = request;
-    if (name === 'profile' && (args[0] === 'diff' || host.bare)) return (await import('./profile-bare.mjs')).profileBare(host, request, early);
     if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))
       usage('Save the new picture separately from --previous with --out');
     if (name==='read' && flags.file) return (await import('./part.mjs')).readPart(flags);
@@ -78,7 +74,6 @@ export async function start(ask, connected) {
       const until = performance.now() + Number(flags.within ?? 0)*1000;
       while (!result.pass && performance.now() < until) {
         if (host.page) await host.page.evaluate(() => new Promise(requestAnimationFrame));
-        else if (host.turn) await host.turn();
         else if (host.advancing?.()) await new Promise(resolve => setImmediate(resolve));
         else break;
         result = await host.run(request);

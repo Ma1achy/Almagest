@@ -1,17 +1,12 @@
 /** Files of strangers. */
 import { expect, it, vi } from 'vitest';
-import { BareWorld } from '../../src/app/bare-world';
-import { ChangeShelf } from '../../src/names/change-shelf';
 import { makeGroundTile, packTileData, serializeGroundTile } from '../../src/names/ground-tile';
 import { buildSave, openSave, packSave, saveToJson, unpackSave } from '../../src/names/save';
 import { MOST_CHANGES, MOST_JSON } from '../../src/names/save-check';
 import { UniverseChanges } from '../../src/names/changes';
-import type { BareSession } from '../../src/session/bare/session';
 import { HOME } from '../../src/session/universe';
-import { Digicam } from '../../src/ui/digicam';
-import { MenuPage } from '../../src/ui/menu-page';
-import { UniversePage } from '../../src/ui/universe-page';
 import { fromFile, saveRow, toFile } from '../../src/ui/universes';
+import { rig } from './interface/rig';
 
 const star = { seed: 101, at: [.5, -.25, .01] as [number, number, number], light: 1, age: 4.6, metals: 0 };
 const stamp = (x: unknown) => x && typeof x === 'object' ? { since: '0', order: 1, ...x } : x;
@@ -65,18 +60,15 @@ it('a universe file carries what was changed in it into a save of its own, and s
   const made = new UniverseChanges({ seed: 9 });
   made.set({ galaxy: HOME, star, body: 'A1' }, 'name', 'Theirs');
   const json = toFile({ id: 1, name: 'n', seed: 9, start: 'spiral', changes: [...made.folded().changes, { op: 'set', address: { galaxy: HOME }, field: 'nonsense', value: 1, since: '0', order: 2 }] });
-  const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } };
-  const changeShelf = new ChangeShelf(), changes = changeShelf.of(1);
-  const session = { obs: { universeSeed: 1 }, camera: { mode: 'orbit', azDeg: 10, inclDeg: 60, zoom: 1 }, clock: { now: 0n }, changes, keeping: async () => ({ shelf: changeShelf }), markDirty() {} } as unknown as BareSession;
-  const world = new BareWorld(session, new URLSearchParams(), store, () => {});
-  const m = new Digicam({ store, sound() {}, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => 1, dropPicture() {}, lockPointer() {} }, () => 0);
-  m.bare = world; m.menu = new MenuPage(m); const page = m.universe = new UniversePage(m);
+  const { engine, session, m } = rig();
+  m.attach(engine);
+  const kept = new Map<string, string>(), page = engine.universePage(m, { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } });
   expect(page.take(json)).toBe(true);
-  const id = world.shelf.list[0]!.id, savedStore = changeShelf.of(9, undefined, id);
+  const id = engine.shelf.list[0]!.id, store = session.changeShelf.of(9, undefined, id);
   await vi.waitFor(() => expect(m.told?.text).toBe('Universe added. 1 change could not be read'));
-  expect(savedStore.systemEdits(HOME, star)).toEqual({ 'A1.name': 'Theirs' });
-  expect([changes.size, changeShelf.of(9).size]).toEqual([0, 0]);
-  expect(saveToJson(buildSave({ changes: savedStore, moment: 0n }))).toContain('Theirs');
+  expect(store.systemEdits(HOME, star)).toEqual({ 'A1.name': 'Theirs' });
+  expect([session.changes.size, session.changeShelf.of(9).size]).toEqual([0, 0]);
+  expect(saveToJson(buildSave({ changes: store, moment: 0n }))).toContain('Theirs');
 });
 
 it('a row of the save list says name, when, where and how much was changed', () => {

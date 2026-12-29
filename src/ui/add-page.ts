@@ -5,7 +5,7 @@ import { AU, type StarSystem } from '../universe/systems/record';
 import { fitsMap } from './chart';
 import type { ChangesPage } from './changes-page';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { brackets, dotted, toDots } from './over';
 import { ROW, frameOf, type Laid } from './paint';
 import type { Row } from './rows';

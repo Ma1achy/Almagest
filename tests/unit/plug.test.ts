@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { StarSelection } from '../../src/engine/level-stars';
 import { emptyWebSelection } from '../../src/engine/level-web';
 import { worldLevels } from '../../src/session/bare/levels';

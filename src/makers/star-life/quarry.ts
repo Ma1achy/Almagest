@@ -2,7 +2,7 @@ import { DEFAULT_HUNTER_LETHAL_N2_BAR } from './host';
 import { ASTROPHAGE_CELL, PHYSICS, cellShadowM2, coatMassKg, storeCapacityJ } from './constants';
 import type { ArcFlow } from './rules';
 import { survive } from './rules';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 // source: cloud/star-life quarry.cpp / quarry.py: Venus-like 4.4-day super-rotating upper cloud deck, meridional drift and Hapke scattering.
 export const WIND = {
@@ -19,19 +19,19 @@ export const AGES = 72;
 const QUARRY_CELL_SHADOW_M2 = cellShadowM2(ASTROPHAGE_CELL);
 const VENUS_RADIUS_M = 6.052e6;
 
-export const CLEAN: Vec3 = [0.035, 0.060, 0.125];
+export const CLEAN: V3 = [0.035, 0.060, 0.125];
 export const STIRRED = 4;
 export const VEIL_HAZE = 0.035;
-export const LAND: Vec3 = [-0.60, -0.76, 0.02];
-export const SUN: Vec3 = [-0.72, -0.60, 0.16];
+export const LAND: V3 = [-0.60, -0.76, 0.02];
+export const SUN: V3 = [-0.72, -0.60, 0.16];
 
-const crossVec = (left: Vec3, right: Vec3): Vec3 => [
+const crossVec = (left: V3, right: V3): V3 => [
   left[1] * right[2] - left[2] * right[1],
   left[2] * right[0] - left[0] * right[2],
   left[0] * right[1] - left[1] * right[0],
 ];
 
-function unitVec(vec: ArrayLike<number>): Vec3 {
+function unitVec(vec: ArrayLike<number>): V3 {
   const len = Math.max(Math.hypot(vec[0]!, vec[1]!, vec[2]!), 1e-12);
   return [vec[0]! / len, vec[1]! / len, vec[2]! / len];
 }
@@ -161,13 +161,13 @@ function readTile(tile: Float32Array, posX: number, posY: number, posZ: number, 
   return zLo + (zHi - zLo) * fz;
 }
 
-const readTileVec = (tile: Float32Array, x: number, y: number, z: number, seed: number): Vec3 => [
+const readTileVec = (tile: Float32Array, x: number, y: number, z: number, seed: number): V3 => [
   readTile(tile, x, y, z, seed),
   readTile(tile, x + 31.7, y + 5.1, z, seed + 7),
   readTile(tile, x, y + 47.3, z + 11.9, seed + 13),
 ];
 
-export function crowdAt(point: Vec3, landingSpot: Vec3, clockDays: number, wind: typeof WIND = WIND): number {
+export function crowdAt(point: V3, landingSpot: V3, clockDays: number, wind: typeof WIND = WIND): number {
   const [tileA, tileB] = noiseTiles();
   const dir = unitVec(point);
   const landDir = unitVec(landingSpot);
@@ -187,7 +187,7 @@ export function crowdAt(point: Vec3, landingSpot: Vec3, clockDays: number, wind:
     const lat = Math.asin(clamp(traced[2], -1, 1));
     const sourceLat = 2 * Math.atan(Math.tan(clamp(lat, -1.5, 1.5) * 0.5) * Math.exp(-wind.pole * ageDays));
     const sourceLon = Math.atan2(traced[1], traced[0]) - wind.spin * (1 + wind.shear * Math.sin(1.4 * lat) ** 2) * 2 * Math.PI * ageDays;
-    const backDir: Vec3 = [Math.cos(sourceLat) * Math.cos(sourceLon), Math.cos(sourceLat) * Math.sin(sourceLon), Math.sin(sourceLat)];
+    const backDir: V3 = [Math.cos(sourceLat) * Math.cos(sourceLon), Math.cos(sourceLat) * Math.sin(sourceLon), Math.sin(sourceLat)];
     const angleFromSpot = Math.acos(clamp(backDir[0] * landDir[0] + backDir[1] * landDir[1] + backDir[2] * landDir[2], -1, 1));
     if (angleFromSpot > 3.2 * wind.spot) continue;
     const jacobian = (Math.cos(lat) / Math.max(Math.cos(sourceLat), 0.05)) ** 2;
@@ -206,7 +206,7 @@ export const crowdDepth = (arc: Pick<ArcFlow, 'out'>, radiusM = VENUS_RADIUS_M):
   arc.out * WIND.days * PHYSICS.dayS * QUARRY_CELL_SHADOW_M2 / (4 * Math.PI * radiusM ** 2);
 
 // source: Hapke 1981 multiple-scattering reflectance H(mu) = (1 + 2 mu) / (1 + 2 mu sqrt(1 - w)) for deep cloud deck mixed with black absorbers.
-export function cloudLight(viewCosine: number, sunCosine: number, absorberTau: number): Vec3 {
+export function cloudLight(viewCosine: number, sunCosine: number, absorberTau: number): V3 {
   const channel = (g0: number): number => {
     const singleScatterAlbedo = (1 - g0 * g0) / (1 + (1 - g0 * g0) * absorberTau / STIRRED);
     const gamma = Math.sqrt(Math.max(1 - singleScatterAlbedo, 0));
@@ -224,7 +224,7 @@ export const cloudK = (sinLatitude: number): number => 235 - 12 * Math.abs(sinLa
 export const MAP = 256;
 export const KEEPS = 0.1;
 
-export function wayOf(face: number, uCoord: number, vCoord: number): Vec3 {
+export function wayOf(face: number, uCoord: number, vCoord: number): V3 {
   const sign = face & 1 ? -1 : 1;
   const tanU = Math.tan(uCoord * Math.PI / 4);
   const tanV = Math.tan(vCoord * Math.PI / 4);
@@ -252,15 +252,15 @@ export function crowdFace({ key, face, n = MAP }: { readonly key: number; readon
   return { map };
 }
 
-export function axesFor(toStar: Vec3): [Vec3, Vec3, Vec3] {
-  const basisOf = (dir: Vec3): [Vec3, Vec3, Vec3] => {
+export function axesFor(toStar: V3): [V3, V3, V3] {
+  const basisOf = (dir: V3): [V3, V3, V3] => {
     const forward = unitVec(dir);
     const north = unitVec([-forward[2] * forward[0], -forward[2] * forward[1], 1 - forward[2] * forward[2]]);
     return [forward, crossVec(north, forward), north];
   };
   const studyBasis = basisOf(SUN);
   const targetBasis = basisOf(toStar);
-  const rowOf = (row: 0 | 1 | 2): Vec3 => [
+  const rowOf = (row: 0 | 1 | 2): V3 => [
     studyBasis.reduce((sum, vec, m) => sum + vec[row] * targetBasis[m]![0], 0),
     studyBasis.reduce((sum, vec, m) => sum + vec[row] * targetBasis[m]![1], 0),
     studyBasis.reduce((sum, vec, m) => sum + vec[row] * targetBasis[m]![2], 0),

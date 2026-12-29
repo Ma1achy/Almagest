@@ -1,25 +1,14 @@
 import { build } from 'esbuild';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { withFiles } from './file-patterns.mjs';
+import { plugFiles } from '../plug-cards.mjs';
 
-const TITLE_WITHOUT_GLASS='export const bareTitle=()=>({digicam:{outside:false},frame(){},open(){},enter(){}});';
-/** A profile cuts an address off after so many characters (seen in Node 22), and a data: address is the whole bundle. */
-export const URL_KEPT = 1024;
-/** Of the bundles that were given a name: their source maps, by the start of the address. Each begins with a line that holds its name. */
-export const maps = new Map();
-export async function bundle(contents,define,head='',name) {
-  const {code,map} = await built(contents,define,head,!!name);
-  const named = name ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code)]) : Buffer.from(code);
-  const url = 'data:text/javascript;base64,' + named.toString('base64');
-  if (name) maps.set(url.slice(0,URL_KEPT), {name,map,code:named.toString()});
-  return import(url);
+export async function bundle(contents,define,head='') {
+  return import('data:text/javascript;base64,' + Buffer.from(await bundled(contents,define,head)).toString('base64'));
 }
 /** The code of such a bundle, for whoever runs it elsewhere than here. */
 export async function bundled(contents,define,head='') {
-  return (await built(contents,define,head,false)).code;
-}
-async function built(contents,define,head,mapped) {
   const inputs = {
     name:'engine-inputs',
     setup(b) {
@@ -28,23 +17,24 @@ async function built(contents,define,head,mapped) {
         return found.errors.length ? {errors:found.errors} : {path:found.path,namespace:form==='raw' ? 'raw' : 'url'};
       });
       b.onLoad({filter:/.*/,namespace:'raw'},a=>({contents:readFileSync(a.path,'utf8'),loader:'text'}));
-      b.onLoad({filter:/src\/app\/bare-title\.ts$/},()=>({contents:TITLE_WITHOUT_GLASS,loader:'ts'}));
-      b.onLoad({filter:/\/src\/.*\.ts$/},a=>{
-        const text = readFileSync(a.path,'utf8');
-        return text.includes('import.meta.glob') ? {loader:'ts',contents:withFiles(text,a.path)} : undefined;
+      b.onLoad({filter:/session\/plug\/cards\.ts$/},a=>{
+        const files = plugFiles(process.cwd());
+        return {loader:'ts',resolveDir:dirname(a.path),contents:files.map((file,i)=>`import p${i} from ${JSON.stringify(file)};`).join('\n')
+          +`\nexport const plugs = [${files.map((_,i)=>'p'+i)}].sort((a,b)=>a.id<b.id?-1:1);`};
       });
       b.onLoad({filter:/.*/,namespace:'url'},a=>({contents:pathToFileURL(a.path).href,loader:'text'}));
     },
   };
-  const banner = `import { readFileSync as readTable } from 'node:fs';` + head;
+  const tables = readdirSync('data/halation').filter(f=>f.endsWith('.json'));
+  const banner = `const filmTables = () => Object.fromEntries(${JSON.stringify(tables)}.map(file => [
+    '../../../data/halation/'+file, async () => JSON.parse(readTable('data/halation/'+file,'utf8'))
+  ])); import { readFileSync as readTable } from 'node:fs';` + head;
   const {outputFiles} = await build({
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
     plugins:[inputs],loader:{'.wgsl':'text','.css':'empty'},banner:{js:banner},logLevel:'error',
-    ...mapped && {sourcemap:'external',outfile:'bundle.js'},
-    define:{...define,'import.meta.env':'{}','import.meta.url':JSON.stringify(import.meta.url)},
+    define:{...define,'import.meta.env':'{}','import.meta.glob':'filmTables','import.meta.url':JSON.stringify(import.meta.url)},
   });
-  const map = outputFiles.find(f => f.path.endsWith('.map'));
-  return {code:outputFiles.find(f => f !== map).contents, map:map && JSON.parse(map.text)};
+  return outputFiles[0].contents;
 }
 
 export async function twin(flags,define) {

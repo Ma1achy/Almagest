@@ -5,7 +5,7 @@ export default {
   name: 'Stuffs',
   ticket: 'stuffs',
   verbs: [{
-    name: 'stuff', words: 'list [KIND or TEXT]|show NAME', inputs: 'action name?', actions: { list: [0], show: [1] }, example: 'stuff show steel',
+    name: 'stuff', words: 'list [KIND or TEXT]|show NAME', inputs: 'action', actions: { list: [0], show: [1] }, example: 'stuff show steel',
     help: 'What a stuff is, from the one table that light, sound and ground read: weight, stiffness, strength, heat, light and radio, each with unit, range and source, measured or not',
     answer: async ({ args }) => {
       const told = (await import('./verb')).stuffAsked(args);

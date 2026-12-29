@@ -1,10 +1,10 @@
-import type { LoadedPlace } from './loaded-place';
 // Loads any benchmark place from the one universe using the engine's own
 // functions (openCatalogue, galaxyScene, drawnSeed, StarSystemHost, flightFrames,
 // world/groundHeight, Growth.causes) and builds its deterministic camera path.
 
 import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert, convertVector, settle, type Frame } from '../../core/frames';
+import type { StarAt } from '../../names/where';
 import { USUAL_UNIVERSE } from '../../names/universe';
 import { specOf } from '../../search/find';
 import { galaxyScene } from '../../session/galaxy-scene';
@@ -52,6 +52,17 @@ export interface PlaceSession {
   markModelDirty(): void;
   markDirty(): void;
   flightFrames(): FlightFrames;
+}
+
+export interface LoadedPlace {
+  place: UniversePlace;
+  star?: StarAt;
+  record: GalaxyRecord;
+  start: CameraState;
+  to: CameraState;
+  cut: CameraState;
+  /** Deterministic camera at progress t in [0, 1] along the place's flight path. */
+  at(t: number): CameraState;
 }
 
 const catalogues = new Map<number, Sky>();

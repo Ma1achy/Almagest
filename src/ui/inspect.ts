@@ -4,15 +4,16 @@ import { convert } from '../core/frames';
 import { screenRay } from '../engine/debug-overlay';
 import { views } from '../engine/debug-views';
 import { selectedView } from '../engine/view-choice';
+import { pixel as pixelRay } from './commands-inspect';
 import { KINDS, LAW_KEYS, LAWS, type LawKey } from '../universe/common';
 import type { CommandEnv } from './commands';
 import { STILL } from './controls/pilot';
-import type { PageEngine as Engine } from './page-engine';
+import { gotoTarget, setView } from './commands-engine';
+import type { Engine } from './engine';
 import { add, unit } from './travel';
 import { nearest, usage, type Request } from './verbs.mjs';
 import { NOT_CHANGES } from '../session/galaxy-changes';
 import { groundReading, residentLevel } from './surface-reading';
-import { field, testCondition } from './conditions';
 import { frameInfo, landOf, levels } from './inspect-frame';
 
 const number = (s: string | undefined) => {
@@ -24,13 +25,31 @@ function locationOf(e: Engine) {
   const body = e.nearest(), over = body && e.over(body);
   return { ...e.whereabouts(), name: e.name(), address: e.history.hash(), mode: e.walking ? 'walk' : e.mode,
     cell: at.cell, offset: at.offset, unitPc: at.frame.unitPc, body: body?.id, heightM: over?.height,
-    latitudeDeg: over?.lat, longitudeDeg: over?.lon, travelling: !!(e.trip || e.inTransit || e.session.universe?.travelling) };
+    latitudeDeg: over?.lat, longitudeDeg: over?.lon, travelling: !!(e.trip || e['coming'] || e['arriving'] || e['landing'] || e['onward'] || e.session.universe?.travelling) };
 }
 export function state(e: Engine, env: CommandEnv) {
   const s = e.session, frame = frameInfo(e, env);
   return { scene: s.activeScenario.id, universe: e.universe, seed: s.params.seed, causes: e.common,
     where: locationOf(e), clock: { ...e.time(), seconds: e.whereabouts().seconds }, params: s.params,
     camera: s.camera, obs: s.obs, debug: {...s.debug,view:selectedView(s)}, frame, ground: frame.ground, counts: frame.counts };
+}
+export function field(root: unknown, path: string): unknown {
+  let value = root;
+  for (const key of path.split('.')) {
+    if (value == null || typeof value !== 'object' || !Object.hasOwn(value, key))
+      usage(`Unknown field ${key}. Try ${nearest(key, Object.keys(value ?? {}))}`);
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+export function testCondition(root: unknown, condition: string) {
+  const match = /^([\w.]+)(?:\s*(==|!=|>=|<=|=|>|<)\s*(.+))?$/.exec(condition);
+  if (!match) usage('Try check ground.settled or check "counts.bodies>0"');
+  const [, path, op, wanted] = match, actual = field(root, path!);
+  const bound = typeof actual === 'number' && op ? number(wanted) : 0;
+  const pass = !op ? actual === true : op === '!=' ? String(actual) !== wanted : op === '=' || op === '==' ? String(actual) === wanted
+    : typeof actual === 'number' && (op === '>' ? actual > bound : op === '<' ? actual < bound : op === '>=' ? actual >= bound : actual <= bound);
+  return { condition, actual, pass };
 }
 function set(e: Engine, [path, ...parts]: string[]) {
   if (!path || !parts.length) usage('Use set FIELD VALUE. Run read for settings');
@@ -112,8 +131,8 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
     case 'orbit':
     case 'walk':
     case 'go': {
-      const move = name === 'go' ? e.inspection.gotoTarget(flags.height ? word + ' ' + flags.height + 'm' : word)
-        : name === 'orbit' && word ? e.inspection.gotoTarget(word) : e.inspection.setView(name);
+      const move = name === 'go' ? gotoTarget(e, flags.height ? word + ' ' + flags.height + 'm' : word)
+        : name === 'orbit' && word ? gotoTarget(e, word) : setView(e,name);
       if (!move.ok) usage(move.text + '. Try ' + nearest(word,[...e.scenes,...e.places,...e.systems,...e.targets()].map(x => x.id)));
       if (env.digicam) { env.digicam.mode = e.mode; env.digicam.touch(); }
       return locationOf(e);
@@ -125,7 +144,7 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
     }
     case 'pixel': {
       const seen = pixel(e,number(args[0]),number(args[1]),!!flags.why);
-      return flags.why ? e.inspection.pixel(word + ' json').then(ray => ({ ...seen, march: JSON.parse(ray) })) : seen;
+      return flags.why ? pixelRay(e,word + ' json').then(ray => ({ ...seen, march: JSON.parse(ray) })) : seen;
     }
     case 'page': return { mode: env.digicam?.mode, page: env.digicam?.page?.id, hidden: env.digicam?.hidden,
       focus: document.activeElement?.id || document.activeElement?.tagName, console: env.console.entries, storage: {...localStorage} };

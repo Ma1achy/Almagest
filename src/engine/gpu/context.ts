@@ -1,6 +1,6 @@
 import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
-import type { Progress } from '../../core/progress';
+import type { Progress } from '../../app/progress';
 import { sanitise } from './finite';
 import { askDevice, takeDevice, mark } from './first';
 import type { BodyScene } from '../body/scene';

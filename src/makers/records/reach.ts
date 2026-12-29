@@ -19,9 +19,8 @@ export function placesIn(system: StarSystem): Place[] {
     return { causes: { warmth: b.warmth, pull: gravity(b), air: b.air, time, ...light !== undefined && { light } }, imagined: IMAGINED };
   });
   const onStars = stars(system).map((b): Place => ({ where: 'star', causes: { warmth: b.temperature, pull: gravity(b), time }, imagined: IMAGINED }));
-  const seas = system.bodies.filter(b => b.make === 'sea' && b.air > 0).map((b): Place => ({ where: 'sea', causes: { warmth: b.warmth, pull: gravity(b), air: b.air, time }, imagined: IMAGINED }));
   const clouds = system.bodies.filter(b => b.kind !== 'star' && b.air > CLOUD_PA).map((b): Place => ({ where: 'cloud', causes: { pull: gravity(b), time }, imagined: IMAGINED }));
-  return [...worlds, ...seas, ...onStars, ...clouds, { where: 'space', causes: { time }, imagined: IMAGINED }];
+  return [...worlds, ...onStars, ...clouds, { where: 'space', causes: { time }, imagined: IMAGINED }];
 }
 export function systemsOf(count: number): StarSystem[] {
   return Array.from({ length: count }, (_, i) => {

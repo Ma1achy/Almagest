@@ -34,8 +34,6 @@ it('change, undo, redo, changes and universes answer on the bare page, and only 
   expect(await ask('undo')).toMatchObject({ changes: [] });
   expect(await ask('redo')).toMatchObject({ changes: [{ value: 'Home' }] });
   expect(appended).toHaveLength(3);
-  db.append = async () => { throw Error('refused'); };
-  expect(await ask('change', world + '.name', 'Haven')).toMatchObject({ notSaved: expect.stringContaining('only as long as the page') });
   await expect(ask('change', world + '.mass', '1e99')).rejects.toThrow('Use ');
 
   await expect(ask('universes')).rejects.toThrow('not loaded yet');

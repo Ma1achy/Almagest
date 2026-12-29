@@ -497,7 +497,7 @@ export function weatherAt(
     absLatDeg,
   };
 
-  const sky = diagnoseSky(world, colInput, climateSample, options.rainShare ?? rainShareAt(world, climate, sinLat, weatherAt));
+  const sky = diagnoseSky(world, colInput, climateSample, options.rainShare ?? rainShareAt(world, climate, sinLat));
   const altTempK = readProfile(heightsM, temperatureK, altitudeM);
   const altPressurePa = readProfile(heightsM, pressurePa, altitudeM);
   const altQ = readProfile(heightsM, mixingRatio, altitudeM);

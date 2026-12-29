@@ -7,14 +7,11 @@ export { nitrogen, seaAir, type Gases };
  * star system's record (cloud/port-systems, src/universe/systems/record.ts), by the names of its fields alone, so neither needs the other.
  */
 import { gravity } from '../../../universe/systems/record';
-import { whole } from '../../../universe/det';
 import { childOf, draw } from '../../../core/chain';
 import type { Pigment } from '../../../core/pigment';
 import type { Water } from './water';
 import type { Air } from '../../../engine/body/air';
 import type { Land } from '../land/relief';
-import type { StandJob, Sun, Ground } from '../../../engine/body/standing';
-import type { V3 } from '../../../core/sunlight';
 
 /** Shares by number of molecules; what is missing to 1 is nitrogen. Water vapour is not counted: the weather gives it. */
 export interface Planet {
@@ -106,7 +103,7 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
 /** The pigments that a world's plants share, by the light they live on: under a red star next to all of it is needed and leaves are near black, under a white one the blue is too much and is screened by yellow (Kiang and others 2007). Its kinds differ about this. */
 export function leafOf(past: Past): Pigment {
   const s = childOf(past.world, 'community'), u = (n: string) => draw(s, `leaf.${n}`), red = step(4700, 3300, past.star), white = step(6300, 7600, past.star), dim = step(0.8, 0.35, past.light);
-  return { chl: 22 + 34 * u('chl') + 14 * dim, car: 7 + 8 * u('car') + 14 * white, ant: 6 * whole(u('ant'), 4) + 14 * red * u('dark'), brown: 0.02, ...red > 0.05 && { dusk: Number((red * (0.35 + 0.65 * u('dusk'))).toFixed(3)) }, body: 0.6 + 0.25 * white };
+  return { chl: 22 + 34 * u('chl') + 14 * dim, car: 7 + 8 * u('car') + 14 * white, ant: 6 * u('ant') ** 4 + 14 * red * u('dark'), brown: 0.02, ...red > 0.05 && { dusk: Number((red * (0.35 + 0.65 * u('dusk'))).toFixed(3)) }, body: 0.6 + 0.25 * white };
 }
 /** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
 export function fromBody(b: BodyLike, seed: number, ageGyr: number, past?: Past): Planet {
@@ -124,8 +121,3 @@ export const WORLDS = {
   giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn' },
 } as const satisfies Record<string, Planet>;
 export type WorldName = keyof typeof WORLDS;
-
-export function sunsOf(job: Pick<StandJob<Land>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {
-  return t => job.ways.map((w, k) => { const x = Math.min(Math.max(t / job.dayS, 0), 1) * (w.length - 1) || 0, i = Math.min(Math.floor(x), Math.max(w.length - 2, 0)), a = w[i]!, b = w[Math.min(i + 1, w.length - 1)]!, v = [0, 1, 2].map(c => a[c]! + (b[c]! - a[c]!) * (x - i)), l = Math.hypot(...v); return { way: v.map(c => c / l) as V3, light: job.lights[k]! }; });
-}
-export const dry = (land: Land, height: Ground['height']): Ground['height'] => land.planet && wet(land.planet) ? (d, cellM) => Math.max(0, height(d, cellM)) : height;

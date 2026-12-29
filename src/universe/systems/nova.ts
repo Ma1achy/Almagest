@@ -1,4 +1,3 @@
-import * as det from '../det';
 import { seconds, steps, window, words, YEAR_S, type Moment } from '../clock';
 import { draw } from '../../core/chain';
 
@@ -11,7 +10,7 @@ export const shellPower = (years: number) => 1e25 * Math.min(1, (100 / Math.max(
 const BETWEEN_KG = 3e-5 * 1.98847e30, LONGEST_S = 1e6 * YEAR_S;
 export const betweenNovaeS = (rateKgS: number): number => { const everyS = BETWEEN_KG / rateKgS; return everyS < LONGEST_S ? everyS : Infinity; };
 export interface Nova { number: bigint; at: Moment }
-const novaIn = (number: bigint, every: bigint, seed: number): Nova => ({ number, at: number * every + (BigInt(Math.floor(draw(seed, 'nova.at', words(number)[0] | 0) * det.two(32))) * every >> 32n) });
+const novaIn = (number: bigint, every: bigint, seed: number): Nova => ({ number, at: number * every + (BigInt(Math.floor(draw(seed, 'nova.at', words(number)[0] | 0) * 2 ** 32)) * every >> 32n) });
 export function novaeBetween(rateKgS: number, seed: number, from: Moment, to: Moment, most: number): Nova[] {
   const everyS = betweenNovaeS(rateKgS), found: Nova[] = [];
   if (everyS === Infinity) return found;
@@ -30,5 +29,5 @@ export function novaShell(rateKgS: number, seed: number, axes: number[], t: Mome
   const last = lastNova(rateKgS, seed, t), years = last ? seconds(t - last.at) / YEAR_S : 0;
   if (!last || years < 15 || years > 400) return null;
   const n = words(last.number)[0] | 0;
-  return { years, speed: 6e5 * det.pow(5, draw(seed, 'nova.speed', n)), power: shellPower(years), seed: (n >>> 0) % 65536, axes };
+  return { years, speed: 6e5 * 5 ** draw(seed, 'nova.speed', n), power: shellPower(years), seed: (n >>> 0) % 65536, axes };
 }

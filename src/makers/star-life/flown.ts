@@ -1,17 +1,16 @@
-import { strands, type ArcAsk } from './arc';
-import { type Strand } from './strand';
+import { strands, type ArcAsk, type Strand } from './arc';
 import { crossingFlight, PHYSICS, SOLAR } from './constants';
 import { CRUISE_PUSH_MPS2 } from './flight';
 import { sqrtExact } from './random';
-import { KEPT_ARC_FIELD, type Vec3 } from './surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from './surface-noise';
 
-export interface Flown { readonly atM: readonly Vec3[]; readonly alongM: Float64Array; readonly timeS: Float64Array; readonly speedMps: Float64Array; readonly lengthM: number; readonly durationS: number }
+export interface Flown { readonly atM: readonly V3[]; readonly alongM: Float64Array; readonly timeS: Float64Array; readonly speedMps: Float64Array; readonly lengthM: number; readonly durationS: number }
 
-const apart = (a: Vec3, b: Vec3): number => sqrtExact((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+const apart = (a: V3, b: V3): number => sqrtExact((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 // source: free: a bend is taken over this far on either side, in star radii and as a share of the way to the nearer end, so that the joints of a drawn line are no corners
 const NEAR_RADII = 0.1, SHARE = 0.03;
 
-function bendsPerM(at: readonly Vec3[], along: Float64Array, starRadiusM: number): Float64Array {
+function bendsPerM(at: readonly V3[], along: Float64Array, starRadiusM: number): Float64Array {
   const whole = along[along.length - 1]!, bends = new Float64Array(at.length);
   for (let i = 1, back = 0, on = 1; i < at.length - 1; i++) {
     const reach = NEAR_RADII * starRadiusM + SHARE * Math.min(along[i]!, whole - along[i]!);
@@ -24,8 +23,8 @@ function bendsPerM(at: readonly Vec3[], along: Float64Array, starRadiusM: number
   return bends;
 }
 
-export function flownAlong(strandRadii: readonly Vec3[], starRadiusM: number, pushMps2 = CRUISE_PUSH_MPS2): Flown {
-  const atM = strandRadii.map(([x, y, z]): Vec3 => [x * starRadiusM, y * starRadiusM, z * starRadiusM]), n = atM.length, along = new Float64Array(n);
+export function flownAlong(strandRadii: readonly V3[], starRadiusM: number, pushMps2 = CRUISE_PUSH_MPS2): Flown {
+  const atM = strandRadii.map(([x, y, z]): V3 => [x * starRadiusM, y * starRadiusM, z * starRadiusM]), n = atM.length, along = new Float64Array(n);
   for (let i = 1; i < n; i++) along[i] = along[i - 1]! + apart(atM[i]!, atM[i - 1]!);
   const bends = bendsPerM(atM, along, starRadiusM), squares = Float64Array.from(bends, b => pushMps2 / Math.max(b, 1e-300));
   const gain = (square: number, i: number, stepM: number) => square + 2 * stepM * sqrtExact(Math.max(0, pushMps2 ** 2 - (square * bends[i]!) ** 2));
@@ -37,7 +36,7 @@ export function flownAlong(strandRadii: readonly Vec3[], starRadiusM: number, pu
   return { atM, alongM: along, timeS, speedMps, lengthM: along[n - 1]!, durationS: timeS[n - 1]! };
 }
 
-export interface OnTheWay { readonly atM: Vec3; readonly alongShare: number; readonly speedMps: number }
+export interface OnTheWay { readonly atM: V3; readonly alongShare: number; readonly speedMps: number }
 export function placeAt({ atM, alongM, timeS, speedMps, lengthM }: Flown, elapsedS: number): OnTheWay {
   let low = 0, high = timeS.length - 1;
   while (high - low > 1) { const middle = (low + high) >> 1; if (timeS[middle]! <= elapsedS) low = middle; else high = middle; }

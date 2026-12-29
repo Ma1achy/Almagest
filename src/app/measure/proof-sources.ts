@@ -11,7 +11,7 @@ import type { Galaxy } from '../../universe/census/galaxy';
 import { KEPT } from '../../universe/systems/kept';
 import { keptAs, makeSystem } from '../../universe/systems/make';
 import { worldSeed } from '../../universe/systems/record';
-import type { LoadedPlace } from '../bench/loaded-place';
+import type { LoadedPlace } from '../bench/load-place';
 import { Unverified } from './proof';
 
 export class ProofSources {

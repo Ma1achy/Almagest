@@ -48,7 +48,7 @@ export function keepStore(store: UniverseChanges, db: ChangeDb, hooks: KeeperHoo
     if (!fault) hooks.say(saysOfSave(next));
     fault = next;
   };
-  const next = (work: () => Promise<void>): void => { chain = chain.then(work).catch((thrown: unknown) => { refuse(storageFault(thrown)); }); };
+  const then = (work: () => Promise<void>) => chain = chain.then(work).catch((thrown: unknown) => { refuse(storageFault(thrown)); });
   const written = () => chain.then(() => fault || !read || queue.length ? failed(fault ?? { kind: 'storage refused' }) : succeeded(undefined));
   const flush = async () => {
     if (!read) return;
@@ -60,8 +60,8 @@ export function keepStore(store: UniverseChanges, db: ChangeDb, hooks: KeeperHoo
     }
     if (since >= Math.max(FOLD_AFTER, store.size / 4)) { since = 0; await fold(); }
   };
-  store.log = { append: e => { queue.push(structuredClone(e)); next(flush); } };
-  next(async () => {
+  store.log = { append: e => { queue.push(structuredClone(e)); then(flush); } };
+  then(async () => {
     store.lane = await db.lane();
     const kept = await db.read(store.key);
     if (newer(kept)) { refuse({ kind: 'newer format' }); return; }
@@ -76,14 +76,14 @@ export function keepStore(store: UniverseChanges, db: ChangeDb, hooks: KeeperHoo
     await flush();
   });
   return {
-    follow: () => { next(async () => {
+    follow: () => then(async () => {
       const { snapshot, entries } = parsed(await db.read(store.key));
       store.rebase(snapshot, [...entries, ...queue]);
       hooks.moved();
-    }); return chain; },
-    settled: () => { next(flush); return written(); },
+    }),
+    settled: () => { then(flush); return written(); },
     plant: snapshot => {
-      next(async () => {
+      then(async () => {
         if (!read) return;
         store.hydrate(snapshot, queue);
         await db.compact(store.key, () => writeSnapshot(snapshot));

@@ -8,8 +8,8 @@ import { loadWeb } from '../session/flight-load';
 import { webCentreMpc } from '../session/flight-web';
 import { openCatalogue, placeOf } from '../universe/catalogue';
 import { TILE_PERIODS_MPC, webSeams } from '../universe/seams';
-import type { Finding } from './body-faults';
-import { testCondition } from './conditions';
+import type { Finding } from './diagnosis';
+import { testCondition } from './inspect';
 import { usage, type Request } from './verbs.mjs';
 
 export function surveyWeb({ flags }: Request) {

@@ -1,6 +1,5 @@
 import { TelescopePass } from '../../src/engine/gpu/telescope';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/engine/config';
 import { telescopeKernels, type OpticalGrid } from '../../src/engine/camera/observe/psf';
 import { read } from './read';
 

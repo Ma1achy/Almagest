@@ -10,10 +10,10 @@ import '../../src/makers/alien/ossar-code';
 import { alienCamera, alienWorld } from '../../src/makers/alien/worlds';
 import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../src/makers/fauna/cast/worlds';
 import { WORKS, type WorkId } from '../../src/makers/made/works/index';
-import { workNamed, workStage } from '../../src/makers/made/works/stage';
+import { systemOf } from '../../src/kinds/planet/living/scenes';
 import { finestLevel } from '../../src/core/cube';
 import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { livingSphere, systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
 import { convertVector } from '../../src/core/frames';
 
 const ALL = !!process.env.OLD_CAMERAS, page = <T>(f: () => T): T => { vi.stubGlobal('Worker', class {}); try { return f(); } finally { vi.unstubAllGlobals(); } };
@@ -25,7 +25,7 @@ function over(scene: BodyScene, at: V3): number {
 }
 it('buildings and streets', () => {
   for (const id of ALL ? WORKS : ['b-cottage', 'b-light', 'a-village'] as WorkId[]) {
-    const scene = page(() => workStage(workNamed(`work ${id}`)!, livingSphere)), ball = scene.spheres.find(s => s.id === 'world')!, g = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!;
+    const scene = page(() => systemOf(`work ${id}`))!, ball = scene.spheres.find(s => s.id === 'world')!, g = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!;
     const h = over(scene, [...convertVector(scene.look!.eye.map((x, i) => x - ball.position[i]!) as V3, scene.frame, g.ground)] as V3);
     // A shop's camera may stand on a stair or in a boat, none in the air. The towns' old pictures were made from a hill or from the air, the highest from 590 m.
     expect(h, id).toBeGreaterThan(0.2); expect(h, id).toBeLessThan(id.startsWith('t-') ? 600 : 60);

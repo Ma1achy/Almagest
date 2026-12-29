@@ -222,7 +222,7 @@ export class UniversePage {
     if (world.shelf.fault?.kind === 'storage full') { world.shelf.drop(made.id); this.m.sound('no'); this.m.tell(saysOfSave({ kind: 'storage full' }), 'amber', 8000); return; }
     this.draft = null; world.entered = made.id;
     this.m.tell('Making ' + u.name);
-    world.begin(u.seed, u.start).catch((x: unknown) => this.none(x, u.name));
+    void world.begin(u.seed, u.start);
   }
   private enter(u: Made) {
     const e = this.m.world!;

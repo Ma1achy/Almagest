@@ -1,13 +1,13 @@
 import { childOf, draw } from '../../core/chain';
 import type { MediaUse } from './media';
 
-export interface Quantity {
+interface Quantity {
   readonly value: number;
   readonly unit: string;
   readonly range: readonly [min: number, max: number];
 }
 
-export interface Tolerance {
+interface Tolerance {
   readonly min: number;
   readonly optLo: number;
   readonly optHi: number;
@@ -81,7 +81,7 @@ export interface SpeciesWays {
   readonly seasonal: 'evergreen' | 'deciduous' | 'dormant' | 'migratory' | 'active';
 }
 
-export interface SpeciesBody {
+interface SpeciesBody {
   readonly massKg: Quantity;
   readonly heightM: Quantity;
   readonly lengthM: Quantity;
