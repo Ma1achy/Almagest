@@ -1,8 +1,7 @@
 import { sunFluxWm2 } from '../engine/body/grown';
-import { birthDiscGrainMix, systemAt } from '../universe/births/face';
-import { AU, periodOf, massOf } from '../universe/systems/record';
+import { periodOf, massOf } from '../universe/systems/record';
 import { room } from '../universe/systems/stable';
-import { entries, log, share } from './field';
+import { entries, log, missing, share } from './field';
 import type { FieldSite } from './field-site';
 
 const system = entries('system', 'system', 'one system', 'one record', 'formSystem → orbits and search');
@@ -16,21 +15,6 @@ const distanceM = (s: FieldSite) => {
   const centre = s.where()!.get(s.sun()!.id)!;
   return Math.hypot(...s.point.systemM.map((x, i) => x - centre[i]!));
 };
-const grainMixAtSite = (s: FieldSite) => {
-  const sys = s.system();
-  const hostId = s.orbitHost() ?? sys?.bodies[0]?.id;
-  const model = hostId ? sys?.discs?.[hostId] : undefined;
-  if (!model) return undefined;
-  const dM = distanceM(s);
-  const rAu = dM !== undefined && dM > 0 ? dM / AU : model.waterLineAu;
-  return birthDiscGrainMix(model, rAu);
-};
-const birthSnapshotAtSite = (s: FieldSite) => {
-  const sys = s.system();
-  if (!sys) return undefined;
-  const res = systemAt({ kind: 'spec', spec: sys.spec, how: s.address.how }, s.time);
-  return res.ok ? res.value : undefined;
-};
 export const systemFields = [
   system('physics', 'age', 'System age', 'Gyr', s => s.system()!.spec.age),
   system('chemistry', 'metals', 'Metals used to form planets', 'dex', s => s.system()!.spec.metals, ['star.metals']),
@@ -41,11 +25,6 @@ export const systemFields = [
       s => s.system()!.bodies.filter(b => b.kind === kind).length)),
   system('generation', 'rings', 'Ring systems', 'count', s => s.system()!.bodies.filter(b => b.ring).length),
   system('generation', 'belts', 'Belts', 'count', s => s.system()!.belts.length),
-  system('generation', 'birthStage', 'Formation stage at clock moment', 'kind', s => birthSnapshotAtSite(s)?.stage, ['system.age']),
-  system('generation', 'ejected', 'Worlds thrown out during settling', 'count',
-    s => birthSnapshotAtSite(s)?.thrownOut.filter(w => w.stateAtMoment === 'ejected').length ?? 0, ['system.age']),
-  system('generation', 'trojans', 'Co-orbital Trojan companions', 'count',
-    s => birthSnapshotAtSite(s)?.company.trojans.length ?? 0, ['system.planet']),
   belt('chemistry', 'ice', 'Ice in the belt', 'share', s => band(s)?.ice, [], share),
   belt('physics', 'beltMass', 'Belt mass', 'kg', s => band(s)?.mass, [], log),
   light('physics', 'distance', 'Distance from selected sun', 'm', distanceM, [], log),
@@ -72,13 +51,12 @@ export const systemFields = [
     ['system.host', 'system.metals'], share),
   lane('generation', 'icyMean', 'Mean icy candidates before the count limit', 'count', s => chances(s)?.icyMean,
     ['system.host', 'system.metals']),
-  lane('generation', 'iceEdge', 'Initial inner limit for icy planets', 'AU', s => chances(s)?.icyFromAu, ['system.waterLine']),
-  {
-    ...system('chemistry', 'grains', 'Grain species and sizes', 'mm', s => grainMixAtSite(s)?.profile.maxGrainRadiusMm,
-      ['system.waterLine', 'system.discDensity', 'system.metals'], log),
-    mix: (s: FieldSite) => {
-      const g = grainMixAtSite(s);
-      return g && { names: g.names, share: g.share };
-    },
-  },
+  lane('generation', 'iceEdge', 'Initial inner limit for icy planets', 'AU', s => chances(s)?.icyFromAu, ['system.host']),
+  ...missing('system', 'system', 'physics', 'Young disc studies have no birth disc in a catalogue system', {
+    discMass: 'Young disc mass', discHeat: 'Young disc temperature', discDensity: 'Gas and dust density', pressure: 'Disc pressure',
+  }),
+  ...missing('system', 'system', 'chemistry', 'Formation uses broad classes and one metal value', {
+    waterLine: 'Water snow line', coLine: 'Carbon monoxide snow line', rockLine: 'Rock freezing line',
+    elements: 'Inherited elements across the disc', grains: 'Grain species and sizes',
+  }),
 ];

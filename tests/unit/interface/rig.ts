@@ -4,7 +4,6 @@ import { RendererSession, defaultSessionState } from '../../../src/session/rende
 import { StarSystemHost } from '../../../src/session/star-system';
 import { FramePerformanceMonitor } from '../../../src/engine/perf-monitor';
 import { makeDefaultDebugConfig } from '../../../src/session/defaults';
-import { InputSnapshot } from '../../../src/core/input-snapshot';
 import { UniverseClock } from '../../../src/universe/clock';
 import { MergerTimeline } from '../../../src/makers/galaxy/sim/merger-time';
 import { findScenario } from '../../../src/makers/galaxy/presets';
@@ -21,7 +20,7 @@ import { STILL } from '../../../src/ui/controls/pilot';
 export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
   const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, filmFetched: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
   const s = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(w, h, id), {
-    renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), lastOpticalView: new InputSnapshot(), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, saveOf: () => 0, qualityTier: 'desktop_96k',
+    renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, qualityTier: 'desktop_96k',
     paramsEpoch: 1, dirty: true, timelinePlaying: false, interactiveScrub: false, scrubSettleTimer: null, lastTelemetry: null }) as RendererSession;
   Object.assign(s, { starSystem: new StarSystemHost(s) });
   s.customBands = [...s.obs.bandIds];
@@ -32,7 +31,7 @@ export const NONE: FlyInputState = { forward: 0, right: 0, up: 0, roll: 0, yawDe
 export function rig(w = 720, h = 450, id = 'spiral') {
   const kept = new Map<string, string>(), session = fakeSession(id), engine = new Engine(session), changed = () => engine.changed();
   const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m) } as Parameters<typeof createSchema>[1]);
-  const history = createHistory(session, controls, changed, null, engine);
+  const history = createHistory(session, controls, changed, null, { save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>) });
   engine.connect(controls, history);
   const clock = { now: 0 }, sounds: string[] = []; let next = 1;
   const out: Outside = { store: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, sound: s => { sounds.push(s); }, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => next++, dropPicture() {}, lockPointer() {} };

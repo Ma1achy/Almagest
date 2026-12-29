@@ -5,7 +5,7 @@ import type { StarAt } from '../names/where';
 import type { FieldRequest, fieldService } from './field-service';
 import type { FieldPage } from './field-page';
 import type { AskFar } from './far-worker';
-import { galaxiesOf, sameSky, NONE } from '../universe/common';
+import { NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
 
@@ -24,13 +24,12 @@ const askFar = <T>(q: AskFar): Promise<T | null> => {
   }));
   before = mine; return mine;
 };
-const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how, now) => askFar<StarAt>({ universe, how, now, galaxy, star });
-const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
+const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how) => askFar<StarAt>({ universe, how, galaxy, star });
+const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 /** `outside`: who has the stars that are not in the picture; else it is asked in a worker of its own. */
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let pages: Promise<ReturnType<typeof fieldService>> | undefined;
   let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
-  let scenes: SceneEntry[] = [];
   return async (m: ToSearch) => {
     const id = 'id' in m ? m.id : 0;
     try {
@@ -42,17 +41,8 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
           return;
         }
         case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed, far(m.seed ?? 1)); more = outside ?? rings(m.seed ?? 1); return;
-        case 'scenes': scenes = m.list; finder.setScenes(scenes); return;
-        case 'move': {
-          const how = m.to.how ?? NONE;
-          if (!sameSky(how, finder.look?.how ?? NONE)) {
-            const seed = finder.seed;
-            finder = new Finder(openCatalogue({ seed, causes: galaxiesOf(how) }), seed, far(seed));
-            finder.setScenes(scenes);
-          }
-          finder.move(m.to);
-          return;
-        }
+        case 'scenes': finder.setScenes(m.list); return;
+        case 'move': finder.move(m.to); return;
         case 'stop': stop?.abort(); return;
         // Counting stops for a question, which somebody waits for.
         case 'count': { counting?.abort(); const mine = counting = new AbortController(); post({ id, hits: [], count: await finder.count(m.texts, mine.signal), done: true }); return; }

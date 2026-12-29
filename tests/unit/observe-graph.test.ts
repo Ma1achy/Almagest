@@ -9,13 +9,12 @@ import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/engine/camera/
 import {hardware} from '../../src/engine/camera/graph/hardware';
 import {expect,it} from 'vitest';
 import {compile,currentGraph,graph,library,stageFor} from '../../src/engine/camera/graph/observe';
-import {cameraSettings} from './camera-settings';
+import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
+import {InputSnapshot} from '../../src/core/input-snapshot';
 import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/engine/export';
-import {makeDefaultDebugConfig} from '../../src/session/defaults';
-import {scenarioState} from './scenario-state';
 
-function session() {
-  return cameraSettings(scenarioState(640,480,'spiral'));
+function session():RendererSession {
+  return Object.assign(Object.create(RendererSession.prototype),{lastOpticalView:new InputSnapshot()},defaultSessionState(640,480,'spiral'));
 }
 
 for (const device of library) it('lowers and restores '+device.name,()=>{
@@ -48,6 +47,41 @@ it('restores the active meter from older film and telescope links',()=>{
   const film=restore({...old,filmDevice:'portra',filmMeter:'whole'});
   expect(film.meteringMode).toBe('matrix');
   expect(film).not.toHaveProperty('filmMeter');
+});
+
+it('reuses the optical frame for metering and development, invalidating on coalesced edits',()=>{
+  const s=session();
+  const frames:unknown[]=[];
+  Object.assign(s,{
+    debug:{}, dirty:true, paramsEpoch:1,
+    renderer:{
+      isGpuQueueSaturated:()=>false,
+      render:(...args:unknown[])=>{
+        frames.push(args[9]);
+        return {hierarchy:{spawnsThisFrame:0},starfield:{}};
+      },
+    },
+    perfMonitor:{recordRenderedRafFrame:()=>{},notifyIdleTick:()=>{}},
+  });
+  const first=s.frame(0);
+  expect(first).toBeTruthy();
+  expect(s.wantsFrame(16)).toBe(false); // The telescope meters the current optical image once.
+  s.setObs({meteringMode:'spot'});
+  s.frame(20);
+  s.setObs({meteringMode:'centre',detectorFrame:77});
+  s.frame(40);
+  s.setObs({meteringMode:'matrix'});
+  s.setCamera({azDeg:s.camera.azDeg+10});
+  s.frame(60);
+  s.setObs({filmDevice:'instant',filmAutomatic:true,filmProgram:'Auto',filmDevelopmentMin:5});
+  const instant=s.frame(80);
+  s.setObs({filmDevelopmentMin:10});
+  s.frame(5000);
+  // Processing a settled frame must not start another adaptation loop.
+  expect(s.frame(5020)).toBeNull();
+  s.setObs({filmDevelopmentMin:15,filmCrop:1.2});
+  s.frame(5040);
+  expect(frames).toEqual([null,first,null,null,null,instant,null]);
 });
 
 it('checks inputs before committing edits and lowers the direct route',()=>{
@@ -103,18 +137,16 @@ it('leaves the visitor\'s own view and resets the creative look when leaving Cin
   expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
-it('assigns the 41 inventory controls once and omits merged and retired widgets',()=>{
+it('assigns the 42 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const budget = ['skyBudgetBytes', 'skyBudgetMs'] as const;
-  const added=[...budget,'whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','farSky',...FIRST_LIGHT_KEYS,...WEB_KEYS,'enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','compactBackground','universeSky','farSky',...FIRST_LIGHT_KEYS,...WEB_KEYS,'enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
-  expect(moved).toHaveLength(41);
-  expect(new Set(moved).size).toBe(41);
+  expect(moved).toHaveLength(42);
+  expect(new Set(moved).size).toBe(42);
   for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode','adaptationTimeSec'])
     expect(ids).not.toContain(key);
   for (const device of library) {
     const keys=graph(device).nodes.flatMap(n=>n.controls);
-    for (const key of budget) expect(keys.filter(id => id === key)).toHaveLength(1);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.includes('filmSeconds')).toBe('film' in device);
     expect(keys.includes('exposureTimeSec')).toBe('survey' in device);
@@ -210,7 +242,7 @@ it('offers a visit angle only on rotator-equipped devices',()=>{
 it('has a place for every control: the page builds its panel at once and stops at one without',()=>{
   // The engine behind the panel is a stand-in that answers everything with itself.
   const anything:any=new Proxy(()=>anything,{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:anything});
-  const controls=createSchema(Object.assign(session(),{debug:makeDefaultDebugConfig(),renderer:anything}) as any,anything);
+  const controls=createSchema(Object.assign(session(),{renderer:anything}),anything);
   const drawn=controls.find(c=>c.id==='drawn');
   expect(drawn?.section).toBe('Display');
   expect(controls.filter(c=>!c.section).map(c=>c.id)).toEqual([]);

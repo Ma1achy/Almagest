@@ -2,11 +2,10 @@
 import { expect, it } from 'vitest';
 import { OPTIONAL, add, addable, chainOf, connect, faults, lower, move, remove, route, type Chain, type OptionalId } from '../../src/engine/camera/graph/chain';
 import { compile, graph, library } from '../../src/engine/camera/graph/observe';
-import { cameraSettings } from './camera-settings';
+import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/engine/export';
-import { scenarioState } from './scenario-state';
 
-const session = () => cameraSettings(scenarioState(640, 480, 'spiral'));
+const session = (): RendererSession => Object.assign(Object.create(RendererSession.prototype), defaultSessionState(640, 480, 'spiral'));
 const ids = (c: Chain) => c.links.map(l => l.id);
 
 for (const device of library) it('reads and writes the chain of ' + device.name, () => {

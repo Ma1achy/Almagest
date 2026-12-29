@@ -1,4 +1,4 @@
-import { PRESETS } from '../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../src/engine/config';
 import { findScenario } from '../src/makers/galaxy/presets';
 import { buildGalaxyStructureContext } from '../src/makers/galaxy/subsystems/galaxy-field';
 import { buildGasMaps } from '../src/makers/galaxy/physics/dust/gas-maps';

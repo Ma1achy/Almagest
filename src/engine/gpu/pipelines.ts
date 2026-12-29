@@ -2,12 +2,11 @@
  * Pipelines made in the background, a few at a time. Many at once hold up the browser's whole graphics process: on an M3 Pro an empty
  * submission waited 7.5 s behind the thirty or so that the start used to ask for in one go. One queue a device, first come, first made.
  */
-import { mark } from '../../core/start';
 import { lastWords, noteRefused } from './last-words';
 
 const AT_ONCE = 2;
 /** Asked for and there, on this page. */
-export const shaders: { asked: number; made: number; hear?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
+export const shaders: { asked: number; made: number; hear?: () => void } = { asked: 0, made: 0 };
 
 class Maker {
   private waiting: (() => void)[] = [];
@@ -15,18 +14,13 @@ class Maker {
   constructor(private readonly device: GPUDevice) {}
   /** `urgent`: a picture waits for it. It goes beside the others, not behind them. */
   async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<T> {
-    if (!shaders.asked) mark('first shader requested');
-    shaders.asked++; shaders.hear?.(label, false);
+    shaders.asked++; shaders.hear?.();
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
-    try {
-      const pipeline = await make(this.device);
-      mark('first shader ready');
-      return pipeline;
-    } catch (error) {
+    try { return await make(this.device); } catch (error) {
       const text = `Pipeline ${label} failed: ${lastWords(error instanceof Error ? error.message : String(error))}`;
       noteRefused(text);
       throw new Error(text, { cause: error });
-    } finally { shaders.made++; shaders.hear?.(label, true); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
+    } finally { shaders.made++; shaders.hear?.(); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
   }
 }
 const makers = new WeakMap<GPUDevice, Maker>();

@@ -1,10 +1,8 @@
 /** The Sun through a narrow filter on the red hydrogen line (sun.ts): which channels show the line, and the records of its prominences. */
 import { expect, it } from 'vitest';
-import type { Bands } from '../../src/core/bands';
+import type { Bands } from '../../src/engine/body/frame';
 import type { Sphere } from '../../src/engine/body/scene';
-import { H_ALPHA, LINE_WIDTH, lineShare } from '../../src/kinds/star/hydrogen';
-import { prominences, PROMS } from '../../src/kinds/star/prominences';
-import { SunRows, sunPart } from '../../src/kinds/star/sun';
+import { H_ALPHA, LINE_WIDTH, lineShare, prominences, PROMS, SunRows, sunPart } from '../../src/kinds/star/sun';
 import { LAYER_TEXELS } from '../../src/engine/body/tables';
 import { steps } from '../../src/universe/clock';
 const bands = (um: number, width: number | null, z = 0): Bands => ({ channels: [[[um, 1]], [[.55, 1]], [[.45, 1]]], z, widths: [width, null, null] });

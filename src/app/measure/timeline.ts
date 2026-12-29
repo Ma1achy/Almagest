@@ -1,10 +1,9 @@
-import type { Accounted } from './accounted';
 // From raw stamps to answers. Passes overlap, so nothing here adds pass times up: a frame's time on the chip is the union of its
 // passes, and overlap, gaps and what no stamp covers are lines of their own.
 import { belongs } from './modules';
 import { clockStep, median, round, spread, type Spread } from './stats';
-import type { Bar, Burst, ProfileLine } from './schema';
-import type { FrameRecord, PassRecord } from './frame-record';
+import type { Bar, Burst, Profile, ProfileLine } from './schema';
+import type { FrameRecord, PassRecord } from './tap';
 
 export interface Lane { begin: number; end: number }
 export interface Cover { /** First begin to last end. */ span: number; covered: number; overlap: number; gap: number; /** For each lane, the time when no other ran. */ alone: number[] }
@@ -26,6 +25,8 @@ export function frameGpuMs(f: FrameRecord): number | null {
   const own = f.passes.filter(p => p.inFrame), ok = own.filter(p => p.ok); if (!ok.length || ok.length < own.length) return null;
   const from = ok.reduce((m, p) => p.begin < m ? p.begin : m, ok[0]!.begin); return round(cover(ok.map(p => ({ begin: Number(p.begin - from) / 1e6, end: Number(p.end - from) / 1e6 }))).covered);
 }
+
+export type Accounted = Pick<Profile, 'account' | 'passes' | 'modules' | 'timeline' | 'cpu' | 'bursts' | 'counters' | 'stamped' | 'dropped'>;
 /** `costs`: ms from completion to completion of the same frames, where they were timed. */
 export function account(frames: readonly FrameRecord[], costs: readonly number[] = [], cpuMs: readonly number[] = []): Accounted & { stampNs: number | null } {
   const byPass = new Map<string, { module: string; spans: number[]; alone: number[]; n: number }>(), byModule = new Map<string, { spans: number[]; alone: number[]; n: number }>();

@@ -3,10 +3,7 @@ import { noteFault } from '../../../core/spawn';
 import { retire } from '../../../engine/gpu/retired';
 import { half } from '../data';
 import { inSlices } from '../../../makers/galaxy/slices';
-import { firstSun } from '../../../engine/body/frame';
-import { SOURCE_FLOATS } from '../../../engine/body/ball-rows';
-import type { Bands } from '../../../core/bands';
-import type { BodyFrame } from '../../../engine/body/body-frame';
+import type { Bands, BodyFrame } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import type { Planet } from '../living/record';
 import { radiance } from '../../../core/planck';
@@ -14,11 +11,16 @@ import { bookOf, type RingBook } from '../../ring/book';
 import { ringShine } from '../../ring/shade';
 import { sumsOf } from '../../ring/bands';
 import type { Sphere } from '../../../engine/body/scene';
-import { ACROSS, DOWN, PHASES, tile, LIGHT } from './columns';
+import { ACROSS, DOWN, PHASES, tile } from './columns';
 import { KINDS, type Kind, type KindName } from './kinds';
 import { auroraOf, candelas, flashList, flashOf, tailOf } from './night';
-import { channelsOf, columnsHere, columnsSoon, flatOf, kindOf, mapHere, mapSoon, pieceSoon, STEEP, heatOf, pieceNear } from './look';
+import { channelsOf, columnsHere, columnsSoon, flatOf, kindOf, mapHere, mapSoon, NEAR, pieceSoon, STEEP } from './look';
 import type { PieceHead } from './pack';
+
+/** Columns side by side in the texture of light, and rows of angles. */
+export const TILES = 24, LIGHT = [TILES * ACROSS, PHASES.length * DOWN] as const;
+/** Least and greatest warmth of a giant's table of heat, K. */
+export const heatOf = (p: Planet): [number, number] => [.5 * p.warmth, Math.max(1.6 * p.warmth + 400 * Number(p.warmth > 380), p.warmth + 60)];
 /** Latitudes by hours of the ring's light on the planet. One latitude is the equator, whose two sides see different faces of the ring. */
 export const SHINE = [15, 8] as const;
 /** Row of the table where the weights of LAM stand. */
@@ -26,6 +28,19 @@ export const SPECTRUM = 120;
 /** Rows whose fourth number holds the light that a giant sends out by itself, three each: aurora, lightning, its tail of lost air (night.ts); 0 where it has none. */
 export const GLOWS = { aurora: 120, flash: 123, tail: 0 } as const;
 const TAB = 64;
+
+/** A piece comes when a pixel on it takes less than this, km (a texel of the globe's map is 220), and goes when it takes twice that. */
+export const CLOSE_KM = 110;
+/** Which piece the eye is near to: `eye` in radii on the axes of the map; `pixel` radians. One that is there stays until it is far. */
+export function pieceNear(kind: KindName, eye: V3, pixel: number, radiusKm: number, now: string | null): string | null {
+  let best: string | null = null, least = Infinity;
+  for (const n of NEAR) {
+    if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
+    // Seen from below its horizon: not at all. Near the edge of the disc it waits.
+    if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }
+  }
+  return best;
+}
 /** All tiles for one set of channels, as half floats; a row of angles at a time. */
 export function* lightOf(kind: KindName, channels: readonly (readonly number[])[]): Generator<void, Uint16Array<ArrayBuffer>> {
   if (KINDS[kind].far) return new Uint16Array(LIGHT[0] * LIGHT[1] * 4);
@@ -53,44 +68,34 @@ export class GiantStore {
   readonly tabs = new Float32Array(3 * TAB * 4); private shine: Float32Array | null = null;
   /** A piece of finer weather near the eye, in the place of the sea's tiles, which a ball of gas has not. */
   piece: GPUTexture | null = null; private head: PieceHead | null = null; private pieceOf: string | null = null; private pieceAsked: string | null = null;
-  private lighting = false;
-  private mapOf = ''; private asked = ''; private rows = 0; private lightOf = ''; private shineOf: RingBook | null = null; private shining = false; private ringOf = ''; private failed = '';
+  private mapOf = ''; private asked = ''; private rows = 0; private lightOf = ''; private shineOf: { book: RingBook; key: string } | null = null; private failed = '';
   constructor(private readonly device: GPUDevice, private readonly again: () => void) {}
-  get waits() { return !this.failed && (!!this.asked || !this.map || !this.light || this.lighting || !!this.pieceAsked) || this.shining; }
-  get holding() { return this.shining && !this.shine; }
-  private fail(what: string) { return (e: unknown) => { this.failed = what; noteFault('A giant has no weather yet.', String(e)); this.again(); }; }
+  get waits() { return !this.failed && (!this.map || !this.light || !!this.pieceAsked); }
+  private fail(what: string) { return (e: unknown) => { this.failed = what; noteFault('A giant has no weather yet.', String(e)); }; }
 
   /** Asks for what is missing. True when it can be drawn. */
   update(ball: Sphere & { planet: Planet }, f: BodyFrame, bands: Bands): GiantRows | null {
-    const p = ball.planet, kind = kindOf(p), K = KINDS[kind], sun = f.order[f.sourceRow[firstSun(f)]!], kelvin = sun?.temperatureK ?? 5772;
+    const p = ball.planet, kind = kindOf(p), K = KINDS[kind], sun = f.order[f.sourceRow[0]!], kelvin = sun?.temperatureK ?? 5772;
     const named = `${kind} ${ball.radiusM}`, m = mapHere(kind, ball.radiusM);
     if (this.mapOf !== named) {
-      if (!m || !columnsHere()) { if (this.failed !== named && this.asked !== named) {
-        this.asked = named; this.failed = '';
-        Promise.all([mapSoon(kind, ball.radiusM), columnsSoon()]).then(this.again, e => {
-          if (this.asked === named) this.fail(named)(e);
-        });
-      } return null; }
-      this.failed = ''; this.mapOf = named; this.rows = m.rows; this.lighting = false; this.lightOf = ''; retire(this.device, this.map, this.light); this.light = null; this.changed = true;
+      if (!m || !columnsHere()) { if (this.failed !== kind && this.asked !== named) { this.asked = named; Promise.all([mapSoon(kind, ball.radiusM), columnsSoon()]).then(this.again, this.fail(kind)); } return null; }
+      this.mapOf = named; this.rows = m.rows; this.lightOf = ''; retire(this.device, this.map, this.light); this.light = null; this.changed = true;
       const made = m.levels, depth = made[0]!.layers.length;
       this.map = this.device.createTexture({ label: 'weather of a giant', format: 'rgba8unorm', size: [...made[0]!.size, depth], mipLevelCount: made.length, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       made.forEach(({ size, layers }, l) => layers.forEach((d, z) => this.device.queue.writeTexture({ texture: this.map!, mipLevel: l, origin: [0, 0, z] }, d, { bytesPerRow: 4 * size[0] }, size)));
     }
-    this.asked = '';
     // How much each of LAM counts in each channel, behind the ring's light: the closed form is worked out at each and then summed.
     sumsOf(bands, kelvin, () => 1).channels.forEach((c, k) => c.forEach((m, l) => { this.tabs[4 * (SPECTRUM + l) + k] = m; }));
     const night = kind === 'jupiter', far = Math.hypot(...sun ? sun.position.map((x, i) => x - ball.position[i]!) : [Infinity]);
     this.glow('aurora', night && !ball.aurora && auroraOf(bands)); this.glow('flash', night && flashOf(bands)); this.glow('tail', !!K.far?.tail && !!sun && tailOf(bands, kelvin, candelas(kelvin) * (sun.radiusM / far) ** 2));
     const key = JSON.stringify([kind, p.warmth, p.gases, bands, kelvin]);
-    if (!this.lighting && key !== this.lightOf) {
-      this.lighting = true;
-      this.lightOf = key; this.failed = ''; const mine = key;
+    if (key !== this.lightOf) {
+      this.lightOf = key; const mine = key;
       inSlices(lightOf(kind, channelsOf(p, bands, kelvin))).then(d => {
         if (this.lightOf !== mine) return;
-        this.lighting = false;
         const t = this.device.createTexture({ label: 'light of a giant', format: 'rgba16float', size: [...LIGHT], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
         this.device.queue.writeTexture({ texture: t }, d, { bytesPerRow: 8 * LIGHT[0] }, [...LIGHT]); retire(this.device, this.light); this.light = t; this.changed = true; this.again();
-      }, e => { if (this.lightOf === key) { this.lighting = false; this.fail(key)(e); } });
+      }, this.fail(key));
       for (let i = 0; i < TAB; i++) for (let c = 0; c < 3; c++) { const [cool, warm] = heatOf(p), T = cool + (warm - cool) * i / (TAB - 1); this.tabs[4 * (2 * TAB + i) + c] = Math.max(-80, Math.log(Math.max(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0), 1e-34))); }
     }
     this.ringLight(ball, f);
@@ -115,28 +120,13 @@ export class GiantStore {
   }
   private glow(row: keyof typeof GLOWS, x: V3 | false): void { for (let c = 0; c < 3; c++) this.tabs[4 * (GLOWS[row] + c) + 3] = x ? x[c]! : 0; }
   private ringLight(ball: Sphere, f: BodyFrame): void {
-    const src = firstSun(f), r = f.sourceRow[src], sun = r === undefined ? undefined : f.order[r];
-    const book = ball.ring && sun ? bookOf(ball) : undefined;
-    if (book && sun && this.shineOf !== book) {
-      const key = JSON.stringify([ball.id, ball.radiusM, ball.ring, book.under.bands]);
-      if (key !== this.ringOf) this.shine = null;
-      this.ringOf = key;
-      this.shineOf = book; this.shining = true;
-      const width = sun.radiusM / Math.hypot(...sun.position.map((x, i) => x - ball.position[i]!));
-      const make = function* () {
-        const shows = yield* book.shows();
-        return yield* ringShine(shows, book.under.sines[0]!, book.under.inv, width, 1e-3, book.edges.from, book.edges.to, ...SHINE);
-      };
-      void inSlices(make()).then(d => {
-        if (this.shineOf === book) this.shine = d;
-      }, e => noteFault('The light from the rings could not be calculated.', String(e))).finally(() => {
-        if (this.shineOf === book) { this.shining = false; this.again(); }
-      });
-    } else if (!book) { this.shineOf = null; this.shine = null; this.shining = false; }
-    const row = f.order.indexOf(ball), o = 4 * (row * f.order.length + (r ?? row));
-    const au = sun ? 149597870.7 / Math.hypot(f.pairs[o]!, f.pairs[o + 1]!, f.pairs[o + 2]!) : 0;
-    const flux = [0, 1, 2].map(c => sun ? f.sources[src * SOURCE_FLOATS + c]! * au * au / Math.PI : 0);
+    const book = ball.ring ? bookOf(ball.id) : undefined;
+    if (book && this.shineOf?.book !== book) {
+      this.shineOf = { book, key: '' }; const inv = book.under.inv, width = f.order[f.sourceRow[0]!]!.radiusM / Math.hypot(...f.order[f.sourceRow[0]!]!.position.map((x, i) => x - ball.position[i]!));
+      inSlices((function* () { return yield* ringShine(yield* book.shows(), book.under.sines[0]!, inv, width, 1e-3, book.edges.from, book.edges.to, ...SHINE); })()).then(d => { if (this.shineOf?.book === book) { this.shine = d; this.again(); } }, this.fail('ring light'));
+    } else if (!book) { this.shineOf = null; this.shine = null; }
+    const row = f.order.indexOf(ball), n = f.order.length, r = f.sourceRow[0]!, o = 4 * (row * n + r), au = 149597870.7 / Math.hypot(f.pairs[o]!, f.pairs[o + 1]!, f.pairs[o + 2]!), flux: V3 = [0, 1, 2].map(c => f.sources[c]! * au * au / Math.PI) as V3;
     for (let i = 0; i < SHINE[0] * SHINE[1]; i++) for (let c = 0; c < 3; c++) this.tabs[4 * i + c] = this.shine ? this.shine[4 * i + c]! * flux[c]! : 0;
   }
-  destroy(): void { this.shineOf = null; this.pieceAsked = null; this.lightOf = ''; this.map?.destroy(); this.light?.destroy(); this.piece?.destroy(); }
+  destroy(): void { this.map?.destroy(); this.light?.destroy(); this.piece?.destroy(); }
 }

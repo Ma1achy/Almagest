@@ -2,8 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { defaultCamera } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { bodyFrame } from '../../src/engine/body/frame';
-import type { Bands } from '../../src/core/bands';
+import { bodyFrame, type Bands } from '../../src/engine/body/frame';
 import { bodyTraceCode } from '../../src/engine/body/pass';
 import { livingPart } from '../../src/kinds/planet/living/compose';
 import { LivingStore, PLANET_BYTES } from '../../src/kinds/planet/living/living';

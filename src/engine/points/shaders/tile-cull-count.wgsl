@@ -130,10 +130,6 @@ fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, 
   return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
 }
 
-// A galaxy far off and narrower than a pixel (family 4, engine/points/galaxies.ts): its own light in the three channels of the display. No filter layer of the sky's has one.
-const FAMILY_GALAXY = 4u;
-fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus_f32(log_amp) * share.xyz; }
-
 // Packets of a stored flow (family 2): the strengths of its spectrum's three groups, each a
 // row of the band table's line block (makers/galaxy/spectra.ts flowLineRows), after the four tables.
 // #flow const FAMILY_LINES = 2u;
@@ -168,7 +164,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   // A compact primitive can still reference a culled catalogue entry.
-  dust_emit[idx] = vec4f(0.0);
+  dust_emit[2u * idx] = vec4f(0.0);
   var w_lod = lod_weights[idx];
   // #place star_second
   if (w_lod <= 0.) {
@@ -213,8 +209,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let galaxy = 4u * min(sp.seed_id >> 24u, 3u) * BAND_LUT_TOTAL_VEC4S;
   let layer_lut = galaxy + u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
   var flux_unw_nmgy = eval_band_lut(galaxy, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
-  let is_galaxy = meta_family(pop_u) == FAMILY_GALAXY;
-  if (is_galaxy) { flux_unw_nmgy = galaxy_flux(log_amp, u_vec); }
   // #flow let is_lines = meta_family(pop_u) == FAMILY_LINES;
   // #flow if (is_lines) { flux_unw_nmgy = line_flux(0u, log_amp, u_vec); }
   if (debug_mode == 3u) {
@@ -232,7 +226,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
-    if (is_galaxy) { emitted = vec3f(0); }
     // #flow if (is_lines) { emitted = w_lod * line_flux(u32(obs.screen_cfg.w), log_amp, u_vec); }
   }
   // A single star's colour (near-field.ts) is an optical depth over a hot continuum; it leaves r alone.
@@ -251,14 +244,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
-    dust_emit[idx] = vec4<f32>(emitted, 0.0);
+    dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;
   }
   if (nuclear_point(pop_u)) {
     // Only the nebular delta of the nuclear SSP belongs to this gas.
     let lines = eval_band_lut(layer_lut, log_amp, u_vec, 0.35, false, true);
-    dust_emit[idx] = vec4f(w_lod * lines, 0.);
+    dust_emit[2u * idx] = vec4f(w_lod * lines, 0.);
   }
   // Split before any frustum or tile test. Secondary filters inherit the
   // same decision, with the complement taken in their own spectral units.
@@ -275,7 +268,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let occupancy = density * 16. * obs.flux_cfg.x;
     measured_share = (1. - smoothstep(1./30., 1./10., occupancy)) *
         resolved_share(flux_unw_nmgy, dot(d, d));
-    dust_emit[idx] = vec4f(emitted * (1. - measured_share), 0.);
+    dust_emit[2u * idx] = vec4f(emitted * (1. - measured_share), 0.);
     if (measured_share <= 0.) {
       tile_bounds[idx] = vec4u(0);
       return;
@@ -285,7 +278,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
               + obs.screen_cfg.z * obs.cam_r2.xyz;
     let delta = pos - eye;
     let parts = partition_flux(emitted, resolved_share(flux_unw_nmgy, dot(delta, delta)));
-    dust_emit[idx] = vec4f(parts[1], 0.);
+    dust_emit[2u * idx] = vec4f(parts[1], 0.);
     emitted = parts[0];
     if (all(emitted == vec3f(0))) {
       tile_bounds[idx] = vec4u(0);

@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { airTables } from '../../../src/engine/body/air';
 import { airFor } from '../../../src/engine/body/air-for';
-import { livingScene } from '../../../src/kinds/planet/living/example';
-import type { Bands } from '../../../src/core/bands';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import type { Bands } from '../../../src/engine/body/frame';
 import type { V3 } from '../../../src/core/sunlight';
 
 const HEAT: Bands = { channels: [[[12, 1]], [[11, 1]], [[10, 1]]], z: 0 }, ground: V3 = [.1, .1, .1];

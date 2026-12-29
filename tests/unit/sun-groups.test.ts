@@ -1,7 +1,7 @@
 /** Magnetic pairs of a star against the study's own maker (cloud/stars-look-3, stars-close/star.py): the same seed, the same pairs. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { groupOf, mirrored, pcg3, rand, starPairs, type Draw, type StarBelts } from '../../src/makers/field/sun-groups';
+import { groupOf, mirrored, pcg3, rand, starPairs, type Draw, type StarBelts } from '../../src/kinds/star/sun-groups';
 const known = JSON.parse(readFileSync(new URL('./data-star-pairs.json', import.meta.url), 'utf8')) as { pcg: number[][]; rand: number[][]; stars: (StarBelts & { name: string; seed: number; at: { day: number; pairs: number[][] }[] })[] };
 it('hashes as the study does', () => { for (const [a, b, c, ...o] of known.pcg) expect(pcg3(a!, b!, c!)).toEqual(o); for (const r of known.rand) expect(rand(r[0]!, ...r.slice(1, -1))).toBe(r.at(-1)); });
 it.each(known.stars.flatMap(s => s.at.map(a => [`${s.name} on day ${a.day}`, s, a] as const)))('makes the pairs of the %s', (_, s, a) => {

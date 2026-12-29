@@ -1,8 +1,3 @@
-import { livingPlanet } from '../kinds/planet/living/of-body';
-import { lapse } from '../kinds/planet/living/globe';
-import { wet, type Planet } from '../kinds/planet/living/record';
-import { groundHeight, type World } from '../kinds/planet/land/relief';
-import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../makers/land/climate';
 import { faceOf } from '../core/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../engine/fields/near';
 import { landOf, lives } from '../engine/body/system';
@@ -10,13 +5,13 @@ import { causeLevel } from '../kinds/planet/living/causes';
 import { growthOf } from '../makers/flora/sites/grown';
 import { recall } from '../universe/census/formation';
 import { openCatalogue } from '../universe/catalogue';
-import { read, type Moment } from '../universe/clock';
+import { moment } from '../universe/clock';
 import { NONE, specIn, withLife, type Common } from '../universe/common';
 import { growth, zOfEta } from '../universe/cosmology';
 import { TIDE, type Packed } from '../universe/field';
 import type { StarPlace } from '../universe/address';
 import type { Address, Vec3 } from '../universe/interface';
-import { lawsAt, nowIn } from '../universe/now';
+import { nowIn } from '../universe/now';
 import { formSystem } from '../universe/systems/make';
 import { SystemBirth } from '../universe/systems/ingredients';
 import { bodyOf, stars } from '../universe/systems/record';
@@ -39,21 +34,8 @@ export interface FieldPoint {
   webMpc?: Vec3;
   discKpc?: Vec3;
   systemM?: Vec3;
-  altitudeM?: number;
-  depthBar?: number;
-  depthM?: number;
   dir?: Vec3;
   groundLevel?: number;
-}
-
-const climates = new WeakMap<World, WorldClimate>();
-export function climateOver(w: World, p: Planet): WorldClimate {
-  const had = climates.get(w);
-  if (had) return had;
-  const high = groundHeight(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
-  const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
-  climates.set(w, made);
-  return made;
 }
 
 function once<T>(make: () => T) {
@@ -76,23 +58,16 @@ export class FieldSource {
   };
   readonly etaMpc;
   readonly growth;
-  readonly how: Common;
-  constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial)) {
+  constructor(readonly seed: number, readonly how: Common = NONE) {
     this.sky = openCatalogue({ seed });
-    this.how = lawsAt(initial, now);
-    this.far = new FarStars(this.sky, seed, initial, now);
-    this.etaMpc = now.eta;
+    this.far = new FarStars(this.sky, seed, how);
+    this.etaMpc = nowIn(how).eta;
     this.growth = growth(zOfEta(this.etaMpc));
   }
 
   host(at: Omit<FieldAddress, 'seed' | 'how'>) {
-    const time = read(at.ticks), now = nowIn(this.initial, time);
-    const source = now === this.now ? this : new FieldSource(this.seed, this.initial, now);
-    return source.atMoment(at, time);
-  }
-
-  private atMoment(at: Omit<FieldAddress, 'seed' | 'how'>, time: Moment) {
-    const address = { ...at, seed: this.seed, how: this.initial };
+    const address = { ...at, seed: this.seed, how: this.how };
+    const time = moment(BigInt(at.ticks));
     const record = once(() => at.galaxy && this.sky.recordNow(at.galaxy, this.etaMpc));
     const history = once(() => at.galaxy && recall(record()!.galaxy));
     const field = once(() => at.galaxy && this.far.field(at.galaxy));
@@ -113,12 +88,12 @@ export class FieldSource {
       const b = at.body && system() ? bodyOf(system()!, at.body) : undefined;
       return b && b.kind !== 'star' ? b : undefined;
     });
-    const mix = () => body()?.mix;
-    const orbitHost = () => body()?.about ?? sun()?.id;
-    const planet = once(() => {
+    const mix = () => {
       const b = body();
-      if (b) return b.mix ? livingPlanet(system()!, b) : lives(system()!, b)?.planet;
-    });
+      return b && birth.mix.get(bodyOf(made()!, b.id)!);
+    };
+    const orbitHost = () => body()?.about ?? sun()?.id;
+    const planet = once(() => body() && lives(system()!, body()!)?.planet);
     const land = once(() => {
       const b = body();
       if (!b || planet()?.giant) return;
@@ -126,14 +101,6 @@ export class FieldSource {
     });
     const world = once(() => land() && worldFor(land()!, body()!.radius));
     const living = () => world()?.living;
-    const climate = once(() => {
-      const b = body(), sys = system();
-      if (!b || !sys || planet()?.giant || !(b.air > 0 || (planet()?.pressure ?? 0) > 0)) return;
-      const l = living();
-      if (l) return l.globe.seasonal;
-      const w = world();
-      return w && climateOver(w, livingPlanet(sys, b));
-    });
     const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
     const cells = new Map<string, ReturnType<typeof fieldsWith>>();
     function ground(dir: Vec3, level = causeLevel(body()!.radius)) {
@@ -149,7 +116,7 @@ export class FieldSource {
       return { fields: cells.get(key)!, point: { body: frame, radiusM, dir } };
     }
     return { address, time, source: this, record, history, disc, regions, star, birth, system, where,
-      sun, suns, body, orbitHost, mix, planet, land, world, living, climate, plants, ground };
+      sun, suns, body, orbitHost, mix, planet, land, world, living, plants, ground };
   }
 }
 
