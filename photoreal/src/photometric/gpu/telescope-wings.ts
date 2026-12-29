@@ -1,0 +1,76 @@
+/** Far wings for light so strong that the live kernels' cut would show: telescope-wings.wgsl, by the laws of observe/wings.ts. */
+import shader from '../../shaders/photometric/telescope-wings.wgsl?raw';
+import floatPlanes from '../../shaders/photometric/light-planes.wgsl?raw';
+import packedPlanes from '../../shaders/photometric/light-planes-packed.wgsl?raw';
+import packedLight from '../../shaders/photometric/packed-light.wgsl?raw';
+import splatTypes from '../../shaders/photometric/splat-types.wgsl?raw';
+import abiWgsl from '../../shaders/photometric/generated/abi.wgsl?raw';
+import constantsWgsl from '../../shaders/photometric/generated/constants.wgsl?raw';
+import type { PhysicalCameraConfig } from '../camera-optics';
+import { wingShare, wingsOf, type Wings } from '../observe/wings';
+import { resolveWgslModule } from './wgsl-modules';
+
+const RAYS_MAX = 12, CELL = 16, COARSE = 4, CELLS = 4096, GRID = 4;
+/** Of white: light whose wings, taken all together, stay under this is not bright. */
+const SHOWS = .02;
+const STAGES = ['list_fine', 'list_coarse', 'spread_wings', 'add_wings'] as const;
+
+export const wingsCode = (packed: boolean) => resolveWgslModule('telescope-wings.wgsl', { 'telescope-wings.wgsl': shader,
+  'light-planes.wgsl': packed ? packedPlanes : floatPlanes, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes,
+  'generated/abi.wgsl': abiWgsl, 'generated/constants.wgsl': constantsWgsl });
+
+export class TelescopeWings {
+  private readonly layout: GPUBindGroupLayout;
+  private readonly pipes = new Map<boolean, GPUComputePipeline[]>();
+  private readonly params: GPUBuffer;
+  private readonly list: GPUBuffer;
+  private readonly glare: GPUBuffer;
+  private corona?: GPUBuffer;
+  /** As prepared, for tests. */
+  laws!: Wings;
+  share!: [number, number, number];
+
+  constructor(private readonly device: GPUDevice, private readonly width: number, private readonly height: number, private readonly stride: number) {
+    const type = (b: number): GPUBufferBindingType => b === 0 || b === 7 ? 'uniform' : b < 5 ? 'storage' : 'read-only-storage';
+    this.layout = device.createBindGroupLayout({ label: 'telescope wings', entries: Array.from({ length: 8 }, (_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: type(binding) } })) });
+    this.params = device.createBuffer({ size: 4 * (20 + 12 * RAYS_MAX), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.list = device.createBuffer({ label: 'bright cells', size: 16 + 32 * CELLS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.glare = device.createBuffer({ label: 'glare', size: 16 * Math.ceil(width / GRID) * Math.ceil(height / GRID), usage: GPUBufferUsage.STORAGE });
+  }
+
+  /** Of an instrument with a real pupil. `reach`: half-width of the square of pixels that the kernels in use fill. */
+  prepare(camera: PhysicalCameraConfig, wavelengthsUm: readonly number[], pixelScaleArcsec: number, reach: number): void {
+    const w = this.laws = wingsOf(camera, wavelengthsUm, pixelScaleArcsec), rays = w.rays.slice(0, RAYS_MAX);
+    this.share = [0, 1, 2].map(c => Math.min(.5, wingShare(w, reach, GRID, c))) as [number, number, number];
+    const data = new Float32Array(20 + 12 * RAYS_MAX), words = new Uint32Array(data.buffer);
+    words.set([this.width, this.height, this.stride, rays.length]);
+    data[4] = reach;
+    data[5] = Math.max(4, SHOWS / Math.max(...this.share, 1e-9));
+    words[6] = w.corona?.length ?? 0;
+    data.set(w.round, 8);
+    data.set([w.scatter.amp, w.scatter.core, w.scatter.beta], 12);
+    data.set(this.share, 16);
+    rays.forEach((s, i) => data.set([s.x, s.y, 0, 0, ...s.k, 0, ...s.r0.map(x => x * x)], 20 + 12 * i));
+    this.device.queue.writeBuffer(this.params, 0, data);
+    this.corona?.destroy();
+    this.corona = this.device.createBuffer({ size: Math.max(4, 4 * (w.corona?.length ?? 0)), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    if (w.corona) this.device.queue.writeBuffer(this.corona, 0, Float32Array.from(w.corona));
+  }
+
+  /** After the telescope's own passes, on its planes. `exposure` is the light meter's state. */
+  encode(enc: GPUCommandEncoder, packed: boolean, scene: GPUBuffer, result: GPUBuffer, exposure: GPUBuffer, obs: GPUBuffer): void {
+    let pipes = this.pipes.get(packed);
+    if (!pipes) {
+      const module = this.device.createShaderModule({ label: 'telescope wings', code: wingsCode(packed) }), layout = this.device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
+      this.pipes.set(packed, pipes = STAGES.map(entryPoint => this.device.createComputePipeline({ label: 'telescope', layout, compute: { module, entryPoint } })));
+    }
+    enc.clearBuffer(this.list, 0, 16);
+    const bind = this.device.createBindGroup({ layout: this.layout, entries: [this.params, scene, result, this.list, this.glare, this.corona!, exposure, obs].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    const pass = enc.beginComputePass({ label: 'telescope wings' }), over = (n: number): [number, number] => [Math.ceil(this.width / n), Math.ceil(this.height / n)];
+    pass.setBindGroup(0, bind);
+    [CELL, CELL * COARSE, 8 * GRID, 8].forEach((n, i) => { pass.setPipeline(pipes[i]!); pass.dispatchWorkgroups(...over(n)); });
+    pass.end();
+  }
+
+  destroy(): void { for (const b of [this.params, this.list, this.glare, this.corona]) b?.destroy(); }
+}

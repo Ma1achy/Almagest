@@ -1,0 +1,88 @@
+// The starlight fill goes to the chip in slices (volume/starlight.ts). On a made-up chip: none holds the chip up for
+// long, not even once it turns slow; none is larger than the cap, whatever the clock says; the whole table is filled
+// once; and nothing more is sent to a device that is lost.
+import { afterEach, expect, it, vi } from 'vitest';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
+import type { VtGasMaps } from '../../src/photometric/volume/gas';
+import { CELL_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/photometric/volume/starlight';
+import { madeUpGpu, type Slice } from './made-up-gpu';
+
+const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
+const GROUPS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2] / 64, CLOUDS = 40;
+/** The work of a slice, in the points its cap is written in. */
+const points = (s: Slice) => s.entry === 'gather' ? 64 * s.groups[0]! * CELL_POINTS[Math.min(s.job![2]!, 1)]!
+  : 8 * 8 * 64 * (16 + CLOUDS) * s.groups[0]! * s.groups[1]!;
+
+function filling(ms: (s: Slice) => number) {
+  const gpu = madeUpGpu(ms), dev = gpu.device;
+  vi.spyOn(performance, 'now').mockImplementation(gpu.now);
+  const params = new Float32Array(4 * GAS_PARAM_VEC4);
+  params[4 * (GAS_PARAM_VEC4 - 1)] = CLOUDS;
+  const gas = { params: dev.createBuffer({ size: params.byteLength, usage: 0 }), maps: dev.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: 0 }),
+    layers: [{ params, clouds: new Float32Array(16 * CLOUDS) }] } as unknown as VtGasMaps;
+  const light = new Starlight(dev, {} as GPUBindGroupLayout);
+  return { gpu, done: light.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false) };
+}
+/** Every place of the table is filled once, in each of the three orders, and every column of the bake. */
+function whole(slices: readonly Slice[]) {
+  const cells = [0, 1, 2].map(() => new Uint8Array(GROUPS)), tiles = new Uint8Array(32 * 16);
+  for (const { entry, groups, job } of slices) {
+    if (entry === 'gather') for (let i = 0; i < groups[0]!; i++) cells[job![2]!]![job![0]! / 64 + i]!++;
+    else for (let y = 0; y < groups[1]!; y++) for (let x = 0; x < groups[0]!; x++) tiles[32 * (job![0]! / 8 + y) + job![2]! / 8 + x]!++;
+  }
+  expect([...tiles, ...cells.flatMap(c => [...c])].every(n => n === 1)).toBe(true);
+}
+afterEach(() => { vi.restoreAllMocks(); });
+
+it('keeps slices short on a slow chip and fills the whole table once', async () => {
+  // 0.6 ms for the smallest gather, 1.2 ms for a tile of the bake.
+  const { gpu, done } = filling(s => points(s) * (s.entry === 'gather' ? 7.5e-7 : 5e-6));
+  expect(await done).not.toBeNull();
+  whole(gpu.slices);
+  expect(Math.max(...gpu.slices.map(s => s.ms))).toBeLessThan(6);
+});
+
+it('makes slices smaller again when the chip turns slow', async () => {
+  let since = 0;
+  const { gpu, done } = filling(s => points(s) * (s.entry === 'gather' && s.job![0]! >= 12800 ? (since++, 6e-6) : 3e-7));
+  const scene = await done;
+  whole(gpu.slices);
+  expect(since).toBeGreaterThan(0);
+  // Twenty times slower: at most four slices at the old size a stretch, each half the one before, then back to the aim.
+  const slow = gpu.slices.filter(s => s.entry === 'gather' && s.job![2] === 0 && s.job![0]! >= 12800);
+  expect(slow[0]!.ms).toBeGreaterThan(20);
+  slow.slice(1, 4).forEach((s, i) => expect(s.ms).toBeLessThanOrEqual(Math.max(slow[i]!.ms / 2, 5) + 1e-6));
+  expect(Math.max(...slow.slice(4).map(s => s.ms))).toBeLessThan(10);
+  expect(scene!.stats.longest).toBeCloseTo(Math.max(...gpu.slices.map(s => s.ms)), 6);
+});
+
+it('never sends more than the cap, even to a chip that seems to take no time', async () => {
+  const { gpu, done } = filling(() => 0);
+  await done;
+  whole(gpu.slices);
+  const most = Math.max(...gpu.slices.map(points));
+  expect(most).toBeLessThanOrEqual(SLICE_POINTS);
+  expect(most).toBeGreaterThan(SLICE_POINTS / 2);
+});
+
+it('stops at once when the device is lost, though the queue never answers again', async () => {
+  let gpu!: ReturnType<typeof madeUpGpu>;
+  const run = filling(s => { if (gpu.slices.length === 9) gpu.lose('hung'); return points(s) * 1e-7; });
+  gpu = run.gpu;
+  // Its work in flight is the tenth slice; the stand-in throws if anything is sent after.
+  await expect(run.done).rejects.toThrow(/device was lost: hung/);
+  expect(gpu.slices.length).toBe(10);
+});
+
+it('does not take a wait for other work for slow work', () => {
+  const pace = new SlicePace(1000, 5);
+  for (let i = 0; i < 12; i++) pace.took(pace.next(1e9), .1 * pace.next(1e9), 40);
+  // Frames of 40 ms leave the fill a third of their time.
+  expect(pace.next(1e9)).toBe(133);
+  pace.took(133, 100);
+  expect(pace.next(1e9)).toBeLessThanOrEqual(66);
+  expect(pace.next(10)).toBe(10);
+});

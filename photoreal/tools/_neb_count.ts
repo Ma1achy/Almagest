@@ -1,0 +1,5 @@
+const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const Fr=await import(P+'physics/nebular/front') as any;
+for(const g of [false,true]){const c=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:g}).structureCtx,pc=1000*c.gas!.kpcPerUnit,L=c.hii!.clusters as any[];
+ const by=new Map<string,any[]>();for(const x of L){const k=x.id.split('.').slice(0,2).join('.');by.has(k)?by.get(k)!.push(x):by.set(k,[x]);}
+ const rms:number[]=[];for(const v of by.values()){for(const x of v)rms.push(Math.hypot(...x.centre.map((y:number,i:number)=>y-v[0].centre[i]))*pc);}rms.sort((a,b)=>a-b);
+ console.log(g?'gathered':'old','regions',L.length,'clusters',L.reduce((a,x)=>a+1+x.others.length,0),'complexes',by.size,'light',(L.reduce((a,x)=>a+x.q,0)/1e49).toFixed(0),'bright >1e50',L.filter(x=>x.q>1e50).length,'distance from complex first cluster pc 50/84',rms[rms.length>>1]!.toFixed(0),rms[Math.floor(.84*rms.length)]!.toFixed(0));}
