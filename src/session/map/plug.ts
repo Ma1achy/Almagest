@@ -13,7 +13,7 @@ export default {
     actions: { view: [0, 1], pick: [3, 3], course: [2, 2], why: [2, 2] },
     flags: { width: 'viewport width in pixels', height: 'viewport height in pixels', most: 'mark or course point budget', land: 'flag', push: 'proper acceleration of a long route in m/s²', span: 'metres across the shorter side', zoom: 'magnification of that span', turn: 'degrees about the line of sight', tilt: 'degrees from overhead' },
     help: 'Read the map from the web of galaxies (web) to the ground, mark what is at a pixel, plan a course, or a long route from a spot or to another star, or ask why a mark shows. Nothing moves the visitor',
-    example: 'map view 10/273/448/247/0>8/12/3/0/17',
+    example: 'map view 10/273/448/247/0>14/-1/0/0/16403',
     answer: ask => import('./verb').then(({ mapVerb }) => mapVerb(ask)),
   }],
 } satisfies Plug;
