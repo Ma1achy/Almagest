@@ -3,17 +3,17 @@ import { rig } from '../interface/rig';
 import { len, unit, type V3 } from '../../../src/ui/travel';
 import { PLACES } from '../../../src/ui/places';
 import { FEEDING, SHADOW_RG } from '../../../src/universe/systems/hole';
-import { flaresAt, spotsSeen } from '../../../src/kinds/star/star';
-import { gravityM } from '../../../src/kinds/black-hole/index';
+import { flaresAt, spotsSeen } from '../../../src/photometric/body/star';
+import { gravityM } from '../../../src/photometric/body/hole/index';
 import { cameraPlace } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
 
 const eyeOf = (r: ReturnType<typeof rig>) => convert(cameraPlace(r.session.camera, r.session.flightFrames()), r.engine.system!.frame).offset as V3;
 describe('ready scenes at a star or a hole', () => {
   it('opens a hole at each height above its disc', () => {
-    for (const p of PLACES.filter(p => p.system.fed && !p.view)) {
+    for (const p of PLACES.filter(p => p.system.fed)) {
       const r = rig(); r.engine.loadScene(p.id); const s = r.engine.system!.spheres[0]!, eye = eyeOf(r), up = s.hole!.axes.slice(6, 9), d = unit(eye);
-      expect(Math.asin(d[0] * up[0]! + d[1] * up[1]! + d[2] * up[2]!) * 180 / Math.PI).toBeCloseTo(p.above, 3); expect(len(eye) / gravityM(p.system.mass)).toBeCloseTo(p.radii * SHADOW_RG, 2);
+      expect(Math.asin(d[0] * up[0]! + d[1] * up[1]! + d[2] * up[2]!) * 180 / Math.PI).toBeCloseTo(p.above, 3); expect(len(eye) / gravityM(4.5e10)).toBeCloseTo(p.radii * SHADOW_RG, 2);
       expect(r.engine.name()).toBe('Black hole'); expect(r.engine.kind()).toBe('Black hole');
     }
   });
@@ -26,7 +26,7 @@ describe('ready scenes at a star or a hole', () => {
     e.go('galaxy'); r.run(20); expect(e.system).toBeNull();
   });
   it('comes to a star itself, and to a red dwarf while it flares on the near side', () => {
-    const r = rig(); r.engine.loadScene('sun-like-star'); expect(r.engine.kind()).toBe('Yellow star');
+    const r = rig(); r.engine.loadScene('sun-like-star'); expect(r.engine.kind()).toBe('Star');
     r.engine.loadScene('red-dwarf-flare'); const s = r.engine.system!.spheres.find(x => x.id === 'A')!, t = r.session.clock.now, f = flaresAt(s.star!, s.temperatureK, spotsSeen(s.star!, s.temperatureK, t).spots, t)[0]!; expect(f.share).toBeGreaterThan(.5);
     const at = [0, 1, 2].map(i => f.at[0] * s.star!.axes[i]! + f.at[1] * s.star!.axes[3 + i]! + f.at[2] * s.star!.axes[6 + i]!), e = unit(eyeOf(r).map((x, i) => x - s.position[i]!) as V3); expect(at[0]! * e[0] + at[1]! * e[1] + at[2]! * e[2]).toBeGreaterThan(.9);
   });

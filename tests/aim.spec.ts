@@ -4,20 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { defaultDustFieldParams, dustFieldUniform } from '../src/makers/galaxy/physics/dust/field';
-import { GAMER_DEFAULTS, gamerSum } from '../src/makers/galaxy/physics/dust/gamer';
-import { systemAnchor } from '../src/engine/volume/origin';
-import { VT_SYSTEM_ROWS, VtSysRow } from '../src/engine/volume/layout';
-import { writeObsCamera } from '../src/engine/volume/closure';
+import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
+import { GAMER_DEFAULTS, gamerSum } from '../src/photometric/physics/dust/gamer';
+import { systemAnchor } from '../src/photometric/volume/origin';
+import { VT_SYSTEM_ROWS, VtSysRow } from '../src/photometric/volume/layout';
+import { writeObsCamera } from '../src/photometric/volume/closure';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../src/core/camera';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src', f), 'utf8')
-  .replace(/^\/\/ #import \.\/((sample|march)\/\w+\.wgsl)$/gm, (_, part: string, of: string) => read(of === 'march' ? part : `volume/${part}`)).replace(/^\/\/\s*#import.*$/gm, '');
+const read = (f: string) => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8').replace(/^\/\/\s*#import.*$/gm, '');
 const cut = (s: string, from: string) => { const a = s.indexOf(from), b = s.indexOf('\n}\n', a); if (a < 0 || b < 0) throw new Error(`no ${from}`); return s.slice(a, b + 3); };
-const march = read('engine/volume/shaders/dust-volume-march.wgsl');
-const CODE = ['engine/volume/shaders/dust-field.wgsl', 'engine/volume/shaders/vt-traverse.wgsl', 'engine/volume/shaders/vt-neb.wgsl', 'engine/volume/shaders/dust-ir.wgsl', 'engine/volume/shaders/vt-sample.wgsl'].map(read).join('\n') + `
-${cut(read('engine/points/shaders/splat-types.wgsl'), 'struct ObsUniform {')}${cut(march, 'struct DvAcc {')}
+const march = read('dust-volume-march.wgsl');
+const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `
+${cut(read('splat-types.wgsl'), 'struct ObsUniform {')}${cut(march, 'struct DvAcc {')}
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> probe: array<vec4f>;   // pixel, depth behind the target
 @group(0) @binding(2) var<storage, read_write> found: array<vec4f>;
@@ -27,7 +26,7 @@ var<private> m_tau: f32; var<private> m_trans: vec3f; var<private> m_lvl: i32; v
 fn dv_cross_level(k: u32) -> f32 { return 0.0; }
 fn l_zero() -> vec3f { return vec3f(0.0); }
 fn l_attn(k: vec3f, x: f32, cap: f32) -> vec3f { return exp(-min(k * x, vec3f(cap))); }
-${cut(march, 'struct PixelRay {')}${cut(march, 'fn pixel_ray(')}${cut(march, 'fn m_aim(')}
+${cut(march, 'fn m_aim(')}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x; if (i >= arrayLength(&probe)) { return; }
   vt_sys_row = 0u;

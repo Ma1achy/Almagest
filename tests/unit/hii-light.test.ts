@@ -1,19 +1,17 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import front from '../../src/kinds/nebula/shaders/hii-front.wgsl?raw';
-import marchOnly from '../../src/kinds/nebula/shaders/hii-march.wgsl?raw';
-import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/makers/galaxy/scene/hii-clusters';
-import { hiiScene } from '../../src/kinds/nebula/hii-gpu';
-import { regionScore, rowShares, type RegionLight } from '../../src/engine/volume/hii-light';
-import { nebularGroupLight } from '../../src/makers/galaxy/spectra';
+import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
+import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
+import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
+import { nebularGroupLight } from '../../src/photometric/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
-import type { GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { regionSums } from '../../src/engine/volume/prims';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
-import { vtVoxel } from '../../src/universe/lattice';
+import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
+import type { GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { regionSums, type RegionLight, type VtPrimSource } from '../../src/photometric/volume/prims';
+import { vtVoxel } from '../../src/photometric/volume/lattice';
 
 const march = front + marchOnly;
 const fn = (name: string) => { const i = march.indexOf(`fn ${name}(`); return march.slice(i, march.indexOf('\n}', i) + 2); };
@@ -47,7 +45,7 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   // One region in an even layer: its halo integrates to its share.
   let halos = 0;
   scene.regions.forEach(r => {
-    const o = 4 * VT_HII_ROWS * r.row, R = scene.rows[o + HiiRows.float('place', 'reach')]!, light = scene.rows[o + HiiRows.float('own', 'halo')]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
+    const o = 4 * VT_HII_ROWS * r.row, R = scene.rows[o + 35]!, light = scene.rows[o + 38]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
     let all = 0, kept = 0;
     for (let k = 0; k < 2000; k++) { const d = (k + .5) / 2000 * R, w = light * (1 - (d / R) ** 2) ** 2, x = w / (d * d + lit * lit / 4 + 1); all += w; kept += x / (1 + x / 20) * d * d; }
     halos += leakedPhotons(r.c) * (1 - Math.exp(-R / 1000)) * kept / all;
@@ -71,8 +69,7 @@ it('gives a galaxy the same light with or without others beside it: those withou
 });
 
 it('gives rows to the regions that show most from the eye, none missing near it, and lets them come and go as their summed light', () => {
-  // More regions than seats: the measured generator has them.
-  const { regions } = hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0), most = 1000;
+  const { regions } = pair(), most = 1000;
   const from = (eye: [number, number, number]) => rowShares(Float64Array.from(regions, r => regionScore(r, r.system ? [30, 0, 0] : eye)), most);
   // Beside the faintest region of the first galaxy it is drawn whole, though by its light it would be the last.
   const faint = regions.filter(r => r.system === 0).reduce((a, r) => r.c.q < a.c.q ? r : a), i = regions.indexOf(faint), c = faint.c.centre;
@@ -90,8 +87,8 @@ it('gives rows to the regions that show most from the eye, none missing near it,
   expect(rowShares(new Float64Array(5), most)).toEqual(new Float32Array(5).fill(1));
 });
 
-const evenCuts = (generator: 'accepted' | 'measured') => () => {
-  const all = (generator === 'accepted' ? pair() : hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0)).prims.map(p => p.map(q => q.sum!)), one = all[0]!;
+it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next', () => {
+  const all = pair().prims.map(p => p.map(q => q.sum!)), one = all[0]!;
   const total = (list: RegionLight[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, r) => t + r.light[k]!, 0));
   // What a node of this level holds: hydrogen light, its other groups over it, stars; squared widths; place.
   const held = (list: RegionLight[], level: number, leaf = false) => { const { sums, kept } = regionSums(list, level, leaf);
@@ -101,9 +98,8 @@ const evenCuts = (generator: 'accepted' | 'measured') => () => {
     const want = total(list), levels = [0, 2, 4, 6, 8];
     const counts = levels.map(level => { const h = held(list, level); [0, 1, 2, 3, 4].forEach(k => expect(h.reduce((t, x) => t + x.light[k]!, 0) / want[k]!).toBeCloseTo(1, 9)); return h.length; });
     held(list, 3, true).forEach(x => expect(x.s2).toBeGreaterThan(0));
-    // Coarser nodes hold fewer. The accepted look has a fifth of the regions over the same disc, so fewer of them share a node: 242 nodes
-    // for its 313, against some 700 allowed for the measured 1500.
-    expect(counts[0]!).toBeLessThan((generator === 'accepted' ? 0.8 : 0.5) * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
+    // Coarser nodes hold fewer.
+    expect(counts[0]!).toBeLessThan(0.5 * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
   }
   // Face on, at the footprint where the read level changes, both levels as pixels of that size show them.
   for (const level of [1, 3, 5]) {
@@ -117,9 +113,7 @@ const evenCuts = (generator: 'accepted' | 'measured') => () => {
     expect(b.reduce((t, x) => t + x, 0) / sum).toBeCloseTo(1, 2);
     expect(off).toBeLessThan(0.05); expect(most).toBeLessThan(0.05);
   }
-};
-it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next', evenCuts('measured'));
-it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next (accepted look)', evenCuts('accepted'));
+});
 
 it('gives a region the same lines summed from afar as marched from near, so it keeps its colour as it comes closer', () => {
   const scene = pair(), all = scene.regions.filter(r => r.row >= 0).sort((a, b) => a.radius - b.radius), S = 24,
@@ -128,8 +122,6 @@ it('gives a region the same lines summed from afar as marched from near, so it k
   // The march's own function, over the shares s of the photons left through even gas with the dust field's clumps.
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
-${HiiRows.wgsl()}
-const HII_RIM_MEAN: f32 = ${RIM_MEAN};
 ${fn('hii_layers')}
 @compute @workgroup_size(1) fn main() { for (var i = 0u; i < ${regions.length}u; i++) { for (var k = 0u; k < ${S}u; k++) { let s = (f32(k) + 0.5) / ${S}.0;
 ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII_ROWS}u, s, pow(1.0 - s, 0.3333333), ${Math.exp(0.9 * z).toFixed(5)});`).join('\n')} } } }`;
@@ -143,7 +135,7 @@ ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII
   const g = nebularGroupLight(defaultSessionState(640, 480, 'milky_way').obs), red = (l: number[]) => g[0]! * l[0]! + g[4]! * l[1]! + g[8]! * l[2]! + g[3]! * l[3]!;
   const sums = new Map(scene.prims.flat().filter(p => p.sum).map(p => [p.sum!.at, p.sum!.light]));
   regions.forEach((r, i) => {
-    const at = 4 * VT_HII_ROWS * i, own = [rows[at + HiiRows.float('lines', 'high')]!, 1, rows[at + HiiRows.float('lines', 'low')]!, rows[at + HiiRows.float('rim', 'sulphur')]!], near = [0, 0, 0, 0];
+    const at = 4 * VT_HII_ROWS * i, own = [rows[at + 28]!, 1, rows[at + 29]!, rows[at + 44]!], near = [0, 0, 0, 0];
     for (let k = 0; k < S; k++) Z.forEach(([, w], j) => { for (let c = 0; c < 4; c++) near[c]! += w / S * own[c]! * out[4 * (3 * (i * S + k) + j) + c]!; });
     const light = sums.get(r.c.centre)!, far = light.slice(0, 4).map(x => x / light[1]!);
     for (const c of [0, 2]) expect(near[c]! / far[c]!, `region ${r.c.id}, group ${c}`).toBeCloseTo(1, 1);
