@@ -1,5 +1,5 @@
 //! Light thrown by even small drops of water, by angle, for a sun of its real width: cloud/planet-air (phases.py, drops, Lorentz-Mie) as cloud/planet-effects asked it (py/tables.py, drops).
-//! rustc --edition 2021 -O tools/ground/drops.rs -o drops && ./drops src/makers/ground/effects/drops.bin
+//! rustc --edition 2021 -O tools/ground/drops.rs -o drops && ./drops src/ground/effects/drops.bin
 //! Written: eight radii (3, 4, 5, 6.5, 8, 10, 13, 17 um) by 1024 angles, pi (i / 1023)^2 from the way the light goes, each 4 pi p in red, green and blue, as ice.rs writes them.
 use std::f64::consts::PI;
 #[derive(Clone, Copy)] struct C(f64, f64); impl C { fn add(self, o: C) -> C { C(self.0 + o.0, self.1 + o.1) } fn sub(self, o: C) -> C { C(self.0 - o.0, self.1 - o.1) } fn mul(self, o: C) -> C { C(self.0 * o.0 - self.1 * o.1, self.0 * o.1 + self.1 * o.0) } fn k(self, k: f64) -> C { C(self.0 * k, self.1 * k) } fn div(self, o: C) -> C { let n = o.0 * o.0 + o.1 * o.1; C((self.0 * o.0 + self.1 * o.1) / n, (self.1 * o.0 - self.0 * o.1) / n) } fn n2(self) -> f64 { self.0 * self.0 + self.1 * self.1 } }

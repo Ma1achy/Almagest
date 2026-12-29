@@ -1,8 +1,8 @@
 /**
- * Loose things on the wind over a place whose state calls for them (src/makers/ground/effects): made and lit once a picture from their seeds and the time (loose.wgsl), then drawn as strokes among the points of
+ * Loose things on the wind over a place whose state calls for them (src/ground/effects): made and lit once a picture from their seeds and the time (loose.wgsl), then drawn as strokes among the points of
  * light (points.ts), with the same two targets and the same join. Without such a place nothing here is made.
  */
-import { retire } from '../gpu/retired';
+import { retire } from '../../photometric/gpu/retired';
 import type { LoosePipes, Pipes } from './pipes';
 import type { Shared } from './points';
 

@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import type { SeaLife } from '../../../src/makers/alien-seas/seas';
+import type { SeaLife } from '../../../src/alien-seas/seas';
 
 /** What the old programs said of all that lives in a view: shapes, triangles, copies, lamps, skins; sums of the places, sizes and corners. */
 export type Told = readonly [shapes: number, triangles: number, copies: number, lamps: number, hides: number, places: readonly [number, number, number], sizes: number, corners: number];

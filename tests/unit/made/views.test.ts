@@ -1,10 +1,10 @@
-/** Writes src/makers/made/views.json from the makers' own scenes: MADE_VIEWS=1 npx vitest run tests/unit/made/views.test.ts. Lengths in m on the scene's axes. */
+/** Writes src/made/views.json from the makers' own scenes: MADE_VIEWS=1 npx vitest run tests/unit/made/views.test.ts. Lengths in m on the scene's axes. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { PICTURES } from '../../../src/makers/made/scenes';
-import { aboutScene, sunsOf, worldsOf } from '../../../src/makers/made/core';
+import { PICTURES } from '../../../src/made/scenes';
+import { aboutScene, sunsOf, worldsOf } from '../../../src/made/core';
 
-const FILE = new URL('../../../src/makers/made/views.json', import.meta.url);
+const FILE = new URL('../../../src/made/views.json', import.meta.url);
 it.runIf(process.env.MADE_VIEWS)('writes', () => {
   const had: Record<string, unknown> = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
   for (const [name, line] of PICTURES) {

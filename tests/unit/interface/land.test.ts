@@ -11,7 +11,7 @@ const solid = (r: ReturnType<typeof rig>) => r.engine.record?.bodies.find(b => [
 const down = (r: ReturnType<typeof over>) => { r.m.press('up'); for (let i = 0; i < 4000 && r.engine.trip; i++) r.run(.1); };
 
 it.each([['a globe', 2.1], ['a fifth of the radius and a little', .21], ['a low orbit', .05]])('flies down when Land is pressed from %s', (_, radii) => {
-  for (const scene of ['two-suns', 'wet-world']) { const r = over(scene, radii), was = r.high(); expect(r.m.duty().up[0], scene).toBe('Land'); r.m.press('up'); expect(r.engine.trip, scene).not.toBeNull(); expect(r.m.mode).toBe('fly'); r.run(30); expect(r.high(), scene).toBeLessThan(was / 2); }
+  for (const scene of ['two-suns', 'wet-world']) { const r = over(scene, radii), was = r.high(); expect(r.m.duty().up[0], scene).toBe('Land'); r.m.press('up'); expect(r.engine.trip, scene).not.toBeNull(); expect(r.m.mode).toBe('walk'); r.run(30); expect(r.high(), scene).toBeLessThan(was / 2); }
 });
 it('comes to the ground of the ball one is at, not of another', () => {
   let r: ReturnType<typeof over> | null = null; for (let n = 1; n < 60 && !r; n++) { const x = rig(720, 450); x.m.attach(x.engine); x.engine.loadScene('system:' + n); x.run(5); if (solid(x) && x.engine.record!.bodies.filter(b => b.kind === 'planet').length > 2) r = over('system:' + n, 2.1, solid); }

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { compileBandLut, displayStretch, transportKey } from '../../src/makers/galaxy/spectra';
+import { compileBandLut, displayStretch, transportKey } from '../../src/photometric/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import type { ObsState } from '../../src/photometric/types';
 
 // Display parameters act after the detector. Changing one must leave the band
 // tables, and so the dust volume's deposit key, untouched (audit F1: dragging
 // Brightness or Compression used to re-deposit the volume).
 const DISPLAY: Partial<ObsState>[] = [
-  { displayGainMult: 3.7 }, { luptonQ: 2 }, { whiteKelvin: 5000 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },
+  { displayGainMult: 3.7 }, { luptonQ: 2 }, { exposureScale: 4 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },
   { autoExposure: false }, { meteringMode: 'spot' as ObsState['meteringMode'] }, { exposureProgram: 'M' },
-  { exposureGlide: false }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
+  { adaptationTimeSec: 9 }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
   { preferHdrDisplay: true }, { pressShoulder: .3 }, { pressDetail: .7 }, { pressSaturation: 1.4 },
   { surveyStretch: true }, { motionBlurStrength: .5 },
 ];

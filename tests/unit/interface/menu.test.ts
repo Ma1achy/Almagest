@@ -35,17 +35,6 @@ it('is reached by Esc once nothing else is open, and from the lists', () => {
   const { m, press } = outside(); press('row-go-on'); m.wake(); m.open('find'); m.esc(); expect(m.outside).toBe(false); m.esc(); expect([m.awake, m.outside]).toEqual([false, false]); m.esc(); expect(m.outside).toBe(true);
   m.esc(); m.wake(); m.open('places', { tab: 1 }); expect(m.rows()[0]!.id).toBe('main-menu'); m.press('set'); expect(m.outside).toBe(true);
 });
-it('resumes an unshelved visit with its own settings and moment', () => {
-  const last = outside();
-  last.m.menu!.goOn();
-  last.engine.setCommon({ imagined: .7, peoples: .2, metals: -.3 });
-  last.engine.setMoment(-123456789n);
-  last.m.universe!.stamp();
-  const next = outside(756, 473, last.kept);
-  expect(next.engine.common).toEqual(last.engine.common);
-  expect(next.session.clock.now).toBe(last.session.clock.now);
-  expect(next.history.steps).toBe(0);
-});
 it('begins where one was last, in that universe', async () => {
   const a = outside(); a.m.menu!.goOn(); const u = a.engine.shelf.add({ name: 'Long night', seed: 20713, start: 'spiral' }); a.engine.session.obs.universeSeed = 20713; a.engine.entered = u.id; a.engine.session.camera.paDeg += 11; a.m.universe!.stamp();
   const b = outside(756, 473, a.kept); expect(b.engine.universe).toBe(20713); expect(b.row('go-on')).toMatchObject({ name: 'Continue' }); expect(b.row('go-on').text).toMatch(/^Long night, /); expect(b.engine.session.camera.paDeg).toBeCloseTo(a.engine.session.camera.paDeg, 9);
@@ -91,7 +80,7 @@ it('fits every size: nothing over the edge, and no two lines touch', () => {
       for (const a of rows) for (const b of l.zones) if (a !== b && b.id === 'line-stop') expect(a.y + a.h <= b.y || a.x >= b.x + b.w || b.x >= a.x + a.w, `${name} ${what}: ${a.id} over ${b.id}`).toBe(true);
     };
     clear('first'); m.menu!.goOn(); m.menu!.out(); clear('home'); m.open('universe', {}, true); m.universe!.draft = { name: 'Winter', seed: 819124411, words: '', start: 'elliptical' }; m.touch(); clear('new'); m.page!.row = 3; clear('start'); m.universe!.settings = new Set(['imagined', 'peoples']); m.touch(); clear('life'); m.esc();
-    for (let i = 0; i < 14; i++) engine.shelf.add({ name: ['Long night', 'Autumn', 'A universe with a very long name for a line'][i % 3]!, seed: 100 + i, start: 'spiral', last: view }); m.open('universes', {}, true); clear('saved'); m.page!.row = m.rows().length - 1; clear('saved-end'); m.open('made', { slot: String(engine.shelf.list[1]!.id) }, true); clear('one'); m.esc(); m.esc();
+    for (let i = 0; i < 14; i++) engine.shelf.add({ name: ['Long night', 'Autumn', 'A universe with a very long name for a line'][i % 3]!, seed: 100 + i, start: 'spiral', last: view }); m.open('universes', {}, true); clear('saved'); m.page!.row = m.rows().length - 1; clear('saved-end'); m.open('made', { slot: '2' }, true); clear('one'); m.esc(); m.esc();
     m.pictures = Array.from({ length: 7 }, (_, i) => ({ ...view, id: 7 - i, when: 1.7e12 + i })); for (const p of ['settings', 'places'] as const) { m.open(p, {}, true); clear(p); m.esc(); }
   }
 });

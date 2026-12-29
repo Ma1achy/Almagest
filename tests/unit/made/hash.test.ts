@@ -1,6 +1,6 @@
 /** The makers' chance and noise in the shader, against their own numbers. */
 import { expect, it } from 'vitest';
-import skin from '../../../src/makers/made/skin.wgsl?raw';
+import skin from '../../../src/made/skin.wgsl?raw';
 import { able, runNative } from './native';
 
 const M = (1n << 64n) - 1n, hash = (a: bigint) => { let z = a + 0x9e3779b97f4a7c15n & M; z = (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n & M; z = (z ^ z >> 27n) * 0x94d049bb133111ebn & M; return z ^ z >> 31n; };
