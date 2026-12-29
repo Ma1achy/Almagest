@@ -4,7 +4,7 @@ import { analyse, frameNumbers, recordFrames } from '../../../../../tools/cli/in
 import { describeLook, describePixels, sheet } from '../../../../../tools/cli/inspect/evidence.mjs';
 import { answerFor } from '../../../../../tools/cli/answer.mjs';
 import { parse } from '../../../../../src/ui/verbs.mjs';
-import { sampleGrid } from '../../../../../src/ui/field/sample-grid.dev';
+import { sampleGrid } from '../../../../../src/ui/field/grid/sample.dev';
 import { readPng, writePng } from '../../../../../tools/studies/drawn/files';
 import { linear,LUMA } from '../../../../../src/app/measure/capture/picture.dev';
 import { start } from '../../../../../tools/cli/session/driver.mjs';

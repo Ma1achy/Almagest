@@ -1,16 +1,16 @@
-import { succeeded } from '../../core/result';
-import { sceneDust, sceneField } from '../../makers/cosmos/galaxy/physics/gas/birthplace';
-import { listOf } from '../../makers/land/planet-sites/land/ground/relief';
-import { numberOf } from '../../names/number';
-import { checkPoint, fieldOf, readField } from '../../search/fields';
-import { fieldSite, type FieldHost, type FieldSite } from '../../search/field/site';
-import { unusable } from '../../session/agent-tools/answer';
-import { say } from '../../session/field/scale';
-import { webCentreMpc, webRadiusMpc } from '../../session/flight/web';
-import { minimumWebVolumeRatio } from '../../universe/web/squeeze';
-import { groundEdge } from '../place/ground-edge.dev';
-import { gridResult } from './sample-grid.dev';
-import { webEdge } from '../../search/field/web-edge';
+import { succeeded } from '../../../core/result';
+import { sceneDust, sceneField } from '../../../makers/cosmos/galaxy/physics/gas/birthplace';
+import { listOf } from '../../../makers/land/planet-sites/land/ground/relief';
+import { numberOf } from '../../../names/number';
+import { checkPoint, fieldOf, readField } from '../../../search/fields';
+import { fieldSite, type FieldHost, type FieldSite } from '../../../search/field/site';
+import { unusable } from '../../../session/agent-tools/answer';
+import { say } from '../../../session/field/scale';
+import { webCentreMpc, webRadiusMpc } from '../../../session/flight/web';
+import { minimumWebVolumeRatio } from '../../../universe/web/squeeze';
+import { groundEdge } from '../../place/ground-edge.dev';
+import { gridResult } from './sample.dev';
+import { webEdge } from '../../../search/field/web-edge';
 
 type Column = { unit: string; sample(site: FieldSite): number | undefined };
 function registered(id: string): Column {

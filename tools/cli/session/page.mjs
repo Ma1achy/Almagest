@@ -6,7 +6,7 @@ import { freePort } from '../browser/free-port.mjs';
 import { permitted } from './guard.mjs';
 import { softBrowser, chipBrowser } from '../browser/soft-browser.mjs';
 import { acquireLock } from '../../measure/perf/lib.mjs';
-import { buildId, guardPage, probe } from '../gpu-safe/guard.mjs';
+import { buildId, guardPage, probe, softCanvas } from '../gpu-safe/guard.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
 import { barePage, bareGuard } from './page-guard.mjs';
 
@@ -43,6 +43,7 @@ export async function startPage(on, flags, settings) {
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0,500)); });
     const job = 'almagest ' + JSON.stringify(flags);
+    if (!chip && !target) await softCanvas(page);
     if (chip) guard = await guardPage(page, bareGuard(job, buildId('src')));
     await page.addInitScript({content:'('+recordDevice.toString()+')();('+watchPipelines.toString()+')(GPUDevice.prototype,globalThis.deviceRecord);'});
     if (!target) await page.addInitScript(() => {

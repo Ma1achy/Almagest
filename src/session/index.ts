@@ -31,6 +31,7 @@ export class BareSession {
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private opening?: Opening;
+  private readonly opens: (() => void)[] = [];
   private dirty = true;
   private later = false;
   uncapped = false;
@@ -58,8 +59,11 @@ export class BareSession {
     return travel;
   }
 
+  private async begun() { if (!this.opening) await new Promise<void>(done => { this.opens.push(done); }); }
+
   async visit(found?: BareTravel) {
     await this.keeping();
+    await this.begun();
     if (!this.travel) {
       const travel = found ?? await this.survey();
       this.travel ??= travel;
@@ -114,7 +118,10 @@ export class BareSession {
       }
       if (lease.active && this.flat) {
         this.flat.openedAt(start);
-        this.flat.onOpen = data => { this.opening = data; };
+        this.flat.onOpen = data => {
+          this.opening = data;
+          for (const done of this.opens.splice(0)) done();
+        };
         this.flat.start();
       }
     }, () => {

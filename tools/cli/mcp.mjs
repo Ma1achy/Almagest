@@ -77,7 +77,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         const strip=state.state==='done' && state.file && files.get(state.file);
         return content(await answerFor({name,flags:{}},words,engine,undefined,state),strip);
       }
-      // A film is long: it runs beside the server, in software.
+      // On the chip the film is of the visit that is open. In software it is long and runs beside the server.
       if (name==='do' && input.verb==='film') {
         if (!engine) usage('Open a visit first: the film is of the engine that is open');
         const [text,...options]=input.args ?? [];
@@ -88,6 +88,13 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         if (Object.keys(ask.flags).some(k=>!['strip','size','settled'].includes(k))) usage('A film takes --strip, --size and --settled');
         const stem='.almagest-'+randomBytes(16).toString('hex');
         writeFileSync(stem+'.json',JSON.stringify(entries),{flag:'wx',mode:0o600});
+        if (engine.on==='chip') {
+          const {bareFilm}=await import('./twin/film.mjs'), own={...ask.flags,out:stem+'.png',strip:true};
+          const film=await bareFilm(command=>engine.run(typeof command==='string' ? parse(command) : command),own,[stem+'.json']).finally(()=>unlinkSync(stem+'.json'));
+          register(film.strip,readFileSync(film.strip));
+          for (const frame of film.frames) register(frame,readFileSync(frame));
+          return content(await answerFor({name:'job',flags:{}},words,engine,undefined,{state:'done',file:film.strip,frames:film.frames,engine:'bare',on:'chip',from:'the visit that is open'}));
+        }
         const job=long.begin(['film',stem+'.json','--on','soft','--out',stem+'.png',...options],ended=>{
           unlinkSync(stem+'.json');
           if (ended.state==='done' && existsSync(stem+'.png')) register(stem+'.png',readFileSync(stem+'.png'));
@@ -143,7 +150,13 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         return content(await answerFor(ask,words,engine,register,value));
       }
       if (['diff','compare'].includes(ask.name) || ask.name==='stats' && ask.args.length) {
-        if (ask.name==='compare' && !ask.flags.a) usage('Use compare --a live --b local');
+        if (ask.name==='compare' && !ask.flags.a) {
+          if (ask.args.some(file=>!files.has(file))) usage('Choose two answers or two pictures returned by this server, or --a live --b local');
+          const {compareHeld}=await import('./inspect/compare.mjs');
+          const {value,picture}=await compareHeld(ask.args.map(file=>({name:file,bytes:files.get(file)})));
+          if (picture) value.artifact=save(picture,'png',undefined,[value.width,value.height],register);
+          return content(await answerFor(ask,words,engine,register,value));
+        }
         if (ask.name!=='compare') {
           const {analyse}=await import('./inspect/metrics.mjs');
           const inputs=ask.args.map(file=>{

@@ -81,3 +81,10 @@ it('rejects inline new WebAssembly.Instance(new WebAssembly.Module(...)) in unit
   ]);
   expect(faults('tests/unit/helpers/wasm.ts', raw)).toEqual([]);
 });
+
+it('rejects a worker that stands behind a top-level await and allows one that listens first', () => {
+  const waits = ['src/a/late.ts', 'export const table = await load();'], by = ['src/a/by.ts', "import { table } from './late';"];
+  const found = source => machineryPlaces(new Map([['src/a/b.worker.ts', source], by, waits]));
+  expect(found("import { x } from './by';\nself.onmessage = () => x;")).toEqual([expect.objectContaining({ rule: 'deaf-worker', what: 'waits for src/a/late.ts' })]);
+  expect(found("import type { x } from './by';\nself.onmessage = async () => { await import('./by'); };")).toEqual([]);
+});

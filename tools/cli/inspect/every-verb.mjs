@@ -11,19 +11,32 @@ const last = 'go near happenings belts water weather climate minerals life chang
 const overrides = {
   time: 'time step 1', view: 'view patches', what: 'what 160 120', pixel: 'pixel 160 120 --why', until: 'until late>=0 --within 1',
   dump: 'dump web --grid 3 --fields density --as png', hunt: 'hunt edge --budget 1 --n 1',
-  go: 'go ground --arrive', sound: 'sound list', survey: 'survey systems --n 2', watch: 'watch --n 10',
+  // source: seed 1, the first turning world with forests and more than five bodies beside it, outward from the galaxy's middle
+  go: 'go UnS 4P6B EHH4-KV-A1-Y --arrive', sound: 'sound list', survey: 'survey systems --n 2', watch: 'watch --n 10',
   look: 'look', see: 'see', close: 'close', record: 'record --seconds 2',
 };
-export function examples(on) {
+const wholePage = ['mcp','open','stamp','see','hand','faults','close'];
+export function examples(on, page) {
   const byName = new Map(verbs.map(v => [v.name, v]));
   const order = new Set([...first.split(' '), ...byName.keys()]);
   for (const name of last.split(' ')) { order.delete(name); order.add(name); }
-  return [...order].filter(name => byName.has(name)).map(name => {
+  const asked = page ? wholePage : [...order];
+  return asked.filter(name => byName.has(name)).map(name => {
     const card = byName.get(name);
     if (name === 'film') return [name, '["time step 1","turn 20 -10"]', '--strip'];
-    if (name === 'open') return [name, '--on', on, '--seed', '1', ...on === 'screen' || on === 'soft' ? ['--page','bare?stamp=1'] : ['--size','320x240']];
+    if (name === 'open') return [name, '--on', on, '--seed', '1', ...page || on === 'screen' || on === 'soft' ? ['--page',page ?? 'bare?stamp=1',...on === 'soft' ? ['--size','480x300'] : []] : ['--size','320x240']];
     return wordsOf(overrides[name] ?? card.bareExample ?? card.example);
   });
+}
+
+// source: OURS, twice the longest answer seen on the chip, the proof of the seam with 60 s
+const ANSWER_MS = 120_000;
+async function inTime(work, words) {
+  const own = words.indexOf('--within'), mostMs = own < 0 ? ANSWER_MS : Number(words[own+1])*1000 + ANSWER_MS;
+  const late = new AbortController();
+  try {
+    return await Promise.race([work, wait(mostMs, undefined, { signal: late.signal }).then(() => ({ holds: false, effect: `No answer in ${mostMs / 1000} s` }))]);
+  } finally { late.abort(); }
 }
 
 async function checkFile(visit, data, context) {
@@ -60,7 +73,7 @@ async function trial(visit, words, context) {
     return reply.data;
   };
   if (name === 'record' && !(context.on === 'screen' && context.consent)) return fail('Skipped. Requires screen and --owner-agreed');
-  if (name === 'film' && context.on !== 'soft') return fail('Skipped. Film starts a separate software visit. Use --on soft');
+  if (name === 'film' && !['soft','chip'].includes(context.on)) return fail('Skipped. A film needs software or the chip');
   if (name === 'hunt') context.from = await read('where');
   if (name === 'undo' || name === 'redo') context.wasChanged = (await read('changes')).changes.some(c => c.body === 'A' && c.value === 'Home');
   let reply;
@@ -92,6 +105,7 @@ async function trial(visit, words, context) {
     case 'open': context.width = observed.width = await read('read','camera.widthPx'); break;
     case 'time': observed.seconds = (await read('time')).seconds; break;
     case 'turn': case 'lens': case 'tp': case 'orbit': case 'set': case 'go': case 'goto': observed.pose = await read('where'); break;
+    case 'hand': observed.debug = await read('debug'); break;
     case 'view': observed.view = (await read('view')).view; break;
     case 'hunt': observed.to = await read('where'); break;
     case 'step': observed.cursor = (await read('passes')).cursor; break;
@@ -101,6 +115,7 @@ async function trial(visit, words, context) {
     case 'dump': {
       context.image = data.image?.file;
       context.numbers = data.numbers?.file;
+      context.otherNumbers = (await run('dump', args.map(word => word === '3' ? '4' : word))).data?.numbers?.file;
       if (!observed.png || !context.numbers) return fail('Missing image or field numbers');
       const numbers = await visit.bytes(context.numbers);
       if (!numbers.ok) return fail(numbers.error);
@@ -123,21 +138,21 @@ export function judged(name, data, observed) {
     { holds: false, effect: 'Expected effect missing for ' + name };
 }
 
-export async function everyVerb({ on = 'twin', consent = false, server = mcp(), print = console.log } = {}) {
+export async function everyVerb({ on = 'twin', page, consent = false, server = mcp(), print = console.log } = {}) {
   if (!['twin','soft','chip','screen'].includes(on)) throw Error('Choose twin, soft, chip or screen');
   if (on === 'screen' && consent) readyToRecord({ on, 'owner-agreed': true });
   const context = { on, consent }, rows = [], visit = verbVisit(server);
   print('verb | asked | effect seen | holds');
   try {
-    for (let words of examples(on)) {
+    for (let words of examples(on, page)) {
       const name = words[0];
       if (name === 'record' && consent && on === 'screen') words.push('--owner-agreed');
       if (name === 'sheet' && context.image) words = [name, context.image];
       if (name === 'stats' && context.before) words = [name, context.before];
       if (name === 'diff' && context.before && context.after) words = [name, context.before, context.after];
-      if (name === 'compare' && context.numbers && context.catalogue) words = [name, context.numbers, context.catalogue];
+      if (name === 'compare' && context.numbers && context.otherNumbers) words = [name, context.numbers, context.otherNumbers];
       let result;
-      try { result = await trial(visit, words, context); }
+      try { result = await inTime(trial(visit, words, context), words); }
       catch (error) { result = { holds: false, effect: error.message }; }
       const asked = words.join(' '), effect = String(result.effect).replace(/\s+/g,' ').slice(0,180);
       rows.push({ verb: name, asked, effect, holds: result.holds });
@@ -148,7 +163,7 @@ export async function everyVerb({ on = 'twin', consent = false, server = mcp(), 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2), at = args.indexOf('--on');
-  const rows = await everyVerb({ on: at < 0 ? 'twin' : args[at+1], consent: args.includes('--owner-agreed') });
+  const args = process.argv.slice(2), at = args.indexOf('--on'), page = args.indexOf('--page');
+  const rows = await everyVerb({ on: at < 0 ? 'twin' : args[at+1], page: page < 0 ? undefined : args[page+1], consent: args.includes('--owner-agreed') });
   if (rows.some(r => !r.holds)) process.exitCode = 1;
 }

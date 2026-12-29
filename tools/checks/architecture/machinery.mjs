@@ -4,6 +4,7 @@ export const MACHINERY_SAYS = {
   crc32: 'This checksum is written once. Import crc32 or crc32Msb from src/core/math/crc32.ts, or node:zlib in tools.',
   'wasm-load': 'Compiled code loaded here fails without a named error. Load it through src/core/loading/wasm.ts.',
   'raw-worker': 'A worker started here can stop unseen. Start it through spawn() in src/core/workers/spawn.ts, or a crew.',
+  'deaf-worker': 'A worker that waits for a top-level await loses the questions asked before. Listen first and import inside the listener.',
   'inline-cache': 'A cache with a limit is written once. Use BoundedMap or putBounded from src/core/memory/cache.ts.',
   'png-writer': 'PNG files are written in one place. Use src/names/picture/png.ts on the page and tools/cli/png.mjs in tools.',
   'cli-studies': 'tools/cli may not import tools/studies. Move shared code into tools/cli/ instead.',
@@ -33,8 +34,32 @@ const DISTANCE_SCALE = /['"]Gpc['"][\s\S]{0,160}['"]Mpc['"][\s\S]{0,160}['"]kpc[
 
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 
-export function machineryPlaces(files) {
+const STATIC_IMPORT = /^(?:import(?!\s+type\b)(?!\s*\()|export(?!\s+type\b)[^;'"]*\bfrom\b)[^;'"]*['"](\.[^'"]+)['"]/gm;
+const TOP_AWAIT = /^(?:(?:export\s+)?(?:const|let)\s[^\n]*=\s*)?await\s/m;
+const homeOf = (files, from, path) => {
+  const at = new URL(path, 'file:///' + from).pathname.slice(1);
+  return [at, at + '.ts', at + '/index.ts'].find(f => files.has(f));
+};
+
+function deafWorkers(files) {
   const faults = [];
+  for (const worker of files.keys()) {
+    if (!/(?:^|[./])worker\.ts$/.test(worker) || !worker.startsWith('src/')) continue;
+    const seen = new Set([worker]);
+    for (const file of seen) {
+      const source = files.get(file);
+      if (TOP_AWAIT.test(source)) {
+        faults.push({ rule: 'deaf-worker', file: worker, line: 1, what: `waits for ${file}`, key: `${worker}: waits for ${file}` });
+        break;
+      }
+      for (const [, path] of source.matchAll(STATIC_IMPORT)) { const next = homeOf(files, file, path); if (next) seen.add(next); }
+    }
+  }
+  return faults;
+}
+
+export function machineryPlaces(files) {
+  const faults = deafWorkers(files);
   for (const [file, source] of files) {
     if (!/\.(?:[cm]?[jt]s)$/.test(file) || file.endsWith('.d.ts') || file.endsWith('.d.mts')) continue;
     if (file === 'tools/checks/architecture/machinery.mjs') continue;

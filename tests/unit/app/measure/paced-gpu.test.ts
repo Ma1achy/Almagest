@@ -9,14 +9,14 @@ const code = readFileSync(new URL('../../../../tools/cli/gpu-safe/paced.js', imp
 
 function page(o: { cost?: (p: any, a: any[]) => number;   lose?: number; options?: object;   others?: number;   copied?: (from: any, to: any) => void;   compile?: number;   clock?: 'right' | 'absent' | 'zero' | 'backwards' | 'equal' | 'mute' | 'slow' } = {}) {
   const { cost = () => 1, lose = Infinity, options = {}, clock = 'right' } = o, features = new Set(clock === 'absent' ? [] : ['timestamp-query']), asked: any[] = [];
-  let now = 0, lost!: (i: object) => void, busy = 0, flying = 0, compiling = 0; const sent: { ms: number; ops: any[] }[] = [], said: string[] = [], done: any[] = [], devices: any[] = [];
+  let now = 0, lost!: (i: object) => void, busy = 0, flying = 0, compiling = 0; const sent: { ms: number; ops: any[] }[] = [], said: string[] = [], done: any[] = [], devices: any[] = [], begun: unknown[] = [];
   class GPUBuffer { map = 'free'; stamps?: BigUint64Array; constructor(public desc: any) { if (desc.usage & 0x200 || desc.usage === 9 && desc.size === 512) this.stamps = new BigUint64Array(desc.size / 8); } async mapAsync() { if (this.stamps) { if (clock === 'mute') throw Error('cannot map'); if (clock === 'slow') await new Promise(r => setTimeout(r, 1200)); return; } done.push(['map', this.desc.label]); } destroy() { done.push(['destroy', this.desc.label]); } getMappedRange() { return this.stamps?.buffer ?? new ArrayBuffer(this.desc.size); } unmap() { } }
   class GPUTexture { constructor(public desc: any) { } get width() { return this.desc.size[0]; } get height() { return this.desc.size[1]; } destroy() { } createView() { return {}; } }
   class GPURenderPassEncoder { constructor(public ops: any[]) { } setPipeline() { } setVertexBuffer() { } draw() { this.ops.push(['draw']); } end() { } }
   class ComputePass { state: any = { groups: {} }; constructor(public ops: any[], public desc: any) { const t = desc?.timestampWrites; if (t?.querySet.guard) (ops as any).own = t; else if (t) ops.push(['ts', t]); }
     setPipeline(p: any) { this.state.pipe = p; } setBindGroup(i: number, ...a: any[]) { this.state.groups[i] = a; }
     dispatchWorkgroups(...a: any[]) { this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
-  class Encoder { ops: any[] = []; beginComputePass(d: any) { return new ComputePass(this.ops, d); } beginRenderPass() { return new GPURenderPassEncoder(this.ops); } finish() { return this.ops; }
+  class Encoder { ops: any[] = []; beginComputePass(d: any) { return new ComputePass(this.ops, d); } beginRenderPass(d: any) { begun.push(d?.depthStencilAttachment?.depthLoadOp); return new GPURenderPassEncoder(this.ops); } finish() { return this.ops; }
     clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } after: (() => void)[] = (this.ops as any).after = [];
     copyBufferToBuffer(a: any, from: number, b: any, to: number, n: number) { if (!a.stamps) { this.ops.push(['copy']); this.after.push(() => o.copied?.(a, b)); return; } this.after.push(() => { for (let k = 0; k < n / 8; k++) b.stamps[to / 8 + k] = a.stamps[from / 8 + k]; }); }
     resolveQuerySet(set: any, first: number, n: number, to: any, at: number) { expect(at % 256).toBe(0); this.after.push(() => { for (let k = 0; k < n; k++) to.stamps[at / 8 + k] = set.guard[first + k]; }); } }
@@ -34,7 +34,7 @@ function page(o: { cost?: (p: any, a: any[]) => number;   lose?: number; options
   const g: any = createContext({ GPU, GPUAdapter, GPUDevice, GPUQueue, GPUBuffer, GPUTexture, GPURenderPassEncoder, GPUCanvasContext, GPU_PACED: options, performance: { now: () => now }, ...clock === 'slow' && { setTimeout, clearTimeout }, console: { error: (s: string) => said.push(s) }, gpuStop: (s: string) => said.push('told: ' + s) });
   runInContext(code, g);
   const open = async () => { const a = await new g.GPU().requestAdapter(), d = await a.requestDevice(); return d; };
-  return { g, open, sent, said, done, devices, asked };
+  return { g, open, sent, said, done, devices, asked, begun };
 }
 /** One march of `rows` rows, handed over the way page.js does. */
 const march = (g: any, d: any, rows: number, pipe: any, weight = 1, key = pipe) => {
@@ -62,6 +62,13 @@ describe('capture jobs on a shared graphics chip', () => {
     from = sent.length; await march(g, d, 944, pipe, 1, {}); expect(sent.length - from).toBe(472);
     const work = async (n: number) => { const at = sent.length, e = d.createCommandEncoder(), p = e.beginComputePass({ label: 'tent' }); for (let i = 0; i < n; i++) { p.setPipeline(pipe); p.dispatchWorkgroups(0, 1); } p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); return sent.length - at; };
     expect(await work(4)).toBe(4); expect(await work(4)).toBe(1); expect(await work(6)).toBe(3);
+  });
+
+  it('keeps each pass as it was described, though the page changes the same description for the next', async () => {
+    const { g, open, begun } = page({}), d = await open(), depthStencilAttachment = { depthLoadOp: '' }, same = { depthStencilAttachment }, e = d.createCommandEncoder();
+    for (const how of ['clear', 'load']) { depthStencilAttachment.depthLoadOp = how; const p = e.beginRenderPass(same); p.setPipeline({ label: how }); p.draw(3); p.end(); }
+    d.queue.submit([e.finish()]); await d.queue.onSubmittedWorkDone(); await g.paced.idle();
+    expect(begun).toEqual(['clear', 'load']);
   });
 
   it('counts a pack at the dearest piece, not the mean', async () => {

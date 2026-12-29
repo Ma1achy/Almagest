@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { sceneDust, sceneField } from '../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { fieldSite } from '../../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../../src/search/fields';
-import { fieldGrid } from '../../../../../src/ui/field/grid.dev';
+import { fieldGrid } from '../../../../../src/ui/field/grid/fields.dev';
 import { parse } from '../../../../../src/ui/verbs.mjs';
 const host = woodland(), { source } = host;
 

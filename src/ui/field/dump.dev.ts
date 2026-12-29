@@ -1,12 +1,22 @@
 import { seedOf } from '../../core/random/universe';
 import { succeeded } from '../../core/result';
-import { isNumber, readNumber, numberOf } from '../../names/number';
-import { FieldSource } from '../../search/field/site';
+import { spawn } from '../../core/workers/spawn';
+import { isNumber, readNumber } from '../../names/number';
 import { unusable, type Answer } from '../../session/agent-tools/answer';
 import { catalogueAddress } from '../../session/galaxy/scene';
 import { commonIn } from '../../universe/common';
 import type { PageAsk } from '../page/verbs.dev';
-import { fieldGrid } from './grid.dev';
+import { gridOf, type GridAsk } from './grid/asked.dev';
+
+function gridAway(ask: GridAsk): Promise<ReturnType<typeof gridOf>> {
+  if (typeof Worker === 'undefined') return Promise.resolve(gridOf(ask));
+  return new Promise(answer => {
+    const worker = spawn('a grid of a field', () => new Worker(new URL('./grid/field.worker.ts', import.meta.url), { type: 'module' }),
+      why => { worker.terminate(); answer(unusable('The field could not be read: ' + why)); });
+    worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof gridOf>>) => { worker.terminate(); answer(data); };
+    worker.postMessage(ask);
+  });
+}
 
 export async function dumpAsked({ session, request: { args, flags } }: PageAsk): Answer {
   const [kind, ...rest] = args, address = rest.join(' ');
@@ -16,31 +26,10 @@ export async function dumpAsked({ session, request: { args, flags } }: PageAsk):
   }
   if (flags.level && kind !== 'world') return unusable('Use --level with dump world');
   const obs = session.travel?.obs ?? session.obs;
-  const source = new FieldSource(seedOf(obs), commonIn(obs));
-  const ticks = String(session.clock.now);
-  if (kind === 'web') {
-    if (address) return unusable('Give web coordinates in Mpc with --region plane:x,y,z,radius');
-    return fieldGrid(source.host({ ticks }), kind, flags);
-  }
+  const asked = { kind, seed: seedOf(obs), how: commonIn(obs), ticks: String(session.clock.now), named: !!address, flags } as const;
+  if (kind === 'web') return address ? unusable('Give web coordinates in Mpc with --region plane:x,y,z,radius') : gridAway(asked);
   const at = catalogueAddress(!address || address === 'here' ? session.address : address);
   const place = isNumber(address) ? readNumber(address) : at.ok ? { galaxy: at.value,
     star: session.travel?.stars.star?.in, body: session.travel?.target } : { wrong: 'Give a catalogue number or galaxy address' };
-  if ('wrong' in place) return unusable(place.wrong);
-  const { galaxy } = place;
-  const host = source.host({ ticks, galaxy });
-  const record = host.source.sky.recordNow(galaxy, host.source.etaMpc);
-  if (!record.ok) return unusable(record.error.message);
-  if (kind === 'galaxy') return fieldGrid(host, kind, flags);
-  if (place.star && place.body) return fieldGrid(source.host({ ticks, galaxy, star: place.star, body: place.body }), kind, flags);
-  if (address) return unusable('Give a world number or use here on the ground');
-  const stars = host.source.far.ring(galaxy, [0, 0, 0], 0);
-  if (!stars) return unusable('Stars not in yet at this address');
-  for (const star of stars) {
-    if (!star.in) continue;
-    const at = { ticks, galaxy, star: star.in };
-    const system = source.host(at).system();
-    const body = system?.bodies.find(b => b.kind === 'planet' && b.make !== 'neptune' && b.make !== 'giant');
-    if (body && numberOf({ galaxy, star, body: body.id })) return fieldGrid(source.host({ ...at, body: body.id }), kind, flags);
-  }
-  return unusable('No ground in the central star cells. Give a world number');
+  return 'wrong' in place ? unusable(place.wrong) : gridAway({ ...asked, place });
 }

@@ -49,6 +49,7 @@ export interface VerbCard {
   readonly needs?: string;
   readonly notOnBare?: string;
   readonly byTool?: true;
+  readonly calculates?: true;
   readonly on?: readonly string[];
   readonly options?: readonly string[];
   readonly flags?: Readonly<Record<string, string>>;
