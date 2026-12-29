@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat } from '../../src/core/camera';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../src/session/universe';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { entries, fake, KEPT, record } from './universe-fake';
 import { FADE_IN_MS } from '../../src/universe/found';

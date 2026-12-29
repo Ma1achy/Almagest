@@ -1,7 +1,6 @@
 import type { SoundEventKind } from '../events';
 import { highestHz, type Making } from '../making';
 import { samePower, type SoundMedium } from '../medium';
-import { STANDARD_GRAVITY_MS2 } from '../power';
 import { heardEvents } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
 
@@ -24,7 +23,7 @@ const gasInside = (m: SoundMedium): Gas => m.kind === 'gas' ? m : { heatRatio: A
 
 const QUIET = 7.2, LONGEST_RING_S = 0.45;
 export function renderBubbles(m: Making, kind: SoundEventKind): void {
-  const { radiusM = 0.0018, radiusOctaves = 0.5, depthM = 0, gravityMs2 = STANDARD_GRAVITY_MS2, rising = 0.1, loudPa = 0 } = m.numbers;
+  const { radiusM = 0.0018, radiusOctaves = 0.5, depthM = 0, gravityMs2 = 9.81, rising = 0.1, loudPa = 0 } = m.numbers;
   const liquid = m.medium.kind === 'liquid' ? m.medium : FRESH_WATER, gas = gasInside(m.medium), pressurePa = m.medium.pressurePa + liquid.densityKgM3 * gravityMs2 * depthM;
   const couples = m.medium.kind === 'liquid' ? 1 : samePower(m.medium), top = highestHz(m.sampleRateHz);
   for (const { event, startsAt } of heardEvents(m, kind, LONGEST_RING_S)) {
@@ -32,7 +31,7 @@ export function renderBubbles(m: Making, kind: SoundEventKind): void {
     if (pitch >= top) continue;
     const decay = bubbleDecay(radius, pitch, liquid, gas), swellS = 0.5 / pitch, rings = Math.min(LONGEST_RING_S, QUIET / decay);
     // source: van den Doel 2005, Physically based models for liquid sounds: a bubble near the surface rises in pitch at 0.1 of its decay, and is louder about as its size.
-    const loud = loudPa * couples * Math.sqrt(event.energyOverMean) * radius / radiusM, climbs = 0.5 * rising * decay;
+    const loud = loudPa * couples * Math.sqrt(event.energy) * radius / radiusM, climbs = 0.5 * rising * decay;
     const from = Math.max(0, startsAt), to = Math.min(m.out.length, startsAt + Math.floor(rings * m.sampleRateHz));
     for (let i = from; i < to; i++) {
       const t = (i - startsAt) / m.sampleRateHz;

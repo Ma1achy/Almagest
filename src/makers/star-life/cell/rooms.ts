@@ -15,7 +15,7 @@ import {
   whole,
   type Mesh,
   type ShellRecord,
-  type Vec3,
+  type V3,
 } from './shell';
 
 export const CELL_M = 5e-6;
@@ -41,9 +41,9 @@ const makeStuff = (overrides: Partial<Stuff> = {}): Stuff => ({
 });
 
 export interface Glow {
-  readonly at: Vec3;
+  readonly at: V3;
   readonly r: number;
-  readonly rgb: Vec3;
+  readonly rgb: V3;
 }
 
 export interface Room {
@@ -55,20 +55,20 @@ export interface Room {
 }
 
 export interface Around {
-  readonly sky: Vec3;
-  readonly earth: Vec3;
+  readonly sky: V3;
+  readonly earth: V3;
   readonly star: number;
   readonly grain: number;
-  readonly sun: Vec3;
+  readonly sun: V3;
   readonly halo: number;
   readonly lean: number;
   readonly thick: number;
-  readonly haze: Vec3;
+  readonly haze: V3;
 }
 
 export interface RoomView {
-  readonly eye: Vec3;
-  readonly at: Vec3;
+  readonly eye: V3;
+  readonly at: V3;
   readonly fov: number;
   readonly lens: number;
   readonly focus: number;
@@ -79,7 +79,7 @@ export interface RoomView {
   readonly shape: number;
   readonly says: string;
   readonly unit: number;
-  readonly middle: Vec3;
+  readonly middle: V3;
   readonly light: number;
 }
 
@@ -102,7 +102,7 @@ export type RoomFault = {
   readonly room: 'swarm';
 };
 
-export function face(direction: Vec3, rollRad = 0): Turn {
+export function face(direction: V3, rollRad = 0): Turn {
   const xAxis = unitVec(direction);
   const yBase = unitVec(crossVec([0.12, 0.31, 1], xAxis));
   const zBase = crossVec(xAxis, yBase);
@@ -110,14 +110,14 @@ export function face(direction: Vec3, rollRad = 0): Turn {
   const sinR = Math.sin(rollRad);
   return [
     xAxis,
-    yBase.map((val, idx) => cosR * val + sinR * zBase[idx]!) as Vec3,
-    yBase.map((val, idx) => cosR * zBase[idx]! - sinR * val) as Vec3,
+    yBase.map((val, idx) => cosR * val + sinR * zBase[idx]!) as V3,
+    yBase.map((val, idx) => cosR * zBase[idx]! - sinR * val) as V3,
   ];
 }
 
 const IDENTITY_TURN: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-const placeCopy = (at: Vec3, radius: number, turn: Turn | null, kind: number, stuff: number): Copy => ({
+const placeCopy = (at: V3, radius: number, turn: Turn | null, kind: number, stuff: number): Copy => ({
   at,
   r: radius,
   turn: turn ?? IDENTITY_TURN,
@@ -128,19 +128,19 @@ const placeCopy = (at: Vec3, radius: number, turn: Turn | null, kind: number, st
 function scatterCrowd(
   gen: PcgGenerator,
   count: number,
-  low: Vec3,
-  high: Vec3,
+  low: V3,
+  high: V3,
   kindIndices: readonly number[],
   stuffIndex: number,
-  keepClear: readonly (readonly [Vec3, number])[] = [],
+  keepClear: readonly (readonly [V3, number])[] = [],
   options: { readonly gap?: number; readonly wild?: number; readonly clump?: number } = {},
 ): Copy[] {
   const { gap = 2.25, wild = 0.5, clump = 0 } = options;
-  const centers: Vec3[] = keepClear.map(item => item[0]);
+  const centers: V3[] = keepClear.map(item => item[0]);
   const radii: number[] = keepClear.map(item => item[1]);
   const placedCopies: Copy[] = [];
   for (let attempt = 0; placedCopies.length < count && attempt < 400 * count; attempt++) {
-    const pos = [0, 1, 2].map(axis => low[axis]! + (high[axis]! - low[axis]!) * gen.random()) as Vec3;
+    const pos = [0, 1, 2].map(axis => low[axis]! + (high[axis]! - low[axis]!) * gen.random()) as V3;
     const radius = Math.min(1.06, Math.max(0.72, Math.exp(-0.08 + 0.10 * gen.gauss())));
     if (clump && shellFbm(pos[0] / clump, pos[1] / clump, pos[2] / clump, 1, 5, 3) < 0.35 + 0.25 * gen.gauss()) continue;
     const overlaps = centers.some((other, idx) => {
@@ -161,10 +161,10 @@ function scatterCrowd(
 }
 
 // source: Balmer H-alpha : H-beta : H-gamma optically-thin recombination ratios 2.86 : 1 : 0.47 mapped to linear display RGB.
-const BALMER_KNOT_RGB: Vec3 = [1, 0.16, 0.52];
+const BALMER_KNOT_RGB: V3 = [1, 0.16, 0.52];
 
 export function core(
-  center: Vec3,
+  center: V3,
   radius = 1,
   collapseProgress = 0.45,
   seed = 3,
@@ -172,25 +172,25 @@ export function core(
   samplesPerLoop = 420,
 ): Glow[] {
   const glows: Glow[] = [];
-  const tinted = (gain: number): Vec3 => [BALMER_KNOT_RGB[0] * gain, BALMER_KNOT_RGB[1] * gain, BALMER_KNOT_RGB[2] * gain];
+  const tinted = (gain: number): V3 => [BALMER_KNOT_RGB[0] * gain, BALMER_KNOT_RGB[1] * gain, BALMER_KNOT_RGB[2] * gain];
   for (let loop = 0; loop < 3; loop++) {
     const [windA, windB] = loop ? [3, 2 + loop] : [2, 3];
     const loopR = 0.60 * (1 - 0.45 * collapseProgress) * (1 - 0.14 * loop);
     const rot = turnOf(seed + loop);
     for (let i = 0; i < samplesPerLoop; i++) {
       const angle = 2 * Math.PI * i / samplesPerLoop;
-      const torusPt: Vec3 = [
+      const torusPt: V3 = [
         Math.cos(windA * angle) * (1 + 0.38 * Math.cos(windB * angle)) * loopR,
         Math.sin(windA * angle) * (1 + 0.38 * Math.cos(windB * angle)) * loopR,
         0.5 * Math.sin(windB * angle) * loopR,
       ];
-      const noiseArg: Vec3 = [torusPt[0] * 3 + loop, torusPt[1] * 3 + loop, torusPt[2] * 3 + loop];
+      const noiseArg: V3 = [torusPt[0] * 3 + loop, torusPt[1] * 3 + loop, torusPt[2] * 3 + loop];
       const frayed = torusPt.map(
         (coord, axis) => coord + (0.06 + 0.55 * collapseProgress) * loopR * shellFbm(noiseArg[0], noiseArg[1], noiseArg[2], 1, 60 + axis + 5 * loop, 3),
       );
       const worldLocal = [0, 1, 2].map(
         axis => frayed[0]! * rot[0][axis]! + frayed[1]! * rot[1][axis]! + frayed[2]! * rot[2][axis]!,
-      ) as Vec3;
+      ) as V3;
       const brightness =
         Math.exp(0.9 * shellFbm(worldLocal[0] * 2.2, worldLocal[1] * 2.2, worldLocal[2] * 2.2, 1, 80 + loop, 3)) *
         Math.exp(-2.2 * collapseProgress * Math.max(shellFbm(worldLocal[0], worldLocal[1], worldLocal[2], 1.6, 90 + loop, 2), -0.3));
@@ -404,7 +404,7 @@ export function room(
     for (let i = 0; i < 26; i++) {
       const dir = unitVec([0.55 + 0.5 * gen.gauss(), -0.55 + 0.5 * gen.gauss(), 0.75 + 0.5 * gen.gauss()]);
       const dist = 1.9 + 2.6 * gen.random() ** 0.8;
-      const pos = dir.map(c => c * dist) as Vec3;
+      const pos = dir.map(c => c * dist) as V3;
       const offAxis = crossVec(pos, sightLine);
       if (dotVec(offAxis, offAxis) < 1.5 ** 2 && dir[1] < 0) continue;
       copies.push(placeCopy(pos, 0.35 + 0.5 * gen.random(), turnOf(i + 40), flakes[i % 7]!, thinLeaf));
@@ -420,7 +420,7 @@ export function room(
     const tornShells = [0, 1].map(idx =>
       addKind(broken(relative(palette.adult, 5 + idx), Math.min(7, fineLevel), 2 - idx, 1.25 + 0.3 * idx, [-0.4 + idx, -1, 0.4])),
     );
-    const cup = { at: [4.9, -1.5, 1] as Vec3, r: 1, close: 0.66 };
+    const cup = { at: [4.9, -1.5, 1] as V3, r: 1, close: 0.66 };
     const hunterPlaced = placed(BASE_HUNTER, [0, 0, 0], IDENTITY_TURN, {
       prey: [{ at: [-1.5, -1, 0.35], r: 0.95 }, { at: [0.55, -0.75, -1.25], r: 0.9 }],
       cup: [cup],

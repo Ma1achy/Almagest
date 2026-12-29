@@ -2,7 +2,6 @@
 import { groundPort } from './planet-port';
 import '../kinds/planet/maps/worlds';
 import '../kinds/planet/maps/below';
-import '../kinds/planet/maps/waters';
 import { starMaps } from '../kinds/planet/maps/bodies';
 import { sunny } from '../kinds/planet/maps/derived';
 import { kindOf, mapHere, mapSoon } from '../kinds/planet/giants/look';
@@ -11,7 +10,7 @@ import { canMap, type Ground } from '../kinds/planet/maps/ground';
 import { grouped, mapsOf, type Known, type WorldMap } from '../kinds/planet/maps/record';
 import type { Globe } from '../kinds/planet/living/globe';
 import { mapNote, waitsForMap } from '../kinds/planet/living/relief';
-import type { GroundJob } from '../kinds/planet/living/jobs';
+import type { GroundJob } from '../kinds/planet/living/work';
 
 export interface GroundPort { postMessage(m: GroundJob): void; onmessage: ((e: { data: { id: number; ground: Ground; globe?: Globe } }) => void) | null; terminate?(): void }
 export type Ball = Pick<Known, 'land' | 'planet' | 'radiusM' | 'icy' | 'star' | 'suns'>;

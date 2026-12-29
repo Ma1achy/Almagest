@@ -1,6 +1,6 @@
 import { ASTROPHAGE_CELL, DRIVE_GRIP, PHYSICS, coatMassKg, crossingFlight, planckRadiance } from './constants';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export interface NumberRange { readonly min: number; readonly max: number; readonly unit: string }
 export interface Measured<K extends string = string> { readonly id: string; readonly name: string; readonly credit: string; readonly numbers: Readonly<Record<K, number>> }
@@ -102,8 +102,8 @@ export const ANCESTOR_DESIGNS: readonly AncestorDesign[] = [
 ];
 
 export interface GrownAncestorHelix {
-  readonly primarySpineKm: readonly Vec3[];
-  readonly daughterSpineKm: readonly Vec3[];
+  readonly primarySpineKm: readonly V3[];
+  readonly daughterSpineKm: readonly V3[];
   readonly continuumRadianceHAlpha: number;
   readonly stormSurvivalProbability01: number;
   readonly canLeaveStar: false;
@@ -111,8 +111,8 @@ export interface GrownAncestorHelix {
 
 export function growAncestorHelix(design: AncestorDesign, samples = 48): GrownAncestorHelix {
   const n = design.numbers;
-  const primarySpineKm: Vec3[] = [];
-  const daughterSpineKm: Vec3[] = [];
+  const primarySpineKm: V3[] = [];
+  const daughterSpineKm: V3[] = [];
   const count = Math.max(8, samples);
   for (let i = 0; i < count; i++) {
     const u = i / (count - 1);

@@ -1,4 +1,3 @@
-import * as det from '../det';
 import { childOf, draw } from '../../core/chain';
 
 // source: hasPlants in living/of-body and homely in craft/round.
@@ -11,7 +10,7 @@ export const FIRST_OXYGEN_GYR = FIRST_RISE_GYR - LEAD_GYR;
 export function oxygenHistory(world: number, ageGyr: number) {
   const seed = childOf(world, 'land', 1);
   const air = (part: string) => draw(seed, `air.${part}`);
-  const riseGyr = FIRST_RISE_GYR + 3.2 * det.pow(air('oxygen'), 1.3);
+  const riseGyr = FIRST_RISE_GYR + 3.2 * air('oxygen') ** 1.3;
   const startGyr = riseGyr - LEAD_GYR, endGyr = riseGyr + .5;
   const t = Math.min(1, Math.max(0, (ageGyr - startGyr) / (endGyr - startGyr)));
   const up = t * t * (3 - 2 * t), share = up * (.06 + .28 * air('leaves'));

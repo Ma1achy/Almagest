@@ -100,7 +100,6 @@ function hostOf(system: StarSystem, body: Body, world?: World, planet?: Planet, 
   };
   return {
     address: { seed: 1, ticks: '0' }, system: () => system, body: () => body, world: () => world, living: () => world?.living,
-    climate: () => world?.living?.globe.seasonal,
     planet: () => planet, land: () => land, plants: () => world?.living?.grown ? growthOf(world.living) : undefined,
     disc: () => undefined, ground,
   } as unknown as FieldHost;

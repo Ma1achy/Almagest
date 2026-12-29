@@ -1,6 +1,6 @@
 import { ASTROPHAGE_CELL, PHYSICS, cellCountForCover, shellHeatW } from './constants';
 import { clampRange, smoothStep, unitDraw } from './random';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 // source: the owner's wish, "most of the dimming comes from them being in the orbital plane? And acting like sunspots"; widths and strengths are ours
 const BELT_QUADRATURE_STEPS = 64;
@@ -23,7 +23,7 @@ export function orbitalBeltFactorAt(sinLatitude: number, coverMean: number): num
 
 // source: sunspot-like active-region clumping in the belt with zero azimuthal mean so spherical mean cover is preserved exactly.
 export function spotGroupFactorAt(
-  directionOnStar: Vec3,
+  directionOnStar: V3,
   coverMean: number,
   rotationTurn01: number,
   seed: number,
@@ -47,7 +47,7 @@ export function spotGroupFactorAt(
 }
 
 export function coverAtPlace(
-  directionOnStar: Vec3,
+  directionOnStar: V3,
   coverMean: number,
   rotationTurn01 = 0,
   seed = 1,
@@ -61,7 +61,7 @@ export function coverAtPlace(
 const DISC_FIBONACCI_POINTS = 320;
 
 export function seenCoverFromDirection(
-  observerDirection: Vec3,
+  observerDirection: V3,
   coverMean: number,
   rotationTurn01 = 0,
   seed = 1,

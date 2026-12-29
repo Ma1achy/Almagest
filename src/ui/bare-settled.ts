@@ -13,7 +13,7 @@ export function lateness(session: BareSession) {
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
   if (flat.numbers.late && !late.length) late.push('an answer');
-  return { busy: flat.waiting || session.changed && !session.uncapped, late };
+  return { busy: flat.waiting || session.wantsFrame() && !session.uncapped, late };
 }
 
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed

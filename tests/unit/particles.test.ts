@@ -1,5 +1,3 @@
-import { ASTROPHAGE_IN_CLOUDS } from '../../src/makers/star-life/in-clouds';
-import { ASTROPHAGE_PARTICLE } from '../../src/makers/star-life/particles';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Fault, Result } from '../../src/core/result';
@@ -104,7 +102,7 @@ describe('particle designs', () => {
     }
   });
 
-  it('keeps Astrophage off until imaginedLife and dense CO2 quarry causes hold, and reads the one cell of star life, which sinks by its weight', () => {
+  it('keeps Astrophage off until imaginedLife and dense CO2 quarry causes hold, and sorts by hunger buoyancy', () => {
     const astrophage = PARTICLE_DESIGNS.Astrophage!;
     expect(astrophage.credit).toContain('Andy Weir');
     expect(astrophage.parts.optical.emissionWavelengthUm).toBeCloseTo(25.984, 3);
@@ -132,23 +130,37 @@ describe('particle designs', () => {
     expect(checkDesignCauses(astrophage, enabledPlace).ok).toBe(true);
     expect(matchingParticleDesigns(enabledPlace).map(d => d.id)).toContain('Astrophage');
 
-    const { body, optical } = astrophage.parts;
-    expect(body.diameterRangeM).toEqual([ASTROPHAGE_PARTICLE.diameterM, ASTROPHAGE_PARTICLE.diameterM]);
-    expect(body.particleDensityKgM3 * Math.PI / 6 * ASTROPHAGE_PARTICLE.diameterM ** 3).toBeCloseTo(ASTROPHAGE_PARTICLE.fullCellMassKg, 20);
-    expect([optical.initialTemperatureK, optical.emissivePowerW]).toEqual([ASTROPHAGE_PARTICLE.shellTemperatureK, ASTROPHAGE_PARTICLE.shellThermalPowerW]);
-    expect(astrophage.credit).toContain('owner');
+    const starved = makeSource('Astrophage', {
+      originM: [0, 0, 500],
+      fluidDensityKgM3: 6.5,
+      wind: { referenceWindMps: [0, 0, 0], gustAmplitudeMps: 0, roughnessLengthM: 0 },
+      parts: {
+        ...astrophage.parts,
+        emission: { ...astrophage.parts.emission, initialVelocityMps: [0, 0, 0], velocitySpreadMps: 0 },
+        body: { ...astrophage.parts.body, particleDensityKgM3: 5.5, flutterAmplitudeM: 0 },
+        forces: { ...astrophage.parts.forces, thermalLiftMps: 0, lightAccelerationMps2: [0, 0, 0], gridSteps: 0 },
+      },
+    });
+    const enriched = makeSource('Astrophage', {
+      ...starved,
+      parts: {
+        ...starved.parts,
+        body: { ...starved.parts.body, particleDensityKgM3: 7.6 },
+      },
+    });
 
-    const still = { originM: [0, 0, 500] as [number, number, number], fluidDensityKgM3: 6.5, wind: { referenceWindMps: [0, 0, 0] as [number, number, number], gustAmplitudeMps: 0, roughnessLengthM: 0 } };
-    const fallOf = (fullness: number): number => {
-      const { emission, forces } = astrophage.parts, falling = makeSource('Astrophage', { ...still, parts: { ...astrophage.parts, emission: { ...emission, initialVelocityMps: [0, 0, 0], velocitySpreadMps: 0 }, body: { ...body, particleDensityKgM3: ASTROPHAGE_IN_CLOUDS.densityKgM3(fullness), terminalSpeedMps: ASTROPHAGE_IN_CLOUDS.fallsMps(fullness, 19.6), flutterAmplitudeM: 0 }, forces: { ...forces, gridSteps: 0 } } });
-      const win = activeParticleWindow(falling, 20n * SECOND);
-      if (!win.ok) throw new Error(win.error.kind);
-      const state = inspectParticle(falling, win.value.endNumber - 40n, 20n * SECOND);
-      if (!state.ok) throw new Error(state.error.kind);
-      return -state.value.velocityMps[2];
-    };
-    expect(fallOf(0)).toBeGreaterThan(0);
-    expect(fallOf(1)).toBeGreaterThan(20 * fallOf(0));
+    const win = activeParticleWindow(starved, 20n * SECOND);
+    expect(win.ok).toBe(true);
+    if (!win.ok) return;
+    const sampleNum = win.value.endNumber - 40n;
+    const starvedState = inspectParticle(starved, sampleNum, 20n * SECOND);
+    const enrichedState = inspectParticle(enriched, sampleNum, 20n * SECOND);
+    expect(starvedState.ok && enrichedState.ok).toBe(true);
+    if (starvedState.ok && enrichedState.ok) {
+      expect(starvedState.value.velocityMps[2]).toBeGreaterThan(0);
+      expect(enrichedState.value.velocityMps[2]).toBeLessThan(0);
+      expect(starvedState.value.positionM[2]).toBeGreaterThan(enrichedState.value.positionM[2]);
+    }
   });
 });
 

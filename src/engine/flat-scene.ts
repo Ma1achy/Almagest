@@ -35,9 +35,6 @@ function glyph(art: string) {
 export interface FlatSpace { frame: Frame; cell: FlatPoint }
 
 export class FlatScene {
-  by = '';
-  owners?: Map<FlatRows, string[]>;
-  beside?: { address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -85,7 +82,6 @@ export class FlatScene {
 
   mark(frame: number, x: number, y: number, z: number, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc, diameterM = 0) {
     const r = this.marks, i = r.next(), f = r.floats;
-    if (this.owners) this.own(r, i);
     const changed = position(r, i, frame, x, y, z, colour);
     if (!changed && f[i + 8] === Math.fround(sizePx) && f[i + 9] === Math.fround(leastPx) &&
         r.words[i + 10] === shape && f[i + 11] === Math.fround(diameterM)) return;
@@ -93,15 +89,8 @@ export class FlatScene {
     r.dirty(i);
   }
 
-  private own(rows: FlatRows, at: number) {
-    let all = this.owners!.get(rows);
-    if (!all) this.owners!.set(rows, all = []);
-    all[at / rows.stride] = this.by;
-  }
-
   private vertex(rows: FlatRows, frame: number, p: FlatPoint, colour: number) {
     const i = rows.next();
-    if (this.owners) this.own(rows, i);
     if (position(rows, i, frame, p[0], p[1], p[2], colour)) rows.dirty(i);
   }
 
@@ -122,7 +111,6 @@ export class FlatScene {
     r.reserve(r.count + indices.length);
     for (let k = 0; k < indices.length; k++) {
       const i = r.next(), o = indices[k]! * stride;
-      if (this.owners) this.own(r, i);
       if (position(r, i, frame, xyz[o]!, xyz[o + 1]!, xyz[o + 2]!, colour)) r.dirty(i);
     }
   }
@@ -148,7 +136,6 @@ export class FlatScene {
       const g = this.signs.get(c) ?? this.signs.get('?');
       if (!g) throw new Error('Supply the bitmap font to FlatScene before writing letters');
       const i = r.next(), f = r.floats, u = r.words;
-      if (this.owners) this.own(r, i);
       const changed = position(r, i, frame, p[0], p[1], p[2], colour);
       const size = g.width | (g.height << 8);
       if (changed || f[i + 8] !== Math.fround(xPx) || f[i + 9] !== Math.fround(yPx) || f[i + 10] !== Math.fround(dotPx) ||

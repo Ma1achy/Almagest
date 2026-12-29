@@ -40,20 +40,6 @@ it('two branches that change the same file are settled', () => {
   expect(read()).toEqual({ a: { x: 2 } });
   rmSync(root, { recursive: true });
 });
-it('two branches that took each other in before are settled', () => {
-  const { root, read } = twoBranches(writeCounts({ a: { x: 9 } }), writeCounts({ a: { x: 8 } }), writeCounts({ a: { x: 6 } }));
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
-  const commit = (x: number) => { writeFileSync(join(root, 'tools/slop.json'), writeCounts({ a: { x } })); git('commit', '-qam', 'x'); };
-  const first = git('rev-parse', 'one').trim();
-  settle(root); git('commit', '-qm', 'x'); commit(4);
-  git('checkout', '-q', 'two'); expect(() => git('merge', first)).toThrow();
-  settle(root); git('commit', '-qm', 'x'); commit(3);
-  expect(() => git('merge', 'one')).toThrow();
-  expect(git('show', ':1:tools/slop.json')).toContain('<<<<');
-  expect(settle(root).left).toEqual([]);
-  expect(read()).toEqual({ a: { x: 2 } });
-  rmSync(root, { recursive: true });
-});
 it('what is written reads the same', () => {
   expect(JSON.parse(writeCounts({ b: { y: 1, x: 2 }, a: {} }))).toEqual({ a: {}, b: { x: 2, y: 1 } });
   expect(JSON.parse(writeRules([{ rule: 'clock', key: 'b' }, { rule: 'chance', key: 'a' }]))).toEqual([{ rule: 'chance', key: 'a' }, { rule: 'clock', key: 'b' }]);

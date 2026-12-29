@@ -1,7 +1,7 @@
 /** A list's lines, and how one of the engine's controls becomes a line. */
 import type { Where } from '../names/where';
 import type { Control, Value } from './schema';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import * as say from './say';
 
 /** A galaxy as its scene has it (makers/galaxy/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */

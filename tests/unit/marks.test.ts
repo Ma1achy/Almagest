@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import source from '../../src/engine/volume/shaders/stellar-source.wgsl?raw';
 import stars from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
 import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
-import { MARKS, withPart, type Mark } from '../../src/engine/shader-part';
+import { MARKS, withPart, type Mark } from '../../src/engine/volume/marks';
 import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
 import { SAMPLE_WGSL } from '../../src/engine/volume/sample-wgsl';
 

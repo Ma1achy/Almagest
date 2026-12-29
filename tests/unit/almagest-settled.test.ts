@@ -3,7 +3,6 @@ import { drawsOnBare, bareView, viewOptions } from '../../src/app/bare-views';
 import { views } from '../../src/engine/debug-views';
 import { chooseFields, fieldList } from '../../src/search/field-list';
 import type { BareSession } from '../../src/session/bare/session';
-import { plugs } from '../../src/session/plug/cards';
 import { askBare, served } from '../../src/ui/bare-agent';
 import { settled } from '../../src/ui/bare-settled';
 import { onBare } from '../../src/ui/verbs.mjs';
@@ -25,7 +24,7 @@ it('is settled only when nothing is under way and nothing is late', async () => 
   session.flat!.answer!.reading.late = ['web', 'ground 3'];
   expect(await settled(session, { turn: () => new Promise(done => setTimeout(done, 5)) }, 30))
     .toEqual({ ok: false, error: { kind: 'late', late: ['web', 'ground 3'], seconds: 0.03 } });
-  expect((await ask(session, 'view volume')).value).toMatchObject({ after: 'volume', late: ['web', 'ground 3'] });
+  await expect(ask(session, 'view volume')).rejects.toThrow(/Still late after 30 s: web, ground 3/);
 }, 60_000);
 
 it('names what is late when the crew never ends', async () => {
@@ -62,18 +61,7 @@ it('gives one answer for every field on the page and to the tool', async () => {
   await expect(ask(quiet(), 'view field no.such')).rejects.toThrow('No field');
 });
 
-it('puts a field away when any view is chosen, the plain one too', async () => {
-  vi.stubGlobal('__ALMAGEST_VERSION__', '0');
-  for (const next of ['bare', 'volume']) {
-    const session = quiet();
-    await ask(session, 'view field planet.warmth');
-    expect(session.debug.fields?.list).toHaveLength(1);
-    await ask(session, 'view ' + next);
-    expect(session.debug.fields, next).toBeUndefined();
-  }
-});
-
 it('has a handler for every verb of the bare engine that the tool does not answer itself', () => {
-  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader'];
-  expect([...Object.keys(served), ...plugs.flatMap(p => (p.verbs ?? []).map(v => v.name))].sort()).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
+  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'read', 'shader'];
+  expect(Object.keys(served).sort()).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
 });

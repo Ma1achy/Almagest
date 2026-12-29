@@ -1,8 +1,7 @@
 /** The shared fields of one piece of ground, with the present ground as owner of what no kind owns yet. The same in a worker, where things are placed, and on the page. */
 import { CELLS, faceOf } from '../../core/cube';
 import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../kinds/planet/land/relief';
-import { finerClimate } from '../../kinds/planet/living/globe';
-import { sampleClimateMonths, type ClimateMonthEntry } from '../../makers/land/climate';
+import { A, lapse, readAt } from '../../kinds/planet/living/globe';
 import { DEEP_M, type LivingSheet } from '../../kinds/planet/living/relief';
 import { wet } from '../../kinds/planet/living/record';
 import type { AnyKind, Cell } from '../kind';
@@ -12,7 +11,7 @@ import { substance } from '../matter/substances';
 import { newFields } from './stubs';
 
 /** What the present ground says of a place: metres over the sphere, and broken rock, 0 to 1. */
-export interface GroundNow { height(d: V3): number; broken(d: V3): number; /** Level of the sea, a lake or a river over this place, m; null where it is dry. */ water?(d: V3): number | null; /** Of that water, m; 0 where it is dry. */ depth?(d: V3): number; seasons?(d: V3): readonly ClimateMonthEntry[]; climate?(d: V3): { kelvin: number; rainMm: number } }
+export interface GroundNow { height(d: V3): number; broken(d: V3): number; /** Level of the sea, a lake or a river over this place, m; null where it is dry. */ water?(d: V3): number | null; /** Of that water, m; 0 where it is dry. */ depth?(d: V3): number; /** Mean of the year: warmth, K, and rain, mm a day. */ climate?(d: V3): { kelvin: number; rainMm: number } }
 /** Under this topic the workers that place things are told the maps of living planets (kinds/planet/living/relief.ts, MapNote). */
 export const GROUND_MAP = 'ground map';
 /** The solid rock of the present ground's worlds. Its loose cover is known to the ground's own shader only. */
@@ -26,7 +25,8 @@ export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
   if (!owned.has('land.matter')) f.own({ id: 'present ground', field: 'land.matter', value: p => ({ material: ROCK, wet: 0, broken: ground.broken(p.dir) }) });
   if (ground.water && !owned.has('water.level')) f.own({ id: 'present ground', field: 'water.level', value: p => ground.water!(p.dir) });
   if (ground.depth && !owned.has('water.depth')) f.own({ id: 'present ground', field: 'water.depth', value: p => ground.depth!(p.dir) });
-  if (ground.seasons && !owned.has('climate')) f.own({ id: 'present ground', field: 'climate', value: p => ground.seasons!(p.dir) });
+  // One mean for all twelve months: the planet's map has no seasons yet.
+  if (ground.climate && !owned.has('climate')) f.own({ id: 'present ground', field: 'climate', value: p => { const m = { ...ground.climate!(p.dir), wind: [0, 0, 0] as V3 }; return Array.from({ length: 12 }, () => m); } });
   for (const k of on) { for (const o of k.fields?.owns ?? []) f.own(o); for (const c of k.fields?.changes ?? []) f.change(c); }
   return f.seal();
 }
@@ -80,10 +80,6 @@ function groundPage(w: World, cell: Cell): GroundNow {
   // Under the sea, or where fresh water covers a quarter of the place or more (LivingSheet.water).
   // The sheet keeps share and depth of fresh water in one number: 0 to 0.5 the share, on to 1 the root of the depth over DEEP_M.
   const depth = (d: V3) => { const h = height(d); if (h < 0) return -h; const v = read(d, 'water') ?? 0; return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
-  const { globe } = w.living, seasons = (d: V3) => sampleClimateMonths(globe.seasonal, d, height(d), finerClimate(globe, [...d]));
-  const climate = (d: V3) => {
-    const year = seasons(d), mean = (of: (m: ClimateMonthEntry) => number) => year.reduce((sum, m) => sum + of(m), 0) / year.length;
-    return { kelvin: mean(m => m.kelvin), rainMm: mean(m => m.rainMm) };
-  };
-  return { height, broken, depth, seasons, climate, water: d => { const h = height(d); return h < 0 ? 0 : (read(d, 'water') ?? 0) > 0.125 ? h : null; } };
+  const { globe, planet } = w.living, cooler = lapse(planet), climate = (d: V3) => ({ kelvin: readAt(globe.warmth, A, [...d]) - cooler * Math.max(height(d), 0), rainMm: Math.max(readAt(globe.rain, A, [...d]), 0) * 1e3 / 365 });
+  return { height, broken, depth, climate, water: d => { const h = height(d); return h < 0 ? 0 : (read(d, 'water') ?? 0) > 0.125 ? h : null; } };
 }

@@ -14,7 +14,6 @@ import { HILL, HILL_HIGH } from '../../makers/flora/herbs/hill';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
 import { BANDS, type Sprout } from '../../makers/flora/sites/floor';
-import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
 import { grownCell, madeCell, madeShare } from '../../engine/made-land';
@@ -185,14 +184,7 @@ export const herb = worldKind({
     ...[NEAR, WIDE].map(l => ({ ...l, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
     ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
-  ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
-    counts: item => item.pieces!.length,
-    tally: function* (ctx, cell) {
-      const band = (cell.layer ?? 0) - MADE, body = ctx.body;
-      if (!body || band < 0 || band >= BANDS.length) return null;
-      const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
-      return made?.grown ? yield* herbTally(made.grown, made.box, band, ctx.settings.amount) : null;
-    } },
+  ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow },
   reachM: item => item.data.reachM,
   heightM: (b, one) => PLANT[b.plant].high * (one?.size ?? b.largest ?? 1),
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },

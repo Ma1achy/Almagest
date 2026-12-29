@@ -626,6 +626,7 @@
       "export src/makers/alien/old/alien-technology/thing.ts#between",
       "export src/makers/alien/old/alien-technology/thing.ts#lend",
       "export src/makers/alien/old/alien-technology/thing.ts#refit",
+      "export src/makers/alien/old/alien-technology/thing.ts#wrong",
       "export src/makers/alien/old/alien-technology/tree.ts#push",
       "export src/makers/alien/old/alien-technology/tree.ts#windfall"
     ]
@@ -1107,6 +1108,7 @@
   {
     "reason": "A visit to a built place would use the town records and the surface of its objects.",
     "items": [
+      "export src/makers/made/core.ts#madeHere",
       "export src/makers/made/towns/grown.ts#toldOf",
       "export src/makers/made/towns/land.ts#LEAST_AREA",
       "function src/makers/made/skin.wgsl#made_two"

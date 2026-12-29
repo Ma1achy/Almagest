@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { localDust, radialPair } from '../../src/makers/galaxy/physics/gas/gas-field';
 import { buildGalaxyStructureContext as build, evalDiscWarpZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
 

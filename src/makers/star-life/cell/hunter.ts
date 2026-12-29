@@ -1,11 +1,11 @@
 import { PcgGenerator } from '../random';
-import { crossVec, dotVec, ico, shellFbm, turnOf, unitVec, type Mesh, type Vec3 } from './shell';
+import { crossVec, dotVec, ico, shellFbm, turnOf, unitVec, type Mesh, type V3 } from './shell';
 import hunterData from './hunters.json';
 
-export type Turn = [Vec3, Vec3, Vec3];
+export type Turn = [V3, V3, V3];
 
 export interface Copy {
-  readonly at: Vec3;
+  readonly at: V3;
   readonly r: number;
   readonly turn: Turn;
   readonly kind: number;
@@ -21,8 +21,8 @@ export interface Stuff {
   readonly ior: number;
   readonly sig: number;
   readonly g: number;
-  readonly alb: Vec3;
-  readonly abs: Vec3;
+  readonly alb: V3;
+  readonly abs: V3;
   readonly bump: number;
   readonly bumpk: number;
 }
@@ -44,7 +44,7 @@ export const BASE_HUNTER: HunterRecord = { ...hunterData.hunters.taumoeba };
 export const hunterDesign = (id: HunterId): HunterRecord => ({ ...HUNTER_DESIGNS[id] });
 
 export interface Held {
-  readonly at: Vec3;
+  readonly at: V3;
   readonly r: number;
 }
 
@@ -69,7 +69,7 @@ function makePlainMesh(positions: Float32Array, triangles: Uint32Array): Mesh {
 export function nets(
   field: Float32Array,
   dimensions: readonly [number, number, number],
-  origin: Vec3,
+  origin: V3,
   step: number,
 ): Mesh {
   const [dimX, dimY, dimZ] = dimensions;
@@ -141,7 +141,7 @@ export function nets(
 }
 
 export interface Arm {
-  readonly p: Vec3[];
+  readonly p: V3[];
   readonly r: number[];
 }
 
@@ -155,7 +155,7 @@ export function arms(hunter: HunterRecord, cups: readonly Cup[], seedling = 0): 
     ...cups.map(cup => unitVec(cup.at)),
     ...Array.from({ length: 60 }, () => unitVec([gen.gauss(), gen.gauss(), gen.gauss() * 0.75])),
   ];
-  const chosenDirs: Vec3[] = [];
+  const chosenDirs: V3[] = [];
   for (const dir of candidates) {
     if (chosenDirs.length < armCount && chosenDirs.every(prev => dotVec(dir, prev) < 0.72)) chosenDirs.push(dir);
   }
@@ -181,7 +181,7 @@ export function arms(hunter: HunterRecord, cups: readonly Cup[], seedling = 0): 
         const bend = hunter.wander * swayScale * reachLen * 0.35 * sin(PI * u * (swayScale === 1 ? 0.5 : 1));
         return [0, 1, 2].map(
           axis => dir[axis]! * reachLen * u + bend * (perpA[axis]! * sin(u * freq1) * amp1 + perpB[axis]! * sin(u * freq2) * amp2),
-        ) as Vec3;
+        ) as V3;
       }),
       r: samples.map(
         u =>
@@ -208,8 +208,8 @@ export function flesh(
   const seed = Math.trunc(hunter.seed);
   const webRadius = hunter.web * bodySize * 0.30;
   const bound = bodySize * (1.1 + hunter.reach * 1.15) + 0.8;
-  const low: Vec3 = [-bound, -bound, -bound];
-  const high: Vec3 = [bound, bound, bound];
+  const low: V3 = [-bound, -bound, -bound];
+  const high: V3 = [bound, bound, bound];
   for (const held of [...cups, ...prey]) {
     for (let axis = 0; axis < 3; axis++) {
       low[axis] = min(low[axis]!, held.at[axis]! - held.r - 1.2);
@@ -258,7 +258,7 @@ export function flesh(
       val = smoothMin(val, sqrt((px - item.at[0]) ** 2 + (py - item.at[1]) ** 2 + (pz - item.at[2]) ** 2) - item.r * 1.32, 0.5 * webRadius);
     }
     cups.forEach((cup, idx) => {
-      const rel: Vec3 = [px - cup.at[0], py - cup.at[1], pz - cup.at[2]];
+      const rel: V3 = [px - cup.at[0], py - cup.at[1], pz - cup.at[2]];
       const dist = sqrt(dotVec(rel, rel));
       const angle = Math.acos(min(1, max(-1, -dotVec(rel, cupAxes[idx]!) / max(dist, 1e-6)))) / PI;
       const relDir = unitVec(rel);
@@ -326,7 +326,7 @@ const IDENTITY_TURN: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 export function placed(
   hunter: HunterRecord,
-  at: Vec3,
+  at: V3,
   turn: Turn,
   options: {
     readonly prey?: readonly Held[];
@@ -351,7 +351,7 @@ export function placed(
   const armCurves = arms(deformed, cup, seedling);
   const metalShare = hunter.metal;
   const bodySize = deformed.size;
-  const absorption: Vec3 = [
+  const absorption: V3 = [
     0.012 * (0.5 + 1.6 * metalShare) * (1 + 1.5 * sick),
     0.030 * (0.5 + 1.6 * metalShare) * (1 + 1.5 * sick),
     0.075 * (0.5 + 1.6 * metalShare) * (1 + 1.5 * sick),
@@ -387,8 +387,8 @@ export function placed(
     { type: STUFF_DROP, ior: 0.965, abs: [0.02, 0.03, 0.06] },
   ];
 
-  const toWorld = (local: Vec3): Vec3 =>
-    [0, 1, 2].map(axis => at[axis]! + local[0] * turn[0][axis]! + local[1] * turn[1][axis]! + local[2] * turn[2][axis]!) as Vec3;
+  const toWorld = (local: V3): V3 =>
+    [0, 1, 2].map(axis => at[axis]! + local[0] * turn[0][axis]! + local[1] * turn[1][axis]! + local[2] * turn[2][axis]!) as V3;
 
   const copies: Copy[] = [
     { at, r: 1, turn, kind: bodyKind, stuff: fleshStuff },
@@ -400,7 +400,7 @@ export function placed(
     const seg = Math.trunc(min(12, gen.random() ** 1.3 * 13));
     const offsetDir = unitVec([gen.gauss(), gen.gauss(), gen.gauss()]);
     const radial = arm.r[seg]! * 0.72 * gen.random() ** 0.5;
-    const pos = arm.p[seg]!.map((coord, axis) => coord + offsetDir[axis]! * radial) as Vec3;
+    const pos = arm.p[seg]!.map((coord, axis) => coord + offsetDir[axis]! * radial) as V3;
     if ([...prey, ...cup].some(held => Math.hypot(pos[0] - held.at[0], pos[1] - held.at[1], pos[2] - held.at[2]) < held.r * 1.45)) {
       continue;
     }
@@ -412,7 +412,7 @@ export function placed(
     for (let i = 0; i < 9; i++) {
       const arm = armCurves[i % armCurves.length]!;
       const seg = 2 + gen.integer(7);
-      const pos = arm.p[seg]!.map(coord => coord + gen.gauss() * arm.r[seg]! * 0.15) as Vec3;
+      const pos = arm.p[seg]!.map(coord => coord + gen.gauss() * arm.r[seg]! * 0.15) as V3;
       copies.push({
         at: toWorld(pos),
         r: arm.r[seg]! * (0.25 + 0.25 * gen.random()),

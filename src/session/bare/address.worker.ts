@@ -1,10 +1,7 @@
 import { cameraPlace } from '../../core/camera';
-import { answering } from '../../core/spawn';
+import { answering, heard } from '../../core/spawn';
 import type { BareMessage, BareRequest } from '../../engine/bare-choice';
 import type { Jobs } from '../../engine/jobs';
-import { NONE } from '../../universe/common';
-import { plugs } from '../plug/cards';
-import { openPlugs } from '../plug/worlds';
 import { openAddress, type Destination } from './address';
 import { answerFrame } from './frames';
 import { OpenGalaxies } from './galaxies';
@@ -17,31 +14,28 @@ const MAKE_MS = 4;
 
 self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const { opened, sky, root, near } = await openAddress(data);
-  const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
+  const wake = (news?: unknown) => { self.postMessage({ wake: true, news } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); });
-  const worlds = openPlugs(plugs, data.how ?? NONE, () => { wake(); });
   let crew: Promise<Jobs> | undefined;
   const startCrew = async () => {
     const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);
     selection.ground = ground;
     galaxies.jobs = jobs;
-    worlds.start();
+    heard(startThings(), 'Plants and stones');
     return jobs;
   };
-  const web = new EndlessWeb(async (tile, signal, urgency) => workedTiles(await (crew ??= startCrew()), data.seed)(tile, signal, urgency), behind => { wake(undefined, behind); }, {}, data.seed, () => { galaxies.jobs?.turned(); });
-  const universe = new OpenUniverse(web, galaxies);
-  const selection = new BareSelection(undefined, worlds, undefined, universe);
+  const startThings = async () => {
+    const { pageThings } = await untilLoaded('Plants and stones', () => import('./things-crew'));
+    selection.things = pageThings(wake);
+    wake();
+  };
+  const web = new EndlessWeb(async (tile, signal, urgency) => workedTiles(await (crew ??= startCrew()), data.seed)(tile, signal, urgency), () => { wake(); });
+  const selection = new BareSelection(undefined, undefined, undefined, new OpenUniverse(web, galaxies));
   web.tree.addTile(near.key, near.rows);
 
   self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
     const { camera, frames } = request, first = !crew;
-    if (request.systemRecords?.size && !universe.charts) {
-      const { SystemCharts } = await untilLoaded('System orbits', () => import('./system-charts'));
-      universe.charts = new SystemCharts();
-    }
-    const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
-    const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, nowS: request.nowS, seen: { camera, frames },
-      about: (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
+    const lookRound = () => { web.look(cameraPlace(camera, frames), (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined); };
     if (!first) lookRound();
     await answerFrame(selection, request, wake);
     await (crew ??= startCrew());

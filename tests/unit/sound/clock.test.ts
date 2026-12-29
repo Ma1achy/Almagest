@@ -15,7 +15,7 @@ describe('any piece alone is the piece of the whole', () => {
     for (const [from, count] of [[7000, 2000], [0, 513], [513, 6100]] as const) same(heard(id, { start: later(start, from), count }), whole.subarray(from, from + count), `${from}`);
   });
   it('with steps given by the world too', () => {
-    const events = listed([0.02, 0.09, 0.3].map((t, seed) => ({ at: steps(t), kind: 'step' as const, energyOverMean: 1, seed })));
+    const events = listed([0.02, 0.09, 0.3].map((t, seed) => ({ at: steps(t), kind: 'step' as const, energy: 1, seed })));
     const whole = heard('footstep', { count: 24000, events }); same(heard('footstep', { count: 9000, start: later(0n, 9000), events }), whole.subarray(9000, 18000), 'given');
   });
   it('at 30 and 240 pictures a second, last first', () => {

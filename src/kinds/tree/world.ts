@@ -4,9 +4,9 @@
  */
 import { unrested, worldKind, type Cell, type Item, type PlaceContext } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
-import { TURNED } from '../../makers/stuffs/leaves';
+import { TURNED } from '../../engine/matter/growing';
 import { season } from '../../core/pigment';
-import { leafMix, paintMix, type Mixed } from '../../makers/stuffs/wild';
+import { leafMix, paintMix, type Mixed } from '../../engine/matter/wild';
 import { isWild } from '../../makers/flora/trees/wild';
 import { LEAF_M, hasSubstance, substance } from '../../engine/matter/substances';
 import { grownCell, madeCell } from '../../engine/made-land';
@@ -37,7 +37,7 @@ const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [subst
 export interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }
 const MATTER = new Map<string, Matter>([['oak', { leaf: { ...of('oak leaf', 0.35), thickM: LEAF_M }, twig: of('oak bark', 0.5), ridge: of('oak bark', 0.5), furrow: of('oak furrow', 0.6), crust: of('bark crust', 0.5), moss: of('moss', 0.8), tip: of('oak bark', 0.5) }]]);
 const mixed = (m: Mixed, rough: number): MaterialRow => materialRow({ sub: [0, 1, 2, 3].map(i => m.ids[i] ? substance(m.ids[i]) : NONE) as never, share: [0, 1, 2, 3].map(i => m.share[i] ?? 0) as never, rough });
-/** A species that no list holds is mixed from the ends of what leaves and barks can be (makers/stuffs/wild.ts). */
+/** A species that no list holds is mixed from the ends of what leaves and barks can be (engine/matter/wild.ts). */
 function wildMatter(id: string, turned: number): Matter {
   const S = TREES[id]!, { bark: b } = S, leaf = { ...mixed(leafMix(season(S.pigment, S.evergreen ? 0 : turned / 8, S.red ?? 0)), S.gloss ?? 0.45), thickM: LEAF_M }, tip = tipPaint(S), twig = mixed(paintMix(b.top.map((x, i) => 0.6 * x + 0.4 * b.low[i]!) as never), 0.7);
   return { leaf, twig, ridge: mixed(paintMix(b.top), 0.8), furrow: mixed(paintMix(b.low), 0.8), crust: mixed(paintMix(b.odd), 0.8), moss: of('moss', 0.8), tip: tip?.tran ? { ...mixed(paintMix(tip.refl, true), tip.rough), thickM: LEAF_M } : tip ? mixed(paintMix(tip.refl), tip.rough) : twig };

@@ -31,7 +31,7 @@ export function renderVoice(m: Making, kind: SoundEventKind): void {
   for (const { event, startsAt, high, mouth, lengthS } of calls) {
     const called = pitch * (0.94 + 0.12 * high), formants = formantsHz(tractM, m.medium, { open: open + (mouth - 0.5) * 0.15, front }), parts: number[] = [];
     for (let k = 1; k <= MOST_HARMONICS && k * called < top; k++) parts.push(k ** -1.55 * k * called / (k * called + 120) * tractAnswers(k * called, formants));
-    const all = Math.hypot(...parts) / Math.SQRT2, size = loud * Math.sqrt((1 - 0.7 * breath) * event.energyOverMean) / all;
+    const all = Math.hypot(...parts) / Math.SQRT2, size = loud * Math.sqrt((1 - 0.7 * breath) * event.energy) / all;
     const from = Math.max(0, startsAt), to = Math.min(m.out.length, startsAt + Math.floor(lengthS * m.sampleRateHz));
     for (let i = from; i < to; i++) {
       const t = (i - startsAt) / m.sampleRateHz, turn = TWO_PI * called * (t + 0.5 * glide * t * t / lengthS);

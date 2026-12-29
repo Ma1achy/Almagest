@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { MOST_CORNERS, PART_CORNERS } from '../../../src/engine/surface/draws';
-import type { Draw } from '../../../src/engine/surface/draw';
+import { MOST_CORNERS, PART_CORNERS, type Draw } from '../../../src/engine/surface/draws';
 import { Visible } from '../../../src/engine/surface/visible';
 
 const draw = (key: string, reachM: number) => ({

@@ -3,16 +3,25 @@ import { expExact, lnExact, sqrtExact } from './random';
 
 // source: free: the port's push, over and above the star's pull. Four times it halves the days under way, a hundredth part of a round
 export const CRUISE_PUSH_MPS2 = 10;
-export interface Leg { readonly durationS: number; readonly spentJ: number; readonly fullnessLeft: number }
-export interface LegAsk { readonly fullness: number; readonly durationS: number; readonly starMassKg: number; readonly starRadiusM: number }
+// source: design, the novel: some 37 million km straight up from the Sun's pole before they turn; elsewhere where the star's light is as strong
+const TURNS_AT_M = 3.7e10;
+export const turnHeightM = (starLuminosityW: number): number => TURNS_AT_M * sqrtExact(starLuminosityW / 3.828e26);
 
-export function legInSystem({ fullness, durationS, starMassKg, starRadiusM }: LegAsk, cell: CellKind = ASTROPHAGE_CELL): Leg {
+export interface Leg { readonly durationS: number; readonly peakSpeedMps: number; readonly spentJ: number; readonly fullnessLeft: number }
+export interface LegAsk { readonly fullness: number; readonly stretchesM: readonly number[]; readonly starMassKg: number; readonly starRadiusM: number }
+
+export function legInSystem({ fullness, stretchesM, starMassKg, starRadiusM }: LegAsk, cell: CellKind = ASTROPHAGE_CELL): Leg {
+  const gains = stretchesM.map(m => 2 * sqrtExact(m * CRUISE_PUSH_MPS2));
   // source: the integral of GM / (R + a t^2 / 2)^2 over all t: what holding up against the star's pull costs a climb at a steady push
   const againstPullMps = PHYSICS.gravitationM3KgS2 * starMassKg * Math.PI / (4 * starRadiusM * sqrtExact(starRadiusM) * sqrtExact(CRUISE_PUSH_MPS2 / 2));
-  const massKg = cellMassKg(fullness, cell), changeMps = againstPullMps + CRUISE_PUSH_MPS2 * durationS;
+  const massKg = cellMassKg(fullness, cell), changeMps = againstPullMps + gains.reduce((sum, v) => sum + v, 0);
   // source: Tsiolkovsky's law for light sent out by one face: the momentum of what is spent is grip E / c
   const spentKg = massKg * (1 - expExact(-changeMps / (DRIVE_GRIP * PHYSICS.speedOfLightMps))), spentJ = spentKg * PHYSICS.speedOfLightMps ** 2;
-  return { durationS, spentJ, fullnessLeft: Math.max(0, fullness - spentJ / cell.storeJ) };
+  return { durationS: gains.reduce((sum, v) => sum + v / CRUISE_PUSH_MPS2, 0), peakSpeedMps: Math.max(...gains) / 2, spentJ, fullnessLeft: Math.max(0, fullness - spentJ / cell.storeJ) };
+}
+export function wayOutM(starLuminosityW: number, orbitM: number): readonly [up: number, across: number] {
+  const up = turnHeightM(starLuminosityW);
+  return [up, sqrtExact(up * up + orbitM * orbitM)];
 }
 
 export interface Voyage { readonly cruiseOverC: number; readonly peakRapidity: number; readonly durationS: number; readonly warmedJ: number }

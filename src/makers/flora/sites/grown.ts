@@ -231,7 +231,7 @@ export class Growth {
   stand(face: number, large = false, minimumBushM = 0): Stems<Fallen> {
     const k = `${face},${large},${minimumBushM}`; let s = this.stems.get(k);
     const mixing = (x0: number, y0: number, x1: number, y1: number) => this.mixing(face, x0, y0, x1, y1, large, minimumBushM);
-    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), standTileM(large), 14, mixing));
+    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), large ? 288 : 96, 14, mixing));
     return s;
   }
   /** Share of the sky that the trees leave open, evenly between the maker's cells of a metre. */
@@ -296,12 +296,6 @@ export const herbNeeds = (name: string, h: Here, light: number) => { const W = W
 export interface Level { high(x: number, y: number): number; deep(x: number, y: number): number }
 /** One face's growth as the kinds and the ground's pages ask a place (places.ts `Living`): points on the world's lattice, heights over its zero. */
 const LOOSE = { much: 0.5 };
-export const standTileM = (large: boolean): number => large ? 288 : 96;
-export function thrown(name: string, band: number): { few: boolean; fat: number; per: number } {
-  const dens = WANTS[name]!.n, few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9;
-  return { few, fat, per: few ? dens * 1.5 : dens / (fat * fat) * 1.25 };
-}
-export function stands(name: string, deepM: number): boolean { return name === 'water-lily' ? deepM >= 0.15 && deepM <= WADES[name]! : deepM <= (WADES[name] ?? 0); }
 export class Ground implements Living {
   readonly herbs = HERBS; readonly sheds: readonly string[] = SHEDS; readonly autumn = 0; readonly sky = {};
   readonly view = { eye: [0, 0, 0] as V3, look: [1, 0, 0] as V3, fov: 60 };
@@ -328,7 +322,7 @@ export class Ground implements Living {
     }
   }
   *plants(q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
-    const name = this.herbs[q]!, W = WANTS[name]!, { of, face } = this, f = BANDS[band]!.thin, { few, fat, per } = thrown(name, band), c = of.causes, s = of.sowing;
+    const name = this.herbs[q]!, W = WANTS[name]!, { of, face } = this, dens = W.n, few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9, per = few ? dens * 1.5 : dens / (fat * fat) * 1.25, c = of.causes, s = of.sowing;
     // Nowhere in the box: known from its corners and middle, by the parts of the wants that change slowly.
     let most = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]] as const) { const h = c.at(face, mix(x0, x1, a), mix(y0, y1, b)); most = Math.max(most, bell(Math.max(0, Math.abs(h.wet - W.wet[0]) - 0.15 - (h.bank < 40 ? 1 : 0)) / W.wet[1]) * bell(Math.max(0, Math.abs(h.T + 0.1 * (h.swing - SWING) - W.T[0]) - 1) / W.T[1])); }
     if (most < 0.02) return;
@@ -337,7 +331,7 @@ export class Ground implements Living {
       if (draw > patch * amount * area) continue;
       const p = of.spot(face, t.x, t.y); if (p.bank < -5) continue; const light = of.light(face, t.x, t.y), k = of.thrive(name, p, light, q);
       if (k <= 0 || draw > of.held(face, p, light)(k) * patch * amount * area || !of.stays(face, t.x, t.y, t.id)) continue;
-      const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (!stands(name, deep)) continue;
+      const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (lily ? deep < 0.15 || deep > WADES[name]! : deep > (WADES[name] ?? 0)) continue;
       // The level over fresh water is the water's: what stands in it has its foot on the bed.
       const z = this.level.high(t.x, t.y) - (lily || !deep ? 0 : deep);
       yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };

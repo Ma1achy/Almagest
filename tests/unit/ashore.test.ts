@@ -1,6 +1,6 @@
 /** Where one comes down who names no place (engine/body/ashore.ts), on worlds as they come. */
 import { expect, it } from 'vitest';
-import { LOW_SUN, ashore, roughly } from '../../src/kinds/planet/living/shore';
+import { LOW_SUN, ashore, roughly } from '../../src/engine/body/ashore';
 import { groundHeight, world } from '../../src/kinds/planet/land/relief';
 import { finestLevel } from '../../src/core/cube';
 import type { V3 } from '../../src/core/sunlight';

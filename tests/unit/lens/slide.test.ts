@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { slid, slideAt, slideOf, SLIDE_STEPS } from '../../../src/engine/light/lens/slide';
 import { compileBandLut, resolveBandWavelengthsUm } from '../../../src/makers/galaxy/spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../src/makers/galaxy/band-table';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../src/engine/config';
 import { makeDefaultObs } from '../../../src/session/defaults';
 import sed from '../../../src/generated/default_sed_v2.json';
 

@@ -67,7 +67,7 @@ export function startInterface(script = ''): Interface {
   const glass = new Glass(root, scene, digicam);
   const take = async (file: File | undefined) => {
     if (!file) return;
-    if (/\.json$/i.test(file.name) || file.type === 'application/json') { const text = file.size > 2 ** 25 ? '' : await file.text(); if (digicam.flights?.known(text)) digicam.flights.open(text); else if (digicam.universe) digicam.universe.take(text); else digicam.tell('Nothing to open in this file', 'amber'); glass.ask(); return; }
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') { const text = file.size > 2 ** 25 ? '' : await file.text(); if (digicam.flights?.known(text)) digicam.flights.open(text); else if (!digicam.universe?.take(text)) digicam.tell('Nothing to open in this file', 'amber'); glass.ask(); return; }
     if (digicam.photos) await digicam.photos.drop(file); else digicam.tell('Not ready yet', 'amber');
     glass.ask();
   };

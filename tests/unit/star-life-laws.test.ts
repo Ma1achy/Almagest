@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UniverseClock, steps } from '../../src/universe/clock';
 import { MOST, NONE } from '../../src/universe/common';
@@ -33,8 +35,6 @@ import {
   spreadToStarAt,
   type SpreadArrival,
 } from '../../src/makers/star-life/spread';
-import { strands } from '../../src/makers/star-life/arc';
-import { approvedArc, flownAlong } from '../../src/makers/star-life/flown';
 import { orbitalBeltFactorAt } from '../../src/makers/star-life/cover';
 import { assembleStarLifeFace, starLifeFaceAt } from '../../src/makers/star-life/face';
 import {
@@ -83,7 +83,7 @@ import {
   starLifeRegisterFields,
 } from '../../src/makers/star-life/debug';
 import { drawStarLifeDebug, starLifeWorldMaps } from '../../src/engine/star-life/debug-draw';
-import { KEPT_ARC_FIELD, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from '../../src/makers/star-life/surface-noise';
 import { course, infection, OWNERS, PORTED, SOL, survive } from '../../src/makers/star-life/rules';
 
 const SUN_HOST: StarHost = {
@@ -136,7 +136,7 @@ const coverOf = (year: number) => infection(ruleStarOf(SUN_HOST), landing, year,
 const yearOf = (cover: number): number => { for (let year = 0; year < 2000; year += 0.25) if (coverOf(year) >= cover) return year; throw new Error(`never ${cover}`); };
 const BLOOM = yearOf(0.1);
 
-describe('star-life laws, Part-3 physics, compositional designs and LODs', () => {
+describe('star-life laws, Part-3 physics, compositional designs, LODs and checks', () => {
   it('means nothing at all when imaginedLife is off (0)', () => {
     expect(INVENTED.length).toBe(3);
     expect(boundedBell(1, 2)).toBeGreaterThan(-6);
@@ -207,7 +207,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     let infectedStars = 0;
     const totalSurveyed = 120;
     for (let i = 0; i < totalSurveyed; i++) {
-      const posPc: Vec3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
+      const posPc: V3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
       const res = starLifeFaceAt({
         galaxySeed: 17,
         starPositionPc: posPc,
@@ -309,7 +309,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
   });
 
   it('comes to a star from a star that is there, never from one that is not', () => {
-    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i, worlds: SUN_HOST.worlds.map(w => ({ ...w, n2Share: 0 })) }, positionPc: [(i % 4) * 2, (i >> 2) * 2, 0] as Vec3 }));
+    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i, worlds: SUN_HOST.worlds.map(w => ({ ...w, n2Share: 0 })) }, positionPc: [(i % 4) * 2, (i >> 2) * 2, 0] as V3 }));
     let reached = 0;
     for (let galaxySeed = 0; galaxySeed < 400 && reached < 3; galaxySeed++) for (const [i, one] of stars.entries()) {
       const neighbours = stars.filter((_, k) => k !== i), ask = { galaxySeed, starPositionPc: one.positionPc, host: one.host, neighbours, neighboursWithinPc: NEIGHBOURS_NEEDED_PC, moment: steps(9000 * PHYSICS.julianYearS), how: MOST };
@@ -449,11 +449,10 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
       counts.onStarTotalCount + counts.outboundInFlightCount + counts.inboundInFlightCount + counts.inQuarryCloudCount,
       2,
     );
-    const place = { field: KEPT_ARC_FIELD, radiusM: SOLAR.radiusM, seed: 5, strands: 8, planet: 0, au: 0.723, planetM: 6.052e6, yearDays: 224.7 }, strand = flownAlong(strands(approvedArc(place, 1, 1, 1, 1), true)[0]!.W, SOLAR.radiusM);
     const streamSample = sampleStreamParticlesAt({
       face,
-      strand,
-      elapsedS: 0.35 * strand.durationS,
+      pathLengthM: 0.723 * PHYSICS.astronomicalUnitM,
+      progress01: 0.35,
       outbound: true,
       moment: 0n,
     });
@@ -631,5 +630,47 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
         how: MOST,
       }).ok,
     ).toBe(false);
+  });
+
+  it('introduces zero violations in tools/rules.mjs, slop.mjs, failures.mjs and suffixes.mjs', async () => {
+    const { readdirSync } = await import('node:fs');
+    const { join, relative, sep } = await import('node:path');
+    const root = resolve(import.meta.dirname, '../..');
+    const rulesMod = await import('../../tools/rules.mjs');
+    const slopMod = await import('../../tools/slop.mjs');
+
+    const scopedFiles = new Map<string, string>();
+    const addFolder = (relFolder: string, ext: RegExp) => {
+      const absFolder = join(root, relFolder);
+      for (const entry of readdirSync(absFolder, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile() || !ext.test(entry.name)) continue;
+        const full = join(entry.parentPath, entry.name);
+        const rel = relative(root, full).split(sep).join('/');
+        scopedFiles.set(rel, readFileSync(full, 'utf8'));
+      }
+    };
+
+    addFolder('src/makers/star-life', /\.(ts|wgsl|json)$/);
+    addFolder('src/engine/star-life', /\.(ts|wgsl|json)$/);
+    addFolder('src/core', /\.ts$/);
+    addFolder('src/universe', /\.ts$/);
+    addFolder('src/engine', /\.wgsl$/);
+    addFolder('src/kinds', /\.wgsl$/);
+    scopedFiles.set('src/engine/flat-scene.ts', readFileSync(join(root, 'src/engine/flat-scene.ts'), 'utf8'));
+    scopedFiles.set(
+      'src/makers/land/planet-surfaces/climate.ts',
+      readFileSync(join(root, 'src/makers/land/planet-surfaces/climate.ts'), 'utf8'),
+    );
+
+    const foundRules = rulesMod
+      .places(scopedFiles)
+      .filter((v: { file: string }) => v.file.includes('star-life'));
+    expect(foundRules).toEqual([]);
+
+    const { found: slopFound } = slopMod.slopCounts(scopedFiles);
+    const ourSlop = slopFound.filter(
+      (p: { file: string; at?: string }) => p.file.includes('star-life') || (p.at?.includes('star-life') ?? false),
+    );
+    expect(ourSlop).toEqual([]);
   });
 });

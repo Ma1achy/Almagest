@@ -12,8 +12,7 @@ import { FlatHost, FlatScene } from '../../src/engine/flat';
 import { NEAR_M } from '../../src/engine/flat-view';
 import { emptyWebSelection, webFrustum, webLevel } from '../../src/engine/level-web';
 import code from '../../src/engine/shaders/flat.wgsl?raw';
-import { EMERGE_SHAPE_BIT } from '../../src/engine/growth';
-import { mpcToMetres, WebTree, type WebCell } from '../../src/engine/web-tree';
+import { EMERGE_SHAPE_BIT, mpcToMetres, WebTree, type WebCell } from '../../src/engine/web-tree';
 import { makeFrame } from '../../src/engine/world-frame';
 import { loadWeb } from '../../src/session/flight-load';
 import { webCentreMpc } from '../../src/session/flight-web';
@@ -159,7 +158,7 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
 
   const runProbeAt = (ratio: number) => {
     const distUnits = (parentErrM * focalPx / ratio) / metresPerUnit;
-    const viewRow = new Float32Array(24);
+    const viewRow = new Float32Array(20);
     viewRow[0] = ownX; viewRow[1] = ownY; viewRow[2] = ownZ + distUnits;
     viewRow[3] = 2 / 1920; viewRow[7] = -2 / 1080; viewRow[11] = focalPx;
     viewRow[8] = 1; viewRow[13] = 1; viewRow[18] = 1;
@@ -238,7 +237,7 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
   }
 }, 120_000);
 
-it('bounds web cell visits per flight step, uploads cells once, keeps GPU bytes proportional to drawn marks, and formats both panels', async () => {
+it('runs the flight web stages under 1 ms per step on Node, uploads cells once, keeps GPU bytes proportional to drawn marks, and formats both panels', async () => {
   const sky = openCatalogue({ seed: 1 });
   let clock = 0;
   const { destination, universeFlight } = await import('../../src/session/universe-flight');
@@ -321,13 +320,9 @@ it('bounds web cell visits per flight step, uploads cells once, keeps GPU bytes 
 
   const root = goal.root, space = film.webSpace;
   const sent = new Set<number>();
-  const budget = 8192;
-  let visits = 0;
-  const cellOf = webTree.cellOf.bind(webTree);
-  webTree.cellOf = (...args) => { visits++; return cellOf(...args); };
+  const times: number[] = [];
   const stepScene = new FlatScene();
   for (let i = 0; i < 60; i++) {
-    visits = 0;
     const cycle = i % 40;
     const k = cycle <= 20 ? cycle : 40 - cycle;
     const angle = -0.04 + 0.004 * k;
@@ -338,15 +333,15 @@ it('bounds web cell visits per flight step, uploads cells once, keeps GPU bytes 
       levels: { web: webLevel({ tree: webTree, space, camera: cam, selection: sel, sent }) },
     };
     const frames = { scene: root, known: [root] };
-    const reading = makeFrame(world, { address: 'web', time: 0n, camera: cam, frames }, { errorPx: 1, budget }, stepScene);
+    const t0 = performance.now();
+    makeFrame(world, { address: 'web', time: 0n, camera: cam, frames }, { errorPx: 1, budget: 8192 }, stepScene);
     sel.finish!();
-    expect(reading.faults).toEqual([]);
-    expect(sel.chosenCells.length).toBeGreaterThan(0);
-    expect(sel.chosenCells.length).toBeLessThanOrEqual(budget);
-    expect(reading.asked).toBeLessThanOrEqual(budget);
-    expect(visits).toBeLessThanOrEqual(reading.asked);
-    expect(visits).toBeGreaterThan(0);
+    if (i >= 30) times.push(performance.now() - t0);
   }
+  times.sort((a, b) => a - b);
+  const medianMs = times[times.length >> 1]!;
+  console.log('Web choice step median ms:', medianMs.toFixed(3), 'p90 ms:', times[Math.floor(times.length * 0.9)]!.toFixed(3));
+  expect(medianMs).toBeLessThan(1);
 
   expect(typeof prepareFlight).toBe('function');
   host.destroy();

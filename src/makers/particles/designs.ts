@@ -1,5 +1,3 @@
-import { ASTROPHAGE_CELL, shellHeatW } from '../star-life/constants';
-import { ASTROPHAGE_IN_CLOUDS } from '../star-life/in-clouds';
 import type { ParticleDesign } from './types';
 
 const packRgba = (red: number, green: number, blue: number, alpha = 255): number =>
@@ -1619,7 +1617,8 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
   Astrophage: {
     id: 'Astrophage',
     label: 'Astrophage',
-    credit: ASTROPHAGE_IN_CLOUDS.credit,
+    // credit: Andy Weir, Project Hail Mary (Astrophage name and 25.984 um Petrova line); carbon-shelled cloud cell record and hunger-buoyancy law are Almagest's design
+    credit: 'Andy Weir (Project Hail Mary); Almagest design',
     parts: {
       emission: {
         spawnShape: 'box',
@@ -1632,10 +1631,11 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
         lifeJitter: 0.2,
       },
       body: {
-        diameterRangeM: [ASTROPHAGE_IN_CLOUDS.acrossM, ASTROPHAGE_IN_CLOUDS.acrossM],
-        particleDensityKgM3: ASTROPHAGE_IN_CLOUDS.densityKgM3(1),
+        diameterRangeM: [0.00001, 0.000022],
+        // source: Almagest Astrophage hunger-buoyancy law, starved cell density < CO2 cloud 6.5 kg/m^3
+        particleDensityKgM3: 6.2,
         defaultFluidDensityKgM3: 6.5,
-        terminalSpeedMps: ASTROPHAGE_IN_CLOUDS.fallsMps(1, 19.6),
+        terminalSpeedMps: 0.35,
         quadraticDrag: false,
         flatPlate: false,
         flutterAmplitudeM: 0.09,
@@ -1647,8 +1647,8 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       },
       forces: {
         defaultGravityMps2: [0, 0, -19.6],
-        lightAccelerationMps2: [0, 0, 0],
-        thermalLiftMps: 0,
+        lightAccelerationMps2: [0, 0, 0.12],
+        thermalLiftMps: 0.4,
         thermalLiftScaleM: 40,
         orbitRadPerS: 0,
         vortexCoreRadiusM: 0,
@@ -1656,14 +1656,15 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
         gridSteps: 10,
       },
       optical: {
+        // source: Petrova emission line at 25.984 um
         colourRgba: packRgba(255, 68, 132, 250),
         markShape: 'disc',
-        initialTemperatureK: ASTROPHAGE_CELL.shellTemperatureK,
+        initialTemperatureK: 369.5,
         thermalCooling: false,
         periodicFlash: false,
         flashPeriodS: 0,
-        emissivePowerW: shellHeatW(ASTROPHAGE_CELL),
-        emissionWavelengthUm: ASTROPHAGE_CELL.driveLineWavelengthM * 1e6,
+        emissivePowerW: 0.0045,
+        emissionWavelengthUm: 25.984,
         wayShutterS: 0.03,
       },
       termination: {
@@ -1674,16 +1675,16 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       },
     },
     ranges: {
-      diameterMinM: [ASTROPHAGE_IN_CLOUDS.acrossM, ASTROPHAGE_IN_CLOUDS.acrossM],
-      diameterMaxM: [ASTROPHAGE_IN_CLOUDS.acrossM, ASTROPHAGE_IN_CLOUDS.acrossM],
-      particleDensityKgM3: [ASTROPHAGE_IN_CLOUDS.densityKgM3(0), ASTROPHAGE_IN_CLOUDS.densityKgM3(1)],
-      terminalSpeedMps: [ASTROPHAGE_IN_CLOUDS.fallsMps(0, 19.6), ASTROPHAGE_IN_CLOUDS.fallsMps(1, 19.6)],
+      diameterMinM: [0.000006, 0.000014],
+      diameterMaxM: [0.000015, 0.000035],
+      particleDensityKgM3: [5.4, 7.8],
+      terminalSpeedMps: [0.15, 0.85],
       velocitySpreadMps: [0.25, 1.8],
       maxLifeS: [16, 64],
       flutterAmplitudeM: [0.03, 0.22],
-      thermalLiftMps: [0, 0],
+      thermalLiftMps: [0.1, 1.2],
       vortexSpinMps: [0, 2.0],
-      emissivePowerW: [shellHeatW(ASTROPHAGE_CELL), shellHeatW(ASTROPHAGE_CELL)],
+      emissivePowerW: [0.001, 0.02],
     },
     causes: {
       domain: 'sheet',

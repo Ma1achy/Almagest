@@ -1,13 +1,11 @@
-import { UniverseChanges } from '../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
-import { resolveStar } from '../../src/search/far';
+import { resolveStar } from '../../src/app/bench/resolve-star';
 import { cameraPlace, defaultCamera } from '../../src/core/camera';
 import { faceOf } from '../../src/core/cube';
 import { convert, type Vec3 } from '../../src/core/frames';
 import { drawnOf } from '../../src/engine/body/scene';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { DEBUG, PRESETS } from '../../src/engine/config';
 import { ownerBytes } from '../../src/engine/owner-bytes';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { world as landWorld } from '../../src/kinds/planet/land/relief';
@@ -33,7 +31,7 @@ function visit() {
   record.set(star.at);
   words[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
+  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null },
     flat: { heldStars: () => [record] }, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
