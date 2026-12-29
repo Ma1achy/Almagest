@@ -1,10 +1,10 @@
-/** Haze and water of the makers' places (src/kinds/made-thing/veil.wgsl) beside their law summed on paper (src/makers/made/core, trace.rs `Murk`), and the black box that stands behind open water. */
+/** Haze and water of the makers' places (src/kinds/made-thing/veil.wgsl) beside their law summed on paper (src/made/core, trace.rs `Murk`), and the black box that stands behind open water. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import veil from '../../../src/kinds/made-thing/veil.wgsl?raw';
-import { type Murk, TRIANGLE, aboutScene } from '../../../src/makers/made/core';
-import { PICTURES } from '../../../src/makers/made/pictures';
-import { ROUND, bandOf, fixedOf, madeItems, roundWords } from '../../../src/makers/made/things';
+import { type Murk, TRIANGLE, aboutScene } from '../../../src/made/core';
+import { PICTURES } from '../../../src/made/pictures';
+import { ROUND, bandOf, fixedOf, madeItems, roundWords } from '../../../src/made/things';
 
 const NAMES = ['UP', 'TOP', 'REACH', 'G', 'SEA', 'SCATTER', 'LOSS', 'DAY', 'FADE'], AT = [0, 3, 4, 5, 6, 7, 10, 13, 16];
 /** Along rays of a cosine to straight up and a length, the light that comes to the eye before a surface that gives `behind`. One sun of light `sun` stands at `way`. */

@@ -5,7 +5,7 @@ import { png, rig } from './rig';
 const shot = (r: ReturnType<typeof rig>, name: string) => { r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/letters-${name}.png`, png(r.dots)); } };
 const begun = (w = 720, h = 450) => { const r = rig(w, h); r.m.attach(r.engine); r.m.settings.first = false; r.m.wake(); return r; }, zones = (r: ReturnType<typeof rig>) => r.draw().zones.map(z => z.id);
 it('puts the keys at their places, on the wheel and at the lower left, and takes them away again', () => {
-  const r = begun(); r.m.act('keys'); expect(r.m.page!.id).toBe('keys'); const z = zones(r); expect(z.filter(x => x.startsWith('mode-'))).toHaveLength(7); expect(z.some(x => x.startsWith('row-'))).toBe(false); expect(Object.values(r.m.duty()).every(d => !d[1])).toBe(true); shot(r, 'keys');
+  const r = begun(); r.m.act('keys'); expect(r.m.page!.id).toBe('keys'); const z = zones(r); expect(z.filter(x => x.startsWith('mode-'))).toHaveLength(8); expect(z.some(x => x.startsWith('row-'))).toBe(false); expect(Object.values(r.m.duty()).every(d => !d[1])).toBe(true); shot(r, 'keys');
   r.m.act('keys'); expect(r.m.page).toBeNull(); r.m.act('keys'); r.draw(); r.m.act('fly'); expect(r.m.mode).toBe('fly'); r.m.act('keys'); shot(r, 'fly');
   r.m.hands.use('pad'); shot(r, 'pad');
 });

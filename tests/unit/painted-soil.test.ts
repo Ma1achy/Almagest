@@ -1,9 +1,9 @@
-// What a painted page says lies there chooses the grain (kinds/planet/land/shaders/land.wgsl, painted_soil).
+// What a painted page says lies there chooses the grain (body/land.wgsl, painted_soil).
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
-import { DRY } from '../../src/kinds/planet/land/relief';
-import { LIVE } from '../../src/kinds/planet/living/relief';
+import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
+import { DRY } from '../../src/photometric/body/land/relief';
+import { LIVE } from '../../src/photometric/body/living/relief';
 
 const fn = landWgsl.slice(landWgsl.indexOf('fn painted_soil('), landWgsl.indexOf('fn lie_on('));
 const asked = (many: number) => {

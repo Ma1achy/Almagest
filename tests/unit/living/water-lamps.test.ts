@@ -1,10 +1,10 @@
-/** Lamps under water (kinds/planet/living/shaders/sea.wgsl, engine/body/shaders/mist.wgsl) by the wgsl_reflect interpreter, against `lamp` of makers/alien-seas/core/planet-ocean/src/dive/trace.rs (cloud/alien-seas-2 289eefed4) written out here. */
+/** Lamps under water (body/sea.wgsl, body/mist.wgsl) by the wgsl_reflect interpreter, against `lamp` of planet-ocean/src/dive/trace.rs (cloud/alien-seas-2 289eefed4) written out here. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import mistWgsl from '../../../src/engine/body/shaders/mist.wgsl?raw';
-import waterWgsl from '../../../src/kinds/planet/living/shaders/sea.wgsl?raw';
+import mistWgsl from '../../../src/shaders/photometric/body/mist.wgsl?raw';
+import waterWgsl from '../../../src/shaders/photometric/body/sea.wgsl?raw';
 import { coneOf } from '../../../src/engine/surface/lamps';
-import { KEPT, WATER_ROWS, waterSteps, type Water } from '../../../src/kinds/planet/living/water';
+import { KEPT, WATER_ROWS, waterSteps, type Water } from '../../../src/photometric/body/living/water';
 
 type V3 = readonly [number, number, number];
 const SEA: Water = { chl: 0.004, cdom: 0, silt: 0, chalk: 0 }, smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

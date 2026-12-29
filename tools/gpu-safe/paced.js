@@ -14,7 +14,7 @@
   const set = Object.assign({ pace: true, limit: 100, stop: 400, stall: 15000, least: 2, most: 128, job: '',
     // Pipelines that march a picture, as module label / entry point: only paced.march may draw with them.
     // `allow`: names of those that may go uncut in this job, exactly. Each goes alone, and its times are kept apart ('uncut ...').
-    marches: '^dust march(, \\d+ layers)?/(main|ks_(light|dense1|denseN|prim))$|^closure march/cl_\\w+$', allow: [] }, globalThis.GPU_PACED)
+    marches: '^dust march(, \\d+ layers)?/(main|ks_(light|dense1|denseN|prim))$|^dust march, by layers/ly_march$|^closure march/cl_\\w+$', allow: [] }, globalThis.GPU_PACED)
   const MARCH = new RegExp(set.marches)
   const GOAL = set.limit * 0.1 // of what is put together: it may become ten times dearer from one frame to the next and still keep to the limit
   const stats = { sent: 0, units: 0, longest: 0, over: 0, again: 0, stalls: 0, marches: 0 }
