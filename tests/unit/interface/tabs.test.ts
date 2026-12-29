@@ -4,8 +4,7 @@ import { rig } from './rig';
 
 type Rig = ReturnType<typeof rig>;
 const pages: [string, (g: Rig) => void][] = [
-  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')],
-  // The cameras are no row of tabs any more: one sheet of pictures, narrowed by words (camera-list.test.ts).
+  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')], ['cameras', g => g.m.open('devices')],
 ];
 /** The same four ways by each hand. */
 const hands: Record<string, Record<'left' | 'right' | 'up' | 'down' | 'in', (g: Rig) => void>> = {
@@ -27,8 +26,6 @@ describe('a row of tabs', () => {
     for (let i = 0; i < n; i++) {
       for (const go of [h.down, h.in]) {
         m.tab(0, i); const rows = m.rows(), first = rows.findIndex(r => !r.head);
-        // New seeds has a strip of pictures to go into, not lines.
-        if (m.changes!.strip) { go(g); expect(m.page!.row).toBe(0); h.up(g); expect([m.page!.tab, m.page!.row]).toEqual([i, -1]); continue; }
         if (first < 0) { go(g); expect(m.page!.row).toBe(-1); continue; }
         for (let k = top(g); k < 0; k++) go(g);
         expect([m.page!.tab, m.page!.row]).toEqual([i, first]);

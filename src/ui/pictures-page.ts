@@ -1,5 +1,4 @@
 /** Kept pictures outside the album: the strip of the last ones, going back to one, and a picture that was dropped on the page. It comes with the engine. */
-import { ANSWERED } from './universe-page';
 import { spawn } from '../core/spawn';
 import type { Answer } from '../names/picture/index';
 import type { Ask, Reply } from '../names/picture/worker';
@@ -8,19 +7,15 @@ import type { Design } from '../names/print/print';
 import { clean } from './clean';
 import { readPlace } from './album';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { SavedWorldView as SavedView } from '../session/world-face';
-import { brackets, toDots } from './over';
-import { type Frame, type Laid } from './paint';
+import type { Engine, SavedView } from './engine';
+import { brackets, toDots, type Frame, type Laid } from './paint';
 import type { Picture, Row } from './rows';
 import * as say from './say';
 import { AMBER, BLACK, FAINT, GREEN, GREY, WHITE, fit, type Dots } from './screen';
 
 /** A minute of the scene's clock: nearer than that, then and now are the same. */
 const SAME = 60_000;
-const LOST: Record<Missing, string> = { settings: 'settings', edits: 'edits', lens: 'lens', common: 'life and peoples', fraction: 'moment', world: 'version' };
-/** What a cut picture has lost, in words. How common life is counts only where a visitor can set it. */
-export const lostWords = (missing: readonly Missing[], set = ANSWERED.length > 0): string => { const l = missing.filter(x => x !== 'common' || set).map(x => LOST[x]); return l.length ? l.join(', ') + ' lost' : ''; };
+const LOST: Record<Missing, string> = { settings: 'settings', edits: 'edits', lens: 'lens', fraction: 'moment', world: 'version' };
 export interface Dropped { image?: CanvasImageSource; share: number; found?: SavedView; lost?: string; /** Nothing in it, or it could not be read. */ none?: string }
 export interface Reader { postMessage(m: Ask, t?: Transferable[]): void; onmessage: ((e: { data: Reply }) => void) | null; terminate?(): void }
 /** What may be put on a picture that goes out, beside the text in its file: nothing, the place in its colours (a faint grain), dots in a strip under it, or a code that a phone's camera can follow. */
@@ -47,7 +42,7 @@ export class PicturesPage {
       if (place) d.found = place;
       else {
         const a = await this.read(await file.arrayBuffer(), s => { if (there()) { d.share = s; m.touch(); } }); if (!there()) return;
-        if (a) { d.found = e.fromPlace(a.record); const gone = lostWords(a.missing); if (gone) d.lost = gone; }
+        if (a) { d.found = e.fromPlace(a.record); if (a.missing.length) d.lost = a.missing.map(x => LOST[x]).join(', ') + ' lost'; }
         else d.none = 'No place in this picture';
       }
     } catch (x) { if (!there()) return; console.error(x); d.none = 'That picture did not open'; }
@@ -86,11 +81,11 @@ export class PicturesPage {
   /** Lines of the share page that the first screen does not need. */
   shareRows(p: Picture): Row[] {
     const m = this.m, step = (d: number) => { this.code = (this.code + d + CODES.length) % CODES.length; m.sound('detent'); m.touch(); };
-    return [...m.placeInside && p.file ? [{ id: 'code', name: 'Code on it', text: CODES[this.code]![0], step: (d: number) => step(d < 0 ? -1 : 1), run: () => step(1), does: 'Change' }] : [], ...m.out.copyView ? [{ id: 'short-link', name: 'View link', text: 'With settings', run: () => { m.heard(this.shortLink(p), 'Not copied'); }, does: 'Copy' }] : []];
+    return [...m.placeInside && p.file ? [{ id: 'code', name: 'Code on it', text: CODES[this.code]![0], step: (d: number) => step(d < 0 ? -1 : 1), run: () => step(1), does: 'Change' }] : [], ...m.out.copyView ? [{ id: 'short-link', name: 'Short link', text: 'Place only', run: () => { m.heard(this.shortLink(p), 'Not copied'); }, does: 'Copy' }] : []];
   }
   async shortLink(p: Picture) {
     let hash: string | null = null; try { const r = this.record(p); hash = r && placeHash(r); } catch { /* a place that cannot be told so shortly */ }
-    const ok = !!hash && await this.m.out.copyView!(hash); this.m.sound(ok ? 'ok' : 'no'); this.m.tell(ok ? 'Link copied' : hash ? 'Not copied' : 'View too large to share', ok ? 'green' : 'amber'); this.m.touch();
+    const ok = !!hash && await this.m.out.copyView!(hash); this.m.sound(ok ? 'ok' : 'no'); this.m.tell(ok ? 'Link copied' : hash ? 'Not copied' : 'Too long for a short link', ok ? 'green' : 'amber'); this.m.touch();
   }
 
   // ---------------------------------------------------------------- then or now

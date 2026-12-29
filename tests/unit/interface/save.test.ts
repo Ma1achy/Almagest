@@ -11,7 +11,7 @@ import { zip } from '../../../src/ui/zip';
 import { Dots } from '../../../src/ui/screen';
 import { readPlace } from '../../../src/ui/album';
 import { clean } from '../../../src/ui/clean';
-import { embedViewportMetadata } from '../../../src/engine/export';
+import { embedViewportMetadata } from '../../../src/photometric/export';
 import { readHash } from '../../../src/names/place';
 import type { Ask } from '../../../src/names/picture/worker';
 import type { Reader } from '../../../src/ui/pictures-page';
@@ -58,9 +58,9 @@ for (const [hand, several, accept, save] of [['keys', 'Shift&KeyP', 'Enter', 'Sh
   expect(out.map(x => x.name)).toEqual(['almagest-pictures-2.zip']); expect(m.page!.chosen).toBeUndefined(); expect(m.page!.id).toBe('places');
 });
 it('chooses by finger, all, none, and Back leaves the choosing first', async () => {
-  const { m, press, draw, out } = gallery(); expect(draw().zones.some(z => z.id === 'line-several')).toBe(false); m.hands.use('touch'); m.touch();
+  const { m, press, draw, out } = gallery();
   press('line-several'); press('row-picture-4'); expect([...m.page!.chosen!]).toEqual([1, 4]);
-  if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); const r = gallery(); r.m.hands.use('touch'); r.m.touch(); r.press('line-several'); r.press('row-picture-4'); r.draw(); writeFileSync(join(process.env.SHEETS, 'choose.png'), png(r.dots)); }
+  if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); const r = gallery(); r.press('line-several'); r.press('row-picture-4'); r.draw(); writeFileSync(join(process.env.SHEETS, 'choose.png'), png(r.dots)); }
   press('row-picture-4'); expect([...m.page!.chosen!]).toEqual([1]);
   press('line-several'); expect(m.page!.chosen!.size).toBe(5); press('line-several'); expect(m.page!.chosen!.size).toBe(0);
   m.act('save'); await settled(); expect(out).toEqual([]); expect(m.told?.text).toBe('None chosen');
@@ -131,12 +131,10 @@ it('keeps a removed picture for Undo when the album cannot take it back', async 
   m.removePicture(p); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(4); expect(m.told).toMatchObject({ text: 'Not brought back', colour: 'amber' });
   m.out.keepPicture = () => Promise.resolve(9); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(5); expect(m.told?.text).toBe('Undone'); quiet.mockRestore();
 });
-it('goes from the album to the strip and back, and by its lines while choosing', () => {
+it('goes up and down the album by its lines', () => {
   const { m } = gallery(); m.pictures = m.pictures.map((p, i) => ({ ...p, name: i === 1 ? 'Ring' : 'Spiral' }));
   expect(m.albumLines()).toEqual([{ label: 'Spiral', at: [0, 2, 3, 4] }, { label: 'Ring', at: [1] }]);
-  m.page!.row = 0; m.press('right'); expect(m.page!.row).toBe(2); expect(m.duty().down[0]).toBe('Strip'); m.press('down'); expect(m.page).toMatchObject({ id: 'strip', row: 2 }); m.press('up'); expect(m.page).toMatchObject({ id: 'places', row: 2 });
-  // While several are chosen the arrows only walk.
-  m.several(); m.page!.row = 3; m.press('down'); expect(m.page!.row).toBe(1); m.press('up'); expect(m.page!.row).toBe(0);
+  m.page!.row = 3; m.press('down'); expect(m.page!.row).toBe(1); m.press('up'); expect(m.page!.row).toBe(0); m.press('right'); expect(m.page!.row).toBe(2);
 });
 it('leaves the place out of a file when asked, also one it cannot read', async () => {
   const { m, out, engine } = gallery(), broken = await embedViewportMetadata(file(1), '{"place":{"when":'), whole = await old(engine.saved()), copied: Blob[] = [];
