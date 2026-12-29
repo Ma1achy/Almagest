@@ -2,22 +2,19 @@
 import { cameraFocalPx, defaultCamera, type CameraState } from '../../src/core/camera';
 import { workerCrew } from '../../src/engine/crew';
 import { Jobs } from '../../src/engine/jobs';
-import { BodyPass } from '../../src/engine/body/pass';
-import { makePage } from '../../src/kinds/planet/land/page';
-import { world, type World } from '../../src/kinds/planet/land/relief';
-import { globeOf } from '../../src/kinds/planet/living/relief';
-import { SmallLayer } from '../../src/engine/body/small';
-import { radiance } from '../../src/core/planck';
-import { systemFrames } from '../../src/engine/body/scene';
-import { unpackLight } from '../../src/engine/gpu/packed-light';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../src/universe/scene-frames';
-import { LADDERS } from '../../src/kinds/small/ladder';
-import { cameraAt, halfOf } from '../../src/kinds/small/scene-view';
-import { sceneOf } from '../../src/kinds/small/scene-list';
-import { smallScene } from '../../src/session/small-world';
-import { frameOf } from '../../src/kinds/small/scene-frame';
-import { poseAt } from '../../src/kinds/small/way';
+import { BodyPass } from '../../src/photometric/body/pass';
+import { makePage } from '../../src/photometric/body/land/page';
+import { world, type World } from '../../src/photometric/body/land/relief';
+import { globeOf } from '../../src/photometric/body/living/relief';
+import { SmallLayer } from '../../src/photometric/body/small';
+import { radiance } from '../../src/photometric/body/planck';
+import { systemFrames } from '../../src/photometric/body/scene';
+import { unpackLight } from '../../src/photometric/gpu/packed-light';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import { LADDERS } from '../../src/small/ladder';
+import { cameraAt, frameOf, halfOf, sceneOf, smallScene } from '../../src/small/scenes';
+import { poseAt } from '../../src/small/way';
 
 /** `field`: m across; `off`: the middle moved aside, in widths; `keys`: as in flight, without the page a view at rest gets; `living`: with its world, not a plain ball; `paths`: light paths a pixel inside a cell, all of them when left out. */
 export interface View { scene: string; field?: number; fov?: number; off?: [number, number]; keys?: boolean; living?: boolean; paths?: number; width?: number; height?: number; um?: [number, number, number]; /** So many pictures of the flight from `field` to here, in one sheet of `across`, and how much each differs from the one before moved by the zoom between them. */ film?: { to: number; count: number; across: number } }

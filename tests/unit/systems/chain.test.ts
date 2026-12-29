@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { childOf, inSpace, wideChild } from '../../../src/core/chain';
 import { galaxyScene } from '../../../src/session/galaxy-scene';
-import { deadBeside, held, starOf } from '../../../src/session/star';
+import { deadBeside, held, starOf } from '../../../src/session/star-system';
 import { HOME, STARTS } from '../../../src/session/universe';
 import scenes from '../../../src/universe/scenes.json';
 import type { Address, Wish } from '../../../src/universe/interface';
@@ -15,8 +14,8 @@ import { keyOf, openCatalogue } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/cosmology';
 import { makeSystem } from '../../../src/universe/systems/make';
 import type { StarAt } from '../../../src/names/where';
-import type { Galaxy } from '../../../src/universe/census/galaxy';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
+import type { Galaxy } from '../../../src/photometric/census/galaxy';
+import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/photometric/types';
 
 const sum = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = sky.recordNow(HOME, ETA_NOW).galaxy as Galaxy;
@@ -42,7 +41,7 @@ describe('one address from the universe to a moon', () => {
   });
   it('Find leads to a moon of a star in a galaxy nobody is in, by its number alone, whatever was asked before', async () => {
     const s = places.map(p => all.desktop.star(p)).find((s): s is StarAt => !!s && makeSystem(specOf(s)).bodies.some(b => b.kind === 'moon'))!, moon = makeSystem(specOf(s)).bodies.find(b => b.kind === 'moon')!, number = numberOf({ galaxy: HOME, star: s, body: moon.id })!;
-    const f = new Finder(sky, 1, async (g, p) => JSON.stringify(g) === JSON.stringify(HOME) ? all.laptop.star(p) : null), hits = []; for await (const h of f.ask(number)) hits.push(h);
+    const far = { star: (g: unknown, p: StarPlace) => JSON.stringify(g) === JSON.stringify(HOME) ? all.laptop.star(p) : null }, f = new Finder(sky, 1, async () => far), hits = []; for await (const h of f.ask(number)) hits.push(h);
     expect(hits[0]).toMatchObject({ number, where: { galaxy: HOME, star: s, body: moon.id } });
     const again = 'where' in hits[0]! ? makeSystem(specOf(hits[0].where.star!)).bodies.find(b => b.id === moon.id) : null; expect(again).toEqual(moon);
   });
@@ -54,17 +53,10 @@ describe('one address from the universe to a moon', () => {
     const near = (age: number) => { let n = 0; for (let i = 0; i < 4000; i++) { const p: StarPlace = [9, i, 7, 0, i % 200]; if (deadBeside(galaxy, { seed: starSeed(galaxy, p), at: [0, 0, 0], light: 1, age, metals: 0, in: p })) n++; } return n / 4000; };
     const [young, mid, old] = [near(.1), near(5), near(12)]; console.log('DEAD', young, mid, old); expect(young).toBe(mid); expect(mid).toBeGreaterThan(.1); expect(mid).toBeLessThan(.22); expect(old).toBeGreaterThan(1.3 * mid); expect(old).toBeLessThan(.4);
   });
-  it('draws every galaxy from its full address, including named scenes and starting places', async () => {
-    const led: Address[] = scenes.flatMap(s => 'at' in s && s.at ? [s.at as Address] : []); let begins = 0;
+  it('galaxies are drawn from 53 bits, but those people were led to from the seed they had', async () => {
+    const old = (a: Address) => 1 + (sky.recordNow(a, ETA_NOW).galaxy as Galaxy).name.lo % 99999, led: Address[] = scenes.flatMap(s => 'at' in s && s.at ? [s.at as Address] : []); let begins = 0;
     for (const w of Object.values(STARTS)) { const a = await sky.pick(structuredClone(w) as unknown as Wish); if (a) { begins++; led.push(a); } }
-    expect(begins).toBe(5);
-    for (const a of led) {
-      const halo = inSpace(childOf(1, 'universe'), 'group', a.level, ...a.cell, a.path[0]);
-      const slots = [0, ...a.path.slice(1)];
-      const parent = slots.slice(0, -1).reduce((seed, slot) => childOf(seed, 'galaxy', slot), halo);
-      expect(drawnSeed(1, a), keyOf(a)).toBe(wideChild(parent, 'galaxy', slots.at(-1)));
-      expect(drawnSeed(1, a) % 2 ** 32).toBe(galaxySeed(1, a));
-    }
+    expect(begins).toBe(5); for (const a of led) expect(drawnSeed(1, a), keyOf(a)).toBe(old(a));
     const cells = Array.from({ length: 3000 }, (_, i): Address => ({ level: 10, cell: [i, 5, 7], path: [0] })), seeds = cells.map(a => drawnSeed(1, a)); expect(new Set(seeds.map(x => x % 4294967296)).size).toBe(3000); expect(Math.max(...seeds)).toBeGreaterThan(2 ** 52);
     seeds.forEach((x, i) => { expect(Number.isSafeInteger(x)).toBe(true); expect(x % 4294967296).toBe(galaxySeed(1, cells[i]!)); });
     const far = { ...HOME, path: [...HOME.path, 16777216] }; expect(drawnSeed(1, far) % 4294967296).toBe(galaxySeed(1, far)); expect(drawnSeed(2, HOME)).not.toBe(drawnSeed(1, HOME));

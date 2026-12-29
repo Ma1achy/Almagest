@@ -1,14 +1,14 @@
-/** In the page of tools/lens/draw.mjs: the engine's own layer of bent and moving skies (src/engine/light/lens/view.ts) on a real device, before a stand-in sky, read back as light. */
-import { bentScene, LENS_PLACES } from '../../src/engine/light/lens/places';
-import { BentLayer, type SkyStars } from '../../src/engine/light/lens/view';
-import { slideOf } from '../../src/engine/light/lens/slide';
-import { fedHole } from '../../src/engine/body/scene';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
+/** In the page of tools/lens/draw.mjs: the engine's own layer of bent and moving skies (src/photometric/lens/view.ts) on a real device, before a stand-in sky, read back as light. */
+import { bentScene, LENS_PLACES } from '../../src/photometric/lens/places';
+import { BentLayer, type SkyStars } from '../../src/photometric/lens/view';
+import { slideOf } from '../../src/photometric/lens/slide';
+import { fedHole } from '../../src/photometric/body/scene';
+import type { BodyFrame } from '../../src/photometric/body/frame';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { channelBands } from '../../src/makers/galaxy/spectra';
+import { channelBands } from '../../src/photometric/spectra';
 import { skyStandIn } from '../../tests/unit/engine/sky-stand-in';
-import { CELLS } from '../../src/engine/light/lens/points';
-import type { Bent } from '../../src/engine/light/lens/scene';
+import { CELLS } from '../../src/photometric/lens/points';
+import type { Bent } from '../../src/photometric/lens/scene';
 
 type V3 = [number, number, number];
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, unit = (a: number[]) => a.map(x => x / Math.hypot(...a)), cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];

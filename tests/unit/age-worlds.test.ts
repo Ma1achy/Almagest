@@ -1,16 +1,16 @@
-import '../../src/makers/alien/ossar-code';
+import '../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
 import { convert, convertVector } from '../../src/core/frames';
 import { inFrame, standing } from '../../src/engine/stand';
-import { broad, globe, large } from '../../src/kinds/planet/living/globe';
-import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../src/makers/fauna/cast/worlds';
-import { livingPlace, type LivingId } from '../../src/makers/flora/sites/all';
+import { broad, globe, large } from '../../src/photometric/body/living/globe';
+import { AGE_CASTS, ELSE_CASTS, ORBIT_MOMENTS, ageCamera, ageWorld, fallCamera, fallWorld, sunOf } from '../../src/fauna/cast/worlds';
+import { livingPlace, type LivingId } from '../../src/flora/sites/all';
 import { alienAnimal } from '../../src/kinds/alien-animal/index';
 import { animal } from '../../src/kinds/animal/index';
-import { direction } from '../../src/core/cube';
-import { systemFrames } from '../../src/engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../src/universe/scene-frames';
+import { direction } from '../../src/photometric/body/land/cube';
+import { systemFrames } from '../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { flightFrames } from '../../src/photometric/scene/frames';
 
 type V3 = [number, number, number];
 it.each([...AGE_CASTS, ...ELSE_CASTS])('%s is a place on its world, with its sun and its picture\'s eye', c => {

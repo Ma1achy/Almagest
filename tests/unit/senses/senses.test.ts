@@ -1,18 +1,18 @@
-// Seeing by echoes and by laser (src/engine/camera/senses): the rock world's laws and key give the numbers they gave there, the shader the same as they do, and unset nothing changes.
+// Seeing by echoes and by laser (src/senses): the rock world's laws and key give the numbers they gave there, the shader the same as they do, and unset nothing changes.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { ATM, air, carries, loss } from '../../../src/engine/camera/senses/air';
-import { STUFF, late, mirror, throws } from '../../../src/engine/camera/senses/sound';
-import { EVERY, KNOCKS, PITCH, SKINS, GROUND, answer, due, keyed, mediumOf, reach, stands, type Medium, type V3 } from '../../../src/engine/camera/senses/sense';
-import { SENSE_BYTES, momentOf, senseRow } from '../../../src/engine/camera/senses/pass';
-import { senseWords } from '../../../src/engine/camera/senses/legend';
-import { thinAir } from '../../../src/engine/body/air';
+import { ATM, air, carries, loss } from '../../../src/senses/air';
+import { STUFF, late, mirror, throws } from '../../../src/senses/sound';
+import { EVERY, GROUND, KNOCKS, PITCH, answer, due, keyed, mediumOf, reach, stands, type Medium, type V3 } from '../../../src/senses/sense';
+import { SENSE_BYTES, momentOf, senseRow } from '../../../src/senses/pass';
+import { senseWords } from '../../../src/senses/legend';
+import { thinAir } from '../../../src/photometric/body/air';
 import { SECOND } from '../../../src/universe/clock';
 import { makeDefaultObs } from '../../../src/session/defaults';
 import old from './tone.old.json';
 
-const shader = readFileSync('src/engine/camera/shaders/senses.wgsl', 'utf8');
+const shader = readFileSync('src/shaders/photometric/senses.wgsl', 'utf8');
 const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
 /** The hall of the rock world's tests: an eye 4 m over a floor, a wall some way off, its air. */
 const HALL: Medium = { sound: 382, loss: [1.3e-5, 7.4e-4, 0.033] };
@@ -54,9 +54,9 @@ describe('other senses', () => {
       return { n: unit(1), ray: unit(3), back: 1 + 80 * u(5), to: unit(6).map(v => v * (0.5 + 60 * u(8))) as V3, shut: i % 3 === 0, late: 6 * u(9) }; });
     const inp = new Float32Array(cases.flatMap(c => [...c.n, c.back, ...c.ray, Number(c.shut), ...c.to, c.late])), out = new Float32Array(4 * cases.length);
     const code = `${kinds}\n@group(0) @binding(0) var<uniform> sense: Sense;\n@group(0) @binding(1) var<storage, read> inp: array<vec4f>;\n@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;\n${fn('answer')}\n${fn('stands')}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let a = inp[3u * g.x]; let b = inp[3u * g.x + 1u]; let c = inp[3u * g.x + 2u]; out[g.x] = vec4f(answer(sense.skins[g.x % 6u].xyz, vec3f(1.0, 0.5, 2.0), a.xyz, b.xyz, a.w, c.xyz, b.w > 0.5), stands(0.02, c.w)); }`;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let a = inp[3u * g.x]; let b = inp[3u * g.x + 1u]; let c = inp[3u * g.x + 2u]; out[g.x] = vec4f(answer(vec3f(1.0, 0.5, 2.0), a.xyz, b.xyz, a.w, c.xyz, b.w > 0.5), stands(0.02, c.w)); }`;
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [cases.length, 1, 1], { 0: { 0: row, 1: inp, 2: out } });
-    cases.forEach((c, i) => { answer(HALL, SKINS[i % 6]!, [1, 0.5, 2], c.n, c.ray, c.back, c.to, c.shut).forEach((v, b) => expect(Math.abs(out[4 * i + b]! - v)).toBeLessThan(1e-3 * v + 1e-12)); near(out[4 * i + 3]!, stands(0.12, 0.02, c.late, true), 2e-3); });
+    cases.forEach((c, i) => { answer(HALL, GROUND, [1, 0.5, 2], c.n, c.ray, c.back, c.to, c.shut).forEach((v, b) => expect(Math.abs(out[4 * i + b]! - v)).toBeLessThan(1e-3 * v + 1e-12)); near(out[4 * i + 3]!, stands(0.12, 0.02, c.late, true), 2e-3); });
     expect([...row.subarray(16, 19)].map(v => +(382 / v).toFixed(0))).toEqual(PITCH);
   });
 });

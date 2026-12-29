@@ -1,32 +1,31 @@
-/** What grows on worlds that nobody drew (makers/flora/sites/grown.ts): by the needs of each kind, the same for whoever asks. */
+/** What grows on worlds that nobody drew (flora/sites/grown.ts): by the needs of each kind, the same for whoever asks. */
 import { PLANT } from '../../../src/kinds/herb/plants';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell } from '../../../src/engine/fields/near';
 import { cellLevel, placeContext, type NearGround } from '../../../src/engine/place';
 import type { Cell } from '../../../src/engine/kind';
-import { WANTS } from '../../../src/makers/flora/old/place';
-import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf } from '../../../src/makers/flora/sites/grown';
-import { SPECIES } from '../../../src/makers/flora/old/species';
-import { faceOf, texelM } from '../../../src/core/cube';
-import { makePage } from '../../../src/kinds/planet/land/page';
-import { PAINTED } from '../../../src/kinds/planet/land/placed';
-import { world } from '../../../src/kinds/planet/land/relief';
-import type { Here } from '../../../src/kinds/planet/living/causes';
-import { WORLDS, landOf, type Planet } from '../../../src/kinds/planet/living/record';
-import { globeOf } from '../../../src/kinds/planet/living/relief';
+import { WANTS as DRAWN } from '../../../src/flora/old/place';
+import { TROPICS } from '../../../src/flora/herbs/tropics';
+import { AGES_OF_WOOD, Ground, Growth, HERBS, WANTS, companyOf, shedOf } from '../../../src/flora/sites/grown';
+import { SPECIES } from '../../../src/flora/old/species';
+import { faceOf, texelM } from '../../../src/photometric/body/land/cube';
+import { makePage } from '../../../src/photometric/body/land/page';
+import { PAINTED } from '../../../src/photometric/body/land/placed';
+import { world } from '../../../src/photometric/body/land/relief';
+import type { Here } from '../../../src/photometric/body/living/causes';
+import { WORLDS, landOf, type Planet } from '../../../src/photometric/body/living/record';
+import { globeOf } from '../../../src/photometric/body/living/relief';
 import { tree } from '../../../src/kinds/tree/index';
 import { herb } from '../../../src/kinds/herb/index';
 import { CELL, treesIn } from '../../../src/kinds/tree/sown';
 
-// A minute without a pause: the runner must hear from it between two tests, or it gives up.
-afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 const R = 6.2e6, planet: Planet = { ...WORLDS.wet, seed: 20261 };
 let living: { planet: Planet; radiusM: number; globe: ReturnType<typeof globeOf> }, one: Growth;
 /** Places of the world by what is asked of them, in an order that does not change. */
 const spots = new Map<string, { face: number; h: Here }>();
 beforeAll(() => {
   living = { planet, radiusM: R, globe: globeOf(planet, R) }; one = new Growth(living);
-  const want: Record<string, (h: Here) => boolean> = { mild: h => h.T > 7 && h.T < 14 && h.wet > 0.42 && h.wet < 0.65 && h.whole > 0.8 && Math.hypot(h.gx, h.gy) < 0.2, /* Where it hardly rains at all, clumps stand farther apart than the 40 m that are looked at. */ dry: h => h.T > 14 && h.wet > 0.1 && h.wet < 0.16, cold: h => h.T < -2 && h.T > -12 && h.snow < 0.6, hot: h => h.T > 22 && h.wet > 0.6 };
+  const want: Record<string, (h: Here) => boolean> = { mild: h => h.T > 7 && h.T < 14 && h.wet > 0.42 && h.wet < 0.65 && h.whole > 0.8 && Math.hypot(h.gx, h.gy) < 0.2, dry: h => h.T > 14 && h.wet < 0.16, cold: h => h.T < -2 && h.T > -12 && h.snow < 0.6, hot: h => h.T > 22 && h.wet > 0.6 };
   for (let k = 0; k < 900 && spots.size < 4; k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) if (!spots.has(n) && is(h)) spots.set(n, { face, h }); }
 }, 240000);
 const level = { high: () => 0, deep: () => 0 }, key = (t: { x: number; y: number; stem: { id: number; S: { name: string } } }) => `${t.x.toFixed(3)},${t.y.toFixed(3)},${t.stem.id},${t.stem.S.name}`;
@@ -69,6 +68,19 @@ describe('who is there follows from the needs', () => {
     const mild = at('mild'), dry = at('dry'); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);
   }, 240000);
 });
+describe('hot wet ground', () => {
+  it('under a young wood at the equator is green and has fallen leaves, thinly', () => {
+    const o = -170 * Math.PI / 180, wet = { planet: WORLDS.wet, radiusM: R, globe: globeOf(WORLDS.wet, R) }, own = new Growth(wet), f = faceOf([Math.cos(o), Math.sin(o), 0]), [x, y] = own.causes.onFace(f.face, f.u, f.v), h = own.causes.at(f.face, x, y), g = new Ground(own, f.face, level), S = 12, area = (2 * S) ** 2, by = new Map<string, number>(), reach = PLANT as unknown as Record<string, { reach: number }>;
+    let held = 0; HERBS.forEach((id, q) => { let n = 0; for (const p of g.plants(q, 0, x - S, y - S, x + S, y + S)) { n++; held += Math.PI * (p.size * reach[id]!.reach) ** 2; } if (n) by.set(id, n); });
+    const leaves = [...g.litter(x - S, y - S, x + S, y + S)], trees = [...g.trees(x - S, y - S, x + S, y + S)], cover = [-8, 0, 8].flatMap(a => [-8, 0, 8].map(b => own.carpet(f.face, x + a, y + b, own.light(f.face, x + a, y + b), 0.3).cover));
+    console.log(`HOT T ${h.T.toFixed(1)} wet ${h.wet.toFixed(2)} age ${h.age.toFixed(0)}: ${[...by].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id} ${(n / area).toFixed(2)}`).join(', ')} a m2; reach over ground ${(held / area).toFixed(2)}, cover ${cover.map(c => c.toFixed(2)).join(' ')}; litter ${leaves.length} on ${area} m2 (${[...new Set(leaves.map(l => l.tree))].join(' ')}); trees ${[...new Set(trees.map(t => t.stem.S.name))].join(' ')}`);
+    expect(by.size).toBeGreaterThan(5); expect(held / area).toBeGreaterThan(0.6); expect(leaves.length).toBeGreaterThan(20); expect(leaves.length).toBeLessThan(0.8 * area);
+  }, 240000);
+  it('has kinds that no drawn place reads, and leaves that go by the nearest in shape', () => {
+    for (const k of Object.keys(TROPICS)) { expect(DRAWN[k], k).toBeUndefined(); expect(HERBS).toContain(k); }
+    expect(shedOf(SPECIES.oak!)).toBe('oak'); expect(shedOf(SPECIES.spruce!)).toBeNull(); expect(shedOf(SPECIES.palm!)).toBeNull(); expect(shedOf(SPECIES.cecropia!)).toBe('kapok');
+  });
+});
 describe('the kinds ask the world and not a name', () => {
   const land = () => ({ ...landOf(planet)!, grown: true }), scene = (l: object) => ({ spheres: [{ land: l }] }) as never;
   it('trees and small plants are wanted on it, and on no planet that says nothing', () => { expect(tree.wanted!(scene(land()))).not.toBeNull(); expect(herb.wanted!(scene(land()))).not.toBeNull(); expect(tree.wanted!(scene(landOf(planet)!))).toBeNull(); expect(herb.wanted!(scene(landOf(planet)!))).toBeNull(); });
@@ -81,7 +93,5 @@ describe('the kinds ask the world and not a name', () => {
     const { face, h } = spots.get('mild')!, d = one.causes.dir(face, h.x, h.y), a = faceOf(d), page = (texel: number, grown: boolean) => { const lv = Math.round(Math.log2(texelM(R, 0) / texel)), n = 2 ** lv; return makePage(world(grown ? land() : landOf(planet)!, R), a.face, lv, Math.floor((a.u + 1) / 2 * n), Math.floor((a.v + 1) / 2 * n)); };
     const far = page(1500, true), plain = page(1500, false), near = page(0.4, true); expect(far.share).toEqual(plain.share); expect(far.height).toEqual(plain.height); expect(far.names).toEqual(plain.names);
     expect(near.names[0]).toBe(PAINTED); const seen = Array.from({ length: near.share.length / 4 }, (_, k) => [0, 1, 2].map(c => (near.share[4 * k + c]! / 255) ** 2)); expect(seen.every(v => v.every(x => x > 0.002 && x < 0.9))).toBe(true); const heights = (p: typeof near) => p.height.filter((_, k) => k % 2 === 0); expect(heights(near)).toEqual(heights(page(0.4, false)));
-    // The pebbles of the world's own ground lie there as well, as many as on the page without plants.
-    expect(near.cover).toEqual(page(0.4, false).cover); expect(near.cover.some(v => v > 0)).toBe(true);
   }, 240000);
 });

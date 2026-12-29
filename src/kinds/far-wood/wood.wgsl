@@ -29,7 +29,7 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let high = select(0.0, 1.0, k == 2u || k == 4u || k == 5u);
     let way = select(vec2f(c, s), vec2f(-s, c), v >= 6u);
     let half_ = max(one.size * body[3], 0.4 * far * it.pixel) * mix(1.15, 0.4, high);
-    return Vertex(one.at + vec3f(way * across * half_, high * one.size * mix(body[0], body[1], 0.55)), normalize(vec3f(way * across + 0.7 * vec2f(-way.y, way.x), 0.0)), vec2f(0.5), 0u, 0.5, own);
+    return Vertex(one.at + vec3f(way * across * half_, 0.0) + one.size * vary_turned(vary_place(vec3f(0.0, 0.0, high * mix(body[0], body[1], 0.55)), one.vary, body[2], body[1]).xyz, one.turn), normalize(vec3f(way * across + 0.7 * vec2f(-way.y, way.x), 0.0)), vec2f(0.5), 0u, 0.5, own);
   }
   if (it.level == 0u) {
     let i = v - 12u;
@@ -45,7 +45,7 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let i = v - 12u;
   let number = i / 6u;
   // As many blades as keep one ten pixels wide; together they have the area of all its leaves.
-  let area = body[4] * one.size * one.size * more * row.open;
+  let area = body[4] * one.size * one.size * more * row.open * vary_density(one.vary);
   let wide = 10.0 * far * it.pixel;
   let count = clamp(area / max(wide * wide, 1e-9), 24.0, FAR_WOOD_SOME[min(it.level, 3u)]);
   if (area <= 0.0 || f32(number) >= count) { return none; }
@@ -55,14 +55,16 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let w = 0.62 + 0.12 * kind_;
   let h = 1.0 / w;
   let q = array<vec3f, 6>(vec3f(0.0, 0.0, -0.5 * h), vec3f(0.12, w, -h * (0.12 - 0.08 * kind_)), vec3f(0.0, 0.0, 0.5 * h), vec3f(0.0, 0.0, -0.5 * h), vec3f(0.0, 0.0, 0.5 * h), vec3f(0.12, -w, -h * (0.02 + 0.06 * kind_)))[i % 6u];
-  let z = unfolded(unpack2x16snorm(pool[o + 3u]));
-  let x = unfolded(unpack2x16snorm(pool[o + 4u]));
+  // As ../tree has it: the blade goes with its bough.
+  let bough = vary_place(vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])), one.vary, body[2], body[1]);
+  let z = vary_turned(unfolded(unpack2x16snorm(pool[o + 3u])), bough.w);
+  let x = vary_turned(unfolded(unpack2x16snorm(pool[o + 4u])), bough.w);
   let y = cross(z, x);
   // Few wide blades lie behind one another less than many small ones: with less area they hide as much of the sky (far-wood.test.ts).
   let thin = 1.0 - 0.29 * clamp(log2(200.0 / count) / 2.32, 0.0, 1.3);
   // The last blade is on its way.
   let side = sqrt(thin * area / count) * far_stays(f32(number), own, share) * clamp(count - f32(number), 0.0, 1.0);
-  let p = vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])) * one.size + side * (x * q.x + y * q.y + z * q.z);
+  let p = bough.xyz * one.size + side * (x * q.x + y * q.y + z * q.z);
   return Vertex(one.at + vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z), vec3f(c * x.x - s * x.y, s * x.x + c * x.y, x.z), vec2f(0.5), leaf, f32((last >> 8u) & 255u) / 255.0, 0.6 * f32(last & 255u) / 255.0 + 0.25);
 }
 

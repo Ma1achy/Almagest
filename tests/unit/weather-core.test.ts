@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { codeHash } from '../code-hash';
-import { pageWords } from '../../src/kinds/weather/columns/pass';
-import { openState, packState, WEATHER_MAKER, Weather } from '../../src/kinds/weather/core';
-import { spanCount, WORDS } from '../../src/kinds/weather/march/sky';
+import { pageWords } from '../../src/weather/columns/pass';
+import { openState, packState, WEATHER_MAKER, Weather } from '../../src/weather/core';
+import { spanCount, WORDS } from '../../src/weather/march/sky';
 
-const file = readFileSync(new URL('../../src/kinds/weather/weather.wasm', import.meta.url)), src = (n: string) => readFileSync(new URL(`../../src/kinds/weather/core/src/${n}.rs`, import.meta.url));
+const file = readFileSync(new URL('../../src/weather/weather.wasm', import.meta.url)), src = (n: string) => readFileSync(new URL(`../../src/weather/core/src/${n}.rs`, import.meta.url));
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; begin(world: number, nx: number, days: number, seed: number): void; run(steps: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): void; sky(world: number, cells: number, w: number, hours: number): void; fine(): void; columns(x: number, y: number, z: number, half: number, size: number, j0: number, j1: number): void }
 /** Land with one round continent: height m, relief, two numbers, rain, one more. */
 const land = (() => { const w = 32, o = new Float32Array(w * w / 2 * 6); for (let y = 0; y < w / 2; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 6; o[i] = Math.hypot(x - 10, y - 8) < 4 ? 600 : -3000; o[i + 3] = 1; } return o; })();
@@ -33,7 +32,8 @@ it('a climate goes on from its shipped state with the same bits', () => {
   expect(state).toHaveLength(2 + (4 * 9 + 8) * 32 * 16); expect(Buffer.from(then.out().buffer).equals(Buffer.from(whole.out().buffer))).toBe(true);
 }, 120000);
 it('are the old files: whoever changes one changes the pictures', () => {
-  expect(codeHash('rs', ...['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol'].map(n => src(n).toString()))).toBe('73ecc9213c66d60c');
+  const hash = createHash('sha256'); for (const n of ['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol']) hash.update(src(n));
+  expect(hash.digest('hex').slice(0, 12)).toBe('2a957f7c8862');
 });
 it('the page pass gets the settings that the old program gave it', () => {
   // `wgsl --lon -96 --lat -45 --half 60 --size 64 --hours 49.3` of planet-clouds-4 wrote these.

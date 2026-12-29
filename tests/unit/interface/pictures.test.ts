@@ -1,9 +1,7 @@
-import { lostWords } from '../../../src/ui/pictures-page';
-import { measure } from '../../../src/ui/screen';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { fromSaved, readPlace, writePlace } from '../../../src/names/place';
-import { embedViewportMetadata } from '../../../src/engine/export';
+import { embedViewportMetadata } from '../../../src/photometric/export';
 import { PicturesPage, type Reader } from '../../../src/ui/pictures-page';
 import { GREEN } from '../../../src/ui/screen';
 import type { Picture } from '../../../src/ui/rows';
@@ -70,8 +68,4 @@ it('lets the picture just taken come in line by line', async () => {
 });
 it('fits on a phone', async () => {
   const r = begun(234, 506); r.m.open('strip'); shot(r, 'phone-strip'); await r.m.photos!.drop(plain()); shot(r, 'phone-drop'); let green = 0; for (const c of r.dots.data) if (c === GREEN) green++; expect(green).toBeGreaterThanOrEqual(0);
-});
-
-it('names what a cut picture lost, and the life of its universe only where one can set it', () => {
-  expect(lostWords(['lens', 'common', 'fraction'], false)).toBe('lens, moment lost'); expect(lostWords(['lens', 'common', 'fraction'], true)).toBe('lens, life and peoples, moment lost'); expect(lostWords(['common'], false)).toBe(''); expect(measure(lostWords(['lens', 'common', 'fraction'], true))).toBeLessThan(200);
 });

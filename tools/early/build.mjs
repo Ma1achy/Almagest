@@ -1,9 +1,9 @@
-// Builds src/kinds/early/core into src/kinds/early/early.wasm and writes its version into src/kinds/early/core.ts.
+// Builds src/early/core into src/early/early.wasm and writes its version into src/early/core.ts.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-const at = f => new URL(`../../src/kinds/early/${f}`, import.meta.url).pathname;
+const at = f => new URL(`../../src/early/${f}`, import.meta.url).pathname;
 execFileSync('cargo', ['build', '--release', '--lib', '--target', 'wasm32-unknown-unknown'], { cwd: at('core'), stdio: 'inherit',
   env: { ...process.env, RUSTFLAGS: `--remap-path-prefix ${homedir()}=/build --remap-path-prefix ${at('core')}=/core -C target-feature=+simd128` } });
 copyFileSync(at('core/target/wasm32-unknown-unknown/release/early.wasm'), at('early.wasm'));

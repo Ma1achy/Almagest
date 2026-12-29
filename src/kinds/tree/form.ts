@@ -1,15 +1,12 @@
 /** A few grown trees of each species, shared by all that stand anywhere: skeleton, and its shoots in bunches that lie close together. Growing one takes some 0.3 s: workers only. */
-import { type Place, Skel, type Species, grow, leafArea, wood } from '../../makers/flora/grow';
-import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../makers/flora/kit';
-import { type Shoot, shoot } from '../../makers/flora/leaf';
-import { shootForm, shootMaterial, shootRadiiM } from './detail';
-import { type Put, bunches, corners, repeatBunches, triangles } from '../../makers/flora/pack';
-import { sharedMesh } from '../../engine/surface/mesh-levels';
-import type { Skin } from '../../makers/flora/bark';
-import { TREES } from '../../makers/flora/trees/all';
-import { skinOf } from '../../makers/flora/trees/bark';
+import { type Place, type ShootAt, Skel, type Species, grow, leafArea, wood } from '../../flora/grow';
+import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../flora/kit';
+import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
+import { type Put, bunches, corners, triangles } from '../../flora/pack';
+import type { Skin } from '../../flora/bark';
+import { TREES } from '../../flora/trees/all';
+import { skinOf } from '../../flora/trees/bark';
 import type { Made } from '../../engine/kind';
-import { thin } from '../../engine/surface/reduce';
 
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;
@@ -18,51 +15,20 @@ export interface FormKey { species: string; stand: number; g: number; /** Grown 
 export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0] : []]);
 /** Shoots in a bunch at the fine levels. */
 export const EACH = 64;
-const { wood: WOOD, leaf: LEAF } = shootMaterial, VARIANTS = 4;
+const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
 export const speciesOf = (id: string): Species => { const S = TREES[id]; if (!S) throw new Error(`No tree '${id}'`); return S; };
-/** The oak has bark of its own (makers/flora/bark.ts); all others the bark of their kind. */
+/** The oak has bark of its own (flora/bark.ts); all others the bark of their kind. */
 const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
 const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
-export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts` four numbers: how open it lies, and the clearest way out. */ sky: Float64Array }
-/** The tree itself, grown anew: `formOf` lets its shoots go once they lie in bunches. */
-export const grownOf = (k: FormKey): Skel => grow(speciesOf(k.species), placeOf(k));
-export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
-const variants = new WeakMap<Species, Shoot[]>();
-const held = new Map<string, Form>();
-/** Shoots and nodes that a worker keeps in all: a beech has thirty times those of a small birch. */
-const HELD = 240_000;
-let weight = 0;
-const weightOf = (f: Form) => EACH * f.bunches.length + f.K.n;
+export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
+const held = new Map<string, Form>(), HELD = 24;
 export function formOf(k: FormKey): Form {
   const name = nameOf(k), had = held.get(name);
   if (had) { held.delete(name); held.set(name, had); return had; }
-  const own = speciesOf(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
-  const K = k.log ? lying(k.log) : grow(S, placeOf(k));
-  let shoots = variants.get(S);
-  if (!shoots) {
-    shoots = Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7));
-    variants.set(S, shoots);
-  }
-  const made = { S, K, shoots, ...gather(K, K.at.length ? shootRadiiM(own, shoots, k.bare) : []) };
-  // The bunches have them now.
-  K.at = [];
-  let sky: Float64Array | undefined;
-  const opened = () => {
-    if (sky) return sky;
-    sky = openings(made);
-    for (const [i, p] of made.puts.entries()) if (p) p.lit = litBy(sky[4 * i]!);
-    return sky;
-  };
-  const f: Form = { ...made, get sky() { return opened(); }, get puts() { opened(); return made.puts; } };
-  held.set(name, f);
-  weight += weightOf(f);
-  for (const [old, form] of held) {
-    if (weight <= HELD || form === f) break;
-    held.delete(old);
-    weight -= weightOf(form);
-  }
+  const own = speciesOf(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own, K = k.log ? lying(k.log) : grow(S, k.as ? { ...k.as, g: k.g / 10 } : { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand, g: k.g / 10 }), made = { S, K, shoots: Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)), ...gather(S, K) }, sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
+  held.set(name, f); if (held.size > HELD) held.delete(held.keys().next().value!);
   return f;
 }
 
@@ -83,38 +49,24 @@ function logged(k: FormKey, size: number): { mesh: Mesh; skins: Map<number, Skin
   return { mesh: M, skins };
 }
 /** The crown halved along its longest side until each part is one bunch: neighbours lie together. Within a bunch in any order, so that the first few stand for all. */
-function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'reachM'> {
-  const out: (Put | null)[] = [], list: Bunch[] = [], n = K.at.length;
-  const places = [3, 7, 11].map(q => Float64Array.from(K.at, a => a.m[q]!));
-  // Numbers of the shoots, and where each lies among them: numbers alone, for a large tree has tens of thousands and is halved ten times.
-  const order = Uint32Array.from({ length: n }, (_, i) => i), rank = new Uint32Array(n), parts: [number, number][] = [];
-  const halve = (from: number, to: number): void => {
-    if (to - from <= EACH) { if (to > from) parts.push([from, to]); return; }
-    let along = places[0]!, most = -1;
-    for (const v of places) {
-      let lo = Infinity, hi = -Infinity;
-      for (let i = from; i < to; i++) { const x = v[order[i]!]!; if (x < lo) lo = x; if (x > hi) hi = x; }
-      if (hi - lo > most) { most = hi - lo; along = v; }
-    }
-    for (let i = from; i < to; i++) rank[order[i]!] = i;
-    order.subarray(from, to).sort((a, b) => along[a]! - along[b]! || rank[a]! - rank[b]!);
+function gather(S: Species, K: Skel): Pick<Form, 'puts' | 'bunches' | 'reachM'> {
+  const parts: ShootAt[][] = [], out: (Put | null)[] = [], list: Bunch[] = [], long = 1.35 * S.shoot.len + S.leaf.L + 4 * (tipOf(S)?.size ?? 0);
+  const halve = (all: ShootAt[]): void => {
+    if (all.length <= EACH) { if (all.length) parts.push(all); return; }
+    const wide = [3, 7, 11].map(q => { const v = all.map(a => a.m[q]!); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); }), q = 3 + 4 * wide.indexOf(Math.max(...wide));
     // Whole bunches on the left: only the last one is not full.
-    const at = from + EACH * Math.ceil((to - from) / EACH / 2);
-    halve(from, at); halve(at, to);
+    const at = EACH * Math.ceil(all.length / EACH / 2), order = all.map((a, i) => ({ a, i })).sort((x, y) => x.a.m[q]! - y.a.m[q]! || x.i - y.i).map(x => x.a);
+    halve(order.slice(0, at)); halve(order.slice(at));
   };
-  halve(0, n);
-  const chance = new Float64Array(EACH);
+  halve(K.at);
   let reach = 0;
-  for (const [n, [from, to]] of parts.entries()) {
-    const R = new Rand(n + 5), some = Array.from(order.subarray(from, to), (_, i) => { chance[i] = R.u(); return i; }).sort((p, q) => chance[p]! - chance[q]!).map(i => K.at[order[from + i]!]!);
-    const at: V3 = [0, 0, 0];
-    for (const { m } of some) { at[0] += m[3]!; at[1] += m[7]!; at[2] += m[11]!; }
-    for (let q = 0; q < 3; q++) at[q]! /= some.length;
+  for (const [n, part] of parts.entries()) {
+    const R = new Rand(n + 5), some = part.map(a => ({ a, u: R.u() })).sort((p, q) => p.u - q.u), at = [3, 7, 11].map(q => some.reduce((t, x) => t + x.a.m[q]!, 0) / some.length) as V3;
     let far = 0;
-    for (const a of some) {
+    for (const { a } of some) {
       const m = a.m, size = Math.hypot(m[2]!, m[6]!, m[10]!), p: V3 = [m[3]!, m[7]!, m[11]!];
       out.push({ at: p, along: [m[2]! / size, m[6]! / size, m[10]! / size], up: [m[0]! / size, m[4]! / size, m[8]! / size], size, tone: sat((a.tint[1] - 0.8) / 0.4), lit: a.lit, variant: a.kind % VARIANTS });
-      far = Math.max(far, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + radiiM[a.kind % VARIANTS]! * size);
+      far = Math.max(far, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + long * size);
     }
     for (let i = some.length; i < EACH; i++) out.push(null);
     list.push({ at, reachM: far }); reach = Math.max(reach, Math.hypot(...at) + far);
@@ -124,45 +76,37 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
   return { puts: out, bunches: list, reachM: reach + 0.3 * K.D };
 }
 
+/** Leaves at the near levels, 4 to 7: how each shoot of a bunch is drawn (leaf.ts `drawShoot`). */
+const DRAWN = [3, 2, 1, 0] as const;
 export function leaves(k: FormKey, level: number): Made {
-  return repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
-}
-export function leafForms(k: FormKey, level: number): Made {
-  return sharedMesh(leafForms, JSON.stringify([k.species, k.bare ?? 0, level]), () => {
-    const forms = formOf(k).shoots.map(s => shootForm(s, level, k.bare));
-    return bunches(forms, [], EACH);
+  const f = formOf(k), forms = f.shoots.map(s => {
+    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = drawShoot(s, mat, DRAWN[level - 4]!, k.bare), wooden = new Uint8Array(mesh.nv);
+    for (let i = 0; i < mesh.nt; i++) if (mesh.m[i] !== LEAF) for (let q = 0; q < 3; q++) wooden[mesh.f.a[3 * i + q]!] = mesh.m[i] === WOOD ? 1 : 2;
+    return { mesh, four: (i: number) => [[0, 1, 0.25][wooden[i]!]!, sat(mesh.c.a[3 * i + 1]! / 2), sat(0.5 + 0.5 * mesh.t.a[3 * i]!), sat(mesh.t.a[3 * i + 1]!)] as const };
   });
+  return bunches(forms, f.puts, EACH);
 }
 
 /** Light from 0 to 1 as it is kept with a place: a leaf in a clearing of the crown sees a good part of the sky, never all of it. */
 const litBy = (open: number) => sat(0.1 + 1.2 * open);
 /** How much of the sky each shoot sees through the leaves about it, 0 to 1, and which way out is the clearest. */
-function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
+function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): { open: number; out: V3 }[] {
   const area = leafArea(f.S), c = f.K.R / 7, n = Math.ceil(2.6 * f.K.R / c), m = Math.ceil(1.2 * f.K.H / c), dens = new Float64Array(n * n * m);
   const at = (x: number, y: number, z: number) => { const i = Math.floor(x / c + n / 2), j = Math.floor(y / c + n / 2), l = Math.floor(z / c); return i < 0 || j < 0 || l < 0 || i >= n || j >= n || l >= m ? -1 : (l * n + j) * n + i; };
   for (const p of f.puts) if (p) { const q = at(...p.at); if (q >= 0) dens[q]! += 0.5 * area * p.size ** 2 / c ** 3; }
   const ways = Array.from({ length: 26 }, (_, i): V3 => { const z = 1 - (2 * i + 1) / 26 * 0.85, a = GOLD * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
-  // The middle of each cell's length along a way, m: as long as the longest way through the grid. A log has no crown and no grid.
-  const far = c > 0 ? Math.ceil(Math.hypot(n, n, m)) + 1 : 0, along = ways.map(w => w.map(x => Float64Array.from({ length: far }, (_, s) => x * (s + 0.5) * c))), half = n / 2;
-  const seen = new Float64Array(4 * f.puts.length);
-  f.puts.forEach((p, i) => {
+  return f.puts.map(p => {
     const out: V3 = [0, 0, 1e-6];
     let open = 0;
-    if (p) for (let k = 0; k < ways.length; k++) {
-      const w = ways[k]!, [ax, ay, az] = along[k]! as [Float64Array, Float64Array, Float64Array], [px, py, pz] = p.at;
+    if (p) for (const w of ways) {
       let depth = 0;
-      for (let s = 0; s < far; s++) {
-        const x = Math.floor((px + ax[s]!) / c + half), y = Math.floor((py + ay[s]!) / c + half), z = Math.floor((pz + az[s]!) / c);
-        if (x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= m) break;
-        depth += dens[(z * n + y) * n + x]! * c;
-      }
+      for (let s = 0.5; ; s++) { const q = at(p.at[0] + w[0] * s * c, p.at[1] + w[1] * s * c, p.at[2] + w[2] * s * c); if (q < 0) break; depth += dens[q]! * c; }
       const t = Math.exp(-depth);
       open += t / ways.length;
-      for (let q = 0; q < 3; q++) out[q]! += t * w[q]!;
+      for (let i = 0; i < 3; i++) out[i]! += t * w[i]!;
     }
-    seen.set([open, ...unit(out)], 4 * i);
+    return { open, out: unit(out) };
   });
-  return seen;
 }
 /** Blades of the far crown at levels 1 to 3, each for very many leaves. Four times as many a level: where a level is chosen, one is some 14 pixels wide. */
 const FAR = [600, 2400, 9500] as const;
@@ -181,20 +125,15 @@ export function crown(k: FormKey, level: number): Made {
 }
 /** The leaves of a crown gathered into `n` blades. `all`: their area together, m2. */
 export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
-  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[4 * i]!) : 0), all = weight.reduce((a, b) => a + b, 0);
-  const spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
+  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
+  const side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   // Evenly along the bunches, which lie by place: every part of the crown gets its share.
-  if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 0], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });   // dead: no leaves
-  else {
-    const shoots = f.puts.flatMap((p, i) => p && weight[i]! > 0 ? [{ ...p, up: [sky[4 * i + 1]!, sky[4 * i + 2]!, sky[4 * i + 3]!] as V3, size: Math.sqrt(weight[i]!) }] : []);
-    return { all, puts: thin(shoots, n, {
-      fraction: () => R.u(),
-      place(p, i) {
-        const x = unit(mad(p.up, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
-        const at = mad(p.at, R.dir(), spread), tone = sat(0.5 + 0.35 * (R.u() - 0.5) + 0.5 * (p.tone - 0.5));
-        return { ...p, at, along: z, up: x, tone, variant: i % 4 };
-      },
-    }) };
+  if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 1], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });   // dead: no leaves
+  else for (let i = 0, j = 0, sum = weight[0]!; i < n; i++) {
+    const to = (i + R.u()) / n * all;
+    while (sum < to && j < weight.length - 1) sum += weight[++j]!;
+    const p = f.puts[j]!, { open, out } = sky[j]!, x = unit(mad(out, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
+    puts.push({ at: mad(p.at, R.dir(), spread), along: z, up: x, size: side, tone: sat(0.5 + 0.35 * (R.u() - 0.5) + 0.5 * (p.tone - 0.5)), lit: litBy(open), variant: i % 4 });
   }
   return { puts, all };
 }
