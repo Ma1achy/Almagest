@@ -1,0 +1,9 @@
+{
+ "v": 1,
+ "id": "blip-a",
+ "base": "Project Hail Mary, the novel by Andy Weir and its film",
+ "seed": 40,
+ "kind": "ship",
+ "told": { "matter": "xenonite" },
+ "ours": { "long_m": 520, "high_m": 100, "wide_m": 68, "gap_m": 24, "rods": 13000 }
+}

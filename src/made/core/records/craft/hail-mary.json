@@ -1,0 +1,10 @@
+{
+ "v": 1,
+ "id": "hail-mary",
+ "base": "Project Hail Mary, the novel by Andy Weir and its film",
+ "people": "harbour-city-now",
+ "seed": 40,
+ "kind": "ship",
+ "told": { "length_m": 47, "crew": 3, "fuel_kg": 2000000, "spin_drives": 1009, "beetles": 4 },
+ "ours": { "tank_r": 1.68, "tanks_out": 5.3, "engines_out": 2.9, "crew_kg": 90000, "dry_kg": 100000, "fuel_left": 0.5, "span": 68, "most_rpm": 4, "weight": 9.81 }
+}
