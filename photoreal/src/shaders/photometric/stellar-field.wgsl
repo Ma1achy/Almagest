@@ -1,0 +1,166 @@
+// Arms of the old and middle-aged disc: density of the stars over its mean on the
+// circle, broad like the wave they answer to: x over 1 Gyr, y 100 Myr-1 Gyr. The rows hold
+// their depths (stellar-volume.ts armDepth, stellar-ages.ts middleDepth); von Mises across the arm, ARM_K sharp, as arms
+// are more peaked than a sinusoid and narrower than the gaps (Rix & Rieke 1993).
+// The mean is exact for equally spaced arms.
+const ARM_K: f32 = 1.5;
+const ARM_MEAN: f32 = .367425; // exp(-ARM_K) I0(ARM_K)
+fn arms(xy: vec2f, depths: vec2f) -> vec2f {
+  let r = length(xy);
+  let u = min(254.999, r * 64.);
+  let i = u32(u);
+  let f = fract(u);
+  let angle = atan2(xy.y, xy.x);
+  let n = clips[stellar_sys].disc.x;
+  let m = max(n, 1.);
+  var ridge = 0.;
+  for (var a = 0u; a < u32(ceil(n)); a++) {
+    let t = mix(clips[stellar_sys].arms[i].phase[a/4u][a%4u], clips[stellar_sys].arms[i+1u].phase[a/4u][a%4u], f);
+    let x = min(abs(fract((t-angle) * .15915494 + .5) - .5) * m, .5);
+    ridge = max(ridge, exp(ARM_K*(cos(6.283185*x)-1.)) * smoothstep(f32(a), f32(a+1u), n));
+  }
+  let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
+  return mix(vec2f(1.), vec2f(ridge/ARM_MEAN), min(1., n) * depths * smoothstep(.7*start, start+.22, r));
+}
+
+fn spectrum(pop: u32) -> vec3f {
+  let i = 32u*stellar_sys + 8u+3u*pop;
+  return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u]));
+}
+
+// Unit integral over height. Average across the voxel for thin layers.
+// Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
+fn sheet(z: f32, h: f32, dz: f32) -> f32 {
+  let inv_h = 1.0 / h;
+  let az = abs(z);
+  let a = (az - 0.5 * dz) * inv_h;
+  let d = dz * inv_h;
+  const K: f32 = 2.8853900817779268;
+  let ea = exp2(-K * abs(a));
+  let ed = exp2(-K * d);
+  let one_m_ed = select(1.0 - ed, 2.0 * d * (1.0 - d * (1.0 - 0.6666667 * d)), d < 0.02);
+  let eb = select(ed / max(ea, 1e-30), ea * ed, a >= 0.0);
+  let num = select(one_m_ed, ea * one_m_ed, a >= 0.0);
+  return num / ((1.0 + ea) * (1.0 + eb) * dz);
+}
+
+// Light per unit area of the thin disc's stars over 1 Gyr (x) and of 100 Myr
+// to 1 Gyr (y), each of unit integral before its arms. Filled once per system version into the face-on star
+// map (stellar-source.wgsl) beside the young stars' own places
+// (volume/young-map.ts); the march reads both at its footprint. `surf` below:
+// x and w = these two, yz = the knots (under 10 Myr) and the skirt (10-100 Myr),
+// of unit integral too.
+fn stellar_disc_surface(p: vec2f) -> vec2f {
+  let r = length(p);
+  let u = clamp(r * 64. - .5, 0., 254.999);
+  let i = u32(u);
+  let row = mix(clips[stellar_sys].arms[i].ages, clips[stellar_sys].arms[i+1u].ages, fract(u));
+  return exp(-r/.55) * row.xy * arms(p, row.zw);
+}
+
+// The populations' unit-luminosity densities at p (galaxy frame). The march
+// weights them with the band spectra at every sample; the
+// starlight tables light the dust with them (volume/starlight-fill.wgsl).
+
+// A measured scale height is an exponential's, whose mean height above the plane
+// is the scale height itself. sech^2(z / z0) has mean height z0 ln 2, so it
+// takes the scale height over ln 2 (as the gas layers' gravity does, gas/vertical.ts).
+const SECH2: f32 = 1.4426950;
+
+struct DiscLight { thick: f32, old: f32, young: vec3f }
+
+// Disc populations: thick disc, thin disc over 1 Gyr, and in the thin young
+// layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. The last stand
+// .29 as high as the older disc by their vertical speeds (Aumer & Binney 2009
+// at .4 and 5 Gyr, in that disc's own pull); the layer's .25.
+fn disc_density(p: vec3f, dz: f32, surf: vec4f) -> DiscLight {
+  let r = length(p.xy);
+  let h = max(.01, clips[stellar_sys].disc.w);
+  var warp = 0.0;
+  let shape = clips[stellar_sys].shape;
+  if (r > 1.0 && shape.z != 0.0) {
+    let rw = r - 1.0;
+    warp = shape.z * 0.1 * (rw * rw) * ((p.y * cos(shape.w) - p.x * sin(shape.w)) / r);
+  }
+  let z = p.z - warp;
+  let thick = .423;
+  let old = exp(-r/thick)*sheet(z, 2.15 * SECH2 * h, dz)/(6.283185*thick*thick);
+  if (abs(z) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
+  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*sheet(z,.25*h,dz));
+}
+
+fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }
+
+// Boxy exponential with the measured geometric mean in-plane scale.
+// Displace the two vertical profiles symmetrically to conserve column.
+fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
+  let bar = clips[stellar_sys].bar;
+  let bulge = clips[stellar_sys].bulge;
+  let x = dot(p.xy, bar.xy);
+  let y = dot(p.xy, vec2f(-bar.y, bar.x));
+  let s = bulge_scale();
+  var bulge_d = 0.0;
+  if (bulge.w > 0.0) {
+    let elong = mix(1., 1.26, bulge.w);
+    let v = vec2f(x/elong,y*elong)/s;
+    let box = mix(length(v), sqrt(length(v*v)), bulge.w);
+    let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
+    let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
+    let vertical = sheet(p.z, height + .5*split, dz);
+    let peanut = exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
+    bulge_d += bulge.w * peanut;
+  }
+  if (bulge.w < 1.0) {
+    let re = max(.025,bulge.x);
+    let flat = max(.2,bulge.y);
+    let rb = max(.35*voxel,length(vec3f(p.xy,p.z/flat))) / re;
+    let fit = clips[stellar_sys].spheroid.xyz;
+    let lrb = log2(rb);
+    let spheroid = fit.z * exp2((-1.44269504089 * fit.x) * exp2(lrb / bulge.z) - fit.y * lrb) / (flat*re*re*re);
+    bulge_d += (1.0 - bulge.w) * spheroid;
+  }
+  return bulge_d;
+}
+
+// Profile and numbers: physics/stellar-bar.ts.
+fn bar_density(p: vec3f, dz: f32) -> f32 {
+  let bar = clips[stellar_sys].bar;
+  let bulge = clips[stellar_sys].bulge;
+  let major = max(.04,bar.z);
+  let u = abs(dot(p.xy, bar.xy))/major;
+  if (u >= 1.0) { return 0.; }
+  let y = dot(p.xy, vec2f(-bar.y, bar.x));
+  let s = bulge_scale();
+  let minor = max(.025,bar.w);
+  let a = log2(max(vec2f(u, abs(y)/minor), vec2f(1e-6)));
+  let e = exp2(2.7*a.x) + exp2(2.7*a.y);
+  if (e >= 1.0) { return 0.; }
+  let light = exp(-2.904*pow(e, .514403)) - .0548;
+  let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
+  let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
+  let wings = sheet(p.z, hz + .5*lobe, dz);
+  return light*wings / (.65276*major*minor);
+}
+
+fn halo_density(p: vec3f, voxel: f32) -> f32 {
+  let halo = clips[stellar_sys].halo;
+  let fit_h = clips[stellar_sys].halo_fit;
+  let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
+  let lrh = log2(rh);
+  let density = fit_h.z * exp2((-1.44269504089 * fit_h.x) * exp2(lrh / halo.z) - fit_h.y * lrh);
+  return density/(halo.y*halo.x*halo.x*halo.x);
+}
+
+// Band emissivity of the eight stellar populations at p.
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f) -> vec3f {
+  if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
+  let disc = disc_density(p, dz, surf);
+  var j = spectrum(4u) * disc.thick;
+  if (disc.old > 0.) {
+    j += spectrum(3u)*disc.old + spectrum(5u)*disc.young.x + spectrum(7u)*disc.young.y + spectrum(6u)*disc.young.z;
+  }
+  j += spectrum(0u) * bulge_density(p, voxel, dz);
+  let bar = bar_density(p, dz);
+  if (bar > 0.) { j += spectrum(2u) * bar; }
+  return j + spectrum(1u) * halo_density(p, voxel);
+}
