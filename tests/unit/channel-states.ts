@@ -1,10 +1,10 @@
-import { installIdeal, installLook, library } from '../../src/engine/camera/graph/observe';
-import { LOOKS, type LookId } from '../../src/engine/camera/graph/looks';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/spectra';
-import type { ObsState, SurveyPresetId } from '../../src/makers/galaxy/types';
-import { scenarioState } from './scenario-state';
+import { installIdeal, installLook, library } from '../../src/graph/observe';
+import { LOOKS, type LookId } from '../../src/graph/looks';
+import { defaultSessionState } from '../../src/session/renderer-session';
+import { SURVEY_PRESETS } from '../../src/photometric/spectra';
+import type { ObsState, SurveyPresetId } from '../../src/photometric/types';
 
-const start = () => structuredClone(scenarioState(64, 64).obs);
+const start = () => structuredClone(defaultSessionState(64, 64).obs);
 
 /** Every way to look that is not drawn through the eye's cones: the survey bands as display and as plain bands, the films, the ideal camera and single wavelengths no eye sees. */
 export function otherStates(): Record<string, ObsState> {

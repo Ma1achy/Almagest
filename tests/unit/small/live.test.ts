@@ -2,22 +2,19 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
 import { Jobs, type Crew } from '../../../src/engine/jobs';
-import { bodyFrame } from '../../../src/engine/body/frame';
-import { SandRows, SmallLayer, SmallRows } from '../../../src/engine/body/small';
-import { systemFrames } from '../../../src/engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../../src/universe/scene-frames';
-import { EYE_WAVELENGTHS_UM } from '../../../src/makers/galaxy/physics/cones';
-import { inIce } from '../../../src/kinds/small/bacterium';
-import { LADDERS } from '../../../src/kinds/small/ladder';
-import { plastid } from '../../../src/kinds/small/leaf';
-import { makePage, smallWork, windowOf } from '../../../src/kinds/small/pages';
-import { pond } from '../../../src/kinds/small/pond';
-import { cameraAt, halfOf } from '../../../src/kinds/small/scene-view';
-import { smallScene } from '../../../src/session/small-world';
-import { SMALL_SCENES } from '../../../src/kinds/small/scene-list';
-import { frameOf } from '../../../src/kinds/small/scene-frame';
-import { poseAt } from '../../../src/kinds/small/way';
+import { bodyFrame } from '../../../src/photometric/body/frame';
+import { SandRows, SmallLayer, SmallRows } from '../../../src/photometric/body/small';
+import { systemFrames } from '../../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/photometric/milky-way';
+import { flightFrames } from '../../../src/photometric/scene/frames';
+import { EYE_WAVELENGTHS_UM } from '../../../src/photometric/physics/cones';
+import { inIce } from '../../../src/small/bacterium';
+import { LADDERS } from '../../../src/small/ladder';
+import { plastid } from '../../../src/small/leaf';
+import { makePage, smallWork, windowOf } from '../../../src/small/pages';
+import { pond } from '../../../src/small/pond';
+import { SMALL_SCENES, cameraAt, frameOf, halfOf, smallScene } from '../../../src/small/scenes';
+import { poseAt } from '../../../src/small/way';
 
 Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8, STORAGE: 128 } });
 interface Buf { label: string; size: number; last?: Float32Array }

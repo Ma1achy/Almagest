@@ -1,15 +1,14 @@
 /** A list's lines, and how one of the engine's controls becomes a line. */
-import type { Where } from '../names/where';
 import type { Control, Value } from './schema';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import * as say from './say';
 
-/** A galaxy as its scene has it (makers/galaxy/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
+/** A galaxy as its scene has it (photometric/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
 export interface Form { arms: number; armStrength: number; pitchDeg: number; flocc: number; bulge: number; bulgeFlat: number; bar: number; barLen: number; ring: number; ringR: number; dust: number; tilt: number; merging?: boolean }
 /** `sun`: where the light comes from in the picture: right, down, towards the eye. */
 export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'nebula' | 'picture'; ring?: boolean; heat?: string; /** Of a galaxy: its own form. */ form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
-  id: string; name: string; text?: string; where?: Where;
+  id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;
   /** What it was before it was changed, and where that stood in its range. */ was?: { text: string; share?: number };
   /** The text is these keys, drawn as caps. `none`: a key was taken away here. `wait`: the next one pressed is taken. */ caps?: string[]; none?: boolean; wait?: boolean;
@@ -27,7 +26,7 @@ export interface Row {
   picture?: Picture;
   /** A word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
   /** How large or high it is: on the bottom line while it is lit. */ size?: string;
-  group?: string; differs?: string;
+  /** The heading it stands under in Find. */ group?: string;
   /** Said to those who hear the page. */ says?: string;
   /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; /** What Right does, where the line cannot be turned. */ right?: [name: string, go: () => void]; spot?: [lat: number, lon: number];
   /** While several are chosen: whether this one is. */ chosen?: boolean;
@@ -92,17 +91,3 @@ export function rowOf(c: Control, e: Edits): Row {
   return row;
 }
 export const choicesOf = (c: Control, e: Edits, done: () => void): Row[] => optionsOf(c).map(([name, v]) => ({ id: 'choice-' + name, name, lit: c.read!() === v, run: () => { e.write(c, v, false); done(); }, does: 'Choose' }));
-export function albumLines(pictures: readonly Picture[], day: boolean): { label: string; at: number[] }[] {
-  const out: { label: string; at: number[] }[] = [], groups = new Map<string, number[]>();
-  pictures.forEach((x, i) => { const k = day ? say.date(x.when, false) : x.name || 'No name'; groups.set(k, [...groups.get(k) ?? [], i]); });
-  for (const [label, l] of groups) for (let i = 0; i < l.length; i += 4) out.push({ label: i ? '' : label, at: l.slice(i, i + 4) });
-  return out;
-}
-
-export function proofRows(menu: import('./digicam').Digicam, suites: Row[]): Row[] {
-  const rows: Row[] = [];
-  if (menu.engine) rows.push({ id: 'proof', name: 'Engine proof', does: 'Open',
-    run: () => menu.heard(menu.runCommand('proof'), 'The proof tour did not open') });
-  if (suites.length) rows.push({ id: 'head-bench', name: 'Benchmark', head: true }, ...suites);
-  return rows;
-}

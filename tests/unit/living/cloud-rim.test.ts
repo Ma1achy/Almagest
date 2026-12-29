@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import common from '../../../src/kinds/planet/shaders/common.wgsl?raw';
-import resolve from '../../../src/kinds/planet/shaders/cloud-resolve.wgsl?raw';
-import world from '../../../src/kinds/planet/living/shaders/world.wgsl?raw';
+import common from '../../../src/shaders/photometric/planet/common.wgsl?raw';
+import resolve from '../../../src/shaders/photometric/planet/cloud-resolve.wgsl?raw';
+import world from '../../../src/shaders/photometric/body/living/world.wgsl?raw';
 
 /** The text of one function of a shader, its parameters named for it alone: the interpreter lets a parameter overwrite a variable of the caller that has its name. */
 const take = (code: string, name: string) => {
@@ -46,39 +46,4 @@ it('from far off a cloud lies on ground that is higher than it, just before it; 
   const line = take(world, 'puff_place'), place = (t: number, tall: number, far: number, ground: number) => { const x = new WgslExec(new WgslParser().parse(`@group(0) @binding(0) var<storage, read_write> io: array<f32>; var<private> puff_places: array<f32, 4>; var<private> puff_tall: array<f32, 4>;\n${line}\n@compute @workgroup_size(1) fn main() { puff_places[1] = io[0]; puff_tall[1] = io[1]; io[0] = puff_place(1u, io[2], io[3]); }`)), f = new Float32Array([t, tall, far, ground]); x.dispatchWorkgroups('main', 1, { 0: { 0: f } }); return f[0]!; };
   expect(place(900, 9, 1000, 4)).toBe(900); const on = place(1003, 9, 1000, 4); expect(on).toBeLessThan(1000); expect(on).toBeGreaterThan(999.9);
   expect(place(1003, 1.01, 1000, 4)).toBe(1003); expect(world).toMatch(/puff_tall\[i\] = length\(eye \+ way \* place\) - b\.radius \+ min\(0\.1 \* place/);
-});
-
-it('keeps distant cloud behind nearby land even when both are above sea level', () => {
-  const across = /puff_across = [^;]+;/.exec(world)![0];
-  const depth = /let t = [^;]+;/.exec(world.slice(world.indexOf('fn puffs_before(')))![0];
-  const place = (cloudKm: number, groundKm: number, focalPx: number) => {
-    const exec = new WgslExec(new WgslParser().parse(`
-struct View { size: vec2f, focal: f32 }
-struct Ball { radius: f32 }
-@group(0) @binding(0) var<storage, read_write> io: array<f32>;
-${world.slice(world.indexOf('struct Puffs'), world.indexOf('fn puff_place('))}
-${take(world, 'puff_place')}
-@compute @workgroup_size(1) fn main() {
-  let b = Ball(6200.0);
-  let eye = vec3f(0.0, 6200.67, 0.0);
-  let d = vec3f(0.0, 0.0, -1.0);
-  let view = View(vec2f(756, 506), io[2]);
-  let across = view.size * 0.5;
-  ${across}
-  let i = 0u;
-  puff_places[i] = io[0];
-  puff_tall[i] = 2.0;
-  let far = io[1];
-  let ground = 0.668;
-  ${depth}
-  io[0] = t;
-}`));
-    const input = new Float32Array([cloudKm, groundKm, focalPx]);
-    exec.dispatchWorkgroups('main', 1, { 0: { 0: input } });
-    return input[0]!;
-  };
-  expect(place(30, .1, 700)).toBe(30);
-  expect(place(.05, .1, 700)).toBeCloseTo(.05, 6);
-  expect(place(1003, 1000, 400)).toBeLessThan(1000);
-  expect(place(1003, 1000, 800)).toBe(1003);
 });

@@ -1,8 +1,8 @@
 /** The names of the places that stand in no list. That each of them opens: by-name-1 to 4. */
 import { expect, it } from 'vitest';
-import { LAND_VIEWS } from '../../../src/kinds/planet/land/views';
+import { LAND_VIEWS } from '../../../src/photometric/body/land/views';
 import accepted from '../../../src/ui/accepted.json';
-import { SYSTEMS, systemOf } from '../../../src/kinds/planet/living/scenes';
+import { SYSTEMS, systemOf } from '../../../src/photometric/body/living/scenes';
 import { NAMED, namedPlace } from '../../../src/ui/by-name';
 import { rig } from './rig';
 

@@ -1,8 +1,8 @@
 /** The page of one kind of hand in Settings, Controls. It comes with the engine. */
-import { SLOTS, groupOf, type ActionId, type Slot } from './controls/actions';
-import { deviceOf, type Binding } from './controls/inputs';
-import { words } from './controls/names';
-import { FEEL, LIMITS } from './controls/profile';
+import { SLOTS, groupOf, type ActionId, type Slot } from '../controls/actions';
+import { deviceOf, type Binding } from '../controls/inputs';
+import { words } from '../controls/names';
+import { FEEL, LIMITS } from '../controls/profile';
 import type { Digicam } from './digicam';
 import type { Row } from './rows';
 import * as say from './say';

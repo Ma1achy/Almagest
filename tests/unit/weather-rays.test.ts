@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import picture from '../../src/kinds/weather/march/picture.wgsl?raw';
-import { nextTiles, RAYS, restOf } from '../../src/kinds/weather/layer';
+import picture from '../../src/weather/march/picture.wgsl?raw';
+import { nextTiles, RAYS, restOf } from '../../src/weather/layer';
 
 const take = (name: string) => { const i = picture.indexOf(`fn ${name}(`); return picture.slice(i, picture.indexOf('\n', i)); };
 /** noise.rs `hash`, and the sample places of render.rs `draw` with 16 samples a pixel. */

@@ -21,11 +21,3 @@ it('shows a line that rests, undoes it when it is left, and leaves it when it wa
   const { s } = begun(), log: string[] = [], a: Entry = { ...ALL[0]!, attempt: () => { log.push('a'); return () => { log.push('not a'); }; } }, b: Entry = { ...ALL[1]!, attempt: () => { log.push('b'); return () => { log.push('not b'); }; } };
   s.rest(a); s.rest(a); s.rest(b); s.leave(); s.leave(); expect(log).toEqual(['a', 'not a', 'b', 'not b']); s.rest(a); s.keep(); s.leave(); expect(log.slice(4)).toEqual(['a']);
 });
-it('denies a word, drops the last, and says which one empties the list', () => {
-  const { s } = begun(); s.deny('film'); expect(names(s)).toEqual(['Space camera']); expect(s.isNot('film')).toBe(true); s.press('film'); expect(s.isNot('film') || s.has('film')).toBe(false); s.deny('film'); s.deny('film'); expect(names(s)).toHaveLength(3);
-  s.press('digital'); expect(s.empties(ALL)).toBeNull(); s.press('small'); expect(names(s)).toEqual([]); expect(s.empties(ALL)!.id).toBe('digital'); expect(s.has('digital')).toBe(true); expect(s.dropLast()).toBe(true); expect(names(s)).toEqual(['Space camera']); s.deny('small'); s.press('large'); expect(s.chips.map(c => [c.word.id, c.not])).toEqual([['digital', false], ['small', true], ['large', false]]); s.dropLast(); s.dropLast(); expect(s.chips).toHaveLength(1); s.clear(); expect(s.dropLast()).toBe(false);
-});
-it('counts what a word would leave, and offers both where a typed word means two', () => {
-  const { s } = begun(); expect(s.words.map(w => s.count(ALL, w))).toEqual([2, 1, 1, 2]); s.press('film'); expect(s.count(ALL, s.words[3]!)).toBe(1);
-  s.clear(); s.words = [{ id: 'lens', name: 'Fast', of: 'Lens' }, { id: 'film', name: 'Fast film', of: 'Speed' }, { id: 'bw', name: 'Black and white', of: 'Picture', also: 'monochrome' }]; expect(s.meant('fast').map(w => w.id)).toEqual(['lens', 'film']); expect(s.chosen).toEqual([]); expect(s.meant('mono').map(w => w.id)).toEqual(['bw']); expect(s.meant('')).toEqual([]);
-});

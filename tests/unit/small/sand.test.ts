@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import OLD from './sand.json';
-import { OLD_BED, address, grain, heights, lay, sample, sight } from '../../../src/kinds/small/sand';
+import { OLD_BED, address, grain, heights, lay, sample, sight } from '../../../src/small/sand';
 
 /** What sand.cpp of cloud/inner-zoom has at the same pixels, by the same draws of chance; one sample each. */
 describe('a bed of sand is the old one', () => {

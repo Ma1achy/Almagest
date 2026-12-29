@@ -1,10 +1,10 @@
 /** The lands of cloud/niches: the same numbers as its own program gave, and a living place of them. */
 import { beforeEach, expect, it } from 'vitest';
-import { solved, type LandName, PLANT_WORDS } from '../../../src/makers/ground/niches';
-import { keptOf } from '../../../src/makers/ground/kept';
-import { livingPlace } from '../../../src/makers/flora/sites/all';
+import { solved, type LandName, PLANT_WORDS } from '../../../src/ground/niches';
+import { keptOf } from '../../../src/ground/kept';
+import { livingPlace } from '../../../src/flora/sites/all';
 import { PLANT, type PlantId } from '../../../src/kinds/herb/plants';
-import { TREES } from '../../../src/makers/flora/trees/all';
+import { TREES } from '../../../src/flora/trees/all';
 import { mesh, tilesOf } from '../../../src/kinds/rock-roof/index';
 import old from './niches.old.json';
 

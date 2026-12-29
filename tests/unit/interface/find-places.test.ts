@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
-import { SearchPage, farOnce } from '../../../src/ui/search-page';
+import { SearchPage } from '../../../src/ui/search-page';
 import { grouped } from '../../../src/ui/sift';
 import { worthSeeing } from '../../../src/ui/worth-seeing';
 import { heldStars } from './held-stars';
@@ -25,12 +25,7 @@ it('stands in groups, and says what is worth seeing before one types', () => {
   expect(new Set(Array.from({ length: 12 }, (_, i) => worthSeeing({ ...l, galaxy: { scene: 'spiral', seed: i } }, 1).map(w => w.ask).join())).size).toBeGreaterThan(4); expect(worthSeeing({ ...l, stars: [], place: undefined }, 1)).toEqual([]);
 });
 it('answers a misspelt wish, also when the stars come after the page has opened', async () => {
-  for (const late of [false, true]) { const { m, come } = begun(late); m.typed('rigned plante'); m.rows(); if (late) { await until(() => m.rows().some(r => r.name.startsWith('No stars at hand'))); come(); } await until(() => { m.touch(); return m.rows().some(r => r.id.startsWith('hit-')); }); const hit = m.rows().find(r => r.id.startsWith('hit-'))!; expect(hit.sign!.ring).toBe(true); expect(m.rows()[m.page!.row]!.id).toBe(hit.id); expect(m.rows().find(r => r.head)!.name).toMatch(/^Near other stars/); }
-});
-it('says a distance once where it is the same for all, and then what sets them apart', () => {
-  const row = (name: string, lead: string, differs: string) => ({ id: name, name, lead, differs }), head = { id: 'h', name: 'Near other stars', head: true };
-  expect(farOnce([head, row('A', '9 light years', '2 moons'), row('B', '9 light years', '1.4 Earths'), row('C', '9 light years', '')]).map(r => [r.name, r.lead])).toEqual([['Near other stars, 9 light years', undefined], ['A', '2 moons'], ['B', '1.4 Earths'], ['C', undefined]]);
-  const mixed = [head, row('A', '9 light years', 'x'), row('B', '9 light years', 'y'), row('C', '11 light years', 'z')]; expect(farOnce(mixed)).toEqual(mixed);
+  for (const late of [false, true]) { const { m, come } = begun(late); m.typed('rigned plante'); m.rows(); if (late) { await until(() => m.rows().some(r => r.name.startsWith('No stars at hand'))); come(); } await until(() => { m.touch(); return m.rows().some(r => r.id.startsWith('hit-')); }); const hit = m.rows().find(r => r.id.startsWith('hit-'))!; expect(hit.sign!.ring).toBe(true); expect(m.rows()[m.page!.row]!.id).toBe(hit.id); expect(m.rows().find(r => r.head)!.name).toBe('Near other stars'); }
 });
 it('offers the nearest when nothing is like it', async () => {
   const { m } = begun(); m.typed('zzzzqqq'); m.rows(); await until(() => m.rows().some(r => r.id === 'nothing')); expect(m.rows().map(r => r.name).slice(0, 2)).toEqual(['Nothing like that', 'Nearest']); expect(m.rows().filter(r => !r.head)).toHaveLength(3);

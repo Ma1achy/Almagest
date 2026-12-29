@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inIce } from '../../../src/kinds/small/bacterium';
+import { inIce } from '../../../src/small/bacterium';
 import gold from './bacterium.json';
 
 // bacterium.json: cloud/inner-zoom, sea.py, in_ice, run on 25 December 2026.
