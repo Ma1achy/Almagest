@@ -29,7 +29,7 @@ async function serve(root) {
 }
 // This branch draws its march inside encodeUnits; the shared hook wants the method ksMarch that the shells lane made of it. Same calls, same order.
 const ownMarch = () => ({ name: 'own-march', enforce: 'pre', transform(code, id) {
-  if (!id.split('?')[0].endsWith('/engine/volume/dust-volume.ts')) return;
+  if (!id.split('?')[0].endsWith('/photometric/dust-volume.ts')) return;
   if (!/\bksMarch\(/.test(code)) {
     const a = code.indexOf('        const kp = { ...this.ksPipes!, ...layers?.pipes };'), end = '          p.dispatchWorkgroupsIndirect(ind, 48);\n        }\n', b = code.indexOf(end, a) + end.length, m = code.lastIndexOf('  private encodeUnits('), at = code.lastIndexOf('  /**', m);
     if (a < 0 || b < a || m < 0) throw Error('own-march: the march is not where it was');
@@ -40,7 +40,7 @@ const ownMarch = () => ({ name: 'own-march', enforce: 'pre', transform(code, id)
   }
   return handMarch().transform(code, id);
 } });
-if (process.argv[2] === '--check') { const id = resolve(process.argv[3], 'src/engine/volume/dust-volume.ts'), { transformWithEsbuild } = await import('vite'); const out = ownMarch().transform(readFileSync(id, 'utf8'), id).code; await transformWithEsbuild(out, 'x.ts'); console.log('march handed over', out.split('ksMarch(').length - 1, 'places'); process.exit(0); }
+if (process.argv[2] === '--check') { const id = resolve(process.argv[3], 'src/photometric/dust-volume.ts'), { transformWithEsbuild } = await import('vite'); const out = ownMarch().transform(readFileSync(id, 'utf8'), id).code; await transformWithEsbuild(out, 'x.ts'); console.log('march handed over', out.split('ksMarch(').length - 1, 'places'); process.exit(0); }
 // SOFT: a software chip, whose own times mean nothing. PACED with it: the guard's path is tried there, without its limits.
 const PACED = !process.env.SOFT || !!process.env.PACED;
 /** What the canvas shows, as a PNG. A paced page draws into a texture of its own, so a screenshot would be empty. */
@@ -101,7 +101,7 @@ try {
     for (const view of job.shots ? job.views ?? [null] : []) {
       const pose = view?.camera ?? await page.evaluate(() => structuredClone(window.__galaxySession.state().camera));
       for (const shot of job.shots) {
-        await page.evaluate(([x, c]) => { globalThis.__doing = 'shot ' + (x.id ?? ''); const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); if (x.raise) s.setInstrument({ obs: { autoExposure: false, displayGainMult: (s.state().obs.displayGainMult ?? 1) * x.raise } }); const e = structuredClone(c); e.flyPos[0] += 1e-6 * (1 + (x.dbg ?? 0)); s.setCamera(e); }, [shot, pose]);
+        await page.evaluate(([x, c]) => { globalThis.__doing = 'shot ' + (x.id ?? ''); const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); if (x.raise) s.setInstrument({ obs: { autoExposure: false, exposureScale: s.state().obs.exposureScale * x.raise } }); const e = structuredClone(c); e.flyPos[0] += 1e-6 * (1 + (x.dbg ?? 0)); s.setCamera(e); }, [shot, pose]);
         await page.waitForTimeout(1500);
         await page.waitForFunction(() => window.__galaxySession.telemetry()?.dustAccumulating === false, null, { timeout: 60000, polling: 250 }).catch(() => console.log(job.id, 'still accumulating'));
         await page.waitForTimeout(800);

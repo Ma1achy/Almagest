@@ -4,11 +4,11 @@
 
 import { heard } from '../core/spawn';
 import { gaveUp } from './say';
-import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../app/bench/runner';
-import { BrowserHost } from '../app/bench/browser-host';
-import { SessionEngine } from '../app/bench/session-engine';
-import { SUITES, findSuite, restrictSuite } from '../app/bench/scenarios';
-import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../app/bench/schema';
+import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
+import { BrowserHost } from '../bench/browser-host';
+import { SessionEngine } from '../bench/session-engine';
+import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
+import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
 import { downloadBlob } from './download';
 import type { Digicam } from './digicam';
@@ -153,8 +153,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
         cancelled: () => cancelled,
         onProgress: p => {
-          // Started from a link or after a reload, the suite draws before the page's own first picture has come to rest.
-          if (p.run > 0 || /(flight|hold)$/.test(p.stage)) ui.reveal();
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
@@ -182,7 +180,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     if (abortReason && !cancelled) {
       // Nothing can be drawn: the message stays, with the file to take along before the browser is closed.
       ui.fault = ended = {text: abortReason, label: 'Save report', retry: () => save(report)};
-      ui.console.error(abortReason, { label: 'Save report', act: () => save(report), actionId: 'bench-report' });
       ui.touch(); draw();
       return;
     }
@@ -198,11 +195,8 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     heard(begin(...of).catch((error: unknown) => {
       state.running = false; ui.running = null;
       const report = state.report === before ? null : state.report;
-      if (report) {
-        ui.fault = ended = {text: 'The benchmark broke off. Its report can be saved.', label: 'Save report', retry: () => save(report)};
-        ui.console.error('The benchmark broke off. Its report can be saved.', { label: 'Save report', act: () => save(report), actionId: 'bench-report' });
-      }
-      else ui.console.error('The benchmark broke off');
+      if (report) ui.fault = ended = {text: 'The benchmark broke off. Its report can be saved.', label: 'Save report', retry: () => save(report)};
+      else ui.tell('The benchmark broke off', 'amber', 8000);
       ui.touch(); draw();
       throw error;
     }), 'The benchmark ended in an error');
