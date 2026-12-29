@@ -6,7 +6,9 @@ import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { BodyClass, InsideBodyInput, TectonicRegime } from './records';
 
 // source: Turcotte & Schubert 2002 Geodynamics Table 4.2 bulk silicate Earth radiogenic power at 4.5 Gyr (~5.0e-12 W/kg)
-const SILICATE_RADIOGENIC_W_KG = 5.0e-12;
+export const SILICATE_RADIOGENIC_W_KG = 5.0e-12;
+// source: Turcotte & Schubert 2002, thermal conductivity of rock about 4 W/mK.
+export const ROCK_CONDUCTIVITY_WMK = 4;
 
 // source: Turcotte & Schubert 2002 radiogenic decay (U-238 4.468 Gyr, U-235 0.704 Gyr, Th-232 14.05 Gyr, K-40 1.248 Gyr)
 export function radiogenicDecayFactor(ageGyr: number): number {

@@ -1,6 +1,7 @@
 import { emptyInventory, inventory, totalMass, type Inventory } from '../../../../universe/elements';
 import type { InsideBodyInput, ShellZone } from '../records';
 import { giantStructure } from './envelope';
+import { shellMetricsOf } from '../../../../core/physics/dynamics/hydrostatic';
 
 function hHeEnvelopeInventory(): Inventory {
   const inv = emptyInventory();
@@ -46,14 +47,7 @@ export function giantZones(input: InsideBodyInput, envelope: ReturnType<typeof g
   const iceInv = iceMantleInventory();
   const coreInv = rockCoreInventory();
 
-  const massBetween = (r0: number, r1: number): number => {
-    const idxAt = (r: number) => Math.min(grid.count - 1, Math.max(0, Math.round((r / meanRadiusM) * (grid.count - 1))));
-    return Math.max(0, (grid.enclosedMassKg[idxAt(r1)]! - grid.enclosedMassKg[idxAt(r0)]!) / input.massKg);
-  };
-  const meanRhoBetween = (r0: number, r1: number): number => {
-    const vol = (4 * Math.PI / 3) * (r1 ** 3 - r0 ** 3);
-    return vol > 0 ? (massBetween(r0, r1) * input.massKg) / vol : 1000;
-  };
+  const { massBetween, rhoBetween: meanRhoBetween } = shellMetricsOf(grid, meanRadiusM, input.massKg);
 
   const zones: ShellZone[] = [];
   const pushZone = (z: ShellZone) => {

@@ -1,5 +1,6 @@
 import { conductiveIceM } from '../../../../core/physics/matter/lid';
 import { constantHeatK } from '../../../../core/physics/matter/vapour';
+import { ROCK_CONDUCTIVITY_WMK } from '../heat';
 
 export interface RingSample {
   readonly kelvin: number;
@@ -31,8 +32,8 @@ export interface Band {
 
 // source: water is liquid at the surface between its freezing and, under a mild air, about 340 K. ESTIMATE of where leaves and films can live.
 const LIQUID_FROM_K = 273.15, LIQUID_TO_K = 340;
-// source: conductivity of rock about 4 W/mK and a lid that flows below about 1600 K (Turcotte & Schubert 2002). THEORY for other worlds.
-const ROCK_WMK = 4, FLOWS_K = 1600;
+// source: a lid flows below about 1600 K (Turcotte & Schubert 2002). THEORY for other worlds.
+const FLOWS_K = 1600;
 
 const mean = (all: readonly number[]) => all.reduce((sum, x) => sum + x, 0) / all.length;
 
@@ -45,7 +46,7 @@ export function bandOf(fromSubstellarDeg: number, samples: readonly RingSample[]
     rainMYr: mean(samples.map(s => s.rainMYr)), towardStarMS: mean(samples.map(s => s.towardStarMS)),
     seaShare: mean(samples.map(s => Number(s.sea))), iceShare: mean(samples.map(s => Math.max(s.seaIce, s.snowCover))),
     liquidShare: mean(samples.map(s => Number(liquid(s)))),
-    lidM: icy ? conductiveIceM(kelvin, heatWm2) : heatWm2 > 0 ? ROCK_WMK * Math.max(0, FLOWS_K - kelvin) / heatWm2 : 0,
+    lidM: icy ? conductiveIceM(kelvin, heatWm2) : heatWm2 > 0 ? ROCK_CONDUCTIVITY_WMK * Math.max(0, FLOWS_K - kelvin) / heatWm2 : 0,
     lidIsIce: icy,
   };
 }

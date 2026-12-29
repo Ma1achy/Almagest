@@ -1,7 +1,7 @@
 import type { DynamoRegion, HeatBudget, InsideBodyInput, InsideProfile } from '../records';
 import { surfaceHeat } from '../heat';
 import { rockyLayers } from '../layers';
-import { coreState } from '../core';
+import { coreConvectionMS, coreState } from '../core';
 import { rockyZones } from '../shells';
 import { labelZones, splitIces } from '../ices';
 
@@ -27,10 +27,9 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
   const dynamoInnerM = innerCoreRadiusM;
   const shellThicknessM = Math.max(0, dynamoOuterM - dynamoInnerM);
   const outerCoreDensity = shellThicknessM > 0 ? meanRhoBetween(dynamoInnerM, dynamoOuterM) : 1e4;
-  // source: Christensen & Aubert 2006 GJI 166, 97 convective velocity scaling u ~ (F_B / rho)^0.4 * P_rot^0.2
   const absSpinS = Math.max(100, Math.abs(input.spinPeriodS));
   const convectiveVelocityMs = coreBuoyancyFluxWm2 > 0 && shellThicknessM > 0
-    ? 5e-4 * ((coreBuoyancyFluxWm2 / 0.03) ** 0.4) * ((absSpinS / 86400) ** 0.2)
+    ? coreConvectionMS(coreBuoyancyFluxWm2, absSpinS)
     : 0;
   const localRossby = shellThicknessM > 0 && convectiveVelocityMs > 0
     ? (convectiveVelocityMs * absSpinS) / (2 * Math.PI * shellThicknessM)

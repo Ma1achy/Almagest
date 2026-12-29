@@ -1,3 +1,4 @@
+import { shellMetricsOf } from '../../../core/physics/dynamics/hydrostatic';
 import type { InsideBodyInput, ShellZone } from './records';
 import { surfaceHeat } from './heat';
 import { rockyLayers } from './layers';
@@ -9,7 +10,7 @@ export function rockyZones(
   layers: ReturnType<typeof rockyLayers>,
   core: ReturnType<typeof coreState>,
 ) {
-  const { ironShare, meanRadiusM, meanDensity, surfaceFluxWm2 } = surface;
+  const { ironShare, meanRadiusM, surfaceFluxWm2 } = surface;
   const { coreInv, mantleInv, crustInv, waterInv, crustThickM, grid, coreRadiusM, rockTopM } = layers;
   const {
     innerCoreRadiusM, perovskiteRadiusM, iceShellThicknessM, oceanBottomRadiusM,
@@ -20,16 +21,7 @@ export function rockyZones(
     if (z.outerRadiusM > z.innerRadiusM + 1) zones.push(z);
   };
 
-  const massBetween = (r0: number, r1: number): number => {
-    const idxAt = (r: number) => Math.min(grid.count - 1, Math.max(0, Math.round((r / meanRadiusM) * (grid.count - 1))));
-    const m0 = grid.enclosedMassKg[idxAt(r0)]!;
-    const m1 = grid.enclosedMassKg[idxAt(r1)]!;
-    return Math.max(0, (m1 - m0) / input.massKg);
-  };
-  const meanRhoBetween = (r0: number, r1: number): number => {
-    const vol = (4 * Math.PI / 3) * (r1 ** 3 - r0 ** 3);
-    return vol > 0 ? (massBetween(r0, r1) * input.massKg) / vol : meanDensity;
-  };
+  const { massBetween, rhoBetween: meanRhoBetween } = shellMetricsOf(grid, meanRadiusM, input.massKg);
 
   if (coreRadiusM > 1) {
     if (innerCoreRadiusM > 1) {

@@ -3,17 +3,18 @@ import { integrateHydrostaticGrid } from '../../../../core/physics/dynamics/hydr
 import { emptyInventory, inventory, totalMass, type Inventory } from '../../../../universe/elements';
 import { solid } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../../universe/systems/record';
-import { coreState } from '../core';
+import { coreConvectionMS, coreState } from '../core';
 import { EOS } from '../eos';
-import { radiogenicDecayFactor, surfaceHeat } from '../heat';
+import { radiogenicDecayFactor, ROCK_CONDUCTIVITY_WMK, SILICATE_RADIOGENIC_W_KG, surfaceHeat } from '../heat';
 import { labelZones } from '../ices';
+import { shellMetricsOf } from '../../../../core/physics/dynamics/hydrostatic';
 import type { DynamoRegion, HeatBudget, InsideBodyInput, InsideProfile, Mineral, ShellZone } from '../records';
 import { carbonShares } from './carbon-mix';
 
 // source: Kennedy & Kennedy 1976 J. Geophys. Res. 81, 2467, graphite turns to diamond at P = 1.94 GPa + 2.5 MPa per °C.
 export const diamondFromPa = (warmthK: number) => 1.94e9 + 2.5e6 * Math.max(0, warmthK - 273.15);
-// source: thermal conductivity, silicate mantle 4 W/mK (Turcotte & Schubert 2002), silicon carbide and diamond at mantle warmth about 50 and 150 W/mK, from memory. THEORY.
-const CONDUCTS_WMK = { silicate: 4, carbide: 50, free: 150 } as const;
+// source: thermal conductivity, silicon carbide and diamond at mantle warmth about 50 and 150 W/mK, from memory. THEORY.
+const CONDUCTS_WMK = { silicate: ROCK_CONDUCTIVITY_WMK, carbide: 50, free: 150 } as const;
 // source: ESTIMATE after Unterborn et al. 2014 ApJ 793, 124: stiff, well conducting carbon mantles give little melt and lose their heat fast. THEORY.
 const MELTS_AS_SILICATE = 1;
 // source: ESTIMATE, a core stirred by under a hundredth of the heat its adiabat carries holds no dynamo.
@@ -77,7 +78,7 @@ export function solveCarbonInside(input: InsideBodyInput, mantle: Inventory): In
   const coolingTauGyr = rocky.coolingTauGyr / faster;
   const secularW = rocky.secularAtAgeW * det.exp(input.ageGyr / Math.max(0.08, rocky.coolingTauGyr))
     * (rocky.coolingTauGyr / coolingTauGyr) * det.exp(-input.ageGyr / Math.max(0.02, coolingTauGyr));
-  const radiogenicW = input.massKg * (1 - layers.iron) * (1 - layers.shares.free) * 5.0e-12 * radiogenicDecayFactor(input.ageGyr);
+  const radiogenicW = input.massKg * (1 - layers.iron) * (1 - layers.shares.free) * SILICATE_RADIOGENIC_W_KG * radiogenicDecayFactor(input.ageGyr);
   const surfaceOutflowW = radiogenicW + secularW + rocky.tidalW;
   const surfaceFluxWm2 = surfaceOutflowW / areaM2;
   const volcanicFluxKm3Yr = rocky.volcanicFluxKm3Yr * layers.shares.silicate * MELTS_AS_SILICATE;
@@ -92,16 +93,15 @@ export function solveCarbonInside(input: InsideBodyInput, mantle: Inventory): In
 
   let graphiteFromM = meanRadiusM;
   for (let i = grid.count - 1; i >= 0 && grid.pressurePa[i]! < diamondFromPa(input.surfaceWarmthK + 1000); i--) graphiteFromM = grid.radiusM[i]!;
-  const massWithin = (r: number) => grid.enclosedMassKg[Math.min(grid.count - 1, Math.max(0, Math.round((r / meanRadiusM) * (grid.count - 1))))]!;
+  const { massBetween, rhoBetween } = shellMetricsOf(grid, meanRadiusM, input.massKg);
   const zones: ShellZone[] = [];
   const shell = (name: string, innerRadiusM: number, outerRadiusM: number, matter: ShellZone['matter'], mineral: Mineral | undefined,
     conductivity: number, elements: Inventory, phase: ShellZone['phase'] = 'solid') => {
     if (outerRadiusM <= innerRadiusM + 1) return;
-    const held = massWithin(outerRadiusM) - massWithin(innerRadiusM);
     zones.push({
       name, innerRadiusM, outerRadiusM, matter, ...mineral && { mineral }, phase, elements,
-      convection: 'conductive', burning: 'none', massShare: held / input.massKg,
-      meanDensityKgM3: held / (4 * Math.PI / 3 * (det.whole(outerRadiusM, 3) - det.whole(innerRadiusM, 3))),
+      convection: 'conductive', burning: 'none', massShare: massBetween(innerRadiusM, outerRadiusM),
+      meanDensityKgM3: rhoBetween(innerRadiusM, outerRadiusM),
       electricalConductivitySm: conductivity,
     });
   };
@@ -117,8 +117,7 @@ export function solveCarbonInside(input: InsideBodyInput, mantle: Inventory): In
 
   const spinS = Math.max(100, Math.abs(input.spinPeriodS));
   const shellM = Math.max(0, coreRadiusM - innerM);
-  const convectiveVelocityMs = core.coreBuoyancyFluxWm2 > 0 && shellM > 0
-    ? 5e-4 * det.pow(core.coreBuoyancyFluxWm2 / 0.03, 0.4) * det.pow(spinS / 86400, 0.2) : 0;
+  const convectiveVelocityMs = core.coreBuoyancyFluxWm2 > 0 && shellM > 0 ? coreConvectionMS(core.coreBuoyancyFluxWm2, spinS) : 0;
   const conducted = surfaceFluxWm2 / (2 * meanRadiusM * layers.conductsWmK);
   for (let i = 0; i < grid.count; i++) {
     const r = grid.radiusM[i]!;
@@ -138,7 +137,7 @@ export function solveCarbonInside(input: InsideBodyInput, mantle: Inventory): In
   const dynamo: DynamoRegion = {
     active: turning, ancientActive: core.ancientActive, shellKind: turning ? 'iron-core' : 'none',
     innerRadiusM: innerM, outerRadiusM: coreRadiusM,
-    meanDensityKgM3: shellM > 0 ? (massWithin(coreRadiusM) - massWithin(innerM)) / (4 * Math.PI / 3 * (det.whole(coreRadiusM, 3) - det.whole(innerM, 3))) : 1e4,
+    meanDensityKgM3: shellM > 0 ? rhoBetween(innerM, coreRadiusM) : 1e4,
     convectivePowerW: core.convectiveCoreW, convectiveVelocityMs,
     rossbyNumber: shellM > 0 && convectiveVelocityMs > 0 ? convectiveVelocityMs * spinS / (2 * Math.PI * shellM) : 0,
   };
