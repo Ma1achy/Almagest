@@ -1,9 +1,8 @@
-import type { Resident, MadeAt } from './resident';
 /**
  * Which things have their rows in the pool, and which made meshes. A thing enters when it is first drawn and leaves when the room is wanted and nobody has drawn it for a while. When all that is there is
  * in the picture, what is largest in it has the room: the smallest gives way, and is drawn in its coarser form. `size`: half the width of a thing over its distance.
  */
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../body/frame';
 import type { Moment } from '../../universe/clock';
 import { layoutsOf, materialsOf, rowValues } from '../compose';
 import type { Entry } from '../items';
@@ -13,6 +12,9 @@ import type { Made } from '../kind';
 import type { MaterialRowOf } from '../rows';
 import { HEAD } from './head';
 import { Pool } from './pool';
+
+export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; /** Of its joints; 0 without any. */ jointsAt: number; joints: number; bands: string; moment: Moment; last: number; /** In the last picture it was drawn in. */ size: number; /** Another number each time a thing is brought in. */ serial: number }
+export interface MadeAt extends Pick<Made, 'parts' | 'regions' | 'error'> { words: number; wordsAt: number; index: number; indexAt: number; /** Drawn without a list, for each piece. */ corners: number; last: number; size: number }
 
 /** Pictures a thing is kept for that nobody draws. */
 const KEEP = 240;

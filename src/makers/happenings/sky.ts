@@ -99,18 +99,14 @@ export function eclipses(of: SkyOf): HappeningLaw {
 }
 
 // source: Newton 1687: height of a sea in balance with the pull of a mass far off, (m / M) R^4 / d^3 (3 cos^2 z - 1) / 2; coasts and the sea's own swing are not in it.
-export const pullsOn = (world: Body, b: Body): boolean => b.id !== world.id && (b.kind === 'star' || b.about === world.id || world.about === b.id);
 export function balancedTideM({ system, world }: SkyOf, onGround: V3, t: Moment): number {
   const all = places(system, t), middle = all.get(world.id)!, up = upAt(system, world, onGround, t);
   return system.bodies.reduce((sum, b) => {
-    if (!pullsOn(world, b)) return sum;
+    if (b.id === world.id || b.kind !== 'star' && b.about !== world.id && world.about !== b.id) return sum;
     const to = sub(all.get(b.id)!, middle), away = len(to), c = dot(up, to) / away;
-    const standing = world.locked && world.orbit && world.about === b.id ? raisedM(world, b, world.orbit.a, onGround[0]) : 0;
-    return sum + raisedM(world, b, away, c) - standing;
+    return sum + b.mass / world.mass * world.radius * (world.radius / away) ** 3 * (3 * c * c - 1) / 2;
   }, 0);
 }
-// source: the ground of a world that keeps one face to another has settled into the standing part of that one's pull, so the sea does not stand above it there; the other stays over the ground's first axis (orbit.ts turnOf).
-const raisedM = (world: Body, b: Body, awayM: number, cosine: number): number => b.mass / world.mass * world.radius * (world.radius / awayM) ** 3 * (3 * cosine * cosine - 1) / 2;
 const LEAST_TIDE_M = 0.01;
 export function tides(of: SkyOf): HappeningLaw {
   const dayS = of.world.locked ? periodOf(of.system, of.world.id) : Math.abs(of.world.day), every = everyStep(dayS);

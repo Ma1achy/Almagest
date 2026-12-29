@@ -5,7 +5,7 @@ import { origins, type Law as OriginLaw, type Origin } from '../../universe/orig
 import { PHYSICS } from './constants';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, evaluateHostSuitability, lawsWithDose, ruleStarOf, type StarHost } from './host';
 import { LAW, outbreak, type Course, type RuleStar } from './rules';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export const STAR_LIFE_ORIGINS_LAW: OriginLaw = { name: 'star-life.origins', cellPc: LAW.cube, windowS: LAW.span * PHYSICS.julianYearS, many: LAW.births };
 export const MAX_OUTBREAK_REACH_PC = LAW.far;
@@ -16,7 +16,7 @@ export const NEIGHBOURS_NEEDED_PC = 2 * LAW.far;
 export type SpreadFault = { readonly kind: 'origins-range-exceeded'; readonly reachPc: number; readonly lookbackS: number; readonly message: string }
   | { readonly kind: 'neighbours-not-known'; readonly outbreaks: number; readonly needPc: number; readonly knownPc: number };
 
-export function queryNearbyOrigins(galaxySeed: number, positionPc: Vec3, now: Moment, how: Common, reachPc: number = MAX_OUTBREAK_REACH_PC, lookbackYears: number = MAX_OUTBREAK_DURATION_YEARS): Result<readonly Origin[], SpreadFault> {
+export function queryNearbyOrigins(galaxySeed: number, positionPc: V3, now: Moment, how: Common, reachPc: number = MAX_OUTBREAK_REACH_PC, lookbackYears: number = MAX_OUTBREAK_DURATION_YEARS): Result<readonly Origin[], SpreadFault> {
   if (share(how.imagined) <= 0) return succeeded([]);
   const lookbackS = lookbackYears * PHYSICS.julianYearS;
   return attempt(() => origins(galaxySeed, STAR_LIFE_ORIGINS_LAW, positionPc, reachPc, now, lookbackS, how), thrown => ({ kind: 'origins-range-exceeded', reachPc, lookbackS, message: String(thrown) }));
@@ -27,10 +27,10 @@ export const retardedMomentAtObserver = (observerMoment: Moment, distancePc: num
   distancePc > 0 ? observerMoment - steps(distancePc * PHYSICS.parsecM / PHYSICS.speedOfLightMps) : observerMoment;
 
 export interface SpreadArrival { readonly course: Course; readonly year: number }
-export interface PlacedHost { readonly host: StarHost; readonly positionPc: Vec3 }
+export interface PlacedHost { readonly host: StarHost; readonly positionPc: V3 }
 export interface StarSpreadAsk {
   readonly galaxySeed: number;
-  readonly starPositionPc: Vec3;
+  readonly starPositionPc: V3;
   readonly host: StarHost;
   readonly neighbours: readonly PlacedHost[];
   readonly neighboursWithinPc: number;

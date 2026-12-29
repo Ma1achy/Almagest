@@ -4,7 +4,7 @@ import { convert, convertVector, type Frame } from '../core/frames';
 import type { BodyScene } from '../engine/body/scene';
 import { EYES } from '../kinds/small/eyes';
 import { ladderOf, aimAt, words, type Ladder } from '../kinds/small/ladder';
-import { frameOf } from '../kinds/small/scene-frame';
+import { frameOf } from '../kinds/small/scenes';
 import { onSheet, type SmallThing } from '../kinds/small/thing';
 import { wayOff, type SheetPose } from '../kinds/small/way';
 import { turned, unit, type Rows, type V3 } from './travel';

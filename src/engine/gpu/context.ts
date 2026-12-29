@@ -1,6 +1,6 @@
 import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
-import type { Progress } from '../../core/progress';
+import type { Progress } from '../../app/progress';
 import { sanitise } from './finite';
 import { askDevice, takeDevice, mark } from './first';
 import type { BodyScene } from '../body/scene';
@@ -160,7 +160,7 @@ export class GpuContext {
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;
   /** A deferred telescope plan is ready. The session draws again. */
-  onOpticsReady?: (behind?: boolean) => void;
+  onOpticsReady?: () => void;
   phase: Phase = 'starting';
   lease?: Lease;
   paused = false;

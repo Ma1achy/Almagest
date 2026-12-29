@@ -36,17 +36,14 @@ export function fileList(): Plugin {
       }
     },
     generateBundle(_options, bundle) {
-      const all = Object.values(bundle);
-      const page = bundle['old.html']?.type === 'asset' ? bundle['old.html'] : bundle['index.html'];
+      const page = bundle['index.html'];
       if (page?.type !== 'asset') return;
-      const boot = all.find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/boot.ts')));
-      if (!boot) {
-        if (page === bundle['index.html'] && all.some(f => f.type === 'chunk' && f.isEntry && f.moduleIds.some(id => id.endsWith('/src/app/bare.ts')))) return;
-        this.error('The page has no engine to list');
-      }
+      const all = Object.values(bundle), boot = all.find(f => f.type === 'chunk' && f.moduleIds.some(id => id.endsWith('/src/app/boot.ts')));
+      if (!boot) this.error('The page has no engine to list');
       const first = new Set<string>(), walk = (file: string) => { const f = bundle[file]; if (first.has(file) || f?.type !== 'chunk') return; first.add(file); f.imports.forEach(walk); };
       walk(boot.fileName);
       first.add('assets/' + name);
+      // The page's own script is there already when the list is read.
       const supplied = new Set<string>();
       const loaded = (file: string) => {
         const f = bundle[file];
@@ -55,7 +52,7 @@ export function fileList(): Plugin {
         first.delete(file);
         f.imports.forEach(loaded);
       };
-      for (const f of all) if (f.type === 'chunk' && (f.isEntry && f.moduleIds.some(id => id.endsWith('/src/main.ts')) || f.facadeModuleId?.endsWith('/src/app/start.ts'))) loaded(f.fileName);
+      for (const f of all) if (f.type === 'chunk' && (f.isEntry && f.name === 'main' || f.facadeModuleId?.endsWith('/src/app/start.ts'))) loaded(f.fileName);
       const row = (file: string, now: 0 | 1, name: string) => { const f = bundle[file]!, body = Buffer.from(f.type === 'chunk' ? f.code : f.source as string); return [file, body.length, gzipSync(body, { level: 6 }).length, now, name]; };
       const list = [...[...first].map(f => row(f, 1, '')), ...all.flatMap(f => { const name = f.type === 'chunk' && TABLE.exec(f.facadeModuleId ?? f.moduleIds.at(-1) ?? '')?.[1]; return name ? [row(f.fileName, 0, name)] : []; })];
       page.source = String(page.source).replace('</head>', () => `<script type="application/json" id="files">${JSON.stringify(list)}</script>\n  </head>`);

@@ -1,11 +1,10 @@
-import { dipoleGauss, spotShare } from '../field/sun-rows';
 import { share, type Common } from '../../universe/common';
 import { EARTH_KG, gravity, luminosity, ownSeed, stars, type Body, type StarSystem } from '../../universe/systems/record';
 import { nitrogen as nitrogenShare, seaAir } from '../../universe/systems/sea-air';
 import { ASTROPHAGE_CELL, PHYSICS, SOLAR, liftRatio } from './constants';
-import { carbon, chooseQuarry, dose, huntersLive, nitrogen, OWNERS, quarry, survive, type Laws, type RuleStar, type RuleWorld } from './rules';
+import { carbon, chooseQuarry, dose, huntersLive, LAW, nitrogen, OWNERS, quarry, survive, type Laws, type RuleStar, type RuleWorld } from './rules';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export interface QuarryCandidateWorld {
   readonly id: string;
@@ -36,7 +35,6 @@ export interface StarHost {
   readonly spotCoverShare: number;
   readonly quietness01: number;
   readonly orbitalInclinationRad?: number;
-  readonly gasPerCm3?: number;
   readonly worlds: readonly QuarryCandidateWorld[];
 }
 
@@ -47,6 +45,7 @@ export type HostReason =
   | 'star-lacks-convective-field'
   | 'naked-ancestors-viable'
   | 'empty-shell-sinks-in-gravity'
+  | 'empty-shell-blown-out-by-light'
   | 'no-carbon-quarry-world'
   | 'shelled-astrophage-viable'
   | 'hunter-viable-on-quarry'
@@ -79,8 +78,8 @@ export function estimateStellarFieldAndQuietness(options: {
   const convective = 1 - smoothStep(0.88 * convectiveEdgeK, 1.04 * convectiveEdgeK, options.temperatureK);
   const turnoverDays = logg < 3.5 ? 60 : 12.3 / Math.sqrt(Math.max(options.luminositySuns, 1e-5));
   const rossby = rotationDays / turnoverDays;
-  const magneticDipoleG = dipoleGauss(rossby, convective);
-  const spotCoverShare = spotShare(logg, rossby, convective);
+  const magneticDipoleG = Math.min(5 * (Math.max(rossby, 0.13) / 2) ** -1.7, 500) * convective;
+  const spotCoverShare = logg < 1.5 ? 0 : 0.25 * Math.min(1, (rossby / 0.21) ** -2.25) * convective;
   const rossbyQuiet = smoothStep(0.25, 1.2, rossby);
   const ageQuiet = smoothStep(0.4, 1.5, ageGyr);
   const quietness01 = clampRange(rossbyQuiet * ageQuiet, 0, 1);
@@ -171,8 +170,8 @@ const ruleWorldOf = (world: QuarryCandidateWorld): RuleWorld => ({
   au: world.orbitAu, mass: world.massKg / EARTH_KG, p: world.surfacePressurePa / PHYSICS.barPa, co2: world.co2Share, ch4: world.ch4Share, n2: world.n2Share,
   mu: world.molarMassGPerMol, g: world.gravityMps2, wet: world.hasLiquidWater, R: world.radiusM,
 });
-export const ruleStarOf = (host: StarHost, [x, y, z]: Vec3 = [0, 0, 0]): RuleStar => ({
-  id: host.starSeed, x, y, z, L: host.luminosityW / SOLAR.luminosityW, M: host.massKg / SOLAR.massKg, Rs: host.radiusM / SOLAR.radiusM, T: host.temperatureK, worlds: host.worlds.map(ruleWorldOf), ...host.gasPerCm3 !== undefined && { gas: host.gasPerCm3 },
+export const ruleStarOf = (host: StarHost, [x, y, z]: V3 = [0, 0, 0]): RuleStar => ({
+  id: host.starSeed, x, y, z, L: host.luminosityW / SOLAR.luminosityW, M: host.massKg / SOLAR.massKg, Rs: host.radiusM / SOLAR.radiusM, T: host.temperatureK, worlds: host.worlds.map(ruleWorldOf),
 });
 export const atmosphericCarbonKg = (world: QuarryCandidateWorld): number => world.surfacePressurePa > 0 && world.gravityMps2 > 0 ? carbon(ruleWorldOf(world)) : 0;
 export const isQuarryCandidate = (world: QuarryCandidateWorld): boolean => quarry(ruleWorldOf(world));
@@ -230,13 +229,15 @@ export function evaluateHostSuitability(
   const canHoldNakedAncestors = oldEnough && quietEnough && magneticEnough;
   if (canHoldNakedAncestors) reasons.push('naked-ancestors-viable');
 
-  const floatsLow = emptyShellLift >= OWNERS.leastLift;
+  const floatsLow = emptyShellLift >= LAW.float[0];
+  const floatsHigh = emptyShellLift <= LAW.float[1];
   if (!floatsLow) reasons.push('empty-shell-sinks-in-gravity');
+  if (!floatsHigh) reasons.push('empty-shell-blown-out-by-light');
 
   const laws = lawsWithDose(lethalNitrogenBar), quarryWorldIndex = chooseQuarry(ruleStarOf(host), laws);
-  if (floatsLow && quarryWorldIndex < 0) reasons.push('no-carbon-quarry-world');
+  if (floatsLow && floatsHigh && quarryWorldIndex < 0) reasons.push('no-carbon-quarry-world');
 
-  const canHostShelledLife = floatsLow && quarryWorldIndex >= 0;
+  const canHostShelledLife = floatsLow && floatsHigh && quarryWorldIndex >= 0;
   const canOriginateShelledLife = canHoldNakedAncestors && host.ageGyr >= 1.5 && canHostShelledLife;
   if (canHostShelledLife) reasons.push('shelled-astrophage-viable');
 

@@ -7,7 +7,7 @@ import flow from '../../src/engine/volume/shaders/flow.wgsl?raw';
 import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
 import neb from '../../src/engine/volume/shaders/vt-neb.wgsl?raw';
 import dustIr from '../../src/engine/volume/shaders/dust-ir.wgsl?raw';
-import { CLIPMAP_CELL } from '../../src/universe/clipmap';
+import { CLIPMAP_CELL } from '../../src/engine/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/engine/volume/bindings';
 import { GAS_TABLE, GasParams } from '../../src/makers/galaxy/physics/dust/gas-rows';
 import { VtFrameRow, VtGasBlock, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/engine/volume/layout';

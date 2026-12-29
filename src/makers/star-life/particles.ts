@@ -10,11 +10,11 @@ import {
   shellHeatW,
   storeCapacityJ,
 } from './constants';
-import { lumpAt } from './arc';
-import { placeAt, type Flown, type OnTheWay } from './flown';
+import { hourAt, lumpAt } from './arc';
 import type { StarLifeFace } from './face';
 import { MAT_HUNGER_DECKS } from './mat';
 import { WIND } from './quarry';
+import { OWNERS } from './rules';
 
 // credit: Andy Weir, Project Hail Mary; canonical Astrophage particle record read by exp/particles with no second copy.
 export const ASTROPHAGE_PARTICLE = {
@@ -75,7 +75,7 @@ export function particleCountsOf(
   const onStarUpperDeckCount = onStarTotalCount * upperDeck.depthShare;
 
   const outboundInFlightCount = face.arc.outboundCellsPerS * face.arc.flightDurationS;
-  const inboundInFlightCount = face.arc.inboundCellsPerS * face.arc.flightBackS;
+  const inboundInFlightCount = face.arc.inboundCellsPerS * face.arc.flightDurationS;
   const inQuarryCloudCount = face.arc.outboundCellsPerS * WIND.days * PHYSICS.dayS;
 
   const totalCellCount =
@@ -83,7 +83,7 @@ export function particleCountsOf(
 
   const shellKg = ASTROPHAGE_PARTICLE.emptyShellMassKg;
   const capJ = ASTROPHAGE_PARTICLE.storeCapacityJ;
-  const { fullnessOut: meanOutFullness, fullnessBack: meanBackFullness } = face.arc;
+  const { storeOut: meanOutFullness, storeBack: meanBackFullness } = OWNERS;
   const meanQuarryFullness = 0.5 * (meanOutFullness + meanBackFullness);
 
   const totalStoredEnergyJ =
@@ -111,7 +111,10 @@ export function particleCountsOf(
   };
 }
 
-export interface StreamParticleSample extends OnTheWay {
+export interface StreamParticleSample {
+  readonly progress01: number;
+  readonly flightTimeShare01: number;
+  readonly speedMps: number;
   readonly cellsPerMeterAlongStream: number;
   readonly fullness01: number;
   readonly cellMassKg: number;
@@ -119,18 +122,49 @@ export interface StreamParticleSample extends OnTheWay {
   readonly shellThermalPowerPerCellW: number;
 }
 
-const LUMP_PHASES = [0.4, 1.7, 3.1] as const;
-export function sampleStreamParticlesAt({ face, strand, elapsedS, outbound, moment }: {
+export function sampleStreamParticlesAt(options: {
   readonly face: StarLifeFace;
-  readonly strand: Flown;
-  readonly elapsedS: number;
+  readonly pathLengthM: number;
+  readonly progress01: number;
   readonly outbound: boolean;
   readonly moment: Moment;
+  readonly epoch?: Moment;
 }): StreamParticleSample {
-  const on = placeAt(strand, elapsedS), { arc } = face, flowPerS = outbound ? arc.outboundCellsPerS : arc.inboundCellsPerS, lump = lumpAt(on.alongShare, outbound, strand.durationS, seconds(moment) / PHYSICS.dayS, LUMP_PHASES);
-  const fullness01 = outbound ? arc.fullnessOut : arc.fullnessBack, wayPowerW = outbound ? arc.petrovaPowerOutW : arc.petrovaPowerBackW, flightS = outbound ? arc.flightDurationS : arc.flightBackS;
+  const progress = Math.min(1, Math.max(0, options.progress01));
+  const flightTimeShare01 = hourAt(progress);
+  const flightS = Math.max(options.face.arc.flightDurationS, 1);
+  const halfProgress = progress < 0.5 ? progress : 1 - progress;
+  const speedMps =
+    options.face.coverMean <= 0
+      ? 0
+      : Math.sqrt((2 * options.pathLengthM / flightS * Math.sqrt(2 * halfProgress)) ** 2 + 1.2e4 ** 2);
+
+  const elapsedDays = seconds(options.moment - (options.epoch ?? 0n)) / PHYSICS.dayS;
+  const lumpFactor =
+    options.face.coverMean <= 0
+      ? 0
+      : lumpAt(progress, options.outbound, flightS, elapsedDays, [0.4, 1.7, 3.1]);
+  const flowPerS = options.outbound
+    ? options.face.arc.outboundCellsPerS
+    : options.face.arc.inboundCellsPerS;
+  const cellsPerMeterAlongStream = speedMps > 0 ? flowPerS * lumpFactor / speedMps : 0;
+
+  const fullness01 = options.outbound ? OWNERS.storeOut : OWNERS.storeBack;
+  const massKg = cellMassKg(fullness01, ASTROPHAGE_CELL);
+  const totalWayPowerW = options.outbound
+    ? options.face.arc.petrovaPowerOutW
+    : options.face.arc.petrovaPowerBackW;
+  const totalWayCells = Math.max(flowPerS * flightS, 1e-30);
+  const drivePowerPerCellW = options.face.coverMean > 0 ? totalWayPowerW / totalWayCells : 0;
+
   return {
-    ...on, fullness01, cellMassKg: cellMassKg(fullness01, ASTROPHAGE_CELL), shellThermalPowerPerCellW: ASTROPHAGE_PARTICLE.shellThermalPowerW,
-    cellsPerMeterAlongStream: on.speedMps > 0 ? flowPerS * lump / on.speedMps : 0, drivePowerPerCellW: flowPerS > 0 ? wayPowerW / (flowPerS * flightS) : 0,
+    progress01: progress,
+    flightTimeShare01,
+    speedMps,
+    cellsPerMeterAlongStream,
+    fullness01,
+    cellMassKg: massKg,
+    drivePowerPerCellW,
+    shellThermalPowerPerCellW: ASTROPHAGE_PARTICLE.shellThermalPowerW,
   };
 }

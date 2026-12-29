@@ -21,8 +21,8 @@ const ADDRESS = { galaxy: { level: 10, cell: [12, -14, -17] as Vec3, path: [0] }
 const HAIR = 1e-9;
 const BOUNDED = new Set(['share', 'surface share', 'cover', 'index', 'weight']);
 const LEAST: Record<string, number> = { K: 0, '°C': -273.15, kg: 0, 'kg/m³': 0, Pa: 0 };
-/** Differences, which may be either way. */
-const EITHER_WAY = new Set(['planet.flows', 'planet.weatherPressureAnomaly']);
+/** Differences of temperature, which may be either way. */
+const EITHER_WAY = new Set(['planet.flows']);
 
 const open = () => new FieldSource(1).host(ADDRESS);
 

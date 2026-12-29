@@ -3,7 +3,7 @@ import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widene
 import { STORE } from '../../src/core/cube';
 import { at, childFrame, PC_PER_KM } from '../../src/core/frames';
 import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../src/engine/bare-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { Jobs } from '../../src/engine/jobs';
 import { pageMaker } from '../../src/kinds/planet/land/page-maker';
 import type { PageJob } from '../../src/kinds/planet/land/work';
@@ -58,7 +58,7 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   await ask({ ...request, camera: { ...camera, azDeg: camera.azDeg + 75 } });
   let back = await ask(request);
   while (back.reading.late.length) back = await ask({ ...request, wake: true });
-  const stars = (a: BareAnswer) => a.reading.choices.filter(c => c.level !== 'web' && c.level !== 'sea');
+  const stars = (a: BareAnswer) => a.reading.choices.filter(c => c.level !== 'web');
   expect(stars(back)).toEqual(stars(there));
 }, 300000);
 

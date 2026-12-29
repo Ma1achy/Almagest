@@ -1,6 +1,5 @@
 import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick } from './engine';
 import { during, type Way } from '../journey/ride';
 import { rootOf } from '../journey/worlds';
 import { brightest } from '../journey/events';

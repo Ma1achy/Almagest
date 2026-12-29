@@ -5,7 +5,6 @@ import {
   PHYSICS,
   SOLAR,
   cellCountForCover,
-  cellMassKg,
   coatMassKg,
   crossingFlight,
   dimmedLuminosity,
@@ -14,11 +13,9 @@ import {
   feedDays,
   liftRatio,
   shellHeatW,
+  warmYears,
   type CellKind,
 } from './constants';
-import { FOUND, GAS_AT_SUN_PER_CM3, LEAVE, reachM, shareThatArrives } from './dust';
-import { legInSystem, voyage } from './flight';
-import { longerThanStraight, straightFlightS } from './flown';
 import { clampRange, expExact, exponentialWait, lnExact, sqrtExact, unitDraw, wordHash } from './random';
 
 export type Stage = 'none' | 'early' | 'bloom' | 'collapse';
@@ -45,7 +42,6 @@ export interface RuleStar {
   readonly M: number;
   readonly Rs: number;
   readonly T: number;
-  readonly gas?: number;
   readonly worlds: readonly RuleWorld[];
 }
 
@@ -57,12 +53,18 @@ export type SolSearchFault = {
 
 // source: cloud/star-life, old/rules.ts: every number as the port has it
 export const LAW = {
+  float: [0.45, 2.2] as readonly [number, number],
   divide: 6,
   quarry: 9,
   push: 10,
   landing: 1e9,
   early: 1e-6,
   bloom: 0.03,
+  ripe: 0.01,
+  speed: [0.05, 0.12] as readonly [number, number],
+  warm: 0.6,
+  land: 0.55,
+  tries: 260,
   steep: 3,
   deck: 0.05,
   seed: 0.12,
@@ -78,53 +80,14 @@ export interface Laws {
   readonly dose: number;
   readonly held: readonly [least: number, most: number];
   readonly holdsAtHome: boolean;
-  readonly leastLift: number;
-  readonly mostLift: number;
-  round(star: RuleStar, world: RuleWorld, survivalShare: number, laws: Laws): Round;
-}
-
-export interface Round {
-  readonly flight: number;
-  readonly flightBack: number;
-  readonly feed: number;
-  readonly days: number;
-  readonly rate: number;
-  readonly outJ: number;
-  readonly backJ: number;
-  readonly fullOut: number;
-  readonly fullBack: number;
-}
-const paceOf = (survivalShare: number, days: number): number => lnExact(2 * survivalShare) * 365.25 / days;
-
-const PORTED_BACK = 0.2;
-function portedRound(star: RuleStar, world: RuleWorld, survivalShare: number, { cell }: Laws): Round {
-  const flight = crossingFlight(world.au * PHYSICS.astronomicalUnitM, LAW.push).durationS / PHYSICS.dayS;
-  const feed = feedDays(star.L * SOLAR.luminosityW, star.Rs * SOLAR.radiusM, 0, cell), days = 2 * flight + feed + LAW.divide + LAW.quarry;
-  const joules = (full: number): number => drivePowerW(LAW.push, cellMassKg(full, cell)) * flight * PHYSICS.dayS;
-  return { flight, flightBack: flight, feed, days, rate: paceOf(survivalShare, days), outJ: joules(0), backJ: joules(PORTED_BACK), fullOut: 0, fullBack: PORTED_BACK };
-}
-
-// source: STAR-LIFE.md part 2 and "Born in Fire" 6.2: a cell feeds until it is full, divides, carries both cores to the carbon, and two go home on what is left
-function ownRound(star: RuleStar, world: RuleWorld, survivalShare: number, { cell }: Laws): Round {
-  const luminosityW = star.L * SOLAR.luminosityW, orbitM = world.au * PHYSICS.astronomicalUnitM, from = { starMassKg: star.M * SOLAR.massKg, starRadiusM: star.Rs * SOLAR.radiusM };
-  const straightS = straightFlightS(orbitM), longer = longerThanStraight(), out = legInSystem({ ...from, fullness: 1, durationS: longer.out * straightS }, cell), back = legInSystem({ ...from, fullness: out.fullnessLeft / 2, durationS: longer.back * straightS }, cell);
-  const feed = (1 - back.fullnessLeft) * feedDays(luminosityW, from.starRadiusM, 0, cell), flight = out.durationS / PHYSICS.dayS, flightBack = back.durationS / PHYSICS.dayS, days = flight + flightBack + feed + LAW.divide + LAW.quarry;
-  return { flight, flightBack, feed, days, rate: paceOf(survivalShare, days), outJ: out.spentJ, backJ: back.spentJ, fullOut: 1, fullBack: back.fullnessLeft };
+  readonly storeOut: number;
+  readonly storeBack: number;
 }
 
 // source: cloud/star-life, old/rules.ts and old/cell.ts
-export const PORTED: Laws = { cell: FIRST_PASS_CELL, live: [0.512, 0.545], dose: 0.06, held: [0.05, 0.10], holdsAtHome: false, leastLift: 0.45, mostLift: 2.2, round: portedRound };
-// source: `dose`: design, "Born in Fire" 16.2: any nitrogen one can measure is deadly, and the 3.5 % of Venus kills; the value within that is free. `leastLift`: an empty shell that eats 2 F and is pushed by F hovers down to a lift of a half. `held` is free
-export const OWNERS: Laws = { cell: ASTROPHAGE_CELL, get live() { const share = bookSurvival(); return [share, share] as const; }, dose: 1e-4, held: [0.0006, 0.0018], holdsAtHome: true, leastLift: 0.5, mostLift: Infinity, round: ownRound };
-
-// source: cloud/star-life, old/rules.ts: how much of a star a mat covers before it crowds itself out
-const CROWD = { least: 0.12, more: 0.30, power: 1.3 }, USUAL_CROWD = CROWD.least + CROWD.more / (1 + CROWD.power);
-// source: set so that the pace is the book's: the Sun 1 % dimmer after 9 years and 5 % after 20, as told by thescience360.com and projecthailmary.net, not read in the novel itself; of a star of the usual crowding
-export const BOOK = { years: [9, 20], cover: [0.01, 0.05], crowd: USUAL_CROWD } as const;
-export const bookRate = (): number => grown(BOOK.cover[0], BOOK.crowd, 1, BOOK.cover[1]) / (BOOK.years[1] - BOOK.years[0]);
-export const bookStart = (): number => logisticCover(BOOK.cover[0], BOOK.crowd, bookRate(), -BOOK.years[0]);
-let survival: number | undefined;
-export const bookSurvival = (): number => survival ??= expExact(bookRate() * ownRound(SOL, SOL.worlds[1]!, 1, OWNERS).days / 365.25) / 2;
+export const PORTED: Laws = { cell: FIRST_PASS_CELL, live: [0.512, 0.545], dose: 0.06, held: [0.05, 0.10], holdsAtHome: false, storeOut: 0, storeBack: 0.2 };
+// source: STAR-LIFE.md part 3 (1.5 MJ, a low dose, home in balance) and the owner's wish of a bloom that takes ages; the numbers of `live`, `dose` and `held` are ours
+export const OWNERS: Laws = { cell: ASTROPHAGE_CELL, live: [0.92, 0.96], dose: 0.015, held: [0.0006, 0.0018], holdsAtHome: true, storeOut: 1 / 3, storeBack: 1 / 6 };
 
 export function carbon(world: RuleWorld): number {
   const areaM2 = 4 * Math.PI * world.R * world.R;
@@ -137,7 +100,7 @@ export const quarry = (world: RuleWorld): boolean =>
 
 export function host(star: RuleStar, laws: Laws = PORTED): boolean {
   const lift = liftRatio(star.L * SOLAR.luminosityW, star.M * SOLAR.massKg, 0, laws.cell);
-  return lift >= laws.leastLift && lift <= laws.mostLift;
+  return lift >= LAW.float[0] && lift <= LAW.float[1];
 }
 
 export function chooseQuarry(star: RuleStar, laws: Laws = PORTED): number {
@@ -164,6 +127,18 @@ export const survive = (nitrogenBar: number, lethalDoseBar: number, steepness: n
 
 export const dose = (world: RuleWorld): number => world.n2 * Math.min(world.p, 10 * LAW.deck);
 
+export function round(star: RuleStar, world: RuleWorld, survivalShare: number, laws: Laws = PORTED): {
+  readonly flight: number;
+  readonly feed: number;
+  readonly days: number;
+  readonly rate: number;
+} {
+  const flight = crossingFlight(world.au * PHYSICS.astronomicalUnitM, LAW.push).durationS / PHYSICS.dayS;
+  const feed = feedDays(star.L * SOLAR.luminosityW, star.Rs * SOLAR.radiusM, 0, laws.cell);
+  const days = 2 * flight + feed + LAW.divide + LAW.quarry;
+  return { flight, feed, days, rate: lnExact(2 * survivalShare) * 365.25 / days };
+}
+
 export interface Course {
   readonly t0: number;
   readonly first: number;
@@ -171,7 +146,7 @@ export interface Course {
   readonly r: number;
   readonly quarry: number;
   readonly days: number;
-  readonly round: Round;
+  readonly flight: number;
   readonly hunter: number;
   readonly visit: number;
   readonly spent: number;
@@ -195,8 +170,8 @@ export function course(
   if (quarryIndex < 0) return null;
   const world = star.worlds[quarryIndex]!;
   const survivalShare = laws.live[0] + (laws.live[1] - laws.live[0]) * unitDraw(seed, star.id, 1);
-  const cycle = laws.round(star, world, survivalShare, laws);
-  const cap = CROWD.least + CROWD.more * unitDraw(seed, star.id, 2) ** CROWD.power;
+  const cycle = round(star, world, survivalShare, laws);
+  const cap = 0.12 + 0.30 * unitDraw(seed, star.id, 2) ** 1.3;
   const firstCover = LAW.landing / cellCountForCover(1, star.Rs * SOLAR.radiusM, laws.cell);
   const carbonLostPerYearKg =
     cellCountForCover(cap, star.Rs * SOLAR.radiusM, laws.cell) *
@@ -212,7 +187,7 @@ export function course(
     r: cycle.rate,
     quarry: quarryIndex,
     days: cycle.days,
-    round: cycle,
+    flight: cycle.flight,
     hunter: Infinity,
     visit: Infinity,
     spent: spentYear,
@@ -310,9 +285,6 @@ export interface ArcFlow {
   readonly out: number;
   readonly back: number;
   readonly flight: number;
-  readonly flightBack: number;
-  readonly fullOut: number;
-  readonly fullBack: number;
   readonly powerOut: number;
   readonly powerBack: number;
   readonly push: number;
@@ -346,7 +318,7 @@ export function infection(star: RuleStar, c: Course | null, year: number, laws: 
     line: 0,
     steps: 0,
     L: star.L,
-    arc: { out: 0, back: 0, flight: 0, flightBack: 0, fullOut: 0, fullBack: 0, powerOut: 0, powerBack: 0, push: 0 },
+    arc: { out: 0, back: 0, flight: 0, powerOut: 0, powerBack: 0, push: 0 },
     stored: 0,
     seed: 0,
   };
@@ -357,6 +329,8 @@ export function infection(star: RuleStar, c: Course | null, year: number, laws: 
   const cycleS = c.days * PHYSICS.dayS;
   const outPerS = 0.5 * totalCells / cycleS;
   const backPerS = outPerS * survival;
+  const shellKg = coatMassKg(laws.cell);
+  const joulesPerCell = (massKg: number): number => drivePowerW(LAW.push, massKg) * c.flight * PHYSICS.dayS;
   return {
     star: star.id,
     stage: stageOf(currentPhase),
@@ -371,12 +345,9 @@ export function infection(star: RuleStar, c: Course | null, year: number, laws: 
     arc: {
       out: outPerS,
       back: backPerS,
-      flight: c.round.flight * PHYSICS.dayS,
-      flightBack: c.round.flightBack * PHYSICS.dayS,
-      fullOut: c.round.fullOut,
-      fullBack: c.round.fullBack,
-      powerOut: outPerS * c.round.outJ,
-      powerBack: backPerS * c.round.backJ,
+      flight: c.flight * PHYSICS.dayS,
+      powerOut: outPerS * joulesPerCell(shellKg * (1 + laws.storeOut * laws.cell.storeMassOverShell)),
+      powerBack: backPerS * joulesPerCell(shellKg * (1 + laws.storeBack * laws.cell.storeMassOverShell)),
       push: LAW.push,
     },
     stored: dimmedLuminosity(star.L * SOLAR.luminosityW, 0) * currentPhase.cover - totalCells * shellHeatW(laws.cell) / 2,
@@ -489,35 +460,16 @@ const huntersArise = (star: RuleStar, quarryIndex: number, laws: Laws): boolean 
   return world !== undefined && world.p >= LEAST_BIRTH_BAR && huntersLive(world, laws);
 };
 
-export const reachPc = (star: RuleStar, { cell }: Laws = OWNERS): number => reachM(star.gas ?? GAS_AT_SUN_PER_CM3, cell) / PHYSICS.parsecM;
-export const yearsUnderWay = (distancePc: number, { cell }: Laws = OWNERS): number => voyage(distancePc * PHYSICS.parsecM, cell).durationS / PHYSICS.julianYearS;
-
-// source: free: LEAVE is what has gone for other stars when a hundredth of a star like the Sun is covered; they part by how bright each star stands in their sky
-const GONE_AT = 0.01;
-function leavesFor(star: RuleStar, c: Course, distancePc: number, shareOfSky: number, laws: Laws): number | undefined {
-  if (distancePc > reachPc(star, laws)) return undefined;
-  const radiusM = star.Rs * SOLAR.radiusM, arrive = shareOfSky * shareThatArrives(distancePc * PHYSICS.parsecM, star.gas ?? GAS_AT_SUN_PER_CM3, laws.cell), perCell = LEAVE / cellCountForCover(GONE_AT, SOLAR.radiusM, laws.cell);
-  const cells = FOUND / (arrive * perCell), cover = cells / cellCountForCover(1, radiusM, laws.cell);
-  // source: a star held at one level loses in each round what a growing one loses while it grows by e
-  if (c.home) return c.t0 + cover / heldCover(c, laws) * c.days / 365.25;
-  if (cover >= 0.97 * c.K) return undefined;
-  return c.t0 + Math.max(0, grown(c.first, c.K, c.r, Math.max(cover, c.first)));
-}
-
-export function outbreak(stars: readonly RuleStar[], origin: RuleStar, beginsYear: number, outbreakLine: number, laws: Laws = OWNERS): Outbreak {
+export function outbreak(stars: readonly RuleStar[], origin: RuleStar, beginsYear: number, outbreakLine: number, laws: Laws = PORTED): Outbreak {
   const sorted = [...stars].sort((left, right) => left.id - right.id);
   const courses = new Map<number, Course>();
   const distancePc = (left: RuleStar, right: RuleStar): number =>
     sqrtExact((left.x - right.x) ** 2 + (left.y - right.y) ** 2 + (left.z - right.z) ** 2);
   const candidates = sorted.filter(star => distancePc(star, origin) <= LAW.far && chooseQuarry(star, laws) >= 0);
   const heldAtHome = laws.holdsAtHome && candidates.includes(origin) && huntersArise(origin, chooseQuarry(origin, laws), laws);
-  const light = (star: RuleStar, target: RuleStar): number => target.L / Math.max(distancePc(star, target), 1e-6) ** 2;
-  const skies = new Map<number, number>();
-  const skyOf = (star: RuleStar): number => {
-    const had = skies.get(star.id) ?? sorted.reduce((sum, other) => other === star ? sum : sum + light(star, other), 0);
-    skies.set(star.id, had);
-    return had;
-  };
+  const speedOverC = LAW.speed[0] + (LAW.speed[1] - LAW.speed[0]) * unitDraw(outbreakLine, 3);
+  const pcPerYear = speedOverC * PHYSICS.speedOfLightMps * PHYSICS.julianYearS / PHYSICS.parsecM;
+  const maxHopPc = pcPerYear * warmYears(laws.cell) * LAW.warm;
   const arrivals = new Map<number, { readonly t: number; readonly from: number; readonly steps: number }>();
   arrivals.set(origin.id, { t: beginsYear, from: -1, steps: 0 });
   const settled = new Set<number>();
@@ -541,11 +493,14 @@ export function outbreak(stars: readonly RuleStar[], origin: RuleStar, beginsYea
     if (!starCourse) continue;
     const home = heldAtHome && star.id === origin.id;
     courses.set(bestId, home ? { ...starCourse, home } : starCourse);
+    if (starCourse.K <= LAW.ripe) continue;
+    const ripeYear = home ? starCourse.t0 : starCourse.t0 + grown(starCourse.first, starCourse.K, starCourse.r, LAW.ripe);
     for (const target of candidates) {
       if (settled.has(target.id)) continue;
-      const leaves = leavesFor(star, courses.get(bestId)!, distancePc(star, target), light(star, target) / skyOf(star), laws);
-      if (leaves === undefined) continue;
-      const arrivalYear = leaves + yearsUnderWay(distancePc(star, target), laws);
+      const dist = distancePc(star, target);
+      if (dist > maxHopPc || unitDraw(outbreakLine, star.id, target.id, 6) > LAW.land) continue;
+      const waitYears = exponentialWait(LAW.tries * (dist / 3) ** 2 / Math.max(0.05, sqrtExact(target.L)), outbreakLine, star.id, target.id, 7);
+      const arrivalYear = ripeYear + waitYears + dist / pcPerYear;
       const previous = arrivals.get(target.id);
       if (arrivalYear < beginsYear + LAW.span && (!previous || arrivalYear < previous.t)) {
         arrivals.set(target.id, { t: arrivalYear, from: star.id, steps: arrival.steps + 1 });
@@ -553,7 +508,7 @@ export function outbreak(stars: readonly RuleStar[], origin: RuleStar, beginsYea
     }
   }
 
-  spreadHunters(sorted, courses, outbreakLine, laws);
+  spreadHunters(sorted, courses, outbreakLine, pcPerYear, maxHopPc, laws);
   const seeded: Seeding[] = [];
   for (const [id, starCourse] of [...courses].sort((left, right) => left[0] - right[0])) {
     if (starCourse.visit < Infinity) {
@@ -582,6 +537,8 @@ function spreadHunters(
   stars: readonly RuleStar[],
   courses: Map<number, Course>,
   outbreakLine: number,
+  pcPerYear: number,
+  maxHopPc: number,
   laws: Laws,
 ): void {
   const byId = new Map(stars.map(star => [star.id, star]));
@@ -620,8 +577,8 @@ function spreadHunters(
       if (settled.has(targetId)) continue;
       const targetStar = byId.get(targetId)!;
       const dist = sqrtExact((sourceStar.x - targetStar.x) ** 2 + (sourceStar.y - targetStar.y) ** 2 + (sourceStar.z - targetStar.z) ** 2);
-      if (dist > reachPc(sourceStar, laws) || unitDraw(outbreakLine, bestId, targetId, 22) > 0.5) continue;
-      const arrivalYear = Math.max(targetCourse.t0, bestTime) + exponentialWait(500 * (dist / 3) ** 2, outbreakLine, bestId, targetId, 23) + yearsUnderWay(dist, laws);
+      if (dist > maxHopPc || unitDraw(outbreakLine, bestId, targetId, 22) > 0.5) continue;
+      const arrivalYear = Math.max(targetCourse.t0, bestTime) + exponentialWait(500 * (dist / 3) ** 2, outbreakLine, bestId, targetId, 23) + dist / pcPerYear;
       const previous = visits.get(targetId);
       if (previous === undefined || arrivalYear < previous) visits.set(targetId, arrivalYear);
     }

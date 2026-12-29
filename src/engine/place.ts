@@ -95,19 +95,12 @@ export const placing = (kinds: readonly AnyKind[]): JobSource => {
   }
   return { id: 'place', jobs: { tally: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, run: (a: PlaceAsk) => atOnce(count(a)), steps: count }, cell: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { place, ctx } = told(a); return { items: [...place.items(ctx, a.cell)] }; },
-    *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
+    *steps(a: PlaceAsk): Generator<void, Placed> {
       let since = performance.now();
       const { place, ctx } = told(a), items: Placed['items'] = [];
-      let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
-      for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
-        if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
-        if (performance.now() - since >= REST_MS) {
-          const early = shares ? share?.() ?? [] : items.slice(sent);
-          sent = items.length;
-          share = undefined;
-          yield early.length ? { items: early } : undefined;
-          since = performance.now();
-        }
+      for (const item of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
+        if (item) items.push(item);
+        if (performance.now() - since >= REST_MS) { yield; since = performance.now(); }
       }
       return { items };
     },
@@ -118,7 +111,7 @@ export const placing = (kinds: readonly AnyKind[]): JobSource => {
  * `cause`: all that its things follow from besides its own name. `there`: things stand for it in the index; `stale`: they are of an earlier cause and stand until the new ones are made.
  * `made`: they are made for an eye that has not come yet. `far`: 0 under the eye to 1, and 1 more for each eye ahead.
  */
-interface Held { some?: Map<number, Placed['items'][number]>; failed?: boolean; tally?: Counted | null; sector?: number; kind: AnyKind; cell: Cell; ask: PlaceAsk; cause: string; there: boolean; stale?: boolean; made?: Item<any, any>[]; far: number; late: boolean }
+interface Held { failed?: boolean; tally?: Counted | null; sector?: number; kind: AnyKind; cell: Cell; ask: PlaceAsk; cause: string; there: boolean; stale?: boolean; made?: Item<any, any>[]; far: number; late: boolean }
 /** source: exp/near-first (fceff68fa). */
 const NEAR_M = 60;
 /** Before anything that is not seen yet, behind what is wrong by many pixels: a cell near the eye counts as this many pixels of error. */
@@ -180,8 +173,7 @@ export class Placer {
             kind: kind.id, cell, whole: true, ...import.meta.env.DEV && { revision },
             ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: chosen, on: reads,
           };
-          const stood = had?.there || !!had?.some && !same;
-          want.set(name, { kind, sector, cell, cause, there: stood, stale: stood && (!same || had?.stale), some: same ? had!.some : undefined, made: same ? had!.made : undefined, tally: same ? had!.tally : undefined, far: rank + Math.max(0, nth + 1 - grounds.length), late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length), ask });
+          want.set(name, { kind, sector, cell, cause, there: had?.there ?? false, stale: had?.there && (!same || had.stale), made: same ? had!.made : undefined, tally: same ? had!.tally : undefined, far: rank + Math.max(0, nth + 1 - grounds.length), late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length), ask });
         }
       }); }); }
       this.omitted = Math.max(0, want.size - MOST_CELLS);
@@ -197,7 +189,7 @@ export class Placer {
       list.sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1));
       const next = new Map(list);
       if (!list.some(([, h]) => h.there)) this.first = true;
-      for (const [name, h] of this.held) if (!next.has(name) && (h.there || h.some)) { this.index.drop(h.cell, h.kind); changed = true; }
+      for (const [name, h] of this.held) if (!next.has(name) && h.there) { this.index.drop(h.cell, h.kind); changed = true; }
       if (this.waiting || next.size) jobs().retain(source, new Set(list.flatMap(([, h]) => [jobKey(source, 'cell', h.ask), ...this.tallies && !h.there ? [jobKey(source, 'tally', h.ask)] : []])));
       this.held = next; this.key = key;
     }
@@ -205,23 +197,13 @@ export class Placer {
     this.waiting = 0;
     let coming = 0;
     if (!open.length) { this.first = false; return changed; }
-    const queue = jobs(), came = new Map<string, Partial<Placed & { tally: Counted | null }>>(), early = new Map<string, Placed['items']>();
-    for (const d of queue.take<Partial<Placed & { tally: Counted | null }>>(source, Infinity)) {
-      if (d.part) early.set(d.key, [...early.get(d.key) ?? [], ...d.made.items!]); else came.set(d.key, d.made);
-    }
+    const queue = jobs(), came = new Map(queue.take<Partial<Placed & { tally: Counted | null }>>(source, Infinity).map(d => [d.key, d.made]));
     for (const h of open) {
       const name = jobKey(source, 'cell', h.ask), made = h.made ?? came.get(name)?.items;
       if (!made) {
         h.failed ||= queue.hopeless(name);
         queue.ask(source, 'cell', h.ask, cellPx(h.far), h.sector, h.late);
         if (h.far < 1) { this.waiting++; if (!h.failed) coming++; }
-        const some = early.get(name);
-        if (some && h.far < 1 && !h.there) {
-          h.some ??= new Map();
-          for (const item of some) h.some.set(item.n, item);
-          this.index.put(h.cell, h.kind, [...h.some.values()], this.first ? -Infinity : clock, h.ask.ground.seed);
-          changed = true;
-        }
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
@@ -232,10 +214,9 @@ export class Placer {
       h.failed = false;
       if (h.far >= 1) { h.made = made; continue; }
       h.made = undefined;
-      this.index.put(h.cell, h.kind, made, this.first || h.stale || h.some ? -Infinity : clock, h.ask.ground.seed);
+      this.index.put(h.cell, h.kind, made, this.first || h.stale ? -Infinity : clock, h.ask.ground.seed);
       h.there = changed = true;
       h.stale = false;
-      h.some = undefined;
     }
     queue.begin(source);
     if (!coming) this.first = false;
@@ -244,11 +225,7 @@ export class Placer {
   /** The filled cells of one layer of a kind on one ground. */
   filled(kind: AnyKind, layer: number, frame: string): Cell[] { return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell); }
   standIns(): { kind: AnyKind; cell: Cell; tally: Counted }[] {
-    return [...this.held.values()].flatMap(h => {
-      if (h.there || h.far >= 1 || !h.tally) return [];
-      const stand = [...h.some?.values() ?? []].reduce((n, item) => n + (h.kind.place!.counts?.(item) ?? 1), 0);
-      return h.tally.count - stand >= 1 ? [{ kind: h.kind, cell: h.cell, tally: { ...h.tally, count: h.tally.count - stand } }] : [];
-    });
+    return [...this.held.values()].flatMap(h => !h.there && h.far < 1 && h.tally ? [{ kind: h.kind, cell: h.cell, tally: h.tally }] : []);
   }
   /** Someone else took a cell's things away: they are placed again. */
   forget(cell: Cell, kind: AnyKind): void { if (this.held.delete(`${kind.id}|${cellKey(cell)}`)) this.key = ''; }

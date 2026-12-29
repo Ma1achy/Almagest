@@ -1,6 +1,6 @@
 import { ASTROPHAGE_CELL, DRIVE_GRIP, PHYSICS, coatMassKg, crossingFlight, planckRadiance } from './constants';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export interface NumberRange { readonly min: number; readonly max: number; readonly unit: string }
 export interface Measured<K extends string = string> { readonly id: string; readonly name: string; readonly credit: string; readonly numbers: Readonly<Record<K, number>> }
@@ -102,8 +102,8 @@ export const ANCESTOR_DESIGNS: readonly AncestorDesign[] = [
 ];
 
 export interface GrownAncestorHelix {
-  readonly primarySpineKm: readonly Vec3[];
-  readonly daughterSpineKm: readonly Vec3[];
+  readonly primarySpineKm: readonly V3[];
+  readonly daughterSpineKm: readonly V3[];
   readonly continuumRadianceHAlpha: number;
   readonly stormSurvivalProbability01: number;
   readonly canLeaveStar: false;
@@ -111,8 +111,8 @@ export interface GrownAncestorHelix {
 
 export function growAncestorHelix(design: AncestorDesign, samples = 48): GrownAncestorHelix {
   const n = design.numbers;
-  const primarySpineKm: Vec3[] = [];
-  const daughterSpineKm: Vec3[] = [];
+  const primarySpineKm: V3[] = [];
+  const daughterSpineKm: V3[] = [];
   const count = Math.max(8, samples);
   for (let i = 0; i < count; i++) {
     const u = i / (count - 1);
@@ -193,13 +193,13 @@ function makeShelledDesign(
     name,
     credit,
     numbers: {
-      shellRadiusUm: ASTROPHAGE_CELL.radiusM * 1e6,
-      coatThicknessNm: ASTROPHAGE_CELL.coatThicknessM * 1e9,
+      shellRadiusUm: 5,
+      coatThicknessNm: 100,
       coresInShell: 2,
-      storeCapacityJ: ASTROPHAGE_CELL.storeJ,
-      shellTemperatureK: ASTROPHAGE_CELL.shellTemperatureK,
+      storeCapacityJ: 1.5e6,
+      shellTemperatureK: 370,
       aftThermalDeltaK: 0,
-      driveLineWavelengthUm: ASTROPHAGE_CELL.driveLineWavelengthM * 1e6,
+      driveLineWavelengthUm: 25.984,
       driveLineShare01: 1,
       driveAccelerationMps2: 10,
       co2LureShortUm: PHYSICS.co2BandShortUm,
@@ -242,7 +242,7 @@ export function evaluateTwoCoreNurseryStep(
 ): TwoCoreNurseryStep {
   const progress = clampRange(nurseryProgress01, 0, 1);
   const fullShellKg =
-    4 * Math.PI * (design.numbers.shellRadiusUm * 1e-6) ** 2 * (design.numbers.coatThicknessNm * 1e-9) * ASTROPHAGE_CELL.coatDensityKgM3;
+    4 * Math.PI * (design.numbers.shellRadiusUm * 1e-6) ** 2 * (design.numbers.coatThicknessNm * 1e-9) * 1910;
   const daughterShellClosure01 = smoothStep(0.08, 0.96, progress);
   const carbonDepositedKg = fullShellKg * daughterShellClosure01;
   const oxygenFreedKg = carbonDepositedKg * (32 / 12);

@@ -13,9 +13,9 @@ import { vary } from './vary';
 
 interface Ask { readonly args: readonly string[]; readonly flags: Readonly<Record<string, unknown>> }
 type Answer = Result<object, RecordFault>;
-const KINDS: readonly RecordKind[] = ['creature', 'plant', 'building', 'world', 'people', 'machine', 'mover'];
+const KINDS: readonly RecordKind[] = ['creature', 'building', 'world', 'machine'];
 const isKind = (x: string | undefined): x is RecordKind => KINDS.some(k => k === x);
-const WHERES: readonly Where[] = ['ground', 'sea', 'cloud', 'star', 'space'];
+const WHERES: readonly Where[] = ['ground', 'cloud', 'star', 'space'];
 const isWhere = (x: string): x is Where => WHERES.some(w => w === x);
 const isCause = (x: string): x is Cause => Object.hasOwn(CAUSES, x);
 const FAR = 0.6, VARIANTS = 7;

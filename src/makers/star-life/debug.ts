@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import { steps, type Moment } from '../../universe/clock';
 import type { Common } from '../../universe/common';
 import { PHYSICS } from './constants';
-import { course as courseOf, grown, infection, LAW, OWNERS, type Phase, type Stage } from './rules';
+import { course as courseOf, infection, OWNERS, type Phase, type Stage } from './rules';
 import { seenCoverFromDirection } from './cover';
 import { assembleStarLifeFace, starLifeFaceAt, type StarLifeFace } from './face';
 import {
@@ -17,21 +17,20 @@ import { evenly } from './mat';
 import { ASTROPHAGE_PARTICLE, particleCountsOf } from './particles';
 import { crowdAt, crowdDepth, LAND } from './quarry';
 import { spreadToStarAt, type PlacedHost, type SpreadFault, type StarSpreadAsk } from './spread';
-import { KEPT_ARC_FIELD, type Vec3 } from './surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from './surface-noise';
 import { traceWindSpiralStrand } from './wind-spiral';
 import { strands as strandsOf } from './arc';
-import { approvedArc, straightFlightS } from './flown';
 
 export interface DebugCoverMark {
-  readonly positionM: Vec3;
+  readonly positionM: V3;
   readonly coverShare01: number;
   readonly diameterM: number;
   readonly deck: 'upper-hungry' | 'lower-fed';
 }
 
 export interface DebugArcSegment {
-  readonly fromM: Vec3;
-  readonly toM: Vec3;
+  readonly fromM: V3;
+  readonly toM: V3;
   readonly kind: 'outbound' | 'inbound' | 'field-line';
   readonly petrovaPowerW: number;
 }
@@ -40,7 +39,7 @@ export interface StarLifeDebugOverlay {
   readonly stage: Stage;
   readonly coverMarks: readonly DebugCoverMark[];
   readonly arcSegments: readonly DebugArcSegment[];
-  readonly quarryMark: { readonly positionM: Vec3; readonly opticalDepth: number; readonly radiusM: number } | null;
+  readonly quarryMark: { readonly positionM: V3; readonly opticalDepth: number; readonly radiusM: number } | null;
   readonly label: string;
 }
 
@@ -90,13 +89,14 @@ export function buildStarLifeDebugOverlay(options: {
     const quarryWorld = host.worlds[face.sourceWorld.index]!;
     const angle = options.planetAngleRad ?? 0;
     const orbitM = quarryWorld.orbitAu * PHYSICS.astronomicalUnitM;
-    const radii = (points: readonly Vec3[], kind: DebugArcSegment['kind'], petrovaPowerW: number) => {
-      const inM = points.map(([x, y, z]): Vec3 => [x * host.radiusM, y * host.radiusM, z * host.radiusM]);
+    const radii = (points: readonly V3[], kind: DebugArcSegment['kind'], petrovaPowerW: number) => {
+      const inM = points.map(([x, y, z]): V3 => [x * host.radiusM, y * host.radiusM, z * host.radiusM]);
       inM.slice(1).forEach((toM, i) => arcSegments.push({ fromM: inM[i]!, toM, kind, petrovaPowerW }));
     };
-    const { arc } = face, yearDays = 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS, straightS = straightFlightS(orbitM);
-    const place = { field: KEPT_ARC_FIELD, radiusM: host.radiusM, seed: face.origin?.originSeed ?? 1, strands: Math.max(8, options.strandCount ?? 12), planet: angle, au: quarryWorld.orbitAu, planetM: quarryWorld.radiusM, yearDays };
-    const line = approvedArc(place, arc.outboundCellsPerS, arc.inboundCellsPerS, arc.petrovaPowerOutW * straightS / Math.max(arc.flightDurationS, 1), arc.petrovaPowerBackW * straightS / Math.max(arc.flightBackS, 1));
+    const { arc } = face, line = {
+      field: KEPT_ARC_FIELD, radiusM: host.radiusM, seed: face.origin?.originSeed ?? 1, strands: Math.max(8, options.strandCount ?? 12), planet: angle, au: quarryWorld.orbitAu, planetM: quarryWorld.radiusM,
+      yearDays: 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS, out: arc.outboundCellsPerS, back: arc.inboundCellsPerS, flight: arc.flightDurationS, powerOut: arc.petrovaPowerOutW, powerBack: arc.petrovaPowerBackW,
+    };
     for (const outbound of [true, false]) for (const strand of strandsOf(line, outbound)) {
       radii(strand.W.filter((_, i) => i % EVERY === 0 || i === strand.W.length - 1), outbound ? 'outbound' : 'inbound', strand.share * (outbound ? arc.petrovaPowerOutW : arc.petrovaPowerBackW));
     }
@@ -136,8 +136,6 @@ export interface TimelinePoint {
   readonly cause: Phase['cause'];
 }
 
-// source: free: when the story is told, in shares of the time to the bloom
-const TOLD_AT = [0, 0.4, 0.8, 0.95, 1.001, 1.02, 1.05, 1.1, 1.3] as const;
 export function buildStageTimeline(options: {
   readonly host: StarHost;
   readonly seed: number;
@@ -151,8 +149,7 @@ export function buildStageTimeline(options: {
   const star = ruleStarOf(options.host), landed = courseOf(star, 0, options.seed, -1, 0, options.seed, OWNERS);
   if (!landed) return [];
   const course = { ...landed, home: options.isHomeBalance, hunter: options.hunterArrivalYear ?? Infinity };
-  const bloomYear = grown(course.first, course.K, course.r, LAW.bloom);
-  const sampleYears = options.years ?? TOLD_AT.map(share => share * bloomYear);
+  const sampleYears = options.years ?? [0, 100, 200, 300, 325, 350, 375, 400, 500];
   return sampleYears.map((year): TimelinePoint => {
     const snap = infection(star, course, year, OWNERS);
     return {
@@ -173,7 +170,8 @@ const REASON_ENGLISH: Readonly<Record<HostReason, string>> = {
   'star-too-stormy-for-ancestors': 'Frequent young-star flares tear naked plasma helices apart.',
   'star-lacks-convective-field': 'Star lacks a convective magnetic dynamo.',
   'naked-ancestors-viable': 'Old, quiet magnetic envelope sustains naked plasma helices.',
-  'empty-shell-sinks-in-gravity': 'The light is too weak to hold an empty shell up, even with all it eats spent on pushing.',
+  'empty-shell-sinks-in-gravity': 'Starlight cannot float an empty 0.06 ng carbon shell against surface gravity.',
+  'empty-shell-blown-out-by-light': 'Radiation pressure blows empty shells out of the system.',
   'no-carbon-quarry-world': 'No planet has enough atmospheric carbon dioxide or methane to grow new shells.',
   'shelled-astrophage-viable': 'Empty shells float on starlight and a carbon-rich quarry world orbits in reach.',
   'hunter-viable-on-quarry': 'Little nitrogen in the clouds of the carbon world: Taumoeba can live there.',
@@ -244,7 +242,7 @@ export interface StarLifeRegisterField {
   readonly unit: string;
   readonly low: number;
   readonly high: number;
-  read(direction: Vec3): number;
+  read(direction: V3): number;
 }
 
 export function starLifeRegisterFields(
@@ -334,7 +332,7 @@ const ALLOWED_VERB_ACTIONS = ['inspect', 'why', 'timeline', 'particle'] as const
 export function runStarLifeVerb(request: {
   readonly action?: string;
   readonly galaxySeed: number;
-  readonly starPositionPc: Vec3;
+  readonly starPositionPc: V3;
   readonly host: StarHost;
   readonly neighbours?: readonly PlacedHost[];
   readonly neighboursWithinPc?: number;

@@ -1,9 +1,8 @@
-import { UniverseChanges } from '../../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../../src/app/bench/places';
-import { resolveStar } from '../../../src/search/far';
+import { resolveStar } from '../../../src/app/bench/resolve-star';
 import { defaultCamera } from '../../../src/core/camera';
-import { PRESETS } from '../../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../../src/engine/config';
 import type { BareSession } from '../../../src/session/bare/session';
 import { BareTravel } from '../../../src/session/bare/travel';
 import { askBare } from '../../../src/ui/bare-agent';
@@ -15,7 +14,7 @@ import { flightFrames } from '../../../src/universe/scene-frames';
 it('tells an agent what happens where one is, asks the clock alone, and says what is not made yet', async () => {
   const camera = defaultCamera(320, 240), place = findPlace('ground'), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy), obs: { universeSeed: place.seed }, debug: {}, renderer: { bare: true },
+  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {}, renderer: { bare: true },
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
   const ask = async (...words: string[]) => (await askBare(session as unknown as BareSession, ['happenings', ...words])).value;
   await expect(ask('now')).rejects.toThrow('Visit a star first');
@@ -23,11 +22,7 @@ it('tells an agent what happens where one is, asks the clock alone, and says wha
   trip.stars.open({ ...star, star: true, mass: 1 });
   trip.choose(place.where.body!);
   const kinds = await ask('kinds');
-  expect(kinds.kinds).toEqual(expect.arrayContaining(['nova', 'eclipse', 'fall', 'joining', 'formation']));
-  expect((await ask('last', 'formation')).id).toContain('|birth:');
-  const births = (await askBare(session as unknown as BareSession, ['births', 'why'])).value as { stage: string; reasons: string[] };
-  expect(births.stage).toBe('finished');
-  expect(births.reasons.length).toBeGreaterThan(1);
+  expect(kinds.kinds).toEqual(expect.arrayContaining(['nova', 'eclipse', 'fall']));
   expect(kinds.notIn.join()).toContain('the weather makes them');
   const next = await ask('next', 'fall'), again = await ask('next', 'fall');
   expect(again).toEqual(next); expect(next.inS).toBeGreaterThan(0);

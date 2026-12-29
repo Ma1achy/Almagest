@@ -5,12 +5,12 @@ import { tree } from '../../src/kinds/tree';
 import { farWood } from '../../src/kinds/far-wood';
 import { sheet, sheetPlaces, world } from '../../src/kinds/planet/land/relief';
 import type { LivingSheet } from '../../src/kinds/planet/living/relief';
-import { filmGround } from './engine/film-ground';
+import { woodedGround } from './engine/wooded-ground';
 
 const kinds = [tree, herb, farWood];
 
 it('works out a place of a living ground by itself, the same as in its whole rectangle', () => {
-  const { ground: g } = filmGround(), w = world(g.land!, g.radiusM);
+  const { ground: g } = woodedGround(), w = world(g.land!, g.radiusM);
   const cell = cellsRound(g, 130, 300)[0]!, [face, i, j] = cell.at, whole = sheet(w, face, cell.level, 64 * i, 64 * j, 65, 65), some = sheetPlaces(w, face, cell.level, 64 * i, 64 * j, 65, 65);
   for (const at of [4224, 0, 2000, 66, 2000]) {
     some.fill(at);
@@ -22,7 +22,7 @@ it('works out a place of a living ground by itself, the same as in its whole rec
 });
 
 it('lets the worker go many times over a long cell, and places the same things', () => {
-  const { ground } = filmGround(), source = placing(kinds);
+  const { ground } = woodedGround(), source = placing(kinds);
   let clock = 0;
   for (const [kind, layer] of [[farWood, 2], [tree, 2], [herb, 4]] as const) {
     const l = kind.place!.layers[layer]!, cell = { ...cellsRound(ground, l.cellM, l.reachM)[0]!, layer };

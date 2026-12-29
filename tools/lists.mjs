@@ -51,13 +51,8 @@ export function settle(root) {
     if (!clashing.has(path)) continue;
     const stages = git('ls-files', '-u', '--', path).split('\n').filter(Boolean).map(line => Number(line.split(/\s+/)[2]));
     if (!stages.includes(2) || !stages.includes(3)) continue;
-    const nothing = path === 'tools/slop.json' ? {} : [], side = n => stages.includes(n) ? JSON.parse(git('show', `:${n}:${path}`)) : nothing;
-    const at = commit => git('ls-tree', commit, '--', path) ? JSON.parse(git('show', `${commit}:${path}`)) : nothing;
-    const before = (one, other) => {
-      const [first, ...rest] = git('merge-base', '--all', one, other).split('\n').filter(Boolean);
-      return first ? rest.reduce((sum, commit) => merge(before(first, commit), sum, at(commit)), at(first)) : nothing;
-    };
-    writeFileSync(join(root, path), write(merge(before('HEAD', 'MERGE_HEAD'), side(2), side(3))));
+    const side = n => stages.includes(n) ? JSON.parse(git('show', `:${n}:${path}`)) : path === 'tools/slop.json' ? {} : [];
+    writeFileSync(join(root, path), write(merge(side(1), side(2), side(3))));
     git('add', '--', path);
     settled.push(path);
   }

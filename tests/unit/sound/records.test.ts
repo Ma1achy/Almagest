@@ -32,7 +32,7 @@ describe('far off, many are one with the power of all, band by band', () => {
 describe('records', () => {
   it('sound in their own medium, and none marks what lives', () => {
     for (const [id, r] of SOUND_RECORDS) {
-      expect(db(heard(r, { count: 4 * RATE, start: steps(20), events: id === 'thunder' ? listed([{ at: steps(18), kind: 'burst', energyOverMean: 1, seed: 2 }]) : undefined })), id).toBeGreaterThan(20);
+      expect(db(heard(r, { count: 4 * RATE, start: steps(20), events: id === 'thunder' ? listed([{ at: steps(18), kind: 'burst', energy: 1, seed: 2 }]) : undefined })), id).toBeGreaterThan(20);
       expect(`${id} ${r.summary}`).not.toMatch(/\b(living|alive|creature|alien|bird|deer)\b/i);
     }
   });

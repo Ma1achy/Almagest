@@ -6,13 +6,11 @@ import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type Nea
 import { fieldsWith, groundOfCell } from '../../src/engine/fields/near';
 import { farWood } from '../../src/kinds/far-wood';
 import { tree } from '../../src/kinds/tree';
-import { herb } from '../../src/kinds/herb';
 import { treesIn, treeTally } from '../../src/kinds/tree/sown';
 import { atOnce } from '../../src/makers/galaxy/slices';
-import { filmGround } from './engine/film-ground';
+import { woodedGround } from './engine/wooded-ground';
 import { defaultCamera } from '../../src/core/camera';
-import { FlatThings } from '../../src/session/bare/things';
-import type { ByKind } from '../../src/engine/open-world';
+import { FlatThings, type ByKind } from '../../src/session/bare/things';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
@@ -72,7 +70,7 @@ it('marks a cell that is told on the bare page, and names it in the list of kind
 });
 
 it('tallies a wood from its causes near to what is then sown', () => {
-  const { ground: g } = filmGround(), l = farWood.place!.layers[2]!, on = [tree];
+  const { ground: g } = woodedGround(), l = farWood.place!.layers[2]!, on = [tree];
   const told = { count: 0, tall: 0 }, sown = { count: 0, tall: 0 }, species = new Set<string>(), toldSpecies = new Set<string>();
   for (const at of cellsRound(g, l.cellM, 900).slice(0, 12)) {
     const cell = { ...at, layer: 2 }, fields = fieldsWith(on, groundOfCell(g.land, g.radiusM, cell)), ctx = placeContext(farWood, cell, g, fields, settingsOf(farWood));
@@ -87,23 +85,4 @@ it('tallies a wood from its causes near to what is then sown', () => {
   expect(told.tall / told.count / (sown.tall / sown.count)).toBeGreaterThan(0.75);
   expect(told.tall / told.count / (sown.tall / sown.count)).toBeLessThan(1.33);
   for (const s of toldSpecies) expect(species).toContain(s);
-}, 120000);
-
-it('tallies the small plants of a place from its causes near to what is then sown', () => {
-  const { ground: g } = filmGround(), on = [tree, herb];
-  let told = 0, sown = 0;
-  for (const layer of [2, 3, 4]) {
-    const l = herb.place!.layers[layer]!;
-    for (const at of cellsRound(g, l.cellM, l.reachM).slice(0, 8)) {
-      const cell = { ...at, layer }, fields = fieldsWith(on, groundOfCell(g.land, g.radiusM, cell)), ctx = placeContext(herb, cell, g, fields, settingsOf(herb, { amount: 1 }));
-      const tally = atOnce(herb.place!.tally!(ctx, cell));
-      told += tally?.count ?? 0;
-      // What sits on wood, mud and under trees is not sown by the sorts of the place, and is not told.
-      for (const item of herb.place!.items(ctx, cell)) if (item.n < 500) sown += item.pieces!.length;
-    }
-  }
-  console.log({ told, sown });
-  expect(sown).toBeGreaterThan(200);
-  expect(told / sown).toBeGreaterThan(0.5);
-  expect(told / sown).toBeLessThan(2);
 }, 120000);

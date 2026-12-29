@@ -1,5 +1,5 @@
 import { openCatalogue, type Sky } from '../universe/catalogue';
-import type { FarEntries, LatticeCell, Vec3 } from '../universe/interface';
+import type { LatticeCell, Vec3 } from '../universe/interface';
 import { FINEST } from '../universe/web';
 import type { JobSource } from './jobs';
 
@@ -10,11 +10,9 @@ const FIELD_ROOM = 90e6;
 
 let held: { seed: number; sky: Sky } | undefined;
 
-export interface WebTile { rows: FarEntries; places: Float32Array<ArrayBuffer> }
-
-export function webTile({ seed, level, cell }: WebTileAsk): WebTile {
+export function webTile({ seed, level, cell }: WebTileAsk) {
   if (held?.seed !== seed) held = { seed, sky: openCatalogue({ seed, fieldRoom: FIELD_ROOM }) };
-  return { rows: held.sky.tileRows({ level, cell }), places: held.sky.tileStands({ level, cell }) };
+  return held.sky.tileRows({ level, cell });
 }
 
 export function webRegion({ level, cell }: LatticeCell) {

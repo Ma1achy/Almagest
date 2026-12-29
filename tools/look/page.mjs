@@ -86,7 +86,7 @@ export async function startPage(on, flags, settings) {
     if (target) return await (await import('./remote.mjs')).published(page,url,flags,close);
     page.on('crash', () => console.error('Page crashed'));
     console.error('Waiting for the renderer');
-    await waitForEngine(page,url + 'old.html?menu=0&scenario=spiral',timeout(flags));
+    await waitForEngine(page,url + '?menu=0&scenario=spiral',timeout(flags));
     const info = await page.evaluate(async () => {
       const ui = window.__interface, e = ui.digicam.engine;
       if (!e) throw Error(ui.digicam.fault.text);

@@ -12,9 +12,8 @@ import type { Destination } from '../../src/session/bare/address';
 import type { BareSession } from '../../src/session/bare/session';
 import { GLYPHS } from '../../src/ui/dots';
 import { simulated } from './bare-device';
-import { markPositions } from './mark-positions';
 
-export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number }
+export interface MarkDraw { views: Float32Array; rows: Uint32Array; count: number }
 
 type Handler = (event: { data: unknown }) => void;
 
@@ -37,10 +36,10 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   const pass = {
     setPipeline: (p: { label: string }) => { pipe = p.label; },
     setBindGroup: (_: number, g: typeof group) => { group = g; },
-    draw: (_: number, count: number, __ = 0, first = 0) => {
+    draw: (_: number, count: number) => {
       if (pipe !== 'Marks') return;
       const buffer = (binding: number) => shadow(group.find(e => e.binding === binding)!.resource.buffer);
-      draws.push({ views: new Float32Array(buffer(0).buffer), rows: buffer(2), first, count });
+      draws.push({ views: new Float32Array(buffer(0).buffer), rows: buffer(2), count });
     },
     end() {},
   };
@@ -96,7 +95,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
       for (let i = 0; i < 20 && jobs.length; i++) await jobs.shift()!();
       session.markDirty();
       session.frame(width, height);
-      const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.some(what => what.startsWith('web')) && !late.includes('galaxies');
+      const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.includes('web') && !late.includes('galaxies');
       // The answer under way at the start may be of the eye before.
       if (whole && numbers.replies >= before + 2) return;
       if (whole && idle && numbers.requests === numbers.replies) still++; else still = 0;
@@ -104,17 +103,22 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     }
   }
 
-  function picture(every = 1) {
+  /** What the chip holds of the last picture's marks, by the maths of engine/shaders/flat.wgsl. */
+  function picture() {
     draws = [];
     session.flat!.host.draw(session.flat!.scene, session.camera, session.flightFrames(), true);
     const bySpace = new Map<number, number>();
     let onScreen = 0;
-    for (const { views, rows, first, count } of draws) {
-      const many = Math.ceil(count / every), shown = new Uint32Array(12 * many);
-      for (let n = 0; n < many; n++) shown.set(rows.subarray(12 * (first + n * every), 12 * (first + n * every + 1)), 12 * n);
-      const at = markPositions(views, shown);
-      for (let n = 0; n < many; n++) {
-        const x = at[4 * n]!, y = at[4 * n + 1]!, w = at[4 * n + 3]!, frame = shown[12 * n + 7]!;
+    for (const { views, rows, count } of draws) {
+      const floats = new Float32Array(rows.buffer, rows.byteOffset, rows.length);
+      for (let n = 0; n < count; n++) {
+        const at = n * 12, frame = rows[at + 7]!, v = frame * 20;
+        const d = [0, 1, 2].map(k => Math.fround(Math.fround(floats[at + k]! - views[v + k]!) + Math.fround(floats[at + 4 + k]! - views[v + 4 + k]!)));
+        const dot = (row: number) => Math.fround(views[v + row]! * d[0]! + views[v + row + 1]! * d[1]! + views[v + row + 2]! * d[2]!);
+        const metres = views[v + 15]!, focalPx = views[v + 11]!, shift = views[v + 19]!;
+        const x = Math.fround(Math.fround(Math.fround(dot(8) * views[v + 3]!) * focalPx) * metres);
+        const y = Math.fround(Math.fround(Math.fround(dot(12) * views[v + 7]!) * focalPx) * metres);
+        const w = Math.fround(Math.fround(shift - dot(16)) * metres);
         if (!(w >= 1e-3) || !(Math.abs(x) <= w) || !(Math.abs(y) <= w)) continue;
         onScreen++;
         bySpace.set(frame, (bySpace.get(frame) ?? 0) + 1);

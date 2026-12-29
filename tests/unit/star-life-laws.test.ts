@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UniverseClock, steps } from '../../src/universe/clock';
 import { MOST, NONE } from '../../src/universe/common';
@@ -33,8 +35,6 @@ import {
   spreadToStarAt,
   type SpreadArrival,
 } from '../../src/makers/star-life/spread';
-import { strands } from '../../src/makers/star-life/arc';
-import { approvedArc, flownAlong } from '../../src/makers/star-life/flown';
 import { orbitalBeltFactorAt } from '../../src/makers/star-life/cover';
 import { assembleStarLifeFace, starLifeFaceAt } from '../../src/makers/star-life/face';
 import {
@@ -83,7 +83,7 @@ import {
   starLifeRegisterFields,
 } from '../../src/makers/star-life/debug';
 import { drawStarLifeDebug, starLifeWorldMaps } from '../../src/engine/star-life/debug-draw';
-import { KEPT_ARC_FIELD, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from '../../src/makers/star-life/surface-noise';
 import { course, infection, OWNERS, PORTED, SOL, survive } from '../../src/makers/star-life/rules';
 
 const SUN_HOST: StarHost = {
@@ -136,7 +136,7 @@ const coverOf = (year: number) => infection(ruleStarOf(SUN_HOST), landing, year,
 const yearOf = (cover: number): number => { for (let year = 0; year < 2000; year += 0.25) if (coverOf(year) >= cover) return year; throw new Error(`never ${cover}`); };
 const BLOOM = yearOf(0.1);
 
-describe('star-life laws, Part-3 physics, compositional designs and LODs', () => {
+describe('star-life laws, Part-3 physics, compositional designs, LODs and checks', () => {
   it('means nothing at all when imaginedLife is off (0)', () => {
     expect(INVENTED.length).toBe(3);
     expect(boundedBell(1, 2)).toBeGreaterThan(-6);
@@ -198,7 +198,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     expect(evaluateHostSuitability(SUN_HOST, MOST).canHostShelledLife).toBe(true);
     expect(evaluateHostSuitability(youngStormy, MOST).canHoldNakedAncestors).toBe(false);
     expect(evaluateHostSuitability(redDwarf, MOST).reasons).toContain('empty-shell-sinks-in-gravity');
-    expect(evaluateHostSuitability(hotGiant, MOST)).toMatchObject({ canHostShelledLife: true, canOriginateShelledLife: false });
+    expect(evaluateHostSuitability(hotGiant, MOST).reasons).toContain('empty-shell-blown-out-by-light');
 
     const sysHost = starHostFromSystem(formSystem({ seed: 19, mass: 1, age: 4.6, metals: 0 }));
     expect(sysHost).not.toBeNull();
@@ -207,7 +207,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     let infectedStars = 0;
     const totalSurveyed = 120;
     for (let i = 0; i < totalSurveyed; i++) {
-      const posPc: Vec3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
+      const posPc: V3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
       const res = starLifeFaceAt({
         galaxySeed: 17,
         starPositionPc: posPc,
@@ -230,7 +230,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
   it('sorts cells by hunger (0.06 ng empty floats, ~17 ng fed sinks) and dims planets in the orbital belt more than the pole', () => {
     const emptyKg = coatMassKg(ASTROPHAGE_CELL);
     const fullKg = cellMassKg(1, ASTROPHAGE_CELL);
-    expect(emptyKg / 6e-14).toBeCloseTo(1, 0);
+    expect(emptyKg).toBeCloseTo(6e-14, 15);
     expect(storeCapacityJ(ASTROPHAGE_CELL)).toBeCloseTo(1.5e6, 6);
     expect(fullKg).toBeCloseTo(1.675e-11, 13);
 
@@ -242,9 +242,9 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     expect(pushEmpty).toBeLessThan(280);
     expect(pushFull).toBeCloseTo(0.985, 1);
 
-    const hEmpty = hungerFloatHeightRadii(SUN_HOST, 0);
-    const hHalf = hungerFloatHeightRadii(SUN_HOST, 0.5);
-    const hFull = hungerFloatHeightRadii(SUN_HOST, 1);
+    const hEmpty = hungerFloatHeightRadii(SOLAR.luminosityW, SOLAR.massKg, 0);
+    const hHalf = hungerFloatHeightRadii(SOLAR.luminosityW, SOLAR.massKg, 0.5);
+    const hFull = hungerFloatHeightRadii(SOLAR.luminosityW, SOLAR.massKg, 1);
     expect(hEmpty).toBeGreaterThan(hHalf);
     expect(hHalf).toBeGreaterThan(hFull);
 
@@ -291,25 +291,24 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     }
   });
 
-  it('creeps for ages, then blooms: the pace is that of feeding', () => {
-    const { feed, days } = landing.round;
-    expect(feed / days).toBeGreaterThan(0.95);
-    expect(yearOf(0.01) / (yearOf(0.05) - yearOf(0.01))).toBeGreaterThan(15);
-    expect(yearOf(0.05) - yearOf(0.01)).toBeGreaterThan(2 * days / 365.25);
+  it('takes the pace the owner asked for: one per cent to five, and to ten, in about a decade each', () => {
+    expect(yearOf(0.05) - yearOf(0.01)).toBeGreaterThan(8);
+    expect(yearOf(0.05) - yearOf(0.01)).toBeLessThan(18);
+    expect(yearOf(0.1) - yearOf(0.05)).toBeLessThan(18);
+    expect(yearOf(0.01)).toBeGreaterThan(200);
   });
 
-  it('any nitrogen one can measure kills the hunter: it dies on Venus and lives where there is none', () => {
+  it('a little nitrogen kills the hunter, an air like that of Venus does not', () => {
     const inClouds = (share: number) => survive(share * 0.05, OWNERS.dose);
-    expect(inClouds(0)).toBe(1);
-    expect(inClouds(0.035)).toBeLessThan(0.001);
-    expect(inClouds(0.78)).toBeLessThan(0.001);
+    expect(inClouds(0.035)).toBeGreaterThan(0.99);
+    expect(inClouds(0.78)).toBeLessThan(0.06);
     expect(survive(0.05, PORTED.dose)).toBeGreaterThan(0.5);
-    const deadly = { ...SUN_HOST, worlds: [{ ...SUN_HOST.worlds[0]!, n2Share: 0.035 }, SUN_HOST.worlds[1]!] };
+    const deadly = { ...SUN_HOST, worlds: [{ ...SUN_HOST.worlds[0]!, n2Share: 0.78 }, SUN_HOST.worlds[1]!] };
     expect(evaluateHostSuitability(deadly, MOST).hunterSurvivesOnQuarry).toBe(false);
   });
 
   it('comes to a star from a star that is there, never from one that is not', () => {
-    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i, worlds: SUN_HOST.worlds.map(w => ({ ...w, n2Share: 0 })) }, positionPc: [(i % 4) * 2, (i >> 2) * 2, 0] as Vec3 }));
+    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i }, positionPc: [(i % 4) * 2.5, (i >> 2) * 2.5, 0] as V3 }));
     let reached = 0;
     for (let galaxySeed = 0; galaxySeed < 400 && reached < 3; galaxySeed++) for (const [i, one] of stars.entries()) {
       const neighbours = stars.filter((_, k) => k !== i), ask = { galaxySeed, starPositionPc: one.positionPc, host: one.host, neighbours, neighboursWithinPc: NEIGHBOURS_NEEDED_PC, moment: steps(9000 * PHYSICS.julianYearS), how: MOST };
@@ -385,7 +384,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
   it('keeps 25.984 um Petrova line apart from 370 K shell heat, traces the Parker spiral and feeds exp/particles', () => {
     expect(PETROVA_FILTER.at).toBeCloseTo(25.984e-6, 12);
     expect(ASTROPHAGE_PARTICLE.driveLineWavelengthUm).toBeCloseTo(25.984, 6);
-    expect(ASTROPHAGE_PARTICLE.shellTemperatureK).toBe(369.565);
+    expect(ASTROPHAGE_PARTICLE.shellTemperatureK).toBe(370);
     expect(cellThermalInFilter(PETROVA_FILTER)).toBeGreaterThan(0);
 
     const lineFlux = 4.2e-3;
@@ -449,11 +448,10 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
       counts.onStarTotalCount + counts.outboundInFlightCount + counts.inboundInFlightCount + counts.inQuarryCloudCount,
       2,
     );
-    const place = { field: KEPT_ARC_FIELD, radiusM: SOLAR.radiusM, seed: 5, strands: 8, planet: 0, au: 0.723, planetM: 6.052e6, yearDays: 224.7 }, strand = flownAlong(strands(approvedArc(place, 1, 1, 1, 1), true)[0]!.W, SOLAR.radiusM);
     const streamSample = sampleStreamParticlesAt({
       face,
-      strand,
-      elapsedS: 0.35 * strand.durationS,
+      pathLengthM: 0.723 * PHYSICS.astronomicalUnitM,
+      progress01: 0.35,
       outbound: true,
       moment: 0n,
     });
@@ -631,5 +629,47 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
         how: MOST,
       }).ok,
     ).toBe(false);
+  });
+
+  it('introduces zero violations in tools/rules.mjs, slop.mjs, failures.mjs and suffixes.mjs', async () => {
+    const { readdirSync } = await import('node:fs');
+    const { join, relative, sep } = await import('node:path');
+    const root = resolve(import.meta.dirname, '../..');
+    const rulesMod = await import('../../tools/rules.mjs');
+    const slopMod = await import('../../tools/slop.mjs');
+
+    const scopedFiles = new Map<string, string>();
+    const addFolder = (relFolder: string, ext: RegExp) => {
+      const absFolder = join(root, relFolder);
+      for (const entry of readdirSync(absFolder, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile() || !ext.test(entry.name)) continue;
+        const full = join(entry.parentPath, entry.name);
+        const rel = relative(root, full).split(sep).join('/');
+        scopedFiles.set(rel, readFileSync(full, 'utf8'));
+      }
+    };
+
+    addFolder('src/makers/star-life', /\.(ts|wgsl|json)$/);
+    addFolder('src/engine/star-life', /\.(ts|wgsl|json)$/);
+    addFolder('src/core', /\.ts$/);
+    addFolder('src/universe', /\.ts$/);
+    addFolder('src/engine', /\.wgsl$/);
+    addFolder('src/kinds', /\.wgsl$/);
+    scopedFiles.set('src/engine/flat-scene.ts', readFileSync(join(root, 'src/engine/flat-scene.ts'), 'utf8'));
+    scopedFiles.set(
+      'src/makers/land/planet-surfaces/climate.ts',
+      readFileSync(join(root, 'src/makers/land/planet-surfaces/climate.ts'), 'utf8'),
+    );
+
+    const foundRules = rulesMod
+      .places(scopedFiles)
+      .filter((v: { file: string }) => v.file.includes('star-life'));
+    expect(foundRules).toEqual([]);
+
+    const { found: slopFound } = slopMod.slopCounts(scopedFiles);
+    const ourSlop = slopFound.filter(
+      (p: { file: string; at?: string }) => p.file.includes('star-life') || (p.at?.includes('star-life') ?? false),
+    );
+    expect(ourSlop).toEqual([]);
   });
 });

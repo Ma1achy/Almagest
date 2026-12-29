@@ -23,7 +23,6 @@ export const PHYSICS = {
   petrovaWavelengthM: 25.984e-6,
   firstPassLineWavelengthM: 26e-6,
   co2BandShortUm: 4.26,
-  // source: HITRAN: the bands nu3 and nu2 of carbon dioxide. The paper and the novel say 18.31 um for the second, where a real air gives next to nothing
   co2BandLongUm: 15.0,
 } as const;
 
@@ -38,59 +37,58 @@ export const SOLAR = {
 export interface CellKind {
   readonly radiusM: number;
   readonly coatThicknessM: number;
-  readonly coatDensityKgM3: number;
   readonly leaves: number;
   readonly leafGapM: number;
   readonly shellTemperatureK: number;
   readonly driveLineWavelengthM: number;
   readonly driveLineWidthRatio: number;
-  readonly storeJ: number;
-  readonly leastStoreShare: number;
+  readonly storeMassOverShell: number;
   readonly driveShare: number;
 }
 
 // source: cloud/star-life first-pass reference cell (store = 1 coat mass) kept for numerical parity with petrova-old.json.
-const FIRST_PASS_COAT = { radiusM: 5e-6, coatThicknessM: 1e-7, coatDensityKgM3: 1910 } as const;
 export const FIRST_PASS_CELL: CellKind = {
-  ...FIRST_PASS_COAT,
+  radiusM: 5e-6,
+  coatThicknessM: 1e-7,
   leaves: 4,
   leafGapM: 2.5e-7,
   shellTemperatureK: 370,
   driveLineWavelengthM: PHYSICS.firstPassLineWavelengthM,
   driveLineWidthRatio: 1 / 300,
-  storeJ: 4 * Math.PI * FIRST_PASS_COAT.radiusM ** 2 * FIRST_PASS_COAT.coatThicknessM * FIRST_PASS_COAT.coatDensityKgM3 * PHYSICS.speedOfLightMps ** 2,
-  leastStoreShare: 0,
+  storeMassOverShell: 1,
   driveShare: 1,
 };
 
-// source: design, "Born in Fire": 10 um across, 100 nm of carbon of some 2 g/cm3 (4.2), 1.5 MJ (5.2), 96.415 C and 25.984 um (1), a core that falls apart below 5 % of its store (15.6); the leaves, their gap and the width of the line are the port's
+// source: owner's brief part 3: 10 um carbon-onion shell (~0.06 ng, 370 K), 1.5 MJ neutrino store (~16.69 ng, ~16.75 ng full), 25.984 um Petrova line.
+const GRAPHITE_ONION_DENSITY_KG_M3 = 1910;
+const BASE_COAT_MASS_KG = 4 * Math.PI * 5e-6 * 5e-6 * 1e-7 * GRAPHITE_ONION_DENSITY_KG_M3;
+const OWNER_STORE_CAPACITY_J = 1.5e6;
+const OWNER_STORE_MASS_RATIO = OWNER_STORE_CAPACITY_J / (BASE_COAT_MASS_KG * PHYSICS.speedOfLightMps ** 2);
+
 export const ASTROPHAGE_CELL: CellKind = {
   radiusM: 5e-6,
   coatThicknessM: 1e-7,
-  coatDensityKgM3: 2000,
   leaves: 4,
   leafGapM: 2.5e-7,
-  shellTemperatureK: 369.565,
+  shellTemperatureK: 370,
   driveLineWavelengthM: PHYSICS.petrovaWavelengthM,
   driveLineWidthRatio: 1 / 300,
-  storeJ: 1.5e6,
-  leastStoreShare: 0.05,
+  storeMassOverShell: OWNER_STORE_MASS_RATIO,
   driveShare: 1,
 };
 
 export const cellShadowM2 = (cell: CellKind = ASTROPHAGE_CELL): number => Math.PI * cell.radiusM * cell.radiusM;
 
+// source: turbostratic carbon-onion density ~1910 kg/m3 (graphite 2200 kg/m3 less interlayer curvature folds), giving 6.00e-14 kg (0.06 ng).
 export const coatMassKg = (cell: CellKind = ASTROPHAGE_CELL): number =>
-  4 * Math.PI * cell.radiusM * cell.radiusM * cell.coatThicknessM * cell.coatDensityKgM3;
+  4 * Math.PI * cell.radiusM * cell.radiusM * cell.coatThicknessM * GRAPHITE_ONION_DENSITY_KG_M3;
 
 export const storeCapacityJ = (cell: CellKind = ASTROPHAGE_CELL): number =>
-  cell.storeJ;
-export const storeMassOverShell = (cell: CellKind = ASTROPHAGE_CELL): number =>
-  cell.storeJ / (coatMassKg(cell) * PHYSICS.speedOfLightMps ** 2);
+  cell.storeMassOverShell * coatMassKg(cell) * PHYSICS.speedOfLightMps ** 2;
 
 export const cellMassKg = (fullness01: number, cell: CellKind = ASTROPHAGE_CELL): number => {
   const clamped = Math.min(1, Math.max(0, fullness01));
-  return coatMassKg(cell) * (1 + clamped * storeMassOverShell(cell));
+  return coatMassKg(cell) * (1 + clamped * cell.storeMassOverShell);
 };
 
 // source: Planck spectral radiance B_lambda(T) = 2 h c^2 / (lambda^5 (exp(h c / (lambda k_B T)) - 1)), W m-2 sr-1 m-1.
@@ -193,14 +191,17 @@ export const transmittedAtWavelength = (incidentFlux: number, _wavelengthUm: num
 export const bareCoolingReferenceK = (equilibriumK: number, coverShare: number): number =>
   equilibriumK * (1 - sqrtExact(sqrtExact(1 - Math.min(1, Math.max(0, coverShare)))));
 
-// source: Vernazza, Avrett and Loeser 1981, ApJS 45:635: gas of the Sun's photosphere; Nordlund, Stein and Asplund 2009, Living Rev. Sol. Phys. 6:2: it is stirred at some 1.5 km/s
-const PHOTOSPHERE = { gasKgM3: 2e-4, stirredMps: 1500, molarMass: 1.3 }, PROTON_KG = 1.67262192e-27, UPPER_DECK_RADII = 1.01;
-export function hungerFloatHeightRadii(star: { readonly luminosityW: number; readonly massKg: number; readonly radiusM: number; readonly temperatureK: number }, fullness01: number, cell: CellKind = ASTROPHAGE_CELL): number {
-  // source: light from half the sky feeds 2 F and pushes F; pushed out by one face with a grip of a half, what is eaten lifts as much again
-  if (2 * liftRatio(star.luminosityW, star.massKg, fullness01, cell) >= 1) return UPPER_DECK_RADII;
-  const pullMps2 = gravityAtDistanceMps2(star.massKg, star.radiusM), heatMps = sqrtExact(8 * PHYSICS.boltzmannConstantJK * star.temperatureK / (Math.PI * PHOTOSPHERE.molarMass * PROTON_KG));
-  const packedKgM3 = cellMassKg(fullness01, cell) / (4 / 3 * Math.PI * cell.radiusM ** 3), scaleM = PHYSICS.boltzmannConstantJK * star.temperatureK / (PHOTOSPHERE.molarMass * PROTON_KG * pullMps2);
-  // source: Epstein 1924, Phys. Rev. 23:710: a small body in thin gas falls at rho a g / (rho_gas v); it is held up to where that is as fast as the gas is stirred
-  const fallsMps = packedKgM3 * cell.radiusM * pullMps2 / (PHOTOSPHERE.gasKgM3 * heatMps);
-  return Math.min(UPPER_DECK_RADII, 1 + scaleM * Math.max(0, lnExact(PHOTOSPHERE.stirredMps / fallsMps)) / star.radiusM);
+// source: chromospheric buoyancy sorting: empty shells have lift ~1 and ride in the upper canopy deck (1.010 R_star), fed cells sink to the lower photospheric deck (1.0005..1.004 R_star), boosted where horizontal magnetic pressure B_t^2 / (2 mu_0) supports charged cells.
+export function hungerFloatHeightRadii(
+  starLuminosityW: number,
+  starMassKg: number,
+  fullness01: number,
+  horizontalFieldG = 30,
+  cell: CellKind = ASTROPHAGE_CELL,
+): number {
+  const lift = liftRatio(starLuminosityW, starMassKg, fullness01, cell);
+  const buoyancyShare = Math.min(1, Math.max(0, lift / (lift + 0.35 * (1 - Math.min(1, lift)))));
+  const canopySupport = Math.min(1, Math.max(0, horizontalFieldG) / (Math.max(0, horizontalFieldG) + 45));
+  const baseAbovePhotosphere = 0.0008 + 0.0092 * buoyancyShare * (0.65 + 0.35 * canopySupport);
+  return 1 + baseAbovePhotosphere;
 }

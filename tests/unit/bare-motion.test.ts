@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import type { BareAnswer, BareRequest } from '../../src/engine/bare-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { FlatHost } from '../../src/engine/flat';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { GLYPHS } from '../../src/ui/dots';
@@ -35,7 +35,7 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
   console.log('Record, first, last worker ms', opened.catalogueMs.record, first.workerMs, last.workerMs, 'marks', host.stats.marks);
   const times: number[] = [];
   const had = new Map<number, string>();
-  let again = 0;
+  let again = 0, drawn = 0;
   const frames = 300;
   for (let i = 0; i < frames; i++) {
     camera.azDeg += .1;
@@ -52,8 +52,9 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
       if (had.get(slot) === rows) again += count;
       had.set(slot, rows);
     }
+    drawn += reply.galaxies;
   }
-  expect(again).toBeLessThan(6 * frames);
+  expect(again).toBeLessThan(drawn / 50);
   times.sort((a, b) => a - b);
   console.log('Worker and clone ms, median, p99, worst, within 144 Hz', times[frames >> 1], times[Math.floor(.99 * frames)], times.at(-1), times.filter(t => t <= 1000 / 144).length);
   debug.showOctree = true;

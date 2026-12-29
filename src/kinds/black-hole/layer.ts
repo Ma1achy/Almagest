@@ -1,5 +1,3 @@
-import { type SkyReader, SKY_FROM } from '../../engine/light/lens/sky-reader';
-import { HEATS, sum, planckRows } from '../../engine/light/lens/planck-rows';
 /**
  * A black hole with its disc, marched along bent rays into a layer of its own over the part of the picture where gas can be: a texel a pixel as long as that part is
  * no wider than MOST, with up to RAYS_MOST rays each (kinds/black-hole/shaders/bent-host.wgsl). MOST is the one setting that bounds its cost. The body trace reads the layer at the hole's place among the balls (place
@@ -17,12 +15,10 @@ import kindWgsl from './shaders/kind.wgsl?raw';
 import lensWgsl from '../../engine/light/lens/shaders/paths.wgsl?raw';
 import skyWgsl from '../../engine/light/lens/shaders/sky.wgsl?raw';
 import lookWgsl from './shaders/look.wgsl?raw';
-import { LEAST_DISC_PX } from '../../engine/body/apparent';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import { LEAST_DISC_PX, type Bands, type BodyFrame } from '../../engine/body/frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
-import { type StarBend, starsMoved } from '../../engine/light/lens/star-bend';
+import type { PartLayer, StarBend, TracePart } from '../../engine/body/parts';
+import { radiance } from '../../core/planck';
 import { type BodyScene } from '../../engine/body/scene';
 import type { DiscTables } from './core';
 import { gravityM, hottest, makeTables, reachRg, type HoleDisc } from './index';
@@ -32,8 +28,6 @@ import { paths } from '../../engine/light/lens/paths';
 import { RayTable } from '../../engine/light/lens/table';
 import { HEAD, ROW, rowsWgsl } from './rows';
 import { FEED_ROWS, feedRows, feedTime, TORN_STAR } from './feed';
-import { eyeOf, window } from '../../engine/body/disc-view';
-import { tableDistance, turned } from './distance';
 
 /** Struct Hole of look.wgsl. */
 export const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -54,13 +48,16 @@ export const sideFor = (pixels: number, now = 0): number => Math.max(now, SIDES.
 export const CELLS = [512, 1024, 32] as const, SLICES = 32;
 /** Rows of the layer in a pass: the wider, the fewer, so that none has more than 16384 texels. */
 export const rowsFor = (side: number) => Math.floor(16384 / side / 4) * 4;
-const PATHS = 256;
+const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6, PATHS = 256;
 /** At rest the disc's gas is read whole, pattern and all, at every step; in motion from the store, coarser and cheaper. `on` false: always from the store. */
 export const WHOLE = { on: true };
 const how = (whole: boolean, fed = false) => `const HD_WHOLE = ${whole};\nconst HD_FED = ${fed};`;
 export const fillCode = () => `${how(false)}\n${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${fillWgsl}`;
 /** The march; with a sky to read by direction, also what the bent rays bring from behind. Light of the sky takes the place of what is drawn straight: the ray lets nothing more through. */
 export const marchCode = (sky = '', whole: boolean = WHOLE.on, fed = false) => `${how(whole, fed)}\n${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl.replace('  // #sky\n', sky && '  if (!path.falls && T > 1e-3) { let s = sky_seen(path, d); I += T * s.xyz; T *= s.w; }\n')}${sky && `\n${skyWgsl}\n${sky}`}`;
+/** A sky that can be read by direction (engine/volume/far-sky.ts). `code` declares its bindings, group 0 from SKY_FROM on, in the order of `bindings`, and `far_light(d)`. */
+export interface SkyReader { code: string; bindings: () => GPUBindingResource[]; /** Changes with what is in it. */ stamp: () => string | number; /** Directions wanted, scene axes, and the width of a pixel, radians. None: no more. */ ask: (who: string, directions: V3[], radians: number) => void }
+export const SKY_FROM = 14;
 export const holePart: TracePart = { id: 'hole', module: lookWgsl, at: { ball: `if (hole.ready > 0.5 && f32(b.id) == hole.ball) {
   let seen = hole_look(id.xy);
   light += through * seen.light;
@@ -68,6 +65,50 @@ export const holePart: TracePart = { id: 'hole', module: lookWgsl, at: { ball: `
   through *= seen.through;
   continue;
 }` } };
+
+/** The eye and the picture's axes on the disc's own (right-handed), lengths in GM/c^2. `axes`: the disc's own as rows on the view's: right, down, back. */
+export function eyeOf(centreKm: readonly number[], axes: readonly V3[], rgKm: number): { eye: V3; right: V3; up: V3; fwd: V3 } {
+  // Right, up and back are right-handed in what one sees; the view's own axes, with down in the middle, are not.
+  const e = axes.map(a => [a[0], -a[1], a[2]] as V3), on = (v: readonly number[]) => e.map(a => a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!) as V3;
+  return { eye: on([-centreKm[0]! / rgKm, centreKm[1]! / rgKm, -centreKm[2]! / rgKm]), right: on([1, 0, 0]), up: on([0, 1, 0]), fwd: on([0, 0, -1]) };
+}
+/** The distance the table of paths is made for, in steps of 2 %. Angles from the hole are changed by the rest, so that the disc grows without steps. */
+export const tableDistance = (r: number) => Math.exp(Math.round(Math.log(r) / .02) * .02);
+/** The part of the picture that can hold gas, pixels: a square about the hole, cut by the picture; `bent`: and out to that angle. Null: none of it. */
+export function window(centreKm: readonly number[], reachKm: number, focal: number, width: number, height: number, bent = 0): { x: number; y: number; w: number; h: number } | null {
+  const [x, y, z] = centreKm as V3, d = Math.hypot(x, y, z), all = { x: 0, y: 0, w: width, h: height };
+  // Beside or inside the gas: the whole picture. Else a tenth more than its size, for the far side that bent light lifts.
+  const half = Math.max(bent, d > 1.05 * reachKm ? 1.1 * reachKm / Math.sqrt(d * d - reachKm * reachKm) : Infinity);
+  // A sky bent that widely is bent in every direction.
+  if (half > 2 || bent > .5) return all;
+  if (z > -.05 * d) return z > half * d ? null : all;
+  // Off the middle of the flat picture things are drawn out.
+  const r = half * focal * (d / -z) ** 2, cx = width / 2 - x / z * focal, cy = height / 2 - y / z * focal, x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(width, Math.ceil(cx + r)), y1 = Math.min(height, Math.ceil(cy + r));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+/** What a hole at `centre` (km, view axes) does to single stars; null where it moves none in the picture by a pixel. */
+export function starsMoved(centre: readonly number[], r: number, rays: RayTable, f: { focal: number; width: number; height: number }): StarBend | null {
+  const [x, y, z] = centre as V3, d = Math.hypot(x, y, z), corner = Math.atan(Math.hypot(f.width, f.height) / 2 / f.focal), from = Math.acos(Math.max(-1, Math.min(1, -z / d)));
+  const reach = Math.min(Math.PI, bentTo(r, 1 / f.focal)), aside = Math.max(0, from - corner);
+  if (aside >= reach) return null;
+  const inside = z < 0 && Math.abs(x / z) * f.focal <= f.width / 2 && Math.abs(y / z) * f.focal <= f.height / 2;
+  // Every star moves away from the hole. With the hole in the picture none can come in over the edge; beside it, those can that stand between.
+  return { holeKm: centre, rays, least: Math.cos(reach), past: inside ? 0 : Math.min(1.2, rays.moved(Math.max(aside, rays.edge), r)) };
+}
+/** The way forward when the eye stands `k` times as far: its angle from the hole shrinks as the hole does. */
+export function turned(fwd: V3, eye: V3, k: number): V3 {
+  const l = Math.hypot(...eye), to = eye.map(x => -x / l) as V3, c = fwd[0] * to[0] + fwd[1] * to[1] + fwd[2] * to[2], side = fwd.map((x, i) => x - c * to[i]!) as V3, s = Math.hypot(...side);
+  if (s < 1e-9 || c <= 0) return fwd;
+  const a = Math.atan2(s, c) / k;
+  return to.map((x, i) => Math.cos(a) * x + Math.sin(a) * side[i]! / s) as V3;
+}
+const sum = (bands: Bands, c: number, T: number) => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0);
+/** ln of black body light by ln of temperature, 300 K to 3e8 K, nMgy per steradian. */
+export function planckRows(bands: Bands): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(4 * HEATS);
+  for (let i = 0; i < HEATS; i++) for (let c = 0; c < 3; c++) out[4 * i + c] = Math.log(Math.max(sum(bands, c, HEAT_FROM * HEAT_SPAN ** (i / (HEATS - 1))), 1e-37));
+  return out;
+}
 /** Bytes of a row of cells in the buffer a slice is made in. */
 const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 4 / 256) * 256;
 

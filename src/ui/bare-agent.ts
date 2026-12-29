@@ -1,22 +1,13 @@
-import { asText, parse, usage, verbs, type Request } from './verbs.mjs';
+import { parse, usage, verbs, type Request } from './verbs.mjs';
 import { selectedView, selectView } from '../engine/view-choice';
-import { viewByName } from '../engine/debug-views';
-import { attemptAsync } from '../core/result';
+import { viewByName, views } from '../engine/debug-views';
 import { moment, seconds, steps } from '../universe/clock';
 import { commonIn } from '../universe/common';
 import type { BareSession } from '../session/bare/session';
-import { USUAL_UNIVERSE } from '../names/universe';
-import { plugs } from '../session/plug/cards';
-import type { Live } from '../session/plug/contract';
-import { facesFor } from '../session/plug/faces';
-import { isOn, listPlugs, sayFault, verbNamed, viewNamed, viewsIn } from '../session/plug/register';
 import type { BareSteer } from '../app/bare-steer';
 import * as moves from './bare-moves';
-import { settled, settledOrFail, turnOf, type Waits } from './bare-settled';
-import { keep, pageVerbs } from './bare-page-verbs';
-import { drawsOnBare, notInYet, viewCards } from '../app/bare-views';
-import { setLimits } from '../session/bare/look-words';
-import { viewWords } from '../session/bare/view-words';
+import { settledOrFail, type Waits } from './bare-settled';
+import { drawsOnBare } from '../app/bare-views';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
 export function placeOf(session: BareSession) {
@@ -38,7 +29,7 @@ function controls() {
 
 function state(session: BareSession) {
   const { camera, debug, travel } = session;
-  return { view: selectedView(session), seconds: seconds(session.clock.now), uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, debug,
+  return { view: selectedView(session), seconds: seconds(session.clock.now), uncapped: session.uncapped, held: session.held, debug,
     camera: { widthPx: camera.width, heightPx: camera.height, ...moves.poseOf(session) },
     system: travel ? { body: travel.target || null, bodies: travel.targets.map(b => b.id) } : null };
 }
@@ -47,12 +38,11 @@ export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
   return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, host: { ...flat.host.stats }, bytes: flat.host.bytes,
-    chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
+    chosen: flat.answer?.reading.chosen ?? {}, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 
-const settingsOf = (session: BareSession) => session.travel?.obs ?? session.obs;
 export type Steers = () => Promise<BareSteer | undefined>;
-export type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
+type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
 const withinS = (ask: Request) => Number(ask.flags.within ?? 60);
 const lateMs = (ask: Request) => Number(ask.flags.within ?? 30) * 1000;
 const apart = () => import('./bare-frame');
@@ -73,10 +63,9 @@ const served: Record<string, Verb> = {
     visiting(s.travel?.stars.system?.spec);
     return making(args, flags);
   },
-  async records(s, { args, flags }) {
+  async records(_, { args, flags }) {
     const [{ recordsAsked }, { designs }] = await Promise.all([import('../makers/records/verb'), import('../makers/records/designs')]);
-    const how = commonIn(settingsOf(s)), allowed = [...how.imagined > 0 ? ['life'] : [], ...how.peoples > 0 ? ['peoples'] : []];
-    const told = recordsAsked({ args, flags: { ...flags, place: [flags.place, ...allowed].filter(Boolean).join(',') } }, designs());
+    const told = recordsAsked({ args, flags }, designs());
     return told.ok ? told.answer : usage(told.says);
   },
   async happenings(s, { args, flags }) {
@@ -86,13 +75,18 @@ const served: Record<string, Verb> = {
   },
   async physics(s, { args, flags }) {
     if (args[0] === 'motion') return (await import('./inspect-motion')).motionOf(args[1], flags.at ? moment(steps(+flags.at)) : s.clock.now);
-    if (args[0] === 'orbits' || args[0] === 'frames') return (await import('./bare-frames')).framesAsked(s, args[0], flags.at);
     const { contactAsked } = await import('./bare-contact');
     const told = contactAsked(s, args);
     return told.ok ? told.value : usage(told.error.says);
   },
   sound: async (s, { args, flags }) => (await import('./sound-agent')).soundAsked(args, flags, s.clock.now),
-  way: async (s, ask) => (await import('./way-agent')).wayFor(s, ask),
+  async 'star-life'(s, { args: [action] }) {
+    const { ASTROPHAGE_PARTICLE } = await import('../makers/star-life/particles');
+    if (action === 'particle') return ASTROPHAGE_PARTICLE;
+    const system = s.travel?.stars.system ?? usage('No star here. Use go star');
+    const [{ starHostFromSystem }, { starLifeOfStar }] = await Promise.all([import('../makers/star-life/host'), import('../makers/star-life/debug')]);
+    return starLifeOfStar(starHostFromSystem(system) ?? usage('The main star here is dead or is a black hole'), commonIn(s.travel!.obs));
+  },
   particles: async (s, { args, flags }) => (await import('./inspect-particles')).particlesOf(args, flags.at ? moment(steps(+flags.at)) : s.clock.now),
   state: state,
   stamp: s => {
@@ -102,11 +96,10 @@ const served: Record<string, Verb> = {
   where: s => ({ address: placeOf(s).address, body: s.travel?.target || null, star: moves.starAt(s), seconds: seconds(s.clock.now), ...moves.poseOf(s) }),
   frame: frameCounts,
   fps: s => ({ framesPerSecond: s.flat?.numbers.framesPerSecond || null, pageMs: s.flat?.numbers.pageMs ?? null }),
-  plugs: (s, { args: [id] }) => {
-    const list = listPlugs(commonIn(settingsOf(s)));
-    return id ? list.find(p => p.id === id) ?? usage('No system ' + id + ' on the plug. It holds ' + list.map(p => p.id).join(', ')) : list;
-  },
-  views: () => viewCards(viewsIn(plugs)),
+  lod: s => ({ levels: s.flat?.answer?.reading.chosen ?? {}, visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0,
+    things: s.flat?.numbers.things ?? 0, late: s.flat?.numbers.late ?? 0 }),
+  near: s => s.travel?.targets.map(b => ({ id: b.id, name: b.name, kind: b.kind })) ?? usage('Visit a star first with go star'),
+  views: () => views.filter(drawsOnBare).map(v => ({ id: v.id, label: v.label, sentence: v.sentence, scale: v.scale })),
   page: () => ({ status: document.querySelector('output')?.textContent ?? '', controls: controls() }),
   view: (s, ask, waits) => ask.args.length ? showView(s, waits, ask.args.join(' '), lateMs(ask)) : { view: selectedView(s) },
   async time(s, ask, waits) {
@@ -121,18 +114,15 @@ const served: Record<string, Verb> = {
     if (s.clock.now === before) usage('The clock did not move');
     return { before: seconds(before), after: seconds(s.clock.now) };
   },
-  go: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive),
+  go: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask)),
   turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
   lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),
   async look(s, ask, waits, steer) {
-    if (s.held && (ask.args.length || ask.flags.view)) usage('A frame is held. Use look alone for its picture, or run first');
-    if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive);
+    if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask));
     if (ask.flags.view) await showView(s, waits, ask.flags.view, lateMs(ask));
     return (await apart()).look(s, waits, withinS(ask) * 1000);
   },
 };
-
-Object.assign(served, pageVerbs({ state, frameCounts, withinS }));
 
 async function showView(s: BareSession, waits: Waits, name: string, mostMs: number) {
   const [verb = '', ...rest] = name.split(/\s+/);
@@ -144,68 +134,25 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs: numb
     const { showFields } = await import('./commands-fields');
     const choice = showFields(s, rest.join(' '));
     s.markDirty();
-    const done = await settled(s, waits, mostMs);
-    return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [], ...!done.ok && { late: done.error.late } };
-  }
-  const words = viewWords(name), before = selectedView(s);
-  if (!words.ok) usage(words.error.say);
-  name = words.value.view || before;
-  if (words.value.said) setLimits(s.viewing, words.value.limits);
-  const own = viewNamed(name);
-  if (own) {
-    if (!isOn(own.system, commonIn(settingsOf(s)))) usage(`${own.system.name} is off in this universe: ${own.system.onlyWith} is 0`);
-    selectView(s, 'bare');
-    s.debug.system = own.id;
-    s.markDirty();
     await settledOrFail(s, waits, mostMs);
-    return { before, after: own.id, changed: before !== own.id };
+    return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [] };
   }
-  const view = viewByName(name);
-  if (!view) usage('Run views for what the bare engine draws');
-  if (!drawsOnBare(view)) usage(notInYet(view));
+  const view = viewByName(name), before = selectedView(s);
+  if (!view || !drawsOnBare(view)) usage('Run views for what the bare engine draws');
   selectView(s, view.id);
   s.markDirty();
-  const done = await settled(s, waits, mostMs);
+  await settledOrFail(s, waits, mostMs);
   if (selectedView(s) !== view.id) usage('The page did not take that view');
-  return { before, after: view.id, changed: before !== view.id, ...s.look && { reading: s.look.readings() }, ...!done.ok && { late: done.error.late } };
-}
-
-function liveOf(session: BareSession, waits: Waits): Live | undefined {
-  const flat = session.flat;
-  if (!flat) return;
-  return {
-    numbers: () => {
-      const { numbers, host: { stats }, answer } = flat;
-      const chosen = Object.entries(answer?.reading.chosen ?? {}).map(([level, count]) => [`chosen.${level}`, count] as const);
-      return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
-        frame: stats.frame, seconds: seconds(session.clock.now), ...Object.fromEntries(chosen) };
-    },
-    failure: () => flat.numbers.error,
-    ms: () => flat.seenMs,
-    turn: () => { session.markDirty(); return turnOf(waits); },
-    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
-  };
-}
-
-async function answerOfSystem(session: BareSession, ask: Request, waits: Waits) {
-  const { name, args, flags } = ask;
-  const found = verbNamed(name);
-  if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
-  const obs = settingsOf(session), how = commonIn(obs), { plug, card } = found;
-  const told = await card.answer({ args, flags, how, seed: obs.universeSeed ?? USUAL_UNIVERSE, moment: session.clock.now, address: placeOf(session).address,
-    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, how)(plug),
-    page: async verb => (await import('./page-verbs')).pageVerb(verb, { session, args, settle: () => settledOrFail(session, waits, lateMs(ask)) }) });
-  return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
+  return { before, after: view.id, changed: before !== view.id };
 }
 
 export async function askBare(session: BareSession, words: string[], steer: Steers = async () => undefined, waits: Waits = {}) {
-  const ask = parse(words), answer = await attemptAsync(() => answered(session, ask, steer, waits), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
-  keep(ask.name, { asked: words.join(' '), went: answer.ok ? 'ok' : answer.error.thrown.message });
-  return answer.ok ? answer.value : Promise.reject(answer.error.thrown);
-}
-async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits) {
+  const ask = parse(words);
   const verb = served[ask.name];
-  const value = await (verb ? verb(session, ask, waits, async () => await steer() ?? usage('The first picture is not up yet. Ask again')) : answerOfSystem(session, ask, waits));
-  return JSON.parse(asText({ at: placeOf(session), value: value ?? null }));
+  if (!verb) usage(`${ask.name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
+  const value = await verb(session, ask, waits, async () => await steer() ?? usage('The first picture is not up yet. Ask again'));
+  return JSON.parse(JSON.stringify({ at: placeOf(session), value: value ?? null }, (_, v) =>
+    typeof v === 'bigint' || typeof v === 'number' && !Number.isFinite(v) ? String(v) :
+      ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v as unknown as ArrayLike<number>) : v));
 }
 export { served };

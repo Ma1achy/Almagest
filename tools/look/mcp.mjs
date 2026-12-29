@@ -15,11 +15,12 @@ const string={type:'string'}, args={type:'array',items:string};
 export const left={
   mcp:'It is this server', open:'The open tool does it', close:'The close tool does it', help:'The help tool does it',
   look:'The look tool does it',   copy:'It writes the clipboard of the person; export returns the text',
+  export:'Not in yet: it downloads a file to the person',
 };
 export const names=verbs.filter(v=>v.on.length && !Object.hasOwn(left,v.name)).map(v=>v.name);
 const tool=(name,description,properties={},required=[])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}});
 export const tools=[
-  tool('open','Open a private visit, of the bare engine with bare (then also a seed, and settings as change: imagined=1,peoples=1), or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},bare:{type:'boolean'},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string}),
+  tool('open','Open a private visit, of the bare engine with bare, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},bare:{type:'boolean'},page:string,scene:string,size:string,view:string,code:string}),
   tool('do','Run a verb. Supply arguments as individual command line words. Use --schema for the answer form.',{verb:{enum:names},args},['verb']),
   tool('look','Capture the picture and its numbers.',{args}),
   tool('read','Read bytes from a returned file. Continue with the next offset. Contents are base64.',{file:string,offset:{type:'integer',minimum:0},count:{type:'integer',minimum:1,maximum:maxPartBytes}},['file']),
@@ -115,7 +116,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           const channel=await pageHost(pair.open(input.code));
           engine={...await start(parse(['open','--on','soft']),channel),on:'visitor'};
         } else {
-          for (const key of ['on','page','scene','size','view','seed','change']) {
+          for (const key of ['on','page','scene','size','view']) {
             const value=input[key] ?? flags[key];
             if (value) words.push('--'+key,value);
           }
@@ -134,7 +135,6 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
       if (!engine) usage('Open a visit first');
-      if (ask.name==='export' && !engine.bare) usage('The old engine hands its history to the person as a download. Open with bare');
       if (['session','out','with','previous','page','scene','on','march'].some(key=>key in ask.flags))
         usage('Choose the device and scene at open. Files are assigned by the server');
       if (ask.name==='shader' && ask.args[0]==='run' || ask.name==='gen' && ask.args[0]==='diff' && ask.args.slice(1).some(x=>!/^\d+$/.test(x)))
@@ -159,7 +159,6 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           return content(await answerFor(ask,words,engine,register,await analyse(inputs)));
         }
       }
-      if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
       const texture=ask.name==='texture' && ask.args[0]==='read';
       // The bare page hands a picture back in the answer itself.
       if (engine.bare) {

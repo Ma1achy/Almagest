@@ -4,7 +4,7 @@ import { Capture } from './controls/capture';
 import { deviceOf, type Binding, type Device } from './controls/inputs';
 import { Pilot, moveOf, moves, type Flown } from './controls/pilot';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import type { Picture } from './rows';
 
 export { moveOf, moves };

@@ -3,7 +3,7 @@ import { systemOf } from '../../src/engine/body/system-work';
 import { askBare } from '../../src/ui/bare-agent';
 
 const spec = (seed: number) => ({ seed, mass: 1, age: 4.6, metals: 0 });
-const sessionAt = (seed: number | null, imagined = 1) => ({ clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, renderer: { bare: true }, travel: seed === null ? null : { obs: { imagined }, stars: { system: systemOf(spec(seed)) } } }) as unknown as Parameters<typeof askBare>[0];
+const sessionAt = (seed: number | null, imagined = 1) => ({ clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {}, renderer: { bare: true }, travel: seed === null ? null : { obs: { imagined }, stars: { system: systemOf(spec(seed)) } } }) as unknown as Parameters<typeof askBare>[0];
 const ask = async (seed: number | null, action: string, imagined?: number) => (await askBare(sessionAt(seed, imagined), ['star-life', action])).value;
 
 it('gives the one record of a cell, and says why it cannot speak of a star', async () => {
