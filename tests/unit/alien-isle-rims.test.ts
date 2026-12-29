@@ -1,10 +1,10 @@
-// What the sea about the floating islands is told of them is what their own maker says (src/makers/alien-seas/core/planet-ocean/src/isle/{plan,views}.rs).
+// What the sea about the floating islands is told of them is what their own maker says (src/alien-seas/core/planet-ocean/src/isle/{plan,views}.rs).
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { ISLES } from '../../src/makers/alien-seas/isles';
-import { RIMS, isleRims } from '../../src/makers/alien-seas/rims';
+import { ISLES } from '../../src/alien-seas/isles';
+import { RIMS, isleRims } from '../../src/alien-seas/rims';
 
-const text = (f: string) => readFileSync(new URL(`../../src/makers/alien-seas/core/planet-ocean/src/isle/${f}.rs`, import.meta.url), 'utf8');
+const text = (f: string) => readFileSync(new URL(`../../src/alien-seas/core/planet-ocean/src/isle/${f}.rs`, import.meta.url), 'utf8');
 it('sizes of each island', () => {
   const plan = text('plan'), base = /pub fn base\(\).*/.exec(plan)![0], of = (row: string, k: string) => Number((new RegExp(`\\b${k}: ([\\d.]+)`).exec(row) ?? new RegExp(`\\b${k}: ([\\d.]+)`).exec(base))![1]);
   for (const [name, v] of Object.entries(RIMS)) { const row = name === 'quillborne' ? base : plan.split('\n').find(l => l.trimStart().startsWith(`"${name}" =>`))!; expect(['a', 'b', 'shelf', 'lip'].map(k => of(row, k)), name).toEqual([...v]); }

@@ -6,7 +6,7 @@ import numpy as np
 from shader_points import build, cut, root
 sys.path.insert(0, sys.argv[2])
 import structure as ST
-body = root / 'src'; run = build(sys.argv[1], cut((body / 'kinds/ring/shaders/ring.wgsl').read_text(), 'sq', 'ring_hash', 'ring_noise') + (body / 'kinds/ring/shaders/ring-form.wgsl').read_text() + '''
+body = root / 'src/shaders/photometric/body'; run = build(sys.argv[1], cut((body / 'ring.wgsl').read_text(), 'sq', 'ring_hash', 'ring_noise') + (body / 'ring-form.wgsl').read_text() + '''
 var<private> got: vec4f;
 fn probe(a: vec4f, b: vec4f) {
   let f = ring_form(RingAt(a.x, 0.0, a.y, 0.0), a.z);

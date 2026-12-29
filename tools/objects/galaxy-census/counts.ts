@@ -2,9 +2,9 @@
 // FIT=n lets the laws of small galaxies move, n rounds of Gauss and Newton over both together; without it, a table of the laws as they stand.
 //   npx esbuild tools/objects/galaxy-census/counts.ts --bundle --platform=node --format=esm --outfile=/tmp/counts.mjs && node /tmp/counts.mjs
 import measured from './measurements.json';
-import { efficiency, forgetMeans, LAW } from '../../../src/universe/census/galaxy';
-import { haloDensity } from '../../../src/universe/census/cosmos';
-import { sampleSpace } from '../../../src/universe/census/population';
+import { efficiency, forgetMeans, LAW } from '../../../src/photometric/census/galaxy';
+import { haloDensity } from '../../../src/photometric/census/cosmos';
+import { sampleSpace } from '../../../src/photometric/census/population';
 import { fieldCounts, HUBBLE } from '../../../src/universe/counts';
 
 type Law = Record<string, number>;

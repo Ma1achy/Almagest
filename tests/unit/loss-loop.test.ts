@@ -1,8 +1,8 @@
 // A machine whose graphics process dies whenever the whole scene is drawn, in a browser that counts the deaths as Chromium does.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENGINE_EVENT, GpuContext, MemoryPressure, type EngineNews } from '../../src/engine/gpu/context';
-import { LeftOut, Losses, lossLines, type Loss, type Part } from '../../src/engine/gpu/losses';
-import { SUBMIT_BUDGET_MS, carefulSubmits } from '../../src/engine/gpu/submit-budget';
+import { ENGINE_EVENT, GpuContext, MemoryPressure, type EngineNews } from '../../src/photometric/gpu/context';
+import { LeftOut, Losses, lossLines, type Loss, type Part } from '../../src/photometric/gpu/losses';
+import { SUBMIT_BUDGET_MS, carefulSubmits } from '../../src/photometric/gpu/submit-budget';
 
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36', SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
 const BLOCK_MS = 120_000;

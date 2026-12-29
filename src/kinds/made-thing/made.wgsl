@@ -1,4 +1,4 @@
-// A made thing: triangles as its maker laid them (src/makers/made/core), found again by their place in the pool, so that the skin gets the point, the sheet and the face as the maker's own tracer had them.
+// A made thing: triangles as its maker laid them (src/made/core), found again by their place in the pool, so that the skin gets the point, the sheet and the face as the maker's own tracer had them.
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 

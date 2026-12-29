@@ -1,9 +1,9 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { type Copy, type Thing, item } from '../../makers/craft/laid/kind';
-import type { Home } from '../../makers/alien/old/life-core/genome.ts';
-import { landFrom } from '../../makers/alien/wild/claim';
-import type { LandName } from '../../makers/alien/wild/needs';
-import { formOf } from '../../makers/alien/wild/form';
+import { type Copy, type Thing, item } from '../../craft/laid/kind';
+import type { Home } from '../../alien/old/life-core/genome.ts';
+import { landFrom } from '../../alien/wild/claim';
+import type { LandName } from '../../alien/wild/needs';
+import { formOf } from '../../alien/wild/form';
 
 /** Plants of one land side by side on a level site, as one world has them: the first form of each sort that is so high, and then its sister's. The land itself, on a generated world, is opened by its landing (ui/places.ts). */
 function sheet(name: LandName, seed: number, home: Partial<Home>, lowM: number, highM: number, sun: KindScene['sun'], like?: string): KindScene<Thing, Copy> {

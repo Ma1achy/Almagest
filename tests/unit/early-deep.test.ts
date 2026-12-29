@@ -1,7 +1,7 @@
 // The infrared deep field (scenes.py _deep, lightcone.py of cloud/early-universe): the engine's own galaxies in the old camera.
 import { describe, expect, test } from 'vitest';
-import { beamOf, discsOf } from '../../src/kinds/early/beam';
-import { DEEP, DEEP_CAMERA, deepView, neutralAt } from '../../src/kinds/early/deep';
+import { beamOf, discsOf } from '../../src/early/beam';
+import { DEEP, DEEP_CAMERA, deepView, neutralAt } from '../../src/early/deep';
 import { ageAt } from '../../src/universe/cosmology';
 import type { Seen } from '../../src/universe/sky';
 

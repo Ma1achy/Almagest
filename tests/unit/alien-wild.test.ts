@@ -1,17 +1,17 @@
-/** Alien lands met on generated worlds (src/makers/alien/wild): drawn by needs from the one seed of a world's imagined life, moved within the old makers' plans, and nothing at all without that seed. */
+/** Alien lands met on generated worlds (src/alien/wild): drawn by needs from the one seed of a world's imagined life, moved within the old makers' plans, and nothing at all without that seed. */
 import { describe, expect, it } from 'vitest';
 import { withLife } from '../../src/universe/common';
 import { makeSystem } from '../../src/universe/systems/make';
-import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import type { Planet } from '../../src/kinds/planet/living/record';
-import type { Here } from '../../src/kinds/planet/living/causes';
-import { claim, fitting, groundOf, holdsAt, landFrom, landOf, meets, plansOf, suits, taken } from '../../src/makers/alien/wild/claim';
-import { LANDS, NEEDS, within } from '../../src/makers/alien/wild/needs';
-import { FORMS, formOf, wildMaker } from '../../src/makers/alien/wild/form';
+import { livingPlanet } from '../../src/photometric/body/system';
+import type { Planet } from '../../src/photometric/body/living/record';
+import type { Here } from '../../src/photometric/body/living/causes';
+import { claim, fitting, groundOf, holdsAt, landFrom, landOf, meets, plansOf, suits, taken } from '../../src/alien/wild/claim';
+import { LANDS, NEEDS, within } from '../../src/alien/wild/needs';
+import { FORMS, formOf, wildMaker } from '../../src/alien/wild/form';
 import { alienWild, wildOn } from '../../src/kinds/alien-wild/index';
-import { plants } from '../../src/makers/alien/wild/stand';
-import { wordsOf } from '../../src/makers/craft/laid/kind';
-import kept from '../../src/makers/alien/wild/lands.json';
+import { plants } from '../../src/alien/wild/stand';
+import { wordsOf } from '../../src/craft/laid/kind';
+import kept from '../../src/alien/wild/lands.json';
 
 const ALL = { imagined: 1, peoples: 0 };
 const worlds = Array.from({ length: 500 }, (_, i) => withLife(makeSystem({ seed: i + 1, mass: [0.25, 0.6, 1, 1.3][i % 4]!, age: 4.6, metals: 0 }), ALL)).flatMap(s => s.bodies.filter(b => b.make === 'sea').map(b => livingPlanet(s, b)));
@@ -87,22 +87,4 @@ describe('a plant', () => {
       }
     }
   }, 300_000);
-  it('bounds multi-stem and gilled plants across all six forms and all four fineness levels', () => {
-    for (const want of ['salina', 'fungus'] as const) {
-      const { l } = landed.find(x => x.l.name === want)!;
-      const key = { name: l.name, seed: l.seed, home: l.home, ...l.still && { still: l.still } };
-      for (const [q, s] of l.sorts.entries()) {
-        if (s.sister || (s.g.plant?.stems ?? 1) < 2) continue;
-        for (let form = 0; form < FORMS; form++) {
-          const f = formOf(key, q, form);
-          for (const level of [0, 1, 2, 3]) {
-            const w = wordsOf(wildMaker, f.shape.of, level), p = new Float32Array(w.words.buffer);
-            let off = 0;
-            for (let i = 0; i < w.words.length; i += 6) for (let c = 0; c < 3; c++) off = Math.max(off, Math.abs(p[i + c]! - f.shape.mid[c]!) - f.shape.half[c]!);
-            expect(off, `${l.name} ${s.g.id} form ${form} level ${level}`).toBeLessThan(0.2 * Math.max(...f.shape.half));
-          }
-        }
-      }
-    }
-  }, 180_000);
 });

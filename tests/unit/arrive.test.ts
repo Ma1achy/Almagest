@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { beside, draft, lookOf, reliefAbout, stand, type Ground, type Sun } from '../../src/engine/body/standing';
-import { heightsOf, groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { twoSuns } from '../../src/engine/body/scene';
-import { texelM } from '../../src/core/cube';
-import type { V3 } from '../../src/core/sunlight';
+import { beside, draft, heightsOf, lookOf, reliefAbout, stand, type Ground, type Sun } from '../../src/photometric/body/arrive';
+import { twoSuns } from '../../src/photometric/body/scene';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { texelM } from '../../src/photometric/body/land/cube';
+import type { V3 } from '../../src/photometric/body/light';
 
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], DEG = 180 / Math.PI;
 /** A made land: a ridge north to south, a lone peak, broken ground. */

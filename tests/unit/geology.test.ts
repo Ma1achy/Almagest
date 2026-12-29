@@ -1,11 +1,11 @@
 /** The worlds of cloud/planet-geology in the engine's pages, against what the old program itself met along rays of its pictures (cells kept few, so that it stays quick). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { GEO, GEOLOGY, geoHeights, geoSheet, type Geology } from '../../src/makers/land/geology';
-import { CELLS, STORE } from '../../src/core/cube';
-import { makePage } from '../../src/kinds/planet/land/page';
-import { world } from '../../src/kinds/planet/land/relief';
-import type { V3 } from '../../src/core/sunlight';
+import { GEO, GEOLOGY, geoHeights, geoSheet, type Geology } from '../../src/land-makers/geology';
+import { CELLS, STORE } from '../../src/photometric/body/land/cube';
+import { makePage } from '../../src/photometric/body/land/page';
+import { world } from '../../src/photometric/body/land/relief';
+import type { V3 } from '../../src/photometric/body/light';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/geology.json', import.meta.url), 'utf8')) as { id: string; world: Geology; n: number; at: V3; halves: number[]; cells: number; steps: number; rays: { d: V3; fp: number; z: number; g: number; warm: number; melt: number; slope: number }[] }[];
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

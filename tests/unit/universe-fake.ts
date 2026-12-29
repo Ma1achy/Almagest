@@ -1,12 +1,9 @@
-import type { CameraState } from '../../src/core/camera';
-import type { ObsState, SurveyPresetId } from '../../src/makers/galaxy/types';
-import { USUAL_UNIVERSE } from '../../src/names/universe';
 // A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
 import { HOME } from '../../src/session/universe';
 import { readFileSync } from 'node:fs';
-import { galaxy } from '../../src/universe/census/galaxy';
-import { pathOf } from '../../src/universe/census/population';
-import { BAND_NAMES } from '../../src/universe/census/starlight';
+import { galaxy } from '../../src/photometric/census/galaxy';
+import { pathOf } from '../../src/photometric/census/population';
+import { BAND_NAMES } from '../../src/photometric/census/starlight';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import { ENTRY_BYTES, KNOTS, type Address, type FarEntries, type GalaxyRecord, type Vec3 } from '../../src/universe/interface';
 import { axisOf, beyond, packEntry, placeEntry, turnOf } from '../../src/universe/light';
@@ -52,17 +49,3 @@ export function fake(asked: Call[] = [], most: () => FarEntries = entries): Post
   }, onmessage: null };
   return p;
 }
-
-export function openHome(
-  s: {
-    setInstrument: (instrument: { surveyPreset?: SurveyPresetId; obs?: Partial<ObsState> }) => void;
-    setCamera: (patch: Partial<CameraState>) => void;
-  },
-  width: number,
-  height: number,
-) {
-  s.setInstrument({ obs: { universeSeed: USUAL_UNIVERSE, universeAt: keyOf(HOME), redshiftZ: 0,
-    enableDeepField: true, freezeDetectorNoise: true, presentMode: 1, shaderDebugMode: 0, cameraPreset: 'ideal_space' } });
-  s.setCamera({ mode: 'fly', width, height, fovYDeg: 60, winding: 1, digitalZoom: 1, flyVel: [0, 0, 0], flyPos: [0, 0, 0] });
-}
-

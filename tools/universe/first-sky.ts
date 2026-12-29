@@ -1,28 +1,25 @@
 // Finds the first sky that the page ships (src/universe/first-sky.ts). PART=i/n makes one part of n and writes it beside; JOIN=n puts them together.
 //   npx esbuild tools/universe/first-sky.ts --bundle --platform=node --format=esm --loader:.txt=text --outfile=/tmp/first-sky.mjs
-import { deserialize } from 'node:v8';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
-import { findScenario } from '../../src/makers/galaxy/presets';
+import { INITIAL_SCENARIO } from '../../src/photometric/generated/config';
+import { findScenario } from '../../src/photometric/presets';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import { packSky, unpackSky, type FirstLook } from '../../src/universe/first-sky';
 import type { Cone, FarEntries, Place, Vec3 } from '../../src/universe/interface';
-import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/field-survey';
 import { HOME } from '../../src/universe/home';
 
 const OUT = process.env.OUT ?? 'out', ALL = Number(process.env.ALL ?? 14), AHEAD = Number(process.env.AHEAD ?? 25);
 // The page's opening view, in the axes of the universe (a guest's own are those), with the room the session asks for beyond the corners.
 const c = { ...defaultCamera(1600, 1000), ...findScenario(INITIAL_SCENARIO).camera }, m = cameraRotationMatrix({ ...c, width: 1600, height: 1000 });
 const half = Math.atan(Math.hypot(1600, 1000) / 2 / cameraFocalPx({ ...c, width: 1600, height: 1000 })) * 1.5 + 0.002;
-const looks: FirstLook[] = [{ axis: [0, 0, 1], half: Math.PI, magnitude: ALL }, { axis: [-m[6]!, -m[7]!, -m[8]!] as Vec3, half, magnitude: AHEAD },
-  { axis: FIELD_AXIS, half: FIELD_HALF_RAD, magnitude: FIELD_SEARCH_R }];
+const looks: FirstLook[] = [{ axis: [0, 0, 1], half: Math.PI, magnitude: ALL }, { axis: [-m[6]!, -m[7]!, -m[8]!] as Vec3, half, magnitude: AHEAD }];
 /** All in one, each galaxy once, brightest first. */
 function join(all: FarEntries[], ranks = true): FarEntries {
   const rows: [e: FarEntries, i: number][] = [], had = new Set<string>();
   for (const e of all) for (let i = 0; i < e.count; i++) { const k = e.address.subarray(7 * i, 7 * i + 7).join(); if (!had.has(k)) { had.add(k); rows.push([e, i]); } }
-  if (ranks) rows.sort(([a,i], [b,j]) => a.rank[i]! - b.rank[j]! || a.name[2*i]! - b.name[2*j]! || a.name[2*i+1]! - b.name[2*j+1]!);
+  if (ranks) rows.sort((a, b) => a[0].rank[a[1]]! - b[0].rank[b[1]]!);
   const n = rows.length, gpu = new ArrayBuffer(64 * n), out: FarEntries = { count: n, missing: 0, gpu, name: new Uint32Array(2 * n), light: new Float32Array(8 * n), rank: new Float32Array(n), eta: new Float64Array(n), address: new Int32Array(7 * n), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
   rows.forEach(([e, i], o) => {
     new Uint8Array(gpu, 64 * o, 64).set(new Uint8Array(e.gpu, 64 * i, 64));
@@ -32,18 +29,8 @@ function join(all: FarEntries[], ranks = true): FarEntries {
 }
 const say = (e: FarEntries, bytes: number) => console.log('galaxies', e.count, 'to 12', e.rank.filter(r => r < 12).length, 'to 13', e.rank.filter(r => r < 13).length, 'to 14', e.rank.filter(r => r < 14).length, 'bytes', bytes);
 if (process.env.JOIN) {
-  const parts = Array.from({ length: Number(process.env.JOIN) }, (_, i) => unpackSky(new Uint8Array(readFileSync(`${OUT}/part-${i}.bin`))));
-  const { from, looks } = parts[0]!;
-  const all = parts.map(p => p.entries);
-  if (process.env.DEEP && !looks.some(l => l.magnitude >= FIELD_SEARCH_R && l.axis.join() === FIELD_AXIS.join() && l.half >= FIELD_HALF_RAD)) {
-    const { complete, seed, cone, answers } = deserialize(readFileSync(process.env.DEEP));
-    if (!complete || (seed ?? 1) !== 1 || cone.etaNow !== ETA_NOW || cone.s !== 1 || cone.chi[0] || cone.chi[1] !== 9600 ||
-      [cone.origin, cone.apex].some(p => JSON.stringify(p) !== JSON.stringify(from))) throw Error('Use a complete light cone from home today');
-    looks.push({ axis: cone.axis, half: Math.acos(cone.cosHalf), magnitude: cone.cut.magnitude });
-    all.unshift(...answers);
-  }
-  const entries = join(all), bytes = packSky({ from, looks, entries });
-  writeFileSync(`${OUT}/first-sky.bin`, bytes); say(entries, bytes.length); console.log(JSON.stringify(looks));
+  const parts = Array.from({ length: Number(process.env.JOIN) }, (_, i) => unpackSky(new Uint8Array(readFileSync(`${OUT}/part-${i}.bin`)))), entries = join(parts.map(p => p.entries)), bytes = packSky({ ...parts[0]!, entries });
+  writeFileSync(`${OUT}/first-sky.bin`, bytes); say(entries, bytes.length); console.log(JSON.stringify(parts[0]!.looks));
 } else {
   const [part, of] = (process.env.PART ?? '0/1').split('/').map(Number) as [number, number], sky = openCatalogue({ hostRoom: 4e8, fieldRoom: 3e8 }), from: Place = (await sky.record(HOME, ETA_NOW)).place, found: FarEntries[] = [];
   const keep = (e: FarEntries, had: FirstLook[]) => {

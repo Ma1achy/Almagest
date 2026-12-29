@@ -1,13 +1,13 @@
 /** Choosing a camera, a film or a look never moves the eye and never changes the sky, and putting it down again leaves the view as it was. */
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, enterFlyFromOrbit, type CameraState } from '../../src/core/camera';
-import { filmCamera } from '../../src/engine/film/camera';
-import { filmDevice, type FilmId } from '../../src/engine/film/device';
-import { presetDocuments } from '../../src/engine/film/device';
+import { filmCamera } from '../../src/photometric/film/camera';
+import { filmDevice, type FilmId } from '../../src/photometric/film/device';
+import { presetDocuments } from '../../src/photometric/film/device';
 import type { RendererSession } from '../../src/session/renderer-session';
-import type { Device } from '../../src/engine/camera/graph/observe';
+import type { Device } from '../../src/graph/observe';
 import { choices } from '../../src/ui/device-picker';
-import { currentGraph, stageFor } from '../../src/engine/camera/graph/observe';
+import { currentGraph, stageFor } from '../../src/graph/observe';
 import * as film from '../../src/ui/film-parts';
 import { fakeSession } from './interface/rig';
 

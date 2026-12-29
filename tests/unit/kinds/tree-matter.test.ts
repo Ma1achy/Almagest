@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import '../../../src/makers/made/old/settlements/stage';
-import { TREES } from '../../../src/makers/flora/trees/all';
+import '../../../src/made/old/settlements/stage';
+import { TREES } from '../../../src/flora/trees/all';
 import { matterOf } from '../../../src/kinds/tree';
 
 describe('what trees and bushes are made of', () => {

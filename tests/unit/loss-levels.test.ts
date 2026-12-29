@@ -1,10 +1,10 @@
 // What a lower level after a loss draws: less, but the same galaxy, with its brightest regions and stars where they were.
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { RendererOwner } from '../../src/engine/renderer-owner';
-import { catalogueKey, type RenderResources } from '../../src/engine/renderer';
-import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { RendererOwner } from '../../src/photometric/renderer-owner';
+import { catalogueKey, type RenderResources } from '../../src/photometric/renderer';
+import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { INITIAL_SCENARIO } from '../../src/photometric/generated/config';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 afterEach(() => vi.unstubAllGlobals());
