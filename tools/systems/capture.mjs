@@ -30,8 +30,8 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   page.on('pageerror', e => { bad++; console.error('page', e.message); });
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) { if (m.type() === 'error') bad++; console.error(m.text().slice(0, 1500)); } });
-  // Without a chip the first frame on a canvas loses the device: it goes into a texture (src/app/measure/offscreen.ts).
-  const own = fileURLToPath(new URL('../../src/app/measure/offscreen.ts', import.meta.url)), { code } = await transformWithEsbuild(readFileSync(own, 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  // Without a chip the first frame on a canvas loses the device: it goes into a texture (src/measure/offscreen.ts).
+  const own = fileURLToPath(new URL('../../src/measure/offscreen.ts', import.meta.url)), { code } = await transformWithEsbuild(readFileSync(own, 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
   await page.addInitScript(`${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();`);
   if (process.env.WHOLE !== '1') await page.addInitScript(`(() => { const skeleton = ${wgslSkeleton.toString()}, D = GPUDevice.prototype, make = D.createShaderModule, sources = new WeakMap();
     D.createShaderModule = function (d) { const m = make.call(this, d); sources.set(m, d.code); return m; };
@@ -57,7 +57,7 @@ try {
     const t0 = Date.now(); let note = '';
     try {
       const info = await page.evaluate(async j => {
-        const s = window.__galaxySession, get = p => import(p), [m, b, f, u, c, o, e, r] = await Promise.all(['/src/universe/systems/make.ts', '/src/engine/body/system.ts', '/src/universe/scene-frames.ts', '/src/makers/galaxy/scene/units.ts', '/src/universe/clock.ts', '/tests/body/poses.ts', '/src/universe/systems/edit.ts', '/src/makers/galaxy/milky-way.ts'].map(x => get(x).catch(() => null)));
+        const s = window.__galaxySession, get = p => import(p), [m, b, f, u, c, o, e, r] = await Promise.all(['/src/universe/systems/make.ts', '/src/photometric/body/system.ts', '/src/photometric/scene/frames.ts', '/src/photometric/scene/units.ts', '/src/universe/clock.ts', '/tests/body/poses.ts', '/src/universe/systems/edit.ts', '/src/photometric/milky-way.ts'].map(x => get(x).catch(() => null)));
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
         // On the road to a star of the galaxy: from the Sun's place first, then `gap` pc before it, then beside a world of its system.
         if (j.star) {
@@ -80,12 +80,12 @@ try {
           s.setCamera({ ...s.state().camera, ...p, focalLength_mm: undefined, freeZeroGFly: true, width: innerWidth, height: innerHeight }); H.update(); globalThis.__scene = H.scene; return { scene: place.name, sphere: H.scene.spheres.length };
         }
         if (j.suns) {
-          const [y, U] = await Promise.all(['/src/engine/body/scene.ts', '/src/makers/galaxy/scene/units.ts'].map(get)), scene = y.twoSuns(); s.setBodies(scene); globalThis.__scene = scene; globalThis.__from = s.renderer.gpu.frames;
+          const [y, U] = await Promise.all(['/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(get)), scene = y.twoSuns(); s.setBodies(scene); globalThis.__scene = scene; globalThis.__from = s.renderer.gpu.frames;
           s.setCamera({ ...s.state().camera, ...o.poses(scene, U.galaxyScale(s.state().params))[j.suns], width: innerWidth, height: innerHeight }); return { suns: j.suns };
         }
         // A disc in which planets form from its own place in the list of scenes; `cells`, `packets`: a smaller grid and less light than the kept pictures have.
         if (j.disc) {
-          const [P, R, M, V] = await Promise.all(['/src/ui/places.ts', '/src/kinds/young-disc/record.ts', '/src/kinds/young-disc/made.ts', '/src/makers/galaxy/scene/units.ts'].map(get)), p = P.DISC_PLACES.find(x => x.id === j.disc), k = V.galaxyScale(s.state().params);
+          const [P, R, M, V] = await Promise.all(['/src/ui/places.ts', '/src/photometric/body/birth/record.ts', '/src/photometric/body/birth/made.ts', '/src/photometric/scene/units.ts'].map(get)), p = P.DISC_PLACES.find(x => x.id === j.disc), k = V.galaxyScale(s.state().params);
           if (j.cells) { Object.assign(R.CELLS, { whole: j.cells, first: j.cells }); for (const x in R.OWN_SHAPE) delete R.OWN_SHAPE[x]; Object.assign(M.PACKETS, { whole: j.packets ?? 2e5, first: j.packets ?? 2e5 }); }
           const sys = m.makeSystem(p.system), frame = b.systemFrame(sys, f.sceneFrame(k), p.system.at), scene = b.placed(sys, frame, 0n, null), a = scene.spheres[0].birth.axes, on = v => [0, 1, 2].map(i => v[0] * a[i] + v[1] * a[3 + i] + v[2] * a[6 + i]), { eye, look, up, fov } = p.view;
           s.setBodies(scene); globalThis.__scene = scene; globalThis.__from = s.renderer.gpu.frames;

@@ -4,13 +4,13 @@
  * planets grow was set by the surveys named here (make.ts, plan); all else is a check. Nothing is fitted to one system or one galaxy.
  */
 import { galaxyScene } from '../../src/session/galaxy-scene';
-import { deadBeside } from '../../src/session/star';
+import { deadBeside } from '../../src/session/star-system';
 import { HOME } from '../../src/session/universe';
 import { StarField } from '../../src/search/far';
 import { specOf } from '../../src/search/find';
 import { worldKind, type StarAt } from '../../src/names/where';
 import { draw, bellDraw, wideChild } from '../../src/core/chain';
-import type { Galaxy } from '../../src/universe/census/galaxy';
+import type { Galaxy } from '../../src/photometric/census/galaxy';
 import { drawnSeed, galaxySeed, type StarPlace } from '../../src/universe/address';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { ETA_NOW } from '../../src/universe/cosmology';

@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 // A record: sky, layer, ring, column, row, foot of the layer, then foot, top, how far inside, cell's height.
 const read = (n: string) => readFileSync(new URL(`../${n}`, import.meta.url)), N = 1152;
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }
-const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/kinds/weather/weather.wasm')), {}).exports as unknown as Core;
+const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/weather/weather.wasm')), {}).exports as unknown as Core;
 const skies = read('fixtures/weather/kinds.txt').toString().trim().split('\n').slice(0, 40).map(l => { const p = l.split('|'); return { name: p[0]!, site: p[2]!.split(' ').map(Number), t: Number(p[3]) }; });
 const put = (sky: number) => { const { site } = skies[sky]!, at = c.room(12); new Float32Array(c.memory.buffer, at, 12).set(site); };
 const plans = skies.map(({ t }, k) => { put(k); c.whole_plans(0, t); const o = new Float32Array(c.memory.buffer, c.at(), c.size()); return Array.from({ length: o.length / 3 }, (_, i) => [...o.subarray(3 * i, 3 * i + 3)] as [layer: number, low: number, high: number]); });

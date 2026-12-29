@@ -1,13 +1,13 @@
-/** Writes the old pictures' cameras of the land kinds and of the rock look (src/makers/land/land-kinds, rock-look) into src/makers/land/views-kinds.json, where each stands on its ground. node --experimental-strip-types tools/land-makers/kind-views.ts [names] */
+/** Writes the old pictures' cameras of the land kinds and of the rock look (src/land-makers/land-kinds, rock-look) into src/land-makers/views-kinds.json, where each stands on its ground. node --experimental-strip-types tools/land-makers/kind-views.ts [names] */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { type V3, cross, dot, unit } from '../../src/makers/land/planet-surfaces/core.ts';
-import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene.ts';
-import { LAND_KINDS, landKind } from '../../src/makers/land/land-kinds/place.ts';
+import { type V3, cross, dot, unit } from '../../src/land-makers/planet-surfaces/core.ts';
+import { EAST, NORTH, PLACE } from '../../src/land-makers/landforms/scene.ts';
+import { LAND_KINDS, landKind } from '../../src/land-makers/land-kinds/place.ts';
 
-const file = new URL('../../src/makers/land/views-kinds.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n)), D = Math.PI / 180;
+const file = new URL('../../src/land-makers/views-kinds.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n)), D = Math.PI / 180;
 /** Same place under another sky or in a clip, and the sample balls: not places. */
 const LEFT = /-over$|^rock-(clip-|balls)|^rock-(slot-canyon|sea-cliff|causeway)$/, plain = (id: string) => { const s = id.replace(/^(kind|rock)-(m-|w-)?/, '').replace(/-/g, ' '); return s[0]!.toUpperCase() + s.slice(1); };
-/** Worlds in the sky (makers/land/land-kinds/lands/worlds.ts, ball): azimuth and height, and half their width, degrees. */
+/** Worlds in the sky (lands/worlds.ts, ball): azimuth and height, and half their width, degrees. */
 const BEHIND: Record<string, readonly [number, number, number]> = { 'kind-w-europa-ridges': [70, 6.5, 5.9], 'kind-w-enceladus-stripes': [112, 9, 14], 'kind-w-io-sulphur': [66, 9, 9.6], 'kind-w-triton-cantaloupe': [70, 14, 3.9] };
 /** Sunlight there, W m-2: the old pictures were metered by their own light. */
 const FLUX: Record<string, number> = { mars: 589, europa: 50.3, io: 50.3, enceladus: 14.8, titan: 14.8, triton: 1.5, pluto: 0.9 };

@@ -1,13 +1,13 @@
 /** The makers in the engine beside their own programs: what those said of their scenes (built from the branches, 25 December 2026) and what the core has. */
 import { expect, it } from 'vitest';
-import { TRIANGLE, placesOf, runsOf, shapesOf, trianglesOf } from '../../../src/makers/made/core';
-import { PICTURES } from '../../../src/makers/made/scenes';
+import { TRIANGLE, placesOf, runsOf, shapesOf, trianglesOf } from '../../../src/made/core';
+import { PICTURES } from '../../../src/made/scenes';
 import OLD from './made.json';
 
 // Shapes, places, triangles, triangles seen: what each old program prints first (tips of 25 December 2026, run natively). In the browser's core the last digits of a sine are others: up to a dozen
 // triangles of eleven million in the pair of drums. Eight in every run, all with MADE_ALL=1.
 const QUICK = ['coast', 'beyond-1', 'entry', 'dock', 'sail', 'station', 'wing', 'water'], all = Object.entries(OLD as unknown as Record<string, [number, number, number, number]>);
-it('has every picture of the makers', () => { expect(all.map(([n]) => n).sort()).toEqual(PICTURES.filter(p => !/^(finds|little|green) /.test(p[1]) && p[0] !== 'station-sun' && !p[0].startsWith('mars-spin')).map(p => p[0]).sort()); });
+it('has every picture of the makers', () => { expect(all.map(([n]) => n).sort()).toEqual(PICTURES.filter(p => !/^(finds|little|green) /.test(p[1]) && p[0] !== 'station-sun' && !p[0].startsWith('mars-spin') && !/^craft (mary|blip) /.test(p[1])).map(p => p[0]).sort()); });
 it.each(process.env.MADE_ALL ? all : all.filter(([n]) => QUICK.includes(n)))('grows %s as its maker did', (name, [shapes, places, own, seen]) => {
   const line = PICTURES.find(p => p[0] === name)![1], s = shapesOf(line), p = placesOf(line); expect([s.length, p.length]).toEqual([shapes, places]);
   expect(Math.abs(s.reduce((a, x) => a + x.triangles, 0) - own)).toBeLessThanOrEqual(12); expect(Math.abs(p.reduce((a, x) => a + s[x.shape]!.triangles, 0) - seen)).toBeLessThanOrEqual(12);

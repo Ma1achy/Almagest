@@ -3,11 +3,11 @@
  * tests have no Worker, so nothing ever waits in them.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { keptOf } from '../../../src/makers/ground/kept';
-import type { Maker } from '../../../src/makers/ground/makers';
-import { hold, keyOf, waitsForMap } from '../../../src/kinds/planet/living/relief';
-import { globe } from '../../../src/kinds/planet/living/globe';
-import { systemFrames } from '../../../src/engine/body/scene';
+import { keptOf } from '../../../src/ground/kept';
+import type { Maker } from '../../../src/ground/makers';
+import { hold, keyOf, waitsForMap } from '../../../src/photometric/body/living/relief';
+import { globe } from '../../../src/photometric/body/living/globe';
+import { systemFrames } from '../../../src/photometric/body/scene';
 import { namedPlace } from '../../../src/ui/by-name';
 import { pagesCome } from './by-name';
 import { rig } from './rig';

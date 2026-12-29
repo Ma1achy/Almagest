@@ -1,62 +1,15 @@
 /** The one worker of the engine: every kind's jobs and placing, and those of others who ask the same queue. */
-import '../makers/alien/ossar-code';
-import { cloudJobs } from '../engine/body/cloud-work';
-import { systemJobs } from '../engine/body/system-work';
-import { planetJobs } from './planet/living/work';
-import { giantJobs } from './planet/giants/jobs';
-import { stirring } from '../engine/volume/tiles';
-import { slices } from '../engine/slices';
-import { READY, type CrewCall, type CrewNews, type CrewStep } from '../engine/crew';
-import { prebuilt } from '../engine/surface/prebuilt';
+import '../alien/ossar-code';
+import { answer, type CrewCall, type CrewNews } from '../engine/crew';
 import { GROUND_MAP } from '../engine/fields/near';
-import { takeMap, type MapNote } from './planet/living/relief';
+import { takeMap, type MapNote } from '../photometric/body/living/relief';
 import type { JobSource } from '../engine/jobs';
 import { placing } from '../engine/place';
-import { galaxyJobs } from '../engine/galaxy-work';
-import { webTileJobs } from '../engine/web-work';
-import { auroraSource } from './aurora/index';
-import { EARLY, WEB } from './early/jobs';
-import { smallWork } from './small/pages';
-import { starLight } from './star/star-light';
-import { crustJobs } from './star/crust';
-import { feedingJobs } from './star/feeding';
-import { shellJobs } from './star/shell-points';
-import { lineJobs } from './star/white-corona';
-import { threadJobs } from './star/corona';
-import { thingJobs } from './thing-jobs';
-import { WORLD_KINDS } from './world';
+import { EARLY, WEB } from '../early/jobs';
+import { smallWork } from '../small/pages';
+import { starLight } from '../photometric/body/star-light';
+import { KINDS } from './index';
 
-const sourcesOf = (kinds: typeof WORLD_KINDS, place: typeof placing): JobSource[] => [
-  ...thingJobs(kinds, place), galaxyJobs, webTileJobs, stirring, EARLY, WEB, smallWork, starLight, auroraSource,
-  crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs, planetJobs, giantJobs, systemJobs, cloudJobs,
-];
-const sources = sourcesOf(WORLD_KINDS, placing);
-const pool = import.meta.glob<string>('../../assets/mesh-*.lod', { eager: true, query: '?url', import: 'default' });
-const run = slices(sources, prebuilt(pool, url => {
-  const request = new XMLHttpRequest();
-  request.open('GET', url, false);
-  request.responseType = 'arraybuffer';
-  try { request.send(); } catch { return undefined; }
-  return request.status === 200 ? request.response : undefined;
-}));
-let changed: Promise<void | { error: string }> | undefined;
-
-self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) => {
-  if ('topic' in data) {
-    if (data.topic === GROUND_MAP) takeMap(data.value as MapNote);
-    if (import.meta.env.DEV && data.topic === 'kind edit') {
-      const edit = import('../../tools/page/worker-edit').then(m => m.workerEdit(Number(data.value))).then(next => {
-        if (changed === edit) sources.splice(0, sources.length, ...sourcesOf(next.KINDS, next.placing));
-      }).catch(error => ({ error: String(error) }));
-      changed = edit;
-    }
-    return;
-  }
-  if (import.meta.env.DEV && changed && !('step' in data)) {
-    const failure = await changed;
-    if (failure) { self.postMessage({ id: data.id, ...failure }); return; }
-  }
-  const result = await run(data);
-  if (result) self.postMessage(result.reply, { transfer: result.move });
-};
-self.postMessage(READY);
+const OTHERS: readonly JobSource[] = [placing(KINDS), EARLY, WEB, smallWork, starLight];
+const run = answer([...KINDS, ...OTHERS]);
+self.onmessage = ({ data }: MessageEvent<CrewCall | CrewNews>) => { if ('topic' in data) { if (data.topic === GROUND_MAP) takeMap(data.value as MapNote); return; } const { reply, move } = run(data); self.postMessage(reply, { transfer: move }); };

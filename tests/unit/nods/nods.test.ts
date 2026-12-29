@@ -1,18 +1,18 @@
-/** The small finds (src/guide/nods): every one that is drawn has its record, its credit and a page that hides until it is found; the rule gives the same to everybody. */
+/** The small finds (src/nods): every one that is drawn has its record, its credit and a page that hides until it is found; the rule gives the same to everybody. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { faults } from '../../../src/guide/record';
 import { Book } from '../../../src/guide/keep';
 import { leaf } from '../../../src/guide/open';
-import { PICTURES } from '../../../src/makers/made/pictures';
+import { PICTURES } from '../../../src/made/pictures';
 import { LIST } from '../../../src/ui/listed';
-import { CREDITS, credited } from '../../../src/guide/nods/credits';
-import { findOf, nodsGuide } from '../../../src/guide/nods/guide';
-import { all, home, next, nodAt, open, type Host } from '../../../src/guide/nods/rule';
+import { CREDITS, credited } from '../../../src/nods/credits';
+import { findOf, nodsGuide } from '../../../src/nods/guide';
+import { all, home, next, nodAt, open, type Host } from '../../../src/nods/rule';
 
 const drawn = [...new Set(PICTURES.map(p => findOf(p[0])).filter((x): x is string => !!x))];
 it('has a credit for every drawn find, for the little system and for its engineers, and the readme has them all', () => {
-  expect(drawn).toHaveLength(34); expect(Object.keys(CREDITS).sort()).toEqual([...drawn, '4546b'].sort()); const readme = readFileSync('README.md', 'utf8');
+  expect(drawn).toHaveLength(34); expect(Object.keys(CREDITS).sort()).toEqual([...drawn, '4546b', 'hail-mary'].sort()); const readme = readFileSync('README.md', 'utf8');
   for (const [id, of] of Object.entries(CREDITS)) { expect(credited(id), id).toMatch(/\w/); for (const [who, what] of of) { expect(readme, id).toContain(what); if (who) expect(readme, id).toContain(who); } }
 });
 it('has a page for each that shows its credit once a picture was taken there, and nothing before', () => {

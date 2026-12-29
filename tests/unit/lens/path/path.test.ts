@@ -1,7 +1,7 @@
 /** The bent path against the old lensing study's own program (tools/lens/truth_path.py): the same rays, the same fate, the same last leg. Both run in double precision. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FAST, pathGroup, pathHole, trace, type V3 } from '../../../../src/engine/light/lens/path';
+import { FAST, pathGroup, pathHole, trace, type V3 } from '../../../../src/photometric/lens/path';
 
 interface Scene { name: string; eye: V3; holes: number[][]; group?: number; rays: number[][] }
 const scenes = JSON.parse(readFileSync(new URL('./path.json', import.meta.url), 'utf8')) as Scene[];
