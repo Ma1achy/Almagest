@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { claim, landOf } from '../../../src/makers/alien/wild/claim';
-import { Ground, Growth, HERBS } from '../../../src/makers/flora/sites/grown';
-import { WORLDS } from '../../../src/kinds/planet/living/record';
-import { globeOf } from '../../../src/kinds/planet/living/relief';
+import { claim, landOf } from '../../../src/alien/wild/claim';
+import { Ground, Growth, HERBS } from '../../../src/flora/sites/grown';
+import { WORLDS } from '../../../src/photometric/body/living/record';
+import { globeOf } from '../../../src/photometric/body/living/relief';
 
 const R = 6e6, planet = WORLDS.wet, globe = globeOf(planet, R), level = { high: () => 0, deep: () => 0 };
 const plain = new Growth({ planet, radiusM: R, globe });

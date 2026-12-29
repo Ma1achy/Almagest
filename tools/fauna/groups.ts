@@ -1,9 +1,9 @@
-/** Grows the generator's groups and writes src/makers/fauna/cast/groups.ts, where each stands, by the lines of `stand` and `parade` in its main.rs, and their sizes into bred.ts: node tools/fauna/run.mjs tools/fauna/groups.ts [name ...]. What is known is kept; it stops by itself after eight minutes. */
+/** Grows the generator's groups and writes src/fauna/cast/groups.ts, where each stands, by the lines of `stand` and `parade` in its main.rs, and their sizes into bred.ts: node tools/fauna/run.mjs tools/fauna/groups.ts [name ...]. What is known is kept; it stops by itself after eight minutes. */
 import { writeFileSync } from 'node:fs';
-import { type Bred, bred, bredKey } from '../../src/makers/fauna/cast/cast';
-import { BRED, BRED_VIEWS } from '../../src/makers/fauna/cast/bred';
-import { type Group, GROUPS } from '../../src/makers/fauna/cast/groups';
-import type { Size } from '../../src/makers/fauna/cast/sizes';
+import { type Bred, bred, bredKey } from '../../src/fauna/cast/cast';
+import { BRED, BRED_VIEWS } from '../../src/fauna/cast/bred';
+import { type Group, GROUPS } from '../../src/fauna/cast/groups';
+import type { Size } from '../../src/fauna/cast/sizes';
 
 type V3 = [number, number, number];
 const t0 = Date.now(), sizes: Record<string, Size> = { ...BRED }, groups: Record<string, Group> = { ...GROUPS }, asked = process.argv.slice(2), r = (v: number) => Math.round(v * 1e4) / 1e4, rad = Math.PI / 180;
@@ -46,6 +46,6 @@ function parade(): void {
 for (const name of asked.length ? asked : [...Object.keys(SHEETS), 'walk-line']) {
   if ((`${name}-2` in groups || name in groups) && !asked.length || Date.now() - t0 > 420e3) continue;
   if (name === 'walk-line') parade(); else stand(name, SHEETS[name]!); console.log(name, Math.round((Date.now() - t0) / 1000), 's', JSON.stringify([1, 2].map(k => groups[`${name}-${k}`]?.who.map(w => [w.label, sizes[bredKey(w.a)]!.kg]))));
-  writeFileSync('src/makers/fauna/cast/groups.ts', `import type { Bred } from './cast';\nimport type { V3 } from '../plans/kit';\n/** Groups of the creature generator as its maker set them side by side: who, where, and the camera. Made by tools/fauna/groups.ts. \`label\`: where its name stood under it, pixels of 2400; \`going\`: m/s and seconds of a walk, its camera goes along. */\nexport interface Group { like: string; eye: V3; to: V3; fovDeg: number; yawDeg: number; sun: V3; going?: readonly [number, number]; who: readonly { a: Bred; at: V3; label: number }[] }\nexport const GROUPS: Readonly<Record<string, Group>> = ${JSON.stringify(groups).replaceAll('},{"a"', '},\n    {"a"').replaceAll('},"', '},\n  "')};\n`);
-  writeFileSync('src/makers/fauna/cast/bred.ts', `import type { Size } from './sizes';\n/** The animals of the creature generator's sheets, seeds 1 to 64 of three worlds, the parts of its places (spots.ts) and its groups (groups.ts): as sizes.ts. Made by tools/fauna/bred.ts and groups.ts. */\nexport const BRED: Readonly<Record<string, Size>> = ${JSON.stringify(sizes).replaceAll('},', '},\n  ')};\n/** Cameras of the places: from and to. */\nexport const BRED_VIEWS: Readonly<Record<string, readonly [readonly number[], readonly number[]]>> = ${JSON.stringify(BRED_VIEWS)};\n`);
+  writeFileSync('src/fauna/cast/groups.ts', `import type { Bred } from './cast';\nimport type { V3 } from '../plans/kit';\n/** Groups of the creature generator as its maker set them side by side: who, where, and the camera. Made by tools/fauna/groups.ts. \`label\`: where its name stood under it, pixels of 2400; \`going\`: m/s and seconds of a walk, its camera goes along. */\nexport interface Group { like: string; eye: V3; to: V3; fovDeg: number; yawDeg: number; sun: V3; going?: readonly [number, number]; who: readonly { a: Bred; at: V3; label: number }[] }\nexport const GROUPS: Readonly<Record<string, Group>> = ${JSON.stringify(groups).replaceAll('},{"a"', '},\n    {"a"').replaceAll('},"', '},\n  "')};\n`);
+  writeFileSync('src/fauna/cast/bred.ts', `import type { Size } from './sizes';\n/** The animals of the creature generator's sheets, seeds 1 to 64 of three worlds, the parts of its places (spots.ts) and its groups (groups.ts): as sizes.ts. Made by tools/fauna/bred.ts and groups.ts. */\nexport const BRED: Readonly<Record<string, Size>> = ${JSON.stringify(sizes).replaceAll('},', '},\n  ')};\n/** Cameras of the places: from and to. */\nexport const BRED_VIEWS: Readonly<Record<string, readonly [readonly number[], readonly number[]]>> = ${JSON.stringify(BRED_VIEWS)};\n`);
 }

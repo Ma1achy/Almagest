@@ -1,5 +1,5 @@
 import { SITE, type KindScene } from '../../engine/scene';
-import { type FungiCopy, type FungiId, fungiGround, fungiView } from '../../makers/flora/fungi';
+import { type FungiCopy, type FungiId, fungiGround, fungiView } from '../../flora/fungi';
 import { type Lot, lots } from './index';
 
 /** A whole scene of the old maker, on level ground that stands where its soil does under the middle. The place itself, with its soil, is `fungi-…` and `green-…` (ui/by-name.ts). */

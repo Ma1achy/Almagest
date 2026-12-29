@@ -1,10 +1,10 @@
 // The nebulae of a galaxy with their names (src/names/sights.ts): the ones the picture holds, plain words that are true of each, the same every time.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/galaxy/procedural';
+import { findScenario } from '../../../src/photometric/presets';
+import { generateProceduralSplats } from '../../../src/photometric/procedural';
 import { MOST, sights } from '../../../src/names/sights';
 import { NEBULA } from '../../../src/names/words';
-import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
+import { galaxyScale } from '../../../src/photometric/scene/units';
 import { rig } from '../interface/rig';
 
 const scene = findScenario('spiral')!, ctx = generateProceduralSplats(scene.params).structureCtx, all = sights(ctx, 1000 * galaxyScale(scene.params));
@@ -19,6 +19,6 @@ it('are those of the galaxy, the brightest of each kind, no two of one name', ()
 it('are in Find, nearest first, and one flies to them', () => {
   const r = rig(720, 450); Object.assign(r.session.renderer, { structure: ctx }); r.m.attach(r.engine); r.run(1); r.m.settings.first = false; r.m.wake(); r.m.open('find'); r.m.tab(0, r.m.tabs().indexOf('Nebulae'));
   const l = r.engine.nebulae(), rows = r.m.rows(); expect(l.map(s => s.distance)).toEqual([...l.map(s => s.distance)].sort((a, b) => a - b)); expect(rows.map(x => x.name)).toEqual(l.slice(0, 40).map(s => s.name)); r.draw();
-  const far = l[30]!, was = far.distance; rows[30]!.run!(); expect(r.m.page).toBeNull(); expect(r.engine.mapped).toBe(true); r.press('map-go'); r.press('journey-now'); r.run(6); const now = r.engine.nebulae().find(s => s.id === far.id)!; expect(now.distance).toBeLessThan(was / 10); expect(now.distance / 3.0856775814913673e16 / far.radiusPc).toBeCloseTo(4, 0);
-  r.m.open('find'); r.m.typed(far.name.toLowerCase()); expect(r.m.rows().find(x => !x.head)!.name).toBe(far.name);
+  const far = l[30]!, was = far.distance; rows[30]!.run!(); expect(r.m.page).toBeNull(); r.run(6); const now = r.engine.nebulae().find(s => s.id === far.id)!; expect(now.distance).toBeLessThan(was / 10); expect(now.distance / 3.0856775814913673e16 / far.radiusPc).toBeCloseTo(4, 0);
+  r.m.open('find'); r.m.typed(far.name.toLowerCase()); expect(r.m.rows()[0]!.name).toBe(far.name);
 });

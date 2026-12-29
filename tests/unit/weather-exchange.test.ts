@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { freeRetired } from '../../src/engine/gpu/retired';
-import { takeTurn, turnFree } from '../../src/engine/gpu/turns';
-import { mapBytes, WeatherLayer } from '../../src/kinds/weather/layer';
-import type { Eye } from '../../src/engine/body/weather-view';
-import { placed, shareFor } from '../../src/kinds/weather/place';
-import { skyWords, marchWords, WIDE_WORD } from '../../src/kinds/weather/march/sky';
-import { ROOM } from '../../src/kinds/weather/columns/maps';
+import { freeRetired } from '../../src/photometric/gpu/retired';
+import { takeTurn, turnFree } from '../../src/photometric/gpu/turns';
+import { mapBytes, WeatherLayer, type Eye } from '../../src/weather/layer';
+import { placed, shareFor } from '../../src/weather/place';
+import { skyWords, marchWords, WIDE_WORD } from '../../src/weather/march/sky';
+import { ROOM } from '../../src/weather/columns/maps';
 
 const MB = 1e6, G = globalThis as Record<string, unknown>, kept = { U: G.GPUBufferUsage, T: G.GPUTextureUsage };
 beforeAll(() => { G.GPUBufferUsage = { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4, UNIFORM: 64 }; G.GPUTextureUsage = {}; });

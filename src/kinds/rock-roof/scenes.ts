@@ -1,5 +1,5 @@
 import { SITE, type KindScene } from '../../engine/scene';
-import { livingPlace } from '../../makers/flora/sites/all';
+import { livingPlace } from '../../flora/sites/all';
 import { type Tile, tilesOf } from './index';
 
 let made: KindScene<Tile>['items'] | undefined;
