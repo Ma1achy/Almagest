@@ -1,0 +1,106 @@
+/**
+ * Background Web Worker for zero-hitch SpaceEngine-style velocity-ahead octree streaming.
+ * Generates upcoming L1..L15 deterministic star/dust/nebula octree cells off the main thread
+ * along the camera's 3D velocity vector and transfers raw Float32Array buffers zero-copy (`Transferable`).
+ */
+
+import { StellarField, type StellarCones, type StellarPackets } from './scene/stellar-footprint';
+import type { CameraState } from '../rosse-core/camera';
+import type { GalaxyStructureContext } from './subsystems/galaxy-field';
+import { CameraStarfieldRefiner, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
+
+export type LodWorkerRequest =
+  | {
+      // Sent once per catalogue: cloning every macro splat per pointing
+      // cost the main thread milliseconds on each moving frame.
+      type: 'stellarData';
+      modelKey: string;
+      data: StellarPackets;
+    }
+  | {
+      type: 'stellarCones';
+      modelKey: string;
+      camera: CameraState;
+      reserved: number;
+    }
+  | {
+      type: 'setContext';
+      modelKey: string;
+      ctx: GalaxyStructureContext;
+      trackYoungAnchors?: boolean;
+    }
+  | {
+      type: 'prefetch';
+      modelKey: string;
+      poses: CameraState[];
+      knownKeys: number[];
+      maxNewCells?: number;
+    };
+
+export interface LodWorkerResponse {
+  type: 'prefetchedCells';
+  modelKey: string;
+  entries: PrefetchedStarfieldCell[];
+  field?: StellarCones;
+}
+
+let trackYoungAnchors = false;
+let workerRefiner = new CameraStarfieldRefiner();
+let stellar: { modelKey: string; data: StellarPackets } | undefined;
+
+self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
+  const msg = ev.data;
+  if (!msg) return;
+
+  if (msg.type === 'stellarData') {
+    stellar = { modelKey: msg.modelKey, data: msg.data };
+    return;
+  }
+
+  if (msg.type === 'stellarCones') {
+    if (stellar?.modelKey !== msg.modelKey) {
+      // Acknowledge so the scheduler can issue another request.
+      self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
+      return;
+    }
+    const field = new StellarField().prefetch(stellar.data, msg.camera, msg.reserved);
+    const response: LodWorkerResponse = { type: 'prefetchedCells', modelKey: msg.modelKey, entries: [], field };
+    self.postMessage(response, { transfer: field.cones.flatMap(c => [c.records.buffer]) });
+    return;
+  }
+
+  if (msg.type === 'setContext') {
+    const requested = msg.trackYoungAnchors === true;
+    if (requested !== trackYoungAnchors) {
+      trackYoungAnchors = requested;
+      workerRefiner = new CameraStarfieldRefiner(trackYoungAnchors);
+    }
+    workerRefiner.setWorkerContext(msg.modelKey, msg.ctx);
+    return;
+  }
+
+  if (msg.type === 'prefetch') {
+    if (msg.modelKey !== workerRefiner.getModelKey()) {
+      // Acknowledge so the scheduler does not wait out its watchdog.
+      self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
+      return;
+    }
+    const known = new Set<number>(msg.knownKeys);
+    const entries = workerRefiner.generatePrefetchCellsForPoses(
+      msg.poses,
+      known,
+      msg.maxNewCells ?? 36,
+    );
+    // Empty batches also acknowledge completion so the scheduler can issue another request.
+    const resp: LodWorkerResponse = {
+      type: 'prefetchedCells',
+      modelKey: msg.modelKey,
+      entries,
+    };
+    const transfer = entries.flatMap(e => e.sourceAnchors ? [e.buffer, e.sourceAnchors] : [e.buffer]);
+    (self as unknown as { postMessage: (m: LodWorkerResponse, t: Transferable[]) => void }).postMessage(
+      resp,
+      transfer,
+    );
+  }
+};
