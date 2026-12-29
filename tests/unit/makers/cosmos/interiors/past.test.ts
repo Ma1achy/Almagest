@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { valueOf } from '../../../names/value';
+import { lifeOfSystem } from '../../../../../src/universe/ages/system';
 import { systemAt } from '../../../../../src/universe/births/face';
 import { spaceAtOf } from './space';
 import { worldPast } from '../../../../../src/makers/cosmos/interiors/past/history';
@@ -60,5 +61,13 @@ describe('the past of a world', () => {
       expect(young.radiusM).toBeGreaterThan(old.radiusM);
       expect(young.heatWm2).toBeGreaterThan(old.heatWm2);
     }
+  });
+
+  it('ends a world where its star swallows it or throws it out', async () => {
+    const world = worldsOf([1, 2, 16]).find(w => lifeOfSystem(w.system.spec).changes.some(c => c.body === w.body.id && c.kind === 'swallowed'))!;
+    const end = lifeOfSystem(world.system.spec).changes.find(c => c.body === world.body.id)!;
+    const past = valueOf(await worldPast(world, spaceAtOf(world)));
+    expect(past.atAge(end.ageGyr + 0.1)).toMatchObject({ ok: false, error: { kind: 'gone' } });
+    expect(valueOf(past.events(end.ageGyr + 0.1)).at(-1)).toMatchObject({ ageGyr: end.ageGyr });
   });
 });

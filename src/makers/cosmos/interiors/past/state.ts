@@ -71,10 +71,10 @@ function radiusAlong(budget: Budget, held: Reservoirs, lightWm2: number, warmthK
   return then / now;
 }
 
-function seaOf(make: Make, waterKg: number, warmthK: number, airPa: number): SeaState {
+function seaOf(make: Make, waterKg: number, warmthK: number): SeaState {
   if (!(waterKg > 0) || make === 'giant' || make === 'neptune') return 'none';
   if (make === 'sea') return 'liquid';
-  return warmthK < 273.15 ? 'ice' : airPa > 0 ? 'vapour' : 'none';
+  return warmthK < 273.15 ? 'ice' : 'vapour';
 }
 
 interface Surface { readonly make: Make; readonly warmthK: number; readonly lightWm2: number; readonly radiusM: number }
@@ -94,7 +94,7 @@ function secondaryKgS(space: Space | null, radiusM: number) {
 
 function stateOf(budget: Budget, held: Reservoirs, profile: InsideProfile, space: Space | null, surface: Surface, totals: Totals, ageGyr: number): Solved {
   const { make, warmthK, lightWm2, radiusM } = surface;
-  const sea = seaOf(make, held.waterKg, warmthK, held.airPa);
+  const sea = seaOf(make, held.waterKg, warmthK);
   const enveloped = held.gasShare > 0;
   const strippable = enveloped || sea === 'vapour';
   const boiledKgS = strippable ? energyLimitedKgS(held.massKg, radiusM, lightWm2, ageGyr) : 0;

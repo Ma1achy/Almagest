@@ -9,6 +9,7 @@ export function pastRefusal(fault: PastFault, address: string): AnswerFault {
   switch (fault.kind) {
     case 'before-birth': return { kind: 'nothing-there', address, what: 'this world before it was born' };
     case 'beyond-law': return { kind: 'outside-law', law: 'stellar evolution', says: `The stars are known up to ${fault.mostGyr} billion years of age, asked ${fault.ageGyr.toPrecision(4)}` };
+    case 'gone': return { kind: 'nothing-there', address, what: `this world after ${fault.ageGyr.toPrecision(3)} billion years of age, when ${fault.why}` };
     case 'no-orbit': return { kind: 'nothing-there', address, what: 'an orbit round a star' };
     case 'no-inside': return { kind: 'part-not-in-yet', what: 'the inside of this world: ' + fault.why };
     case 'face': return fault.fault;

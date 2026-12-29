@@ -8,6 +8,10 @@ interface Watch {
 
 const celsius = (kelvin: number) => Math.round(kelvin - 273.15);
 const AIR_GONE_PA = 100;
+const CRUSTS: Readonly<Record<WorldState['tectonics'], string>> = {
+  'mobile-lid': 'moving plates', episodic: 'a lid that breaks now and then', 'stagnant-lid': 'a stagnant lid', 'pipe-heat': 'heat pipes', none: 'no solid crust',
+};
+const lid = (state: WorldState) => CRUSTS[state.tectonics];
 
 const WATCHES: readonly Watch[] = [
   { key: s => s.sea, says: (_, after) => ({
@@ -16,7 +20,7 @@ const WATCHES: readonly Watch[] = [
     why: `the surface is at ${celsius(after.warmthK)} °C under ${after.airPa.toPrecision(3)} Pa of air`,
   }) },
   { key: s => s.tectonics, says: (before, after) => ({
-    what: `The lid goes from ${before.tectonics} to ${after.tectonics}`,
+    what: `The crust goes from ${lid(before)} to ${lid(after)}`,
     why: `${after.heatWm2.toPrecision(2)} W/m² leaves the inside, and the surface water is ${after.sea}`,
   }) },
   { key: s => s.innerCoreM > 0 && s.coreRadiusM > s.innerCoreM ? 'inner' : 'no-inner', says: (_, after) => ({
@@ -25,8 +29,8 @@ const WATCHES: readonly Watch[] = [
   }) },
   { key: s => s.dynamo ? 'dynamo' : 'none', says: (_, after) => ({
     what: after.dynamo ? 'A dynamo starts' : 'The dynamo stops',
-    why: after.dynamo ? `the core loses heat fast enough to turn over, under a ${after.tectonics} lid`
-      : `the core no longer loses heat fast enough, under a ${after.tectonics} lid`,
+    why: after.dynamo ? `the core loses heat fast enough to turn over, with ${lid(after)} above`
+      : `the core no longer loses heat fast enough, with ${lid(after)} above`,
   }) },
   { key: s => s.airPa > AIR_GONE_PA ? 'air' : 'bare', says: (before, after) => ({
     what: after.airPa > AIR_GONE_PA ? 'An air gathers' : 'The air is lost',

@@ -14,7 +14,7 @@ export function whyNow(state: WorldState): readonly string[] {
   return [
     `The star sends ${state.lightWm2.toPrecision(3)} W/m², so the surface is at ${celsius} °C`,
     `It has ${air}`,
-    `${state.heatWm2.toPrecision(2)} W/m² comes out of the inside, so the lid is ${state.tectonics}${state.plateSpeedMmYr > 0 ? ` and moves ${state.plateSpeedMmYr.toPrecision(2)} mm a year` : ''}`,
+    `${state.heatWm2.toPrecision(2)} W/m² comes out of the inside, so the crust is ${state.tectonics}${state.plateSpeedMmYr > 0 ? ` and moves ${state.plateSpeedMmYr.toPrecision(2)} mm a year` : ''}`,
     state.sea === 'none' ? 'No water stands on it' : `Its water is ${state.sea}, ${state.seaDepthM.toPrecision(3)} m deep if spread evenly`,
     `${state.dynamo ? 'The core turns over as a dynamo' : 'No dynamo runs'}; the field is ${(state.fieldT * 1e6).toPrecision(2)} µT and the shield against the wind is ${state.shield}`,
   ];

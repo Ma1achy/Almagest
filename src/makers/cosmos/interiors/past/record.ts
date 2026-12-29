@@ -75,6 +75,7 @@ export type PastFault =
   | { readonly kind: 'before-birth'; readonly ageGyr: number }
   | { readonly kind: 'beyond-law'; readonly ageGyr: number; readonly mostGyr: number }
   | { readonly kind: 'no-orbit' }
+  | { readonly kind: 'gone'; readonly ageGyr: number; readonly why: string }
   | { readonly kind: 'no-inside'; readonly why: string }
   | { readonly kind: 'face'; readonly fault: AnswerFault };
 

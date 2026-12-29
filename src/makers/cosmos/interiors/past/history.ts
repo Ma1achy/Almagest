@@ -66,11 +66,12 @@ export async function worldPast(asked: PastAsked, spaceAt: SpaceAt): Promise<Res
   if (!space.ok) return space;
   const made = settled(budget, space.value);
   if (!made.ok) return made;
-  const { ladder, today } = made.value, todayGyr = budget.todayGyr;
+  const { ladder, today } = made.value, todayGyr = budget.todayGyr, gone = budget.gone;
 
   function atAge(ageGyr: number): Result<WorldState, PastFault> {
     if (ageGyr < 0) return failed({ kind: 'before-birth', ageGyr });
     if (ageGyr > STELLAR_LAW_END_GYR) return failed({ kind: 'beyond-law', ageGyr, mostGyr: STELLAR_LAW_END_GYR });
+    if (gone && ageGyr >= gone.ageGyr) return failed({ kind: 'gone', ageGyr: gone.ageGyr, why: gone.why });
     const totals = ladder.totalsAt(ageGyr);
     if (!totals.ok) return totals;
     const solved = ladder.solve(ageGyr, totals.value, today);
@@ -86,15 +87,17 @@ export async function worldPast(asked: PastAsked, spaceAt: SpaceAt): Promise<Res
       if (untilGyr < 0) return failed({ kind: 'before-birth', ageGyr: untilGyr });
       const out: PastEvent[] = [];
       let before = atAge(ladderGyr(0));
-      for (let index = 1; ladderGyr(index - 1) < untilGyr; index++) {
+      const end = gone ? Math.min(untilGyr, gone.ageGyr * (1 - 1e-9)) : untilGyr;
+      for (let index = 1; ladderGyr(index - 1) < end; index++) {
         if (!before.ok) return before;
-        const after = atAge(Math.min(ladderGyr(index), untilGyr));
+        const after = atAge(Math.min(ladderGyr(index), end));
         if (!after.ok) return after;
         const found = eventsBetween(before.value, after.value, atAge);
         if (!found.ok) return found;
         out.push(...found.value);
         before = after;
       }
+      if (gone && untilGyr >= gone.ageGyr) out.push({ ageGyr: gone.ageGyr, moment: gone.moment, what: `The world is ${gone.kind}`, why: gone.why });
       return succeeded(out);
     },
   });
