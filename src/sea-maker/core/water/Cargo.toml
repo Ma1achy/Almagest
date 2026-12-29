@@ -1,0 +1,9 @@
+[package]
+name = "planet-water"
+version = "0.1.0"
+edition = "2021"
+[lib]
+name = "planet_water"
+[features]
+# Colours as faint as living light: see LEAST.
+faint = []

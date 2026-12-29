@@ -2,9 +2,10 @@
  * Seeded chance for one picture. A number belongs to (seed, frame, pixel, draw), never to a running stream, so a crop, another
  * order or another machine gives the same electrons. Only + - * / and our own exp, log, sin (universe/det.ts) are used.
  */
+import { stirMurmur } from '../core/stirs';
 import { cos, exp, log } from '../universe/det';
 
-const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
+const mix = (h: number) => stirMurmur(h) >>> 0;
 export const seedOf = (...words: number[]) => { let h = 0x9e3779b9; for (const w of words) h = mix(Math.imul(h ^ (w >>> 0), 0x9e3779b1) + 0x7f4a7c15 | 0); return h; };
 
 export class Chance {

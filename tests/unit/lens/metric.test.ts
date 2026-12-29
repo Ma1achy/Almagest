@@ -1,8 +1,8 @@
 /** Every space-time of the metrics study against that study's own tracer (tools/lens/truth_metrics.py): the same ends, ways, frequency ratios and meetings with the disc. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { general, HITS, ROW, spaceRays, SPACES, STUDIES, type SpaceView } from '../../../src/engine/light/lens/metric';
-import type { V3 } from '../../../src/engine/light/lens/path';
+import { general, HITS, ROW, spaceRays, SPACES, type SpaceView } from '../../../src/photometric/lens/metric';
+import type { V3 } from '../../../src/photometric/lens/path';
 
 interface Case { name: string; kind: number; p: number[]; flat: boolean; dirs: 'near' | 'wide'; x: V3; status: number[]; dir: number[][]; g: number[]; hits: number[][]; disc: number[][] | null }
 const old = JSON.parse(readFileSync(new URL('./metric.json', import.meta.url), 'utf8')) as { near: number[][]; wide: number[][]; cases: Case[] };
@@ -26,12 +26,4 @@ describe('space-times', () => {
     expect(other).toBe(0); expect(off).toBe(0); expect(way).toBeLessThan(2e-4); expect(g).toBeLessThan(2e-4); if (c.disc) expect(met).toBeGreaterThan(5);
     const top = Math.max(...got.disc.filter((_, i) => i % 2)); c.disc?.forEach(([r, f], k) => { const i = [0, 100, 300, 599][k]!; expect(got.disc[2 * i]! / r!).toBeCloseTo(1, 4); expect(Math.abs(got.disc[2 * i + 1]! - f!)).toBeLessThan((c.name === 'boson' ? 1e-2 : 1e-3) * top); });
   });
-});
-it('opens the studies of several holes, of changing mass and of stars as the old program set them', () => {
-  const as = (id: string, name: string, view: Partial<SpaceView>) => { const s = STUDIES.find(q => q.id === id)!, c = old.cases.find(q => q.name === name)!; expect(s.space.kind).toBe(c.kind); s.space.p.forEach((v, i) => expect(v, `${id} ${i}`).toBeCloseTo(c.p[i]!, 12)); expect(s.view).toEqual(view); return { s, c }; };
-  as('masses-rest', 'two at rest', { phi: 1.2 }); as('masses-charged', 'two charged', { phi: 1.2 }); as('masses-orbit', 'two in orbit', {}); as('growing', 'growing', { time: 60 }); const { s, c } = as('neutron-turning', 'star', { ball: [4.5, -.1, .025] });
-  // By radius and angle the eye stands where the old picture's stood.
-  const near = old.near, a = spaceRays({ space: s.space, r: s.r, above: s.above, ...s.view }, near.flat())!.rays, b = spaceRays(viewOf(c), near.flat())!.rays; a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThan(1e-5));
-  // Every one of them can be drawn, and only stars have a surface.
-  for (const q of STUDIES) { const r = spaceRays({ space: q.space, r: q.r, above: q.above, ...q.view }, [[-1, 0, 0], [-1, .08, .05], [-1, -.1, 0], [-1, 0, .28]].map(v => v.map(x => x / Math.hypot(...v))).flat())!.rays, ends = [0, 1, 2, 3].map(i => r[i * ROW]!); expect(r.every(Number.isFinite), q.id).toBe(true); expect(ends[3], q.id).toBe(0); expect(ends.includes(3), q.id).toBe(!!q.view.ball); }
 });

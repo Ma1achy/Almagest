@@ -1,8 +1,8 @@
-/** The moving lava under the embers (makers/land/lava-places/skin.ts), against the old program's own ground (cloud/planet-effects, places.rs, flow). */
+/** The moving lava under the embers (land-makers/lava-places/skin.ts), against the old program's own ground (cloud/planet-effects, places.rs, flow). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { makeEffect } from '../../src/makers/ground/effects/grid';
-import { skinAt, skinLights } from '../../src/makers/land/lava-places/skin';
+import { makeEffect } from '../../src/ground/effects/grid';
+import { skinAt, skinLights } from '../../src/land-makers/lava-places/skin';
 
 const old = (JSON.parse(readFileSync(new URL('../fixtures/effects-skin.json', import.meta.url), 'utf8')) as { at: number[][] }).at;
 it('has the old heights, colours and heats', () => {
