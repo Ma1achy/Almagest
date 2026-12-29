@@ -1,0 +1,267 @@
+{
+ "page": "index.html?menu=0",
+ "size": [
+  756,
+  472
+ ],
+ "ratio": 1,
+ "ready": "window.__interface?.digicam.engine && !window.__interface.digicam.opening",
+ "do": [
+  {
+   "run": "window.__interface.digicam.engine.playing = false"
+  },
+  {
+   "wait": 3000
+  }
+ ],
+ "look": {
+  "after": [
+   "body_trace",
+   "display"
+  ],
+  "most": 300,
+  "times": false
+ },
+ "takes": [
+  {
+   "name": "system-7-0-early",
+   "do": [ {  "run": "await window.__interface.digicam.engine.loadScene('system:7')" }, {  "wait": 3000 }, {  "run": "window.__interface.digicam.engine.land(5, 20)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-0-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-1-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(35, 80)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-1-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-2-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-20, 140)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-2-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-3-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(60, -60)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-3-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-4-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-55, -120)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-4-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-5-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(12, 170)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-5-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-6-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-5, -30)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-6-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-7-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(75, 45)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-7-7-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-0-early",
+   "do": [ {  "run": "await window.__interface.digicam.engine.loadScene('system:3')" }, {  "wait": 3000 }, {  "run": "window.__interface.digicam.engine.land(5, 20)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-0-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-1-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(35, 80)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-1-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-2-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-20, 140)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-2-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-3-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(60, -60)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-3-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-4-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-55, -120)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-4-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-5-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(12, 170)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-5-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-6-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-5, -30)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-6-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-7-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(75, 45)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-3-7-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-0-early",
+   "do": [ {  "run": "await window.__interface.digicam.engine.loadScene('system:12')" }, {  "wait": 3000 }, {  "run": "window.__interface.digicam.engine.land(5, 20)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-0-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-1-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(35, 80)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-1-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-2-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-20, 140)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-2-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-3-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(60, -60)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-3-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-4-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-55, -120)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-4-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-5-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(12, 170)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-5-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-6-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(-5, -30)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-6-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-7-early",
+   "do": [ {  "run": "window.__interface.digicam.engine.land(75, 45)" }, {  "wait": 2000 }, {  "until": "!window.__interface.digicam.engine.trip && !window.__interface.digicam.engine.landing" }, {  "wait": 1000 }
+   ]
+  },
+  {
+   "name": "system-12-7-rest",
+   "do": [ {  "until": "(e => !e.trip && !e.landing && globalThis.__landReady !== false && !e.session.isRefining && !e.session.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine)",  "most": 240 }, {  "wait": 1000 }
+   ]
+  }
+ ]
+}

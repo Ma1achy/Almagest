@@ -1,0 +1,6 @@
+{ "page": "index.html?menu=0", "size": [1512, 945], "ratio": 2,
+  "ready": "window.__interface?.digicam.engine && !window.__interface.digicam.opening",
+  "do": [{ "run": "window.__interface.digicam.engine.playing = false" }, { "wait": 10000 },
+    { "until": "(s => !s.isRefining && !s.lastTelemetry?.dustAccumulating && !s.lastTelemetry?.held)(window.__interface.digicam.engine.session)" }],
+  "look": { "after": ["raster", "telescope", "tone", "display", "sky"], "dump": [{ "what": "^points$|proj_prims", "before": true }], "most": 1600 },
+  "takes": [{ "name": "rest" }, { "name": "moving", "draw": "moving" }] }

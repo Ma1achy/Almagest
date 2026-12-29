@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { VT_ROOT_MOST, vtCellSize, vtRootLevel } from '../../src/universe/lattice';
-import { VT_EMPTY, VtNodeWord, VT_NODE_WORDS } from '../../src/engine/volume/layout';
-import { VtResidency, type V3, type VtContent } from '../../src/engine/volume/residency';
-import { sumNodes, type SumRegion } from '../../src/kinds/nebula/hii-sum';
-import { partRegions } from '../../src/engine/volume/box';
-import { uploadNodes } from '../../src/engine/volume/scene-upload';
-import { MAX_NODES, VtTree } from '../../src/engine/volume/tree';
+import { VT_ROOT_MOST, vtCellSize, vtRootLevel } from '../../src/photometric/volume/lattice';
+import { VT_EMPTY, VtNodeWord, VT_NODE_WORDS } from '../../src/photometric/volume/layout';
+import { VtResidency, type V3, type VtContent } from '../../src/photometric/volume/residency';
+import { sumNodes, type SumRegion } from '../../src/photometric/volume/hii-sum';
+import { partRegions } from '../../src/photometric/volume/box';
+import { uploadNodes } from '../../src/photometric/volume/scene-upload';
+import { MAX_NODES, VtTree } from '../../src/photometric/volume/tree';
 
 const box = (half: number, up = half) => ({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0] as V3, aabbLo: [-half, -half, -up] as V3, aabbHi: [half, half, up] as V3,
   rootLevel: vtRootLevel(half, up), maxLevel: 10, kpcPerUnit: 4.7, tableRow: 0, eyeRow: 0 });

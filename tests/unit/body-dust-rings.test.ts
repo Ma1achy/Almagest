@@ -1,8 +1,8 @@
 // A system can have dust between its planets and rings round one: the trace holds both, each with bindings of its own.
 import { expect, it } from 'vitest';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { ringPart } from '../../src/kinds/ring/ring';
-import { zodiacPart } from '../../src/engine/body/zodiac';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { ringPart } from '../../src/photometric/body/ring';
+import { zodiacPart } from '../../src/photometric/body/zodiac';
 
 it('puts dust and rings into one trace, and neither into the plain one', () => {
   const plain = bodyTraceCode(), both = bodyTraceCode([zodiacPart, ringPart]);

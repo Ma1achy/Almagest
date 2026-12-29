@@ -1,6 +1,6 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { type Copy, type Thing, item } from '../../makers/craft/laid/kind';
-import { livingPlace } from '../../makers/flora/sites/all';
+import { type Copy, type Thing, item } from '../../craft/laid/kind';
+import { livingPlace } from '../../flora/sites/all';
 import { laidBetween } from './index';
 
 const PLACE = 'l-taiga', NEAR_M = 4;

@@ -1,10 +1,10 @@
 // A universe entered while it is younger than ours (universe/now.ts): its galaxies then, its ways and its light, and stars that are no older than it.
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
-import type { Galaxy } from '../../src/universe/census/galaxy';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import type { Galaxy } from '../../src/photometric/census/galaxy';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import type { ProceduralGalaxyParams } from '../../src/photometric/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { deadBeside } from '../../src/session/star';
 import { HOME, seenAt, Universe, type Host } from '../../src/session/universe';

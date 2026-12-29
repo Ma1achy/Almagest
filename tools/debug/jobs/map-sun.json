@@ -1,0 +1,9 @@
+{ "page": "index.html?menu=0", "size": [1512, 945], "ratio": 1,
+  "ready": "window.__interface?.digicam.engine && !window.__interface.digicam.opening",
+  "do": [
+    { "run": "const e = window.__interface.digicam.engine; e.playing = false; await e.loadScene('system:7')" }, { "wait": 5000 },
+    { "until": "(s => !window.__interface.digicam.engine.trip && globalThis.__landReady !== false && !s.isRefining && !s.lastTelemetry?.dustAccumulating)(window.__interface.digicam.engine.session)" },
+    { "run": "const e = window.__interface.digicam.engine; e.openMap(); e.toStep(1)" }, { "wait": 1500 },
+    { "until": "!window.__interface.digicam.engine.trip" }, { "wait": 1500 }
+  ],
+  "look": { "after": ["look", "telescope", "display"], "dump": [{ "what": "meter|autoExpState|exposure", "step": "look/first", "before": true }], "pack": ["look/"], "packs": 40, "most": 1200 } }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { childOf } from '../../../src/core/chain';
-import { fromBody, leafOf, seaAir } from '../../../src/kinds/planet/living/record';
-import { groundSent, reflectance } from '../../../src/kinds/planet/land/spectra';
+import { fromBody, leafOf, seaAir } from '../../../src/photometric/body/living/record';
+import { groundSent, reflectance } from '../../../src/photometric/body/land/spectra';
 
 const past = (i: number, star = 5772, light = 1) => ({ world: childOf(3, 'world', i), star, light }), many = <T>(f: (i: number) => T) => Array.from({ length: 300 }, (_, i) => f(i)), mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 it('a young sea has no oxygen, an old one mostly has, and no two worlds the same', () => {
