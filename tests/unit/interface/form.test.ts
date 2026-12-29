@@ -1,7 +1,7 @@
 /** The forms of the screen, and that a finger finds everything. */
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, type ActionId } from '../../../src/ui/controls/actions';
-import { DEFAULTS } from '../../../src/ui/controls/defaults';
+import { ACTIONS, type ActionId } from '../../../src/controls/actions';
+import { DEFAULTS } from '../../../src/controls/defaults';
 import { formOf, frameOf, grown, type Hold } from '../../../src/ui/form';
 import { MODES } from '../../../src/ui/digicam';
 import { modeAt } from '../../../src/ui/paint';
@@ -51,9 +51,9 @@ it('grows the small signs of a wide page to a finger, never into each other', ()
   z.forEach((q, i) => z.forEach((o, j) => { if (j > i) expect(over(q, o), q.id + ' ' + o.id).toBeLessThanOrEqual(Math.max(0, over(small[i]!, small[j]!)) + 8); }));
 });
 /** Signs and words by which a finger comes to an action that has no gesture. */
-const SIGN: Partial<Record<ActionId, string>> = { rise: 'rise-up', orbit: 'mode-orbit', fly: 'mode-fly', time: 'mode-time', light: 'mode-light', make: 'mode-make', camera: 'mode-camera', settings: 'mode-settings', shutter: 'tool-shutter', places: 'tool-places', find: 'tool-find', measure: 'tool-measure', map: 'tool-map', wave: 'gauge', accept: 'pad-set', back: 'sheet-back' };
+const SIGN: Partial<Record<ActionId, string>> = { rise: 'rise-up', orbit: 'mode-orbit', fly: 'mode-fly', walk: 'mode-walk', time: 'mode-time', light: 'mode-light', make: 'mode-make', camera: 'mode-camera', settings: 'mode-settings', shutter: 'tool-shutter', places: 'tool-places', find: 'tool-find', measure: 'tool-measure', map: 'tool-map', wave: 'gauge', accept: 'pad-set', back: 'sheet-back' };
 /** Each of these can be given a gesture under Settings, Controls, Touch, and has no other way by touch yet. */
-const BY_GESTURE = 'glance console command roll fast cruise stop level lock wheel ring save maps torch night marks bookmark new link hide numbers engine graph stages bench views report record before undo redo zoom up down left right tabBack tabNext erase several jump'.split(' ');
+const BY_GESTURE = 'roll fast cruise stop level lock wheel ring save maps torch night marks bookmark new link hide numbers engine graph stages bench views report record before undo redo zoom up down left right tabBack tabNext erase several jump'.split(' ');
 it('has a way by touch for every action, or it is on the list of those that wait', () => {
   const r = held(234, 507, PHONE(), 'system:1719'), ids = new Set<string>(), look = () => { r.m.told = null; for (const z of r.draw().zones) ids.add(z.id); };
   for (const go of ['orbit', 'fly', 'light', 'settings'] as const) { r.m.turn(go); look(); } for (const [id, sign] of Object.entries(SIGN)) expect(ids, id).toContain(sign);

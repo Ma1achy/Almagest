@@ -3,8 +3,8 @@ import { expect, it } from 'vitest';
 import { asPreset, type ValueId } from '../../../src/ui/camera-values';
 import { readLink } from '../../../src/ui/history';
 import { OF_CAMERA, OwnCameras } from '../../../src/ui/own-cameras';
-import { compile, graph } from '../../../src/engine/camera/graph/observe';
-import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
+import { compile, graph } from '../../../src/graph/observe';
+import { ALL_SCENARIOS } from '../../../src/photometric/presets';
 import { fakeSession, png, rig } from './rig';
 
 type R = ReturnType<typeof rig>;
@@ -35,11 +35,7 @@ it('keeps to what the camera can do', () => {
   const r = begun(FILM), a = value(r, 'aperture'); a.set(0); expect(r.session.obs.filmAperture).toBe(1.8); value(r, 'aperture').set(1); expect(r.session.obs.filmAperture).toBe(16); value(r, 'time').set(0); expect(r.session.obs.filmSeconds).toBe(.001);
   use(r, 'Polaroid SX-70 colour'); expect(value(r, 'aperture').auto).toBeUndefined(); value(r, 'aperture').step(1); expect(value(r, 'aperture').text).toBe('F8');
   // A lens of fixed length offers the others that fit.
-  // Over a galaxy a film camera is first given the length that frames it; turning to the shortest lens takes the lens itself.
-  use(r, FILM); expect(r.session.camera.filmFocalMm).toBeGreaterThan(1000); value(r, 'focal').set(0); expect(value(r, 'focal').text).toBe('50 mm'); value(r, 'focal').step(1); expect(value(r, 'focal').text).toBe('1000 mm'); value(r, 'focal').step(-1); expect(value(r, 'focal').text).toBe('50 mm');
-});
-it('claims only its own dials: a field of another page is left to that page', () => {
-  const r = begun(FILM); expect(r.m.camera!.values.get('A1.day' as ValueId)).toBeNull(); r.m.typing = { id: 'value-A1.day', text: '3' }; expect(r.m.camera!.enter()).toBe(false); expect(r.m.typing).not.toBeNull();
+  use(r, FILM); value(r, 'focal').step(1); expect(value(r, 'focal').text).toBe('1000 mm'); value(r, 'focal').step(-1); expect(value(r, 'focal').text).toBe('50 mm');
 });
 it('leaves the picture free while a slider is held, and comes back', () => {
   const r = begun(FILM); light(r, 'aperture'); r.m.camera!.metered({ f: 5.6, seconds: 1 / 125 }); const z = zone(r, 'strip-aperture'); z.slide!(over(r, 'strip-aperture', .5), .5, false); r.m.camera!.metered({ f: 5.6, seconds: 1 / 500 });

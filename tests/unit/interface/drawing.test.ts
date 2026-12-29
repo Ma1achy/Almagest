@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { GIF, PENNED, smaller } from '../../../src/ui/drawing-page';
 import { readLink } from '../../../src/ui/history';
-import { encodeStateToHash } from '../../../src/engine/export';
+import { encodeStateToHash } from '../../../src/photometric/export';
 import type { Picture } from '../../../src/ui/rows';
 import { png, rig } from './rig';
 

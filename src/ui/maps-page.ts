@@ -1,12 +1,11 @@
 /** The maps of a world, opened from the info view: their names, and the one that is lit laid flat with its scale. It comes with the engine. */
-import { arrows, coloursOf, flat, lay, marks, placeAt, pointAt, toward, valueAt, type Laying } from '../kinds/planet/maps/flat';
-import type { Group, WorldMap } from '../kinds/planet/maps/record';
-import type { V3 } from '../core/sunlight';
+import { arrows, coloursOf, flat, lay, marks, placeAt, pointAt, toward, valueAt, type Laying } from '../photometric/body/maps/flat';
+import type { Group, WorldMap } from '../photometric/body/maps/record';
+import type { V3 } from '../photometric/body/light';
 import type { Digicam, Dir, Duty } from './digicam';
 import { ROW, room, type Frame, type Laid } from './paint';
 import type { Row } from './rows';
 import * as say from './say';
-import { follow, scrollBar } from './scroll-bar';
 import { BLACK, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
 
 type Place = readonly [lat: number, lon: number];
@@ -70,13 +69,13 @@ export class MapsPage {
   /** Where one is over this world. */
   here(): Place | null { const o = this.m.engine!.overWorld(); return o && [o.lat, o.lon]; }
   /** Goes to a place by the way a typed one goes. */
-  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; to.run!(); m.touch(); }
+  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; m.mode = 'fly'; to.run!(); m.touch(); }
   duty(): Record<Dir, Duty> {
     const m = this.m, p = m.page!, n = this.rows().length, none: Duty = ['', null], go = (d: number) => () => { p.row += d; m.sound('move'); m.touch(); };
     const map = this.now, near = (d: number) => { const g = this.groups, i = g.indexOf(this.open_!) + d; return g[i]; }, side = (d: number): Duty => !map ? none : map.along && this.open_ !== OVER ? [d > 0 ? ({ depth: 'Deeper', month: 'Later', age: 'Earlier' } as const)[map.along.of] : '', map.along.names[this.at(map) + d] ? () => this.walk(map, d) : null] : [d > 0 && near(1) ? 'Group' : '', near(d) ? () => this.group(near(d)) : null];
     if (!this.picking) return { left: side(-1), right: side(1), up: ['', p.row > 0 ? go(-1) : null], down: ['Next', p.row < n - 1 ? go(1) : null], set: !n ? none : this.open_ === OVER ? (x => [x.on ? 'Off' : 'On', x.run] as Duty)(this.shows[p.row - this.maps.length]!) : ['Place', () => this.pick()] };
     const by = (x: number, y: number) => (again: boolean) => { const k = again ? RUN : NUDGE, [lat, lon] = this.mark!; this.mark = [Math.max(-90, Math.min(90, lat + y * k)), ((lon + x * k + 540) % 360) - 180]; m.touch(); };
-    return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, 1)], down: ['', by(0, -1)], set: ['Mark', () => this.go(this.mark!), 'ok'] };
+    return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, 1)], down: ['', by(0, -1)], set: ['Go', () => this.go(this.mark!), 'ok'] };
   }
 
   draw(d: Dots, f: Frame, laid: Laid) {
@@ -91,14 +90,15 @@ export class MapsPage {
     // The names: beside the map, or under it where there is no room.
     // The names of the groups, and under the open one its maps.
     const lines: { group?: Group | typeof OVER; row: number }[] = this.groups.flatMap(g => [...many ? [{ group: g, row: -1 }] : [], ...g !== opened ? [] : g === OVER ? shows.map((_, i) => ({ row: maps.length + i })) : maps.flatMap((x, i) => x.group === g ? [{ row: i }] : [])]), lit = lines.findIndex(l => l.row === Math.max(0, p.row));
-    const begin = f.narrow ? foot + 18 : top, end = f.bottom, fits = Math.max(1, Math.floor((end - begin + 4) / ROW)); follow(p, lines.length, fits, lit); scrollBar(d, m, laid, f.right + 7, begin, fits * ROW - 9, lines.length, fits);
+    const begin = f.narrow ? foot + 18 : top, end = f.bottom, fits = Math.max(1, Math.floor((end - begin + 4) / ROW)); p.top = Math.max(0, Math.min(p.top, lines.length - fits)); if (lit < p.top) p.top = lit; if (lit >= p.top + fits) p.top = lit - fits + 1;
     lines.slice(p.top, p.top + fits).forEach((l, k) => {
       const i = l.row, Y = begin + k * ROW;
       if (l.group) { const g = l.group, wide = measure(g), open = g === opened; d.text(g, f.right - wide, Y, open ? GREEN : GREY); z.push({ id: 'maps-' + g.toLowerCase().replaceAll(' ', '-'), label: g, x: f.right - wide - 4, y: Y - 5, w: wide + 8, h: ROW - 1, on: open, act: () => { if (!open) this.group(g); } }); return; }
       const pin = i < maps.length ? null : shows[i - maps.length]!, r = pin ?? maps[i]!, wide = measure(r.name), X = f.right - wide - (many ? 8 : 0), on = i === Math.max(0, p.row); if (on) d.rect(X - 3, Y - 2, wide + 6, 12, this.picking ? GREY : WHITE); d.text(r.name, X, Y, on ? BLACK : pin && !pin.on ? GREY : WHITE); if (pin?.on) d.rect(X - 9, Y + 2, 3, 3, GREEN);
       z.push({ id: (pin ? 'row-show-' : 'row-map-') + r.id, label: r.name, x: X - 4, y: Y - 5, w: wide + 8, h: ROW - 1, on: pin ? pin.on : on, act: () => { p.row = i; if (pin) { pin.run(); return; } this.picking = false; this.mark = null; m.sound('move'); m.touch(); } });
     });
-    laid.list = { x: f.right - names - 14, y: begin - 6, w: names + 26, h: end - begin + 6 }; laid.areas.push(room({ x, y, w, h: foot + 12 - y }), room(laid.list));
+    if (p.top) d.icon('tri-up', f.right - names - 12, begin + 1); if (p.top + fits < lines.length) d.icon('tri-down', f.right - names - 12, begin + (fits - 1) * ROW + 2);
+    laid.list = { x: f.right - names - 14, y: begin - 6, w: names + 18, h: end - begin + 6 }; laid.areas.push(room({ x, y, w, h: foot + 12 - y }), room(laid.list));
   }
   private map(d: Dots, map: WorldMap, x: number, y: number, w: number, h: number) {
     const step = this.at(map), over = this.laidOver, overs = over.map(o => o.id).join(), how = this.how; if (this.laid?.map !== map || this.laid.over !== overs || this.laid.how !== how || this.laid.at !== step || this.laid.w !== w || this.laid.h !== h) { this.laid = { map, over: overs, how, at: step, w, h, dots: flat(map, w, h, this.m.engine!.seaOf(), step, how) }; for (const o of over) lay(o, w, h, this.laid.dots, LINE, how); }

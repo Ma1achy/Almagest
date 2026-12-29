@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { soilAt } from '../../../src/kinds/planet/land/soil';
-import { bedOf } from '../../../src/kinds/small/bed';
-import { address, lay, OLD_BED } from '../../../src/kinds/small/sand';
-import { sandIn, sandNamed, smallFrameId } from '../../../src/kinds/small/thing';
-import { ladderOf, keyPage } from '../../../src/kinds/small/ladder';
-import { laid } from '../../../src/kinds/small/pages';
+import { soilAt } from '../../../src/photometric/body/land/soil';
+import { bedOf } from '../../../src/small/bed';
+import { address, lay, OLD_BED } from '../../../src/small/sand';
+import { sandIn, sandNamed, smallFrameId } from '../../../src/small/thing';
+import { ladderOf, keyPage } from '../../../src/small/ladder';
+import { laid } from '../../../src/small/pages';
 
 const MARS = { seed: 7, gravity: 3.71, oldestGyr: 3.9 }, R = 3.39e6;
 describe('the sand of a place', () => {

@@ -56,7 +56,7 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
     return m;
   }
   if (h.part == 2u) { return mat_at(tree.twig, p, n, fp, Cause(0.0, h.own, up, 0.2)); }
-  // How much of ridge, furrow, crust and moss is known from the stem's own rules (src/makers/flora/bark.ts).
+  // How much of ridge, furrow, crust and moss is known from the stem's own rules (src/flora/bark.ts).
   let crust = h.uv.x * (1.0 - h.uv.y);
   let bare = 1.0 - h.uv.y - crust;
   var m = mat_mixed(vec4u(tree.ridge, tree.furrow, tree.crust, tree.moss), vec4f(bare * (1.0 - h.edge), bare * h.edge, crust, h.uv.y), p, n, fp, Cause(h.edge, h.own, up, 0.6));

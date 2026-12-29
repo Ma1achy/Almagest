@@ -1,4 +1,4 @@
-// The sun view (view.wgsl) in the trace of the spheres (src/engine/body/thingsun.ts): what things hide of the strongest sun from ground, water, mist and air near the eye.
+// The sun view (view.wgsl) in the trace of the spheres (src/photometric/body/thingsun.ts): what things hide of the strongest sun from ground, water, mist and air near the eye.
 // The trace has no uniform buffer to spare, so what the view says about itself lies in a layer of the shared tables and is read once a ray.
 struct LampView { at: vec3f, near: f32, x: vec3f, tan_half: f32, y: vec3f, layer: f32, z: vec3f, pad: f32 }   // lamp-view.ts
 struct SunView {

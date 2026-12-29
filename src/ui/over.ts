@@ -1,26 +1,22 @@
 /** What lies over the scene once the engine runs: marks of flight and the ball, the gauge of the light, the way of the light, the album. It comes with the engine. */
-import type { ActionId } from './controls/actions';
+import type { ActionId } from '../controls/actions';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import { brackets, toDots } from './map-mark';
-export { brackets, skyMark, toDots } from './map-mark';
+import type { Engine } from './engine';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
 import type { Row } from './rows';
-import { follow, scrollBar } from './scroll-bar';
 import * as say from './say';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
 import { needle, outline } from './strip';
 import { add, cross, dot, len, unit, type V3 } from './travel';
-export { flying, thumbRing, touchMove } from './flight-signs';
-export { tools, thumbTools } from './tool-signs';
-export { SheetHand } from './sheet';
 
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
 /** Kept pictures in lines of four with the name of the place, or the day, before each group. */
-export function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, laid: Laid) {
-  const z = laid.zones, p = m.page!, lines = m.albumLines(), tight = f.right < 330, w = tight ? 34 : 48, h = tight ? 24 : 32, gap = tight ? 3 : 4, step = h + 8, fits = Math.max(1, Math.floor((foot - top) / step)), now = Math.max(0, lines.findIndex(l => l.at.includes(p.row))), x0 = f.right - 4 * w - 3 * gap;
-  follow(p, lines.length, fits, now); scrollBar(d, m, laid, f.right + 7, top, fits * step - 8, lines.length, fits);
+export function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
+  const p = m.page!, lines = m.albumLines(), tight = f.right < 330, w = tight ? 34 : 48, h = tight ? 24 : 32, gap = tight ? 3 : 4, step = h + 8, fits = Math.max(1, Math.floor((foot - top) / step)), now = Math.max(0, lines.findIndex(l => l.at.includes(p.row))), x0 = f.right - 4 * w - 3 * gap;
+  if (now < p.top) p.top = now; if (now >= p.top + fits) p.top = now - fits + 1;
+  p.top = Math.min(Math.max(0, p.top), Math.max(0, lines.length - fits));
+  if (p.top > 0) d.icon('tri-up', f.right + 5, top + 1, GREY); if (p.top + fits < lines.length) d.icon('tri-down', f.right + 5, top + (fits - 1) * step + h - 6, GREY);
   lines.slice(p.top, p.top + fits).forEach((l, j) => {
     const y = top + j * step;
     // A group that began above what is shown still says whose it is.
@@ -53,9 +49,10 @@ export function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 }
 
 /** The stages one under the other, a picture of the light after each, and the line it goes along. */
-export function path(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, laid: Laid) {
-  const z = laid.zones, p = m.page!, h = Math.min(28, Math.max(18, Math.floor((foot - top) / rows.length))), two = h >= 26, w = Math.round((h - 4) * 5 / 3), X = f.right - w - 12, fits = Math.max(1, Math.floor((foot - top) / h)), left = Math.max(8, X - 150), mid = X + w / 2;
-  follow(p, rows.length, fits); scrollBar(d, m, laid, f.right + 7, top, fits * h - 4, rows.length, fits);
+export function path(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
+  const p = m.page!, h = Math.min(28, Math.max(18, Math.floor((foot - top) / rows.length))), two = h >= 26, w = Math.round((h - 4) * 5 / 3), X = f.right - w - 12, fits = Math.max(1, Math.floor((foot - top) / h)), left = Math.max(8, X - 150), mid = X + w / 2;
+  if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1;
+  p.top = Math.min(Math.max(0, p.top), Math.max(0, rows.length - fits));
   const at = (i: number) => top + (i - p.top) * h, shown = (i: number) => i >= p.top && i < p.top + fits, past = rows.findIndex(r => r.held);
   for (let i = p.top; i < Math.min(rows.length, p.top + fits); i++) {
     const r = rows[i]!, y = at(i), on = i === p.row, image = r.image?.(), c = r.held ? DIM : WHITE;
@@ -140,7 +137,6 @@ export function letters(d: Dots, m: Digicam, f: Frame, signs: readonly { id: Act
   const lines = [[whole ? one('Move', 'move:whole') : one('Move', 'move:up', 'move:left', 'move:down', 'move:right'), one('Height', 'rise:+', 'rise:-'), one('Roll', 'roll:-', 'roll:+')], [one('Faster', 'fast'), one('Stop', 'stop'), one('Level', 'level'), one('Look', 'look')], [one('Shutter', 'shutter'), one('Places', 'places'), one('Find', 'find'), one('Map', 'map'), one('Hide', 'hide')]];
   lines.forEach((l, i) => { let x = 24; const y = f.H - 31 - (2 - i) * 15; for (const [caps, text] of l) { if (!caps.length) continue; for (const c of caps) x += cap(d, c, x, y - 2) + 1; d.text(text, x + 2, y); x += measure(text) + 11; } });
 }
-
 export function firstKeys(d: Dots, m: Digicam, f: Frame) {
   if (f.narrow || f.H < 330) return;
   const go = m.hand === 'keys' ? ['up', 'left', 'down', 'right'].map(id => m.sign('move:' + id)).filter(Boolean) : [];
@@ -148,12 +144,19 @@ export function firstKeys(d: Dots, m: Digicam, f: Frame) {
   lines.filter(l => l[0].length).forEach(([caps, text], i, all) => { let x = 24; const y = f.H - 31 - (all.length - 1 - i) * 17; for (const c of caps) x += cap(d, c, x, y - 2) + 2; d.text(text, x + 3, y); });
 }
 
+export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
+
+/** Green corners round what is meant. */
+export function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number, c = GREEN) {
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(x + a * w, y + b * h, x + a * (w - arm), y + b * h, c); d.line(x + a * w, y + b * h, x + a * w, y + b * (h - arm), c); }
+}
+
 /**
  * The horizon as the ball below draws it: two pieces beside the middle, their ends pointing to the ground. Every point is looked for by
  * itself, so it is right however low it lies and however wide the lens.
  */
 function horizon(d: Dots, e: Engine, r: readonly V3[], up: V3, dip: number) {
-  const k = e.drawnFocal() / e.drawnCamera().height * d.spanH, a = dot(r[0]!, up), b = dot(r[1]!, up), c = -dot(r[2]!, up), n = Math.hypot(a, b), mx = d.spanW / 2 - .5, my = d.spanH / 2 - .5;
+  const k = e.focal() / e.session.camera.height * d.h, a = dot(r[0]!, up), b = dot(r[1]!, up), c = -dot(r[2]!, up), n = Math.hypot(a, b), mx = d.w / 2, my = d.h / 2;
   if (n < .05) return;
   const [nx, ny] = [a / n, b / n], at = (q: number): [number, number] | null => {
     let t = -k * c / n; for (let i = 0; i < 12; i++) t = (dip * Math.sqrt(t * t + q * q + k * k) - k * c) / n;
@@ -171,7 +174,7 @@ export function corners(d: Dots, e: Engine) {
 }
 
 export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
-  const c = e.drawnCamera(), r = e.axes(), x = Math.round(d.w / 2), y = Math.round(d.h / 2), n = e.system && e.nearest(), high = n && n.albedo !== undefined ? e.over(n).height : null;
+  const c = e.session.camera, r = e.axes(), x = Math.round(d.w / 2), y = Math.round(d.h / 2), n = e.system && e.nearest(), high = n && n.albedo !== undefined ? e.over(n).height : null;
   d.ring(x, y, 5, WHITE); d.line(x - 16, y, x - 7, y, WHITE); d.line(x + 7, y, x + 16, y, WHITE);
   if (m.mode !== 'orbit' || e.trip) {
     d.textEnd(say.speed(e.speed()), x - 24, y - 3);
@@ -185,15 +188,15 @@ export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
     if (Math.abs(climb) > Math.max(1, .02 * e.speed())) { d.icon(climb < 0 ? 'tri-down' : 'tri-up', x + 25, y + 10); d.text(say.speed(Math.abs(climb)), x + 33, y + 9); }
   }
   if (m.mode !== 'orbit' || e.trip) aimed(d, m, e);
-  if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.drawnFocal() / c.height * d.spanH, px = (d.spanW / 2 - .5) + dot(r[0], u) / z * k, py = (d.spanH / 2 - .5) + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
+  if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
   if (m.settings.marks >= 2) ball(d, m, e, f, r, v);
 }
 
 /** The goal of a flight, or what lies ahead of the middle: green brackets, name, distance and how long at this pace. */
 function aimed(d: Dots, m: Digicam, e: Engine) {
-  if (!e.system || e.walking || m.aimed()) return;
+  if (!e.system || m.mode === 'walk' || m.aimed()) return;
   const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
-  if (!goal || m.mapPick?.id && m.mapPick.id === goal.t.id) return;
+  if (!goal) return;
   const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;
   // So near that its brackets would frame the whole picture: then it needs none.
   if (s >= d.h * .4) return;
@@ -248,7 +251,7 @@ export function says(d: Dots, e: Engine, f: Frame) {
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
 export function scaleBar(d: Dots, e: Engine, x: number, y: number) {
-  const each = e.perPixel() * e.drawnCamera().height / d.spanH;
+  const each = e.perPixel() * e.session.camera.height / d.h;
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
   d.rect(x, y + 4, w, 1, WHITE); d.rect(x, y, 1, 5, WHITE); d.rect(x + w, y, 1, 5, WHITE);

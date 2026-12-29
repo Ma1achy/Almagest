@@ -1,13 +1,13 @@
 /** What is held on the graphics card at its highest, moves included, 400x250. A larger picture adds its planes and more pages of ground. Clouds are not counted here: they are made in a worker. */
 import { expect, it, vi } from 'vitest';
 import { listed, mb, page } from './held';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
-import { twoSuns } from '../../src/engine/body/scene';
-import { STORE } from '../../src/core/cube';
-import type { Page as Ground } from '../../src/kinds/planet/land/page';
+import { INITIAL_SCENARIO } from '../../src/photometric/generated/config';
+import { twoSuns } from '../../src/photometric/body/scene';
+import { STORE } from '../../src/photometric/body/land/cube';
+import type { Page as Ground } from '../../src/photometric/body/land/page';
 import { place, unit } from '../body/poses';
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import type { V3 } from '../../src/core/sunlight';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import type { V3 } from '../../src/photometric/body/light';
 
 type Page = Awaited<ReturnType<typeof page>>;
 const held = ({ memory }: Page, label: string) => mb(memory.byLabel().find(x => x.label === label)?.bytes ?? 0);

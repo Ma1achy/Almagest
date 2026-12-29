@@ -2,8 +2,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import type { WhiteTorch } from '../../../src/engine/light/carried-lamps';
-import { DEFAULTS, SETS } from '../../../src/ui/controls/defaults';
-import { TORCH, decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../src/engine/export';
+import { DEFAULTS, SETS } from '../../../src/controls/defaults';
+import { TORCH, decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../src/photometric/export';
 import { png, rig } from './rig';
 
 const at = (scene: string) => { const r = rig(720, 450); r.m.attach(r.engine); r.m.settings.first = false; r.engine.loadScene(scene as never); r.run(1); r.m.wake(); return r; };

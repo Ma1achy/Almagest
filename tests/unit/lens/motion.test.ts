@@ -1,8 +1,8 @@
 /** Falling into a hole, fast flight and the warp bubble against the old studies' own programs (tools/lens/truth_motion.py), 60 directions each. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Fall, fallStart, hovering, lookFall, type Carried } from '../../../src/engine/light/lens/fall';
-import { toShip, toStars, warpRay, warpSeen, warpTable } from '../../../src/engine/light/lens/flight';
+import { Fall, fallStart, hovering, lookFall, type Carried } from '../../../src/photometric/lens/fall';
+import { toShip, toStars, warpRay, warpSeen, warpTable } from '../../../src/photometric/lens/flight';
 
 const old = JSON.parse(readFileSync(new URL('./motion.json', import.meta.url), 'utf8')) as { ways: number[][]; flight: { beta: number[]; seen: number[][] }[]; fall: { a: number; th: number; end: number; r: number; state: Carried; seen: number[][]; hover: number[][] }[]; warp: { v: number; seen: number[][] }[] };
 /** The farthest apart in direction, and in g as a share; a null must be dark in both. */

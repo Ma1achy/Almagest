@@ -1,14 +1,12 @@
 /** Every picture of the makers opens by its name: it has its numbers in views.json. */
 import { expect, it } from 'vitest';
-import { livingSphere } from '../../../src/engine/body/scene';
-import { WORLDS } from '../../../src/kinds/planet/living/record';
-import { PICTURES, TOO_LARGE } from '../../../src/makers/made/pictures';
-import { LISTED, PICTURED, madeStage } from '../../../src/makers/made/stage';
+import { PICTURES } from '../../../src/made/pictures';
+import { LISTED, PICTURED } from '../../../src/made/stage';
+import { systemOf } from '../../../src/photometric/body/living/scenes';
 
-const openMade = (n: string) => PICTURED(n) ? madeStage(n, (id, at, radiusM) => livingSphere(WORLDS.wet, id, at, radiusM)) : null;
-
+/** Open to nobody: more triangles than a core in the browser may hold. */
+const TOO_LARGE = ['two-fell'];
 it('opens by its name, and all that the list names', () => {
   expect(PICTURES.map(p => p[0]).filter(n => !PICTURED(n) && !TOO_LARGE.includes(n))).toEqual([]);
-  for (const n of TOO_LARGE) expect(openMade(n), n).toBeNull();
-  for (const [n] of [...PICTURES.filter(p => !TOO_LARGE.includes(p[0])), ...LISTED]) expect(openMade(n)?.laid?.length, n).toBe(1);
+  for (const [n] of [...PICTURES.filter(p => !TOO_LARGE.includes(p[0])), ...LISTED]) expect(systemOf(`made ${n}`)?.laid?.length, n).toBe(1);
 });

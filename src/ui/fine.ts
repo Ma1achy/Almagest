@@ -1,7 +1,9 @@
+/** Pictures as sharp as the screen, under the dots: what one judges a film by is lost in dots two points wide. */
 import type { Inset } from './screen';
 
 export class Fine {
   private readonly made: HTMLCanvasElement[] = []; private keys: string[] = []; private images: CanvasImageSource[] = [];
+  /** `under`: the canvas of the dots; `each`: points to a dot. */
   constructor(private readonly under: HTMLCanvasElement) {}
   show(insets: readonly Inset[], each: number) {
     const l = insets.filter(i => i.fine), k = Math.min(2, globalThis.devicePixelRatio || 1);

@@ -1,32 +1,39 @@
-import { compile, currentGraph, graph } from '../engine/camera/graph/observe';
+/**
+ * What a photographer turns, one form for every camera: focal length, aperture, time, sensitivity, exposure, white, stack. Each says where it
+ * stands, which stops it has, what sets it, and what the preset had. All values are written through the controls of schema.ts, so a camera
+ * comes to the same settings by whichever way they are made.
+ */
+import { compile, currentGraph, graph } from '../graph/observe';
 import { onTurningGround, type CameraState } from '../core/camera';
-import { instrumentFor } from '../engine/camera/camera-state';
-import { optics, setFocalLength } from '../engine/camera/optical-zoom';
-import { exposureLimits } from '../engine/camera/observe/exposure';
-import { filmDevice, type FilmId } from '../engine/film/device';
-import type { ObsState } from '../makers/galaxy/types';
-import type { PageSession as RendererSession } from '../session/page-session';
+import { instrumentFor } from '../core/camera-state';
+import { optics } from '../core/optical-zoom';
+import { exposureLimits } from '../photometric/observe/exposure';
+import { filmDevice, type FilmId } from '../photometric/film/device';
+import type { ObsState } from '../photometric/types';
+import type { RendererSession } from '../session/renderer-session';
 import type { Program } from './film-parts';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { Icon } from './dots';
 import { OF_CAMERA, wear, type OwnCameras } from './own-cameras';
 import * as say from './say';
 import { along, field, grain, iris, smooth, steps, temperature, trail, wedge, type Stop, type Strip } from './strip';
 
 export type ValueId = 'focal' | 'aperture' | 'time' | 'iso' | 'exposure' | 'white' | 'stack' | 'zoom';
+/** What the meter of the camera came to. */
 export interface Metered { f: number; seconds: number; iso?: number; count?: number }
 export interface Turn extends Strip {
   id: ValueId; icon: Icon;
-  set: (share: number, again?: boolean) => void;
-  step: (d: number, again?: boolean) => void;
-  self?: () => void;
-  home?: () => void;
+  /** Along the band, 0 to 1. */ set: (share: number, again?: boolean) => void;
+  /** To the next stop that way; past the first one the camera sets it itself, where it can. */ step: (d: number, again?: boolean) => void;
+  /** The camera sets it itself, or no longer. */ self?: () => void;
+  /** As the preset has it. */ home?: () => void;
   type?: (text: string) => boolean; typed?: string;
 }
 
 const APERTURES = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32], LENGTHS = [8, 14, 20, 28, 35, 50, 85, 135, 200, 300, 600, 1000, 2000], SPEEDS = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, 102400];
 const MIN = 60, H = 3600, TIMES = [1 / 1000, 1 / 500, 1 / 250, 1 / 125, 1 / 60, 1 / 30, 1 / 15, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 15, 30, MIN, 2 * MIN, 4 * MIN, 8 * MIN, 15 * MIN, 30 * MIN, H, 2 * H, 4 * H, 8 * H, 16 * H, 32 * H, 64 * H];
 const WHITES = [2000, 3200, 4400, 5500, 6500, 8000, 10000, 12000], EVS = [-3, -2, -1, 0, 1, 2, 3];
+/** 1, 2, 5, 10 and so on between two ends. */
 function decades(lo: number, hi: number): number[] { const out: number[] = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const k of [1, 2, 5]) { const v = Number((k * 10 ** e).toPrecision(3)); if (v >= lo * .999 && v <= hi * 1.001) out.push(v); } return out; }
 const three = (v: number) => Number(v.toPrecision(3));
 export const seconds = (s: number) => s < .3 ? '1/' + Math.round(1 / s) : s < 100 ? (s < 1 && Math.abs(1 / s - Math.round(1 / s)) < .02 ? '1/' + Math.round(1 / s) : three(s) + ' s') : s < 5400 ? three(s / 60) + ' min' : three(s / 3600) + ' h';
@@ -34,9 +41,11 @@ export const millimetres = (mm: number) => mm < 1 ? three(mm * 1000) + ' µm' : 
 export const metres = (m: number) => m < 1 ? millimetres(m * 1000) : three(m) + ' m';
 const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
 const number = (t: string) => { const n = Number(t.replace(',', '.').replace(/[^\d.eE+−-]/g, '').replace('−', '-')); return t.trim() && Number.isFinite(n) ? n : NaN; };
+/** `1/125`, `4 s`, `2 min`, `1 h`. */
 const time = (t: string) => { const f = t.match(/^\s*1\s*\/\s*([\d.,]+)/); if (f) return 1 / Number(f[1]!.replace(',', '.')); const n = number(t.replace(/[a-z\s]+$/i, '')); return n * (/h/i.test(t) ? H : /min|m\s*$/i.test(t) ? MIN : 1); };
 
 type Seen = { obs: ObsState; camera: CameraState };
+/** The present camera as its preset has it, without touching the one in use. */
 export function asPreset(s: RendererSession): Seen {
   const p = Object.create(s) as RendererSession, own = (k: string, value: unknown) => Object.defineProperty(p, k, { value, writable: true, configurable: true });
   own('obs', structuredClone(s.obs)); own('camera', structuredClone(s.camera)); own('params', structuredClone(s.params)); own('customBands', [...s.customBands]); own('dirty', false); own('markDirty', () => {});
@@ -51,11 +60,13 @@ export class CameraValues {
   constructor(private readonly e: Engine, private readonly mine: OwnCameras) {}
   readonly sayTime = seconds;
   private get film() { return this.e.film.onFilm(this.e.session); }
+  /** How the preset has it. */
   preset(): Seen {
     const s = this.e.session, d = currentGraph(s.obs).device, own = this.mine.of(s.obs.ownCamera), key = JSON.stringify([d, s.camera.width, s.camera.height, s.activeScenario.id, own?.id]);
     if (this.base?.key !== key) { const seen = asPreset(s); if (own) wear(seen, own); this.base = { key, seen }; }
     return this.base.seen;
   }
+  /** Names of the settings that stand elsewhere than in the preset. */
   changed(): string[] {
     const s = this.e.session, p = this.preset(), read = (x: Seen, k: string) => (Reflect.get(VALUES_OF, k) as ((x: Seen) => unknown) | undefined)?.(x) ?? Reflect.get(x.obs, k);
     const now: Seen = { obs: s.obs, camera: s.camera }, own = s.activeScenario.obsPatch ?? {}, off = OF_CAMERA.filter(k => k !== 'focalLengthM' && !same(read(now, k), read(p, k)) && !(k in own && same(s.obs[k], Reflect.get(own, k)))) as string[];
@@ -63,12 +74,16 @@ export class CameraValues {
     return off;
   }
 
+  // ---------------------------------------------------------------- who sets what
 
+  /** Which of aperture and time the visitor has set. */
   private own(): { aperture: boolean; time: boolean } { const p = this.e.film.programs(this.e.session).now; return { aperture: p === 'Av' || p === 'M', time: p === 'Tv' || p === 'M' }; }
+  /** The program in which just these are the visitor's own. What the meter had found stays where it was, so that nothing jumps. */
   private take(want: { aperture: boolean; time: boolean }) {
     const e = this.e, s = e.session, { now, all } = e.film.programs(s), was = this.own(), wished: Program = want.aperture ? want.time ? 'M' : 'Av' : want.time ? 'Tv' : now === 'Auto' || now === 'P' ? now : s.obs.iso !== undefined && !this.film ? 'P' : 'Auto';
     const to = all.includes(wished) ? wished : want.time || want.aperture ? 'M' : 'Auto'; if (to === now) return;
     const m = this.metered; e.film.useProgram(s, to); if (!m) return;
+    // What becomes the visitor's own begins where the meter had it.
     if (!was.aperture && (to === 'M' || to === 'Av')) this.write(this.film ? 'filmAperture' : 'apertureDiameterM', this.film ? m.f : this.focal() / 1000 / m.f);
     if (!was.time && (to === 'M' || to === 'Tv')) this.write(this.film ? 'filmSeconds' : 'exposureTimeSec', m.seconds);
   }
@@ -76,9 +91,10 @@ export class CameraValues {
   private write(id: string, v: number | string) { this.e.control(id)?.write?.(v); }
   private edit(again: boolean | undefined, go: () => void) { if (again) go(); else this.e.history.edit(go); this.e.changed(); }
 
+  // ---------------------------------------------------------------- one value
 
   private turn(x: { id: ValueId; icon: Icon; name: string; now: number; stops: number[]; lo?: number; hi?: number; linear?: boolean; say: (v: number) => string; short?: (v: number) => string; paint: Strip['paint'] | ((at: (v: number) => number, stops: Stop[]) => Strip['paint']); painted?: boolean;
-    limits?: [number, number]; whole?: boolean; auto?: boolean; was?: number; fact?: string; put: (v: number) => void; self?: () => void; home?: () => void; read?: (t: string) => number; free?: boolean; text?: string }): Turn {
+    limits?: [number, number]; /** The band ends with the limits: nothing to hatch. */ whole?: boolean; auto?: boolean; was?: number; fact?: string; put: (v: number) => void; self?: () => void; home?: () => void; read?: (t: string) => number; free?: boolean; text?: string }): Turn {
     const lo = x.lo ?? x.stops[0]!, hi = x.hi ?? x.stops.at(-1)!, at = (v: number) => hi === lo ? .5 : Math.min(1, Math.max(0, x.linear ? (v - lo) / (hi - lo) : along(Math.max(v, 1e-30), lo, hi))), back = (s: number) => x.linear ? lo + s * (hi - lo) : lo * (hi / lo) ** s;
     const [least, most] = x.limits ?? [lo, hi], hold = (v: number) => Math.min(most, Math.max(least, v)), stops = x.stops.map(v => ({ at: at(v), name: (x.short ?? x.say)(v) })), put = (v: number, again?: boolean) => this.edit(again, () => x.put(v));
     return {
@@ -87,6 +103,7 @@ export class CameraValues {
       set: (s, again) => put(hold(back(Math.min(1, Math.max(0, s)))), again),
       step: (d, again) => {
         const all = x.stops.filter(v => v >= least * (least > 0 ? .999 : 1.001) && v <= most * (most > 0 ? 1.001 : .999)), eps = x.linear ? (hi - lo) * 1e-4 : 0, past = d > 0 ? all.filter(v => x.linear ? v > x.now + eps : v > x.now * 1.012) : all.filter(v => x.linear ? v < x.now - eps : v < x.now / 1.012).reverse();
+        // Automatic stands before the first stop: only the way up leads out of it.
         if (x.auto) return x.self && d > 0 ? this.edit(again, x.self) : undefined;
         const to = past[0] ?? (d > 0 ? x.now < most * .999 ? most : undefined : x.now > least * 1.001 ? least : undefined);
         if (to !== undefined) put(to, again); else if (d < 0 && x.self && x.auto === false) this.edit(again, x.self);
@@ -106,10 +123,10 @@ export class CameraValues {
       return this.turn({ ...base, stops: wide ? decades(a, b) : [...new Set([...LENGTHS.filter(v => v > a * 1.02 && v < b * .98), a, b])].sort((x, y) => x - y), lo: a, hi: b, fact: angle(l.focal) + '°', paint: seen, free, put: v => this.write('focalLength_mm', v) });
     }
     if (!l.film) return null;
+    // A lens of fixed length: the others that fit this camera and this film.
     const all = e.film.lensesFor(s), lo = (all[0]?.f ?? l.focal) * .6, hi = (all.at(-1)?.f ?? l.focal) * 1.6;
     const fits = (v: number) => all.reduce((x, y) => Math.abs(Math.log(y.f / v)) < Math.abs(Math.log(x.f / v)) ? y : x);
-    return this.turn({ ...base, stops: [...new Set(all.map(x => x.f))], lo, hi, limits: [all[0]?.f ?? l.focal, all.at(-1)?.f ?? l.focal], whole: true, fact: angle(l.focal) + '°', paint: field(lo, hi, filmDevice(s.obs.filmDevice as FilmId).body.formatMm![1]! / 2), was: undefined, put: v => { if (!all.length) return; const to = fits(v); if (to.f === l.focal) return; if (!to.inUse) e.film.useFilm(s, to.film);
-      setFocalLength(s.camera, s.obs, to.f); } });
+    return this.turn({ ...base, stops: [...new Set(all.map(x => x.f))], lo, hi, limits: [all[0]?.f ?? l.focal, all.at(-1)?.f ?? l.focal], whole: true, fact: angle(l.focal) + '°', paint: field(lo, hi, filmDevice(s.obs.filmDevice as FilmId).body.formatMm![1]! / 2), was: undefined, put: v => { if (!all.length) return; const to = fits(v); if (!to.inUse && to.f !== l.focal) e.film.useFilm(s, to.film); } });
   }
   private apertureTurn(): Turn | null {
     const e = this.e, s = e.session, o = s.obs, p = this.preset().obs, all = e.film.programs(s).all, mine = this.own(), m = this.metered;
@@ -141,6 +158,7 @@ export class CameraValues {
     return this.turn({ id: 'iso', icon: 'small-film', name: 'ISO', now, say: v => String(Math.round(v)), stops: SPEEDS.filter(v => v >= lo && v <= hi), lo: Math.min(lo, now), hi: Math.max(hi, now), limits: [lo, hi], paint: grain, auto: by, was,
       put: v => { if (o.exposureProgram === 'Auto') e.film.useProgram(s, 'P'); this.write('iso', Math.round(v)); }, self: () => { if (o.exposureProgram === 'Auto') { e.film.useProgram(s, 'P'); this.write('iso', Math.round(now)); } else if (o.exposureProgram === 'P') e.film.useProgram(s, 'Auto'); else o.iso = undefined; } });
   }
+  /** Brighter or darker than the meter says; without a meter, the brightness of the picture. */
   private exposureTurn(): Turn | null {
     const e = this.e, o = e.session.obs, c = e.control('filmIndex')!;
     if (this.film && (o.filmAutomatic ?? true)) { const iso = filmDevice(o.filmDevice as FilmId).stock.params.iso; return this.turn({ id: 'exposure', icon: 'small-exposure', name: 'Exposure', now: Math.log2(iso / Number(c.read!())), say: signed, short: v => v > 0 ? '+' + v : v < 0 ? '−' + -v : '0', stops: EVS, linear: true, paint: steps(19), was: 0, put: v => { if (Math.abs(v) < 1e-6) o.filmIndex = undefined; else this.write('filmIndex', Math.min(12800, Math.max(6, iso / 2 ** v))); } }); }
@@ -162,9 +180,11 @@ export class CameraValues {
     const c = this.e.control('digitalZoom')!; if (this.film || optics(this.e.session.camera, this.e.session.obs).adjustable) return null;
     return this.turn({ id: 'zoom', icon: 'small-lens', name: 'Zoom', now: Number(c.read!()), say: v => three(v) + '×', short: v => String(three(v)), stops: [1, 4, 16, 64, 256, 1024, 4096], paint: field(12, 12 * 4096), was: 1, put: v => this.write('digitalZoom', v) });
   }
-  get(id: ValueId): Turn | null { return ({ focal: () => this.focalTurn(), aperture: () => this.apertureTurn(), time: () => this.timeTurn(), iso: () => this.isoTurn(), exposure: () => this.exposureTurn(), white: () => this.whiteTurn(), stack: () => this.stackTurn(), zoom: () => this.zoomTurn() } as Partial<Record<string, () => Turn | null>>)[id]?.() ?? null; }
+  get(id: ValueId): Turn | null { return { focal: () => this.focalTurn(), aperture: () => this.apertureTurn(), time: () => this.timeTurn(), iso: () => this.isoTurn(), exposure: () => this.exposureTurn(), white: () => this.whiteTurn(), stack: () => this.stackTurn(), zoom: () => this.zoomTurn() }[id](); }
 }
+/** Some settings are left out when they are as usual: then both sides read the usual. */
 const VALUES_OF: Partial<Record<string, (x: Seen) => unknown>> = {
   tonemapMode: x => x.obs.tonemapMode ?? 'device', whiteBalance: x => x.obs.whiteBalance ?? 'auto', displayGainMult: x => x.obs.displayGainMult ?? 1, filmCrop: x => x.obs.filmCrop ?? 1, halphaNarrowbandWeight: x => x.obs.halphaNarrowbandWeight ?? 0, meteringMode: x => x.obs.meteringMode ?? 'matrix', filmPresentation: x => x.obs.filmPresentation ?? 'image', viewSurveyMode: x => x.obs.viewSurveyMode ?? 'mode_a', autoExposure: x => !!x.obs.autoExposure,
 };
+/** A line of a list as a slider: what has no meaning of its own to show just rises. */
 export const plainStrip = (name: string, text: string, share: number, was?: number): Strip => ({ name, text, share, stops: [0, .25, .5, .75, 1].map(at => ({ at, name: '' })), paint: wedge, was });

@@ -1,14 +1,14 @@
-// Seeing by warmth (src/engine/camera/senses/heat.ts): the light of a surface at 10 um gives its temperature back, on the graphics card as here, in the colours of the first heat pictures.
+// Seeing by warmth (src/senses/heat.ts): the light of a surface at 10 um gives its temperature back, on the graphics card as here, in the colours of the first heat pictures.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { radiance } from '../../../src/core/planck';
-import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale, warmth } from '../../../src/engine/camera/senses/heat';
-import { channelBands } from '../../../src/makers/galaxy/spectra';
+import { radiance } from '../../../src/photometric/body/planck';
+import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale, warmth } from '../../../src/senses/heat';
+import { channelBands } from '../../../src/photometric/spectra';
 import { makeDefaultObs } from '../../../src/session/defaults';
 import { senseOf } from '../../../src/ui/scene-look';
 
-const text = readFileSync('src/engine/volume/shaders/packed-light.wgsl', 'utf8') + readFileSync('src/engine/camera/shaders/senses-heat.wgsl', 'utf8');
+const text = readFileSync('src/shaders/photometric/packed-light.wgsl', 'utf8') + readFileSync('src/shaders/photometric/senses-heat.wgsl', 'utf8');
 describe('warmth', () => {
   it('is read back from the light of a black body', () => { for (const T of [200, 255, 285, 326, 512, 1300]) expect(warmth(radiance(T, HEAT_UM) / radiance(300, HEAT_UM))).toBeCloseTo(T - 273.15, 2); });
   it('has the old key: near black, violet, orange, pale', () => { expect(heatColour(0).map(v => Math.round(255 * v))).toEqual([6, 5, 22]); expect(heatColour(0.5).map(v => Math.round(255 * v))).toEqual([196, 56, 66]); expect(heatColour(2).map(v => Math.round(255 * v))).toEqual([255, 250, 214]); });

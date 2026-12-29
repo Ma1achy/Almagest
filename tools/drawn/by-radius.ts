@@ -3,16 +3,16 @@
  * node tools/drawn/run.mjs tools/drawn/by-radius.ts SCENARIO...
  */
 import { readFileSync } from 'node:fs';
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { openedAs, pageAsk } from '../../src/engine/drawn/first/page';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
-import { FIRST } from '../../src/engine/drawn/first/dots';
-import type { FirstSheets } from '../../src/engine/drawn/first/scene';
-import { DRAWN } from '../../src/engine/drawn/stage';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { drawnScene } from '../../src/photometric/drawn/anchors';
+import { firstDots } from '../../src/photometric/drawn/first/dots';
+import { openedAs, pageAsk } from '../../src/photometric/drawn/first/page';
+import { PagePicture } from '../../src/photometric/drawn/first/page-picture';
+import { FIRST } from '../../src/photometric/drawn/first/dots';
+import type { FirstSheets } from '../../src/photometric/drawn/first/scene';
+import { DRAWN } from '../../src/photometric/drawn/stage';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import type { ObsState } from '../../src/photometric/types';
 import { ensureParamDefaults } from '../../src/session/defaults';
 
 const json = (n: string) => JSON.parse(readFileSync(`public/drawn/${n}.json`, 'utf8')), sheets = { strokes: json('strokes'), penlines: json('penlines'), dots: firstDots(json('dots')), cores: json('cores'), sketches: json('sketches') } as FirstSheets, eye = { incl: 0, az: 0, pa: 0, winding: 1, zoom: 1 };

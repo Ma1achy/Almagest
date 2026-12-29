@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { FPS, grown } from '../../../src/makers/fauna/cast/cast';
-import { castItems } from '../../../src/makers/fauna/cast/scenes';
-import type { InCast } from '../../../src/makers/fauna/cast/cast';
+import { FPS, grown } from '../../../src/fauna/cast/cast';
+import { castItems } from '../../../src/fauna/cast/scenes';
+import type { InCast } from '../../../src/fauna/cast/cast';
 
 /** A body carried by its bones, beside the same body made anew for that moment, as the old clips had it (cast.rs, `stands` and `dress` for every picture). Bare nets: their points are the same ones. */
 it.each(['run', 'glide', 'walk', 'herd', 'nest-film'])('%s moves as the makers move it', file => {

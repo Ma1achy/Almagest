@@ -1,49 +1,49 @@
 /** The first engine's line work: its text gives its old numbers, and on this engine's galaxy it lies where our arms, bar, jet and streams are. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { curves } from '../../src/engine/drawn/first/curves';
-import { dustLanes } from '../../src/engine/drawn/first/lanes';
-import { ringROf, withDefaults, type Params } from '../../src/engine/drawn/first/params';
-import { firstParams, firstScene, firstVariation, FirstSky, standsBack, type FirstSheets } from '../../src/engine/drawn/first/scene';
-import { viewDesc, type Camera } from '../../src/engine/drawn/first/camera';
-import { coreInstances, describeParts, vectorRows } from '../../src/engine/drawn/first/parts';
-import { dotWidth, firstDot, firstDots } from '../../src/engine/drawn/first/dots';
-import { TEAR, sceneLines, stretchThin, torn } from '../../src/engine/drawn/first/tide';
-import { CpuShells, limbAlphas } from '../../src/engine/drawn/first/shells';
-import { ownCatalogue, skyItems } from '../../src/engine/drawn/first/sky';
-import { eyeOf, skyMarks, type Eye } from '../../src/engine/drawn/first/sky-marks';
-import { lensAsk } from '../../src/engine/drawn/first/lens-ask';
-import { openedAs, pageAsk, pageFraming, presetOf, settled } from '../../src/engine/drawn/first/page';
-import { PRESETS, presetParams } from '../../src/engine/drawn/first/whole/presets';
-import { pageOverrides } from '../../src/engine/drawn/first/whole/page-overrides';
-import { CpuMerger } from '../../src/engine/drawn/first/whole/cpu-merger';
-import { CpuShellScene } from '../../src/engine/drawn/first/whole/cpu-shells';
-import { buildShellScene } from '../../src/engine/drawn/first/whole/shell-scene';
-import { recalled, runName } from '../../src/engine/drawn/first/whole/kept';
-import { cameraOf } from '../../src/engine/drawn/first/camera';
-import { inkOf, rgbOf } from '../../src/engine/drawn/first/placed';
-import { PALETTES } from '../../src/engine/drawn/first/whole/palette';
-import { pageCamera } from '../../src/engine/drawn/first/page-camera';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
-import { CpuStipple } from '../../src/engine/drawn/first/whole/cpu-stipple';
-import { buildScene } from '../../src/engine/drawn/first/whole/scene';
-import type { InkLayer } from '../../src/engine/drawn/first/whole/layers';
-import type { ObsState } from '../../src/makers/galaxy/types';
-import { packNoise } from '../../src/engine/drawn/first/noise';
-import { trailLine } from '../../src/engine/drawn/first/lens-marks';
-import { makeVariation, type DrawingsMeta } from '../../src/engine/drawn/first/variation';
-import { allRibbons, beadKey, beaded, beads, hatchRows, limbsOf, linesOf, repeats, ribbonRows } from '../../src/engine/drawn/ribbon';
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { drawPoints, inclKeep, penOf, type Drawings } from '../../src/engine/drawn/draw';
-import { InkPage } from '../../src/engine/drawn/page';
-import { SLIPPED } from '../../src/engine/drawn/first/plates';
-import { MODES, compose } from '../../src/engine/drawn/paper';
-import { drawnShader, drawnUniform } from '../../src/engine/drawn/stage';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { ALL_SCENARIOS, findScenario } from '../../src/makers/galaxy/presets';
-import { bindCamera } from '../../src/engine/camera/camera-state';
-import { scenarioState } from './scenario-state';
-import { evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { curves } from '../../src/photometric/drawn/first/curves';
+import { dustLanes } from '../../src/photometric/drawn/first/lanes';
+import { ringROf, withDefaults, type Params } from '../../src/photometric/drawn/first/params';
+import { firstParams, firstScene, firstVariation, FirstSky, standsBack, type FirstSheets } from '../../src/photometric/drawn/first/scene';
+import { viewDesc, type Camera } from '../../src/photometric/drawn/first/camera';
+import { coreInstances, describeParts, vectorRows } from '../../src/photometric/drawn/first/parts';
+import { dotWidth, firstDot, firstDots } from '../../src/photometric/drawn/first/dots';
+import { TEAR, sceneLines, stretchThin, torn } from '../../src/photometric/drawn/first/tide';
+import { CpuShells, limbAlphas } from '../../src/photometric/drawn/first/shells';
+import { ownCatalogue, skyItems } from '../../src/photometric/drawn/first/sky';
+import { eyeOf, skyMarks, type Eye } from '../../src/photometric/drawn/first/sky-marks';
+import { lensAsk } from '../../src/photometric/drawn/first/lens-ask';
+import { openedAs, pageAsk, pageFraming, presetOf, settled } from '../../src/photometric/drawn/first/page';
+import { PRESETS, presetParams } from '../../src/photometric/drawn/first/whole/presets';
+import { pageOverrides } from '../../src/photometric/drawn/first/whole/page-overrides';
+import { CpuMerger } from '../../src/photometric/drawn/first/whole/cpu-merger';
+import { CpuShellScene } from '../../src/photometric/drawn/first/whole/cpu-shells';
+import { buildShellScene } from '../../src/photometric/drawn/first/whole/shell-scene';
+import { recalled, runName } from '../../src/photometric/drawn/first/whole/kept';
+import { cameraOf } from '../../src/photometric/drawn/first/camera';
+import { inkOf, rgbOf } from '../../src/photometric/drawn/first/placed';
+import { PALETTES } from '../../src/photometric/drawn/first/whole/palette';
+import { pageCamera } from '../../src/photometric/drawn/first/page-camera';
+import { PagePicture } from '../../src/photometric/drawn/first/page-picture';
+import { CpuStipple } from '../../src/photometric/drawn/first/whole/cpu-stipple';
+import { buildScene } from '../../src/photometric/drawn/first/whole/scene';
+import type { InkLayer } from '../../src/photometric/drawn/first/whole/layers';
+import type { ObsState } from '../../src/photometric/types';
+import { packNoise } from '../../src/photometric/drawn/first/noise';
+import { trailLine } from '../../src/photometric/drawn/first/lens-marks';
+import { makeVariation, type DrawingsMeta } from '../../src/photometric/drawn/first/variation';
+import { allRibbons, beadKey, beaded, beads, hatchRows, limbsOf, linesOf, repeats, ribbonRows } from '../../src/photometric/drawn/ribbon';
+import { drawnScene } from '../../src/photometric/drawn/anchors';
+import { drawPoints, inclKeep, penOf, type Drawings } from '../../src/photometric/drawn/draw';
+import { InkPage } from '../../src/photometric/drawn/page';
+import { SLIPPED } from '../../src/photometric/drawn/first/plates';
+import { MODES, compose } from '../../src/photometric/drawn/paper';
+import { drawnShader, drawnUniform } from '../../src/photometric/drawn/stage';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
+import { ALL_SCENARIOS, findScenario } from '../../src/photometric/presets';
+import { bindCamera } from '../../src/core/camera-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
+import { evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera';
 
 const read = (f: string) => JSON.parse(readFileSync(new URL('../../' + f, import.meta.url), 'utf8')), drawn = (n: string) => read(`public/drawn/${n}.json`), whole = (n: string) => read(`assets/drawings/${n}.json`);
@@ -165,7 +165,7 @@ describe('the first engine\'s stars and sky', () => {
   it('takes our lens and our eye, and hangs the picture before the reader', () => {
     for (const [incl, az, pa] of [[40, 30, 0], [70, 200, 25], [0, 0, 0]] as const) { const cam = { ...defaultCamera(900, 600), inclDeg: incl, azDeg: az, paDeg: pa }, home = Math.hypot(...cameraEye(cam)), u = drawnUniform(cam, { mode: 'ink' }, 900, 600, 0, 0, 512), { cam: old } = pageCamera(u, 900, 600, home), D = viewDesc(old, 0, 0, 0), eye = eyeOf(u, 900, 600, home);
       for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) { const a = v[0] * D.cos_az! - v[1] * D.sin_az!, b = v[0] * D.sin_az! + v[1] * D.cos_az!, y = b * D.cos_i! - v[2] * D.sin_i!, q = eye.turn(v[0], v[1], v[2]), want = [a * D.cos_pa! - y * D.sin_pa!, a * D.sin_pa! + y * D.cos_pa!, b * D.sin_i! + v[2] * D.cos_i!]; want.forEach((x, i) => expect(q[i]).toBeCloseTo(x, 4)); } expect(old.zoom).toBeCloseTo(eye.scale / 84, 5); }
-    const obs = { redshiftZ: 0, ...findScenario('einstein_lens').obsPatch } as ObsState; expect(lensAsk({ ...obs, enableLensing: false }, false)).toBeUndefined(); const { params } = scenarioState(800, 800, 'einstein_lens'), page = pageAsk(params, { ...obs, drawn: { mode: 'ink' } })!, radius = lensAsk(obs, false)!.radius, face = { incl: 35, az: 10, pa: 0, winding: 1 as const, zoom: 1 / page.k };
+    const obs = { redshiftZ: 0, ...findScenario('einstein_lens').obsPatch } as ObsState; expect(lensAsk({ ...obs, enableLensing: false }, false)).toBeUndefined(); const { params } = defaultSessionState(800, 800, 'einstein_lens'), page = pageAsk(params, { ...obs, drawn: { mode: 'ink' } })!, radius = lensAsk(obs, false)!.radius, face = { incl: 35, az: 10, pa: 0, winding: 1 as const, zoom: 1 / page.k };
     const p = new PagePicture(page, sheets, [], face).view(face, [0, 0], 1e4), r = p.stamps.filter(q => q.sheet === 'dots').map(q => Math.hypot(q.at[0], q.at[1])), ring = r.filter(v => Math.abs(v / radius - 1) < .15).length; expect(page.P.lensR * page.k).toBeCloseTo(radius, 6); expect(ring).toBeGreaterThan(600); expect(r.filter(v => v < .7 * radius && v > .4 * radius).length).toBeLessThan(ring / 3); expect(p.stamps.concat(p.pens as never).every(q => q.board === true && q.normal.every(v => !v))).toBe(true);
   }, 120000);
   it('draws a lone star with its glare and nothing of a galaxy, and hangs its deep field on the page', () => {
@@ -182,7 +182,7 @@ const OLD_PAGES: readonly (readonly [string, number])[] = [['Grand design', 1167
 describe('its page, whole', () => {
   const none = { n: 0, src: [], vec: [] }, full = { dots: whole('bitmap/dots'), knots: { count: 160 }, stars: { count: 48 }, fgstars: { count: 40 }, cores: whole('bitmap/cores'), strokes: whole('bitmap/strokes'), penlines: whole('vector/penlines'), vectors: { ...Object.fromEntries(['arms', 'whole', 'env', 'rings', 'bars', 'penlines', 'companions', 'sstars'].map(n => [n, whole(`vector/${n}`)])), arcs: none, shells: none, trails: none, misc: none } } as unknown as DrawingsMeta, still = () => new Promise(r => setTimeout(r));
   const hash = (xs: number[]) => { let h = 2166136261; for (const v of new Uint32Array(Float32Array.from(xs).buffer)) h = Math.imul(h ^ v, 16777619) >>> 0; return h; };
-  const flat = (l: readonly InkLayer[]) => hash(l.flatMap(q => q.kind === 'sprites' ? q.instances.flatMap(i => [i.x, i.y, i.layer, i.alpha, ...i.m]) : q.kind === 'capsules' ? [...q.caps.subarray(0, 8 * q.count)] : [...q.segs])), ask = (id: string, more: object = {}, drawn: ObsState['drawn'] = { mode: 'ink' }) => { const { params, obs } = scenarioState(800, 800, id); return pageAsk({ ...params, ...more }, { ...obs, drawn: openedAs(drawn, id) }); };
+  const flat = (l: readonly InkLayer[]) => hash(l.flatMap(q => q.kind === 'sprites' ? q.instances.flatMap(i => [i.x, i.y, i.layer, i.alpha, ...i.m]) : q.kind === 'capsules' ? [...q.caps.subarray(0, 8 * q.count)] : [...q.segs])), ask = (id: string, more: object = {}, drawn: ObsState['drawn'] = { mode: 'ink' }) => { const { params, obs } = defaultSessionState(800, 800, id); return pageAsk({ ...params, ...more }, { ...obs, drawn: openedAs(drawn, id) }); };
   it('gives the old numbers of its galaxies, its stars beside them, its shells and its mergers', async () => {
     for (const [name, old] of OLD_PAGES) { await still(); const P = { ...presetParams(name, 7, pageOverrides(name)), mStars: 600 }, home = { ...cameraOf(P), w: P.winding } as never, lens = P.lensOn ? { lens: { home } } : {}; let layers: readonly InkLayer[]; if (P.merger) layers = new CpuMerger({ ...P }, full, lens).view(1, 1).layers; else { const s = new CpuStipple(buildScene(P, full, { home, ...lens })); layers = s.view(cameraOf(P, 1)).layers; if (P.shellsOn) layers = [...layers, ...new CpuShellScene(buildShellScene(P, full, s.scene.variation)).view(1, cameraOf(P, 1)).layers]; } expect(flat(layers), name).toBe(old); }
   }, 180000);
@@ -193,11 +193,11 @@ describe('its page, whole', () => {
   });
   it('follows what the visitor changes, and stays away where this engine\'s own galaxy is drawn', () => {
     expect(ask('spiral', { arms: 4, pitchDeg: 25 })!.P).toMatchObject({ arms: 4, pitch: 25 }); expect(ask('antennae_merger', { mStage: 1.7 })!.P).toMatchObject({ merger: 1, mStage: 1.7, mRatio: 1 }); expect(ask('spiral', { bulge: 1, sersicN: 4 })!.P).toMatchObject({ arms: 0, lines: 0, sersicN: 4 });
-    expect(ask('spiral', {}, { mode: 'ink', dots: 'light' })).toBeUndefined(); expect(ask('spiral', {}, { mode: 'oil' })).toBeUndefined(); expect(openedAs({ mode: 'ink', dots: 'first', scene: 'spiral' }, 'jellyfish_rps')).toEqual({ mode: 'ink' }); const { params, obs } = scenarioState(800, 800, 'spiral'); expect(pageAsk(params, { ...obs, drawn: { mode: 'ink' } })).toBeUndefined();
+    expect(ask('spiral', {}, { mode: 'ink', dots: 'light' })).toBeUndefined(); expect(ask('spiral', {}, { mode: 'oil' })).toBeUndefined(); expect(openedAs({ mode: 'ink', dots: 'first', scene: 'spiral' }, 'jellyfish_rps')).toEqual({ mode: 'ink' }); const { params, obs } = defaultSessionState(800, 800, 'spiral'); expect(pageAsk(params, { ...obs, drawn: { mode: 'ink' } })).toBeUndefined();
   });
   it('opens a scene as large on the sheet as it was, a ring by the page\'s own radius, and leaves the photograph and the paints their own camera', () => {
     for (const s of ALL_SCENARIOS.filter(s => presetOf(s.id) !== undefined)) for (const [w, h] of [[960, 600], [600, 900]] as const) {
-      const at = (drawn?: ObsState['drawn']) => { const { params, obs, camera } = scenarioState(w, h, s.id); obs.drawn = drawn && openedAs(drawn, s.id); const c = { ...camera, deviceId: undefined, sensorShortMm: undefined, focalLength_mm: undefined, orbitDistance: undefined, digitalZoom: 1, zoom: s.camera.zoom }; pageFraming(c, obs, params); const z = c.zoom; bindCamera(c, params, obs); return { z, c, obs, params }; };
+      const at = (drawn?: ObsState['drawn']) => { const { params, obs, camera } = defaultSessionState(w, h, s.id); obs.drawn = drawn && openedAs(drawn, s.id); const c = { ...camera, deviceId: undefined, sensorShortMm: undefined, focalLength_mm: undefined, orbitDistance: undefined, digitalZoom: 1, zoom: s.camera.zoom }; pageFraming(c, obs, params); const z = c.zoom; bindCamera(c, params, obs); return { z, c, obs, params }; };
       expect(at().z).toBe(s.camera.zoom); expect(at({ mode: 'oil' }).z).toBe(s.camera.zoom); const { c, obs, params } = at({ mode: 'ink' }), page = pageAsk(params, obs)!, { cam } = pageCamera(drawnUniform(c, { mode: 'ink' }, w, h, 0, 0, 512), w, h, Math.hypot(...cameraEye(c))); expect(page.k * cam.zoom, s.id).toBeCloseTo(1, 2);
     }
   });
