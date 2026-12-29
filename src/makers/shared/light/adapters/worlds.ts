@@ -1,7 +1,8 @@
-import { exitanceWm2, irradianceWm2, luminosityW, temperatureKFromFlux } from '../../../../core/physics/light/stellar';
-import { astronomicalUnitM, gravityM3KgS2, lightSpeedUmS, protonKg, solarLuminosityW } from '../../../../core/physics/constants';
+import { exitanceWm2, irradianceWm2, starIrradianceWm2, temperatureKFromFlux } from '../../../../core/physics/light/stellar';
+import { astronomicalUnitM, lightSpeedUmS, protonKg, solarLuminosityW } from '../../../../core/physics/constants';
 import type { Result } from '../../../../core/result';
 import { evOfNu, umOfNu } from '../../../../core/physics/light/spectrum/domain';
+import { EARTH_KG, gravity } from '../../../../universe/systems/record';
 import type { Moment } from '../../../../universe/time/clock';
 import type { Material } from '../../../land/surfaces/materials';
 import {
@@ -17,8 +18,9 @@ import type { WorldDayNightRecord } from '../records';
 
 const MU0 = 4e-7 * Math.PI;
 const PROTON_KG = protonKg;
-const EARTH_KG = 5.9722e24;
-const JUPITER_KG = 1.898e27;
+
+// source: NASA Jupiter Fact Sheet, mass in kg.
+export const JUPITER_KG = 1.898e27;
 const SUN_W = solarLuminosityW;
 const AU_M = astronomicalUnitM;
 
@@ -69,23 +71,23 @@ function worldSphericalAlbedoAtNu(r: WorldDayNightRecord, nuHz: number): number 
   return surfR;
 }
 
+// source: Giant planet Kelvin-Helmholtz internal heat flux (Jupiter ~5.4 W m^-2 at 4.5 Gyr, scaling as M^1.6 / age^1.2; kinds/cosmos/aurora/magnetism.ts).
+const giantCoolingW = (r: WorldDayNightRecord) => 3.35e17 * Math.pow(r.massKg / JUPITER_KG, 1.6) * Math.pow(4.5 / Math.max(r.ageGyr, 0.1), 1.2);
+
 // source: Day-night temperature swing adapted from kinds/land/planet/living/ground/heat.ts swing(p).
-function dayNightTemperatures(r: WorldDayNightRecord): {
+function dayNightTemperatures(r: WorldDayNightRecord, subsolarWm2: number): {
   readonly dayK: number;
   readonly nightK: number;
   readonly internalFluxWm2: number;
 } {
-  const grav = Math.max(0.05, (gravityM3KgS2 * r.massKg) / (r.radiusM * r.radiusM));
-  // source: Giant planet Kelvin-Helmholtz internal heat flux (Jupiter ~5.4 W m^-2 at 4.5 Gyr, scaling as M^1.6 / age^1.2; kinds/cosmos/aurora/magnetism.ts).
+  const grav = Math.max(0.05, gravity({ mass: r.massKg, radius: r.radiusM }));
   const giantInternalW =
     r.worldMake === 'giant' || r.worldMake === 'neptune'
-      ? 3.35e17 * Math.pow(r.massKg / JUPITER_KG, 1.6) * Math.pow(4.5 / Math.max(r.ageGyr, 0.1), 1.2)
+      ? giantCoolingW(r)
       : 0;
   const internalFluxWm2 =
     (r.tidalHeatWm2 ?? 0) + (giantInternalW > 0 ? giantInternalW / (4 * Math.PI * r.radiusM * r.radiusM) : 0);
 
-  const starLumW = luminosityW(r.starRadiusM, r.starTemperatureK);
-  const subsolarWm2 = r.starDistanceM > 0 ? irradianceWm2(starLumW, r.starDistanceM) : 0;
   const bondAlbedo = worldSphericalAlbedoAtNu(r, lightSpeedUmS / 0.55);
   const absorbedMeanWm2 = 0.25 * (1 - bondAlbedo) * subsolarWm2;
   const totalMeanWm2 = absorbedMeanWm2 + internalFluxWm2;
@@ -109,7 +111,7 @@ function dayNightTemperatures(r: WorldDayNightRecord): {
 }
 
 // source: Planetary magnetic dynamo & solar-wind magnetospheric auroral/radio coupling (kinds/cosmos/aurora/magnetism.ts + Zarka 1998 radiometric Bode's law P_radio ~ 2e-3 P_mag).
-function magnetospherePowers(r: WorldDayNightRecord): {
+function magnetospherePowers(r: WorldDayNightRecord, subsolarWm2: number): {
   readonly surfaceFieldT: number;
   readonly auroralUvOptW: number;
   readonly auroralXrayW: number;
@@ -118,7 +120,7 @@ function magnetospherePowers(r: WorldDayNightRecord): {
 } {
   let surfaceFieldT = 0;
   if (r.worldMake === 'giant' || r.worldMake === 'neptune') {
-    const lumIntW = 3.35e17 * Math.pow(r.massKg / JUPITER_KG, 1.6) * Math.pow(4.5 / Math.max(r.ageGyr, 0.1), 1.2);
+    const lumIntW = giantCoolingW(r);
     surfaceFieldT =
       4.2e-4 *
       Math.pow((r.massKg / JUPITER_KG) * (lumIntW / 3.35e17) ** 2 * (7.149e7 / r.radiusM) ** 7, 1 / 6) *
@@ -132,11 +134,9 @@ function magnetospherePowers(r: WorldDayNightRecord): {
   if (!(surfaceFieldT > 1e-7) || !(r.starDistanceM > 0)) {
     return { surfaceFieldT: 0, auroralUvOptW: 0, auroralXrayW: 0, cyclotronRadioW: 0, cyclotronMaxHz: 0 };
   }
-  const dAu = r.starDistanceM / AU_M;
-  const starLumW = luminosityW(r.starRadiusM, r.starTemperatureK);
   const youngWind = Math.min(60, Math.pow(4.6 / Math.max(r.starAgeGyr ?? 4.6, 0.1), 1.5));
   const vWindMS = 4.3e5;
-  const nWindM3 = 6.5e6 * youngWind * (starLumW / SUN_W) / (dAu * dAu);
+  const nWindM3 = 6.5e6 * youngWind * subsolarWm2 / irradianceWm2(SUN_W, AU_M);
   const pWindPa = PROTON_KG * nWindM3 * vWindMS * vWindMS;
   const magnetopauseRadii = Math.pow(2.88 * surfaceFieldT, 1 / 3) / Math.pow(2 * MU0 * Math.max(pWindPa, 1e-18), 1 / 6);
   if (magnetopauseRadii <= 1.05) {
@@ -162,15 +162,19 @@ export function worldGives(
 ): Result<GivesReading, LightFault> {
   const hemisphereAreaM2 = 2 * Math.PI * r.radiusM * r.radiusM;
   const crossSectionM2 = Math.PI * r.radiusM * r.radiusM;
-  const starLumW = luminosityW(r.starRadiusM, r.starTemperatureK);
-  const subsolarFluxWm2 = r.starDistanceM > 0 ? irradianceWm2(starLumW, r.starDistanceM) : 0;
-  const { dayK, nightK } = dayNightTemperatures(r);
+  const suns = [r, ...r.otherSuns ?? []].map(sun => ({
+    temperatureK: sun.starTemperatureK,
+    fluxWm2: sun.starDistanceM > 0 ? starIrradianceWm2(sun.starRadiusM, sun.starTemperatureK, sun.starDistanceM) : 0,
+  }));
+  const subsolarFluxWm2 = suns.reduce((sum, sun) => sum + sun.fluxWm2, 0);
+  const { dayK, nightK } = dayNightTemperatures(r, subsolarFluxWm2);
   const parts: EmissionPart[] = [];
 
-  if (subsolarFluxWm2 > 0) {
+  if (!r.traceReflections && subsolarFluxWm2 > 0) {
     const reflectedDay = integrateBandWatts(band, nuHz => {
       const alb = worldSphericalAlbedoAtNu(r, nuHz);
-      return crossSectionM2 * subsolarFluxWm2 * starSpectralShapePerHz(nuHz, r.starTemperatureK) * alb;
+      const fluxWm2Hz = suns.reduce((sum, sun) => sum + sun.fluxWm2 * starSpectralShapePerHz(nuHz, sun.temperatureK), 0);
+      return crossSectionM2 * fluxWm2Hz * alb;
     });
     if (reflectedDay.watts > 0) {
       parts.push({
@@ -264,7 +268,7 @@ export function worldGives(
     }
   }
 
-  const mag = magnetospherePowers(r);
+  const mag = magnetospherePowers(r, subsolarFluxWm2);
   if (mag.surfaceFieldT > 0) {
     const isH2 = r.worldMake === 'giant' || r.worldMake === 'neptune';
     const auroraLines: SpectralLine[] = isH2

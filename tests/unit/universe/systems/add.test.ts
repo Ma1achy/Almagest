@@ -4,6 +4,8 @@ import { applyEdits, edited, readEdits } from '../../../../src/universe/systems/
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { bodyOf, stars } from '../../../../src/universe/systems/record';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
+import { places } from '../../../../src/universe/systems/orbits/orbit';
+import { worldPairsAt } from '../../../../src/universe/births/doubles';
 
 const broken = (o: unknown, at = ''): string[] => typeof o === 'number' ? Number.isFinite(o) ? [] : [at] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => broken(v, at + '.' + k)) : [];
 const spec = (seed: number, count = 1) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, stars: count }), kinds: Added[] = ['planet', 'moon', 'twin', 'ring', 'belt', 'star'];
@@ -50,4 +52,14 @@ it('replays an allocated planet around a native B without treating it as a star'
   const { system, unplaced } = applyEdits(spec(7, 2), { '+B#1': 'planet' });
   expect(unplaced).toEqual([]);
   expect(bodyOf(system, 'B#1')).toMatchObject({ kind: 'planet', about: 'B' });
+});
+
+it('restores an added twin as a mutual orbit when the system is opened from saved edits', () => {
+  const base = spec(7), primary = base.bodies.find(body => body.kind === 'planet')!;
+  const place = placeFor(base, 'twin', primary.id)!;
+  const withTwin = edited(base, readEdits(JSON.parse(JSON.stringify(place.at(begin(base, place))))));
+  const pair = worldPairsAt(withTwin, 0n).find(pair => pair.secondaryId === place.id);
+  expect(pair?.primaryId).toBe(primary.id);
+  expect(pair?.primaryPositionM).toEqual(places(withTwin, 0n).get(primary.id));
+  expect(pair?.primaryPositionM).not.toEqual(places(base, 0n).get(primary.id));
 });

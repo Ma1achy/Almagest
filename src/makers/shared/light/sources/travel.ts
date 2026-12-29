@@ -1,8 +1,12 @@
+import { failed, succeeded, type Result } from '../../../../core/result';
+import { dot, magnitude, scale, unit } from '../../../../core/math/vec';
+import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
+import { dopplerFactor } from '../../../../core/physics/light/spectrum/shift';
 import { seconds, steps, type Moment } from '../../../../universe/time/clock';
 import { LIGHT_SPEED_M_S } from '../../../../core/physics/light/spectrum/bands';
 import type { Vec3 } from '../records';
 import { type DatedLight, type CandidateLightSource } from './records';
-import { subVec, normVec } from './vector';
+import { subVec } from './vector';
 
 export function datedShare(emitted: Moment, dated: DatedLight | undefined): number {
   if (!dated) return 1;
@@ -12,30 +16,69 @@ export function datedShare(emitted: Moment, dated: DatedLight | undefined): numb
   return 1;
 }
 
+export interface LightLeg {
+  readonly sourcePosM: Vec3;
+  readonly distanceM: number;
+  readonly delayS: number;
+  readonly emittedMoment: Moment;
+  readonly direction: Vec3;
+  readonly velocityMS: Vec3;
+  readonly frequencyRatio: number;
+  readonly fluxFactor: number;
+}
+
+type Position = CandidateLightSource['positionAt'];
+
+// source: Centred difference with roundoff and truncation balanced at h / scale = epsilon^(1/3).
+export function velocityAt(position: Position, time: Moment, scaleS: number): Vec3 {
+  if (typeof position !== 'function') return [0, 0, 0];
+  const step = steps(scaleS * Math.cbrt(Number.EPSILON)) || 1n;
+  return scale(subVec(position(time + step), position(time - step)), 1 / seconds(2n * step));
+}
+
+// source: Light cone t_obs - t_emit = |x_obs - x_emit(t_emit)| / c, secant iteration to clock or floating point resolution.
 export function solveRetardedDirect(
-  observerPosM: Vec3,
-  observerMoment: Moment,
-  positionAt: CandidateLightSource['positionAt'],
-): { readonly sourcePosM: Vec3; readonly distanceM: number; readonly delayS: number; readonly emittedMoment: Moment } {
-  if (typeof positionAt !== 'function') {
-    const { length } = normVec(subVec(positionAt, observerPosM));
-    const delayS = length / LIGHT_SPEED_M_S;
-    return {
-      sourcePosM: positionAt,
-      distanceM: length,
-      delayS,
-      emittedMoment: observerMoment - steps(delayS),
-    };
+  observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3 = [0, 0, 0],
+): Result<LightLeg, LightFault> {
+  let delayS = 0;
+  let previousS = 0;
+  let previousResidual = 0;
+  const receiverSpeedMS = magnitude(receiverMS);
+  if (!(receiverSpeedMS < LIGHT_SPEED_M_S)) {
+    return failed({ kind: 'unphysical-parameter', parameter: 'receiver speed (m/s)', value: receiverSpeedMS, expected: 'slower than light' });
   }
-  // source: 3 fixed-point retarded-time iterations t_emit = t_obs - |p_s(t_emit) - p_obs| / c converge to (v/c)^3.
-  let tEmit = observerMoment;
-  let pos = positionAt(tEmit);
-  let distM = normVec(subVec(pos, observerPosM)).length;
-  for (let i = 0; i < 3; i++) {
-    tEmit = observerMoment - steps(distM / LIGHT_SPEED_M_S);
-    pos = positionAt(tEmit);
-    distM = normVec(subVec(pos, observerPosM)).length;
+  let nearS = 0, farS = Infinity;
+  for (;;) {
+    const emittedMoment = observerMoment - steps(delayS);
+    const sourcePosM = typeof positionAt === 'function' ? positionAt(emittedMoment) : positionAt;
+    const path = subVec(observerPosM, sourcePosM);
+    const distanceM = magnitude(path);
+    const lightTimeS = distanceM / LIGHT_SPEED_M_S;
+    const residual = lightTimeS - delayS;
+    const resolutionS = Math.max(seconds(1n), Number.EPSILON * lightTimeS);
+    if (Math.abs(residual) <= resolutionS) {
+      const direction = unit(path, distanceM);
+      const velocityMS = velocityAt(positionAt, emittedMoment, delayS);
+      const speedMS = magnitude(velocityMS);
+      if (!(speedMS < LIGHT_SPEED_M_S)) {
+        return failed({ kind: 'unphysical-parameter', parameter: 'speedMS', value: speedMS, expected: 'slower than light' });
+      }
+      const sending = dopplerFactor(speedMS / LIGHT_SPEED_M_S, dot(direction, unit(velocityMS, speedMS)));
+      const receiving = dopplerFactor(receiverSpeedMS / LIGHT_SPEED_M_S, dot(direction, unit(receiverMS, receiverSpeedMS)));
+      // source: I_nu / nu^3 invariant, integrated over frequency. The receiving beam solid angle transforms as D^-2.
+      const frequencyRatio = sending / receiving;
+      const fluxFactor = sending ** 4 / receiving ** 2;
+      return succeeded({ sourcePosM, distanceM, delayS: lightTimeS, emittedMoment, direction, velocityMS, frequencyRatio, fluxFactor });
+    }
+    if (residual > 0) nearS = delayS;
+    else farS = delayS;
+    const secant = delayS === 0 ? lightTimeS : delayS - residual * (delayS - previousS) / (residual - previousResidual);
+    const next = Number.isFinite(farS) && !(secant > nearS && secant < farS) ? (nearS + farS) / 2 : secant;
+    if (!(next > 0 && Number.isFinite(next)) || next === delayS || next === previousS) {
+      return failed({ kind: 'unphysical-parameter', parameter: 'light delay (s)', value: next, expected: 'a causal, subluminal path' });
+    }
+    previousS = delayS;
+    previousResidual = residual;
+    delayS = next;
   }
-  const delayS = distM / LIGHT_SPEED_M_S;
-  return { sourcePosM: pos, distanceM: distM, delayS, emittedMoment: observerMoment - steps(delayS) };
 }

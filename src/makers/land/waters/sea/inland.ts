@@ -1,3 +1,4 @@
+import { hypot, positivePower } from '../../../../core/math/det';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../terrain/noise';
 import type { InlandWaterHit } from './level';
@@ -7,7 +8,7 @@ export const LAKE_STRIDE = 6;
 
 // source: Leopold and Maddock 1953: half the width 2.4 Q^0.5 m and the depth 0.33 Q^0.38 m of a river that carries Q m3/s.
 export const riverHalfWidthM = (dischargeM3S: number): number => 2.4 * Math.sqrt(Math.max(dischargeM3S, 0));
-export const riverDepthM = (dischargeM3S: number): number => 0.33 * Math.max(dischargeM3S, 0) ** 0.38;
+export const riverDepthM = (dischargeM3S: number): number => 0.33 * positivePower(dischargeM3S, 0.38);
 
 export function lakeEdgeM(placeM: Vector3, radiusM: number, seed: number): number {
   const l = radiusM * 0.8;
@@ -80,12 +81,14 @@ export function inlandWaterAt(
       const a = scale([r[o]!, r[o + 1]!, r[o + 2]!], radiusM);
       const ab = add(scale([r[o + 3]!, r[o + 4]!, r[o + 5]!], radiusM), scale(a, -1));
       const t = sat(dot(add(bentM, scale(a, -1)), ab) / Math.max(dot(ab, ab), 1));
-      const awayM = Math.hypot(...add(bentM, scale(unit(add(a, scale(ab, t))), -radiusM)));
+      const delta = add(bentM, scale(unit(add(a, scale(ab, t))), -radiusM));
+      const awayM = hypot(delta[0], delta[1], delta[2]);
       const q = r[o + 8]! + t * (r[o + 9]! - r[o + 8]!);
       const halfM = riverHalfWidthM(q);
       const reachM = Math.max(6000, 18 * halfM);
       if (awayM < reachM) riverInfluenceShare = Math.max(riverInfluenceShare, smooth(reachM, halfM, awayM) * sat(q / 400));
-      const depthM = awayM < halfM ? riverDepthM(q) * (1 - (awayM / halfM) ** 2) : 0;
+      const awayRatio = awayM / halfM;
+      const depthM = awayM < halfM ? riverDepthM(q) * (1 - awayRatio * awayRatio) : 0;
       if (depthM > 0 && (!river || depthM > river.baseDepthM)) {
         const speedMS = clamp(q / Math.max(1, 2 * halfM * riverDepthM(q) * 2 / 3), 0.05, 6.5);
         const way = unit(ab);
@@ -93,9 +96,11 @@ export function inlandWaterAt(
       }
     } else if (id - riverCount < lakeCount) {
       const n = id - riverCount, o = n * LAKE_STRIDE, l = lakes!;
-      const awayM = Math.hypot(...add(placeM, scale([l[o]!, l[o + 1]!, l[o + 2]!], -radiusM)));
+      const delta = add(placeM, scale([l[o]!, l[o + 1]!, l[o + 2]!], -radiusM));
+      const awayM = hypot(delta[0], delta[1], delta[2]);
       const edgeM = lakeEdgeM(placeM, l[o + 3]!, lakeSeed(world.seed, n));
-      const depthM = awayM < edgeM ? l[o + 5]! * (1 - (awayM / edgeM) ** 2.5) : 0;
+      const lakeRatio = awayM / edgeM;
+      const depthM = awayM < edgeM ? l[o + 5]! * (1 - lakeRatio * lakeRatio * Math.sqrt(lakeRatio)) : 0;
       if (depthM > 0 && (!lake || depthM > lake.baseDepthM)) {
         lake = { ...NO_INLAND, kind: 'lake', baseLevelM: l[o + 4]!, baseDepthM: depthM, distanceToEdgeM: edgeM - awayM };
       }

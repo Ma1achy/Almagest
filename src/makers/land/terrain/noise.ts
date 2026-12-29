@@ -1,3 +1,4 @@
+import { log2, pow2, whole } from '../../../core/math/det';
 import { latticeTerrain } from '../../../core/random/lattice.twin';
 import { scaledUnit, len } from '../../../core/math/vec';
 export { len };
@@ -35,7 +36,7 @@ function coordinate(value: number, wave: number, frequency: number, sampling: Sa
 }
 
 export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin = 0.01, sampling: Sampling = 'divide'): number {
-  const q = 2 ** -H;
+  const q = pow2(-H);
   let s = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l /= 2, a *= q) {
     const w = shown(l, texel);
@@ -52,8 +53,8 @@ export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number
       lost.v += sampling === 'divide' ? weight * (slope * slope) : weight * slope * slope;
       if (w === 0 && sampling === 'reciprocal') {
         // source: finite geometric sum of squared octave slopes with wavelength halving.
-        const n = Math.max(0, Math.floor(Math.log2(l / lmin))), r = 4 ** (1 - H);
-        lost.v += NOISE_G2 * slope * slope * (Math.abs(r - 1) < 1e-9 ? n : r * (r ** n - 1) / (r - 1));
+        const n = Math.max(0, Math.floor(log2(l / lmin))), r = pow2(2 * (1 - H));
+        lost.v += NOISE_G2 * slope * slope * (Math.abs(r - 1) < 1e-9 ? n : r * (whole(r, n) - 1) / (r - 1));
         break;
       }
     }
@@ -61,7 +62,7 @@ export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number
   return s;
 }
 export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number, sampling: Sampling = 'divide'): number {
-  const q = 2 ** -H;
+  const q = pow2(-H);
   let s = 0, gx = 0, gy = 0, gz = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin && (sampling === 'divide' || o < 24); o++, l *= 0.49, a *= q) {
     const w = shown(l, texel), damp = 1 / (1 + 1.6 * (gx * gx + gy * gy + gz * gz));
@@ -75,7 +76,7 @@ export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: num
       s += w * damp * a * (0.8 - r);
       gx += g * slope[0]; gy += g * slope[1]; gz += g * slope[2];
     }
-    if (w < 1) lost.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2 * 0.45;
+    if (w < 1) { const sl = a / l; lost.v += (1 - w * w) * NOISE_G2 * sl * sl * 0.45; }
     if (sampling === 'reciprocal' && w === 0 && l < texel / 8) break;
   }
   return s;

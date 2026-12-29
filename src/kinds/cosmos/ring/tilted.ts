@@ -3,14 +3,16 @@ import { Dice } from '../../../core/random/dice';
 import { LAM, type Sums } from '../../../engine/simulate/light/visible-bands';
 import { AU, SUN_KG, type Host, type TiltedRing } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
+import { laplaceRadiusM, laplaceTiltRad } from '../../../universe/systems/orbits/laplace';
 import { interp } from '../../../core/math/table';
 import { noise, step } from './systems';
 
 export const TILT_ROWS = 400, TILT_TEXELS = 3;
 const RAD = Math.PI / 180;
-/** Where the planet's bulge and its star pull equally hard: r_L^5 = J2 R^2 a^3 (M / M of the star) (Tremaine, Touma and Namouni 2009). Moons inside add to J2. */
-export const laplaceRadius = (h: Host) => (h.j2 * (h.starM / h.radiusM) ** 3 * h.gm / (G * h.starKg)) ** .2;
-export function laplaceTilt(h: Host, a: number): number { const b = .5 * (a / laplaceRadius(h)) ** 5, e = h.tilt * RAD; return .5 * Math.atan2(b * Math.sin(2 * e), 1 + b * Math.cos(2 * e)) / RAD; }
+const balanceRadiusM = (h: Host) => laplaceRadiusM(h.radiusM, h.j2, h.starM, h.gm / (G * h.starKg));
+export function laplaceTilt(h: Host, a: number): number {
+  return laplaceTiltRad(a * h.radiusM, balanceRadiusM(h), h.tilt * RAD) / RAD;
+}
 export const orbitRate = (h: Host, a: number) => Math.sqrt(h.gm / (a * h.radiusM) ** 3);
 export function turning(h: Host, a: number, incl = 0, ecc = 0): [node: number, peri: number] { const k = 1.5 * h.j2 * orbitRate(h, a) / (a * (1 - ecc ** 2)) ** 2, i = incl * RAD; return [-k * Math.cos(i), k * (2 - 2.5 * Math.sin(i) ** 2)]; }
 function ringlets(r: TiltedRing): (a: number) => number {

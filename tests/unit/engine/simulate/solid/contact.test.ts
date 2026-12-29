@@ -4,7 +4,7 @@ import { PC_PER_KM, positionAt, childFrame, universeFrame } from '../../../../..
 import { grid } from '../../../../../src/engine/render/debug-picture/sphere';
 import { solidFrom } from '../../../../../src/engine/simulate/matter/surface/solid';
 import { Contact, type Cast, type ContactWorld } from '../../../../../src/engine/simulate/solid/contact';
-import { Ground, type Relief } from '../../../../../src/engine/simulate/solid/ground';
+import { Ground, type Relief } from '../../../../../src/engine/simulate/solid/ground/triangles';
 import { gap, type Cone } from '../../../../../src/engine/simulate/solid/geometry/shapes';
 import { NO_WIDTH, Space, group, type Body, type Contents, type Mover } from '../../../../../src/engine/simulate/solid/space';
 import { add, along, cross, dot, len, mul, sub, unit, type Turn, type Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';

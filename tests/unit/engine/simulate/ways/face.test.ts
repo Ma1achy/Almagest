@@ -1,0 +1,74 @@
+import { expect, it } from 'vitest';
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { Face, Take } from '../../../../../src/universe/address/faces';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import type { Ground, GroundPlace } from '../../../../../src/kinds/land/planet/land/ground/gives';
+import wayPlug from '../../../../../src/engine/simulate/ways/plug';
+import { evaluateWayStep } from '../../../../../src/makers/built/ways/routes/cost';
+import { wayBase } from '../../../../../src/makers/built/ways/record';
+import { groundSourceFromPlanet } from '../../../../../src/makers/built/ways/ground-sample';
+import type { WayGroundPlace, WayWeatherSample } from '../../../../../src/makers/built/ways/gives';
+import type { WaterReading } from '../../../../../src/makers/land/waters/face';
+import type { Waters } from '../../../../../src/makers/land/waters/gives';
+import type { Weather } from '../../../../../src/makers/land/weather/gives';
+import { NONE } from '../../../../../src/universe/common';
+
+const asked = { address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' }), moment: 12n };
+const missing = { kind: 'part-not-in-yet', what: 'ground patch' } as const;
+const ground: Face<Ground> = { async of() { return failed(missing); } };
+
+it('opens ways by address and keeps the reason when the ground has not been made', async () => {
+  const take = (async name => name === 'ground'
+    ? succeeded(ground)
+    : failed({ kind: 'not-in-yet', face: name, asker: wayPlug.id })) as Take;
+  const ways = await wayPlug.gives.ways.open(take);
+  expect(await ways.of(asked)).toEqual(failed(missing));
+});
+
+it('uses medium-relative speed to hold a heading through wind and current', () => {
+  const sea = groundSourceFromPlanet({ worldAddress: asked.address, radiusM: 1000, heightM: () => -10, waterSurfaceM: () => 0 });
+  const still = sea.sample([0, 0, 1], 2, asked.moment);
+  const heading: [number, number, number] = [1, 0, 0];
+  const boat = wayBase('boat');
+  const current = { ...still, waterFlowMps: [1, 0, 0] as [number, number, number] };
+  expect(evaluateWayStep(boat, still, current, 'water', 'water', 0, 0, 10, heading).speedMps).toBeCloseTo(2.6);
+  expect(evaluateWayStep(boat, current, current, 'water', 'water', 0, 0, 10, [-1, 0, 0]).speedMps).toBeCloseTo(0.6);
+
+  const flier = wayBase('flier');
+  const airspeed = flier.parts.air.speedMps;
+  const gust = { ...still, windMS: [0, airspeed * 0.6, 0] as [number, number, number] };
+  expect(evaluateWayStep(flier, gust, gust, 'air', 'air', 20, 20, 10, heading).speedMps).toBeCloseTo(airspeed * 0.8);
+  expect(evaluateWayStep(flier, gust, { ...gust, windMS: [0, airspeed * 2, 0] }, 'air', 'air', 20, 20, 10, heading)).toMatchObject({ blocked: true });
+});
+
+it('routes through sampled terrain and returns the missing-water fault from a tile', async () => {
+  const flat = groundSourceFromPlanet({ worldAddress: asked.address, radiusM: 1000, heightM: () => 0 });
+  const waterFault = { kind: 'part-not-in-yet', what: 'river surface' } as const;
+  let missingWater = false;
+  const land: Face<Ground> = { async of() { return succeeded({ radiusM: flat.radiusM, at({ direction, cellM }) {
+    const at: GroundPlace & WayGroundPlace = { heightM: 0, looseM: 0, rockId: 'rock', normal: direction,
+      wayTerrain: flat.sample(direction, cellM, asked.moment) };
+    return succeeded(at);
+  } }); } };
+  const waters: Face<Waters> = { async of() { return succeeded({ at: () => missingWater ? failed(waterFault)
+    : succeeded({ surfacePresent: false, flowVectorBodyMS: [0, 0, 0] } as WaterReading) }); } };
+  const weather: Face<Weather> = { async of() { return succeeded({
+    at: () => succeeded({ pressurePa: 101325, temperatureK: 288, densityKgM3: 1.225 } as WayWeatherSample),
+    windMS: () => succeeded([0, 0, 0]),
+  }); } };
+  const faces = { ground: land, waters, weather };
+  const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
+  const ways = await wayPlug.gives.ways.open(take);
+  const opened = await ways.of(asked);
+  if (!opened.ok) expect.fail(JSON.stringify(opened.error));
+  const route = { from: [1, 0, 0], to: [1, 0.01, 0], mover: 'walker' } as const;
+  const ends = { ...route, from: [...route.from] as [number, number, number], to: [...route.to] as [number, number, number] };
+  expect(await opened.value.between(ends)).toMatchObject({ ok: true, value: { departMoment: asked.moment, worldAddress: asked.address } });
+  const toolTake = (async () => succeeded(ways)) as Take;
+  await expect(wayPlug.verbs[0]!.answer({
+    args: ['route', asked.address, 'walker', '0', '0', '0', '0.5'], flags: {}, seed: 9,
+    how: NONE, moment: asked.moment, address: null, take: toolTake,
+  })).resolves.toMatchObject({ ok: true, value: { departMoment: asked.moment, worldAddress: asked.address } });
+  missingWater = true;
+  expect(await opened.value.between(ends)).toEqual(failed(waterFault));
+});

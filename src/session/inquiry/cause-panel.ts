@@ -1,6 +1,7 @@
 import type { CauseChain } from '../../engine/render/frame/choice';
 import { flatGround } from '../../engine/render/debug-picture/cells';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
+import type { FactStep, Facts } from './gives';
 
 const fmt = (x: number, digits = 3) => Number(x.toPrecision(digits)).toString();
 
@@ -14,8 +15,24 @@ export function formatCauseLines(chain: CauseChain): string[] {
   ];
 }
 
+type FactPanel = Pick<Facts, 'name'> & { readonly steps: readonly FactStep[] };
+
+export function formatFactLines({ name, steps }: FactPanel): string[] {
+  return [name.full, ...steps.map(({ stage, value, moment, numbers }) => [
+    `${stage}   ${value}   ${moment} ticks`,
+    ...numbers.map(({ what, value, unit }) => `${what} ${fmt(value)} ${unit}`),
+  ].join('   '))];
+}
+
 export function drawCausePanel(out: FlatScene, size: { width: number; height: number }, chain: CauseChain) {
-  const lines = formatCauseLines(chain);
+  drawLines(out, size, formatCauseLines(chain));
+}
+
+export function drawFactPanel(out: FlatScene, size: { width: number; height: number }, facts: FactPanel) {
+  drawLines(out, size, formatFactLines(facts));
+}
+
+function drawLines(out: FlatScene, size: { width: number; height: number }, lines: readonly string[]) {
   const dot = size.width >= 1100 && size.height >= 620 ? 2 : 1;
   const gap = 5 * dot, step = 12 * dot;
   const maxWidth = size.width - 4 * gap;

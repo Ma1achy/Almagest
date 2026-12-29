@@ -4,7 +4,7 @@ import * as det from '../../../core/math/det';
 import { balance, radiusOf } from '../bodies';
 import { acos, Chance, clamp, log10Deterministic, rayleigh, STREAM_IDS, ten } from '../chance';
 import { retain, type Ingredients } from '../discs/ingredients';
-import { differentiate } from './layers';
+import { setLayers } from './layers';
 import { AU, EARTH_KG, EARTH_M, SUN_KG, type Body, type Make, type Orbit, type Spec } from '../record';
 import { gravityM3KgS2 as G, kepler3 } from '../../../core/physics/orbits/period';
 import type { Seedling } from '../orbits/seeds';
@@ -42,14 +42,7 @@ export function planet(c: Chance, p: Seedling & { sample: Ingredients }, seed: n
   const day = locked ? year : TAU / (TAU / year + (w - TAU / year) * (1 - spec.age / lock));
   const body: Body = { id: '', name: '', kind: 'planet', make, about, orbit, mass: roundTo(mass), radius: roundTo(R), temperature: 0, day: roundTo(day), tilt: roundTo(Math.min(tilt, Math.PI)), lean: roundTo(TAU * c.u(STREAM_IDS.spin, j, 4)), turn: roundTo(c.u(STREAM_IDS.spin, j, 5)), locked, warmth: roundTo(warmth, 4), air: roundTo(air, 3), seed };
   const past = { world: childOf(seed, 'world'), light: flux };
-  for (;;) {
-    body.mix = differentiate(body, mix, spec.age, past);
-    body.air = body.mix.pressurePa;
-    if (gas > 0) return body;
-    const surface = surfaceAt(body.air, water, bare, sample.delivered === 1);
-    if (surface === body.make) return body;
-    body.make = surface;
-    body.warmth = roundTo(balance(watts / SUN_W, a, BACK[surface], e), 4);
-  }
+  return setLayers(body, mix, spec.age, past, pressurePa => gas > 0 ? make : surfaceAt(pressurePa, water, bare, sample.delivered === 1),
+    surface => roundTo(balance(watts / SUN_W, a, BACK[surface], e), 4));
 }
 

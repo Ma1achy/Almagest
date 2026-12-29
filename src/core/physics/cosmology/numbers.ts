@@ -23,6 +23,9 @@ export { lightSpeedKmS };
 export const { hubbleOver100, matterShare, ordinaryMatterShare, firstLightKelvin } = today;
 export const hubbleKmSPerMpc = 100 * hubbleOver100;
 
+// source: tools/studies/objects/cmb/make-tables.py, optical depth one in the last-scattering slab.
+export const firstLightRedshift = 1090.6;
+
 // source: 3 H0² / (8 π G), solar masses per cubic Mpc, Planck halo calibration.
 export const criticalSolarPerMpc3 = (h: number) => 2.77536627e11 * h * h;
 export const meanSolarPerMpc3 = criticalSolarPerMpc3(hubbleOver100) * matterShare;

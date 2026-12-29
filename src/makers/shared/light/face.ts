@@ -177,12 +177,13 @@ export function gives(
 
 export function takes(
   address: LightAddress,
+  moment: Moment,
   band: SpectralBand,
   options: ResolveOptions = {},
 ): Result<TakesReading, LightFault> {
   const checkedBand = checkBand(band);
   if (!checkedBand.ok) return checkedBand;
-  const resolved = resolveLightAddress(address, 0n, options);
+  const resolved = resolveLightAddress(address, moment, options);
   if (!resolved.ok) return resolved;
   const reading = dispatchTakes(resolved.value, checkedBand.value);
   if (!reading.ok) return reading;

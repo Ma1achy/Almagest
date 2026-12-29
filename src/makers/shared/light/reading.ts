@@ -1,3 +1,4 @@
+import { dot as dotVec, unitOr } from '../../../core/math/vec';
 import type { LightFault } from '../../../core/physics/light/spectrum/fault';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { Basis } from '../../../core/physics/light/spectrum/domain';
@@ -43,6 +44,7 @@ export interface TakesInput {
   readonly swallowed: number;
   readonly spread: number;
   readonly opticalDepth: number;
+  readonly asymmetryG?: number;
   readonly basis: Basis;
   readonly source: string;
   readonly reason: string;
@@ -164,6 +166,7 @@ export function buildTakesReading(input: TakesInput): Result<TakesReading, Light
     swallowed,
     spread,
     sentOn: reflected + letThrough + spread,
+    asymmetryG: input.asymmetryG,
     opticalDepth: Math.max(0, input.opticalDepth),
     basis: input.basis,
     source: input.source,
@@ -172,6 +175,12 @@ export function buildTakesReading(input: TakesInput): Result<TakesReading, Light
 }
 
 export function validateGivesReading(reading: GivesReading): Result<GivesReading, LightFault> {
+  const partsWatts = reading.parts.reduce((sum, part) => sum + part.watts, 0);
+  // source: Forward rounding error of positive sums (Higham, Accuracy and Stability of Numerical Algorithms, ch. 4), by part and by direction.
+  const roundoffW = (reading.parts.length + DIRECTION_CLASSES.length) * Number.EPSILON * Math.max(partsWatts, reading.totalWatts);
+  if (!Number.isFinite(partsWatts) || !Number.isFinite(reading.totalWatts) || Math.abs(partsWatts - reading.totalWatts) > roundoffW) {
+    return failed({ kind: 'unattributed-power', address: reading.address, bandId: reading.band.id, totalWatts: reading.totalWatts, partsWatts });
+  }
   if (reading.status === 'dark' || reading.totalWatts === 0) {
     if (reading.band.nuHiHz > reading.band.nuLoHz && !reading.darkBecause?.startsWith('Dark, because ')) {
       return failed({ kind: 'silent-dark', address: reading.address, bandId: reading.band.id });
@@ -197,14 +206,7 @@ export function validateTakesReading(reading: TakesReading): Result<TakesReading
   return succeeded(reading);
 }
 
-function unitVec(v: Vec3): Vec3 {
-  const len = Math.hypot(v[0], v[1], v[2]);
-  return len > 0 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 1];
-}
-
-function dotVec(a: Vec3, b: Vec3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
+const unitVec = (v: Vec3) => unitOr(v, [0, 0, 1]);
 
 export interface DirectionAxes {
   readonly sunDir?: Vec3;
@@ -256,6 +258,9 @@ export function directionalIntensityWPerSr(
   return sum;
 }
 
+// source: Lambert cosine law normalised over the emitting hemisphere.
+export const diffusePerSr = (cosine: number) => Math.max(0, cosine) / Math.PI;
+
 function partIntensityWPerSr(
   watts: number,
   direction: DirectionClass,
@@ -273,11 +278,11 @@ function partIntensityWPerSr(
     case 'isotropic':
       return watts / (4 * Math.PI);
     case 'dayside':
-      return (watts / Math.PI) * Math.max(0, dotVec(d, frame.sun));
+      return watts * diffusePerSr(dotVec(d, frame.sun));
     case 'nightside':
-      return (watts / Math.PI) * Math.max(0, -dotVec(d, frame.sun));
+      return watts * diffusePerSr(-dotVec(d, frame.sun));
     case 'hemisphere':
-      return (watts / Math.PI) * Math.max(0, dotVec(d, frame.normal));
+      return watts * diffusePerSr(dotVec(d, frame.normal));
     case 'disc':
       return (watts / (2 * Math.PI)) * Math.abs(dotVec(d, frame.pole));
     case 'beamed': {
@@ -304,6 +309,7 @@ export function partitionVolumeSlab(
   readonly letThrough: number;
   readonly swallowed: number;
   readonly spread: number;
+  readonly asymmetryG: number;
 } {
   const tau = Math.max(0, tauExt);
   const albedo = Math.min(1, Math.max(0, singleScatterAlbedo));
@@ -318,6 +324,7 @@ export function partitionVolumeSlab(
   const reflected = albedo * backShare * interacted * backEscape;
   const swallowed = Math.max(0, interacted - spread - reflected);
   return {
+    asymmetryG: g,
     reflected,
     letThrough,
     swallowed,

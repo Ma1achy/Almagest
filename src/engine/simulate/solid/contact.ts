@@ -2,7 +2,7 @@ import type { Stuff } from '../../../core/physics/matter/types';
 import { positionAt, convert, convertVector, PC_PER_KM, type Frame, type FramePosition } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
-import { NOT_MADE, type Matter } from './ground';
+import { NOT_MADE, type Matter } from './ground/triangles';
 import { NO_WIDTH, TOO_LONG, UNMADE, type Body, type Space, type Touch } from './space';
 import { along, len, mul, unit, type Vector3 } from './geometry/vec';
 import { stepOf } from './visitor';

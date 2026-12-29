@@ -1,11 +1,12 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
+import { succeeded, type Fault, type Result } from '../../../../core/result';
 import { moment, steps as clockSteps, type Moment } from '../../../../universe/time/clock';
 import { cellTraversalSummary } from './cost';
 import {
   greatCircleDistanceM,
   unitDir,
   type GroundSample,
-  type WayGroundSource,
+  type WayReading,
   type WayLayer,
 } from '../ground-sample';
 import {
@@ -21,7 +22,7 @@ import {
   stepCubeCell,
   wayCellWidthM,
   type WayCellCoord,
-  type WayCells,
+  type ReadWayCells,
 } from '../tiles';
 
 function position3d(dir: Vec3, radiusM: number, sample: GroundSample, layer: WayLayer, offsetM: number): Vec3 {
@@ -30,14 +31,14 @@ function position3d(dir: Vec3, radiusM: number, sample: GroundSample, layer: Way
   return [dir[0] * r, dir[1] * r, dir[2] * r];
 }
 
-export function chooseDeterministicChildAnchor(
+export function chooseDeterministicChildAnchor<E extends Fault>(
   parentState: GraphState,
   who: WayBodyRecord,
-  source: WayGroundSource,
-  store: WayCells,
+  source: WayReading<E>,
+  store: ReadWayCells<E>,
   when: Moment,
   weight: number
-): GraphState {
+): Result<GraphState, E> {
   const childLevel = parentState.coord.level + 1;
   let best: GraphState | null = null;
   let bestCost = Infinity;
@@ -49,7 +50,9 @@ export function chooseDeterministicChildAnchor(
         gx: parentState.coord.gx * 2 + sx,
         gy: parentState.coord.gy * 2 + sy,
       };
-      const rec = store.cell(coord, source, when, weight);
+      const cell = store.cell(coord, source, when, weight);
+      if (!cell.ok) return cell;
+      const rec = cell.value;
       const offsetM = defaultOffsetForLayer(who, rec.sample, parentState.layer, parentState.offsetM);
       const summary = cellTraversalSummary(who, rec.sample, parentState.layer, offsetM);
       if (!summary.blocked && summary.costPerMetreS < bestCost) {
@@ -58,14 +61,14 @@ export function chooseDeterministicChildAnchor(
       }
     }
   }
-  if (best) return best;
+  if (best) return succeeded(best);
   const fallback: WayCellCoord = {
     face: parentState.coord.face,
     level: childLevel,
     gx: parentState.coord.gx * 2,
     gy: parentState.coord.gy * 2,
   };
-  return { coord: fallback, layer: parentState.layer, offsetM: parentState.offsetM, key: stateKey(fallback, parentState.layer) };
+  return succeeded({ coord: fallback, layer: parentState.layer, offsetM: parentState.offsetM, key: stateKey(fallback, parentState.layer) });
 }
 
 export function buildAllowedCorridor(
@@ -96,18 +99,18 @@ export function buildAllowedCorridor(
   return allowed;
 }
 
-export function buildKnotsFromSolve(
+export function buildKnotsFromSolve<E extends Fault>(
   states: readonly GraphState[],
   legs: readonly Leg[],
-  source: WayGroundSource,
-  store: WayCells,
+  source: WayReading<E>,
+  store: ReadWayCells<E>,
   departMoment: Moment,
   when: Moment,
   exactStartDir: Vec3,
   exactGoalDir: Vec3,
   useExactEnds: boolean,
   weight: number
-): WayKnot[] {
+): Result<WayKnot[], E> {
   const knots: WayKnot[] = [];
   let costS = 0;
   let distM = 0;
@@ -124,9 +127,11 @@ export function buildKnotsFromSolve(
     const isFirst = i === 0 && useExactEnds;
     const isLast = i === states.length - 1 && useExactEnds;
     const dir = isFirst ? exactStartDir : isLast ? exactGoalDir : cellToDirection(st.coord.face, st.coord.level, st.coord.gx, st.coord.gy);
-    const sample = isFirst || isLast
-      ? source.sample(dir, wayCellWidthM(source.radiusM, st.coord.level), when)
-      : store.cell(st.coord, source, when, weight).sample;
+    const cell = isFirst || isLast ? undefined : store.cell(st.coord, source, when, weight);
+    if (cell && !cell.ok) return cell;
+    const read = cell ? succeeded(cell.value.sample) : source.sample(dir, wayCellWidthM(source.radiusM, st.coord.level), when);
+    if (!read.ok) return read;
+    const sample = read.value;
     const posM = position3d(dir, source.radiusM, sample, st.layer, st.offsetM);
     knots.push({
       dir,
@@ -142,7 +147,7 @@ export function buildKnotsFromSolve(
       why: leg?.why ?? 'departure',
     });
   }
-  return knots;
+  return succeeded(knots);
 }
 
 export function windowShouldRefine(

@@ -41,7 +41,7 @@ describe('the engine\'s settings', () => {
   });
 
   it('shows no developer drawing by itself, and keeps the size of a cell the shaders have', () => {
-    expect(DEBUG).toMatchObject({ shaderDebugMode: 0, showAxesAndDustBox: false, showOctree: false });
+    expect(DEBUG).toMatchObject({ showAxesAndDustBox: false, showOctree: false });
     expect(CLIPMAP_CELL).toBe(.8);
   });
 });

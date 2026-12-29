@@ -1,10 +1,11 @@
 import { widened } from '../engine/render/camera/flight/state';
 import type { BareRequest, ChangeMark } from '../engine/render/frame/choice';
+import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { changeLevel } from './saving/change-level';
 import type { OpenUniverse } from './world';
-import { stars, type StarSelection } from '../engine/render/star-life/level';
-import { systems } from '../engine/render/level/system';
+import type { StarSelection } from '../engine/render/star-life/level';
+import { starBranches } from './worlds/branches';
 import type { WebSelection } from '../engine/render/level/web';
 import type { Cell, World, WorldLevel } from '../engine/render/level/world';
 import type { FlatBodies } from './bodies';
@@ -22,28 +23,28 @@ interface Sources {
   selection: StarSelection;
   webSelection: WebSelection;
   bodies: BodyScene | null;
+  scenes?: Map<string, SystemView>;
+  supplied?: ReadonlyMap<string, BodyScene>;
   ground?: FlatBodies;
   worlds?: OpenWorlds;
   patches?: PatchView;
   changeMarks?: readonly ChangeMark[];
 }
-export function worldLevels(request: BareRequest, { around, selection, webSelection, bodies, ground, worlds, patches, changeMarks }: Sources,
+export function worldLevels(request: BareRequest, { around, selection, webSelection, bodies, scenes = new Map(), supplied, ground, worlds, patches, changeMarks }: Sources,
   shot?: BareShot & { byKind: ByKind }): World {
   const camera = widened(request.camera, request.room ?? 0);
-  const plugged = worlds?.levels({ request, camera, bodies, shot });
-  const charts = around.charts?.byFrame.size ? around.charts : undefined;
+  const plugged = worlds?.levels({ request, camera, bodies, systems: scenes, shot });
+  const known = bodies || supplied?.size || around.charts?.byFrame.size;
   const levels: Record<string, WorldLevel<Cell>> = {
     ...around.levels(request, camera, webSelection),
-    stars: stars(request, selection, !!shot),
-    systems: systems(bodies, shot && (sun => sun ? 9 : 6), charts?.byFrame),
-    ...charts && { orbits: charts },
+    ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, !!shot, !!ground),
     ...ground && { ground: ground.level(patches, request.depthBar) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };
   worlds?.hang(levels);
   return {
-    roots: [...around.roots, 'systems', ...charts ? ['orbits'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
+    roots: [...around.roots, ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
     spaces: [...around.spaces, ...plugged?.spaces ?? [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels,
   };

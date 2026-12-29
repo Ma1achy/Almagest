@@ -1,5 +1,6 @@
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
-import { succeeded, type Result } from '../../../../core/result';
+import type { GivesReading, TakesReading } from '../reading';
+import { succeeded, type Fault, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
 import { TWELVE_BANDS, type SpectralBand } from '../../../../core/physics/light/spectrum/bands';
 import {
@@ -31,7 +32,12 @@ export interface PointerBandSlot {
     readonly swallowed: number;
     readonly spread: number;
     readonly reason: string;
+    readonly source: string;
   };
+}
+
+export function dominantPart(slot: PointerBandSlot): string {
+  return slot.parts.length ? slot.parts.reduce((a, b) => a.watts >= b.watts ? a : b).name : slot.darkBecause!;
 }
 
 export interface PointerSpectrumReport {
@@ -48,15 +54,25 @@ export function inspectPointerSpectrum(
   bands: readonly SpectralBand[] = TWELVE_BANDS,
   options: ResolveOptions = {},
 ): Result<PointerSpectrumReport, LightFault> {
+  return readSpectrum(target, moment, bands, {
+    gives: band => gives(target, moment, band, options),
+    takes: band => takes(target, moment, band, options),
+  });
+}
+
+export function readSpectrum<E extends Fault>(target: LightAddress, moment: Moment, bands: readonly SpectralBand[], light: {
+  gives(band: SpectralBand): Result<GivesReading, E>;
+  takes(band: SpectralBand): Result<TakesReading, E>;
+}): Result<PointerSpectrumReport, E> {
   const slots: PointerBandSlot[] = [];
   let sumAcrossBandsWatts = 0;
   let resolvedAddress = typeof target === 'string' ? target : target.address;
   let resolvedFamily: FamilyId = 'stars-and-corona';
 
   for (const band of bands) {
-    const gRes = gives(target, moment, band, options);
+    const gRes = light.gives(band);
     if (!gRes.ok) return gRes;
-    const tRes = takes(target, band, options);
+    const tRes = light.takes(band);
     if (!tRes.ok) return tRes;
 
     const g = gRes.value;
@@ -84,6 +100,7 @@ export function inspectPointerSpectrum(
         swallowed: t.swallowed,
         spread: t.spread,
         reason: t.reason,
+        source: t.source,
       },
     });
   }

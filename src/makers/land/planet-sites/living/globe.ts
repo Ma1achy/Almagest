@@ -1,3 +1,4 @@
+import { asin, atan2, cos, exp, hypot, positivePower, pow, pow2, sin, tanh, two } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import { profileMs } from '../../../../core/tape/profile';
 import { tape } from '../../../../core/tape/record';
@@ -25,12 +26,12 @@ const warped = (d: Vector3, f: number, a: number, s: number): Vector3 => {
   for (let k = 0; k < 3; k++) o[k] = noise(q[0] + 31 * k, q[1] - 17 * k, q[2], s + k) + 0.5 * noise(2 * q[0], 2 * q[1] + 11 * k, 2 * q[2], s + 7 + k);
   return unit(add(d, scale(o, a)));
 };
-const sum = (d: Vector3, f: number, n: number, H: number, s: number) => { let v = 0; for (let k = 0, a = 1; k < n; k++, a *= 2 ** -H, f *= 2.03) v += a * noise(d[0] * f, d[1] * f, d[2] * f, s + 13 * k); return v; };
+const sum = (d: Vector3, f: number, n: number, H: number, s: number) => { let v = 0; const decay = pow2(-H); for (let k = 0, a = 1; k < n; k++, a *= decay, f *= 2.03) v += a * noise(d[0] * f, d[1] * f, d[2] * f, s + 13 * k); return v; };
 
 function inland(o: NonNullable<Planet['outlines']>[number], lat: number, lon: number): number {
-  let near = Infinity, inside = false; const wide = Math.max(0.05, Math.cos(lat * Math.PI / 180));
+  let near = Infinity, inside = false; const wide = Math.max(0.05, cos(lat * Math.PI / 180));
   for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
-    const [a, b] = o[i]!, [c, d] = o[j]!, x = (b - lon) * wide, y = a - lat, u = (d - b) * wide, v = c - a, k = clamp(-(x * u + y * v) / (u * u + v * v || 1), 0, 1); near = Math.min(near, Math.hypot(x + k * u, y + k * v));
+    const [a, b] = o[i]!, [c, d] = o[j]!, x = (b - lon) * wide, y = a - lat, u = (d - b) * wide, v = c - a, k = clamp(-(x * u + y * v) / (u * u + v * v || 1), 0, 1); near = Math.min(near, hypot(x + k * u, y + k * v));
     if (a > lat !== c > lat && lon < (d - b) * (lat - a) / (c - a) + b) inside = !inside;
   }
   return inside ? near : -near;
@@ -42,22 +43,26 @@ export function large(p: Planet, d: Vector3): Large {
   const range = Math.max(young, old);
   if (p.outlines) {
     // source: dinosaurs/impact.py
-    const lat = Math.asin(clamp(d[2], -1, 1)) * 180 / Math.PI, lon = Math.atan2(d[1], d[0]) * 180 / Math.PI, deg = Math.max(...p.outlines.map(o => inland(o, lat, lon)));
-    return { land: 0.95 * Math.tanh(0.4 * deg) + 0.16 * sum(d, 1.9, 7, 0.72, s + 100) + 0.1 * range * smooth(0, 2, deg), range: range * smooth(-1, 3, deg), rough: sat(0.25 + 0.9 * range) };
+    const lat = asin(clamp(d[2], -1, 1)) * 180 / Math.PI, lon = atan2(d[1], d[0]) * 180 / Math.PI, deg = Math.max(...p.outlines.map(o => inland(o, lat, lon)));
+    return { land: 0.95 * tanh(0.4 * deg) + 0.16 * sum(d, 1.9, 7, 0.72, s + 100) + 0.1 * range * smooth(0, 2, deg), range: range * smooth(-1, 3, deg), rough: sat(0.25 + 0.9 * range) };
   }
   return { land: 1.0 * sum(w, 0.85, 1, 1, s + 90) + 0.62 * sum(w, 1.9, 7, 0.85, s + 100) + 0.22 * range, range, rough: sat(0.25 + 0.9 * range + 0.18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, s + 270)) };
 }
 export function broad(l: Large, shore: number, p: Planet): number {
   const x = l.land - shore, up = 9.81 / p.gravity;
-  if (x > 0) return up * (900 * x ** 1.35 + 1700 * l.range ** 1.6 * smooth(0, 0.35, x));
+  if (x > 0) return up * (900 * pow(x, 1.35) + 1700 * positivePower(l.range, 1.6) * smooth(0, 0.35, x));
   const deep = -x;
   return -(150 * smooth(0, 0.16, deep) + 3900 * smooth(0.12, 0.6, deep) + 1300 * smooth(0.6, 1.8, deep)) * Math.min(up, 1.6) + 900 * l.range * smooth(0.2, 0.5, deep);
 }
 
+const SHAPE_W = [[150, 0], [71, 1], [34, 2]].map(([l, k]) => [l!, k!, pow(l! / 220, .8)] as const);
+const SHORE_RING = Array.from({ length: 8 }, (_, k) => [0.03 * cos(k * Math.PI / 4), 0.03 * sin(k * Math.PI / 4)] as const);
+const TWO32 = two(32);
+
 export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: number; rough: number } {
   const h = smoothAt(c.h, c.n, d, readAt), range = sat(smoothAt(c.range, c.n, d, readAt)), land = smooth(-1500, -100, h);
   // source: makers/land/terrain/geology/rust/src/globe/mod.rs Struct::base, height by 0.8 power of wavelength
-  let wave = 0; for (const [l, k] of [[150, 0], [71, 1], [34, 2]] as const) wave += (l / 220) ** .8 * noise(d[0] * 6371 / l, d[1] * 6371 / l, d[2] * 6371 / l, p.seed + 640 + k);
+  let wave = 0; for (const [l, k, w] of SHAPE_W) wave += w * noise(d[0] * 6371 / l, d[1] * 6371 / l, d[2] * 6371 / l, p.seed + 640 + k);
   return { h: h + wave * (210 - 148 * land + 300 * range * land), range, rough: sat(.22 + .9 * range + .18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, p.seed + 270)) };
 }
 
@@ -93,7 +98,7 @@ export const levelOver = (p: Planet, u: number): number => level(p, p.still ? 2 
 export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
 export const cellEdge = (p: Planet) => hadleyEdgeRad(2 * Math.PI / p.day);
 
-export const eastOf = (d: Vector3): Vector3 => { const l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
+export const eastOf = (d: Vector3): Vector3 => { const l = hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
 
 export function globe(p: Planet, radiusM: number): Globe { return atOnce(globeSteps(p, radiusM)); }
 
@@ -158,7 +163,7 @@ function* climate(p: Planet, radiusM: number, h: Float32Array) {
     moist[i] = rHum;
     if (wetWorld) {
       let land = 0;
-      for (let k = 0; k < 8; k++) land += smooth(-60, 60, readAt(h, GLOBE_SIDE, unit(add(d, add(scale(E, 0.03 * Math.cos(k * Math.PI / 4)), scale(M, 0.03 * Math.sin(k * Math.PI / 4))))))) / 8;
+      for (const [ce, sm] of SHORE_RING) land += smooth(-60, 60, readAt(h, GLOBE_SIDE, unit(add(d, add(scale(E, ce), scale(M, sm)))))) / 8;
       shores[i] = land;
       flows[i] = grid.read(sol.currentWarmingK, dx, dy, dz) * (1 - land);
       // source: sub-grid orographic windward lift and lee drying along the solved wind (Smith & Barstad 2004)
@@ -166,7 +171,7 @@ function* climate(p: Planet, radiusM: number, h: Float32Array) {
       const hHere = Math.max(readAt(h, GLOBE_SIDE, d), 0), hUp = Math.max(readAt(h, GLOBE_SIDE, upwind), 0);
       const upSlope = clamp((hHere - hUp) / 700, -0.7, 0.9);
       const lee = 1 - 0.65 * sat(-upSlope), lift = Math.max(upSlope, 0);
-      rain[i] = Math.max(0, grid.read(sol.annualRainMYr, dx, dy, dz) * Math.exp(0.95 * upSlope));
+      rain[i] = Math.max(0, grid.read(sol.annualRainMYr, dx, dy, dz) * exp(0.95 * upSlope));
       heaps[i] = clamp((grid.read(sol.meanHeaps, dx, dy, dz) + 0.14 * lift * rHum) * lee, 0.01, 0.55);
       decks[i] = clamp((grid.read(sol.meanDecks, dx, dy, dz) + 0.40 * lift * rHum) * lee, 0, 0.88);
       high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
@@ -200,19 +205,19 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
   const push = (i: number) => { let k = heap.push(i) - 1; while (k) { const u = k - 1 >> 1; if (!less(i, heap[u]!)) break; heap[k] = heap[u]!; k = u; } heap[k] = i; };
   const pop = (): number => { const top = heap[0]!, last = heap.pop()!; if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && less(heap[c + 1]!, heap[c]!)) c++; if (!less(heap[c]!, last)) break; heap[k] = heap[c]!; k = c; } heap[k] = last; } return top; };
   const ground = (i: number) => { const d = dir(i); return h[i]! + (h[i]! > 0 ? 160 * noise(d[0] * 40, d[1] * 40, d[2] * 40, p.seed + 500) : 0); };
-  const step = basins ? (i: number) => 0.05 * Math.exp(4.6 * hash4(i, 5, 0, p.seed) / 2 ** 32) : () => 0.4;
+  const step = basins ? (i: number) => 0.05 * exp(4.6 * hash4(i, 5, 0, p.seed) / TWO32) : () => 0.4;
   for (let i = 0; i < n; i++) if (same[i] === i && sea(i)) { seen[i] = 1; fill[i] = 0; if (near(i).some(j => !sea(j))) push(i); }
   while (heap.length) {
     const i = pop(); if (!sea(i)) order.push(i);
     for (const j of near(i)) if (!seen[j]) { seen[j] = 1; to[j] = i; fill[j] = Math.max(ground(j), fill[i]! + step(j)); push(j); }
   }
   const flow = new Float64Array(n), runs = new Float64Array(n), keeps = new Float64Array(n), lacks = new Float64Array(n), cell = radiusM * Math.PI / 2 / GLOBE_SIDE, out: number[] = [], lakes: number[] = [], jit = (i: number): Vector3 => {
-    const d = dir(i), E = eastOf(d), M = cross(d, E), a = 2 * Math.PI * hash4(i, 1, 0, p.seed) / 2 ** 32, r = 0.36 * cell / radiusM * Math.sqrt(hash4(i, 2, 0, p.seed) / 2 ** 32);
-    return unit(add(d, add(scale(E, r * Math.cos(a)), scale(M, r * Math.sin(a)))));
+    const d = dir(i), E = eastOf(d), M = cross(d, E), a = 2 * Math.PI * hash4(i, 1, 0, p.seed) / TWO32, r = 0.36 * cell / radiusM * Math.sqrt(hash4(i, 2, 0, p.seed) / TWO32);
+    return unit(add(d, add(scale(E, r * cos(a)), scale(M, r * sin(a)))));
   };
   for (let k = order.length - 1; k >= 0; k--) {
-    const i = order[k]!, d = dir(i), T = readAt(warmth, CLIMATE_SIDE, d) - lapse(p) * h[i]!, R = readAt(rain, CLIMATE_SIDE, d), take = 1.0 * Math.exp(0.07 * clamp(T - 288, -60, 25)), m = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
-    const off = R - R / Math.sqrt(0.9 + (R / take) ** 2), loss = 0.02 * Math.max(take - R, 0);
+    const i = order[k]!, d = dir(i), T = readAt(warmth, CLIMATE_SIDE, d) - lapse(p) * h[i]!, R = readAt(rain, CLIMATE_SIDE, d), take = 1.0 * exp(0.07 * clamp(T - 288, -60, 25)), m = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
+    const rt = R / take, off = R - R / Math.sqrt(0.9 + rt * rt), loss = 0.02 * Math.max(take - R, 0);
     flow[i]! += runs[i] = Math.max(off, 0) * cell * cell * 1.62 * m * m * m / 3.156e7; keeps[i] = 1 - loss; lacks[i] = Math.max(take - R, 0) * cell * cell * 1.62 * m * m * m / 3.156e7;
     if (to[i]! >= 0) flow[to[i]!]! += flow[i]! * (1 - loss);
   }
@@ -221,8 +226,8 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
   for (const i of order) {
     const j = to[i]!; if (flow[i]! < LEAST || j < 0 || under?.[i] === 1) continue;
     out.push(...jit(i), ...jit(j), fill[i]!, !sea(j) ? fill[j]! : 0, flow[i]!, Math.max(flow[j]!, flow[i]!));
-    const dip = fill[i]! - h[i]!, luck = hash4(i, 3, 0, p.seed) / 2 ** 32, cool = readAt(warmth, CLIMATE_SIDE, dir(i)) - lapse(p) * h[i]!;
-    if (h[i]! > 0 && !basins?.at[i] && fill[i]! > 6 && (dip > 260 || luck < (cool < 280 ? 0.16 : 0.05))) lakes.push(...jit(i), Math.min(cell * (0.07 + 0.2 * (hash4(i, 4, 0, p.seed) / 2 ** 32) ** 2), 25 / Math.max(course[i]!, 1e-6)), fill[i]!, 25 + 0.25 * Math.min(Math.max(dip, 0), 800));
+    const dip = fill[i]! - h[i]!, luck = hash4(i, 3, 0, p.seed) / TWO32, cool = readAt(warmth, CLIMATE_SIDE, dir(i)) - lapse(p) * h[i]!;
+    if (h[i]! > 0 && !basins?.at[i] && fill[i]! > 6 && (dip > 260 || luck < (cool < 280 ? 0.16 : 0.05))) { const u4 = hash4(i, 4, 0, p.seed) / TWO32; lakes.push(...jit(i), Math.min(cell * (0.07 + 0.2 * u4 * u4), 25 / Math.max(course[i]!, 1e-6)), fill[i]!, 25 + 0.25 * Math.min(Math.max(dip, 0), 800)); }
   }
   return { rivers: Float32Array.from(out), lakes: Float32Array.from(lakes) };
 }

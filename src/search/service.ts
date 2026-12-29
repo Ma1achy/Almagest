@@ -10,10 +10,15 @@ import type { FieldPage } from './field/page';
 import type { AskFar } from './distance/far.worker';
 import { sameSky, NONE } from '../universe/common';
 import { galaxiesOf } from '../universe/census/causes';
+import { UniverseChanges } from '../names/change/updates';
+import type { ChangeRecord } from '../names/change/record';
+import type { GroundTileDiff } from '../names/place/ground-tile';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
-import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
+import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find/match';
 
-export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
+export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number }
+  | { do: 'changes'; records: readonly ChangeRecord[]; tiles: readonly GroundTileDiff[] }
+  | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
 export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
 
 let helper: Worker | undefined, failFar: (() => void) | undefined, before: Promise<unknown> = Promise.resolve();
@@ -34,7 +39,8 @@ const rings = (universe: number): Rings | undefined => typeof Worker === 'undefi
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let hunt: ReturnType<typeof scan> | undefined;
   let pages: Promise<ReturnType<typeof fieldService>> | undefined;
-  let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
+  let changes = new UniverseChanges(), finder = new Finder(null, changes.seed, undefined, undefined, changes);
+  let more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
   return async (m: ToSearch) => {
     const id = 'id' in m ? m.id : 0;
@@ -49,18 +55,32 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
           return post({ id, hits: [], ...step.value.ok ? { hunt: step.value.value } : { error: step.value.error.say }, done: true });
         }
         case 'field': {
-          pages ??= import('./field/service').then(m => m.fieldService());
+          const edits = changes;
+          pages ??= import('./field/service').then(m => m.fieldService(edits));
           const page = (await pages)(m.request);
           post({ id, hits: [], ...page.ok ? { page: page.value } : { error: page.error.message }, done: true });
           return;
         }
-        case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed, far(m.seed ?? 1)); more = outside ?? rings(m.seed ?? 1); return;
+        case 'open': {
+          changes = new UniverseChanges({ seed: m.seed });
+          const seed = changes.seed;
+          finder = new Finder(openCatalogue({ seed }), seed, far(seed), undefined, changes);
+          more = outside ?? rings(seed);
+          pages = undefined;
+          return;
+        }
+        case 'changes': {
+          stop?.abort();
+          counting?.abort();
+          changes.load(m.records, m.tiles);
+          return;
+        }
         case 'scenes': scenes = m.list; finder.setScenes(scenes); return;
         case 'move': {
           const how = m.to.how ?? NONE;
           if (!sameSky(how, finder.look?.how ?? NONE)) {
             const seed = finder.seed;
-            finder = new Finder(openCatalogue({ seed, causes: galaxiesOf(how) }), seed, far(seed));
+            finder = new Finder(openCatalogue({ seed, causes: galaxiesOf(how) }), seed, far(seed), undefined, changes);
             finder.setScenes(scenes);
           }
           finder.move(m.to);

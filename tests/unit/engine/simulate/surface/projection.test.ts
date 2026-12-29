@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { pointGapSquaredM2 } from '../../../../../src/engine/simulate/solid/ground';
+import { pointGapSquaredM2 } from '../../../../../src/engine/simulate/solid/ground/triangles';
 
 it('uses the same triangle coordinates to find the interior projection and the plane distance', () => {
   let reads = 0;

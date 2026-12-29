@@ -1,3 +1,4 @@
+import { cbrt, cos, exp, log10, pow, sin } from '../../../core/math/det';
 import { bellDraw, draw } from '../../../core/random/chain';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
@@ -55,7 +56,7 @@ const way = (seed: number, use: string, i = 0): Vector3 => {
   const z = 2 * draw(seed, `${use}-z`, i) - 1;
   const a = 2 * Math.PI * draw(seed, `${use}-a`, i);
   const r = Math.sqrt(1 - z * z);
-  return [r * Math.cos(a), r * Math.sin(a), z];
+  return [r * cos(a), r * sin(a), z];
 };
 
 const clip = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -65,14 +66,14 @@ export const waysRound = (n: number): Vector3[] => Array.from({ length: n }, (_,
   // source: golden angle 2*pi*(1 - 1/phi)
   const a = i * 2.399963229728653;
   const r = Math.sqrt(1 - z * z);
-  return [r * Math.cos(a), r * Math.sin(a), z];
+  return [r * cos(a), r * sin(a), z];
 });
 
 const ROUND = waysRound(4000);
 const FEW = waysRound(400);
 
 const eggOf = (b: number, c: number): Vector3 => {
-  const s = (b * c) ** (-1 / 3);
+  const s = 1 / cbrt(b * c);
   return [s, b * s, c * s];
 };
 
@@ -113,7 +114,8 @@ function shaped(o: SmallBody): Form {
   const drawn = smooth(2e4, 1.1e5, o.radiusM);
   const meet = Math.sqrt(2 * G * o.massKg / o.radiusM);
   const born = o.from === 'comet' ? 0.5 : o.from === 'cold' ? 0.35 : o.from === 'ring' ? 0.25 : 0.14;
-  const twins = born / (1 + (meet / crushSpeedMs) ** 2);
+  const meetRatio = meet / crushSpeedMs;
+  const twins = born / (1 + meetRatio * meetRatio);
   // source: Pravec & Harris spin barrier; 0.75 margin accounts for surface lumps and craters
   const longest = Math.max(1, 0.75 * slow * slow);
   const calm = smooth(1, 1.6, slow);
@@ -146,7 +148,7 @@ function shaped(o: SmallBody): Form {
     f.sort = 'two lobes';
     f.eggs = [
       { at: [-sunk * a[0], 0, 0], half: a },
-      { at: [sunk * b[0] * Math.cos(lean), sunk * b[0] * Math.sin(lean), 0.06 * bellDraw(s, 'small.off') * q], half: b },
+      { at: [sunk * b[0] * cos(lean), sunk * b[0] * sin(lean), 0.06 * bellDraw(s, 'small.off') * q], half: b },
     ];
     f.lumps = 0.05;
     f.neck = clip(0.35 + 0.11 * o.ageGyr + 0.08 * bellDraw(s, 'small.neck'), 0.25, 1.05) * q;
@@ -163,14 +165,16 @@ function shaped(o: SmallBody): Form {
 
   if (drawn > 0 && round < 1 && f.eggs.length === 1) {
     f.lumps *= (1 - 0.55 * drawn) * (1 - 0.85 * round);
-    f.eggs[0]!.half = f.eggs[0]!.half.map(x => x ** ((1 - 0.35 * drawn) * (1 - 0.8 * round))) as Vector3;
+    const halfExp = (1 - 0.35 * drawn) * (1 - 0.8 * round);
+    f.eggs[0]!.half = f.eggs[0]!.half.map(x => pow(x, halfExp)) as Vector3;
   }
 
   if (f.sort !== 'one piece' && f.sort !== 'round') {
-    const most = clip(0.1 * (wide / 330) ** 0.43, 0.06, 0.85);
+    const most = clip(0.1 * pow(wide / 330, 0.43), 0.06, 0.85);
     const n = Math.round((f.sort === 'top' ? 1 : 2 + 5 * draw(s, 'small.hits')) * clip(o.ageGyr / 3, 0.3, 1.2));
     for (let i = 0; i < n; i++) {
-      const half = most * (0.5 + 0.5 * draw(s, 'small.bowl', i) ** 1.5);
+      const bd = draw(s, 'small.bowl', i);
+      const half = most * (0.5 + 0.5 * bd * Math.sqrt(bd));
       if (half > 0.12) {
         f.bowls.push({
           to: way(s, 'small.bowl-to', i),
@@ -184,17 +188,17 @@ function shaped(o: SmallBody): Form {
   f.blocks = f.sort === 'one piece' ? 0.04
     : f.sort === 'round' ? 0.03
       : o.icy ? 0.08
-        : clip(0.34 - 0.06 * Math.log10(Math.max(wide, 10) / 300), 0.06, 0.4);
+        : clip(0.34 - 0.06 * log10(Math.max(wide, 10) / 300), 0.06, 0.4);
 
   let v = 0;
   const m: Vector3 = [0, 0, 0];
   for (const d of ROUND) {
     const r = bare(f, d);
-    const q = r ** 3;
+    const q = r * r * r;
     v += q;
     for (let k = 0; k < 3; k++) m[k]! += 0.75 * q * r * d[k]!;
   }
-  f.size = (v / ROUND.length) ** (-1 / 3);
+  f.size = 1 / cbrt(v / ROUND.length);
   f.mass = scale(m, f.size / v);
   return f;
 }
@@ -228,7 +232,7 @@ function bare(f: Form, d: Vector3): number {
   });
   if (f.ridge) {
     const waist = (1 + 0.35 * noise(d[0] * 1.7, d[1] * 1.7, 3.3, f.seed % 65536 + 60))
-      * Math.exp(-(Math.sqrt(d[2] * d[2] + 0.0049) - 0.07) / 0.17) - 0.35;
+      * exp(-(Math.sqrt(d[2] * d[2] + 0.0049) - 0.07) / 0.17) - 0.35;
     r *= 1 + f.ridge * waist;
   }
   if (f.lumps) r *= 1 + f.lumps * fbm(d, 1.1, 1, 1.15, 0.04, f.seed % 65536, 0.12);
@@ -238,7 +242,8 @@ function bare(f: Form, d: Vector3): number {
     const t = len(add(scale(d, r), scale(b.to, -r))) / b.half;
     if (t > 1.7) continue;
     cut = Math.max(cut, b.deep * (1 - smooth(0.15, 1.15, t)));
-    rim = Math.max(rim, 0.1 * b.deep * Math.exp(-(((t - 1.15) / 0.25) ** 2)));
+    const rt = (t - 1.15) / 0.25;
+    rim = Math.max(rim, 0.1 * b.deep * exp(-(rt * rt)));
   }
   return Math.max(r - cut + rim * (1 - smooth(0, 0.03, cut)), 0.08);
 }

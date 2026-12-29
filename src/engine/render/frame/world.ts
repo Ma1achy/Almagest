@@ -4,12 +4,13 @@ import { convert } from '../../../core/physics/frames/coordinates';
 import { moment } from '../../../universe/time/clock';
 import { ask, choose, make } from '../level/choice';
 import type { FrameReading, Limits, View, World } from '../level/world';
+import type { BareEnds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
 import type { Hosts } from './hosts';
 
 const rowBytes = (scene: FlatScene) => scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
 
-export function makeFrame(world: World, view: View, limits: Limits, scene: FlatScene, look = false): FrameReading {
+export function makeFrame(world: World, view: View, limits: Limits, scene: FlatScene, look = false): FrameReading & BareEnds {
   const begin = profileMs();
   const time = moment(view.time);
   const clock = profileMs();
@@ -18,7 +19,8 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const eye = { address, camera, frames, time, at, sceneOffset: convert(at, frames.scene).offset, focalPx: cameraFocalPx(camera) };
   const seen = profileMs();
   const ms = { clock: clock - begin, eye: seen - clock, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
-  const reading: FrameReading = { eye, asked: 0, choices: [], chosen: {}, late: [], coming: 0, faults: [], over: 0, bytes: 0, hostBytes: 0, drawn: false, allocatedRowBytes: 0, ms };
+  const bareEnds: number[] = [];
+  const reading: FrameReading & BareEnds = { eye, bareEnds, asked: 0, choices: [], chosen: {}, late: [], coming: 0, faults: [], over: 0, bytes: 0, hostBytes: 0, drawn: false, allocatedRowBytes: 0, ms };
   if (look) reading.made = [];
   const before = rowBytes(scene);
   const here = ask(world, reading, eye, world.roots);
@@ -30,7 +32,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   ms.choose = selected - asked;
   ms.make = profileMs() - selected;
   reading.allocatedRowBytes = rowBytes(scene) - before;
-  for (const rows of scene.groups) reading.bytes += rows.bytes;
+  for (const rows of scene.groups) { reading.bytes += rows.bytes; bareEnds.push(rows.count); }
   return reading;
 }
 

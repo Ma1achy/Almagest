@@ -7,7 +7,7 @@ import { contactS } from '../../../../../src/makers/shared/sound/contact';
 import { loudestHz, middleHz } from '../../../../../src/makers/shared/sound/wave/spectrum';
 import { listed } from '../../../../../src/makers/shared/sound/events';
 import { steps } from '../../../../../src/universe/time/clock';
-import { db, heard, record, solid, spectrum } from '../../../engine/sound/ask';
+import { db, heard, record, solid, spectrum, sure } from '../../../engine/sound/ask';
 
 const STEEL = SUBSTANCES[substance('steel')]!.body;
 
@@ -24,7 +24,7 @@ describe('one material for light and for sound', () => {
   });
   it('lets a material nobody has named sound at once, and each differently', () => {
     const place = { kelvin: 290, rainMm: 2, gravity: 9.8, ground: [substance('basalt'), substance('sandstone'), substance('shale')], imagined: false };
-    const loud = Array.from({ length: 12 }, (_, seed) => db(heard('footstep', { stuffs: { ground: material(seed, place), sole: 'horn' } })));
+    const loud = Array.from({ length: 12 }, (_, seed) => db(heard('footstep', { stuffs: { ground: sure(material(seed, place)), sole: 'horn' } })));
     expect(loud.every(Number.isFinite)).toBe(true);
     expect(new Set(loud.map(x => x.toFixed(3))).size).toBeGreaterThan(8);
   });

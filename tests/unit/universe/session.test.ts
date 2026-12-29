@@ -6,7 +6,7 @@ import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../../src/ses
 import { PRESETS } from '../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 import { entries, fake, KEPT, record } from './fake';
-import { FADE_IN_MS } from '../../../src/universe/catalogue/found';
+import { FADE_IN_MS } from '../../../src/universe/catalogue/light/found';
 import type { FirstSky } from '../../../src/universe/sky/opening';
 import { between, keyOf, sceneSizes, spots, type Seen, type View } from '../../../src/universe/sky/index';
 import type { Cone, Place } from '../../../src/universe/interface';

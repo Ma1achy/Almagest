@@ -6,7 +6,7 @@ import { withPlugged } from '../session/plug/fields';
 
 const registered = await withPlugged([]);
 export const fields: readonly Field[] = registered.fields;
-export const fieldTable = fields.map(({ sample: _sample, mix: _mix, flow: _flow, here: _here, ...row }) => row);
+export const fieldTable = fields.map(({ sample: _sample, mix: _mix, flow: _flow, here: _here, from: _from, ...row }) => row);
 const byId = new Map(fields.map(f => [f.id, f]));
 export type UnknownField = { kind: 'field'; id: string; message: string };
 export function lookupField(id: string): Result<Field, UnknownField> {

@@ -20,6 +20,7 @@ export interface EchoReflector {
   readonly address: LightAddress;
   readonly positionAt: Vec3 | ((reflectMoment: Moment) => Vec3);
   readonly crossSectionAreaM2: number;
+  readonly surfaceNormal?: Vec3;
   readonly mode?: 'reflect' | 'scatter' | 'both';
 }
 
@@ -34,6 +35,7 @@ export interface ResolvedLightSource {
   readonly distanceM: number;
   readonly angularHalfWidthRad: number;
   readonly emittedMoment: Moment;
+  readonly frequencyRatio: number;
   readonly lightDelayS: number;
   readonly extraEchoDelayS: number;
   readonly visibleShare: number;
@@ -66,6 +68,8 @@ export interface PlaceSourcesReading {
 
 export interface PlaceSourcesQuery extends ResolveOptions {
   readonly observerPositionM: Vec3;
+  readonly observerId?: string;
+  readonly observerVelocityMS?: Vec3;
   readonly observerNormal?: Vec3;
   readonly observerBodyCenterM?: Vec3;
   readonly observerBodyRadiusM?: number;

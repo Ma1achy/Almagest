@@ -2,9 +2,11 @@ import type { SubsurfaceDipole } from '../../../core/physics/dynamics/harmonics'
 import type { StarField } from './star/law';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
+import type { Body, StarSystem } from '../../../universe/systems/record';
 import type { InsideFault, InsideProfile } from '../interiors/records';
 
 export type FieldFault =
+  | { readonly kind: 'unknown-body'; readonly bodyId: string }
   | { readonly kind: 'inside-fault'; readonly fault: InsideFault }
   | { readonly kind: 'point-inside-core'; readonly radiusM: number; readonly minimumRadiusM: number }
   | { readonly kind: 'non-finite-point'; readonly pointM: Vector3 }
@@ -255,12 +257,6 @@ export interface StarSurfaceReading {
 }
 
 export interface Magnet {
-  seed: number;
-  massKg: number;
-  radiusM: number;
-  daySeconds: number;
-  ageGyr: number;
-  make: 'rock' | 'gas' | 'thin';
-  star: { watts: number; au: number; ageGyr: number };
-  air: 'air' | 'hydrogen' | 'carbon dioxide';
+  readonly system: StarSystem;
+  readonly body: Body;
 }

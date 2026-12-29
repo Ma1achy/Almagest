@@ -9,7 +9,7 @@ import { stoodFor, tileMpc } from '../../universe/web/stands';
 import { WebTree } from '../../engine/render/web/tree';
 import { FieldSource } from '../field/site';
 import { webEdge } from '../field/web-edge';
-import { Finder } from '../find';
+import { Finder } from '../find/match';
 import type { HuntRequest, Match } from './request';
 
 type Checked = Generator<Match[], Result<void, { kind: 'catalogue'; say: string }>>;

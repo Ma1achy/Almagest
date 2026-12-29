@@ -54,12 +54,12 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
     const basaltEq = keepEnergy(
       { kind: 'ground', address: 'g:basalt', areaM2: 1, material: 'basalt', temperatureK: 290 },
       solarLoad,
-      { radiatingAreaM2: 1.0 },
+      { moment: 0n, radiatingAreaM2: 1.0 },
     );
     const snowEq = keepEnergy(
       { kind: 'ground', address: 'g:snow', areaM2: 1, material: 'snow', temperatureK: 260 },
       solarLoad,
-      { radiatingAreaM2: 1.0 },
+      { moment: 0n, radiatingAreaM2: 1.0 },
     );
     expect(basaltEq.ok && snowEq.ok).toBe(true);
     if (!basaltEq.ok || !snowEq.ok) return;
@@ -69,7 +69,7 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
     expect(snowEq.value.equilibriumTemperatureK).toBeLessThan(basaltEq.value.equilibriumTemperatureK);
 
     for (const target of ['sample:sea:water', 'sample:living:canopy', 'sample:town:50000'] as const) {
-      const bal = keepEnergy(target, solarLoad, { radiatingAreaM2: 2.0, internalWatts: 150 });
+      const bal = keepEnergy(target, solarLoad, { moment: 0n, radiatingAreaM2: 2.0, internalWatts: 150 });
       expect(bal.ok).toBe(true);
       if (bal.ok) {
         expect(bal.value.totalEnergyOutWatts).toBeCloseTo(bal.value.totalEnergyInWatts, 6);
@@ -131,11 +131,11 @@ describe('atmospheric windows, warm bodies, gas phases and ships', () => {
     };
     const airOrbit: AirWindowsRecord = { ...airGround, address: 'air:orbit', observerAltitudeM: 400000 };
 
-    const xGround = takes(airGround, softX.value);
-    const xOrbit = takes(airOrbit, softX.value);
-    const visGround = takes(airGround, vis.value);
-    const lGround = takes(airGround, lBand.value);
-    const hfGround = takes(airGround, hfBand.value);
+    const xGround = takes(airGround, 0n, softX.value);
+    const xOrbit = takes(airOrbit, 0n, softX.value);
+    const visGround = takes(airGround, 0n, vis.value);
+    const lGround = takes(airGround, 0n, lBand.value);
+    const hfGround = takes(airGround, 0n, hfBand.value);
 
     expect(xGround.ok && xGround.value.letThrough).toBe(0);
     expect(xOrbit.ok && xOrbit.value.letThrough).toBeGreaterThan(0.999);

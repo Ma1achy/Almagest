@@ -18,11 +18,12 @@ it('has one cause graph with callable makers and explicit gaps at every scale', 
     if (done.has(id)) return;
     expect(path).not.toContain(id);
     const field = fieldOf(id);
-    expect(!!field.sample).toBe(field.state !== 'not in yet');
+    if (field.state === 'not in yet') expect(field.sample, id).toBeUndefined();
+    else expect(field.sample ?? field.from, id).toBeDefined();
     if (field.sample) {
       expect(field.unit && field.finest && field.cost && field.range).toBeTruthy();
       for (const k of field.reads) {
-        expect(fieldOf(k).sample).toBeDefined();
+        expect(fieldOf(k).sample ?? fieldOf(k).from, k).toBeDefined();
         visit(k, [...path, id]);
       }
     }

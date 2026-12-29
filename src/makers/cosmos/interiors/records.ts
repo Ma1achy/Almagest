@@ -9,6 +9,9 @@ export type InsideFault =
   | { readonly kind: 'non-positive-mass'; readonly massKg: number }
   | { readonly kind: 'non-positive-radius'; readonly radiusM: number }
   | { readonly kind: 'negative-age'; readonly ageGyr: number }
+  | { readonly kind: 'negative-insolation'; readonly insolationWm2: number }
+  | { readonly kind: 'invalid-direction'; readonly direction: Readonly<Vector3> }
+  | { readonly kind: 'material-not-in-yet'; readonly material: 'carbon' }
   | { readonly kind: 'depth-outside-body'; readonly depthM: number; readonly radiusM: number }
   | { readonly kind: 'non-finite-input'; readonly parameter: string; readonly value: number };
 
@@ -25,6 +28,7 @@ export type BodyClass =
   | 'black-hole';
 
 export type MatterKind =
+  | 'iron'
   | 'iron-nickel'
   | 'iron-alloy'
   | 'silicate-perovskite'
@@ -184,10 +188,10 @@ export interface InsideProfile {
   readonly grid: RadialGrid;
 }
 
-export interface DepthQueryOptions {
-  readonly direction?: Vector3;
-  readonly moment?: Moment;
-}
+export type DepthQueryOptions = { readonly moment?: Moment } & (
+  | { readonly datum?: 'mean-shell'; readonly direction?: Readonly<Vector3> }
+  | { readonly datum: 'local-surface'; readonly direction: Readonly<Vector3> }
+);
 
 export interface DepthReading {
   readonly depthM: number;
@@ -201,7 +205,6 @@ export interface DepthReading {
   readonly densityKgM3: number;
   readonly pullMs2: number;
   readonly flowMs: number;
-  // source: the solve is in shells, so a depth reads the same under every place and on every date
   readonly sameAllRound: boolean;
   readonly elements: Inventory;
   readonly burning: NuclearReaction;

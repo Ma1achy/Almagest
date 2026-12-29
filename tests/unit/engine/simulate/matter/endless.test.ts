@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { matterAt } from '../../../../../src/engine/render/matter/compose';
-import { between, material } from '../../../../../src/engine/simulate/matter/endless';
+import { between, material as askedMaterial } from '../../../../../src/engine/simulate/matter/endless';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
 import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
 import { matterSkins } from '../../render/matter/skin';
@@ -10,9 +10,11 @@ import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { SUBSTANCES, substance } from '../../../../../src/core/physics/matter/substances/index';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../../../src/engine/render/matter/surface/tiles';
 import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../../../src/core/physics/matter/types';
+import { sure } from '../../sound/ask';
 
 const EYE: Bands = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]], z: 0 };
 const place = (more: Partial<PlaceFacts> = {}): PlaceFacts => ({ kelvin: 285, rainMm: 2, gravity: 9.8, ground: ['quartz', 'orthoclase', 'biotite', 'illite'].map(substance), imagined: false, ...more });
+const material = (seed: number, facts: PlaceFacts) => sure(askedMaterial(seed, facts));
 const mean = (r: MaterialRow) => { const s = [0, 0, 0], matters = Array.from({ length: 144 }, (_, i) => matterAt(r, [i % 12 * .31, Math.floor(i / 12) * .31, 0], [0, 0, 1], .3, { ...NO_CAUSE, age: .5 })); matterSkins(matters, EYE).forEach(k => k.sent.forEach((x, c) => { s[c]! += x / 144; })); return s; };
 
 describe('endless materials', () => {
@@ -24,7 +26,13 @@ describe('endless materials', () => {
     for (let s = 0; s < 300; s++) for (const p of [place(), place({ kelvin: 200, rainMm: 0 }), place({ kelvin: 250 })]) {
       const r = material(s, p); r.sub.forEach(x => expect(x === NONE || p.ground.includes(x) || p.kelvin < 271 && p.rainMm > 0 && /snow|ice/.test(SUBSTANCES[x]!.id)).toBe(true));
     }
-    expect(() => material(1, place({ ground: [] }))).not.toThrow();
+    expect(() => askedMaterial(1, place({ ground: [] }))).not.toThrow();
+  });
+  it('reports ground it cannot make a rock recipe from', () => {
+    expect(askedMaterial(1, place({ ground: [] }))).toEqual({ ok: false, error: { kind: 'no-rock-substances', rows: [] } });
+    const metal = substance('aluminium');
+    expect(askedMaterial(1, place({ ground: [metal] }))).toEqual({ ok: false, error: { kind: 'no-rock-substances', rows: [metal] } });
+    expect(askedMaterial(1, place({ ground: [substance('quartz'), NONE] }))).toEqual({ ok: false, error: { kind: 'unknown-ground-substance', row: NONE } });
   });
   it('are surfaces that can be drawn', () => {
     for (let s = 0; s < 400; s++) {

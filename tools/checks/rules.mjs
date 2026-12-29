@@ -193,6 +193,33 @@ export function worldOfKinds(files) { return bareImports(files, imports, resolve
 const SYSTEMS = LAYERS.findIndex(l => l.includes('session'));
 
 
+const EXACT_PREFIXES = [
+  'src/core/physics/orbits/',
+  'src/core/physics/cosmology/',
+  'src/core/math/',
+  'src/makers/land/planet-sites/land/',
+  'src/makers/land/planet-sites/living/',
+  'src/makers/land/climate/',
+  'src/makers/cosmos/small-bodies/',
+  'src/kinds/land/planet/land/page/',
+];
+const EXACT_FILES = new Set([
+  'src/core/random/chain.ts',
+  'src/core/physics/matter/vapour.ts',
+  'src/makers/land/terrain/craters-law.ts',
+  'src/makers/land/terrain/craters-stamp.ts',
+  'src/makers/land/terrain/noise.ts',
+  'src/makers/land/terrain/rand.ts',
+  'src/makers/land/waters/sea/inland.ts',
+  'src/makers/land/terrain/history/conditions.ts',
+  'src/makers/land/terrain/history/laws.ts',
+  'src/makers/land/terrain/history/minerals.ts',
+  'src/makers/land/terrain/history/operators.ts',
+  'src/makers/land/terrain/history/state.ts',
+  'src/makers/land/terrain/history/world.ts',
+]);
+const isExactFile = (file, home) => home === 'universe' || EXACT_FILES.has(file) || EXACT_PREFIXES.some(p => file.startsWith(p));
+
 export function places(files, bare = barePage(files), tables = files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
@@ -212,7 +239,7 @@ export function places(files, bare = barePage(files), tables = files) {
     text.split('\n').forEach((line, i) => { const marker = /^\s*(?:\/\/|\/\*)\s*(@ts-(?:nocheck|ignore|expect-error))/.exec(line)?.[1]; if (marker) at('unchecked', i + 1, marker); });
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
     for (const id of shortExports(tree, file)) put('short', id, `exports ${id.text}`);
-    if (home === 'universe' || file.startsWith('src/core/physics/orbits/') || file.startsWith('src/core/physics/cosmology/') || file === 'src/core/math/det.ts' || file === 'src/core/math/vec.ts')
+    if (isExactFile(file, home))
       for (const node of inexact(tree)) put('exact', node, node.getText(tree).slice(0, 60));
     for (const [rule, node, what] of uses(tree, file)) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);

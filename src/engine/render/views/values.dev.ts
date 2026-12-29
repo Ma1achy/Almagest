@@ -5,7 +5,7 @@ export interface LookValues { least?: number; most?: number; median?: number; sh
 
 const ROWS = ['nothing', 'surface', 'line', 'mark', 'letter', 'mark of the web'];
 
-export function readProbe(floats: Float32Array, stride: number): LookValues {
+export function readProbe(floats: Float32Array, stride: number, surface = false): LookValues {
   const known: number[] = [], [width, height] = GRID;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const value = floats[y * stride + x]!;
@@ -15,7 +15,7 @@ export function readProbe(floats: Float32Array, stride: number): LookValues {
   const [value = -1, item = -1, row = -1, metres = -1] = floats.subarray(height * stride, height * stride + 4);
   return {
     ...known.length && { least: known[0]!, most: known.at(-1)!, median: known[known.length >> 1]! }, share: known.length / (width * height),
-    ...row >= 0 && { under: { what: ROWS[row] ?? 'nothing', ...value >= 0 && { value }, ...item >= 0 && { item }, ...metres >= 0 && { metres } } },
+    ...row >= 0 && { under: { what: surface && value < 0 ? (row === 1 ? 'surface reading not in yet' : 'no surface') : ROWS[row] ?? 'nothing', ...value >= 0 && { value }, ...item >= 0 && { item }, ...metres >= 0 && { metres } } },
   };
 }
 

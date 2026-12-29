@@ -1,5 +1,12 @@
 export type LightFault =
   | {
+      readonly kind: 'unattributed-power';
+      readonly address: string;
+      readonly bandId: string;
+      readonly totalWatts: number;
+      readonly partsWatts: number;
+    }
+  | {
       readonly kind: 'band-out-of-domain';
       readonly nuLoHz: number;
       readonly nuHiHz: number;

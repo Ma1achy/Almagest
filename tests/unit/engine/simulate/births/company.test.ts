@@ -11,7 +11,8 @@ import {
 import { EARTH_KG, EARTH_M, SUN_KG, AU } from '../../../../../src/universe/systems/record';
 import { SUN_W } from './reference';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import { systemFrame } from '../../../../../src/session/star-systems/scene';
+import { outward, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { steps, YEAR_S } from '../../../../../src/universe/time/clock';
 import { convert, positionAt } from '../../../../../src/core/physics/frames/coordinates';
@@ -86,11 +87,22 @@ describe('company: habitable double planets, nested frames at any time, moons, t
       ];
       for (const m of testMoments) {
         const pairs = worldPairsAt(s, m);
-        const frames = nestedWorldPairFrames(s, sysFrame, m);
+        const frames = nestedWorldPairFrames(s, sysFrame, m, outward(s));
         expect(pairs.length).toBeGreaterThan(0);
         expect(frames.length).toBe(pairs.length);
         const p = pairs[0]!;
         const f = frames[0]!;
+        const where = places(s, m);
+        const inScene = outward(s);
+        for (const [id, position, frame] of [
+          [p.primaryId, p.primaryPositionM, f.primaryFrame],
+          [p.secondaryId, p.secondaryPositionM, f.secondaryFrame],
+        ] as const) {
+          expect(position).toEqual(where.get(id));
+          const scenePosition = inScene(position);
+          const fromFrame = convert(positionAt(frame, [0, 0, 0]), sysFrame).offset;
+          expect(Math.hypot(...fromFrame.map((x, k) => x - scenePosition[k]!))).toBeLessThan(0.01);
+        }
         const primary = s.bodies.find(b => b.id === p.primaryId)!;
         const secondary = s.bodies.find(b => b.id === p.secondaryId)!;
         const total = primary.mass + secondary.mass;
@@ -126,6 +138,12 @@ describe('company: habitable double planets, nested frames at any time, moons, t
       if (!res.ok) continue;
       for (const m of res.value.company.moons) {
         moonsChecked++;
+        const moon = res.value.system.bodies.find(body => body.id === m.moonId)!;
+        if (moon.make !== 'soot') {
+          expect(moon.mix).toBeDefined();
+          expect(m.mix).toBe(moon.mix);
+          expect(moon.air).toBe(moon.mix!.pressurePa);
+        }
         expect(m.mix.layers.core).toBeDefined();
         expect(Number.isFinite(m.currentSeasonWarmthK)).toBe(true);
       }

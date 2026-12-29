@@ -441,3 +441,4 @@ export const KINDS = {
   ),
 } as const;
 export type KindOfMatter = keyof typeof KINDS;
+export const isKindOfMatter = (name: string): name is KindOfMatter => Object.hasOwn(KINDS, name);

@@ -1,4 +1,5 @@
-import { succeeded } from '../../../core/result';
+import { ShapeMeasure, readingFormat } from './debug/measure.gpu';
+import { attempt, succeeded } from '../../../core/result';
 import { noteFailure } from '../../../core/workers/spawn';
 import { type FlatHost, type FlatLook } from '../debug-picture/pass.gpu';
 import { kinds } from '../debug-picture/draws';
@@ -15,7 +16,7 @@ import censusCode from './census.wgsl?raw';
 import paintCode from './paint.wgsl?raw';
 import rowsCode from './rows.wgsl?raw';
 
-const WHATS = ['distance', 'tilt', 'count', 'tiles', 'item', 'seam'] as const;
+const WHATS = ['distance', 'tilt', 'count', 'tiles', 'item', 'seam', 'shape', 'matter', 'surface-level'] as const;
 export interface LookPlan {
   readonly what: typeof WHATS[number];
   readonly channel?: readonly [number, number, number, number];
@@ -49,6 +50,7 @@ export class RowsLook implements FlatLook {
   pointer: readonly [number, number] = [-1, -1];
   private readonly held = new Map<LookPlan, Held>();
   private rows?: GPUTexture; private depth?: GPUTexture; private counts?: GPUTexture; private tiles?: GPUTexture;
+  private sample?: GPUTexture;
   private readonly nothing: GPUTexture;
   private groups = new WeakMap<GPUBuffer, Map<GPURenderPipeline, GPUBindGroup>>();
   private camera?: GPUBuffer;
@@ -57,7 +59,8 @@ export class RowsLook implements FlatLook {
 
   private constructor(private readonly device: GPUDevice, private readonly host: FlatHost, private readonly again: () => void,
     private readonly rowPipes: Pipes, private readonly countPipes: Pipes, private readonly centrePipes: readonly (GPURenderPipeline | undefined)[],
-    private readonly plainPipes: Pipes, private readonly censusPipe: GPUComputePipeline, private readonly paint: GPURenderPipeline, private readonly probe: GPURenderPipeline) {
+    private readonly plainPipes: Pipes, private readonly censusPipe: GPUComputePipeline, private readonly paint: GPURenderPipeline, private readonly probe: GPURenderPipeline,
+    private readonly shape: ShapeMeasure) {
     this.nothing = this.texture('Look nothing', 1, 1, 'rgba16float');
     this.limitRow = device.createBuffer({ label: 'Look limits', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.tally = { busy: false, asked: false, sum: device.createBuffer({ label: 'Look census', size: CENSUS_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }),
@@ -87,16 +90,16 @@ export class RowsLook implements FlatLook {
       compiled(each.map(i => vertices.centres[i] ? through('Look centres ' + i, i, vertices.centres[i]!, 'centrePixel', true, sum, false) : Promise.resolve(succeeded(undefined)))),
       compiled(each.map(i => through('Look plain ' + i, i, vertices.rows[i]!, 'plainPixel', false, { format, blend }, true))),
       computePipeline(device, 'Look census', { label: 'Look census', layout: 'auto', compute: { module: adder, entryPoint: 'countMarks', constants: { nearM: NEAR_M } } }),
-      screen('Look paint', 'paint', { format, blend }), screen('Look probe', 'probe', { format: 'r32float' }),
+      screen('Look paint', 'paint', { format, blend }), screen('Look probe', 'probe', { format: 'r32float' }), ShapeMeasure.open(device),
     ]);
     if (!made.ok) return made;
     return succeeded(new RowsLook(device, host, again, ...made.value));
   }
 
   get bytes() {
-    let bytes = 0;
+    let bytes = this.shape.bytes;
     for (const { items, palette } of this.held.values()) bytes += 80 + palette.size + (items?.size ?? 0) + 2 * PROBE_BYTES;
-    for (const [texture, each] of [[this.rows, 8], [this.depth, 4], [this.counts, 8], [this.tiles, 8]] as const) if (texture) bytes += texture.width * texture.height * each;
+    for (const [texture, each] of [[this.rows, 8], [this.depth, 4], [this.counts, 8], [this.tiles, 8], [this.sample, 16]] as const) if (texture) bytes += texture.width * texture.height * each;
     return bytes;
   }
 
@@ -210,7 +213,7 @@ export class RowsLook implements FlatLook {
       this.drawAll(pass, this.centrePipes, scene);
       pass.end();
     }
-    for (const plan of this.plans) this.show1(encoder, plan, colour, width, height, focalPx, whole);
+    for (const plan of this.plans) this.show1(encoder, scene, plan, colour, width, height, focalPx, whole);
   }
 
   private hold(plan: LookPlan): Held {
@@ -226,7 +229,7 @@ export class RowsLook implements FlatLook {
     return held;
   }
 
-  private show1(encoder: GPUCommandEncoder, plan: LookPlan, colour: GPUTextureView, width: number, height: number, focalPx: number, whole: boolean) {
+  private show1(encoder: GPUCommandEncoder, scene: FlatScene, plan: LookPlan, colour: GPUTextureView, width: number, height: number, focalPx: number, whole: boolean) {
     const { device } = this, held = this.hold(plan), items = plan.items, words = items?.words ?? new Uint32Array(8);
     if (!held.items || held.items.size < words.byteLength) {
       held.items?.destroy();
@@ -237,8 +240,29 @@ export class RowsLook implements FlatLook {
     params.set([width, height, ...this.pointer, ...plan.channel ?? [1, 1, 1, 1], focalPx, NEAR_M, low, high]);
     numbers[12] = WHATS.indexOf(plan.what); numbers[13] = items?.count ?? 0; params[14] = TILE_PX; params[15] = plan.strength;
     numbers[16] = Number(!!plan.logarithmic); numbers[17] = plan.stepped ? plan.colours.length : 0; numbers[18] = plan.colours.length; params[19] = this.limits.fade ? this.fadeM : 0;
+    const surface = plan.what === 'shape' || plan.what === 'matter';
     device.queue.writeBuffer(held.params, 0, params);
-    const counts = (plan.what === 'tiles' ? this.tiles : plan.what === 'count' ? this.counts : undefined) ?? this.nothing;
+    if (surface) {
+      const measured = attempt(() => {
+        const sample = this.sample = this.fitted(this.sample, 'Surface readings', width, height, readingFormat);
+        const pass = encoder.beginRenderPass({ label: 'Surface readings', colorAttachments: [
+          { view: sample.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, -1] }],
+          depthStencilAttachment: { view: this.depth!.createView(), depthReadOnly: true } });
+        try {
+          if (plan.what === 'shape') this.shape.draw(pass, this.host, scene.patches, held.params, plan.channel![0]);
+          else {
+            const matter = this.host.matter;
+            if (matter?.readSurface) {
+              const result = matter.readSurface(pass, held.params, matter.forPass(pass));
+              if (!result.ok) noteFailure('Could not read the material of the surface', result.error);
+            }
+          }
+        }
+        finally { pass.end(); }
+      }, cause => ({ kind: 'surface-reading', cause } as const));
+      if (!measured.ok) { noteFailure('Could not measure the surface', measured.error.cause); return; }
+    }
+    const counts = (surface ? this.sample : plan.what === 'tiles' ? this.tiles : plan.what === 'count' ? this.counts : undefined) ?? this.nothing;
     const group = (pipe: GPURenderPipeline, colours: boolean) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: held.params } }, { binding: 1, resource: this.rows!.createView() }, { binding: 2, resource: this.depth!.createView() },
       { binding: 3, resource: counts.createView() }, { binding: 4, resource: { buffer: held.items! } }, ...colours ? [{ binding: 5, resource: { buffer: held.palette } }] : [],
@@ -286,7 +310,8 @@ export class RowsLook implements FlatLook {
       held.asked = false;
       held.busy = true;
       held.read.mapAsync(GPUMapMode.READ).then(() => {
-        const values = readProbe(new Float32Array(held.read.getMappedRange()), 64);
+        const surface = plan.what === 'shape' || plan.what === 'matter' || plan.what === 'surface-level' || plan.what === 'seam';
+        const values = readProbe(new Float32Array(held.read.getMappedRange()), 64, surface);
         held.read.unmap();
         held.busy = false;
         const range = plan.range ?? rangeOf(values, !!plan.logarithmic);
@@ -295,7 +320,8 @@ export class RowsLook implements FlatLook {
           this.host.redraw();
           this.again();
         }
-        plan.heard(values, held.range);
+        const empty = surface && !values.share && values.under?.value === undefined;
+        plan.heard(values, empty ? undefined : held.range);
       }, (why: unknown) => {
         held.busy = false;
         if (this.held.get(plan) === held) noteFailure('The numbers of the view could not be read', why);
@@ -306,9 +332,10 @@ export class RowsLook implements FlatLook {
   private drop({ params, palette, items, probe, read }: Held) { for (const part of [params, palette, items, probe, read]) part?.destroy(); }
   destroy() {
     this.gone = true;
+    this.shape.destroy();
     for (const buffer of [this.limitRow, this.tally.sum, this.tally.read, this.tally.slices]) buffer?.destroy();
     for (const held of this.held.values()) this.drop(held);
     this.held.clear();
-    for (const texture of [this.rows, this.depth, this.counts, this.tiles, this.nothing]) texture?.destroy();
+    for (const texture of [this.rows, this.depth, this.counts, this.tiles, this.sample, this.nothing]) texture?.destroy();
   }
 }

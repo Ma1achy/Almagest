@@ -13,8 +13,10 @@ const STOPS = 5;
 export function rampKey({ colours = [], range, logarithmic, stepped, names, unit }: LookReading): Key[] {
   if (names) return names.map((label, i) => ({ label, colour: colours[i % colours.length] }));
   if (stepped) return colours.map((colour, i) => ({ label: i + (unit ? ' ' + unit : ''), colour }));
-  if (!range) return [{ label: 'Nothing to measure here yet' }];
+  if (!range || !colours.length) return [{ label: 'Nothing to measure here yet' }];
   const [low, high] = range;
+  if (logarithmic && !(low > 0 && high > 0)) return [{ label: 'A logarithmic key needs positive values' }];
+  if (colours.length === 1) return [{ label: `${said(low, unit)} to ${said(high, unit)}`, colour: colours[0] }];
   return Array.from({ length: STOPS }, (_, i) => {
     const t = i / (STOPS - 1), value = logarithmic ? low * (high / low) ** t : low + (high - low) * t, at = t * (colours.length - 1), first = Math.min(Math.floor(at), colours.length - 2);
     return { label: said(value, unit), colour: mixed(colours[first]!, colours[first + 1]!, at - first) };

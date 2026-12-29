@@ -1,7 +1,7 @@
 import { NONE, type Bed, type MaterialRow, type Solid, type SolidBody, type SolidHeat, type Stuff } from '../../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { FAMILIES } from '../families/index';
-import { KINDS, type KindOfMatter } from '../kinds';
+import { isKindOfMatter, KINDS } from '../kinds';
 import { LOOSE_RATTLE } from '../../../../core/physics/matter/substances/tables/numbers';
 import { SUBSTANCES, hasSubstance, substance } from '../../../../core/physics/matter/substances/index';
 
@@ -74,15 +74,19 @@ function binderOf(row: MaterialRow): SolidBody | undefined {
   const between = row.sub[BETWEEN_THE_GRAINS]!, body = FAMILIES[row.family]?.id === 'grains' && between !== NONE ? SUBSTANCES[between]!.body : undefined;
   return body?.looseHeap || body?.bed ? undefined : body;
 }
-function piecesOf(row: MaterialRow): { share: number; body: SolidBody }[] {
+function piecesOf(row: MaterialRow, binder: SolidBody | undefined): { share: number; body: SolidBody }[] {
   const under = row.sub[UNDER_THE_COAT]!;
   if (FAMILIES[row.family]?.id === 'coat' && under !== NONE) return [{ share: 1, body: SUBSTANCES[under]!.body }];
-  return row.sub.flatMap((s, i) => s !== NONE && row.share[i]! > 0 ? [{ share: row.share[i]!, body: SUBSTANCES[s]!.body }] : []);
+  const pieces = row.sub.flatMap((s, i) => s !== NONE && row.share[i]! > 0 && !(binder && i === BETWEEN_THE_GRAINS)
+    ? [{ share: row.share[i]!, body: SUBSTANCES[s]!.body }] : []);
+  if (!binder) return pieces;
+  const grainWeight = pieces.reduce((total, piece) => total + piece.share, 0);
+  return [...pieces.map(piece => ({ ...piece, share: (1 - PORES) * (piece.share / grainWeight) })), { share: PORES, body: binder }];
 }
 
 export function solidOf(row: MaterialRow, state: GroundState = AS_IT_LIES): RoughSolid {
   const grains = FAMILIES[row.family]?.id === 'grains', binder = binderOf(row);
-  const pieces = binder ? [...piecesOf(row).map(p => ({ ...p, share: (1 - PORES) * p.share })), { share: PORES, body: binder }] : piecesOf(row), bedded = pieces.some(p => p.body.looseHeap);
+  const pieces = piecesOf(row, binder), bedded = pieces.some(p => p.body.looseHeap);
   const poured = (body: SolidBody): SolidBody => { const heap = heaped(body, state.loadPa, row.piece.length); return bedded ? { ...heap, flowResistivityPaSM2: undefined } : heap; };
   const lying = pieces.map(({ share, body }) => ({ share, body: grains && !binder && !body.looseHeap ? poured(body) : body })), all = lying.reduce((sum, p) => sum + p.share, 0);
   const looseShare = lying.reduce((sum, p) => sum + (p.body.looseHeap ? p.share : 0), 0) / all;
@@ -94,9 +98,8 @@ export function solidOf(row: MaterialRow, state: GroundState = AS_IT_LIES): Roug
 
 export const solidFrom = (stuff: Stuff, state: GroundState = AS_IT_LIES): Result<RoughSolid, NoSuchMaterial> => typeof stuff === 'string' ? solidNamed(stuff, state) : succeeded(solidOf(stuff, state));
 
-const isKind = (name: string): name is KindOfMatter => Object.hasOwn(KINDS, name);
 export function solidNamed(name: string, state: GroundState = AS_IT_LIES): Result<RoughSolid, NoSuchMaterial> {
-  if (isKind(name)) return succeeded(solidOf(KINDS[name](), state));
+  if (isKindOfMatter(name)) return succeeded(solidOf(KINDS[name](), state));
   if (!hasSubstance(name)) return failed({ kind: 'no-such-material', name });
   const { body } = SUBSTANCES[substance(name)]!;
   return succeeded({ ...mixed([{ share: 1, body: inWeather(body, state) }]), looseShare: Number(body.looseHeap), reliefM: 0, asperityM: POLISHED_ASPERITY_M });

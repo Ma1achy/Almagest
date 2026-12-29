@@ -55,7 +55,7 @@ function defaultWaterInventory(): Inventory {
 
 export function rockyLayers(input: InsideBodyInput, surface: ReturnType<typeof surfaceHeat>) {
   const { ironShare, waterShare, meanRadiusM, rCoreShare, rRockTopShare, surfaceFluxWm2, surfaceG } = surface;
-  const coreInv = input.layerInventories
+  const coreInv = ironShare === 1 ? inventory(e => Number(e === 'Fe')) : input.layerInventories
     ? normalizedInventory(input.layerInventories.core, defaultCoreInventory)
     : defaultCoreInventory();
   const mantleInv = input.layerInventories

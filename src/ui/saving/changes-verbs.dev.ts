@@ -1,4 +1,5 @@
 import { isTile } from '../../names/change/record';
+import { addressKey } from '../../names/change/address';
 import type { UniverseChanges } from '../../names/change/updates';
 import { usage } from '../verbs.mjs';
 
@@ -14,8 +15,9 @@ function list(store: UniverseChanges) {
   return {
     changes: store.entries().map(({ scope, record, tile }, n) => {
       const x = tile ?? record!, { star, body } = x.address;
-      return { n, scope, ...star ? { star: star.seed } : {}, ...body ? { body } : {},
-        ...isTile(x) ? { field: 'ground.tile', note: 'not drawn yet' } : { op: x.op, field: x.field, value: x.value }, since: x.since, order: x.order };
+      return { n, scope, address: addressKey(x.address), ...star ? { star: star.seed } : {}, ...body ? { body } : {},
+        ...isTile(x) ? { field: 'ground.tile', ground: x.address.ground, scaleM: x.scaleM, note: 'Applying ground edits is not in yet' }
+          : { op: x.op, field: x.field, value: x.value }, since: x.since, order: x.order };
     }),
     looking: store.looking, clashes: store.clashes().length,
     unplaced: store.unplaced.map(u => ({ body: u.change.address.body, field: u.change.field, why: u.why })),

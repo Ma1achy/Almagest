@@ -15,7 +15,7 @@ import { CameraStarfieldRefiner } from '../../../../makers/cosmos/galaxy/subsyst
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../makers/cosmos/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../../../universe/web/lattice';
 import { FarStars } from '../../../../search/distance/far';
-import { specOf } from '../../../../search/find';
+import { specOf } from '../../../../search/find/match';
 import { held, starOf } from '../../../../session/galaxy/star';
 import { galaxySeed, placeOf as recoverStar } from '../../../../universe/address';
 import { keyOf, type Sky } from '../../../../universe/catalogue';

@@ -11,6 +11,9 @@ import { common, COMMON, look, LOOK, ready, rung, rungOf } from '../../../../../
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import XYZ from '../../../../giants/xyz.json';
+import { makeSystem } from '../../../../../src/universe/systems/make';
+import { causalRingsOf } from '../../../../../src/universe/births/satellites/rings';
+import type { Body } from '../../../../../src/universe/systems/record';
 
 interface Old { r0: number; dr: number; n: number; sum: number[]; i: number[]; tau: number[]; dust: number[]; w: number[][]; wake: number[] | null }
 const old = JSON.parse(readFileSync(new URL('../../../../giants/old.json', import.meta.url), 'utf8')) as { sheets: Record<string, Old>; look: { mu0: number; mus: number[]; look: number[][][][]; T0: number[]; ps: number[][] } };
@@ -49,6 +52,22 @@ describe('rings', () => {
     expect(a.r0).toBeCloseTo(1.3, 9); expect(a.r0 + a.dr * (a.tau.length - 1)).toBeCloseTo(2.1, 9); expect(mean).toBeGreaterThan(.4); expect(mean).toBeLessThan(2.5); expect(a.tau[0]!).toBeLessThan(.02); expect(a.tau[4000]).not.toBe(b.tau[4000]);
     expect(ringsOf({ inner: 1, outer: 2, depth: 1, ice: 1, seed: 1, like: 'uranus' }, R).name).toBe('uranus');
   });
+  it('puts a causal gap at the moon resonance radius in the optical profile', () => {
+    const system = makeSystem({ seed: 17, mass: 1, age: 4.6, metals: 0.05 });
+    const planet = system.bodies.find(b => b.id === 'A3')!, ring = planet.ring!;
+    const middleM = (ring.inner + ring.outer) / 2;
+    const moon: Body = {
+      ...planet, id: 'A3-test', about: planet.id, kind: 'moon', make: 'ice', ring: undefined,
+      mass: 1e-6 * planet.mass, orbit: { a: middleM * 2 ** (2 / 3), e: 0, inc: 0, peri: 0, node: 0, phase: 0 },
+    };
+    const derived = causalRingsOf({ ...system, bodies: [...system.bodies, moon] }, 0n, 4600).find(r => r.hostBodyId === planet.id)!;
+    const gap = derived.features.find(feature => feature.moonId === moon.id && feature.kind === 'gap' && feature.resonance === '2:1')!;
+    const unbroken = ringsOf(ring, planet.radius, { ...derived, features: [] }).sheets[0]!;
+    const gapped = ringsOf(ring, planet.radius, { ...derived, features: [gap] }).sheets[0]!;
+    const at = Math.round((middleM / planet.radius - gapped.r0) / gapped.dr);
+    expect(gapped.tau[at]! / unbroken.tau[at]!).toBeCloseTo(1 - gap.amplitude, 2);
+    expect(gapped.tau[1200]).toBe(unbroken.tau[1200]);
+  });
 });
 describe('their bands and rungs', () => {
   it('invert their own rung scale', () => {
@@ -59,6 +78,10 @@ describe('their bands and rungs', () => {
   });
 });
 describe('tilted rings', () => {
+  it('takes the stellar plane when there is no planetary quadrupole, even when the planes coincide', () => {
+    expect(laplaceTilt({ ...WARM, j2: 0, tilt: 0 }, 2)).toBe(0);
+    expect(laplaceTilt({ ...WARM, j2: 0 }, 2)).toBeCloseTo(WARM.tilt, 10);
+  });
   it('lie where the pull of planet and star lets them, as the old laws have it', () => { OLD.tilt.forEach(([a, i]) => expect(laplaceTilt(WARM, a!) / i!).toBeCloseTo(1, 4)); OLD.life.forEach(([a, tau, angle, half, t, v]) => { const [T, V] = streamLife(SATURN, a!, tau!, angle, half); expect(T / t!).toBeCloseTo(1, 4); expect(V / v!).toBeCloseTo(1, 4); }); });
   it('have the old rows: axis, depth, dust, oval and bunches', () => {
     for (const [name, rows] of Object.entries(OLD.rows)) TILTED[name as 'two-ways'].forEach((r, k) => { const t = tiltRows(name === 'retro-warped' ? WARM : SATURN, r, sums); expect(t).toHaveLength(12 * TILT_ROWS); rows[k]!.forEach((o, j) => { const i = 12 * 57 * j; for (const c of [0, 1, 2, 3, 7, 8, 9, 10, 11]) expect(Math.abs(t[i + c]! - o[c]!), `${name} ${k} ${j} ${c}`).toBeLessThan(2e-6 + 4e-5 * Math.abs(o[c]!)); reflects(o.slice(4, 7), sums).forEach((x, c) => expect(t[i + 4 + c]).toBeCloseTo(x, 6)); }); });

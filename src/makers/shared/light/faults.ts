@@ -61,6 +61,8 @@ export function sayLightFault(fault: LightFault): string {
       return `No ${fault.missing} found at '${fault.address}'`;
     case 'unphysical-parameter':
       return `Parameter '${fault.parameter}' = ${fault.value} is unphysical; expected ${fault.expected}`;
+    case 'unattributed-power':
+      return `The parts of ${fault.address} in ${fault.bandId} give ${fault.partsWatts} W of ${fault.totalWatts} W. Check each source and its direction.`;
     case 'energy-unbalanced':
       return `Energy imbalance at '${fault.address}': ${fault.wattsIn.toExponential(4)} W in vs ${fault.wattsOut.toExponential(4)} W out`;
     case 'silent-dark':

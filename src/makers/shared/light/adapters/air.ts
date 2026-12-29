@@ -355,6 +355,7 @@ export function airTakes(
     letThrough,
     swallowed,
     spread,
+    asymmetryG: rawPart.asymmetryG,
     opticalDepth: effTau,
     basis: evOfNu(nuMid) >= 10 ? 'theory' : 'measured',
     source: 'makers/land/planet-sites/living/gas.ts + makers/land/planet-sites/air.ts + spectrum/opacity.ts + Budden 1985 ionosphere',

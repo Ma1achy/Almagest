@@ -1,3 +1,4 @@
+export { NearbySystems } from '../worlds/nearby';
 import { supplyWorkers, work } from '../../engine/run/jobs/index';
 import { drawnMaker } from '../../kinds/land/planet/land/page/maker';
 import { FlatBodies } from '../bodies';

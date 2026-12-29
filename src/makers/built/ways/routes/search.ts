@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
-import { failed, succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Fault, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
 import type { WayMode } from './cost';
 import {
@@ -10,9 +10,11 @@ import {
 } from './corridor';
 import {
   greatCircleDistanceM,
+  knownGround,
   unitDir,
   type WayGroundSource,
   type WayLayer,
+  type WayReading,
   type WorldWayPoint,
 } from '../ground-sample';
 import {
@@ -96,6 +98,12 @@ export interface FindWayOptions {
   weight?: number;
 }
 
+export type WayEnd = Omit<WorldWayPoint, 'offsetFromSurfaceM'> & { readonly offsetFromSurfaceM?: number };
+// source: inspectWays targets a two-metre cell or 256 cells along the route
+export const WAY_INSPECTION_CELL_M = 2;
+export const resolutionForWayM = (from: Vec3, to: Vec3, radiusM: number): number =>
+  Math.max(WAY_INSPECTION_CELL_M, greatCircleDistanceM(from, to, radiusM) / 256);
+
 const WINDOW_COARSE_EDGES = 8, OPEN_SEARCH_EXPANSIONS = 200000;
 
 export function findWay(
@@ -106,6 +114,17 @@ export function findWay(
   source: WayGroundSource,
   options: FindWayOptions = {}
 ): Result<FoundWay, NoWay> {
+  return readWay(who, from, to, when, knownGround(source), options);
+}
+
+export function readWay<E extends Fault>(
+  who: WayBodyRecord,
+  from: WayEnd,
+  to: WayEnd,
+  when: Moment,
+  source: WayReading<E>,
+  options: FindWayOptions = {}
+): Result<FoundWay, NoWay | E> {
   const tiles = options.store ?? new WayTileStore(256);
   const beforeMade = tiles.stats.made;
   const beforeSamples = tiles.stats.samplesRead;
@@ -115,7 +134,7 @@ export function findWay(
   const targetResM = options.targetResolutionM ?? 1;
   const fineLevel = Math.min(WAY_MAX_LEVEL, Math.max(0, options.fineLevel ?? levelForCellWidthM(source.radiusM, targetResM)));
 
-  const store = tiles.downTo(fineLevel);
+  const store = tiles.readDownTo<E>(fineLevel);
   const arcM = greatCircleDistanceM(startDir, goalDir, source.radiusM);
   let coarseLevel = options.coarseLevel ?? fineLevel;
   if (options.coarseLevel === undefined && arcM > 28 * wayCellWidthM(source.radiusM, fineLevel)) {
@@ -124,20 +143,25 @@ export function findWay(
   coarseLevel = Math.max(0, Math.min(fineLevel, coarseLevel));
 
   const layers = activeLayers(who, from.layer, to.layer);
-  const makeEndpoint = (pt: WorldWayPoint, level: number): GraphState => {
+  const makeEndpoint = (pt: WayEnd, level: number): Result<GraphState, E> => {
     const coord = directionToCell(unitDir(pt.dir), level);
-    const rec = store.cell(coord, source, when, weight + 2);
-    const offsetM = defaultOffsetForLayer(who, rec.sample, pt.layer, pt.offsetFromSurfaceM);
-    return { coord, layer: pt.layer, offsetM, key: stateKey(coord, pt.layer) };
+    const cell = store.cell(coord, source, when, weight + 2);
+    if (!cell.ok) return cell;
+    const offsetM = defaultOffsetForLayer(who, cell.value.sample, pt.layer, pt.offsetFromSurfaceM);
+    return succeeded({ coord, layer: pt.layer, offsetM, key: stateKey(coord, pt.layer) });
   };
 
   const maxExpansions = options.maxExpansionsPerSolve ?? Math.max(12000, 6 * faceCellsAtLevel(coarseLevel) ** 2);
   const coarseStart = makeEndpoint(from, coarseLevel);
+  if (!coarseStart.ok) return coarseStart;
   const coarseGoal = makeEndpoint(to, coarseLevel);
-  const coarseSolve = solveAtLevel(
+  if (!coarseGoal.ok) return coarseGoal;
+  const coarse = solveAtLevel(
     who, source, store, when,
-    coarseStart, coarseGoal, layers, null, maxExpansions, weight
+    coarseStart.value, coarseGoal.value, layers, null, maxExpansions, weight
   );
+  if (!coarse.ok) return coarse;
+  const coarseSolve = coarse.value;
 
   let totalExpanded = 0, totalEdges = 0, mostHurry = 1, windowsRefined = 0, windowsTotal = 0;
   const count = ({ expanded, edgesTested }: { readonly expanded: number; readonly edgesTested: number }) => { totalExpanded += expanded; totalEdges += edgesTested; };
@@ -152,7 +176,7 @@ export function findWay(
     windowsRefined,
     mostHurry,
   });
-  const again = () => findWay(who, from, to, when, source, { ...options, store: tiles, fineLevel, coarseLevel: coarseLevel + 1 });
+  const again = () => readWay(who, from, to, when, source, { ...options, store: tiles, fineLevel, coarseLevel: coarseLevel + 1 });
   const none = ({ why, gaveUp }: Stuck) =>
     coarseLevel < fineLevel ? again() : failed({ kind: 'no-way', why, gaveUp, stats: stats() });
   if (!coarseSolve.ok) {
@@ -162,10 +186,12 @@ export function findWay(
   count(coarseSolve.value);
   const { states: coarseStates, legs: coarseLegs } = coarseSolve.value;
   const totalDurationS = coarseLegs.reduce((sum, leg) => sum + leg.durationS, 0);
-  const coarseKnots = buildKnotsFromSolve(
+  const coarseRoute = buildKnotsFromSolve(
     coarseStates, coarseLegs, source, store, when, when,
     startDir, goalDir, coarseLevel === fineLevel, weight
   );
+  if (!coarseRoute.ok) return coarseRoute;
+  const coarseKnots = coarseRoute.value;
   const end = coarseKnots.at(-1)!;
   const found = (knots: readonly WayKnot[], totalCostS: number, totalDistanceM: number) => succeeded({
     whoId: who.id,
@@ -224,19 +250,23 @@ export function findWay(
       const aState = w === 0
         ? makeEndpoint(from, nextLevel)
         : chooseDeterministicChildAnchor(curStates[0]!, who, source, store, when, weight + 1);
+      if (!aState.ok) return aState;
       const bState = w === windows.length - 1
         ? makeEndpoint(to, nextLevel)
         : chooseDeterministicChildAnchor(curStates[curStates.length - 1]!, who, source, store, when, weight + 1);
+      if (!bState.ok) return bState;
 
       let refined: Result<Solved, Stuck> = stuck('no corridor', 0, 0);
       for (const margin of [corridorHalf, corridorHalf * 2 + 4, Infinity]) {
-        const corridor = Number.isFinite(margin) ? buildAllowedCorridor(curStates, nextLevel, margin, [aState, bState]) : null;
-        refined = solveAtLevel(
+        const corridor = Number.isFinite(margin) ? buildAllowedCorridor(curStates, nextLevel, margin, [aState.value, bState.value]) : null;
+        const solved = solveAtLevel(
           who, source, store, when,
-          aState, bState, layers, corridor,
+          aState.value, bState.value, layers, corridor,
           corridor ? Math.max(8000, corridor.size * layers.length * 4) : options.maxExpansionsPerSolve ?? OPEN_SEARCH_EXPANSIONS,
           weight + (nextLevel - coarseLevel)
         );
+        if (!solved.ok) return solved;
+        refined = solved.value;
         count(refined.ok ? refined.value : refined.error);
         if (refined.ok) break;
       }
@@ -248,7 +278,7 @@ export function findWay(
     const startsAt = coarseKnots[i0]!.arriveMoment, endsAt = coarseKnots[i1]!.arriveMoment;
     const coarseS = coarseLegs.slice(i0, i1).reduce((sum, leg) => sum + leg.durationS, 0), hurry = coarseS > 0 ? curLegs.reduce((sum, leg) => sum + leg.durationS, 0) / coarseS : 1;
     mostHurry = Math.max(mostHurry, hurry);
-    const windowKnots = buildKnotsFromSolve(
+    const route = buildKnotsFromSolve(
       curStates,
       curLegs.map(leg => ({ ...leg, durationS: leg.durationS / hurry })),
       source,
@@ -269,6 +299,8 @@ export function findWay(
       true,
       weight + (fineLevel - coarseLevel)
     );
+    if (!route.ok) return route;
+    const windowKnots = route.value;
 
     const baseCost = runningCostS;
     const baseDist = runningDistanceM;

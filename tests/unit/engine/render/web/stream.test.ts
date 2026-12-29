@@ -1,3 +1,4 @@
+import { succeeded } from '../../../../../src/core/result';
 import { recording } from '../gpu/recording';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it, vi } from 'vitest';
@@ -28,7 +29,7 @@ const eye = (x: number, y = 0, z = 0): FramePosition => {
 function rig(rule: WebRule = {}) {
   const waiting: { tile: LatticeCell; urgency: () => number; done(made: WebTile): void; signal: AbortSignal }[] = [];
   let made = 0;
-  const web = new EndlessWeb((tile, signal, urgency) => new Promise(done => { waiting.push({ tile, urgency, done, signal }); }), () => {}, rule);
+  const web = new EndlessWeb((tile, signal, urgency) => new Promise(done => { waiting.push({ tile, urgency, done: made => done(succeeded(made)), signal }); }), () => {}, rule);
   async function make(many = Infinity) {
     let n = 0;
     while (n < many && waiting.length) {

@@ -17,6 +17,8 @@ import { fields } from '../../../../src/search/fields';
 import { plugs } from '../../../../src/session/plug/cards';
 import type { Plug } from '../../../../src/session/plug/contract';
 import { facesFor } from '../../../../src/session/plug/faces';
+import { succeeded } from '../../../../src/core/result';
+import type { Face, PlaceAsked, Take } from '../../../../src/universe/address/faces';
 import { withPlugged } from '../../../../src/session/plug/fields';
 import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
 import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
@@ -25,10 +27,11 @@ import { notOnBare, verbs } from '../../../../src/ui/verbs.mjs';
 import { commonIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
 
 declare module '../../../../src/universe/address/faces' {
-  interface Faces { testWarmth: { kelvin(): number }; testWind: { speed(): number } }
+  interface Faces { testWarmth: Face<number>; testWind: Face<number>; testWoods: Face<number> }
 }
 
 const HERE = { seed: 1, how: NONE };
+const ANYWHERE = { address: '', moment: 0n }, says = (value: number): Face<number> => ({ of: async () => succeeded(value) });
 const base = (id: string, more: Partial<Plug> = {}): Plug => ({ id, name: id, ticket: 'plug', ...more });
 const level = (children: readonly string[] = [], address = 'x'): WorldLevel<Cell> => ({
   here: () => [{ address }], size: () => ({ distanceM: 1, radiusM: 1, errorM: 0 }), children: () => children, flat: () => {},
@@ -65,18 +68,23 @@ it('stands plants and stones in the one tree where they stood, from their own ca
     const { roots, levels } = worldLevels(data, { around: openWeb(), worlds, selection: new StarSelection(), webSelection: emptyWebSelection(), bodies: null });
     return { roots, levels: Object.keys(levels).sort() };
   };
-  expect(picture()).toEqual({ roots: ['web', 'systems'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
+  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
   worlds.start();
-  expect(worlds.late).toEqual(['things']);
+  expect(worlds.late).not.toContain('things');
+  const ground = { here: () => [], size: () => ({ distanceM: 1, radiusM: 1, errorM: 1 }), children: () => [], flat: () => {} } as unknown as WorldLevel<Cell>;
+  const levels: Record<string, WorldLevel<Cell>> = { ground };
+  worlds.hang(levels);
+  levels.ground!.attached!({ address: 'ground' } as Cell, {} as Eye);
+  expect(worlds.late).toContain('things');
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
-  expect(picture()).toEqual({ roots: ['web', 'systems', 'things'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
+  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
   expect(worlds.faults).toEqual([]);
 });
 
 it('names each unsound plug', () => {
   const circle: Plug[] = [
-    base('a', { reads: ['testWind'], gives: { testWarmth: { from: ['testWind'], open: async () => ({ kelvin: () => 1 }) } } }),
-    base('b', { reads: ['testWarmth'], gives: { testWind: { from: ['testWarmth'], open: async () => ({ speed: () => 1 }) } } }),
+    base('a', { reads: ['testWind'], gives: { testWarmth: { from: ['testWind'], open: async () => says(1) } } }),
+    base('b', { reads: ['testWarmth'], gives: { testWind: { from: ['testWarmth'], open: async () => says(1) } } }),
   ];
   expect(plugFaults(circle).join('\n')).toContain('read each other: testWarmth, testWind, testWarmth');
   const say = (plug: Plug) => plugFaults([plug]).join('\n');
@@ -97,18 +105,38 @@ it('names each unsound plug', () => {
 
 it('answers for a giver that is not there, is off, reads in a circle or did not load', async () => {
   const reader = base('reader', { reads: ['testWarmth'] });
-  const giver = base('giver', { onlyWith: 'peoples', gives: { testWarmth: { open: async () => ({ kelvin: () => 288 }) } } });
-  const fault = async (list: Plug[], how = NONE) => { const told = await facesFor(list, { seed: 1, how })(reader)('testWarmth'); return told.ok ? told.value.kelvin() : told.error; };
+  const giver = base('giver', { onlyWith: 'peoples', gives: { testWarmth: { open: async () => says(288) } } });
+  const fault = async (list: Plug[], how = NONE) => { const told = await facesFor(list, { seed: 1, how })(reader)('testWarmth'); return told.ok ? (await told.value.of(ANYWHERE)) : told.error; };
   expect(await fault([reader])).toEqual({ kind: 'not-in-yet', face: 'testWarmth', asker: 'reader' });
   expect(await fault([reader, giver])).toEqual({ kind: 'off', face: 'testWarmth', giver: 'giver' });
-  expect(await fault([reader, giver], { ...NONE, peoples: .5 })).toBe(288);
-  expect(await fault([reader, base('own', { gives: { testWarmth: { from: ['testWarmth'], open: async () => ({ kelvin: () => 1 }) } } })])).toMatchObject({ kind: 'circle' });
+  expect(await fault([reader, giver], { ...NONE, peoples: .5 })).toEqual(succeeded(288));
+  expect(await fault([reader, base('own', { gives: { testWarmth: { from: ['testWarmth'], open: async () => says(1) } } })])).toMatchObject({ kind: 'circle' });
   let tries = 0;
-  const shaky = base('shaky', { gives: { testWarmth: { open: async () => { if (!tries++) throw Error('line cut'); return { kelvin: () => 5 }; } } } });
+  const shaky = base('shaky', { gives: { testWarmth: { open: async () => { if (!tries++) throw Error('line cut'); return says(5); } } } });
   const take = facesFor([reader, shaky], HERE)(reader);
   expect(await take('testWarmth')).toMatchObject({ ok: false, error: { kind: 'not-loaded', why: 'Error: line cut' } });
   expect(await take('testWarmth')).toMatchObject({ ok: true });
   await expect(facesFor([base('b')], HERE)(base('b'))('testWind')).rejects.toThrow('among what it reads');
+});
+
+it('carries word of a change along everything that was asked, until nobody listens', async () => {
+  let tell = (_: readonly string[]) => {}, kelvin = 280;
+  const sun = base('sun', { gives: { testWarmth: { open: async () => ({ of: async () => succeeded(kelvin), moved: hear => { tell = hear; return () => { tell = () => {}; }; } }) } } });
+  const next = (id: string, gives: 'testWind' | 'testWoods', from: 'testWarmth' | 'testWind') => base(id, { reads: [from], gives: { [gives]: { from: [from], open: async (take: Take) => ({
+    of: async (asked: PlaceAsked) => { const below = await take(from); return below.ok ? below.value.of(asked).then(told => told.ok ? succeeded(told.value + 1) : told) : below; } }) } } });
+  const reader = base('reader', { reads: ['testWoods'] }), take = facesFor([sun, next('air', 'testWind', 'testWarmth'), next('woods', 'testWoods', 'testWind'), reader], HERE)(reader);
+  const woods = await take('testWoods');
+  if (!woods.ok) throw Error('no woods');
+  expect(await woods.value.of(ANYWHERE)).toEqual(succeeded(282));
+  const heard: (readonly string[])[] = [], stop = woods.value.moved!(places => { heard.push(places); });
+  await settle();
+  kelvin = 300;
+  tell(['10/1/2/3/0>8/1/2/3/4']);
+  expect(heard).toEqual([['10/1/2/3/0>8/1/2/3/4']]);
+  expect(await woods.value.of(ANYWHERE)).toEqual(succeeded(302));
+  stop();
+  tell(['10/1/2/3/0']);
+  expect(heard).toHaveLength(1);
 });
 
 it('loads a system when first asked for: roots at the start, the rest when its parent opens, and one that is off never', async () => {
@@ -122,20 +150,24 @@ it('loads a system when first asked for: roots at the start, the rest when its p
   expect(worlds.late).toEqual(['root']);
   await settle();
   expect([loaded, worlds.late, woken]).toEqual([['root'], [], 1]);
-  const picture = (own: string[]) => {
+  const picture = (own: string[], resolved = true) => {
     worlds.begin(request);
     const { roots, levels } = worlds.levels(asked), all: Record<string, WorldLevel<Cell>> = { systems: level(own), ...levels };
     worlds.hang(all);
-    return { roots, children: all.systems!.children({ address: 'x' }, eye) };
+    const item = { address: 'x' }, systems = all.systems!;
+    const children = systems.children(item, eye);
+    expect(children).toEqual(own);
+    return { roots, children: resolved ? [...children, ...systems.attached?.(item, eye) ?? []] : children };
   };
-  expect(picture([])).toEqual({ roots: ['root'], children: [] });
+  expect(picture([], false)).toEqual({ roots: ['root'], children: [] });
   await settle();
   expect(loaded).toEqual(['root']);
   expect(picture(['ground'])).toEqual({ roots: ['root'], children: ['ground'] });
   await settle();
   expect(loaded).toEqual(['root', 'hung']);
   expect(picture(['ground'])).toEqual({ roots: ['root'], children: ['ground', 'hung'] });
-  expect(picture([]).children).toEqual([]);
+  expect(picture([], false).children).toEqual([]);
+  expect(picture([]).children).toEqual(['hung']);
 });
 
 it('keeps the order of ids whatever arrives first, and what was put by hand before a system came', async () => {
@@ -238,7 +270,7 @@ it('does not compile a wrong plug', () => {
     // @ts-expect-error a face is one that somebody wrote down
     { ...base('a'), reads: ['nothing'] } satisfies Plug,
     // @ts-expect-error a giver gives the whole face
-    { ...base('a'), gives: { testWarmth: { open: async () => ({ speed: () => 1 }) } } } satisfies Plug,
+    { ...base('a'), gives: { testWarmth: { open: async () => ({ kelvin: 1 }) } } } satisfies Plug,
     // @ts-expect-error a verb answers with a Result
     { ...base('a'), verbs: [{ name: 'a', help: '', example: '', answer: async () => 1 }] } satisfies Plug,
   ];

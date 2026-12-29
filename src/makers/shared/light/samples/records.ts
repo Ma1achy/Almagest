@@ -8,6 +8,7 @@ import { places } from '../../../../universe/systems/orbits/orbit';
 import { AU, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M, bodyOf, stars } from '../../../../universe/systems/record';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import type { PhysicalLightRecord } from '../records';
+import { JUPITER_KG } from '../adapters/worlds';
 import { sampleGalaxy } from './galaxy';
 
 function resolveGeneratedSystem(systemSeed: number, how: Common) {
@@ -134,7 +135,7 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         address: trimmed,
         seed: seed + 41,
         worldMake: isGiant ? 'giant' : 'sea',
-        massKg: isGiant ? 1.898e27 : EARTH_KG,
+        massKg: isGiant ? JUPITER_KG : EARTH_KG,
         radiusM: isGiant ? 6.9911e7 : EARTH_M,
         warmthK: isGiant ? 124 : 288,
         pressurePa: isGiant ? 1e5 : 101325,

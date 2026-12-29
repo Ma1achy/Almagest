@@ -11,7 +11,7 @@ import { divideSky, Picture } from '../../../../src/session/sky/picture';
 import { SkySearch } from '../../../../src/session/sky/search';
 import { pickRows } from '../../../../src/universe/catalogue/index';
 import { packSky, unpackSky } from '../../../../src/universe/sky/opening';
-import { Found, FADE_IN_MS } from '../../../../src/universe/catalogue/found';
+import { Found, FADE_IN_MS } from '../../../../src/universe/catalogue/light/found';
 import { HOME } from '../../../../src/universe/address/home';
 import type { Cone, Vec3 } from '../../../../src/universe/interface';
 import { TODAY } from '../../../../src/universe/time/now';

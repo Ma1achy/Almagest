@@ -46,7 +46,7 @@ it('keeps the scale and position of an older orbit link that only carried zoom',
 
 it('a miss only says what happened, without opening a visit or clearing an exact position', async () => {
   const session = page(), { opened } = valueOf(await openAddress(destination));
-  Object.assign(session, { opening: opened });
+  session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   Object.assign(session.hosts, { flat: { heldStars: () => [], inquire: async () => ({ ok: true, value: null }) } });
   const steer = new BareSteer(session);
   const visit = vi.spyOn(session, 'visit'), leave = vi.spyOn(session, 'leave');
@@ -63,7 +63,7 @@ it('a miss only says what happened, without opening a visit or clearing an exact
 
 it('releasing system controls never writes the camera, even after a change of lens', async () => {
   const session = page(), { opened } = valueOf(await openAddress(destination));
-  Object.assign(session, { opening: opened });
+  session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const travel = await session.visit();
   travel.stars.open(star);
   travel.go('');
@@ -75,7 +75,7 @@ it('releasing system controls never writes the camera, even after a change of le
 
 it('the Galaxy button flies out even if the visit began inside the saved system', async () => {
   const session = page(), { opened } = valueOf(await openAddress(destination));
-  Object.assign(session, { opening: opened });
+  session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const { camera } = session;
   Object.assign(camera, { mode: 'fly', flyPos: [...star.at], fovYDeg: 37 });
   const travel = await session.visit();

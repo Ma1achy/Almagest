@@ -2,11 +2,13 @@ import { BoundedMap } from '../../../core/memory/cache';
 import { type Vector3, len, sub, type Turn, mul, into, dot, along, outOf, aside } from './geometry/vec';
 import type { Stuff } from '../../../core/physics/matter/types';
 import { type Shape, boundOf, type Cone, gap, out, type Kind, gapLine } from './geometry/shapes';
-import { type Bodies, boxed, backOf, crossed } from './geometry/bodies';
-import { type Relief, Ground, gapTriangle, off, NOT_MADE, ROCK, type Matter } from './ground';
+import { boxed, backOf, crossed } from './geometry/bodies';
+import { type Relief, Ground, gapTriangle, off, NOT_MADE, ROCK, type Matter } from './ground/triangles';
 import type { Metres } from '../../../core/units';
 import { cellsOf } from './cells';
-import { ballEntry } from './ground-contact';
+import { ballEntry } from './ground/contact';
+import type { Put } from '../../run/things/solid';
+export type { Put } from '../../run/things/solid';
 
 export interface Body { r: number; tall: number; up: Vector3 }
 export interface Touch {
@@ -29,7 +31,6 @@ export const group = (name: string, shapes: readonly Shape[]): Group => {
   return { name, c, r: Math.max(0, ...b.map(x => len(sub(x.c, c)) + x.r)), shapes };
 };
 export interface Mover { address: string; r: number; shapes: readonly Shape[]; pose(step: number): { at: Vector3; turn: Turn } }
-export interface Put { name: string; what: string; stuff?: Stuff; at: Vector3; r: number; rows: Turn; bodies: Bodies; part: number }
 export interface Cave { c: Vector3; r: number; hollows: readonly Cone[]; what?: string; stuff?: Stuff }
 
 export interface Contents { relief: Relief; strewn?: readonly Strewn[]; groups?: readonly Group[]; movers?: readonly Mover[]; caves?: readonly Cave[] }

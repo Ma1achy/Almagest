@@ -1,3 +1,4 @@
+import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { broken } from '../../../core/result';
 import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
 import { radiance } from '../../../core/physics/light/planck';
@@ -8,7 +9,15 @@ import { FramesNow } from '../camera/flight/frames-now';
 import { groundOf } from '../../simulate/surface/frame';
 import type { Cell, WorldLevel } from './world';
 
+export interface SystemView { scene: BodyScene; frames: FlightFrames }
+
+export interface SystemStar extends Cell {
+  chart?: ChartedBodies;
+  materialize(): SystemView | undefined;
+}
+
 export interface GroundBody extends Cell {
+  chart?: ChartedBodies;
   sphere: Sphere;
   system: Frame;
   own?: Frame;
@@ -36,14 +45,15 @@ export function heatColour(temperatureK: number) {
   return linear.reduce((ink, x, i) => (ink | Math.round(255 * (x / most) ** (1 / 2.2)) << (8 * i)) >>> 0, 0xff000000);
 }
 
-export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => number, charts?: ReadonlyMap<string, ChartedBodies>): WorldLevel<GroundBody> {
-  const chart = scene && charts?.get(scene.frame.id);
-  const ballPx = (sun: boolean) => chart ? systemMarkPx / 2 : leastPx ? leastPx(sun) / 2 : 1;
+export function systems(leastPx: ((sun: boolean) => number) | undefined, groundAvailable: boolean): WorldLevel<GroundBody, SystemStar> {
+  const ballPx = (sun: boolean, chart?: ChartedBodies) => chart ? systemMarkPx / 2 : leastPx ? leastPx(sun) / 2 : 1;
   return {
     steady: true,
-    *here(_, eye) {
-      if (!scene) return;
-      const { camera, frames, focalPx } = eye;
+    *here(parent, eye) {
+      const made = parent.materialize();
+      if (!made) return;
+      const { scene, frames } = made, { chart } = parent;
+      const { camera, focalPx } = eye;
       const now = new FramesNow(camera, frames, scene.time);
       const local = now.in(scene.frame.id);
       if (!local) broken('Supply the system frame');
@@ -52,9 +62,9 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
         const distanceM = ground ? Math.hypot(...ground.eye) : Math.hypot(...local.eye.map((x, i) => x - sphere.position[i]!));
         const view = ground ? { eye: ground.eye.map(x => x / 1000) as Vec3, axes: ground.axes as [Vec3, Vec3, Vec3],
           widthPx: camera.width, heightPx: camera.height, focalPx } : undefined;
-        const address = [eye.address, scene.frame.id, sphere.id].join('/');
-        const body = { address, sphere, own, view, system: scene.frame, distanceM, ring: false };
-        const resolved = sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined);
+        const address = [parent.address, sphere.id].join('/');
+        const body = { address, chart, sphere, own, view, system: scene.frame, distanceM, ring: false };
+        const resolved = sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined, chart);
         chart?.spheres.set(sphere.id, sphere);
         if (resolved) chart?.resolved.add(sphere.id);
         yield body;
@@ -66,8 +76,8 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
       const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
       return { radiusM, distanceM, errorM: patchable ? radiusM / LAND_PX : 0 };
     },
-    children: body => body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
-    flat({ sphere, system, own, ring: isRing }, _, out, radiusPx) {
+    children: body => groundAvailable && body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
+    flat({ sphere, chart, system, own, ring: isRing }, _, out, radiusPx) {
       if (chart && !isRing && !chart.resolved.has(sphere.id)) return;
       const { position, radiusM } = sphere;
       const sun = sphere.albedo === undefined, colour = sun ? heatColour(sphere.temperatureK) : planetColour;

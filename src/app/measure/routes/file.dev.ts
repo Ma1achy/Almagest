@@ -1,7 +1,7 @@
 import { attempt, attemptAsync, succeeded } from '../../../core/result';
 import { unusable } from '../../../session/agent-tools/answer';
 import { downloadBlob } from '../../../ui/picture/download';
-import type { PageAsk } from '../../../ui/page/verbs.dev';
+import type { MeasureAsk } from '../visit.dev';
 import { bench } from './route.dev';
 
 async function chosenFile(name: string) {
@@ -19,7 +19,7 @@ async function chosenFile(name: string) {
   return attemptAsync(() => file.text(), cause => ({ kind: 'usage', say: 'Could not read ' + name + '. ' + String(cause) } as const));
 }
 
-export async function benchFile(ask: PageAsk) {
+export async function benchFile(ask: MeasureAsk) {
   const { request } = ask, { flags } = request;
   const against = flags.against && !flags.against.startsWith('{') ? await chosenFile(flags.against) : succeeded(flags.against);
   if (!against.ok) return against;

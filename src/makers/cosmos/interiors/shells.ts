@@ -9,11 +9,11 @@ export function rockyZones(
   layers: ReturnType<typeof rockyLayers>,
   core: ReturnType<typeof coreState>,
 ) {
-  const { meanRadiusM, meanDensity, surfaceFluxWm2 } = surface;
+  const { ironShare, meanRadiusM, meanDensity, surfaceFluxWm2 } = surface;
   const { coreInv, mantleInv, crustInv, waterInv, crustThickM, grid, coreRadiusM, rockTopM } = layers;
   const {
     innerCoreRadiusM, perovskiteRadiusM, iceShellThicknessM, oceanBottomRadiusM,
-    hasOcean, hasHighPressureIce, convectiveCoreW
+    hasOcean, highPressureIceTopM, convectiveCoreW
   } = core;
   const zones: ShellZone[] = [];
   const pushZone = (z: ShellZone) => {
@@ -38,7 +38,7 @@ export function rockyZones(
         innerRadiusM: 0,
         outerRadiusM: innerCoreRadiusM,
         massShare: massBetween(0, innerCoreRadiusM),
-        matter: 'iron-nickel',
+        matter: ironShare === 1 ? 'iron' : 'iron-nickel',
         phase: 'solid',
         convection: 'conductive',
         burning: 'none',
@@ -53,7 +53,7 @@ export function rockyZones(
         innerRadiusM: innerCoreRadiusM,
         outerRadiusM: coreRadiusM,
         massShare: massBetween(innerCoreRadiusM, coreRadiusM),
-        matter: 'iron-alloy',
+        matter: ironShare === 1 ? 'iron' : 'iron-alloy',
         phase: 'liquid',
         convection: convectiveCoreW > 0 ? 'convective' : 'conductive',
         burning: 'none',
@@ -129,17 +129,17 @@ export function rockyZones(
 
   if (meanRadiusM > rockTopM + 1) {
     const oceanTopR = meanRadiusM - iceShellThicknessM;
-    if (hasHighPressureIce && oceanBottomRadiusM > rockTopM + 1) {
+    if (highPressureIceTopM > rockTopM + 1) {
       pushZone({
         name: 'High-pressure ice',
         innerRadiusM: rockTopM,
-        outerRadiusM: oceanBottomRadiusM,
-        massShare: massBetween(rockTopM, oceanBottomRadiusM),
+        outerRadiusM: highPressureIceTopM,
+        massShare: massBetween(rockTopM, highPressureIceTopM),
         matter: 'high-pressure-ice',
         phase: 'solid',
         convection: 'convective',
         burning: 'none',
-        meanDensityKgM3: meanRhoBetween(rockTopM, oceanBottomRadiusM),
+        meanDensityKgM3: meanRhoBetween(rockTopM, highPressureIceTopM),
         electricalConductivitySm: 1e-2,
         elements: waterInv,
       });
@@ -147,21 +147,21 @@ export function rockyZones(
     if (hasOcean && oceanTopR > oceanBottomRadiusM + 1) {
       pushZone({
         name: iceShellThicknessM > 1 ? 'Subsurface ocean' : 'Global ocean',
-        innerRadiusM: hasHighPressureIce ? oceanBottomRadiusM : rockTopM,
+        innerRadiusM: oceanBottomRadiusM,
         outerRadiusM: oceanTopR,
-        massShare: massBetween(hasHighPressureIce ? oceanBottomRadiusM : rockTopM, oceanTopR),
+        massShare: massBetween(oceanBottomRadiusM, oceanTopR),
         matter: 'water-ocean',
         phase: 'liquid',
         convection: 'convective',
         burning: 'none',
-        meanDensityKgM3: meanRhoBetween(hasHighPressureIce ? oceanBottomRadiusM : rockTopM, oceanTopR),
+        meanDensityKgM3: meanRhoBetween(oceanBottomRadiusM, oceanTopR),
         // source: Hand & Chyba 2007 Icarus 189, 424 saline subsurface ocean conductivity ~0.5-3 S/m
         electricalConductivitySm: 2.5,
         elements: waterInv,
       });
     }
     if (iceShellThicknessM > 1) {
-      const iceInner = hasOcean ? oceanTopR : rockTopM;
+      const iceInner = hasOcean ? oceanTopR : highPressureIceTopM;
       pushZone({
         name: 'Ice shell',
         innerRadiusM: iceInner,

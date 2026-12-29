@@ -1,6 +1,6 @@
 import { protonLIS, electronLIS } from '../../../../../core/physics/light/spectrum/cosmic-rays';
 import type { GalaxyLaws } from '../face';
-import { clamp } from './inventory';
+import { clamp } from '../../../../../core/math/vec';
 import type { CosmicRayPlaceState, GasPhaseState, MagneticFieldPlaceState } from '../types';
 
 const PROTON_1GEV_LIS = protonLIS(1);

@@ -1,6 +1,6 @@
 import { NEAR_MPC } from '../../universe/catalogue/companions';
 import type { FirstSky } from '../../universe/sky/opening';
-import { Found } from '../../universe/catalogue/found';
+import { Found } from '../../universe/catalogue/light/found';
 import type { Cone, Place } from '../../universe/interface';
 import type { Now } from '../../universe/time/now';
 import type { Pool } from '../../universe/web/pool';

@@ -34,10 +34,16 @@ describe('what a verb says it did has happened', () => {
     expect((await ask('speed')).speedMs).toBeCloseTo(afterMs, 6);
   });
   it('set and read', async () => {
+    expect((await where()).mode).toBe('orbit');
+    await expect(ask('set camera.fovYDeg 40')).rejects.toThrow(/fly mode/);
+    await ask('tp 1 2 3');
+    expect((await where()).mode).toBe('fly');
+    await expect(ask('set camera.zoom 2')).rejects.toThrow(/orbit mode/);
     await ask('set camera.fovYDeg 40');
     expect(await ask('read camera.fovYDeg')).toBe(40);
     await expect(ask('set camera.fovYDeg 400')).rejects.toThrow(/0.001 to 170/);
     await expect(ask('set camera.colour 4')).rejects.toThrow(/Unknown setting/);
+    await done('orbit');
   });
   it('debug', async () => {
     await ask('debug on');
@@ -70,9 +76,10 @@ describe('what a verb says it did has happened', () => {
   it('survey', async () => expect((await ask('survey systems --n 5')).rows).toHaveLength(5));
 });
 
-it('the doctor says in ten lines what is healthy, late or fails', async () => {
+it('the doctor says a line for each part, what is healthy, late or fails', async () => {
   const words = ['doctor'], told = await answerFor(parse(['doctor']), words, engine);
-  expect(told.data.lines).toHaveLength(10);
+  expect(told.data.lines).toHaveLength(told.data.checks.length);
+  expect(told.data.checks.map(check => check.of)).toEqual(expect.arrayContaining(['graphics', 'frames', 'errors', 'the clock', 'memory', 'systems']));
   expect(told.data.lines.join('\n')).toMatch(/late +what is wanted: \d+ late/);
   expect(told.summary.fails).toBe('nothing');
 });

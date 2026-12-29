@@ -11,13 +11,12 @@ import { seen, type Seen } from '../../engine/run/things/items';
 import type { Cell, WorldLevel } from '../../engine/render/level/world';
 import type { AnyKind, Cell as GroundCell } from '../../engine/run/things/kind';
 import { placing, settingsOf } from '../../engine/run/things/place';
-import { nearGrounds } from '../../engine/simulate/surface/level/near-grounds';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { MARK_PX, Skeletons, type Plant } from '../skeletons';
-import { Things } from '../../engine/run/things';
+import { Things, type Chosen } from '../../engine/run/things';
 import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/choice';
 import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open-world';
-import type { NearGround } from '../../engine/run/things/place';
+import { groundsInView, type SeenGrounds } from './placement-view';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
@@ -40,7 +39,7 @@ export class FlatThings implements OpenWorld {
   private readonly places = placing(WORLD_KINDS);
   private batch = false;
   readonly skeletons: Skeletons;
-  private ahead?: { eyes?: readonly EyeThen[]; grounds: NearGround[] };
+  private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
   constructor(private readonly jobs: Jobs, wake: () => void) {
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
@@ -68,9 +67,9 @@ export class FlatThings implements OpenWorld {
     this.hand = hand;
   }
 
-  begin({ items }: BareRequest) { if (items) this.set(items); }
-  levels({ request, camera, bodies, shot }: WorldAsk) {
-    return { things: this.level(bodies, camera, request.ahead, !shot || shot.things, shot?.byKind) };
+  begin({ items }: BareRequest) { this.count = 0; if (items) this.set(items); }
+  levels({ request, camera, bodies, shot, systems }: WorldAsk) {
+    return { things: this.level(bodies, camera, request.ahead, !shot || shot.things, shot?.byKind, systems) };
   }
 
   about(key: string) {
@@ -81,32 +80,35 @@ export class FlatThings implements OpenWorld {
   get faults() { return this.jobs.faults; }
   count = 0;
 
-  level(scene: BodyScene | null, camera: CameraState, ahead: readonly EyeThen[] | undefined, shown: boolean, byKind?: ByKind): WorldLevel<Cell> {
-    this.count = 0;
+  level(scene: BodyScene | null, camera: CameraState, ahead: readonly EyeThen[] | undefined, shown: boolean, byKind?: ByKind, systems?: WorldAsk['systems']): WorldLevel<Cell> {
     return {
       here: (_, eye) => scene ? [{ address: `${eye.address}/${scene.frame.id}/things` }] : [],
       size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }),
       children: () => [],
       flat: ({ address }, { frames }, out) => {
         this.batch = !!byKind;
-        const now = scene && this.place(scene, camera, frames, ahead);
+        const now = scene && this.place(scene, camera, frames, ahead, systems);
         if (!now || !shown) return;
-        this.count = this.draw(out, camera, now, byKind ?? new Map());
+        this.count += this.draw(out, camera, now, byKind ?? new Map());
         return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...Array.from({ length: this.skeletons.missing }, (_, i) => `${address}/plant ${i + 1}`)];
       },
     };
   }
 
-  private place(scene: BodyScene, camera: CameraState, frames: FlightFrames, eyes?: readonly EyeThen[]) {
+  private place(scene: BodyScene, camera: CameraState, frames: FlightFrames, eyes?: readonly EyeThen[], systems?: WorldAsk['systems']) {
     const { things, jobs } = this;
-    things.follow(WORLD_KINDS, scene);
-    if (things.none) return;
-    const now = new FramesNow(camera, frames, scene.time);
-    const { on, grounds } = nearGrounds(scene, now, frames, WORLD_KINDS, things.chosen, () => jobs);
-    if (this.ahead?.eyes !== eyes) this.ahead = { eyes, grounds: (eyes ?? []).flatMap(({ bodies, camera, frames }) => bodies ?
-      nearGrounds(bodies, new FramesNow(camera, frames, bodies.time), frames, WORLD_KINDS, things.chosen, () => jobs).grounds : []) };
-    things.placer.update(on, grounds, k => settingsOf(k, things.chosen[k.with ?? k.id]), () => jobs, this.places, undefined, cameraFocalPx(camera), this.ahead?.grounds);
-    return now;
+    const other = [...systems?.values() ?? []].flatMap(view => view.scene.frame.id === scene.frame.id ? [] : [{ bodies: view.scene, camera, frames: view.frames }]);
+    const seen = groundsInView(things, [{ bodies: scene, camera, frames }, ...other], jobs);
+    if (!this.ahead || this.ahead.eyes !== eyes || this.ahead.override !== things.override) {
+      const views = (eyes ?? []).flatMap(({ bodies, camera, frames }) => bodies ? [{ bodies, camera, frames }] : []);
+      this.ahead = { eyes, override: things.override, seen: groundsInView(things, views, jobs) };
+    }
+    const ahead = this.ahead.seen;
+    things.placer.update([...new Set([...seen.kinds, ...ahead.kinds])], seen.grounds, (kind, ground) => {
+      const chosen = (seen.choices.get(ground) ?? ahead.choices.get(ground))?.[kind.with ?? kind.id];
+      return chosen ? settingsOf(kind, chosen) : undefined;
+    }, () => jobs, this.places, undefined, cameraFocalPx(camera), ahead.grounds);
+    return new FramesNow(camera, frames, scene.time);
   }
 
   private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {

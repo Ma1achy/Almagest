@@ -4,6 +4,10 @@ export default {
   id: 'galaxy-laws',
   name: 'Galaxy laws',
   ticket: 'galaxy-laws',
+  reads: ['galaxy'],
+  gives: {
+    galaxy: { open: async (_take, universe) => (await import('./catalogue')).catalogueGalaxyLaws(universe) },
+  },
   fields: {
     open: async () => {
       const [{ galaxyFields }, { nebulaFields }] = await Promise.all([
@@ -42,11 +46,8 @@ export default {
     { order: 35, id: 'sums', label: 'Grouped regions', sentence: 'Count records of unresolved regions read from march lists.' },
   ],
   verbs: [{
-    name: 'galaxy-laws', calculates: true, words: 'at|field', inputs: 'action record x y z?', actions: { at: [4, 4], field: [3, 4] }, example: 'galaxy-laws at milky-way 8.2 0 0',
-    help: 'What a galaxy has at a place in kpc (at RECORD X Y Z), or one quantity on a slice (field RECORD QUANTITY face|edge [cells])',
-    answer: async ({ args }) => {
-      const { galaxyLawsAsk, sayLawsError } = await import('./fields'), answer = galaxyLawsAsk(args);
-      return answer.ok ? answer : { ok: false, error: { kind: 'usage', say: sayLawsError(answer.error) } };
-    },
+    name: 'galaxy-laws', calculates: true, words: 'at|field', inputs: 'action galaxy? x y z?', actions: { at: [3, 4], field: [2, 4] }, example: 'galaxy-laws at milky-way 8.2 0 0',
+    help: 'Sample a place in kpc (at [GALAXY] X Y Z) or a slice (field [GALAXY] QUANTITY face|edge [cells]). Choose a galaxy by address or use the visit.',
+    answer: async ask => (await import('./fields')).galaxyLawsAsk(ask),
   }],
 } satisfies Plug;

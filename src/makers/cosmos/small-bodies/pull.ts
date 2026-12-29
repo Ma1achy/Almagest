@@ -1,3 +1,4 @@
+import { acos, atan2, log } from '../../../core/math/det';
 import { direction, faceOf, onFace } from '../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
@@ -92,7 +93,7 @@ export function pullOf(far: (d: Vector3) => number, massKg: number, periodS = In
     const l = r.map(len);
     const g: Vector3 = [0, 0, 0];
     for (const { a, b, l: e, n, side } of pairs) {
-      const L = Math.log((l[a]! + l[b]! + e) / Math.max(l[a]! + l[b]! - e, 1e-12 * e));
+      const L = log((l[a]! + l[b]! + e) / Math.max(l[a]! + l[b]! - e, 1e-12 * e));
       for (let k = 0; k < 2; k++) {
         const s = L * dot(side[k]!, r[a]!);
         const m = n[k]!;
@@ -104,7 +105,7 @@ export function pullOf(far: (d: Vector3) => number, massKg: number, periodS = In
     faces.forEach(([a, b, c], f) => {
       const A = r[a]!, B = r[b]!, C = r[c]!;
       const up = dot(A, cross(B, C));
-      const w = 2 * Math.atan2(
+      const w = 2 * atan2(
         up,
         l[a]! * l[b]! * l[c]! + l[a]! * dot(B, C) + l[b]! * dot(C, A) + l[c]! * dot(A, B),
       );
@@ -117,13 +118,15 @@ export function pullOf(far: (d: Vector3) => number, massKg: number, periodS = In
     return scale(g, G * density);
   };
 
-  const turn = Number.isFinite(periodS) && periodS !== 0 ? (2 * Math.PI / periodS) ** 2 : 0;
+  const omega = 2 * Math.PI / periodS;
+  const turn = Number.isFinite(periodS) && periodS !== 0 ? omega * omega : 0;
   const atPoint = (p: Vector3): Vector3 => {
     const g = gravAt(p);
     return [g[0] + turn * (p[0] - middle[0]), g[1] + turn * (p[1] - middle[1]), g[2]];
   };
 
-  const kept = new Float64Array(6 * (KEPT + 1) ** 2 * 3);
+  const keptSide = KEPT + 1;
+  const kept = new Float64Array(6 * keptSide * keptSide * 3);
   for (let f = 0, o = 0; f < 6; f++) {
     for (let j = 0; j <= KEPT; j++) {
       for (let i = 0; i <= KEPT; i++, o += 3) {
@@ -176,10 +179,10 @@ export function slopeAgainstPull(far: (d: Vector3) => number, pull: PullField, d
   const up: Vector3 = pullMs2 > 0 ? scale(g, -1 / pullMs2) : d;
   const normal = surfaceNormal(far, d);
   const cosSlope = Math.min(1, Math.max(-1, dot(normal, up)));
-  const slopeRad = Math.acos(cosSlope);
+  const slopeRad = acos(cosSlope);
   const sinSlope = Math.sqrt(Math.max(0, 1 - cosSlope * cosSlope));
   const tangent = cosSlope > 1e-6 ? sinSlope / cosSlope : Infinity;
-  const tiltRad = Math.acos(Math.min(1, Math.max(-1, dot(up, d))));
+  const tiltRad = acos(Math.min(1, Math.max(-1, dot(up, d))));
   const proj = add(g, scale(normal, -dot(g, normal)));
   const pl = len(proj);
   const downhill: Vector3 = pl > 1e-12 ? scale(proj, 1 / pl) : [0, 0, 0];

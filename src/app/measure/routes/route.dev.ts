@@ -6,10 +6,10 @@ import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { openCatalogue } from '../../../universe/catalogue';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
 import { resolveStar } from '../../../search/distance/far';
-import { specOf } from '../../../search/find';
+import { specOf } from '../../../search/find/match';
 import { galaxyIn } from '../../../session/galaxy/frame';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
-import type { PageAsk } from '../../../ui/page/verbs.dev';
+import { type MeasureAsk } from '../visit.dev';
 import { eyeOf, visitEye } from '../../flight/eye';
 import { LEAST_GROUPS } from '../bench/compare.dev';
 import { SCENES, SCENE_SET, MOVES } from '../bench/scenes.dev';
@@ -24,7 +24,7 @@ const motions = ['rest', 'travel'] as const;
 const routes = ['all', ...SCENES.map(p => p.id), ...Object.keys(aliases)];
 const limitS = 60;
 
-export async function bench({ session, request: { live, args, flags, seed, how } }: PageAsk): Answer {
+export async function bench({ session, request: { live, args, flags, seed, how } }: MeasureAsk): Answer {
   const [route = ''] = args, runs = Number(flags.runs ?? LEAST_GROUPS);
   if (route === 'list' && args.length === 1) return succeeded({ routes, motions, lines: [routes.join(', ')] });
   if (args.length !== 1 || !routes.includes(route)) return unusable('Choose a route with bench list');

@@ -20,7 +20,7 @@ export const MINERAL = {
   wood: [0.22, 0.26, 0.30, 0.34, 0.37, 0.39, 0.41],
 } as const;
 export type Mineral = keyof typeof MINERAL;
-const ks = (r: number) => (1 - r) ** 2 / (2 * r), unks = (k: number) => 1 + k - Math.sqrt(k * k + 2 * k);
+const ks = (r: number) => (1 - r) * (1 - r) / (2 * r), unks = (k: number) => 1 + k - Math.sqrt(k * k + 2 * k);
 export const blend = (m: Partial<Record<Mineral, number>>, size = 1): RGB => { const k = Object.entries(m) as [Mineral, number][], sum = k.reduce((a, b) => a + b[1], 0); return toRgb(um => unks(k.reduce((a, [n, w]) => a + w / sum * ks(at7(MINERAL[n], um)), 0) * Math.sqrt(size))); };
 
 export function parentRock(crust: Inventory | undefined, stone: Partial<Record<Mineral, number>>) {

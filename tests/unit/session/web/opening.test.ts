@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import { FlatView } from '../../../../src/engine/render/debug-picture/view';
 import { positionAt } from '../../../../src/core/physics/frames/coordinates';
-import type { WebTile } from '../../../../src/engine/simulate/web/work';
+import type { TileAnswer } from '../../../../src/engine/simulate/web/work';
 import { WebTree } from '../../../../src/engine/render/web/tree';
 import { webMarkAddress } from '../../../../src/engine/render/web/mark-address';
 import { openAddress } from '../../../../src/session/workers/address';
@@ -90,7 +90,7 @@ it('keeps the displaced opening tile without asking to make it again', async () 
   const { scene } = opened.frames, eye = positionAt(scene, [0, 0, 0]);
   const positionMpc = scene.cell.map((cell, axis) => cell + scene.offset[axis]! / scene.parent!.cellSize);
   expect(awayMpc(near.key, positionMpc)).toBeGreaterThan(0);
-  const ask = vi.fn(() => new Promise<WebTile>(() => {}));
+  const ask = vi.fn(() => new Promise<TileAnswer>(() => {}));
   const web = new EndlessWeb(ask, undefined, { reach: [0, 0, 0, 0, 0, 0, 0] });
   web.prime(near.key, near, now);
   web.look(eye, { epoch: now });

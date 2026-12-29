@@ -1,6 +1,12 @@
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { Address } from '../interface';
-import type { Answer } from '../address/faces';
+import type { Eye } from '../ages/seen';
+import type { Answer, UniverseAsked } from '../address/faces';
+
+export interface WebRequest extends UniverseAsked {
+  readonly mode?: Eye['mode'];
+  readonly stoppedAt?: Eye['stoppedAt'];
+}
 
 export interface GalaxyNear { readonly address: Address; readonly atMpc: Vec3; readonly haloMassSun: number; readonly starMassSun: number }
 export interface WebAround {

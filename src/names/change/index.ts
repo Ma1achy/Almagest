@@ -1,9 +1,10 @@
 import {
   addressKey, bodyAddrKey, cloneAddress, galaxyAddrKey, groundAddrKey, groundTileKey, starAddrKey, type ChangeAddress, type GroundTileId,
 } from './address';
-import { changeTargetKey, cloneChange, isTile, type ChangeItem, type ChangeRecord, type ChangeValue } from './record';
+import { changeTargetKey, cloneChange, isTile, registeredField, type ChangeItem, type ChangeRecord, type ChangeValue } from './record';
 import { cloneGroundTile, type GroundTileDiff } from '../place/ground-tile';
 import type { GalaxyAt } from '../../universe/address/index';
+import { holds } from '../../universe/address/place-key';
 import type { StarAt } from '../place/where';
 
 export type StarKeyed = Pick<StarAt, 'in' | 'seed' | 'at'>;
@@ -20,19 +21,30 @@ export class ChangeIndex {
   private readonly starsOf = new Map<string, Set<string>>();
   private readonly tiles = new Map<string, Map<string, GroundTileDiff>>();
   private readonly cells = new Map<string, Set<string>>();
+  private readonly addresses = new Map<string, Set<string>>();
+
+  constructor(private readonly changing: (key: string) => void) {}
 
   get size() { return this.all.size; }
   get(key: string) { return this.all.get(key); }
 
   put(key: string, item: ChangeItem | undefined): void {
+    this.changing(key);
     const was = this.all.get(key);
     if (was) this.index(key, was, false);
     if (item) { this.all.set(key, item); this.index(key, item, true); } else this.all.delete(key);
   }
-  clear() { this.all.clear(); this.galaxies.clear(); this.stars.clear(); this.starsOf.clear(); this.tiles.clear(); this.cells.clear(); }
+  clear() {
+    for (const key of this.all.keys()) this.changing(key);
+    this.all.clear(); this.galaxies.clear(); this.stars.clear(); this.starsOf.clear(); this.tiles.clear(); this.cells.clear(); this.addresses.clear();
+  }
 
   private index(key: string, item: ChangeItem, add: boolean) {
     const a: ChangeAddress = item.address;
+    const address = addressKey(a), keys = this.addresses.get(address);
+    if (add && keys) keys.add(key);
+    else if (add) this.addresses.set(address, new Set([key]));
+    else if (keys?.delete(key) && !keys.size) this.addresses.delete(address);
     if (!a.star) {
       const g = galaxyAddrKey(a.galaxy); let m = this.galaxies.get(g);
       if (add) { if (!m) this.galaxies.set(g, m = new Map()); m.set((item as ChangeRecord).field, item as ChangeRecord); }
@@ -63,7 +75,7 @@ export class ChangeIndex {
 
   galaxy(g: GalaxyAt): ReadonlyMap<string, ChangeRecord> | undefined { return this.galaxies.get(galaxyAddrKey(g)); }
   galaxyValues(g: GalaxyAt, into: Record<string, ChangeValue> = {}): Record<string, ChangeValue> {
-    for (const [field, rec] of this.galaxy(g) ?? []) if (rec.op === 'set' && rec.value !== undefined) into[field] = rec.value;
+    for (const [field, rec] of this.galaxy(g) ?? []) if (rec.op === 'set' && rec.value !== undefined && !registeredField(field)) into[field] = rec.value;
     return into;
   }
   starKeys(g: GalaxyAt, s: StarKeyed): ReadonlySet<string> | undefined { return this.stars.get(starAddrKey(g, s))?.keys; }
@@ -72,13 +84,14 @@ export class ChangeIndex {
     return into;
   }
   tile(g: GalaxyAt, s: StarKeyed, body: string, ground: GroundTileId) { return this.tiles.get(bodyAddrKey(g, s, body))?.get(groundTileKey(ground)); }
-  tilesOf(g: GalaxyAt, s: StarKeyed, body: string) { return this.tiles.get(bodyAddrKey(g, s, body)); }
+  tilesAt(address: string) { return this.tiles.get(address); }
+  exact(address: string) { return this.addresses.get(address); }
   cell(g: GalaxyAt, s: StarKeyed, body: string, ground: GroundTileId) { return this.cells.get(groundAddrKey(g, s, body, ground)); }
   under(a: ChangeAddress): string[] {
     const prefix = addressKey(a), out: string[] = [];
     for (const key of a.star ? this.starKeys(a.galaxy, a.star) ?? [] : this.all.keys()) {
       const x = this.all.get(key)!, at = isTile(x) ? `${groundAddrKey(x.address.galaxy, x.address.star, x.address.body, x.address.ground)}` : addressKey(x.address);
-      if (at === prefix || at.startsWith(prefix + '\0')) out.push(key);
+      if (holds(prefix, at)) out.push(key);
     }
     return out;
   }

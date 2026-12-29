@@ -1,4 +1,12 @@
 import type { FlatTime } from './time.gpu';
+import type { PictureMatter } from '../matter/surface/binding.gpu';
+
+export interface PicturePass {
+  readonly pass: GPURenderPassEncoder;
+  readonly views: GPUBuffer;
+  readonly material: ReturnType<PictureMatter['begin']>;
+  readonly bindMatter: ReturnType<PictureMatter['forPass']>;
+}
 
 export class FlatPasses {
   private readonly colour: GPURenderPassColorAttachment;

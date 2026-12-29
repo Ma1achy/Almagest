@@ -37,7 +37,7 @@ export async function hunt(ask: VerbAsk): Answer {
       stop = undefined;
       resolve(reply);
     };
-    const made = attempt(() => spawn('Hunt', () => new Worker(new URL('../find.worker.ts', import.meta.url), { type: 'module' }),
+    const made = attempt(() => spawn('Hunt', () => new Worker(new URL('../find/match.worker.ts', import.meta.url), { type: 'module' }),
       why => finish(unusable('Search failed. ' + why))), why => ({ kind: 'start', say: String(why) } as const));
     if (!made.ok) return resolve(last = unusable('Could not start the search. ' + made.error.say));
     const worker = made.value;

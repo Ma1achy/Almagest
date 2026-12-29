@@ -1,5 +1,5 @@
 import { byName, draw } from '../../core/random/chain';
-import type { Look } from '../../search/find';
+import type { Look } from '../../search/find/match';
 import type { Sign } from '../drawing/rows/index';
 
 export interface Worth { name: string; ask: string; sign: Sign }

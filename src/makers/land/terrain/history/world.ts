@@ -1,3 +1,4 @@
+import { cbrt, exp, positivePower, pow } from '../../../../core/math/det';
 import { gasConstantJMolK } from '../../../../core/physics/constants';
 export const GAS = gasConstantJMolK, DAY = 86400, YEAR = 3.156e7;
 export interface Liquid { freeze: number; crit: number; triple: number; rho: number; visc: number; Lv: number; M: number;   solvent: number }
@@ -29,12 +30,12 @@ export const airDensity = (w: World, T = w.T): number => w.p * w.mu / (GAS * T);
 export const airColumn = (w: World): number => w.p / w.g;
 // source: Clausius-Clapeyron
 export function stands(w: World, T: number, l = w.liquid): boolean { if (!l || w.p <= l.triple || T < l.freeze || T > l.crit) return false; return w.p > boilP(l, T); }
-export const boilP = (l: Liquid, T: number): number => l.triple * Math.exp(-l.Lv * l.M / GAS * (1 / T - 1 / l.freeze));
+export const boilP = (l: Liquid, T: number): number => l.triple * exp(-l.Lv * l.M / GAS * (1 / T - 1 / l.freeze));
 // source: fit to Solar System worlds
 export function derive(a: { g: number; p: number; mu: number; sun: number; star: number; liquid: Liquid | null; age: number; day: number; o2?: number; life?: number; albedo?: number; greenhouse?: number }): World {
-  const teq = 278.5 * (a.sun * (1 - (a.albedo ?? 0.25))) ** 0.25, T = teq * (1 + (a.greenhouse ?? 0.13) * (a.p / 1e5) ** 0.35), col = a.p / a.g, rho = a.p * a.mu / (GAS * T);
+  const teq = 278.5 * positivePower(a.sun * (1 - (a.albedo ?? 0.25)), 0.25), T = teq * (1 + (a.greenhouse ?? 0.13) * positivePower(a.p / 1e5, 0.35)), col = a.p / a.g, rho = a.p * a.mu / (GAS * T);
   // source: fit (140 K airless, 9 K Earth, 50 K Mars)
-  const dT = 140 / (1 + (col / 80) ** 0.55) * Math.min(3, (a.day / DAY) ** 0.25) * a.sun ** 0.5;
-  const gust = a.p > 1 ? 0.7 * (a.sun / (rho / 1.2)) ** (1 / 3) : 0, l = a.liquid; let w: World = { g: a.g, p: a.p, mu: a.mu, o2: a.o2 ?? 0, T, dT, yT: Math.min(12, 0.8 * dT), day: a.day, year: YEAR * a.sun ** -0.75, sun: a.sun, star: a.star, liquid: l, rain: 0, wetPast: l ? 1 : 0, gust, hits: 1, age: a.age, heat: 0.07 * (a.g / 9.81) * (4.5e9 / Math.max(a.age, 1e8)) ** 0.7, life: a.life ?? 0, salts: l ? 1 : 0, dust: { goethite: 0.1, augite: 0.35, illite: 0.3, albite: 0.25 } };
+  const dT = 140 / (1 + positivePower(col / 80, 0.55)) * Math.min(3, positivePower(a.day / DAY, 0.25)) * Math.sqrt(a.sun);
+  const gust = a.p > 1 ? 0.7 * cbrt(a.sun / (rho / 1.2)) : 0, l = a.liquid; let w: World = { g: a.g, p: a.p, mu: a.mu, o2: a.o2 ?? 0, T, dT, yT: Math.min(12, 0.8 * dT), day: a.day, year: YEAR * pow(a.sun, -0.75), sun: a.sun, star: a.star, liquid: l, rain: 0, wetPast: l ? 1 : 0, gust, hits: 1, age: a.age, heat: 0.07 * (a.g / 9.81) * pow(4.5e9 / Math.max(a.age, 1e8), 0.7), life: a.life ?? 0, salts: l ? 1 : 0, dust: { goethite: 0.1, augite: 0.35, illite: 0.3, albite: 0.25 } };
   // source: Earth mean rain 0.9 m/yr
   if (l && stands(w, T)) w = { ...w, rain: 0.9 * a.sun * 2.5e9 / (l.Lv * l.rho) }; return w; }

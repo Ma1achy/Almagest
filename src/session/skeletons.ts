@@ -30,7 +30,10 @@ export class Skeletons {
 
   draw(out: FlatScene, plants: readonly Plant[]): Plant[] {
     const { jobs, source, held } = this;
-    for (const { made: { ask, skeleton, steps } } of jobs.take<Grown>(source, Infinity)) this.hold(nameOf(ask.kind, ask.from), { skeleton, steps, fineM: ask.fineM });
+    for (const { made: { ask, skeleton, steps } } of jobs.take<Grown>(source, Infinity)) {
+      const name = nameOf(ask.kind, ask.from), before = held.get(name);
+      if (!before || ask.fineM < before.fineM) this.hold(name, { skeleton, steps, fineM: ask.fineM });
+    }
     const wanted = new Map<string, Wanted>(), later: Plant[] = [], ready: { plant: Plant; one: Held }[] = [];
     for (const plant of plants) {
       const name = this.nameOf(plant), one = held.get(name), heightPx = plant.heightM * plant.pxPerM, pxPerM = plant.size * plant.pxPerM, had = wanted.get(name);

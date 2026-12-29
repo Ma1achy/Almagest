@@ -3,7 +3,7 @@ import { type Vector3, cross, dot, fromSector, len, noise, sector, faceU, faceV,
 import { type World, prepare } from '../../surfaces/worlds.ts';
 import { AREA_EXPONENT, Solver, regular, type Net } from './solve.ts';
 import { CYCLE, column, fold } from './beds.ts';
-import { dexp, dpow } from './det.ts';
+import { exp as dexp, positivePower as dpow } from '../../../../core/math/det';
 import { type Site, breach, envelope, deltas, glaciers, lakes, rivers, scree, shelf } from './shape.ts';
 import { type Cone, coneAt, coneShare } from './forms.ts';
 

@@ -1,10 +1,9 @@
 import { succeeded, type Result } from '../../core/result';
-import { moment, steps, YEAR_S, YEAR_STEPS, type Moment } from '../time/clock';
-import { defaultCosmology } from '../../core/physics/cosmology';
-import { NONE, type Common } from '../common';
-import { checkedCosmicGyr, cosmicGyrAt, cosmicGyrOfLight, startAgeGyr, type TimeLimitFault } from '../time/now';
+import { moment, type Moment } from '../time/clock';
+import { cosmologyIn, NONE, type Common } from '../common';
+import { checkedCosmicGyr, cosmicGyrAt, cosmicGyrOfLight, momentFromDeltaGyr, startAgeGyr, type TimeLimitFault } from '../time/now';
 
-const cosmos = defaultCosmology();
+export { momentFromDeltaGyr } from '../time/now';
 
 // source: 96-bit signed clock reaches +-292 Gyr; stellar tracks are bounded at 250 Gyr within the clock range.
 export const STELLAR_LAW_END_GYR = 250;
@@ -18,19 +17,13 @@ export interface CosmicInstant {
   readonly linearGrowth: number;
 }
 
-export function momentFromDeltaGyr(deltaGyr: number): Moment {
-  const totalYears = deltaGyr * 1e9;
-  const wholeYears = Math.trunc(totalYears);
-  const fracSeconds = (totalYears - wholeYears) * YEAR_S;
-  return moment(BigInt(wholeYears) * YEAR_STEPS + steps(fracSeconds));
-}
-
 export function momentAtCosmicGyr(cosmicGyr: number, how: Common = NONE): Moment {
-  return momentFromDeltaGyr(cosmicGyr - startAgeGyr(how));
+  return moment(momentFromDeltaGyr(cosmicGyr) - momentFromDeltaGyr(startAgeGyr(how, cosmologyIn(how))));
 }
 
 export function cosmicInstantAt(time: Moment, how: Common = NONE): Result<CosmicInstant, TimeLimitFault> {
-  const age = checkedCosmicGyr(cosmicGyrAt(time, how), 'light');
+  const cosmos = cosmologyIn(how);
+  const age = checkedCosmicGyr(cosmicGyrAt(time, how, cosmos), 'light');
   if (!age.ok) return age;
   const cosmicGyr = age.value;
   const redshift = cosmos.redshiftAtAgeGyr(cosmicGyr);
@@ -47,7 +40,8 @@ export function cosmicInstantAt(time: Moment, how: Common = NONE): Result<Cosmic
 }
 
 export function momentAtEtaMpc(etaMpc: number, how: Common = NONE): Result<Moment, TimeLimitFault> {
-  if (etaMpc === cosmos.etaNowMpc && how.began === undefined) return succeeded(0n);
-  const age = cosmicGyrOfLight(etaMpc);
+  const cosmos = cosmologyIn(how);
+  if (etaMpc === cosmos.etaNowMpc) return succeeded(momentAtCosmicGyr(cosmos.ageGyr(0), how));
+  const age = cosmicGyrOfLight(etaMpc, cosmos);
   return age.ok ? succeeded(momentAtCosmicGyr(age.value, how)) : age;
 }

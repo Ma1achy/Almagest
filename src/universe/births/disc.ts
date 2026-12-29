@@ -239,7 +239,9 @@ function buildFieldAndYoungParams(
     infall.envelopeRadiusAu, rhoEnv, infall.centrifugalRadiusAu, det.sin(infall.cavityHalfAngleRad) * 0.08, 0.25,
     reachAu, hostSeed % 65535, 0, 9.0,
   ];
-  const fieldGaps = gaps.slice(0, 12).map(g => [g.radiusAu, 0.5 * g.widthAu, g.depthShare, g.pebbleExtraDepthShare] as const);
+  const fieldGaps = gaps.slice(0, 12).map(g => [
+    g.radiusAu, 0.5 * g.widthAu, 1 - g.depthShare, 1 - (g.depthShare + g.pebbleExtraDepthShare),
+  ] as const);
   // source: src/makers/cosmos/discs/planet-forming-disc.ts NAMES parameter keys
   const youngDiscParams: Record<string, number> = {
     sig_s: clamp(sigS, 1e-6, 0.05),

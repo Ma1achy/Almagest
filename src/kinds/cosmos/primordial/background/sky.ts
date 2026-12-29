@@ -1,14 +1,14 @@
 import { radiationUmK as HC_K, logPlanckHz } from '../../../../core/physics/light/planck';
 import { lightSpeedKmS, lightSpeedUmS } from '../../../../core/physics/constants';
 // source: cloud/cmb sheets.py, eye.py, views.py, cluster.py
-import { defaultCosmology, today } from '../../../../core/physics/cosmology';
+import { defaultCosmology, firstLightRedshift, today } from '../../../../core/physics/cosmology';
 import type { Slab, Triple } from '../core';
 
 // source: cloud/cmb background.py; K, cMpc
 export const T0 = today.firstLightKelvin;
-// source: make-tables.py, near and far redshifts of the slab, optical depth one at z = 1090.6.
+// source: make-tables.py, near and far redshifts of the slab.
 const { comovingMpc } = defaultCosmology();
-export const LAYER = { near: comovingMpc(520), far: comovingMpc(2100), middle: comovingMpc(1090.6) };
+export const LAYER = { near: comovingMpc(520), far: comovingMpc(2100), middle: comovingMpc(firstLightRedshift) };
 export const AXIS: Triple = [1, .3, .2];
 // source: cloud/cmb (fullsky.png)
 export const OLD_SEED = 7;

@@ -5,8 +5,8 @@ import { retire } from '../../../../engine/render/gpu/memory/retired.gpu';
 import type { Room } from '../core';
 import { toHalf } from './jet';
 import { BIRTH_JOBS } from '../jobs/index';
-import { FIELDS, type FieldKind, type FieldDisc } from '../../../../universe/systems/discs/field';
-import { fieldNumbers, type Plan, planOf, fieldOptics, heatNumbers } from './rows';
+import type { FieldKind, FieldDisc } from '../../../../universe/systems/discs/field';
+import { fieldNumbers, fieldRecord, type Plan, planOf, fieldOptics, heatNumbers } from './rows';
 
 const ROUNDS = 4, THREADS = 4, FLOOR = 8, HEAT_SEED = 5, SEED_MANY = 11;
 
@@ -15,7 +15,11 @@ export class FieldTables {
   heat: GPUTexture | null = null; light: Tables | null = null; done = false; failed = false;
   private crew: Crew | null = null; private gone = false; private wants = ''; private told = 0; private coming: Promise<void> | null = null; private columns: GPUTexture | null = null; private cells: Float64Array | null = null;
   private readonly plan: Plan; private readonly numbers: Float64Array; readonly disc: FieldDisc;
-  constructor(private readonly device: GPUDevice, readonly kind: FieldKind, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('../jobs/birth.worker.ts', import.meta.url), { type: 'module' })),   plan?: Plan) { this.disc = FIELDS[kind]; this.plan = plan ?? planOf(kind); this.numbers = fieldNumbers(this.disc); }
+  constructor(private readonly device: GPUDevice, source: FieldKind | FieldDisc, private readonly ready: () => void, private readonly make: () => Crew = () => workerCrew(() => new Worker(new URL('../jobs/birth.worker.ts', import.meta.url), { type: 'module' })), plan?: Plan) {
+    this.disc = fieldRecord(source);
+    this.plan = plan ?? planOf(source);
+    this.numbers = fieldNumbers(this.disc);
+  }
   ask(um: readonly number[], sandOnly: boolean): void {
     const key = sandOnly ? 'sand' : um.join(); if (key === this.wants || this.failed) return; this.wants = key; this.done = false;
     this.coming = (this.coming ?? Promise.resolve()).then(() => this.wants === key && !this.gone ? this.run(key, um, sandOnly) : undefined).catch((e: unknown) => { if (!this.gone) { this.failed = true; console.error('A disc under falling gas cannot be made.', e); this.ready(); } });

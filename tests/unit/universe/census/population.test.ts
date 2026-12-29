@@ -12,7 +12,7 @@ import { AGE_GROUPS } from '../../../../src/universe/census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { sampleSpace } from '../../../../src/universe/census/population';
 import { makeSystem } from '../../../../src/universe/systems/make';
-import { specOf } from '../../../../src/search/find';
+import { specOf } from '../../../../src/search/find/match';
 import { fieldSite } from '../../../../src/search/field/site';
 import { fieldOf, readField } from '../../../../src/search/fields';
 import { abundances } from '../../../../src/search/field/world/elements';

@@ -4,13 +4,25 @@ import type { ChangeDb } from '../../../../src/names/change/keeper';
 import { BareChanges } from '../../../../src/session/saving/kept-changes';
 import type { BareSession } from '../../../../src/session/index';
 import { editSystem } from '../../../../src/names/change/system';
+import { addressKey } from '../../../../src/names/change/address';
+import { UniverseChanges } from '../../../../src/names/change/updates';
+import { makeGroundTile } from '../../../../src/names/place/ground-tile';
 import { HOME } from '../../../../src/session/universe';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
 import { savesOf } from '../../../../src/ui/saving/door';
+import { changeVerb } from '../../../../src/ui/saving/changes-verbs.dev';
 import { Universes } from '../../../../src/ui/universe/list';
 import { makeSystem } from '../../../../src/universe/systems/make';
 
 const star = { seed: 101, at: [.5, -.25, .01] as [number, number, number], light: 1, age: 4.6, metals: 0 };
+
+it('reports the exact ground tile and its metre unit from the saved change list', async () => {
+  const changes = new UniverseChanges(), ground = { face: 0, level: 4, i: 1, j: 2 };
+  const tile = makeGroundTile({ galaxy: HOME, star, body: 'A1', ground }, [{ x: 1, y: 1, deltaM: 5 }]);
+  changes.setGroundTile(tile);
+  const reply = await changeVerb({ changes, moved() {}, undo: () => changes.undo(), redo: () => changes.redo() }, 'changes', []);
+  expect(reply).toMatchObject({ changes: [{ address: addressKey(tile.address), field: 'ground.tile', ground, scaleM: tile.scaleM }] });
+});
 
 it('change, undo, redo, changes and universes answer on the bare page, and only once written', async () => {
   const seeded = makeSystem({ seed: 101, mass: 1, age: 4.6, metals: 0 }), world = seeded.bodies.find(b => b.kind === 'planet')!.id;

@@ -2,14 +2,24 @@ import { isTypedArray } from 'node:util/types';
 import { valueOf } from '../../../../names/value';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
+import { firstStars } from '../../../../../../src/engine/render/web/galaxy-work';
 import { drawnParams } from '../../../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { proceduralParamsFromRecord, recordFromCensusGalaxy, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { stellarBudget } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { groupMembers } from '../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
+import { buildGalaxyScene, groupMembers } from '../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { groupFlow, groupPaths } from '../../../../../../src/makers/cosmos/galaxy/sim/group';
 import { MERGER_TIME_UNIT_MYR } from '../../../../../../src/makers/cosmos/galaxy/sim/merger/dynamics/collisions';
+import { galaxyIn } from '../../../../../../src/session/galaxy/frame';
+import { tiered } from '../../../../../../src/session/galaxy/scene';
+import { drawnSeed } from '../../../../../../src/universe/address';
+import { openCatalogue } from '../../../../../../src/universe/catalogue';
 import { showcase } from '../../../../../../src/universe/census/population';
+import type { Address } from '../../../../../../src/universe/interface';
+import scenes from '../../../../../../src/universe/scenes.json';
+import { keyOf } from '../../../../../../src/universe/rows';
 
 function print(value: unknown) {
   const encoded = JSON.stringify(value, (_, v: unknown) => {
@@ -40,16 +50,16 @@ describe('the accepted look', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
-        "census disc 0": "d1fb1b41aa4e9bd4",
-        "census disc 1": "442e25f340cce07a",
-        "census disc 2": "46112ebbd27c2f0e",
-        "census disc 3": "65329820dc9aa2bc",
-        "census disc 4": "d838e83a870bf61d",
-        "census disc 5": "232387474bc4f76a",
-        "census disc 6": "a8812d8b3fb8aea1",
-        "census disc 7": "ffb826ee461a3079",
-        "census disc 8": "6effc322733796ed",
-        "census disc 9": "bcd2237dd63a5776",
+        "census disc 0": "a344f4184b30417d",
+        "census disc 1": "ad6d056aa808ab8d",
+        "census disc 2": "6389253504b0ef54",
+        "census disc 3": "852f3a37edad52c8",
+        "census disc 4": "f696f0f5df4cb4d5",
+        "census disc 5": "64624448ba694ae3",
+        "census disc 6": "9c8e44673311d629",
+        "census disc 7": "ad2b3fb3ef2935d8",
+        "census disc 8": "171702cbc8b3ea26",
+        "census disc 9": "28f7b2efc84d4d6f",
         "group of 3, seed 5": "fc44a946bd59b041",
         "group of 3, seed 77": "3ba406c472da2838",
         "group of 4, seed 1234": "cd5b78a41b719ae3",
@@ -77,8 +87,41 @@ describe('the accepted look', () => {
   it('is what the laws hand on for a census disc', () => {
     for (const g of DISCS.slice(0, 3)) {
       const seed = 1 + (g.name.lo % 99999), record = recordFromCensusGalaxy(g, seed, 'record/census');
-      expect(openGalaxyLaws(record, { censusGalaxy: g }).params).toEqual(drawnParams(g));
+      expect(openGalaxyLaws(record).params).toEqual(drawnParams(g));
       expect(record.shape.unevenStrength).toBe(0);
+    }
+  });
+  it('keeps the drawing and census budgets in a standalone galaxy law record', () => {
+    for (const galaxy of DISCS) {
+      const seed = 1 + (galaxy.name.lo % 99999);
+      const record = recordFromCensusGalaxy(galaxy, seed, 'record/census');
+      const params = proceduralParamsFromRecord(record);
+      expect(params).toEqual(drawnParams(galaxy));
+      expect(record.shape.winding).toBe(params.winding);
+      expect(record.shape.barAngleDeg).toBe(params.barAngleDeg);
+      expect(stellarBudget(params).stellarMass / galaxy.stars).toBeCloseTo(1, 12);
+      expect(params.intrinsicLum1e6LsunR * 1e6 / galaxy.light.r).toBeCloseTo(1, 12);
+    }
+  });
+  it('keeps the same budget when the spiral, barred group and merger open into first stars', () => {
+    const sky = openCatalogue({ seed: 1 });
+    const root = universeFrame();
+    for (const name of ['group', 'compact-group', 'merger']) {
+      const scene = scenes.find(item => item.name === name)!;
+      const { record, params } = valueOf(galaxyIn(sky, root, scene.at as Address));
+      const { address, galaxy } = record;
+      const laws = recordFromCensusGalaxy(galaxy, drawnSeed(1, address), keyOf(address));
+      expect(tiered(proceduralParamsFromRecord(laws), params.qualityTier), name).toEqual(params);
+      expect(galaxy.kind, name).toBe(scene.numbers.kind);
+      const parts = buildGalaxyScene(params).galaxies;
+      expect(parts, name).toHaveLength(name === 'merger' ? 2 : 1);
+      const stars = parts.reduce((mass, part) => mass + stellarBudget(part.spec.params).stellarMass, 0);
+      const light = parts.reduce((total, part) => total + part.spec.params.intrinsicLum1e6LsunR * 1e6, 0);
+      expect(stars / galaxy.stars, name).toBeCloseTo(1, 12);
+      expect(light / galaxy.light.r, name).toBeCloseTo(1, 12);
+      const { places } = firstStars(params);
+      expect(places.length, name).toBeGreaterThan(0);
+      expect(places.every(Number.isFinite), name).toBe(true);
     }
   });
 });

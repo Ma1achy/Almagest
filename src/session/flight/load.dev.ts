@@ -1,8 +1,8 @@
 import { UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates';
 import { NOW, placeOf, type Sky } from '../../universe/catalogue/index';
-import { spacing } from '../../universe/address/field';
+import { tileMpc } from '../../universe/web/stands';
 import { LEAST } from '../../universe/catalogue/hosts';
-import { TILE, type FarEntries, type LatticeCell, type Vec3 } from '../../universe/interface';
+import { type FarEntries, type LatticeCell, type Vec3 } from '../../universe/interface';
 import { webCentreMpc, webRadiusMpc } from './web';
 
 export interface Preparation {
@@ -36,7 +36,7 @@ export function loadWeb(sky: Sky, worker: string, nowMs: () => number,
 }
 
 export function cellBounds(key: LatticeCell) {
-  const edge = TILE * spacing(key.level) * UNIVERSE_CELL_PC;
+  const edge = tileMpc(key.level) * UNIVERSE_CELL_PC;
   const lo = key.cell.map(x => x * edge) as Vec3;
   return { level: key.level, lo, edge, missing: false };
 }

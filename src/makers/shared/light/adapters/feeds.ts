@@ -2,7 +2,9 @@ import { avogadroPerMol, lightSpeedUmS } from '../../../../core/physics/constant
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import { eye as cieCurve } from '../../../../core/physics/light/colour/pigment';
 import { succeeded, type Result } from '../../../../core/result';
-import { H, umOfNu } from '../../../../core/physics/light/spectrum/domain';
+import { restBandOf } from '../../../../core/physics/light/spectrum/shift';
+import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
+import { H } from '../../../../core/physics/light/spectrum/domain';
 import { steps, type Moment } from '../../../../universe/time/clock';
 import { hydrogen } from '../../../../universe/time/light';
 import { magnitudeOfNmgy } from '../../../../universe/units';
@@ -37,7 +39,6 @@ import { sourcesForPlace } from '../sources/place';
 import type { PlaceSourcesQuery } from '../sources/records';
 
 // source: 1 nanomaggy = 3.631e-32 W m^-2 Hz^-1 (core/physics/light/planck.ts); 1 Jansky = 1e-26 W m^-2 Hz^-1.
-const WM2_HZ_PER_NMGY = 3.631e-32;
 const WM2_HZ_PER_JY = 1e-26;
 const AVOGADRO = avogadroPerMol;
 
@@ -112,8 +113,8 @@ export function frameLookFeed(
 ): FrameLight {
   const whiteWm2SrHz = integrateBandMean(band, nuHz => planckRadianceSiWPerM2SrHz(nuHz, whiteReferenceTemperatureK));
   return {
-    unitWm2SrHz: WM2_HZ_PER_NMGY,
-    whiteWm2SrHz: Math.max(WM2_HZ_PER_NMGY, whiteWm2SrHz),
+    unitWm2SrHz: W_M2_HZ_PER_NMGY,
+    whiteWm2SrHz: Math.max(W_M2_HZ_PER_NMGY, whiteWm2SrHz),
   };
 }
 
@@ -133,7 +134,7 @@ export function starTreeFeed(
   const irradianceWm2 = intensityWPerSr / d2;
   const widthHz = bandWidthHz(band);
   const fNuWm2Hz = widthHz > 0 ? irradianceWm2 / widthHz : g.meanWattsPerHz / (4 * Math.PI * d2);
-  const nmgy = fNuWm2Hz / WM2_HZ_PER_NMGY;
+  const nmgy = fNuWm2Hz / W_M2_HZ_PER_NMGY;
   return succeeded({
     address: g.address,
     bandId: band.id,
@@ -155,16 +156,9 @@ export function telescopeFeed(
   options: ResolveOptions = {},
 ): Result<TelescopeFeedReading, LightFault> {
   const z = Math.max(0, redshiftZ);
-  const restLo = Math.min(observedBand.nuHiHz, observedBand.nuLoHz * (1 + z));
-  const restHi = Math.min(2.417989e34, observedBand.nuHiHz * (1 + z));
-  const restBand: SpectralBand = {
-    ...observedBand,
-    id: `${observedBand.id}@rest`,
-    nuLoHz: restLo,
-    nuHiHz: Math.max(restLo, restHi),
-    umLo: umOfNu(Math.max(restLo, restHi)),
-    umHi: umOfNu(restLo),
-  };
+  const shifted = restBandOf(observedBand, 1 + z);
+  if (!shifted.ok) return shifted;
+  const restBand = shifted.value;
 
   const gRes = gives(address, moment, restBand, options);
   if (!gRes.ok) return gRes;
@@ -178,7 +172,7 @@ export function telescopeFeed(
   const observedIrradianceWm2 = (g.totalWatts * igmTrans) / areaSphereM2;
   const fNuWm2Hz = observedIrradianceWm2 / obsWidthHz;
   const jy = fNuWm2Hz / WM2_HZ_PER_JY;
-  const nmgy = fNuWm2Hz / WM2_HZ_PER_NMGY;
+  const nmgy = fNuWm2Hz / W_M2_HZ_PER_NMGY;
 
   const collectorAreaM2 = Math.PI * (0.5 * Math.max(1e-4, apertureDiameterM)) ** 2;
   const meanNuHz = Math.sqrt(observedBand.nuLoHz * observedBand.nuHiHz);

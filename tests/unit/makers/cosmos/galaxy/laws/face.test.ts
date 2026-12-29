@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUANTITIES, fieldSlice, galaxyLawsAsk } from '../../../../../../src/makers/cosmos/galaxy/laws/fields';
+import { QUANTITIES, fieldSlice } from '../../../../../../src/makers/cosmos/galaxy/laws/fields';
 import { gasPerCm3At } from '../../../../../../src/makers/cosmos/galaxy/laws/gas-at';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
@@ -73,9 +73,5 @@ describe('the fields and their verb', () => {
   it('names what it does not know', () => {
     expect(fieldSlice(laws, 'nothing', 'face', 4)).toMatchObject({ ok: false, error: { kind: 'unknown-quantity' } });
     expect(fieldSlice(laws, 'field', 'face', 1)).toMatchObject({ ok: false, error: { kind: 'bad-parameter' } });
-    expect(galaxyLawsAsk(['sing'])).toMatchObject({ ok: false, error: { kind: 'usage' } });
-    expect(galaxyLawsAsk(['at', 'none', '1', '2', '3'])).toMatchObject({ ok: false, error: { kind: 'not-found' } });
-    expect(galaxyLawsAsk(['at', 'milky-way', '8', '0', '0'])).toMatchObject({ ok: true });
-    expect(galaxyLawsAsk(['field', 'milky-way', 'field', 'edge', '4'])).toMatchObject({ ok: true, value: { cells: 4 } });
   });
 });

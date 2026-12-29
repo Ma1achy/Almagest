@@ -1,10 +1,10 @@
-import type { Faces, Rows } from '../../../run/things/solid';
+import type { Bodies, Faces, Rows } from '../../../run/things/solid';
 import type { Made } from '../../../../makers/shared/records/things';
 import type { Quat } from '../../../../core/physics/matter/types';
 import { turnBy } from '../../../../core/physics/frames/stand';
 import type { Turn, Vector3 } from './vec';
 
-export interface Bodies extends Faces { box: Float64Array; begin: Uint32Array; first: Uint32Array; list: Uint32Array }
+export type { Bodies } from '../../../run/things/solid';
 
 export function facesOf({ words, index }: Made, stride: number, head = 0, solid?: (corner: number) => boolean): Faces {
   const v = new Float32Array(words.buffer, words.byteOffset, words.length), n = Math.floor((words.length - head) / stride), p = new Float32Array(3 * n);

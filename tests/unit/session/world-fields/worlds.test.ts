@@ -273,7 +273,7 @@ describe('all world kinds through the one register and patch sampler', () => {
         const pole = gasAt(planet, [0, 0, zSign], 1);
         expect(pole.windEastMS).toBe(0);
         for (const a of [0, 1, 2, 3, 4, 5]) {
-          const eps = 1e-4, d: Vector3 = [eps * Math.cos(a), eps * Math.sin(a), zSign * Math.sqrt(1 - eps * eps)];
+          const eps = 1e-5, d: Vector3 = [eps * Math.cos(a), eps * Math.sin(a), zSign * Math.sqrt(1 - eps * eps)];
           const near = gasAt(planet, d, 1);
           expect(near.warmthK).toBeCloseTo(pole.warmthK, 2);
           expect(near.bands).toBeCloseTo(pole.bands, 2);

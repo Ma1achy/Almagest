@@ -12,7 +12,7 @@ import { growthOf } from '../../../../../src/makers/life/flora/sites/grown';
 import { atOnce } from '../../../../../src/makers/cosmos/galaxy/slices';
 import { readNumber } from '../../../../../src/names/number';
 import { FarStars } from '../../../../../src/search/distance/far';
-import { specOf } from '../../../../../src/search/find';
+import { specOf } from '../../../../../src/search/find/match';
 import { openCatalogue } from '../../../../../src/universe/catalogue';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 

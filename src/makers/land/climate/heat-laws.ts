@@ -25,6 +25,6 @@ const EARTH_CARRY = moistCapacityRatio(EARTH_MEAN_K, EARTH_PRESSURE_PA, EARTH_CP
 const DEEPER_BY_K = 0.012;
 export const greyDepth = (greenhouse: number, pScale: number, kelvin: number): number =>
   0.883 * greenhouse * exp(clamp(DEEPER_BY_K * (kelvin - 288), -6, 6)) * pScale;
-export const lostWm2 = (depth: number, kelvin: number): number => STEFAN_WM2K4 * kelvin ** 4 / (1 + 0.75 * depth);
+export const lostWm2 = (depth: number, kelvin: number): number => { const k2 = kelvin * kelvin; return STEFAN_WM2K4 * k2 * k2 / (1 + 0.75 * depth); };
 export const lostSlope = (depth: number, kelvin: number): number =>
   lostWm2(depth, kelvin) * (4 / kelvin - 0.75 * DEEPER_BY_K * depth / (1 + 0.75 * depth));

@@ -5,7 +5,7 @@ const cards = plugs.flatMap(p => p.verbs ?? []).sort((a, b) => (a.order ?? Infin
 const each = part => Object.assign({}, ...cards.map(part));
 const fields = {
   ...each(v => v.flags),
-  ...diagnosticOptions, on: 'twin|soft|chip|screen', session: 'session name', soft: 'flag', json: 'flag', idle: 'seconds',
+  ...diagnosticOptions, on: 'twin|soft|chip|screen', session: 'session name', soft: 'flag', json: 'flag', title: 'flag', idle: 'seconds',
   march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', why: 'flag', arrive: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
   before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds',
@@ -62,6 +62,7 @@ export const asText = value => JSON.stringify(value, function (key, v) {
   return ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v) : v;
 });
 export function usage(message) { throw Object.assign(Error(message), { status: 2 }); }
+const pagePicture = name => name === 'look' || name === 'film';
 export function parse(argv) {
   const args = [], flags = Object.create(null);
   for (let i = 0; i < argv.length; ++i) {
@@ -70,7 +71,8 @@ export function parse(argv) {
     const [key, value] = token.slice(2).split(/=(.*)/s);
     if (!Object.hasOwn(fields, key)) usage(`Unknown --${key}. Try --${nearest(key, Object.keys(fields))}`);
     if (key in flags) usage(`Use --${key} only once`);
-    if (key === 'page' && value === undefined && (!argv[i + 1] || argv[i + 1].startsWith('--')) && ['look', 'film'].includes(args[0])) flags.page = true;
+    const next = argv[i + 1];
+    if (key === 'page' && value === undefined && (!next || next.startsWith('--') || !args.length && pagePicture(next))) flags.page = true;
     else if (fields[key] === 'flag') {
       if (value !== undefined) usage(`Use --${key} alone`);
       flags[key] = true;
@@ -82,6 +84,7 @@ export function parse(argv) {
   }
   const name = args.shift() ?? 'help', verb = verbs.find(v => v.name === name);
   if (!verb) usage(`Unknown command ${name}. Try ${nearest(name, verbs.map(v => v.name))}`);
+  if (flags.page === true && !pagePicture(name)) usage(`Give --page a value in ${fields.page}`);
   const allowed = { ...common, ...verb.options };
   for (const k of Object.keys(flags)) if (!Object.hasOwn(allowed, k)) usage(`Use ${name} with ${Object.keys(allowed).map(k => '--' + k).join(', ')}`);
   if (flags.schema) return { name, args, flags };
@@ -112,15 +115,13 @@ export function parse(argv) {
     const [action, ...values] = args;
     if (!Object.hasOwn(actions[name], action)) usage(`Try ${name} ${nearest(action, verb.actions)}`);
     const [min, max = Infinity] = actions[name][action];
-    if (values.length < min || values.length > max || ['ray', 'light'].includes(action) && values.length === 1)
+    if (values.length < min || values.length > max)
       usage(`Use ${name} ${verb.words}`);
     if (action !== 'run' && flags.with) usage('Use --with with shader run');
     if (action !== 'read' && (flags.rows || flags.as || flags.before || flags.after)) usage('Use ' + name + ' read NAME for a selection');
     if (flags.at && name === 'physics' && !['orbits', 'frames', 'motion'].includes(action)) usage('Use --at with physics orbits, frames or motion');
-    if (['light', 'ray'].includes(action) && values.some(x => !Number.isSafeInteger(+x) || +x < 0)) usage('Give integer pixel coordinates');
     if (name === 'particles' && values[1] !== undefined && !(action === 'inspect' ? /^-?\d+$/ : /^\d+(\.\d+)?$/).test(values[1])) usage('Use particles inspect DESIGN NUMBER or particles levels DESIGN METRES');
     if (action === 'sweep' && values.some(x => !Number.isFinite(+x))) usage('Use physics sweep DX DY DZ in metres');
-    if (flags.seconds && name === 'profile' && action !== 'cpu') usage('Use --seconds with profile cpu');
     if (action === 'run' && (!flags.with || flags.on === 'chip')) usage('Use shader run KERNEL --with rows.json --on twin or --on soft');
     if (name === 'texture' && action === 'read' && !/\.(png|f32)$/.test(flags.out ?? '')) usage('Use --out FILE.png or FILE.f32');
   }
@@ -130,5 +131,6 @@ export function parse(argv) {
   if (name === 'time' && ['step', 'set'].includes(args[0]) && (args.length !== 2 || !Number.isFinite(+args[1]))) usage('Use time ' + args[0] + ' SECONDS');
   if (+flags.idle > LONGEST_IDLE_S) usage(`A session may lie idle for ${LONGEST_IDLE_S} seconds at most`);
   if (flags.idle && !+flags.idle || flags.seconds && !+flags.seconds || flags.within && !+flags.within && name !== 'check') usage('Give a positive duration in seconds');
+  for (const check of cards.find(v => v.name === name)?.checks ?? []) if (!check.holds({ args, flags })) usage(check.say);
   return { name, args, flags };
 }

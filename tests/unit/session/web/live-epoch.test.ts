@@ -1,3 +1,4 @@
+import { succeeded } from '../../../../src/core/result';
 import { expect, it } from 'vitest';
 import { positionAt, universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import type { WebTile } from '../../../../src/engine/simulate/web/work';
@@ -12,7 +13,7 @@ it('keeps the previous tile until its replacement arrives at the new epoch', asy
   const eye = positionAt(universeFrame(), [1, 1, 1]);
   const tile = { level: 6, cell: [0, 0, 0] as [number, number, number] };
   const replies: ((made: WebTile) => void)[] = [], signals: AbortSignal[] = [];
-  const web = new EndlessWeb((_, signal) => new Promise(done => { signals.push(signal); replies.push(done); }),
+  const web = new EndlessWeb((_, signal) => new Promise(done => { signals.push(signal); replies.push(made => done(succeeded(made))); }),
     undefined, { reach: [0], hands: 1, most: 1 });
   const now = valueOf(nowAt({ ...NONE, began: 9 }));
   const present = { epoch: TODAY, nowS: 1 }, earlier = { epoch: now, nowS: 2 };
@@ -37,7 +38,7 @@ it('keeps the old marks through a one-step epoch change even when the last tile 
   const eye = positionAt(universeFrame(), [1, 1, 1]);
   const tile = { level: 6, cell: [0, 0, 0] as [number, number, number] };
   const replies: ((made: WebTile) => void)[] = [];
-  const web = new EndlessWeb(() => new Promise(done => { replies.push(done); }), undefined, { reach: [0], most: 2 });
+  const web = new EndlessWeb(() => new Promise(done => { replies.push(made => done(succeeded(made))); }), undefined, { reach: [0], most: 2 });
   const put = (reply: number, count: number) => replies[reply]!({ rows: testRows(tile, count), places: new Float32Array(0) });
   web.look(eye);
   put(0, 3);
@@ -63,7 +64,7 @@ it('ignores tile deliveries from an epoch the clock has already left', async () 
   const eye = positionAt(universeFrame(), [1, 1, 1]);
   const tile = { level: 6, cell: [0, 0, 0] as [number, number, number] };
   const requests: { signal: AbortSignal; done(made: WebTile): void }[] = [];
-  const web = new EndlessWeb((_, signal) => new Promise(done => { requests.push({ signal, done }); }),
+  const web = new EndlessWeb((_, signal) => new Promise(done => { requests.push({ signal, done: made => done(succeeded(made)) }); }),
     undefined, { reach: [0] });
   const now = valueOf(nowAt({ ...NONE, began: 9 })), look = { epoch: now };
   web.look(eye);

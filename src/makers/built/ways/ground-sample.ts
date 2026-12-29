@@ -1,5 +1,6 @@
 import { dot as dot3, cross as cross3 } from '../../../core/math/vec';
 import { faceOf } from '../../../core/math/geometry/cube';
+import { succeeded, type Fault, type Result } from '../../../core/result';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 
@@ -26,6 +27,7 @@ export interface GroundSample {
   waterSurfaceM: number | null;
   waterDepthM: number;
   waterFlowMps: Vec3;
+  windMS?: Vec3;
   grip: number;
   loose: number;
   kelvin: number;
@@ -67,11 +69,17 @@ export interface StarWayPoint {
 
 export type WayPoint = WorldWayPoint | OrbitWayPoint | StarWayPoint;
 
-export interface WayGroundSource {
+export interface WayGroundSource<Sample = GroundSample> {
   readonly worldAddress: string;
   readonly radiusM: number;
   readonly stateKey?: string;
-  sample(dir: Vec3, cellWidthM: number, when: Moment): GroundSample;
+  readonly drift?: true;
+  sample(dir: Vec3, cellWidthM: number, when: Moment): Sample;
+}
+
+export type WayReading<E extends Fault> = WayGroundSource<Result<GroundSample, E>>;
+export function knownGround(source: WayGroundSource): WayReading<never> {
+  return { ...source, sample: (dir, cellM, when) => succeeded(source.sample(dir, cellM, when)) };
 }
 
 export function unitDir(v: readonly [number, number, number]): Vec3 {

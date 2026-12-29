@@ -136,7 +136,7 @@ interface Held {
 /** source: exp/near-first (fceff68fa). */
 const NEAR_M = 60;
 const CELL_PX = 6;
-const MOST_CELLS = 3000;
+export const MOST_CELLS = 3000;
 const NOWHERE: readonly NearGround[] = [];
 const cellPx = (far: number) => far < 1 ? CELL_PX * (1 - 0.9 * far) : 0.8 * PERHAPS_PX / far;
 
@@ -165,29 +165,40 @@ export class Placer {
   update(
     kinds: readonly AnyKind[],
     grounds: readonly NearGround[],
-    settings: (k: AnyKind) => Readonly<Record<string, unknown>>,
+    settings: (k: AnyKind, ground: NearGround) => Readonly<Record<string, unknown>> | undefined,
     jobs: () => Pick<Jobs, 'take' | 'hopeless' | 'begin' | 'retain' | 'ask'>,
     source: JobSource,
     clock = -Infinity,
     focalPx = 1,
     ahead = NOWHERE
   ): boolean {
-    const placed = kinds.filter(k => k.place && settings(k).amount !== 0), on = kinds.map(k => k.id);
+    const worlds = [...grounds, ...ahead].map(ground => {
+      const choices = new Map(kinds.flatMap(kind => {
+        const chosen = settings(kind, ground);
+        return chosen === undefined ? [] : [[kind, chosen] as const];
+      }));
+      return { ground, choices };
+    });
+    const placed = kinds.filter(k => k.place && worlds.some(({ choices }) => choices.has(k) && choices.get(k)!.amount !== 0));
     if (!placed.length && !this.held.size) return false;
     let changed = false;
     const least = Math.min(...placed.flatMap(k => k.place!.layers.map(l => l.cellM)), 1e9) / 10,
       whole = JSON.stringify([
-        placed.map(k => [k.id, settings(k)]),
-        on,
-        [...new Set([...grounds, ...ahead].map(g => JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land])))].sort()
+        kinds.map(k => k.id),
+        [...new Set(worlds.map(({ ground: g, choices }) => JSON.stringify([
+          g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
+        ])))].sort()
       ]);
     const key = JSON.stringify([whole, focalPx, grounds.map(g => g.eyeM.map(x => Math.round(x / least)))]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
       for (const kind of placed) {
-        const chosen = settings(kind), reads = fieldSources(kind, kinds), revision = import.meta.env.DEV ? (kind as JobSource).revision : undefined;
-        [...grounds, ...ahead].forEach((g, nth) => {
+        const revision = import.meta.env.DEV ? (kind as JobSource).revision : undefined;
+        worlds.forEach(({ ground: g, choices }, nth) => {
+        const chosen = choices.get(kind);
+        if (!chosen || chosen.amount === 0) return;
+        const reads = fieldSources(kind, [...choices.keys()]);
         const cause = JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, chosen, reads, revision]);
         kind.place!.layers.forEach((l, layer) => {
         if (l.applies && !l.applies(g.land)) return;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
 import { FarStars } from '../../../src/search/distance/far';
-import { Finder } from '../../../src/search/find';
+import { Finder } from '../../../src/search/find/match';
 import { answers, readTags, sortsFor, TAG_WORDS, type Asked, type Found, type Reach } from '../../../src/search/tagged';
 import { SearchClient, type Port } from '../../../src/search/client';
 import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';

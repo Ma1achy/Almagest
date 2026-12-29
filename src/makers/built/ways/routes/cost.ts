@@ -116,7 +116,8 @@ export function evaluateWayStep(
   toLayer: WayLayer,
   fromOffsetM: number,
   toOffsetM: number,
-  horizontalM: number
+  horizontalM: number,
+  heading?: Vector3
 ): StepVerdict {
   const { body, land, water, climb, air, burrow, inside, fear } = who.parts;
   const worldFromZ = (fromLayer === 'water' && fromSample.waterSurfaceM !== null ? fromSample.waterSurfaceM : fromSample.heightM) + fromOffsetM;
@@ -264,6 +265,16 @@ export function evaluateWayStep(
     }
   }
 
+  const drift = mode === 'fly' ? toSample.windMS : mode === 'swim' ? toSample.waterFlowMps : undefined;
+  if (heading && drift) {
+    // source: velocity addition resolved along the course and across it
+    const alongMS = dot(drift, heading), crossflow = sub(drift, scale(heading, alongMS));
+    const alongSquared = speedMps ** 2 - dot(crossflow, crossflow);
+    if (alongSquared < 0 || Math.sqrt(alongSquared) + alongMS <= 0)
+      return blockedVerdict(mode === 'fly' ? 'blocked: cannot hold course in this wind' : 'blocked: cannot hold course in this current');
+    speedMps = Math.sqrt(alongSquared) + alongMS;
+    if (alongMS || dot(crossflow, crossflow)) reasons.push(mode === 'fly' ? 'wind along this course' : 'current along this course');
+  }
   if (!(speedMps > 1e-5)) return blockedVerdict('blocked: zero speed');
   const durationS = distance3dM / speedMps;
   const medium = mediumForBreath(who, toSample, toLayer, toOffsetM);
@@ -329,3 +340,4 @@ export function cellTraversalSummary(
     why: step.why,
   };
 }
+import { dot, sub, scale, type Vector3 } from '../../../../core/math/vec';

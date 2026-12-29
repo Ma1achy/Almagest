@@ -3,7 +3,7 @@ import { uniform } from '../../../../src/universe/census/chance';
 import { hasPlants, livingPlanet, plantsOn } from '../../../../src/makers/land/planet-sites/living/of-body';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { FieldSource } from '../../../../src/search/field/site';
-import { specOf } from '../../../../src/search/find';
+import { specOf } from '../../../../src/search/find/match';
 import type { StarAt } from '../../../../src/names/place/where';
 
 export function catalogueSample() {

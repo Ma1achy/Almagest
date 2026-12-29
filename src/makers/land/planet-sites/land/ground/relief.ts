@@ -1,4 +1,5 @@
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
+import { acos, asin, atan2, exp, hypot, log2, positivePower, pow, pow2, tanh, two } from '../../../../../core/math/det';
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
@@ -101,11 +102,12 @@ export function world(land: Land, radiusM: number): World {
   return settled({ ...land, made: undefined, small: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(climateOf(land)) });
 }
 function settled(w: World): World {
-  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
+  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
 }
 
 const RELIEF_FIELDS = { h: 0, relief: 1, age: 2, sand: 3, rift: 4, low: 5 }, FIELDS = 6;
+const SHIELD_CAP = pow(0.86, 0.85), TWO32 = two(32);
 
 const warp = (d: Vector3, f: number, a: number, s: number): Vector3 => {
   const q = scale(d, f), o: Vector3 = [0, 0, 0];
@@ -124,17 +126,17 @@ function macro(w: World, d: Vector3, o: Float64Array, i: number): void {
   let h = (mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01)) * small;
   let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
   let bulge = 0;
-  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b * small; bulge = Math.max(bulge, b); }
+  for (const v of w.inside.swells) { const sw = acos(clamp(dot(d, v.at), -1, 1)) / v.wide, b = exp(-(sw * sw)); h += v.high * b * small; bulge = Math.max(bulge, b); }
   age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
   for (const v of w.inside.shields) {
-    const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
+    const t = acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
     if (t > 1.25) continue;
-    const up = 0.5 * (1 - t + Math.sqrt((1 - t) ** 2 + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * up ** 0.85, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
-    h += (Math.min(cone, v.height * 0.86 ** 0.85) - pit) * small; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
+    const oneMinusT = 1 - t, up = 0.5 * (oneMinusT + Math.sqrt(oneMinusT * oneMinusT + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * positivePower(up, 0.85), pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
+    h += (Math.min(cone, v.height * SHIELD_CAP) - pit) * small; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
   }
   let cut = 0; const r = w.inside.rift;
   if (r) {
-    const along = Math.atan2(dot(d, r.ahead), dot(d, r.from)), off = Math.asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
+    const along = atan2(dot(d, r.ahead), dot(d, r.from)), off = asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
     const half = r.wide * smooth(r.begins, r.begins + 0.25, along) * smooth(r.ends, r.closes, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
     cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
     h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along) * small; age = mix(age, exposure(0.7), cut);
@@ -162,7 +164,8 @@ function wind(d: Vector3, seed: number): Vector3 {
 }
 function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, seed: number, lmin: number): number {
   let s = 0;
-  for (let o = 0, l = l0, a = 1; l >= lmin; o++, l /= 2, a *= 2 ** -H) {
+  const decay = pow2(-H);
+  for (let o = 0, l = l0, a = 1; l >= lmin; o++, l /= 2, a *= decay) {
     const w = shown(l, texel);
     if (w <= 0) break;
     let v = 0;
@@ -195,7 +198,7 @@ function cratersOf(w: World, texel: number, c: Vector3, r: number): Pick<Round, 
   const round = rounds.get(w);
   if (round?.texel !== texel || len(add(c, scale(round.c, -1))) + r > round.r) return cratersRound(w, texel, c, r);
   const touches = (k: Crater): boolean => (!k.of || touches(k.of)) &&
-    (k.within === undefined ? near(k, c, r) : Math.hypot(k.c[0] - c[0], k.c[1] - c[1], k.c[2] - c[2]) <= r + k.within);
+    (k.within === undefined ? near(k, c, r) : hypot(k.c[0] - c[0], k.c[1] - c[1], k.c[2] - c[2]) <= r + k.within);
   return { craters: round.craters.filter(touches), behind: round.behind.filter(k => k.within === undefined || touches(k)) };
 }
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
@@ -237,7 +240,7 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = cratersOf(w, texel, all.c, all.r);
   const tails: { k: Crater; to: Vector3; side: Vector3; long: number }[] = [];
   for (const k of behind) if (k.left > 0.2 && len(add(k.c, scale(all.c, -1))) < all.r + WAKE * k.R) {
-    const c = unit(k.c), blows = wind(c, w.seed), to = unit(blows), u = hash4(k.id | 0, 1, 1, w.seed) / 2 ** 32;
+    const c = unit(k.c), blows = wind(c, w.seed), to = unit(blows), u = hash4(k.id | 0, 1, 1, w.seed) / TWO32;
     if (u < 0.55 * len(blows)) tails.push({ k, to, side: cross(c, to), long: 3 + (WAKE - 3) * u / 0.55 });
   }
   tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
@@ -259,11 +262,11 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
       out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = g.rubble;
       let clear = 1, dry = 1;
       for (const { k, to, side, long } of blown) {
-        const q = scale(add(p, scale(k.c, -1)), 1 / k.R), s = dot(q, to), t = dot(q, side), r = Math.hypot(s, t);
+        const q = scale(add(p, scale(k.c, -1)), 1 / k.R), s = dot(q, to), t = dot(q, side), r = hypot(s, t);
         if (Math.abs(t) > 1.5 || s > long || s < -0.8) continue;
         const f = noise(s * 0.9, t * 3.1, k.ph, k.id | 0), edge = 0.85 * Math.sqrt(Math.max(1 - s / long, 0)) + 0.1 * f;
-        if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * (1 - s / long) ** 0.8 * smooth(0.9, 1.2, r);
-        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.42, 0.34, Math.hypot(s - 0.22, t) + 0.06 * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
+        if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * pow(1 - s / long, 0.8) * smooth(0.9, 1.2, r);
+        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.42, 0.34, hypot(s - 0.22, t) + 0.06 * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
       }
       out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
@@ -278,7 +281,7 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
 }
 
 export function groundHeight(w: World, level: number): (d: Vector3) => number {
-  const n = CELLS / 2 * 2 ** level, last = [-1, -1, -1];
+  const n = CELLS / 2 * two(level), last = [-1, -1, -1];
   let h: Float64Array;
   return d => {
     const { face, u, v } = faceOf(d), x = (u + 1) * n, y = (v + 1) * n, i = Math.min(Math.floor(x), 2 * n - 1), j = Math.min(Math.floor(y), 2 * n - 1), a = x - i, b = y - j;
@@ -297,7 +300,7 @@ export interface Matter {
   water?: number;
 }
 const LIES = new Float64Array(4);
-const below = (x: number) => 1 / (1 + Math.exp(-1.7 * x));
+const below = (x: number) => 1 / (1 + exp(-1.7 * x));
 
 function smallSheet(w: World, s: SmallWorldState, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   const n = nx * ny, R = w.radiusM, texel = texelM(R, level);
@@ -356,7 +359,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
     q[4] = Math.max(0, 1 - q[0] - q[1] - q[2] - q[3]);
     out.loose = sat(1 - bare);
     const k = clamp(w.small.form.blocks * (1 - 0.4 * steepRock) + 0.2 * fresh, 0.01, 0.55);
-    const over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
+    const over = (D: number) => k * exp(-(1.79 + 0.152 / k) * D);
     out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
     return;
   }
@@ -365,7 +368,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   const pile = h + 420 * n(14, 41) + 90 * n(90, 42), bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
   const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, n(5, 43)) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
   const local = clamp((h - m[o]!) / 1200, -1, 1), still = 0.75 * n(1.7, 47) + 0.45 * n(4.1, 48) + 0.45 + 0.8 * smooth(2500, 6000, h) - 0.3 * low + 0.5 * drawn(p, blows, 700e3, 0.55, texel, seed + 50, 300) + 0.6 * local;
-  const calm = still - 1.1 * Math.tanh(still / 0.4) * s.wake[i]!, climbs = smooth(0.55, 0.3, tan), much = 0.1 * Math.exp(-1.9 * calm) + 0.5 * m[o + RELIEF_FIELDS.sand]! * rift + 0.6 * s.held[i]!, supply = climbs * much / (1 + 0.8 * much);
+  const calm = still - 1.1 * tanh(still / 0.4) * s.wake[i]!, climbs = smooth(0.55, 0.3, tan), much = 0.1 * exp(-1.9 * calm) + 0.5 * m[o + RELIEF_FIELDS.sand]! * rift + 0.6 * s.held[i]!, supply = climbs * much / (1 + 0.8 * much);
   LIES.fill(0);
   for (const [t, q] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { lies(w.weathered, 0, t, supply, h, q * (1 - laid), LIES); lies(w.weathered, 1, t, supply, h, q * laid, LIES); }
   const rock = LIES[0]!, coat = LIES[1]!, moving = LIES[2]!;
@@ -381,14 +384,14 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   q[5] = 0.9 * bare * laid * (1 - hard);
   out.loose = sat(1 - bare);
   // source: Golombek & Rapp 1997
-  const k = clamp(0.045 * Math.exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
+  const k = clamp(0.045 * exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * exp(-(1.79 + 0.152 / k) * D);
   out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
 }
 
 export function heightsOf(w: World, radiusM: number): (d: Vector3, cellM: number) => number {
   const kept = new Map<string, Float64Array>(), side = CELLS + 1;
   return (d, cellM) => {
-    const level = Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / cellM))), n = CELLS / 2 * 2 ** level, { face, u, v } = faceOf(d), x = Math.min((u + 1) * n, 2 * n - 1e-6), y = Math.min((v + 1) * n, 2 * n - 1e-6), i = Math.floor(x / CELLS), j = Math.floor(y / CELLS), key = `${level}/${face}/${i}/${j}`;
+    const level = Math.max(0, Math.round(log2(texelM(radiusM, 0) / cellM))), n = CELLS / 2 * two(level), { face, u, v } = faceOf(d), x = Math.min((u + 1) * n, 2 * n - 1e-6), y = Math.min((v + 1) * n, 2 * n - 1e-6), i = Math.floor(x / CELLS), j = Math.floor(y / CELLS), key = `${level}/${face}/${i}/${j}`;
     let h = kept.get(key); if (!h) kept.set(key, h = sheet(w, face, level, i * CELLS, j * CELLS, side, side).h as Float64Array);
     const p = Math.floor(x) - i * CELLS, q = Math.floor(y) - j * CELLS, a = x - Math.floor(x), b = y - Math.floor(y), o = q * side + p; return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
   };

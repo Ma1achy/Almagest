@@ -14,12 +14,16 @@ import type { DrifterWorldRecord, SystemBirthFault } from './types';
 
 // source: disjoint rank block in galaxy star cells (address.ts: RANKS = 228, companionRank, DEAD = 4096)
 export const DRIFTER_RANK_OFFSET = 8192;
+const DRIFTER_SLOTS = 1024;
 const SINGLE_STAR_LEVEL = 6;
 const TAU = 2 * Math.PI;
 
 export function drifterCellOf(baseCell: StarPlace, slot = 0): StarPlace {
-  return [baseCell[0], baseCell[1], baseCell[2], baseCell[3], DRIFTER_RANK_OFFSET + (slot & 1023)];
+  return [baseCell[0], baseCell[1], baseCell[2], baseCell[3], DRIFTER_RANK_OFFSET + (slot & (DRIFTER_SLOTS - 1))];
 }
+
+export const isDrifterCell = (cell: StarPlace): boolean =>
+  cell[0] >= SINGLE_STAR_LEVEL && cell[4] >= DRIFTER_RANK_OFFSET && cell[4] < DRIFTER_RANK_OFFSET + DRIFTER_SLOTS;
 
 export function drifterAtCell(
   universeSeed: number,

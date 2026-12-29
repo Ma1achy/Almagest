@@ -5,7 +5,8 @@ export default {
   name: 'Saves and changes',
   ticket: 'saves',
   verbs: [
-    { name: 'change', words: 'field value', inputs: 'field value', help: 'Change a value of a body of the visited star, as A.name Home', example: 'change A.name Home', needs: 'a star', answer: ({ page }) => page!('change') },
+    { name: 'change', words: 'field value', inputs: 'field value', help: 'Change a field at the visited place. Registered fields use @system.field', example: 'change A.name Home', needs: 'a place to change',
+      answer: ask => ask.args[0]?.startsWith('@') ? import('./edit').then(({ changeHere }) => changeHere(ask)) : ask.page!('change') },
     { name: 'changes', words: '[undo|fly|keep|drop] [number]', inputs: 'action? number?', help: 'List what was changed; take one back, go to it, or keep or drop what a link brings', example: 'changes', answer: ({ page }) => page!('changes') },
     { name: 'undo', help: 'Take back the last change', example: 'undo', needs: 'a change', answer: ({ page }) => page!('undo') },
     { name: 'redo', help: 'Make the change that was taken back again', example: 'redo', needs: 'an undone change', answer: ({ page }) => page!('redo') },

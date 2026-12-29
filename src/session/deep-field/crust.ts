@@ -1,0 +1,74 @@
+import { across, add, cross, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { failed, succeeded, type Result } from '../../core/result';
+import type { InsideProfile } from '../../makers/cosmos/interiors/records';
+import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
+import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
+import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { geologySoon } from '../../makers/land/terrain/geology';
+import type { AnswerFault, Faces, Take } from '../../universe/address/faces';
+import type { PlaceKey } from '../../universe/address/place-key';
+import type { Body, StarSystem } from '../../universe/systems/record';
+import { YEAR_S } from '../../universe/time/clock';
+import { bodyAsked } from './body';
+
+export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile): Promise<Result<CrustGrid, AnswerFault>> {
+  if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
+    return failed({ kind: 'nothing-there', address, what: 'solid crust' });
+  }
+  const planet = livingPlanet(system, body, inside);
+  if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
+  const ready = await geologySoon();
+  if (!ready.ok) return failed({ kind: 'not-loaded', face: 'crust', why: ready.error.message });
+  return succeeded(crustOf(planet, inside.shape.meanRadiusM));
+}
+
+const edges: readonly PlateEdge[] = ['none', 'spreading', 'meeting', 'sliding'];
+const millimetresPerYearToMetresPerSecond = 1e-3 / YEAR_S;
+
+function crustSampler(crust: CrustGrid, radiusM: number): Crust {
+  return { at: ({ direction, cellM }): Result<CrustPlace, AnswerFault> => {
+    const length = len(direction);
+    if (!(length > 0 && Number.isFinite(length) && cellM > 0 && Number.isFinite(cellM))) {
+      return failed({ kind: 'outside-law', law: 'crust', says: 'Use a finite direction and a positive cell size in metres' });
+    }
+    const up = unit(direction, length);
+    const center = plateNode(crust.n, up);
+    const east = across(up);
+    const north = cross(up, east);
+    // source: two-point Gauss–Legendre quadrature for the mean over a square cell in the tangent plane.
+    const offset = cellM / (2 * Math.sqrt(3) * radiusM);
+    const probes = [-offset, offset].flatMap(x => [-offset, offset].map(y => unit(add(add(up, east, x), north, y))));
+    const nodes = probes.map(probe => plateNode(crust.n, probe));
+    const heatWm2 = nodes.reduce((sum, node) => sum + crust.heat[node]!, 0) / nodes.length;
+    const drift = probes.reduce<Vector3>((sum, probe) => add(sum, plateVelocityMmYr(crust, radiusM, probe)), [0, 0, 0]);
+    let nearVent = false;
+    for (let row = 0; row < crust.vents.length; row += VENT_ROW) {
+      const radius = crust.vents[row + 6]!;
+      if (crust.vents[row + 5] === 3 || radius < cellM / 2) continue;
+      const vent = [crust.vents[row]!, crust.vents[row + 1]!, crust.vents[row + 2]!] as const;
+      if (len(sub(up, vent)) * radiusM <= radius + cellM / 2) {
+        nearVent = true;
+        break;
+      }
+    }
+    const floorAge = crust.floorAge[center]!;
+    return succeeded({
+      edge: edges[crust.edge[center]!]!, edgeM: crust.edgeKm[center]! * 1000, heatWm2,
+      crustMyr: floorAge < 0 ? crust.built[center]! : floorAge, continental: floorAge < 0,
+      driftMS: scale(drift, millimetresPerYearToMetresPerSecond / probes.length), nearVent,
+    });
+  } };
+}
+
+export function crustFrom(take: Take): Faces['crust'] {
+  return { of: async asked => {
+    const at = await bodyAsked(take, asked);
+    if (!at.ok) return at;
+    const interior = await take('interior');
+    if (!interior.ok) return interior;
+    const inside = await interior.value.of(asked);
+    if (!inside.ok) return inside;
+    const crust = await groundFromInterior(asked.address, at.value.system, at.value.body, inside.value);
+    return crust.ok ? succeeded(crustSampler(crust.value, inside.value.shape.meanRadiusM)) : crust;
+  } };
+}

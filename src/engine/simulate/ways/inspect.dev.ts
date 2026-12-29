@@ -1,9 +1,9 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { wayAtMoment } from '../../../makers/built/ways/closed-form';
 import { cellTraversalSummary } from '../../../makers/built/ways/routes/cost';
-import { directionFromLatLon, greatCircleDistanceM, latLonFromDirection, WAY_LAYERS, type WayGroundSource, type WayLayer, type WorldWayPoint } from '../../../makers/built/ways/ground-sample';
+import { directionFromLatLon, latLonFromDirection, WAY_LAYERS, type WayGroundSource, type WayLayer, type WorldWayPoint } from '../../../makers/built/ways/ground-sample';
 import { WAY_BASE_LIST, type WayBodyRecord } from '../../../makers/built/ways/record';
-import { findWay, type FoundWay, type NoWay } from '../../../makers/built/ways/routes/search';
+import { findWay, resolutionForWayM, WAY_INSPECTION_CELL_M, type FoundWay, type NoWay } from '../../../makers/built/ways/routes/search';
 import { seconds, type Moment } from '../../../universe/time/clock';
 
 export interface WayAsked { readonly action: string; readonly words: readonly string[]; readonly now: Moment; readonly at?: Moment; readonly layer: string; readonly heightM: number }
@@ -17,7 +17,7 @@ export type WayFault = NoWay
   | { readonly kind: 'no-such-action'; readonly action: string; readonly has: readonly string[] };
 
 export const WAY_ACTIONS = ['bases', 'why', 'find', 'at'] as const;
-const DEGREE = Math.PI / 180, FINEST_M = 2, CELLS_OF_A_WAY = 256;
+const DEGREE = Math.PI / 180;
 
 function bodyNamed(name: string, place: WayPlace): Result<WayBodyRecord, WayFault> {
   if (name.startsWith('{') && place.grown) return place.grown(name);
@@ -52,13 +52,13 @@ function onGround(ask: WayAsked, place: WayPlace): Result<object, WayFault> {
   if (ask.action === 'why') {
     const spot = numbersOf(ask.words.slice(1), 2, 'BODY LATITUDE LONGITUDE');
     if (!spot.ok) return spot;
-    const ground = source.sample(pointAt(...spot.value).dir, FINEST_M, ask.at ?? ask.now);
+    const ground = source.sample(pointAt(...spot.value).dir, WAY_INSPECTION_CELL_M, ask.at ?? ask.now);
     return succeeded({ who: who.id, worldAddress: source.worldAddress, layer: layer.value, ...cellTraversalSummary(who, ground, layer.value, offsetFromSurfaceM), ground });
   }
   const ends = numbersOf(ask.words.slice(1), 4, 'BODY FROM_LATITUDE FROM_LONGITUDE TO_LATITUDE TO_LONGITUDE');
   if (!ends.ok) return ends;
   const from = pointAt(ends.value[0], ends.value[1]), to = pointAt(ends.value[2], ends.value[3]);
-  const found = findWay(who, from, to, ask.now, source, { targetResolutionM: Math.max(FINEST_M, greatCircleDistanceM(from.dir, to.dir, source.radiusM) / CELLS_OF_A_WAY) });
+  const found = findWay(who, from, to, ask.now, source, { targetResolutionM: resolutionForWayM(from.dir, to.dir, source.radiusM) });
   if (!found.ok) return found;
   const { knots, coarseKnots: _, departMoment, arriveMoment, ...way } = found.value;
   if (ask.action === 'find') return succeeded({ ...way, departMoment: String(departMoment), arriveMoment: String(arriveMoment), knots: knots.length, modes: modesOf(found.value), why: knots.at(-1)?.why });

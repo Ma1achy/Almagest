@@ -5,25 +5,44 @@ import { copySave, deleteSave, fileOfSave, renameSave, takeSave } from '../savin
 import { saysOfSave, type SaveFault } from '../../names/saving/fault';
 import { attemptAsync, type Result } from '../../core/result';
 import { heard, noteFault } from '../../core/workers/spawn';
+import { plugs } from '../../session/plug/cards';
+import type { Plug } from '../../session/plug/contract';
 import { hasCode, readCode, universeCode } from './code';
+import { causeRows, commonRows, kindName, readyIndex } from './causes';
 import { barren, commonIn, setCommon, type Settings } from '../../universe/common';
-
-const waiting = (id: string, name: string, apart = false): Row => ({ id, name, apart, text: 'Not in yet', held: true });
-const commonRows = () => [waiting('common-imagined', 'Imagined life', true), waiting('common-peoples', 'Peoples')];
 
 export class UniversePage {
   draft: { name: string; seed: number; words: string; start: Made['start'] } & Settings | null = null;
   making = false;
-  constructor(private readonly m: Digicam) {}
+  constructor(private readonly m: Digicam, private readonly plugList: readonly Plug[] = plugs) {}
   rows(): Row[] {
-    const p = this.m.page!; if (p.id === 'universe') return this.fresh(); if (p.id === 'universes') return this.saved();
+    const p = this.m.page!;
+    if (p.id === 'universe') return this.fresh();
+    if (p.id === 'causes') return this.causes();
+    if (p.id === 'universes') return this.saved();
     const u = this.m.world.shelf.of(Number(p.slot)); return u ? this.one(u) : [];
   }
-  title() { const p = this.m.page!; return p.id === 'universe' ? 'New universe' : p.id === 'universes' ? 'Universes' : this.m.world.shelf.of(Number(p.slot))?.name ?? ''; }
+  title() {
+    const p = this.m.page!;
+    if (p.id === 'universe') return 'New universe';
+    if (p.id === 'causes') return 'Laws';
+    if (p.id === 'universes') return 'Universes';
+    return this.m.world.shelf.of(Number(p.slot))?.name ?? '';
+  }
   name() { const e = this.m.world; return e.madeHere()?.name ?? (e.universe === e.universes.first.seed ? e.universes.first.name : 'Seed ' + e.universe); }
+  private ensureDraft() {
+    const U = this.m.world.universes;
+    return this.draft ??= { name: '', seed: U.random(), words: '', start: 'spiral' };
+  }
   private fresh(): Row[] {
-    const U = this.m.world.universes, d = this.draft ??= { name: '', seed: U.random(), words: '', start: 'spiral' };
+    const U = this.m.world.universes, d = this.ensureDraft(), how = commonIn(d);
     const seed = (n: number, words = '') => { d.seed = n; d.words = words; this.m.touch(); };
+    const put = (next: Settings) => { setCommon(d, commonIn(next)); this.m.touch(); };
+    const startIndex = Math.max(0, U.starting.findIndex(([k]) => k === d.start));
+    const stepStart = (by: number) => {
+      d.start = U.starting[(startIndex + by + U.starting.length) % U.starting.length]![0];
+      this.m.touch();
+    };
     return [
       { id: 'name', name: 'Name', text: d.name || 'No name', typed: d.name, type: t => { d.name = t.trim().slice(0, 40); return true; } },
       { id: 'universe-seed', name: 'Seed', says: 'Enter a number, words or a universe code', text: d.words || String(d.seed), typed: d.words || String(d.seed), right: ['Random', () => { seed(U.random()); this.m.sound('detent'); }],
@@ -37,13 +56,17 @@ export class UniversePage {
             return true;
           }
           const n = U.seedOf(t); if (!n) { this.m.tell('From 1 to 2,147,483,647, or words', 'amber', 6000); return false; } seed(n, String(n) === t.trim() ? '' : t.trim().slice(0, 40)); return true; } },
-      waiting('start-in', 'Start in', true),
-      ...commonRows(),
-      waiting('causes', 'More'),
+      { id: 'start-in', name: 'Start in', text: U.starting[startIndex]![1], lit: d.start !== 'spiral', apart: true, step: by => stepStart(by), run: () => stepStart(1) },
+      ...commonRows(how, put),
+      { id: 'causes', name: 'More', text: kindName(how), lit: readyIndex(how) !== 0, run: () => this.m.open('causes', {}, true), does: 'More' },
       { id: 'create', name: 'Create', run: () => this.create(), does: 'Create', apart: true, held: this.making },
     ];
   }
-  warns() { return this.draft && this.m.page?.id === 'universe' ? barren(commonIn(this.draft)) : []; }
+  private causes(): Row[] {
+    const d = this.ensureDraft();
+    return causeRows(commonIn(d), next => { setCommon(d, commonIn(next)); this.m.touch(); }, this.plugList);
+  }
+  warns() { return this.draft && (this.m.page?.id === 'universe' || this.m.page?.id === 'causes') ? barren(commonIn(this.draft)) : []; }
   private saved(): Row[] {
     const e = this.m.world, here = e.madeHere() ?? e.universes.first;
     return [...e.shelf.list, e.universes.first].map((u): Row => ({ id: 'made-' + u.id, name: u.name, text: 'Seed ' + u.seed, lit: u === here && u.seed === e.universe, run: () => this.m.open('made', { slot: String(u.id) }, true), does: 'More' }))
@@ -55,10 +78,21 @@ export class UniversePage {
       if (!sure) { this.m.sure = 'made-' + u.id; this.m.sound('no'); this.m.touch(); return; }
       this.answer(deleteSave(e, u.id), 'Deleted'); this.m.sure = ''; this.m.esc(); this.m.sound('back');
     };
+    const updateCommon = (next: Settings) => {
+      const before = commonIn(u);
+      setCommon(u, commonIn(next));
+      const done = e.shelf.write();
+      if (!done.ok) {
+        setCommon(u, before);
+        this.m.sound('no');
+        this.m.tell(saysOfSave(done.error), 'amber', 8000);
+      }
+      this.m.touch();
+    };
     return [
       { id: 'enter', name: 'Open', run: () => this.enter(u), does: 'Open', held: this.making },
       ...(first ? [] : [{ id: 'rename', name: 'Rename', text: u.name, typed: u.name, type: (t: string) => !!t.trim() && this.rename(u, t) }]),
-      ...(first ? [] : commonRows()),
+      ...(first ? [] : commonRows(commonIn(u), updateCommon)),
       ...(first ? [] : [{ id: 'copy-code', name: 'Copy code', run: () => this.copyCode(u), does: 'Copy' }]),
       { id: 'copy-made', name: 'Duplicate', run: () => this.duplicate(u), does: 'Copy' },
       { id: 'made-file', name: 'Save as a file', run: () => this.saveFile(u), does: 'Save' },

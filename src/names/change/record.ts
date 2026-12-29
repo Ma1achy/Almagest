@@ -40,6 +40,8 @@ export function cloneChange(c: ChangeRecord): ChangeRecord {
 export const soundStamp = (x: Partial<Stamp>): boolean => validMoment(x.since) && Number.isSafeInteger(x.order) && x.order! >= 0;
 
 export const LONGEST_FIELD = 64, LONGEST_WORDS = 120;
+export const registeredField = (key: string): boolean => /^@[a-z][a-z-]*\.[A-Za-z][A-Za-z0-9_.-]*$/.test(key);
+
 export function soundChange(x: unknown): x is ChangeRecord {
   if (!x || typeof x !== 'object') return false;
   const c = x as Partial<ChangeRecord>;
@@ -47,6 +49,7 @@ export function soundChange(x: unknown): x is ChangeRecord {
   if (!soundStamp(c)) return false;
   if (!soundAddress(c.address)) return false;
   if (typeof c.field !== 'string' || c.field.length > LONGEST_FIELD || c.field === '__proto__') return false;
+  if (c.field.startsWith('@') && (!registeredField(c.field) || c.op !== 'set' || c.value === undefined)) return false;
   if (c.op === 'set' && !c.field) return false;
   if (c.value !== undefined && typeof c.value !== 'string' && typeof c.value !== 'boolean'
     && !(typeof c.value === 'number' && Number.isFinite(c.value))) return false;

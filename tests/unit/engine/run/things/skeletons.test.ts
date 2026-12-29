@@ -53,6 +53,30 @@ it('leaves a plant its mark until it has grown, then draws more of it the nearer
   jobs.stop();
 });
 
+it('keeps the long lens detail when an earlier wide-angle job finishes last', async () => {
+  const source = growing(kinds), replies: (() => void)[] = [];
+  const jobs = new Jobs({ size: 2, stop() {}, run: (_s, job, data) => new Promise(resolve => {
+    replies.push(() => resolve(source.jobs![job]!.run(data)));
+  }) });
+  try {
+    const skeletons = new Skeletons(kinds, jobs), wide = plant(4), longLens = plant(100);
+    skeletons.draw(new FlatScene(), [wide]);
+    skeletons.draw(new FlatScene(), [longLens]);
+    expect(replies).toHaveLength(2);
+    replies[1]!();
+    await later();
+    const sharp = new FlatScene();
+    skeletons.draw(sharp, [longLens]);
+    expect(sharp.lines.count).toBeGreaterThan(0);
+    replies[0]!();
+    await later();
+    const finished = new FlatScene();
+    expect(skeletons.draw(finished, [longLens])).toEqual([]);
+    expect(finished.lines.count).toBe(sharp.lines.count);
+    expect(skeletons.missing).toBe(0);
+  } finally { jobs.stop(); }
+});
+
 it.each([['all of them', 6_000_000], ['a few', 400_000]])('stops growing the plants of a picture that stands still, with room for %s', async (_, room) => {
   const source = growing(kinds); let grown = 0;
   const jobs = new Jobs({ size: 4, stop() {}, run: async (_s, job, data) => { grown++; return source.jobs![job]!.run(data) as object; } });

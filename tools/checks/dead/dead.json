@@ -1204,7 +1204,6 @@
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.rotatorDeg",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.volumetricScattering",
       "setting src/makers/cosmos/galaxy/types.ts#DebugOverlayConfig.hideGalaxies",
-      "setting src/makers/cosmos/galaxy/types.ts#DebugOverlayConfig.shaderDebugMode",
       "setting src/makers/cosmos/galaxy/types.ts#DebugOverlayConfig.showCriticalCaustics",
       "setting src/makers/cosmos/galaxy/types.ts#ProceduralGalaxyParams.craftedGas",
       "setting src/makers/cosmos/galaxy/types.ts#ProceduralGalaxyParams.liveEddies",
@@ -2098,10 +2097,7 @@
       "export src/engine/run/level/choose.ts#ERROR_PX",
       "export src/engine/run/config/point-lod.ts#STANDALONE",
       "export src/engine/render/views/debug/overlay.dev.ts#screenRay",
-      "export src/engine/render/deep-field/draw.ts#drawDeepFieldDebug",
       "export src/engine/render/deep-field/index.ts#MATTER_FLAT_COLOUR",
-      "export src/engine/render/deep-field/index.ts#describeFieldFault",
-      "export src/engine/render/deep-field/index.ts#describeInsideFault",
       "export src/engine/render/deep-field/index.ts#drawDeepFieldDebug",
       "export src/engine/render/gpu/memory/budget.ts#heapPressured",
       "export src/engine/render/gpu/memory/retired.gpu.ts#freeRetired",
@@ -2656,16 +2652,12 @@
       "export src/ui/place/surface-reading.ts#illumination",
       "export src/ui/place/surface-reading.ts#residentLevel",
       "export src/ui/universe/causes.ts#GROUPS",
-      "export src/ui/universe/causes.ts#READY",
-      "export src/ui/universe/causes.ts#kindName",
       "export src/ui/universe/causes.ts#lawRow",
       "export src/ui/universe/causes.ts#lawText",
-      "export src/ui/universe/causes.ts#readyIndex",
       "export src/ui/place/world-water.ts#waterDepth",
       "export src/ui/place/worth-seeing.ts#worthSeeing",
       "file src/ui/controls/capture.ts",
       "file src/ui/flight/land-reading.ts",
-      "file src/ui/universe/causes.ts",
       "file src/ui/place/world-water.ts",
       "file src/ui/place/worth-seeing.ts",
       "type src/ui/flight/land-reading.ts#LandReading",
@@ -2678,7 +2670,6 @@
     "items": [
       "export src/universe/births/face.ts#ageMyrAtMoment",
       "export src/universe/births/face.ts#beltLevelBundleAt",
-      "export src/universe/births/face.ts#birthMomentOf",
       "export src/universe/births/face.ts#deadSunWorldsOf",
       "export src/universe/births/face.ts#discLevelBundleAt",
       "export src/universe/births/face.ts#grainProfileAt",
@@ -2957,6 +2948,12 @@
       "function src/engine/render/matter/dress/small.wgsl#tiny_strand",
       "function src/engine/render/matter/dress/small.wgsl#tiny_waves",
       "function src/engine/render/matter/dress/small.wgsl#tiny_wing"
+    ]
+  },
+  {
+    "reason": "The cause panel of dated facts waits for the frame to hand it the answer of the facts face.",
+    "items": [
+      "export src/session/inquiry/cause-panel.ts#drawFactPanel"
     ]
   }
 ]

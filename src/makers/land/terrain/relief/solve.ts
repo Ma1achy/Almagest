@@ -2,7 +2,7 @@
 // Units: K is 1 for ordinary rock, so U is the channel steepness ksn that the ground would reach, in m^(2m).
 // Order of work follows Braun and Willett 2013: one pass up the drainage tree, implicit in time. The order itself
 // comes from the flood (Barnes et al. 2014), so basins, lakes and receivers fall out of the same pass.
-import { dpow } from './det.ts';
+import { positivePower as dpow } from '../../../../core/math/det';
 
 export const AREA_EXPONENT = 0.45;
 // source: ESTIMATE, debris-flow slope exponent

@@ -1,5 +1,6 @@
 // source: cloud/inner-zoom, mixed-radix Stockham and Bluestein transforms.
 import { broken } from '../result';
+import { turn } from './det';
 import { fft1, radixTwoLength } from './fft';
 
 export interface Transform {
@@ -27,11 +28,12 @@ export class Fft {
     if (!Number.isSafeInteger(n) || n < 1) broken('FFT length must be a positive integer');
     let r = n; for (const p of [4, 2, 3, 5, 7, 11, 13, 17, 19, 23]) while (r % p === 0) { this.factors.push(p); r /= p; }
     this.c = new Float64Array(n); this.s = new Float64Array(n); this.tr = new Float64Array(n); this.ti = new Float64Array(n);
-    for (let i = 0; i < n; i++) { this.c[i] = Math.cos(2 * Math.PI * i / n); this.s[i] = -Math.sin(2 * Math.PI * i / n); }
+    const root = { s: 0, c: 0 };
+    for (let i = 0; i < n; i++) { turn(i / n, root); this.c[i] = root.c; this.s[i] = -root.s; }
     if (r > 1) {
       let m = 1; while (m < 2 * n - 1) m *= 2;
       const f = Fft.of(m), wr = new Float64Array(n), wi = new Float64Array(n), br = new Float64Array(m), bi = new Float64Array(m);
-      for (let i = 0; i < n; i++) { const a = Math.PI * (i * i % (2 * n)) / n; wr[i] = Math.cos(a); wi[i] = -Math.sin(a); br[i] = wr[i]!; bi[i] = -wi[i]!; if (i) { br[m - i] = br[i]!; bi[m - i] = bi[i]!; } }
+      for (let i = 0; i < n; i++) { turn((i * i % (2 * n)) / (2 * n), root); wr[i] = root.c; wi[i] = -root.s; br[i] = wr[i]!; bi[i] = -wi[i]!; if (i) { br[m - i] = br[i]!; bi[m - i] = bi[i]!; } }
       f.run(br, bi); this.chirp = { m, f, wr, wi, br, bi, ar: new Float64Array(m), ai: new Float64Array(m) };
     }
   }

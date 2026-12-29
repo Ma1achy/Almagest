@@ -27,7 +27,7 @@ export function bounds(radiusM: number, face: number, level: number, i: number, 
     const z = h(x, y), p = at(x, y);
     lowM = Math.min(lowM, z); highM = Math.max(highM, z);
     let sum = 0;
-    for (const [a, b] of [[x + 1, y], [x, y + 1]] as const) if (a <= CELLS && b <= CELLS) sum += (Math.abs(h(a, b) - z) / (len(add(at(a, b), scale(p, -1))) * radiusM)) ** 2;
+    for (const [a, b] of [[x + 1, y], [x, y + 1]] as const) if (a <= CELLS && b <= CELLS) { const slope = Math.abs(h(a, b) - z) / (len(add(at(a, b), scale(p, -1))) * radiusM); sum += slope * slope; }
     steepest = Math.max(steepest, Math.sqrt(2 * sum));
   }
   return { midM: Math.fround((lowM + highM) / 2), lowM, highM, steepest };

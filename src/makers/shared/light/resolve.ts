@@ -1,13 +1,15 @@
+import { WHOLE_UNIVERSE } from '../../../universe/address/place-key';
 import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { openCatalogue } from '../../../universe/catalogue';
 import type { Moment } from '../../../universe/time/clock';
 import { NONE, type Common } from '../../../universe/common';
-import type { Address, GalaxyRecord } from '../../../universe/interface';
+import { catalogueAddress } from '../../../universe/catalogue/address';
+import type { GalaxyRecord } from '../../../universe/interface';
 import { nowIn } from '../../../universe/time/now';
 import { drawnParams } from '../../cosmos/galaxy/catalogue/census-drawn';
 import type { LightFault } from '../../../core/physics/light/spectrum/fault';
-import type { LightAddress, PhysicalLightRecord } from './records';
+import type { LightAddress, PhysicalLightRecord, WebRegionRecord } from './records';
 import { resolveSample } from './samples/records';
 
 export interface ResolveOptions {
@@ -21,7 +23,7 @@ function catalogueFor(seed: number): ReturnType<typeof openCatalogue> {
   return CATALOGUE_CACHE.getOrMake(seed, () => openCatalogue({ seed }));
 }
 
-export function galaxyRecordOf(address: string, { galaxy, nucleus }: GalaxyRecord): PhysicalLightRecord {
+export function galaxyRecordOf(address: string, { galaxy, nucleus }: GalaxyRecord): WebRegionRecord {
   return {
     kind: 'the-web',
     address,
@@ -35,18 +37,13 @@ export function galaxyRecordOf(address: string, { galaxy, nucleus }: GalaxyRecor
   };
 }
 
-function parseHaloAddress(spec: string): Address | null {
-  const n = spec.split('/').map(Number);
-  return n.length > 4 && n.length < 10 && n.every(Number.isSafeInteger) && n[0]! > 5 && n[0]! < 13 ? { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) } : null;
-}
-
 export function resolveLightAddress(
   address: LightAddress,
   moment: Moment,
   options: ResolveOptions = {},
 ): Result<PhysicalLightRecord, LightFault> {
   if (typeof address !== 'string') {
-    if (!address || typeof address.address !== 'string' || !address.address.trim()) {
+    if (!address || typeof address.address !== 'string' || (!address.address.trim() && !(address.kind === 'first-light' && address.address === WHOLE_UNIVERSE))) {
       return failed({ kind: 'invalid-address', address: String(address), why: 'record address must be non-empty' });
     }
     return succeeded(address);
@@ -60,9 +57,9 @@ export function resolveLightAddress(
   if (!trimmed.startsWith('galaxy:')) {
     return failed({ kind: 'invalid-address', address, why: 'use galaxy:LEVEL/X/Y/Z/SLOT, first-light, a record, or sample:KIND:NAME' });
   }
-  const halo = parseHaloAddress(trimmed.slice('galaxy:'.length));
-  if (!halo) return failed({ kind: 'invalid-address', address, why: 'a galaxy is galaxy:LEVEL/X/Y/Z/SLOT with LEVEL 6 to 12' });
-  const found = catalogueFor(seed).recordNow(halo, nowIn(how, moment).eta);
+  const halo = catalogueAddress(trimmed.slice('galaxy:'.length));
+  if (!halo.ok) return failed({ kind: 'invalid-address', address, why: 'a galaxy is galaxy:LEVEL/X/Y/Z/SLOT with LEVEL 6 to 12' });
+  const found = catalogueFor(seed).recordNow(halo.value, nowIn(how, moment).eta);
   if (!found.ok) return failed({ kind: 'unknown-target', address: trimmed, missing: `galaxy (${found.error.message})` });
   return succeeded(galaxyRecordOf(trimmed, found.value));
 }

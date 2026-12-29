@@ -24,11 +24,13 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const { opened, sky, root, near, now } = result.value, how = data.how ?? NONE, causes = galaxiesOf(how);
   const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); }, undefined, now);
-  const worlds = openPlugs(plugs, { seed: data.seed, how }, () => { wake(); });
+  const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
+  const worlds = openPlugs(plugs, clock, () => { wake(); });
   let crew: Promise<Jobs> | undefined;
   const startCrew = async () => {
-    const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);
+    const { pageCrew, NearbySystems } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);
     selection.ground = ground;
+    universe.nearby = new NearbySystems(data.seed, how);
     galaxies.jobs = jobs;
     worlds.start();
     return jobs;

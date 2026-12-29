@@ -4,7 +4,7 @@ import { viewport } from '../../../../../../src/engine/render/gpu/recovery/state
 import { bandRows, carefulSubmits, marchGroups, marchPlan, submitBudgetMs } from '../../../../../../src/engine/render/gpu/memory/march';
 import { cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep } from '../../../../../../src/engine/simulate/light/lens/bend';
 import { decodeStateFromHash, encodeStateToHash, parseGalaxyState, serializeGalaxyState } from '../../../../../../src/engine/render/frame/export';
-import { fromSaved } from '../../../../../../src/names/place/index';
+import { fromSaved } from '../../../../../../src/names/place/photograph';
 import { scenarioState } from '../../../run/config/scenario-state';
 
 describe('R7, R8 & R9: one pipeline/wavelengths/lensing, graceful degradation, and exact save/link/photo restore', () => {

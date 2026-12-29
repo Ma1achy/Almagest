@@ -1,18 +1,42 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../../makers/land/weather/giant-mean';
 import type { GiantRecord } from '../../../../makers/land/weather/records';
-import { molar, type Planet } from '../../../../makers/land/planet-sites/living/record';
+import { molar } from '../../../../makers/land/planet-sites/living/record';
+import type { PlanetFromBody } from '../../../../makers/land/planet-sites/living/of-body';
 import { DAY, drift } from './flow';
 import { FLOWS, KINDS, type KindName } from './kinds';
 import { kindOf } from './look';
+import { seededCirculation } from './circulation';
 
 export { DEFAULT_DEPTH_BAR } from '../../../../makers/land/weather/giant-mean';
 
 const records = new Map<KindName, GiantRecord>();
-export function giantRecordOf(p: Planet): GiantRecord {
-  const kind = kindOf(p), had = records.get(kind);
+const seeded = new WeakMap<PlanetFromBody, GiantRecord>();
+export function giantRecordOf(p: PlanetFromBody): GiantRecord {
+  const kind = kindOf(p);
+  if (!p.like && p.radiusM !== undefined) {
+    const had = seeded.get(p);
+    if (had) return had;
+    const made = seededCirculation(p, p.radiusM, KINDS[kind], flowFor(kind));
+    seeded.set(p, made);
+    return made;
+  }
+  return designRecord(kind);
+}
+
+const flows = new Map<KindName, ReturnType<(typeof FLOWS)[KindName]>>();
+function flowFor(kind: KindName) {
+  const had = flows.get(kind);
   if (had) return had;
-  const K = KINDS[kind], flow = FLOWS[kind]();
+  const flow = FLOWS[kind]();
+  flows.set(kind, flow);
+  return flow;
+}
+
+function designRecord(kind: KindName): GiantRecord {
+  const had = records.get(kind);
+  if (had) return had;
+  const K = KINDS[kind], flow = flowFor(kind);
   const made: GiantRecord = {
     name: kind,
     bandLats: K.bands.map(b => b[0]), bandClouds: K.bands.map(b => b[1]), bandDyes: K.bands.map(b => b[2]), bandRoughs: K.bands.map(b => b[3]),
@@ -31,7 +55,7 @@ export function giantRecordOf(p: Planet): GiantRecord {
 
 export interface GasSample extends GiantMean { kind: KindName }
 
-export const gasAt = (p: Planet, d: Vector3, depthBar = DEFAULT_DEPTH_BAR): GasSample => ({
+export const gasAt = (p: PlanetFromBody, d: Vector3, depthBar = DEFAULT_DEPTH_BAR): GasSample => ({
   kind: kindOf(p),
   ...giantMeanAt(giantRecordOf(p), { seed: p.seed, gravityMS2: p.gravity, warmthK: p.warmth, molarKg: molar(p.gases), locked: !!p.still }, d, depthBar),
 });

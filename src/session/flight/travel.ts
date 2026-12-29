@@ -5,17 +5,18 @@ import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { type FlightFrames } from '../../core/physics/frames/flight';
 import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
-import { drawnOf, systemFrames, type BodyScene } from '../../engine/simulate/worlds/scene';
+import { drawnOf, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { surfaceOf } from '../star-systems/scene';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
-import { recordSystem, systemOfFrame } from '../../engine/run/worlds/records';
+import { systemOfFrame } from '../../engine/run/worlds/records';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { cross, dot, len, spin, unit } from '../../core/math/vec';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
-import { readSystem, seedSystem, StarSystemHost, type SavedSystem } from '../star-systems/system';
+import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
+import { FlightSystems } from './systems';
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
@@ -37,11 +38,11 @@ export function hasGround(system: StarSystem, body: Body) {
 const STARS_SEARCHED = 200;
 
 export class BareTravel {
-  readonly stars = new StarSystemHost(this);
+  readonly stars = new FlightSystems(this);
   readonly obs = makeDefaultObs();
   private frames: FlightFrames;
   private frameTime?: BodyScene['time'];
-  private body = '';
+  private readonly targetsByStar = new WeakMap<FlightSystems['focus'], string>();
   private outside: FlightFrames;
   get camera() { return this.session.camera; }
   get clock() { return this.session.clock; }
@@ -54,21 +55,21 @@ export class BareTravel {
       heldStars: () => flat?.heldStars(address) ?? [] };
   }
   get targets() { return this.stars.system?.bodies ?? []; }
-  get target() { return this.body; }
-  get land() { return this.sphere(this.body)?.land; }
+  get target() { return this.targetsByStar.get(this.stars.focus) ?? ''; }
+  get land() { return this.sphere(this.target)?.land; }
   get grounded() { const s = this.stars.system; return s ? s.bodies.filter(b => hasGround(s, b)) : []; }
 
   causeChain(depthBar?: number) {
-    const system = this.stars.system, body = system?.bodies.find(b => b.id === this.body);
+    const system = this.stars.system, body = system?.bodies.find(b => b.id === this.target);
     if (!system || !body || body.kind === 'star') return undefined;
     const rotation = orbitRotationMatrix(this.camera);
     return causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], { depthBar });
   }
 
-  constructor(private readonly session: BareSession, seed: number) {
+  constructor(private readonly session: BareSession, seed: number, outside = session.flightFrames()) {
     this.obs.universeSeed = seed;
     this.obs.universeAt = session.address;
-    this.frames = this.outside = session.flightFrames();
+    this.frames = this.outside = outside;
   }
 
   learn(news: unknown) { groundHeld.learn(news); }
@@ -79,40 +80,32 @@ export class BareTravel {
   followGalaxy(moved: Reframed) {
     this.outside = moved.flight(this.outside);
     this.frames = moved.flight(this.frames);
-    const { frame, scene, system } = this.stars;
-    if (!frame || !system) return;
-    this.stars.frame = recordSystem(moved.frame(frame), system);
-    if (!scene) return;
-    this.stars.scene = { ...scene, frame: moved.frame(scene.frame) };
-    if (this.session.gpu.bodies === scene) this.session.gpu.bodies = this.stars.scene;
+    this.stars.follow(moved);
+    this.session.gpu.bodies = this.stars.inPicture ? this.stars.scene : null;
   }
 
+  private advancing = false;
   private checkedTime?: BodyScene['time'];
   syncClock() {
     const time = this.clock.now;
     if (this.checkedTime === time) return;
     this.checkedTime = time;
-    this.stars.update();
+    this.advancing = true;
+    this.stars.advance();
+    this.advancing = false;
+    if (this.stars.size) this.showSystem();
   }
 
-  showSystem(scene: BodyScene, shown: boolean) {
-    const local = systemFrames(scene);
-    this.frames = { ...local, scene: this.outside.scene, known: [...this.outside.known, ...local.known] };
-    if (this.frameTime !== undefined && this.frameTime !== scene.time) ride(this.camera, this.frames);
-    this.frameTime = scene.time;
-    this.session.gpu.bodies = shown ? scene : null;
+  showSystem() {
+    if (this.advancing) return;
+    this.frames = this.stars.frames(this.outside);
+    if (this.frameTime !== undefined && this.frameTime !== this.clock.now) ride(this.camera, this.frames);
+    this.frameTime = this.clock.now;
+    this.session.gpu.bodies = this.stars.inPicture ? this.stars.scene : null;
     this.session.markDirty();
   }
 
-  setBodies(scene: BodyScene | null) {
-    if (scene) this.showSystem(scene, true);
-    else {
-      this.frames = this.outside;
-      this.frameTime = undefined;
-      this.session.gpu.bodies = null;
-      this.session.markDirty();
-    }
-  }
+  setBodies() { this.showSystem(); }
 
   visitSaved(saved: unknown): boolean {
     const star = readSystem(saved);
@@ -207,7 +200,7 @@ export class BareTravel {
 
   choose(id: string): Result<void, BodyFault> {
     if (id && !this.stars.ball(id)) return missingBody(id);
-    this.body = id;
+    this.targetsByStar.set(this.stars.focus, id);
     if (id) this.stars.keep(id);
     return succeeded(undefined);
   }

@@ -38,9 +38,6 @@
  "catalogue/entries.ts": {
   "unsafe-type": 5
  },
- "catalogue/found.ts": {
-  "comment-unsure": 3
- },
  "catalogue/hosts.ts": {
   "comment-unsure": 2
  },
@@ -224,9 +221,6 @@
   "unsafe-type": 1
  },
  "time/calendar.ts": {
-  "comment-unsure": 1
- },
- "time/now.ts": {
   "comment-unsure": 1
  },
  "universe/interface.ts": {

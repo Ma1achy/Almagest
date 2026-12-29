@@ -2,10 +2,12 @@ import type { Seconds } from '../../../core/units';
 import { broken } from '../../../core/result';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { cellKey, type AnyKind, type Cell } from './kind';
-import type { Item } from '../../../makers/shared/records/things';
+import type { Item, Place } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { placeAt } from '../../../makers/built/ways/way';
 import type { Moment } from '../../../universe/time/clock';
+
+export const poseOf = (place: Place, at: Moment, metres: number) => placeAt(place, at, metres);
 
 export interface ItemFrames {
   readonly time: Moment;
@@ -61,7 +63,7 @@ export interface Seen {
 export function seen(entry: Entry, now: ItemFrames): Seen | null {
   const { place } = entry.item, f = now.in(place.frame);
   if (!f) return null;
-  const { offset, own } = placeAt(place, now.time, f.metres), { eye, metres } = f;
+  const { offset, own } = poseOf(place, now.time, f.metres), { eye, metres } = f;
   REL[0] = (offset[0] - eye[0]) * metres; REL[1] = (offset[1] - eye[1]) * metres; REL[2] = (offset[2] - eye[2]) * metres;
   return new InView(entry, on(f.axes, REL), own, offset, Math.hypot(REL[0], REL[1], REL[2]), f.axes);
 }

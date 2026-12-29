@@ -1,3 +1,4 @@
+import { exp, positivePower } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
@@ -72,7 +73,7 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
     if (smoothed) smoothed(x, y, o); else fields(w, at(x0 + x, y0 + y), m, o);
     const d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = crust ? m[o]! : broad({ land: m[o]!, range, rough }, w.globe.shore, p);
     lost.v = 0;
-    const land = smooth(-250, 500, base), high = up * mix(low, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + low / 3;
+    const land = smooth(-250, 500, base), high = up * mix(low, 2300 * positivePower(range, 1.3) + 260 * rough, land) * smooth(-3500, 200, base + 400) + low / 3;
     let h = base + ridges(q, 34000, 0.72 * high, 0.79, texel, s + 600, 14) + (crust ? 0 : 0.35 * high) + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
     if (plates) { plates[i] = base; ranged![i] = h; }
     for (const v of fires) h = volcano(crust!, v, d, R, h, texel);
@@ -88,12 +89,12 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = at_[3 * k]!, far = at_[3 * k + 1]!, W = at_[3 * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, off = far - W;
         if (off > VALLEY_M) continue;
-        const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500, floor = z + 1.6 + 0.0022 * Math.max(off, 0) + 190 * side ** 1.35;
+        const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500, floor = z + 1.6 + 0.0022 * Math.max(off, 0) + 190 * positivePower(side, 1.35);
         h = Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0));
         bank = Math.max(bank, z + 1.2 - 0.004 * Math.max(off, 0) - 0.3 * Math.max(off - 350 - 2 * W, 0));
         damp = Math.max(damp, sat(1 - Math.max(off, 0) / (300 + 6 * W)));
         const share = sat((W - far) / texel + 0.5) * Math.min(1, 2 * W / texel);
-        if (share > 0) { const deep = riverDepthM(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
+        if (share > 0) { const fw = far / W, deep = riverDepthM(flow) * Math.max(1 - fw * fw, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = at_[3 * (nR + k)]!, edge = at_[3 * (nR + k) + 1]!, off = far - edge;
@@ -101,7 +102,7 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
         const out_ = Math.max(off, 0); h = Math.min(h, e.z + 2 + 0.05 * out_ + 6e-5 * out_ * out_); const down = Math.max(out_ - 0.15 * e.r - 200, 0);
         bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - 0.3 * down - 1.5e-4 * down * down); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
-        if (share > 0) { const deep = e.deep * (1 - (Math.min(far / edge, 1)) ** 2.5), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
+        if (share > 0) { const fe = Math.min(far / edge, 1), deep = e.deep * (1 - fe * fe * Math.sqrt(fe)), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
       h = Math.min(Math.max(h, bank), cap);
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
@@ -148,7 +149,7 @@ export const LIVE = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand',
 export interface LivingMatter { share: Float64Array; loose: number; cover: [number, number, number, number]; wet?: number; water?: number }
 
 // source: makers/land/terrain/history/conditions.ts; m/yr
-export const takes = (T: number) => 1.0 * Math.exp(0.07 * clamp(T - 288, -60, 25));
+export const takes = (T: number) => 1.0 * exp(0.07 * clamp(T - 288, -60, 25));
 export function grows(T: number, moist: number, tan: number, alive: boolean): { wood: number; grass: number; snow: number } {
   const steep = smooth(1.15, 0.55, tan), warm = smooth(269, 279, T), snow = smooth(271, 263, T) * smooth(1.6, 0.8, tan) * smooth(0.02, 0.3, moist + 0.2);
   if (!alive) return { wood: 0, grass: 0, snow };
@@ -170,7 +171,7 @@ export interface Growing {
 export function growing(w: Living, d: Vector3, s: LivingSheet, i: number, rise: Vector3, texel: number): Growing {
   const p = w.planet, h = s.h[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), tan = len(rise), q = scale(d, w.radiusM), alive = (p.gases.o2 ?? 0) > 0.02;
   const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);
-  const T = s.warm[i]! - lapse(p) * Math.max(h, 0) + 1.6 * n(60, 800) + 1.2 * fine(1900, 801), R = s.rain[i]! * Math.exp(0.22 * n(35, 802) + 0.2 * fine(5200, 803)), damp = s.damp[i]!, moist = R / takes(T) + 0.8 * damp + 0.15 * fine(420, 804);
+  const T = s.warm[i]! - lapse(p) * Math.max(h, 0) + 1.6 * n(60, 800) + 1.2 * fine(1900, 801), R = s.rain[i]! * exp(0.22 * n(35, 802) + 0.2 * fine(5200, 803)), damp = s.damp[i]!, moist = R / takes(T) + 0.8 * damp + 0.15 * fine(420, 804);
   const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016);
   let wood = 0, grass = 0, snow = 0, rock = 0;
   for (const [t, k] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { const g = grows(T, moist, t, alive); wood += k * g.wood; grass += k * g.grass; snow += k * g.snow; rock += k * smooth(0.55, 1.05, t); }
@@ -194,7 +195,7 @@ export function livingMatter(w: Living, d: Vector3, s: LivingSheet, i: number, r
   const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.2 + 0.38 * sand); o[5]! += left * (0.05 + 0.12 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
   const all = o.reduce((a, b) => a + b, 0); for (let k = 0; k < o.length; k++) o[k]! /= all;
   out.loose = sat(1 - rock);
-  const k = clamp(0.02 + 0.25 * rock + 0.1 * s.rubble[i]! * (1 - wood), 0.002, 0.4) * (1 - 0.9 * snow), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
+  const k = clamp(0.02 + 0.25 * rock + 0.1 * s.rubble[i]! * (1 - wood), 0.002, 0.4) * (1 - 0.9 * snow), over = (D: number) => k * exp(-(1.79 + 0.152 / k) * D);
   out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
   out.water = s.water[i]!;
   out.wet = sat(Math.max(0.35 * smooth(0.6, 1.8, moist), damp, h > -300 && h < 1.4 ? 1 : 0));

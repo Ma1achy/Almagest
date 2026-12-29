@@ -1,16 +1,19 @@
 import { solarLuminosityW } from '../../../core/physics/constants';
-import { childOf } from '../../../core/random/chain';
 import type { Moment } from '../../time/clock';
 import * as det from '../../../core/math/det';
+import { dot, sub, unit } from '../../../core/math/vec';
 import { enrich } from '../../elements';
 import { solar } from '../../time/solar';
 import { birthDisc } from '../../systems/orbits/birth-disc';
-import { Chance, clamp } from '../../systems/chance';
-import { ingredients, retain } from '../../systems/discs/ingredients';
+import { clamp } from '../../systems/chance';
 import { differentiate } from '../../systems/air/layers';
+import { moonMaterial } from '../../systems/air/moon';
 import { equator, phaseOf, places } from '../../systems/orbits/orbit';
+import { stellarLightAt } from '../../systems/orbits/stellar-light';
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { BACK } from '../../systems/air/planet';
-import { AU, EARTH_KG, STEFAN, SUN_KG, luminosity, massOf, starsUnder, worldSeed, type StarSystem } from '../../systems/record';
+import { AU, EARTH_KG, STEFAN, SUN_KG, massOf, worldSeed, type StarSystem, type Vector3 } from '../../systems/record';
+import type { StellarLight } from '../../systems/orbits/stellar-light';
 import type { LivingMoonRecord } from '../types';
 
 const SUN_W = solarLuminosityW;
@@ -27,25 +30,21 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
 
     const hostStarId = hostPlanet.about;
     const hostStarKg = massOf(system, hostStarId) || SUN_KG;
-    const suns = starsUnder(system, hostStarId);
-    const watts = suns.reduce((s, st) => s + luminosity(st), 0);
     const aAu = hostPlanet.orbit.a / AU;
-    const stellarFluxEarth = (watts / SUN_W) / Math.max(aAu * aAu, 1e-8);
-    const stellarFluxWm2 = watts / (4 * Math.PI * Math.max(det.whole(hostPlanet.orbit.a, 2), 1));
+    const planetM = where.get(hostPlanet.id)!, moonM = where.get(moon.id)!;
+    const light = stellarLightAt(system, where, planetM);
+    const stellarFluxWm2 = light.reduce((sum, star) => sum + star.fluxWm2, 0);
+    const stellarFluxEarth = stellarFluxWm2 / irradianceWm2(SUN_W, AU);
 
-    const disc = system.discs?.[hostStarId] ?? birthDisc(Math.min(hostStarKg / SUN_KG, 8), system.spec.age, elements);
-    const mSeed = worldSeed(system, moon);
-    const chance = new Chance(mSeed >>> 0, 0x6d6f6f6e);
-    const sort = moon.make === 'ice' ? 'icy' : 'rocky';
-    const formedAu = moon.make === 'ice' ? Math.max(aAu, disc.waterLineAu * 1.05) : aAu;
-    const sample = ingredients(chance, sort, 0, formedAu, disc, system.spec.wet ?? 1, moon.mass / EARTH_KG);
-    const retained = retain(sample, moon.mass / EARTH_KG, stellarFluxEarth, moon.warmth, system.spec.age);
-    const mix = moon.mix ?? differentiate(
-      { ...moon, air: moon.air },
-      retained,
-      system.spec.age,
-      { world: childOf(mSeed, 'world'), light: stellarFluxEarth },
-    );
+    let mix = moon.mix;
+    /*legacy: Saved moons made before the shared material chain have only bulk properties. */
+    if (!mix) {
+      const disc = system.discs?.[hostStarId] ?? birthDisc(Math.min(hostStarKg / SUN_KG, 8), system.spec.age, elements);
+      const world = worldSeed(system, moon);
+      const retained = moonMaterial(disc, world, moon.mass / EARTH_KG, system.spec.age, system.spec.wet ?? 1,
+        aAu, moon.make === 'ice', stellarFluxEarth, moon.warmth);
+      mix = differentiate(moon, retained, system.spec.age, { world, light: stellarFluxEarth });
+    }
 
     // source: Heller & Barnes 2013, Astrobiology 13, 18, reflected sunlight + thermal IR from host giant on moon at orbital distance a_m
     const hostAlbedo = BACK[hostPlanet.make] ?? 0.34;
@@ -55,19 +54,14 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     const tidalHeatWm2 = moon.tide ?? 0;
 
     // source: daily eclipse when moon passes behind host planet relative to brightest sun
-    const primarySun = suns[0] ?? system.bodies.find(b => b.kind === 'star');
-    const sunPos = (primarySun && where.get(primarySun.id)) ?? [0, 0, 0];
-    const pPos = where.get(hostPlanet.id) ?? [hostPlanet.orbit.a, 0, 0];
-    const mPos = where.get(moon.id) ?? [pPos[0] + moon.orbit.a, pPos[1], pPos[2]];
-    const sx = pPos[0] - sunPos[0], sy = pPos[1] - sunPos[1], sz = pPos[2] - sunPos[2];
-    const sDist = Math.max(det.hypot(sx, sy, sz), 1);
-    const ux = sx / sDist, uy = sy / sDist, uz = sz / sDist;
-    const rx = mPos[0] - pPos[0], ry = mPos[1] - pPos[1], rz = mPos[2] - pPos[2];
-    const alongShadow = rx * ux + ry * uy + rz * uz;
-    const perpShadowSq = (rx * rx + ry * ry + rz * rz) - alongShadow * alongShadow;
+    const primarySun = light.reduce<StellarLight | undefined>((bright, star) => star.fluxWm2 > (bright?.fluxWm2 ?? 0) ? star : bright, undefined);
+    const shadow: Vector3 = primarySun ? unit(primarySun.fromStarM, primarySun.distanceM) : [0, 0, 0];
+    const relativeM = sub(moonM, planetM);
+    const alongShadow = dot(relativeM, shadow);
+    const perpShadowSq = dot(relativeM, relativeM) - alongShadow * alongShadow;
     const eclipsedNow = alongShadow > 0 && perpShadowSq < hostPlanet.radius * hostPlanet.radius;
 
-    const maxEclipseShare = hostPlanet.radius / (Math.PI * moon.orbit.a);
+    const maxEclipseShare = primarySun ? hostPlanet.radius / (Math.PI * moon.orbit.a) : 0;
     const effectiveTilt = hostPlanet.tilt + moon.orbit.inc;
     const dailyEclipseShare = effectiveTilt < det.asin(clamp(hostPlanet.radius / moon.orbit.a, 0, 1))
       ? maxEclipseShare
@@ -76,7 +70,7 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     // source: seasonal cycle follows host planet's heliocentric year and combined obliquity (host tilt + moon inclination)
     const seasonPhase = phaseOf(system, hostPlanet.id, hostPlanet.orbit, moment);
     const pole = equator(system, moon)[2];
-    const sinDeclination = clamp(-(ux * pole[0] + uy * pole[1] + uz * pole[2]), -1, 1);
+    const sinDeclination = clamp(-dot(shadow, pole), -1, 1);
     const airBuffer = clamp(Math.sqrt(moon.air / 101325), 0.25, 4);
     const seasonalSwingK = (34 * det.sin(Math.min(effectiveTilt, Math.PI / 2))) / airBuffer;
     const extraFluxWarmthK = det.pow(
@@ -91,10 +85,10 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     const internalAndTidalWm2 = tidalHeatWm2 + 0.015 * det.pow(moon.mass / EARTH_KG, 0.45);
     const iceShellThicknessM = surfaceSea
       ? 0
-      : (moon.make === 'ice' || retained.water > 0.05) && extraFluxWarmthK < 273
+      : (moon.make === 'ice' || mix.water > 0.05) && extraFluxWarmthK < 273
         ? (2.6 * (273 - Math.max(extraFluxWarmthK, 35))) / Math.max(internalAndTidalWm2, 1e-5)
         : Infinity;
-    const subsurfaceOcean = !surfaceSea && iceShellThicknessM < 1.2e5 && (moon.make === 'ice' || retained.water > 0.05);
+    const subsurfaceOcean = !surfaceSea && iceShellThicknessM < 1.2e5 && (moon.make === 'ice' || mix.water > 0.05);
 
     const habitableSurface = surfaceSea && pressurePa >= 1.5e4 && pressurePa <= 8e5 && extraFluxWarmthK >= 258 && extraFluxWarmthK <= 335 && tidalHeatWm2 < 120;
     const habitableOcean = habitableSurface || (subsurfaceOcean && tidalHeatWm2 >= 0.02);

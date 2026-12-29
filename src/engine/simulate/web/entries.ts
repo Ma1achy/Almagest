@@ -1,3 +1,4 @@
+import { tileName } from '../../../universe/rows';
 import { type Vec3, PC_PER_KM, UNIVERSE_CELL_PC } from '../../../core/physics/frames/coordinates';
 import { DEEPEST, LEAST } from '../../../universe/catalogue/hosts';
 import { FINEST } from '../../../universe/web/tree';
@@ -176,14 +177,14 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
   }
 
   growTile({ level, cell }: LatticeCell, from: GrowsFrom, bornS: number) {
-    const blocks = (this.tiles.get(`${level}/${cell[0]}/${cell[1]}/${cell[2]}`) ?? []).map(d => this.blocks.get(d)!);
+    const blocks = (this.tiles.get(tileName({ level, cell })) ?? []).map(d => this.blocks.get(d)!);
     for (const block of blocks) { block.growth = { from, bornS }; this.growing.add(block); }
     this.rewrite(blocks);
   }
 
   addTile(key: LatticeCell, came: FarEntries, growth?: Growth) {
     const deliveryIndex = this.deliveries++;
-    const tile = `${key.level}/${key.cell[0]}/${key.cell[1]}/${key.cell[2]}`, rows = this.unheld(tile, came), n = rows.count;
+    const tile = tileName(key), rows = this.unheld(tile, came), n = rows.count;
     if (!n) return;
     const first = this.take(n);
     const block = { first, count: n, address: rows.address, tile, growth };
@@ -214,7 +215,7 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
   }
 
   replaceTile(key: LatticeCell, rows: FarEntries, growth?: Growth) {
-    const tile = `${key.level}/${key.cell.join('/')}`, previous = new Map<string, Vec3>();
+    const tile = tileName(key), previous = new Map<string, Vec3>();
     if (growth) for (const delivery of this.tiles.get(tile) ?? []) {
       const { first, count, address } = this.blocks.get(delivery)!;
       for (let i = 0; i < count; i++) {
@@ -227,7 +228,7 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
   }
 
   dropTile(key: LatticeCell) {
-    const tile = `${key.level}/${key.cell[0]}/${key.cell[1]}/${key.cell[2]}`, gone = this.tiles.get(tile);
+    const tile = tileName(key), gone = this.tiles.get(tile);
     if (!gone) return;
     this.tiles.delete(tile);
     const out = new Set(gone), touched = new Set<number>();

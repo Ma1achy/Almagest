@@ -18,10 +18,17 @@ const examples = Object.entries(onBare)
   .sort(([a], [b]) => last.indexOf(a) - last.indexOf(b));
 
 function group([name, [, needs = '']]) {
-  if (needs.includes('star') || ['turn', 'lens', 'orbit', 'changes', 'undo', 'redo'].includes(name)) return 'world';
+  if (needs.includes('star') || ['turn', 'lens', 'orbit', 'change', 'changes', 'undo', 'redo'].includes(name)) return 'world';
   if (['go', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'clear', 'bench', 'state', 'where', 'set', 'frame', 'lod', 'views', 'check', 'pixel'].includes(name)) return 'flight';
   return 'tools';
 }
+
+// Each leaves this list when its giver answers: the command must then hold.
+const WAITING = { things: 'ground' };
+const waits = async (words, face) => {
+  const [verb, ...args] = words.split(' ');
+  expect((await agent.tool('do', { verb, args })).error, words).toBe(`Not in yet: ${face}, which ${verb} reads`);
+};
 
 export function checkExamples(part) {
   it(`runs the example of every bare verb on the bare twin > ${part}`, async () => {
@@ -32,7 +39,8 @@ export function checkExamples(part) {
     }
     for (const [name, [example, needs = '']] of examples.filter(entry => group(entry) === part)) {
       if (needs.includes('(stop)')) await run('stop');
-      await run(example);
+      if (needs.includes('(tp)')) await run('tp 1 2 3');
+      if (WAITING[name]) await waits(example, WAITING[name]); else await run(example);
       if (needs.includes('(stop)')) await run('run');
       if (name === 'go') await run('go galaxy');
     }

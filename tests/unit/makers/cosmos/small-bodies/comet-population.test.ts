@@ -6,12 +6,14 @@ import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import { AU, massOf, SUN_KG, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../../src/core/physics/orbits/period';
+import { boltzmannJK } from '../../../../../src/core/physics/constants';
+import { carbonMonoxideIce, sublimation } from '../../../../../src/core/physics/matter/sublimation';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../../src/makers/cosmos/small-bodies/comet';
 import { cometNow } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';
-import { movingBody } from '../../../../../src/makers/cosmos/small-bodies/moving';
+import { movingBody, roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
 import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
 import { STUFF } from '../../../../../src/makers/cosmos/small-bodies/stuff';
 import { fieldAnswer } from '../../../../../src/search/fields';
@@ -23,7 +25,7 @@ const value = <T>(x: { ok: true; value: T } | { ok: false; error: unknown }): T 
 
 describe('comets', () => {
   const form = formOf({ seed: 777, massKg: 4 / 3 * Math.PI * R ** 3 * 500, radiusM: R, dayS: 2e4, ageGyr: 4, from: 'comet', icy: true });
-  const state: CometState = { address: 'c', seed: 777, form, radiusM: R, dayS: 2e4, way: 1, starWatts: 3.828e26, starKg: SUN_KG, fromStarM: [AU, 0, 0], velocityMs: [0, 35000, 0], sunOnBody: [-1, 0, 0] };
+  const state: CometState = { address: 'c', seed: 777, form, radiusM: R, dayS: 2e4, way: 1, starWatts: 3.828e26, starKg: SUN_KG, fromStarM: [AU, 0, 0], velocityMs: [0, 35000, 0], bodyAxes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
   const near = cometActivity(state);
 
   it('has no sublimation or escaping gas without absorbed light', () => {
@@ -42,6 +44,31 @@ describe('comets', () => {
     expect(Math.log2(at(0.5).kg / at(1).kg)).toBeLessThan(2.4);
     expect(Math.log(at(4).kg / at(5).kg) / Math.log(5 / 4)).toBeGreaterThan(5);
     expect(turnsBack(4 * S0, R) / turnsBack(S0, R)).toBeCloseTo(0.25, 9);
+  });
+
+  it('uses one system frame for the coma, the dust boundary and the tails', () => {
+    const bodyAxes: [Vector3, Vector3, Vector3] = [[0, 1, 0], [-1, 0, 0], [0, 0, 1]];
+    const rotatedState = { ...state, fromStarM: [0, -15 * AU, 0] as Vector3, bodyAxes };
+    const comet = cometActivity(rotatedState);
+    const r = 2 * comet.tails.standoffM;
+    expect(comet.tails.antiSun).toEqual([0, -1, 0]);
+    expect(comet.dustDensityAt([0, r, 0])).toBe(0);
+    expect(comet.dustDensityAt([r, 0, 0])).toBeGreaterThan(0);
+    const original = cometActivity({ ...state, fromStarM: [-15 * AU, 0, 0] });
+    const gas = original.gasDensityAt([2 * R, R, 0]);
+    expect(gas).toBeGreaterThan(0);
+    expect(comet.gasDensityAt([-R, 2 * R, 0]) / gas).toBeCloseTo(1, 10);
+  });
+
+  it('keeps distant CO outgassing directional and uses the speed and lifetime of CO', () => {
+    const comet = cometActivity({ ...state, fromStarM: [35 * AU, 0, 0] });
+    const co = sublimation(carbonMonoxideIce, 0.96 * comet.wattsWm2, 0.95);
+    const speedMs = Math.sqrt(8 * boltzmannJK * co.temperatureK / (Math.PI * carbonMonoxideIce.moleculeKg));
+    expect(comet.composition.co).toBeCloseTo(1, 10);
+    expect(comet.gasMs / speedMs).toBeCloseTo(1, 9);
+    expect(comet.gasLivesM / (speedMs * 35 ** 2)).toBeCloseTo(1.5e6, 3);
+    const lit = sunlit({ form, watts: comet.wattsWm2 }, [1, 0, 0]);
+    expect(lit.near[TALL / 2 * WIDE]).toBeGreaterThan(8 * lit.near[TALL / 2 * WIDE + WIDE / 2]!);
   });
 
   it('let as much through every ball round them as their ground gives', () => {
@@ -131,6 +158,46 @@ describe('belts and rings', () => {
     const seen = value(ringNear(s, b, places(s, 0n).get(b.id)!, 0n, 5));
     expect(seen.count).toBe(count);
     for (const p of seen.members) expect(Math.abs(p.distanceM / p.orbit.a - 1)).toBeLessThan(1e-3);
+  });
+
+  it('finds a belt member and a ring piece at their own positions beyond the largest 4096', () => {
+    const index = 5000;
+    const member = value(beltMember(withBelt, belt, index));
+    const { s, b } = ringed;
+    const piece = value(ringPiece(s, b, index));
+    for (const date of [0n, steps(-2e15), steps(3e15)]) {
+      const memberEye = roundHost(withBelt, belt.about, date)(member.orbit, 0).posM;
+      const pieceEye = roundHost(s, b.id, date)(piece.orbit, 0).posM;
+      const nearBelt = beltNear(withBelt, belt, memberEye, date, 1);
+      const nearRing = value(ringNear(s, b, pieceEye, date, 1));
+      expect(nearBelt.members[0]?.index).toBe(index);
+      expect(nearRing.members[0]?.index).toBe(index);
+      expect(nearBelt.lookedAt).toBeLessThan(summary.count / 100);
+      expect(nearRing.lookedAt).toBeLessThan(nearRing.count / 100);
+    }
+  });
+
+  it('agrees with an exhaustive ring search across a partially filled size band', () => {
+    const { s, b } = ringed;
+    const originalCount = value(ringPiecesSummary(b)).count;
+    const host = { ...b, ring: { ...b.ring!, depth: b.ring!.depth * 723.5 / originalCount } };
+    const { count } = value(ringPiecesSummary(host));
+    expect(count).toBe(723);
+    const time = steps(-3e15);
+    const move = roundHost(s, host.id, time);
+    const all = Array.from({ length: count }, (_, index) => {
+      const member = value(ringPiece(s, host, index));
+      return { ...member, ...move(member.orbit, 0) };
+    });
+    const centre = places(s, time).get(host.id)!;
+    const eyes = [centre, all[711]!.posM, all[508]!.posM.map((x, i) => x + all[508]!.velMs[i]!) as Vector3];
+    for (const eye of eyes) {
+      const ranked = all.map(({ index, posM, small }) => {
+        const distance = len(posM.map((x, i) => x - eye[i]!));
+        return { index, distance, angle: Math.min(1, small.radiusM / distance) };
+      }).sort((a, b) => b.angle - a.angle || a.distance - b.distance || a.index - b.index);
+      expect(value(ringNear(s, host, eye, time, 12)).members.map(p => p.index)).toEqual(ranked.slice(0, 12).map(p => p.index));
+    }
   });
 });
 

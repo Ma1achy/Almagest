@@ -166,3 +166,27 @@ it('draws nothing more while no view is on, and its own passes while one is', as
   host.draw(scene, camera, frames);
   expect(labels).toEqual(['Flat']);
 });
+
+it('measures detail on the actual triangles and ignores nearby lines and marks at borders', () => {
+  const choices = [
+    { ...reading.choices[0]!, address: '10/273/448/247/0>8/12/3/0/17>A1>ground 3/9/14/501' },
+    { ...reading.choices[1]!, level: 'thing', detailLevel: 7 },
+    reading.choices[2]!,
+  ];
+  const form = views.find(v => v.id === 'surface-level')!.onBare!.look!;
+  expect(form.unit).toBe('level');
+  expect(views.find(v => v.id === 'seams')!.onBare!.look!.item).toBe(form.item);
+  const table = itemTable({ ...reading, choices }, form.item!, new Map(), 0);
+  const ids: [number, number][] = [[1, 0], [1, 6], [2, 0], [3, 0], [0, 0]];
+  const given = { items: table.words, count: table.count, id: (x: number) => ids[x]! };
+  const level = tell({ what: 8, ...given }), seam = tell({ what: 5, ...given });
+  expect(ids.map((_, x) => level(x, 1)[0])).toEqual([9, 7, -1, -1, -1]);
+  expect(ids.map((_, x) => seam(x, 1)[0])).toEqual([2, 2, -1, -1, -1]);
+});
+
+it('probes material and shape numbers before exposure, overlay and palette mapping', () => {
+  for (const what of [6, 7]) {
+    const at = tell({ what, counts: x => [0.1, 0.2, 0.3, x - 1] });
+    expect([0, 1, 2, 3, 4].map(x => at(x, 0)[0])).toEqual([-1, 0, 1, 2, 3]);
+  }
+});

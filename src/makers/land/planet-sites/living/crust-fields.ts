@@ -1,3 +1,4 @@
+import { positivePower } from '../../../../core/math/det';
 import { CRUST, PLATE_ROW, type CrustMaps } from '../../terrain/geology';
 import { sat } from '../../terrain/noise';
 
@@ -20,14 +21,14 @@ export function crustFields(maps: CrustMaps, water: number) {
     edgeKm[i] = nodes[at + CRUST.edgeKm]!;
     heat[i] = nodes[at + CRUST.heat]!;
     quakes[i] = nodes[at + CRUST.quakes]!;
-    range[i] = sat((nodes[at + CRUST.uplift]! - 6) / 75) ** .8;
+    range[i] = positivePower(sat((nodes[at + CRUST.uplift]! - 6) / 75), .8);
   }
   const ages = { n: maps.coarse, list: historyOf(maps, water) };
   return { n: maps.fine, h, thickKm, floorAge, built, heat, quakes, range, edge, speed, edgeKm, plate, plates, vents, edges, ages };
 }
 
 function historyOf(maps: CrustMaps, water: number) {
-  const cells = 6 * (maps.coarse + 1) ** 2;
+  const side = maps.coarse + 1, cells = 6 * side * side;
   // source: geology/rust/src/crust.rs writes the age, a rotation per plate and a plate and height per cell.
   const start = 1 + 9 * (maps.plates.length / PLATE_ROW), width = start + 2 * cells;
   return Array.from({ length: maps.ages.length / width }, (_, k) => {

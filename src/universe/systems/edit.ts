@@ -67,7 +67,13 @@ function add(s: StarSystem, id: string, v: number | string): void {
   if (id.includes('~')) { const a = v as number, cold = a > 10 * AU; s.belts.push({ id, name: cold ? 'Ice belt' : 'Rock belt', about, inner: .86 * a, outer: 1.14 * a, thick: .1, inc: 0, node: 0, mass: 3e21, ice: cold ? .5 : .05 }); return; }
   if (id.includes('-')) {
     const p = bodyOf(s, about)!, share = v === 'twin' ? .6 : .0123, moons = s.bodies.filter(b => b.about === about).length;
-    s.bodies.push(body({ kind: 'moon', make: p.warmth < 170 ? 'ice' : 'rock', name: `Moon ${planetNumber(p)}${'abcdefghijklmnopqrstuvwxyz'[moons % 26]}`, about, mass: share * Math.min(p.mass, 20 * EARTH_KG), radius: det.cbrt(share) * Math.min(p.radius, 2.5 * EARTH_M), orbit: orbit(10 * p.radius), warmth: p.warmth, locked: true })); return;
+    s.bodies.push(body({
+      kind: 'moon', make: p.warmth < 170 ? 'ice' : 'rock',
+      name: `Moon ${planetNumber(p)}${'abcdefghijklmnopqrstuvwxyz'[moons % 26]}`,
+      about, mass: share * Math.min(p.mass, 20 * EARTH_KG), radius: det.cbrt(share) * Math.min(p.radius, 2.5 * EARTH_M),
+      orbit: orbit(10 * p.radius), warmth: p.warmth, locked: true, ...(v === 'twin' && { twin: true }),
+    }));
+    return;
   }
   const kin = s.bodies.find(b => b.about === about && b.kind === 'planet')?.orbit;
   s.bodies.push(body({ kind: 'planet', make: 'rock', name: 'Planet ' + (1 + Math.max(0, ...s.bodies.filter(b => b.kind === 'planet').map(b => Number(planetNumber(b)) || 0))), about, mass: EARTH_KG, radius: EARTH_M, orbit: orbit(AU, kin ?? undefined), tilt: .4, air: 1e5 }));

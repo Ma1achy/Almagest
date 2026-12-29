@@ -1,5 +1,6 @@
 import { DEEPEST } from '../../core/math/geometry/cube';
 import { isPlace } from '../../universe/address/index';
+import { groundPart, starPart, thingPart, WITHIN } from '../../universe/address/place-key';
 import { BORN } from '../../universe/systems/stars/remnant';
 import type { GalaxyAt } from '../../universe/address/index';
 import { galaxyKey, isAddress, isCrowd, type StarAt } from '../place/where';
@@ -79,16 +80,16 @@ export function soundAddress(a: unknown): a is ChangeAddress {
 }
 
 export const galaxyAddrKey = (g: GalaxyAt): string => galaxyKey(g);
-export const starAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>): string => `${galaxyAddrKey(g)}\0${s.in ? s.in.join('/') : `${s.seed}/${Math.fround(s.at[0])}/${Math.fround(s.at[1])}/${Math.fround(s.at[2])}`}`;
-export const bodyAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>, body: string): string => `${starAddrKey(g, s)}\0${body}`;
+export const starAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>): string => `${galaxyAddrKey(g)}${WITHIN}${s.in ? starPart(s.in) : `${s.seed}/${Math.fround(s.at[0])}/${Math.fround(s.at[1])}/${Math.fround(s.at[2])}`}`;
+export const bodyAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>, body: string): string => `${starAddrKey(g, s)}${WITHIN}${body}`;
 export const groundTileKey = (t: GroundTileId): string => `${t.face}/${t.level}/${t.i}/${t.j}`;
-export const groundAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>, body: string, t: GroundTileId): string => `${bodyAddrKey(g, s, body)}\0g:${groundTileKey(t)}`;
+export const groundAddrKey = (g: GalaxyAt, s: Pick<StarAt, 'in' | 'seed' | 'at'>, body: string, t: GroundTileId): string => `${bodyAddrKey(g, s, body)}${WITHIN}${groundPart(t)}`;
 
 export function addressKey(a: ChangeAddress): string {
   if (!a.star) return galaxyAddrKey(a.galaxy);
   if (!a.body) return starAddrKey(a.galaxy, a.star);
   const base = a.ground ? groundAddrKey(a.galaxy, a.star, a.body, a.ground) : bodyAddrKey(a.galaxy, a.star, a.body);
-  return a.thing ? `${base}\0t:${a.thing}` : base;
+  return a.thing ? `${base}${WITHIN}${thingPart(a.thing)}` : base;
 }
 
 export function addressScope(a: ChangeAddress): ChangeScope {

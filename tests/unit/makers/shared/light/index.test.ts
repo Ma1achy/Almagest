@@ -11,8 +11,9 @@ import { datedShare, solveRetardedDirect } from '../../../../../src/makers/share
 it('uses the emission time for the peak of a dated light', () => {
   const peak = steps(1);
   const light = solveRetardedDirect([0, 0, 0], steps(2), () => [0, LIGHT_SPEED_M_S, 0]);
-  expect(light.emittedMoment).toBe(peak);
-  expect(datedShare(light.emittedMoment, { start: 0n, peak, end: steps(2) })).toBe(1);
+  assert.isTrue(light.ok);
+  expect(light.value.emittedMoment).toBe(peak);
+  expect(datedShare(light.value.emittedMoment, { start: 0n, peak, end: steps(2) })).toBe(1);
 });
 
 it('reports the same spectrum from a galaxy record and its address', () => {
@@ -29,7 +30,7 @@ it('reports the same spectrum from a galaxy record and its address', () => {
 it('reflects sub-plasma radio waves and emits visible shock lines', () => {
   const radio = bandFromHz(NU_MIN, 2 * NU_MIN);
   assert.isTrue(radio.ok);
-  const reflected = takes('sample:gas:ionised', radio.value);
+  const reflected = takes('sample:gas:ionised', 0n, radio.value);
   assert.isTrue(reflected.ok);
   expect(reflected.value.reflected).toBe(1);
   expect(reflected.value.letThrough).toBe(0);

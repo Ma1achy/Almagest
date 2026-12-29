@@ -1,9 +1,9 @@
 import type { Metres, MetresPerSecond2 } from '../../../core/units';
 import { CELLS, direction } from '../../../core/math/geometry/cube';
-import { NOT_MADE, type Matter, type Relief } from './ground';
+import { NOT_MADE, type Matter, type Relief } from './ground/triangles';
 import { Space, type Put } from './space';
 import { along, cross, dot, len, mul, sub, unit, type Vector3 } from './geometry/vec';
-import { AFLOAT, STEP_SECONDS, FLOAT, STILL, between, freeSpot, step, viewOf, visitor, type Visitor, type World } from './visitor';
+import { AFLOAT, STEP_SECONDS, FLOAT, STILL, between, freeSpot, step, viewOf, visitor, type Visitor, type Wish, type World } from './visitor';
 
 export interface Footing {
   radiusM: number;
@@ -15,6 +15,8 @@ export interface Footing {
   waves?(): Metres;
   version(): number }
 export interface Steps { forward: number; right: number; up: number; fast: boolean; pace?: number }
+export const wishOfSteps = (w: Steps, hand: number): Wish =>
+  ({ ...STILL, ahead: w.forward, aside: hand * w.right, rise: w.up, jump: w.up > 0.5, crouch: w.up < -0.5, run: w.fast, pace: w.pace });
 
 // source: cloud/solid-ground land.ts (measured in 1,620 places, x2)
 const RISE = 1, BUMP = 6, WIDE = 0.5, MOST_M = 23000, LEAST_M = -12000;
@@ -28,7 +30,7 @@ export const reliefOf = (on: Footing): Relief => ({
     return a;
   },
 });
-const SAME_M = 0.02;
+export const SAME_EYE_M = 0.02;
 const OVER_M = 2.6, SINK_S = 1.8;
 const MOST = 12;
 
@@ -71,7 +73,7 @@ export class Feet {
       this.space.puts = puts; const s = this.who;
       if (s) { s.rest = false; if (this.space.within(s.eye)) this.free(s); }
     }
-    if (!this.who || !this.shown || len(sub(eye, this.shown)) > SAME_M) {
+    if (!this.who || !this.shown || len(sub(eye, this.shown)) > SAME_EYE_M) {
       if (!w.forward && !w.right && !w.up && this.aboard(eye)) { this.who = this.shown = this.sinks = null; return null; }
       this.who = this.begin(eye, ahead);
     }
@@ -81,7 +83,7 @@ export class Feet {
     for (let n = Math.min(MOST, Math.max(1, Math.round(share))); n > 0; n--) step(
       this.world,
       s,
-      { ...STILL, ahead: w.forward, aside: hand * w.right, rise: w.up, jump: w.up > 0.5, crouch: w.up < -0.5, run: w.fast, pace: w.pace }
+      wishOfSteps(w, hand)
     );
     let to = share < 1 ? between(was, viewOf(s), share).eye : viewOf(s).eye;
     if (this.sinks) {

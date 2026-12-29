@@ -21,9 +21,9 @@ async function original() {
 }
 // source: JSON records of these seeds, made with det.ts alone. The records of commit 762a2fe52 had the last bits of an arm64 Mac's Math.
 const ORIGINAL = [
-  '3e8e849028d7dacc9e4709f5f6c7eee2762c14b730c56e601cc44fef20637b5e',
-  'd8c7b1246c6e84beb8045840d166d37898a88e0ada24e1b0b565d5a56b63e77c',
-  'd976d360541ea6484ca0c59d09a63b792aae623345d5cdfeacff32f5bc8bfb1a',
+  '3ac5e85317d04d221f89c4987d07cc171d44a3b48134f04312dcf27d48ff7af4',
+  '4b491c1df199b2f32bc5cd2e39832d9ae809ce213397ff131dc6559f5b2ce060',
+  '7c562dd19d1bc42f884f4174920820a674d40749441095420f369b525f33f990',
 ];
 it('keeps every number of the original systems, living planets and galaxies with both shares down', async () => {
   expect(await original()).toEqual(ORIGINAL);

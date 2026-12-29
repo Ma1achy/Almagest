@@ -1,12 +1,13 @@
+import { tileMpc } from '../web/stands';
 import * as det from '../../core/math/det';
-import { COARSEST, spacing } from '../address/field';
+import { COARSEST } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { FINEST } from '../web/tree';
-import { TILE, type Vec3 } from '../interface';
+import type { Vec3 } from '../interface';
 import type { Seen } from './index';
 import { angularKpc, asHeld, type Stored } from './batch';
 
-const edgeMpc = TILE * spacing(COARSEST), webMpc = TILE * spacing(FINEST), fineMpc = TILE * spacing(DEEPEST);
+const edgeMpc = tileMpc(COARSEST), webMpc = tileMpc(FINEST), fineMpc = tileMpc(DEEPEST);
 const cellKey = (x: number, y: number, z: number) => x + '/' + y + '/' + z;
 
 class Cell {

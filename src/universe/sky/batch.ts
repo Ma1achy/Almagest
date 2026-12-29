@@ -1,6 +1,6 @@
 import * as det from '../../core/math/det';
 import type { FarEntries, Place, Vec3 } from '../interface';
-import type { Held } from '../catalogue/found';
+import type { Held } from '../catalogue/light/found';
 import { addressRow, keyOf } from '../rows';
 import { halfLight, readEntries } from './index';
 

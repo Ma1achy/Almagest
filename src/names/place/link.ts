@@ -53,7 +53,7 @@ export function linkText(bytes: Uint8Array, state: string | undefined | false): 
   if (state === false) return toText(bytes);
   const encoded = state && /^#state=([\w-]+)/.exec(state)?.[1];
   const scene = encoded ? fromText(encoded) : null;
-  const begin = scene ? bytes.length - 4 - new DataView(bytes.buffer).getUint32(2) + '["#state='.length : 0;
+  const begin = scene ? bytes.length - 4 - new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(2) + '["#state='.length : 0;
   const data = scene ? join(dictionary, bytes.subarray(0, begin), scene, bytes.subarray(begin + encoded!.length)) : join(dictionary, bytes);
   const digits = new Uint8Array(8), number = new DataView(digits.buffer);
   const length = scene?.length ?? 0;
@@ -123,7 +123,7 @@ export function linkBytes(text: string): Uint8Array | null {
   const begin = bytes[1]!, length = bytes[2]! << 16 | bytes[3]! << 8 | bytes[4]!;
   const data = new Uint8Array(dictionary.length + MOST_WHOLE);
   data.set(dictionary);
-  const words = new DataView(bytes.buffer), encoder = new TextEncoder();
+  const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), encoder = new TextEncoder();
   let n = dictionary.length;
   for (let i = 5; i < bytes.length;) {
     const tag = bytes[i++]!;

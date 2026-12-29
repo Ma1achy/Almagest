@@ -3,7 +3,7 @@ import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerS
 import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './geometry/vec';
 import { exp, cos, sin } from '../../../core/math/det';
 import { look, wishWay, turnWith, near } from './steering';
-import type { Matter } from './ground';
+import type { Matter } from './ground/triangles';
 
 export const STEPS = 120, STEP_SECONDS = 1 / STEPS;
 export const stepOf = (t: bigint): number => Number((t * BigInt(STEPS)) >> 32n);
@@ -14,6 +14,7 @@ export interface World {
   spin?: [xRadPerS: number, yRadPerS: number, zRadPerS: number];
   air?: KgPerM3;
   eyes?: Metres;
+  water?: { readonly surfaceM: Metres | undefined; readonly flowMS: Vector3 };
   veils?: { height?: number; ring?: { pole: Vector3; from: number; to: number }; m: number }[];
 }
 export interface Wish {
@@ -200,7 +201,8 @@ function footing(w: World, s: Visitor, hit: Touch, up: Vector3): { m: Matter; n:
 
 function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): void {
   const { space } = w, R = space.contents.relief.radiusM, r = len(s.eye), g = pull(w, r), G = gait(g, set.kind);
-  const level = space.contents.relief.water?.(up), deep = level === undefined ? -Infinity : level + R - (r - s.high), asked = wishWay(s, wish, up), wants = len(asked) > 1e-6;
+  const level = w.water ? w.water.surfaceM : space.contents.relief.water?.(up);
+  const deep = level === undefined ? -Infinity : level + R - (r - s.high), asked = wishWay(s, wish, up), wants = len(asked) > 1e-6;
   s.under = level !== undefined && r - R < level - 0.1;
   if (!s.swims && deep > 1.2 && s.high > 0.9 || s.under && !s.on) { if (!s.swims) { s.swims = true; s.on = s.rest = false; s.mover = undefined; } }
   if (s.swims) { swim(w, s, wish, up, level); if (s.swims) return; }
@@ -312,6 +314,7 @@ function swim(w: World, s: Visitor, wish: Wish, up: Vector3, level: number | und
   }
   else to = along(mul(wishWay(s, wish, up), pace), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   if (!dive && alt > level + 0.05) to = along(flat(to, up), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
+  if (w.water) to = add(to, w.water.flowMS);
   s.v = add(s.v, mul(sub(to, s.v), alt > level + 0.4 ? 0 : WATER)); if (alt > level + 0.4) s.v = along(s.v, up, -pull(w, len(s.eye)) * STEP_SECONDS);
   const touches: Touch[] = []; slide(space, s, mul(s.v, STEP_SECONDS), touches);
   for (const t of touches) { const k = -dot(s.v, t.n); if (k > 0) s.v = along(s.v, t.n, k); }
@@ -329,7 +332,7 @@ function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
     up = mul(s.eye, 1 / r),
     alt = r - R,
     side = unit(cross(s.ahead, s.top)),
-    level = space.contents.relief.water?.(up),
+    level = w.water ? w.water.surfaceM : space.contents.relief.water?.(up),
     wet = level !== undefined && alt < level;
   s.under = wet;
   let room = Math.max(space.clear(s.eye) - BALL, 0.3);

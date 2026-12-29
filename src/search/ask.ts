@@ -1,9 +1,10 @@
 import type { Kind } from '../universe/census/galaxy';
 import type { WorldKind } from '../names/place/where';
+import { EARTH_KG, EARTH_M, SUN_KG, SUN_M } from '../universe/systems/record';
 import { meant } from './spell';
 
 export type Order = 'near' | 'bright' | 'faint' | 'big' | 'small' | 'hot' | 'cold' | 'heavy' | 'light';
-export type Prop = 'kelvin' | 'mass' | 'radius' | 'moons' | 'suns' | 'distance';
+export type Prop = 'kelvin' | 'massKg' | 'radiusM' | 'moons' | 'suns' | 'distance';
 export type StarKind = 'red dwarf' | 'sunlike star' | 'white star' | 'blue star' | 'giant star' | 'white dwarf' | 'neutron star' | 'black hole';
 export type Aim =
   | { of: 'galaxy'; kinds?: Kind[] }
@@ -57,9 +58,13 @@ export function read(text: string): { question: Question | null; rest: string } 
   take(new RegExp(` (?:warmer|hotter|over|above) (?:than )?${V} ?(k|kelvin|c|celsius) `), m => least('kelvin', kelvin(m[1]!, m[2])));
   take(new RegExp(` (?:colder|cooler|under|below) (?:than )?${V} ?(k|kelvin|c|celsius) `), m => most('kelvin', kelvin(m[1]!, m[2])));
   take(new RegExp(` (?:within|closer than|nearer than) ${V} ?(light years?|ly|parsecs?|pc|kpc|mpc) `), m => most('distance', Number(m[1]) * UNIT[m[2]!]!));
-  for (const [p, up, down] of [['mass', 'heavier|more massive', 'lighter|less massive'], ['radius', 'bigger|larger|wider', 'smaller|narrower']] as const) {
-    take(new RegExp(` (?:${up}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => least(p, m[1] ? Number(m[1]) : 1));
-    take(new RegExp(` (?:${down}) than (?:${V} )?(?:the )?(?:earths?|suns?) `), m => most(p, m[1] ? Number(m[1]) : 1));
+  for (const [p, up, down, earth, sun] of [
+    ['massKg', 'heavier|more massive', 'lighter|less massive', EARTH_KG, SUN_KG],
+    ['radiusM', 'bigger|larger|wider', 'smaller|narrower', EARTH_M, SUN_M],
+  ] as const) {
+    const inBaseUnits = (m: RegExpExecArray) => Number(m[1] ?? 1) * (m[2]!.startsWith('earth') ? earth : sun);
+    take(new RegExp(` (?:${up}) than (?:${V} )?(?:the )?(earths?|suns?) `), m => least(p, inBaseUnits(m)));
+    take(new RegExp(` (?:${down}) than (?:${V} )?(?:the )?(earths?|suns?) `), m => most(p, inBaseUnits(m)));
   }
   for (const [p, s] of [['suns', '(?:suns?|stars?)'], ['moons', 'moons?']] as const) {
     take(new RegExp(` (?:with )?(at least|more than) ${N} ${s} `), m => least(p, num(m[2]!) + (m[1] === 'more than' ? 1 : 0)));

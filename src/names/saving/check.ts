@@ -3,7 +3,7 @@ import { SCENARIO_BY_ID } from '../../makers/cosmos/galaxy/presets/index';
 import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 import { fieldRefusal, isAddedBodyId } from '../../universe/systems/edit';
 import { isAddedId } from '../change/address';
-import type { ChangeRecord } from '../change/record';
+import { registeredField, soundChange, type ChangeRecord } from '../change/record';
 
 export const MOST_JSON = 16e6, MOST_CHANGES = 200_000, MOST_TILES = 4096, MOST_POINTS = 2e6;
 export interface Refused { what: string; why: string }
@@ -18,6 +18,7 @@ function fields() {
 }
 
 export function refusal(c: ChangeRecord): string | undefined {
+  if (c.field.startsWith('@')) return registeredField(c.field) && soundChange(c) ? undefined : 'not a registered change';
   const { star, body, thing, ground } = c.address, v = c.value;
   if (c.op === 'add') {
     if (thing) return isAddedId(thing) ? undefined : 'a thing that is added needs a number of its own';
