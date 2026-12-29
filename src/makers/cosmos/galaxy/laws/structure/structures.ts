@@ -11,6 +11,8 @@ import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/units'
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../../../universe/time/clock';
 import { memberRandom } from '../../physics/nebular/census';
+import { families } from '../../physics/nebular/families';
+import { inKiloparsecs } from '../../physics/reading';
 import { dyingMass } from '../../physics/nebular/chain';
 import { circularSpeedAtKpc, type GalaxyLaws } from '../face';
 import { censusAt, complexAddress, placeOfCensus } from '../nebulae';
@@ -135,7 +137,21 @@ function shells(laws: GalaxyLaws, myr: number): GalaxyStructureChild[] {
   return out;
 }
 
+function metYoungClusters(laws: GalaxyLaws, moment: Moment): Result<GalaxyStructureChild[], GalaxyLawsError> {
+  const out: GalaxyStructureChild[] = [], galaxy = laws.record.address;
+  for (const family of families(laws, moment)) {
+    const own = youngClusters(family.laws, family.moment);
+    if (!own.ok) return own;
+    for (const x of own.value) out.push({
+      ...x, address: `${galaxy}/part/${family.part}${x.address.slice(galaxy.length)}`,
+      centreKpc: inKiloparsecs(family.atPc(family.frontKpc(x.centreKpc), 'gas', x.seed)),
+    });
+  }
+  return succeeded(out);
+}
+
 function youngClusters(laws: GalaxyLaws, moment: Moment): Result<GalaxyStructureChild[], GalaxyLawsError> {
+  if (laws.meeting) return metYoungClusters(laws, moment);
   const census = censusAt(laws, moment);
   if (!census.ok) return census;
   const c = census.value, out: GalaxyStructureChild[] = [];

@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { stellarBudget } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { nebulaeAt } from '../../../../../../src/makers/cosmos/galaxy/laws/nebulae';
-import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, recordFromCensusGalaxy } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, recordFromCensusGalaxy, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { memberCount, memberStar, structuresAt } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/structures';
 import type { GalaxyLawRecord, GalaxyStructureChild, NebulaChildRecord, StructureChildKind } from '../../../../../../src/makers/cosmos/galaxy/laws/types';
+import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { steps } from '../../../../../../src/universe/time/clock';
 import { LEAST } from '../../../../../../src/universe/catalogue/hosts';
 import { family, momentAt } from '../../../../../../src/universe/catalogue/members';
@@ -70,6 +71,14 @@ describe('nebulae as children of a galaxy', () => {
 });
 
 describe('clusters, satellites, streams and shells', () => {
+  it('has the young clusters of both galaxies of a meeting, where the tides have carried them', () => {
+    const record = recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'), now = structures(record, 'young-cluster');
+    expect(new Set(now.map(x => x.address.split('/complex/')[0]))).toEqual(new Set(['record/meeting/part/0', 'record/meeting/part/1']));
+    expect(new Set(now.map(x => x.address)).size).toBe(now.length);
+    expect(now.every(x => x.centreKpc.every(Number.isFinite))).toBe(true);
+    expect(structures(record, 'young-cluster')).toEqual(now);
+    expect(structures(record, 'young-cluster', myr(40)).map(x => x.address)).not.toEqual(now.map(x => x.address));
+  });
   it('lists as satellites the very galaxies the catalogue has fallen into the halo', () => {
     const name = child({ hi: 1, lo: 2 }, 3), path = pathOf(name, 2e12, 0), t = momentAt(0).t;
     const formed = formation({ name, path, t });
