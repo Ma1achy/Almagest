@@ -16,7 +16,7 @@ interface Reading {
 
 async function readPair(moment: bigint): Promise<Reading> {
   const session: BareSession = Object.assign(Object.create(BareSession.prototype), {
-    clock: { now: moment }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, hosts: {},
+    clock: { now: moment }, destination: { seed: 0 }, saveOf: () => 0, camera: { width: 1, height: 1 }, debug: {}, obs: {}, hosts: {},
   });
   return (await askBare(session, ['stellar', 'kept', 'dwarf-nova'])).value;
 }
