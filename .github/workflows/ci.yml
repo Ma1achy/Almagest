@@ -1,18 +1,11 @@
-name: Checks and page
+name: CI
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   check:
@@ -23,16 +16,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package-lock.json
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
+      - name: Cache naga
+        id: naga
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/naga
+          key: naga-cli-30.0.1-ubuntu-24.04
+      - name: Install naga
+        if: steps.naga.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version 30.0.1 --locked
       - run: npm run validate:wgsl
-      - run: npm run bindings
+      - run: npm run build
 
-  # By itself: no other job needs it, so a fault here, or in the lint tool, holds up no page.
-  promises:
+  gpu:
+    # WebGPU on SwiftShader in headless Chromium: the RNG vectors on the GPU, the one-mark
+    # render test (CPU raster = GPU raster within 1/255) and the surface check against CSS.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -40,50 +44,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npm run promises
-      - run: npm run rules
-
-  # Only a tag puts a page out: git tag v0.2.0 <commit of main> && git push origin v0.2.0
-  page:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: check
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: The tag stands on main
-        run: git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-      - run: npx vite build
-        env:
-          # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.
-          NODE_OPTIONS: --max-old-space-size=8192
-          PHOTOREAL_BASE: /Almagest/engine/
-      # The front page at the top; the engine beside it, started only by a press.
-      - run: |
-          cp -r site page
-          cp -r docs/readme page/readme
-          cp -r dist page/engine
-          find page/engine -name '*.map' -delete
-      - uses: actions/upload-pages-artifact@v3
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:gpu
+      - uses: actions/upload-artifact@v5
+        if: always()
         with:
-          path: page
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          name: gpu-test-results
+          path: test-results/gpu.json

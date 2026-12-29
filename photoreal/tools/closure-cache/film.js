@@ -1,0 +1,33 @@
+// Films a flight as the app draws it and the same frames by today's march and by a fine one (mean of args.ref points at args.step of today's
+// step). Per frame also how much of the fine structure is there: a step in it is a change that shows. args: view, tag, refs: frames of a take compared (each frame's copies are listed as part/scale@distance of their camera, % of the shell's), plain: fly by today's march, pre: the dust's tiles are filled along the way first (else as they come in the app), legs as start.js, takes: [[name, first frame, frames]]. Whole frames of the app as JPEG; crops of all three as PNG:
+// the middle and both side edges, where a turn brings rays in.
+// args.boxes: other crops, name: [x, y, width, height].
+// args.patch: [[text, text put in its place]] in the shells' shader, to try or to tint something without a build.
+if (args.patch) { const make = dev.createShaderModule.bind(dev); dev.createShaderModule = m => { let c = m.code; if (c.includes('fn sh_behind(')) for (const [a, b] of args.patch) { if (!c.includes(a)) throw Error('no such text: ' + a); c = c.replaceAll(a, b) } return make({ ...m, code: c }) }; args.opt ??= {} }
+if (args.opt) { Object.assign(d.closure, args.opt); d.pages?.destroy(); d.pages = null; d.wantPages = ''; await settle(A) }
+const legs = args.legs ?? [[40, 1], [24, 1, 40], [20, 1], [24, 0]], poses = [], moves = []; let at = 0, turn = 0
+const turned = c => { const m = cam.cameraRotationMatrix(c), t = turn / cam.cameraFocalPx(c), C = Math.cos(t), S = Math.sin(t), R = new Float64Array(9); for (let i = 0; i < 3; i++) { R[i] = C * m[i] + S * m[6 + i]; R[3 + i] = m[3 + i]; R[6 + i] = C * m[6 + i] - S * m[i] } c.flyQuat = cam.mat3ToQuat(R); return c }
+for (const [n, v, r = 0] of legs) for (let i = 0; i < n; i++) { const c = poseAt('move', at); poses.push(turn ? turned(c) : c); moves.push(v || r); at += v; turn += r }
+const takes = args.takes ?? [['start', 0, 10], ['steady', 28, 12], ['turn', 40, 14], ['after', 64, 10], ['stop', 82, 14]]
+const boxes = args.boxes ?? { mid: [1060, 560, 900, 700], left: [0, 560, 500, 700], right: [2524, 560, 500, 700] }, snap = () => { ctx.drawImage(canvas, 0, 0); return ctx.getImageData(0, 0, W, H).data }
+const jpeg = async name => window.ccSave(name + '.jpg', copy.toDataURL('image/jpeg', .95).split(',')[1])
+const pg = d.pages, base0 = pg.frame, out = { view: args.view, legs, takes, rows: [] }
+pg.frame = () => false; if (args.pre) for (let i = 0; i < poses.length; i += 4) await settle(poses[i]); await settle(poses[0]); await production(poses[0], 16); await meter(poses[0]); pg.frame = args.plain ? () => false : base0; holding(!args.plain); pg.reset(); d.lastMarch = ''
+// Luminance in 4 x 4 blocks less its mean over 9 x 9 of them, limited so that stars, the same in both, count little: how much of the fine structure is there.
+function fineParts(x) { const X = W >> 2, Y = H >> 2, a = new Float32Array(X * Y); for (let y = 0; y < Y; y++) for (let i = 0; i < X; i++) { let s = 0; for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) { const k = 4 * ((4 * y + b) * W + 4 * i + c); s += x[k] + x[k + 1] + x[k + 2] } a[y * X + i] = s / 48 }
+  const S = new Float64Array((X + 1) * (Y + 1)); for (let y = 0; y < Y; y++) { let r = 0; for (let i = 0; i < X; i++) { r += a[y * X + i]; S[(y + 1) * (X + 1) + i + 1] = S[y * (X + 1) + i + 1] + r } }
+  const f = new Float32Array(X * Y); for (let y = 4; y < Y - 4; y++) for (let i = 4; i < X - 4; i++) { const A = y - 4, B = y + 5, C = i - 4, D = i + 5, m = (S[B * (X + 1) + D] - S[A * (X + 1) + D] - S[B * (X + 1) + C] + S[A * (X + 1) + C]) / 81; f[y * X + i] = Math.max(-8, Math.min(8, a[y * X + i] - m)) } return f }
+const like = (a, b) => { let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] } return { alike: +(ab / Math.sqrt(aa * bb)).toFixed(3), amount: +Math.sqrt(aa / bb).toFixed(3) } }
+const soft = out.soft = [], got = new Map(), keep = i => takes.find(([, a, n]) => i >= a && i < a + n)
+for (let i = 0; i < poses.length; i++) { o.opticalFrame = null; const f = pg.stats.fills; frame(poses[i]); const t = keep(i); let x; if (t) x = snap(); await idle(); check()
+  if (t) { const n = `film-${args.tag ?? args.view}-${t[0]}-${String(i - t[1]).padStart(2, '0')}`; await jpeg(n); for (const [b, box] of Object.entries(boxes)) await png(`${n}-${b}-new`, x, box); const own = fineParts(x); soft.push([n, +Math.sqrt(own.reduce((s, q) => s + q * q, 0) / own.length).toFixed(3), pg.stats.first, pg.shells.map(q => q.front.camera ? `${q.front.part}/${q.front.scale.toFixed(2)}${q.front.quick ? 'q' : ''}@${(100 * Math.hypot(...cam.cameraFrame(q.front.camera).eye.map((e, k) => e - cam.cameraFrame(poses[i]).eye[k])) / q.radius).toFixed(1)}` : '-').join(' ')])
+    if ((args.refs ?? [0, 1, 6, 7]).includes(i - t[1])) got.set(i, { n, x, fill: pg.stats.fills - f, first: pg.stats.first }) } }
+holding(false); pg.frame = () => false; let was; log('fine structure by frame', soft.map(([n, s, f, v]) => [n.slice(-8), s, f, v].join(' ')).join(', '))
+for (const [i, g] of got) { const stood = moves[i] ? 0 : i - moves.findLastIndex((m, k) => k < i && m), base = await production(poses[i], Math.max(1, Math.min(16, stood))), ref = await fine(poses[i], args.ref ?? 2, args.step ?? 1 / 16)
+  for (const [b, box] of Object.entries(boxes)) { await png(`${g.n}-${b}-old`, base, box); await png(`${g.n}-${b}-ref`, ref, box) }
+  const edge = (x, a, b) => { let s = 0, m = 0; for (let y = 0; y < H; y += 2) for (let u = a; u < b; u++) { const k = 4 * (y * W + u); for (let c = 0; c < 3; c++) { const e = x[k + c] - ref[k + c]; s += e * e; m++ } } return +Math.sqrt(s / m).toFixed(2) }
+  const row = { i, take: g.n, fill: g.fill, first: g.first, app: compare(ref, g.x), today: compare(ref, base), left: edge(g.x, 0, 200), right: edge(g.x, W - 200, W), middle: edge(g.x, 1400, 1600) }
+  { const r = fineParts(ref); row.fine = like(fineParts(g.x), r); row.fineToday = like(fineParts(base), r); row.detail = detail(ref, { shells: g.x, today: base }) }
+  if (was && was.i === i - 1) { let a = 0, b = 0, m = 0; for (let k = 0; k < ref.length; k += 4) for (let c = 0; c < 3; c++) { const r = ref[k + c] - was.ref[k + c], p = g.x[k + c] - was.x[k + c] - r, q = base[k + c] - was.base[k + c] - r; a += p * p; b += q * q; m++ } row.flicker = [+Math.sqrt(a / m).toFixed(2), +Math.sqrt(b / m).toFixed(2)] }
+  was = { i, ref, x: g.x, base }; out.rows.push(row); log(g.n, 'fill', g.fill, 'first', g.first, 'p99', row.app.p99, 'today', row.today.p99, 'rms left middle right', row.left, row.middle, row.right, 'flicker', row.flicker ?? '', 'fine', row.fine, row.fineToday, 'detail', row.detail); await window.ccPart(JSON.stringify(out)) }
+return out
