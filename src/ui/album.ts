@@ -1,7 +1,7 @@
 /** Pictures kept on this device, and the place each was taken, inside the file itself. */
 import type { Picture } from './rows';
-import type { SavedWorldView as SavedView } from '../session/world-face';
-import type { PersistentGalaxyState } from '../makers/galaxy/types';
+import type { SavedView } from './engine';
+import type { PersistentGalaxyState } from '../photometric/types';
 
 const open = () => new Promise<IDBDatabase>((done, fail) => {
   const r = indexedDB.open('almagest', 1);
@@ -22,31 +22,26 @@ export class Album {
   }
   async keep(p: Picture): Promise<number> {
     await small(p);
-    // Without the database the picture lasts as long as the page.
-    const s = await this.store('readwrite').catch(() => undefined);
+    const s = await this.store('readwrite');
     if (!s) return this.count--;
-    const { small: _drawn, light: _light, missing: _missing, id, ...rest } = p;
-    void _drawn; void _light; void _missing;
+    const { small: _drawn, id, ...rest } = p;
+    void _drawn;
     try { return Number(await ask(s.add(id > 0 ? { ...rest, id } : rest))); } catch { return this.count--; }
   }
-  async drop(id: number) { if (id < 0) return; const s = await this.store('readwrite'); if (s) await ask(s.delete(id)); }
+  async drop(id: number) { const s = await this.store('readwrite'); s?.delete(id); }
 }
 async function small(p: Picture) {
-  if (p.small) return; if (!p.file) { p.missing = true; return; }
+  if (p.small || !p.file) return;
   try {
     const full = await createImageBitmap(p.file), h = 40, w = 64, k = Math.max(w / full.width, h / full.height), c = document.createElement('canvas');
     c.width = w * 2; c.height = h * 2;
     const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
     x.drawImage(full, w - full.width * k, h - full.height * k, full.width * k * 2, full.height * k * 2);
     full.close(); p.small = c;
-    const px = x.getImageData(0, 0, c.width, c.height).data, count = new Array<number>(24).fill(0);
-    for (let i = 0; i < px.length; i += 4) count[Math.min(23, Math.floor((.2126 * px[i]! + .7152 * px[i + 1]! + .0722 * px[i + 2]!) / 256 * 24))]!++;
-    // The first step holds the black sky; left alone it would flatten all others.
-    const top = Math.max(1, ...count.slice(1)); p.light = count.map(n => Math.min(1, n / top));
-  } catch { p.missing = true; }
+  } catch { /* a file without a picture still has its place */ }
 }
 /** The name `export.ts` writes the place under. */
-export const PLACE_KEY = 'Almagest viewport';
+const PLACE_KEY = 'Almagest viewport';
 /** The place a PNG was taken, or null. Never more than text and numbers: `restore` checks them. */
 export async function readPlace(file: Blob): Promise<SavedView | null> {
   if (file.size > 2 ** 27) return null;
@@ -59,7 +54,8 @@ export async function readPlace(file: Blob): Promise<SavedView | null> {
       try {
         const said = JSON.parse(new TextDecoder().decode(b.subarray(i + 8 + PLACE_KEY.length + 5, i + 8 + n))) as { place?: SavedView; scene?: PersistentGalaxyState };
         if (typeof said.place?.hash === 'string') return { ...said.place, name: String(said.place.name ?? '').slice(0, 60) };
-        if (said.scene) { const { fillOld } = await import('../engine/link-fields'); fillOld(said.scene); return { hash: (await import('../engine/export')).encodeStateToHash(said.scene), moment: '0', name: '', when: 0 }; }
+        // A picture without a place of its own, from before there were star systems. What it lacks is filled in before it counts as whole.
+        if (said.scene) { const { fillOld } = await import('./old-links'); fillOld(said.scene); return { hash: (await import('../photometric/export')).encodeStateToHash(said.scene), moment: '0', name: '', when: 0 }; }
       } catch { return null; }
     }
     i += 12 + n;

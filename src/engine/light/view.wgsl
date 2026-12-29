@@ -1,6 +1,6 @@
 // Follows on view-struct.wgsl.
 // The sun view: what stands between a place and the strongest source, seen from that source (view.ts). Whoever takes this in declares
-//   var<uniform> sun_view: SunView (the spheres' trace: a private one, things.wgsl);  var sun_depth: texture_depth_2d_array;  var sun_near: sampler_comparison;
+//   var<uniform> sun_view: SunView;  var sun_depth: texture_depth_2d_array;  var sun_near: sampler_comparison;
 // and multiplies DIRECT light by view_share, never the sky's. Without things near all of it is 1.
 
 const SUN_TEXELS = 1024.0;
@@ -43,35 +43,10 @@ fn view_share(p: vec3f, n: vec3f, src: u32) -> f32 {
     if (widest > 8.0 * texel && k < 2u) { continue; }
     let blur = max(widest, 0.75 * texel) / (2.0 * square.w);
     var share = 0.0;
-    // With a moon before it only what is left of the source shines: every gap between leaves then throws its shape on the ground.
-    let looks = select(SUN_READS, u32(sun_view.moon.w), sun_view.moon.z > 0.0);
-    var left = 0.0;
-    for (var i = 0u; i < looks; i++) {
-      let s = sun_spread(i, looks);
-      if (distance(s, sun_view.moon.xy) < sun_view.moon.z) { continue; }
-      share += textureSampleCompareLevel(sun_depth, sun_near, place + blur * s, i32(k), depth);
-      left += 1.0;
-    }
-    share = select(1.0, share / max(left, 1.0), left > 0.0);
+    for (var i = 0u; i < SUN_READS; i++) { share += textureSampleCompareLevel(sun_depth, sun_near, place + blur * sun_spread(i, SUN_READS), i32(k), depth); }
+    share /= f32(SUN_READS);
     // Out at the far edge of the last square shadows fade out.
     return select(share, mix(share, 1.0, smoothstep(0.85, 0.97, edge)), k == 2u);
   }
   return 1.0;
-}
-// Does the strongest sun reach a place that is no surface of a thing: in the air, on the ground? One look in the finest square that holds it. p: m from the eye, on the view's axes.
-fn view_open(p: vec3f) -> f32 {
-  let way = vec3f(dot(p, sun_view.x), dot(p, sun_view.y), dot(p, sun_view.z));
-  var k = 0u;
-  var at = vec3f(0.0);
-  var edge = 1.0;
-  loop {
-    at = way - sun_view.squares[k].xyz;
-    edge = max(abs(at.x), abs(at.y)) / sun_view.squares[k].w;
-    if (edge < 0.97 || k == 2u) { break; }
-    k++;
-  }
-  let depth = 0.5 + 0.5 * at.z / sun_view.deep;
-  if (edge >= 0.97 || depth <= 0.0 || depth >= 1.0) { return 1.0; }
-  let share = textureSampleCompareLevel(sun_depth, sun_near, 0.5 + 0.5 * at.xy / sun_view.squares[k].w, i32(k), depth);
-  return select(share, mix(share, 1.0, smoothstep(0.85, 0.97, edge)), k == 2u);
 }
