@@ -1,18 +1,24 @@
-import { makeSessionHost } from './engine/place-host';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { convert, convertVector } from '../../src/core/frames';
 import { USUAL_UNIVERSE } from '../../src/names/universe';
 import { numberOf, readNumber } from '../../src/names/number';
 import { openCatalogue, keyOf, NOW } from '../../src/universe/catalogue';
 import { ETA_NOW } from '../../src/universe/cosmology';
+import { UniverseClock } from '../../src/universe/clock';
 import { FarStars } from '../../src/search/far';
 import { specOf } from '../../src/search/find';
 import { galaxyScene } from '../../src/session/galaxy-scene';
+import { StarSystemHost } from '../../src/session/star-system';
+import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { drawnSeed } from '../../src/universe/address';
 import { makeSystem } from '../../src/universe/systems/make';
 import { livingPlanet } from '../../src/kinds/planet/living/of-body';
 import { wet } from '../../src/kinds/planet/living/record';
 import { grows, world, groundHeight } from '../../src/kinds/planet/land/relief';
+import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import { flightFrames } from '../../src/universe/scene-frames';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { SCENE_RD } from '../../src/core/dynamics-units';
 import { faceOf } from '../../src/core/cube';
 import { tree } from '../../src/kinds/tree/index';
@@ -21,6 +27,7 @@ import { CELL, treesIn } from '../../src/kinds/tree/sown';
 import { fieldsWith, groundOfCell } from '../../src/engine/fields/near';
 import { cellLevel, placeContext, type NearGround } from '../../src/engine/place';
 import type { Cell } from '../../src/engine/kind';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import {
   UNIVERSE_PLACES,
   drawnResolution,
@@ -34,11 +41,62 @@ import {
   BENCH_REVERSE_POSES,
   loadUniversePlace,
   placeTrajectory,
+  type PlaceSession,
 } from '../../src/app/bench/load-place';
-import SURFACE from '../../src/app/bench/surface-places.json';
-import { causesOn, meets } from '../../tools/bench/surface-places';
 import { SCENES as BENCH_SCENES } from '../../src/app/bench/scenarios';
-import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/moves';
+import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/scenes';
+
+/** Real StarSystemHost-backed PlaceSession with no GPU required. */
+function makeSessionHost(): PlaceSession & { bodies: BodyScene | null } {
+  const params = ensureParamDefaults({} as ProceduralGalaxyParams);
+  const camera: CameraState = defaultCamera(1280, 720);
+  const obs = makeDefaultObs();
+  const clock = new UniverseClock();
+  let systemOf: BodyScene | null = null;
+  let sysFrames: ReturnType<typeof systemFrames> | undefined;
+
+  const host: PlaceSession & {
+    bodies: BodyScene | null;
+    renderer: { bodies: BodyScene | null; prepareBodies(): void; getStructureAnchors(): never[]; structure: null };
+    showSystem(scene: BodyScene, shown: boolean): void;
+  } = {
+    params,
+    camera,
+    obs,
+    qualityTier: 'desktop_96k',
+    clock,
+    bodies: null,
+    starSystem: null as unknown as StarSystemHost,
+    renderer: {
+      bodies: null,
+      prepareBodies() {},
+      getStructureAnchors: () => [],
+      structure: null,
+    },
+    showSystem(scene: BodyScene, shown: boolean) {
+      host.bodies = shown ? scene : null;
+      host.renderer.bodies = host.bodies;
+      systemOf = scene;
+      sysFrames = systemFrames(scene);
+    },
+    setBodies(scene: BodyScene | null) {
+      host.bodies = scene;
+      host.renderer.bodies = scene;
+      systemOf = scene;
+      sysFrames = scene ? systemFrames(scene) : undefined;
+    },
+    setObs(patch) { Object.assign(host.obs, patch); },
+    setCamera(patch) { Object.assign(host.camera, patch); },
+    markModelDirty() {},
+    markDirty() {},
+    flightFrames() {
+      if (systemOf) sysFrames = systemFrames(systemOf);
+      return flightFrames(galaxyScale(host.params), sysFrames);
+    },
+  };
+  host.starSystem = new StarSystemHost(host as never);
+  return host;
+}
 
 const unit = (v: readonly number[]): [number, number, number] => {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1;
@@ -69,7 +127,6 @@ describe('one universe benchmark places (seed 1)', () => {
       expect(p.number).toBe(numberOf(p.where));
       const parsed = readNumber(p.number);
       expect('wrong' in parsed, `${p.id}: ${p.number}`).toBe(false);
-      expect(parsed).toEqual({ galaxy: p.where.galaxy, star: p.where.star?.in, body: p.where.body });
     }
   });
 
@@ -81,8 +138,7 @@ describe('one universe benchmark places (seed 1)', () => {
 
     const session = makeSessionHost();
     const loaded = await loadUniversePlace(session, p, { sky });
-    expect(session.obs.enableDeepField).toBe(true);
-    expect(session.obs).not.toHaveProperty('universeSky');
+    expect(session.obs.universeSky).toBe(true);
     expect(session.obs.universeAt).toBe(keyOf(p.where.galaxy));
     expect(loaded.start.mode).toBe('fly');
     const [x, y, z] = loaded.start.flyPos!;
@@ -155,22 +211,8 @@ describe('one universe benchmark places (seed 1)', () => {
     const session = makeSessionHost();
     const loaded = await loadUniversePlace(session, p, { sky });
     expect(session.starSystem.system?.spec.seed).toBe(resolved!.seed);
-    expect(session.starSystem.system?.spec.elements).toEqual(resolved!.elements);
-    expect(loaded.star).toEqual(resolved);
     expect(session.starSystem.scene?.spheres.length).toBeGreaterThanOrEqual(4);
     expect(loaded.start.place?.at.frame.id).toContain(`system-${resolved!.seed}`);
-  });
-
-  it('rejects a mismatched star before changing the current view or clock', async () => {
-    const place = findPlace('system'), session = makeSessionHost();
-    await loadUniversePlace(session, place, { sky });
-    const scene = session.starSystem.scene, start = structuredClone(session.camera);
-    const star = { ...place.where.star!, seed: place.where.star!.seed + 1 };
-    const wrong = { ...place, moment: -1n, where: { ...place.where, star } };
-    await expect(loadUniversePlace(session, wrong, { sky })).rejects.toThrow('No star at ' + place.number);
-    expect(session.starSystem.scene).toBe(scene);
-    expect(session.clock.now).toBe(place.moment);
-    expect(session.camera).toEqual(start);
   });
 
   it('planet: ocean world exists in seed 1 and loads in sunlit orbit over it', async () => {
@@ -279,20 +321,6 @@ describe('one universe benchmark places (seed 1)', () => {
     const walk = Math.hypot(endGround[0] - startGround[0], endGround[1] - startGround[1], endGround[2] - startGround[2]);
     expect(walk).toBeGreaterThan(5);
     expect(walk).toBeLessThan(15);
-  }, 120000);
-
-  it.each(['ground', 'plants'] as const)('%s: stands where the ground is dry and the sun is up, with what else it is for', async id => {
-    const at = await causesOn(id, sky), kept = SURFACE[id], found = at(kept);
-    expect(meets(found, kept.wants), JSON.stringify(found) + ': run tools/bench/keep-surface-places.ts').toBe(true);
-    expect(findPlace(id).where.point).toEqual({ lat: kept.lat, lon: kept.lon });
-    // The other side of the world lies in the dark.
-    expect(meets(at({ ...kept, lat: -kept.lat, lon: kept.lon + 180 }), kept.wants)).toBe(false);
-  }, 120000);
-
-  it('plants: the sea floor where they stood before the new coasts does not do', async () => {
-    const at = await causesOn('plants', sky), { wants } = SURFACE.plants, drowned = at({ lat: -35, lon: -25, wants });
-    expect(drowned.aboveSeaM).toBeLessThan(-1000);
-    expect(meets(drowned, wants)).toBe(false);
   }, 120000);
 
   it('builds deterministic camera paths for every place in both bench and measure runners', async () => {

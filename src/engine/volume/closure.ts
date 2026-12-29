@@ -15,8 +15,6 @@
 import { computePipeline } from '../gpu/pipelines';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../core/camera';
 import { DV_HII_READS, DV_READS } from './reads';
-import { type Disc, chord } from './disc-chord';
-import { extrapolateCamera } from '../../core/camera-motion';
 
 const PLANES = 4;            // depth segments (dust-closure.wgsl CL_K)
 const POINTS = 32;           // jitter points in the uniform
@@ -41,6 +39,7 @@ const STRIP = 5;             // the strip holds one row in so many (framePlan ne
 const COST_RAYS = 24;
 const COST_EMPTY = 0.02;
 const COST_DISC = 0.214;     // of a ray through one scale length of a disc's gas and dust, growing as its length to the .75
+const DUST = [15.8, 1.3];    // radius and half-height of what costs, in the disc's scale lengths
 
 export interface ClosureOptions {
   on: boolean;
@@ -81,6 +80,37 @@ export function closureOptions(q: string | null): Partial<ClosureOptions> {
   const known = Object.entries(given).filter(([k, x]) => Object.hasOwn(CLOSURE_DEFAULTS, k)
     && typeof x === typeof CLOSURE_DEFAULTS[k as keyof ClosureOptions] && (typeof x !== 'number' || (x >= 0 && Number.isFinite(x))));
   return Object.fromEntries(known);
+}
+
+type Quat = [number, number, number, number];
+const mul = (a: Quat, b: Quat): Quat => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+
+/** The camera `n` times the change from `a` to `b` past `b`: angles and positions linear, scales geometric. */
+export function extrapolateCamera(a: CameraState, b: CameraState, n: number): CameraState {
+  const c = { ...b, panGal: [...b.panGal] as CameraState['panGal'] };
+  for (const k of ['azDeg', 'inclDeg', 'paDeg', 'galacticLatitudeDeg', 'flyBankRad'] as const) {
+    const x = a[k], y = b[k];
+    if (x === undefined || y === undefined) continue;
+    c[k] = y + n * (k === 'flyBankRad' ? y - x : y - x - 360 * Math.round((y - x) / 360));
+  }
+  for (const k of ['zoom', 'baseScale256', 'orbitDistance', 'focalLength_mm', 'fovYDeg'] as const) {
+    const x = a[k], y = b[k];
+    if (x && y && x > 0 && y > 0) c[k] = y * (y / x) ** n;
+  }
+  for (let i = 0; i < 3; i++) c.panGal[i] = b.panGal[i]! + n * (b.panGal[i]! - a.panGal[i]!);
+  if (a.flyPos && b.flyPos) c.flyPos = b.flyPos.map((x, i) => x + n * (x - a.flyPos![i]!)) as typeof b.flyPos;
+  if (a.flyQuat && b.flyQuat) {
+    let q = mul(b.flyQuat, [-a.flyQuat[0], -a.flyQuat[1], -a.flyQuat[2], a.flyQuat[3]]);
+    if (q[3] < 0) q = q.map(x => -x) as Quat;
+    const s = Math.hypot(q[0], q[1], q[2]);
+    if (s > 1e-12) {
+      const half = Math.atan2(s, q[3]) * n, r = Math.sin(half) / s;
+      c.flyQuat = mul([q[0] * r, q[1] * r, q[2] * r, Math.cos(half)], b.flyQuat);
+    }
+  }
+  return c;
 }
 
 const distant = (c: CameraState) => { const f = cameraFrame(c); return f.shift === f.axial; };
@@ -130,6 +160,8 @@ export function writeObsCamera(f: Float32Array, camera: CameraState): void {
   f[48] = Math.hypot(...eye); f[49] = focal;
 }
 
+export interface Disc { rotation: readonly number[]; scale: number; centre: readonly number[] }
+
 /**
  * Where a page's segments join. Dust lies in a thin layer and starlight in a thick one, and they shift differently
  * as the view turns: planes along the disc give the layer's two halves, and the light either side, their own depths.
@@ -144,6 +176,14 @@ export function pageJoins(camera: CameraState, discs: readonly Disc[], slab: num
     if (flat && dot(n, axis) > 0.15 + Math.hypot(camera.width, camera.height) / (2 * cameraFocalPx(camera))) return { plane: n, cuts: [1, 0, -1].map(j => at + j * slab * d.scale) };
   }
   return { plane: axis, cuts: CUTS };
+}
+
+/** Length of a ray inside a disc's dust, in the disc's units. */
+export function chord(o: readonly number[], d: readonly number[], disc: Disc): number {
+  const at = (v: readonly number[], c?: readonly number[]) => [0, 1, 2].map(i => [0, 1, 2].reduce((a, j) => a + disc.rotation[3 * i + j]! * (v[j]! - (c?.[j] ?? 0)), 0) / disc.scale / DUST[+(i === 2)]!);
+  const p = at(o, disc.centre), q = at(d), dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const a = dot(q, q), b = dot(p, q), h = b * b - a * (dot(p, p) - 1);
+  return h > 0 ? 2 * Math.sqrt(h) / a * Math.hypot(...d) / disc.scale : 0;
 }
 /** Stride through `n` row pairs that spreads any run of them over the page: n's golden section, coprime to it. */
 export function pairStep(n: number): number {
@@ -345,14 +385,6 @@ export class ClosurePages {
 
   /** The scene, bands or camera jumped: nothing held describes them. */
   reset(): void { this.front.camera = this.back.camera = null; this.old = null; this.history = []; this.moving = false; }
-
-  pageView(camera: CameraState) {
-    const { camera: page, need, scale } = this.front;
-    if (!page) return null;
-    const origin = cameraFrame(page).origin;
-    return { now: this.cameraRow(camera, origin, 0), page: this.cameraRow(page, origin, this.options.margin, scale),
-      need, depth: DEPTH, near: distant(page) ? 0 : this.options.near, age: closureAge(page, camera, this.options, this.axes) };
-  }
 
   private cameraRow(c: CameraState, origin: readonly number[], margin: number, scale = 1): number[] {
     const r = cameraRotationMatrix(c), f = cameraFrame(c);

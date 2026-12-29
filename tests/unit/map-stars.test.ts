@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { aimCamera, cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../src/core/camera';
 import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../src/core/frames';
-import { scenarioState } from './scenario-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { twoSuns } from '../../src/engine/body/scene';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
 import { pointRows, starSky } from '../../src/engine/light/lens/points';
@@ -19,7 +19,7 @@ import { NearGroups, nearInput, NearStars, pictureLimit, wholeSky, type NearList
 import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, SplatArchetype, SplatComponent, SplatProvenance, Word } from '../../src/makers/galaxy/types';
 
-const session = scenarioState(1280, 720, 'milky_way');
+const session = defaultSessionState(1280, 720, 'milky_way');
 const { params } = session, kpcPerUnit = galaxyScale(params);
 const data = generateProceduralSplats(params), ctx = data.structureCtx;
 const input = nearInput(ctx, data.splats, data.count)!;

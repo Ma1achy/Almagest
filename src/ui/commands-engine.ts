@@ -1,5 +1,4 @@
-import { viewByName, views } from '../engine/debug-views';
-import { selectedView, selectView } from '../engine/view-choice';
+import { available, findView, selectedView, selectView, views } from '../engine/views';
 import { nearest } from './verbs.mjs';
 import { FarStars } from '../search/far';
 import { openCatalogue } from '../universe/catalogue';
@@ -7,8 +6,7 @@ import { isNumber, readNumber } from '../names/number';
 import { readHash } from '../names/place';
 import { moment, seconds, steps } from '../universe/clock';
 import { namedPlace } from './by-name';
-import type { Engine } from './engine';
-import { EYES } from './walk';
+import { EYES, type Engine } from './engine';
 import * as say from './say';
 
 export function gotoTarget(e: Engine, raw: string): { ok: boolean; text: string } {
@@ -147,12 +145,17 @@ export function setClock(e: Engine, raw: string): string {
 }
 export function setView(e: Engine, raw: string): { ok: boolean; text: string } {
   const low = raw.toLowerCase();
-  const choices = views.map(v => v.id).join(', ') + ', orbit, fly, walk, map, octree, axes, reset, sun, arm, closeup';
-  if (!low) return { ok: true, text: `View: ${viewByName(selectedView(e.session))?.label}, camera ${e.mode}. Choices: ${choices}` };
-  if (viewByName(low)) {
-    const { label, scale } = selectView(e.session, low);
+  const choices = views.filter(available).map(v => v.name).join(', ') + ', orbit, fly, walk, map, octree, axes, reset, sun, arm, closeup';
+  if (!low) {
+    const mode = findView(String(selectedView(e.session)));
+    return { ok: true, text: `View: ${mode?.label}, camera ${e.mode}. Choices: ${choices}` };
+  }
+  const view = findView(low);
+  if (view) {
+    if (!available(view)) return { ok: false, text: `View unavailable: ${raw}. Try ${choices}` };
+    selectView(e.session, low);
     e.changed();
-    return { ok: true, text: `View: ${label} · ${scale}` };
+    return { ok: true, text: `View: ${view.label}` };
   }
   if (low === 'orbit' || low === 'fly') { e.setMode(low); return { ok: true, text: `Camera: ${low}` }; }
   if (low === 'walk') { if (!e.system) return { ok: false, text: 'No ground here to walk on' }; e.walk(); return { ok: true, text: 'Camera: walk' }; }

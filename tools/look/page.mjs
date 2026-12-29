@@ -1,10 +1,8 @@
-import { pageUrl } from '../../src/ui/agent-verbs.mjs';
 import { waitForEngine } from './preview.mjs';
 import { filmPath } from './batch.mjs';
 import { recordDevice, timeJobs, recordTables, watchPipelines } from './record.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { freePort } from '../free-port.mjs';
 import { permitted } from './guard.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { softBrowser, chipBrowser } from '../soft-browser.mjs';
@@ -12,7 +10,6 @@ import { acquireLock } from '../perf/lib.mjs';
 import { buildId, guardPage, probe } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
-import { barePage, bareGuard } from './bare-page.mjs';
 
 const dimensions = size => {
   const [width, height] = size.split('x').map(Number);
@@ -21,8 +18,6 @@ const dimensions = size => {
 const timeout = flags => 1000 * Number(flags.within ?? 180);
 export async function startPage(on, flags, settings) {
   const chip = on === 'chip', started = performance.now();
-  const target=typeof flags.page==='string' ? pageUrl(flags.page) : null;
-  if (target && chip) usage('Use software for a published build');
   const lock = chip && await acquireLock(permitted());
   const size = dimensions(flags.size ?? (chip ? '756x426' : '256x256'));
   let server, browser, guard, closed = false;
@@ -37,8 +32,7 @@ export async function startPage(on, flags, settings) {
   };
   if (lock) process.once('exit', lock.release);
   try {
-    if (!target || target==='local') {
-    server = await createServer({ ...settings, plugins:target || flags.bare ? [] : [...chip ? [handMarch()] : [], {
+    server = await createServer({ ...settings, plugins: [...chip ? [handMarch()] : [], {
       name:'local-cli', enforce:'pre',
       transform(code,id) {
         if (id.split('?')[0].endsWith('/src/engine/table.ts')) return recordTables(code);
@@ -55,20 +49,18 @@ export async function startPage(on, flags, settings) {
           };
         ` + code;
       },
-    }], server: { ...settings.server, port: await freePort(), strictPort: true, ws:true } });
+    }], server: { ...settings.server, port: 5173, ws:true } });
     await server.listen();
-    }
-    const url = server ? server.resolvedUrls.local[0] : target;
+    const url = server.resolvedUrls.local[0];
     browser = chip ? await chipBrowser(chromium) : await softBrowser(chromium);
-    const page = await browser.newPage({ serviceWorkers:'block', viewport: chip ? {width:256,height:256} : size, reducedMotion: 'reduce' });
+    const page = await browser.newPage({ viewport: chip ? {width:256,height:256} : size, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0,500)); });
-    const job = 'almagest ' + JSON.stringify(flags);
-    if (chip) guard = await guardPage(page, flags.bare ? bareGuard(job, buildId('src')) : { probing: true, job, build: buildId('src'),
+    if (chip) guard = await guardPage(page, { probing: true, job: 'almagest ' + JSON.stringify(flags), build: buildId('src'),
       lane: process.env.GPU_LANE });
     await page.addInitScript({content:'('+recordDevice.toString()+')();('+watchPipelines.toString()+')(GPUDevice.prototype,globalThis.deviceRecord);'});
-    if (!target) await page.addInitScript(() => {
+    await page.addInitScript(() => {
       const keys = new Set();
       addEventListener('keydown', event => keys.add(event.code));
       addEventListener('keyup', event => keys.delete(event.code));
@@ -79,14 +71,9 @@ export async function startPage(on, flags, settings) {
       const target = new URL(route.request().url());
       return target.origin === new URL(url).origin ? route.continue() : route.abort();
     });
-    if (flags.bare) {
-      const { published } = await import('./remote.mjs'), { offscreenScript } = await import('./hand-page.mjs');
-      return await barePage({ page, chip, size, url, flags, close, state: guard, lock, browser }, { published, offscreen: offscreenScript, probe });
-    }
-    if (target) return await (await import('./remote.mjs')).published(page,url,flags,close);
     page.on('crash', () => console.error('Page crashed'));
     console.error('Waiting for the renderer');
-    await waitForEngine(page,url + 'old.html?menu=0&scenario=spiral',timeout(flags));
+    await waitForEngine(page,url + '?menu=0&scenario=spiral',timeout(flags));
     const info = await page.evaluate(async () => {
       const ui = window.__interface, e = ui.digicam.engine;
       if (!e) throw Error(ui.digicam.fault.text);
@@ -105,7 +92,6 @@ export async function startPage(on, flags, settings) {
       const frame = s.frame.bind(s);
       let index = 0;
       s.frame = (...args) => {
-        rec.tapIndex=index;
         rec.tap.begin(index++);
         if (rec.tap.frames.length) {
           const latest = rec.tap.frames.pop();
@@ -125,8 +111,6 @@ export async function startPage(on, flags, settings) {
       };
       const a = r.gpu.adapter;
       if (!a || s.backend !== 'webgpu') throw Error('WebGPU required. Check the software browser and adapter');
-      const {answerPlace}=await import('/src/ui/answer-place.ts');
-      globalThis.answerPlace=()=>answerPlace(e);
       const { execute, environmentOf, jsonValue } = await import('/src/ui/commands.ts');
       globalThis.askAlmagest = async request => {
         const value = await execute(request, environmentOf(ui.digicam));
@@ -241,9 +225,18 @@ export async function startPage(on, flags, settings) {
       },flags.band);
       const d = flags.size ? dimensions(flags.size) : page.viewportSize();
       await prepare(d,{...flags,pause:!chip && !flags.settled && !flags.page && 'capture'});
-      const result = await page.evaluate(async ({whole,describe}) => {
+      const result = await page.evaluate(async whole => {
         const e = window.__interface.digicam.engine, s = e.session;
-        const {layView} = await import('/src/app/look.ts');
+        const {paintView} = await import('/src/ui/view-picture.ts');
+        let numbers = await paintView(e,document.getElementById('debug-overlay'));
+        const {selectedView,findView} = await import('/src/engine/views.ts');
+        const view = findView(String(selectedView(s)));
+        if (view.channel) {
+          const {levelCounts} = await import('/tools/look/preview.mjs');
+          const channel = s.debug.octreeChannel;
+          numbers = levelCounts(channel === 'stars' ? s.renderer.getDebugOctreeBoxes() : s.renderer.getDebugOctree(channel).nodes);
+        }
+        if (view.name === 'photometric') numbers = {bandWavelengthsUm:s.obs.bandWavelengthsUm};
         const source = document.getElementById('galaxy-canvas');
         const {pixels:readPixels} = await import('/src/app/measure/subject.ts');
         const rec = globalThis.deviceRecord;
@@ -254,19 +247,18 @@ export async function startPage(on, flags, settings) {
         const ctx = canvas.getContext('2d');
         ctx.putImageData(new ImageData(pixels.data, pixels.width, pixels.height),0,0);
         let png;
-        const seen = await layView(window.__interface.digicam, whole ? undefined : ctx);
         if (whole) {
           canvas.id = 'captured-scene';
           canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
           source.after(canvas);
         } else {
+          ctx.drawImage(document.getElementById('debug-overlay'),0,0,canvas.width,canvas.height);
           png = canvas.toDataURL().split(',')[1];
         }
         const volumePending = rec.pause ? rec.volumePending : s.renderer.resources.dustVolume.making;
-        const regions=describe ? (await import('/src/ui/picture-regions.ts')).pictureRegions(e) : undefined;
-        return {png,...seen,regions,volumePending,landLayers:s.renderer.landLayers,preview:volumePending || !s.atRest(performance.now()), width:pixels.width,height:pixels.height, quality:s.qualityTier, bands:s.obs.bandIds,
+        return {png,numbers,volumePending,view:view.name,colours:view.colours,landLayers:s.renderer.landLayers,preview:volumePending || !s.atRest(performance.now()), width:pixels.width,height:pixels.height, quality:s.qualityTier, bands:s.obs.bandIds,
           seed:s.params.seed, seconds:e.whereabouts().seconds, scene:e.name(), frame:s.telemetry};
-      }, {whole:!!flags.page,describe:!!flags.describe});
+      }, !!flags.page);
       const bytes = flags.page ? await page.screenshot() : Buffer.from(result.png,'base64');
       if (flags.page) await page.evaluate(() => document.getElementById('captured-scene')?.remove());
       delete result.png;
@@ -346,12 +338,6 @@ export async function startPage(on, flags, settings) {
       });
     };
     const guardRequest = () => { if (chip) { permitted(); lock.touch(); } };
-    const sample=async count=>{
-      const {sampleFrames}=await import('./frame-samples.mjs');
-      if (chip) await prepare(page.viewportSize(),flags);
-      captured=false;
-      return page.evaluate(sampleFrames,count);
-    };
-    return { run, close, page, sample, context:()=>page.evaluate(()=>globalThis.answerPlace()), info, begin, guardRequest, pause:chip ? pause : undefined, onDeath: stop => { browser.on('disconnected',stop); page.on('crash',stop); } };
+    return { run, close, page, info, begin, guardRequest, pause:chip ? pause : undefined, onDeath: stop => { browser.on('disconnected',stop); page.on('crash',stop); } };
   } catch (error) { await close(); throw error; }
 }

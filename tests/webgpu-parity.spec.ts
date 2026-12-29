@@ -228,6 +228,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
               bandLabels: arg.sc.obs.band_names,
               distanceMpc: arg.sc.obs.distance_mpc,
               redshiftZ: arg.sc.obs.redshift_z,
+              exposureScale: arg.sc.obs.exposure_scale,
               enableDust: arg.sc.obs.enable_dust,
               presentMode: 0,
               provenanceFilter: arg.sc.obs.provenance_filter,
@@ -418,6 +419,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: true,
       showOctree: true,
+      showFlyReticle: true,
     });
   });
   await page.waitForTimeout(450);
@@ -431,6 +433,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: false,
       showOctree: false,
+      showFlyReticle: false,
       showCriticalCaustics: false,
     });
   });
@@ -643,6 +646,14 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     return stats;
   };
 
+  // Verify max deep-field density (2.5) NEVER washes screen in neon blue!
+  const maxDeepStats = await captureV4(
+    'v4_test_max_deepfield_2_5.png',
+    `window.__galaxyViewer.setPreset('Deep field');
+     window.__galaxyViewer.setObs({ enableDeepField: true, deepFieldDensity: 2.5, cirrusStrength: 0.14 });`,
+  );
+  expect(maxDeepStats.meanB).toBeLessThan(42.0);
+
   // Sheet 1: 8 Calibrated Survey Palettes on identical Grand-Design Spiral (M51-like)
   const surveyIds = [
     ['v4_s1_01_hst_true_halpha.png', 'hst_true_halpha'],
@@ -659,6 +670,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
       fname,
       `window.__galaxyViewer.setPreset('Grand design');
        window.__galaxyViewer.setSurveyPreset('${pid}');
+       window.__galaxyViewer.setObs({ deepFieldDensity: 0.35 });
        window.__galaxyViewer.setCamera({ inclDeg: 32, azDeg: 18, paDeg: 12, zoom: 1.15, panGal: [0,0,0] });`,
     );
   }
@@ -666,20 +678,20 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   // Restore HST Heritage + H-alpha default palette for morphology, lens & zoom sheets
   await page.evaluate(() => window.__galaxyViewer!.setSurveyPreset('hst_true_halpha'));
 
-  // Sheet 2: Ellipticals (including a black sky with no far galaxies), Bars & Dynamical Mergers
+  // Sheet 2: Ellipticals (including zero-floor deepFieldDensity = 0.0 pitch-black test!), Bars & Dynamical Mergers
   const e0ZeroSky = await captureV4(
     'v4_s2_01_smooth_round_zero_sky.png',
     `window.__galaxyViewer.setPreset('Smooth, round');
      // Measure the scene floor upstream of HST sky shot and read noise.
-     window.__galaxyViewer.setObs({ presentMode: 2, enableDeepField: false, cirrusStrength: 0.0 });`,
+     window.__galaxyViewer.setObs({ presentMode: 2, deepFieldDensity: 0.0, cirrusStrength: 0.0 });`,
   );
-  // Corner of isolated E0 with no far galaxies must be pitch black (<= 2 / 255)!
+  // Corner of isolated E0 at deepFieldDensity = 0.0 must be pitch black (<= 2 / 255)!
   expect(e0ZeroSky.cornerMax).toBeLessThanOrEqual(2);
   await page.evaluate(() => window.__galaxyViewer!.setObs({presentMode: 1}));
 
   await captureV4(
     'v4_s2_02_cigar_prolate_e7.png',
-    `window.__galaxyViewer.setObs({ enableDeepField: true, cirrusStrength: 0.12 });
+    `window.__galaxyViewer.setObs({ enableDeepField: true, deepFieldDensity: 0.35, cirrusStrength: 0.12 });
      window.__galaxyViewer.setPreset('Cigar-shaped');`,
   );
   await captureV4('v4_s2_03_centaurus_a.png', `window.__galaxyViewer.setPreset('centaurus_a');`);
@@ -746,11 +758,11 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     'v5_vol_01_edge_on_no_godrays.png',
     `window.__galaxyViewer.setPreset('Edge-on with dust');
      window.__galaxyViewer.setSurveyPreset('hst_true_halpha');
-     window.__galaxyViewer.setObs({ volumetricScattering: 0.0 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 0.0, godRayStrength: 0.0, deepFieldDensity: 0.25 });`,
   );
   const edgeWithVol = await captureV4(
     'v5_vol_02_edge_on_volumetric_godrays.png',
-    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25 });`,
+    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25, godRayStrength: 1.35 });`,
   );
   // Enabling 3D volumetric scattering & crepuscular god-rays measurably illuminates backlit dust & extra-planar shafts!
   expect(edgeWithVol.meanR + edgeWithVol.meanG + edgeWithVol.meanB).toBeGreaterThan(
@@ -766,17 +778,17 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
      window.__galaxyViewer.setPreset('quenched_s0');
      window.__galaxyViewer.setParams({ dust: 0.72, agnStrength: 0.95, agnConeDeg: 28 });
      window.__galaxyViewer.setCamera({ inclDeg: 78, azDeg: 22, paDeg: 0, zoom: 1.18 });
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.2 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.2, godRayStrength: 1.45 });`,
   );
   await captureV4(
     'v5_vol_05_cen_a_warped_torus_godrays.png',
     `window.__galaxyViewer.setPreset('centaurus_a');
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.2 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.2, godRayStrength: 1.35 });`,
   );
   await captureV4(
     'v5_vol_06_spiral_arm_48x_pillars_reflection.png',
     `window.__galaxyViewer.setPreset('Grand design');
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.15 });
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.15, godRayStrength: 1.0 });
      window.__galaxyViewer.setCamera({ inclDeg: 38, azDeg: 20, paDeg: 10 });
      window.__galaxyViewer.setZoom(48.0, [0.94, 0.38, 0.0]);`,
   );
@@ -785,6 +797,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     window.__galaxyViewer!.setDebugOverlay({ shaderDebugMode: 0 });
     window.__galaxyViewer!.setObs({
       volumetricScattering: 1.0,
+      godRayStrength: 0.85,
     });
   });
 
@@ -799,7 +812,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
       `if (${ki} === 0) {
          window.__galaxyViewer.setPreset('Grand design');
          window.__galaxyViewer.setSurveyPreset('hst_true_halpha');
-         window.__galaxyViewer.setObs({ freezeDetectorNoise: true, autoExposure: false, exposureProgram: undefined, enableDeepField: false, cirrusStrength: 0.0 });
+         window.__galaxyViewer.setObs({ freezeDetectorNoise: true, autoExposure: false, exposureProgram: undefined, deepFieldDensity: 0.0, cirrusStrength: 0.0 });
          window.__galaxyViewer.setCamera({ inclDeg: 18, azDeg: 15, paDeg: 10, zoom: 1.25, panGal: [0, 0, 0] });
        }
        window.__galaxyViewer.setParams({ knots: ${kv} });`,
@@ -845,7 +858,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     };
     v.setPreset('Grand design');
     v.setSurveyPreset('hst_true_halpha');
-    v.setObs({ enableDeepField: true, cirrusStrength: 0.14 });
+    v.setObs({ enableDeepField: true, deepFieldDensity: 0.35, cirrusStrength: 0.14 });
     v.setCamera({ width: 1440, height: 900, inclDeg: 34, azDeg: 20, zoom: 1.2, panGal: [0, 0, 0] });
 
     const measureScenario = async (frames: number, stepFn: (f: number) => [boolean, number]): Promise<{ avgTotalMs: number; avgCpuMs: number; activePrims: number }> => {

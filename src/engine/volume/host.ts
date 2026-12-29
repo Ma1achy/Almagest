@@ -19,26 +19,23 @@ import type { FillPieces } from './fill';
 import { vtCellSize } from '../../universe/lattice';
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRows, VtSysRows, VtPrimKind } from './layout';
 import type { FlowScene } from './flow';
-import { fineCentre, type VtPrimSource } from './prim-source';
-import type { V3 } from './residency';
-import type { CellView } from '../../universe/octree';
-import { TreeFrame } from './tree-frame';
+import { fineCentre, type VtPrimSource } from './prims';
+import type { V3, VtEye } from './residency';
 import { MAX_NODES, VtTree } from './tree';
 import { rayParts, unsound } from './sound';
 import { originIn, systemAnchor, viewSystems } from './origin';
 import { Starlight, eyeRows } from './starlight';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
-import { regionScore } from './hii-light';
-import { VtHii } from '../../kinds/nebula/hii-gpu';
+import { regionScore, VtHii } from '../../kinds/nebula/hii-gpu';
 import { sumOn, VtSum, type SumRegion } from '../../kinds/nebula/hii-sum';
 import { VtPn, pnSmooth } from '../../kinds/nebula/pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from '../../kinds/remnant/maps.gpu';
 import { VtStudy } from '../study/study-gpu';
-import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, PN_SMOOTH_ROWS, VT_BUDGET } from './scene';
+import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, PN_SMOOTH_ROWS, VT_BUDGET, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
-import { debugTree, probe, readStats, wholeTree } from './scene-look';
+import { debugTree, probe, readStats } from './scene-look';
 import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
 import { VtStore } from './store';
 import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
@@ -69,7 +66,7 @@ export class VtHost {
   private tilesAt = -1; private atlasesAt = -1;
   /** Colours of the regions' lines and stars (VtSysRow.colour): 4 band tables of each galaxy. */
   private coloursAll: GPUBuffer;
-  scene: VtScene | null = null;
+  private scene: VtScene | null = null;
   /** A scene with no gas-bearing galaxy: no tree (the march walks nothing). */
   private emptyKey = '';
   private building = '';
@@ -79,8 +76,6 @@ export class VtHost {
   private sent?: UniformWrites;
   private get uniforms() { return this.sent ??= new UniformWrites(); }
   get rowVersion() { return this.uniforms.version + this.tiles.version + this.hii.atlas.version + this.shells.maps.version; }
-  private cutForFrame = new TreeFrame();
-  gather(view: CellView, velocity: V3) { this.cutForFrame.gather(this.scene, view, velocity); }
   /** The camera origin (scene units, doubles). */
   private origin: V3 = [0, 0, 0];
   /** The eye, scene units. */
@@ -155,9 +150,6 @@ export class VtHost {
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
   /** A scene is being built, or could not be: drawing again shows nothing new until onReady. */
   get awaiting(): boolean { return this.building !== this.sceneKey; }
-  get holding() {
-    return this.awaiting && !this.trouble && (!this.active || this.scene?.records !== this.input?.catalogue?.splats);
-  }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending && !this.study.waiting; }
@@ -167,7 +159,7 @@ export class VtHost {
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
     if (inp.key === this.building) return;
-    this.building = inp.key; this.failed = null;
+    this.building = inp.key;
     this.input = inp;
     // Cluster prims name catalogue records, whose light the march reads from
     // the current catalogue's packets. Until the new tree is ready the old
@@ -191,13 +183,12 @@ export class VtHost {
       old?.light.destroy();
       shown?.commit();
       this.scene = shown;
-      this.cutForFrame = new TreeFrame();
       this.doubted = false;
       this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { if (this.turn === turn) { this.failed = `the scene was not built: ${e}`; this.onReady?.(); } console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.turn === turn) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
@@ -326,7 +317,13 @@ export class VtHost {
     if (this.frameIndex % 120 === 119) heard(this.watch(), 'The counters of the volume could not be read');
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
-    const dust = this.cutForFrame.fills(sc, eye, velocity, pix, frame);
+    const eyes: VtEye[] = [{ eye, pix }];
+    for (const t of VT_PREDICT_S) eyes.push({ eye: [eye[0] + velocity[0] * t, eye[1] + velocity[1] * t, eye[2] + velocity[2] * t], pix });
+    const jobs = sc.content.flatMap((c,i)=>{
+      const m=sc.tree.systems[i]!;
+      const local=eyes.map(e=>({...e,eye:[0,1,2].map(j=>m[j]!*e.eye[0]+m[j+4]!*e.eye[1]+m[j+8]!*e.eye[2]+m[j+12]!) as V3}));
+      return sc.res.select(i,c,local,{frame});
+    });
     this.upload(sc);
     const at = sc.tree.systems.map(m => [0, 1, 2].map(j => !m ? 0 : m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
@@ -342,6 +339,7 @@ export class VtHost {
     if (this.shells.built > shells) by?.cut(0);
     ff[6] = this.sum.fade;
     this.uniforms.write(this.device.queue, this.frame, 0, f);
+    const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
       this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: this.store.fillData, gasMaps: this.store.gas!.maps,
@@ -444,7 +442,7 @@ export class VtHost {
   get starlightStats() { const l = this.scene?.light; return l ? { ...l.stats, systems: l.systems, total: l.budget.total, compact: l.budget.compact, gasMass: this.scene!.gasMass } : null; }
 
   /** Group VT_GROUP for this scene (or the empty tree before the first build). `fill`: points in the scene frame, not relative to the camera origin. */
-  bindGroup(fill = false, stats = this.stats): GPUBindGroup | null {
+  bindGroup(fill = false): GPUBindGroup | null {
     const sc = this.scene, library = this.flows.library;
     sc?.carried?.keep(this.device, this.tiles);
     // A piece that arrives brings a new texture: both groups of the scene must be made again.
@@ -455,11 +453,11 @@ export class VtHost {
     if (this.atlasesAt !== atlases) { this.atlasesAt = atlases; if (sc) sc.bg = sc.fillBg = undefined; }
     if (this.tilesAt !== this.tiles.version) { this.tilesAt = this.tiles.version; if (sc) sc.bg = sc.fillBg = undefined; }
     const held = fill ? sc?.fillBg : sc?.bg;
-    if (held && stats === this.stats) return held;
+    if (held) return held;
     const bg = vtBindGroup(this.device, { layout: this.layout, systems: fill ? this.systems : this.viewSystems, nodes: this.nodes, prims: this.prims, tables: this.tables, comp: this.comp, frame: this.frame,
-      stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library: this.studied ? this.study : library,
+      stats: this.stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library: this.studied ? this.study : library,
       c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: this.store.gas?.maps ?? this.flatMaps, hii: this.hii.atlas.texture ?? this.flatMaps, tiles: this.tiles.texture, shell: this.shells.maps.texture ?? this.flatMaps });
-    if (sc && stats === this.stats) sc[fill ? 'fillBg' : 'bg'] = bg;
+    if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
   }
 
@@ -471,16 +469,6 @@ export class VtHost {
   /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
   get trouble(): string | null { return this.refused ?? this.failed; }
   /** Galaxies the march reads. */
-  get omitted() {
-    return this.scene && !this.refused ? {
-      nebulaMaps: this.pn.omitted, regionMaps: this.hii.omitted, remnantMaps: this.shells.omitted, cells: this.scene.tree.refused,
-    } : undefined;
-  }
-  get counts(): Record<string, number> {
-    if (!this.scene || this.refused) return {};
-    const regions = this.scene.hii.regions.filter(r => r.row >= 0 && r.share > 0).length;
-    return { galaxies: this.galaxies, regions, remnants: this.scene.shared.shells.prims.length, remnantMaps: this.shells.count, nebulae: this.pn.count };
-  }
   get galaxies(): number { return this.refused ? 0 : this.scene?.content.length ?? 0; }
   private cut = 0; private full: VtTree | null = null;
   private watching = false;
@@ -512,7 +500,6 @@ export class VtHost {
 
   /** For the diagnostics overlay (scene-look.ts). */
   debugTree(channel: 'dust' | 'gas' | 'ionised'): VtDebugNode[] { return this.scene ? debugTree(this.scene, channel) : []; }
-  wholeTree() { return this.scene ? wholeTree(this.scene) : { nodes: [], bounds: [] }; }
 
   /** For the diagnostics cursor (scene-look.ts). */
   probe(o: V3, d: V3, pix: number) { return this.scene ? probe(this.scene, o, d, pix) : null; }
@@ -534,4 +521,4 @@ export class VtHost {
 }
 
 export { vtCellSize };
-export { MAX_SYSTEMS, vtSceneVolume, VT_BUDGET, VT_CONTENT_CAP, VT_PREDICT_S, type GalaxyBands, type VtGalaxy, type VtSceneInput } from './scene';
+export { MAX_SYSTEMS, vtSceneVolume, VT_BUDGET, VT_CONTENT_CAP, VT_PREDICT_S, type GalaxyBands, type VtDebugNode, type VtGalaxy, type VtSceneInput } from './scene';

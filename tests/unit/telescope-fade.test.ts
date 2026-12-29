@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { fadeIn } from '../../src/engine/gpu/telescope-fade';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
 import type { Kernel, OpticalGrid } from '../../src/engine/camera/observe/psf';
 import { wingShare, wingsOf } from '../../src/engine/camera/observe/wings';
 import { wingsCode } from '../../src/engine/gpu/telescope-wings';

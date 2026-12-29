@@ -9,7 +9,7 @@ const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, t
 const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
 
-const VT_CELL0: f32 = 0.8;          // universe/clipmap.ts CLIPMAP_CELL (unit test asserts)
+const VT_CELL0: f32 = 0.8;          // engine/config.ts CLIPMAP_CELL (unit test asserts)
 const VT_INTERIOR: f32 = 16.0;
 const VT_STORED: u32 = 18u;
 const VT_FLAT_STORED_Z: u32 = 6u;
@@ -159,7 +159,6 @@ struct VtStats {
   most_single: atomic<u32>, single_cut: atomic<u32>, // the same two of the march through one galaxy (ks_dense1), which has a cap of its own
   rays: atomic<u32>,                                 // rays marched to their end (VT_FLAG_COUNT)
   steps: atomic<u32>,                                // steps of those rays (VT_FLAG_COUNT)
-  // #count stats_room
 }
 
 @group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;

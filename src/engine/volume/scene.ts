@@ -1,20 +1,18 @@
-import type { Shell } from '../../kinds/remnant/population';
-import type { ShellScene } from './shell-scene';
 /** What a scene of the brick tree is made from, and what it is once built (scene-build.ts). */
 import type { Frame } from '../../core/frames';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import type { CarriedField } from './carried';
 import type { CarriedBricks } from './carried-gpu';
 import type { VtIsm } from './fill-tables';
-import type { GasMaps } from './gas-maps.gpu';
-import type { HiiScene } from './hii-scene';
+import type { VtGasMaps } from './gas';
+import type { HiiScene } from '../../kinds/nebula/hii-gpu';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
-import type { PnGalaxy } from './pn-galaxy';
-import type { TreeCell } from '../../universe/octree';
-import { TREE_ROOM } from './tree-budget';
-import type { VtPrimSource } from './prim-source';
+import type { pnGalaxy } from '../../kinds/nebula/pn-gpu';
+import type { VtPoolBudget } from './pool';
+import type { VtPrimSource } from './prims';
+import type { shellScene } from '../../kinds/remnant/maps.gpu';
 import type { V3, VtContent, VtResidency } from './residency';
-import type { StarlightScene } from './starlight-scene.gpu';
+import type { StarlightScene } from './starlight';
 import type { VtSystemDesc, VtTree } from './tree';
 
 /**
@@ -26,8 +24,8 @@ import type { VtSystemDesc, VtTree } from './tree';
 export const VT_CONTENT_CAP = 0;
 /** Prefetch horizon (s) of the predicted eyes along the camera velocity (6.2). */
 export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
-export const VT_BUDGET = TREE_ROOM;
-export interface VtDebugNode extends TreeCell { /** Whose axes the box stands in; none: the scene's. */ place?: Frame; /** A parent, or a cell with nothing in it. */ holds?: 'cells' | 'nothing' }
+export const VT_BUDGET: VtPoolBudget = { dustSlots: 768 };
+export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
 export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }
 /** What the picture's three channels see of one galaxy, at its own redshift (renderer.ts galaxyBands). */
 export interface GalaxyBands {
@@ -51,14 +49,14 @@ export interface VtSceneInput {
   key: string;
   galaxies: VtGalaxy[];
   gasMapPx?: number;
-  catalogue?: { splats: Float32Array; count: number; gasLayers?: import('./gas-inputs').GasLayerInputs[] };
+  catalogue?: { splats: Float32Array; count: number };
   /** kpc per world unit of the scene. */
   kpcPerUnit: number;
   /** The compiled VolumetricUniform (all floats). */
   vol: Float32Array;
   ism: VtIsm;
   /** Remnants or bubbles shown beside the first galaxy (engine/study/shells.ts). */
-  shells?: readonly { shell: Shell; at: V3 }[];
+  shells?: readonly { shell: import('../../kinds/remnant/population').Shell; at: V3 }[];
 }
 
 /**
@@ -88,7 +86,7 @@ export interface VtScene {
   /** Its galaxies as they come into the store's tree. */
   systems: readonly VtRooted[];
   /** Borrowed from the store, from the moment it is shown. */
-  tree: VtTree; res: VtResidency; gas: GasMaps;
+  tree: VtTree; res: VtResidency; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
   fixed: VtPrimSource[][];
@@ -107,5 +105,5 @@ export interface VtScene {
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
   commit: () => void;
   /** What goes into the buffers that every scene shares, once this one is shown. */
-  shared: { shells: ShellScene<Shell>; pn: (PnGalaxy | null)[] };
+  shared: { shells: ReturnType<typeof shellScene>; pn: ReturnType<typeof pnGalaxy>[] };
 }

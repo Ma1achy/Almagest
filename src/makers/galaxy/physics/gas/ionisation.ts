@@ -1,4 +1,4 @@
-import { attenuationKLambda, haPerMillionLsunR } from '../../stellar-spectra';
+import { attenuationKLambda, haPerMillionLsunR } from '../../spectra';
 import { alphaB, caseBPerPhoton, lineRestUm } from './lines';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
 import { smoothstep01 } from '../../subsystems/galaxy-field';

@@ -6,10 +6,9 @@ import { vtRootLevel } from '../../universe/lattice';
 import { VtPartRows, VtSysRows, VtPrimKind } from './layout';
 import { eyeRow, gasRow, HII_ROW, SHELL_ROW, systemRow } from './table-rows';
 import type { VtStore } from './store';
-import { cavityPrim, cloudPrims } from './prims';
-import type { VtPrimSource } from './prim-source';
-import type { V3, VtContent } from './residency';
-import { AT, HALO_R, discThick, gasContent, haloHeight, sceneContent } from './content';
+import { cavityPrim, cloudPrims, type VtPrimSource } from './prims';
+import { discContent, type V3, type VtContent } from './residency';
+import { GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
 import { localCavity } from '../../makers/galaxy/subsystems/local-ism';
 import { SUN_POSITION } from '../../makers/galaxy/milky-way';
 import { carriedContent, carriedKey, CarriedBricks, hangBricks } from './carried-gpu';
@@ -17,18 +16,58 @@ import { placedFrame } from './origin';
 import { sceneFrame } from '../../universe/scene-frames';
 import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from './box';
 import { clusterPrims, placeCluster } from './cluster';
-import { Starlight, type StarlightRegion, starlightBudget } from './starlight';
-import { mappedStars } from './stellar-heat';
+import { Starlight, type StarlightRegion, mappedStars, starlightBudget } from './starlight';
 import { breath, inSlices } from '../../makers/galaxy/slices';
 import { hiiSceneSteps } from '../../kinds/nebula/hii-gpu';
-import { pnGalaxy } from './pn-galaxy';
+import { pnGalaxy } from '../../kinds/nebula/pn-gpu';
 import { PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
 import { shellScene } from '../../kinds/remnant/maps.gpu';
 import { reviveGas } from './revive';
 import { contentKeySteps } from './galaxy-key';
+import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
 import { GAS_MAP_R } from '../../makers/galaxy/physics/dust/gas-maps';
 import { type VtBuilt, type VtRooted, type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
-import { gasMass } from './gas-mass';
+
+/** Where the numbers of a galaxy's gas parameters stand; warm: rms height of warm HI in the first radial row. */
+const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,
+  count: GasParams.float('clouds', 'count'), near: GasParams.float('clouds', 'near') } as const;
+
+/** Radius of a galaxy's halo of dust, scene units. */
+const HALO_R = 5;
+/** Height over its middle to which a layer of gas is followed, from the scale height of its lifted part. */
+const discThick = (lifted: number) => Math.max(8 * lifted, 0.05);
+
+/** Union of the components' disc content in the system (world) frame, plus the halo ellipsoid. */
+function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3 }[], halo: { c: V3; r: number; z: number } | null, cap: number): VtContent {
+  const toCanon = (p: (typeof parts)[number], lo: V3, e: number): { lo: V3; e: number } => {
+    const h = e / 2, mid = [lo[0] + h, lo[1] + h, lo[2] + h];
+    const q = [0, 1, 2].map(r => (p.R[3 * r]! * (mid[0]! - p.c[0]) + p.R[3 * r + 1]! * (mid[1]! - p.c[1]) + p.R[3 * r + 2]! * (mid[2]! - p.c[2])) / p.s);
+    const ext = [0, 1, 2].map(r => (Math.abs(p.R[3 * r]!) + Math.abs(p.R[3 * r + 1]!) + Math.abs(p.R[3 * r + 2]!)) * h / p.s);
+    const m = Math.max(...ext);
+    return { lo: [q[0]! - m, q[1]! - m, q[2]! - m], e: 2 * m };
+  };
+  const inHalo = (lo: V3, e: number) => {
+    if (!halo) return false;
+    const d = [0, 1, 2].map(k => Math.max(lo[k]! - halo.c[k]!, 0, halo.c[k]! - lo[k]! - e));
+    return (d[0]! * d[0]! + d[1]! * d[1]!) / (halo.r * halo.r) + d[2]! * d[2]! / (halo.z * halo.z) < 1;
+  };
+  return {
+    holds: (lo, e) => inHalo(lo, e) || parts.some(p => { const b = toCanon(p, lo, e); return p.content.holds(b.lo, b.e); }),
+    level: (lo, e) => Math.min(cap, Math.max(-64, ...parts.map(p => { const b = toCanon(p, lo, e); return p.content.holds(b.lo, b.e) ? p.content.level(b.lo, b.e) : -64; }))),
+    full: () => parts.length > 1,
+  };
+}
+
+/** Gas in the disc, Msun: its profiles over the plane. */
+function gasMass(gas: AnalyticDiscGas): number {
+  const { profiles, maxR } = gas.tables, n = 256;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const r = maxR * (i + .5) / n;
+    m += (profiles.sigmaHI(r) + profiles.sigmaH2(r)) * r;
+  }
+  return m * 2 * Math.PI * 1e6 * maxR / n;
+}
 
 /** For each galaxy, the number of the same one in the scene before. Of several alike each stands for one: that of its own number first. */
 export function staying(keys: readonly string[], before: readonly string[]): (number | undefined)[] {
@@ -60,24 +99,27 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   const stays = staying(keys, shown?.gas.maps.width === gasMapPx ? shown.keys : []);
   const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
   await breath();
-  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => {
-    if (stays[layer] !== undefined) return [];
-    const inputs = inp.catalogue?.gasLayers?.[layer];
-    return [{ gas: g.ctx.gas!, ctx: g.ctx, layer, inputs: inputs?.prep.rows.length === gasMapPx ? inputs : undefined }];
-  }), gasMapPx, true,
+  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => stays[layer] === undefined ? [{ gas: g.ctx.gas!, ctx: g.ctx, layer }] : []), gasMapPx, true,
     shown ? { maps: shown.gas, layers: stays.flatMap((from, to) => from === undefined ? [] : [{ from, to }]) } : undefined);
 
   const vol = inp.vol, k = inp.kpcPerUnit;
+  const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
   // The halo ellipsoid of a galaxy, about its own centre.
-  const haloZ = haloHeight(vol[39] ?? 0), haloC: V3 = [0, 0, 0];
+  const haloZ = 1.15 + 1.10 * ss((vol[39] ?? 0) / .04), haloC: V3 = [0, 0, 0];
   const comps = new Float32Array(VT_FILL_COMP_FLOATS * gals.length);
   const parts: { content: VtContent; R: number[]; s: number; c: V3 }[] = [];
   gals.forEach((g, i) => {
     const c = g.place;
     vtFillComp(comps, i, { rotation: c.rotation, scale: c.scale, centre: c.centre, layer: i, primary: i === 0 });
-    const rMax = g.ctx.gas!.tables.maxR / g.ctx.gas!.tables.kpcPerUnit;
-    const content = gasContent(gas.layers[i]!.params, rMax, (r0, r1) => gas.midplaneRange(i, r0, r1));
-    parts.push({ R: c.rotation, s: c.scale, c: c.centre, content });
+    const P = gas.layers[i]!.params, rMax = g.ctx.gas!.tables.maxR / g.ctx.gas!.tables.kpcPerUnit;
+    const rowAt = (r: number) => {
+      const u = Math.log(Math.max(r, 1e-9) / P[AT.rMin]!) / P[AT.lnSpan]!, x = Math.min(Math.max(u * 64 - .5, 0), 63);
+      const j = Math.min(Math.floor(x), 62), f = x - j;
+      return P[AT.warm + 8 * j]! + f * (P[AT.warm + 8 * (j + 1)]! - P[AT.warm + 8 * j]!);
+    };
+    parts.push({ R: c.rotation, s: c.scale, c: c.centre, content: discContent({
+      rMin: P[AT.rMin]!, lnSpan: P[AT.lnSpan]!, nR: gas.maps.width, nPhi: gas.maps.height, rMax, heights: r => ({ warm: rowAt(r), lifted: P[AT.lifted]! }),
+      haloZ: discThick(P[AT.lifted]!), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
   });
   const systems: VtRooted[] = [], maxLevel = 10;
   const carried = CarriedBricks.of(gals.map(g => g.carried));

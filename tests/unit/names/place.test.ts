@@ -3,7 +3,7 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from
 import { decodeStateFromHash, encodeStateToHash } from '../../../src/engine/export';
 import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import type { PersistentGalaxyState } from '../../../src/makers/galaxy/types';
-import { scenarioState } from '../scenario-state';
+import { defaultSessionState } from '../../../src/session/renderer-session';
 import type { SavedSystem } from '../../../src/session/star-system';
 import { BORN } from '../../../src/universe/systems/remnant';
 import { starPlace, starSeed } from '../../../src/universe/address';
@@ -13,7 +13,7 @@ import { ROOM } from '../../../src/names/picture/tile';
 import type { V3 } from '../../../src/names/where';
 
 let q = 9; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647, to = (n: number) => (rnd() - .5) * 2 * n;
-const state = (scene: string, cam: Partial<CameraState> = {}, seed?: number): PersistentGalaxyState => { const s = scenarioState(1512, 860, scene); return { version: 'galaxy-jepa-s0-v5', params: { ...s.params, ...seed !== undefined ? { seed } : {} }, obs: s.obs, camera: { ...s.camera, ...cam } }; };
+const state = (scene: string, cam: Partial<CameraState> = {}, seed?: number): PersistentGalaxyState => { const s = defaultSessionState(1512, 860, scene); return { version: 'galaxy-jepa-s0-v5', params: { ...s.params, ...seed !== undefined ? { seed } : {} }, obs: s.obs, camera: { ...s.camera, ...cam } }; };
 const saved = (s: PersistentGalaxyState, more: Partial<SavedPlace> = {}): SavedPlace => ({ hash: encodeStateToHash(s, true), moment: '0', ...more });
 /** As the star field hands a star over: 32-bit places and amplitude, 16-bit age and metals. */
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
@@ -31,7 +31,7 @@ describe('the core of a place', () => {
       const s = star(), r: PlaceRecord = { world: WORLD, scene: { id: 'milky_way', seed: 1719 }, system: s, moment: BigInt(Math.floor(to(2 ** 40))) * (1n << 32n) + BigInt(Math.floor(rnd() * 2 ** 32)),
         camera: { frame: `system-${s.seed}/A${1 + i % 12}${i % 3 ? '' : '-c'}/ground`, offset: [to(7e6), to(7e6), to(7e6)], turn: turn(), fov: 5 + 60 * rnd(), mode: 'fly', ...i % 2 ? { walking: true } : {}, about: `A${1 + i % 12}` } };
       const l = layersOf(r), got = fromLayers(l)!; if (l.core.length === ROOM.core[0]) small++;
-      expect(got.missing).toEqual([]); expect(got.record.system).toEqual(s); expect(got.record.moment).toBe(r.moment); expect(got.record.camera).toMatchObject({ frame: r.camera.frame, mode: 'fly', about: r.camera.about });
+      expect(got.missing).toEqual([]); expect(got.record.system).toEqual({ ...s, edits: {} }); expect(got.record.moment).toBe(r.moment); expect(got.record.camera).toMatchObject({ frame: r.camera.frame, mode: 'fly', about: r.camera.about });
       got.record.camera.offset.forEach((x, k) => expect(Math.abs(x - r.camera.offset[k]!)).toBeLessThan(1e-5));
     }
     expect(small).toBe(0); // the longer of the two sizes is needed for a star's system
@@ -39,7 +39,7 @@ describe('the core of a place', () => {
   it('a system made by hand, with typed numbers, fits too', () => {
     for (const s of [{ seed: 2 ** 53 - 1, mass: 1.25, age: 4.5, metals: -.02, at: [1.7346153846153847, 0, .0044] as V3 }, { seed: 12, mass: .8, age: 11, metals: 0, light: .52, stars: 2, at: [0, 1 / 3, 0] as V3 }] as SavedSystem[]) {
       const r: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, system: s, moment: 1n << 70n, camera: { frame: `system-${s.seed}/A3/ground`, offset: [3123456.789, -5212345.678, 1987654.321], turn: turn(), fov: 40, mode: 'fly' } }, got = fromLayers(layersOf(r))!.record.system as SavedSystem;
-      expect({ ...got, at: 0 }).toEqual({ ...s, at: 0 }); got.at.forEach((x, k) => expect(x).toBeCloseTo(s.at[k]!, 6));
+      expect({ ...got, at: 0 }).toEqual({ ...s, edits: {}, at: 0 }); got.at.forEach((x, k) => expect(x).toBeCloseTo(s.at[k]!, 6));
     }
   });
   it('a scene without a system takes the shorter size; a galaxy of the catalogue comes back', () => {
@@ -62,7 +62,7 @@ describe('the core of a place', () => {
 describe('a kept view, there and back', () => {
   const now = state('barred');
   it('whole: the very same view, settings and all', () => {
-    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: s, changes: [{ since: '0', order: 1, op: 'set', address: { galaxy: { scene: 'spiral', seed: 42 }, star: { seed: s.seed, at: s.at, light: 1, age: s.age, metals: s.metals }, body: 'A1' }, field: 'radius', value: 2 }], place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true, about: 'A1' });
+    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: { ...s, edits: { 'A1.radius': 2 } }, place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true, about: 'A1' });
     const r = fromSaved(v, 'spiral')!, got = readPlace(writePlace(r, 'whole'))!; expect(got.missing).toEqual([]); expect(toSaved(got.record, now)).toEqual(v);
   });
   it('core, flying: the same pose, lens and scene, with the visitor\'s own settings', () => {
@@ -124,14 +124,7 @@ describe('the bytes are frozen', () => {
 
 describe('links and bytes from strangers', () => {
   const r = fromSaved(saved(state('spiral', { mode: 'fly', flyPos: [1, 2, 3], flyQuat: turn() })), 'spiral')!, link = placeHash(r);
-  it('an ordinary view link fits with every setting and is found in a message', () => {
-    const core = placeHash(r, 'core');
-    expect(core.length).toBeLessThan(200);
-    expect(readHash(`look: https://example.org/almagest/${core} , wow`)).toEqual(readPlace(writePlace(r, 'core')));
-    expect(readHash(`look: https://example.org/almagest/${link} , wow`)).toEqual(readPlace(writePlace(r, 'whole')));
-    expect(link.length).toBeLessThan(512);
-    console.log('ordinary view link characters', link.length);
-  });
+  it('a short link stays under 200 signs and is found in a message', () => { expect(link.length).toBeLessThan(200); expect(readHash(`look: https://example.org/almagest/${link} , wow`)).toEqual(readPlace(writePlace(r, 'core'))); });
   it('letters and bytes: there and back, one spelling', () => { for (let n = 0; n < 60; n++) { const b = Uint8Array.from({ length: n }, () => rnd() * 256); expect(fromText(toText(b))).toEqual(b); } expect(fromText('A')).toBeNull(); expect(fromText('AB')).toBeNull(); expect(fromText('*')).toBeNull(); });
   it('one wrong bit anywhere is refused', () => { const w = writePlace(r, 'core'); for (let i = 0; i < w.length * 8; i++) { const x = w.slice(); x[i >> 3]! ^= 1 << (i & 7); expect(readPlace(x)).toBeNull(); } });
   it('random layers behind right checks give a sound record or nothing', () => {

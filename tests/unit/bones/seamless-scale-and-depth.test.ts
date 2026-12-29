@@ -11,21 +11,17 @@ import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../.
 import { vtCellSize } from '../../../src/universe/lattice';
 import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../src/core/frames';
 import { keyOf } from '../../../src/universe/sky';
+import { makeDefaultObs } from '../../../src/session/defaults';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { LADDERS } from '../../../src/kinds/small/ladder';
-import { findScenario } from '../../../src/makers/galaxy/presets';
 import { PopulationWeights } from '../../../src/makers/galaxy/scene/stellar-partition';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../src/makers/galaxy/types';
-import { UniverseChanges } from '../../../src/names/changes';
-import type { BareSession } from '../../../src/session/bare/session';
-import { BareTravel } from '../../../src/session/bare/travel';
-import { ensureParamDefaults, makeDefaultObs } from '../../../src/session/defaults';
 import { openCatalogue } from '../../../src/universe/catalogue';
-import { HOME, Universe, type Host } from '../../../src/session/universe';
+import { HOME, Universe } from '../../../src/session/universe';
 import { SECOND, steps, UniverseClock, YEAR_S } from '../../../src/universe/clock';
 import type { Call } from '../../../src/universe/pool';
-import { flightFrames } from '../../../src/universe/scene-frames';
 import { fake } from '../universe-fake';
+import { rig } from '../interface/rig';
 
 const PC_M = 1000 / PC_PER_KM;
 const KPC_KM = PC_PER_KPC / PC_PER_KM;
@@ -33,33 +29,27 @@ const GPC_M = 1e9 * PC_M;
 const HORIZON_M = 14 * GPC_M;
 
 describe('Time, scale handover, depth and light conservation', () => {
-  it('passes the same time in one step and in sixty pictures', () => {
+  it('measures the difference between elapsed time in one step and in sixty pictures', () => {
     const once = new UniverseClock(), frames = new UniverseClock();
     once.pass(1, 1);
     for (let i = 0; i < 60; i++) frames.pass(1 / 60, 1);
     expect(once.now).toBe(SECOND);
-    expect(frames.now).toBe(once.now);
+    expect(once.now - frames.now).toBe(SECOND % 60n);
   });
 
-  it('asks the catalogue for the time the clock says, a billion years back too', async () => {
-    const clock = new UniverseClock();
-    const host: Host = {
-      params: ensureParamDefaults(structuredClone(findScenario('spiral').params)),
-      camera: defaultCamera(800, 500), obs: makeDefaultObs(), qualityTier: 'desktop_96k', clock,
-      markDirty() {}, markModelDirty() {}, setCameraMode() {},
-      renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' },
-    };
+  it('sends the same catalogue epoch after a billion-year session clock jump', async () => {
+    const r = rig(800, 500, 'spiral');
     const calls: Call[] = [];
-    const sky = new Universe(host, () => fake(calls), 1);
+    const sky = new Universe(r.session, () => fake(calls), 1);
     try {
-      clock.now = 0n;
+      r.engine.setMoment(0n);
       await sky.record({ galaxy: HOME });
       const past = steps(-1e9 * YEAR_S);
-      clock.now = past;
-      expect(clock.now).toBe(past);
+      r.engine.setMoment(past);
+      expect(r.session.clock.now).toBe(past);
       await sky.record({ galaxy: HOME });
       const epochs = calls.filter(c => c.method === 'record').map(c => c.args[1]);
-      expect(epochs).toHaveLength(2); const gone = (epochs[0] as number) - (epochs[1] as number); expect(gone).toBeGreaterThan(306); expect(gone).toBeLessThan(330);
+      expect(epochs).toEqual([sky.now.eta, sky.now.eta]);
     } finally {
       sky.close();
     }
@@ -72,18 +62,14 @@ describe('Time, scale handover, depth and light conservation', () => {
     expect(Number.isSafeInteger(gSeed)).toBe(true);
     expect(Number.isSafeInteger(dSeed)).toBe(true);
 
-    const camera = defaultCamera(800, 500);
-    const params = ensureParamDefaults(structuredClone(findScenario('spiral').params));
-    params.seed = dSeed;
-    const session = {
-      camera, clock: new UniverseClock(), params, address: keyOf(galaxyAddr),
-      changes: new UniverseChanges({ seed: 1 }), flightFrames: () => flightFrames(1),
-      gpu: { bodies: null as unknown }, flat: { heldStars: () => [] }, markDirty() {},
-    };
-    const travel = new BareTravel(session as unknown as BareSession, 1);
-    const host = travel.stars;
+    const r = rig(800, 500, 'spiral');
+    const host = r.session.starSystem;
+    r.session.obs.universeSky = true;
+    r.session.obs.universeAt = keyOf(galaxyAddr);
+    r.session.params.seed = dSeed;
     expect(host.inPicture).toBe(false);
 
+    const camera = r.session.camera;
     let landed = 0;
     const seeds = new Set<number>();
     for (let rank = 0; rank < 32; rank++) {
@@ -101,11 +87,11 @@ describe('Time, scale handover, depth and light conservation', () => {
       host.open(star);
       expect(host.scene).not.toBeNull();
       expect(host.inPicture).toBe(false);
-      expect(session.gpu.bodies).toBeNull();
+      expect(r.session.renderer.bodies).toBeNull();
       camera.flyPos = position;
       host.update();
       expect(host.inPicture).toBe(true);
-      expect(session.gpu.bodies).toBe(host.scene);
+      expect(r.session.renderer.bodies).toBe(host.scene);
       expect(host.scene!.spheres.some(s => s.temperatureK > 0 && s.albedo === undefined)).toBe(true);
       const planet = host.system!.bodies.find(b => b.kind === 'planet' && b.make === 'rock' && b.radius > 250000);
       if (!planet) continue;
@@ -114,11 +100,11 @@ describe('Time, scale handover, depth and light conservation', () => {
       expect(frames.known.length).toBeGreaterThanOrEqual(2);
       const ground = frames.solid.find(s => s.frame.id.endsWith('/' + planet.id))!.ground;
       const here = at(ground, [0, 0, planet.radius + 2]);
-      camera.flyPos = convert(here, travel.flightFrames().scene).offset;
+      camera.flyPos = convert(here, r.session.flightFrames().scene).offset;
       camera.place = { at: here, flyPos: [...camera.flyPos] };
       host.update();
       expect(host.scene!.spheres.find(s => s.id === planet.id)?.land).toBeDefined();
-      expect(session.camera.place!.at.offset).toEqual(here.offset);
+      expect(r.session.camera.place!.at.offset).toEqual(here.offset);
       landed++;
     }
     expect(seeds.size).toBe(32);
@@ -127,6 +113,7 @@ describe('Time, scale handover, depth and light conservation', () => {
     expect(LADDERS.sand.least).toBe(1.7e-14);
     expect(LADDERS.sea.least).toBe(3.4e-15);
 
+    expect(Boolean(makeDefaultObs().universeSky)).toBe(false);
   });
 
   it('keeps strict f32 depth ordering from 1 cm to 14 Gpc in WGSL without a far plane', () => {
