@@ -1,12 +1,13 @@
 /** Close pieces of weather, and the kinds that nobody has seen, are the old makers' (cloud/planet-giants near.py `patch`, beyond.py): numbers on small grids in tests/giants/old.json. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { FLOWS, KINDS } from '../../../src/kinds/planet/giants/kinds';
-import { NEAR, pieceNear } from '../../../src/kinds/planet/giants/look';
-import { packPiece, unpackPiece } from '../../../src/kinds/planet/giants/pack';
-import { unwaved, waves } from '../../../src/kinds/planet/giants/wave';
-import { FIELDS, giantMap, PIECES, pieceMap, type PieceMap } from '../../../src/kinds/planet/giants/paint';
-import { axes } from '../../../src/kinds/planet/giants/paint';
+import { FLOWS, KINDS } from '../../../src/photometric/body/giants/kinds';
+import { NEAR } from '../../../src/photometric/body/giants/look';
+import { packPiece, unpackPiece } from '../../../src/photometric/body/giants/pack';
+import { pieceNear } from '../../../src/photometric/body/giants/store';
+import { unwaved, waves } from '../../../src/photometric/body/giants/wave';
+import { FIELDS, giantMap, PIECES, pieceMap, type PieceMap } from '../../../src/photometric/body/giants/paint';
+import { axes } from '../../../src/photometric/body/giants/paint';
 
 const old = JSON.parse(readFileSync(new URL('../../giants/old.json', import.meta.url), 'utf8')) as { pieces: { far: number[][][][] } & Record<'puffy' | 'helium' | 'spinner' | 'dwarf', { ny: number; v: number[][][] }> };
 const whole = <T>(g: Generator<number, T>): T => { for (;;) { const s = g.next(); if (s.done) return s.value; } };

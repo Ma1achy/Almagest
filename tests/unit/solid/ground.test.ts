@@ -1,6 +1,6 @@
 /** Solid things are solid (src/engine/solid): at any speed, at any frame rate, on any world. Longer runs: tools/solid. */
 import { describe, expect, it } from 'vitest';
-import { nodeAt, direction } from '../../../src/core/cube';
+import { nodeAt, direction } from '../../../src/photometric/body/land/cube';
 import { fromKeys, Hands } from '../../../tools/solid/controls';
 import { Ground, type Matter, type Relief } from '../../../src/engine/solid/ground';
 import { gap, gapLine, out, upright, type Shape } from '../../../src/engine/solid/shapes';

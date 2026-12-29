@@ -1,4 +1,4 @@
-// The sun view (view.wgsl) in the trace of the spheres (src/engine/body/thingsun.ts): what things hide of the strongest sun from ground, water, mist and air near the eye.
+// The sun view (view.wgsl) in the trace of the spheres (src/photometric/body/thingsun.ts): what things hide of the strongest sun from ground, water, mist and air near the eye.
 // The trace has no uniform buffer to spare, so what the view says about itself lies in a layer of the shared tables and is read once a ray.
 struct LampView { at: vec3f, near: f32, x: vec3f, tan_half: f32, y: vec3f, layer: f32, z: vec3f, pad: f32 }   // lamp-view.ts
 struct SunView {
@@ -17,11 +17,6 @@ var<private> thing_sun_here: vec4f;
 // Each sun's light in a body of mist with nothing in the way.
 var<private> thing_sun_beams: array<vec3f, 4>;
 
-// The strongest sun's light on the ground of this pixel, as it leaves it; before it was added; and its part of the pixel, second band.
-var<private> touch_sun: vec3f;
-var<private> touch_was: vec3f;
-var<private> touch_light: f32;
-
 fn thing_sun_read(id: vec2u) {
   let a = table_texel(view.things, 0u); let b = table_texel(view.things, 1u); let c = table_texel(view.things, 2u);
   sun_view.x = a.xyz; sun_view.src = select(0xffffffffu, u32(max(a.w, 0.0)), a.w >= 0.0);
@@ -35,12 +30,29 @@ fn thing_sun_read(id: vec2u) {
   }
   thing_sun_grain = fract(52.9829189 * fract(0.06711056 * f32(id.x) + 0.00583715 * f32(id.y)));
 }
+// Does the strongest sun reach a place in the air? One look in the finest square that holds it. p: m from the eye, on the view's axes.
+fn thing_sun_air(p: vec3f) -> f32 {
+  let way = vec3f(dot(p, sun_view.x), dot(p, sun_view.y), dot(p, sun_view.z));
+  var k = 0u;
+  var at = vec3f(0.0);
+  var edge = 1.0;
+  loop {
+    at = way - sun_view.squares[k].xyz;
+    edge = max(abs(at.x), abs(at.y)) / sun_view.squares[k].w;
+    if (edge < 0.97 || k == 2u) { break; }
+    k++;
+  }
+  let depth = 0.5 + 0.5 * at.z / sun_view.deep;
+  if (edge >= 0.97 || depth <= 0.0 || depth >= 1.0) { return 1.0; }
+  let share = textureSampleCompareLevel(sun_depth, sun_near, 0.5 + 0.5 * at.xy / sun_view.squares[k].w, i32(k), depth);
+  return select(share, mix(share, 1.0, smoothstep(0.85, 0.97, edge)), k == 2u);
+}
 // Its mean share along a piece of a ray, for the air there: from `a` to `b`, m, on a ray that begins at `from_`.
 fn thing_sun_along(src: u32, from_: vec3f, d: vec3f, a: f32, b: f32) -> f32 {
   if (src != sun_view.src || b <= a) { return 1.0; }
   let last = min(b, dot(-from_, d) + THING_SUN_FAR);
   if (last <= a) { return 1.0; }
   var sum = 0.0;
-  for (var i = 0u; i < THING_SUN_LOOKS; i++) { sum += view_open(from_ + d * mix(a, last, (f32(i) + thing_sun_grain) / f32(THING_SUN_LOOKS))); }
+  for (var i = 0u; i < THING_SUN_LOOKS; i++) { sum += thing_sun_air(from_ + d * mix(a, last, (f32(i) + thing_sun_grain) / f32(THING_SUN_LOOKS))); }
   return 1.0 - (1.0 - sum / f32(THING_SUN_LOOKS)) * (last - a) / (b - a);
 }

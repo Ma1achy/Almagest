@@ -1,9 +1,9 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { CASTS } from '../../makers/fauna/cast/casts';
-import { seaPlaces, type OfSea } from '../../makers/fauna/cast/cast';
-import { castScene } from '../../makers/fauna/cast/scenes';
-import { animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
-import { REEF } from '../../makers/fauna/reef/reef';
+import { CASTS } from '../../fauna/cast/casts';
+import { seaPlaces, type OfSea } from '../../fauna/cast/cast';
+import { castScene } from '../../fauna/cast/scenes';
+import { animalAt, sizeTurn, type Animal, type Part } from '../../fauna/kind';
+import { REEF } from '../../fauna/reef/reef';
 
 /** The finished pictures and clips of cloud/dinosaurs. */
 const LIKE: Readonly<Record<string, string>> = Object.fromEntries([...['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'flier', 'inland-sea', 'nest', 'last-day', 'old-rock', 'scale'].map(n => [n, `dinosaurs-images/finished/${n}`]), ...['run', 'glide', 'walk', 'herd'].map(n => [n, `dinosaurs-images/finished/${n}.mp4`]), ['nest-film', 'dinosaurs-images/finished/nest.mp4']]);
@@ -17,4 +17,4 @@ const swum = (name: string, like: string, of: Omit<OfSea, 'part'>, fovDeg: numbe
 });
 const school = swum('herring', 'earth-animals-images/views/school', { is: 'school', words: { n: 1500, t: 1, y: 2.8, z: 0.6, r: 2.4, seed: 2 } }, 44, 0.3);
 const whales = swum('whales', 'earth-animals-images/views/whale', { is: 'sea', words: { n: 2, x: -0.7, z: -1.2, dx: 5, dy: 7, dz: 1.1 } }, 47.3, 0);
-export const scenes: readonly KindScene<Animal, Part>[] = Object.keys(CASTS).filter(c => !CASTS[c]!.imagined).map(c => ({ c, s: castScene(c, LIKE[c] ?? (c.startsWith('near-') ? `dinosaurs-images/finished/${c}` : undefined)) })).map(({ c, s }) => { if (c === 'run') delete s.heavy; return s; }).concat(kinds, school, whales);
+export const scenes: readonly KindScene<Animal, Part>[] = Object.keys(CASTS).filter(c => !CASTS[c]!.imagined).map(c => ({ c, s: castScene(c, LIKE[c]) })).map(({ c, s }) => { if (c === 'run') delete s.heavy; return s; }).concat(kinds, school, whales);

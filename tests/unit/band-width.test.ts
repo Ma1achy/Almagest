@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { onLine, type Bands } from '../../src/core/bands';
-import { channelBands, channelWidths } from '../../src/makers/galaxy/spectra';
+import { onLine, type Bands } from '../../src/photometric/body/frame';
+import { channelBands, channelWidths } from '../../src/photometric/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 const HA = .65628, SOLAR = 5e-5 / HA;   // a filter of .05 nm

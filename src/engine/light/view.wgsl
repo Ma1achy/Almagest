@@ -58,20 +58,3 @@ fn view_share(p: vec3f, n: vec3f, src: u32) -> f32 {
   }
   return 1.0;
 }
-// Does the strongest sun reach a place that is no surface of a thing: in the air, on the ground? One look in the finest square that holds it. p: m from the eye, on the view's axes.
-fn view_open(p: vec3f) -> f32 {
-  let way = vec3f(dot(p, sun_view.x), dot(p, sun_view.y), dot(p, sun_view.z));
-  var k = 0u;
-  var at = vec3f(0.0);
-  var edge = 1.0;
-  loop {
-    at = way - sun_view.squares[k].xyz;
-    edge = max(abs(at.x), abs(at.y)) / sun_view.squares[k].w;
-    if (edge < 0.97 || k == 2u) { break; }
-    k++;
-  }
-  let depth = 0.5 + 0.5 * at.z / sun_view.deep;
-  if (edge >= 0.97 || depth <= 0.0 || depth >= 1.0) { return 1.0; }
-  let share = textureSampleCompareLevel(sun_depth, sun_near, 0.5 + 0.5 * at.xy / sun_view.squares[k].w, i32(k), depth);
-  return select(share, mix(share, 1.0, smoothstep(0.85, 0.97, edge)), k == 2u);
-}
