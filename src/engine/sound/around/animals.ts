@@ -11,17 +11,17 @@ const NEAR_M = 40, OUT_M = 300, MOST_APART = 6, CELL_M = 16, SPECIES_FAR = 3;
 const CALLING = 0.002;
 const SMALL_KG = 0.015;
 
-interface Voice { readonly record: SoundRecord; readonly numbers: Readonly<Record<string, number>>; readonly how: string }
+interface Voice { readonly record: SoundRecord; readonly numbers: Readonly<Record<string, number>>; readonly how: string; readonly many: string }
 
 function voiceOf({ record, variant }: PlaceSpecies): Voice | null {
   const massKg = record.body.massKg.value * variant.massScale, inWater = record.media.feeds.water > 0.5 && record.media.rests.water > 0.5;
   if (inWater) return null;
-  const of = (law: string, cause: string, how: string): Voice => {
+  const of = (law: string, cause: string, how: string, many: string): Voice => {
     const sound = SOUND_RECORDS.get(law)!, range = sound.causes[cause]!;
-    return { record: sound, numbers: { [cause]: Math.min(range.max, Math.max(range.min, Number(massKg.toPrecision(2)))) }, how };
+    return { record: sound, numbers: { [cause]: Math.min(range.max, Math.max(range.min, Number(massKg.toPrecision(2)))) }, how, many };
   };
-  if (massKg >= SMALL_KG) return of('animal-call', 'bodyKg', 'calls');
-  return record.media.feeds.air > 0.3 ? of('insect-buzz', 'bodyKg', 'buzzes on the wing') : of('insect-chirp', 'bodyKg', 'chirps');
+  if (massKg >= SMALL_KG) return of('animal-call', 'bodyKg', 'calls', 'calling');
+  return record.media.feeds.air > 0.3 ? of('insect-buzz', 'bodyKg', 'buzzes on the wing', 'buzzing') : of('insect-chirp', 'bodyKg', 'chirps', 'chirping');
 }
 
 function beating(voice: Voice, pause: number, phase: number): SoundRecord {
@@ -85,7 +85,7 @@ export function animalLayer(here: Around): Layer {
     sounding.push({
       address: `${here.address}/animals/${species.record.id}/far`, kind: 'animals', atM: placedM(here, directionAway(here, bearing, ringM), low.value + 1), reachM: OUT_M * 4,
       make: { law: voice.record.id, record: voice.record, seed: byName(here.seed, 'species', `${species.record.id} ${here.address}`), numbers: voice.numbers, count: Math.round(count) },
-      why: `some ${Math.round(count)} ${species.record.name}${apart.has(species.record.id) ? ' more' : ''} that ${voice.how} within ${OUT_M} m, as a sum`,
+      why: `some ${Math.round(count)}${apart.has(species.record.id) ? ' more' : ''} of the ${species.record.name} kind, ${voice.many} within ${OUT_M} m, as a sum`,
     });
   }
   if (!sounding.length) return quiet('animals', 'none of the animals here is calling now');

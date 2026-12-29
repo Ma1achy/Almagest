@@ -10,7 +10,7 @@ export function rainLayer(here: Around): Layer {
   if (!weather.ok) return quiet('rain', saidOf(weather.error));
   const groundM = here.groundM(direction);
   if (!groundM.ok) return quiet('rain', saidOf(groundM.error));
-  const air = weather.value.at({ direction, heightM: groundM.value + 2, cellM: 100 });
+  const air = weather.value.at({ direction, heightM: Math.max(0, groundM.value + 2), cellM: 100 });
   if (!air.ok) return quiet('rain', saidOf(air.error));
   const { precipitation } = air.value.sky;
   if (precipitation.kind !== 'rain' && precipitation.kind !== 'drizzle') return quiet('rain', precipitation.kind === 'none' ? 'no rain falls here now' : `${precipitation.kind} falls, and has no sound law yet`);

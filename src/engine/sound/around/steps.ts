@@ -5,7 +5,7 @@ import { heard, placedM, quiet, saidOf, type Around, type Layer } from './here';
 
 // source: PRIOR: a person's stride at a walk, and a person's weight.
 const STRIDE_M = 0.75, WALKER_KG = 70;
-const STILL_MPS = 0.2, EARS_M = 1.7, DOWN_M = 3;
+const STILL_MPS = 0.2, EARS_M = 1.7, DOWN_M = 6;
 
 export function stepLayer(here: Around): Layer {
   const { walker, contact, waters } = here, speed = walker.speedMps;

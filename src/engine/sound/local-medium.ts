@@ -30,7 +30,8 @@ export function localMedium(waters: Answer<Waters>, weather: Answer<Weather>, sp
       temperatureK: water.warmthK, saltPerMille: water.saltGKg, depthM: water.surfaceLevelM - spot.heightM }));
   }
   if (!weather.ok) return weather;
-  const air = weather.value.at(spot);
+  // source: the weather column starts at the reference surface; the air a little under it is taken as the air on it.
+  const air = weather.value.at({ ...spot, heightM: Math.max(0, spot.heightM) });
   if (!air.ok) return air;
   const state = air.value;
   if (state.pressurePa === 0) return succeeded(null);

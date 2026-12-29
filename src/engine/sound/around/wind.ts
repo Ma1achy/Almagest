@@ -33,7 +33,7 @@ export function windLayer(here: Around): Layer {
   if (!weather.ok) return quiet('wind', saidOf(weather.error));
   const groundM = here.groundM(levelDirection(here));
   if (!groundM.ok) return quiet('wind', saidOf(groundM.error));
-  const air = weather.value.at({ direction: levelDirection(here), heightM: groundM.value + 2, cellM: 100 });
+  const air = weather.value.at({ direction: levelDirection(here), heightM: Math.max(0, groundM.value + 2), cellM: 100 });
   if (!air.ok) return quiet('wind', saidOf(air.error));
   if (air.value.pressurePa === 0) return quiet('wind', 'no air, so nothing moves and nothing carries');
   const { wind } = air.value, speed = wind.speed10mMS;

@@ -47,6 +47,8 @@ export class Listener {
   private readonly rooms = new BoundedMap<string, Room>(64);
   private readonly powers = new BoundedMap<string, Bands8>(512);
 
+  constructor(private readonly occludeM = OCCLUDE_M) {}
+
   hear(here: Around): Soundscape {
     const world = contactWorld(here), ears = earsOf(here, world), ear = world.medium(here.walker.atM);
     const { sounding, silent } = soundingAt(here), unheard: Silent[] = [...silent];
@@ -69,7 +71,7 @@ export class Listener {
     const room = this.roomAt(here, world);
     const heard = loudest(world, sources, ears, VOICES), open: SoundWorld = { ...world, ray: () => null };
     const paths = heard.flatMap(source => {
-      const near = farM(here, metresIn(world, source.place)) <= OCCLUDE_M;
+      const near = farM(here, metresIn(world, source.place)) <= this.occludeM;
       const straight = traceStraightPaths(near || room.enclosed ? world : open, source, ears);
       if (!room.enclosed || !near) return straight;
       const { direct, bounced } = traceBouncePaths(world, source, ears, straight, { seed: here.seed, maxOrder: 1, probeRays: 12 });

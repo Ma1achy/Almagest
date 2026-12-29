@@ -1,4 +1,5 @@
 import { byName } from '../../../core/random/chain';
+import { SOUND_RECORDS } from '../../../makers/shared/sound/records/catalogue';
 import type { WaterReading } from '../../../makers/land/waters/face';
 import { breakingOf, waterNumbers } from '../water-sources';
 import { directionAway, farM, heard, placedM, quiet, saidOf, type Around, type Layer, type Sounding } from './here';
@@ -31,7 +32,7 @@ export function waterLayer(here: Around): Layer {
   const far = new Map<string, Edge[]>();
   for (const edge of edges) {
     const breaking = breakingOf(edge.water);
-    if (!breaking) { silent.add(`${edge.water.bodyKind} ${Math.round(edge.awayM)} m off lies still`); continue; }
+    if (!breaking) { silent.add(`${edge.water.bodyKind} near by lies still`); continue; }
     if (edge.water.liquid !== 'water' && edge.water.liquid !== 'brine') { silent.add(`no sound law for ${edge.water.liquid} yet`); continue; }
     if (edge.awayM <= NEAR_M) push(here, sounding, silent, `near ${Math.round(edge.bearing * 100)}`, edge, breaking.law, 1, `${edge.water.bodyKind} at ${Math.round(edge.awayM)} m, its own`);
     else {
@@ -48,6 +49,8 @@ export function waterLayer(here: Around): Layer {
 }
 
 function push(here: Around, sounding: Sounding[], silent: Set<string>, name: string, edge: Edge, law: 'stream' | 'surf', count: number, why: string): void {
+  const least = SOUND_RECORDS.get(law)!.causes.waveM?.min;
+  if (law === 'surf' && least !== undefined && edge.water.wave.significantHeightM < least) { silent.add(`the waves about are under ${least * 100} cm and do not break aloud`); return; }
   const made = waterNumbers(edge.water, law);
   if (!made.ok) { silent.add(saidOf(made.error)); return; }
   sounding.push({
