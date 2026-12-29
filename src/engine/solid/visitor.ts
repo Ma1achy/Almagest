@@ -5,7 +5,7 @@
  */
 import { cos, exp, sin } from '../../universe/det';
 import type { Matter } from './ground';
-import { SKIN, TOO_LONG, type Body, type Space, type Touch } from './space';
+import { SKIN, type Body, type Space, type Touch } from './space';
 import { add, along, carry, clamp, cross, dot, flat, into, len, mul, outOf, sub, unit, type V3 } from './vec';
 
 export const STEPS = 120, DT = 1 / STEPS;
@@ -29,7 +29,6 @@ export interface Wish {
   run: boolean; jump: boolean; crouch: boolean;
   /** Change of way of moving. */ fly?: boolean; land?: boolean;
   /** Flight: times the usual speed; 1 when absent. */ haste?: number;
-  /** Walking pace, m/s; natural gait when absent. */ pace?: number;
 }
 export const STILL: Wish = { ahead: 0, aside: 0, rise: 0, turn: 0, tilt: 0, run: false, jump: false, crouch: false };
 
@@ -205,10 +204,10 @@ function wishWay(s: Visitor, wish: Wish, up: V3): V3 {
 
 /** What is under the feet: the support itself, and whether a foot holds on it. A thin probe sees the face behind an edge the round body rests on. */
 function footing(w: World, s: Visitor, hit: Touch, up: V3): { m: Matter; n: V3; ok: boolean } {
-  const { space } = w, m = space.matterAt(hit, bodyOf(s).body.r);
+  const { space } = w, R = space.contents.relief.radiusM, m: Matter = hit.what === 'ground' ? space.ground.matter(up, len(s.eye) - s.high - R) : { what: hit.what, hold: hit.grip ?? 0.9, slide: 0.6 * (hit.grip ?? 0.9) };
   if (holds(hit.n, up, m)) return { m, n: hit.n, ok: true };
   const foot = along(s.eye, up, 0.1 - s.high), q = space.sweep(foot, mul(up, -0.1 - STEP_UP), { r: 0.04, tall: 0, up });
-  if (q && dot(q.n, up) > 0.5) { const o = space.matterAt(q, 0.04); if (holds(q.n, up, o)) return { m: o, n: q.n, ok: true }; }
+  if (q && dot(q.n, up) > 0.5) { const o = q.what === 'ground' ? m : { what: q.what, hold: q.grip ?? 0.9, slide: 0.6 }; if (holds(q.n, up, o)) return { m: o, n: q.n, ok: true }; }
   return { m, n: hit.n, ok: false };
 }
 
@@ -225,15 +224,13 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: V3): void {
   if (s.on) {
     const under = { t: 0, at: s.eye, n: s.floor, what: s.stands ?? 'ground' } as Touch, f = footing(w, s, under, up);
     const slope = dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2);                            // below zero: uphill
-    const base = wish.pace ?? G.walk, fast = wish.pace !== undefined ? 3 * base : G.run;
-    const wade = clamp(deep / 1.1, 0, 1), most = (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
+    const wade = clamp(deep / 1.1, 0, 1), most = (wish.run && !wish.crouch ? G.run : wish.crouch ? 0.5 * G.walk : G.walk) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
     // Tobler 1993: 6 exp(-3.5 |tan + 0.05|) km/h, as a share of the pace on the level.
     const speed = most * exp(-3.5 * (Math.abs(-slope + 0.05) - 0.05)), to = wants ? along(asked, up, -dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2)) : [0, 0, 0] as V3;
-    if (wish.jump && !wish.crouch) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }
+    if (wish.jump && !wish.crouch) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, G.walk, g, up); return; }
     if (s.rest && !wants) return support(space, s, up);
     s.rest = false;
-    const target = wants ? mul(to, speed) : to, d = sub(target, s.v), l = len(d), grip = Math.max(Math.min(f.m.hold, 0.9) * g, set.kind ? (f.m.hold < 0.3 ? 0.5 : 2.2) : 0);
-    const limit = wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(9, Math.min(speed * 2, 24)) : 9, can = Math.min(wish.pace !== undefined && f.m.hold >= 0.3 ? Math.max(grip, limit) : grip, limit) * DT;
+    const target = wants ? mul(to, speed) : to, d = sub(target, s.v), l = len(d), grip = Math.max(Math.min(f.m.hold, 0.9) * g, set.kind ? (f.m.hold < 0.3 ? 0.5 : 2.2) : 0), can = Math.min(grip, 9) * DT;
     s.v = l <= can ? target : along(s.v, d, can / l);
     if (!wants && len(s.v) < 1e-9) { s.v = [0, 0, 0]; s.rest = true; return support(space, s, up); }
     const from = s.eye, way = mul(s.v, DT), touches: Touch[] = [];
@@ -252,7 +249,7 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: V3): void {
     const went = len(flat(gone, up)); s.walked += went; s.pace += (Math.min(went / DT / Math.max(G.walk, 0.1), 2) - s.pace) * 0.02;
     return;
   }
-  fall(w, s, asked, wish.pace ?? G.walk, g, up);
+  fall(w, s, asked, G.walk, g, up);
 }
 /** Asleep on its feet: only looks whether the ground is still there. */
 function support(space: Space, s: Visitor, up: V3): void {
@@ -312,7 +309,7 @@ function swim(w: World, s: Visitor, wish: Wish, up: V3, level: number | undefine
   if (s.high !== FLOAT) legs(space, s, FLOAT, up, 1.2);
   const dive = wish.crouch || wish.rise < 0 || wish.ahead > 0 && dot(s.ahead, up) < -0.35, below = alt < level - 0.25;
   let to: V3;
-  const base = wish.pace !== undefined ? Math.min(wish.pace, 6) : 1.1, pace = wish.run ? (wish.pace !== undefined ? 2 * base : 1.9) : base;
+  const pace = wish.run ? 1.9 : 1.1;
   if (dive || below) { const side = unit(cross(s.ahead, s.top)); to = add(add(mul(s.ahead, wish.ahead), mul(side, wish.aside)), mul(up, wish.crouch ? -1 : wish.jump ? 1 : wish.rise)); const l = len(to); if (l > 1) to = mul(to, 1 / l); to = mul(to, pace); }
   else to = along(mul(wishWay(s, wish, up), pace), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   // Not out of the water like a cork.
@@ -344,7 +341,7 @@ function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
   if (set.through) { s.eye = along(s.eye, s.v, DT); return; }
   // Soft resistance: what it would meet within half a second stands as a plane, and the speed towards that is held to the way left over 0.4 s.
   // The rest is turned along it, so a dive becomes a skim and a wall a slide.
-  if (s.step % 3 === 0 || !s.guard) { const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined; s.guard = q && q.what !== TOO_LONG ? { n: q.n, at: dot(q.at, q.n) } : undefined; }
+  if (s.step % 3 === 0 || !s.guard) { const q = len(s.v) > 0.5 ? space.sweep(s.eye, mul(s.v, 0.5), { r: BALL, tall: 0, up }) : undefined; s.guard = q && q.what !== 'too long a way' ? { n: q.n, at: dot(q.at, q.n) } : undefined; }
   if (s.guard) {
     const n = s.guard.n, left = Math.max(dot(s.eye, n) - s.guard.at - 0.3, 0), toward = -dot(s.v, n), may = left / 0.4 + 0.15;
     if (toward > may) { const before = len(s.v), t = along(s.v, n, toward), m = len(t); s.v = along(m > 0.2 * before ? mul(t, Math.min(Math.sqrt(Math.max(before * before - may * may, 0)) / m, 1 + 0.02)) : t, n, -may); }

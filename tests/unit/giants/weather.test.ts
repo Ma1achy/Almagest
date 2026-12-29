@@ -1,11 +1,11 @@
 /** The weather of giants is the old maker's (cloud/planet-giants flow.py, trace.py, giants.py; cloud/ringed-giants saturnmap.py, globe.py), throw for throw, on small grids whose numbers tests/giants/old.json holds. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Dice } from '../../../src/kinds/planet/giants/dice';
-import { Solver } from '../../../src/kinds/planet/giants/flow';
-import { FLOWS, KINDS, type KindName } from '../../../src/kinds/planet/giants/kinds';
-import { levels, pack, quantized, unpack } from '../../../src/kinds/planet/giants/pack';
-import { FIELDS, giantMap, type GiantMap } from '../../../src/kinds/planet/giants/paint';
+import { Dice } from '../../../src/photometric/body/giants/dice';
+import { Solver } from '../../../src/photometric/body/giants/flow';
+import { FLOWS, KINDS, type KindName } from '../../../src/photometric/body/giants/kinds';
+import { levels, pack, quantized, unpack } from '../../../src/photometric/body/giants/pack';
+import { FIELDS, giantMap, type GiantMap } from '../../../src/photometric/body/giants/paint';
 
 type Grid = number[][];
 const old = JSON.parse(readFileSync(new URL('../../giants/old.json', import.meta.url), 'utf8')) as { dice: { one: number[]; normal: number[]; late: number[]; count: number[]; last: number }; flow: Record<string, { births: number; b: number[]; spot: number[]; q: Grid; psi: Grid }>; maps: Record<string, number[][][]> };

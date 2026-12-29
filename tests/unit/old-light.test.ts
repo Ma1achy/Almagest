@@ -1,10 +1,9 @@
 /** Numbers of cloud/engine-light e6a4ee21, worked out there by these same lines, and here. The files came over whole, so the tolerance is that of nine written digits. */
 import { expect, it } from 'vitest';
-import { beside, stand } from '../../src/engine/body/standing';
-import { lampTable } from '../../src/engine/body/lamps';
-import { shining, type Lamp } from '../../src/engine/body/lamp';
-import { laySheets } from '../../src/engine/body/sunview';
-import type { V3 } from '../../src/core/sunlight';
+import { beside, stand } from '../../src/photometric/body/arrive';
+import { lampTable, shining, type Lamp } from '../../src/photometric/body/lamps';
+import { laySheets } from '../../src/photometric/body/sunview';
+import type { V3 } from '../../src/photometric/body/light';
 
 const OLD = {"stand":[[34759.1407,0.999999583,0.000677400723,0.000611776039,1.7,232.646292,-4,5.00001531,64,0.945786151],[84995.6408,0.999999583,0.000677400723,0.000611776039,1.7,121.046332,-4,20.0001207,109,0.855799891]],"sheets":[[8,3389.99576,2.39852851,3.21980226,-0.992876838,0.119145221,0],[64,3389.93775,19.2258753,25.4159531,-0.992876838,0.119145221,0],[256,3389.30827,76.9286558,101.943516,-0.992876838,0.119145221,0]],"town":[162,0,1,0,1,0,0,1,2.8022728,1,0,0,162,-1,0,0,0,93268053800000,41889617700000,10817599800000,14.1995763,47853,45750,48563,48761],"beside":[0.820927124,0.568378093,0.055,-0.237270782,0.25191031,0.938213074,0.87023065,79.4436398]} as Record<string, unknown>;
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

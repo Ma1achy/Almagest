@@ -1,11 +1,11 @@
-// The ground close by, made of the engine's materials (kinds/planet/land/shaders/ground-matter.wgsl, engine/matter/ground.ts). Run by the wgsl_reflect interpreter; no graphics chip has run it.
+// The ground close by, made of the engine's materials (body/ground-matter.wgsl, engine/matter/ground.ts). Run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { afterEach, describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import wgsl from '../../src/kinds/planet/land/shaders/ground-matter.wgsl?raw';
+import wgsl from '../../src/shaders/photometric/body/ground-matter.wgsl?raw';
 import { GROUND_CELL_M, WIDEST_M, groundEye, groundMatterCode, groundRows, groundWords, type GroundPlace } from '../../src/engine/matter/ground';
-import { DRY } from '../../src/kinds/planet/land/relief';
-import { LIVE } from '../../src/kinds/planet/living/relief';
-import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../src/kinds/planet/land/spectra';
+import { DRY } from '../../src/photometric/body/land/relief';
+import { LIVE } from '../../src/photometric/body/living/relief';
+import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../src/photometric/body/land/spectra';
 import { exact } from './engine/twin';
 
 const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, MARS: GroundPlace = { seed: 7, gravity: 3.7, ageGyr: 4, air: true, rainMm: 0 }, R = 3.39e6;
@@ -59,22 +59,22 @@ describe('the pattern', () => {
   it.each([[soils, 0, .001], [soils, .15, .02], [soils, 0, .1], [soils, .15, .5], [[0, 0, 0, 1, 0, 0, 0, 0], 0, .002], [[1, 0, 0, 0, 0, 0, 0, 0], .1, .002]])('keeps the colour the pages give: soils %j, pebbles %f, %f m a pixel', (s, pebbles, fp) => {
     const N = 700, out = run(N, square(N, 90, fp), PATTERN(s, pebbles), 10), sum = [0, 0, 0]; for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) sum[c]! += out[10 * i + c]! / N;
     [.65, .55, .45].forEach((um, c) => expect(Math.abs(sum[c]! / mean(s, um) - 1), `${sum[c]} for ${mean(s, um)}`).toBeLessThan(.15));
-  }, 240000);
+  }, 60000);
   it('is no even sheet close by: grains tilt, and their colours differ; from afar it is one', () => {
     const N = 250, of = (fp: number) => { const out = run(N, square(N, 20, fp), PATTERN(soils, .1), 10), r = Array.from({ length: N }, (_, i) => out[10 * i]!), m = r.reduce((a, x) => a + x / N, 0); return { spread: Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2 / N, 0)) / m, tilt: Array.from({ length: N }, (_, i) => 1 - out[10 * i + 5]!).reduce((a, x) => a + x / N, 0) }; };
     const near = of(.002), far = of(60); expect(near.spread).toBeGreaterThan(.25); expect(near.tilt).toBeGreaterThan(.005);   // 6 degrees and more, as a mean
      expect(far.spread).toBeLessThan(.02); expect(far.tilt).toBeLessThan(.002);
-  }, 240000);
+  }, 60000);
   it('has pebbles on as much of the ground as the pages say, and its soil between them', () => {
     const N = 900, at = square(N, 30, .002), bare = run(N, at, PATTERN([0, 0, 0, 1, 0, 0, 0, 0], 0), 10);
     for (const share of [.02, .1, .3]) { const some = run(N, at, PATTERN([0, 0, 0, 1, 0, 0, 0, 0], share), 10); let other = 0; for (let i = 0; i < N; i++) if (Math.abs(some[10 * i]! / bare[10 * i]! - 1) > .02 || Math.abs(some[10 * i + 3]! - bare[10 * i + 3]!) > .02) other++;
       console.log(`pebbles ${share}: ${(other / N).toFixed(3)} of the places are other than bare soil`); expect(other / N).toBeGreaterThan(.6 * share); expect(other / N).toBeLessThan(1.4 * share + .01); }
-  }, 240000);
+  }, 60000);
   it('says by how much it changes the second soil, and leaves it alone under grass', () => {
     const N = 700, sand = run(N, square(N, 90, .002), PATTERN([.3, .7, 0, 0, 0, 0, 0, 0], 0), 10); let m = 0; for (let i = 0; i < N; i++) m += sand[10 * i + 6]! / N; expect(Math.abs(m - 1)).toBeLessThan(.18);
     const none = run(20, square(20, 9, .002), PATTERN([1, 0, 0, 0, 0, 0, 0, 0], 0), 10); for (let i = 0; i < 20; i++) expect(none[10 * i + 6]).toBe(1);
     const grass = run(60, square(60, 90, 60), PATTERN([0, .5, 0, 0, 0, 0, .5, 0], 0), 10); for (let i = 0; i < 60; i++) expect(grass[10 * i + 6]).toBeCloseTo(1, 3);
-  }, 240000);
+  }, 60000);
 });
 
 describe('living ground', () => {
@@ -110,12 +110,12 @@ describe('on the ground', () => {
     const k = Math.floor(n0[0] * R / GROUND_CELL_M), step = (k * GROUND_CELL_M - n0[0] * R) / (a[0] || 1), over = Array.from({ length: 120 }, (_, i) => place(step + (i % 12 - 6) * .8, Math.floor(i / 12) * .6)), c1 = groundEye(place(step - 1, 2), R, 0, MARS), c2 = groundEye(place(step + 1, 2), R, 0, MARS);
     expect([...new Int32Array(c1.buffer, 0, 3)]).not.toEqual([...new Int32Array(c2.buffer, 0, 3)]);
     const l1 = look(place(step - 1, 2), over), l2 = look(place(step + 1, 2), over); expect(over.filter((_, i) => Math.abs(l1[10 * i]! - l2[10 * i]!) > .03).length).toBeLessThan(10);
-  }, 240000);
+  }, 60000);
   it.each([['snow', [.85, .87, .9]], ['sulphur', [.7, .6, .15]], ['red dust', [.3, .13, .05]], ['moss', [.05, .12, .03]]])('keeps the colour of ground that a maker painted, and lets its grains differ: %s', (_, c) => {
     const at = Array.from({ length: 300 }, (_, i) => place(i * .71 % 6, i * .31 % 5)), out = run(at.length, at.flatMap(p => [...p.map((x, k) => x - n0[k]!), 0]), `var l: Lie; l.sent = vec3f(${c.map(x => x.toFixed(3)).join(', ')}); l.soils[3] = 1.0; let q = ground_near(l, given[i].xyz); put(o, q.sent); put(o + 3u, q.grain);`, 10, groundEye(n0, R, 0, MARS), n0);
     const mean = [0, 1, 2].map(k => at.reduce((a, _, i) => a + out[10 * i + k]! / at.length, 0)), spread = Math.sqrt(at.reduce((a, _, i) => a + (out[10 * i]! / mean[0]! - 1) ** 2 / at.length, 0));
     console.log(`painted ${c.join(' ')}: near by ${mean.map(x => x.toFixed(3)).join(' ')}, grains differ by ${spread.toFixed(3)}`); mean.forEach((x, k) => expect(Math.abs(x / c[k]! - 1)).toBeLessThan(.15)); expect(spread).toBeGreaterThan(.02);
-  }, 240000);
+  }, 60000);
   it('is what the pages say where a pixel is too wide for it, and on any other ball', () => {
     const e = place(0, 0), out = look(e, [place(0, 0), place(5, 3)], WIDEST_M / .0005 * 1.01); for (const i of [0, 1]) { expect([...out.subarray(10 * i, 10 * i + 3)].every(x => Math.abs(x - .1) < 1e-7)).toBe(true); expect([...out.subarray(10 * i + 3, 10 * i + 9)]).toEqual([0, 0, 0, 1, 1, 1]); }
     const other = run(1, [0, 0, 0, 0], 'var l: Lie; l.sent = vec3f(0.1); l.soils[0] = 1.0; let q = ground_near(l, given[i].xyz); put(o, q.sent); put(o + 3u, q.sand);', 6, groundEye(e, R, -1, MARS), e); expect([...other].map(x => +x.toFixed(6))).toEqual([.1, .1, .1, 1, 1, 1]);

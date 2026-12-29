@@ -1,19 +1,34 @@
 /**
  * How long a visitor waits for a trace goes by how much of it the graphics driver has to lay out: every function again at each place that calls it (tests/unit/engine/inlined.ts). Here every set of parts
- * that a place or a star system asks for is held under a limit. A red line says which set grew, and which functions it holds most of: call them from one place, in a loop (kinds/planet/living/shaders/world.wgsl, `life`).
+ * that a place or a star system asks for is held under a limit. A red line says which set grew, and which functions it holds most of: call them from one place, in a loop (body/living/world.wgsl, `life`).
  * Measured on an M3 with nothing kept from before (tools/perf/compile-time.mjs), 25 December 2026. The words tell a trace that grew, not its seconds: arithmetic is cheap, reads and branches are dear.
  */
 import { expect, it } from 'vitest';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { sets } from './engine/trace-sets';
-import { EVEN_RINGS } from '../../src/engine/body/cut';
-import { ringsOf } from '../../src/kinds/ring/record';
+import { LAND_VIEWS } from '../../src/photometric/body/land/views';
+import { SYSTEMS, systemOf } from '../../src/photometric/body/living/scenes';
+import { bodyTraceCode, partsWanted } from '../../src/photometric/body/pass';
+import { ORDER } from '../../src/photometric/body/parts';
+import { placed, systemFrame } from '../../src/photometric/body/system';
+import { sceneFrame } from '../../src/photometric/scene/frames';
+import { makeSystem } from '../../src/universe/systems/make';
+import { EVEN_RINGS } from '../../src/photometric/body/cut';
+import { ringsOf } from '../../src/photometric/body/rings/record';
 import type { Ring } from '../../src/universe/systems/record';
 import { inlined } from './engine/inlined';
 import { parts } from './engine/trace-parts';
 
 /** Thousands of words: of the trace alone, of a system without a living world, with one, and what mist and ground close by may add to either. */
 const MOST = { bare: 50, system: 450, living: 800, mist: 230, close: 260 } as const;
+/** Every set asked for: the parts of the scene, with things on the ground, which may stand anywhere; views from the suns are a setting. */
+function sets(): Map<string, string> {
+  const out = new Map([['', 'nothing']]), add = (ids: readonly string[], who: string) => { for (const more of [[], ['close'], ['mist']]) for (const things of [[], ['thingsun']]) { const k = ORDER.filter(id => ids.includes(id) || more.includes(id) || things.includes(id)).join('+'); if (!out.has(k)) out.set(k, who); } };
+  for (const s of [...SYSTEMS, ...LAND_VIEWS]) add(partsWanted(systemOf(s.id)!), s.id);
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = makeSystem({ seed, mass: 0.3 + (seed * 0.37) % 1.4, age: 4.6, metals: 0 }), ids = partsWanted(placed(s, systemFrame(s, sceneFrame(3), [1, 2, 0.1]), 0n, null));
+    add(ids, `system ${seed}`); add([...ids, 'living'], `system ${seed}, on a living world`);
+  }
+  return out;
+}
 it('no set of parts that a visitor meets is more than its limit', () => {
   const all = [...sets()], over: string[] = [];
   for (const [key, who] of all) {

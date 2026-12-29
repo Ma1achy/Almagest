@@ -8,12 +8,12 @@ process.chdir(root);const rq=createRequire(join(root,'package.json'))
 const {chromium}=await import(rq.resolve('playwright').replace(/index\.js$/,'index.mjs')),{build,preview}=await import(join(root,'node_modules/vite/dist/node/index.js'))
 // the comparison build's march, imports expanded as the app does
 const expand=(f,seen=new Set())=>{f=join(f);if(seen.has(f))return'';seen.add(f);return read(f,'utf8').replace(/^\/\/\s*#import\s+(.+)$/gm,(_,x)=>expand(join(f,'..',x.trim()),seen))}
-const march='src/engine/volume/shaders/dust-volume-march.wgsl',baseRoot=process.env.MM_BASE??join(here,'../before-tree/photoreal')
+const march='src/shaders/photometric/dust-volume-march.wgsl',baseRoot=process.env.MM_BASE??join(here,'../before-tree/photoreal')
 const [script,...jobs]=process.argv.slice(2),src=read(join(here,'lib.js'),'utf8')+read(join(here,script),'utf8')
 mkdirSync(OUT,{recursive:true})
 const dist=mkdtempSync(join(T,'mm-'))
-const cfg={root,envDir:false,cacheDir:join(T,'vite-mm'),configLoader:'runner',logLevel:'error',build:{outDir:dist,sourcemap:false},plugins:[{name:'x',enforce:'pre',buildStart(){for(const[f,n]of[['tests/motion-paths.ts','motion'],['src/app/bench/scenarios.ts','scenarios']])this.emitFile({type:'chunk',id:join(root,f),fileName:'hb-'+n+'.js',preserveSignature:'strict'})},
- load(id){if(!id.endsWith('/engine/light/sky/sky-and-lensing.wgsl?raw')||process.env.MM_NOISE)return;const a=read(id.split('?')[0],'utf8'),b=a.replace(/observed = detector_image\(p_px(,filtered\.xyz)?\);/,'observed = filtered.xyz;');if(a===b)throw Error('detector hook');return 'export default '+JSON.stringify(b)}}]}
+const cfg={root,envDir:false,cacheDir:join(T,'vite-mm'),configLoader:'runner',logLevel:'error',build:{outDir:dist,sourcemap:false},plugins:[{name:'x',enforce:'pre',buildStart(){for(const[f,n]of[['tests/motion-paths.ts','motion'],['src/bench/scenarios.ts','scenarios']])this.emitFile({type:'chunk',id:join(root,f),fileName:'hb-'+n+'.js',preserveSignature:'strict'})},
+ load(id){if(!id.endsWith('/photometric/sky-and-lensing.wgsl?raw')||process.env.MM_NOISE)return;const a=read(id.split('?')[0],'utf8'),b=a.replace(/observed = detector_image\(p_px(,filtered\.xyz)?\);/,'observed = filtered.xyz;');if(a===b)throw Error('detector hook');return 'export default '+JSON.stringify(b)}}]}
 let s,b,bad=0
 try{
  await build(cfg);s=await preview({...cfg,preview:{host:'127.0.0.1',port:0}})

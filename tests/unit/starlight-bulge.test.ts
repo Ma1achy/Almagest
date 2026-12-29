@@ -2,24 +2,23 @@
 // bulge and a narrow bar: a cusp that falls between the grid's samples lights the dust round it too little.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/makers/galaxy/subsystems/stellar-pattern';
-import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import common from '../../src/engine/volume/shaders/dust-volume-common.wgsl?raw';
-import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
-import fill from '../../src/engine/volume/shaders/starlight-fill.wgsl?raw';
+import { findScenario } from '../../src/photometric/presets';
+import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/photometric/stellar-volume';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import common from '../../src/shaders/photometric/dust-volume-common.wgsl?raw';
+import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
+import fill from '../../src/shaders/photometric/volume/starlight-fill.wgsl?raw';
 
 it('keeps the light of a compact bulge and of a bar on the grid the rays read', () => {
   const height = fill.match(/fn sfb_height[^\n]*\n/)![0], numbers = fill.match(/const SFB(_\w+)?: \w+ = [^\n]*\n/g)!.join('');
   const code = new WgslParser().parse(`
-    ${common.slice(0, common.indexOf('fn local_position'))}
+    ${common.slice(0, common.indexOf('fn dv_index'))}
+    var<private> stellar_sys: u32;
     @group(0) @binding(0) var<uniform> clips: array<DustClip,4>;
     @group(0) @binding(1) var<storage, read_write> data: array<vec4f>;
     ${field.match(/const SECH2[^\n]*\n/)?.[0] ?? ''}
     ${field.match(/fn sheet\([\s\S]*?\n}/)![0]}
     ${field.slice(field.indexOf('fn bulge_scale()'), field.indexOf('fn halo_density('))}
-    ${field.slice(field.indexOf('fn accepted_look()'), field.indexOf('fn al_arms('))}
-    ${field.slice(field.indexOf('fn al_bar('))}
     ${numbers}
     ${height}
     @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3u) {

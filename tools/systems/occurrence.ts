@@ -10,7 +10,7 @@ import { StarField } from '../../src/search/far';
 import { specOf } from '../../src/search/find';
 import { worldKind, type StarAt } from '../../src/names/where';
 import { draw, bellDraw, wideChild } from '../../src/core/chain';
-import type { Galaxy } from '../../src/universe/census/galaxy';
+import type { Galaxy } from '../../src/photometric/census/galaxy';
 import { drawnSeed, galaxySeed, type StarPlace } from '../../src/universe/address';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { ETA_NOW } from '../../src/universe/cosmology';

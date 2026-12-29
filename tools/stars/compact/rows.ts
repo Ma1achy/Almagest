@@ -1,6 +1,6 @@
 /** Rows of a neutron star at a scene's camera, for draw.py: node rows OUT ID WIDTH [light.f32 [points.f32]]. The last two put the study's own table of light and its own points in place of ours, so that the drawing alone is compared. */
 import fs from 'node:fs';
-import { neutronRows, glowRows, NeutronRows } from '../../../src/kinds/star/neutron';
+import { neutronRows, glowRows, NeutronRows } from '../../../src/photometric/body/neutron';
 import { COMPACT_PLACES } from '../../../src/ui/places';
 import { COMPACTS, type CompactName, type KeptCompact } from '../../../src/universe/systems/compact';
 import { SUN_KG } from '../../../src/universe/systems/record';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bred } from '../../../src/makers/fauna/cast/cast';
+import { bred } from '../../../src/fauna/cast/cast';
 import old from './bred.old.json';
 
 /** Written by the old generator (cloud/creature-generator): three animals of each of four worlds, at the moment of the sheets and 0.6 s later, and two plants of each: mass, number of sheets, all triangles, and of the first three sheets points, triangles and means of places, slopes and colours. */

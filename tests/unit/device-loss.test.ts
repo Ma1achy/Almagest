@@ -1,11 +1,10 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {GpuContext, Lease, MemoryPressure, devicePlan, viewport} from '../../src/engine/gpu/context';
-import {sanitise, sanitiseSplats} from '../../src/engine/gpu/finite';
-import {loadDisplayLut} from '../../src/engine/gpu/display';
-import {RendererOwner} from '../../src/engine/renderer-owner';
-import type {RenderResources} from '../../src/engine/renderer';
+import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
+import {loadDisplayLut} from '../../src/photometric/gpu/display';
+import {RendererOwner} from '../../src/photometric/renderer-owner';
+import type {RenderResources} from '../../src/photometric/renderer';
 import {defaultSessionState} from '../../src/session/renderer-session';
-import {Prefetch} from '../../src/engine/prefetch';
+import {Prefetch} from '../../src/photometric/prefetch';
 import {readLink} from '../../src/ui/history';
 
 function deferred<T>() {
@@ -426,12 +425,11 @@ it('ignores slow-frame fault injection and keeps everything after a failed map',
 it('keeps full viewport, tier and catalogue while scrubbing through slow frames', async () => {
   vi.stubGlobal('document', {getElementById: () => null});
   harness();
-  const render = vi.fn((..._: Parameters<RenderResources['render']>) => ({held: false}));
+  const render = vi.fn();
   class Resources {
     static createHierarchy() { return {}; }
     build() {}
     dispose() {}
-    forget() {}
     render = render;
   }
   const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);

@@ -1,8 +1,8 @@
 // The flight outward as a film, against flight.py of cloud/early-universe (tests/fixtures/flight.json, tools/early/flight-numbers.py).
 import { describe, expect, test } from 'vitest';
-import { DARK_AT, DARK_SIZE, darkOf, layersOf } from '../../src/kinds/early/dark';
-import { DARK, FPS, SPAN, TAN, darkLook, flight, flightView, flightWords, leaving, neighbourRows } from '../../src/kinds/early/flight';
-import { closeOf, youngOf } from '../../src/kinds/early/young-view';
+import { DARK_AT, DARK_SIZE, darkOf, layersOf } from '../../src/early/dark';
+import { DARK, FPS, SPAN, TAN, darkLook, flight, flightView, flightWords, leaving, neighbourRows } from '../../src/early/flight';
+import { closeOf, youngOf } from '../../src/early/young-view';
 import { zAtChi } from '../../src/universe/cosmology';
 import OLD from '../fixtures/flight.json';
 

@@ -1,11 +1,10 @@
-/** The sky inside a moon's shadow (engine/body/wander.ts), against what the old maker measured and wrote down (cloud/many-suns b0bae97b1, docs/objects/many-suns.md 1 and 5). */
+/** The sky inside a moon's shadow (body/wander.ts), against what the old maker measured and wrote down (cloud/many-suns b0bae97b1, docs/objects/many-suns.md 1 and 5). */
 import { expect, it } from 'vitest';
-import kept from '../../src/engine/body/eclipse-light.json';
-import { KEPT_H, PARTS, SOFT, partOf, softReach, softRows, wander, type Wander } from '../../src/engine/body/eclipse-light';
-import { channelsOf } from '../../src/engine/body/air';
-import { gasScaleM } from '../../src/core/gas-scale';
-import { WORLDS, airOf } from '../../src/kinds/planet/living/record';
-import lightWgsl from '../../src/engine/body/shaders/light.wgsl?raw';
+import kept from '../../src/photometric/body/wander.json';
+import { KEPT_H, PARTS, SOFT, partOf, softReach, softRows, wander, type Wander } from '../../src/photometric/body/wander';
+import { channelsOf, gasScaleM } from '../../src/photometric/body/air';
+import { WORLDS, airOf } from '../../src/photometric/body/living/record';
+import lightWgsl from '../../src/shaders/photometric/body/light.wgsl?raw';
 
 const W = kept as Wander, shares = Array.from({ length: PARTS }, (_, k) => partOf(k)), within = (l: readonly number[], share: number) => { const k = shares.findIndex(([, near]) => near >= share), a = shares[k - 1]![1], b = shares[k]![1]; return (l[k - 1]! + (l[k]! - l[k - 1]!) * (share - a) / (b - a)) / 1000; };
 /** The air of this Earth. */

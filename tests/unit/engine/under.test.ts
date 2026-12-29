@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import under from '../../../src/engine/surface/under.wgsl?raw';
 import join from '../../../src/engine/surface/join.wgsl?raw';
-import world from '../../../src/kinds/planet/living/shaders/world.wgsl?raw';
+import world from '../../../src/shaders/photometric/body/living/world.wgsl?raw';
 
 const line = (text: string, from: string) => { const i = text.indexOf(from); expect(i, from).toBeGreaterThan(-1); return text.slice(i, text.indexOf('\n', i)); };
 /** Rows of bed m, fall, lets, m to the thing; out: bed, fall, lets, share of a thing's light, share of the water's own light that is taken out by a thing that fills the pixel. */

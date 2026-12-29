@@ -2,14 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import text from '../../../src/kinds/planet/living/shaders/old-weather.wgsl?raw';
-import field from '../../../src/kinds/weather/march/field.wgsl?raw';
-import { grains } from '../../../src/makers/land/cloud-land';
-import { sharesOf, seenBy } from '../../../src/kinds/planet/living/old-weather';
-import { CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../src/makers/galaxy/physics/cones';
-import { BANDS_UM } from '../../../src/kinds/weather/march/sky';
+import text from '../../../src/shaders/photometric/body/living/old-weather.wgsl?raw';
+import field from '../../../src/weather/march/field.wgsl?raw';
+import { grains } from '../../../src/land-makers/cloud-land';
+import { sharesOf, seenBy } from '../../../src/photometric/body/living/old-weather';
+import { CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../src/photometric/physics/cones';
+import { BANDS_UM } from '../../../src/weather/march/sky';
 
-const f = (() => { const b = readFileSync(new URL('../../../src/kinds/weather/worlds/first-earth-air.bin', import.meta.url)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();
+const f = (() => { const b = readFileSync(new URL('../../../src/weather/worlds/first-earth-air.bin', import.meta.url)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();
 const [nl, nr, nat, nax, nc, nth] = [...f.slice(0, 6)] as [number, number, number, number, number, number], o = 7 + nr + nat + nax + nth, stride = 2 + 3 * (nr - 1) + nc * (nr - 1) + nr * nat + nr * nax * 3 + nax + nc * nth;
 const old = [0, 1, 2].map(k => { const w = Array.from({ length: nl }, (_, l) => f[o + 4 * nl + l * stride]! * f[o + nl + 3 * l + k]!), all = w.reduce((a, b) => a + b, 0); return w.map(x => x / all); });
 const eye = { channels: EYE_WAVELENGTHS_UM.map((um): [number, number][] => [[um, 1]]), z: 0 }, shares = sharesOf(eye);
