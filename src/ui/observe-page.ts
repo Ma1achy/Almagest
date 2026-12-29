@@ -1,13 +1,13 @@
 /** Observing from the ground of a world: what an eye or the present camera makes of the thing in view, and its night from dusk to dawn. It comes with the engine. */
-import { instrumentFor } from '../engine/camera/camera-state';
-import { currentGraph } from '../engine/camera/graph/observe';
+import { instrumentFor } from '../core/camera-state';
+import { currentGraph } from '../graph/observe';
 import type { Gear } from '../observe/gear';
 import { WAVES, spectrum } from '../observe/light';
 import { byCamera, byEye, plan, type Lamp, type NightPlan, type Sky } from '../observe/ours';
-import { REGISTERED_BANDS } from '../makers/galaxy/spectra';
+import { REGISTERED_BANDS } from '../photometric/spectra';
 import { steps } from '../universe/clock';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { brackets, toDots } from './over';
 import { tabRow, type Frame, type Laid } from './paint';
 import * as say from './say';

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { ACROSS, cut, dirOn, INNER, RIM, windowOf } from '../../src/kinds/weather/columns/maps';
-import { DOME, domeLevel, DOME_LEVELS, domeWords, elevation, onDome } from '../../src/kinds/weather/march/dome';
-import { DOME_TILE, domeTiles } from '../../src/kinds/weather/march/dome-maker';
-import { BANDS_UM, bandShares, pictureWords, type SheetAt, type V3 } from '../../src/kinds/weather/march/sky';
+import { ACROSS, cut, dirOn, INNER, RIM, windowOf } from '../../src/weather/columns/maps';
+import { DOME, domeLevel, DOME_LEVELS, domeWords, elevation, onDome } from '../../src/weather/march/dome';
+import { DOME_TILE, domeTiles } from '../../src/weather/march/dome-maker';
+import { BANDS_UM, bandShares, pictureWords, type SheetAt, type V3 } from '../../src/weather/march/sky';
 
 const R = 6371, unit = (v: number[]): V3 => { const l = Math.hypot(...v); return [v[0]! / l, v[1]! / l, v[2]! / l]; };
 const at = (lon: number, lat: number): V3 => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };

@@ -1,20 +1,20 @@
 import type { KindScene } from '../../engine/scene';
 import { onSite } from '../../engine/scene';
-import { PICTURES } from '../../makers/fauna/aloft/pictures.ts';
-import { CLIPS } from '../../makers/fauna/aloft/picture';
-import { airClip, airScene } from '../../makers/fauna/aloft/scenes';
-import { CASTS } from '../../makers/fauna/cast/casts';
-import { GROUPS } from '../../makers/fauna/cast/groups';
-import { castScene, groupScene, sheetScene, spotScene } from '../../makers/fauna/cast/scenes';
-import { SPOTS } from '../../makers/fauna/cast/spots';
-import { animalsOf } from '../../makers/alien/animals';
-import { ANIMAL_PLACES, alienScene, type AnimalPlace } from '../../makers/alien/places';
-import { COUSINS, type CousinId } from '../../makers/alien/cousins';
-import { DESIGNS } from '../../makers/fauna/plans/bodies';
-import type { V3 } from '../../makers/fauna/plans/kit';
-import type { Being } from '../../makers/fauna/plans/words';
-import { STUDIES } from '../../makers/fauna/counts';
-import { after, animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
+import { PICTURES } from '../../fauna/aloft/pictures.ts';
+import { CLIPS } from '../../fauna/aloft/picture';
+import { airClip, airScene } from '../../fauna/aloft/scenes';
+import { CASTS } from '../../fauna/cast/casts';
+import { GROUPS } from '../../fauna/cast/groups';
+import { castScene, groupScene, sheetScene, spotScene } from '../../fauna/cast/scenes';
+import { SPOTS } from '../../fauna/cast/spots';
+import { animalsOf } from '../../alien/animals';
+import { ANIMAL_PLACES, alienScene, type AnimalPlace } from '../../alien/places';
+import { COUSINS, type CousinId } from '../../alien/cousins';
+import { DESIGNS } from '../../fauna/plans/bodies';
+import type { V3 } from '../../fauna/plans/kit';
+import type { Being } from '../../fauna/plans/words';
+import { STUDIES } from '../../fauna/counts';
+import { after, animalAt, sizeTurn, type Animal, type Part } from '../../fauna/kind';
 
 const HERE = onSite(0, [0, 0, 0], 0).place, rad = Math.PI / 180, SHAPE = 10 / 16;
 /** Pictures of the old makers were given by their width. */
@@ -28,7 +28,7 @@ function study(design: string, pose: string, name: string, more: Partial<Being> 
   return { name, get items() { return [animalAt(1, HERE, { design, pose, ...more })]; }, eye: [mid[0] + D * Math.cos(a) * Math.cos(e), mid[1] + D * Math.sin(a) * Math.cos(e), Math.max(0.05, mid[2] + D * Math.sin(e))], to: mid, fovDeg: high(22), sun: { heightDeg: ten ? 26 : 24, azimuthDeg: bearing(az + (ten ? 62 : 75)) } };
 }
 const TEN_WORLD = Object.fromEntries(Object.entries(DESIGNS).filter(([, d]) => d.soil).map(([n]) => [n, 1]));
-/** The animals of an old place, on a level site: the whole place, with ground, plants and sky, is a scene of src/makers/alien. */
+/** The animals of an old place, on a level site: the whole place, with ground, plants and sky, is a scene of src/alien. */
 function placed(id: AnimalPlace | CousinId, cam?: 'body' | 'face' | 'wide' | 'eye' | 'close'): KindScene<Animal, Part> {
   const at = { id, ...cam && { cam } }, view = () => alienScene(at).view; let made: KindScene<Animal, Part>['items'] | undefined;
   return {

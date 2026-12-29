@@ -11,7 +11,7 @@ struct Skin {
   told_front: vec3f,
 }
 
-// What a maker of whole scenes gives outright (src/makers/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
+// What a maker of whole scenes gives outright (src/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
 var<private> maker_through: vec3f;
 var<private> maker_glow: vec3f;
 // Of a maker that knows its colour in the bands in use (src/kinds/made-thing): sent back, or mirrored by a metal, and its w 1; mirrored straight on by its clear surface; then metal 0 or 1,
@@ -158,7 +158,7 @@ fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   return pith + sheen + shaft + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
 }
 
-// Light on one animal hair (makers/fauna/cast/core/animals-2/light/hair.rs): a clear cuticle, a cortex with two pigments, and a pith full of air that scatters. Off the cuticle, straight through, once round inside, and what the
+// Light on one animal hair (animals-2/light/hair.rs): a clear cuticle, a cortex with two pigments, and a pith full of air that scatters. Off the cuticle, straight through, once round inside, and what the
 // pith throws about; lobes along and round it after Marschner, d'Eon, Chiang and Yan.
 fn fur_log_i0(x: f32) -> f32 {
   if (x > 12.0) { return x + 0.5 * (-1.837877 + log(1.0 / x) + 1.0 / (8.0 * x)); }

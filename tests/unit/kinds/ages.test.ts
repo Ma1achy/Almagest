@@ -1,14 +1,14 @@
-import '../../../src/makers/alien/ossar-code';
+import '../../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
-import { CASTS } from '../../../src/makers/fauna/cast/casts';
-import { castAt, heightAt, landOf, middleOf, placeOf } from '../../../src/makers/fauna/cast/land';
-import { AGE_PLANTS } from '../../../src/makers/flora/old/ages';
-import { CAST_PLACES as AGES } from '../../../src/makers/flora/old/elsewhere';
-import { WANTS } from '../../../src/makers/flora/old/place';
-import { livingPlace, type LivingId } from '../../../src/makers/flora/sites/all';
-import { country } from '../../../src/makers/flora/sites/causes/land';
-import { wood } from '../../../src/makers/flora/sites/causes/stand';
-import { INVENTED, TREES } from '../../../src/makers/flora/trees/all';
+import { CASTS } from '../../../src/fauna/cast/casts';
+import { castAt, heightAt, landOf, middleOf, placeOf } from '../../../src/fauna/cast/land';
+import { AGE_PLANTS } from '../../../src/flora/old/ages';
+import { CAST_PLACES as AGES } from '../../../src/flora/old/elsewhere';
+import { WANTS } from '../../../src/flora/old/place';
+import { livingPlace, type LivingId } from '../../../src/flora/sites/all';
+import { country } from '../../../src/flora/sites/causes/land';
+import { wood } from '../../../src/flora/sites/causes/stand';
+import { INVENTED, TREES } from '../../../src/flora/trees/all';
 import old from './ages.old.json';
 
 /** Written by the old program (cloud/dinosaurs, ages.ts with its own copy of living-places): of each kind of plant within 60 m number and sums of place and age, the fallen trunks, and the height at six points. */

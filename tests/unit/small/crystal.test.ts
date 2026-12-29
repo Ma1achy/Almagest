@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import OLD from './crystal.json';
-import { charge, felt, spot } from '../../../src/kinds/small/crystal';
-import { OLD_BED } from '../../../src/kinds/small/sand';
+import { charge, felt, spot } from '../../../src/small/crystal';
+import { OLD_BED } from '../../../src/small/sand';
 
 // crystal.json: clip.py of cloud/inner-zoom, `probe` and `drawn`, at 64 by 48; forty places of each picture.
 it('ends at the same atom', () => { const s = spot(OLD_BED); s.a.forEach((x, i) => expect(x).toBeCloseTo(OLD.a[i]!, 1)); expect(s.z0).toBeCloseTo(OLD.z0, 1); });

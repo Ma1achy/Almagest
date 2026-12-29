@@ -3,16 +3,16 @@ import { given, type State } from './standin/world';
 import type { System, World, WorldKind } from './shapes';
 import { fact, type Guide, type Page } from './record';
 import { systemGuide, type SystemInput } from './layers/system';
-import type { Name } from '../universe/census/chance';
-import { livingPlanet } from '../kinds/planet/living/of-body';
-import { levelOver } from '../kinds/planet/living/globe';
-import { wet } from '../kinds/planet/living/record';
+import type { Name } from '../photometric/census/chance';
+import { livingPlanet } from '../photometric/body/system';
+import { level } from '../photometric/body/living/globe';
+import { wet } from '../photometric/body/living/record';
 import { AU, DAY, EARTH_KG, EARTH_M, gravity, luminosity, pairOf, periodOf, stars, starsUnder, SUN_KG, SUN_M, type Body, type StarSystem } from '../universe/systems/record';
 
 const SUN_W = 3.828e26, DEG = 180 / Math.PI;
 const kindOf = (b: Body): WorldKind => b.make === 'giant' ? b.warmth > 900 ? 'hot giant' : 'gas giant' : b.make === 'neptune' ? b.mass < 10 * EARTH_KG ? 'gas dwarf' : 'ice giant' : b.make === 'sea' ? b.warmth > 373 ? 'steam world' : 'ocean world' : b.make === 'ice' ? 'ice world' : b.warmth > 1100 ? 'lava world' : b.air > 500 ? 'desert world' : 'rock world';
 /** Share of a sea world under open water: what is drawn, less what is frozen. */
-function seaOf(s: StarSystem, b: Body) { if (b.make !== 'sea') return 0; const p = livingPlanet(s, b); if (p.warmth <= 235 || !wet(p)) return 0; let cold = 0; for (let i = 0; i < 100; i++) cold += Math.min(1, Math.max(0, (271 - levelOver(p, (i + .5) / 100)) / 7)); return p.water * (1 - cold / 100); }
+function seaOf(s: StarSystem, b: Body) { if (b.make !== 'sea') return 0; const p = livingPlanet(s, b); if (p.warmth <= 235 || !wet(p)) return 0; let cold = 0; for (let i = 0; i < 100; i++) cold += Math.min(1, Math.max(0, (271 - level(p, (i + .5) / 100)) / 7)); return p.water * (1 - cold / 100); }
 const nameOf = (s: StarSystem, b: { id: string }): Name => ({ hi: s.spec.seed >>> 0, lo: [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7) });
 
 function worldOf(s: StarSystem, b: Body, sun: Body, au: number, moons: World[]): World {
