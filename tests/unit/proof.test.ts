@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANDS_UM, MILLENNIUM, PROOFS, proofTable, type ProofEngine, type Readings } from '../../src/app/measure/proof';
-import { Missing } from '../../src/app/measure/missing';
+import { BANDS_UM, MILLENNIUM, Missing, PROOFS, proofTable, type ProofEngine, type Readings } from '../../src/app/measure/proof';
 import { bends, blackBody, clockReading, orbitError, starlight } from '../../src/app/measure/proof-laws';
 import { defaultCamera } from '../../src/core/camera';
 import { bodyFrame } from '../../src/engine/body/frame';

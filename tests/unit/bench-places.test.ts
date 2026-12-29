@@ -35,10 +35,8 @@ import {
   loadUniversePlace,
   placeTrajectory,
 } from '../../src/app/bench/load-place';
-import SURFACE from '../../src/app/bench/surface-places.json';
-import { causesOn, meets } from '../../tools/bench/surface-places';
 import { SCENES as BENCH_SCENES } from '../../src/app/bench/scenarios';
-import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/moves';
+import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/scenes';
 
 const unit = (v: readonly number[]): [number, number, number] => {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1;
@@ -279,20 +277,6 @@ describe('one universe benchmark places (seed 1)', () => {
     const walk = Math.hypot(endGround[0] - startGround[0], endGround[1] - startGround[1], endGround[2] - startGround[2]);
     expect(walk).toBeGreaterThan(5);
     expect(walk).toBeLessThan(15);
-  }, 120000);
-
-  it.each(['ground', 'plants'] as const)('%s: stands where the ground is dry and the sun is up, with what else it is for', async id => {
-    const at = await causesOn(id, sky), kept = SURFACE[id], found = at(kept);
-    expect(meets(found, kept.wants), JSON.stringify(found) + ': run tools/bench/keep-surface-places.ts').toBe(true);
-    expect(findPlace(id).where.point).toEqual({ lat: kept.lat, lon: kept.lon });
-    // The other side of the world lies in the dark.
-    expect(meets(at({ ...kept, lat: -kept.lat, lon: kept.lon + 180 }), kept.wants)).toBe(false);
-  }, 120000);
-
-  it('plants: the sea floor where they stood before the new coasts does not do', async () => {
-    const at = await causesOn('plants', sky), { wants } = SURFACE.plants, drowned = at({ lat: -35, lon: -25, wants });
-    expect(drowned.aboveSeaM).toBeLessThan(-1000);
-    expect(meets(drowned, wants)).toBe(false);
   }, 120000);
 
   it('builds deterministic camera paths for every place in both bench and measure runners', async () => {

@@ -121,8 +121,10 @@ fn vt_handoff3(x: VtPhys, fp: f32) -> array<vec3f, 8> {
 // meant to redistribute the cloud's measured column, but Phi(coarse) is not
 // exactly the conditional mean of Phi(fine): clouds keep 0.72-1.05 of their
 // mass on the brick gate's sightlines (ruling 3 open: per-cloud normaliser).
+var<private> vt_hit_ord: array<u32, 16>;
 fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
   (*hits).n = 0u;
+  let want = (1u << VT_PRIM_CLOUD) | (1u << VT_PRIM_CLUSTER);
   for (var k = 0u; k < s.n; k++) {
     let sys = s.sys[k];
     vt_load(sys);
@@ -133,7 +135,9 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
+      if (kind == VT_PRIM_GROUP) { i += vt_group_miss(q, ol, dl, ray.t0, s.t0, s.t1, ray.fp0, ray.fp_rate, lw, want); continue; }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
+      let ord = vt_prim_ord(q, k, i);
       let m = q.rows;
       // u(t) = M (o + t d - c), M's rows stored as the matrix columns (explicit dots).
       let oc = ol - q.centre;
@@ -147,7 +151,6 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       let qq = dot(wq, wq) * soft;
       let at = select(ts, max(ts, ray.t0), kind == VT_PRIM_CLOUD);
       if (qq > 30.0 || at < s.t0 || at >= s.t1) { continue; }
-      let pl = ol + at * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
       let fp = (ray.fp0 + ray.fp_rate * max(at, 0.0)) * lw;
       var mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
@@ -161,23 +164,35 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       }
       let col = mean * detail;
       if ((*hits).n >= 16u) {   // as in vt_prims_march
-        var near = 16u;
-        for (var h = 0u; h < 16u; h++) {
-          if ((*hits).hit[h].kind == kind && (near == 16u || abs((*hits).hit[h].t - at) < abs((*hits).hit[min(near, 15u)].t - at))) { near = h; }
+        if (kind == VT_PRIM_CLUSTER) {
+          var worst = 16u;
+          for (var h = 0u; h < 16u; h++) {
+            if ((*hits).hit[h].kind == VT_PRIM_CLUSTER && (worst == 16u || vt_hit_ord[h] > vt_hit_ord[min(worst, 15u)])) { worst = h; }
+          }
+          if (worst == 16u || ord >= vt_hit_ord[worst]) { continue; }
+          for (var h = worst; h + 1u < 16u; h++) { (*hits).hit[h] = (*hits).hit[h + 1u]; vt_hit_ord[h] = vt_hit_ord[h + 1u]; }
+          (*hits).n = 15u;
+        } else {
+          var near = 16u;
+          for (var h = 0u; h < 16u; h++) {
+            if ((*hits).hit[h].kind == kind && (near == 16u || abs((*hits).hit[h].t - at) < abs((*hits).hit[min(near, 15u)].t - at))) { near = h; }
+          }
+          if (near == 16u) { continue; }
+          let had = (*hits).hit[near];
+          (*hits).hit[near] = VtPrimHit(mix(had.t, at, col / max(had.tau_v + col, 1e-30)), had.tau_v + col, had.j_rec, kind, had.prim);
+          continue;
         }
-        if (near == 16u || kind != VT_PRIM_CLOUD) { continue; }
-        let had = (*hits).hit[near];
-        (*hits).hit[near] = VtPrimHit(mix(had.t, at, col / max(had.tau_v + col, 1e-30)), had.tau_v + col, had.j_rec, kind, had.prim);
-        continue;
       }
       var j = (*hits).n;
       while (j > 0u) {
         if (!((*hits).hit[j - 1u].t > at)) { break; }
         (*hits).hit[j] = (*hits).hit[j - 1u];
+        vt_hit_ord[j] = vt_hit_ord[j - 1u];
         j -= 1u;
       }
       (*hits).hit[j] = VtPrimHit(at, select(0.0, col, kind == VT_PRIM_CLOUD),
         select(0.0, col * soft * lw * lw, kind == VT_PRIM_CLUSTER), kind, pr.x + i);
+      vt_hit_ord[j] = ord;
       (*hits).n += 1u;
     }
   }

@@ -9,12 +9,12 @@ import { TreeFrame, TreeMotion } from '../../src/engine/volume/tree-frame';
 import { treeBudget } from '../../src/engine/volume/tree-budget';
 import { debugTree, treePicture, wholeTree } from '../../src/engine/volume/scene-look';
 import { treeUse } from '../../src/engine/debug-overlay';
-import { midplanesOf } from '../../src/engine/volume/galaxy-midplanes';
 import { FlatTree } from '../../src/engine/volume/flat-tree';
 import { placedFrame } from '../../src/engine/volume/origin';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { sceneFrame } from '../../src/universe/scene-frames';
-import { VtNodeWord } from '../../src/engine/volume/layout';
+import { attachPrims } from '../../src/engine/volume/prims';
+import { VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
 import { visitCells, walkOctree, type CellWindow } from '../../src/universe/octree';
 import { starCells } from '../../src/makers/galaxy/subsystems/star-cells';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
@@ -198,7 +198,13 @@ it('shows placed content and reports the occupied device bytes against the same 
   const placed = sc.frames[1]!;
   expect(debugTree(sc, 'dust').some(n => n.place === placed)).toBe(true);
   expect(debugTree(sc, 'ionised')).toEqual([]);
-  const child = tree.splitSum(tree.roots[1]!.first);
+  attachPrims(tree, 1, [{ kind: VtPrimKind.HII, centre: [.1,.1,.1], lo: [.05,.05,.05], hi: [.2,.2,.2] }]);
+  const ionised = debugTree(sc, 'ionised');
+  expect(ionised).toHaveLength(1);
+  expect(ionised[0]!.place).toBe(placed);
+  attachPrims(tree, 1, []);
+  expect(debugTree(sc, 'ionised')).toEqual([]);
+  const child = tree.splitSum(ionised[0]!.owner);
   tree.setWord(child, VtNodeWord.sum, 1);
   expect(debugTree(sc, 'ionised').map(n => n.owner)).toEqual([child]);
   expect(debugTree(sc, 'dust').some(n => n.owner === child)).toBe(false);
@@ -206,14 +212,14 @@ it('shows placed content and reports the occupied device bytes against the same 
 
 it('gives the bare picture the bricks and stars of the photograph, and a box round all of them', () => {
   const { params } = findScenario('milky_way')!, data = generateProceduralSplats({ ...params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10 });
-  const flat = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data)), stars = new CameraStarfieldRefiner();
+  const flat = new FlatTree(sceneFrame(kpcPerUnit), data), stars = new CameraStarfieldRefiner();
   stars.setWorkerContext('disc', data.structureCtx);
   const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
   stars.updateDynamicOctree(inside, records, weights, 0, weights.length, true, undefined, 0, view => flat.gather(view));
   const visited = flat.select(inside, 2 / Math.fround(cameraFocalPx(inside)));
   expect(visited).toBe(flat.tree.count);
   expect(stars.cells.some(c => c.owner >= 0)).toBe(true);
-  const alone = new TreeFrame(), again = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data));
+  const alone = new TreeFrame(), again = new FlatTree(sceneFrame(kpcPerUnit), data);
   alone.fills(again, cameraEye(inside), [0,0,0], 2 / Math.fround(cameraFocalPx(inside)), 1);
   expect(flat.debugTree('dust')).toEqual(again.debugTree('dust'));
   const { nodes, bounds } = flat.wholeTree();

@@ -7,8 +7,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { VT_PRIM_FLOATS, VT_HII_ROWS, VtPrimKind, VtPrimRows } from '../../src/engine/volume/layout';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
-import { choosePn } from '../../src/engine/volume/pn-galaxy';
-import { PN_REACH, PN_SINGLES, pnPrims } from '../../src/kinds/nebula/pn-gpu';
+import { choosePn, PN_REACH, PN_SINGLES, pnPrims } from '../../src/kinds/nebula/pn-gpu';
 import { VtTwin, type V3, type VtTwinTree } from '../../src/engine/volume/sample-twin';
 import { VT_BUDGET } from '../../src/engine/volume/scene';
 import { buildScene } from '../../src/engine/volume/scene-build';
@@ -44,6 +43,24 @@ export async function primShare(preset: string | ProceduralGalaxyParams, seed: n
     const P = packPrims(sc, []), kinds = new Uint32Array(P.buffer), T = sc.tables, empty = { dims: [1, 1, 1] as V3, data: new Float32Array(4) };
     const twin = new VtTwin({ systems: sc.tree.systemBuffer(), nodes: sc.tree.nodes, prims: P, tables: T, frame: { pix: [pix, 1e-7, 0, 0], systems: sc.content.length }, atlas: { c0: empty, c1: empty, c2: empty }, gas: { levels: 1, texel: () => [0, 0, 0, 0] } } as unknown as VtTwinTree);
     const F = { params: VtPrimRows.float('params'), params2: VtPrimRows.float('params2'), frame: VtPrimRows.float('frame'), kind: VtPrimRows.float('centre', 'kind') };
+    const groupSkip = (i: number, ol: V3, dl: V3, begin: number, t0: number, t1: number, fp0: number, rate: number, lw: number, want = 0xffffffff): number => {
+      const b = i * VT_PRIM_FLOATS, p = b + F.params, mask = P[p + 3]! >>> 0, skip = P[p + 2]! >>> 0;
+      if ((mask & want) === 0) return skip;
+      const oc: V3 = [ol[0] - P[b]!, ol[1] - P[b + 1]!, ol[2] - P[b + 2]!];
+      const vv = Math.max(dl[0] * dl[0] + dl[1] * dl[1] + dl[2] * dl[2], 1e-30);
+      const tc = -(oc[0] * dl[0] + oc[1] * dl[1] + oc[2] * dl[2]) / vv;
+      const lo = (mask & (1 << VtPrimKind.CLOUD)) !== 0 && t0 <= begin ? -1e30 : t0;
+      const cl = Math.min(t1, Math.max(lo, tc));
+      const nx = oc[0] + cl * dl[0], ny = oc[1] + cl * dl[1], nz = oc[2] + cl * dl[2];
+      const r0 = P[p]!, kFp = P[p + 1]!;
+      let lim = r0;
+      if (kFp > 0) {
+        const speed = Math.sqrt(vv), beta = kFp * rate * lw / speed;
+        const tFp = (Math.max(tc, t1, 0) + (r0 + kFp * Math.max(fp0, 0) * lw) / speed) / Math.max(1 - beta, 0.25);
+        lim += kFp * Math.max(fp0 + rate * tFp, 0) * lw;
+      }
+      return nx * nx + ny * ny + nz * nz > lim * lim ? skip : 0;
+    };
     /** 0: not met. Else what it can add at this ray, as a share of its light or dust at its middle (1 for what has a map). */
     const meets = (i: number, ol: V3, dl: V3, t0: number, t1: number, fp0: number, rate: number, lw: number): number => {
       const b = i * VT_PRIM_FLOATS, kind = kinds[b + F.kind]! & 255, p = b + F.params, oc = [ol[0] - P[b]!, ol[1] - P[b + 1]!, ol[2] - P[b + 2]!] as V3, dd = dl[0] * dl[0] + dl[1] * dl[1] + dl[2] * dl[2];
@@ -99,12 +116,19 @@ export async function primShare(preset: string | ProceduralGalaxyParams, seed: n
             const s = twin.vtNext(c, false); if (!s.n) break; spans++;
             for (let k = 0; k < s.n; k++) {
               const sys = s.sys[k]!, M = m[sys]!, ol = locals[sys]!, dl = [0, 1, 2].map(j => M[j]! * d[0] + M[j + 4]! * d[1] + M[j + 8]! * d[2]) as V3, lw = twin.localPerWorld(sys), [first, count] = twin.primRange(s.node[k]!);
-              tested += count;
               const flags = count ? kinds[first * VT_PRIM_FLOATS + F.kind]! : 0;
-              regionTests += (flags >>> 20) - (flags >>> 8 & 4095);
+              const hBegin = first + (flags >>> 8 & 4095), hEnd = first + (flags >>> 20);
+              for (let i = hBegin; i < hEnd; i++) {
+                const kId = kinds[i * VT_PRIM_FLOATS + F.kind]! & 255;
+                if (kId === VtPrimKind.GROUP) { i += groupSkip(i, ol, dl, nearClip, s.t0, s.t1, 0, len * pix, lw, 1 << VtPrimKind.HII); continue; }
+                if (kId === VtPrimKind.HII) regionTests++;
+              }
               for (let i = first; i < first + count; i++) {
-                const kind = NAME[kinds[i * VT_PRIM_FLOATS + F.kind]! & 255] ?? '?';
+                const kId = kinds[i * VT_PRIM_FLOATS + F.kind]! & 255;
+                const kind = NAME[kId] ?? '?';
+                tested++;
                 listed[kind] = (listed[kind] ?? 0) + 1;
+                if (kId === VtPrimKind.GROUP) { i += groupSkip(i, ol, dl, nearClip, s.t0, s.t1, 0, len * pix, lw); continue; }
                 if (!(meets(i, ol, dl, s.t0, s.t1, 0, len * pix, lw) > 0)) continue;
                 const b = i * VT_PRIM_FLOATS, name = kind, row0 = P[b + F.params]!, unit = P[b + F.params + 1]!, id = `${name} ${row0}`; mine++; by[name] = (by[name] ?? 0) + 1;
                 if (name === 'CAVITY' || name === 'CLOUD' || seen.has(id)) continue; seen.add(id);
@@ -158,7 +182,10 @@ export async function primShare(preset: string | ProceduralGalaxyParams, seed: n
           const s = twin.vtNext(c, false); if (!s.n) break;
           for (let k = 0; k < s.n; k++) {
             const sys = s.sys[k]!, M = m[sys]!, ol = locals[sys]!, dl = [0, 1, 2].map(j => M[j]! * d[0] + M[j + 4]! * d[1] + M[j + 8]! * d[2]) as V3, lw = twin.localPerWorld(sys), [first, count] = twin.primRange(s.node[k]!);
-            for (let i = first; i < first + count; i++) { const v = meets(i, ol, dl, s.t0, s.t1, 0, len * pix, lw); if (v > 0) { const name = nameHere(i, ol, dl, s.t0, s.t1, len * pix * lw); met.set(name, Math.max(met.get(name) ?? 0, v)); (by[name] ??= { any: 0, only: 0, faint: 0, perRay: 0 }).perRay++; } }
+            for (let i = first; i < first + count; i++) {
+              if ((kinds[i * VT_PRIM_FLOATS + F.kind]! & 255) === VtPrimKind.GROUP) { i += groupSkip(i, ol, dl, nearClip, s.t0, s.t1, 0, len * pix, lw); continue; }
+              const v = meets(i, ol, dl, s.t0, s.t1, 0, len * pix, lw); if (v > 0) { const name = nameHere(i, ol, dl, s.t0, s.t1, len * pix * lw); met.set(name, Math.max(met.get(name) ?? 0, v)); (by[name] ??= { any: 0, only: 0, faint: 0, perRay: 0 }).perRay++; }
+            }
           }
         }
       }

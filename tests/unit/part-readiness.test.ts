@@ -20,7 +20,7 @@ import type { CrewCall, CrewStep } from '../../src/engine/crew';
 import { stopWork, supplyWorkers } from '../../src/engine/work';
 import { HoleLayer } from '../../src/kinds/black-hole/layer';
 import { useCore } from '../../src/kinds/black-hole/index';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { RingBook } from '../../src/kinds/ring/book';
 import { RingLayer, RingsRows, ringPart } from '../../src/kinds/ring/ring';
 import { CoronaLayer } from '../../src/kinds/star/corona';

@@ -86,7 +86,13 @@ fn fl_span(s: VtSpan) {
     let pr = vt_prim_range(s.node[k]);
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
-      if ((q.kind_flags & 0xFFu) != VT_PRIM_FLOW) { continue; }
+      let kind = q.kind_flags & 0xFFu;
+      // source: layout.ts VtPrimKind.GROUP
+      if (kind == 10u) {
+        if ((u32(q.params.w) & (1u << VT_PRIM_FLOW)) == 0u) { i += u32(q.params.z); }
+        continue;
+      }
+      if (kind != VT_PRIM_FLOW) { continue; }
       let f = u32(q.params.x);
       if (vt_flows[f].light.y <= 0.0) { continue; }
       let r = fl_ray(f);

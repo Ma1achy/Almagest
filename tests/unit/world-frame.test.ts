@@ -109,10 +109,10 @@ it('hears a failed level, discards its partial rows and continues the others', (
   expect(reading.faults).toEqual(['absent home — lost', 'broken bad — ruined']);
   expect(scene.marks.count).toBe(1);
   expect(scene.marks.floats[0]).toBe(1);
-  expect(reading.bytes).toBe(scene.marks.bytes);
+  const edit = scene.marks.take()!;
+  expect(edit.data.byteLength).toBe(reading.bytes);
   const page = new FlatScene();
-  page.marks.apply(scene.marks.take()!);
-  expect(page.marks.count).toBe(1);
+  page.marks.apply(edit);
   expect(page.marks.floats[0]).toBe(1);
   expect(reading.late).toEqual(['pieces far']);
 });

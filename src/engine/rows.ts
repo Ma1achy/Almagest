@@ -1,4 +1,3 @@
-import type { Two, Four, FieldType, RowSpec, Block } from '../core/row-spec';
 /**
  * Rows: what a kind says about one thing, as words in the one pool that every kind shares. A kind declares names and types once; the writer, the reader
  * here and the reader in the shader (`<kind>_read`) all follow from that one walk over the declaration, so no offset is ever written by hand.
@@ -9,7 +8,21 @@ import type { Two, Four, FieldType, RowSpec, Block } from '../core/row-spec';
 import { f32ToF16Bits } from '../makers/galaxy/types';
 import { f16BitsToF32 } from '../makers/galaxy/procedural-half';
 import type { MaterialRow } from '../core/matter-types';
+
+type Two = readonly [number, number];
+type Three = readonly [number, number, number];
+type Four = readonly [number, number, number, number];
+/** What a field takes from a kind. A material is given whole; its row number in the table of matter is the engine's business. */
+export interface FieldValue { f32: number; u32: number; vec2f: Two; vec3f: Three; vec4f: Four; quat: Four; material: MaterialRow; unorm4: Four; half2: Two }
+export type FieldType = keyof FieldValue;
+export type Fields = Readonly<Record<string, FieldType>>;
+export interface RowSpec { fixed: Fields; time?: Fields; band?: Fields }
+export type Block = 'fixed' | 'time' | 'band';
 export const BLOCKS: readonly Block[] = ['fixed', 'time', 'band'];
+
+type Of<F> = F extends Fields ? { -readonly [K in keyof F]: FieldValue[F[K]] } : unknown;
+/** The values of one block, or of a whole row. */
+export type BlockValues<S extends RowSpec, B extends Block> = Of<S[B]>;
 
 interface Way { words: number; wgsl: string; read: (at: (i: number) => string) => string }
 // Word by word: the offline interpreter rounds a vector of whole numbers.

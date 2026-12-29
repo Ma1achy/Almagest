@@ -79,7 +79,7 @@ function prepare(plain) {
 /** In the page: one scene, drawn until nothing of it is still being made; the numbers of every pixel. */
 async function draw({ s, scale }) {
   const [{ BodyPass }, B, { makePage }, relief, { flightFrames }, { defaultCamera }, { MILKY_WAY_KPC_PER_UNIT: k }, P, L, { mistRows, mistsOf }, { finestLevel }, F] = await Promise.all(['/src/engine/body/pass.ts', '/src/engine/body/scene.ts', '/src/kinds/planet/land/page.ts', '/src/kinds/planet/land/relief.ts',
-    '/src/universe/scene-frames.ts', '/src/core/camera.ts', '/src/makers/galaxy/milky-way.ts', '/tests/body/poses.ts', '/src/kinds/planet/living/example.ts', '/src/engine/surface/mist.ts', '/src/core/cube.ts', '/src/core/frames.ts'].map(x => import(x)));
+    '/src/universe/scene-frames.ts', '/src/core/camera.ts', '/src/makers/galaxy/milky-way.ts', '/tests/body/poses.ts', '/src/kinds/planet/living/scenes.ts', '/src/engine/surface/mist.ts', '/src/core/cube.ts', '/src/core/frames.ts'].map(x => import(x)));
   const w = (s.ladder ? 32 : 160) * scale, h = (s.ladder ? 32 : 104) * scale, a = await navigator.gpu.requestAdapter(), dev = globalThis.dev ??= await a.requestDevice({ requiredFeatures: [...a.features].filter(f => /float32-filterable|rg11b10|bgra8|timestamp-query/.test(f)), requiredLimits: Object.fromEntries(['maxStorageTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage'].map(n => [n, a.limits[n]])) });
   const errors = globalThis.faults ??= []; if (!globalThis.heard) { globalThis.heard = true; dev.addEventListener('uncapturederror', e => { if (errors.length < 5) errors.push(e.error.message); }); }
   const pass = new BodyPass(dev), lands = new Map(); pass.landLayers = 2;

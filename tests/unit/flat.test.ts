@@ -40,7 +40,7 @@ it('packs addressed marks, line endpoints, indexed triangles and bitmap letters 
   expect([...scene.letters.words.slice(7, 16)]).toEqual([SCREEN, 0x41a00000, 0x41200000, 0x40000000, 0x705, 0x1f11110e, 0x111111, 0, 0]);
   const shader = new WgslReflect(code);
   expect(shader.entry.compute).toHaveLength(0);
-  expect(shader.structs.slice(0, 4).map(s => s.size)).toEqual([96, 32, 48, 64]);
+  expect(shader.structs.slice(0, 4).map(s => s.size)).toEqual([80, 32, 48, 64]);
   expect(shader.entry.vertex.map(v => v.name)).toEqual(['solidVertex', 'markVertex', 'letterVertex']);
 });
 
@@ -184,9 +184,7 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(replies).toHaveLength(6);
   expect(ground.late).toBe(6);
-  // The ball itself stands while no face is made: once in each of the two pictures.
-  expect(out.patches.count).toBe(2 * 6 * 32 * 3);
-  out.clear();
+  expect(out.patches.count).toBe(0);
   const page = { height: new Float32Array(2 * STORE * STORE), midM: 0, lowM: 0, highM: 0 } as Parameters<typeof replies[number]>[0];
   replies.pop()!(page, 0);
   expect(awake).toBe(1);
@@ -220,7 +218,7 @@ it('asks the shared planet queue for bare ground and reuses its pages', async ()
       ground.draw(out, 0, view);
       await new Promise(r => setImmediate(r));
       ground.draw(out, 0, view);
-      expect(ground.faults).toEqual([]);
+      expect(ground.error).toBe('');
       expect(ground.count).toBe(6);
       ground.close();
     }

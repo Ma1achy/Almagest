@@ -68,7 +68,9 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
     let lw = vt_local_per_world(sys);
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
-      if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
+      let kind = q.kind_flags & 0xFFu;
+      if (kind == VT_PRIM_GROUP) { i += vt_group_miss(q, ol, dl, ray.t0, s.t0, s.t1, ray.fp0, ray.fp_rate, lw, 1u << VT_PRIM_HII); continue; }
+      if (kind != VT_PRIM_HII) { continue; }
       let seat = vt_hii_seat(q);
       if (seat.share <= 0.0) { continue; }
       let row = seat.row;

@@ -1,5 +1,4 @@
 import { seekScene } from '../session/scene-time';
-import { RANGES } from '../makers/galaxy/ranges';
 import { viewControl } from '../engine/view-choice';
 import { LIT, isLit } from '../kinds/early/first-gas-view';
 import { FPS, SPAN, flightWords } from '../kinds/early/flight';
@@ -21,16 +20,16 @@ import { leakFamilies, type LeakFamily } from '../engine/film/instant';
 import { grainPerExposure, rigOf, swap } from '../engine/film/rig';
 import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../engine/film/parameters';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
 import { timeControls } from './time-controls';
-import { RING_MYR } from '../makers/galaxy/scene/displaced';
+import { RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
 import { GROUP_MYR } from '../makers/galaxy/scene/galaxy-spec';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../makers/galaxy/presets';
 import { REGISTERED_BANDS } from '../makers/galaxy/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../engine/camera/camera-optics';
 import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../makers/galaxy/physics/spectrum/passband';
-import type { ChannelChoice } from '../engine/camera/channel-choice';
+import type { ChannelChoice } from '../session/renderer-session';
 import { linesOf } from '../engine/drawn/ribbon';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
@@ -141,32 +140,32 @@ export function createSchema(session: RendererSession, actions: {
     write: value => session.setObs({distanceMpc:Number(value)}), help:'Entering a local distance sets redshift to zero.'});
   o('redshiftZ', 'Redshift', {range: [0, 2, .001], write:value => session.setObs({redshiftZ:Number(value)}),
     help: 'Positive redshift sets luminosity and angular distances using Planck18.'});
-  p('seed', 'Scene seed', {...advanced, range: RANGES.seed});
+  p('seed', 'Scene seed', {...advanced, range: [1, 999999, 1]});
   add('reroll', 'New seed', {...advanced, action: () => {
     params.seed = ((params.seed * 1664525 + 1013904223) >>> 0) % 100000 || 1;
     session.markModelDirty();
   }});
 
   section = 'Stars & populations';
-  p('intrinsicLum1e6LsunR', 'Starlight', {...advanced, range: RANGES.intrinsicLum1e6LsunR, logarithmic: true, unit: 'million suns', visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
+  p('intrinsicLum1e6LsunR', 'Starlight', {...advanced, range: [30, 300000, 1], logarithmic: true, unit: 'million suns', visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
   section = 'Dust & gas';
-  p('gasFraction', 'Gas', {...advanced, range: RANGES.gasFraction, read: () => params.gasFraction ?? gasAndBirths(params).gas, given: () => params.gasFraction !== undefined, visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
+  p('gasFraction', 'Gas', {...advanced, range: [0, .9, .01], read: () => params.gasFraction ?? gasAndBirths(params).gas, given: () => params.gasFraction !== undefined, visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
   section = 'Structure';
-  p('bulge', 'Bulge fraction', {range: RANGES.bulge});
-  p('arms', 'Spiral arms', {range: RANGES.arms});
+  p('bulge', 'Bulge fraction', {range: [0, 1, .01]});
+  p('arms', 'Spiral arms', {range: [0, 24, 1]});
   p('winding', 'Spiral winding', {options: {'Anticlockwise': 1, Clockwise: -1}, help: 'S-wise (+1) or Z-wise (−1).'});
-  p('pitchDeg', 'Pitch angle', {range: RANGES.pitchDeg, unit: degrees, help: 'Larger angles open the spiral arms.'});
-  p('armStrength', 'Arm contrast', {range: RANGES.armStrength});
-  p('bar', 'Bar strength', {range: RANGES.bar});
+  p('pitchDeg', 'Pitch angle', {range: [5, 52, .5], unit: degrees, help: 'Larger angles open the spiral arms.'});
+  p('armStrength', 'Arm contrast', {range: fraction});
+  p('bar', 'Bar strength', {range: fraction});
   defaults = advanced;
-  p('bulgeSize', 'Bulge radius', {range: RANGES.bulgeSize, help: 'Half-light radius R_e in ' + scale + '.'});
-  p('bulgeFlat', 'Bulge axis ratio', {range: RANGES.bulgeFlat, help: 'Ratio of short to long axis, q.'});
+  p('bulgeSize', 'Bulge radius', {range: [.06, 1.4, .02], help: 'Half-light radius R_e in ' + scale + '.'});
+  p('bulgeFlat', 'Bulge axis ratio', {range: [.25, 1, .01], help: 'Ratio of short to long axis, q.'});
   p('prolate', 'Elongated bulge', {help: 'Prolate spheroid, as in E6/E7 ellipticals.'});
-  p('sersicN', 'Light concentration', {range: RANGES.sersicN, help: 'Sérsic index n of the multi-Gaussian expansion (MGE).'});
-  p('isophoteTwistDeg', 'Contour twist', {range: RANGES.isophoteTwistDeg, unit: degrees, help: 'Rotation of equal-brightness contours with radius.'});
-  p('thick', 'Disc thickness', {range: RANGES.thick, help: 'Vertical scale height h_z.'});
-  p('flocc', 'Arm patchiness', {range: RANGES.flocc, help: 'Breaks continuous arms into shorter segments (flocculence).'});
-  p('barLen', 'Bar half-length', {range: RANGES.barLen, help: 'From the centre to the tip in ' + scale + '.'});
+  p('sersicN', 'Light concentration', {range: [.7, 8, .05], help: 'Sérsic index n of the multi-Gaussian expansion (MGE).'});
+  p('isophoteTwistDeg', 'Contour twist', {range: [-45, 45, 1], unit: degrees, help: 'Rotation of equal-brightness contours with radius.'});
+  p('thick', 'Disc thickness', {range: [.04, .35, .01], help: 'Vertical scale height h_z.'});
+  p('flocc', 'Arm patchiness', {range: fraction, help: 'Breaks continuous arms into shorter segments (flocculence).'});
+  p('barLen', 'Bar half-length', {range: [.3, 2.2, .05], help: 'From the centre to the tip in ' + scale + '.'});
 
   section = 'Stars & populations';
   defaults = {};
@@ -178,7 +177,7 @@ export function createSchema(session: RendererSession, actions: {
   p('enableFractalDust', 'Dust structure');
   p('enableHiiNebulae', 'Emission nebulae');
   p('smallNebulae', 'Remnants and small nebulae');
-  p('jets', 'Jets of young stars', {range: RANGES.jets, read: () => params.jets ?? 0, help: 'Solved flows, each in one of the young clusters.'});
+  p('jets', 'Jets of young stars', {range: [0, 32, 1], read: () => params.jets ?? 0, help: 'Solved flows, each in one of the young clusters.'});
   p('craftedGas', 'Crafted pillars and globules', {help: 'Adds shaped dark pieces to the star-forming regions. Off, they show only what the dust itself gives.'});
   p('regionHistory', 'Regions remember their past', {help: 'Past starlight, supernovae, venting and outside pressure shape each region. Off, only the light of today does.'});
   p('liveEddies', 'Eddies by speed and density', {help: 'Dense walls, which the light crosses slowly, are torn further than thin sides.'});
@@ -186,8 +185,8 @@ export function createSchema(session: RendererSession, actions: {
   o('enableDust', 'Dust extinction');
   o('dustShafts', 'Shafts of light in the dust', {range: [0, 32, 1], read: () => obs.dustShafts ?? 0, help: 'The brightest star-forming regions, this many, light the dust round them past the dust in between. Bounds the cost; 0 is off.'});
   p('softHaloEdge', 'Thin dust fades out', {help: 'The thin dust around the disc fades towards its outer edge. Off, it ends at a sharp rim.'});
-  p('dust', 'Dust optical depth', {range: RANGES.dust});
-  p('knots', 'Star formation', {range: RANGES.knots});
+  p('dust', 'Dust optical depth', {range: [0, 1.6, .02]});
+  p('knots', 'Star formation', {range: fraction});
   defaults = advanced;
   o('volumetricScattering', 'Scattered light', {range: [0, 2.5, .02]});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
@@ -200,39 +199,39 @@ export function createSchema(session: RendererSession, actions: {
     read: () => params.mType2 ?? '', write: value => {
       session.setParams({mType2: (value || undefined) as typeof params.mType2});
     }});
-  p('mergerMassRatio', 'Mass ratio', {range: RANGES.mergerMassRatio, help: 'Partner mass divided by primary mass.'});
-  p('mPeri', 'Pericentre', {range: RANGES.mPeri, help: 'Closest approach in ' + scale + '.'});
-  p('mTilt', 'Orbital tilt', {range: RANGES.mTilt, unit: degrees});
+  p('mergerMassRatio', 'Mass ratio', {range: [.1, 1, .05], help: 'Partner mass divided by primary mass.'});
+  p('mPeri', 'Pericentre', {range: [.5, 2.5, .05], help: 'Closest approach in ' + scale + '.'});
+  p('mTilt', 'Orbital tilt', {range: [0, 90, 1], unit: degrees});
   timeControls(session, p, add);
 
   const group = () => (params.groupMembers ?? 0) >= 3;
   p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
     read: () => params.groupMembers ?? 0, write: value => { session.setParams({groupMembers: Number(value)}); },
     help: 'Several galaxies under gravity. The seed sets their orbits.'});
-  p('groupTimeMyr', 'Group age', {range: RANGES.groupTimeMyr, unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? GROUP_MYR});
+  p('groupTimeMyr', 'Group age', {range: [0, 3000, 10], unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? GROUP_MYR});
 
   section = 'Features';
   defaults = {group: 'Nucleus & jets', range: fraction};
   p('agnStrength', 'Active nucleus', {help: 'Brightness of the active galactic nucleus (AGN) and its twin cones.'});
   p('jetStrength', 'Radio jet', {help: 'Jet from the central black hole, modelled on M87.'});
-  p('quenchRadius', 'Quenching radius', {range: RANGES.quenchRadius, help: 'Region where nuclear activity suppresses star formation.'});
+  p('quenchRadius', 'Quenching radius', {range: [0, 2.6, .05], help: 'Region where nuclear activity suppresses star formation.'});
   p('bpPseudobulge', 'X-shaped bar', {help: 'Buckling of the inner bar into a box or peanut shape.'});
   defaults.group = 'Rings';
   p('ring', 'Resonance rings', {help: 'Inner and outer R1/R2 rings at orbital resonances.'});
   p('polarRing', 'Polar ring');
   p('collisionalRing', 'Collision ring', {help: 'Expanding ring like the Cartwheel galaxy.'});
-  p('encounterMyr', 'Ring age', {range: RANGES.encounterMyr, unit: 'Myr', help: 'Time since a galaxy went through the disc.',
+  p('encounterMyr', 'Ring age', {range: [0, RING_LAST_MYR, 5], unit: 'Myr', help: 'Time since a galaxy went through the disc.',
     visibleWhen: () => (params.collisionalRing ?? 0) > 0, read: () => params.encounterMyr ?? RING_MYR});
   defaults.group = 'Streams, shells & satellites';
   p('streamStrength', 'Tidal streams', {help: 'Streams of stripped stars with Küpper overdensities.'});
   p('tidalShells', 'Shells');
-  p('shellTime', 'Shell age', {range: RANGES.shellTime, help: 'Time since infall, t_shell.'});
-  p('companions', 'Dwarf satellites', {range: RANGES.companions});
+  p('shellTime', 'Shell age', {range: [20, 140, 1], help: 'Time since infall, t_shell.'});
+  p('companions', 'Dwarf satellites', {range: [0, 1, .05]});
   p('gcSwarm', 'Globular clusters');
   defaults.group = 'Environment';
-  p('uneven', 'Uneven disc', {range: RANGES.uneven, read: () => params.uneven ?? 0,
+  p('uneven', 'Uneven disc', {range: [0, 2, .05], read: () => params.uneven ?? 0,
     help: 'Arms of their own strength, width and pitch, gaps and forks, a lopsided or warped disc. 1 is like measured galaxies.'});
-  p('warpStrength', 'Disc warp', {range: RANGES.warpStrength});
+  p('warpStrength', 'Disc warp', {range: [0, 1.2, .02]});
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
   tab = 'observation';

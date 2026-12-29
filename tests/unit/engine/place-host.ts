@@ -1,4 +1,3 @@
-import { UniverseChanges } from '../../../src/names/changes';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
 import { UniverseClock } from '../../../src/universe/clock';
 import { StarSystemHost } from '../../../src/session/star-system';
@@ -9,7 +8,7 @@ import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../../src/makers/galaxy/types';
 import type { PlaceSession } from '../../../src/app/bench/load-place';
 
-export function makeSessionHost(): PlaceSession & { bodies: BodyScene | null; changes: UniverseChanges } {
+export function makeSessionHost(): PlaceSession & { bodies: BodyScene | null } {
   const params = ensureParamDefaults({} as ProceduralGalaxyParams);
   const camera: CameraState = defaultCamera(1280, 720);
   const obs = makeDefaultObs();
@@ -19,7 +18,6 @@ export function makeSessionHost(): PlaceSession & { bodies: BodyScene | null; ch
 
   const host: PlaceSession & {
     bodies: BodyScene | null;
-    changes: UniverseChanges;
     renderer: { bodies: BodyScene | null; prepareBodies(): void; getStructureAnchors(): never[]; structure: null };
     showSystem(scene: BodyScene, shown: boolean): void;
   } = {
@@ -29,7 +27,6 @@ export function makeSessionHost(): PlaceSession & { bodies: BodyScene | null; ch
     qualityTier: 'desktop_96k',
     clock,
     bodies: null,
-    changes: new UniverseChanges({ seed: obs.universeSeed }),
     starSystem: null as unknown as StarSystemHost,
     renderer: {
       bodies: null,

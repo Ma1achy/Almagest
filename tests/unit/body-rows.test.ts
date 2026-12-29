@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Table, TableShape } from '../../src/engine/table';
 import { AirRows } from '../../src/engine/body/air';
-import { BallRows, SourceRows } from '../../src/engine/body/ball-rows';
+import { BallRows, SourceRows } from '../../src/engine/body/frame';
 import { BentRows, HoleRows, HoleViewRows } from '../../src/kinds/black-hole/layer';
 import { listOf } from '../../src/kinds/planet/land/relief';
 import { HeadRows, LandBodyRows, LandsRows, SoilRows } from '../../src/kinds/planet/land/store';

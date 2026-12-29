@@ -57,3 +57,4 @@ const VT_PRIM_CLUSTER: u32 = 4u;
 const VT_PRIM_SHELL: u32 = 7u;
 const VT_PRIM_PN: u32 = 8u;
 const VT_PRIM_STUDY: u32 = 9u;
+const VT_PRIM_GROUP: u32 = 10u;
