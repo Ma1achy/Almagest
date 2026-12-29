@@ -1,8 +1,8 @@
-/** The kept cameras and suns of the alien places (src/makers/alien/views.json) are those their makers give, so that none goes stale. A place takes seconds to minutes, so they are shared out over four files. */
+/** The kept cameras and suns of the alien places (src/alien/views.json) are those their makers give, so that none goes stale. A place takes seconds to minutes, so they are shared out over four files. */
 import { expect, it } from 'vitest';
-import kept from '../../src/makers/alien/views.json';
-import { ALIENS, alienSoon, type AlienId } from '../../src/makers/alien/places';
-import { isSea } from '../../src/makers/alien-seas/places';
+import kept from '../../src/alien/views.json';
+import { ALIENS, alienSoon, type AlienId } from '../../src/alien/places';
+import { isSea } from '../../src/alien-seas/places';
 import { camsOf, viewSaid } from '../../tools/alien/cams';
 
 /** The seas are kept in a file of their own, held to their maker in alien-seas-facts.test.ts. */

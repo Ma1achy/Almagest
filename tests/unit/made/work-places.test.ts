@@ -1,11 +1,11 @@
 /** The old pictures of buildings as places of the engine: their land levelled under the walls, their things where the maker put them, every material with its law. */
-import { country } from '../../../src/makers/made/old/living-places/land.ts';
+import { country } from '../../../src/made/old/living-places/land.ts';
 import { expect, it } from 'vitest';
-import { broadAt, fullAt } from '../../../src/makers/ground/makers';
-import { livingPlace } from '../../../src/makers/flora/sites/all';
-import { WORKS, recordOf, worksMaker, worksOf } from '../../../src/makers/made/works/index';
-import { workStage } from '../../../src/makers/made/works/stage';
-import { livingSphere } from '../../../src/engine/body/scene';
+import { broadAt, fullAt } from '../../../src/ground/makers';
+import { livingPlace } from '../../../src/flora/sites/all';
+import { WORKS, recordOf, worksMaker, worksOf } from '../../../src/made/works/index';
+import { workStage } from '../../../src/made/works/stage';
+import { livingSphere } from '../../../src/photometric/body/living/scenes';
 import { alienThings } from '../../../src/kinds/alien-things/index';
 import { oldWorks } from '../../../src/kinds/old-works/index';
 

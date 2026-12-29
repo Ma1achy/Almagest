@@ -3,8 +3,8 @@ import { rig } from '../interface/rig';
 import { len, unit, type V3 } from '../../../src/ui/travel';
 import { PLACES } from '../../../src/ui/places';
 import { FEEDING, SHADOW_RG } from '../../../src/universe/systems/hole';
-import { flaresAt, spotsSeen } from '../../../src/kinds/star/star';
-import { gravityM } from '../../../src/kinds/black-hole/index';
+import { flaresAt, spotsSeen } from '../../../src/photometric/body/star';
+import { gravityM } from '../../../src/photometric/body/hole/index';
 import { cameraPlace } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
 

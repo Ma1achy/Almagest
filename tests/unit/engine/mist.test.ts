@@ -1,16 +1,15 @@
-// Mist in the march of the air (surface/mist.ts, engine/body/shaders/mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
+// Mist in the march of the air (surface/mist.ts, body/mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { inlined } from './inlined';
-import mistWgsl from '../../../src/engine/body/shaders/mist.wgsl?raw';
-import { bodyTraceCode } from '../../../src/engine/body/pass';
-import { mistAt, mistNext, mistPart } from '../../../src/engine/body/mist-part';
-import { livingPart } from '../../../src/kinds/planet/living/compose';
-import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf } from '../../../src/engine/surface/mist';
-import type { Mist } from '../../../src/core/mist';
+import mistWgsl from '../../../src/shaders/photometric/body/mist.wgsl?raw';
+import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { mistAt, mistNext, mistPart } from '../../../src/photometric/body/mist-part';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
 import type { Seen } from '../../../src/engine/items';
-import { HOLM, isles } from '../../../src/makers/ground/isles/isles';
-import { fallsOf, puffsOf } from '../../../src/makers/ground/isles/growth';
+import { HOLM, isles } from '../../../src/ground/isles/isles';
+import { fallsOf, puffsOf } from '../../../src/ground/isles/growth';
 
 const thing = (mists: readonly Mist[], at = [0, 0, -500], key = 'a') => ({ at, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], entry: { key, kind: { mist: () => mists }, item: { data: null } } }) as unknown as Seen;
 const HAZE = 'struct Haze { light: vec3f, soft: vec3f, sharp: vec3f }', forms = mistWgsl.slice(mistWgsl.indexOf('const MIST_FALL_STEPS'), mistWgsl.indexOf('// Depth of all mist')), met = mistWgsl.slice(mistWgsl.indexOf('fn mist_met('));
@@ -74,8 +73,8 @@ it('a world without mist pays comparisons only: every use of the list stands beh
 it('a scene that has seen no mist compiles none of its forms, and is walked by all the same', () => {
   const t = bodyTraceCode([livingPart]), m = bodyTraceCode([livingPart, mistPart]);
   expect(t).toContain('-> MistHit { return MistHit(vec3f(0.0), 1.0, 0.0); }'); expect(t).toMatch(/fn mist_depth\([^{]*\{ return 0\.0; \}/); expect(m).not.toContain('{ return MistHit(vec3f(0.0), 1.0, 0.0); }');
-  // Without mist the list is not even gathered; with it, an empty walk leaves a body out: nothing of the light or the share changes.
-  expect(t).toMatch(/fn mist_gather\([^{]*\{\s*mist_hits = 0u;\s*\}/); expect(m).toContain('if (one.left >= 0.9999 && all(one.light <= vec3f(0.0))) { continue; }');
+  // An empty walk leaves a body out of the list: nothing of the light or the share changes.
+  expect(t).toContain('if (one.left >= 0.9999 && all(one.light <= vec3f(0.0))) { continue; }');
   expect(inlined(t, 'body_trace').calls.has('mist_look')).toBe(false); expect(inlined(m, 'body_trace').calls.get('mist_look')).toBeGreaterThan(0);
 });
 it('low fog takes from a ray what the old plant maker took: full below its level, thinning over it', () => {

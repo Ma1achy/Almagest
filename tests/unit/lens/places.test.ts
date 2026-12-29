@@ -1,16 +1,16 @@
 /** The ready scenes of bent light and fast flight: each opens, stands where its old picture stood, and comes back whole from a link; the stars of a whole sky keep their light and their places. */
 import { expect, it } from 'vitest';
-import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../src/engine/light/lens/places';
-import { pointRows, resolvedShare, starSky, CELLS } from '../../../src/engine/light/lens/points';
-import { compileBandLut } from '../../../src/makers/galaxy/spectra';
+import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../src/photometric/lens/places';
+import { pointRows, resolvedShare, starSky, CELLS } from '../../../src/photometric/lens/points';
+import { compileBandLut } from '../../../src/photometric/spectra';
 import { makeDefaultObs } from '../../../src/session/defaults';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../src/makers/galaxy/types';
-import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../src/generated/abi';
-import { fedHole } from '../../../src/engine/body/scene';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../src/photometric/types';
+import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../src/photometric/generated/abi';
+import { fedHole } from '../../../src/photometric/body/scene';
 import { readSystem } from '../../../src/session/star-system';
 import { PLACES } from '../../../src/ui/places';
-import { ROW, spaceRays } from '../../../src/engine/light/lens/metric';
-import { spaceViewOf } from '../../../src/engine/light/lens/space-map';
+import { ROW, spaceRays } from '../../../src/photometric/lens/metric';
+import { spaceViewOf } from '../../../src/photometric/lens/space-map';
 
 const own = fedHole();
 it('has each scene once, and says of the invented that they are', () => {

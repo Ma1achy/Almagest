@@ -1,4 +1,4 @@
-// Shadows of things on ground, water, mist and air (src/engine/body/thingsun.ts): each light is dimmed once, by the trace or by the join, never by both. The shader's own text is
+// Shadows of things on ground, water, mist and air (src/photometric/body/thingsun.ts): each light is dimmed once, by the trace or by the join, never by both. The shader's own text is
 // run by the wgsl_reflect interpreter under a plate drawn here, with the look into the depth picture put in by hand.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -6,11 +6,11 @@ import thingsWgsl from '../../src/engine/light/things.wgsl?raw';
 import viewWgsl from '../../src/engine/light/view.wgsl?raw';
 import joinWgsl from '../../src/engine/surface/join.wgsl?raw';
 import { SQUARES, middle, noView, sunAxes, viewWords } from '../../src/engine/light/view';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { livingPart } from '../../src/kinds/planet/living/compose';
-import { mistPart } from '../../src/engine/body/mist-part';
-import { closePart } from '../../src/kinds/planet/land/close';
-import { thingSunPart, thingSunRows } from '../../src/engine/body/thingsun';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { livingPart } from '../../src/photometric/body/living/compose';
+import { mistPart } from '../../src/photometric/body/mist-part';
+import { closePart } from '../../src/photometric/body/land/close';
+import { thingSunPart, thingSunRows } from '../../src/photometric/body/thingsun';
 import { host, later, stage } from './engine/stage';
 import { template } from '../../src/kinds/template/index';
 

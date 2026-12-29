@@ -5,12 +5,11 @@ import { Book, type News } from '../guide/keep';
 import { leaf } from '../guide/open';
 import { bodyOfPage, ourSystems } from '../guide/ours';
 import type { Picture, Sight } from '../guide/seen';
-import { findOf, nodsGuide } from '../guide/nods/guide';
+import { findOf, nodsGuide } from '../nods/guide';
 import { bodyOf, stars, type StarSystem } from '../universe/systems/record';
 import { starKind } from '../search/find';
 import type { Digicam, Dir, Duty } from './digicam';
 import type { Row } from './rows';
-import { scrollBar } from './scroll-bar';
 import type { Dots } from './screen';
 import { GREEN, GREY, WHITE, measure } from './screen';
 import type { Frame, Laid } from './paint';
@@ -62,14 +61,6 @@ export class GuidePage {
   /** At the shutter: what is seen now. `keep` once the picture has its number. */
   look(): Omit<Picture, 'id'> | null { const e = this.m.engine!; if (!this.on) return null; const c = e.session.camera; return { time: e.session.clock.now, band: 'visible', width: c.width, height: c.height, span: 0, sights: this.sights() }; }
   keep(p: Omit<Picture, 'id'>, id: number): News[] { return this.kept.take({ ...p, id: String(id) }, [this.kinds, ...this.here()]); }
-  forBody(id: string) {
-    const s = this.m.engine!.record;
-    if (!this.on || !s) return;
-    for (const guide of this.system()) {
-      const page = guide.pages.find(p => !p.hides && p.kind !== 'rings' && p.kind !== 'belt' && bodyOfPage(s, p.id)?.id === id);
-      if (page && this.kept.find(guide.id, page.id)) return () => this.m.open('leaf', { slot: guide.id + '|' + page.id });
-    }
-  }
   /** Pages found, and a blank line for each that is not, without a word of what it would be. */
   rows(): Row[] {
     const out: Row[] = [], line = (guide: Guide, p: Leaf): Row | null => { const f = this.kept.find(guide.id, p.id); return f ? { id: 'leaf-' + p.id, name: f.name, text: this.sort(guide, p), run: () => this.m.open('leaf', { slot: guide.id + '|' + p.id }, true), does: 'Read' } : null; };
@@ -90,7 +81,7 @@ export class GuidePage {
   tell() { const id = this.atlas; if (id) this.m.open('leaf', { slot: 'atlas|' + id }, true); }
   private world(id: string) {
     if (this.words?.id === id) return this.words;
-    if (this.coming !== id) { this.coming = id; import('../guide/atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
+    if (this.coming !== id) { this.coming = id; import('../atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
     return null;
   }
   /** The page's words, and the picture that opened it. */
@@ -104,7 +95,7 @@ export class GuidePage {
     if (small) { const w = 96, h = 60; d.frame(x, y, w, h, GREY); d.insets.push({ image: small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); y += h + 10; }
     const lines = parts.flatMap(t => [...wrapped(t, most), '']), fits = Math.max(1, Math.floor((f.bottom - y) / 12)), last = this.more = Math.max(0, lines.length - 1 - fits), top = this.m.page!.top = Math.min(last, Math.max(0, this.m.page!.top));
     lines.slice(top, top + fits).forEach((t, i) => { if (t) d.text(t, x, y + i * 12, WHITE); });
-    scrollBar(d, this.m, laid, f.right + 7, y, fits * 12 - 4, last + fits, fits);
-    laid.list = { x: x - 12, y: f.top - 24, w: most + 24, h: f.bottom - f.top + 24 }; laid.areas.push(laid.list);
+    if (top > 0) d.icon('tri-up', x - 10, y, GREY); if (top + fits < lines.length - 1) d.icon('tri-down', x - 10, y + (fits - 1) * 12, GREY);
+    laid.list = { x: x - 12, y: f.top - 24, w: most + 14, h: f.bottom - f.top + 24 }; laid.areas.push(laid.list);
   }
 }
