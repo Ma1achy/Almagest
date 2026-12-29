@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { epicycle } from '../../src/makers/galaxy/physics/young-stars';
-import { armDepth } from '../../src/makers/galaxy/subsystems/stellar-pattern';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { epicycle } from '../../src/photometric/physics/young-stars';
+import { armDepth } from '../../src/photometric/stellar-volume';
 
 it('follows an epicycle as its equations of motion do', () => {
   const om = 1.05, ka = 1.56, u = .3, v = -.2, end = 6.3, n = 60000, h = end / n;
@@ -18,7 +18,7 @@ it('follows an epicycle as its equations of motion do', () => {
 });
 
 it('leaves the skirt of older stars downstream of the knots', () => {
-  const ctx = generateProceduralSplats({ ...PRESETS.spiral!, generator: 'measured' }).structureCtx, rows = ctx.young!;
+  const ctx = generateProceduralSplats(PRESETS.spiral!).structureCtx, rows = ctx.young!;
   const light = [0, 0], turn: number[][] = [[], []];
   // Phase of the two-armed part of each age's light inside corotation (1.0-1.5 scene units).
   for (const c of [0, 1]) {

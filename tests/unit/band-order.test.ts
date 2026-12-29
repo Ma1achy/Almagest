@@ -4,20 +4,21 @@
 // itself: the keys by which DustVolume and the renderer keep a deposit, a layer or a table are not tested here. Only
 // drawn pictures of the same bands after different ones test those.
 import { afterEach, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/makers/galaxy/spectra';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/photometric/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
-import { DIR_BLOCKS, DIR_ROWS } from '../../src/engine/volume/dust-ir';
-import type { VtGasMaps } from '../../src/engine/volume/gas';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { placedFrame } from '../../src/engine/volume/origin';
-import { FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
-import { VtHost, type GalaxyBands } from '../../src/engine/volume/host';
-import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
-import { starlightBudget, type Starlight } from '../../src/engine/volume/starlight';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
+import { DIR_BLOCKS, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
+import type { VtGasMaps } from '../../src/photometric/volume/gas';
+import { sceneFrame } from '../../src/photometric/scene/frames';
+import { placedFrame } from '../../src/photometric/volume/origin';
+import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
+import { VtHost, type GalaxyBands } from '../../src/photometric/volume/host';
+import { VT_GAS_BLOCK_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
+import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import { starlightBudget, type Starlight } from '../../src/photometric/volume/starlight';
+import type { ObsState } from '../../src/photometric/types';
 import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -45,10 +46,10 @@ async function show(order: Name[], built = 0) {
     const gas = { params: dev.createBuffer({ size: params.byteLength, usage: 0 }), maps: flat, layers: [{ params, clouds: new Float32Array(16) }] } as unknown as VtGasMaps;
     const light = (await own.starlight.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false))!;
     const frame = sceneFrame(4.6);
-    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], ctxs: [g.structureCtx], gasMass: [1], kpcPerUnit: 4.6,
+    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], gasMass: [1], kpcPerUnit: 4.6,
       // No star-forming regions of its own: their maps and light are not tested here.
       hii: { light: [], regions: [], prims: [], rows: new Float32Array(0), firstRow: 0, leaked: [] },
-      bandsKey: '', tableKey: '' };
+      eyeRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_GAS_BLOCK_ROWS, bandsKey: '', tableKey: '' };
   };
   for (const [i, name] of order.entries()) {
     if (i === built) await arrive();

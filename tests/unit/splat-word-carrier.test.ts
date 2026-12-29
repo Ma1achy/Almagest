@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/makers/galaxy/types';
+import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/photometric/types';
 import { defaultCamera } from '../../src/core/camera';
 
 const seedWitnesses = [0, 0x80000000, 0x7f800000, 0xff800000, 0x7f800001, 0xff802342, 0x7fc08302];
@@ -60,13 +60,11 @@ describe('64-byte splat integer carriers', () => {
       expect(cpu.cpuChildPoolU32[off + 3]).toBe((writer.words[3]! | (1 << 17) | (2 << 12)) >>> 0);
       expect(cpu.cpuChildPoolU32[off + 13]).toBe(writer.words[13]);
       expect(cpu.cpuChildPoolU32[off + 14]).toBe(writer.words[14]);
-      // The seed names the population and the galaxy, so children inherit it.
-      expect(cpu.cpuChildPoolU32[off + 15]).toBe(writer.words[15]);
+      expect(cpu.cpuChildPoolU32[off + 15]).toBe((task!.key32 ^ Math.imul(j, 2654435761)) >>> 0);
     }
-    for (const seed of [0x7f800123, 0xff802342]) {
-      writer.words[15] = seed;
-      cpu.synthesizeCpuMirror(writer.buf, writer.words, 0, 4, 7, 1);
-      expect(cpu.cpuChildPoolU32[4 * stride + 15]).toBe(seed);
+    for (const key of [0x7f800123, 0xff802342]) {
+      cpu.synthesizeCpuMirror(writer.buf, writer.words, 0, 4, key, 1);
+      expect(cpu.cpuChildPoolU32[4 * stride + 15]).toBe(key);
     }
   });
 

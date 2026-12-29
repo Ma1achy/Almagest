@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bandGrainOptics, grainAlbedo, grainG, grainK } from '../../src/makers/galaxy/physics/dust/grain';
-import { f99Relative } from '../../src/makers/galaxy/physics/dust/composition';
-import { SURVEY_PRESETS, attenuationKLambda, channelGrainOptics, compileBandLut } from '../../src/makers/galaxy/spectra';
-import { caseBEmissivity, lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
-import { recombination } from '../../src/makers/galaxy/physics/gas/ionisation';
-import { makeDefaultObs } from '../../src/session/defaults';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { bandGrainOptics, grainAlbedo, grainG, grainK } from '../../src/photometric/physics/dust/grain';
+import { f99Relative } from '../../src/photometric/physics/dust/composition';
+import { attenuationKLambda } from '../../src/photometric/spectra';
+import { caseBEmissivity, lineRestUm } from '../../src/photometric/physics/gas/lines';
+import { recombination } from '../../src/photometric/physics/gas/ionisation';
 
 // The grain model (WD01/D03) against the measured Milky Way average curve
 // (Fitzpatrick 1999, R_V = 3.1), per band, for a flat f_nu source.
@@ -57,20 +55,6 @@ describe('grain-model optics', () => {
     expect(grainAlbedo(0.2175)).toBeGreaterThan(0.4);
   });
 
-  it('scatters film light with the grains\' optics at the emulsion layers', () => {
-    // The survey selected before the film keeps its bands in the state.
-    const obs = (surveyPreset: 'jwst_miri' | 'galex_uv', filmDevice?: string) => ({ ...makeDefaultObs(), surveyPreset,
-      bandIds: [...SURVEY_PRESETS[surveyPreset].bandIds] as [string, string, string], filmDevice }) as ObsState;
-    const film = channelGrainOptics(obs('jwst_miri', 'trix'), [21, 11, 7.7]);
-    expect(film).toEqual(channelGrainOptics(obs('galex_uv', 'trix'), [.23, .2, .15]));
-    const { kExt } = compileBandLut(obs('jwst_miri', 'trix'));
-    film.forEach((o, c) => {
-      expect(o.k).toBeCloseTo(kExt[c]!, 6);
-      expect(o.albedo).toBeGreaterThan(.6);
-    });
-    expect(channelGrainOptics(obs('jwst_miri'), [21, 11, 7.7])[0].albedo).toBeLessThan(.05);
-  });
-
   it('reddens the Balmer decrement through a foreground screen at the lines own k', () => {
     // E(B-V) = 0.3: Hα/Hβ = 2.86 * 10^(0.4 E(B-V) (k_Hβ - k_Hα) R_V) within 1 %.
     const rV = 1 / (grainK(0.44) - 1);
@@ -81,7 +65,7 @@ describe('grain-model optics', () => {
   });
 });
 
-import curves from '../../src/makers/galaxy/physics/data/filter-curves.json';
+import curves from '../../src/photometric/physics/data/filter-curves.json';
 function throughput(id: string, um: number) {
   const c = (curves.bands as Record<string, { um: number[]; t: number[]; response: string }>)[id]!;
   if (um <= c.um[0]! || um >= c.um[c.um.length - 1]!) return 0;

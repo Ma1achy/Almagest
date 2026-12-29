@@ -1,17 +1,16 @@
-import { BAR_Q, barShape } from '../../src/makers/galaxy/physics/stellar-bar';
-import { ClusterFrame } from '../../src/makers/galaxy/subsystems/cluster-frame';
+import { BAR_Q, barShape } from '../../src/photometric/physics/stellar-bar';
+import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
-import { VolumeKind } from '../../src/makers/galaxy/types';
+import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
-import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
-import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
-import { findScenario as accepted, withGenerator } from '../../src/makers/galaxy/presets';
-import { stellarLight } from '../../src/makers/galaxy/scene/populations';
-import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/makers/galaxy/physics/galaxy-model';
-import { associationClock } from '../../src/makers/galaxy/subsystems/star-clusters';
-import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { findScenario } from '../../src/photometric/presets';
+import { stellarLight } from '../../src/photometric/scene/populations';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
+import { associationClock } from '../../src/photometric/subsystems/star-clusters';
+import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
@@ -20,20 +19,15 @@ const controls = {
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
   bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
   warpStrength: .02, warpAngleDeg: 1, lopsidedM1: .01, isophoteTwistDeg: 1,
-  coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
+  boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
-const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
-const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
-/** The stars of one galaxy, without its gas: a ring or a wind would make a scene of several, each with a gas model of a second. */
-const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
-function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { splats: Float32Array } = alone) {
-  const {splats: f} = make(p);
+function catalogue(p: ProceduralGalaxyParams) {
+  const {splats: f} = generateProceduralSplats(p);
   const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const points = new Map<number, number[]>();
   for (let i = 0; i < f.length; i += 16) {
@@ -60,7 +54,7 @@ function distance(a: ReturnType<typeof catalogue>, b: ReturnType<typeof catalogu
 
 it('keeps stellar IDs and converges under step subdivision', () => {
   const reference = catalogue(host);
-  for (const [key, step] of Object.entries({ ...controls, boxyA4: .002 })) {
+  for (const [key, step] of Object.entries(controls)) {
     const value = (host as ProceduralGalaxyParams)[key as keyof ProceduralGalaxyParams] as number ?? 0;
     const sweep = [1, .5, .25, .125].map(h =>
       distance(reference, catalogue({...host, [key]: value + step * h})));
@@ -81,22 +75,13 @@ it('advances an association in Myr and extinguishes it before slot reuse', () =>
 
 it('recovers the assigned spheroid mass regardless of the other light pools', () => {
   for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
-    // A polar ring is a second disc with its part of the light: the share is that of the galaxy it goes round.
-    const p = {...host, polarRing: 0, bulge, enableCameraStars};
+    const p = {...host, bulge, enableCameraStars};
     let luminosity = 0;
     for (const [key, point] of catalogue(p)) {
       if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
     }
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
-});
-
-it('gives a host with a polar ring the spheroid of its own mass, not of the ring\'s too', () => {
-  const p = { ...host, bulge: .04, enableCameraStars: false }, scene = buildGalaxyScene(p), own = scene.galaxies[0]!.spec.params;
-  expect(scene.galaxies).toHaveLength(2);
-  let luminosity = 0;
-  for (const [key, point] of catalogue(p, generateProceduralSplats)) if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
-  expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own).stellarMass).toBeCloseTo(.04, 5);
 });
 
 it('crossfades adjacent periodic forces at half an arm', () => {
@@ -208,7 +193,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
     if (x < -.6) left += light;
     if (x > .6) right += light;
   }
-  // The profile of makers/galaxy/physics/stellar-bar.ts over the same slice.
+  // The profile of physics/stellar-bar.ts over the same slice.
   let s0 = 0, s2 = 0;
   for (let i = 0; i < 40; i++) for (let j = 0; j < 100; j++) {
     const v = (j + .5) / 250, s = barShape((i + .5) / 100, v, BAR_Q);

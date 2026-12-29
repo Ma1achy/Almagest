@@ -1,13 +1,13 @@
-// The stored flow in the march (engine/volume/shaders/flow.wgsl): shader joints and the integral along a ray.
+// The stored flow in the march (volume/flow.wgsl): shader joints and the integral along a ray.
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
-import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
-import flow from '../../src/engine/volume/shaders/flow.wgsl?raw';
-import { VT_FLOW_BINDINGS } from '../../src/engine/volume/bindings';
-import { FLOW_FLOATS, FLOW_MAX } from '../../src/engine/volume/flow';
-import { withFlow } from '../../src/engine/volume/flow-wgsl';
-import { VtPrimKind } from '../../src/engine/volume/layout';
+import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
+import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
+import { VT_FLOW_BINDINGS } from '../../src/photometric/volume/bindings';
+import { FLOW_FLOATS, FLOW_MAX } from '../../src/photometric/volume/flow';
+import { withFlow } from '../../src/photometric/volume/flow-wgsl';
+import { VtPrimKind } from '../../src/photometric/volume/layout';
 
 describe('the shader joints', () => {
   it('leave nothing in a shader without a stored flow', () => {
@@ -42,6 +42,7 @@ struct VtPrim { kind_flags: u32, params: vec4f }
 struct KsGeom { fp0: f32, fp_rate: f32, d_len: f32, jit_x: f32, k_term: f32, term_tau: f32, stars_on: bool }
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @group(0) @binding(1) var<storage, read> rec: array<vec4f>;
+const VT_PRIM_BOX: u32 = 9u;
 var<private> vt_prims_buf: array<VtPrim, 1>;
 var<private> obs: Obs;
 var<private> u_acc: Acc;
@@ -52,7 +53,7 @@ var<private> steps: u32;
 fn l_zero() -> vec3f { return vec3f(0.0); }
 fn l_cluster(tag: u32) -> vec3f { return vec3f(f32(tag == 5u), f32(tag == 6u), f32(tag == 7u)); }
 fn vt_prim_range(n: u32) -> vec2u { return vec2u(0u, 1u); }
-fn ks_interval(p0: u32, p1: u32, p2: f32, p3: f32, p4: f32, p5: vec3f) { sum += p5; m_tau += p4; steps += 1u; }
+fn ks_interval(p0: u32, p1: u32, p2: f32, p3: f32, p4: f32, p5: vec3f, p6: f32) { sum += p5; m_tau += p4; steps += 1u; }
 fn m_interval(p2: f32, p3: f32, p4: f32, p5: vec3f, p6: f32, p7: bool, p8: f32) { sum += p5; m_tau += p4; }
 fn map_at(p: vec3i) -> vec4u { let c = abs(vec3f(p) * 8.0 + 4.0 - 32.0); return vec4u(select(0u, 17u, max(c.x, max(c.y, c.z)) > 27.0)); }
 fn field(uvw: vec3f) -> vec4f { let q = (uvw * 64.0 - 32.0) / 6.0; let v = 1.0 - 0.5 * dot(q, q) / (2.302585 * ${decades}.0); return max(vec4f(v, v, v, v), vec4f(0.0)); }

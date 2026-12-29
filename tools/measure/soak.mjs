@@ -16,8 +16,7 @@
 // It draws with the processor. --chip takes the graphics chip through the guard, paced, at a quarter of 3024 x 1890 and for at most 5
 // minutes with the start: every piece of work goes alone, and one of over 400 ms of its own or a lost device ends the run (tools/gpu-safe/guard.mjs).
 // Needs GPU_STOP_FILE and GPU_LANE. A paced page replays its commands later, outside the engine's error scopes, so a refused pass is
-// not among the errors there, nor is an exception in a pass: the guard ends the run at any. Run on the chip without --errors; --errors
-// and --trace have not yet run to their end.
+// not among the errors there. The faults come first, a lost device before all, so that everything else runs after a recovery.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -56,7 +55,7 @@ try {
   const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, own: errors, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
   if (!chip) {
     // Without a chip the first frame shown on a canvas loses the device, and starting takes minutes.
-    const own = 'src/app/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+    const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
     await page.addInitScript(`${code}\n__offscreen.drawOffscreen();`);
     await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 || ms === 60000 ? 9e5 : ms, ...a); });
   }
@@ -90,21 +89,26 @@ try {
     fly: async () => { for (let i = 0; i < (chip ? 120 : 4); i++) { await set({ camera: { azDeg: i * 1.5, zoom: 1 + i / 30 } }); await page.waitForTimeout(16); } },
     preset: () => set({ scene: { preset: pick(['spiral', 'barred', 'edge_on', 'milky_way', 'antennae_merger']) } }),
     presets: async () => { for (const preset of ['barred', 'spiral', 'edge_on', 'spiral']) { await set({ scene: { preset } }); await page.waitForTimeout(30); } },
-    setting: () => set({ obs: pick([{ enableDust: false }, { enableDust: true }, { displayGainMult: .5 + random() }, { filmDevice: 'portra_lab' }, { filmDevice: 'telescope' }]) }),
+    setting: () => set({ obs: pick([{ enableDust: false }, { enableDust: true }, { exposureScale: .5 + random() }, { filmDevice: 'portra_lab' }, { filmDevice: 'telescope' }]) }),
     resize: async () => { for (let i = 0; i < 8; i++) { await page.setViewportSize({ width: Math.round(W * (.5 + most * random())), height: Math.round(H * (.5 + most * random())) }); await page.waitForTimeout(chip ? 30 : 100); } await page.setViewportSize({ width: W, height: H }); },
     hide: async () => { await page.evaluate(() => dispatchEvent(new Event('pagehide'))); const a = (await read()).frames; await page.waitForTimeout(1500); const b = (await read()).frames; if (b > a + 2) bad.push(`${b - a} frames while hidden`); await page.evaluate(() => dispatchEvent(new Event('pageshow'))); },
-    planet: async () => { await page.evaluate(async () => { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/engine/body/scene.ts', '/src/makers/galaxy/scene/units.ts'].map(f => import(f))), g = window.__galaxySession, scene = b.twoSuns(); g.setBodies(scene); g.setCamera(t.poses(scene, u.galaxyScale(g.state().params)).near); }); await frames(3, slow); await page.evaluate(() => window.__galaxySession.setBodies(null)); await set({ scene: { preset: 'spiral' } }); },
+    planet: async () => { await page.evaluate(async () => { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), g = window.__galaxySession, scene = b.twoSuns(); g.setBodies(scene); g.setCamera(t.poses(scene, u.galaxyScale(g.state().params)).near); }); await frames(3, slow); await page.evaluate(() => window.__galaxySession.setBodies(null)); await set({ scene: { preset: 'spiral' } }); },
   };
   const spoilt = {
-    refuse: async () => { const pass = pick(['cull-count', 'dust-volume', 'raster-tiles', 'scene', 'auto-exposure']); await page.evaluate(p => { globalThis.__spoil.refuse = p; }, pass); await set({ camera: { azDeg: random() * 360 } }); await frames(6, slow); const r = await note(`refused ${pass}`); if (!r.out.includes(pass)) bad.push(`${pass} was refused and not left out`); await page.evaluate(() => { globalThis.__spoil.refuse = null; }); await set({ obs: { displayGainMult: .5 + random() } }); await frames(3, slow); if ((await read()).out.length) bad.push(`${pass} did not come back`); },
-    throw: async () => { const pass = pick(['cull-count', 'prefix-tiles', 'scene']); await page.evaluate(p => { globalThis.__spoil.throw = p; }, pass); await set({ camera: { azDeg: random() * 360 } }); await frames(4, slow); await note(`error in ${pass}`); await page.evaluate(() => { globalThis.__spoil.throw = null; }); await set({ obs: { displayGainMult: .5 + random() } }); },
+    refuse: async () => { const pass = pick(['cull-count', 'dust-volume', 'raster-tiles', 'scene', 'auto-exposure']); await page.evaluate(p => { globalThis.__spoil.refuse = p; }, pass); await set({ camera: { azDeg: random() * 360 } }); await frames(6, slow); const r = await note(`refused ${pass}`); if (!r.out.includes(pass)) bad.push(`${pass} was refused and not left out`); await page.evaluate(() => { globalThis.__spoil.refuse = null; }); await set({ obs: { exposureScale: .5 + random() } }); await frames(3, slow); if ((await read()).out.length) bad.push(`${pass} did not come back`); },
+    throw: async () => { const pass = pick(['cull-count', 'prefix-tiles', 'scene']); await page.evaluate(p => { globalThis.__spoil.throw = p; }, pass); await set({ camera: { azDeg: random() * 360 } }); await frames(4, slow); await note(`error in ${pass}`); await page.evaluate(() => { globalThis.__spoil.throw = null; }); await set({ obs: { exposureScale: .5 + random() } }); },
     memory: () => page.evaluate(() => window.__galaxySession.renderer.gpu.inject('oom')),
-    lose: async () => { losses++; await page.evaluate(async () => { await globalThis.paced?.idle?.(); window.__galaxySession.renderer.gpu.inject('destroy'); }); await page.waitForTimeout(1000); await page.waitForFunction(() => window.__galaxySession.renderer.gpu.phase === 'ready'); },
+    lose: async () => {
+      losses++; await page.evaluate(async () => { await globalThis.paced?.idle?.(); }); const was = await read(), from = Date.now(), took = () => ((Date.now() - from) / 1000).toFixed(1);
+      await page.evaluate(() => window.__galaxySession.renderer.gpu.inject('destroy')); await page.waitForFunction(n => { const g = window.__galaxySession.renderer.gpu; return g.phase === 'ready' && g.generation > n; }, was.generation, { timeout: 120000 }); const ready = took();
+      const drew = await page.waitForFunction(({ frames, devices }) => { const g = window.__galaxySession.renderer.gpu; return g.phase === 'ready' && (g.frames > frames || g.frames > 0 && g.frames < frames); }, was, { timeout: 120000 }).then(() => took(), () => null);
+      console.log(`device lost on purpose: a new one after ${ready} s, ${drew ? `drawn again after ${drew} s` : 'NOT drawn again in two minutes'}`); if (!drew) bad.push('no picture after a lost device');
+    },
   };
-  const kinds = [...Object.entries(steps), ...(errors ? Object.entries(spoilt).filter(([n]) => !chip || !['refuse', 'throw'].includes(n)) : [])], end = Math.min(Date.now() + minutes * 60000, chip ? began + 4.2 * 60000 : Infinity); let round = [], before = await read();
+  const kinds = [...Object.entries(steps), ...(errors ? Object.entries(spoilt).filter(([n]) => !chip || n !== 'refuse') : [])], end = Math.min(Date.now() + minutes * 60000, chip ? began + 4.2 * 60000 : Infinity); let round = [], before = await read();
   while (Date.now() < end) {
     if (trace && Date.now() - t0 > 90000) await endTrace();
-    if (!round.length) round = [...kinds].sort(() => random() - .5); const [name, go] = round.pop(); await go(); const moved = await frames(3, slow), r = await note(name);
+    if (!round.length) { round = [...kinds].sort(() => random() - .5); if (errors) round.sort((a, b) => (a[0] in spoilt ? a[0] === 'lose' ? 2 : 1 : 0) - (b[0] in spoilt ? b[0] === 'lose' ? 2 : 1 : 0)); } const [name, go] = round.pop(); await go(); const moved = await frames(3, slow), r = await note(name);
     if (!moved) { bad.push(`no frame came after '${name}'`); break; }
     if (!errors && r.said.length) bad.push(`'${name}': ${r.said[0]}`);
   }

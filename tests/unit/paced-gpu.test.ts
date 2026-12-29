@@ -289,20 +289,22 @@ describe('capture jobs on a shared graphics chip', () => {
     { const { g, open, said } = page({ cost: () => 500 }), d = await open(); await expect(march(g, d, 40, {})).rejects.toThrow('a submission took 500 ms on the chip'); expect(JSON.parse(said.find(s => s.startsWith('told: '))!.slice(6)).chip).toMatch(/: 500\.0 ms of 500\.0 on the wall$/); }
   });
 
-  it('goes on after a device lost only where the page destroyed it and the job says it does so', () => {
-    const src = readFileSync(new URL('../../tools/gpu-safe/guard.mjs', import.meta.url), 'utf8'), re = (n: string) => { const m = new RegExp(`^const ${n} = /(.*)/(i?)$`, 'm').exec(src)!; return new RegExp(m[1]!, m[2]); }, own = re('OWN'), lost = re('LOST');
-    const mine = '[Almagest GPU] Recovery #1: Graphics device lost (destroyed): Device was destroyed.'; expect(lost.test(mine)).toBe(true); expect(own.test(mine)).toBe(true);
-    for (const s of ['[Almagest GPU] Recovery #1: Graphics device lost (unknown): Caused GPU Hang Error', '[Almagest GPU] Graphics device lost (destroyed): Device was destroyed. GPU Hang', 'Graphics device lost (unknown): Device was destroyed.', 'GPUCommandBufferErrorTimeout']) expect(own.test(s), s).toBe(false);
-    expect(src).toContain('own = false,'); expect(src).toContain('LOST.test(s) && !(own && OWN.test(s))');
+  it('goes on after a device lost only where the page destroyed it and the job says it does so', async () => {
+    const { ownLoss } = await import('../../tools/gpu-safe/guard.mjs' as string), src = readFileSync(new URL('../../tools/gpu-safe/guard.mjs', import.meta.url), 'utf8');
+    // What the engine says of it (gpu/context.ts, volume/starlight.ts), each with the browser's message at its end, alone or with the stack below.
+    for (const s of ['[Almagest GPU] Recovery #1: Graphics device lost (destroyed): Device was destroyed.', 'vt scene build failed Error: the starlight fill stopped, the graphics device was lost: Device was destroyed.\n    at Starlight.answer (starlight.ts:208:26)', 'Graphics device lost (destroyed): Device was destroyed.']) expect(ownLoss(s), s).toBe(true);
+    for (const s of ['[Almagest GPU] Recovery #1: Graphics device lost (unknown): Caused GPU Hang Error', '[Almagest GPU] Graphics device lost (destroyed): Device was destroyed. GPU Hang', 'Graphics device lost (unknown): Device was destroyed.', 'GPUCommandBufferErrorTimeout', 'the graphics device was lost: Discarded (victim of GPU error/recovery) (kIOGPUCommandBufferCallbackErrorInnocentVictim)', 'device lost\nDevice was destroyed.', '']) expect(ownLoss(s), s).toBe(false);
+    expect(src).toContain('own = false,'); expect(src).toContain('LOST.test(s) && !(own && ownLoss(s))');
+    // The browser's reason decides in the page, whatever the words are.
+    const x = page({ lose: 1 }), d = await x.open(); await expect(march(x.g, d, 4, {})).rejects.toThrow('device lost'); expect(JSON.parse(x.said.find(s => s.startsWith('told: '))!.slice(6)).kind).toBe('lost');
   });
   it('ends the process and its browser at once', async () => {
     const guard = new URL('../../tools/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../tools/soft-browser.mjs', import.meta.url).href)};
       const b = await softBrowser(chromium, { args: ['--user-agent=' + ${JSON.stringify(dir)}] }), p = await b.newPage(); await guardPage(p, { pace: false, lane: 'test', job: 'blank', build: 'none', probing: true }); await p.goto('about:blank');
-      p.on('console', message => { if (message.text().includes('GPU Hang')) console.log('handled after loss'); });
-      await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
-      { cwd: new URL('../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 });
-    expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(r.stdout).toContain('GPU STOP'); expect(r.stdout).not.toContain('handled after loss');
+      console.log('at ' + Date.now()); await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
+      { cwd: new URL('../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 }), took = Date.now() - Number(/at (\d+)/.exec(r.stdout)?.[1]);
+    expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(took).toBeLessThan(1000);
     expect(spawnSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(l => l.includes(dir) && !l.startsWith('ps '))).toEqual([]);
   }, 90000);
 

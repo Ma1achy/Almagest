@@ -9,8 +9,10 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 export const STOPPED = 86 // exit code: do not try again
 const code = readFileSync(new URL('paced.js', import.meta.url), 'utf8')
-// A device that the page destroyed itself. A crash never gives this reason. Only a job that does it on purpose (`own`) may go on after it.
-const OWN = /^\[\w+ GPU\] (Recovery #\d+: )?Graphics device lost \(destroyed\): Device was destroyed\.?\s*$/
+// The page's words for a device it destroyed itself: whoever reports it ends with the browser's own message for that, which a crash never gives, and nothing
+// in it speaks of one. Only a job that does it on purpose (`own`) may go on after them. The words do not decide alone: paced.js reads the browser's
+// reason of every loss, and any but 'destroyed' ends the job.
+export const ownLoss = s => /\bDevice was destroyed\.?\s*$/.test(s.split('\n')[0]) && !/hang|IOGPU|Impacting|GPUCommandBuffer|\(unknown\)|reason: unknown/i.test(s)
 const LOST = /GPUCommandBuffer\w*Error|GPU Hang|device (is |was )?lost|Impacting ?Interactivity/i
 // A job of several runs names a file here: any stop, also one that is no loss, then ends the runs still to come.
 const jobFile = () => process.env.GPU_JOB_STOP
@@ -88,7 +90,7 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   if (piece) await page.exposeFunction('gpuPiece', piece)
   // The page says it on its console too, which arrives first; the browser or the app may be the only ones left to say it.
   page.on('console', m => { const s = m.text()
-    if (/^GPU (LOST|PING|STALL|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s) && !(own && OWN.test(s))) halt({ kind: 'lost', why: s }) })
+    if (/^GPU (LOST|PING|STALL|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s) && !(own && ownLoss(s))) halt({ kind: 'lost', why: s }) })
   page.on('crash', () => halt({ kind: 'lost', why: 'the page crashed' }))
   await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow, log: !!piece })};\n${code}` })
   return state
