@@ -25,3 +25,10 @@ it('says of the star here whether it can have it and why, and what is not in yet
 it('nothing where imagined life is off', async () => {
   expect(await ask(1, 'star', 0)).toMatchObject({ canHaveIt: false, why: ['Imagined life is off in this universe.'], ifOneCellHasLanded: [] });
 });
+
+it('tells what one landed cell would do, on the star here, only where imagined life is on', async () => {
+  const hosts = (await Promise.all(Array.from({ length: 40 }, async (_, seed) => ({ seed: seed + 1, can: (await ask(seed + 1, 'star') as { canHaveIt: boolean }).canHaveIt })))).filter(h => h.can);
+  const told = await ask(hosts[0]!.seed, 'history') as { dates: { year: number }[] };
+  expect(told.dates.at(-1)!.year).toBe(1000);
+  await expect(ask(hosts[0]!.seed, 'history', 0)).rejects.toThrow('Imagined life is off');
+});
