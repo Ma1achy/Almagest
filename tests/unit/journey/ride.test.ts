@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { down, during, line, told, ways, type Way } from '../../../src/journey/ride';
-import * as transfers from '../../../src/journey/transfer';
-import { MANNERS } from '../../../src/journey/choice';
 import { obstacles } from '../../../src/journey/clear';
 import { len, sub, type V3 } from '../../../src/journey/vec';
 import { paceAt, seams, watch } from '../../../src/journey/record';
@@ -19,23 +17,12 @@ const good = (w: Way) => {
 };
 describe('ways to travel', () => {
   it('lead from world to world and moon, join without a jump, touch nothing and turn the eye softly', () => {
-    const attempts = vi.spyOn(transfers, 'transfer');
-    // source: journey/choice.ts tries six durations per manner and twelve departures for a waiting journey.
-    const limit = MANNERS.reduce((sum, m) => sum + 6 * (m.waits ? 12 : 1), 0);
-    let asked = 0, had = 0, worst = 0; const names = new Set<string>();
+    let asked = 0, had = 0, worst = 0, slowest = 0; const names = new Set<string>();
     for (const s of all) for (const [a, b] of pairs(s)) {
-      asked++;
-      const radiusM = s.bodies.find(x => x.id === a)!.radius;
-      attempts.mockClear();
-      const l = ways(s, now, a, 3 * radiusM, b);
-      expect(attempts.mock.calls.length).toBeGreaterThan(0);
-      expect(attempts.mock.calls.length, `${s.spec.seed} ${a} to ${b}`).toBeLessThanOrEqual(limit);
-      if (l.length) had++;
+      asked++; const R = s.bodies.find(x => x.id === a)!.radius, t0 = performance.now(), l = ways(s, now, a, 3 * R, b); slowest = Math.max(slowest, performance.now() - t0); if (l.length) had++;
       for (const w of l) { names.add(w.name); const j = seams(w.journey, w.sys); expect(j.place, `${s.spec.seed} ${a} ${b} ${w.name}`).toBeLessThan(10); expect(j.speed).toBeLessThan(.02); expect(obstacles(w.sys, w.journey.pieces, { rings: true }).filter(h => h.room < 0)).toEqual([]); worst = Math.max(worst, good(w)); }
     }
-    attempts.mockRestore();
-    console.log({ asked, had, worst }, [...names]); // Of the first 56 systems 80 % of the pairs have a way (109 of 136). These 14 make only 38 pairs, so three small moons that skim their planet, to which none is found, already cost a tenth or more.
-    expect(had / asked).toBeGreaterThan(.7); expect(worst).toBeLessThan(.03);
+    console.log({ asked, had, worst, slowest: Math.round(slowest) }, [...names]); expect(had / asked).toBeGreaterThan(.8); expect(worst).toBeLessThan(.03); expect(slowest).toBeLessThan(900);
   }, 120000);
   it('says what happens on the way, and ends at the world', () => {
     const s = all.find(x => ways(x, now, pairs(x)[0]![0], 2e7, pairs(x)[0]![1]).length)!, [a, b] = pairs(s)[0]!, w = ways(s, now, a, 2e7, b)[0]!, e = told(w); expect(e.some(x => x.kind === 'burn' || x.kind === 'leave')).toBe(true); expect(e.every(x => x.says.length > 3)).toBe(true);

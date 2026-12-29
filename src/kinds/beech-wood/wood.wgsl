@@ -1,4 +1,4 @@
-// Things of the beech wood. The words are those of src/makers/ground/valley/src/things.rs `put`: how many copies, corners of a shape, where copies and corners begin, every which copy is drawn;
+// Things of the beech wood. The words are those of src/ground/valley/src/things.rs `put`: how many copies, corners of a shape, where copies and corners begin, every which copy is drawn;
 // a copy: place 3, long axis, up, size, colour as roots, shape; a corner: place 3, normal, colour as roots with the share of light that a leaf lets through.
 fn beech_float(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn beech_place(o: u32) -> vec3f { return vec3f(beech_float(o), beech_float(o + 1u), beech_float(o + 2u)); }

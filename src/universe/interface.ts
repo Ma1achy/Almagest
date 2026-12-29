@@ -9,8 +9,8 @@
 //   for await (const e of sky.find(cone, 100000)) device.queue.writeBuffer(b, at, e.gpu);
 //
 // The same galaxy has the same bits whichever question found it.
-import type { Name } from './census/chance';
-import type { Galaxy } from './census/galaxy';
+import type { Name } from '../photometric/census/chance';
+import type { Galaxy } from '../photometric/census/galaxy';
 
 export type { Name };
 export type Vec3 = [number, number, number];
@@ -45,7 +45,7 @@ export interface Clock { etaNow: number; s: number; origin: Place }
 export interface Cut { bandWeights?: Float32Array; flux?: number; magnitude?: number }
 
 export interface Cone extends Clock {
-  apex: Place; axis: Vec3; eyeRadiusMpc?: number;
+  apex: Place; axis: Vec3;
   /** Cosine of the half angle; -1 is the whole sphere. A galaxy counts while any of its light (6 half-light radii) is inside. */ cosHalf: number;
   /** Nearest and farthest comoving distance from the apex. */ chi: [number, number];
   cut: Cut;
@@ -107,15 +107,6 @@ export interface FarEntries {
   /** Comoving km/s, 3 each. */ velocity: Float32Array;
 }
 
-/** (+) Haloes of one tile: what a group or a cluster is on a map. No galaxy is made for it. */
-export interface Haloes {
-  level: number; count: number;
-  /** hi, lo. */ name: Uint32Array;
-  /** Of its central galaxy: level, cell x, y, z, slot. 5 a row. */ address: Int32Array;
-  /** Place at that time: whole cell, and Mpc from its middle; 3 each. */ cell: Int32Array; offset: Float64Array;
-  /** log10 Suns at that time, and the radius in which it holds 200 times the mean, comoving Mpc. */ logMass: Float32Array; radius: Float32Array;
-}
-
 export interface GalaxyRecord {
   galaxy: Galaxy; address: Address; place: Place; velocity: Vec3; axis: Vec3; turn: number; eta: number;
   /** Power beyond the eight bands: Lsun and K; W/Hz; erg/s; erg/s. */
@@ -145,15 +136,11 @@ export interface Catalogue {
   tile(key: LatticeCell): Promise<HaloTile>;
   /** Everything over the cut in a view cone on the light cone, brightest first, in batches. */
   find(cone: Cone, max?: number): AsyncIterable<FarEntries>;
-  /** (+) The same as `find` as it is found: tile by tile, in no order of light. Together the parts are the whole. */
-  stream(cone: Cone): Iterable<FarEntries>;
-  /** (+) Haloes over `least` Suns within `radius` Mpc of a place, heavy levels first, tile by tile. */
-  haloes(at: Place, radius: number, clock: Clock, least: number, share?: [number, number]): Iterable<Haloes>;
   /** (+) Everything within `radius` Mpc of a place as the clock shows it, halo mass at least `leastHalo` (10^10). */
   within(at: Place, radius: number, clock: Clock, leastHalo?: number): Promise<FarEntries>;
   /** (+) Galaxies that rise over the cut along a flight: for each leg only what the legs before did not have. */
   ahead(path: Cone[], max?: number): AsyncIterable<FarEntries & { leg: number }>;
-  record(at: Address, eta: number, follow?: boolean, origin?: Place): Promise<GalaxyRecord>;
+  record(at: Address, eta: number): Promise<GalaxyRecord>;
   pair(at: Address, eta?: number): Promise<Pair | null>;
   /** Light per comoving Mpc^3 of galaxies too faint for the cut, KNOTS x 8 bands: for each knot, as if at `distance` luminosity
    *  distance (that knot's own from today when left out). Multiply by `density`. */

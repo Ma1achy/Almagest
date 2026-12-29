@@ -1,13 +1,12 @@
-import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import {
   decodeStateFromHash,
   encodeStateToHash,
   parseGalaxyState,
   snapshotViewportState,
-} from '../../src/engine/export';
-import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
-import { PRESETS } from '../../src/makers/galaxy/procedural';
+} from '../../src/photometric/export';
+import { ALL_SCENARIOS } from '../../src/photometric/presets';
+import { PRESETS } from '../../src/photometric/procedural';
 import {
   defaultSessionState,
   encodeReadback,
@@ -38,17 +37,6 @@ describe('readback units', () => {
     expect(enc.pixelScaleArcsec).toBe(0.396);
     const bytes = Uint8Array.from(atob(enc.b64), (c) => c.charCodeAt(0));
     expect(new Float32Array(bytes.buffer)).toEqual(planar);
-  });
-});
-
-describe('opening one scene after another', () => {
-  it('leaves nothing of the last one\'s lens nor of its deep field in the next', () => {
-    const open = (...ids: string[]) => {
-      const session = fakeSession('spiral', 640, 480);
-      for (const id of ids) session.applyPreset(id);
-      return session.obs;
-    };
-    expect(open('lens_quad', 'lens_cluster', 'einstein_lens')).toEqual(open('einstein_lens')); expect(open('lens_cluster', 'spiral')).toEqual(open('spiral')); expect(open('sketch_lensed', 'layered_lensed_merger')).toEqual(open('layered_lensed_merger'));
   });
 });
 

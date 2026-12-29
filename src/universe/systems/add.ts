@@ -1,5 +1,4 @@
 /** A body more in a system: which edits put it there, how near and far it may go, and whether all would last with it. */
-import * as det from '../det';
 import { AU, bodyOf, luminosity, massOf, pairOf, stars, starsUnder, type StarSystem } from './record';
 import { edited, type Edits } from './edit';
 import { room, trouble } from './stable';
@@ -20,7 +19,7 @@ export function placeFor(s: StarSystem, kind: Added, near: string): Place | null
   if (kind === 'moon' || kind === 'twin') {
     const letter = planet && [...'abcdefghijklmnop'].find(c => !bodyOf(s, `${planet.id}-${c}`));
     if (!planet || !letter) return null;
-    const id = `${planet.id}-${letter}`, hold = planet.orbit!.a * (1 - planet.orbit!.e) * det.cbrt(planet.mass / (3 * massOf(s, planet.about!)));
+    const id = `${planet.id}-${letter}`, hold = planet.orbit!.a * (1 - planet.orbit!.e) * Math.cbrt(planet.mass / (3 * massOf(s, planet.about!)));
     return { id, about: planet.id, range: [1.6 * planet.radius, .9 * hold], at: a => ({ ['+' + id]: kind, [id + '.orbit.a']: a }) };
   }
   if (kind === 'star') return s.spec.fed || stars(s).length > 1 ? null : { id: 'B', about: 'AB', range: [.02 * AU, 5000 * AU], at: a => ({ '+B': 'star', 'AB.orbit.a': a }) };
@@ -38,12 +37,12 @@ export function unsettled(before: StarSystem, after: StarSystem): boolean { cons
 /** A distance to begin with: the nearest to a good one at which all lasts, one that is `seen` before any other; the good one itself where none does. */
 export function begin(s: StarSystem, p: Place, seen: (a: number) => boolean = () => true): number {
   if (!p.range) return 0;
-  const [lo, hi] = p.range.map(det.log) as [number, number], own = p.id.includes('-') || p.id === 'B', good = own ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, det.log(mild(s, p.about))));
+  const [lo, hi] = p.range.map(Math.log) as [number, number], own = p.id.includes('-') || p.id === 'B', good = own ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, Math.log(mild(s, p.about))));
   let calm: number | null = null;
   for (let k = 0; k <= 60; k++) for (const d of k ? [1, -1] : [1]) {
     const x = good + d * k * (hi - lo) / 60; if (x < lo || x > hi) continue;
-    const a = det.exp(x), there = seen(a); if (calm !== null && !there || unsettled(s, edited(s, p.at(a)))) continue;
+    const a = Math.exp(x), there = seen(a); if (calm !== null && !there || unsettled(s, edited(s, p.at(a)))) continue;
     if (there) return a; calm = a;
   }
-  return calm ?? det.exp(good);
+  return calm ?? Math.exp(good);
 }

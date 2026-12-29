@@ -1,8 +1,6 @@
 /** A drawn look: how it is laid, and as a file, an SVG for pen plotters and a GIF of the galaxy turning once. Shown only while a drawn look is chosen. It comes with the engine. */
-import { gifFile, svgFile } from '../engine/drawn/export';
-import { timeOf } from '../session/scene-time';
-import { MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
-import { gifFileName } from '../engine/drawn/first/record';
+import { gifFile, svgFile } from '../photometric/drawn/export';
+import { gifFileName } from '../photometric/drawn/first/record';
 import type { Digicam } from './digicam';
 import { readLink } from './history';
 import type { Picture, Row } from './rows';
@@ -23,7 +21,7 @@ export function smaller(from: Uint8ClampedArray, w: number, h: number, W: number
 /** Looks that are drawn with a pen: only these have lines to write down. */
 export const PENNED: readonly string[] = ['ink', 'chalk', 'observer', 'white-ink'];
 /** The values of a drawing, in the order they are shown. */
-export const DRAWING = ['drawn', 'drawnLines', 'drawnDots', 'drawnSketch', 'drawnPen', 'drawnSlip'];
+export const DRAWING = ['drawn', 'drawnLines', 'drawnDots', 'drawnSketch', 'drawnSlip'];
 export class DrawingPage {
   private busy: 'svg' | 'gif' | null = null; private stop = false;
   constructor(private readonly m: Digicam) {}
@@ -41,7 +39,7 @@ export class DrawingPage {
       if (this.busy) { if (this.busy === 'gif') this.stop = true; return; }
       this.busy = id; this.stop = false; this.m.heard(this.at(p, work).finally(() => { this.busy = null; this.m.touch(); }), 'Not saved'); this.m.touch();
     } });
-    return [...PENNED.includes(d.mode) ? [one('svg', 'Save drawing', () => this.svg())] : [], ...s.params.mergerActive ? [one('gif', 'Save merger', () => this.gif(true))] : s.camera.mode === 'orbit' ? [one('gif', 'Save turning', () => this.gif())] : []];
+    return [...PENNED.includes(d.mode) ? [one('svg', 'Save drawing', () => this.svg())] : [], ...s.camera.mode === 'orbit' ? [one('gif', 'Save turning', () => this.gif())] : []];
   }
   /** Works at the picture's own view, and gives back the one that was there. */
   private async at(p: Picture, work: () => Promise<void>) {
@@ -55,15 +53,13 @@ export class DrawingPage {
     const e = this.m.engine!, s = e.session; this.m.tell('Saving', 'white', 60000); await e.take();
     this.saved(await svgFile(await this.stage().svgJob(s.params, s.camera, s.obs.drawn!)), `almagest-${s.params.seed}.svg`);
   }
-  /** One turn, or a merger from its beginning to its end. */
-  private async gif(merger = false) {
-    const e = this.m.engine!, s = e.session, c = s.camera, from = c.azDeg, time = s.clock.now, playing = s.timelinePlaying, w = c.width, h = c.height, k = Math.min(1, GIF.side / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
+  private async gif() {
+    const e = this.m.engine!, s = e.session, c = s.camera, from = c.azDeg, w = c.width, h = c.height, k = Math.min(1, GIF.side / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
     try {
-      s.timelinePlaying = false;
       const file = await gifFile({ settings: s.obs.drawn!, width: W, height: H, frames: GIF.frames, seconds: GIF.seconds,
-        at: async share => { if (this.stop) throw new Error('Stopped'); if (merger) e.setMoment(timeOf(s, 'mTime', MERGER_MAX_MTIME * share)); else { c.azDeg = from + 360 * share; s.markDirty(); } await e.take(); },
+        at: async share => { if (this.stop) throw new Error('Stopped'); c.azDeg = from + 360 * share; s.markDirty(); await e.take(); },
         ink: async () => { const p = await this.stage().inkPixels(); if (p.length !== 4 * w * h) throw new Error('The window changed while it was drawn'); return smaller(p, w, h, W, H); }, progress: (n, all) => { this.m.tell(`Drawing ${n} of ${all}`, 'white', 60000); } });
       this.saved(file, gifFileName(s.params.seed));
-    } catch (e) { if (!this.stop) throw e; this.m.tell('Stopped'); } finally { s.timelinePlaying = playing; if (merger) e.setMoment(time); else { c.azDeg = from; s.markDirty(); } }
+    } catch (e) { if (!this.stop) throw e; this.m.tell('Stopped'); } finally { c.azDeg = from; s.markDirty(); }
   }
 }
