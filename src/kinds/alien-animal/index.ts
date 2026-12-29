@@ -1,5 +1,19 @@
-export * from './world';
-import { alienAnimal as world } from './world';
-import { drawnAnimal } from '../drawn-animal';
+/** Imagined animals: the designs of src/fauna/plans, the beasts of the first makers and the imagined ones of the casts, each a record. */
+import { animalsOf } from '../../alien/animals';
+import { drop } from '../../alien/old/wild-worlds/land.ts';
+import { alienScene } from '../../alien/places';
+import { madeCell } from '../../engine/made-land';
+import { after, animalAt, animalKind, sizeTurn } from '../../fauna/kind';
 
-export const alienAnimal = drawnAnimal(world);
+export const alienAnimal = animalKind('alien-animal', {
+  imagined: true,
+  // Those of the old pictures' places (src/alien), where their makers put them.
+  place: { layers: [{ cellM: 1500, reachM: 4000 }], *items(ctx, cell) {
+    const made = ctx.body && madeCell(ctx.body, cell), view = made?.place.alien; if (!made || !view) return;
+    const { scene, view: { eye } } = alienScene(view); let n = 0;
+    for (const { being, m } of animalsOf(scene)) {
+      const x = m[3]!, y = m[7]!, k = n++, p = made.there(x, y, m[11]! + drop(x - eye[0], y - eye[1], ctx.body!.radiusM)); if (!made.uv(p)) continue;
+      const { size, turn } = sizeTurn(m); yield animalAt(k, { frame: cell.frame, offset: [...p] as [number, number, number], turn: after(made.turn, turn) }, being, { size, seenM: 4000 });
+    }
+  } },
+});
