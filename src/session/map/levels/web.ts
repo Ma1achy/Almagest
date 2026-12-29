@@ -13,6 +13,8 @@ import { galaxyNode } from './galaxy';
 
 const MPC_M = parsecM * 1e6;
 const MOST_GALAXIES = 200;
+// source: measured here, the home galaxy of seed one stands 15 Mpc from its cell; flows carry none much further than four times that
+const MOST_CARRIED_MPC = 64;
 
 export function webNode(take: Take, moment: Moment, anchor: PlaceKey): PlaceNode {
   let around: Promise<Answer<WebAround>> | undefined;
@@ -30,7 +32,8 @@ export function webNode(take: Take, moment: Moment, anchor: PlaceKey): PlaceNode
     async open({ centreM, radiusM }: Region): Promise<Answer<Inside>> {
       const found = await web();
       if (!found.ok) return found;
-      const near = found.value.galaxies(centreM.map(x => x / MPC_M) as Vec3, radiusM / MPC_M, MOST_GALAXIES);
+      const near = [...found.value.galaxies(centreM.map(x => x / MPC_M) as Vec3, radiusM / MPC_M, Infinity)]
+        .sort((a, b) => b.haloMassSun - a.haloMassSun).slice(0, MOST_GALAXIES);
       return succeeded({ nodes: near.map(galaxy), paths: [], missing: [] });
     },
     async child(key: PlaceKey): Promise<Answer<PlaceNode>> {
@@ -39,8 +42,11 @@ export function webNode(take: Take, moment: Moment, anchor: PlaceKey): PlaceNode
       const found = await web();
       if (!found.ok) return succeeded(galaxyNode(take, moment, key, { name: 'Galaxy ' + key, atM: [0, 0, 0] }));
       const cellMpc = spacing(address.value.level), middle = address.value.cell.map(i => i * cellMpc) as Vec3;
-      const near = found.value.galaxies(middle, 2 * cellMpc, Infinity).find(near => keyOf(near.address) === key);
-      return near ? succeeded(galaxy(near)) : failed({ kind: 'nothing-there', address: key, what: 'a galaxy near its cell' });
+      for (let reach = 2 * cellMpc; reach <= MOST_CARRIED_MPC; reach *= 2) {
+        const near = found.value.galaxies(middle, reach, Infinity).find(near => keyOf(near.address) === key);
+        if (near) return succeeded(galaxy(near));
+      }
+      return failed({ kind: 'nothing-there', address: key, what: 'a galaxy near its cell' });
     },
   };
 }

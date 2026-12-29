@@ -3,7 +3,7 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
 import { systemMarkPx } from '../../engine/render/level/system';
 import type { Answer, AnswerFault } from '../../universe/address/faces';
-import type { PlaceKey } from '../../universe/address/place-key';
+import { WITHIN, type PlaceKey } from '../../universe/address/place-key';
 import type { Lens, Stand } from './camera';
 import type { MapMark, MapPath } from './gives';
 
@@ -95,7 +95,7 @@ export class PlaceTree {
 
   see(chain: readonly PlaceNode[], lens: Lens, centreM: Vec3, spanM: number, most: number): Seen {
     const marks: MapMark[] = [], paths: MapPath[] = [], missing: AnswerFault[] = [], coming: string[] = [];
-    const focus = chain.length - 1, origins: Vec3[] = [[0, 0, 0]];
+    const focused = chain.at(-1)!.address, focus = chain.length - 1, origins: Vec3[] = [[0, 0, 0]];
     for (let i = focus; i > 0; i--) origins.unshift(sub(origins[0]!, chain[i]!.atM));
     const onChain = new Set(chain.map(node => node.address));
     const queue = chain.map((node, i) => ({ node, atM: origins[i]!, size: Infinity }));
@@ -131,7 +131,8 @@ export class PlaceTree {
         if (near && size >= OPEN_PX) queue.push({ node: child, atM: childAt, size });
       }
     }
-    marks.sort((a, b) => b.radiusPx - a.radiusPx || b.brightness - a.brightness || a.depthM - b.depthM || (a.address < b.address ? -1 : 1));
+    const within = ({ address }: MapMark) => Number(!focused || address === focused || address.startsWith(focused + WITHIN) || address.startsWith(focused + '#'));
+    marks.sort((a, b) => within(b) - within(a) || b.radiusPx - a.radiusPx || b.brightness - a.brightness || a.depthM - b.depthM || (a.address < b.address ? -1 : 1));
     return { marks: marks.slice(0, most), paths, missing, coming: [...new Set(coming)] };
   }
 }

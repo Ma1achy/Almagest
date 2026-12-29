@@ -9,9 +9,9 @@ const use = (say: string): Result<never, Extract<VerbFault, { kind: 'usage' }>> 
 const ACTIONS = ['view', 'pick', 'course', 'why'] as const;
 
 export async function mapVerb({ args, flags, address: visited, moment, take, visit }: VerbAsk) {
-  const [action, address = visited ?? '', x, y] = args;
+  const [action, asked = visited ?? 'web', x, y] = args, address = asked === 'web' ? '' : asked;
   if (!ACTIONS.some(known => known === action)) return use('Use map view, pick, course or why');
-  if (address && !placeParts(address).ok) return use('Choose a valid map place key, or "" for the web of galaxies');
+  if (address && !placeParts(address).ok) return use('Choose a valid map place key, or web for the web of galaxies');
   if (action === 'course' && !x) return use('Give a departure and destination place key');
   if (action === 'pick' && (x === undefined || y === undefined || !Number.isFinite(+x) || !Number.isFinite(+y))) return use('Give the pixel X and Y of the mark');
   if (action === 'why' && !x) return use('Give the place key of the mark to ask about');
@@ -41,7 +41,7 @@ export async function mapVerb({ args, flags, address: visited, moment, take, vis
   return {
     ok: true as const,
     value: mark
-      ? { shown: true, mark, rule: `A mark is as wide as the thing on the picture, and at least five pixels; the ${most} widest of those opened are drawn` }
+      ? { shown: true, mark, rule: `A mark is as wide as the thing on the picture, and at least five pixels; what is inside the place looked at comes first, then the widest, up to ${most}` }
       : { shown: false, why: 'It is off the picture, inside a place too small on it to be opened, or narrower than the last of the marks in the budget' },
   };
 }
