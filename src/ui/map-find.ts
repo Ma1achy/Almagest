@@ -1,20 +1,17 @@
 import { galaxyOf } from '../session/galaxy-scene';
-import { onScreen, targetAt } from './target-at';
 import { isAddress, type Where } from '../names/where';
 import type { Digicam } from './digicam';
 import { brackets, dotted, toDots } from './over';
 import type { Frame } from './paint';
 import { GREEN, WHITE, measure, type Dots } from './screen';
 import { len } from './travel';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick } from './engine';
 import { turnMap, type LandingSpot } from './map-actions';
 import { scenePoint } from './map-targets';
 import type { Picture } from './rows';
 
 export function mark(m: Digicam, p: MapPick) {
   const e = m.engine!;
-  e.inspection.forgetPreview();
   m.closePage();
   if (!e.mapped) m.map();
   if (p.key && m.mapPick?.key === p.key || p.id && p.id === m.mapPick?.id && !p.spot && !m.mapPick.spot) return m.goPick();
@@ -49,7 +46,7 @@ export function markWhere(m: Digicam, w: Where, name: string, what: string) {
 }
 
 export function drawFindMark(m: Digicam, d: Dots, e: Engine, f: Frame) {
-  const r = m.rows()[m.page!.row]; e.inspection.warmRow(r); if (!r) return;
+  const r = m.rows()[m.page!.row]; if (!r) return;
   if (r.spot) {
     const [lat, lon] = r.spot, net = e.netAt(lat, lon); if (!net) return;
     const wide = 190, foot = f.top + 34 + 18 * Math.min(m.rows().length, Math.floor((f.bottom - f.top - 34) / 18)), clear = (x: number, y: number) => !(x > f.right - wide && y > f.top - 26 && y < foot) && !(x > f.cx - 74 && y > f.cy - 64) && y < f.H - 42;
@@ -58,8 +55,8 @@ export function drawFindMark(m: Digicam, d: Dots, e: Engine, f: Frame) {
     return;
   }
   const b = r.goal && e.sphere(r.goal); if (!b) return;
-  const s = e.project(b.position);
-  if (onScreen(e, s)) { const p = toDots(d, e, s), h = Math.max(9, e.size(b.id) * d.h + 5); if (h < d.h * .48 && targetAt(e, b, s)) brackets(d, p[0], p[1], h, h * .85, Math.min(7, h * .5)); return; }
+  const s = e.project(b.position), p = s && toDots(d, e, s);
+  if (p && p[0] >= 0 && p[1] >= 0 && p[0] < d.w && p[1] < d.h) { const h = Math.max(9, e.size(r.goal!) * d.h + 5); if (h < d.h * .48) brackets(d, p[0], p[1], h, h * .85, Math.min(7, h * .5)); return; }
   const way = e.towards(b.position), k = len([way[0], way[1], 0]) || 1, ux = way[0] / k, uy = way[1] / k, t = Math.min((d.w / 2 - 14) / Math.max(1e-6, Math.abs(ux)), (d.h / 2 - 14) / Math.max(1e-6, Math.abs(uy)));
   const x = Math.round(d.w / 2 + ux * t), y = Math.round(Math.min(x > f.cx - 230 ? f.cy - 72 : d.h, d.h / 2 + uy * t));
   const flat = Math.abs(ux) * (d.h / 2 - 14) >= Math.abs(uy) * (d.w / 2 - 14), s1 = Math.sign(flat ? ux : uy) || 1;

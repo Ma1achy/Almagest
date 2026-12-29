@@ -1,14 +1,14 @@
 import { byName } from '../core/chain';
-import { PAINT_UM } from '../kinds/planet/land/paint';
-import { pack } from '../kinds/planet/maps/flat';
-import { perMicron, radiance } from '../core/planck';
-import { sentAt, type Sphere } from '../engine/body/scene';
-import { colour } from '../engine/body/reflect';
-import { encode, oklab, shown, type RGB } from '../engine/camera/observe/dark-matter-look';
-import { roundsOf } from '../makers/craft/round';
+import { PAINT_UM } from '../photometric/body/land/paint';
+import { pack } from '../photometric/body/maps/flat';
+import { perMicron, radiance } from '../photometric/body/planck';
+import { sentAt, type Sphere } from '../photometric/body/scene';
+import { colour } from '../photometric/body/system';
+import { encode, oklab, shown, type RGB } from '../photometric/observe/dark-matter-look';
+import { roundsOf } from '../craft/round';
 import { shipId, type SystemMap } from '../session/system-map';
 import type { Body, StarSystem } from '../universe/systems/record';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { GREEN } from './screen';
 
 export function spectrum(read: (um: number) => number): RGB {
@@ -49,21 +49,24 @@ function candidate(pixel: number) {
   return { pixel, lab, hue: Math.atan2(lab[2], lab[1]), chroma: Math.hypot(lab[1], lab[2]) };
 }
 
-const grids: ReturnType<typeof candidate>[][] = [];
-/** `fine`: with strengths between, for a system with more bodies than the usual ones keep apart. */
-function swatches(fine: boolean) {
-  return grids[+fine] ??= [...Array(120).keys()].flatMap(i => [.62, .70, .78, .86, .94].flatMap(light =>
-    (fine ? [.08, .12, .16, .21, .26] : [.08, .16, .26]).map(chroma => candidate(pack(shown(light, chroma, 3 * i))))))
-    .filter(c => separation(c.lab, green) > .14 && c.chroma > .045);
+const choices: ReturnType<typeof candidate>[] = [];
+function swatches() {
+  if (!choices.length) {
+    for (let hue = 0; hue < 360; hue += 3) {
+      for (const light of [.62, .70, .78, .86, .94]) for (const chroma of [.08, .16, .26]) {
+        const c = candidate(pack(shown(light, chroma, hue)));
+        if (separation(c.lab, green) > .14 && c.chroma > .045) choices.push(c);
+      }
+    }
+  }
+  return choices;
 }
-// source: tests/unit/interface/map-colours.test.ts, 206 systems: with the usual strengths those of up to 36 bodies keep 0.075 apart in Oklab, the one of 39 only 0.074.
-const MOST_USUAL = 36;
 
 type Palette = Map<string, number>;
 interface Source { id: string; about: string | null; distanceM: number; light?: RGB }
 
-function assign(seed: number, sources: Source[], fine = false) {
-  const palette: Palette = new Map(), last = new Map<string | null, RGB>(), samples = swatches(fine);
+function assign(seed: number, sources: Source[]) {
+  const palette: Palette = new Map(), last = new Map<string | null, RGB>(), samples = swatches();
   const gaps = new Float64Array(samples.length).fill(1);
   for (const { id, about, light } of sources) {
     const own = light && candidate(pack(light.map(encode) as RGB));
@@ -103,7 +106,7 @@ export function systemColours(s: StarSystem, map: SystemMap) {
   const pairs = s.pairs.filter(p => p.about).map(p => ({ id: p.id, about: p.about, distanceM: p.orbit.a }));
   const ships = s.bodies.flatMap(b => roundsOf(s, b).map((q, i) => ({ id: shipId(b.id, i), about: b.id, distanceM: q.heightM })));
   const extra = map.ships.filter(q => !ships.some(k => k.id === q.id)).map(q => ({ id: q.id, about: q.about, distanceM: q.heightM }));
-  const palette = assign(s.spec.seed, [...sources.sort(order), ...pairs.sort(order), ...ships.sort(order), ...extra.sort(order)], sources.length + pairs.length > MOST_USUAL);
+  const palette = assign(s.spec.seed, [...sources.sort(order), ...pairs.sort(order), ...ships.sort(order), ...extra.sort(order)]);
   palettes.set(s, palette);
   return palette;
 }

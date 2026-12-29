@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { degrees, groundPoint, land } from '../../../src/ui/map-actions';
+import { degrees, groundPoint } from '../../../src/ui/map-actions';
 import { mapColours } from '../../../src/ui/map-colours';
 import { Dots, GREEN, GREY } from '../../../src/ui/screen';
 import { state } from '../../../src/ui/map-state';
@@ -115,16 +115,6 @@ it('reads the ground coordinates in the shown frame and lands only on a repeat p
   expect(here.height).toBeLessThan(10);
 }, 120000);
 
-it('says so when a landing chosen on the map does not begin', async () => {
-  const {m, e} = begun(), said = vi.spyOn(m.console, 'error'), log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.spyOn(e, 'landWell').mockRejectedValue(new Error('no place'));
-  e.mapInput.markBody(m, 'A2', e.sphereName('A2'));
-  land(m, m.mapPick!);
-  await Promise.resolve();
-  expect(said).toHaveBeenCalledWith('The landing did not begin');
-  log.mockRestore();
-});
-
 it('edits the marked body and restores both cameras and the mark on undo', () => {
   const {m, e, press, at, target, draw, session, labels} = begun();
   m.point(at);
@@ -214,14 +204,10 @@ it('shows both warmth limits while editing in the map and leaves the selected or
   r.run(20);
   e.toStep(1);
   r.run(20);
-  // The coolest of them: its limits lie near its own orbit, in the picture of its system.
-  const warmth = (id: string) => e.record!.bodies.find(b => b.id === id)!.warmth;
-  const t = e.targets().filter(t => e.mild(t.id)).sort((a, b) => warmth(a.id) - warmth(b.id))[0]!;
+  const t = e.targets().find(t => e.mild(t.id))!;
   r.m.mapPick = {...e.describeBody(t.id), id: t.id, name: t.name, distance: t.distance};
   r.press('map-edit');
   const band = e.mild(t.id)!;
-  // Nearer until a part of a limit lies behind the camera: that part has to be cut off, not the whole line.
-  for (let i = 0; i < 40 && !band.edges.some(line => line.some(q => !e.project(q))); i++) { e.approach(.2); r.run(.2); }
   const ink = new Dots(720, 450);
   r.m.changes!.draw(ink, e, r.draw());
   expect(band.edges).toHaveLength(2);

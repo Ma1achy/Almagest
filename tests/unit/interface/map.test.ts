@@ -1,11 +1,11 @@
 import { inks, mapColours, trail } from './map-ink';
 import { expect, it } from 'vitest';
-import { MILKY_WAY_SCENARIO_ID } from '../../../src/makers/galaxy/milky-way';
+import { MILKY_WAY_SCENARIO_ID } from '../../../src/photometric/milky-way';
 import { GREEN, WHITE, measure } from '../../../src/ui/screen';
 import { fitsMap, rim } from '../../../src/ui/chart';
 import { drawOrbits } from '../../../src/ui/map-lines';
-import { lookUniform } from '../../../src/engine/gpu/look';
-import { LOOKS } from '../../../src/engine/camera/graph/looks';
+import { lookUniform } from '../../../src/photometric/gpu/look';
+import { LOOKS } from '../../../src/graph/looks';
 import { starsRound } from './held-stars';
 import { rig } from './rig';
 

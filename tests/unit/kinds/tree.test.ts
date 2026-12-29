@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
-import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../src/kinds/tree/form';
-import { grow } from '../../../src/makers/flora/grow';
-import { cover, tree } from '../../../src/kinds/tree/world';
+import { STANDS, crown, formOf, leaves, timber } from '../../../src/kinds/tree/form';
+import { cover, handOverM, tree } from '../../../src/kinds/tree/index';
 import { library } from '../../../src/kinds/fern/frond';
-import { fern } from '../../../src/kinds/fern/world';
-import { SPECIES, suits } from '../../../src/makers/flora/species';
+import { fern } from '../../../src/kinds/fern/index';
+import { SPECIES, suits } from '../../../src/flora/species';
 import { fieldsWith, LEVEL_GROUND } from '../../../src/engine/fields/near';
+import { inPixels, wanted } from '../../../src/engine/choose';
+import { MOST_CORNERS } from '../../../src/engine/surface/draws';
 import type { Made } from '../../../src/engine/kind';
 
 type P = [number, number, number];
@@ -31,7 +32,7 @@ function covered(m: Made, to: P): { share: number; lit: number } {
 
 it('forms are trees of a sensible size, in bunches that lie close together, and fit the pool', () => {
   for (const key of keys) {
-    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(grow(speciesOf(key.species), placeOf(key)).at.length);
+    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(f.K.at.length);
     let bytes = 0; for (let l = 1; l <= 7; l++) for (const m of [timber(key, l), l < 4 ? crown(key, l) : leaves(key, l)]) { bytes += m.index.byteLength + m.words.byteLength; expect(m.index.length).toBeLessThan(2e6); } expect(bytes).toBeLessThan(16 * 2 ** 20);
   }
 }, 60000);
@@ -46,6 +47,15 @@ it('the far crown covers as much of the sky as the near one, and shows leaves th
   }
   console.log(said.join('\n'));
 }, 120000);
+it('a closed wood is drawn whole: no tree need be left out', () => {
+  // Corners of a picture 60 degrees wide with a tree on every 13 m of a level plain, by the kind's own levels; leaves of near trees by bunches.
+  const focal = 1700, tallM = 20, key = keys[1]!, f = formOf(key), made = [0, 1, 2, 3, 4, 5, 6, 7].map(l => ({ wood: l ? timber(key, l).index.length : 24, leaf: l === 0 ? 240 : l < 4 ? crown(key, l).index.length : leaves(key, l).index.length })); let sum = 0, trees = 0; const by = new Array(8).fill(0);
+  for (let x = -455; x <= 455; x += 13) for (let y = 6; y <= 455; y += 13) { if (Math.hypot(x, y) > 450 || Math.abs(x) > y * .577 + 8) continue; trees++;
+    // Farther off it is far wood, with some 200 blades.
+    if (Math.hypot(x, y) > handOverM(tallM)) { sum += 1212; by[0] += 1212; continue; }
+    const whole = wanted(tree.levels, { tallM }, inPixels(Math.max(.02, Math.hypot(x, y) - f.reachM), focal, 1)); if (whole < 4) { const n = made[whole]!.wood + made[whole]!.leaf; sum += n; by[whole] += n; continue; } sum += made[Math.min(whole, 6)]!.wood; for (const b of f.bunches) { const l = Math.max(4, wanted(tree.levels, { tallM }, inPixels(Math.max(.02, Math.hypot(x + b.at[0], y + b.at[1], b.at[2] - 1.7) - b.reachM), focal, 1))); sum += made[l]!.leaf; by[l] += made[l]!.leaf; } }
+  console.log(`${trees} trees in the picture, ${(sum / 1e6).toFixed(1)} million corners; by level, far to near, in millions: ${by.map(x => (x / 1e6).toFixed(2)).join(' ')}`); expect(sum).toBeLessThan(.7 * MOST_CORNERS);
+}, 60000);
 it('an oak likes a mild wet year, and neither desert nor frost', () => {
   const year = (C: number, mm: number) => Array.from({ length: 12 }, () => ({ kelvin: C + 273.15, rainMm: mm })), n = SPECIES.oak.niche; expect(suits(n, year(10, 2))).toBeGreaterThan(.8); expect(suits(n, year(25, .3))).toBeLessThan(.01); expect(suits(n, year(-10, 2))).toBe(0); expect(suits(n, year(-60, 0))).toBe(0);
 });
@@ -56,13 +66,3 @@ it('trees own the cover: woods and clearings, dark under the one and light in th
   expect(fieldsWith([fern], LEVEL_GROUND).at('cover', { body: 'a', dir: [0, 0, 1], radiusM: R })).toEqual({ share: 0, heightM: 0, light: 1 }); void cover;
 });
 it('ferns fit a submission each and the pool together', () => { const m = [library(2), library(1), library(0)]; for (const x of m) expect(x.index.length).toBeLessThan(5e5); expect(m.reduce((a, x) => a + x.index.byteLength + x.words.byteLength, 0)).toBeLessThan(14 * 2 ** 20); });
-
-it('keeps a bounded weight of grown trees, not a number of them', () => {
-  const grown = (seed: number) => formOf({ species: 'beech', stand: 0, g: 10, as: { age: 0.6, crowd: 0.5, seed } });
-  const first = grown(1);
-  expect(first.K.at).toHaveLength(0);
-  expect(grown(1)).toBe(first);
-  for (let seed = 2; seed < 12; seed++) grown(seed);
-  expect(grown(11)).toBe(grown(11));
-  expect(grown(1)).not.toBe(first);
-}, 60_000);

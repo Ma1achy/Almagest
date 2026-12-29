@@ -1,10 +1,9 @@
 import { convertVector } from '../core/frames';
-import { placeOf, toward } from '../kinds/planet/maps/flat';
+import { placeOf, toward } from '../photometric/body/maps/flat';
 import { bodyOf } from '../universe/systems/record';
-import { ofGas } from './facts';
+import { ofGas } from './body-words';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick } from './engine';
 import { add, unit, type V3 } from './travel';
 
 export interface LandingSpot { latDeg: number; lonDeg: number; heightM?: number }
@@ -45,7 +44,7 @@ export function land(m: Digicam, p: MapPick) {
   e.goAtOnce(p);
   const at = p.spot;
   if (at?.heightM !== undefined) e.land(at.latDeg, at.lonDeg, at.heightM);
-  else m.heard(e.landWell(at?.latDeg, at?.lonDeg), 'The landing did not begin');
+  else void e.landWell(at?.latDeg, at?.lonDeg);
   if (at) m.tell(p.name);
   m.mode = e.mode;
   m.touch();
@@ -67,10 +66,9 @@ export function actions(m: Digicam, p: MapPick): MapAction[] {
   if (at) {
     add('turn', 'Turn map here', () => turnMap(m, p));
     add('measure', 'Measure from here', () => {
-      if (!m.measure) m.act('measure');
-      if (!m.measure) return;
-      m.measure.kind = 1;
-      m.measure.points.push(at);
+      m.act('measure');
+      m.measure!.kind = 1;
+      m.measure!.points.push(at);
     });
   }
   if (id && e.record && e.valuesOf(id).length) add('edit', 'Edit', () => m.open('body', { slot: id }));

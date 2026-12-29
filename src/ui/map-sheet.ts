@@ -1,10 +1,9 @@
-import { wet } from '../kinds/planet/living/record';
-import { livingPlanet } from '../kinds/planet/living/of-body';
+import { wet } from '../photometric/body/living/record';
+import { livingPlanet } from '../photometric/body/system';
 import { bodyOf, gravity, luminosity, periodOf } from '../universe/systems/record';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
-import { ofGas } from './facts';
+import type { Engine, MapPick } from './engine';
+import { ofGas } from './body-words';
 import { actions, degrees, groundPoint } from './map-actions';
 import { drawPortrait } from './map-icons';
 import { KIND_LABEL } from './map-key';

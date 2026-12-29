@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
-import { NEAR_ROWS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
-import { keep, NearGroups, nearInput, NearStars, pictureLimit, wholeSky } from '../../src/makers/galaxy/subsystems/near-groups';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { SCENARIO_BY_ID, withGenerator } from '../../src/photometric/presets';
+import { NEAR_ROWS } from '../../src/photometric/stellar-volume';
+import { keep, NearGroups, nearInput, NearStars, pictureLimit, wholeSky } from '../../src/photometric/subsystems/near-groups';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
 /** The flight through the disc: 756 x 472 pixels, 40 degrees high, towards the middle. */

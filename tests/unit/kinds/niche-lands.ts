@@ -1,9 +1,9 @@
 /** What old-places.test.ts asks of every living place, asked of the solved lands: each takes its maker up to a minute, so they are shared out over three files. */
 import { beforeEach, expect, it } from 'vitest';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
-import { livingPlace } from '../../../src/makers/flora/sites/all';
-import { TREES } from '../../../src/makers/flora/trees/all';
-import { LANDS } from '../../../src/makers/ground/niches';
+import { livingPlace } from '../../../src/flora/sites/all';
+import { TREES } from '../../../src/flora/trees/all';
+import { LANDS } from '../../../src/ground/niches';
 import { PLANT } from '../../../src/kinds/herb/plants';
 import { matterOf } from '../../../src/kinds/tree/index';
 

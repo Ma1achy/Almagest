@@ -2,10 +2,8 @@ import { actions, groundPoint, land, landingSpot } from './map-actions';
 import { selected, state } from './map-state';
 import { picturePick } from './map-find';
 export { mark, markBody, picturePick } from './map-find';
-export { bottomSheet } from './map-state';
 export { reset } from './map-state';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapStar, Target } from './map-objects';
+import type { Engine, MapStar, Target } from './engine';
 import type { Digicam, Dir, Duty } from './digicam';
 import { obscured } from './map-geometry';
 import { LY } from './map-zoom';
@@ -98,10 +96,8 @@ export function entries(e: Engine, marked: MapPick | null): Entry[] {
   return out;
 }
 
-function perPoint(m: Digicam): number { const c = m.engine?.drawnCamera(); return c && globalThis.innerWidth ? c.width / globalThis.innerWidth : 1; }
-
 function hit(m: Digicam, at: Pixel) {
-  const e = m.engine!, least = m.hand === 'touch' ? 22 * perPoint(m) : 24;
+  const e = m.engine!, least = m.hand === 'touch' ? 22 * m.perPoint : 24;
   let best: MapPick | null = null, score = 1;
   for (const x of entries(e, m.mapPick)) {
     const fraction = apart(x.at, at) / Math.max(x.radius, least);
@@ -153,10 +149,10 @@ export function select(m: Digicam, at: Pixel) {
   if (marked && samePick(marked, best)) {
     if (marked.spot && marked.id) {
       const q = groundPoint(e, marked.id, marked.spot), screen = q && e.project(q);
-      if (screen && apart(screen, at) < (m.hand === 'touch' ? 22 : 6) * perPoint(m)) return land(m, marked);
+      if (screen && apart(screen, at) < (m.hand === 'touch' ? 22 : 6) * m.perPoint) return land(m, marked);
     } else {
       const centre = e.pickScreen(marked);
-      if (!best?.spot || centre && apart(centre, at) < 10 * perPoint(m)) return m.goPick();
+      if (!best?.spot || centre && apart(centre, at) < 10 * m.perPoint) return m.goPick();
     }
   }
   m.journey!.list = null;

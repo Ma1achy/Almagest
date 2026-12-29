@@ -1,11 +1,11 @@
-import { pack, toward } from '../kinds/planet/maps/flat';
-import { ringsOf } from '../kinds/ring/record';
-import { LAM } from '../kinds/ring/systems';
-import { encode, type RGB } from '../engine/camera/observe/dark-matter-look';
+import { pack, toward } from '../photometric/body/maps/flat';
+import { ringsOf } from '../photometric/body/rings/record';
+import { LAM } from '../photometric/body/rings/systems';
+import { encode, type RGB } from '../photometric/observe/dark-matter-look';
 import { starKind } from '../search/find';
 import type { MapShip } from '../session/system-map';
 import { bodyOf, type Body, type StarSystem } from '../universe/systems/record';
-import type { Sphere } from '../engine/body/scene';
+import type { Sphere } from '../photometric/body/scene';
 import { limitColours } from './map-pixels';
 import { portraitLight, sceneLight } from './map-colours';
 import { craftShape } from './map-craft';

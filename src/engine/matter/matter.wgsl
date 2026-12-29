@@ -19,7 +19,7 @@ struct Matter {
   below: u32,      // material to show where this one is worn through, or NO_ROW
   lamp: vec2f,     // light of its own, from what burns behind or in it: colour temperature, K, and share of a black body's light at that heat
 }
-// What a sound meets there, a row of SKINS (engine/camera/senses/sense.ts), 1 to 6; 0: not told. A kind's matter sets it beside what it returns.
+// What a sound meets there, a row of SKINS (senses/sense.ts), 1 to 6; 0: not told. A kind's matter sets it beside what it returns.
 var<private> heard_as: u32 = 0u;
 // Near an edge, this piece's own number, cosine to straight up, share of its life that has gone.
 struct Cause { edge: f32, own: f32, up: f32, age: f32 }

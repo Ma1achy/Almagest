@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { heatOf } from '../../src/kinds/star/crust';
+import { heatOf } from '../../src/photometric/body/crust';
 import { COMPACTS, slipHeat, type Compact } from '../../src/universe/systems/compact';
 
 // The study's own checks of its heat maps (cloud/compact-look-2, tests/test_look2.py), 256 rows.

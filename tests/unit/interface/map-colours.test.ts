@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { systemMap } from '../../../src/session/system-map';
 import { GREEN } from '../../../src/ui/screen';
-import { encode, oklab, type RGB } from '../../../src/engine/camera/observe/dark-matter-look';
+import { encode, oklab, type RGB } from '../../../src/photometric/observe/dark-matter-look';
 import { labOf, portraitLight, separation, systemColours } from '../../../src/ui/map-colours';
 import { KEPT } from '../../../src/universe/systems/kept';
 import { makeSystem } from '../../../src/universe/systems/make';

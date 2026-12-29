@@ -1,7 +1,7 @@
 /** The maps of a world, opened from the info view: their names, and the one that is lit laid flat with its scale. It comes with the engine. */
-import { arrows, coloursOf, flat, lay, marks, placeAt, pointAt, toward, valueAt, type Laying } from '../kinds/planet/maps/flat';
-import type { Group, WorldMap } from '../kinds/planet/maps/record';
-import type { V3 } from '../core/sunlight';
+import { arrows, coloursOf, flat, lay, marks, placeAt, pointAt, toward, valueAt, type Laying } from '../photometric/body/maps/flat';
+import type { Group, WorldMap } from '../photometric/body/maps/record';
+import type { V3 } from '../photometric/body/light';
 import type { Digicam, Dir, Duty } from './digicam';
 import { ROW, room, type Frame, type Laid } from './paint';
 import type { Row } from './rows';
@@ -70,13 +70,13 @@ export class MapsPage {
   /** Where one is over this world. */
   here(): Place | null { const o = this.m.engine!.overWorld(); return o && [o.lat, o.lon]; }
   /** Goes to a place by the way a typed one goes. */
-  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; to.run!(); m.touch(); }
+  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; m.mode = 'fly'; to.run!(); m.touch(); }
   duty(): Record<Dir, Duty> {
     const m = this.m, p = m.page!, n = this.rows().length, none: Duty = ['', null], go = (d: number) => () => { p.row += d; m.sound('move'); m.touch(); };
     const map = this.now, near = (d: number) => { const g = this.groups, i = g.indexOf(this.open_!) + d; return g[i]; }, side = (d: number): Duty => !map ? none : map.along && this.open_ !== OVER ? [d > 0 ? ({ depth: 'Deeper', month: 'Later', age: 'Earlier' } as const)[map.along.of] : '', map.along.names[this.at(map) + d] ? () => this.walk(map, d) : null] : [d > 0 && near(1) ? 'Group' : '', near(d) ? () => this.group(near(d)) : null];
     if (!this.picking) return { left: side(-1), right: side(1), up: ['', p.row > 0 ? go(-1) : null], down: ['Next', p.row < n - 1 ? go(1) : null], set: !n ? none : this.open_ === OVER ? (x => [x.on ? 'Off' : 'On', x.run] as Duty)(this.shows[p.row - this.maps.length]!) : ['Place', () => this.pick()] };
     const by = (x: number, y: number) => (again: boolean) => { const k = again ? RUN : NUDGE, [lat, lon] = this.mark!; this.mark = [Math.max(-90, Math.min(90, lat + y * k)), ((lon + x * k + 540) % 360) - 180]; m.touch(); };
-    return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, 1)], down: ['', by(0, -1)], set: ['Mark', () => this.go(this.mark!), 'ok'] };
+    return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, 1)], down: ['', by(0, -1)], set: ['Go', () => this.go(this.mark!), 'ok'] };
   }
 
   draw(d: Dots, f: Frame, laid: Laid) {

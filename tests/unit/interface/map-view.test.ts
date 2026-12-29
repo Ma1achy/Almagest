@@ -1,6 +1,6 @@
 import { inks, mapColours } from './map-ink';
 import { expect, it } from 'vitest';
-import { MILKY_WAY_SCENARIO_ID } from '../../../src/makers/galaxy/milky-way';
+import { MILKY_WAY_SCENARIO_ID } from '../../../src/photometric/milky-way';
 import { GREEN, measure } from '../../../src/ui/screen';
 import { KIND_ICON, KIND_LABEL, MAP_KINDS } from '../../../src/ui/chart';
 import { placeAt } from '../../../src/engine/way';
@@ -9,23 +9,10 @@ import { Glass } from '../../../src/ui/glass';
 import { brackets, toDots } from '../../../src/ui/over';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
-import { Pilot, STILL } from '../../../src/ui/controls/pilot';
+import { Pilot, STILL } from '../../../src/controls/pilot';
 import { add, facing, len, turned, unit, type Rows, type V3 } from '../../../src/ui/travel';
 import { starsRound } from './held-stars';
 import { rig } from './rig';
-import { scenePoint } from '../../../src/ui/map-targets';
-import { KEPT } from '../universe-fake';
-
-/** Galaxies as the universe would answer with them: the map has no list of its own to fall back on. */
-function withGalaxies(r: ReturnType<typeof rig>) {
-  const e = r.engine, flown: (number | undefined)[] = [];
-  const names = [...Array(8).keys()].map(i => ({ key: 'g' + i, kind: 'spiral', where: { galaxy: KEPT[i % KEPT.length]!.at },
-    sceneAt: [3 * Math.cos(i), 3 * Math.sin(i), i % 3 - 1] as V3 }));
-  Object.assign(r.session, { universe: { ready: true, stage: { key: 'home' }, halt() {},
-    targets: () => names.map(g => { const q = e.project(scenePoint(e, g.sceneAt)); return { ...g, x: q?.[0] ?? -1, y: q?.[1] ?? -1, size: 5 }; }),
-    flyTo: async (_: unknown, share?: number) => { flown.push(share); return null; }, record: async () => null } });
-  return flown;
-}
 
 function begun(scene: string) { const r = rig(720, 450); r.m.attach(r.engine); r.engine.loadScene(scene); r.run(20); r.m.wake(); r.m.act('map'); r.engine.toStep(1); r.m.wake(); return r; }
 it('1. keeps map and player as two independent cameras switched at once by M', () => {
@@ -82,7 +69,6 @@ it('2. turns, zooms, pans and flies freely across all sizes without waiting for 
   expect(planetId).not.toBe('');
   const e = r.engine, c = r.session.camera;
   Object.assign(r.session.renderer, { heldStars: () => starsRound(r) });
-  withGalaxies(r);
   e.goAtOnce({ id: planetId, name: e.sphereName(planetId), distance: 0 });
   r.m.act('map');
   expect(e.trip).toBeNull();
@@ -226,7 +212,7 @@ it('4. gives each body its own colour and each of the 6 kinds its own icon, orde
   }
   for (const ship of e.shipsAround()) {
     const actual = placeAt(ship.place, r.session.clock.now, 1);
-    const expected = add(sm0.bodies.find(b => b.id === ship.about)!.at, [...actual.offset]);
+    const expected = add(e.sphere(ship.about)!.position, [...actual.offset]);
     expect(len(add(ship.at, expected, -1))).toBeLessThan(.01);
   }
   const planetOrbit = sm0.orbits.find(o => o.kind === 'planet')!;
@@ -349,10 +335,8 @@ it('6. marks a pressed thing and tells what it is, keeps a solid/dashed sky fram
   };
   const topEdgeRuns = () => {
     const scr = e.pickScreen(r.m.mapPick!)!;
-    // The frame's own rounding (map-mark.ts edges), so a hair below a half does not move it.
-    const half = (v: number) => Math.round(2 * v) / 2;
-    const cx = Math.round(half(scr[0] * 720 / c.width - .5));
-    const yTop = Math.floor(half(scr[1] * 450 / c.height - .5)) - 7;
+    const cx = Math.round(scr[0] * 720 / c.width - .5), cy = Math.round(scr[1] * 450 / c.height - .5);
+    const yTop = cy - 8;
     let lit = 0, gaps = 0, prev = false;
     for (let x = cx - 7; x <= cx + 7; x++) {
       const on = r.dots.data[yTop * 720 + x] === GREEN;
@@ -473,20 +457,20 @@ it('uses the accepted size, camera and time for a map body, its mark and its orb
   }
 });
 
-it('offers both ways to a galaxy, the flight and at once, with no invented orbital preview', () => {
-  const r = rig(720, 450), e = r.engine;
-  r.m.attach(e); e.loadScene(MILKY_WAY_SCENARIO_ID); r.run(2);
-  const flown = withGalaxies(r);
-  r.m.wake(); r.m.act('map'); e.toStep(1); r.m.wake();
-  const galaxy = e.galaxiesAround()[0]!;
+it('offers both ways to a galaxy and uses the same end pose, with no invented orbital preview', () => {
+  const r = begun(MILKY_WAY_SCENARIO_ID), e = r.engine, c = r.session.camera;
+  const galaxy = e.galaxiesAround().find(g => g.sizePx > 0) ?? e.galaxiesAround()[0]!;
   const pick = { galaxy, name: galaxy.name, distance: galaxy.distance };
+  const player = structuredClone(e.you()!);
   r.m.mapPick = pick; r.m.goPick();
   expect(r.m.journey!.list!.lines).toEqual([]);
   r.press('journey-way-0');
-  expect(e.mapped).toBe(false);
+  const flight = c.goToFlight!;
+  expect(flight.startPos).toEqual(player);
   r.m.map(); r.m.mapPick = pick; r.m.goPick(); r.press('journey-now');
-  expect(e.mapped).toBe(false);
-  expect(flown).toEqual([0, 1]);
+  expect(c.goToFlight).toBeNull();
+  expect(c.flyPos).toEqual(flight.endPos);
+  expect(c.flyQuat).toEqual(flight.endQuat);
 });
 
 it('keeps a mark through camera changes and drops it on entering a different system', () => {

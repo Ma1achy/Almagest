@@ -5,7 +5,7 @@ import { Book, type News } from '../guide/keep';
 import { leaf } from '../guide/open';
 import { bodyOfPage, ourSystems } from '../guide/ours';
 import type { Picture, Sight } from '../guide/seen';
-import { findOf, nodsGuide } from '../guide/nods/guide';
+import { findOf, nodsGuide } from '../nods/guide';
 import { bodyOf, stars, type StarSystem } from '../universe/systems/record';
 import { starKind } from '../search/find';
 import type { Digicam, Dir, Duty } from './digicam';
@@ -90,7 +90,7 @@ export class GuidePage {
   tell() { const id = this.atlas; if (id) this.m.open('leaf', { slot: 'atlas|' + id }, true); }
   private world(id: string) {
     if (this.words?.id === id) return this.words;
-    if (this.coming !== id) { this.coming = id; import('../guide/atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
+    if (this.coming !== id) { this.coming = id; import('../atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
     return null;
   }
   /** The page's words, and the picture that opened it. */

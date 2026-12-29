@@ -1,7 +1,7 @@
 /** What lies over the scene once the engine runs: marks of flight and the ball, the gauge of the light, the way of the light, the album. It comes with the engine. */
-import type { ActionId } from './controls/actions';
+import type { ActionId } from '../controls/actions';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { brackets, toDots } from './map-mark';
 export { brackets, skyMark, toDots } from './map-mark';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
@@ -9,11 +9,7 @@ import type { Row } from './rows';
 import { follow, scrollBar } from './scroll-bar';
 import * as say from './say';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
-import { needle, outline } from './strip';
 import { add, cross, dot, len, unit, type V3 } from './travel';
-export { flying, thumbRing, touchMove } from './flight-signs';
-export { tools, thumbTools } from './tool-signs';
-export { SheetHand } from './sheet';
 
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
@@ -41,7 +37,7 @@ export function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, f
 
 /** The picture just taken, small at the lower left with how its light is spread, its number and its time. */
 export function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
-  const p = m.fresh!, x = f.from + (f.narrow ? 8 : 25), y = (f.form !== 'wide' ? f.bottom - 4 : f.H - 28) - 48, w = 77, h = 48, X = x + w + 5;
+  const p = m.fresh!, x = f.narrow ? 8 : 25, y = (f.narrow ? f.bottom - 4 : f.H - (f.H < 330 ? 38 : 28)) - 48, w = 77, h = 48, X = x + w + 5;
   if (y < 20) return;
   if (p.small) d.insets.push({ image: p.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2, part: m.freshPart });
   d.frame(x, y, w, h, WHITE);
@@ -112,18 +108,18 @@ export function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid, bare
     // One unbroken line, in the right half: the left one is for the colours.
     const now = Math.round(x + w / 2 + 3 + 4 * Math.sin(turn)); d.rect(Math.min(was, now), y + j, Math.abs(now - was) + 1, 1, WHITE); was = now;
   }
-  const box = { x, y, w, h }; outline(d, box);
+  d.frame(x - 1, y - 1, w + 2, h + 2, WHITE);
   const film = e.session.obs.filmDevice && e.session.obs.filmDevice !== 'telescope', seen = e.channels();
-  const um = seen[1]!.um, mark = at(height(um)), ends = seen.map(c => [c.um * Math.exp(-c.width / 2), c.um * Math.exp(c.width / 2)] as const);
+  const um = seen[1]!.um, needle = at(height(um)), ends = seen.map(c => [c.um * Math.exp(-c.width / 2), c.um * Math.exp(c.width / 2)] as const);
   if (!bare) d.textEnd(film ? 'Film' : say.region(um) + ' ' + say.wavelength(um), f.right, y - 20);
   d.text('Gamma', x + w + 5, y + 1); d.text('Radio', x + w + 5, y + h - 8);
   if (!film) {
     // Inside, at the left: which colour of the picture stands for which light.
     const from = Math.min(...ends.map(v => at(height(v[0])))), to = Math.max(...ends.map(v => at(height(v[1])))); d.rect(x, from - 1, 8, to - from + 3, BLACK);
     seen.forEach((_, i) => { const a = at(height(ends[i]![0])), b = at(height(ends[i]![1])); d.rect(x + 1 + i * 2, Math.min(a, b), 2, Math.max(2, Math.abs(b - a) + 1), [RED, LEAF, BLUE][i]!); });
-    needle(d, box, height(um), true);
+    d.rect(x - 5, needle, w + 10, 1, WHITE); d.rect(x + w + 4, needle - 1, 1, 3, WHITE);
     // The shortest and the longest light that is seen, clear of each other.
-    const least = Math.min(...ends.map(v => v[0])), most = Math.max(...ends.map(v => v[1])), a = Math.min(at(height(least)), mark - 8), b = Math.max(at(height(most)), mark + 8);
+    const least = Math.min(...ends.map(v => v[0])), most = Math.max(...ends.map(v => v[1])), a = Math.min(at(height(least)), needle - 8), b = Math.max(at(height(most)), needle + 8);
     if (!bare) { d.textEnd(say.wavelength(least), x - 9, a - 3); d.textEnd(say.wavelength(most), x - 9, b - 3); }
   }
   let last = -1;
@@ -140,7 +136,6 @@ export function letters(d: Dots, m: Digicam, f: Frame, signs: readonly { id: Act
   const lines = [[whole ? one('Move', 'move:whole') : one('Move', 'move:up', 'move:left', 'move:down', 'move:right'), one('Height', 'rise:+', 'rise:-'), one('Roll', 'roll:-', 'roll:+')], [one('Faster', 'fast'), one('Stop', 'stop'), one('Level', 'level'), one('Look', 'look')], [one('Shutter', 'shutter'), one('Places', 'places'), one('Find', 'find'), one('Map', 'map'), one('Hide', 'hide')]];
   lines.forEach((l, i) => { let x = 24; const y = f.H - 31 - (2 - i) * 15; for (const [caps, text] of l) { if (!caps.length) continue; for (const c of caps) x += cap(d, c, x, y - 2) + 1; d.text(text, x + 2, y); x += measure(text) + 11; } });
 }
-
 export function firstKeys(d: Dots, m: Digicam, f: Frame) {
   if (f.narrow || f.H < 330) return;
   const go = m.hand === 'keys' ? ['up', 'left', 'down', 'right'].map(id => m.sign('move:' + id)).filter(Boolean) : [];
@@ -191,7 +186,7 @@ export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
 
 /** The goal of a flight, or what lies ahead of the middle: green brackets, name, distance and how long at this pace. */
 function aimed(d: Dots, m: Digicam, e: Engine) {
-  if (!e.system || e.walking || m.aimed()) return;
+  if (!e.system || m.mode === 'walk' || m.aimed()) return;
   const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
   if (!goal || m.mapPick?.id && m.mapPick.id === goal.t.id) return;
   const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;

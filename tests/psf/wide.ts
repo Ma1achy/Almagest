@@ -1,7 +1,6 @@
-import { TelescopePass } from '../../src/engine/gpu/telescope';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
-import { telescopeKernels, type OpticalGrid } from '../../src/engine/camera/observe/psf';
+import { TelescopePass } from '../../src/photometric/gpu/telescope';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/photometric/generated/config';
+import { telescopeKernels, type OpticalGrid } from '../../src/photometric/observe/psf';
 import { read } from './read';
 
 // Wide kernels reach past a quarter of the longest transform (256 pixels).
