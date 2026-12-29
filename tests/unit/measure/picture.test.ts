@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { difference, flicker, ghosting } from '../../../src/app/measure/picture';
-import type { Picture } from '../../../src/app/measure/picture-data';
+import { difference, flicker, ghosting, type Picture } from '../../../src/app/measure/picture';
 import { chance } from '../../../src/app/measure/stats';
 
 const W = 216, H = 162;

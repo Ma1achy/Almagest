@@ -58,7 +58,7 @@ export class VtResidency {
   /** Nodes the last select wanted but could not give a dust brick (diagnostics). */
   missing = { dust: new Set<number>() };
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
-  constructor(readonly tree: VtTree, readonly pool: Pick<VtPool, 'alloc' | 'free' | 'dustUsed'>, readonly maxLevel: number) {}
+  constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
 
   /** Forget a system's nodes and give back their bricks, before the tree takes it out. */
   drop(system: number): void {

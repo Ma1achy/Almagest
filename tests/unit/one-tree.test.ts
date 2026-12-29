@@ -7,14 +7,10 @@ import { VT_BUDGET, VT_CONTENT_CAP } from '../../src/engine/volume/scene';
 import type { VtPool } from '../../src/engine/volume/pool';
 import { TreeFrame, TreeMotion } from '../../src/engine/volume/tree-frame';
 import { treeBudget } from '../../src/engine/volume/tree-budget';
-import { debugTree, treePicture, wholeTree } from '../../src/engine/volume/scene-look';
-import { treeUse } from '../../src/engine/debug-overlay';
-import { midplanesOf } from '../../src/engine/volume/galaxy-midplanes';
-import { FlatTree } from '../../src/engine/volume/flat-tree';
-import { placedFrame } from '../../src/engine/volume/origin';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { VtNodeWord } from '../../src/engine/volume/layout';
+import { debugTree, treePicture, worldPoint } from '../../src/engine/volume/scene-look';
+import { treeLabels } from '../../src/engine/debug-overlay';
+import { attachPrims } from '../../src/engine/volume/prims';
+import { VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
 import { visitCells, walkOctree, type CellWindow } from '../../src/universe/octree';
 import { starCells } from '../../src/makers/galaxy/subsystems/star-cells';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
@@ -55,8 +51,7 @@ function scene(count: number, room?: number) {
     content.push({ level: () => VT_CONTENT_CAP, holds: (lo, edge) => lo[2] < 1.15 && lo[2] + edge > -1.15, full: () => false });
   }
   const places = content.map((_, i) => ({ ...VT_IDENTITY, centre: [-tree.systems[i]![12]!,0,0] as V3 }));
-  const frames = places.map((p, i) => placedFrame(galaxy, p, 'scene/' + i));
-  return { tree, res, content, places, frames };
+  return { tree, res, content, places };
 }
 
 function fingerprint(...arrays: (Float32Array | Uint32Array)[]) {
@@ -95,7 +90,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     expect(digest()).toBe(first);
     return first;
   });
-  expect(cuts).toEqual(['898e74e2', 'd0a4e29d', '2473d5fb', 'e1a0ae85']);
+  expect(cuts).toEqual(['3d6beb79', 'a88b2fe2', '467eb0ca', '2d7fc9b4']);
 }, 60000);
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {
@@ -190,38 +185,26 @@ it('shows placed content and reports the occupied device bytes against the same 
   expect(stars.cells.length).toBeLessThanOrEqual(stars.drawn);
   const dustUsed = Math.ceil(jobs.length / 3);
   const volume = { poolStats: () => ({ nodes: tree.count, dustUsed }),
-    debugTree: (channel: 'dust' | 'gas' | 'ionised') => debugTree(sc, channel), wholeTree: () => wholeTree(sc) };
+    debugTree: (channel: 'dust' | 'gas' | 'ionised') => debugTree(sc, channel) };
   const picture = treePicture('stars', volume, stars, room);
   expect(picture.used.bytes).toBe(tree.count * 80 + dustUsed * 2 * 18**3 + stars.drawn * 68);
   expect(room.bytes).toBe(65536 * 80 + 768 * 2 * 18**3 + 64 * 68);
-  expect(treeUse(picture).join(' ')).toContain(`Bytes ${picture.used.bytes} / ${room.bytes}`);
-  const placed = sc.frames[1]!;
+  expect(treeLabels('stars', picture).join(' ')).toContain(`Bytes ${picture.used.bytes} / ${room.bytes}`);
+  expect(treeLabels('stars', picture).join(' ')).toContain('L1 ×');
+  const placed = sc.places[1]!;
+  placed.rotation = [0,-1,0,1,0,0,0,0,1];
+  placed.scale = 2;
+  expect(worldPoint([1,2,3], placed)).toEqual([7,-2,6]);
   expect(debugTree(sc, 'dust').some(n => n.place === placed)).toBe(true);
   expect(debugTree(sc, 'ionised')).toEqual([]);
-  const child = tree.splitSum(tree.roots[1]!.first);
+  attachPrims(tree, 1, [{ kind: VtPrimKind.HII, centre: [.1,.1,.1], lo: [.05,.05,.05], hi: [.2,.2,.2] }]);
+  const ionised = debugTree(sc, 'ionised');
+  expect(ionised).toHaveLength(1);
+  expect(ionised[0]!.place).toBe(placed);
+  attachPrims(tree, 1, []);
+  expect(debugTree(sc, 'ionised')).toEqual([]);
+  const child = tree.splitSum(ionised[0]!.owner);
   tree.setWord(child, VtNodeWord.sum, 1);
   expect(debugTree(sc, 'ionised').map(n => n.owner)).toEqual([child]);
   expect(debugTree(sc, 'dust').some(n => n.owner === child)).toBe(false);
 });
-
-it('gives the bare picture the bricks and stars of the photograph, and a box round all of them', () => {
-  const { params } = findScenario('milky_way')!, data = generateProceduralSplats({ ...params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10 });
-  const flat = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data)), stars = new CameraStarfieldRefiner();
-  stars.setWorkerContext('disc', data.structureCtx);
-  const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
-  stars.updateDynamicOctree(inside, records, weights, 0, weights.length, true, undefined, 0, view => flat.gather(view));
-  const visited = flat.select(inside, 2 / Math.fround(cameraFocalPx(inside)));
-  expect(visited).toBe(flat.tree.count);
-  expect(stars.cells.some(c => c.owner >= 0)).toBe(true);
-  const alone = new TreeFrame(), again = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data));
-  alone.fills(again, cameraEye(inside), [0,0,0], 2 / Math.fround(cameraFocalPx(inside)), 1);
-  expect(flat.debugTree('dust')).toEqual(again.debugTree('dust'));
-  const { nodes, bounds } = flat.wholeTree();
-  expect(nodes).toHaveLength(flat.tree.count);
-  expect(bounds).toHaveLength(1);
-  const { low, high } = bounds[0]!;
-  for (const { lo, edge } of nodes) for (let k = 0; k < 3; k++) {
-    expect(lo[k]).toBeGreaterThanOrEqual(low[k]!);
-    expect(lo[k]! + edge).toBeLessThanOrEqual(high[k]!);
-  }
-}, 60000);

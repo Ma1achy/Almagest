@@ -2,9 +2,7 @@ import { enclosed } from '../../tools/instrument-audit/miri-apertures';
 import { detectorTap } from './detector';
 import { TelescopePass } from '../../src/engine/gpu/telescope';
 import { computeCameraPixelScaleArcsec, atRotator, type PhysicalCameraConfig } from '../../src/engine/camera/camera-optics';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS, SURVEY_PRESETS } from '../../src/engine/config';
 import type { OpticalGrid } from '../../src/engine/camera/observe/psf';
 import { measure } from './measure';
 

@@ -13,9 +13,10 @@ export class MarchView {
     this.scale = small && 2 * small < height ? 2 * small / height : 1;
     return { halfW: Math.max(1, Math.ceil(width * this.scale / 2 - 1e-9)), halfH: this.scale < 1 ? small : Math.max(1, Math.ceil(height / 2)) };
   }
-  of(observation: Float32Array, camera: CameraState): CameraState {
+  write(queue: GPUQueue, picture: GPUBuffer, observation: Float32Array<ArrayBuffer>, camera: CameraState): CameraState {
     this.values.set(observation);
     for (const at of [HALF_WIDTH_AT, HALF_HEIGHT_AT, FOCAL_AT]) this.values[at] = observation[at]! * this.scale;
+    queue.writeBuffer(picture, 0, observation); queue.writeBuffer(this.buffer!, 0, this.values);
     return this.scale === 1 ? camera : { ...camera, width: camera.width * this.scale, height: camera.height * this.scale };
   }
 }

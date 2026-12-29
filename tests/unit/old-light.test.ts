@@ -1,8 +1,7 @@
 /** Numbers of cloud/engine-light e6a4ee21, worked out there by these same lines, and here. The files came over whole, so the tolerance is that of nine written digits. */
 import { expect, it } from 'vitest';
-import { beside, stand } from '../../src/engine/body/standing';
-import { lampTable } from '../../src/engine/body/lamps';
-import { shining, type Lamp } from '../../src/engine/body/lamp';
+import { beside, stand } from '../../src/engine/body/arrive';
+import { lampTable, shining, type Lamp } from '../../src/engine/body/lamps';
 import { laySheets } from '../../src/engine/body/sunview';
 import type { V3 } from '../../src/core/sunlight';
 

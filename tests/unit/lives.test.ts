@@ -1,5 +1,5 @@
 /** What the search says of life on a world (universe/lives.ts), beside the world itself, grown. */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { landOf, taken } from '../../src/makers/alien/wild/claim';
 import { closure } from '../../src/makers/flora/sites/causes/cause';
 import { causeFor, companyOf, growthOf } from '../../src/makers/flora/sites/grown';
@@ -10,7 +10,6 @@ import { livingPlanet, plantsOn } from '../../src/kinds/planet/living/of-body';
 import { globeOf } from '../../src/kinds/planet/living/relief';
 import { placed, systemFrame } from '../../src/engine/body/system';
 import { sceneFrame } from '../../src/universe/scene-frames';
-import * as common from '../../src/universe/common';
 import { NONE, withLife, type Common } from '../../src/universe/common';
 import { GROUPS, LIFE_KEYS, LIFE_WORDS, lifeOn, needs, type Life } from '../../src/universe/lives';
 import { outward } from '../../src/engine/body/system';
@@ -53,21 +52,11 @@ describe('what lives where', () => {
       }
       const name = `${s.spec.seed} ${b.id}`; if (!green && sure(life, 'plants')) bare.push(name); if (!woods && sure(life, 'forests')) treeless.push(name); if (land && !held) thin.push(`${name} ${land.name}`);
     }
-    console.log('BARE', bare.length, bare.join('; '), 'TREELESS', treeless.join('; '), 'THIN', thin.length, thin.join('; ')); expect(bare).toEqual([]); expect(treeless).toEqual([]); thinAll.push(...thin); expect(thinAll.length, 'may only fall: ticket lands-fit').toBeLessThanOrEqual(18);
+    console.log('BARE', bare.length, bare.join('; '), 'TREELESS', treeless.join('; '), 'THIN', thin.length, thin.join('; ')); expect(bare).toEqual([]); expect(treeless).toEqual([]); thinAll.push(...thin); expect(thinAll.length).toBeLessThan(8);
   }, 1200000);
   it('is the same however often and in whatever order it is asked, and leaves the record alone', () => {
     const s = systems.find(q => q.bodies.some(b => lifeOn(q, b, ALL)?.imagined))!, before = JSON.stringify(s), a = s.bodies.map(b => JSON.stringify(lifeOn(s, b, ALL))); s.bodies.forEach(b => lifeOn(s, b, NONE)); expect([...s.bodies].reverse().map(b => JSON.stringify(lifeOn(s, b, ALL))).reverse()).toEqual(a); expect(JSON.stringify(s)).toBe(before);
     for (const b of s.bodies) { expect(lifeOn(s, b, NONE)?.imagined).toBeUndefined(); expect(lifeOn(s, b, NONE)?.peoples).toBeUndefined(); expect(lifeOn(s, b, NONE)?.ordinary).toEqual(lifeOn(s, b, ALL)?.ordinary); }
-  });
-  it('marks locked ocean worlds whose small warm cap may lie in the sea as uncertain rather than sure', () => {
-    for (const [seed, id] of [[52694, 'B2'], [53808, 'B6']] as const) {
-      const s = systems[seed - 52000]!, b = s.bodies.find(x => x.id === id)!;
-      const p = livingPlanet(withLife(s, ALL), b), life = lifeOn(s, b, ALL)!;
-      expect(p.still).toBe(true);
-      expect(p.water).toBeGreaterThan(0.9);
-      expect(plantsOn(p)).toEqual({ green: 'may', woods: 'may' });
-      expect(life.may).toEqual(expect.arrayContaining(['plants', 'forests']));
-    }
   });
 });
 describe('the words', () => {
@@ -76,17 +65,7 @@ describe('the words', () => {
     for (const k of LIFE_KEYS) { expect(LIFE_WORDS[k].label).not.toBe(''); for (const g of LIFE_WORDS[k].answered) expect(LIFE_WORDS[k].of as readonly string[]).toContain(g); }
     expect(needs('plants', NONE)).toBeNull(); expect(needs('fungi', NONE)).toBe('imagined'); expect(needs('stations', { imagined: 1, peoples: 0 })).toBe('peoples'); expect(needs('ships', SOME)).toBeNull(); expect(needs('animals', NONE)).toBeNull();
   });
-  it('ask for the carriers only once per system across all its bodies', () => {
-    const fresh = specs.map(makeSystem);
-    const carriers = vi.spyOn(common, 'withLife');
-    try {
-      let worlds = 0;
-      for (const s of fresh) {
-        for (const b of s.bodies) if (lifeOn(s, b, ALL)) worlds++;
-        expect(carriers).toHaveBeenCalledTimes(1);
-        carriers.mockClear();
-      }
-      expect(worlds).toBeGreaterThan(0);
-    } finally { carriers.mockRestore(); }
+  it('come fast: thousands of stars a second beside the making of their systems', () => {
+    const fresh = specs.map(makeSystem), t0 = performance.now(); let n = 0; for (const s of fresh) for (const b of s.bodies) if (lifeOn(s, b, ALL)) n++; const ms = performance.now() - t0; console.log('LIFE', n, 'worlds of', fresh.length, 'stars', (ms / fresh.length * 1000).toFixed(1), 'us a star'); expect(ms / fresh.length).toBeLessThan(1);
   });
 });

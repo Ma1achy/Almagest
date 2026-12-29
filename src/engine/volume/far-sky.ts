@@ -11,7 +11,6 @@ import { computePipeline } from '../gpu/pipelines';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, mat3ToQuat, type CameraState } from '../../core/camera';
 import { CLOSURE_DEFAULTS, LIGHT, PIECE_SLOT, pieces, U_FLOATS, writeObsCamera, type ClosureHost, type ClosurePipes, type ClosureScene, type Pieces } from './closure';
 import { DV_HII_READS, DV_READS } from './reads';
-import { placeOf, faceAxes } from './sky-face';
 
 export const TILE = 64, EDGE = 2, SLOT = TILE + 2 * EDGE;
 /** DvAcc of dust-volume-march.wgsl. */
@@ -47,6 +46,19 @@ export interface FarSkyOptions {
   slots: number;
 }
 export const FAR_SKY: FarSkyOptions = { on: false, tiles: 4, turning: 4, points: 4, slots: 384 };
+
+/** Rows of a face's camera: x, y, and backwards, as cameraRotationMatrix gives them. Face 2a + s looks along axis a, backwards where s = 1. */
+export function faceAxes(face: number): number[] {
+  const a = face >> 1, s = face & 1 ? -1 : 1, m = new Array<number>(9).fill(0);
+  m[(a + 1) % 3] = 1; m[3 + (a + 2) % 3] = -s; m[6 + a] = -s;
+  return m;
+}
+/** Face of a direction, and its place there from 0 to 1 (fs_place). */
+export function placeOf(d: readonly number[]): { face: number; u: number; v: number } {
+  const m = d.map(Math.abs), a = m[1]! > m[0]! && m[1]! >= m[2]! ? 1 : m[2]! > m[0]! ? 2 : 0, s = d[a]! < 0 ? -1 : 1;
+  const half = (x: number) => Math.min(1, Math.max(0, 0.5 * x / Math.max(m[a]!, 1e-300) + 0.5));
+  return { face: 2 * a + (s < 0 ? 1 : 0), u: half(d[(a + 1) % 3]!), v: half(-s * d[(a + 2) % 3]!) };
+}
 /** A tile's name: level, face, row, column. */
 export const nameOf = (level: number, face: number, x: number, y: number) => ((level << 27) | (face << 24) | (y << 12) | x) >>> 0;
 export const partsOf = (name: number) => ({ level: name >>> 27, face: (name >>> 24) & 7, y: (name >>> 12) & 4095, x: name & 4095 });
@@ -76,9 +88,6 @@ export function tilesInView(camera: CameraState, level: number): { seen: number[
   return { seen: [...seen], round: [...round] };
 }
 export const floorTiles: readonly number[] = Array.from({ length: 6 * 4 ** FLOOR }, (_, i) => { const n = 2 ** FLOOR, q = i % (n * n); return nameOf(FLOOR, Math.floor(i / n / n), q % n, Math.floor(q / n)); });
-
-/** Tiles a picture needs, whichever way it looks: a tile covers so many of its pixels. Fitted over every lens and direction (tests/unit/far-sky.test.ts), with room for those asked for outside the view. */
-export const roomFor = (pixels: number, most: number): number => Math.min(most, ACROSS * Math.ceil((160 + 9e-4 * pixels) / ACROSS));
 
 const hash = (name: number) => (Math.imul(name, 0x9e3779b1) >>> 16) % MAP;
 /** The table the shader searches: pairs of name and slot. */
@@ -146,8 +155,8 @@ export class FarSky {
   private drawn = '';
 
   constructor(private readonly dev: GPUDevice, private readonly host: ClosureHost, private readonly scene: Pick<ClosureScene, 'clip' | 'sampler' | 'peak' | 'starMap' | 'starLayers' | 'mapSampler' | 'blue'>,
-    private readonly pipes: Pick<ClosurePipes, 'buildL' | 'uL' | 'buildPipe'>, private readonly readPipe: GPUComputePipeline, readonly options: FarSkyOptions, readonly room = options.slots) {
-    const slots = Math.min(2 * ACROSS * ACROSS, room), rows = Math.ceil(slots / ACROSS), U = GPUTextureUsage;
+    private readonly pipes: Pick<ClosurePipes, 'buildL' | 'uL' | 'buildPipe'>, private readonly readPipe: GPUComputePipeline, readonly options: FarSkyOptions) {
+    const slots = Math.min(2 * ACROSS * ACROSS, options.slots), rows = Math.ceil(slots / ACROSS), U = GPUTextureUsage;
     this.free = Array.from({ length: slots }, (_, i) => slots - 1 - i);
     const store = (label: string, format: GPUTextureFormat) => dev.createTexture({ label, format, size: [ACROSS * SLOT, rows * SLOT, LAYERS], usage: U.TEXTURE_BINDING | U.COPY_DST });
     this.light = store('far sky light', 'rgba16float'); this.dist = store('far sky distance', 'r32float');
@@ -335,22 +344,6 @@ export class FarSky {
   }
   /** Rows [y0, y0 + rows) of one march; `draw` draws any even stretch of them. Wrapped by captures on a shared chip as closure.ts's is (tools/gpu-safe/hook.mjs). */
   private marchRows(pass: GPUComputePassEncoder, _pipe: GPUComputePipeline, y0: number, rows: number, _width: number, draw: (pass: GPUComputePassEncoder, y: number, rows: number) => void): void { draw(pass, y0, rows); }
-
-  sources(camera: CameraState, version: number | string) {
-    const eye = cameraEye(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
-    const current = this.versions.get(version), level = this.level;
-    return (x: number, y: number): import('./ray-reuse').RaySource => {
-      const u = (2 * x + 1 - camera.width / 2) / focal, v = (2 * y + 1 - camera.height / 2) / focal;
-      const dir = [0, 1, 2].map(i => r[i]! * u + r[3 + i]! * v - r[6 + i]!);
-      for (let l = level; l >= FLOOR; l--) {
-        const tile = tileOf(dir, l), found = this.tiles.get(tile);
-        if (!found) continue;
-        const age = Math.hypot(...eye.map((n, i) => n - found.eye[i]!)) * TILE / 2 * 2 ** level / HELD_AT;
-        return { source: l === level ? 4 : 5, tile, age, motionPx: NaN, stale: found.version !== current || age > 1 };
-      }
-      return { source: 6, age: NaN, motionPx: NaN, stale: true };
-    };
-  }
 
   private show(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, eye: readonly number[], level: number): void {
     const r = cameraRotationMatrix(camera), f = cameraFrame(camera), u = new Float32Array(U_FLOATS);

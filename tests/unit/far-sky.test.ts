@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../src/core/camera';
-import { EDGE, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, roomFor, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
-import { faceAxes, placeOf } from '../../src/engine/volume/sky-face';
+import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
 import { sunPose } from '../../src/makers/galaxy/milky-way';
 import { resolveShaderImports } from '../../src/engine/shader-imports';
 import { DustVolume } from '../../src/engine/volume/dust-volume';
@@ -46,14 +45,6 @@ describe('the far sky: directions and tiles', () => {
     expect(seen.length + floorTiles.length).toBeLessThan(FAR_SKY.slots / 2);
     expect(round.some(t => seen.includes(t))).toBe(false);
   });
-  it('has room for all that a small picture may ask for, and for a large one all that is allowed', () => {
-    for (const [width, height] of [[400, 250], [250, 400], [480, 300], [560, 350], [640, 400]] as const) for (let k = 0; k < 60; k++) {
-      const q = [0, 1, 2, 3].map(() => random() - .5), c = { ...camera, width, height, flyQuat: unit(q), fovYDeg: 8 * 2 ** (random() * 3.9), sensorShortMm: undefined, focalLength_mm: undefined } as unknown as CameraState, level = levelOf(c);
-      const all = new Set([level, ...level - 2 > 1 ? [level - 2] : []].flatMap(l => { const v = tilesInView(c, l); return [...v.seen, ...v.round]; }).concat(floorTiles));
-      expect(all.size + 64, `${width} x ${height}, level ${level}`).toBeLessThanOrEqual(roomFor(width * height, 1e9));
-    }
-    expect(roomFor(720 * 450, FAR_SKY.slots)).toBe(FAR_SKY.slots); expect(roomFor(400 * 250, FAR_SKY.slots)).toBeLessThan(FAR_SKY.slots);
-  }, 60_000);
   it('covers all directions with the floor', () => {
     expect(floorTiles.length).toBe(24); expect(new Set(floorTiles).size).toBe(24);
     for (const t of floorTiles) { const p = partsOf(t); expect(nameOf(p.level, p.face, p.x, p.y)).toBe(t); expect(p.face).toBeLessThan(6); expect(Math.max(p.x, p.y)).toBeLessThan(2); }

@@ -1,10 +1,12 @@
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, pixelFootprint, type CameraState } from '../../../core/camera';
 import { smoothstep01 } from '../../../core/smooth';
-import { binaryLevel, cellReach, vtCellSize, VT_LEVEL_MAX } from '../../../universe/lattice';
+import { vtCellSize, VT_LEVEL_MAX } from '../../../universe/lattice';
 import { twoRings, type Neighbourhood } from '../../../universe/octree';
-import { stellarFocus } from '../scene/stellar-focus';
 import { evalDiscWarpZ, type GalaxyStructureContext } from './galaxy-field';
 
+export const binaryLevel = 8;
+// source: camera-starfield.ts, companions extend 0.03 cell beyond the primary taper.
+const reach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
 const focusAt = (edge: number, distance: number, target: number) => smoothstep01(1.15*edge, 2.4*edge, distance) * target;
 
 export function stellarLevels(focalPx: number, targetDepth: number, distanceToGalaxy: number, near: number) {
@@ -27,11 +29,10 @@ export interface StarWindow extends Neighbourhood {
   edge: number;
   fx: number; fy: number; fz: number;
   bulge: number; scale: number; primary: boolean;
-  /** Share of a star at this distance from the eye that this level shows. */ coverage(distance: number): number;
 }
 
 export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past: number, ahead = false) {
-  const r = cameraRotationMatrix(camera), { eye, origin, shift } = cameraFrame(camera);
+  const r = cameraRotationMatrix(camera), { eye, origin, shift, axial } = cameraFrame(camera);
   const [ex, ey, ez] = eye;
   const focalPx = cameraFocalPx(camera), nearClip = Math.max(camera.nearClip ?? .012, 1.5e-4);
   const halfX = camera.width / 2, halfY = camera.height / 2;
@@ -55,15 +56,15 @@ export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past
   const disc = Math.hypot(Math.max(radial - 3.4, 0), Math.max(Math.abs(ez - mid) - height, 0));
   const sphere = ctx.wEllip > .5 ? 2.4 : Math.max(ctx.params.bulgeSize * 1.4, .22);
   const distance = Math.min(disc, Math.max(Math.hypot(radial, ez) - sphere, 0));
-  const { tOrigin: centre, tRayTarget: target, focus: focusOf } = stellarFocus(camera, distance);
+  const centre = Math.max(0, axial), plane = Math.max(0, ez / (r[8] || 1));
+  const target = centre + smoothstep01(.05, .35, Math.abs(r[8]!)) * (plane - centre);
   const levels = stellarLevels(focalPx, target, distance, nearClip);
   const miss = Math.hypot(ex - centre * r[6]!, ey - centre * r[7]!, ez - centre * r[8]!);
   const windows: StarWindow[] = [], extra: StarWindow[] = [];
   for (let level = 1; level <= Math.max(levels, 3); level++) {
-    const edge = vtCellSize(level), { tFocus: focus, coverage } = focusOf(edge);
-    if (!coverage(focus - cellReach(level) * edge)) continue;
+    const edge = vtCellSize(level), focus = focusAt(edge, distance, target);
     const fx = ex - focus * r[6]!, fy = ey - focus * r[7]!, fz = ez - focus * r[8]!;
-    const radius = (level >= binaryLevel ? .897 : .867) * edge, limit2 = (cellReach(level) * edge) ** 2;
+    const radius = (level >= binaryLevel ? .897 : .867) * edge, limit2 = (reach(level) * edge) ** 2;
     const px = (focalPx / Math.max(centre, nearClip)) * edge;
     const bulge = level <= 3 && distance < .45 && centre > 1.1*edge && centre < 3.6 && miss < 1.35 && px > 24 && px < 2900
       ? smoothstep01(24, 26, px) * (1 - smoothstep01(2600, 2900, px)) * (1 - smoothstep01(3.25, 3.6, centre)) *
@@ -77,7 +78,7 @@ export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past
         if (!primary && !intersects(x, y, z, 1, 0, 0, 0, 1.96 ** 2)) return false;
         return visible((x+.5)*edge, (y+.5)*edge, (z+.5)*edge, radius);
       });
-      return { ...cells, edge, primary, coverage, bulge, fx: x0, fy: y0, fz: z0, scale: primary ? 1 : bulge };
+      return { ...cells, edge, primary, bulge, fx: x0, fy: y0, fz: z0, scale: primary ? 1 : bulge };
     }
     if (level <= levels) windows.push(window(true));
     if (bulge) extra.push(window(false));

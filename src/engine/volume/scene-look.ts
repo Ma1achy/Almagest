@@ -6,51 +6,29 @@ import type { V3 } from './residency';
 import type { VtDebugNode, VtScene } from './scene';
 
 import type { OctreeChannel } from '../../makers/galaxy/types';
-import type { Frame } from '../../core/frames';
-import { vtCellSize } from '../../universe/lattice';
 import type { TreeCell } from '../../universe/octree';
 import { treeUse, type TreeUse } from './tree-budget';
 
-/** The outer box of a galaxy's roots, in its own frame. */
-export interface CellBounds { place: Frame; low: V3; high: V3 }
 export interface TreePicture {
   nodes: readonly VtDebugNode[];
-  bounds?: readonly CellBounds[];
   used: TreeUse;
   room: TreeUse;
 }
-type Tree = Pick<VtScene, 'tree' | 'frames'>;
-export interface TreeSource {
-  debugTree(channel: 'dust' | 'gas' | 'ionised'): VtDebugNode[];
-  wholeTree(): { nodes: VtDebugNode[]; bounds: CellBounds[] };
-  poolStats(): { dustUsed: number; nodes: number } | null;
+
+export function treePicture(channel: OctreeChannel, volume: { debugTree(c: Exclude<OctreeChannel, 'stars'>): VtDebugNode[];
+  poolStats(): { dustUsed: number; nodes: number } | null } | null, points: { cells: readonly TreeCell[]; drawn: number }, room: TreeUse): TreePicture {
+  const held = volume?.poolStats();
+  const nodes = channel === 'stars' ? points.cells : volume?.debugTree(channel) ?? [];
+  return { nodes, room, used: treeUse(held?.nodes ?? 0, held?.dustUsed ?? 0, points.drawn) };
 }
 
-export function treePicture(channel: OctreeChannel, volume: TreeSource | null, points: { cells: readonly TreeCell[]; drawn: number }, room: TreeUse): TreePicture {
-  const held = volume?.poolStats(), whole = channel === 'whole' ? volume?.wholeTree() : undefined;
-  const nodes = channel === 'stars' ? points.cells : channel === 'whole' ? [...whole?.nodes ?? [], ...points.cells] : volume?.debugTree(channel) ?? [];
-  return { nodes, bounds: whole?.bounds, room, used: treeUse(held?.nodes ?? 0, held?.dustUsed ?? 0, points.drawn) };
+export function worldPoint(p: V3, place?: VtDebugNode['place']): V3 {
+  if (!place) return p;
+  const { centre, scale, rotation: r } = place;
+  return centre.map((v, a) => v + scale * (p[0]*r[a]! + p[1]*r[a+3]! + p[2]*r[a+6]!)) as V3;
 }
 
-/** Every node there is, parents too, and the box of each galaxy's roots. */
-export function wholeTree({ tree, frames }: Tree) {
-  const nodes: VtDebugNode[] = [], bounds: CellBounds[] = [];
-  frames.forEach((place, system) => {
-    const { first, dims, lo, level } = tree.roots[system]!, edge = vtCellSize(level);
-    const visit = (n: number) => {
-      const child = tree.word(n, VtNodeWord.child);
-      const holds = child ? 'cells' : tree.word(n, VtNodeWord.dust) & VT_EMPTY ? 'nothing' : undefined;
-      nodes.push({ ...tree.box(n), level: tree.level(n), missing: false, owner: n, place, holds });
-      if (child) for (let k = 0; k < 8; k++) visit(child + k);
-    };
-    for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(first + i);
-    const low = lo.map(x => x * edge) as V3;
-    bounds.push({ place, low, high: low.map((x, a) => x + dims[a]! * edge) as V3 });
-  });
-  return { nodes, bounds };
-}
-
-export function debugTree(sc: Tree & Pick<VtScene, 'res'>, channel: 'dust' | 'gas' | 'ionised'): VtDebugNode[] {
+export function debugTree(sc: Pick<VtScene, 'tree' | 'res' | 'places'>, channel: 'dust' | 'gas' | 'ionised'): VtDebugNode[] {
   const t = sc.tree, out: VtDebugNode[] = [];
   const missing = sc.res.missing.dust;
   const regions = (1 << VtPrimKind.HII) | (1 << VtPrimKind.SUM);
@@ -59,7 +37,7 @@ export function debugTree(sc: Tree & Pick<VtScene, 'res'>, channel: 'dust' | 'ga
     if (channel === 'gas') return !child && !(t.word(n, VtNodeWord.dust) & VT_EMPTY);
     return !!sc.res.slotOf(n);
   };
-  sc.frames.forEach((place, system) => {
+  sc.places.forEach((place, system) => {
     const root = t.roots[system]!;
     const visit = (n: number): boolean => {
       const child = t.word(n, VtNodeWord.child) || (channel === 'ionised' ? t.word(n, VtNodeWord.sumChild) : 0);
