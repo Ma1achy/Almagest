@@ -11,7 +11,7 @@ import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { boil, boilS, granule, kept, POLES, spotsSeen, spotted, SUN_G } from '../../../makers/cosmos/magnetism/star/spots';
 import type { TracePart } from '../../../engine/render/worlds/trace-part.gpu';
-import { FLARES, flaresAt } from './flare-law';
+import { coronaK, FLARE_K, FLARES, flaresAt } from './flare-law';
 import { radiance } from '../../../core/physics/light/planck';
 import { spotLight, type StarLook } from '../../../makers/cosmos/magnetism/star/look';
 import { type Sphere } from '../../../engine/simulate/worlds/scene';
@@ -38,7 +38,7 @@ export const heatRow = (kelvin: number, bands: Bands, i: number): Vector3 => {
 
 // source: ESTIMATE, 1e-3 (active) to 1e-6 (Sun) L_star; nMgy/sr
 export function hotGas(kelvin: number, cover: number, radiusM: number, bands: Bands): Vector3 {
-  const x = Math.min(1, cover / .3), T = 1.5e6 * (1 + 6 * Math.sqrt(x)), watts = luminosityW(radiusM, kelvin) * 1e-3 * x ** 1.25;
+  const x = Math.min(1, cover / .3), T = coronaK(cover), watts = luminosityW(radiusM, kelvin) * 1e-3 * x ** 1.25;
   const each = watts / (16 * Math.PI ** 2 * radiusM ** 2 * .1);
   return [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => { const nu = lightSpeedMS / (um * 1e-6) * (1 + bands.z), y = planckKelvinS * nu / T; return a + w * each * y / nu * Math.exp(-Math.min(y, 700)) / 3.631e-32 / (1 + bands.z) ** 3; }, 0)) as Vector3;
 }
@@ -61,7 +61,7 @@ export function starRows(s: Sphere, look: StarLook, row: number, view: (v: reado
   StarRows.writeSome({
     x: { ...axis(0), ball: row }, y: { ...axis(1), spots: poles.length }, z: { ...axis(2), flares: flares.length },
     grain: { width: g, boil: boil(T, look.gravity), quiet: 1 / (1 - Math.min(dark, .6)), seed: (look.seed >>> 0) % 4096 },
-    clock: { share: clock.share, turns: words(clock.number)[0] % 65536, spot: size, hot: Math.min(Math.log(9500 / T), HEAT_TO) },
+    clock: { share: clock.share, turns: words(clock.number)[0] % 65536, spot: size, hot: Math.min(Math.log(FLARE_K / T), HEAT_TO) },
     dark: { umbra, penumbra, faculae: .25 * (1 - smooth(6600, 7500, T)), thread: Math.max(.14 * Math.min(g, .02), 1.2e-4) },
     hot: { r: gas[0]!, g: gas[1]!, b: gas[2]!, thins: .1 * Math.min(4, T / SUN_K * SUN_G / look.gravity * SUN_M / s.radiusM) }, heat: heatsOf(T, bands),
   }, out);

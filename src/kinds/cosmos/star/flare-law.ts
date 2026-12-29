@@ -7,9 +7,12 @@ import type { StarLook } from '../../../makers/cosmos/magnetism/star/look';
 
 export const FLARES = 4;
 const TAU = 2 * Math.PI;
+// source: ESTIMATE, a corona of 1.5 to 10 million K
+export const coronaK = (cover: number) => 1.5e6 * (1 + 6 * Math.sqrt(Math.min(1, cover / .3)));
 
 export interface Flare { at: Vector3; along: Vector3; size: number; share: number }
 // source: ESTIMATE, red-dwarf white-light flares (~9500 K)
+export const FLARE_K = 9500;
 export function flaresAt(look: StarLook, kelvin: number, spots: readonly Spot[], t: Moment): Flare[] {
   const cover = spotted(kelvin, look.day), out: Flare[] = [];
   if (!spots.length) return out;
