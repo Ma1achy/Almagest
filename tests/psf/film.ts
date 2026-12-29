@@ -1,5 +1,5 @@
-import { source as code } from '../../src/engine/film/pass';
-import { library, type Hardware } from '../../src/engine/film/device';
+import code from '../../src/shaders/photometric/film.wgsl?raw';
+import { library, type Hardware } from '../../src/photometric/film/device';
 import { measure } from './measure';
 import { read, side } from './read';
 

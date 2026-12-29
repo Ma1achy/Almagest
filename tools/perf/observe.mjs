@@ -51,7 +51,7 @@ try {
       });
     }
     // Per-pass GPU timestamps are recorded only on request (?profile=1).
-    await page.goto(server.url + (process.argv.includes('--g2') ? '?menu=0&g2=1&profile=1' : '?menu=0&profile=1'));
+    await page.goto(server.url + (process.argv.includes('--g2') ? '?g2=1&profile=1' : '?profile=1'));
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {
       timeout: 90000,
     });
@@ -195,14 +195,14 @@ async function rasterDigest({ fly, frame }) {
     v.setContinuousRender(false);
   }
   const { width, height } = r.canvas;
-  const { fgEmissionBuf, telescope } = r.resources;
-  const size = width * height * (telescope.packed ? 8 : 16);
+  const size = width * height * 16;
   const staging = r.device.createBuffer({
-    size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    size: 2 * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
   try {
     const encoder = r.device.createCommandEncoder();
-    encoder.copyBufferToBuffer(fgEmissionBuf, 0, staging, 0, size);
+    encoder.copyBufferToBuffer(r.resources.fgEmissionBuf, 0, staging, 0, size);
+    encoder.copyBufferToBuffer(r.resources.fgTransBuf, 0, staging, size, size);
     r.device.queue.submit([encoder.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
     const digest = async data => {

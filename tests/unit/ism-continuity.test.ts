@@ -1,26 +1,29 @@
 import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
-import { mapColumn } from '../../src/makers/galaxy/physics/dust/density';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { mapColumn } from '../../src/photometric/physics/dust/density';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { shockSite } from '../../src/makers/galaxy/physics/gas/gas-field';
-import { featherPaths } from '../../src/makers/galaxy/physics/gas/feathers';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { shockSite } from '../../src/photometric/physics/gas/gas-field';
+import { featherPaths } from '../../src/photometric/physics/gas/feathers';
 import { randF32 } from '../../src/core/rng';
-import { molecularSite } from '../../src/makers/galaxy/physics/gas/clouds';
-import { columnArea } from '../../src/makers/galaxy/physics/dust-budget';
+import { molecularSite } from '../../src/photometric/physics/gas/clouds';
+import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
   evalSpiralKinematics, spiralArmAngleAtR, buildGalaxyStructureContext as build,
-} from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { emitHiiNebulaeSubsystem } from '../../src/makers/galaxy/subsystems/hii-nebulae';
-import { emitGasFieldDust } from '../../src/makers/galaxy/subsystems/gas-dust';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
-import { nebularFraction, recombination, stromgrenPc } from '../../src/makers/galaxy/physics/gas/ionisation';
-import { sfActivityOf } from '../../src/makers/galaxy/scene/populations';
-import { attenuationKLambda, haPerMillionLsunR } from '../../src/makers/galaxy/spectra';
-import { lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
-import { catalogueMetrics } from '../../tools/dust/dust-metrics';
+} from '../../src/photometric/subsystems/galaxy-field';
+import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
+import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
+import { nebularFraction, recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
+import { sfActivityOf } from '../../src/photometric/scene/populations';
+import { defaultCamera } from '../../src/core/camera';
+import { makeDefaultObs } from '../../src/session/defaults';
+import { attenuationKLambda, haPerMillionLsunR } from '../../src/photometric/spectra';
+import { lineRestUm } from '../../src/photometric/physics/gas/lines';
+import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
+import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 
 const p = PRESETS.spiral;
 
@@ -52,6 +55,22 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 }
 
 describe('gas-backed catalogue', () => {
+  it('never invents nuclear sources from bar or ring strength', () => {
+    const obs = makeDefaultObs();
+    function lights(nuclearRing: number) {
+      const params = { ...p, nuclearRing };
+      const ctx = build(params);
+      // Without catalogue anchors even an active ring has no young point sources.
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs);
+      return Array.from({ length: u[11]! }, (_, i) => {
+        const k = 40 + i * 8;
+        return Math.hypot(u[k]!, u[k + 1]!);
+      }).filter(r => r > 0 && r < .15).length;
+    }
+    expect(lights(0)).toBe(0);
+    expect(lights(.5)).toBe(0);
+  });
+
   it('keeps a declining optical dust profile and closes the energy budget', () => {
     const scene = generateProceduralSplats(p);
     const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
@@ -62,7 +81,7 @@ describe('gas-backed catalogue', () => {
   });
 
   it('keeps the dust scale length beyond the stellar one', () => {
-    expect(catalogueMetrics(generateProceduralSplats({ ...p, generator: 'measured' })).face.scaleOverRd).toBeGreaterThan(1);
+    expect(catalogueMetrics(generateProceduralSplats(p)).face.scaleOverRd).toBeGreaterThan(1);
   });
 
   it('uses case B at 10,000 K and requires an actual reservoir', () => {
@@ -284,7 +303,19 @@ describe('gas-backed catalogue', () => {
       sites++; born += Number(h2(q.r, q.phi) > mean);
       random += Number(h2(q.r, 2 * Math.PI * randF32(p.seed, 77, i, 3)) > mean);
     }
-    return { real: fractions(false), control: fractions(true), dense: dense(false), denseControl: dense(true), born: born / sites, random: random / sites };
+    // Light near a lane over the molecular gas of the same rings near one: 1 for births that only sample the gas. `placed`: where else the regions might stand on their rings.
+    const near = (x: number, y: number) => lanes.some(s => ((s.x - x) ** 2 + (s.y - y) ** 2) * gas.kpcPerUnit ** 2 < .09);
+    const rings = knots.flatMap((k, i) => {
+      const r = Math.hypot(k.x, k.y), light = k.lum1e6Lsun * k.dustOrNeb; if (k.microDetail < 2 || r < .35) return [];
+      const at = Array.from({ length: 96 }, (_, j) => { const a = (j + .5) * Math.PI / 48; return { a, h: h2(r * gas.kpcPerUnit, a), n: near(r * Math.cos(a), r * Math.sin(a)) }; }), all = at.reduce((q, x) => q + x.h, 0);
+      return [{ i, r, phi: Math.atan2(k.y, k.x), light, at, all, gas: at.reduce((q, x) => q + (x.n ? x.h : 0), 0) / all }];
+    });
+    const overGas = (placed: (q: typeof rings[number]) => number) => rings.reduce((q, x) => { const a = placed(x); return q + (near(x.r * Math.cos(a), x.r * Math.sin(a)) ? x.light : 0); }, 0) / rings.reduce((q, x) => q + x.light * x.gas, 0);
+    const chance = (i: number, lane: number) => randF32(p.seed, 78, i, lane);
+    // Gas goes round against the arms' winding.
+    const lag = (kpc: number) => overGas(q => q.phi - c.winding * kpc / (q.r * gas.kpcPerUnit));
+    const births = { real: overGas(q => q.phi), random: overGas(q => 2 * Math.PI * chance(q.i, 0)), sampled: overGas(q => { let left = chance(q.i, 1) * q.all; return q.at.find(x => (left -= x.h) <= 0)?.a ?? 0; }), half: lag(.5), late: lag(1) };
+    return { births, real: fractions(false), control: fractions(true), dense: dense(false), denseControl: dense(true), born: born / sites, random: random / sites };
   }
 
   it('concentrates compact H II light near molecular lanes at fixed radius', () => {
@@ -303,7 +334,7 @@ describe('gas-backed catalogue', () => {
       console.log(name, pc, median('real'), median('control'));
       expect(median('real')).toBeGreaterThan(2 * median('control'));
       if (pc === 300) {
-        // The barred floor is a known failure, checked below.
+        // The barred disc is held to its gas instead, below.
         if (name === 'spiral') expect(median('real')).toBeGreaterThan(.75);
       }
     }
@@ -320,15 +351,24 @@ describe('gas-backed catalogue', () => {
     expect(mean('dense')).toBeGreaterThan(2 * mean('denseControl'));
   }, 30000);
 
-  // Births follow the H2, so the bar's nuclear gas has its share, away from the spiral's lanes.
-  const barredMedian = (generator: 'accepted' | 'measured') => () => {
-    const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
-      .map(seed => association({ ...PRESETS.barred, seed, generator }).real[1]!).sort((a, b) => a - b);
-    expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.65);
-  };
-  it('keeps the barred association median above .65 at 300 pc', barredMedian('accepted'), 30000);
-  // Known shortfall of the measured laws: .622.
-  it.fails('keeps the barred association median above .65 at 300 pc (measured laws)', barredMedian('measured'), 30000);
+  /**
+   * Young light keeps to the lanes more than the gas it is born from: within 300 pc of one lies this many times the share that the molecular gas of the same rings has there.
+   * It stands for a floor of .65 on the light's own share in the barred disc. That number was no measurement: 165dd8349 took it from the model's own median, .69, and the share falls whenever
+   * the gas between the lanes is put right, with births that follow the gas as before (light .62 to .55, gas .38 to .32, one over the other 1.70 to 1.66). No measurement stands behind
+   * these two floors either: they say that births still gather in the lanes. They are blunt against a lag: half a kiloparsec along the ring passes, a whole one does not.
+   * Next step: hold regions and clouds to the correlation measured in M33 and M31 (Peltonen+2023 arXiv:2305.03618): clusters up to 10 Myr stand with clouds, from about 18 Myr
+   * on they do not; 4 to 6 Myr inside the cloud, then a drift of 5 to 10 km/s.
+   */
+  it.each([['barred', 1.4], ['spiral', 1.2]] as const)('%s: births gather in the lanes more than their gas does', (name, floor) => {
+    const all = [628, 1300, 1365, 3627, 4535, 1566, 715, 42].map(seed => association({ ...PRESETS[name], seed }).births);
+    const median = (k: keyof typeof all[number]) => { const v = all.map(x => x[k]).sort((a, b) => a - b); return (v[3]! + v[4]!) / 2; };
+    console.log(name, 'young light over gas near lanes', Object.fromEntries((['real', 'random', 'sampled', 'half', 'late'] as const).map(k => [k, +median(k).toFixed(2)])));
+    expect(median('real')).toBeGreaterThan(floor);
+    // The measure tells what it is for: places drawn from the gas give 1; spread evenly round their rings, or 1 kpc behind the gas, births fail.
+    expect(Math.abs(median('sampled') - 1)).toBeLessThan(.15);
+    expect(median('random')).toBeLessThan(.7);
+    expect(median('late')).toBeLessThan(floor);
+  }, 60000);
 
   it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
     const c = build(PRESETS[name]), gas = c.gas!, scale = gas.kpcPerUnit;
@@ -466,25 +506,13 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
-  // Composition: D/G from the depleted solid phase (makers/galaxy/physics/abundances.ts).
+  // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   // 24 December: the arm table in single precision.
   it.each([
-    ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
-    ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/makers/galaxy/generator). Changed twice on 25 December, each time for a named cause:
-    // 1. The makers of the 23 December showcase, whose pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones
-    //    before. New are the star clusters (born in dense gas; their mapped light went to the regions), the compact regions, 440 of the
-    //    2200 disc rows (they hold the clusters' share again) and the dust's glow, which follows them. All starlight together: .1 %.
-    // 2. Births are looked for from the gas layer's height before the stars have settled it, as that engine did (makers/galaxy/generator/accepted/birthplace.ts):
-    //    every cluster but one of the spiral stands where the showcase build has it, where some stood up to 500 pc away.
-    ['spiral', '5c50a7abe5b8eae3ceb953a2ad52d7e17bdd0f4019d3cb8a1df3f77d938a2073', 'accepted', 'pattern'],
-    ['barred', '89cf1f9154780c416f21346c7023cede81c6afc24be79c68f97e8b00558109e7', 'accepted', 'pattern'],
-    // With its young groups at their places (makers/galaxy/generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
-    // regions' shares of light are those of the gas, and the disc's stars give way to them.
-    ['spiral', 'a698419ab9f028a50e8328b36ce1db2cb0af1feffb48bcd04e039d1804be5364', 'accepted'],
-    ['barred', 'b27531d002a02d3d66b0f161401d26b98ef418139f608a1be7cf860efbd3a69f', 'accepted'],
-  ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
-    const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator, starGroups });
+    ['spiral', 'e801aa26a76f146b3456607adc3c2547b24b285ac30ca4012cbe525d158705eb'],
+    ['barred', '329cef8797471eff3e0b0cc22d44bd415128c1a28f8ea134df0314833bd0c644'],
+  ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
+    const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
   });
@@ -532,19 +560,19 @@ describe('gas-backed catalogue', () => {
   // Compare a small step with two successive halvings, including edits
   // straddling the integer pattern switch and the bar onset.
   // A few loose parcels jump where a superbubble takes another site (5 of 892
-  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places: quenchRadius .2 is one.
+  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places.
   it.each([
-    ['pitchDeg', 17.4, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
-    ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
+    ['pitchDeg', 17.4, .01], ['arms', 2.4999, .00005], ['bar', .12, .0002],
+    ['bar', 0, .0001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
     ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
     ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
-    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .21, .001],
+    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .2, .001],
     ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
     ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
     ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
     ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
-    ['lopsidedM1', .11, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
+    ['lopsidedM1', .11, .00005], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
     ['coreBreak', .05, .0001], ['clumpVdi', .1, .0002], ['companions', .2, .0002],
     ['ramAngleDeg', 135, .01], ['polarTiltDeg', 84, .01], ['pitchOffsetDeg', 1, .01],
     ['mTime', 1, .01], ['vary', .42, .0001], ['thick', .1, .0001],
