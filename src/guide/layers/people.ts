@@ -1,5 +1,5 @@
 /** Pages of a people, from the record of what they are and can do and the dated list of what happened. Only things that can be seen. */
-import { child, uniform } from '../../universe/census/chance';
+import { child, uniform } from '../../photometric/census/chance';
 import { log } from '../../universe/det';
 import type { World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';

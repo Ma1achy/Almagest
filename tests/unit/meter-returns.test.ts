@@ -1,9 +1,9 @@
-/** The light meter's state (engine/camera/shaders/auto-exposure-hist.wgsl) through pictures one after the other: the exposure comes back after a picture without light, or one that is no number. */
+/** The light meter's state (shaders/photometric/auto-exposure-hist.wgsl) through pictures one after the other: the exposure comes back after a picture without light, or one that is no number. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import meter from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
-import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
-import reading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';
+import meter from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
+import reading from '../../src/shaders/photometric/light-reading.wgsl?raw';
 
 const upTo = (s: string, end: string) => s.slice(0, s.indexOf(end));
 const body = meter.slice(meter.indexOf('  if (tid != 0u) {\n    return;\n  }\n') + 34), adapt = upTo(body, '\n}\n'), after = body.slice(adapt.length + 3);

@@ -5,7 +5,7 @@ OLD.npy: the same of views.py, [H, W, 3]. Prints how far apart the two are over 
 import json, pathlib, re, subprocess, sys
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]; name, W, H = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); out = pathlib.Path(sys.argv[1]).resolve() / name; out.mkdir(parents=True, exist_ok=True)
-subprocess.run([str(root / 'node_modules/.bin/esbuild'), str(here / 'giant-dump.ts'), '--bundle', '--platform=node', '--format=esm', '--loader:.wgsl=text', '--define:import.meta.url=__here', '--banner:js=const __here = %s;' % json.dumps((root / 'src/kinds/planet/giants/look.ts').as_uri()), '--log-level=error', f'--outfile={out}/dump.mjs'], check=True)
+subprocess.run([str(root / 'node_modules/.bin/esbuild'), str(here / 'giant-dump.ts'), '--bundle', '--platform=node', '--format=esm', '--loader:.wgsl=text', '--define:import.meta.url=__here', '--banner:js=const __here = %s;' % json.dumps((root / 'src/photometric/body/giants/look.ts').as_uri()), '--log-level=error', f'--outfile={out}/dump.mjs'], check=True)
 subprocess.run(['node', str(out / 'dump.mjs'), str(out), name, str(W), str(H)], check=True, cwd=root); d = json.loads((out / 'dump.json').read_text()); ring = d['ringed']
 t = (out / 'trace.wgsl').read_text() + '''
 var<private> got: vec4f;
@@ -68,7 +68,7 @@ static inline bool all(bool a){return a;}static inline bool any(bool a){return a
 static inline float4 textureLoad(const Tex&t,uint2 a,uint layer,int l){return fetchT(t,t.m[l],a.x,a.y,(int)layer);}static inline float4 textureLoad(const Tex&t,int2 a,int layer,int l){return fetchT(t,t.m[l],a.x,a.y,layer);}
 static inline float4 textureLoad(const Tex&t,uint2 a,int l){return fetchT(t,t.m[l],a.x,a.y,0);}static inline float4 textureSampleLevel(const Tex&t,Smp s,float2 uv,float lod){return bil(t,t.m[0],s,uv.x,uv.y,0);}
 static inline uint length_pairs();static inline uint length_sources();}
-static inline Mat33 mkm33(float3 a,float3 b,float3 c){return{{a,b,c}};}static inline uint2 mk2u(float2 a){return __builtin_convertvector(a,uint2);}static inline uint2 mk2u(uint2 a){return a;}static inline int2 mk2i(float2 a){return __builtin_convertvector(a,int2);}
+static inline Mat33 mkm33(float3 a,float3 b,float3 c){return{{a,b,c}};}static inline uint3 mk3u(float3 a){return __builtin_convertvector(a,uint3);}static inline uint2 mk2u(float2 a){return __builtin_convertvector(a,uint2);}static inline uint2 mk2u(uint2 a){return a;}static inline int2 mk2i(float2 a){return __builtin_convertvector(a,int2);}
 %(lists)s
 #include "trace.gen.hpp"
 %(loaders)s

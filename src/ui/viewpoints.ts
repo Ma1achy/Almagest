@@ -1,7 +1,7 @@
-import { optics } from '../engine/camera/optical-zoom';
+import { optics } from '../core/optical-zoom';
 import { type CameraControlMode } from '../core/camera';
 import { armPose } from './arm-pose';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 
 export function viewpoints(session: RendererSession, switchCameraMode: (mode: CameraControlMode) => void) {
   const {camera} = session;

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../src/kinds/small/ladder';
-import { MOLECULE, PLASTID } from '../../../src/kinds/small/leaf';
-import { windowOf } from '../../../src/kinds/small/pages';
-import { poseAt, wayIn, wayOff } from '../../../src/kinds/small/way';
-import { u01 } from '../../../src/kinds/small/noise';
-import { pores, stand } from '../../../src/kinds/small/hide';
-import { leafTurn, oil, sliceAt } from '../../../src/kinds/small/kiln';
-import { cut } from '../../../src/kinds/small/brine';
-import { DIATOM, LODGER, VALVE } from '../../../src/kinds/small/sea';
+import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights } from '../../../src/small/ladder';
+import { MOLECULE, PLASTID } from '../../../src/small/leaf';
+import { windowOf } from '../../../src/small/pages';
+import { poseAt, wayIn, wayOff } from '../../../src/small/way';
+import { sheetView } from '../../../src/photometric/body/small';
+import { u01 } from '../../../src/small/noise';
+import { KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../src/small/ladder';
+import { pores, stand } from '../../../src/small/hide';
+import { leafTurn, oil, sliceAt } from '../../../src/small/kiln';
+import { cut } from '../../../src/small/brine';
+import { DIATOM, LODGER, VALVE } from '../../../src/small/sea';
 
 const half = Math.tan(27.5 * Math.PI / 180), view = (id: ThingId, field: number, off: readonly [number, number] = [0, 0], tall = 0.75) => { const l = LADDERS[id], p = poseAt(l, field, half, off); return sheetView(p.at, p.rows, half, half * tall, l)!; };
 /** The old ladder's widths, m, and the maker's own window there: its width, its middle at 0. */

@@ -1,25 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, ride, stepFlyCamera, type CameraState } from '../../../src/core/camera';
 import { convert, convertVector } from '../../../src/core/frames';
-import { pageBands } from '../../../src/engine/body/page-bands';
-import { PageRows, SmallRows, CrowdRows, SandRows, HideRows, toned } from '../../../src/engine/body/small';
-import { systemFrames } from '../../../src/engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../../src/universe/scene-frames';
-import { LADDERS, aimAt } from '../../../src/kinds/small/ladder';
-import { LEAF_HIGH_M } from '../../../src/kinds/small/scene-thing';
-import { cameraAt, halfOf } from '../../../src/kinds/small/scene-view';
-import { smallScene } from '../../../src/session/small-world';
-import { SMALL_SCENES } from '../../../src/kinds/small/scene-list';
-import { frameOf } from '../../../src/kinds/small/scene-frame';
-import { onSheet } from '../../../src/kinds/small/thing';
-import { poseAt } from '../../../src/kinds/small/way';
+import { pageBands, PageRows, SmallRows, CrowdRows, SandRows, HideRows, toned } from '../../../src/photometric/body/small';
+import { systemFrames } from '../../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../../src/photometric/milky-way';
+import { flightFrames } from '../../../src/photometric/scene/frames';
+import { LADDERS, aimAt } from '../../../src/small/ladder';
+import { LEAF_HIGH_M, SMALL_SCENES, cameraAt, frameOf, halfOf, smallScene } from '../../../src/small/scenes';
+import { onSheet } from '../../../src/small/thing';
+import { poseAt } from '../../../src/small/way';
 import { moved, smallNow, told } from '../../../src/ui/small';
-import { EYE_WAVELENGTHS_UM } from '../../../src/makers/galaxy/physics/cones';
-import smallWgsl from '../../../src/engine/body/shaders/small.wgsl?raw';
-import cellWgsl from '../../../src/kinds/small/cell.wgsl?raw';
-import sandWgsl from '../../../src/kinds/small/sand.wgsl?raw';
-import hideWgsl from '../../../src/kinds/small/hide.wgsl?raw';
+import { EYE_WAVELENGTHS_UM } from '../../../src/photometric/physics/cones';
+import smallWgsl from '../../../src/shaders/photometric/body/small.wgsl?raw';
+import cellWgsl from '../../../src/small/cell.wgsl?raw';
+import sandWgsl from '../../../src/small/sand.wgsl?raw';
+import hideWgsl from '../../../src/small/hide.wgsl?raw';
 
 const scene = smallScene(SMALL_SCENES[0]!); for (const b of scene.spheres) { delete b.land; delete b.planet; }
 const frames = flightFrames(MILKY_WAY_KPC_PER_UNIT, systemFrames(scene)), frame = frameOf(scene, frames, scene.small![0]!), W = 640, H = 480, FOV = 30;

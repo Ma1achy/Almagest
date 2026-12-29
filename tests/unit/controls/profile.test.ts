@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, SLOTS, groupOf, slot } from '../../../src/ui/controls/actions';
-import { DEFAULTS, FIXED } from '../../../src/ui/controls/defaults';
-import { DEVICES, binding, deviceOf, kept, text, unfit } from '../../../src/ui/controls/inputs';
-import { Profile, load, save } from '../../../src/ui/controls/profile';
+import { ACTIONS, SLOTS, groupOf, slot } from '../../../src/controls/actions';
+import { DEFAULTS, FIXED } from '../../../src/controls/defaults';
+import { DEVICES, binding, deviceOf, kept, text, unfit } from '../../../src/controls/inputs';
+import { Profile, load, save } from '../../../src/controls/profile';
 
 const b = (t: string) => binding(t)!;
 describe('defaults', () => {
@@ -25,7 +25,7 @@ describe('defaults', () => {
     for (const set of ['left', 'right'] as const) {
       const p = new Profile(); p.useSet(set); const near = (id: string, d: 'keys' | 'pad') => p.all(id).some(x => deviceOf(x.input) === d && [x.input, ...x.mod ? [x.mod] : []].every(i => (d === 'keys' ? KEYS : PAD)[set].test(i)));
       // Esc, which always goes back, is for the left hand; the right one goes back with the arrows.
-      for (const id of ['move:left', 'move:right', 'move:up', 'move:down', 'rise:-', 'rise:+', 'roll:-', 'roll:+', 'fast', 'up', 'down', 'left', 'right', 'accept', 'orbit', 'fly', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'find', 'look', 'measure', 'map', 'keys', 'undo', 'stop', 'hide']) expect(near(id, 'keys'), `${set} ${id}`).toBe(true);
+      for (const id of ['move:left', 'move:right', 'move:up', 'move:down', 'rise:-', 'rise:+', 'roll:-', 'roll:+', 'fast', 'up', 'down', 'left', 'right', 'accept', 'orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'find', 'look', 'measure', 'map', 'keys', 'undo', 'stop', 'hide']) expect(near(id, 'keys'), `${set} ${id}`).toBe(true);
       for (const id of ['move:whole', 'turn:whole', 'rise:-', 'rise:+', 'up', 'down', 'left', 'right', 'accept', 'back', 'shutter', 'keys', 'settings', 'stop', 'hide']) expect(near(id, 'pad'), `${set} pad ${id}`).toBe(true);
       expect(Profile.read(p.file()).profile.set).toBe(set); p.resetAll(); expect(p.set).toBeUndefined();
     }
@@ -35,8 +35,8 @@ describe('defaults', () => {
 describe('changing', () => {
   it('shows who has a key, and trades', () => {
     const p = new Profile(); expect(p.clashes('find', b('KeyI')).map(c => c.slot.id)).toEqual(['look']);
-    expect(p.swap('find', b('KeyI'), 0, true)).toMatchObject([{ got: 'Shift&KeyF' }]); expect(p.list('find', 'keys')).toEqual(['Shift&KeyF']);
-    p.swap('find', b('KeyI')); expect(p.list('find', 'keys')).toEqual(['KeyI']); expect(p.list('look', 'keys')).toEqual(['Shift&KeyF']);
+    expect(p.swap('find', b('KeyI'), 0, true)).toMatchObject([{ got: 'Slash' }]); expect(p.list('find', 'keys')).toEqual(['Slash']);
+    p.swap('find', b('KeyI')); expect(p.list('find', 'keys')).toEqual(['KeyI']); expect(p.list('look', 'keys')).toEqual(['Slash']);
   });
   it('leaves the other without one when the old one does not fit it', () => {
     const p = new Profile(); p.clear('find', 'keys');
@@ -61,8 +61,8 @@ describe('changing', () => {
     for (const s of SLOTS) for (const d of DEVICES) expect(p.list(s.id, d).length).toBeLessThanOrEqual(2);
   });
   it('clears one, resets one, resets all', () => {
-    const p = new Profile(); p.bind('find', b('Digit9'), 1); expect(p.list('find', 'keys')).toEqual(['Shift&KeyF', 'Digit9']);
-    p.clear('find', 'keys', 0); expect(p.list('find', 'keys')).toEqual(['Digit9']); p.reset('find'); expect(p.list('find', 'keys')).toEqual(['Shift&KeyF']); expect(p.touched).toBe(false);
+    const p = new Profile(); p.bind('find', b('Digit9'), 1); expect(p.list('find', 'keys')).toEqual(['Slash', 'Digit9']);
+    p.clear('find', 'keys', 0); expect(p.list('find', 'keys')).toEqual(['Digit9']); p.reset('find'); expect(p.list('find', 'keys')).toEqual(['Slash']); expect(p.touched).toBe(false);
     p.swap('find', b('KeyI')); p.reset('look'); expect(p.list('look', 'keys')).toEqual(['KeyI']); expect(p.list('find', 'keys')).toEqual([]);
     p.feel.curve = 3; p.resetAll(); expect(p.file()).toBe(new Profile().file());
   });

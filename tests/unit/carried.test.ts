@@ -1,15 +1,16 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { randF32 } from '../../src/core/rng';
-import { PRESETS } from '../../src/makers/galaxy/procedural';
-import { newMapSample, type DeformationMap, type Vec3 } from '../../src/makers/galaxy/scene/deformation';
-import { OpenMap, RingMap, WindMap } from '../../src/makers/galaxy/scene/displaced';
-import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
-import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../src/engine/volume/carried';
-import { carriedContent, CarriedBricks, carriedKey, hangBricks } from '../../src/engine/volume/carried-gpu';
-import { VT_EMPTY, VtNodeWord } from '../../src/engine/volume/layout';
-import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
-import { VtTree } from '../../src/engine/volume/tree';
+import { PRESETS } from '../../src/photometric/procedural';
+import { newMapSample, type DeformationMap, type Vec3 } from '../../src/photometric/scene/deformation';
+import { OpenMap, RingMap, WindMap } from '../../src/photometric/scene/displaced';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
+import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../src/photometric/volume/carried';
+import { carriedContent, CarriedBricks, carriedKey, hangBricks } from '../../src/photometric/volume/carried-gpu';
+import { withCarried } from '../../src/photometric/volume/carried-wgsl';
+import { VT_EMPTY, VtNodeWord } from '../../src/photometric/volume/layout';
+import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import { VtTree } from '../../src/photometric/volume/tree';
 
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };
 /** The field at a place of the galaxy's frame, filtered as the graphics card filters it. */
@@ -110,8 +111,11 @@ describe('maps of rings, second discs and wakes', () => {
 describe('nothing where it is off', () => {
   it('leaves a plain galaxy without a map, and the shared shaders without a word of it', () => {
     for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical]) expect(buildGalaxyScene(p).galaxies.map(g => g.map)).toEqual([null]);
-    const root = new URL('../../src/', import.meta.url);
+    const root = new URL('../../src/shaders/photometric/', import.meta.url);
     for (const name of readdirSync(root, { recursive: true }) as string[]) if (name.endsWith('.wgsl') && !name.endsWith('carried.wgsl')) expect(readFileSync(new URL(name, root), 'utf8')).not.toMatch(/\bcg_/);
+  });
+  it('says so when the march has lost the places it is put in', () => {
+    expect(() => withCarried('fn main() {}', '')).toThrow(/lost the place/);
   });
 });
 

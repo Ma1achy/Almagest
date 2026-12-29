@@ -1,8 +1,8 @@
-import type { LaidScene } from '../../makers/craft/laid/scene';
+import type { LaidScene } from '../../craft/laid/scene';
 import { onSite, type KindScene } from '../../engine/scene';
-import { SEAS, seaLamps, seaScene, type SeaLife } from '../../makers/alien-seas/seas';
-import { item, type Copy, type Thing } from '../../makers/craft/laid/kind';
-import { ALL_SEA, allSeaScene, type AllSeaView } from '../../makers/alien-seas/all-sea';
+import { SEAS, seaLamps, seaScene, type SeaLife } from '../../alien-seas/seas';
+import { item, type Copy, type Thing } from '../../craft/laid/kind';
+import { ALL_SEA, allSeaScene, type AllSeaView } from '../../alien-seas/all-sea';
 import { allSeaLaid, seaLaid } from './index';
 
 const lookAt = ({ life }: { life: SeaLife }) => { const a = life.azimuthDeg * Math.PI / 180, p = life.pitchDeg * Math.PI / 180; return { eye: life.eye, to: [life.eye[0] + 10 * Math.cos(a) * Math.cos(p), life.eye[1] + 10 * Math.sin(a) * Math.cos(p), life.eye[2] + 10 * Math.sin(p)] as const, fov: life.fovDeg }; };
