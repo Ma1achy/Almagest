@@ -1,7 +1,7 @@
 import * as det from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { steps, type Moment } from '../../../../../universe/time/clock';
-import { fallSampleAt, type Falling, type FallSample } from './fall';
+import { fallSampleAt, type Falling, type FallSample } from './sample';
 
 export interface Craft { readonly massKg: number; readonly areaM2: number; readonly drag: number }
 

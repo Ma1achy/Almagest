@@ -5,7 +5,7 @@ import { cloudBaseBar, deckExtinctionPerM, giantStormsAt } from '../../../../../
 import { AMMONIA_VAPOUR, WATER_VAPOUR } from '../../../../../../src/makers/land/weather/records';
 import { descent } from '../../../../../../src/kinds/land/planet/giants/fall/descent';
 import { NEAR, piecesAt } from '../../../../../../src/kinds/land/planet/giants/look';
-import { fallSampleAt, type Falling } from '../../../../../../src/kinds/land/planet/giants/fall/fall';
+import { fallSampleAt, type Falling } from '../../../../../../src/kinds/land/planet/giants/fall/sample';
 import { ringPasses } from '../../../../../../src/kinds/land/planet/giants/fall/rings';
 import { SECOND } from '../../../../../../src/universe/time/clock';
 import { JUPITER } from '../../weather/worlds';

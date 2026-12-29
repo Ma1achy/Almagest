@@ -1,6 +1,6 @@
 import type { Take } from '../../../../../universe/address/faces';
 import type { Moment } from '../../../../../universe/time/clock';
-import { decksAt } from './fall';
+import { decksAt } from './sample';
 import { directionOf, fallingAt } from './verb';
 
 export async function fallHealth(address: string, moment: Moment, take: Take) {

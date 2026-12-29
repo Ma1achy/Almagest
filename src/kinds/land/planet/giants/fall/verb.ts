@@ -10,7 +10,7 @@ import type { Moment } from '../../../../../universe/time/clock';
 import { weatherWorldFromPlanet } from '../../living/air/weather-climate';
 import { giantRecordOf } from '../profile';
 import { descent, PROBE } from './descent';
-import { decksAt, fallSampleAt, type Falling } from './fall';
+import { decksAt, fallSampleAt, type Falling } from './sample';
 
 export interface Asked { readonly args: readonly string[]; readonly address: string | null; readonly moment: Moment; readonly take: Take }
 export type AskedFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
