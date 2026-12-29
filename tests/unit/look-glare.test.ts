@@ -1,6 +1,6 @@
 /** The glare of a look round a sun far over white: the pyramid of look.wgsl done over in numbers. */
 import { expect, it } from 'vitest';
-import { LOOKS, contrastLevels, lookLevels, lookWeights } from '../../src/engine/camera/graph/looks';
+import { LOOKS, contrastLevels, lookLevels, lookWeights } from '../../src/graph/looks';
 
 import { blur, scatter, tap } from './look-pyramid';
 /** Glare of a sun of `radius` dots at (cx, cy), 60,000 times white. `old`: as it was, with one tap and two levels fewer. */

@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
-import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
-import { NearGroups, NearStars, type NearView } from '../../src/makers/galaxy/subsystems/near-groups';
-import { StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/makers/galaxy/types';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { SCENARIO_BY_ID, withGenerator } from '../../src/photometric/presets';
+import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+import { NearGroups, NearStars, type NearView } from '../../src/photometric/subsystems/near-groups';
+import { StellarField } from '../../src/photometric/scene/stellar-footprint';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/photometric/types';
 
 /**
  * Every way by which single stars reach the picture, still against turning: a star of the still picture is in the turning one. The base stars are

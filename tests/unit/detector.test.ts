@@ -1,12 +1,14 @@
-import {installIdeal} from '../../src/engine/camera/graph/observe';
-import {installRelease} from '../../src/engine/camera/graph/press';
-import {photonBudget} from '../../src/engine/camera/observe/budget';
-import {exposureLimits,meterResponse,shutter} from '../../src/engine/camera/observe/exposure';
+import {installIdeal} from '../../src/graph/observe';
+import {installRelease} from '../../src/graph/press';
+import {photonBudget} from '../../src/photometric/observe/budget';
+import {exposureLimits,meterResponse,shutter} from '../../src/photometric/observe/exposure';
 import { expect, it } from 'vitest';
-import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
-import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/engine/camera/observe/detector';
-import { migrateCameraV1, restoreCamera } from '../../src/engine/camera/camera-state';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
+import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
+import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/photometric/observe/detector';
+import { migrateCameraV1, restoreCamera } from '../../src/core/camera-state';
+import { PRESETS } from '../../src/photometric/generated/config';
 import { defaultCamera } from '../../src/core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
 
@@ -20,6 +22,46 @@ it('counts photons and independent readouts before averaging the stack', () => {
   expect(a.darkElectronsPerPx).toBe(.5);
   expect(b.readVarianceElectrons2).toBe(128);
   expect((b.noiseSigmaElectrons/8)**2).toBeCloseTo(a.noiseSigmaElectrons**2 / 8);
+});
+
+// Stratify the low-count quantiles. Larger means draw a normal from other
+// bits, so run a larger deterministic sample there.
+it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons', mu => {
+  const n = mu < 10 ? 1024 : 16384;
+  // WgslExec sign-extends right shifts, even on u32. Unsigned integer
+  // division has exactly the shader's logical shift semantics.
+  const code = detector.replaceAll('>> 16u', '/ 65536u').replace('v >> 8u', 'v / 256u') + `
+    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3<u32>){
+      let h = vec3u(pcg3d_sky(id.x,7123u,1u).xy,(2u*id.x+1u)*${2**31/n}u);
+      result[id.x] = photon_count(${mu.toFixed(1)},h);
+    }`;
+  const output = new Float32Array(n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[output]});
+  const mean = output.reduce((s,x) => s+x,0)/n;
+  const variance = output.reduce((s,x) => s+(x-mean)**2,0)/n;
+  expect(Math.abs(mean/mu-1)).toBeLessThan(.01);
+  expect(Math.abs(variance/mu-1)).toBeLessThan(.04);
+});
+
+// Three bands share one hash. Scale the mean tolerance in standard errors.
+it.each([10, 64, 5000])('preserves integer ideal-counter moments at %i electrons', mu => {
+  const n = 8192;
+  const code = detector.replaceAll('>> 16u', '/ 65536u').replace('v >> 8u', 'v / 256u') + `
+    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      let counts = ideal_counts(vec3f(${mu}.0),vec2u(id.x%128u,id.x/128u),312u);
+      for(var b=0u;b<3u;b++){ result[3u*id.x+b] = counts[b]; }
+    }`;
+  const output = new Float32Array(3*n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[output]});
+  expect(output.every(x => x >= 0 && Number.isInteger(x))).toBe(true);
+  const mean = output.reduce((s,x) => s+x,0)/output.length;
+  const variance = output.reduce((s,x) => s+(x-mean)**2,0)/output.length;
+  expect(Math.abs(mean-mu)).toBeLessThan(4*Math.sqrt(mu/output.length));
+  expect(Math.abs(variance/mu-1)).toBeLessThan(.02);
 });
 
 it('separates extraterrestrial, local, atmospheric and telescope backgrounds', () => {
@@ -191,8 +233,8 @@ it('uses the SDSS amplifier of the selected filter even when channels move',()=>
 });
 
 it('projects the Euclid infrared detectors onto the VIS grid and leaves custom filters alone', async ()=>{
-  const {SURVEY_PRESETS} = await import('../../src/makers/galaxy/survey-presets.gen');
-  const {bandCamera} = await import('../../src/engine/camera/observe/telescope');
+  const {SURVEY_PRESETS} = await import('../../src/photometric/generated/config');
+  const {bandCamera} = await import('../../src/photometric/observe/telescope');
   const survey=SURVEY_PRESETS.euclid_ero;
   const obs={...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds};
   const vis=PHYSICAL_CAMERA_PRESETS.euclid_vis, ir=PHYSICAL_CAMERA_PRESETS.euclid_nisp_p;
@@ -204,6 +246,40 @@ it('projects the Euclid infrared detectors onto the VIS grid and leaves custom f
   expect(co[50]).toBeCloseTo(vis.readNoiseElectrons,5);
   expect(bandCamera(vis,'custom_bands',survey.wavelengthsUm[0])).toBe(vis);
   expect(bandCamera(PHYSICAL_CAMERA_PRESETS.hst_acs,obs.surveyPreset,survey.wavelengthsUm[0])).toBe(PHYSICAL_CAMERA_PRESETS.hst_acs);
+});
+
+it('inverts the Poisson distribution at means from ten up without a jump between draws', () => {
+  const n = 801, step = .01, means = [10, 10.01, 40, 40.01];
+  const code = detector.replace('v >> 8u', 'v / 256u') + `
+    @group(0) @binding(0) var<storage,read_write> result:array<f32>;
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      let z = vec3f((f32(id.x)-${(n-1)/2}.)*${step});
+      result[2u*id.x] = poisson_quantile(vec3f(${means[0]}.),z).x;
+      result[2u*id.x+1u] = poisson_quantile(vec3f(${means[1]}),z).x;
+      result[2u*(id.x+${n}u)] = poisson_quantile(vec3f(${means[2]}.),z).x;
+      result[2u*(id.x+${n}u)+1u] = poisson_quantile(vec3f(${means[3]}),z).x;
+    }`;
+  const out = new Float32Array(4*n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[out]});
+  // Normal tail by its continued series, good to 1e-7 here.
+  const phi = (z: number) => {
+    let sum = z, term = z;
+    for (let k=1; k<120; k++) { term *= z*z/(2*k+1); sum += term; }
+    return .5+sum*Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);
+  };
+  for (const [m, mu] of [means[0]!, means[2]!].entries()) {
+    let wrong = 0;
+    for (let i=0; i<n; i++) {
+      const z = (i-(n-1)/2)*step, u = phi(z), got = out[2*(i+m*n)]!;
+      let k = 0, p = Math.exp(-mu), cdf = p;
+      while (cdf < u && k < 200) { p *= mu/++k; cdf += p; }
+      expect(Math.abs(got-k)).toBeLessThanOrEqual(1);
+      wrong += Number(got!==k)*Math.exp(-z*z/2)*step/Math.sqrt(2*Math.PI);
+      expect(Math.abs(out[2*(i+m*n)+1]!-got)).toBeLessThanOrEqual(1);
+    }
+    expect(wrong).toBeLessThan(.02);
+  }
 });
 
 it('gives a flying view the same noise when it is opened again from its picture', () => {

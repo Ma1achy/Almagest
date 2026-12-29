@@ -1,18 +1,17 @@
 /** Cameras, lenses, films and prints: what fits what, and putting it in. */
-import { prepareFilmStock } from '../engine/film/parameters';
-import { compile, currentGraph, graph, library, type Device, type Stage, type Tap } from '../engine/camera/graph/observe';
-import { hardware } from '../engine/camera/graph/hardware';
-import { DEFAULT_LOOK, LOOKS, lookFor } from '../engine/camera/graph/looks';
-import { releaseFor } from '../engine/camera/graph/press';
-import { optics } from '../engine/camera/optical-zoom';
+import { prepareFilmStock } from '../photometric/film/parameters';
+import { compile, currentGraph, graph, library, type Device, type Stage, type Tap } from '../graph/observe';
+import { DEFAULT_LOOK, LOOKS, lookFor } from '../graph/looks';
+import { releaseFor } from '../graph/press';
+import { optics } from '../core/optical-zoom';
 import { imaxFilms } from '../../data/devices/imax';
-import { neededLens } from '../engine/film/camera';
-import { filmDevice, trackedSeconds, type FilmId } from '../engine/film/device';
-import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from '../engine/film/rig';
-import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
-import { shutter } from '../engine/camera/observe/exposure';
-import { instrumentFor } from '../engine/camera/camera-state';
-import type { PageSession as RendererSession } from '../session/page-session';
+import { neededLens } from '../photometric/film/camera';
+import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
+import { catalogue, filmName, item, rigId, rigOf, swap, type Slot } from '../photometric/film/rig';
+import { SURVEY_PRESETS } from '../photometric/spectra';
+import { shutter } from '../photometric/observe/exposure';
+import { instrumentFor } from '../core/camera-state';
+import type { RendererSession } from '../session/renderer-session';
 import { choices, films } from './device-picker';
 
 const names = new Map<string, string>(Object.entries(films).map(([name, id]) => [id, name]));
@@ -48,12 +47,6 @@ export function parts(s: RendererSession, slot: Slot): Part[] {
     return { id: i.id, name: i.name, detail: i.detail, inUse: rig[slot] === i.id, needs: other && fix ? item(other, fix[other]).name : undefined, film: r.blocked.length ? fix ? rigId(fix) : undefined : r.id };
   }).filter(p => p.film);
 }
-const fitting = new Map<FilmId, { film: FilmId; f: number }[]>();
-export function lensesFor(s: RendererSession): { film: FilmId; f: number; inUse: boolean }[] {
-  const id = current(s), rig = rigOf(id); let all = fitting.get(id);
-  if (!all) fitting.set(id, all = catalogue().filter(i => i.slot === 'lens' && !check({ ...rig, lens: i.id }).some(x => !x.note)).map(i => ({ film: rigId({ ...rig, lens: i.id }), f: i.focal ?? 50 })).sort((a, b) => a.f - b.f));
-  return all.map(x => ({ ...x, inUse: x.film === id }));
-}
 export const partName = (s: RendererSession, slot: Slot) => item(slot, rigOf(current(s))[slot]).name;
 export const stockName = (id: FilmId) => item('stock', rigOf(id).stock).name;
 export const prepare = (id: FilmId) => { void prepareFilmStock(id); };
@@ -71,9 +64,8 @@ export function devices(s: RendererSession): { device: Device; name: string; gro
 }
 /** How many different filters a telescope's picture is made of. */
 export const bandsOf = (d: Device) => 'film' in d ? 0 : new Set(SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? []).size;
-export const bandsFor = (d: Device): readonly string[] => 'film' in d ? [] : d.instrument && d.instrument in hardware ? hardware[d.instrument as keyof typeof hardware] : SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? [];
 /** The visitor's own choice: from then on no scene changes it. */
-export function useDevice(s: RendererSession, d: Device) { delete s.obs.ownCamera; if ('film' in d) useFilm(s, d.film); else compile(graph(d)).install(s); s.obs.lookChosen = true; }
+export function useDevice(s: RendererSession, d: Device) { if ('film' in d) useFilm(s, d.film); else compile(graph(d)).install(s); s.obs.lookChosen = true; }
 
 /** No camera was chosen: every scene is seen in its own film or look. */
 export const automatic = (s: RendererSession) => !s.obs.lookChosen && !onFilm(s);

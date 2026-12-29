@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { seaBody, seaPlaces } from '../../../src/makers/fauna/cast/cast';
+import { seaBody, seaPlaces } from '../../../src/fauna/cast/cast';
 import old from './sea-animals.old.json';
 
 /** Written by the old program (cloud/earth-animals, `animals school` and `animals sea`): for every fifth shape points, triangles, middles of places, slopes and colours, and its room; and where every fourth body lies. */

@@ -1,13 +1,13 @@
 /** Drawings as files: the first engine's makers give their old bytes, and our marks reach them. */
 import { readFileSync } from 'node:fs';
-import { firstDots } from '../../src/engine/drawn/first/dots';
+import { firstDots } from '../../src/photometric/drawn/first/dots';
 import { describe, expect, it } from 'vitest';
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { drawnSvg, gifFile, type SvgJob } from '../../src/engine/drawn/export';
-import { encodeGif, encodeIndexed, type GifSpec } from '../../src/engine/drawn/first/gif';
-import { buildSvg, type ExportLayer } from '../../src/engine/drawn/first/svg';
-import { halfToFloat } from '../../src/engine/drawn/stage';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { drawnScene } from '../../src/photometric/drawn/anchors';
+import { drawnSvg, gifFile, type SvgJob } from '../../src/photometric/drawn/export';
+import { encodeGif, encodeIndexed, type GifSpec } from '../../src/photometric/drawn/first/gif';
+import { buildSvg, type ExportLayer } from '../../src/photometric/drawn/first/svg';
+import { halfToFloat } from '../../src/photometric/drawn/stage';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera } from '../../src/core/camera';
 
 const hash = (b: ArrayLike<number>) => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 16777619) >>> 0; return h; }, read = (n: string) => JSON.parse(readFileSync(new URL(`../../public/drawn/${n}.json`, import.meta.url), 'utf8'));
