@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { codeHash } from '../code-hash';
-import { pageWords } from '../../src/kinds/weather/columns/pass';
-import { openState, packState, WEATHER_MAKER, Weather } from '../../src/kinds/weather/core';
-import { spanCount, WORDS } from '../../src/kinds/weather/march/sky';
+import { pageWords } from '../../src/weather/columns/pass';
+import { openState, packState, WEATHER_MAKER, Weather } from '../../src/weather/core';
+import { spanCount, WORDS } from '../../src/weather/march/sky';
 
-const file = readFileSync(new URL('../../src/kinds/weather/weather.wasm', import.meta.url)), src = (n: string) => readFileSync(new URL(`../../src/kinds/weather/core/src/${n}.rs`, import.meta.url));
+const file = readFileSync(new URL('../../src/weather/weather.wasm', import.meta.url)), src = (n: string) => readFileSync(new URL(`../../src/weather/core/src/${n}.rs`, import.meta.url));
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; begin(world: number, nx: number, days: number, seed: number): void; run(steps: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): void; sky(world: number, cells: number, w: number, hours: number): void; fine(): void; columns(x: number, y: number, z: number, half: number, size: number, j0: number, j1: number): void }
 /** Land with one round continent: height m, relief, two numbers, rain, one more. */
 const land = (() => { const w = 32, o = new Float32Array(w * w / 2 * 6); for (let y = 0; y < w / 2; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 6; o[i] = Math.hypot(x - 10, y - 8) < 4 ? 600 : -3000; o[i + 3] = 1; } return o; })();
@@ -32,8 +31,26 @@ it('a climate goes on from its shipped state with the same bits', () => {
   const then = start(); then.put(state); then.c.wake(0, 32, 2); end(n => then.c.run(n));
   expect(state).toHaveLength(2 + (4 * 9 + 8) * 32 * 16); expect(Buffer.from(then.out().buffer).equals(Buffer.from(whole.out().buffer))).toBe(true);
 }, 120000);
+/** What was added to grow.rs: the door of the towers reads a finished block and makes nothing; `stand` is held against `build` in weather-bricks.test.ts. */
+const NEW = `    /// Levels k0 to k1, two numbers a cell; and the foot under each column: for the chip.
+    pub fn cells(&self, k0: usize, k1: usize) -> &[[f32; 2]] { &self.d[k0 * self.nx * self.nx..k1 * self.nx * self.nx] }
+    pub fn feet(&self) -> &[f32] { &self.foot }
+    /// A block without its cells: the puffs that \`build\` joins, in its order, and the foot under each column. stock.rs pours bricks from them; its test holds them against \`build\`.
+    pub fn stand(c: V, r: f64, half: f64, nx: usize, top: f64, clouds: &[Seed], clock: f64) -> (Vox, Vec<Puff>) { let (e, n) = frame(c); let cell = 2.0 * half / nx as f64; let nz = (top / cell).ceil() as usize + 1; let mut v = Vox { c, e, n, r, half, nx, nz, cell, d: vec![], foot: vec![], puffs: 0 }; let puffs = v.puffs_of(clouds, clock); v.puffs = puffs.len(); v.foot = v.feet_of(&puffs); (v, puffs) }
+    /// Every puff of these clouds, in the order in which they are joined; east and north of the block's middle.
+    fn puffs_of(&self, clouds: &[Seed], clock: f64) -> Vec<Puff> { let cell = self.cell;
+        let lists: Vec<std::sync::Mutex<Vec<Puff>>> = clouds.iter().map(|_| std::sync::Mutex::new(vec![])).collect();
+        par(clouds.len(), |i| { let s = &clouds[i]; let mut a = vec![]; thermals(s, &mut a); if s.kind == 1 { skirts(s, &mut a); collar(s, &mut a) } let (x, y) = self.xy(s.d); let big = s.kind == 1; for q in a.iter_mut() { q.p[0] += x; q.p[1] += y; }
+            // three generations of lobes, down to the size of a voxel
+            let mut from = 0; let mut all = a; let turn = if big { 2.4 } else { 7.0 }; for g in 0..3 { let to = all.len(); let mut more = vec![]; for j in from..to { let q = all[j]; if q.r > 2.4 * cell as f32 && q.dry < 0.9 && q.q > 0.5 { lobes(&q, hash(j as i32, s.id as i32, g, 5), (clock * turn * (1.0 + g as f64)).fract() as f32, &mut more); } } if more.len() > 400_000 { break } from = to; all.extend(more); } *lists[i].lock().unwrap() = all; });
+        lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect() }
+    /// The foot under each column.
+    fn feet_of(&self, puffs: &[Puff]) -> Vec<f32> { let (nx, h, cf) = (self.nx, self.half as f32, self.cell as f32); let mut f = vec![1.0f32; nx * nx]; for q in puffs { let g = |x: f32| ((x + h) / cf - 0.5).round().clamp(0.0, nx as f32 - 1.0) as usize; let (i, j, w) = (g(q.p[0]), g(q.p[1]), (q.r / cf) as usize + 1); if q.p[2] - q.r * q.q > q.base + 0.3 { continue } for b in j.saturating_sub(w)..(j + w + 1).min(nx) { for a in i.saturating_sub(w)..(i + w + 1).min(nx) { let o = b * nx + a; if f[o] == 1.0 || q.base < f[o] { f[o] = q.base } } } } f }
+`;
 it('are the old files: whoever changes one changes the pictures', () => {
-  expect(codeHash('rs', ...['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol'].map(n => src(n).toString()))).toBe('73ecc9213c66d60c');
+  expect(src('grow').toString()).toContain(NEW);
+  const hash = createHash('sha256'); for (const n of ['anvil', 'clouds', 'cyclone', 'fog', 'gcm', 'grow', 'noise', 'relief', 'sunvol']) hash.update(n === 'grow' ? src(n).toString().replace(NEW, '') : src(n));
+  expect(hash.digest('hex').slice(0, 12)).toBe('2a957f7c8862');
 });
 it('the page pass gets the settings that the old program gave it', () => {
   // `wgsl --lon -96 --lat -45 --half 60 --size 64 --hours 49.3` of planet-clouds-4 wrote these.

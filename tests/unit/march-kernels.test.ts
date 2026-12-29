@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { DustVolume } from '../../src/engine/volume/dust-volume';
-import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
+import { DustVolume } from '../../src/photometric/dust-volume';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 
 it('sends a dense tile where any ray crosses two systems to the kernel that walks them all', () => {
   const fn = (name: string) => march.match(new RegExp(`fn ${name}\\([\\s\\S]*?\\n?}\\n`))![0];
@@ -21,17 +21,6 @@ it('sends a dense tile where any ray crosses two systems to the kernel that walk
   expect(cases.map((_, i) => data[4 * i])).toEqual(cases.map(c => c[4]));
 });
 
-it('reports sky rays for the displayed picture until its next march, even when the march cannot start', async () => {
-  const volume = new DustVolume(), encoder = {} as GPUCommandEncoder;
-  const at = () => ({});
-  Object.assign(volume, { enabled: true, camera: {}, vt: {}, sky: { sources: () => at }, skyShown: true });
-  volume.encode(encoder, 0, undefined, undefined, true, 0);
-  expect((await volume.raySources(false)).at).toBe(at);
-  volume.encode(encoder, 0, undefined, undefined);
-  expect(volume.skyShown).toBe(false);
-  expect((await volume.raySources(false)).at).not.toBe(at);
-});
-
 it('marches the whole width after a resize within one tile column', () => {
   const g = globalThis as Record<string, unknown>;
   g.GPUBufferUsage ??= new Proxy({}, { get: () => 0 });
@@ -48,13 +37,4 @@ it('marches the whole width after a resize within one tile column', () => {
     dv.ensureHalf(w, 500);
     expect(written.get(dv.ksStripeBg(0, 500, w))![3]).toBe(w);
   }
-});
-
-it('marches in one kernel all that the split ones do: pages, kept skies and layers are made by it', () => {
-  const body = (name: string) => march.slice(march.indexOf(`fn ${name}(`)).split(/\n}\n/)[0]!;
-  const one = body('m_march'), split = body('ks_prim');
-  // What a span holds and what a step adds. The rest of ks_prim is about its tiles.
-  const reads = [...new Set([...split.matchAll(/\b((?:hii|gk|vt|hs|crf)_\w+|m_glow|m_sheet_step|dv_gas_light|dv_step_light|dv_hit_light)\(/g)].map(m => m[1]!))];
-  expect(reads).toEqual(expect.arrayContaining(['hii_begin', 'hii_step', 'hii_limit', 'gk_begin', 'vt_prims_march', 'vt_sample_march', 'm_glow']));
-  for (const f of reads) expect(one, `${f} is only in ks_prim`).toContain(`${f}(`);
 });

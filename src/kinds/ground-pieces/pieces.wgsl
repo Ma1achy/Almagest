@@ -48,8 +48,7 @@ fn ground_pieces_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let lies = clamp(all.dust.w * 1.3 * smoothstep(0.35, 0.95, dot(n, it.up) + 0.25 * wave3(p * 7.0, one.shape).w), 0.0, 1.0) * 0.95;
   c = mix(c, all.dust.rgb, lies) * (1.0 + 0.13 * tone) * vec3f(1.0 + 0.035 * tone, 1.0, 1.0 - 0.05 * tone);
   // What stands in a river is wet to a hand over its water (cloud/rivers-lakes, draw.rs, path); the engine darkens wet ground by the same law. Its sheen is 0.3 wide there.
-  // One that rain has wetted has its share of the wet in place of that height (index.ts, WETTED).
-  let damp = select(0.95 * (1.0 - smoothstep(0.02, 0.16, one.over + dot(h.p - one.at, it.up) - 0.05 * wave3(h.p * 3.0, 55u).w)), -one.over / 1e5, one.over < -1000.0);
+  let damp = 0.95 * (1.0 - smoothstep(0.02, 0.16, one.over + dot(h.p - one.at, it.up) - 0.05 * wave3(h.p * 3.0, 55u).w));
   let all_three = c.r + c.g + c.b;
   let most = max(all_three, 1.0);
   // Relief finer than the triangles, as draw.rs, dress, lays it on; dust fills it.

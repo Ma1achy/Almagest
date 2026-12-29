@@ -57,11 +57,14 @@ const VIEWS = {
     // Shift the galaxy by half a tile on screen: camera-anchored structure moves with the screen grid.
     { id: 'incl84_zoom3_pan', scene: SPIRAL, mode: 'orbit', camera: S({ inclDeg: 84, azDeg: -22, paDeg: 0, zoom: 3, panGal: [0, 0, 0.004] }) },
     { id: 'incl88', scene: SPIRAL, mode: 'orbit', camera: S({ inclDeg: 88, azDeg: -22, paDeg: 0, zoom: 1.08 }) },
+    // Which consumer of the extinction volume carries the bands: god rays, or splat in-scattering.
+    { id: 'incl84_zoom3_nogodrays', scene: SPIRAL, mode: 'orbit', obs: { godRayStrength: 0 }, camera: S({ inclDeg: 84, azDeg: -22, paDeg: 0, zoom: 3 }) },
     { id: 'incl84_zoom3_noscatter', scene: SPIRAL, mode: 'orbit', obs: { volumetricScattering: 0 }, camera: S({ inclDeg: 84, azDeg: -22, paDeg: 0, zoom: 3 }) },
+    { id: 'incl84_zoom3_novol', scene: SPIRAL, mode: 'orbit', obs: { godRayStrength: 0, volumetricScattering: 0 }, camera: S({ inclDeg: 84, azDeg: -22, paDeg: 0, zoom: 3 }) },
     { id: 'incl87_zoom4', scene: SPIRAL, mode: 'orbit', camera: S({ inclDeg: 87, azDeg: -22, paDeg: 0, zoom: 4 }) },
     { id: 'incl87_zoom4_nodust', scene: { ...SPIRAL, params: { seed: 628, dust: 0 } }, mode: 'orbit', camera: S({ inclDeg: 87, azDeg: -22, paDeg: 0, zoom: 4 }) },
     { id: 'incl87_zoom4_pinhole', scene: SPIRAL, mode: 'orbit', camera: S({ inclDeg: 87, azDeg: -22, paDeg: 0, zoom: 4, persp: 0.05 }) },
-    { id: 'incl88_novol', scene: SPIRAL, mode: 'orbit', obs: { volumetricScattering: 0 }, camera: S({ inclDeg: 88, azDeg: -22, paDeg: 0, zoom: 1.08 }) },
+    { id: 'incl88_novol', scene: SPIRAL, mode: 'orbit', obs: { godRayStrength: 0, volumetricScattering: 0 }, camera: S({ inclDeg: 88, azDeg: -22, paDeg: 0, zoom: 1.08 }) },
   ],
 };
 
@@ -79,7 +82,7 @@ async function renderView(page, v, settleFrames, poolWords) {
     viewer.setPreset(v.scene.preset);
     if (v.scene.params) viewer.setParams(v.scene.params);
     viewer.setSurveyPreset('hst_true_halpha');
-    viewer.setObs({ autoExposure: false, motionBlurStrength: 0, ...(v.obs ?? {}) });
+    viewer.setObs({ autoExposure: false, exposureScale: 0.2, motionBlurStrength: 0, ...(v.obs ?? {}) });
     viewer.setCameraMode(v.mode);
     viewer.setCamera(v.camera);
     const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -176,7 +179,7 @@ async function main() {
       const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
       try {
         const page = await context.newPage();
-        await page.goto(new URL('?menu=0&profile=1', app.url).href, { waitUntil: 'networkidle' });
+        await page.goto(new URL('?profile=1', app.url).href, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => Boolean(window.__galaxyViewer && window.__galaxyRenderer), null, { timeout: 30000 });
         const d = await renderView(page, v, 60, poolWords);
         const a = analyseTiles(d);

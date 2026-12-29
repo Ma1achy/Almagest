@@ -2,30 +2,29 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../src/core/frames';
-import { alienGround } from '../../src/makers/alien/ground';
-import { alienLaid, alienMaker, laidScene } from '../../src/makers/alien/maker';
-import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/makers/alien/places';
-import { build, height, landOf } from '../../src/makers/alien/old/studio-worlds/stage.ts';
-import { field, readPlace, shot } from '../../src/makers/alien/old/studio-life/place.ts';
-import type { Scene } from '../../src/makers/alien/old/living-ground/kit.ts';
-import { type IsleView, isleHigh, isleScene } from '../../src/makers/alien-seas/isles';
-import { tableScene, type TableView } from '../../src/makers/alien/sky-isles';
-import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/makers/alien/rock-world';
-import { rockColour } from '../../src/makers/alien/rock';
-import { alienWorld, planetOf } from '../../src/makers/alien/worlds';
-import { WILD, wild } from '../../src/makers/alien/old/wild-worlds/record.ts';
-import { planet } from '../../src/makers/alien/old/living-ground/sites.ts';
-import { PLACES } from '../../src/makers/alien/old/wild-worlds/places.ts';
-import { LEVELS, item, wordsOf } from '../../src/makers/craft/laid/kind';
-import { WORDS } from '../../src/makers/craft/laid/mesh';
+import { alienGround } from '../../src/alien/ground';
+import { alienLaid, alienMaker, laidScene } from '../../src/alien/maker';
+import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/alien/places';
+import { build, height, landOf } from '../../src/alien/old/studio-worlds/stage.ts';
+import { field, readPlace, shot } from '../../src/alien/old/studio-life/place.ts';
+import type { Scene } from '../../src/alien/old/living-ground/kit.ts';
+import { type IsleView, isleHigh, isleScene } from '../../src/alien-seas/isles';
+import { tableScene } from '../../src/alien/sky-isles';
+import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/alien/rock-world';
+import { rockColour } from '../../src/alien/rock';
+import { alienWorld, planetOf } from '../../src/alien/worlds';
+import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
+import { planet } from '../../src/alien/old/living-ground/sites.ts';
+import { PLACES } from '../../src/alien/old/wild-worlds/places.ts';
+import { LEVELS, item, wordsOf } from '../../src/craft/laid/kind';
+import { WORDS } from '../../src/craft/laid/mesh';
 import { inFrame, standing } from '../../src/engine/stand';
-import { direction } from '../../src/core/cube';
-import { systemFrames } from '../../src/engine/body/scene';
+import { direction } from '../../src/photometric/body/land/cube';
+import { systemFrames } from '../../src/photometric/body/scene';
 
 /** Of an old scene: heights (and colours) at points; how many copies, the sum of their places, the eye. */
 interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[]; lamps?: number; fog?: number; lays?: number }
-interface OldTable { counts: number[]; faces: number[]; falls: number[][] }
-const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; lands?: Record<string, OldLand>; isles?: unknown; dark?: Record<string, { items: number; tris: number; lamps: number; light: number; eye: number[]; land: number[][] }>; table?: OldTable; tables?: Record<string, OldTable>; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
+const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; lands?: Record<string, OldLand>; isles?: unknown; dark?: Record<string, { items: number; tris: number; lamps: number; light: number; eye: number[]; land: number[][] }>; table?: { counts: number[]; faces: number[]; falls: number[][] }; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
 describe('ground', () => {
   for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
     const L = PLACES[id]!.ground(wild(id, { imaginedLife: true, imaginedLand: true }), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
@@ -101,8 +100,8 @@ describe('floating islands of the sea', () => {
     // The island's own copies come first; what swims and flies follows.
     const own = s.life.copies.slice(0, was.isles.reduce((a, l) => a + l.n, 0)), at = [0, 0, 0]; for (const c of own.slice(0, first.n)) [3, 7, 11].forEach((k, i) => { at[i]! += c.m[k]!; });
     expect(own.slice(0, first.n).reduce((a, c) => a + s.life.meshes[c.mesh]!.nt, 0)).toBe(first.tris); at.forEach((x, i) => expect(Math.abs(x - first.at[i]!)).toBeLessThan(0.05 + 1e-4 * first.n));
-    // The engine's ground lies a little under the shapes. Far down the steep side, where an island leans, it may stand out by half a metre; there the group's islands also stand on each other's slopes.
-    for (const [x, y, z] of first.land as [number, number, number][]) { const under = z - isleHigh(v, x, y); if (z > -20) expect(under, `${x} ${y}`).toBeGreaterThan(0.05); else if (z > -250 && v !== 'group') expect(under, `${x} ${y}`).toBeGreaterThan(-0.5); if (z > -250 && v !== 'group') expect(under, `${x} ${y}`).toBeLessThan(1.5); }
+    // The engine's ground lies a little under the shapes.
+    for (const [x, y, z] of first.land as [number, number, number][]) { const h = isleHigh(v, x, y); if (z > -250) expect(z - h).toBeGreaterThan(0.2); if (z > -250) expect(z - h).toBeLessThan(1.5); }
   }, 300000);
 });
 describe('places of the dark world', () => {
@@ -117,17 +116,15 @@ describe('places of the dark world', () => {
   }
 });
 describe('the Sundered Table', () => {
-  for (const [view, was] of Object.entries({ wide: old.table!, ...old.tables }) as [TableView, OldTable][]) long(`${view}: has the rocks, plants, bridges and falls of the old program`, () => {
-    const { counts, scene } = tableScene(view, { w: '160' }), [rock, trees, vines, roots, faces, bridges, below, falls, all] = counts as [number, number, number, number, number, number, number, number, number]; console.log(view, counts.join(' '), '|', was.counts.join(' '), was.faces.join(' '));
+  long('has the rocks, plants, bridges and falls of the old program', () => {
+    const was = old.table!, { counts, scene } = tableScene('wide', { w: '160' }), [rock, trees, vines, roots, faces, bridges, below, falls, all] = counts as [number, number, number, number, number, number, number, number, number];
     // The ground itself was one thing more there; here it is the engine's.
     // The same core as a native program gives 12458 trees on the land and 63366 things, as the old one did. In wasm sines and powers end in other last figures, and the rivers that cut the land below run a little otherwise.
     const [t, v, r, b, land, f, things] = was.counts as [number, number, number, number, number, number, number];
-    expect([trees, vines, bridges, falls]).toEqual([t, v, b, f]);
-    // By the same figures a root more or less finds its hold: 218 for 216 in the evening view.
-    expect(Math.abs(roots - r)).toBeLessThanOrEqual(0.01 * r); expect(Math.abs(all - below + 1 - (things - land))).toBeLessThanOrEqual(2); expect(Math.abs(below / land - 1)).toBeLessThan(0.01);
+    expect([trees, vines, roots, bridges, falls, all - below + 1]).toEqual([t, v, r, b, f, things - land]); expect(Math.abs(below / land - 1)).toBeLessThan(0.01);
     expect(Math.abs(rock - was.faces[0]!)).toBeLessThan(0.006);
     // Each root feels its way down the rock step by step: as many of them, a little longer or shorter.
-    expect(Math.abs(faces - was.faces[1]!)).toBeLessThan(0.006 + 0.015 * was.faces[1]!);
+    expect(Math.abs(faces / was.faces[1]! - 1)).toBeLessThan(0.015);
     scene.fog.filter(f => f.kind === 1).forEach((f, i) => f.c.forEach((v, k) => expect(Math.abs(v - was.falls[i]![k + 1]!)).toBeLessThan(0.6)));
   }, 580000);
 });

@@ -1,15 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/kinds/weather/march/field.wgsl?raw';
-import layers from '../../src/kinds/weather/march/layers.wgsl?raw';
-import { LAYER_FLOATS, layerWords, MOST_LAYERS } from '../../src/kinds/weather/layers';
+import field from '../../src/weather/march/field.wgsl?raw';
+import layers from '../../src/weather/march/layers.wgsl?raw';
+import { LAYER_FLOATS, layerWords, MOST_LAYERS } from '../../src/weather/layers';
 
-// The march's reader of whole-weather's layers (kinds/weather/march/layers.wgsl) at 1200 places in the 20 layers with pages of the 40 old skies, against what the old program read there out of its own pages: reads-old.bin.
+// The march's reader of whole-weather's layers (march/layers.wgsl) at 1200 places in the 20 layers with pages of the 40 old skies, against what the old program read there out of its own pages: reads-old.bin.
 // A record: sky, layer, place x y z, size seen; then drops, ice, clear way. The shader's text runs here; its texels come from the core by way of a list, not a texture.
 const read = (n: string) => readFileSync(new URL(`../${n}`, import.meta.url)), N = 1152, HALF = [11, 46, 175];
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; lumps(): void; whole_sky(w: number, s: number): void; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }
-const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/kinds/weather/weather.wasm')), {}).exports as unknown as Core, out = () => new Float32Array(c.memory.buffer, c.at(), c.size()).slice();
+const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/weather/weather.wasm')), {}).exports as unknown as Core, out = () => new Float32Array(c.memory.buffer, c.at(), c.size()).slice();
 const skies = read('fixtures/weather/kinds.txt').toString().trim().split('\n').slice(0, 40).map(l => { const p = l.split('|'); return { name: p[0]!, site: p[2]!.split(' ').map(Number), t: Number(p[3]) }; });
 const put = (site: number[]) => { const at = c.room(12); new Float32Array(c.memory.buffer, at, 12).set(site); };
 const cut = (s: string, from: string, to: string) => { const i = s.indexOf(from), j = s.indexOf(to, i); expect(i, from).toBeGreaterThanOrEqual(0); expect(j, to).toBeGreaterThan(i); return s.slice(i, j); };
