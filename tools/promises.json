@@ -1,14 +1,14 @@
 [
  {
-  "file": "src/engine/volume/dust-volume.ts",
+  "file": "src/photometric/dust-volume.ts",
   "text": "void this.compileFront();"
  },
  {
-  "file": "src/engine/volume/dust-volume.ts",
+  "file": "src/photometric/dust-volume.ts",
   "text": "void dev.popErrorScope();"
  },
  {
-  "file": "src/engine/renderer.ts",
+  "file": "src/photometric/renderer.ts",
   "text": "void this.dustVolume.prepareFlows();"
  }
 ]

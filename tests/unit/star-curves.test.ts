@@ -1,8 +1,8 @@
 /** Spicules against the study's own (cloud/stars-look-3, threads.py): the same eye at the edge of the same Sun, six populations of each. The study's means and spreads were taken from its code. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import type { V3 } from '../../src/core/sunlight';
-import { curtain, fibrils, spicules, type Curves } from '../../src/kinds/star/star-curves';
+import type { V3 } from '../../src/photometric/body/light';
+import { curtain, fibrils, spicules, type Curves } from '../../src/photometric/body/star-curves';
 import { Chance } from '../../src/universe/systems/chance';
 const eye = [-0.868724115, 0.160836528, 0.605057041] as V3, ahead = [-0.192843164, 0.247104624, -0.949605612] as V3, right = [0.300485159, 0.936147873, 0.182581018] as V3, half = 0.0900315185;
 const star = { mm: 690.142639, spic: 0.987891018, seed: 3, super: 0.042719081, hours: 33900.4375 };

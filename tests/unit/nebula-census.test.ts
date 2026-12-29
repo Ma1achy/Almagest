@@ -1,13 +1,13 @@
-// The census of a galaxy's young nebulae (makers/galaxy/physics/nebular/chain.ts, bunch.ts, census.ts), moved whole from cloud/nebula-census-2 with its tests of the laws, and
+// The census of a galaxy's young nebulae (nebular/chain.ts, bunch.ts, census.ts), moved whole from cloud/nebula-census-2 with its tests of the laws, and
 // held to what that branch counts in two scenes.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { absorbedRate } from '../../src/makers/galaxy/physics/gas/ionisation';
-import { drawCensus, eachHeavyStar, galaxyCensus, Q_LIMIT, type Census } from '../../src/makers/galaxy/physics/nebular/census';
-import { burst, PATCH_VAR, PATCHES, stream } from '../../src/makers/galaxy/physics/nebular/bunch';
-import { MYR_PER_KPC_PER_KMS } from '../../src/core/dynamics-units';
-import * as L from '../../src/makers/galaxy/physics/nebular/chain';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { absorbedRate } from '../../src/photometric/physics/gas/ionisation';
+import { drawCensus, eachHeavyStar, galaxyCensus, Q_LIMIT, type Census } from '../../src/photometric/physics/nebular/census';
+import { burst, PATCH_VAR, PATCHES, stream } from '../../src/photometric/physics/nebular/bunch';
+import { MYR_PER_KPC_PER_KMS } from '../../src/photometric/physics/units';
+import * as L from '../../src/photometric/physics/nebular/chain';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 
 const generateProceduralSplatsOf = (id: string) => ({ ctx: generateProceduralSplats(findScenario(id)!.params).structureCtx });
 

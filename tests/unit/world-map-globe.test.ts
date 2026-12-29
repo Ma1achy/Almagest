@@ -2,14 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { arrows, flat, placeAt, placeOf, pointAt, toward } from '../../src/kinds/planet/maps/flat';
-import type { WorldMap } from '../../src/kinds/planet/maps/record';
-import { LAID_BYTES, laidRow } from '../../src/engine/gpu/world-map';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/engine/export';
+import { arrows, flat, placeAt, placeOf, pointAt, toward } from '../../src/photometric/body/maps/flat';
+import type { WorldMap } from '../../src/photometric/body/maps/record';
+import { LAID_BYTES, laidRow } from '../../src/photometric/gpu/world-map';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/photometric/export';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 type V3 = [number, number, number];
-const shader = readFileSync('src/engine/shaders/world-map.wgsl', 'utf8'), turn = (a: number, b: number): V3[] => [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), Math.sin(b)], [Math.sin(a) * Math.sin(b), -Math.cos(a) * Math.sin(b), Math.cos(b)]];
+const shader = readFileSync('src/shaders/photometric/world-map.wgsl', 'utf8'), turn = (a: number, b: number): V3[] => [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), Math.sin(b)], [Math.sin(a) * Math.sin(b), -Math.cos(a) * Math.sin(b), Math.cos(b)]];
 it('finds the place under a pixel', () => {
   // A star needs no frames: its axes stand in its own record, here turned some way.
   const axes = turn(.7, 1.1), middle: V3 = [900, -400, -9000], R = 5000, frame = { order: [{ id: 'sun', radiusM: R * 1e3, star: { axes: axes.flat() } }], eyeKm: [middle], width: 800, height: 500, focal: 600, view: (v: readonly number[]) => [...v] as V3 };

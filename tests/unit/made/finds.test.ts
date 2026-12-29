@@ -1,8 +1,8 @@
 /** The small finds beside their old program: how many triangles it said each scene shows (finds.json, 25 December 2026). All of them with MADE_ALL=1; two in every run. */
 import { expect, it } from 'vitest';
-import { placesOf, shapesOf } from '../../../src/makers/made/core';
-import { PICTURES, TOO_LARGE } from '../../../src/makers/made/pictures';
-import { LISTED } from '../../../src/makers/made/stage';
+import { placesOf, shapesOf } from '../../../src/made/core';
+import { PICTURES, TOO_LARGE } from '../../../src/made/pictures';
+import { LISTED } from '../../../src/made/stage';
 import OLD from './finds.json';
 
 const old = OLD as Readonly<Record<string, number>>, finds = PICTURES.filter(p => p[1].startsWith('finds ')), quick = ['fair-race', 'five-worlds'];

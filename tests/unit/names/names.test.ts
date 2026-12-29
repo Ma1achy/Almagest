@@ -10,7 +10,7 @@ import { REAL } from '../../../src/names/real';
 import { why } from '../../../src/names/refuse';
 import { worldKind, type StarAt } from '../../../src/names/where';
 import { specOf } from '../../../src/search/find';
-import { SCENARIO_BY_ID } from '../../../src/makers/galaxy/presets';
+import { SCENARIO_BY_ID } from '../../../src/photometric/presets';
 import { HOME } from '../../../src/session/universe';
 import type { Address, Vec3 } from '../../../src/universe/interface';
 

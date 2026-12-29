@@ -1,16 +1,17 @@
-/** For kinds that put down what a piece of land made by hand has on it (kinds/planet/land/placed.ts): a cell seen on the place's own axes, and back. */
-import { faceOf } from '../core/cube';
-import { onOld, siteOf, type MadeKind } from '../kinds/planet/land/made';
-import { onPlace, type Lie } from '../kinds/planet/land/placed';
-import { EAST, NORTH, PLACE } from '../makers/land/landforms/scene';
-import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../kinds/planet/land/strewn';
-import { broadAt, reachOf, type Maker } from '../makers/ground/makers';
-import { Ground, growthOf } from '../makers/flora/sites/grown';
+/** For kinds that put down what a piece of land made by hand has on it (photometric/body/land/placed.ts): a cell seen on the place's own axes, and back. */
+import { faceOf } from '../photometric/body/land/cube';
+import { onOld, siteOf, type MadeKind } from '../photometric/body/land/made';
+import { onPlace, type Lie } from '../photometric/body/land/placed';
+import { EAST, NORTH, PLACE } from '../land-makers/landforms/scene';
+import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../photometric/body/land/strewn';
+import { broadAt, reachOf, type Maker } from '../ground/makers';
+import { Ground, growthOf } from '../flora/sites/grown';
+import type { Living as Grower } from '../flora/sites/places';
 import type { Fields } from './fields/index';
 import { worldFor } from './fields/near';
 import type { Cell, PlaceContext, Quat } from './kind';
-import type { V3 } from '../core/matter-types';
-import { grows } from '../kinds/planet/land/relief';
+import type { V3 } from './matter/types';
+import { grows } from '../photometric/body/land/relief';
 import { cellMiddle, inCell } from './place';
 import { inFrame, standing } from './stand';
 
@@ -24,7 +25,7 @@ export function madeShare(body: Body): (dir: V3) => number {
   return p ? dir => onPlace(p.lie, [...dir], body.radiusM).share : () => 0;
 }
 export interface MadeCell {
-  /** Who makes what lies there. */ maker: Maker; /** What grows there where no place has a maker: by the causes of the world's own maps. */ grown?: Ground; heading: number; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
+  /** Who makes what lies there. */ maker: Maker; /** What grows there where no place has a maker: by the causes of the world's own maps. */ grown?: Grower; heading: number; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
   /** One origin and one way round for all of the cell. All cells have the axes of the place itself: over its few kilometres the ground turns by a thousandth. */ origin: V3; turn: Quat;
   /** A point of the place, m on its axes, in the body's frame; its place in the cell, or null outside; and on the axes of `turn` from `origin`. */
   there(x: number, y: number, z: number): V3; uv(p: V3): readonly [number, number] | null; own(p: V3): V3;
@@ -36,7 +37,7 @@ function loadOn(body: Body): { maker: Maker; heading: number; lie: Lie; level: n
   const m = body.land?.made && siteOf(body.land.made), maker = m && LOADS[m.site]; if (!maker) return null;
   return { maker, heading: Math.PI, lie: { mid: onOld([...PLACE]), x: onOld([...EAST]), y: onOld([...NORTH]), reachM: reachOf(maker) }, level: 0 };
 }
-/** Null where the cell has nothing of a made place. `height`: of the world's ground, m, where the old ground lies all over it (kinds/planet/land/strewn.ts). */
+/** Null where the cell has nothing of a made place. `height`: of the world's ground, m, where the old ground lies all over it (photometric/body/land/strewn.ts). */
 export function madeCell(body: Body, cell: Cell, height?: (dir: V3) => number): MadeCell | null {
   if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place ?? loadOn(body);
@@ -52,8 +53,8 @@ export function madeCell(body: Body, cell: Cell, height?: (dir: V3) => number): 
     own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
   };
 }
-/** A cell of a living world that nobody drew (`Land.grown`): on the lattice of its causes (kinds/planet/living/causes.ts), whose axes run on through all cells of a face. Heights are over the world's zero. */
-export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Ground }) | null {
+/** A cell of a living world that nobody drew (`Land.grown`): on the lattice of its causes (body/living/causes.ts), whose axes run on through all cells of a face. Heights are over the world's zero. */
+export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Grower }) | null {
   const planet = grows(body.land) && worldFor(body.land!, body.radiusM).living; if (!planet) return null;
   const of = growthOf(planet), { causes } = of, R = body.radiusM, [face, i, j] = cell.at, n = 2 ** cell.level, at = (d: V3) => ({ body: body.id, dir: d, radiusM: R }), dir = (x: number, y: number): V3 => causes.dir(face, x, y);
   const a = causes.onFace(face, 2 * i / n - 1, 2 * j / n - 1), b = causes.onFace(face, 2 * (i + 1) / n - 1, 2 * (j + 1) / n - 1), box: MadeCell['box'] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];

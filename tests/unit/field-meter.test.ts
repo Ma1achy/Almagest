@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
-import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
-import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/engine/camera/camera-optics';
+import shader from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
+import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/photometric/camera-optics';
 
 // Exercise the shader's single-frame field reduction. Serialize the 4x4
 // block contributions here so the interpreter needs no workgroup atomics.

@@ -1,14 +1,14 @@
 /** Every place opens by its name, seen from over its ground, and a link finds it again. A world takes seconds, so the names are shared out over four files. Whole worlds of the atlas: tests/unit/atlas/scenes.test.ts. */
-import '../../../src/makers/alien/ossar-code';
+import '../../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
-import { systemFrames } from '../../../src/engine/body/scene';
-import { isAbove } from '../../../src/makers/alien/above';
-import { oldView } from '../../../src/makers/alien/places';
-import { EFFECTS } from '../../../src/makers/ground/effects/index';
-import { keptOf, spotOf } from '../../../src/makers/ground/kept';
-import type { PlacedLand } from '../../../src/kinds/planet/land/placed';
-import { STORE } from '../../../src/core/cube';
-import { holdPage } from '../../../src/kinds/planet/land/held';
+import { systemFrames } from '../../../src/photometric/body/scene';
+import { isAbove } from '../../../src/alien/above';
+import { oldView } from '../../../src/alien/places';
+import { EFFECTS } from '../../../src/ground/effects/index';
+import { keptOf, spotOf } from '../../../src/ground/kept';
+import type { PlacedLand } from '../../../src/photometric/body/land/placed';
+import { STORE } from '../../../src/photometric/body/land/cube';
+import { holdPage } from '../../../src/photometric/body/land/held';
 import { NAMED, namedPlace } from '../../../src/ui/by-name';
 import { rig } from './rig';
 

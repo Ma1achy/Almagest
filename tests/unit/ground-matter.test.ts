@@ -1,11 +1,11 @@
-// The ground close by, made of the engine's materials (kinds/planet/land/shaders/ground-matter.wgsl, engine/matter/ground.ts). Run by the wgsl_reflect interpreter; no graphics chip has run it.
+// The ground close by, made of the engine's materials (body/ground-matter.wgsl, engine/matter/ground.ts). Run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { afterEach, describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import wgsl from '../../src/kinds/planet/land/shaders/ground-matter.wgsl?raw';
+import wgsl from '../../src/shaders/photometric/body/ground-matter.wgsl?raw';
 import { GROUND_CELL_M, WIDEST_M, groundEye, groundMatterCode, groundRows, groundWords, type GroundPlace } from '../../src/engine/matter/ground';
-import { DRY } from '../../src/kinds/planet/land/relief';
-import { LIVE } from '../../src/kinds/planet/living/relief';
-import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../src/kinds/planet/land/spectra';
+import { DRY } from '../../src/photometric/body/land/relief';
+import { LIVE } from '../../src/photometric/body/living/relief';
+import { SUBSTANCES as SOILS, reflectance, type Substance } from '../../src/photometric/body/land/spectra';
 import { exact } from './engine/twin';
 
 const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, MARS: GroundPlace = { seed: 7, gravity: 3.7, ageGyr: 4, air: true, rainMm: 0 }, R = 3.39e6;

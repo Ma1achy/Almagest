@@ -1,9 +1,9 @@
 /** Microlensing against the old study's own programs (tools/lens/truth_micro.py): one lens, a star with a size, two and three lenses, and the map behind the stars of a galaxy with the same stars. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { brighter, einstein, evenDisc, excess, limbDisc } from '../../../src/engine/light/lens/micro/single';
-import { criticalCurve, imagesOf, pointLight, starLightCurve, twoLenses, type C } from '../../../src/engine/light/lens/micro/multi';
-import { crossStars, lightMap } from '../../../src/engine/light/lens/micro/map';
+import { brighter, einstein, evenDisc, excess, limbDisc } from '../../../src/photometric/lens/micro/single';
+import { criticalCurve, imagesOf, pointLight, starLightCurve, twoLenses, type C } from '../../../src/photometric/lens/micro/multi';
+import { crossStars, lightMap } from '../../../src/photometric/lens/micro/map';
 
 const old = JSON.parse(readFileSync(new URL('./micro.json', import.meta.url), 'utf8')) as { u: number[]; amp: number[]; excess: number[]; einstein: number[]; disc: number[][]; two: { path: C[]; amp: number[]; count: number[]; caustic: number[][]; star: number[] }; three: { z: C[]; e: number[]; amp: number[]; count: number[] }; map: { half: number; n: number; cell: number; K: number; margin: number; radius: number; x: number[]; y: number[]; m: number[]; light: number[] } };
 const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
