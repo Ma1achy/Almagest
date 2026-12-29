@@ -126,7 +126,8 @@ describe('systems', () => {
       const life = lifeOfSystem(spec), boom = life.changes.find(c => c.kind === 'supernova')!, b = good(life.at(boom.moment + SECOND)).system;
       const m = good(life.at(boom.moment - 1n)).system, M = massOf(m, 'A'), M2 = massOf(b, 'A');
       for (const w of m.bodies.filter(x => x.kind === 'planet')) {
-        const p = places(m, boom.moment).get(w.id)!, r = away(p), o = bodyOf(m, w.id)!.orbit!, v2 = G * (M + w.mass) * (2 / r - 1 / o.a), energy = v2 / 2 - G * (M2 + w.mass) / r, now = bodyOf(b, w.id);
+        const all = places(m, boom.moment), pair = [w, ...m.bodies.filter(x => x.twin && x.about === w.id)], pairKg = pair.reduce((kg, x) => kg + x.mass, 0);
+        const p = [0, 1, 2].map(i => pair.reduce((sum, x) => sum + all.get(x.id)![i]! * x.mass / pairKg, 0)) as [number, number, number], r = away(p), o = bodyOf(m, w.id)!.orbit!, v2 = G * (M + w.mass) * (2 / r - 1 / o.a), energy = v2 / 2 - G * (M2 + w.mass) / r, now = bodyOf(b, w.id);
         if (energy >= 0) { lost++; expect(now).toBeUndefined(); const out = life.changes.find(c => c.kind === 'thrown out' && c.body === w.id); if (out) expect(out.awayMS! ** 2 / 2 / energy).toBeCloseTo(1, 6); continue; }
         if (!now) continue;
         kept++;

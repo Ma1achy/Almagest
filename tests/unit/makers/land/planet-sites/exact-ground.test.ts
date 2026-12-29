@@ -145,6 +145,10 @@ it('produces deterministic, order-independent, cross-machine golden hashes for a
   }
   expect(compareProbeRuns(forward, reversed)).toEqual([]);
 
+  expect(forward[0]!.digest.fieldCrcs, 'names the field that differs on this machine').toEqual({
+    lost: '49cd1122', age: '856a6643', fresh: '0d15f915', held: '0d15f915', wake: '0d15f915', rubble: '0d15f915',
+    m0: '2acea2a0', m1: '8fc62b97', m2: '82db911e', m3: '5f89d09d', m4: 'cff54868', m5: '39172911',
+  });
   // source: IEEE-754 little-endian CRC-32 digests of DEFAULT_GROUND_PROBES computed with core/math/det (Mac arm64; verified <= 2.9e-15 max relative height delta vs host Math, 0 host transcendental calls).
   expect(forward.map(r => [r.name, r.digest.heightCrc, r.digest.fieldsCrc, r.digest.matterCrc, r.digest.combinedCrc])).toEqual([
     ['dry-cratered-l0', 'acab659a', 'c2accdb0', '0d8df842', '373ffc33'],

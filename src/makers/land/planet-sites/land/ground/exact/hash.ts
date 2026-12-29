@@ -6,6 +6,7 @@ import type { Matter, Sheet } from '../relief';
 export interface SheetDigest {
   readonly heightCrc: string;
   readonly fieldsCrc: string;
+  readonly fieldCrcs: Readonly<Record<string, string>>;
   readonly matterCrc: string | null;
   readonly combinedCrc: string;
   readonly sampleCount: number;
@@ -111,6 +112,11 @@ export function hashSheet(patch: Sheet, samples?: readonly Matter[]): SheetDiges
     writeFloat32Into(view, offset, patch.damp);
   }
   const fieldsCrc = formatCrc32(crc32(fieldBytes));
+  const { lost, age, fresh, held, wake, rubble, m } = patch, columns = m.length / patch.h.length;
+  const fieldCrcs = Object.fromEntries([
+    ...Object.entries({ lost, age, fresh, held, wake, rubble }).map(([name, values]) => [name, hashFloat32(values)]),
+    ...Array.from({ length: columns }, (_, c) => ['m' + c, hashFloat64(m.filter((_, i) => i % columns === c))]),
+  ]) as Record<string, string>;
   const matterCrc = samples ? hashMatterSamples(samples) : null;
   let minHeightM = Infinity;
   let maxHeightM = -Infinity;
@@ -125,6 +131,7 @@ export function hashSheet(patch: Sheet, samples?: readonly Matter[]): SheetDiges
   return {
     heightCrc,
     fieldsCrc,
+    fieldCrcs,
     matterCrc,
     combinedCrc,
     sampleCount: patch.h.length,

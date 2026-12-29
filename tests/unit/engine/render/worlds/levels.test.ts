@@ -111,7 +111,7 @@ it('has the stars of an eye that turned on while the answer was made', async () 
 
 it('asks the crew for named ground patches once, nearest first, and takes their rows on the next frame', async () => {
   const frames = flightFrames(1), unitPc = PC_PER_KM / 1000;
-  const system = childFrame(frames.scene, { kind: 'system', id: 'system', unitPc });
+  const system = childFrame(frames.scene, { kind: 'system', id: 'system', unitPc, radius: 1e10 });
   const ground = childFrame(system, { kind: 'body', id: 'system/moon/ground', unitPc });
   const camera = defaultCamera(100, 100);
   camera.mode = 'fly';
