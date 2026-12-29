@@ -3,16 +3,13 @@ import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../core/frames';
 import { viewAxes } from '../core/view-axes';
 import { DEEPEST } from '../universe/hosts';
 import type { FlatSpace } from './flat-scene';
-import { webMarkAddress } from './web-mark-address';
-import { mpcToMetres, STANDS_SLOT, type WebCell, type WebNode, type WebTree } from './web-tree';
+import { mpcToMetres, type WebCell, type WebNode, type WebTree } from './web-tree';
 import type { Cell, Eye, WorldLevel } from './world-level';
 
 export interface WebDraw {
   spans?: Uint32Array<ArrayBuffer>;
   words?: Uint32Array<ArrayBuffer>;
   drawn: Uint32Array<ArrayBuffer>;
-  /** What the page held is dropped before these are taken. */ anew?: boolean;
-  growsUntilS?: number;
 }
 
 export interface WebSelection {
@@ -21,8 +18,6 @@ export interface WebSelection {
   chosenCells: WebCell[];
   levels: Record<number, number>;
   update?: WebDraw;
-  growsUntilS?: number;
-  stands?: { slot: number; words: Uint32Array; count: number; number: number }[];
   finish?: () => WebDraw | undefined;
 }
 
@@ -31,7 +26,7 @@ interface Plane {
   ax: number; ay: number; az: number;
 }
 
-export interface Frustum {
+interface Frustum {
   eyeMpc: Vec3;
   planes: readonly Plane[];
 }
@@ -77,11 +72,9 @@ export function webFrustum(camera: CameraState, frames: FlightFrames, space: Fla
 const NONE: readonly WebCell[] = [];
 const NONE_BRANCH: readonly string[] = [];
 const WEB_BRANCH: readonly string[] = ['web'];
-const GALAXY_BRANCH: readonly string[] = ['web', 'galaxies'];
 const sharedExtent = { distanceM: 0, radiusM: 0, errorM: 0 };
 
-export type Box = Pick<WebNode, 'midX' | 'midY' | 'midZ' | 'halfX' | 'halfY' | 'halfZ'>;
-export function classifyFrustum(node: Box, { eyeMpc, planes }: Frustum): -1 | 1 | 2 {
+function classifyFrustum(node: WebNode, { eyeMpc, planes }: Frustum): -1 | 1 | 2 {
   const dx = node.midX - eyeMpc[0], dy = node.midY - eyeMpc[1], dz = node.midZ - eyeMpc[2];
   let state: 1 | 2 = 2;
   for (let i = 0; i < planes.length; i++) {
@@ -101,7 +94,6 @@ interface WebLevelOptions {
   selection: WebSelection;
   sent?: Set<number>;
   maxDelivery?: number;
-  /** How wide a galaxy of so much halo may be, m, over the pixels from which it opens: then a cell gives way to its galaxies. */ opensM?: (haloMassSun: number) => number;
 }
 
 export function emptyWebSelection(): WebSelection {
@@ -116,9 +108,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   private readonly selection: WebSelection;
   private readonly sent?: Set<number>;
   private readonly sentMask?: Uint8Array;
-  private readonly anew: boolean;
   private readonly maxDelivery: number;
-  private readonly opensM?: WebLevelOptions['opensM'];
   private readonly stamp: number;
   private readonly visStamp: Int32Array;
   private readonly visState: Int8Array;
@@ -133,8 +123,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   private cachedFrustum?: Frustum;
   private spaceIndex = -1;
 
-  constructor({ tree, space, camera, selection, sent, maxDelivery = Infinity, opensM }: WebLevelOptions) {
-    this.opensM = opensM;
+  constructor({ tree, space, camera, selection, sent, maxDelivery = Infinity }: WebLevelOptions) {
     tree.ensureBuilt();
     this.tree = tree;
     this.space = space;
@@ -145,9 +134,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     this.stamp = tree.nextVisibilityStamp();
     this.visStamp = tree.visStamp;
     this.visState = tree.visState;
-    const mask = sent ? tree.sentMaskFor(sent) : undefined;
-    this.anew = !!sent && tree.crowded(sent);
-    this.sentMask = this.anew ? undefined : mask;
+    this.sentMask = sent ? tree.sentMaskFor(sent) : undefined;
     selection.drawnMarks = 0;
     selection.standsFor = 0;
     selection.chosenCells = [];
@@ -182,16 +169,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   }
 
   private finish() {
-    const { sent, newSpans, anew, selection: { stands = [] } } = this;
-    if (!sent) return undefined;
-    for (const { slot, words, count } of stands) this.show(slot, count, words, !anew && sent.has(slot));
-    // Only now they go to the page: a choice that another one replaced has sent nothing.
-    this.tree.noteSent(sent, this.newWordCount / 12, this.selection.drawnMarks, anew);
-    const mask = this.tree.sentMaskFor(sent);
-    for (let i = 0; i < newSpans.length; i += 2) {
-      if (newSpans[i]! < STANDS_SLOT) mask[newSpans[i]!] = 1;
-      sent.add(newSpans[i]!);
-    }
+    if (!this.sent) return undefined;
     let words: Uint32Array<ArrayBuffer> | undefined;
     let spans: Uint32Array<ArrayBuffer> | undefined;
     if (this.newSpans.length) {
@@ -203,7 +181,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
         offset += chunk.length;
       }
     }
-    return this.selection.update = { spans, words, drawn: this.drawnBuf.slice(0, this.drawnCount), ...anew && { anew }, growsUntilS: this.selection.growsUntilS };
+    return this.selection.update = { spans, words, drawn: this.drawnBuf.slice(0, this.drawnCount) };
   }
 
   here(parent: Cell, eye: Eye): readonly WebCell[] {
@@ -221,7 +199,6 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     }
     const cell = parent as WebCell;
     const { node } = cell;
-    if (this.opens(cell)) { this.singleOut[0] = cell.marks!; return this.singleOut; }
     if (node.level === DEEPEST) {
       if (!cell.resolved && node.errorMpc > 0) {
         this.singleOut[0] = tree.cellOf(node, true);
@@ -247,9 +224,6 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     return out;
   }
 
-  /** Whether it has a mark for each of its galaxies and can give their stars beside them. */
-  private opens(cell: WebCell) { return !!this.opensM && !!cell.marks && this.tree.drawsEach(cell) && cell.node.lastDelivery < this.maxDelivery; }
-
   size(item: WebCell, eye: Eye) {
     const { node, resolved } = item;
     const { eyeMpc } = this.frustumOf(eye);
@@ -263,14 +237,13 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     const splitLoading = node.lastDelivery >= this.maxDelivery && node.children.length > 0;
     sharedExtent.distanceM = distanceM;
     sharedExtent.radiusM = radiusM;
-    sharedExtent.errorM = !item.marks ? 0 : splitLoading && !resolved ? radiusM * 1e6 : Math.max(resolved ? 0 : node.errorM, this.opensM?.(this.tree.haloMassSun[node.top[0]!]!) ?? 0);
+    sharedExtent.errorM = resolved ? 0 : splitLoading ? radiusM * 1e6 : node.errorM;
     return sharedExtent;
   }
 
   children(item: WebCell, eye: Eye) {
+    if (item.resolved) return NONE_BRANCH;
     const { node } = item;
-    if (this.opens(item)) return GALAXY_BRANCH;
-    if (item.resolved || !item.marks) return NONE_BRANCH;
     if (node.level === DEEPEST) return node.errorMpc > 0 ? WEB_BRANCH : NONE_BRANCH;
     if (!node.children.length) return NONE_BRANCH;
     if (this.visStamp[node.index] === this.stamp && this.visState[node.index] === 2) return WEB_BRANCH;
@@ -293,7 +266,6 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     selection.chosenCells.push(item);
     selection.levels[item.level] = ++this.levelCounts[item.level]!;
 
-    out.beside?.push({ address: item.address, words: built.words, inline: !sent, galaxy: row => webMarkAddress(this.tree, item, row) });
     if (!sent) {
       const dst = out.marks;
       const start = dst.count * dst.stride;
@@ -311,20 +283,19 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
       return;
     }
 
-    this.show(slot, built.markCount, built.words, alreadySent);
-  }
-
-  private show(slot: number, count: number, words: Uint32Array, had: boolean) {
     if (this.drawnCount >= this.drawnBuf.length) {
       const grown = new Uint32Array(this.drawnBuf.length * 2);
       grown.set(this.drawnBuf);
       this.drawnBuf = grown;
     }
     this.drawnBuf[this.drawnCount++] = slot;
-    if (had) return;
-    this.newSpans.push(slot, count);
-    this.newChunks.push(words);
-    this.newWordCount += words.length;
+    if (!alreadySent) {
+      sentMask![slot] = 1;
+      sent.add(slot);
+      this.newSpans.push(slot, built.markCount);
+      this.newChunks.push(built.words);
+      this.newWordCount += built.words.length;
+    }
   }
 }
 

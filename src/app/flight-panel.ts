@@ -2,7 +2,7 @@ import type { CameraState } from '../core/camera';
 import { cellColour, flatGround, groundColour } from '../engine/flat-cells';
 import { SCREEN, type FlatScene } from '../engine/flat-scene';
 import type { Times } from '../session/flight-label';
-import { webColour } from '../session/flight-marks';
+import { webColour } from './flight-marks';
 import type { FlightRow } from './flight-scene';
 
 export interface Reading extends Times {

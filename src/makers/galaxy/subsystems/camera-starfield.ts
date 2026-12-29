@@ -15,7 +15,7 @@ import {
   VOL_NPHI,
   VOL_R_MAX,
   VOL_Z,
-} from './volume-grid';
+} from '../../../engine/config';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
 import {
   cameraFrame,
@@ -476,8 +476,6 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-/** Whether star `i` of the list may stand at a place where the gas gives birth, which is known only once the young regions are. */
-export const hangsOnBirths = (i: number) => i % 100 < 44;
 export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
@@ -652,7 +650,7 @@ export function generateBaseStars(
         const cohort = (p.irregularMode ?? 0) < .35 && i % 100 < 64
           ? associationClock(seed, i, time) : null;
         if (cohort) {
-          if (hangsOnBirths(i) && ctx.sfComplexes.length > 0) {
+          if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;

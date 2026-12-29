@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLIPMAP_CELL } from '../../src/universe/clipmap';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
-import { ELLIPTICAL_BASE, SCENARIO_ALIASES, SCENARIO_RECIPES } from '../../src/makers/galaxy/scenario-recipes';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
-import { OBS } from '../../src/engine/config/observation';
-import { PARAMS } from '../../src/engine/config/galaxy-defaults';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
-import { TIERS } from '../../src/makers/galaxy/quality-tiers';
+import { CLIPMAP_CELL, DEBUG, ELLIPTICAL_BASE, INITIAL_SCENARIO, OBS, PARAMS, PHYSICAL_CAMERA_PRESETS, PRESETS, REGISTERED_BANDS, SCENARIO_ALIASES, SCENARIO_RECIPES, SURVEY_PRESETS, TIERS } from '../../src/engine/config';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
 
 // The settings are edited by hand: what one part says of another must be there.

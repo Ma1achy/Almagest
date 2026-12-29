@@ -1,5 +1,5 @@
 import {cineSeconds} from '../../../data/devices/imax';
-import type { CameraSettings } from './settings';
+import type {RendererSession} from '../../session/renderer-session';
 
 // Equivalent incident reading for K=12.5 and a flat receptor C=250.
 // A scene cannot tell us the actual illumination at the subject.
@@ -9,7 +9,7 @@ export function incidentStop(lux:number, ei:number, transmission:number, lo:numb
 
 // Meter a circular one-degree spot on the unprocessed scene. Use the
 // same photometric normalisation as FilmPass (nMgy/render pixel).
-export async function alexaSpot(session:Pick<CameraSettings, 'readback' | 'obs'>) {
+export async function alexaSpot(session:RendererSession) {
   const {planar,width,height,pixelScaleArcsec}=await session.readback({stage:'scene'});
   const n=width*height;
   const radius=Math.max(1,1800/pixelScaleArcsec);

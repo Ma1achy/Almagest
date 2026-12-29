@@ -1,12 +1,12 @@
 import type { Jobs, Plan, Reason } from '../../engine/jobs';
 import { work } from '../../engine/work';
 import { GROUND_MAP } from '../../engine/fields/near';
-import type { StandJob } from './stand-job';
-import type { Stand } from '../../engine/body/standing';
+import type { StandJob } from '../../engine/body/arrive-work';
+import type { Stand } from '../../engine/body/arrive';
 import type { PageJob, pageOf } from './land/work';
 import type { Land } from './land/relief';
 import { inWorker } from './land/made';
-import type { LifeJob } from './living/jobs';
+import type { LifeJob } from './living/work';
 import type { Planet } from './living/record';
 import type { Globe } from './living/globe';
 import { held, hold, keyOf, mapNote, type MapNote } from './living/relief';
@@ -26,7 +26,6 @@ const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 export const planetPlan = { id: 'planet', jobs: {
   /** What a worker holds, bytes. */ held: { estimateMs: 0 },
   page: { estimateMs: 50, remember: true },
-  patch: { estimateMs: 2, remember: true },
   deep: { estimateMs: 60000, alone: heavy, remember: true },
   globe: { estimateMs: 1000, key: fixed, keep: 'globe-1', remember: true },
   weather: { estimateMs: 80, key: fixed, remember: true },
@@ -82,8 +81,8 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
   return climateOf(jobs, planet, radiusM, reason, signal) as Promise<T>;
 }
 
-export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
-  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, heavy(job) ? 'deep' : job.side ? 'patch' : 'page', job, reason, signal, errorPx);
+export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: number) {
+  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, heavy(job) ? 'deep' : 'page', job, reason, signal, errorPx);
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

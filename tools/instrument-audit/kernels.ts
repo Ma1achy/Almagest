@@ -3,8 +3,7 @@
 // so audit.py can measure FWHM and encircled energy without a GPU.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
 import { bandKernel } from '../../src/engine/camera/observe/psf';
 import { jobs } from './jobs.mjs';
 

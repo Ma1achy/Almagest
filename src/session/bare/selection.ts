@@ -1,78 +1,82 @@
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
-import type { BareAnswer, BareRequest, ChangeMark } from '../../engine/bare-choice';
+import type { BareAnswer, BareRequest } from '../../engine/bare-choice';
 import type { BodyScene } from '../../engine/body/scene';
 import { debugGeometry } from '../../engine/debug-overlay';
 import { FlatScene } from '../../engine/flat-scene';
 import { FlatStars } from '../../engine/flat-stars';
-import { StarSelection } from '../../engine/level-stars';
+import type { StarSelection } from '../../engine/level-stars';
 import { emptyWebSelection } from '../../engine/level-web';
 import { ownerBytes } from '../../engine/owner-bytes';
 import { makeFrame } from '../../engine/world-frame';
 import type { FlatBodies } from './bodies';
-import { drawCausePanel } from './cause-panel';
-import type { FieldViews } from './field-view';
-import { worldLevels, type Around, type BareShot } from './levels';
-import type { ByKind } from '../../engine/open-world';
-import type { OpenWorlds } from '../plug/worlds';
+import { CatalogueMarks } from './catalogue';
+import { FlatFields } from './fields';
+import { worldLevels, type BareShot } from './levels';
+import type { ByKind, FlatThings } from './things';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them
 const LIMITS = { errorPx: 1, budget: 8192 };
 
+/** What is drawn round an eye, at every scale by the one choice of world-choice.ts. The bare picture's worker and the film's both ask it. */
 export class BareSelection {
   out = new FlatScene();
-  private selection = new StarSelection();
+  readonly catalogue = new CatalogueMarks();
+  private stars?: FlatStars;
+  private made?: Pick<BareRequest, 'params' | 'epoch'> & { scene: BareRequest['frames']['scene'] };
+  private readonly ahead = new Map<BareRequest['params'], FlatStars>();
+  private selection: StarSelection = { visited: 0, marks: 0 };
   private bodies: BodyScene | null = null;
-  private changeMarks: readonly ChangeMark[] = [];
   private previous?: BareAnswer;
-  private told?: FlatStars;
 
-  constructor(public ground?: FlatBodies, public worlds?: OpenWorlds, public views?: FieldViews, public around?: Around) {}
+  constructor(public ground?: FlatBodies, private readonly things?: FlatThings) {}
 
-  get scene() { return this.bodies; }
-  about(key: string) { return this.worlds?.about(key); }
   get starCount() { return this.selection.marks; }
 
   memory(crew?: unknown) {
-    const { out, around, bodies, ground, worlds, previous } = this;
-    return ownerBytes({ workerRows: out, universe: around?.held ?? around, bodies, workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
+    const { out, catalogue, stars, bodies, ground, things, previous } = this;
+    return ownerBytes({ workerRows: out, catalogue, tree: stars?.tree, stars, bodies, workerMaps: ground?.maps, ground, crew, things, selection: previous });
   }
 
+  /** Makes a galaxy before the eye comes to it. */
+  prepare(scene: BareRequest['frames']['scene'], params: NonNullable<BareRequest['params']>) {
+    this.ahead.set(params, new FlatStars(scene, params, 0));
+  }
+
+  /** `coarse`: every galaxy as its mark, before the stars of any are made. */
   select(data: BareRequest, shot?: BareShot, coarse = false) {
-    const { camera, debug, frames, address, time } = data;
+    const { camera, debug, frames, params, empty, epoch, address, time } = data;
     if (data.font) this.out = new FlatScene(data.font);
+    if (params) { this.stars = this.ahead.get(params); this.ahead.delete(params); this.made = { params, epoch, scene: frames.scene }; }
+    if (params || empty) this.selection = { visited: 0, marks: 0 };
+    if (data.catalogue) this.catalogue.clear(data.catalogue);
+    if (data.publishCatalogue) this.catalogue.publish();
     if (data.bodies !== undefined) this.bodies = data.bodies;
-    this.worlds?.begin(data);
-    if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
-    const { out, around, bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
-    around?.begin(data);
-    const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
-    views?.begin(data, this.bodies);
-    const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
-    const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead);
-    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look || debug.items);
+    if (data.items) this.things?.set(data.items);
+    const { out, selection, catalogue, bodies, ground, things } = this;
+    const model = () => this.stars ??= new FlatStars(this.made!.scene, this.made!.params!, this.made!.epoch);
+    const fields = shot && new FlatFields(), byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
+    const world = worldLevels(data, { model, selection, webSelection: web, catalogue, bodies, ground, things }, shot && { ...shot, patches: fields!, byKind: byKind! });
+    ground?.begin();
+    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out);
     ground?.end();
-    if (ground) reading.faults.push(...ground.faults);
-    if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
-    const { widest, visited } = selection, { tree, stats } = widest ?? {};
-    if (around) { reading.late.push(...around.late); reading.coming = around.coming ?? 0; reading.faults.push(...around.faults); }
-    if (ground?.waiting) reading.late.push('globes');
+    if (shot && things?.failed) reading.faults.push('things — Placement failed');
+    const { tree, stats, visited } = selection;
+    /** What lies over the picture: the fields of the ground, the cells and their key. */
     const finish = () => {
-      views?.draw(out);
-      worlds?.draw(out, data);
-      if (data.cause) drawCausePanel(out, camera, data.cause);
+      if (shot) fields!.draw(out, shot.view);
       debugGeometry(out, out.space(frames.scene), debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
       web.finish?.();
       reading.bytes = out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
     };
-    return { reading, tree, stats, visited, open: selection.open, late: reading.late.length, groundLate: ground?.late ?? 0, error: reading.faults.join('\n'),
-      count: worlds?.count ?? 0, patches: ground?.patches ?? 0, galaxies: web.drawnMarks, standsFor: web.standsFor, web,
-      byKind, finish };
+    return { reading, tree, stats, visited, late: reading.late.length, groundLate: ground?.late ?? 0, error: reading.faults.join('\n'),
+      count: things?.count ?? 0, patches: ground?.patches ?? 0, galaxies: web.drawnMarks, standsFor: web.standsFor, web,
+      ground: fields, byKind, finish };
   }
 
+  /** Nothing it is told of is new, and nothing is on its way. */
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(last.coarse || last.error || last.late || data.font || this.around?.news(data) || this.worlds?.news(data) || data.viewChanged ||
-      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.epoch === last.epoch && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
+    return !(last.coarse || last.error || last.late || data.params || data.font || data.catalogue || data.publishCatalogue || data.viewChanged ||
+      data.items || data.wake || data.bodies !== undefined) && data.epoch === last.epoch && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
   answer(data: BareRequest, coarse = false) {
@@ -81,10 +85,10 @@ export class BareSelection {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
       return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: performance.now() - start }, transfer: [] };
     }
+    const had = this.stars;
     const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, finish } = this.select(data, undefined, coarse);
     finish();
-    const transfer: ArrayBuffer[] = [], { out } = this, shown = this.selection.open.find(g => g.galaxy.address === data.address)?.stars, stars = shown instanceof FlatStars ? shown : undefined, fresh = !!stars && stars !== this.told;
-    if (stars) this.told = stars;
+    const transfer: ArrayBuffer[] = [], { out, stars } = this, fresh = !!stars && stars !== had;
     const edits = out.take(transfer);
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const dynamic = stars && (fresh || data.viewChanged && stats?.splatsChanged) ?
@@ -96,9 +100,9 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
-      web: web.update, patches, things: count, late, coming: reading.coming, error,
+      web: web.update, patches, things: count, late, error,
       workerMs: performance.now() - start };
     this.previous = { ...result, edits: edits.map(() => undefined), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };

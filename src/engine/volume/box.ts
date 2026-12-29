@@ -1,6 +1,6 @@
 /** The box of a galaxy that the march follows a ray through. What stands outside it is not drawn, so it is made from all that is marched in it. */
 import { packSlotWord, VT_NO_SLOT, VtNodeWord, VtPrimKind } from './layout';
-import type { VtPrimSource } from './prim-source';
+import type { VtPrimSource } from './prims';
 import type { VtContent, V3 } from './residency';
 import type { VtTree } from './tree';
 
