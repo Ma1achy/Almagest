@@ -2,8 +2,7 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { HII_TABLE_ROWS, hiiScene, VtHii } from '../../src/kinds/nebula/hii-gpu';
-import type { HiiScene } from '../../src/engine/volume/hii-scene';
+import { HII_TABLE_ROWS, hiiScene, VtHii, type HiiScene } from '../../src/kinds/nebula/hii-gpu';
 import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
 import { madeUpGpu } from './made-up-gpu';
 

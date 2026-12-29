@@ -23,20 +23,19 @@ it.each([
 
 it('follows scripts in the page itself', () => {
   const page = '<script type="module" src="/src/engine/renderer.ts"></script>';
-  expect(barePage(new Map([['index.html', page]])).violations).toMatchObject([{ file: 'index.html', line: 1 }]);
+  expect(barePage(new Map([['bare.html', page]])).violations).toMatchObject([{ file: 'bare.html', line: 1 }]);
 });
 
-const OWN = ['flat', 'look-census', 'look-paint', 'look-rows'].map(name => `src/engine/shaders/${name}.wgsl`);
-it('opens the ground maker on demand while keeping to the flat shader and the three of its views', () => {
+it('opens the ground maker on demand while keeping a single flat shader', () => {
   const files = read('.');
   const info = barePage(files);
   expect(info.violations).toEqual([]);
-  expect(info.files.filter(s => s.endsWith('.wgsl')).sort()).toEqual(OWN);
-  expect(info.files).toContain('src/session/bare/crew.worker.ts');
+  expect(info.files.filter(s => s.endsWith('.wgsl'))).toEqual(['src/engine/shaders/flat.wgsl']);
+  expect(info.files).toContain('src/kinds/planet/land/worker.ts');
   expect(info.files).toContain('src/session/bare/travel.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
-  expect(files.get('src/session/bare/address.worker.ts')).toContain("import('./crew')");
+  expect(files.get('src/session/bare/address.worker.ts')).toContain("import('./ground-crew')");
 });
 
 it('counts each live file once and ignores erased types', () => {
@@ -51,13 +50,13 @@ it('reaches the real flat host and worker from the standalone page without photo
   const files = read('.');
   const info = barePage(files);
   expect(info.violations).toEqual([]);
-  expect(info.files).toContain('index.html');
+  expect(info.files).toContain('bare.html');
   expect(info.files).toContain('src/session/bare/address.worker.ts');
   expect(info.files).toContain('src/session/bare/frames.ts');
   expect(info.files).not.toContain('src/kinds/index.ts');
   expect(info.files).toContain('src/engine/flat-stars.ts');
   expect(info.files).toContain('src/universe/catalogue.ts');
-  expect(info.files.filter(s => s.endsWith('.wgsl')).sort()).toEqual(OWN);
+  expect(info.files.filter(s => s.endsWith('.wgsl'))).toEqual(['src/engine/shaders/flat.wgsl']);
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
   console.log('Bare source bytes including worker', info.bytes, 'files', info.files.length);

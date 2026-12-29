@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { BAR_AREA, BAR_C, BAR_K, barPoint, barShape } from '../../src/makers/galaxy/physics/stellar-bar';
+import { BAR_AREA, BAR_C, BAR_K, BAR_N, barPoint, barShape } from '../../src/makers/galaxy/physics/stellar-bar';
 
 it('draws the bar from its own profile, normalised, with half the light inside .41 of its length', () => {
   const q = .37, n = 400, cell = (i: number) => (i + .5) / n;
@@ -20,4 +21,8 @@ it('draws the bar from its own profile, normalised, with half the light inside .
   expect(v2 / N / (vv / sum)).toBeCloseTo(1, 2);
   expect(mean / N).toBeCloseTo(0, 2);
   expect(inside / N).toBeCloseTo(.5, 2);
+  // The volume shader holds the same numbers.
+  const wgsl = readFileSync('src/engine/volume/shaders/stellar-field.wgsl', 'utf8');
+  for (const x of [BAR_C, BAR_K, 1 / (BAR_C * BAR_N), BAR_AREA, Math.exp(-BAR_K)])
+    expect(wgsl).toContain(String(+x.toPrecision(x < .1 ? 3 : 6)).replace(/^0/, ''));
 });

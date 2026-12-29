@@ -11,7 +11,7 @@
  * at the filter's precision (tests/unit/vt-sample-twin.test.ts states it);
  * the interpreter parity (same atlas function) is exact to f32.
  */
-import { CLIPMAP_CELL } from '../../universe/clipmap';
+import { CLIPMAP_CELL } from '../config';
 import { dustPoint, type DustFieldParams, type ShearFn } from '../../makers/galaxy/physics/dust/field';
 import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample } from '../../makers/galaxy/physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from '../../universe/lattice';
@@ -417,8 +417,8 @@ export class VtTwin {
   primRange(n: number): [number, number] { const w = this.nodeW(n, VtNodeWord.prims); return [w & 0xfffff, w >>> 20]; }
   private prim(i: number) {
     const b = i * VT_PRIM_FLOATS, f = this.tree.prims;
-    const g = (k: number) => f[b + k]!;
-    return { centre: [g(0), g(1), g(2)] as V3, kind: this.primU32[b + 3]! & 0xff,
+    const g = (k: number) => f[b + k]!, flags = this.primU32[b + 3]!;
+    return { centre: [g(0), g(1), g(2)] as V3, kind: flags & 0xff, flags,
       rows: [[g(4), g(5), g(6)], [g(8), g(9), g(10)], [g(12), g(13), g(14)]] as V3[],
       params: [g(16), g(17), g(18), g(19)] as V4, params2: [g(20), g(21), g(22), g(23)] as V4 };
   }
@@ -581,8 +581,29 @@ export class VtTwin {
 
   vtHandoff3(_x: VtPhys, _fp: number): V3[] { return Array.from({ length: 8 }, () => [1, 1, 1] as V3); }
 
+  private groupMiss(q: ReturnType<VtTwin['prim']>, ol: V3, dl: V3, begin: number, t0: number, t1: number, fp0: number, fpRate: number, lw: number, want: number): number {
+    const mask = q.params[3] >>> 0, skip = q.params[2] >>> 0;
+    if ((mask & want) === 0) return skip;
+    const oc: V3 = [ol[0] - q.centre[0], ol[1] - q.centre[1], ol[2] - q.centre[2]];
+    const vv = Math.max(dl[0] * dl[0] + dl[1] * dl[1] + dl[2] * dl[2], 1e-30);
+    const tc = -(oc[0] * dl[0] + oc[1] * dl[1] + oc[2] * dl[2]) / vv;
+    const lo = (mask & (1 << VtPrimKind.CLOUD)) !== 0 && t0 <= begin ? -1e30 : t0;
+    const clamped = clamp(tc, lo, t1);
+    const nx = oc[0] + clamped * dl[0], ny = oc[1] + clamped * dl[1], nz = oc[2] + clamped * dl[2];
+    const r0 = q.params[0], kFp = q.params[1];
+    let lim = r0;
+    if (kFp > 0) {
+      const speed = Math.sqrt(vv);
+      const beta = kFp * fpRate * lw / speed;
+      const tFp = (Math.max(tc, t1, 0) + (r0 + kFp * Math.max(fp0, 0) * lw) / speed) / Math.max(1 - beta, 0.25);
+      lim += kFp * Math.max(fp0 + fpRate * tFp, 0) * lw;
+    }
+    return nx * nx + ny * ny + nz * nz > lim * lim ? skip : 0;
+  }
+
   vtPrims(s: VtSpan, ray: VtRay): VtPrimHit[] {
-    const hits: VtPrimHit[] = [];
+    const hits: (VtPrimHit & { ord: number })[] = [];
+    const want = (1 << VtPrimKind.CLOUD) | (1 << VtPrimKind.CLUSTER);
     for (let k = 0; k < s.n; k++) {
       const sys = s.sys[k]!;
       this.load(sys);
@@ -590,7 +611,9 @@ export class VtTwin {
       const [first, count] = this.primRange(s.node[k]!);
       for (let i = 0; i < count; i++) {
         const q = this.prim(first + i);
+        if (q.kind === VtPrimKind.GROUP) { i += this.groupMiss(q, ol, dl, ray.t0, s.t0, s.t1, ray.fp0, ray.fpRate, lw, want); continue; }
         if (q.kind !== VtPrimKind.CLOUD && q.kind !== VtPrimKind.CLUSTER) continue;
+        const ord = ((k << 12) | (i > 0 ? (q.flags >>> 8) & 0xfff : 0)) >>> 0;
         // WGSL v * m with m's columns = rows[c]: component c = dot(v, rows[c]).
         const mul = (v: V3) => q.rows.map(r => v[0] * r[0]! + v[1] * r[1]! + v[2] * r[2]!) as V3;
         const u0 = mul([ol[0] - q.centre[0], ol[1] - q.centre[1], ol[2] - q.centre[2]]), v = mul(dl);
@@ -604,28 +627,33 @@ export class VtTwin {
         const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
         if (cloud && mean < 1e-4) continue;  // VT_CLOUD_LEAST
         const full = hits.length >= 16;
-        if (full && !cloud) continue;
-        const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
           const jRec = q.params[0] * soft * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
-          hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
+          if (full) {
+            let worst = -1;
+            for (let h = 0; h < hits.length; h++) if (hits[h]!.kind === VtPrimKind.CLUSTER && (worst < 0 || hits[h]!.ord > hits[worst]!.ord)) worst = h;
+            if (worst < 0 || ord >= hits[worst]!.ord) continue;
+            hits.splice(worst, 1);
+          }
+          hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i, ord });
           continue;
         }
+        const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
         const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean, q.params![3] ?? 0);
         const col = mean * detail;
         if (full) {   // the nearest cloud takes this one's gas too
-          let near: VtPrimHit | undefined;
+          let near: (VtPrimHit & { ord: number }) | undefined;
           for (const h of hits.sort((a, b) => a.t - b.t)) if (h.kind === VtPrimKind.CLOUD && (!near || Math.abs(h.t - at) < Math.abs(near.t - at))) near = h;
           if (near) { near.t += (at - near.t) * col / Math.max(near.tauV + col, 1e-30); near.tauV += col; }
           continue;
         }
-        hits.push({ t: at, tauV: col, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        hits.push({ t: at, tauV: col, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i, ord });
       }
     }
-    return hits.sort((a, b) => a.t - b.t);
+    return hits.sort((a, b) => a.t - b.t).map(({ t, tauV, jRec, kind, prim }) => ({ t, tauV, jRec, kind, prim }));
   }
 
   /** vt_profile_at: fraction from a to b (heights in scale heights) below which a share j of the integral of exp(-|x|) lies. */

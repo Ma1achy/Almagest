@@ -6,11 +6,10 @@
  */
 import { WATER_ROWS } from '../../kinds/planet/living/water';
 import { Table } from '../table';
-import type { Bands } from '../../core/bands';
+import type { Bands } from './frame';
 import { gasScaleM } from '../../core/gas-scale';
 import type { V3 } from '../../core/sunlight';
 import { atOnce } from '../../makers/galaxy/slices';
-import type { Sphere } from './scene';
 
 export interface Air {
   pressurePa: number; temperatureK: number; molarKg: number;
@@ -221,5 +220,3 @@ export function* airSteps(a: Air, radiusM: number, gravity: number, bands: Bands
   }
   return { black: out, gain };
 }
-
-export const reach = (s: Sphere) => s.planet ? 1e7 : undefined;

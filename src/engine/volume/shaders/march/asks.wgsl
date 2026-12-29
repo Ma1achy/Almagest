@@ -15,6 +15,7 @@ fn ks_node_asks(node_idx: u32, ol: vec3f, dl: vec3f, begin: f32, t0: f32, t1: f3
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
     let kind = q.kind_flags & 0xFFu;
+    if (kind == VT_PRIM_GROUP) { i += vt_group_miss(q, ol, dl, begin, t0, t1, fp0, fp_rate, lw, 0xFFFFFFFFu); continue; }
     // #flow if (kind == VT_PRIM_FLOW) { if (fl_crosses(u32(q.params.x), t0, t1)) { return KS_ASKS_PRIM; } continue; }
     // Every kernel reads a cavity (vt_cavity): it has no light and no dust that the disc's own sample does not carry.
     if (kind == VT_PRIM_CAVITY) { continue; }

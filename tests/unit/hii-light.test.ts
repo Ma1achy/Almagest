@@ -5,14 +5,12 @@ import marchOnly from '../../src/kinds/nebula/shaders/hii-march.wgsl?raw';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/makers/galaxy/scene/hii-clusters';
-import { hiiScene } from '../../src/kinds/nebula/hii-gpu';
-import { regionScore, rowShares, type RegionLight } from '../../src/engine/volume/hii-light';
+import { hiiScene, regionScore, rowShares } from '../../src/kinds/nebula/hii-gpu';
 import { nebularGroupLight } from '../../src/makers/galaxy/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
 import type { GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { regionSums } from '../../src/engine/volume/prims';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
+import { regionSums, type RegionLight, type VtPrimSource } from '../../src/engine/volume/prims';
 import { vtVoxel } from '../../src/universe/lattice';
 
 const march = front + marchOnly;

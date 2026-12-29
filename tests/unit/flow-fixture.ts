@@ -1,7 +1,6 @@
 // The library piece the flow tests read: a young star's jet.
 import fs from 'node:fs';
-import { readFlow } from '../../src/engine/volume/flow';
-import type { FlowSpec } from '../../src/makers/galaxy/flow-spec';
+import { readFlow, type FlowSpec } from '../../src/engine/volume/flow';
 
 const file = fs.readFileSync(new URL('../../src/makers/galaxy/physics/data/flow-young-star.flow', import.meta.url));
 export const flowBytes = file.length;

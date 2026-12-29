@@ -205,6 +205,42 @@ fn vt_from_centre(sys: u32, ray_o: vec3f, q: VtPrim) -> vec3f {
   let at = VT_FRAME_PLACES + 2u * sys;
   return (vt_tables[at].xyz - q.centre) + (vt_tables[at + 1u].xyz - q.rows[0]) + vt_dir_to_local(sys, ray_o);
 }
+fn vt_prim_one(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, sys: u32, q: VtPrim, kind: u32, at_prim: u32, ol: vec3f, dl: vec3f, lw: f32) {
+  if (kind == VT_PRIM_HII) {
+    vt_hii_glow(hits, s, sys, q, at_prim, ol - q.centre, dl, ray, lw);
+    return;
+  }
+  if (kind == VT_PRIM_SUM) {
+    vt_sum_glow(hits, s, q.params, q.rows[1].y, at_prim, ol - q.centre, dl, ray, lw);
+    return;
+  }
+  if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); return; }
+  if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); return; }
+  if (kind == VT_PRIM_CLOUD) { cloud_screen_meet(s, ray, sys, q, ol, dl, lw); return; }
+  if (kind != VT_PRIM_CLUSTER) { return; }
+  let m = q.rows;
+  let oc = ol - q.centre;
+  let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
+  let v = vec3f(dot(dl, m[0]), dot(dl, m[1]), dot(dl, m[2]));
+  let vv = max(dot(v, v), 1e-30);
+  let ts = -dot(u0, v) / vv;
+  let wq = u0 + ts * v;
+  let soft = vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw);
+  let side2 = dot(wq, wq);
+  let qq = side2 * soft;
+  if (qq > 30.0) { return; }
+  // Large complexes span many nodes and can surround the camera: each
+  // span takes the part of the chord inside it.
+  let rate = sqrt(vv);
+  let reach = sqrt(30.0 - qq) / rate;
+  if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { return; }
+  let g = lw * lw * pow(abs(determinant(m)), 0.6666666667) / 12.566370614;   // 1 / (4 pi sigma^2), world units
+  let end = q.params2.y;
+  (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
+    q.params.x * soft * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
+    s.t0, q.params.z * length(dl) / rate, sqrt(side2 + 1.0), sqrt(max(end - side2, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
+  (*hits).glows += 1u;
+}
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   screen_count = 0u;
@@ -219,45 +255,24 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     let lw = vt_local_per_world(sys);
     let ol = vt_to_local(sys, ray.o);
     let dl = vt_dir_to_local(sys, ray.d);
+    var n_open = 0u;
+    let direct = pr.y <= 8u;
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
       // #count prim_met
-      if (kind == VT_PRIM_HII) {
-        vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
-        continue;
-      }
-      if (kind == VT_PRIM_SUM) {
-        vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
-        continue;
-      }
+      if (!direct && kind == VT_PRIM_GROUP) { i += vt_group_miss(q, ol, dl, ray.t0, s.t0, s.t1, ray.fp0, ray.fp_rate, lw, 0xFFFFFFFFu); continue; }
       // #place prim_glow
-      if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
-      if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
-      if (kind == VT_PRIM_CLOUD) { cloud_screen_meet(s, ray, sys, q, ol, dl, lw); continue; }
-      if (kind != VT_PRIM_CLUSTER) { continue; }
-      let m = q.rows;
-      let oc = ol - q.centre;
-      let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
-      let v = vec3f(dot(dl, m[0]), dot(dl, m[1]), dot(dl, m[2]));
-      let vv = max(dot(v, v), 1e-30);
-      let ts = -dot(u0, v) / vv;
-      let wq = u0 + ts * v;
-      let soft = vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw);
-      let side2 = dot(wq, wq);
-      let qq = side2 * soft;
-      if (qq > 30.0) { continue; }
-      // Large complexes span many nodes and can surround the camera: each
-      // span takes the part of the chord inside it.
-      let rate = sqrt(vv);
-      let reach = sqrt(30.0 - qq) / rate;
-      if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { continue; }
-      let g = lw * lw * pow(abs(determinant(m)), 0.6666666667) / 12.566370614;   // 1 / (4 pi sigma^2), world units
-      let end = q.params2.y;
-      (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
-        q.params.x * soft * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
-        s.t0, q.params.z * length(dl) / rate, sqrt(side2 + 1.0), sqrt(max(end - side2, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
-      (*hits).glows += 1u;
+      if (direct || n_open >= VT_OPEN_MAX) {
+        vt_prim_one(hits, s, ray, sys, q, kind, pr.x + i, ol, dl, lw);
+        continue;
+      }
+      if (kind != VT_PRIM_CAVITY) { n_open = vt_open_push(n_open, vt_prim_ord(q, 0u, i), pr.x + i); }
+    }
+    for (var m = 0u; m < n_open; m++) {
+      let slot = vt_open[m] & 0xFFFFFu;
+      let q = vt_prims_buf[slot];
+      vt_prim_one(hits, s, ray, sys, q, q.kind_flags & 0xFFu, slot, ol, dl, lw);
     }
   }
 }

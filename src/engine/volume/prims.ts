@@ -1,5 +1,3 @@
-import type { VtPrimSource } from './prim-source';
-import type { RegionLight } from './hii-light';
 /**
  * Compact primitives on nodes (BRICKS.md section 4.5): the Local Bubble
  * cavity and the named clouds (makers/galaxy/physics/dust/named-clouds.ts: the galaxy's
@@ -12,10 +10,29 @@ import type { RegionLight } from './hii-light';
 import { MILKY_WAY } from '../../makers/galaxy/milky-way';
 import { CLOUD_ROWS } from '../../makers/galaxy/physics/dust/gas-maps';
 import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind, VtPrimRows } from './layout';
+import { orderCellPrims, type CellPrimPlan } from './prim-groups';
 import { vtCellSize, vtVoxel } from '../../universe/lattice';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
+/** What single precision leaves of a centre, as a prim's first row (vt_from_centre): the two add up to the real place. */
+export const fineCentre = (c: V3): number[][] => [c.map(x => x - Math.fround(x)), [0, 0, 0], [0, 0, 0]];
+export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
+  /** An H II region as the merged light of a node counts it. */
+  sum?: RegionLight;
+  /** Reaches this share of a node's edge further at every level: light spread over pixels, which grow with the nodes read. */
+  pad?: number }
+export interface RegionLight {
+  at: V3;
+  /** Line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]), then starlight, 1e6 Lsun r. */
+  light: [number, number, number, number, number];
+  /** Radius of its front, and that of its stars per axis, local units. */
+  radius: number; core: number;
+  /** Smallest footprint (local units) at which nothing but its light shows: no front of its own, no gas drawn into its cloud. */
+  from: number;
+  /** Whether it has rows of its own, so that it can be more than light. */
+  own: boolean;
+}
 
 /** Local Bubble from the live clip rows (local-ism.ts localCavity, 8 floats). Null when off. */
 // The solar layer (live clip.solar; density.ts solarLayer) rides on the cavity prim: rows[0].xyz,
@@ -134,29 +151,35 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
   };
   const all = sorted.map((_, i) => i);
   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(first + i, all);
-  const total = lists.reduce((s, l) => s + (l?.length ?? 0), 0);
+  const plans: (CellPrimPlan | undefined)[] = new Array(tree.count);
+  let total = 0;
+  for (let n = 0; n < tree.count; n++) {
+    const l = lists[n]; if (!l) continue;
+    if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
+    const raw = l.map(i => i < 0 ? sums[-1 - i]! : sorted[i]!);
+    const plan = orderCellPrims(raw, tree.box(n).edge);
+    plans[n] = plan;
+    total += plan.entries.length;
+  }
   if (base + total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
   const out = new Float32Array(Math.max(1, total) * VT_PRIM_FLOATS);
   const words = new Uint32Array(out.buffer);
   const flags = VtPrimRows.float('centre', 'kind');
   let at = 0;
   for (let n = 0; n < tree.count; n++) {
-    const l = lists[n]; if (!l) continue;
-    if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
-    tree.setWord(n, VtNodeWord.prims, l.length ? (((at + base) & 0xfffff) | (l.length << 20)) >>> 0 : 0);
+    const plan = plans[n]; if (!plan) continue;
+    const { entries, hiiBegin, hiiEnd } = plan;
+    tree.setWord(n, VtNodeWord.prims, entries.length ? (((at + base) & 0xfffff) | (entries.length << 20)) >>> 0 : 0);
     const start = at;
-    let begin = l.length, end = 0, kinds = 0;
-    for (const i of l) {
-      const p = i < 0 ? sums[-1 - i]! : sorted[i]!;
-      kinds |= 1 << p.kind;
-      if (p.kind === VtPrimKind.HII) {
-        begin = Math.min(begin, at - start);
-        end = at - start + 1;
-      }
-      packPrim(out, at++, p);
+    let kinds = 0;
+    for (const { prim, ord } of entries) {
+      if (prim.kind !== VtPrimKind.GROUP) kinds |= 1 << prim.kind;
+      const slot = at++;
+      packPrim(out, slot, prim);
+      if (slot > start && prim.kind !== VtPrimKind.GROUP) words[slot * VT_PRIM_FLOATS + flags]! |= (ord & 0xfff) << 8;
     }
     // source: vt_hii_range, two 12-bit indices above the first kind (at most 4095 records)
-    if (end) words[start * VT_PRIM_FLOATS + flags]! |= (begin << 8) | (end << 20);
+    if (hiiEnd) words[start * VT_PRIM_FLOATS + flags]! |= (hiiBegin << 8) | (hiiEnd << 20);
     tree.primKinds[n] = kinds;
   }
   return out;

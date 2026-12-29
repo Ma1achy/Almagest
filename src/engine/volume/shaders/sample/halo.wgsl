@@ -132,3 +132,43 @@ fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
   }
   return r;
 }
+
+const VT_OPEN_MAX: u32 = 512u;
+var<private> vt_open: array<u32, 512>;
+
+fn vt_prim_ord(q: VtPrim, sys_idx: u32, local_idx: u32) -> u32 {
+  return (sys_idx << 12u) | select(0u, (q.kind_flags >> 8u) & 0xFFFu, local_idx > 0u);
+}
+
+fn vt_open_push(count: u32, ord: u32, slot: u32) -> u32 {
+  let key = (ord << 20u) | (slot & 0xFFFFFu);
+  var j = count;
+  while (j > 0u) {
+    if (vt_open[j - 1u] <= key) { break; }
+    vt_open[j] = vt_open[j - 1u];
+    j -= 1u;
+  }
+  vt_open[j] = key;
+  return count + 1u;
+}
+
+fn vt_group_miss(q: VtPrim, ol: vec3f, dl: vec3f, begin: f32, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32, want: u32) -> u32 {
+  let mask = u32(q.params.w);
+  let skip = u32(q.params.z);
+  if ((mask & want) == 0u) { return skip; }
+  let oc = ol - q.centre;
+  let vv = max(dot(dl, dl), 1e-30);
+  let tc = -dot(oc, dl) / vv;
+  let lo = select(t0, -1e30, (mask & (1u << VT_PRIM_CLOUD)) != 0u && t0 <= begin);
+  let near = oc + clamp(tc, lo, t1) * dl;
+  let r0 = q.params.x;
+  let k_fp = q.params.y;
+  var lim = r0;
+  if (k_fp > 0.0) {
+    let speed = sqrt(vv);
+    let beta = k_fp * fp_rate * lw / speed;
+    let t_fp = (max(max(tc, t1), 0.0) + (r0 + k_fp * max(fp0, 0.0) * lw) / speed) / max(1.0 - beta, 0.25);
+    lim += k_fp * max(fp0 + fp_rate * t_fp, 0.0) * lw;
+  }
+  return select(0u, skip, dot(near, near) > lim * lim);
+}

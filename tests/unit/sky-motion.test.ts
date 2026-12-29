@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
