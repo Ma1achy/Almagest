@@ -23,7 +23,7 @@ using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; usin
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
 #define ONE(f, e) static inline float f(float x) { return e; } EACH static inline V f(V v) { V o; for (int i = 0; i < n; i++) { float x = v[i]; o[i] = e; } return o; }
 ONE(floor, std::floor(x)) ONE(rint, std::nearbyint(x)) ONE(exp, std::exp(x)) ONE(log, std::log(x)) ONE(sqrt, std::sqrt(x)) ONE(tan, std::tan(x)) ONE(exp2, std::exp2(x)) ONE(cos, std::cos(x)) ONE(sin, std::sin(x)) ONE(acos, std::acos(x)) ONE(fract, x - std::floor(x)) ONE(tanh, std::tanh(x))
-ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asinh, std::asinh(x)) ONE(sign, float((x > 0) - (x < 0)))
+ONE(sign, float((x > 0) - (x < 0)))
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }
 #define TWO(f, e) static inline float f(float a, float b) { return e; } static inline uint f(uint a, uint b) { return e; } static inline int f(int a, int b) { return e; } EACH static inline V f(V u, V v) { V o; for (int i = 0; i < n; i++) { auto a = u[i], b = v[i]; o[i] = e; } return o; }
 TWO(max, a > b ? a : b) TWO(min, a < b ? a : b)
@@ -34,7 +34,7 @@ EACH static inline float dot(V a, V b) { float s = 0; for (int i = 0; i < n; i++
 EACH static inline float length(V a) { return std::sqrt(dot(a, a)); } EACH static inline V normalize(V a) { return a / length(a); }
 static inline float3 cross(float3 a, float3 b) { return float3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 template <class T> static inline T smoothstep(T a, T b, T x) { T t = clamp((x - a) / (b - a), (T)0.0f, (T)1.0f); return t * t * (3.0f - 2.0f * t); }
-template <class T, class C> static inline T select(T a, T b, C c) { if constexpr (std::is_arithmetic_v<C>) return c ? b : a; else { T o; for (int i = 0; i < N<T>; i++) o[i] = c[i] ? b[i] : a[i]; return o; } }
+template <class T, class C> static inline T select(T a, T b, C c) { if constexpr (std::is_same_v<C, bool>) return c ? b : a; else { T o; for (int i = 0; i < N<T>; i++) o[i] = c[i] ? b[i] : a[i]; return o; } }
 template <class C> static inline bool all(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = true; for (int i = 0; i < N<C>; i++) r = r && c[i]; return r; } }
 template <class C> static inline bool any(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = false; for (int i = 0; i < N<C>; i++) r = r || c[i]; return r; } }
 static inline float2 unpack_snorm2x16_to_float(uint w) { auto f = [](int16_t x) { float q = x / 32767.0f; return q < -1 ? -1.0f : q; }; return float2{f((int16_t)(w & 0xffff)), f((int16_t)(w >> 16))}; }
@@ -43,11 +43,6 @@ static inline float4 unpack_unorm4x8_to_float(uint w) { return float4{(w & 255) 
 static inline float half_of(uint h) { int e = h >> 10 & 31; float m = h & 1023, v = e ? std::ldexp(1 + m / 1024, e - 15) : std::ldexp(m, -24); return h & 0x8000 ? -v : v; }
 template <class V, class A> static inline void lay(V& o, int& i, A a) { if constexpr (N<A> > 0) { for (int k = 0; k < N<A>; k++) o[i++] = a[k]; } else o[i++] = a; }
 template <class V, class... A> static inline V make(A... a) { V o; int i = 0; (lay(o, i, a), ...); if (i == 1) for (; i < N<V>; i++) o[i] = o[0]; return o; }
-}
-namespace metal {
-struct float3x3 { float3 c[3]; float3x3() : c{} {} float3x3(float3 x, float3 y, float3 z) : c{x, y, z} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
-static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
-static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }
 template <class T, class U> static inline T as_type(U u) { static_assert(sizeof(T) == sizeof(U)); T t; memcpy(&t, &u, sizeof t); return t; }
 struct half2 { float x, y; operator float2() const { return float2{x, y}; } };

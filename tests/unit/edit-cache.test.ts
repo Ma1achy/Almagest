@@ -1,8 +1,8 @@
-import { catalogueKey, RenderResources } from '../../src/engine/renderer';
+import { catalogueKey, RenderResources } from '../../src/photometric/renderer';
 import { expect, it, vi } from 'vitest';
-import { EditCache } from '../../src/makers/galaxy/scene/edit-cache';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { EditCache } from '../../src/photometric/scene/edit-cache';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
   const cache = new EditCache<number>(10, 2);
@@ -71,7 +71,7 @@ it('notifies a history hit once, outside the input stack, without dispatching', 
 /** The part of the renderer that asks for scenes, with workers that answer when told. */
 function asks(first = false) {
   const made: { name: string; jobs: { key: string; params: typeof PRESETS.barred }[]; over: boolean; onmessage?: (e: { data: object }) => void }[] = [];
-  vi.stubGlobal('Worker', class { name: string; jobs: never[] = []; over = false; onmessage = undefined; constructor(_: URL, o: { name?: string }) { this.name = o.name ?? 'builder'; made.push(this); } addEventListener() {} postMessage(j: never) { this.jobs.push(j); } terminate() { this.over = true; } });
+  vi.stubGlobal('Worker', class { name: string; jobs: never[] = []; over = false; onmessage = undefined; constructor(_: URL, o: { name?: string }) { this.name = o.name ?? 'builder'; made.push(this); } postMessage(j: never) { this.jobs.push(j); } terminate() { this.over = true; } });
   vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
   const renderer = Object.assign(Object.create(RenderResources.prototype), { history: new EditCache(10), lastParamsEpoch: -1, lastModelKey: 'before', pendingSince: 0, currentData: first ? undefined : { structureCtx: { params: PRESETS.spiral } }, owner: { onOpticsReady: vi.fn() } }) as RenderResources;
   (renderer as unknown as { startBuilder(): void }).startBuilder();
