@@ -61,9 +61,17 @@ export interface Seen {
 export function seen(entry: Entry, now: ItemFrames): Seen | null {
   const { place } = entry.item, f = now.in(place.frame);
   if (!f) return null;
-  const { offset, own } = placeAt(place, now.time, f.metres),
-    rel = offset.map((x, i) => (x - f.eye[i]!) * f.metres) as Vec3,
-    on = (v: Vector3): Vector3 => [dot(f.axes[0]!, v), dot(f.axes[1]!, v), dot(f.axes[2]!, v)],
-    originM = Math.hypot(...rel);
-  return { entry, at: on(rel), axes: [on(own[0]), on(own[1]), on(own[2])], own, offset, distM: Math.max(0, originM - entry.reachM), originM };
+  const { offset, own } = placeAt(place, now.time, f.metres), { eye, metres } = f;
+  REL[0] = (offset[0] - eye[0]) * metres; REL[1] = (offset[1] - eye[1]) * metres; REL[2] = (offset[2] - eye[2]) * metres;
+  return new InView(entry, on(f.axes, REL), own, offset, Math.hypot(REL[0], REL[1], REL[2]), f.axes);
+}
+const REL: [number, number, number] = [0, 0, 0];
+const on = (axes: readonly Vector3[], v: Vector3): Vector3 => [dot(axes[0]!, v), dot(axes[1]!, v), dot(axes[2]!, v)];
+class InView implements Seen {
+  readonly distM: number;
+  constructor(readonly entry: Entry, readonly at: Vector3, readonly own: Seen['own'], readonly offset: Vector3, readonly originM: number, private readonly eyeAxes: readonly Vector3[]) {
+    this.distM = Math.max(0, originM - entry.reachM);
+  }
+  private seenAxes?: Seen['axes'];
+  get axes(): Seen['axes'] { const { own, eyeAxes } = this; return this.seenAxes ??= [on(eyeAxes, own[0]), on(eyeAxes, own[1]), on(eyeAxes, own[2])]; }
 }

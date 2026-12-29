@@ -7,9 +7,12 @@ export interface Growing<R, P> { of(r: R, piece?: P): { from: object; size: numb
 
 export interface GrowAsk { kind: string; from: object; fineM: number }
 export interface Grown { ask: GrowAsk; skeleton: Skeleton; steps: readonly { errorM: number; lines: number }[] }
+// source: measured 29 December 2026, eight at once hold 3 GB of the 4 GB a page and its workers share
+const GROWERS = 5;
+let turn = 0;
 export const growing = (kinds: readonly AnyKind[]): JobSource => ({
   id: 'grow',
-  jobs: { skeleton: { estimateMs: 500, run: (ask: GrowAsk): Grown => {
+  jobs: { skeleton: { estimateMs: 500, alone: () => 'growth ' + turn++ % GROWERS, run: (ask: GrowAsk): Grown => {
     const whole = kinds.find(k => k.id === ask.kind)!.grows!.grow(ask.from);
     return { ask, skeleton: shownAt(whole, ask.fineM), steps: whole.levels.map(({ errorM, radiiM }) => ({ errorM, lines: radiiM.length })) };
   } } } });

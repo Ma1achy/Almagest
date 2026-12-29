@@ -5,6 +5,8 @@ export interface FlatEdits {
 }
 
 const WITH_ROOM = 1.25;
+// source: OURS, 64 KB; copying what lies between two changes costs less than one more write
+const JOINED_WORDS = 16_384;
 
 export class FlatRows {
   words = new Uint32Array(0);
@@ -98,18 +100,23 @@ export class FlatRows {
       this.end = 0;
       this.dirty(0, Math.max(limit, this.known));
     }
-    let bytes = 0, owed = 0;
+    let bytes = 0, owed = 0, from = 0, to = 0;
+    const write = () => {
+      if (to > from) queue.writeBuffer(buffer, 4 * from, this.words.buffer, 4 * from, 4 * (to - from));
+      bytes += 4 * (to - from);
+    };
     for (let i = 0; i < this.end; i += 2) {
       const a = this.spans[i]!, b = this.spans[i + 1]!, end = Math.min(b, limit);
       if (end > a) {
-        queue.writeBuffer(buffer, 4 * a, this.words.buffer, 4 * a, 4 * (end - a));
-        bytes += 4 * (end - a);
+        if (a >= from && a <= to + JOINED_WORDS && to > from) to = Math.max(to, end);
+        else { write(); from = a; to = end; }
       }
       if (b > limit) {
         this.spans[owed++] = Math.max(a, limit);
         this.spans[owed++] = b;
       }
     }
+    write();
     this.sent = this.count;
     this.end = owed;
     return bytes;

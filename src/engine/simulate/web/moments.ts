@@ -45,8 +45,8 @@ export interface MomentCell {
   readonly cell: Vec3;
   readonly moments: Moments;
   readonly children: this[];
-  octants?: Moments[];
-  sub64?: Moments[];
+  octants?: (Moments | undefined)[];
+  sub64?: (Moments | undefined)[];
 }
 
 export function subMomentsOf(node: MomentCell): readonly (Moments | undefined)[] {
@@ -58,8 +58,8 @@ export function subMomentsOf(node: MomentCell): readonly (Moments | undefined)[]
       const ox = (child.cell[0] * 2) - baseX, oy = (child.cell[1] * 2) - baseY, oz = (child.cell[2] * 2) - baseZ;
       const octs = child.octants!;
       for (let o = 0; o < 8; o++) {
-        const m = octs[o]!;
-        if (!m.count) continue;
+        const m = octs[o];
+        if (!m?.count) continue;
         const idx = ((ox + ((o >> 2) & 1)) << 4) | ((oy + ((o >> 1) & 1)) << 2) | (oz + (o & 1));
         grid[idx] = m;
       }
