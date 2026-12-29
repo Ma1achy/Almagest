@@ -45,6 +45,18 @@ it('attributes aliases, lazy imports, tests, tools, workers and data to their ow
   ]);
 });
 
+it('reaches a file that adds to a type which is read, and no file that adds to an unread one', () => {
+  const found = run({
+    'src/main.ts': "import type { Faces } from './faces';",
+    'src/faces.ts': 'export interface Faces {}', 'src/unread.ts': 'export interface Other {}',
+    'src/sea.ts': "export interface Sea { m: number }\ndeclare module './faces' { interface Faces { sea: Sea } }",
+    'src/lost.ts': "declare module './unread' { interface Other { x: number } }",
+  });
+  const dead = (file: string) => found.find(r => r.id.endsWith(file))!.dead;
+  expect(dead('src/sea.ts')).toBe(false);
+  expect(dead('src/lost.ts')).toBe(true);
+});
+
 it('checks calls and bindings transitively without counting comments or unused functions', () => {
   const found = run({
     'src/main.ts': "import shader from './first.wgsl?raw'; build(shader, 'show');",

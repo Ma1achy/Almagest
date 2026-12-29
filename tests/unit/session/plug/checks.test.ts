@@ -28,6 +28,7 @@ declare module '../../../../src/universe/address/faces' {
   interface Faces { testWarmth: { kelvin(): number }; testWind: { speed(): number } }
 }
 
+const HERE = { seed: 1, how: NONE };
 const base = (id: string, more: Partial<Plug> = {}): Plug => ({ id, name: id, ticket: 'plug', ...more });
 const level = (children: readonly string[] = [], address = 'x'): WorldLevel<Cell> => ({
   here: () => [{ address }], size: () => ({ distanceM: 1, radiusM: 1, errorM: 0 }), children: () => children, flat: () => {},
@@ -57,7 +58,7 @@ it('gives the command line the cards that the page has, without a build', async 
 });
 
 it('stands plants and stones in the one tree where they stood, from their own card', async () => {
-  const worlds = openPlugs(plugs, NONE, () => {}), camera = defaultCamera(), frames = flightFrames(1);
+  const worlds = openPlugs(plugs, HERE, () => {}), camera = defaultCamera(), frames = flightFrames(1);
   const picture = () => {
     const data: BareRequest = { address: 'home', time: 0n, camera, frames, viewChanged: true, debug: { ...DEBUG } };
     worlds.begin(data);
@@ -97,17 +98,17 @@ it('names each unsound plug', () => {
 it('answers for a giver that is not there, is off, reads in a circle or did not load', async () => {
   const reader = base('reader', { reads: ['testWarmth'] });
   const giver = base('giver', { onlyWith: 'peoples', gives: { testWarmth: { open: async () => ({ kelvin: () => 288 }) } } });
-  const fault = async (list: Plug[], how = NONE) => { const told = await facesFor(list, how)(reader)('testWarmth'); return told.ok ? told.value.kelvin() : told.error; };
+  const fault = async (list: Plug[], how = NONE) => { const told = await facesFor(list, { seed: 1, how })(reader)('testWarmth'); return told.ok ? told.value.kelvin() : told.error; };
   expect(await fault([reader])).toEqual({ kind: 'not-in-yet', face: 'testWarmth', asker: 'reader' });
   expect(await fault([reader, giver])).toEqual({ kind: 'off', face: 'testWarmth', giver: 'giver' });
   expect(await fault([reader, giver], { ...NONE, peoples: .5 })).toBe(288);
   expect(await fault([reader, base('own', { gives: { testWarmth: { from: ['testWarmth'], open: async () => ({ kelvin: () => 1 }) } } })])).toMatchObject({ kind: 'circle' });
   let tries = 0;
   const shaky = base('shaky', { gives: { testWarmth: { open: async () => { if (!tries++) throw Error('line cut'); return { kelvin: () => 5 }; } } } });
-  const take = facesFor([reader, shaky])(reader);
+  const take = facesFor([reader, shaky], HERE)(reader);
   expect(await take('testWarmth')).toMatchObject({ ok: false, error: { kind: 'not-loaded', why: 'Error: line cut' } });
   expect(await take('testWarmth')).toMatchObject({ ok: true });
-  await expect(facesFor([base('b')])(base('b'))('testWind')).rejects.toThrow('among what it reads');
+  await expect(facesFor([base('b')], HERE)(base('b'))('testWind')).rejects.toThrow('among what it reads');
 });
 
 it('loads a system when first asked for: roots at the start, the rest when its parent opens, and one that is off never', async () => {
@@ -115,7 +116,7 @@ it('loads a system when first asked for: roots at the start, the rest when its p
   let woken = 0;
   const list = [base('root', { world: { open: open('root') } }), base('hung', { world: { under: ['systems'], open: open('hung') } }),
     base('people', { onlyWith: 'peoples', world: { open: open('people') } })];
-  const worlds = openPlugs(list, NONE, () => { woken++; });
+  const worlds = openPlugs(list, HERE, () => { woken++; });
   expect(loaded).toEqual([]);
   worlds.start();
   expect(worlds.late).toEqual(['root']);
@@ -140,7 +141,7 @@ it('loads a system when first asked for: roots at the start, the rest when its p
 it('keeps the order of ids whatever arrives first, and what was put by hand before a system came', async () => {
   const late = new Map<string, () => void>(), items = { override: null, entries: [] }, seen: unknown[] = [];
   const waits = (id: string) => base(id, { world: { open: () => new Promise<OpenWorld>(done => { late.set(id, () => { done(world(id, { begin: r => { if (id === 'a') seen.push(r.items); } })); }); }) } });
-  const worlds = openPlugs([waits('a'), waits('b')], NONE, () => {});
+  const worlds = openPlugs([waits('a'), waits('b')], HERE, () => {});
   worlds.start();
   worlds.begin({ ...request, items });
   late.get('b')!(); await settle(); late.get('a')!(); await settle();
@@ -153,7 +154,7 @@ it('tells of a system that throws or takes a strange name, and the others stand'
   const list = [base('good', { world: { open: async () => world('good', { drawView: (_, view) => { drawn.push(view); } }) } }),
     base('thrown', { world: { open: async () => world('thrown', { levels: () => { throw Error('no star'); } }) } }),
     base('thief', { world: { open: async () => world('thief', { roots: [], levels: () => ({ ground: level() }) }) } })], drawn: string[] = [];
-  const worlds = openPlugs(list, NONE, () => {});
+  const worlds = openPlugs(list, HERE, () => {});
   worlds.start(); await settle(); worlds.begin(request);
   expect(Object.keys(worlds.levels(asked).levels)).toEqual(['good']);
   expect(worlds.levels(asked).roots).toEqual(['good']);

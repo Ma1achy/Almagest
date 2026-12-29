@@ -4,7 +4,7 @@ import type { BareRequest } from '../../engine/render/frame/choice';
 import type { FlatScene, FlatSpace } from '../../engine/render/debug-picture/scene';
 import type { HostLevel, OpenWorld, WorldAsk, WorldHost } from '../../engine/render/level/open-world';
 import type { Cell, WorldLevel } from '../../engine/render/level/world';
-import type { Common } from '../../universe/common';
+import type { UniverseAsked } from '../../universe/address/faces';
 import { untilLoaded } from '../until-loaded';
 import type { Plug } from './contract';
 import { facesFor } from './faces';
@@ -112,8 +112,8 @@ export class OpenWorlds {
   get held() { return Object.fromEntries(this.worlds.map(([id, world]) => [id, world.held ?? world])); }
 }
 
-export function openPlugs(list: readonly Plug[], how: Common, wake: () => void) {
-  const take = facesFor(list, how);
+export function openPlugs(list: readonly Plug[], universe: UniverseAsked, wake: () => void) {
+  const { how } = universe, take = facesFor(list, universe);
   return new OpenWorlds({}, { plugs: list.filter(plug => plug.world && isOn(plug, how)),
-    host: plug => ({ how, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) });
+    host: plug => ({ ...universe, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) });
 }

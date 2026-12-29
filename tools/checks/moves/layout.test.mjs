@@ -296,6 +296,13 @@ it('lets a whole name stand under its group and still refuses a repeated prefix'
     .toEqual(['Split by subject to keep at most twelve files in tests/unit/land/parts/old']);
 });
 
+it('counts twelve files of a subject, and not the two cards of its system', () => {
+  const sea = [...Array.from({ length: 12 }, (_, i) => `src/makers/land/sea/part-${i}.ts`), 'src/makers/land/sea/plug.ts', 'src/makers/land/sea/gives.ts'];
+  const crowded = files => layoutFaults(files, new Map()).filter(fault => fault.includes('at most twelve'));
+  expect(crowded(sea)).toEqual([]);
+  expect(crowded([...sea, 'src/makers/land/sea/verb.ts'])).toEqual(['Split by subject to keep at most twelve files in src/makers/land/sea']);
+});
+
 it('checks the table together with every file that stays put', () => {
   const files = ['src', 'tests/unit', 'tools'].flatMap(dir => readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && (dir !== 'tools' || entry.parentPath.split('/').includes('parts')))

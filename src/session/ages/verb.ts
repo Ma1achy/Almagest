@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { VerbAsk, VerbFault } from '../plug/contract';
 import { catalogueAddress } from '../galaxy/scene';
@@ -14,7 +15,7 @@ import type { Address } from '../../universe/interface';
 import { AU, SUN_KG } from '../../universe/systems/record';
 
 const MOST_GYR = 290;
-const skies = new Map<string, Sky>();
+const skies = new BoundedMap<string, Sky>(4);
 function skyOf(seed: number, how: Common): Sky {
   const causes = galaxiesOf(how), key = catalogueKey(seed, causes);
   let sky = skies.get(key);

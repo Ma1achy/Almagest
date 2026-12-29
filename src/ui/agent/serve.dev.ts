@@ -111,8 +111,8 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = obs ? commonIn(obs) : NONE, { plug, card } = found;
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
-  const request: VerbAsk = { args, flags, how, seed: obs?.universeSeed ?? USUAL_UNIVERSE, moment: session.clock.now, address: placeOf(session).address,
-    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, how)(plug),
+  const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: VerbAsk = { args, flags, how, seed, moment: session.clock.now, address: placeOf(session).address,
+    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, { seed, how })(plug),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
   const told = await (card.calculates && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));

@@ -39,7 +39,7 @@ function selected(node) {
 export function source(file, text, files) {
   const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const edges = [], declarations = [], reads = new Set(), strings = new Set(), namespaces = new Map();
-  const local = new Map(), forward = new Map(), stars = [];
+  const local = new Map(), forward = new Map(), stars = [], adds = [];
   const constructors = new Map(), constructed = new Set(), urls = new Map(), launched = new Set();
   function declare(node, kind, name, own = name) {
     const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
@@ -93,6 +93,7 @@ export function source(file, text, files) {
       }
       return;
     }
+    if (ts.isModuleDeclaration(n) && ts.isStringLiteral(n.name)) { const to = resolveFile(files, file, n.name.text); if (to) { adds.push(to); add(n.name.text, [...new Set(n.getText().match(/\b[A-Z]\w*/g))], 'type'); } }
     if (ts.isImportTypeNode(n)) add(literal(n.argument.literal), [n.qualifier?.getText().split('.')[0] ?? '*'], 'type');
     if (ts.isExportAssignment(n)) declare(n, 'export', 'default');
     if (n.parent === tree && flag(n, ts.SyntaxKind.ExportKeyword)) {
@@ -169,5 +170,5 @@ export function source(file, text, files) {
   visit(tree);
   for (const [name, spec] of constructors) add(spec, [], name && constructed.has(name) ? 'worker' : 'worker-import');
   for (const [name, path] of urls) asset(path, launched.has(name) ? 'worker' : 'asset');
-  return { edges, declarations, local, reads, strings, forward, stars };
+  return { edges, declarations, local, reads, strings, forward, stars, adds };
 }

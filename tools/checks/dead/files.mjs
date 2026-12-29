@@ -89,6 +89,7 @@ export function graph(files) {
       if (names?.has(id) || names?.has(basename(file))) add('src/engine/render/drawn/paint/stage.gpu.ts', file);
     }
   }
+  for (const [file, node] of nodes) if (file.startsWith('src/')) for (const module of node.adds ?? []) add(module, file, 'type');
   for (const [file, node] of nodes) {
     for (const { to, mode } of node.edges) if (mode === 'worker' || mode === 'worker-import') nodes.get(to).worker = true;
     for (const name of node.strings ?? []) {
