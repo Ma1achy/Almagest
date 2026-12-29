@@ -3,13 +3,13 @@
 import { deserialize } from 'node:v8';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../../src/engine/config';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import { packSky, unpackSky, type FirstLook } from '../../src/universe/first-sky';
 import type { Cone, FarEntries, Place, Vec3 } from '../../src/universe/interface';
-import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/field-survey';
+import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/survey';
 import { HOME } from '../../src/universe/home';
 
 const OUT = process.env.OUT ?? 'out', ALL = Number(process.env.ALL ?? 14), AHEAD = Number(process.env.AHEAD ?? 25);

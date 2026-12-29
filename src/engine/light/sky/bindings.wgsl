@@ -20,14 +20,14 @@ struct SkyLensExtraUniform {
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
-  // vec4 8: x = Galactic foreground stars, y = space CCD dither sequence, z = bitmask of channels with no sky model, w = catalogue sky
+  // vec4 8: x = Galactic foreground stars, y = space CCD dither sequence, z = bitmask of channels with no sky model, w reserved
   foreground_cfg: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_sky: SkyLensExtraUniform;
 @group(0) @binding(2) var<storage, read> fg_emission: array<vec4<f32>>;
-@group(0) @binding(3) var<storage, read> fg_overdraw: array<f32>;
+@group(0) @binding(3) var<storage, read> fg_trans: array<vec4<f32>>;
 @group(0) @binding(4) var<storage,read> field: array<vec4f>;
 @group(0) @binding(6) var t_turb3d: texture_3d<f32>;
 @group(0) @binding(7) var s_turb3d: sampler;

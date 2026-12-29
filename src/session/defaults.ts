@@ -2,11 +2,9 @@ import { luminosityDistanceMpc } from '../universe/scene-cosmology';
 // Shared app and headless defaults. Preserve the key order used by session serialisation.
 
 import { USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
-import { DEBUG } from '../engine/config/debug-overlay';
-import { OBS } from '../engine/config/observation';
-import { PARAMS } from '../engine/config/galaxy-defaults';
-import { SURVEY_PRESETS } from '../makers/galaxy/survey-presets.gen';
+import { DEBUG, OBS, PARAMS } from '../engine/config';
 import defaults from '../makers/galaxy/procedural_defaults.json';
+import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 
 export function makeDefaultObs(): ObsState {
@@ -18,6 +16,7 @@ export function makeDefaultObs(): ObsState {
     bandLabels: [...s.bandLabels] as [string, string, string],
     distanceMpc: luminosityDistanceMpc(defaults.default_redshift_z),
     redshiftZ: defaults.default_redshift_z,
+    exposureScale: OBS.exposureScale,
     enableDust: OBS.enableDust,
     presentMode: OBS.presentMode,
     viewSurveyMode: OBS.viewSurveyMode,
@@ -48,11 +47,13 @@ export function makeDefaultObs(): ObsState {
     ccdBleed: OBS.ccdBleed,
     luptonQ: s.luptonQ ?? 6.2,
     volumetricScattering: OBS.volumetricScattering,
+    godRayStrength: OBS.godRayStrength,
     multiScatterBoost: OBS.multiScatterBoost,
     // Resolve the instrument's display part after survey and camera patches.
     displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
     meteringMode: 'matrix',
+    adaptationTimeSec: OBS.adaptationTimeSec,
     preferHdrDisplay: OBS.preferHdrDisplay,
     motionBlurStrength: OBS.motionBlurStrength,
     freezeDetectorNoise: import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
@@ -101,6 +102,7 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.gcSwarm ??= PARAMS.gcSwarm;
   p.winding ??= PARAMS.winding;
   p.prolate ??= PARAMS.prolate;
+  p.boxyA4 ??= PARAMS.boxyA4;
   p.isophoteTwistDeg ??= PARAMS.isophoteTwistDeg;
   p.coreBreak ??= PARAMS.coreBreak;
   p.jetStrength ??= PARAMS.jetStrength;
@@ -115,6 +117,14 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.mTilt ??= PARAMS.mTilt;
   p.mTime ??= PARAMS.mTime;
   return p;
+}
+
+export function continuousWavelengthTriplet(centerUm: number): [number, number, number] {
+  return [
+    centerUm * 1.22,
+    centerUm,
+    centerUm / 1.22,
+  ];
 }
 
 export function regimeLabelForWavelength(um: number): string {

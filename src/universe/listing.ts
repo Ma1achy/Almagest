@@ -2,14 +2,9 @@ import { atLimit } from './found';
 import { coloursOf, dimming, project, type Seen, type View } from './sky';
 import { magnitudeOfNmgy } from './units';
 
-/** Least first. */
-export const GALAXY_FORMS = ['even', 'point', 'profile', 'full'] as const;
-export type GalaxyForm = typeof GALAXY_FORMS[number];
-export const formOf = (full: boolean, pointShare: number, profileShare: number): GalaxyForm =>
-  full ? 'full' : pointShare > profileShare ? 'point' : profileShare > 0 ? 'profile' : 'even';
 export interface GalaxyMark {
   key: string; xPx: number; yPx: number; distanceMpc: number; magnitudeR: number;
-  form: GalaxyForm; pointShare: number; profileShare: number;
+  form: 'point' | 'profile' | 'full' | 'even'; pointShare: number; profileShare: number;
 }
 export interface SkyListing {
   widthPx: number; heightPx: number; meanNmgyPerArcsec2?: number[];
@@ -45,7 +40,7 @@ export function listing(view: View, list: readonly Seen[], waves: readonly numbe
     if (!includeMarks) continue;
     if (weight > 0) drawn++; else even++;
     listed++;
-    const form = formOf(isFull, pointShare, profileShare);
+    const form = isFull ? 'full' : pointShare > profileShare ? 'point' : profileShare > 0 ? 'profile' : 'even';
     const rank = magnitudeR[i]!;
     marks.push({ key: s.key, xPx: p.x, yPx: p.y, distanceMpc: p.distance, form, pointShare, profileShare,
       magnitudeR: Number.isFinite(rank) ? rank : magnitudeOfNmgy(s.light[4]! * scale) });

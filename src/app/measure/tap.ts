@@ -1,4 +1,3 @@
-import type { PassRecord, FrameRecord } from './frame-record';
 // The profiler's ear: it wraps one graphics device from outside, so every pass, upload, compile and buffer is seen, whoever made it,
 // and the engine needs no slot and no line for it. What was wrapped is unwrapped by `remove`; without a tap nothing of this runs.
 //
@@ -8,13 +7,20 @@ import type { PassRecord, FrameRecord } from './frame-record';
 import { heard } from '../../core/spawn';
 import { textureBytes } from '../../engine/gpu/memory-tracker';
 import { belongs } from './modules';
+
+export interface PassRecord { name: string; pipelines: string[]; kind: 'compute' | 'render'; dispatches: number; draws: number; /** False for work that came between two frames. */ inFrame: boolean; begin: bigint; end: bigint; ok: boolean }
+export interface CompileRecord { name: string; ms: number; background: boolean; /** Page clock. */ at: number }
+export interface FrameRecord {
+  index: number; at: number; passes: PassRecord[]; compiles: CompileRecord[];
+  /** Bytes written by the page, by module. */ bytes: Record<string, number>; uploads: number; uploadMs: number; submits: number; submitMs: number; encodeMs: number;
+  dispatches: number; groups: number; draws: number; vertices: number; /** Work whose size the chip itself decides. */ indirect: number;
+  /** Passes that found no room for stamps. */ unstamped: number;
+}
 export interface TapOptions {
-  resources?: import('./frame-resources').FrameResources;
   /** Time the passes. */ stamps?: boolean;
   /** Give every dispatch a pass of its own, to see inside a pass of many kernels. The frame is then no longer the engine's own. */ split?: boolean;
   /** Leave out work of pipelines with these names: what the frame saves without it. The picture is then not valid. */ drop?: RegExp | null;
   now?: () => number;
-  boundary?: (encoder: GPUCommandEncoder, point: 'before' | 'after', label: string) => void;
 }
 const PAIRS = 512, RING = 6;
 interface Seat { set: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer; busy: boolean; used: number }
@@ -50,11 +56,9 @@ export class Tap {
   private readonly now: () => number;
   private live_ = true;
 
-  readonly inventory?: import('./frame-resources').FrameResources;
   constructor(private readonly device: GPUDevice, public options: TapOptions = {}) {
     this.now = options.now ?? (() => performance.now());
     this.canStamp = device.features?.has('timestamp-query') ?? false;
-    this.inventory = options.resources;
     this.wrapDevice();
   }
 
@@ -66,7 +70,7 @@ export class Tap {
   /** Closes the last frame and waits for all stamps. */
   async finish(): Promise<FrameRecord[]> { this.close(); await Promise.all(this.pending); return this.frames.splice(0); }
   /** Puts back what was wrapped. Things already made keep a thin wrapper that only passes on. */
-  remove() { this.inventory?.remove(); this.live_ = false; for (const f of this.undo.splice(0).reverse()) f(); for (const s of this.seats) { s.set.destroy?.(); s.resolve.destroy(); s.read.destroy(); } this.seats = []; this.seat = null; this.current = null; }
+  remove() { this.live_ = false; for (const f of this.undo.splice(0).reverse()) f(); for (const s of this.seats) { s.set.destroy?.(); s.resolve.destroy(); s.read.destroy(); } this.seats = []; this.seat = null; this.current = null; }
 
   private raw<T>(name: string): T { return (this.originals.get(name) ?? (this.device as Any)[name].bind(this.device)) as T; }
   private readonly originals = new Map<string, unknown>();
@@ -113,18 +117,14 @@ export class Tap {
       this.wrap(d, `${n}Async`, old => async (x: Any) => { const t = this.now(), p = await old(x), name = nameOf(x); this.names.set(p, name); this.compiled(name, this.now() - t, true); return p; });
     }
     this.wrap(d, 'createBuffer', old => (x: Any) => this.own(old(x), x.size, x.label));
-    const book = this.inventory;
-    this.wrap(d, 'createTexture', old => (x: Any) => { const t = this.own(old(x), textureBytes(x), x.label); book?.texture(t, x); return t; });
-    if (book) this.wrap(d, 'createBindGroup', old => (x: Any) => { const group = old(x); book.group(group, x); return group; });
+    this.wrap(d, 'createTexture', old => (x: Any) => this.own(old(x), textureBytes(x), x.label));
     this.wrap(d, 'createCommandEncoder', old => (x: Any) => this.encoder(old(x)));
     this.wrap(q, 'submit', old => (list: Iterable<GPUCommandBuffer>) => {
       const all = [...list], t = this.now(), r = old(all); if (this.current) { this.current.submits++; this.current.submitMs += this.now() - t; }
       for (const c of all) for (const p of this.holds.get(c) ?? []) this.sent.add(p); return r;
     });
     this.wrap(q, 'writeBuffer', old => (b: Any, at: number, data: Any, from?: number, n?: number) => {
-      const size = ArrayBuffer.isView(data) ? (data as Any).BYTES_PER_ELEMENT ?? 1 : 1, t = this.now(); old(b, at, data, from, n); const bytes = n === undefined ? data.byteLength - (from ?? 0) * size : n * size;
-      this.uploaded(b, bytes, t);
-      if (book?.active) book.write(b, at, data, (from ?? 0) * size, bytes);
+      const size = ArrayBuffer.isView(data) ? (data as Any).BYTES_PER_ELEMENT ?? 1 : 1, t = this.now(); old(b, at, data, from, n); this.uploaded(b, n === undefined ? data.byteLength - (from ?? 0) * size : n * size, t);
     });
     this.wrap(q, 'writeTexture', old => (to: Any, data: Any, layout: Any, size: Any) => { const t = this.now(); old(to, data, layout, size); this.uploaded(to.texture, data.byteLength - (layout?.offset ?? 0), t); });
   }
@@ -145,16 +145,7 @@ export class Tap {
     const mine: PassRecord[] = [];
     for (const kind of ['compute', 'render'] as const) {
       const name = kind === 'compute' ? 'beginComputePass' : 'beginRenderPass', old = enc[name].bind(enc);
-      enc[name] = (x?: Any) => {
-        const boundary = this.live_ && this.options.boundary;
-        if (boundary) boundary(enc, 'before', x?.label ?? '');
-        const pass = this.live_ && this.current ? this.pass(old,x,kind,mine) : old(x);
-        if (boundary) {
-          const end = pass.end.bind(pass);
-          pass.end = () => { end(); boundary(enc, 'after', x?.label ?? ''); };
-        }
-        return pass;
-      };
+      enc[name] = (x?: Any) => this.live_ && this.current ? this.pass(old, x, kind, mine) : old(x);
     }
     const finish = enc.finish.bind(enc); enc.finish = (x?: Any) => { const c = finish(x); this.holds.set(c, mine); return c; };
     return enc;
@@ -172,7 +163,6 @@ export class Tap {
     const open = () => { const r: PassRecord = { name: x?.label ?? '', pipelines: [], kind, dispatches: 0, draws: 0, inFrame: this.inFrame, begin: 0n, end: 0n, ok: false }; f.passes.push(r); mine.push(r); return r; };
     if (kind === 'compute' && this.options.split && !x?.timestampWrites) return this.splitPass(begin, x, open);
     const r = open(), p = begin(this.stamped(x, r)); let left = false;
-    if (this.inventory?.active) this.inventory.pass(r, p, x);
     const set = p.setPipeline.bind(p); p.setPipeline = (pipe: Any) => { const n = this.names.get(pipe) ?? pipe?.label ?? ''; if (n && !r.pipelines.includes(n)) r.pipelines.push(n); left = !!drop?.test(n); set(pipe); };
     const count = (name: string, note: (...a: number[]) => void) => { if (typeof p[name] !== 'function') return; const old = p[name].bind(p); p[name] = (...a: Any[]) => { if (left) return; note(...a); old(...a); }; };
     if (kind === 'compute') {

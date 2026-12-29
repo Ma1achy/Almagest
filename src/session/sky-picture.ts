@@ -6,7 +6,7 @@ import type { Vec3 } from '../universe/interface';
 
 export function divideSky(list: Seen[], store: Found, own: number, held: number[], hidden: ReadonlySet<string>,
   eye: Vec3, focal: number, limit: number, points: boolean) {
-  const { fade, rank, coming, fadeUntilMs } = store.weights(eye, limit);
+  const { fade, rank, coming } = store.weights(eye, limit);
   const whole = new Float32Array(list.length), magnitudeR = new Float32Array(list.length);
   whole.fill(1, 0, own);
   magnitudeR.fill(-Infinity, 0, own);
@@ -16,24 +16,16 @@ export function divideSky(list: Seen[], store: Found, own: number, held: number[
     magnitudeR[i] = rank[row]!;
   }
   const w = shares(list, whole, hidden, eye, focal, points ? MOST_POINTS : 0);
-  const order: number[] = [];
+  const order: number[] = [], large: Seen[] = [];
   for (let i = 0; i < list.length; i++) {
     if (w.rows[i]! > 0) order.push(i);
+    if (w.size[i]! > 1 || i < own) large.push(list[i]!);
   }
   order.sort((a, b) => magnitudeR[a]! - magnitudeR[b]! || a - b);
-  return { coming, fadeUntilMs, weights: w.points, rows: order.map(i => list[i]!), rowWeights: order.map(i => w.rows[i]!), magnitudeR };
-}
-
-/** What the last sky was drawn from, for the views that explain it. */
-export interface Pictured {
-  view: View; list: readonly Seen[]; full: ReadonlySet<string>; magnitudeR: ArrayLike<number>; knownMagnitude: number;
-  /** Share of each galaxy's light drawn as a point, by its place in the list. */ points: ArrayLike<number>;
-  /** Share drawn as a profile. */ profiles: ReadonlyMap<string, number>;
-  /** Rows in the sky's buffer. */ rows: ReadonlyMap<string, number>;
+  return { coming, weights: w.points, rows: order.map(i => list[i]!), rowWeights: order.map(i => w.rows[i]!), large, magnitudeR };
 }
 
 export class Picture {
-  drawn?: Pictured;
   private cached: SkyPicture | null = null;
   private made: { key: string; records: Float32Array<ArrayBuffer> } | null = null;
   private last?: () => SkyListing;
@@ -54,7 +46,6 @@ export class Picture {
     this.limited = limited;
     const profiles = new Map<string, number>();
     split.rows.forEach((s, i) => { if (emitted.has(s.key)) profiles.set(s.key, split.rowWeights[i]!); });
-    this.drawn = { view, list, full: hidden, points: split.weights, profiles, rows: emitted, magnitudeR: split.magnitudeR, knownMagnitude: known };
     const inspect = (marks: boolean) => listing(view, list, waves, hidden, split.weights, profiles, known, split.magnitudeR, marks);
     const rest = inspect(false);
     const light = mean.nmgyPerArcsec2.map((value, i) => value + rest.evenNmgy[i]! / rest.areaArcsec2);

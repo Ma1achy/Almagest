@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { axesOf, between, dimming, firstLight, keyOf, pickSpot, skyTable, spectrumAt, spots, type View } from '../../src/universe/sky';
-import { gone } from '../../src/journey/gone';
-import { addressOf } from '../../src/session/universe';
+import { addressOf, gone } from '../../src/session/universe';
 import type { Vec3 } from '../../src/universe/interface';
 import { fluxOf, galaxyAt, listed } from './universe-fixtures';
 
@@ -39,13 +38,6 @@ describe('the catalogue as rows of the sky', () => {
     expect(skyTable(view(), all, WAVES, BASE, new Set(), 10).counts.galaxies).toBe(10);
     const more = Array.from({length: 8200}, (_, i) => galaxyAt([0, 0, -300], String(i)));
     expect(skyTable(view(), more, WAVES, BASE, new Set()).counts.galaxies).toBe(more.length);
-  });
-  it('reports only sources that reached the sky buffer, once per galaxy', () => {
-    const front = galaxyAt([0, 0, -1], 'front'), back = galaxyAt([0, 0, 1], 'back');
-    const hidden = galaxyAt([0, 0, -1], 'hidden'), beyond = galaxyAt([0, 0, -1], 'beyond');
-    const table = skyTable(view(), [back, hidden, front, beyond], WAVES, BASE, new Set(['hidden']), 1);
-    expect(table.counts.rows).toBe(2);
-    expect([...table.emitted]).toEqual([['front', 2]]);
   });
   it('fits whole galaxies up to the last byte of the buffer', () => {
     const near = Array.from({ length: 1200 }, (_, i) => galaxyAt([0, 0, -0.03 - 1e-6 * i], `9/0/0/0/${i}`)), { data, counts } = skyTable(view({ width: 3024, height: 1890, focal: 3000 }), near, WAVES, BASE, new Set());

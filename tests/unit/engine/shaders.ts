@@ -26,8 +26,7 @@ import swarmWgsl from '../../../src/kinds/small/swarm.wgsl?raw';
 import hideWgsl from '../../../src/kinds/small/hide.wgsl?raw';
 import zWgsl from '../../../src/kinds/small/z.wgsl?raw';
 import { streamTexts } from '../../../src/kinds/planet/living/stream';
-import { listedTrace } from '../../../src/engine/body/tile-code';
-import { mixes, smoky, tileKernels } from './trace-parts';
+import { mixes, smoky } from './trace-parts';
 import { withFume } from '../../../src/engine/body/fume';
 import { layersCode, pictureCode, pointsCode as skyPoints, raysCode, sweepCode } from '../../../src/kinds/weather/march/sky';
 import { blurCode, domeCode } from '../../../src/kinds/weather/march/dome';
@@ -42,7 +41,7 @@ import { beltsCode } from '../../../src/kinds/young-disc/belts';
 import { bakeCode } from '../../../src/engine/matter/tiles';
 import sunviewMakeWgsl from '../../../src/engine/body/shaders/sunview-make.wgsl?raw';
 import { sunviewPart, withVeil } from '../../../src/engine/body/sunview';
-import { bodyTraceCode, markedTrace } from '../../../src/engine/body/pass';
+import { bodyTraceCode } from '../../../src/engine/body/pass';
 import firstLightWgsl from '../../../src/kinds/early/shaders/first-light.wgsl?raw';
 import earlyWebWgsl from '../../../src/kinds/early/shaders/early-web.wgsl?raw';
 import earlyDarkWgsl from '../../../src/kinds/early/shaders/early-dark.wgsl?raw';
@@ -65,8 +64,7 @@ export const shaders = (): Record<string, string> => ({
   'star-threads': `${curvesWgsl}\n${threadsWgsl}`, 'star-threads-kept': threadsKeepWgsl,
   'hole-gas': fillCode(), 'hole-march': marchCode(), 'hole-march-sky': marchCode(skyStandIn), 'hole-march-fed': marchCode(skyStandIn, true, true), 'hole-march-fed-store': marchCode('', false, true), 'hole-stars': `@group(0) @binding(0) var<uniform> star_bend: StarBend;\n@group(0) @binding(1) var<storage, read_write> stars: array<vec4f>;\n${holeStarsWgsl}\n@compute @workgroup_size(1) fn place(@builtin(global_invocation_id) g: vec3u) { let s = star_seen(stars[g.x].xyz, false); stars[g.x] = vec4f(s.at, s.gain); }`,
   'stars-placed': resolveShaderImports(cullWgsl, 'engine/points/shaders/tile-cull-count.wgsl'), 'stars-placed-bent': bentStars(resolveShaderImports(cullWgsl, 'engine/points/shaders/tile-cull-count.wgsl')), 'stars-placed-bent-flows': bentStars(withFlow(resolveShaderImports(cullWgsl, 'engine/points/shaders/tile-cull-count.wgsl'))),
-  ...Object.fromEntries(tileKernels()),
-  ...Object.fromEntries(Object.entries({ ...mixes(markedTrace), ...smoky(markedTrace) }).map(([name, code]) => [name, returned(listedTrace(code))])),
+  ...Object.fromEntries(Object.entries({ ...mixes(), ...smoky() }).map(([name, code]) => [name, returned(code)])),
   'sun-view': sunView(), 'sun-view-veil': sunView('fn veil_on(body: u32, o: vec3f, way: vec3f, w0: f32, w1: f32) -> vec3f { return vec3f(1.0, w0, w1); }'),
   matter: `${matterCode()}
 @group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;

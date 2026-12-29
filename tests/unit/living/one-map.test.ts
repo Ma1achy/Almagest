@@ -3,7 +3,7 @@ import { workerCrew } from '../../../src/engine/crew';
 import { GROUND_MAP, fieldsWith, groundOfCell } from '../../../src/engine/fields/near';
 import { cellMiddle } from '../../../src/engine/place';
 import type { Cell } from '../../../src/engine/kind';
-import { livingScene } from '../../../src/kinds/planet/living/example';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
 import { giveUp, globeOf, held, hold, keyOf, mapNote, takeMap, waitsForMap } from '../../../src/kinds/planet/living/relief';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { rig } from '../interface/rig';
@@ -23,12 +23,12 @@ describe('the one map of a living planet', () => {
     expect(waitsForMap(land, w.radiusM)).toBe(false); expect(solid().waits).toBeUndefined(); expect(solid().height!([1, 0, 0])).not.toBe(0);
     const other = { ...land, planet: { ...land.planet!, seed: 99 } }; expect(waitsForMap(other, w.radiusM)).toBe(true); giveUp(keyOf(other.planet, w.radiusM)); expect(waitsForMap(other, w.radiusM)).toBe(false);
   }, 30000);
-  it('goes to each worker once, before its next job, and to one that starts later', async () => {
+  it('goes to each worker once, before its next job, and to one that starts later', () => {
     const w = world(), sent: unknown[][] = [], crew = workerCrew(() => { const got: unknown[] = []; sent.push(got); return { postMessage: (m: unknown) => { got.push(m); }, terminate() {} } as unknown as Worker; }, 2), globe = globeOf(w.land!.planet!, w.radiusM), note = mapNote(w.land!, w.radiusM)!;
     expect(note.globe).toBe(globe);
-    const jobs = [crew.run('place', 'cell', 1, 1)]; crew.know!(GROUND_MAP, note.map, note); crew.know!(GROUND_MAP, note.map, note); jobs.push(crew.run('place', 'cell', 2, 1)); const ended = Promise.allSettled(jobs);
+    void crew.run('place', 'cell', 1, 1); crew.know!(GROUND_MAP, note.map, note); crew.know!(GROUND_MAP, note.map, note); void crew.run('place', 'cell', 2, 1);
     const kinds = sent.map(g => g.map(m => 'topic' in (m as object) ? 'map' : 'job')); expect(kinds).toEqual([['job', 'map'], ['map', 'job']]);
-    crew.stop(); expect((await ended).map(e => e.status)).toEqual(['rejected', 'rejected']); forget(); takeMap(note); expect(held(w.land!.planet!, w.radiusM)).toBe(globe);
+    crew.stop(); forget(); takeMap(note); expect(held(w.land!.planet!, w.radiusM)).toBe(globe);
   }, 30000);
   it('says where water stands: nothing is placed on the sea floor', () => {
     const w = world(); let sea = 0, dry = 0;

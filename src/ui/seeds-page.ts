@@ -1,7 +1,7 @@
 /** Edit, New seeds: five galaxies, everything rolled again except what was changed. The chosen one is in the scene. It comes with the engine. */
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { Frame, Laid } from './paint';
 import type { Row } from './rows';
 import { draw, formFrom } from './search-page';

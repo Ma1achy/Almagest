@@ -4,7 +4,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { RendererOwner } from '../../src/engine/renderer-owner';
 import { catalogueKey, type RenderResources } from '../../src/engine/renderer';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../../src/engine/config';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 afterEach(() => vi.unstubAllGlobals());

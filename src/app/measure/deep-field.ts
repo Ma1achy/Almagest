@@ -2,7 +2,7 @@ import type { RendererSession } from '../../session/renderer-session';
 import type { Universe } from '../../session/universe';
 import { mat3ToQuat } from '../../core/camera';
 import { DISTANCE_BANDS, FIELD_DEPTH_R, FIELD_PIXELS, FIELD_SIDE_DEG, FIELD_STACK, MARK_COLOURS,
-  SKY_MAP_R, distanceColour, fieldReport, wholeSky } from '../../universe/field-survey';
+  SKY_MAP_R, distanceColour, fieldReport, wholeSky } from '../../universe/survey';
 
 function deepFieldData(u: Universe, map?: ReturnType<typeof wholeSky>) {
   const picture = u.listing();
@@ -62,9 +62,9 @@ export function deepField(session: RendererSession, canvas: HTMLCanvasElement) {
   const title = document.title, overflow = parent.style.overflow;
   parent.style.overflow = 'auto';
   document.title = 'Deep field';
-  const root = document.createElement('main'), image = document.createElement('figure'), panel = document.createElement('section');
+  const root = document.createElement('main'), image = document.createElement('div'), panel = document.createElement('section');
   root.style.cssText = 'display:flex;gap:20px;flex-wrap:wrap;padding:16px;color:#ecf0fa;font:14px/1.5 system-ui;background:#080c15';
-  image.style.cssText = 'margin:0;position:relative;width:min(95vw,95vh,max(55vw,100vw - 445px));aspect-ratio:1;align-self:start';
+  image.style.cssText = 'position:relative;width:min(95vw,95vh,max(55vw,100vw - 445px));aspect-ratio:1;align-self:start';
   panel.style.cssText = 'max-width:365px;flex:1 1 330px';
   const layer = document.createElement('canvas'), map = document.createElement('canvas');
   layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';

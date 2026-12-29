@@ -1,7 +1,4 @@
-import { views } from './engine/debug-views';
-import { barePanel, pictureMode } from './app/bare-picture';
-import { missingLight } from './session/missing-light';
-import { runFrameLoop } from './session/frame-loop';
+import { missingLight, runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -11,17 +8,20 @@ import { runFrameLoop } from './session/frame-loop';
 import type { CameraControlMode, CameraState } from './core/camera';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './makers/galaxy/types';
 import type { BodyScene } from './engine/body/scene';
-import { INITIAL_SCENARIO } from './engine/config/initial-scenario';
-import { NO_FLY_INPUT, RendererSession, defaultSessionState, encodeReadback, type BackendKind, type EncodedReadback, type SessionState } from './session/renderer-session';
-import type { LinearReadbackOptions } from './engine/camera/readback';
+import { INITIAL_SCENARIO } from './engine/config';
+import {
+  NO_FLY_INPUT,
+  RendererSession,
+  defaultSessionState,
+  encodeReadback,
+  type BackendKind,
+  type EncodedReadback,
+  type LinearReadbackOptions,
+  type SessionState,
+} from './session/renderer-session';
 
 export interface HeadlessSessionApi {
   backend: BackendKind;
-  bareFlight(width: number, height: number, fps: number): ReturnType<typeof import('./app/bare-flight').bareFlight>;
-  flightError?: string;
-  flight?: Awaited<ReturnType<HeadlessSessionApi['bareFlight']>>;
-  clock: RendererSession['clock'];
-  atRest(): boolean;
   deepField?: ReturnType<typeof import('./app/measure/deep-field').deepField>['json'];
   /** Scene in application order: preset first, then the param patch, then scene conditioning. */
   setScene: (scene: {
@@ -49,8 +49,6 @@ export interface HeadlessSessionApi {
   picture: () => Promise<string>;
   /** Any number of registered bands, each with a colour (engine/camera/observe/band-colours.ts); returns what is wrong, if anything. */
   bandPalette: RendererSession['applyBandPalette'];
-  /** The session itself, for the views that read it. */
-  session: RendererSession;
   /** The renderer itself, for tools that must reach inside it. */
   renderer: RendererSession['renderer'];
   /** Galaxies marched, rays cut short, and why any galaxy is missing. `counted`: the picture is drawn once more for its longest walks. */
@@ -71,23 +69,10 @@ declare global {
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
-  const query = new URLSearchParams(location.search), picture = pictureMode(query);
-  const scenarioId = query.get('scenario') ?? INITIAL_SCENARIO;
+  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () =>
     defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId),
-  scenarioId, picture);
-  const showBare = barePanel(session);
-  if (picture.bare && query.has('place')) {
-    const { loadUniversePlace } = await import('./app/bench/load-place');
-    const { findPlace } = await import('./app/bench/places');
-    await loadUniversePlace(session, findPlace(query.get('place')!));
-  }
-  if (picture.bare) session.debug.hideGalaxies = query.get('galaxies') === '0';
-  if (picture.bare && query.has('cells')) {
-    const channel = query.get('cells'), choices = views.flatMap(v => v.channel ?? []);
-    if (!choices.some(c => c === channel)) throw Error('Choose ' + choices.join(', '));
-    Object.assign(session.debug, { showOctree: true, octreeChannel: channel, fillCells: query.get('fill') === '1' });
-  }
+  scenarioId);
   // The batch perf tools read per-pass GPU timings from this entry.
   session.renderer.setProfiling('headless', true);
 
@@ -102,9 +87,6 @@ async function boot(): Promise<void> {
 
   window.__galaxySession = {
     backend: session.backend,
-    bareFlight: async (width, height, fps) => (await import('./app/bare-flight')).bareFlight(session, width, height, fps),
-    clock: session.clock,
-    atRest: () => session.atRest(performance.now()),
     deepField: field?.json,
     setScene: ({ preset, params, sceneConditioning }) => {
       if (preset) session.applyPreset(preset);
@@ -144,7 +126,6 @@ async function boot(): Promise<void> {
       }
       throw new Error('no snapshot frame: the queue stayed busy');
     },
-    session,
     renderer: session.renderer,
     march: (counted) => session.renderer.marchReport(counted ? () => window.__galaxySession!.picture() : undefined),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
@@ -157,19 +138,13 @@ async function boot(): Promise<void> {
 
   window.__beforeFrames?.(window.__galaxySession, session);
 
-  if (query.get('flight') === '1') {
-    const { liveFlight } = await import('./app/live-flight');
-    try { return await liveFlight(session, canvas, window.__galaxySession); }
-    catch (error) { window.__galaxySession.flightError = String(error); throw error; }
-  }
-  if (query.get('flight') === 'capture') return;
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
     if (!session.scriptedRafActive) {
       const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
       lastFrameTime = now;
       session.advance(dtSec, NO_FLY_INPUT);
-      if (session.frame(now) && picture.bare && query.get('numbers') !== '0') showBare();
+      session.frame(now);
     }
   };
   runFrameLoop(session, canvas, tick);

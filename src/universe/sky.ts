@@ -1,4 +1,3 @@
-import { keyOf, addressRow } from './rows';
 // The catalogue as the sky behind the scene. Every galaxy listed is one entry of the catalogue; it goes into the
 // buffers that the sky's shaders read (sky-and-lensing/sky-layers.wgsl, field-tiles.wgsl). There is no other sky of galaxies. Data only: no device, no page.
 //
@@ -32,7 +31,7 @@ export function axesOf(z: Vec3, turn: number): [Vec3, Vec3, Vec3] {
 
 /** One listed galaxy. */
 export interface Seen {
-  /** `keyOf` its address. */ key: string; eta?: number; row: number; name: [hi: number, lo: number];
+  /** `keyOf` its address. */ key: string; row: number; name: [hi: number, lo: number];
   /** Mpc from `Listing.from`. */ at: Vec3; axis: Vec3; turn: number; z: number; kind: number; satellite: boolean;
   /** Light after dust in the eight bands, r-band Suns. */ light: Float32Array;
   /** Share of the r light in the spheroid, by band 0..7. */ ball: Float32Array;
@@ -48,23 +47,25 @@ const octahedral = (u: number, v: number): Vec3 => {
 /** Kinds with no smooth disc (light.ts KINDS). */
 const PATCHY = new Set([4, 5, 7]);
 
-export { keyOf } from './rows';
+/** A galaxy's address as text: the key of lists and links (as catalogue.ts keyOf, without loading it). */
+export const keyOf = (a: { level: number; cell: Vec3; path: number[] }) => `${a.level}/${a.cell.join('/')}/${a.path.join('/')}`;
+
 /** Mpc from a to b: cells first, so nothing large is rounded. */
 export const between = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => b.cell[i]! - a.cell[i]! + (b.offset[i]! - a.offset[i]!) / MPC_PC) as Vec3;
 
 /** Reads the 64 bytes and the light of each entry. */
-export function readEntries(e: FarEntries, from: Place, most = Infinity, start = 0): Seen[] {
+export function readEntries(e: FarEntries, from: Place, most = Infinity): Seen[] {
   const v = new DataView(e.gpu), out: Seen[] = [], from0 = from.offset.map(x => x / MPC_PC);
-  for (let i = start; i < Math.min(e.count, most); i++) {
+  for (let i = 0; i < Math.min(e.count, most); i++) {
     const o = i * ENTRY_BYTES, flags = v.getUint16(o + 18, true), L = (w: number) => readFlux(v, o, w);
     const at = [0, 1, 2].map(a => v.getInt32(o + 4 * a, true) - from.cell[a]! + (e.offset[3 * i + a]! - from0[a]!)) as Vec3;
-    const light = e.light.slice(8 * i, 8 * i + 8);
+    const address = e.address.subarray(7 * i, 7 * i + 7), light = e.light.slice(8 * i, 8 * i + 8);
     const old = L(32), disc = L(34), mid = L(36), young = L(38), all = Math.max(1e-9, old + disc + mid + young);
     // The spheroid is made of old stars only: its share of each band is its share of the old light, thinned by the young light there.
     const recent = (mid + young) / all, ball = new Float32Array(8);
     for (let b = 0; b < 8; b++) { const y = recent * YOUNG[b]!; ball[b] = Math.min(1, old / Math.max(1e-9, old + disc) * (1 - recent) / (1 - recent + y)); }
     out.push({
-      key: keyOf(addressRow(e, i)), eta: e.eta[i],
+      key: keyOf({ level: address[0]!, cell: [address[1]!, address[2]!, address[3]!], path: [...address.subarray(4)].filter(x => x >= 0) }),
       row: i, name: [e.name[2 * i]!, e.name[2 * i + 1]!], at, light, ball,
       axis: octahedral(v.getInt16(o + 24, true) / 32767, v.getInt16(o + 26, true) / 32767), turn: v.getUint16(o + 28, true) / 65536,
       z: 2 ** (v.getUint16(o + 30, true) / 5000) - 1, kind: flags >> 4 & 15, satellite: !!(flags & 1), fade: (flags >> 8) / 255,
@@ -132,6 +133,9 @@ export interface View {
   /** Rows of the scene's axes in universe axes. */ axes: readonly [Vec3, Vec3, Vec3];
 }
 export interface Spot { seen: Seen; x: number; y: number; /** Half-light radius, px. */ size: number; /** Mpc. */ distance: number; /** nMgy in the middle band. */ flux: number }
+export interface Listing { from: Place; galaxies: Seen[] }
+/** Counts of the last list made, for the cost table. */
+export interface Counts { galaxies: number; rows: number; listed: number; sharp: number; most: number; bytes: number }
 
 /**
  * How much larger on the sky a galaxy stands than its size over its distance of today: it was nearer when the light left, by 1 + z. Its light is the same on a face (1 + z)^2 as large, so per frequency it is (1 + z)^3 fainter for its area.
@@ -146,44 +150,14 @@ export function project(v: View, at: Vec3): { x: number; y: number; depth: numbe
   if (!(depth > 1e-3 * distance)) return null;
   return { x: v.width / 2 + v.focal * (d[0] * r[0]! + d[1] * r[1]! + d[2] * r[2]!) / depth, y: v.height / 2 + v.focal * (d[0] * r[3]! + d[1] * r[4]! + d[2] * r[5]!) / depth, depth, d, distance };
 }
-type Projected = NonNullable<ReturnType<typeof project>>;
-const sizeAt = (v: View, s: Seen, distance: number) => halfLight(s) * nearer(s) / 1000 / distance * v.focal;
-/** Half-light radius in pixels by distance alone, wherever the eye looks. */
-export const sizeAround = (v: View, s: Seen, at: Vec3 = s.at) => sizeAt(v, s, Math.hypot(at[0] - v.eye[0], at[1] - v.eye[1], at[2] - v.eye[2]));
-/** Outside of the picture with all of its light. */
-function beside(v: View, p: Projected, size: number) {
-  const reach = 6 * size;
-  return p.x < -reach || p.y < -reach || p.x > v.width + reach || p.y > v.height + reach;
-}
-
-export function sceneSizes(v: View, list: readonly Seen[], key: string, leastPx: number) {
-  let ownPx = 0, bestPx = leastPx, best = '';
-  for (let i = 0; i < list.length; i++) {
-    const s = list[i]!;
-    if (s.key !== key) {
-      const x = s.at[0] - v.eye[0], y = s.at[1] - v.eye[1], z = s.at[2] - v.eye[2];
-      const reachMpc = halfLight(s) * nearer(s) / 1000 * v.focal / bestPx;
-      if (x * x + y * y + z * z > reachMpc * reachMpc) continue;
-    }
-    // The scene's own by its distance alone: a turn of the head must not take the eye out of the galaxy it is in.
-    if (s.key === key) { ownPx = sizeAround(v, s); continue; }
-    const p = project(v, s.at);
-    if (!p) continue;
-    const size = sizeAt(v, s, p.distance);
-    if (beside(v, p, size)) continue;
-    if (size > bestPx) { bestPx = size; best = s.key; }
-  }
-  return { ownPx, bestPx, best };
-}
-
 /** All listed galaxies that touch the picture, with their size on it. */
-export function spots(v: View, list: readonly Seen[], um = 0.55, drawn?: ReadonlySet<string>): Spot[] {
+export function spots(v: View, list: readonly Seen[], um = 0.55): Spot[] {
   const out: Spot[] = [];
   for (const s of list) {
     const p = project(v, s.at);
     if (!p) continue;
-    const size = sizeAt(v, s, p.distance);
-    if (beside(v, p, size) && !drawn?.has(s.key)) continue;
+    const size = halfLight(s) * nearer(s) / 1000 / p.distance * v.focal, reach = 6 * size;
+    if (p.x < -reach || p.y < -reach || p.x > v.width + reach || p.y > v.height + reach) continue;
     out.push({ seen: s, x: p.x, y: p.y, size, distance: p.distance, flux: spectrumAt(s, um / (1 + s.z)) * dimming(p.distance, s.z) });
   }
   return out;
@@ -192,11 +166,11 @@ export function spots(v: View, list: readonly Seen[], um = 0.55, drawn?: Readonl
 /**
  * The sky's buffer from its base on: a header, a list a tile of 16 pixels (all of a source, and its sharp part), the records,
  * the lists, and after them the sources' own two rows. `base` is the
- * index of the first row in the whole buffer. `hidden`: keys the march draws; `most` bounds the list; `emitted`: rows of each galaxy that has any; `weight`: of each galaxy, in the place of its own `fade`: what is not drawn as a point (points.ts).
+ * index of the first row in the whole buffer. `hidden`: keys the march draws; `most` bounds the list; `weight`: of each galaxy, in the place of its own `fade`: what is not drawn as a point (points.ts).
  */
 export function skyTable(v: View, list: readonly Seen[], waves: readonly number[], base: number, hidden: ReadonlySet<string>, most = Infinity, weight?: ArrayLike<number>, roomBytes = SKY_ROOM) {
   const nx = Math.ceil(v.width / TILE), ny = Math.ceil(v.height / TILE), first = 1 + nx * ny, pitch = ARCSEC / v.focal;
-  const emitted = new Map<string, number>();
+  const emitted = new Set<string>();
   let limited = false;
   const budget = Math.min(roomBytes, SKY_ROOM);
   const whole = new Uint32Array(nx * ny), sharp = new Uint32Array(nx * ny), key = waves.join();
@@ -250,7 +224,7 @@ export function skyTable(v: View, list: readonly Seen[], waves: readonly number[
       limited = true;
       break;
     }
-    emitted.set(s.key, rows - before.rows);
+    emitted.add(s.key);
     galaxies++;
   }
   for (let o = 0; o < 8 * rows; o += 4) {
@@ -328,7 +302,6 @@ export interface SkyPicture { key: string; mean: number[]; data: Float32Array<Ar
 export interface SkySource {
   detect?(limitNmgy: number): void;
   companions?(): readonly import('./companions').Neighbour[];
-  flatRows?(): import('./flat-catalogue').FlatCatalogue;
   /** Nothing of the scene is drawn: the eye is between galaxies, or the next one is still being made. */ readonly empty: boolean;
   /** Where the eye stands from home, Mpc in the universe's axes, and the scene's axes there: for the first light. */
   stands?(position: ArrayLike<number>, unitKpc: number): { at: Vec3; /** The same from the universe's own zero. */ place: Vec3; axes: readonly [Vec3, Vec3, Vec3] } | null;

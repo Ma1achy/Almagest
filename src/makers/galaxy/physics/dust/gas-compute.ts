@@ -1,7 +1,7 @@
 // GPU rasteriser for the dust-density.wgsl host contract. Only radial
 // solves and sparse descriptors cross the bus. No readback in production.
 import { isAccepted } from '../../generator';
-import { acceptedGasPasses, acceptedInputs } from '../../generator/accepted/gas-compute';
+import { acceptedGasPasses } from '../../generator/accepted/gas-compute';
 import { computePipeline, perDevice } from '../../../../engine/gpu/pipelines';
 import source from './gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
@@ -14,8 +14,7 @@ import { buildGasMaps, DIG_GRID, DIG_REACH_KPC, GAS_MAP_R, prepareGasMaps } from
 
 const turn = Math.PI * 2;
 
-export function gasInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
-  if (isAccepted(ctx.params)) return acceptedInputs(gas, ctx, n);
+function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
   const { rows, ...header } = prepareGasMaps(gas, ctx, n, n, true);
   const { bar, profiles: g } = gas.tables, model = gas.model;
   const patterns = armPatterns(ctx), spread = logSigma(ctx);
@@ -81,7 +80,7 @@ export function gasInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: 
       laneB.centre, laneB.width, laneA.front / laneA.width, laneB.front / laneB.width,
     );
   }
-  return { ...header, rows, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
+  return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
 }
 
 export interface GasTextures {
@@ -92,7 +91,7 @@ export interface GasTextures {
   destroy(): void;
 }
 
-function upload(device: GPUDevice, values: Float32Array, usage: GPUBufferUsageFlags = GPUBufferUsage.STORAGE) {
+function upload(device: GPUDevice, values: Float32Array, usage = GPUBufferUsage.STORAGE) {
   const buffer = device.createBuffer({ label: 'gas map input', size: values.byteLength, usage, mappedAtCreation: true });
   new Float32Array(buffer.getMappedRange()).set(values);
   buffer.unmap();
@@ -145,11 +144,10 @@ export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
   });
   const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
   const old = await acceptedGasPasses(device, (n, params, clouds) => outputs(device, n, params, clouds), values => upload(device, values));
-  return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R, ready?: ReturnType<typeof gasInputs>): GasTextures => {
+  return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
-    const inputs = ready ?? gasInputs(gas, ctx, n);
-    if (isAccepted(ctx.params)) return old(inputs, n);
-    const { data, list, params, clouds, count, leaks } = inputs;
+    if (isAccepted(ctx.params)) return old(gas, ctx, n);
+    const { data, list, params, clouds, count, leaks } = descriptors(gas, ctx, n);
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ label: 'gas map weights', size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
     const grid = Math.min(DIG_GRID, n), dig = device.createBuffer({ label: 'gas map diffuse', size: 8 * grid * grid, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

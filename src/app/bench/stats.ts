@@ -1,7 +1,7 @@
 // Summary statistics for benchmark samples. Pure functions over numbers, so
 // the same rules apply to any platform's samples.
 
-import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
+import type { GpuPassTimingsMs } from '../../engine/renderer';
 export { fpsSummary, type FpsSummary } from './places';
 
 export interface Dist {

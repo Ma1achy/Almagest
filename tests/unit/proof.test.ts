@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANDS_UM, MILLENNIUM, PROOFS, proofTable, type ProofEngine, type Readings } from '../../src/app/measure/proof';
-import { Missing } from '../../src/app/measure/missing';
+import { BANDS_UM, MILLENNIUM, Missing, PROOFS, proofTable, type ProofEngine, type Readings } from '../../src/app/measure/proof';
 import { bends, blackBody, clockReading, orbitError, starlight } from '../../src/app/measure/proof-laws';
 import { defaultCamera } from '../../src/core/camera';
 import { bodyFrame } from '../../src/engine/body/frame';
@@ -38,7 +37,7 @@ const faults: { [K in keyof Readings]: (r: Readings[K]) => void } = {
   clock: r => r.changed++,
   spectrum: r => r.sumWm2 *= 1.1,
   light: r => r.samples[1]!.flux *= 2,
-  lens: r => r.gridRad *= 2,
+  lens: r => r.clusterRad *= 2,
   hosts: r => r[2]!.draws = 0,
   feet: r => r.pushM = .1,
   cost: r => r.still = r.passes,

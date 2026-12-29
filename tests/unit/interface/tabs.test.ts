@@ -4,8 +4,7 @@ import { rig } from './rig';
 
 type Rig = ReturnType<typeof rig>;
 const pages: [string, (g: Rig) => void][] = [
-  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')],
-  // The cameras are no row of tabs any more: one sheet of pictures, narrowed by words (camera-list.test.ts).
+  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')], ['cameras', g => g.m.open('devices')],
 ];
 /** The same four ways by each hand. */
 const hands: Record<string, Record<'left' | 'right' | 'up' | 'down' | 'in', (g: Rig) => void>> = {

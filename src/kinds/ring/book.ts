@@ -1,8 +1,6 @@
 /** All that is worked out for the rings of one planet under its suns, kept between pictures: long work away from the page or in slices, single tables on demand. */
-import { heard } from '../../core/spawn';
 import type { Ring } from '../../universe/systems/record';
-import type { Sphere } from '../../engine/body/scene';
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../../engine/body/frame';
 import { ringsLaid, type RingWork } from '../planet/giants/work';
 import type { V3 } from '../../core/sunlight';
 import { inSlices } from '../../makers/galaxy/slices';
@@ -17,11 +15,9 @@ export interface Under { /** sine of each sun's height over the ring's plane */ 
 /** Finer rows of a part of the first sheet: inner end and width in the planet's radii, what every height of the eye shares, and for each sun its rungs. */
 export interface Fine { r0: number; wide: number; common: Float32Array<ArrayBuffer>; looks: Float32Array<ArrayBuffer>[][]; lit: readonly { face: 0 | 1; rung: number; each: number; held: number }[] }
 const cosine = (sine: number) => Math.max(Math.abs(sine), 1e-4);
-const shown = new WeakMap<Sphere, RingBook>();
-export const bookOf = (sphere: Sphere) => shown.get(sphere);
-export const showBook = (sphere: Sphere, book: RingBook | null) => {
-  if (book) shown.set(sphere, book); else shown.delete(sphere);
-};
+/** The books of the rings in the picture, by the planet's name. */
+const shown = new Map<string, RingBook>();
+export const bookOf = (id: string) => shown.get(id), showBook = (id: string, b: RingBook | null) => { if (b) shown.set(id, b); else shown.delete(id); };
 
 export class RingBook {
   readonly rings: Rings; readonly scale: number; readonly edges: { from: number; to: number }; readonly sheets: Ready[]; readonly commons: Float32Array<ArrayBuffer>[];
@@ -64,7 +60,7 @@ export class RingBook {
       const key = `${sheet} ${sun} ${face} ${j}`;
       if (j < 0 || j >= RUNGS || this.looks.has(key) || this.coming.has(key)) continue;
       this.coming.add(key); const me = this;
-      heard(inSlices((function* () { yield; me.look(sheet, sun, face, j); })()).finally(() => this.coming.delete(key)), 'A picture of a ring could not be made ahead of time');
+      void inSlices((function* () { yield; me.look(sheet, sun, face, j); })()).finally(() => this.coming.delete(key));
     }
   }
   /** The ring as the planet sees it, for its light on the planet's night: scene.py `ring_light` without wakes and strands. */

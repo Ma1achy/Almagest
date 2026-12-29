@@ -1,20 +1,18 @@
 import { cameraPlace, type CameraState } from '../../core/camera';
 import { convertVector, type Frame, type Vec3 } from '../../core/frames';
-import { drawnOverlay, renderDebugOverlay } from '../debug-overlay';
+import { renderDebugOverlay } from '../../engine/debug-overlay';
+import type { BodyScene } from '../../engine/body/scene';
 import { NO_FLY_INPUT, type RendererSession } from '../../session/renderer-session';
 import { facing } from '../../ui/travel';
-import { flyPose, loadUniversePlace } from '../bench/load-place';
-import { stillLoading, type PlaceId } from '../bench/places';
+import { flyPose, loadUniversePlace, sharedCatalogue } from '../bench/load-place';
+import { findPlace, stillLoading, type PlaceId } from '../bench/places';
 import { OPTICS } from '../bench/scenarios';
 import { SessionEngine } from '../bench/session-engine';
-import { Unverified } from './proof';
-import { Missing } from './missing';
-import { ProofPlaces } from './proof-places';
-import { ProofSources } from './proof-sources';
+import { Missing } from './proof';
 import { pixels } from './subject';
-import type { Picture } from './picture-data';
+import type { Picture } from './picture';
 import { Tap } from './tap';
-import { RATE } from './moves';
+import { RATE } from './scenes';
 
 export class Visit {
   capture?: (p: Picture) => void;
@@ -51,32 +49,16 @@ export class Visit {
     }
   }
 
-  private readonly places = new ProofPlaces();
-  private sources = new Set<string>();
-  private origin?: ProofSources;
-
-  begin(sources: Set<string>) {
-    this.sources = sources;
-    this.origin = undefined;
-  }
-
-  verify(drawn = true) {
-    if (!this.origin) throw new Unverified('No source for this view.');
-    this.origin.check(this.session, drawn);
-  }
-
   async open(id: PlaceId, debug = '') {
-    const s = this.session, place = this.places.resolve(id);
+    const s = this.session, place = findPlace(id);
     this.signal.throwIfAborted();
     this.engine.setOptics(OPTICS[0]!);
-    s.setObs({ preferHdrDisplay: false, exposureGlide: false, firstLight: false,
-      enableLensedSource: false, artefactMode: 'none' });
-    const loaded = await loadUniversePlace(s, place, { sky: this.places.sky });
-    this.origin = new ProofSources(this.sources, loaded, s);
+    s.setObs({ preferHdrDisplay: false, exposureGlide: false });
+    const loaded = await loadUniversePlace(s, place, { sky: sharedCatalogue(place.seed) });
     s.debug.showAxesAndDustBox = debug === 'frames';
     s.debug.showOctree = debug === 'detail';
     s.debug.octreeChannel = 'dust';
-    s.obs.shaderDebugMode = s.debug.shaderDebugMode = 0;
+    s.obs.shaderDebugMode = s.debug.shaderDebugMode = debug === 'detail' ? 3 : 0;
     this.pose(loaded.start);
     return loaded;
   }
@@ -91,6 +73,15 @@ export class Visit {
     const frames = this.session.flightFrames(), { width, height } = this.session.camera;
     const view = (v: Vec3) => convertVector(v, frame, frames.scene);
     this.pose(flyPose(width, height, fovDeg, frame, eye, facing(view(direction), view(up)), frames, true));
+  }
+
+  body(scene: BodyScene) {
+    const s = this.session;
+    s.starSystem.close();
+    s.clock.now = scene.time;
+    s.setBodies(scene);
+    if (scene.look) this.look(scene.frame, scene.look.eye, scene.look.fwd, scene.look.up, scene.look.fov);
+    s.markDirty();
   }
 
   get eye() { return cameraPlace(this.session.camera, this.session.flightFrames()); }
@@ -111,44 +102,24 @@ export class Visit {
     for (;;) {
       const now = await this.beat();
       s.advance(0, NO_FLY_INPUT, true);
-      if (s.refused || typeof Worker === 'undefined') throw new Unverified('Catalogue sky unavailable.');
-      if (!s.universe?.ready) continue;
-      s.starSystem.update();
-      this.verify(false);
       const tel = s.frame(now);
-      if (tel && !tel.held) {
-        this.verify();
-        drawn = true;
-      }
-      if (s.universe.trouble) throw Error(s.universe.trouble);
+      if (tel && !tel.held) drawn = true;
+      if (s.refused) throw new Missing('Catalogue failed to open');
+      if (s.universe?.trouble) throw Error(s.universe.trouble);
       if (!drawn || tel?.held) continue;
-      if (settle && (!s.atRest(now) || stillLoading(s).length)) continue;
+      if (settle && (!s.atRest(now) || stillLoading(s).length || !s.universe?.ready)) continue;
       if (capture) {
         if (!tel) { s.showAgain(); continue; }
-        capture(await this.withLines(await pixels(this.canvas, this.widthPx)));
+        capture(await pixels(this.canvas, this.widthPx));
       }
       break;
     }
     await s.renderer.waitForGpuIdle();
     const overlay = document.getElementById('debug-overlay') as HTMLCanvasElement | null;
-    if (overlay) renderDebugOverlay(overlay, s, this.tree);
-  }
-
-  private readonly tree = () => {
-    const { debug, renderer } = this.session, tree = debug.showOctree ? renderer.getDebugOctree(debug.octreeChannel) : null;
-    return tree ? { ...tree, cursor: null } : null;
-  };
-
-  /** The picture with the lines that lie over it on the page. */
-  private async withLines(picture: Picture): Promise<Picture> {
-    const lines = document.getElementById('debug-overlay') as HTMLCanvasElement | null;
-    if (!this.session.debug.showOctree || !lines) return picture;
-    const { width, height, data } = picture;
-    const flat = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-    flat.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
-    await drawnOverlay(lines, this.session, this.tree);
-    flat.drawImage(lines, 0, 0, width, height);
-    return { width, height, data: flat.getImageData(0, 0, width, height).data };
+    if (overlay) {
+      const tree = s.debug.showOctree ? s.renderer.getDebugOctree('dust') : null;
+      renderDebugOverlay(overlay, s.camera, s.debug, undefined, undefined, tree && { ...tree, stars: s.renderer.getDebugOctreeBoxes(), cursor: null });
+    }
   }
 
   async trace(still = false, stamps = false) {
@@ -162,23 +133,10 @@ export class Visit {
     } finally { tap.remove(); }
   }
 
-  async pixels(stage: 'scene' | 'optics' | 'tauV' | 'emissionNoDust' | 'raster' = 'scene',
-    omit?: 'system' | { id: string; layer: 'land' | 'air' }) {
+  async pixels(stage: 'scene' | 'optics' | 'tauV' | 'emissionNoDust' | 'raster' = 'scene') {
     this.signal.throwIfAborted();
     const s = this.session;
     await s.renderer.waitForGpuIdle();
-    this.verify();
-    const original = s.renderer.bodies;
-    try {
-      if (omit === 'system') s.renderer.bodies = null;
-      else if (omit && original) {
-        const spheres = original.spheres.map(b => b.id === omit.id ? { ...b, [omit.layer]: undefined } : b);
-        s.renderer.bodies = { ...original, spheres };
-      }
-      return await s.readback({ width: this.widthPx, height: Math.round(this.widthPx * s.camera.height / s.camera.width), stage });
-    } finally {
-      if (omit) s.renderer.bodies = original;
-      this.verify();
-    }
+    return s.readback({ width: this.widthPx, height: Math.round(this.widthPx * s.camera.height / s.camera.width), stage });
   }
 }

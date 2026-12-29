@@ -7,9 +7,9 @@ import { ETA_NOW } from '../../src/universe/cosmology';
 import { HOME } from '../../src/universe/home';
 import type { Address, Cone, FarEntries, Vec3 } from '../../src/universe/interface';
 import { HEADER_BYTES, keyOf, SKY_ROOM, type View } from '../../src/universe/sky';
-import { FIELD_PIXELS, FIELD_SEARCH_R, FIELD_SIDE_DEG, FIELD_DEPTH_R, MARK_COLOURS, SKY_MAP_R, fieldReport, wholeSky } from '../../src/universe/field-survey';
+import { FIELD_PIXELS, FIELD_SEARCH_R, FIELD_SIDE_DEG, FIELD_DEPTH_R, MARK_COLOURS, SKY_MAP_R, fieldReport, wholeSky } from '../../src/universe/survey';
 
-// source: hst_acs_bvi in makers/galaxy/survey-presets.gen.ts.
+// source: hst_acs_bvi in engine/config.ts.
 const waves = [.797339, .580926, .434162];
 const eye: Vec3 = [0,0,0], side = FIELD_PIXELS;
 const view: View = { width: side, height: side, focal: side / 2 / Math.tan(FIELD_SIDE_DEG * Math.PI / 360),

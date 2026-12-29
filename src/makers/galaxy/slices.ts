@@ -1,6 +1,5 @@
 /** Long work on the page's own thread, in pieces: input and frames come in between. The work is a generator that yields wherever it may stop. */
-// source: 4 ms page budget, reserving half for the last step and the handoff.
-export const SLICE_MS = 2;
+export const SLICE_MS = 8;
 /** Let the browser do what waits, input and drawing first. */
 export const breath = () => new Promise<void>(go => {
   if (typeof MessageChannel === 'undefined') { setTimeout(go, 0); return; }

@@ -6,7 +6,6 @@ import { createServer } from 'vite';
 import { buildId, guardPage, judge, mayStart } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { openBrowser } from '../soft-browser.mjs';
-import { freePort } from '../free-port.mjs';
 
 mayStart();
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -14,7 +13,7 @@ const out = resolve(process.argv[2] ?? 'proof-results');
 const build = buildId(join(root, 'src')), width = 1024;
 mkdirSync(out, { recursive: true });
 const server = await createServer({ root, envFile: false, configLoader: 'runner', plugins: [handMarch()],
-  cacheDir: join(out, '.vite'), server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false }, logLevel: 'error' });
+  cacheDir: join(out, '.vite'), server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 let browser;
 try {
   await server.listen();
