@@ -82,7 +82,7 @@ try {
       const enough = s.settle ?? Number(process.env.SETTLE ?? 1e9);
       for (let seen = 0;;) {
         const t = await page.evaluate(() => { const t = window.__galaxySession.telemetry(), fresh = t && t !== window.__before; if (fresh) window.__before = t;
-          return { fresh, built: window.__vtReady !== false, busy: !t || t.dustAccumulating || t.hierarchy.spawnsThisFrame > 0 }; });
+          return { fresh, built: window.__vtReady !== false, busy: !t || t.dustAccumulating }; });
         // Frames before the gas and dust are built have a bare disc and do not count.
         if (t.fresh && t.built) { seen++; if (process.env.VERBOSE) console.log('frame', seen, ((Date.now()-start)/1000).toFixed(0)+' s', t.busy); }
         if (seen && (!t.busy || seen >= enough)) break;

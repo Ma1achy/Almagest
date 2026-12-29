@@ -34,7 +34,7 @@ try {
       if (!done && state.seconds % 60 < 6) console.log('   ', g.name, JSON.stringify(state));
     }
     // what a frame costs: records drawn, and the passes when the adapter has clocks
-    state.cost = await page.evaluate(() => { window.watch.stop = true; const t = window.__galaxySession.telemetry(), p = t.gpuPasses?.subpasses ?? {}; return { splats: t.activeSplatCount, ms: Object.fromEntries(Object.entries(p).filter(([, v]) => v > 20).map(([k, v]) => [k, Math.round(v)])) }; });
+    state.cost = await page.evaluate(() => { window.watch.stop = true; const t = window.__galaxySession.telemetry(), p = t.gpuPasses?.subpasses ?? {}; return { sources: t.activePointCount, ms: Object.fromEntries(Object.entries(p).filter(([, v]) => v > 20).map(([k, v]) => [k, Math.round(v)])) }; });
     await page.locator('#galaxy-canvas').screenshot({ path: path.join(out, g.name + '.png') });
     console.log(g.name, `${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(state));
   }

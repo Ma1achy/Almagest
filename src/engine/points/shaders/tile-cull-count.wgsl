@@ -1,5 +1,4 @@
-// #import ./tile-slot.wgsl
-// #import ./splat-types.wgsl
+// #import ./point-types.wgsl
 
 // Recover cancellation in projections close to the optical axis.
 fn precise_axis(d: vec3f, tail: vec3f, axis: vec3f, low: vec3f) -> f32 {
@@ -11,11 +10,11 @@ fn precise_axis(d: vec3f, tail: vec3f, axis: vec3f, low: vec3f) -> f32 {
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
-@group(0) @binding(1) var<storage, read> base_splats: array<RadiativeSplat3D>;
-@group(0) @binding(2) var<storage, read> residuals: array<SplatResidual>;
+@group(0) @binding(1) var<storage, read> points: array<Point>;
+@group(0) @binding(2) var<storage, read> residuals: array<SourceResidual>;
 @group(0) @binding(3) var<storage, read> band_lut: array<vec4<f32>>;
-@group(0) @binding(4) var<storage, read> lod_weights: array<f32>;
-@group(0) @binding(5) var<storage, read_write> proj_prims: array<TileProjectedPrim>;
+@group(0) @binding(4) var<storage, read> stellar_weights: array<f32>;
+@group(0) @binding(5) var<storage, read_write> proj_prims: array<ProjectedPoint>;
 @group(0) @binding(6) var<storage, read_write> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(7) var<storage, read_write> tile_counts: array<atomic<u32>>;
 // Per-source band flux for the gas and stellar grids.
@@ -49,86 +48,7 @@ fn catalogue_flux(scale: f32, sed: vec3f, k: vec3f, tau: f32) -> vec3f {
   return scale * sed * exp(-tau * (k - 1.));
 }
 
-fn lut_header_f32(idx: u32) -> f32 {
-  return band_lut[idx / 4u][idx % 4u];
-}
-
-fn find_interval(val: f32, offset: u32, count: u32) -> vec3<f32> {
-  let k_first = lut_header_f32(offset);
-  let k_last = lut_header_f32(offset + count - 1u);
-  let x = clamp(val, k_first, k_last);
-  var hi: u32 = 1u;
-  for (var i: u32 = 1u; i < count - 1u; i = i + 1u) {
-    if (lut_header_f32(offset + i) <= x) {
-      hi = i + 1u;
-    }
-  }
-  let lo = hi - 1u;
-  let k_lo = lut_header_f32(offset + lo);
-  let k_hi = lut_header_f32(offset + hi);
-  let frac = clamp((x - k_lo) / max(k_hi - k_lo, 1e-8), 0.0, 1.0);
-  return vec3<f32>(f32(lo), f32(hi), frac);
-}
-
-fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, is_dust_emit: bool, lines_only: bool) -> vec3<f32> {
-  // The writer reserves -22 for zero. Dwarfs can be fainter than
-  // the diffuse cutoff even when their apparent flux is significant.
-  if (log_amp == -22.0) {
-    return vec3<f32>(0.0);
-  }
-  let amp = softplus_f32(log_amp);
-  if (is_dust_emit) {
-    let iq = find_interval(u_vec.x, LUT_QPAH, BAND_LUT_N_QPAH);
-    let iu = find_interval(u_vec.y, LUT_UMIN, BAND_LUT_N_UMIN);
-    let iq0 = u32(iq.x); let iq1 = u32(iq.y); let fq = iq.z;
-    let iu0 = u32(iu.x); let iu1 = u32(iu.y); let fu = iu.z;
-
-    let off_dd = offset + BAND_LUT_HEADER_VEC4S + 2u * BAND_LUT_N_STAR;
-    let off_dp = off_dd + BAND_LUT_N_DUST;
-
-    let d00 = iq0 * BAND_LUT_N_UMIN + iu0;
-    let d01 = iq0 * BAND_LUT_N_UMIN + iu1;
-    let d10 = iq1 * BAND_LUT_N_UMIN + iu0;
-    let d11 = iq1 * BAND_LUT_N_UMIN + iu1;
-
-    let w00 = (1.0 - fq) * (1.0 - fu);
-    let w01 = (1.0 - fq) * fu;
-    let w10 = fq * (1.0 - fu);
-    let w11 = fq * fu;
-
-    let dd = w00 * band_lut[off_dd + d00].xyz + w01 * band_lut[off_dd + d01].xyz
-           + w10 * band_lut[off_dd + d10].xyz + w11 * band_lut[off_dd + d11].xyz;
-    let dp = w00 * band_lut[off_dp + d00].xyz + w01 * band_lut[off_dp + d01].xyz
-           + w10 * band_lut[off_dp + d10].xyz + w11 * band_lut[off_dp + d11].xyz;
-    let gp = clamp(dust_or_neb, 0.0, 1.0);
-    return amp * mix(dd, dp, gp);
-  }
-
-  let ia = find_interval(u_vec.x, LUT_AGE, BAND_LUT_N_AGE);
-  let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
-  let ia0 = u32(ia.x); let ia1 = u32(ia.y); let fa = ia.z;
-  let iz0 = u32(iz.x); let iz1 = u32(iz.y); let fz = iz.z;
-
-  let off_sc = offset + BAND_LUT_HEADER_VEC4S;
-  let off_sn = off_sc + BAND_LUT_N_STAR;
-
-  let s00 = iz0 * BAND_LUT_N_AGE + ia0;
-  let s01 = iz0 * BAND_LUT_N_AGE + ia1;
-  let s10 = iz1 * BAND_LUT_N_AGE + ia0;
-  let s11 = iz1 * BAND_LUT_N_AGE + ia1;
-
-  let w00 = (1.0 - fz) * (1.0 - fa);
-  let w01 = (1.0 - fz) * fa;
-  let w10 = fz * (1.0 - fa);
-  let w11 = fz * fa;
-
-  let sc = w00 * band_lut[off_sc + s00].xyz + w01 * band_lut[off_sc + s01].xyz
-         + w10 * band_lut[off_sc + s10].xyz + w11 * band_lut[off_sc + s11].xyz;
-  let sn = w00 * band_lut[off_sn + s00].xyz + w01 * band_lut[off_sn + s01].xyz
-         + w10 * band_lut[off_sn + s10].xyz + w11 * band_lut[off_sn + s11].xyz;
-  let f_neb = clamp(dust_or_neb, 0.0, 1.0);
-  return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
-}
+// #import ./source-bands.wgsl
 
 // A galaxy far off and narrower than a pixel (family 4, engine/points/galaxies.ts): its own light in the three channels of the display. No filter layer of the sky's has one.
 const FAMILY_GALAXY = 4u;
@@ -143,52 +63,35 @@ fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus_f32(log_am
 // #flow   return softplus_f32(log_amp) * (share.x * band_lut[row].xyz + share.y * band_lut[row + 1u].xyz + share.z * band_lut[row + 2u].xyz);
 // #flow }
 
-fn debug_archetype_color(arch: u32, comp: u32) -> vec3<f32> {
-  if (arch == ARCHETYPE_FRACTAL_DUST) { return vec3<f32>(0.92, 0.28, 0.16); }
-  if (arch == ARCHETYPE_HII_NEBULA) { return vec3<f32>(1.00, 0.22, 0.72); }
-  if (arch == VOLUME_CLUSTER) { return vec3<f32>(0.18, 0.95, 0.56); }
-  if (arch == ARCHETYPE_POINT_STAR) { return vec3<f32>(0.88, 0.96, 1.00); }
-  if (arch == ARCHETYPE_AGN_OUTFLOW) { return vec3<f32>(0.30, 0.95, 1.00); }
-  if (comp == 0u) { return vec3<f32>(1.00, 0.78, 0.24); }
-  if (comp == 2u) { return vec3<f32>(1.00, 0.48, 0.14); }
-  if (comp == 3u) { return vec3<f32>(0.16, 0.88, 0.92); }
-  if (comp == 5u || comp == 8u || comp == 9u) { return vec3<f32>(0.64, 0.42, 0.96); }
-  return vec3<f32>(0.24, 0.54, 1.00);
-}
-
 fn pack_tile_i16(v: i32) -> u32 {
   return u32(clamp(v, -16384, 16383) + 32768) & 0xffffu;
 }
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let idx = tile_slot(gid.x, true);
+  let idx = gid.x;
   if (idx >= obs.counts_pad.x) {
     return;
   }
 
-  // A compact primitive can still reference a culled catalogue entry.
-  dust_emit[idx] = vec4f(0.0);
-  var w_lod = lod_weights[idx];
+  let slot = u32(obs.layer_cfg.w) + idx;
+  dust_emit[slot] = vec4f(0.0);
+  var weight = stellar_weights[slot];
   // #place star_second
-  if (w_lod <= 0.) {
+  if (weight <= 0.) {
     tile_bounds[idx] = vec4<u32>(0u, 0u, 0u, 0u);
     return;
   }
 
-  let sp = base_splats[idx];
+  let sp = points[idx];
   // One of zero stands for all but in a fixture.
   let res = residuals[min(idx, arrayLength(&residuals) - 1u)];
 
   let pop_u = sp.meta_word;
-  let comp = meta_component(pop_u);
+  let precise_point = (pop_u & POINT_PRECISE) != 0u;
   let prov = meta_provenance(pop_u);
-  let flags = meta_flags(pop_u);
-  let is_dust_emit = (flags & 1u) != 0u;
-  let is_fg_star = (flags & 2u) != 0u;
-  let is_dust_ext = (flags & 4u) != 0u;
-  let hier_lvl = meta_level(pop_u);
   let archetype = meta_archetype(pop_u);
+  let is_star_like = archetype == ARCHETYPE_POINT_STAR || (meta_flags(pop_u) & FLAGS_IS_FOREGROUND_STAR) != 0u;
 
   let prov_filter = i32(obs.k_ext_flags.w);
   if (prov_filter >= 0 && i32(prov) != prov_filter) {
@@ -197,68 +100,48 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   let present_mode = obs.counts_pad.z;
-  let is_star_like = archetype == ARCHETYPE_POINT_STAR || is_fg_star;
 
   let pos = sp.pos + res.dpos_da.xyz;
 
   let log_amp = sp.log_amp + res.dpos_da.w;
-  let u_vec = splat_scores(sp) + unpack_u_scores(res.du_flags.xy);
-  let dust_or_neb = max(sp.dust_or_neb + res.dscale_dtau.w, 0.0);
+  let u_vec = vec4f(unpack2x16float(sp.spec01), unpack2x16float(sp.spec23)) + unpack_u_scores(res.du_flags.xy);
+  let dust_or_neb = max(select(sp.colour, 0., precise_point) + res.dscale_dtau.w, 0.0);
 
   let debug_mode = select(0u, obs.counts_pad.w, present_mode == 1u);
-  let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
-  let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
-
   // The tables of this source's galaxy, at its redshift: four layers each.
   let galaxy = 4u * min(sp.seed_id >> 24u, 3u) * BAND_LUT_TOTAL_VEC4S;
   let layer_lut = galaxy + u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
-  var flux_unw_nmgy = eval_band_lut(galaxy, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+  var flux_unw_nmgy = eval_band_lut(galaxy, log_amp, u_vec, dust_or_neb, false);
   let is_galaxy = meta_family(pop_u) == FAMILY_GALAXY;
   if (is_galaxy) { flux_unw_nmgy = galaxy_flux(log_amp, u_vec); }
   // #flow let is_lines = meta_family(pop_u) == FAMILY_LINES;
   // #flow if (is_lines) { flux_unw_nmgy = line_flux(0u, log_amp, u_vec); }
   if (debug_mode == 3u) {
-    let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
-    // The tree level colours the march (dust-volume-march.wgsl); splats stay grey.
-    flux_unw_nmgy = vec3<f32>(lum, lum, lum);
-  } else if (debug_mode == 4u) {
-    let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, max(u_vec.z, 0.0) * 1.8) * 0.35;
-    flux_unw_nmgy = debug_archetype_color(archetype, comp) * lum;
+    flux_unw_nmgy = vec3f((flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z) * .35);
   }
-  let flux_obs_nmgy = flux_unw_nmgy * w_lod;
+  let flux_obs_nmgy = flux_unw_nmgy * weight;
 
   // All filters must agree on bounds and sorted pairs, even when the
   // isolated line is too faint to survive the continuum culling threshold.
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
-    emitted = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+    emitted = weight * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, false);
     if (is_galaxy) { emitted = vec3f(0); }
-    // #flow if (is_lines) { emitted = w_lod * line_flux(u32(obs.screen_cfg.w), log_amp, u_vec); }
+    // #flow if (is_lines) { emitted = weight * line_flux(u32(obs.screen_cfg.w), log_amp, u_vec); }
   }
   // A single star's colour (near-field.ts) is an optical depth over a hot continuum; it leaves r alone.
   if (archetype == ARCHETYPE_POINT_STAR && u_vec.w > -1. && u_vec.w < 0.) { emitted *= exp(8. * u_vec.w * (obs.k_ext_flags.xyz - K_SDSS_R)); }
-  // Match StellarField.catalogue. Fully resolved populations never
-  // deposit their continuum, but retain the complete nebular delta.
-  if (archetype == VOLUME_STELLAR && (flags & 7u) == 0u && obs.low_right.w > 0.) {
-    let lines = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, false, true);
-    emitted = mix(emitted, lines, obs.low_right.w);
-  }
-  // ClusterFrame splits only the stellar continuum. Restore the line
-  // share of resolved members to the parent gas, in the active band.
-  if (archetype == VOLUME_CLUSTER && dust_or_neb > 0. && w_lod < 1.) {
-    emitted += (1. - w_lod) * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, false, true);
-  }
   if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
-    dust_emit[idx] = vec4<f32>(emitted, 0.0);
+    dust_emit[slot] = vec4<f32>(emitted, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;
   }
   if (nuclear_point(pop_u)) {
     // Only the nebular delta of the nuclear SSP belongs to this gas.
-    let lines = eval_band_lut(layer_lut, log_amp, u_vec, 0.35, false, true);
-    dust_emit[idx] = vec4f(w_lod * lines, 0.);
+    let lines = eval_band_lut(layer_lut, log_amp, u_vec, 0.35, true);
+    dust_emit[slot] = vec4f(weight * lines, 0.);
   }
   // Split before any frustum or tile test. Secondary filters inherit the
   // same decision, with the complement taken in their own spectral units.
@@ -275,7 +158,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let occupancy = density * 16. * obs.flux_cfg.x;
     measured_share = (1. - smoothstep(1./30., 1./10., occupancy)) *
         resolved_share(flux_unw_nmgy, dot(d, d));
-    dust_emit[idx] = vec4f(emitted * (1. - measured_share), 0.);
+    dust_emit[slot] = vec4f(emitted * (1. - measured_share), 0.);
     if (measured_share <= 0.) {
       tile_bounds[idx] = vec4u(0);
       return;
@@ -285,7 +168,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
               + obs.screen_cfg.z * obs.cam_r2.xyz;
     let delta = pos - eye;
     let parts = partition_flux(emitted, resolved_share(flux_unw_nmgy, dot(delta, delta)));
-    dust_emit[idx] = vec4f(parts[1], 0.);
+    dust_emit[slot] = vec4f(parts[1], 0.);
     emitted = parts[0];
     if (all(emitted == vec3f(0))) {
       tile_bounds[idx] = vec4u(0);
@@ -306,7 +189,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var mu_v = vec3<f32>(dot(r0, p_rel), dot(r1, p_rel), dot(r2, p_rel));
   if (obs.reserved0.y > 1e5 * max(obs.screen_cfg.z-mu_v.z,obs.reserved0.z)) {
     let v = p_rel-pos;
-    let subpixel = select(vec3f(0),sp.quat.xyz,is_star_like && sp.quat.w==2.);
+    let subpixel = select(vec3f(0),sp.reference,precise_point);
     let tail = (pos-(p_rel-v)) + (-pan-v) - obs.low_origin.xyz + subpixel;
     mu_v.x = precise_axis(p_rel,tail,r0,obs.low_right.xyz);
     mu_v.y = precise_axis(p_rel,tail,r1,obs.low_down.xyz);
@@ -328,7 +211,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // contrast through the active filters (including film layers).
     // The luminosity-weighted coefficient sums to zero per phase.
     // This leaves r and the integrated colours of each SSP intact.
-    if (sp.quat.w == 2. && debug_mode == 0u) {
+    if (precise_point && debug_mode == 0u) {
       let offset = layer_lut + BAND_LUT_HEADER_VEC4S;
       let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
       let lo = offset + u32(iz.x) * BAND_LUT_N_AGE;
@@ -336,7 +219,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let hot = mix(band_lut[lo].xyz, band_lut[hi].xyz, iz.z);
       let cool = mix(band_lut[lo+BAND_LUT_N_AGE-1u].xyz, band_lut[hi+BAND_LUT_N_AGE-1u].xyz, iz.z);
       let contrast = (hot - cool) / max(hot + cool, vec3f(1e-30));
-      emitted *= 1. + sp.scale.x * clamp(3. * contrast, vec3f(-.9), vec3f(.9));
+      emitted *= 1. + sp.colour * clamp(3. * contrast, vec3f(-.9), vec3f(.9));
     }
     let depth = shift-mu_v.z;
     if (depth <= select(select(obs.reserved0.z, 1e-7, measured_star), obs.layer_cfg.z, has_layer(obs))) {
@@ -356,20 +239,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (measured_star && debug_mode == 0u) {
       // At the Sun the measured flux already includes extinction. Away
       // from the reference sightline transition to the 3D dust column.
-      let sun = sp.quat.xyz;
+      let sun = sp.reference;
       let eye = pan + shift * r2;
       let distance = max(length(pos - sun), 1e-7);
       transmission_weight = smoothstep(0., distance * .1, length(eye - sun));
       let sed = emitted / max(softplus_f32(log_amp) * lut_header_f32(LUT_FLUX), 1e-30);
       let range_ratio = distance / max(length(pos - eye), 1e-7);
-      let scale = -sp.dust_or_neb * range_ratio * range_ratio;
+      let scale = -sp.colour * range_ratio * range_ratio;
       let tau = u_vec.z / 1.085736;
       let observed = catalogue_flux(scale, sed, obs.k_ext_flags.xyz, (-1. - u_vec.w) + tau);
       let intrinsic = catalogue_flux(scale * exp(tau), sed, obs.k_ext_flags.xyz, -1. - u_vec.w);
       point_flux = measured_share * mix(observed, intrinsic, transmission_weight);
     }
     // Include the corners of the separable cubic in the radial test.
-    let half_width = select(2., 5.5 * obs.low_origin.w + .5, sp.quat.w == 2.);
+    let half_width = select(2., 5.5 * obs.low_origin.w + .5, precise_point);
     let ext_s = sqrt(2.) * half_width;
 
     if (cx_px_s + ext_s < 0.0 || cx_px_s - ext_s >= w_scr || cy_px_s + ext_s < 0.0 || cy_px_s - ext_s >= h_scr) {
@@ -390,9 +273,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Preserve the historical star counter for before/after occupancy maps.
     let prio_tag_s = 2u;
-    // Projected star flags retain the v1 split level. Frame and family never enter flux_arch.
-    let star_flags = flags | ((hier_lvl & 3u) << 4u) | (archetype << 6u) | ((hier_lvl >> 2u) << 9u);
-    let arch_flags_s = ARCHETYPE_POINT_STAR | (star_flags << 8u);
     // Reserve two contiguous axis ranges, covering whole clipped
     // tiles. A full table just leaves the inline integral.
     var axes = vec2f(0);
@@ -411,13 +291,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
       }
     }
-    proj_prims[idx] = TileProjectedPrim(
-      vec4<f32>(cx_px_s, cy_px_s, select(1. - transmission_weight, -obs.low_origin.w, sp.quat.w == 2.), ext_s * ext_s),
-      vec4<f32>(0.0),
-      vec4<f32>(0.0),
-      // Axial offset (depth - shift) for the dust volume transmittance.
-      vec4<f32>(axes, 0.0, -mu_v.z),
-      vec4<f32>(point_flux, bitcast<f32>(arch_flags_s)),
+    proj_prims[idx] = ProjectedPoint(
+      vec4<f32>(cx_px_s, cy_px_s, select(1. - transmission_weight, -obs.low_origin.w, precise_point), ext_s * ext_s),
+      axes, -mu_v.z, point_flux,
     );
 
     let depth13_s = encode_view_depth13(mu_v.z,shift);

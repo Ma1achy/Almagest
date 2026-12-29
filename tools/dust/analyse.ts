@@ -2,13 +2,13 @@ import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from './dust-metrics';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 
 const out = process.argv[2]!;
 const catalogues: Record<string, ReturnType<typeof catalogueMetrics> & { gas: ReturnType<typeof gasMetrics> }> = {};
 const renders: Record<string, unknown> = {};
 const pairs: Record<string, { clear: number; dust: number; absorbed: number }> = {};
-const scenes = new Map<string, ReturnType<typeof generateProceduralSplats>>();
+const scenes = new Map<string, ReturnType<typeof generateGalaxyScene>>();
 for (const width of [512, 1920]) {
   const report = JSON.parse(readFileSync(join(out, 'report' + width + '.json'), 'utf8'));
   if (!report.ok || report.gpuWarnings.length) throw Error(JSON.stringify(report.gpuWarnings));
@@ -21,14 +21,14 @@ for (const width of [512, 1920]) {
       const pair = pairs[name] ??= { clear: 0, dust: 0, absorbed: 0 };
       const clear = id.startsWith('ir_clear_');
       pair[clear ? 'clear' : 'dust'] = plane.reduce((a, b) => a + b, 0);
-      if (!clear) pair.absorbed = generateProceduralSplats(params).absorbedBol1e6Lsun;
+      if (!clear) pair.absorbed = generateGalaxyScene(params, { sampleColumns: true }).absorbedBol1e6Lsun;
       continue;
     }
     if (linearShape[0] !== 1 || linearFluxUnit !== 'dimensionless')
       throw Error('Expected raw optical depth');
     if (!/^(spiral_|base_|s5_|bar_plan|face_891)/.test(id)) continue;
     const key = String(params.seed);
-    const scene = scenes.get(key) ?? generateProceduralSplats(params);
+    const scene = scenes.get(key) ?? generateGalaxyScene(params, { sampleColumns: true });
     scenes.set(key, scene);
     if (!catalogues[key]) {
       const cat = catalogueMetrics(scene);

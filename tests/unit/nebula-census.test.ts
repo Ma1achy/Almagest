@@ -7,9 +7,9 @@ import { burst, PATCH_VAR, PATCHES, stream } from '../../src/makers/galaxy/physi
 import { MYR_PER_KPC_PER_KMS } from '../../src/core/dynamics-units';
 import * as L from '../../src/makers/galaxy/physics/nebular/chain';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 
-const generateProceduralSplatsOf = (id: string) => ({ ctx: generateProceduralSplats(findScenario(id)!.params).structureCtx });
+const generateGalaxySceneOf = (id: string) => ({ ctx: generateGalaxyScene(findScenario(id)!.params).structureCtx });
 
 describe('laws of the chain', () => {
   it('draws stars from Kroupa\'s mass function', () => {
@@ -61,7 +61,7 @@ describe('bursts of star formation', () => {
 });
 
 describe('the census of a small spiral', () => {
-  const { ctx } = generateProceduralSplatsOf('flocculent'), gas = ctx.gas!, activity = 1;
+  const { ctx } = generateGalaxySceneOf('flocculent'), gas = ctx.gas!, activity = 1;
   let c: Census;
   beforeAll(() => { c = drawCensus(ctx, gas, activity); }, 60000);
   it('is the same every time, and another seed gives another galaxy', () => {

@@ -19,8 +19,13 @@ import {
   GAS_DEPLETION_TIME_MYR,
   MAX_CACHE,
   SHOCK_RATE_SCALE,
-} from './merger-settings';
-export { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME, MERGER_SFR_ENHANCEMENT_CAP, GAS_DEPLETION_TIME_MYR };
+} from '../../../engine/config';
+export {
+  MERGER_DEFAULT_MTIME,
+  MERGER_MAX_MTIME,
+  MERGER_SFR_ENHANCEMENT_CAP,
+  GAS_DEPLETION_TIME_MYR,
+} from '../../../engine/config';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../core/streams';
 import type { MergerGalaxyType, ProceduralGalaxyParams } from '../types';
@@ -90,7 +95,7 @@ export interface MergerFlowLattice {
    * tidal onset during which the ring moved as material rather than as a pattern. A canonical point
    * at azimuth theta is the material element with label azimuth theta + psi - refPhase. Zero for an
    * unperturbed disc (pattern transport: the canonical image stays put); equal to the rotation since
-   * onset for a torn ring (material transport: each splat rides one tracer, so tails do not slide
+   * onset for a torn ring (material transport: each source rides one tracer, so tails do not slide
    * along themselves as time advances).
    */
   psi: Float64Array;

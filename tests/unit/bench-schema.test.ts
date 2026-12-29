@@ -94,14 +94,14 @@ function fixture(options: FixtureOptions = {}) {
         Object.assign(gpu, {ok: false, recoveries: gpu.recoveries + 1, reason: 'Graphics device lost',
           unavailable: Boolean(options.lose.gone)});
       }
-      if (!gpu.ok) return {wanted: true, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activeSplats: null, refining: false};
+      if (!gpu.ok) return {wanted: true, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activePoints: null, refining: false};
       const wanted = pending > 0 || refine > 0;
-      if (!wanted) return {wanted, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activeSplats: null, refining: false};
+      if (!wanted) return {wanted, rendered: false, detectorOnly: false, cpuMs: .01, renderCpuMs: null, activePoints: null, refining: false};
       pending = 0;
       if (refine > 0) refine--;
       clock += options.frameMs ?? 0;
       return {
-        wanted, rendered: true, detectorOnly: false, cpuMs: 2, renderCpuMs: 1.5, activeSplats: 1000,
+        wanted, rendered: true, detectorOnly: false, cpuMs: 2, renderCpuMs: 1.5, activePoints: 1000,
         gpu: profiling ? Promise.resolve(timings()) : undefined,
         done: Promise.resolve(), refining: refine > 0,
       };

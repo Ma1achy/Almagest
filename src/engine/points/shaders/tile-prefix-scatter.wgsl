@@ -1,5 +1,4 @@
-// #import ./tile-slot.wgsl
-// #import ./splat-types.wgsl
+// #import ./point-types.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> tile_bounds: array<vec4<u32>>;
@@ -9,9 +8,7 @@
 @group(0) @binding(5) var<storage, read_write> tile_cursors: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
 
-@group(0) @binding(8) var<storage, read> projected: array<TileProjectedPrim>;
-
-@group(0) @binding(9) var<storage, read> lod_weights: array<f32>;
+@group(0) @binding(8) var<storage, read> projected: array<ProjectedPoint>;
 
 var<workgroup> sh_part: array<vec2<u32>, 256>;
 var<workgroup> sh_peak: array<u32, 256>;
@@ -130,10 +127,10 @@ fn scatter_tiles(
   @builtin(global_invocation_id) gid: vec3<u32>,
   @builtin(num_workgroups) groups: vec3<u32>,
 ) {
-  // Adjacent lanes share a splat and stripe its row across the SIMD group.
+  // Adjacent lanes share a source and stripe its row across the SIMD group.
   // Flatten the extra dispatch dimension so large catalogues still fit.
   let lanes = groups.y;
-  let idx = tile_slot((gid.x + gid.y * groups.x * 64u) / lanes, false);
+  let idx = (gid.x + gid.y * groups.x * 64u) / lanes;
   let lane = gid.x % lanes;
   if (idx >= obs.counts_pad.x) {
     return;
@@ -156,8 +153,8 @@ fn scatter_tiles(
   let tiles_y_i = i32(u32(obs.tile_cfg.y));
 
   if ((b_word & 8u) != 0u) {
-    let axes = projected[idx].a_row2.xy;
-    let mu = projected[idx].mu_qmax.xyz;
+    let axes = projected[idx].axes;
+    let mu = projected[idx].footprint.xyz;
     let scale = -.70710678 / mu.z;
     let first = max(vec2i(utx0,uty0),vec2i(0))*16;
     let end = min(vec2i(utx1,uty1)+1,vec2i(tiles_x_i,tiles_y_i))*16;

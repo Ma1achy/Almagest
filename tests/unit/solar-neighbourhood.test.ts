@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
+  CATALOGUE_LOG_Z, CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
 } from '../../src/makers/galaxy/scene/solar-neighbourhood';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { generateBaseStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS, Word } from '../../src/makers/galaxy/types';
 import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../src/makers/galaxy/milky-way';
-import { attenuationKLambda } from '../../src/makers/galaxy/spectra';
+import { attenuationKLambda, visualContinuum } from '../../src/makers/galaxy/spectra';
+
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
+import psf from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
 
 const kpc = MILKY_WAY_KPC_PER_UNIT;
 const apparent = (s: { x: number; y: number; z: number; lum1e6LsunR: number }) => {
@@ -40,13 +44,13 @@ describe('solar-neighbourhood catalogue', () => {
     expect(ownedByCatalogue(...at, 50e-6, kpc)).toBe(true);
   });
   it('packs retained procedural stars without holes before appending the catalogue', () => {
-    const data = generateProceduralSplats({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
+    const data = generateGalaxyScene({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
     const ctx = data.structureCtx;
     const {buf, count} = generateBaseStars(ctx, data.resolvedStarLum1e6LsunR, ctx.params.nStellar, 1);
     expect(count).toBeGreaterThan(stars.length);
     let holes = 0;
     for (let i = 0; i < count; i++) {
-      if (!buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.scale]) holes++;
+      if (!buf[i * SOURCE_FLOATS + Word.scale]) holes++;
     }
     expect(holes).toBe(0);
   });
@@ -76,6 +80,37 @@ describe('catalogue colours', () => {
       return c > best.c ? {c, s} : best;
     }, {c: -2, s: stars[0]!}).s;
   };
+  // Hipparcos V, including the measured epoch of variable Betelgeuse.
+  // Integrate a subpixel source near a clipped edge. The local model is dark.
+  it.each([
+    ['Sirius', 227.23, -8.89, -1.44],
+    ['Canopus', 261.22, -25.29, -.62],
+    ['Arcturus', 15.18, 69.11, -.05],
+    ['Vega', 67.45, 19.24, .03],
+    ['Betelgeuse', 199.79, -8.96, .45],
+  ] as const)('%s deposits its Hipparcos magnitude without local model light', (_, l, b, v) => {
+    const code = `
+      ${cull.slice(cull.indexOf('fn catalogue_flux'), cull.indexOf('// #import ./source-bands'))}
+      ${psf.slice(psf.indexOf('fn stellar_weight'), psf.indexOf('var<workgroup> sh_point'))}
+      @group(0) @binding(0) var<storage,read_write> data: array<f32>;
+      @compute @workgroup_size(1)
+      fn main() {
+        let flux = catalogue_flux(data[0], vec3f(data[2]), vec3f(1.), data[3]);
+        var sum = 0.;
+        for (var i = 0; i < 7; i++) {
+          for (var j = 0; j < 7; j++) {
+            sum += flux.y * catalogue_axis(f32(i) + .5, .28, 7.) * catalogue_axis(f32(j) + .5, 3.4, 7.);
+          }
+        }
+        data[1] = sum;
+      }`;
+    const star = toward(l, b);
+    const data = Float32Array.of(star.visualScale, 0, visualContinuum(star.age, CATALOGUE_LOG_Z),
+      star.depth + star.av / 1.085736);
+    new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {0: [data]});
+    expect(Math.abs(22.5 - 2.5 * Math.log10(data[1]!) - v)).toBeLessThan(.02);
+  });
+
   // Hipparcos B - V, Jester et al. 2005 g - r = 1.02 (B - V) - 0.22, de-reddened.
   it.each([
     ['Antares', 351.95, 15.06, 1.83],

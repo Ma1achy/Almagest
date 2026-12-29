@@ -2,11 +2,9 @@ import { luminosityDistanceMpc } from '../universe/scene-cosmology';
 // Shared app and headless defaults. Preserve the key order used by session serialisation.
 
 import { USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
-import { DEBUG } from '../engine/config/debug-overlay';
-import { OBS } from '../engine/config/observation';
-import { PARAMS } from '../engine/config/galaxy-defaults';
-import { SURVEY_PRESETS } from '../makers/galaxy/survey-presets.gen';
+import { DEBUG, OBS, PARAMS } from '../engine/config';
 import defaults from '../makers/galaxy/procedural_defaults.json';
+import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 
 export function makeDefaultObs(): ObsState {
@@ -115,6 +113,14 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.mTilt ??= PARAMS.mTilt;
   p.mTime ??= PARAMS.mTime;
   return p;
+}
+
+export function continuousWavelengthTriplet(centerUm: number): [number, number, number] {
+  return [
+    centerUm * 1.22,
+    centerUm,
+    centerUm / 1.22,
+  ];
 }
 
 export function regimeLabelForWavelength(um: number): string {

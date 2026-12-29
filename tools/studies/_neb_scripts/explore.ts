@@ -1,7 +1,7 @@
 const P=process.env.LAB+'/rosse-worktrees/exp-nebulae/src/photometric/';
 const {buildGalaxyStructureContext}=await import(P+'subsystems/galaxy-field');
 const {findScenario}=await import(P+'presets');
-const {generateProceduralSplats}=await import(P+'procedural');
+const {generateGalaxyScene}=await import(P+'procedural');
 const {associationClock}=await import(P+'subsystems/star-clusters');
 const {vtDustField}=await import(P+'volume/fill-tables');
 const {dustField}=await import(P+'physics/dust/field');
@@ -9,7 +9,7 @@ const {molecularSite,random,cloudCatalogue}=await import(P+'physics/gas/clouds')
 const {verticalAt}=await import(P+'physics/gas/vertical');
 for(const id of ['milky_way','spiral']){
  const params=findScenario(id)!.params;
- const g=generateProceduralSplats(params,{obRootDonorSceneRevision:'x'});
+ const g=generateGalaxyScene(params,{obRootDonorSceneRevision:'x'});
  const d=g.obRootDonors!; const ctx=buildGalaxyStructureContext(params), gas=ctx.gas!, t=gas.tables;
  console.log(id,'nStellar',params.nStellar,'donors',d.length,'kpc/u',gas.kpcPerUnit,'mH2',t.mH2,'depl',t.depletion,'SFR',t.mH2/t.depletion);
  let m=0,y=0;const seed=params.seed>>>0;const n=Math.round(params.nStellar*.135);

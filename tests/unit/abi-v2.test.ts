@@ -1,12 +1,12 @@
 import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { PRESETS } from './measured';
-import { deformSplatRange } from '../../src/makers/galaxy/scene/deformation';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { deformSourceRange } from '../../src/makers/galaxy/scene/deformation';
+import { SourceWriter } from '../../src/makers/galaxy/subsystems/writer';
 import {
-  Word, copySplatRecords, metaLevel, metaFrame, withFrame, withLevelAndProvenance,
+  Word, copySourceRecords, metaLevel, metaFrame, withFrame, withLevelAndProvenance,
   metaProvenance, withComponent, withArchetype,
 } from '../../src/makers/galaxy/types';
 
@@ -24,10 +24,10 @@ describe('ABI v2', () => {
     ['elliptical', 910, '4fb5a77a7836e8bb00463cdec96c5f6a2fbefb4b8ea543a1d4415ac10056ea86'],
     ['antennae_merger', 8918, '485413f1c1fff126f4c178f34c8ad6329ddcde15f760018bd947adf3ceedd21f'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
-    const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
-    const splats = legacyCatalogueBytes(records);
+    const { sources: records, count } = generateGalaxyScene(PRESETS[name], { sampleColumns: true });
+    const sources = legacyCatalogueBytes(records);
     expect(count).toBe(n);
-    const words = new Uint32Array(splats.buffer, splats.byteOffset, count * 16);
+    const words = new Uint32Array(sources.buffer, sources.byteOffset, count * 16);
     const fields = new Uint32Array(count * 21);
     for (let i = 0; i < count; i++) {
       const o = i * 16;
@@ -42,23 +42,23 @@ describe('ABI v2', () => {
 
   it('matches the Python binary witness, including an all-ones meta and signalling NaN seed', () => {
     expect(Word).toEqual({ pos: 0, meta: 3, scale: 4, dust_or_neb: 7, quat: 8, log_amp: 12, spec01: 13, spec23: 14, seed_id: 15 });
-    const writer = new SplatBufferWriter(2);
+    const writer = new SourceWriter(2);
     writer.emit({
       x: 1, y: 2, z: 3, sx: 4, sy: 5, sz: 6, dustOrNeb: 7, qx: 0, qy: 0, qz: 0, qw: 1,
       lum1e6Lsun: 32, u0: 1, u1: -2, tauV0: 3, microDetail: 4, seedId: 0x7f800001,
-      clsId: 255, component: 15, provenance: 3, archetype: 7, hierarchyLevel: 7,
+      clsId: 255, component: 15, provenance: 3, archetype: 7, cellLevel: 7,
       isDustEmission: true, isDustExtinction: true, isForegroundStar: true, frameId: 63, emitterFamily: 7,
     });
     expect(Buffer.from(writer.buf.buffer, 0, 64).toString('hex')).toBe(
       '0000803f0000004000004040ffffffff000080400000a0400000c0400000e0400000000000000000000000000000803f00000042003c00c0004200440100807f',
     );
     const dst = new Float32Array(49);
-    copySplatRecords(dst.subarray(1), 1, writer.buf, 1);
-    copySplatRecords(writer.buf, 1, dst.subarray(17), 1);
+    copySourceRecords(dst.subarray(1), 1, writer.buf, 1);
+    copySourceRecords(writer.buf, 1, dst.subarray(17), 1);
     expect(writer.words.slice(16)).toEqual(writer.words.slice(0, 16));
     const m = withArchetype(withComponent(0xffffffff, 4), 0);
     writer.words[3] = m;
-    deformSplatRange(writer.buf, writer.words, 0, 1, {
+    deformSourceRange(writer.buf, writer.words, 0, 1, {
       kind: 'tidal', scale: 1, tailAgeYr: 0,
       map(x, y, z, _hot, out) {
         out.J.set([1,0,0,0,1,0,0,0,1]);

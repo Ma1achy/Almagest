@@ -30,7 +30,7 @@ const engine = {
   actualSize: () => ({width: 640, height: 400}), path: () => [{pose: 0, phase: 'flight'}, {pose: 1, phase: 'hold'}], poseCounts: () => ({flight: 1, hold: 1, reverse: 0}),
   setPose: () => { done.push('pose'); asked = true; }, edit: () => { asked = true; }, setProfiling: () => {}, memory: () => null, resetPeak: () => {},
   frame: () => { drawing = `${scene}/${optics}/${area > 640 * 400 ? 'native' : 'dpr1'}`; if (drawing === card.dies && !card.late) card.ok = false; const rendered = asked && card.ok; if (rendered) asked = false;
-    return {wanted: rendered, rendered, detectorOnly: false, cpuMs: 1, renderCpuMs: 1, activeSplats: null, refining: false, ...rendered && {done: Promise.resolve()}}; },
+    return {wanted: rendered, rendered, detectorOnly: false, cpuMs: 1, renderCpuMs: 1, activePoints: null, refining: false, ...rendered && {done: Promise.resolve()}}; },
   askAgain: () => { card.asked.push(performance.now()); if (card.asked.length >= card.comesBackAfter) { card.ok = true; card.dies = ''; } return true; },
   quality: () => ({qualityTier: null, settings: {}}), boot: () => ({firstFrameMs: null, settledMs: null}),
 } as BenchEngine<number>;

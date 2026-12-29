@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
@@ -87,6 +87,7 @@ it('deepens through a moving eye and drag, then reuses the completed cone for sm
   const x = view(), c = x.host.camera;
   await x.open();
   x.u.detect(nmgyOfMagnitude(24));
+  const forecast = goalDepth(1 / cameraFocalPx(c), c.width * c.height, Infinity, Math.floor(x.u.search.bytes / LIST_BYTES));
   const eyes: Place[] = [];
   for (let i = 0; i < 24; i++) {
     c.flyPos![0] = i / 10;
@@ -94,9 +95,6 @@ it('deepens through a moving eye and drag, then reuses the completed cone for sm
     eyes.push(x.u.eye());
     await x.frame();
   }
-  const pixelRad = 1 / cameraFocalPx(c);
-  const coneSr = 2 * Math.PI * (1 - x.asked[0]!.cosHalf);
-  const forecast = goalDepth(pixelRad, coneSr / pixelRad ** 2, Infinity, Math.floor(x.u.search.bytes / LIST_BYTES));
   const cuts = [11, forecast];
   while (cuts.at(-1)! < 24) {
     const i = cuts.length, drift = Math.hypot(...between(eyes[i - 1]!, eyes[i]!));

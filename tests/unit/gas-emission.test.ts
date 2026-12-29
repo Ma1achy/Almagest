@@ -1,13 +1,13 @@
 import { KAPPA_D } from '../../src/makers/galaxy/physics/gas/metallicity';
 import { emitFractalDustSubsystem } from '../../src/makers/galaxy/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { SourceWriter } from '../../src/makers/galaxy/subsystems/writer';
 import { MIN_VOLUME_SIGMA } from '../../src/core/dynamics-units';
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS, f16BitsToF32 } from '../../src/makers/galaxy/procedural';
 import { catalogueMetrics } from '../../tools/dust/dust-metrics';
 import { columnArea } from '../../src/makers/galaxy/physics/dust-budget';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, SplatArchetype, metaArchetype } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS as stride, Word, SourceArchetype, metaArchetype } from '../../src/makers/galaxy/types';
 
 vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
   ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true,
@@ -15,13 +15,13 @@ vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
 
 // Isolate cascade 0 with the local camera volume outside the galaxy.
 // Reproduce the voxel convolution, stencil, q² cutoff and fixed-point
-// saturation in splat-ext-volume.wgsl. G2 rotations are about z only.
+// saturation in source-ext-volume.wgsl. G2 rotations are about z only.
 function cascade(f: Float32Array, extent: number) {
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const dx = 2 * extent / 96, dz = 3.3 / 30;
   let outside = 0, deposited = 0, mass = 0;
   for (let o = 0; o < f.length; o += stride) {
-    if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+    if (metaArchetype(u[o + Word.meta]!) !== SourceArchetype.FRACTAL_DUST) continue;
     const x = f[o]!, y = f[o + 1]!, z = f[o + 2]!;
     const k = o + Word.scale, a = f[k]!, b = f[k + 1]!, c = f[k + 2]!;
     if (Math.min(a, b, c) < Math.fround(MIN_VOLUME_SIGMA))
@@ -58,14 +58,14 @@ function cascade(f: Float32Array, extent: number) {
 }
 
 it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and cascade support for $seed', p => {
-  const scene = generateProceduralSplats(p);
+  const scene = generateGalaxyScene(p, { sampleColumns: true });
   const field = scene.structureCtx.gas!, cat = field.catalogue!;
   const t = field.tables;
   expect(Math.abs(cat.mDust / t.dustMass - 1)).toBeLessThan(.01);
   expect(Math.abs(cat.mHI / t.profiles.masses.mHI - 1)).toBeLessThan(.01);
   expect(Math.abs(cat.mH2 / t.mH2 - 1)).toBeLessThan(.01);
   expect(catalogueMetrics(scene).closureError).toBeLessThan(.001);
-  const { outside, recovered } = cascade(scene.splats,
+  const { outside, recovered } = cascade(scene.sources,
     Math.max(4.6, (t.profiles.rHI + 4 * t.profiles.hOut) / t.kpcPerUnit));
   console.log({ outside, recovered, pass: outside < .01 && Math.abs(recovered - 1) < .02, clamps: cat.clamps });
   expect(outside).toBeLessThan(.01);
@@ -76,16 +76,16 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
 afterEach(() => new Promise<void>(done => { setTimeout(done, 20); }));
 
 it('replays every packed dust and stellar byte', () => {
-  const draw = () => Buffer.from(generateProceduralSplats(PRESETS.spiral).splats.buffer);
+  const draw = () => Buffer.from(generateGalaxyScene(PRESETS.spiral, { sampleColumns: true }).sources.buffer);
   expect(draw().equals(draw())).toBe(true);
 });
 
 it('distributes the sandwich absorption into packed IR luminosities', () => {
-  const scene = generateProceduralSplats(PRESETS.spiral);
-  const f = scene.splats, u = new Uint32Array(f.buffer);
+  const scene = generateGalaxyScene(PRESETS.spiral, { sampleColumns: true });
+  const f = scene.sources, u = new Uint32Array(f.buffer);
   let ir = 0;
   for (let o = 0; o < f.length; o += stride) {
-    if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
+    if (metaArchetype(u[o + Word.meta]!) !== SourceArchetype.FRACTAL_DUST) continue;
     const a = f[o + Word.log_amp]!;
     ir += a > 20 ? a : Math.log1p(Math.exp(a));
   }
@@ -93,10 +93,10 @@ it('distributes the sandwich absorption into packed IR luminosities', () => {
 });
 
 it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a dust scrub', () => {
-  const merger = generateProceduralSplats({ ...PRESETS.antennae_merger, nStellar: 1200, nDustEmit: 250 });
+  const merger = generateGalaxyScene({ ...PRESETS.antennae_merger, nStellar: 1200, nDustEmit: 250 });
   expect(merger.structureCtx.gas).toBeNull();
   const p = PRESETS.spiral;
-  const draw = (dust: number) => generateProceduralSplats({ ...p, dust }).structureCtx.gas!.catalogue!.clouds;
+  const draw = (dust: number) => generateGalaxyScene({ ...p, dust }, { sampleColumns: true }).structureCtx.gas!.catalogue!.clouds;
   expect(draw(.1)).toEqual(draw(.11));
 });
 
@@ -106,7 +106,7 @@ it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a 
 it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
   'conserves the physical column and heating with %i dust slots', (count, dust) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, dust });
-    const writer = new SplatBufferWriter(count);
+    const writer = new SourceWriter(count);
     let integral = 0, light = 0;
     writer.emit = ({ tauV0, sx, sy, sz, lum1e6Lsun }) => {
       integral += 2 * Math.PI * tauV0 * columnArea(sx, sy, sz);

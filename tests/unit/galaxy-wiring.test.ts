@@ -1,6 +1,6 @@
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
-import { scenarioState } from './scenario-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export';
 import { flightLabel } from '../../src/engine/debug-overlay';
 import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../src/makers/galaxy/physics/galaxy-model';
@@ -8,13 +8,13 @@ import { abundanceMatch, spiralHaloMass } from '../../src/makers/galaxy/physics/
 import { swingTanPitch } from '../../src/makers/galaxy/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../src/core/dynamics-units';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
-import { defaultParams, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateGalaxyScene, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { evalLocalGalaxyDensity3D } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import {
   buildGalaxyStructureContext as build, evalSpiralKinematics,
 } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS, Word } from '../../src/makers/galaxy/types';
 
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
@@ -50,7 +50,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   // G2 conditions the spin radius on HI size after stellarBudget sets M*.
   expect(units.kpcPerUnit).toBeCloseTo(4.315914, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
-  const camera = scenarioState(512, 512, 'spiral').camera;
+  const camera = defaultSessionState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
     .toContain('4.32, 0.00, 0.00) kpc · 8.63 kpc/s');
 });
@@ -62,7 +62,7 @@ it('retains the G2 size prior or measured ruler when the last gas is removed', (
   }
 });
 
-it('uses the same frequency tables after transfer to the LOD worker', () => {
+it('uses the same frequency tables after transfer to the starfield worker', () => {
   const c = build(PRESETS.spiral);
   const m = c.potential!;
   const r = 1.25 * SCENE_RD;
@@ -77,7 +77,7 @@ it('uses the same frequency tables after transfer to the LOD worker', () => {
 });
 
 it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances for seed %i', seed => {
-  const scene = generateProceduralSplats({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
+  const scene = generateGalaxyScene({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
   const c = scene.structureCtx;
   const m = c.potential!;
   const { inner, outer, x2 } = c.rings!;
@@ -87,10 +87,10 @@ it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances fo
   expect(outer * m.kpcPerUnit).toBeCloseTo(m.resonances.olr[0]!, 10);
 
   // Undo the ellipticity of the emitted annuli and average over radial jitter.
-  const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const f = scene.sources, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const co = Math.cos(c.barAngleRad), si = Math.sin(c.barAngleRad);
   const radii: number[][] = [[], []];
-  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (let o = 0; o < f.length; o += SOURCE_FLOATS) {
     const id = words[o + Word.seed_id]!;
     if (id < 300000 || id >= 400000) continue;
     const a = co * f[o]! + si * f[o + 1]!, b = co * f[o + 1]! - si * f[o]!;
@@ -111,7 +111,7 @@ it('starts at swing pitch and migrates an absolute permalink exactly once', () =
   const absolute = defaultParams({ pitchDeg: 14.5 });
   expect(Math.atan(build(absolute).tanPitch) * 180 / Math.PI).toBeCloseTo(14.5, 10);
   const old = {
-    ...scenarioState(512, 512, 'spiral'), version: 'galaxy-jepa-s0-v4' as const,
+    ...defaultSessionState(512, 512, 'spiral'), version: 'galaxy-jepa-s0-v4' as const,
     params: { ...PRESETS.spiral, pitchDeg: 14.5 },
   };
   const migrated = decodeStateFromHash(encodeStateToHash(old))!;
@@ -129,7 +129,7 @@ it('derives each progenitor from its share of light and retains the primary fram
   const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
-  expect(generateProceduralSplats(p).structureCtx.units).toEqual(models[0]!.units);
+  expect(generateGalaxyScene(p).structureCtx.units).toEqual(models[0]!.units);
 });
 
 it('keeps every preset finite and preserves the GZ2 winding constraint', () => {

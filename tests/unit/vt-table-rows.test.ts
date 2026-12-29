@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
 import { HII_TABLE_ROWS } from '../../src/kinds/nebula/hii-gpu';
 import { VT_FILL_COMP_FLOATS, VT_FILL_ROWS, vtFillData } from '../../src/engine/volume/fill-tables';
@@ -35,7 +35,7 @@ it('leaves the fill rows of a galaxy in place, too', () => {
 });
 
 it('leaves the rows of a galaxy in place when another joins it', async () => {
-  const g = generateProceduralSplats(findScenario('milky_way')!.params);
+  const g = generateGalaxyScene(findScenario('milky_way')!.params);
   const build = async (centres: [number, number, number][]) => {
     const dev = madeUpGpu().device, flat = dev.createTexture({ size: [1, 1, 1], format: 'rgba16float', usage: 0 });
     const host = new VtHost(dev, flat, flat.createView(), dev.createSampler(), new FlowScene(new FlowLibrary(dev)));

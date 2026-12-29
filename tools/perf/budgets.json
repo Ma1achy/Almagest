@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "about": "Per-scenario frame budgets (track P, step P1). Looks and performance are equal priorities: every step's gate includes these budgets, and a budget may only be met by look-preserving work. A miss that cannot be closed that way is recorded as an open miss, never closed by cutting splats, resolution, samples, LOD detail or effects.",
+  "about": "Per-scenario frame budgets (track P, step P1). Looks and performance are equal priorities: every step's gate includes these budgets, and a budget may only be met by look-preserving work. A miss that cannot be closed that way is recorded as an open miss, never closed by cutting stars, resolution, samples, LOD detail or effects.",
   "metric": {
-    "frameCostMs": "max(p95 CPU render ms, p95 GPU span ms). CPU render ms is FrameTelemetry.frameMs: the main-thread cost of renderer.render (hierarchy, starfield, uniforms, encode, submit). GPU span ms is FrameTelemetry.gpuPasses.gpuSpanMs: timestamp-query first pass begin to last pass end, so it includes inter-pass bubbles. GPU samples come from the renderer's 3-deep readback ring, so they lag the frame by 1-3 frames and cover a subset of frames; each decoded sample is counted once.",
+    "frameCostMs": "max(p95 CPU render ms, p95 GPU span ms). CPU render ms is FrameTelemetry.frameMs: the main-thread cost of renderer.render (starfield, uniforms, encode, submit). GPU span ms is FrameTelemetry.gpuPasses.gpuSpanMs: timestamp-query first pass begin to last pass end, so it includes inter-pass bubbles. GPU samples come from the renderer's 3-deep readback ring, so they lag the frame by 1-3 frames and cover a subset of frames; each decoded sample is counted once.",
     "secondary": "Presented-frame interval (rAF to rAF between rendered frames; vsync-quantised, so never gated), coalesced frames (rAF ticks where the session skipped a dirty frame because two command buffers were in flight), and main-thread long tasks over 50 ms (the lag spikes in F1).",
     "percentile": 0.95
   },
@@ -34,7 +34,7 @@
       "isMobile": true,
       "budgetMs": 33.3,
       "hostSlowdown": 4,
-      "note": "Emulation, not a phone. (1) Viewport 390x844 CSS px at DPR 3 (iPhone 14/15 class). The renderer sizes its canvas from window.innerWidth/innerHeight and never reads devicePixelRatio (main.ts:178, main.ts:1490, headless.ts:48), so the DPR cap is already 1 and the frame renders 390x844 device-independent pixels. (2) Pools: requestDevice asks for at most min(adapter, 128 MiB) storage binding and min(adapter, 256 MiB) buffer (renderer.ts:562-576), which fit the common phone limits, so the tile-pair pool is the same as on this host unless the adapter is smaller. (3) Content is the desktop tier's (desktop_96k): fewer splats would be a visible cut. (4) GPU and CPU throughput are NOT emulated: the host is an Apple M3 Pro, assumed 4x a flagship phone (memory bandwidth 150 vs about 51 GB/s for A17 Pro; fp32 throughput similar ratio). Host-measured ms are multiplied by hostSlowdown before the budget is applied. The factor is an assumption, unverified against a device."
+      "note": "Emulation, not a phone. (1) Viewport 390x844 CSS px at DPR 3 (iPhone 14/15 class). The renderer sizes its canvas from window.innerWidth/innerHeight and never reads devicePixelRatio (main.ts:178, main.ts:1490, headless.ts:48), so the DPR cap is already 1 and the frame renders 390x844 device-independent pixels. (2) Pools: requestDevice asks for at most min(adapter, 128 MiB) storage binding and min(adapter, 256 MiB) buffer (renderer.ts:562-576), which fit the common phone limits, so the tile-pair pool is the same as on this host unless the adapter is smaller. (3) Content is the desktop tier's (desktop_96k): fewer stars would be a visible cut. (4) GPU and CPU throughput are NOT emulated: the host is an Apple M3 Pro, assumed 4x a flagship phone (memory bandwidth 150 vs about 51 GB/s for A17 Pro; fp32 throughput similar ratio). Host-measured ms are multiplied by hostSlowdown before the budget is applied. The factor is an assumption, unverified against a device."
     },
     "mobile_lowcontent": {
       "label": "Mobile viewport with laptop_32k content (informational, never a proposal by itself)",
@@ -49,11 +49,9 @@
       "budgetMs": 33.3,
       "hostSlowdown": 4,
       "sceneParams": {
-        "qualityTier": "laptop_32k",
-        "nStellar": 4600,
-        "nDustEmit": 2400
+        "qualityTier": "laptop_32k"
       },
-      "note": "Same emulation as mobile, with the laptop_32k splat budget (galaxy-field.ts:177-183). Fewer splats is a visible cut, so this tier only shows the owner what such a cut would buy; it is excluded from the gate and from the met count. nDustEmit is set as applyQualityTier would for a dusty preset (renderer-session.ts:196)."
+      "note": "Same emulation as mobile, with the laptop_32k star budget (galaxy-field.ts:177-183). Fewer stars is a visible cut, so this tier only shows the owner what such a cut would buy; it is excluded from the gate and from the met count."
     }
   },
   "scenarios": {

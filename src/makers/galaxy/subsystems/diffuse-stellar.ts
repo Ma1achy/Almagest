@@ -1,3 +1,4 @@
+import { emitJet } from './outflows';
 import { BAR_Q, barPoint, barShare } from '../physics/stellar-bar';
 import { VolumeKind } from '../types';
 import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, discMetals, thickMetals, youngParts, youngPlace } from '../physics/galaxy-model';
@@ -5,7 +6,7 @@ import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../../../core/dynamics-units';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../../core/streams';
-import { SplatArchetype, SplatComponent } from '../types';
+import { SourceComponent } from '../types';
 import {
   BAR_TIP_R,
   barHook,
@@ -21,7 +22,7 @@ import {
   smoothstep01,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import type { SplatBufferWriter } from './writer';
+import type { SourceWriter } from './writer';
 
 export interface MgeShell15 {
   /** 3D/2D Gaussian dispersion sigma_k in units of h_R. */
@@ -168,10 +169,10 @@ export function evalMgeSurfaceBrightness(
 // Retain calibrated IDs and positions for heating and deformation.
 // No shell covariance or orientation is sent to the renderer.
 function sampleSpheroid(opts: {
-  writer: SplatBufferWriter;
+  writer: SourceWriter;
   seed: number;
   idBase: number;
-  nSplats: number;
+  nSources: number;
   totalLum: number;
   cx: number;
   cy: number;
@@ -190,7 +191,7 @@ function sampleSpheroid(opts: {
     writer,
     seed,
     idBase,
-    nSplats,
+    nSources,
     totalLum,
     cx,
     cy,
@@ -205,16 +206,16 @@ function sampleSpheroid(opts: {
     component,
   } = opts;
   const bp = opts.bpPeanut ?? 0;
-  if (nSplats <= 0 || totalLum <= 1e-10) return;
+  if (nSources <= 0 || totalLum <= 1e-10) return;
 
   const shells = solveSersicMge15(sersicN, rEff, coreBreak);
   const K = shells.length;
   const counts = new Int32Array(K);
   // A reference n=2 quadrature fixes the shell IDs even as the
   // Sérsic fit changes. Each shell still carries its actual fitted flux.
-  for (let i = 0; i < nSplats; i++) {
+  for (let i = 0; i < nSources; i++) {
     const k = i < K ? (i + 10) % K :
-      Math.min(K - 1, Math.floor(K * Math.sqrt((i - K + .5) / (nSplats - K))));
+      Math.min(K - 1, Math.floor(K * Math.sqrt((i - K + .5) / (nSources - K))));
     counts[k]!++;
   }
 
@@ -359,7 +360,6 @@ const ID_RING = 300000;
 const ID_DISC = 400000;
 const ID_COLL_RING = 500000;
 const ID_POLAR_RING = 600000;
-const ID_JET = 700000;
 const ID_SHELLS = 800000;
 const ID_STREAMS = 850000;
 const ID_OUTER_TAIL = 900000;
@@ -367,7 +367,7 @@ const ID_DWARFS = 950000;
 const ID_STATIC_MERGER = 1000000;
 
 export function emitDiffuseStellarSubsystem(
-  writer: SplatBufferWriter,
+  writer: SourceWriter,
   ctx: GalaxyStructureContext,
   nBudget: number,
   totalStellarLum1e6LsunR: number,
@@ -449,7 +449,7 @@ export function emitDiffuseStellarSubsystem(
     - parts[1]!.ml * light.ob - parts[0]!.ml * light.hii - stellarML(10, 0) * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
-  // Splat capacity allocation:
+  // Source capacity allocation:
   // - exactBudgetMode (small unit-test budgets <= 1800): exact sum === nBudget!
   // - interactive quality tiers: FIXED component pools with rank-gated entrance fade (ZERO disc reshuffling!)
   let nBulge = 0;
@@ -524,7 +524,7 @@ export function emitDiffuseStellarSubsystem(
       writer,
       seed,
       idBase: ID_BULGE,
-      nSplats: nBulge,
+      nSources: nBulge,
       totalLum: totalStellarLum1e6LsunR * wBulge,
       cx: 0,
       cy: 0,
@@ -537,7 +537,7 @@ export function emitDiffuseStellarSubsystem(
       baseAngleRad: ctx.barAngleRad,
       twistDeg: p.isophoteTwistDeg ?? 0,
       bpPeanut: (p.bpPseudobulge ?? 0) * (1.0 - 0.65 * ctx.wBar),
-      component: SplatComponent.BULGE,
+      component: SourceComponent.BULGE,
     });
   }
 
@@ -548,7 +548,7 @@ export function emitDiffuseStellarSubsystem(
       writer,
       seed: (seed ^ 0x9e3779b9) >>> 0,
       idBase: ID_HALO,
-      nSplats: nHalo,
+      nSources: nHalo,
       totalLum: totalStellarLum1e6LsunR * wHalo,
       cx: 0,
       cy: 0,
@@ -560,7 +560,7 @@ export function emitDiffuseStellarSubsystem(
       coreBreak: 0.25,
       baseAngleRad: ctx.barAngleRad + 0.18,
       twistDeg: (p.isophoteTwistDeg ?? 0) * 0.5,
-      component: SplatComponent.HALO,
+      component: SourceComponent.HALO,
     });
   }
 
@@ -677,7 +677,7 @@ export function emitDiffuseStellarSubsystem(
           microDetail: 0,
           dustOrNeb: 0,
           clsId: (coords[o + 3] ?? 9.7) < 8.6 ? 1 : 0,
-          component: SplatComponent.BAR,
+          component: SourceComponent.BAR,
           archetype: VolumeKind.STELLAR,
           seedId: ID_BAR + i,
         }, .5*p.thick);
@@ -775,7 +775,7 @@ export function emitDiffuseStellarSubsystem(
           microDetail: 0,
           dustOrNeb: 0,
           clsId: 1,
-          component: SplatComponent.RING,
+          component: SourceComponent.RING,
           archetype: VolumeKind.STELLAR,
           seedId: id,
         });
@@ -1180,10 +1180,10 @@ export function emitDiffuseStellarSubsystem(
         u1: dRec[o + 4] ?? 0.0,
         tauV0: 0,
         microDetail: Math.abs(dRec[o + 5] ?? 1) - 1,
-        // Leaky-HII Diffuse Ionised Gas (DIG) Balmer emission on young <20 Myr arm sheets (zero added splat width!)
+        // Leaky-HII Diffuse Ionised Gas (DIG) Balmer emission on young <20 Myr arm sheets (zero added source width!)
         dustOrNeb: !unresolved && (dRec[o + 3] ?? 9.5) < 7.3 ? 0.22 : 0,
         clsId: (dRec[o + 5] ?? 0) > 0.5 ? 1 : 0,
-        component: SplatComponent.DISC,
+        component: SourceComponent.DISC,
         archetype: VolumeKind.STELLAR,
         seedId: dRec[o + 6] ?? i,
       }, support[i]);
@@ -1206,7 +1206,7 @@ export function emitDiffuseStellarSubsystem(
         writer,
         seed: (seed + 35040) >>> 0,
         idBase: ID_COLL_RING + 45000,
-        nSplats: nIntruder,
+        nSources: nIntruder,
         totalLum: totCollLum * 0.08 * gColl,
         cx: -2.25,
         cy: 0.96,
@@ -1218,7 +1218,7 @@ export function emitDiffuseStellarSubsystem(
         coreBreak: 0,
         baseAngleRad: -0.4,
         twistDeg: 0,
-        component: SplatComponent.BULGE,
+        component: SourceComponent.BULGE,
       });
     }
 
@@ -1347,7 +1347,7 @@ export function emitDiffuseStellarSubsystem(
         microDetail: 0,
         dustOrNeb: 0.0,
         clsId: logAge < 8.0 ? 1 : 0,
-        component: SplatComponent.RING,
+        component: SourceComponent.RING,
         archetype: VolumeKind.STELLAR,
         seedId: id,
       });
@@ -1409,146 +1409,14 @@ export function emitDiffuseStellarSubsystem(
         microDetail: 0,
         dustOrNeb: 0.0,
         clsId: 1,
-        component: SplatComponent.RING,
+        component: SourceComponent.RING,
         archetype: VolumeKind.STELLAR,
         seedId: id,
       });
     }
   }
 
-  // 8. M87 Relativistic Synchrotron Jet (Gamma = 5 Beaming + HST-1 + Knot A + Symmetric Outer Radio Lobes!)
-  if (nJetMax > 0 && fJet > 1e-6 && (exactBudgetMode || jetVal > 1e-4)) {
-    const gJet = exactBudgetMode ? 1.0 : Math.pow(jetVal, 0.60);
-    const nEff = gJet * nJetMax;
-    const nActive = exactBudgetMode ? nJetMax : Math.min(nJetMax, Math.ceil(nEff));
-    if (nActive > 0) {
-      const totJetLum = totalStellarLum1e6LsunR * fJet;
-      const azJet = randF32(seed, STREAM_PHOTO_VARIATION, 800, 0) * Math.PI * 2.0;
-      const tiltJet = ((p.jetTiltDeg ?? 18) * Math.PI) / 180;
-      const dx = Math.sin(tiltJet) * Math.cos(azJet);
-      const dy = Math.sin(tiltJet) * Math.sin(azJet);
-      const dz = Math.cos(tiltJet);
-      const e1x = -Math.sin(azJet);
-      const e1y = Math.cos(azJet);
-      const e1z = 0;
-      const e2x = dy * e1z - dz * e1y;
-      const e2y = dz * e1x - dx * e1z;
-      const e2z = dx * e1y - dy * e1x;
-      const jetLenBase = 1.55 + 1.40 * ctx.wEllip;
-      const jetLen = jetLenBase * (0.22 + 0.98 * Math.pow(jetVal, 0.58));
-      // M87 shock knots: HST-1 (0.07), D (0.21), E/F (0.36), Knot A Mach disk (0.52), B (0.65), C (0.77)
-      const knotFracs = [0.07, 0.21, 0.36, 0.52, 0.65, 0.77];
-
-      let jWMaxSum = 0.0;
-      const jRecs = new Float32Array(nActive * 8);
-
-      for (let i = 0; i < nJetMax; i++) {
-        const id = ID_JET + i;
-        const isLobe = i % 5 === 4; // 20% symmetric decelerated sub-relativistic outer buoyant cocoons!
-        const isCounter = !isLobe && i % 5 === 3;
-        const sgn = isLobe ? (i % 2 === 0 ? 1.0 : -1.0) : isCounter ? -1.0 : 1.0;
-        const u1 = randF32(seed, STREAM_PHOTO_STELLAR, id, 0);
-        const u2 = randF32(seed, STREAM_PHOTO_STELLAR, id, 1);
-        const u3 = randF32(seed, STREAM_PHOTO_STELLAR, id, 2);
-
-        const kIdx = i % knotFracs.length;
-        const isKnot = !isLobe && !isCounter && i % 4 === 0;
-        const t = isLobe
-          ? 0.80 + 0.36 * u1
-          : isKnot
-            ? knotFracs[kIdx]! + (u1 - 0.5) * 0.024
-            : 0.04 + 0.82 * Math.pow(u1, 0.86);
-
-        // Relativistic Gamma = 5 (beta = 0.98, theta_LOS ~ 19 deg) -> counter-jet optical beam weight ~ 0.008!
-        // Decelerated outer lobes (beta < 0.15) are unbeamed (symmetric ~0.42 on both sides)
-        const knotBoost = isKnot ? (kIdx === 0 ? 3.4 : kIdx === 3 ? 3.8 : 2.3) : 1.0;
-        const w = isLobe
-          ? 0.42 * (1.15 - 0.4 * (t - 0.8))
-          : (isCounter ? 0.012 : 1.0) * knotBoost * (0.72 + 0.85 * (1.0 - 0.55 * t));
-        jWMaxSum += w;
-
-        if (i < nActive) {
-          const rho = isLobe
-            ? 0.16 + 0.24 * (t - 0.78)
-            : isKnot
-              ? kIdx === 0
-                ? 0.010
-                : 0.016 + 0.022 * t
-              : 0.013 + 0.042 * t + 0.14 * Math.pow(t, 4);
-          const helixAng = u2 * Math.PI * 2.0 + 4.8 * t;
-          const rad = rho * jetLen * Math.sqrt(u3);
-          // Gentle ICM subsonic sloshing bend (t^3) on outer buoyant cocoons
-          const bend = 0.11 * jetLen * Math.pow(Math.max(t - 0.5, 0), 2.4);
-          const x =
-            sgn * dx * t * jetLen +
-            (e1x * Math.cos(helixAng) + e2x * Math.sin(helixAng)) * rad +
-            e1x * bend;
-          const y =
-            sgn * dy * t * jetLen +
-            (e1y * Math.cos(helixAng) + e2y * Math.sin(helixAng)) * rad +
-            e1y * bend;
-          const z =
-            sgn * dz * t * jetLen +
-            (e1z * Math.cos(helixAng) + e2z * Math.sin(helixAng)) * rad +
-            e2z * bend * 0.5;
-
-          const o = i * 8;
-          jRecs[o + 0] = x;
-          jRecs[o + 1] = y;
-          jRecs[o + 2] = z;
-          jRecs[o + 3] = isLobe
-            ? 0.16 * Math.max(jetLen * 0.45, 0.5)
-            : isKnot
-              ? kIdx === 0
-                ? 0.018
-                : 0.042
-              : 0.085 + 0.09 * Math.pow(t, 3);
-          jRecs[o + 4] = isLobe
-            ? 0.13 * Math.max(jetLen * 0.45, 0.5)
-            : isKnot
-              ? kIdx === 0
-                ? 0.012
-                : 0.022
-              : 0.018 + 0.075 * Math.pow(t, 4);
-          jRecs[o + 5] = sgn;
-          jRecs[o + 6] = w;
-          jRecs[o + 7] = isLobe ? 7.15 : 6.40;
-        }
-      }
-
-      const denomJ = Math.max(jWMaxSum, 1e-12);
-      for (let i = 0; i < nActive; i++) {
-        const o = i * 8;
-        const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nEff - i, 0.0), 1.0);
-        const lum = entrance * ((totJetLum * (jRecs[o + 6] ?? 1)) / denomJ);
-        if (lum <= 1e-9) continue;
-        const sgn = jRecs[o + 5] ?? 1;
-        const qJ = quatFromTangentAndNormal(sgn * dx, sgn * dy, sgn * dz, e1x, e1y, e1z);
-        writer.emit({
-          x: jRecs[o + 0] ?? 0,
-          y: jRecs[o + 1] ?? 0,
-          z: jRecs[o + 2] ?? 0,
-          sx: jRecs[o + 3] ?? 0.07,
-          sy: jRecs[o + 4] ?? 0.025,
-          sz: jRecs[o + 4] ?? 0.025,
-          qx: qJ[0],
-          qy: qJ[1],
-          qz: qJ[2],
-          qw: qJ[3],
-          lum1e6Lsun: lum,
-          u0: jRecs[o + 7] ?? 6.42,
-          u1: -0.45,
-          tauV0: 0,
-          microDetail: 0.95,
-          dustOrNeb: 0.06,
-          clsId: 2,
-          component: SplatComponent.HALO,
-          archetype: SplatArchetype.AGN_OUTFLOW,
-          seedId: ID_JET + i,
-        });
-      }
-    }
-  }
+  emitJet(writer, ctx, nJetMax, fJet, jetVal, totalStellarLum1e6LsunR, exactBudgetMode);
 
   // 9A. NGC 474 Filled 3D Spherical-Cap Turning-Point Caustic Shells (Quinn 1984: smooth interior plateau + razor-sharp outer cliff!)
   if (nShellMax > 0 && fShells > 1e-6 && (exactBudgetMode || shellVal > 1e-4)) {
@@ -1557,7 +1425,7 @@ export function emitDiffuseStellarSubsystem(
     const nActive = exactBudgetMode ? nShellMax : Math.min(nShellMax, Math.ceil(nEff));
     if (nActive > 0) {
       const tCont = p.shellTime ?? 68.0;
-      // Concentrate splat density onto 7 well-separated interleaved Quinn rungs (~200+ splats per cap -> zero scratchy gaps!)
+      // Concentrate source density onto 7 well-separated interleaved Quinn rungs (~200+ sources per cap -> zero scratchy gaps!)
       const activeRungIds = [2, 3, 4, 5, 7, 9, 12];
       const nFixedRungs = activeRungIds.length;
       const rungRadii = new Float64Array(nFixedRungs);
@@ -1642,7 +1510,7 @@ export function emitDiffuseStellarSubsystem(
           microDetail: 0,
           dustOrNeb: 0,
           clsId: 0,
-          component: SplatComponent.SHELL,
+          component: SourceComponent.SHELL,
           archetype: VolumeKind.STELLAR,
           seedId: id,
         });
@@ -1732,7 +1600,7 @@ export function emitDiffuseStellarSubsystem(
           microDetail: 0,
           dustOrNeb: 0,
           clsId: 0,
-          component: SplatComponent.STREAM,
+          component: SourceComponent.STREAM,
           archetype: VolumeKind.STELLAR,
           seedId: id,
         });
@@ -1780,7 +1648,7 @@ export function emitDiffuseStellarSubsystem(
         microDetail: 0,
         dustOrNeb: 0,
         clsId: 1,
-        component: SplatComponent.TIDAL,
+        component: SourceComponent.TIDAL,
         archetype: VolumeKind.STELLAR,
         seedId: id,
       });
@@ -1806,7 +1674,7 @@ export function emitDiffuseStellarSubsystem(
         writer,
         seed: (seed + 31337 * (s + 1)) >>> 0,
         idBase: ID_DWARFS + s * 10000,
-        nSplats: nDwarfPerSat,
+        nSources: nDwarfPerSat,
         totalLum: exactBudgetMode ? (totalStellarLum1e6LsunR * fDwarfComps) / 3.0 : baseSatLum * env,
         cx: rSat * Math.cos(aSat),
         cy: rSat * Math.sin(aSat),
@@ -1818,7 +1686,7 @@ export function emitDiffuseStellarSubsystem(
         coreBreak: 0,
         baseAngleRad: aSat + 0.5,
         twistDeg: 0,
-        component: SplatComponent.BULGE,
+        component: SourceComponent.BULGE,
       });
     }
   }
@@ -1845,7 +1713,7 @@ export function emitDiffuseStellarSubsystem(
         writer,
         seed: (seed + 4039) >>> 0,
         idBase: ID_STATIC_MERGER,
-        nSplats: nCompBulge,
+        nSources: nCompBulge,
         totalLum: lumTotComp * 0.26,
         cx,
         cy,
@@ -1857,7 +1725,7 @@ export function emitDiffuseStellarSubsystem(
         coreBreak: 0,
         baseAngleRad: mAng,
         twistDeg: 0,
-        component: SplatComponent.BULGE,
+        component: SourceComponent.BULGE,
       });
 
       const nRemMax = Math.max(1, nCompMax - nCompBulge);
@@ -1899,7 +1767,7 @@ export function emitDiffuseStellarSubsystem(
             microDetail: 0,
             dustOrNeb: 0,
             clsId: 1,
-            component: SplatComponent.TIDAL,
+            component: SourceComponent.TIDAL,
             archetype: VolumeKind.STELLAR,
             seedId: id,
           });
@@ -1940,7 +1808,7 @@ export function emitDiffuseStellarSubsystem(
             microDetail: 0,
             dustOrNeb: 0,
             clsId: 1,
-            component: SplatComponent.TIDAL,
+            component: SourceComponent.TIDAL,
             archetype: VolumeKind.STELLAR,
             seedId: id,
           });
@@ -1989,7 +1857,7 @@ export function emitDiffuseStellarSubsystem(
             microDetail: 0,
             dustOrNeb: 0,
             clsId: armW > 0.6 ? 1 : 0,
-            component: SplatComponent.DISC,
+            component: SourceComponent.DISC,
             archetype: VolumeKind.STELLAR,
             seedId: id,
           });

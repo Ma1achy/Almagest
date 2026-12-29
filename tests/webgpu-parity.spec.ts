@@ -6,8 +6,8 @@ import { expect, test } from '@playwright/test';
 import {
   ABI_DIGEST,
   ABI_VERSION,
-  RADIATIVE_SPLAT_3D_BYTES,
-  SPLAT_RESIDUAL_FLOATS,
+  SOURCE_BYTES,
+  SOURCE_RESIDUAL_FLOATS,
 } from '../src/generated/abi';
 import type { ParityFixtureInput } from '../src/engine/renderer';
 import { drawn } from './interface';
@@ -15,9 +15,9 @@ import { drawn } from './interface';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const FIXTURE_DIR = process.env.SPLAT_FIXTURE_DIR ??
-  path.resolve(__dirname, '../../tests/fixtures/splats/parity_v1');
-const screenshots = () => process.env.SPLAT_SCREENSHOT_DIR ?? test.info().outputPath('gallery');
+const FIXTURE_DIR = process.env.SOURCE_FIXTURE_DIR ??
+  path.resolve(__dirname, '../../tests/fixtures/sources/parity_v1');
+const screenshots = () => process.env.SOURCE_SCREENSHOT_DIR ?? test.info().outputPath('gallery');
 
 interface NpyEntry {
   descr: string;
@@ -98,7 +98,7 @@ function readNpzArchive(npzPath: string): Record<string, NpyEntry> {
 interface ManifestScene {
   name: string;
   seed?: number;
-  num_splats: number;
+  num_sources: number;
   dust_cfg: { nx: number; ny: number; nz: number };
   camera: {
     incl_deg: number;
@@ -132,8 +132,8 @@ function readScene(sc: ManifestScene): Record<string, NpyEntry> {
   const npz = readNpzArchive(path.join(FIXTURE_DIR, `${sc.name}.npz`));
   const { nx, ny, nz } = sc.dust_cfg;
   const expected: Record<string, [string, number[]]> = {
-    splats_raw: ['|u1', [sc.num_splats * RADIATIVE_SPLAT_3D_BYTES]],
-    residuals_raw: ['|u1', [sc.num_splats * SPLAT_RESIDUAL_FLOATS * Float32Array.BYTES_PER_ELEMENT]],
+    sources_raw: ['|u1', [sc.num_sources * SOURCE_BYTES]],
+    residuals_raw: ['|u1', [sc.num_sources * SOURCE_RESIDUAL_FLOATS * Float32Array.BYTES_PER_ELEMENT]],
     dust_packed_f16: ['|u1', [nz / 4, ny, nx, 8]],
     image_linear: ['<f4', [3, sc.camera.height, sc.camera.width]],
   };
@@ -152,14 +152,14 @@ function readScene(sc: ManifestScene): Record<string, NpyEntry> {
 function readManifest() {
   const manifestPath = path.join(FIXTURE_DIR, 'manifest.json');
   if (!fs.existsSync(manifestPath)) {
-    throw new Error(`Missing ${manifestPath}. Set SPLAT_FIXTURE_DIR to Galaxy-JEPA/tests/fixtures/splats/parity_v1`);
+    throw new Error(`Missing ${manifestPath}. Set SOURCE_FIXTURE_DIR to Galaxy-JEPA/tests/fixtures/sources/parity_v1`);
   }
   const { scenes, ...manifest } = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as
     NonNullable<ParityFixtureInput['manifest']> & { version: string; scenes: ManifestScene[] };
   expect(manifest, `Incompatible fixtures in ${manifestPath}`).toMatchObject({
     version: 'parity_v3',
-    splat_abi_version: ABI_VERSION,
-    splat_stride_bytes: RADIATIVE_SPLAT_3D_BYTES,
+    source_abi_version: ABI_VERSION,
+    source_stride_bytes: SOURCE_BYTES,
     schema_digest: ABI_DIGEST,
   });
   expect(scenes).toHaveLength(8);
@@ -178,7 +178,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
 
   for (const sc of scenes) {
     const npz = readScene(sc);
-    const splatsB64 = npz['splats_raw']!.rawData.toString('base64');
+    const sourcesB64 = npz['sources_raw']!.rawData.toString('base64');
     const residualsB64 = npz['residuals_raw']!.rawData.toString('base64');
     const pyBuf = npz['image_linear']!.rawData;
     const pyLinear = new Float32Array(
@@ -205,9 +205,9 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
         const res = await r.renderFixtureLinearReadback(
           {
             manifest: arg.manifest,
-            splatsBytes: b64ToBytes(arg.splatsB64),
+            sourcesBytes: b64ToBytes(arg.sourcesB64),
             residualsBytes: b64ToBytes(arg.residualsB64),
-            numSplats: arg.sc.num_splats,
+            numSources: arg.sc.num_sources,
             camera: {
               inclDeg: arg.sc.camera.incl_deg,
               azDeg: arg.sc.camera.az_deg,
@@ -237,7 +237,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
         );
         return Array.from(res);
       },
-      { sc, manifest, splatsB64, residualsB64 },
+      { sc, manifest, sourcesB64, residualsB64 },
     );
 
     expect(wgslArr.length).toBe(pyLinear.length);
@@ -295,17 +295,17 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
 });
 
 test('ABI v2 WGSL reads adjacent 64-byte records and preserves every integer payload', async ({ page }) => {
-  const python = readScene(readManifest().scenes[0]!).splats_raw!.rawData;
+  const python = readScene(readManifest().scenes[0]!).sources_raw!.rawData;
   // A secure localhost context without the viewer's render loop or a second GPU device.
   await page.route('**/abi-probe', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto('/abi-probe');
   const abi = fs.readFileSync(path.join(__dirname, '../src/generated/shaders/abi.wgsl'), 'utf8');
   const shader = `${abi}
-    @group(0) @binding(0) var<storage, read> input_splats: array<RadiativeSplat3D>;
+    @group(0) @binding(0) var<storage, read> input_sources: array<SourceRecord>;
     @group(0) @binding(1) var<storage, read_write> output_words: array<vec4<u32>>;
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-      let s = input_splats[id.x];
+      let s = input_sources[id.x];
       let offset = id.x * 4u;
       let m = meta_class_id(s.meta_word) | (meta_component(s.meta_word) << 8u)
             | (meta_provenance(s.meta_word) << 12u) | (meta_flags(s.meta_word) << 14u)
@@ -841,7 +841,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
         crit?: boolean,
         scrub?: boolean,
         epoch?: number,
-      ) => { frameMs: number; cpuMs: number; activeSplatCount: number };
+      ) => { frameMs: number; cpuMs: number; activePointCount: number };
     };
     v.setPreset('Grand design');
     v.setSurveyPreset('hst_true_halpha');
@@ -865,7 +865,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
         const s = v.getState();
         const tel = r.render(s.params, s.camera, s.obs, false, false, scr, ep);
         cpuSum += tel.cpuMs;
-        lastActive = tel.activeSplatCount;
+        lastActive = tel.activePointCount;
       }
       await r.device.queue.onSubmittedWorkDone();
       const totalElapsed = performance.now() - tStart;

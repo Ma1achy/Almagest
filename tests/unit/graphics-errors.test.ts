@@ -54,10 +54,17 @@ function world() {
 
 /** A renderer with four passes on that device; `broken` and `throwing` name the bad ones. */
 class Small {
-  static createHierarchy() { return {}; }
+
   static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = ''; static waiting = false; static held = false;
   drawn = 0;
-  constructor(_c: unknown, _h: unknown, private owner: GpuContext, _k: unknown, private lease: Lease) { Small.made++; }
+  private owner: GpuContext;
+  private lease: Lease;
+  constructor(...[, owner, , lease]: ConstructorParameters<typeof RenderResources>) {
+    if (!lease) throw Error('Supply the test device');
+    this.owner = owner;
+    this.lease = lease;
+    Small.made++;
+  }
   build() {} dispose() {} freshScene() {} forget() { Small.forgot++; } shed() { return Small.shedding.shift() ?? null; }
   graph = new PassGraph<TimedContext>('small', {}, ['cull', 'march', 'look', 'compose-display'].map(name => ({ name, reads: [], writes: [], encode: (enc: GPUCommandEncoder) => {
     if (Small.throwing.has(name)) (undefined as never as { sigma(): void }).sigma();
@@ -72,7 +79,7 @@ class Small {
     d.queue.submit([enc.finish()]);
     this.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !Small.held);
     Small.frames++; void a;
-    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: Small.waiting, waiting: Small.waiting || Small.held, held: Small.held };
+    return { starfield: { baseStarCount: 0 }, dustAccumulating: Small.waiting, waiting: Small.waiting || Small.held, held: Small.held };
   }
 }
 type Raf = (t: number) => void;
@@ -351,7 +358,7 @@ function displayOver(unable = { pass: '' }, plain = true) {
     me.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !lack.none);
     if (lack.none) me.owner.noPicture(lack.none);
     Small.frames++;
-    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
+    return { starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
   });
   /** What is on the screen: whether the frame that drew it last had made all of its light itself. */
   const screen = (d: Device) => {
@@ -399,7 +406,7 @@ it.each([...ROUND.filters, ...ROUND.film, ...ROUND.over].flatMap(n => [[n, false
     if (film) { scene.execute(enc, ctx); if (!lack.none) one('film'); if (guard.skips('film')) lack.none ||= 'film'; }
     else { if (filters) { one('march for all filters'); each.execute(enc, { ...ctx }); } last.execute(enc, { ...ctx }); if (over && !lack.none) one(over); }
     d.queue.submit([enc.finish()]); me.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !lack.none); if (lack.none) me.owner.noPicture(lack.none);
-    Small.frames++; return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
+    Small.frames++; return { starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
   });
   const { frame, gpu, session, device, owner } = await start(), on = film ? 'film' : 'compose-display';
   await frame(3); if (alone) gpu.faults.refuse('Some shader', 'the compiler refused it');

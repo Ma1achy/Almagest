@@ -76,7 +76,7 @@ try {
           await window.lastQueue.onSubmittedWorkDone();
           const elapsed = performance.now() - start;
           first ??= elapsed;
-          if (!tel.hierarchy.spawnsThisFrame && !tel.starfield.budgetExhausted && !tel.starfield.fadingIn) {
+          if (!tel.starfield.budgetExhausted && !tel.starfield.fadingIn) {
             return { firstMs: first, settledMs: elapsed, frames, kpcPerUnit: api.state().params.kpcPerUnit,
               distanceMpc: api.state().obs.distanceMpc };
           }

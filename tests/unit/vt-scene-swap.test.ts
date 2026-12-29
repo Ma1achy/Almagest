@@ -7,7 +7,7 @@ import { makeDefaultObs } from '../../src/session/defaults';
 import { VtHost, vtSceneVolume } from '../../src/engine/volume/host';
 import { VtPrimKind } from '../../src/engine/volume/layout';
 import { VtTree } from '../../src/engine/volume/tree';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
+import type { VtPrimSource } from '../../src/engine/volume/prims';
 type V3 = [number, number, number];
 
 // Scene builds overlap. One that was superseded can finish last, and must
@@ -86,8 +86,8 @@ it('hides cluster prims while a tree of another catalogue is still building', ()
   const host = Object.assign(Object.create(VtHost.prototype), {
     scene, building: 'a', build: () => new Promise(() => {}),
   }) as VtHost;
-  const set = (key: string, splats: Float32Array) =>
-    host.setScene({ key, catalogue: { splats, count: 1 } } as Parameters<VtHost['setScene']>[0]);
+  const set = (key: string, sources: Float32Array) =>
+    host.setScene({ key, catalogue: { sources, count: 1 } } as Parameters<VtHost['setScene']>[0]);
   set('ism edit', records);
   expect(scene.prims[0]!.map(p => p.kind)).toEqual(kinds);
   expect(scene.primsAt).toBe(9);

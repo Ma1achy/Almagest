@@ -1,4 +1,4 @@
-// #import ../../points/shaders/splat-types.wgsl
+// #import ../../points/shaders/point-types.wgsl
 
 // Bins of the light meter, filled one 4x4 pixel block at a time: by the
 // telescope's last pass while it still holds the pixels

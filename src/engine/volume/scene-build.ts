@@ -6,8 +6,7 @@ import { vtRootLevel } from '../../universe/lattice';
 import { VtPartRows, VtSysRows, VtPrimKind } from './layout';
 import { eyeRow, gasRow, HII_ROW, SHELL_ROW, systemRow } from './table-rows';
 import type { VtStore } from './store';
-import { cavityPrim, cloudPrims } from './prims';
-import type { VtPrimSource } from './prim-source';
+import { cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import type { V3, VtContent } from './residency';
 import { AT, HALO_R, discThick, gasContent, haloHeight, sceneContent } from './content';
 import { localCavity } from '../../makers/galaxy/subsystems/local-ism';
@@ -17,18 +16,28 @@ import { placedFrame } from './origin';
 import { sceneFrame } from '../../universe/scene-frames';
 import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from './box';
 import { clusterPrims, placeCluster } from './cluster';
-import { Starlight, type StarlightRegion, starlightBudget } from './starlight';
-import { mappedStars } from './stellar-heat';
+import { Starlight, type StarlightRegion, mappedStars, starlightBudget } from './starlight';
 import { breath, inSlices } from '../../makers/galaxy/slices';
 import { hiiSceneSteps } from '../../kinds/nebula/hii-gpu';
-import { pnGalaxy } from './pn-galaxy';
+import { pnGalaxy } from '../../kinds/nebula/pn-gpu';
 import { PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
 import { shellScene } from '../../kinds/remnant/maps.gpu';
 import { reviveGas } from './revive';
 import { contentKeySteps } from './galaxy-key';
+import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
 import { GAS_MAP_R } from '../../makers/galaxy/physics/dust/gas-maps';
 import { type VtBuilt, type VtRooted, type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
-import { gasMass } from './gas-mass';
+
+/** Gas in the disc, Msun: its profiles over the plane. */
+function gasMass(gas: AnalyticDiscGas): number {
+  const { profiles, maxR } = gas.tables, n = 256;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const r = maxR * (i + .5) / n;
+    m += (profiles.sigmaHI(r) + profiles.sigmaH2(r)) * r;
+  }
+  return m * 2 * Math.PI * 1e6 * maxR / n;
+}
 
 /** For each galaxy, the number of the same one in the scene before. Of several alike each stands for one: that of its own number first. */
 export function staying(keys: readonly string[], before: readonly string[]): (number | undefined)[] {
@@ -60,11 +69,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   const stays = staying(keys, shown?.gas.maps.width === gasMapPx ? shown.keys : []);
   const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
   await breath();
-  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => {
-    if (stays[layer] !== undefined) return [];
-    const inputs = inp.catalogue?.gasLayers?.[layer];
-    return [{ gas: g.ctx.gas!, ctx: g.ctx, layer, inputs: inputs?.prep.rows.length === gasMapPx ? inputs : undefined }];
-  }), gasMapPx, true,
+  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => stays[layer] === undefined ? [{ gas: g.ctx.gas!, ctx: g.ctx, layer }] : []), gasMapPx, true,
     shown ? { maps: shown.gas, layers: stays.flatMap((from, to) => from === undefined ? [] : [{ from, to }]) } : undefined);
 
   const vol = inp.vol, k = inp.kpcPerUnit;
@@ -92,7 +97,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   tables.set(hii.rows, 4 * HII_ROW);
   const prims: VtPrimSource[][] = [];
   const content: VtContent[] = [];
-  const clusters = inp.catalogue ? clusterPrims(inp.catalogue.splats, inp.catalogue.count) : [];
+  const clusters = inp.catalogue ? clusterPrims(inp.catalogue.sources, inp.catalogue.count) : [];
   const identity = [1,0,0,0,1,0,0,0,1];
   const fills = gals.map(({ctx,place}, i) => {
     const {rotation:R, scale, centre} = place;
@@ -149,14 +154,14 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     lit.push(q);
     regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
   } });
-  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? { ...g.place, placed: groupsPlaced(g.ctx.params) } : null));
+  const budget = starlightBudget(inp.catalogue?.sources ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? { ...g.place, placed: groupsPlaced(g.ctx.params) } : null));
   const light = await starlight.fill(gals, inp.catalogue, gas, budget, regions, late, alone());
   if (!light) { gas.destroy(); return null; }
   // The march's region_glow reads the dust and the heating light from the prim.
   light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });
   const frame = sceneFrame(k);
   const places = gals.map(g => g.place);
-  const scene: VtBuilt = { key: inp.key, keys, from: shown, stays, records: inp.catalogue?.splats, ctxs: gals.map(g => g.ctx), frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), systems, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
+  const scene: VtBuilt = { key: inp.key, keys, from: shown, stays, records: inp.catalogue?.sources, ctxs: gals.map(g => g.ctx), frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), systems, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
     gasMass: gals.map(g => gasMass(g.ctx.gas!)), bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene as VtScene), shared: { shells, pn }, carried };
   return scene;
 }

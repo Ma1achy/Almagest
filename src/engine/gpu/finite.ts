@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../generated/abi';
+import { SOURCE_FLOATS, Word } from '../../generated/abi';
 
 export function sanitise(values: Float32Array, notice: (message: string) => void, stats?: {nonFiniteCount: number}) {
   let count = 0;
@@ -13,9 +13,9 @@ export function sanitise(values: Float32Array, notice: (message: string) => void
   return values;
 }
 
-export function sanitiseSplats(data: Float32Array, count: number, notice: (message: string) => void) {
+export function sanitiseSources(data: Float32Array, count: number, notice: (message: string) => void) {
   let invalid = false;
-  for (let i = 0; i < count * RADIATIVE_SPLAT_3D_FLOATS; i += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (let i = 0; i < count * SOURCE_FLOATS; i += SOURCE_FLOATS) {
     for (let j = 0; j <= Word.log_amp; j++) {
       if (j === Word.meta || Number.isFinite(data[i+j])) continue;
       invalid = true;
@@ -23,5 +23,5 @@ export function sanitiseSplats(data: Float32Array, count: number, notice: (messa
       data[i+Word.log_amp] = -80;
     }
   }
-  if (invalid) notice('Non-finite splats detected and suppressed.');
+  if (invalid) notice('Non-finite sources detected and suppressed.');
 }

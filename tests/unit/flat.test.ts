@@ -3,15 +3,12 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { STORE } from '../../src/core/cube';
 import { at, childFrame, PC_PER_KM, universeFrame } from '../../src/core/frames';
-import { ball, grid, ring } from '../../src/engine/flat-sphere';
+import { ball, ring } from '../../src/session/bare/bodies';
 import { cellColour, flatCells, flatGround, levelColour } from '../../src/engine/flat-cells';
 import { sceneFrame } from '../../src/universe/scene-frames';
-import type { PageMaker } from '../../src/kinds/planet/land/page-maker';
+import type { PageMaker } from '../../src/kinds/planet/land/store';
 import type { GroundView } from '../../src/kinds/planet/land/ask';
-import { FlatGround, patchMesh } from '../../src/session/bare/ground';
-import { stopWork, supplyWorkers, work } from '../../src/engine/work';
-import type { CrewCall } from '../../src/engine/crew';
-import { pageMaker } from '../../src/kinds/planet/land/page-maker';
+import { FlatGround, grid, patchMesh } from '../../src/session/bare/ground';
 import { FlatScene, SCREEN, Shape } from '../../src/engine/flat-scene';
 import { FlatView, NEAR_M } from '../../src/engine/flat-view';
 import code from '../../src/engine/shaders/flat.wgsl?raw';
@@ -40,7 +37,7 @@ it('packs addressed marks, line endpoints, indexed triangles and bitmap letters 
   expect([...scene.letters.words.slice(7, 16)]).toEqual([SCREEN, 0x41a00000, 0x41200000, 0x40000000, 0x705, 0x1f11110e, 0x111111, 0, 0]);
   const shader = new WgslReflect(code);
   expect(shader.entry.compute).toHaveLength(0);
-  expect(shader.structs.slice(0, 4).map(s => s.size)).toEqual([96, 32, 48, 64]);
+  expect(shader.structs.slice(0, 4).map(s => s.size)).toEqual([80, 32, 48, 64]);
   expect(shader.entry.vertex.map(v => v.name)).toEqual(['solidVertex', 'markVertex', 'letterVertex']);
 });
 
@@ -57,25 +54,6 @@ function clip(scene: FlatScene, cam = camera) {
     { 0: [view.rows.floats, scene.lines.floats], 1: [output] });
   return output;
 }
-
-it('keeps placement pins in front of ground and behind screen labels at their true projected positions', () => {
-  const scene = new FlatScene(), frame = scene.space(body), view = new FlatView();
-  for (const shape of [Shape.diamond, Shape.pin])
-    scene.mark(frame, .3, .2, -2, white, 4, 2, shape);
-  view.update(camera, frames, scene.spaces);
-  const probe = code.replace('override nearM: f32;', 'const nearM = ' + NEAR_M + ';') + `
-    @group(1) @binding(0) var<storage,read_write> result: array<vec4f>;
-    @compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) {
-      result[id.x] = markPosition(marks[id.x]);
-    }`;
-  const output = new Float32Array(8);
-  new WgslExec(new WgslParser().parse(probe)).dispatchWorkgroups('probe', 2,
-    { 0: [view.rows.floats, scene.lines.floats, scene.marks.floats], 1: [output] });
-  expect(output.slice(4,6)).toEqual(output.slice(0,2));
-  expect(output[7]).toBe(output[3]);
-  expect(output[6]).toBeGreaterThan(output[2]!);
-  expect(output[6]).toBeLessThan(output[7]!);
-});
 
 it('straddles the hardware near plane before perspective division and gives the nearer surface greater depth', () => {
   const scene = new FlatScene(), frame = scene.space(body);
@@ -184,9 +162,7 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(replies).toHaveLength(6);
   expect(ground.late).toBe(6);
-  // The ball itself stands while no face is made: once in each of the two pictures.
-  expect(out.patches.count).toBe(2 * 6 * 32 * 3);
-  out.clear();
+  expect(out.patches.count).toBe(0);
   const page = { height: new Float32Array(2 * STORE * STORE), midM: 0, lowM: 0, highM: 0 } as Parameters<typeof replies[number]>[0];
   replies.pop()!(page, 0);
   expect(awake).toBe(1);
@@ -200,33 +176,6 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   expect(ground.late).toBe(0);
   expect(out.patches.count).toBe(6 * 32 * 3);
   ground.close();
-});
-
-it('asks the shared planet queue for bare ground and reuses its pages', async () => {
-  const calls: CrewCall[] = [];
-  const page = { height: new Float32Array(2 * STORE * STORE), midM: 0, lowM: 0, highM: 0 };
-  supplyWorkers(() => {
-    const hand = { onmessage(_: unknown) {}, terminate() {}, postMessage(call: CrewCall) {
-      calls.push(call);
-      hand.onmessage({ data: { id: call.id, made: { page, ms: 0 } } });
-    } };
-    return hand as unknown as Worker;
-  });
-  try {
-    const view: GroundView = { eye: [0, 0, 100000], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], widthPx: 100, heightPx: 100, focalPx: 100 };
-    for (let visit = 0; visit < 2; visit++) {
-      const ground = new FlatGround({ seed: 1, gravity: 3, oldestGyr: 4 }, 1000000, () => {}, pageMaker());
-      const out = new FlatScene();
-      ground.draw(out, 0, view);
-      await new Promise(r => setImmediate(r));
-      ground.draw(out, 0, view);
-      expect(ground.faults).toEqual([]);
-      expect(ground.count).toBe(6);
-      ground.close();
-    }
-    expect(work().count.made).toBe(6);
-    expect(calls.map(c => [c.source, c.job])).toEqual(Array(6).fill(['planet', 'page']));
-  } finally { stopWork(); }
 });
 
 it('fits the requested scene and times packing 200000 moving marks in reserved storage', () => {

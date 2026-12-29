@@ -1,6 +1,6 @@
 """Do bright knots read as ovals? primitives.py with the contrast inverted.
 
-Splat clusters and H II regions show as bright ellipses 12 to 56 px across.
+Source clusters and H II regions show as bright ellipses 12 to 56 px across.
 Real young clusters are clumps of stars over diffuse light and H II regions
 are irregular, so above about 16 px they rarely match their moment ellipse.
 Smaller knots are round in photographs too (PSF-limited clusters), so they
@@ -16,7 +16,7 @@ are masked, as in any photometry pipeline.
   per knot:  IoU with its equal-moment ellipse, equivalent diameter.
 
 Outputs (shares of unsaturated knot area, at 1280 px wide):
-  oval_area      knots >= 16 px with IoU > 0.7: the splat look
+  oval_area      knots >= 16 px with IoU > 0.7: the source look
   small_oval     the same for knots >= 10 px (information only)
   ovals_per_mpx  number of >= 16 px ovals per megapixel of galaxy
 

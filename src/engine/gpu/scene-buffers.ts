@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../makers/galaxy/scene/deformation';
+import type { SurveyPresetConfig } from '../../makers/galaxy/spectra';
 
 /**
  * U1, indexed by ABI v2 metaFrame (0–63 in the active table). Three columns of the
@@ -23,7 +24,16 @@ export interface PointSource {
   readonly fluxNmgy: Readonly<Vec3>;
 }
 
-// Renderer-local storage arrays, independent of the Python splat ABI. Offsets are f32 words.
+/** O2 scene list, one pass in registry order. Only the first count records are live. */
+export interface PointSourceBuffer {
+  readonly records: GPUBuffer;
+  readonly count: number;
+  readonly bandIds: Readonly<SurveyPresetConfig['bandIds']>;
+  /** Native arcsec/pixel divided by the integer oversampling factor. */
+  readonly pixelScaleArcsec: number;
+}
+
+// Renderer-local storage arrays, independent of the Python source ABI. Offsets are f32 words.
 // WGSL aligns each vec3 column to 16 bytes. Leave all padding zero on upload.
 export const FrameTableWord = { rotation: 0, cameraHi: 12, cameraLo: 16 } as const;
 export const FRAME_TABLE_ENTRY_FLOATS = 20;

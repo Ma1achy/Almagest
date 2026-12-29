@@ -1,7 +1,7 @@
-import type { PageSession as RendererSession } from '../session/page-session';
-import type { FrameTelemetry } from '../engine/frame-telemetry';
+import type { RendererSession } from '../session/renderer-session';
+import type { FrameTelemetry } from '../engine/renderer';
 import { embedViewportMetadata, snapshotViewportState } from '../engine/export';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 
 /** What of a place goes into a file. Its name and the date on this device stay in the album. */
 export function travels({ name: _name, when: _when, ...place }: SavedView): Omit<SavedView, 'name' | 'when'> { void _name; void _when; return place; }
@@ -18,7 +18,7 @@ export function capture(session: RendererSession, canvas: HTMLCanvasElement, tel
     selectedPresetId: session.activeScenario.id,
     source: __ALMAGEST_BUILD_SOURCE__,
     place: travels(place),
-    render: { ...session.renderer.telemetry, backend: telemetry.backend, activeSplats: telemetry.activeSplatCount, cpuSubmitMs: telemetry.cpuMs, interactiveScrub: session.interactiveScrub },
+    render: { ...session.renderer.telemetry, backend: telemetry.backend, activePoints: telemetry.activePointCount, cpuSubmitMs: telemetry.cpuMs, interactiveScrub: session.interactiveScrub },
   });
   return () => new Promise<Blob>((done, fail) => out.toBlob(png => {
     if (!png) return fail(new Error('No picture'));

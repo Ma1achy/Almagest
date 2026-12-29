@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 import { HII_MIN_Q } from '../../src/makers/galaxy/scene/hii-clusters';
 
-const made = (id: string) => generateProceduralSplats(findScenario(id)!.params);
+const made = (id: string) => generateGalaxyScene(findScenario(id)!.params);
 
 it('draws the regions of the 23 December showcase', () => {
   const ctx = made('milky_way').structureCtx, h = ctx.hii!;

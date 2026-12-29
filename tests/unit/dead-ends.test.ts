@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
 import { lightLayers, MAX_LIGHT_LAYERS } from '../../src/engine/volume/light-layers';
@@ -10,7 +10,7 @@ it('the march writes only the two knot planes and transmitted light', () => {
   const stores = [...MARCH_WGSL.matchAll(/@binding\((\d+)\) var (\w+): texture_storage_2d</g)];
   expect(stores.map(m => m[2])).toEqual(['out_a', 'out_b', 'out_t']);
   expect(/\bdv_(mom|moment|ref)\b/.test(MARCH_WGSL)).toBe(false);
-  const host = read('src/engine/volume/dust-volume.ts') + read('src/engine/volume/march-layouts.ts');
+  const host = read('src/engine/volume/dust-volume.ts');
   expect([...host.matchAll(/\bstore\((\d+)\)/g)].map(m => m[1])).toEqual(stores.map(m => m[1]));
   expect(/dust march, depth|binding: 30\b/.test(host)).toBe(false);
   expect(host).not.toMatch(/this\.depth\b|views\[3\]/);
@@ -42,7 +42,8 @@ it('keeps one word per overdraw pixel and reads only the raster light and column
 
 it('uses one vec4 per source from culling to spectra, every filter layer and closure', () => {
   const cull = read('src/engine/points/shaders/tile-cull-count.wgsl');
-  expect([...cull.matchAll(/dust_emit\[(.*?)\]/g)].map(m => m[1])).toEqual(Array(5).fill('idx'));
+  expect(cull).toContain('let slot = u32(obs.layer_cfg.w) + idx;');
+  expect([...cull.matchAll(/dust_emit\[(.*?)\]/g)].map(m => m[1])).toEqual(Array(5).fill('slot'));
   expect(read('src/engine/volume/shaders/stellar-spectra.wgsl')).toContain('dust_emit[i].xyz');
   expect(MARCH_WGSL).toContain('cluster_sed[tag].xyz');
   expect(read('tools/closure-cache/build.wgsl')).toContain('cluster_sed[h.tag].xyz');
@@ -64,7 +65,7 @@ it('uses the CPU volume settings without allocating or uploading a second unifor
 });
 
 it('keeps old spike banks, dust splats and the untiled cloud pass out of the renderer', () => {
-  const points = read('src/engine/points/shaders/splat-types.wgsl');
+  const points = read('src/engine/points/shaders/point-types.wgsl');
   expect(points).not.toMatch(/spike_bank_count|PreppedSpike|ProjectedSplat2D|VolumetricUniform|eval_dust_filament|eval_hii_shell|eval_volumetric_inscatter/);
   expect(read('src/engine/points/shaders/tile-prefix-scatter.wgsl')).not.toMatch(/bright_spikes|spike_winner/);
   expect(read('src/kinds/weather/columns/column.wgsl')).not.toMatch(/fn pages\(|@binding\([45]\)/);
@@ -76,9 +77,7 @@ it('keeps old spike banks, dust splats and the untiled cloud pass out of the ren
 it('keeps the offline meter in the drawing tool and obsolete layouts out of production', () => {
   expect(existsSync('src/makers/land/terrain/' + 'exposure.ts')).toBe(false);
   expect(read('tools/objects/terrain/exposure.ts')).toContain('whiteCard');
-  const settings = [...readdirSync('src/engine/config').map(f => 'src/engine/config/' + f), 'src/core/camera-defaults.ts', 'src/universe/clipmap.ts'];
-  expect(settings.length).toBeGreaterThan(5);
-  for (const file of settings) expect(read(file), file).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
+  expect(read('src/engine/config.ts')).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
   expect(read('src/engine/drawn/first/camera.ts')).not.toMatch(/packView|INCL_BUCKETS\s*=/);
   expect(read('src/engine/drawn/first/whole/merger-kernel.ts')).not.toMatch(/MJOB_LAYOUT|MSEL_LAYOUT|MSIM_LAYOUT/);
   expect(read('src/makers/galaxy/physics/dust/field.ts')).not.toMatch(/function tileSampler|dustTileF16/);

@@ -8,7 +8,7 @@ work=$(mktemp -d "$disk/tmp/morphology.XXXXXXXX")
 echo "Working directory $work"
 export HOME="$work" TMPDIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
-fits="$disk/galaxy-splat-references/roman/venv/bin/python"
+fits="$disk/galaxy-source-references/roman/venv/bin/python"
 mkdir -p "$work/control" "$work/results"
 git -C "$root" archive 63949c45 src data public index.html headless.html package.json tsconfig.json |
   tar -x -C "$work/control"

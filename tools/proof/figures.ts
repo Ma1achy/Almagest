@@ -1,7 +1,7 @@
 import { PC_PER_KPC, UNIVERSE_CELL_PC } from '../../src/core/frames';
 import { USUAL_UNIVERSE } from '../../src/names/universe';
 import { CELLS, faceOf, STORE } from '../../src/core/cube';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS } from '../../src/makers/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../src/universe/lattice';
 import { keyOf } from '../../src/universe/catalogue';
 import { between } from '../../src/universe/sky';
@@ -82,7 +82,7 @@ function starField(v: Visit) {
   marks.push(square(left, top, side), text(left, 108, `Central ${n(2 * half * v.kpcPerUnit)} kpc in the galaxy plane`, pale, 16));
   const stride = Math.ceil(v.baseCount / 2500);
   for (let i = 0; i < v.baseCount; i += stride) {
-    const offset = i * RADIATIVE_SPLAT_3D_FLOATS;
+    const offset = i * SOURCE_FLOATS;
     const u = v.baseStars[offset]!, w = v.baseStars[offset + 1]!;
     if (Math.abs(u) < half && Math.abs(w) < half) marks.push(circle(x(u), y(w), 0.9, muted));
   }

@@ -47,8 +47,8 @@ try {
               if (prior === window.submission) continue;
               await window.lastQueue.onSubmittedWorkDone();
               first ??= performance.now() - t;
-              const { hierarchy, starfield } = s.telemetry();
-              if (!hierarchy.spawnsThisFrame && !starfield.budgetExhausted && !starfield.fadingIn)
+              const { starfield } = s.telemetry();
+              if (!starfield.budgetExhausted && !starfield.fadingIn)
                 return [first, performance.now() - t];
             }
             throw Error('Refinement did not settle');

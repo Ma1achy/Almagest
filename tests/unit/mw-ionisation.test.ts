@@ -6,7 +6,7 @@ import { reynoldsLayer } from '../../src/makers/galaxy/physics/gas/reynolds';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../src/makers/galaxy/subsystems/hii-nebulae';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
+import { SourceWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
 
 const params = findScenario('milky_way')!.params;
 
@@ -27,7 +27,7 @@ it('recovers the WHAM vertical emission measure at the solar circle', () => {
 it('partitions the same OB photons and light between local, diffuse and compact gas', () => {
   const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!;
   for (const count of [592, 798]) {
-    const writer = new SplatBufferWriter(count);
+    const writer = new SourceWriter(count);
     const packets: EmitPrimitiveArgs[] = [];
     writer.emit = s => packets.push(s);
     emitHiiNebulaeSubsystem(writer, ctx, count, 200, 1);

@@ -1,4 +1,3 @@
-import { startReport } from '../start-times';
 // The web benchmark engine: the runner's BenchEngine over one RendererSession.
 // Every benchmark scene is a real place in the one universe (places.ts / load-place.ts).
 // Optics modes install Observe-library devices exactly as the device picker does.
@@ -10,8 +9,14 @@ import { NO_FLY_INPUT, type RendererSession } from '../../session/renderer-sessi
 import type { SavedSystem } from '../../session/star-system';
 import type { CameraState } from '../../core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import { BENCH_FLIGHT_POSES, BENCH_HOLD_POSES, BENCH_REVERSE_POSES, loadUniversePlace, placeTrajectory } from './load-place';
-import type { LoadedPlace } from './loaded-place';
+import {
+  BENCH_FLIGHT_POSES,
+  BENCH_HOLD_POSES,
+  BENCH_REVERSE_POSES,
+  loadUniversePlace,
+  placeTrajectory,
+  type LoadedPlace,
+} from './load-place';
 import { drawnResolution, stillLoading } from './places';
 import type { BenchEngine, EngineFrame, PathFrame } from './runner';
 import { FIXED_OBS, type BenchOptics, type BenchScene } from './scenarios';
@@ -186,11 +191,11 @@ export class SessionEngine implements BenchEngine<CameraState> {
     const tel = s.frame(now);
     const cpuMs = performance.now() - start;
     if (!tel) {
-      return {wanted, rendered: false, detectorOnly: false, cpuMs, renderCpuMs: null, activeSplats: null, refining: s.isRefining};
+      return {wanted, rendered: false, detectorOnly: false, cpuMs, renderCpuMs: null, activePoints: null, refining: s.isRefining};
     }
     return {
       wanted: true, rendered: true, detectorOnly: Boolean(tel.detectorOnly), cpuMs,
-      renderCpuMs: tel.cpuMs, activeSplats: tel.activeSplatCount,
+      renderCpuMs: tel.cpuMs, activePoints: tel.activePointCount,
       gpu: renderer.submittedTimings,
       done: renderer.device?.queue.onSubmittedWorkDone(),
       refining: s.isRefining,
@@ -220,7 +225,7 @@ export class SessionEngine implements BenchEngine<CameraState> {
       settings: {
         place: this.loaded?.place.id ?? null,
         address: this.loaded?.place.number ?? null,
-        nStellar: s.params.nStellar, nDustEmit: s.params.nDustEmit, nFgStars: s.params.nFgStars,
+        nStellar: s.params.nStellar, nFgStars: s.params.nFgStars,
         renderScale: t.renderScale, gpuTier: t.gpuTier, catalogueReduced: t.catalogueReduced,
         reducedFeatures: t.reducedFeatures,
         surveyPreset: s.obs.surveyPreset, cameraPreset: s.obs.cameraPreset ?? null,
@@ -232,6 +237,6 @@ export class SessionEngine implements BenchEngine<CameraState> {
   }
 
   boot() {
-    return {...this.session.boot, ...startReport()};
+    return {...this.session.boot};
   }
 }

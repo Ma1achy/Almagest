@@ -1,6 +1,6 @@
-// #import ../../points/shaders/splat-types.wgsl
+// #import ../../points/shaders/point-types.wgsl
 // #import ./dust-volume-common.wgsl
-// #import ./dust-depths.wgsl
+// #import ./dust-knots.wgsl
 // #import ./dust-volume-jitter.wgsl
 // #import ./stellar-field.wgsl
 // #import ./vt-sample.wgsl
@@ -22,7 +22,7 @@
 // where it ends, plus the total tau_V and the emission attenuated by the dust
 // in front. Quantiles of the ray's own column keep tau(t) continuous in the
 // total, so neighbouring pixels never switch between different depth
-// profiles. The raster reads these to give every splat the dust
+// profiles. The raster reads these to give every source the dust
 // transmittance at its own depth. Depths are axial (view z) relative to the
 // rebased origin (u = t - shift, obs.screen_cfg.z), so they keep f32
 // precision for a distant eye exactly as the raster's own axial offsets do.

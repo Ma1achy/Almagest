@@ -4,7 +4,7 @@ import { reynoldsLayer } from '../physics/gas/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
-import { SplatArchetype, SplatComponent } from '../types';
+import { SourceArchetype, SourceComponent } from '../types';
 import {
   barHook,
   barTipRadius,
@@ -20,9 +20,9 @@ import {
   type GalaxyStructureContext,
 } from './galaxy-field';
 import { emitStarClustersSubsystem, type ObRootDonor } from './star-clusters';
-import { SplatBufferWriter } from './writer';
+import { SourceWriter } from './writer';
 
-function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
+function emitIonisedGas(writer: SourceWriter, ctx: GalaxyStructureContext, count: number,
   light: number, activity: number, exact: boolean, donors?: readonly ObRootDonor[]) {
   const gas = ctx.gas!;
   if (!gas.tables?.mH2 || !gas.sigma) return;
@@ -32,7 +32,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const ranks = 960;
   if (!donors) {
     const records: ObRootDonor[] = [];
-    emitStarClustersSubsystem(new SplatBufferWriter(ranks), { ...ctx, anchors: [] }, {
+    emitStarClustersSubsystem(new SourceWriter(ranks), { ...ctx, anchors: [] }, {
       nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
       nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
       nObMax: ranks, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
@@ -209,7 +209,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
           // As for dust, detail >= 2 tags gas-backed compact radii. Where regions have maps, what is left
           // belongs to no visible object: it joins the smooth young layer.
           tauV0: 0, microDetail: dig || ctx.hii ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
-          clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+          clsId: 2, component: SourceComponent.CLUMP, archetype: SourceArchetype.HII_NEBULA,
           isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });
       }
@@ -228,7 +228,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // These smooth recombination kernels use the emissivity grid. The march
       // integrates them through dust without applying the neutral cavity.
       u0: 6.3, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 1,
-      clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
+      clsId: 2, component: SourceComponent.CLUMP, archetype: SourceArchetype.HII_NEBULA,
       isDustExtinction: false, seedId: 50000 + 4 * ranks + i,
     });
   }
@@ -258,7 +258,7 @@ function ensureHiiScratch(n: number): Float32Array {
  * - Registers Giant H II anchors (`kind = 2`) in `ctx.anchors` for `16x..4096x` sub-nebula & OB trapezia resolution!
  */
 export function emitHiiNebulaeSubsystem(
-  writer: SplatBufferWriter,
+  writer: SourceWriter,
   ctx: GalaxyStructureContext,
   nMaxPool: number,
   totalNebLum1e6LsunR: number,
@@ -700,8 +700,8 @@ export function emitHiiNebulaeSubsystem(
       microDetail: p.tidalProgenitor ? 2.85 : 1.32,
       dustOrNeb: 0.96,
       clsId: 2,
-      component: SplatComponent.CLUMP,
-      archetype: SplatArchetype.HII_NEBULA,
+      component: SourceComponent.CLUMP,
+      archetype: SourceArchetype.HII_NEBULA,
       isDustExtinction: false,
       seedId: 50000 + (scratch[o + 12] ?? i),
     });

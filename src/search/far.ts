@@ -1,10 +1,10 @@
 /** Stars of galaxies nobody is in: the star field of a galaxy made from its record alone, one cell at a time. Slow for the first star of a galaxy (its gas and births), quick after. */
 import { galaxyScene, tiered } from '../session/galaxy-scene';
-import { generateProceduralSplats } from '../makers/galaxy/procedural';
+import { generateGalaxyScene } from '../makers/galaxy/procedural';
 import { isComposed } from '../makers/galaxy/scene/galaxy-spec';
 import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/camera-starfield';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
+import { SOURCE_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Galaxy } from '../universe/census/galaxy';
 import { compareStars, isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
 import { vtCellSize } from '../universe/lattice';
@@ -18,7 +18,7 @@ import type { Address } from '../universe/interface';
 export class StarField {
   private readonly refiner = new CameraStarfieldRefiner(); private readonly bright: Float32Array; readonly ctx: GalaxyStructureContext;
   constructor(params: ProceduralGalaxyParams, private readonly galaxy: number, private readonly oldest = Infinity) {
-    const data = generateProceduralSplats(params); this.ctx = data.structureCtx;
+    const data = generateGalaxyScene(params); this.ctx = data.structureCtx;
     this.bright = this.refiner.setModel('far', this.ctx, data.resolvedStarLum1e6LsunR).baseStars;
   }
   ring(at: V3, k: number): StarAt[] {
@@ -69,25 +69,4 @@ export class FarStars {
   ring(g: GalaxyAt, at: V3, k: number, params?: ProceduralGalaxyParams): StarAt[] | null { return this.field(g, params)?.ring(at, k) ?? null; }
   /** Null where there is no such star, and in galaxies that are merging: their stars go with tides that are worked out on the way there. */
   star(g: Address, p: StarPlace): StarAt | null { return this.field(g)?.star(p) ?? null; }
-}
-
-type StarCatalogue = Pick<Sky, 'recordNow'>;
-const starFields = new WeakMap<StarCatalogue, { key: string; stars: FarStars }>();
-
-export function resolveStar(
-  place: { seed: number; moment: bigint; where: { galaxy: Address; star?: { seed: number; in: StarPlace } } },
-  sky: StarCatalogue,
-  how: Common,
-) {
-  const { galaxy, star } = place.where;
-  if (!star) return null;
-  const now = nowIn(how, place.moment);
-  const key = JSON.stringify([place.seed, now.eta, how]);
-  let field = starFields.get(sky);
-  if (field?.key !== key) {
-    field = { key, stars: new FarStars(sky, place.seed, how, now) };
-    starFields.set(sky, field);
-  }
-  const resolved = field.stars.star(galaxy, star.in);
-  return resolved?.seed === star.seed ? resolved : null;
 }

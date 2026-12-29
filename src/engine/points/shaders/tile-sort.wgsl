@@ -1,4 +1,4 @@
-// #import ./splat-types.wgsl
+// #import ./point-types.wgsl
 
 // Pass 4: Deterministic workgroup-local Bitonic Sort per 16x16 screen tile.
 // Sorts 4,096 packed keys or full u32 indices front-to-back in exactly 16,384 B

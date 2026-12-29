@@ -4,7 +4,7 @@ import { rig } from './rig';
 
 /** The real session over a renderer that says a shader is still being compiled. */
 function page() {
-  const r = { gpu: {} as { onOpticsReady?: () => void }, drawn: 0, preparing: true, isGpuQueueSaturated: () => false, mayDraw: () => true, prepareEdit: (p: unknown) => p, render: () => { r.drawn++; return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, unfinished: r.preparing, preparing: r.preparing }; } };
+  const r = { gpu: {} as { onOpticsReady?: () => void }, drawn: 0, preparing: true, isGpuQueueSaturated: () => false, mayDraw: () => true, prepareEdit: (p: unknown) => p, render: () => { r.drawn++; return { starfield: { baseStarCount: 0 }, dustAccumulating: false, unfinished: r.preparing, preparing: r.preparing }; } };
   const make = RendererSession as unknown as new (r: unknown, b: string, i: ReturnType<typeof defaultSessionState>) => RendererSession, s = new make(r, 'webgpu', defaultSessionState(64, 48, 'spiral')); s.frameSeconds = .04;
   return { r, s, turn: (n: number) => { for (let i = 0; i < n; i++) s.frame(performance.now()); } };
 }

@@ -1,7 +1,7 @@
 // Strains of the real regions: what the eddies' law gives thin, mean and dense sides.
 import { eddyStrain, stirLength } from '/src/makers/galaxy/physics/nebular/stir';
-const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;
-const all=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx.hii!.clusters as any[];
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateGalaxyScene}=await import(P+'makers/galaxy/procedural') as any;
+const all=generateGalaxyScene({...findScenario('milky_way')!.params}).structureCtx.hii!.clusters as any[];
 const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any;
 const q=(a:number[],p:number)=>[...a].sort((x,y)=>x-y)[Math.floor(p*(a.length-1))]!,s=(a:number[])=>[.16,.5,.84].map(p=>q(a,p).toFixed(3)).join('/');
 console.log('eddy speed at 1 pc, km/s',s(all.map(c=>c.eddy)));

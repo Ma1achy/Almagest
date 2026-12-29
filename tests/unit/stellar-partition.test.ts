@@ -1,13 +1,15 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { PopulationWeights, populationWeights } from '../../src/makers/galaxy/scene/stellar-partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { compileBandLut } from '../../src/makers/galaxy/spectra';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import constants from '../../src/generated/shaders/constants.wgsl?raw';
 import abi from '../../src/generated/shaders/abi.wgsl?raw';
-import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import types from '../../src/engine/points/shaders/point-types.wgsl?raw';
+import sourceBands from '../../src/engine/points/shaders/source-bands.wgsl?raw';
+import spectra from '../../src/engine/volume/shaders/stellar-spectra.wgsl?raw';
 import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
 
 it('conserves the population budget across resolution and binary and cluster fades', () => {
@@ -73,26 +75,26 @@ it('fades continuously with range and PSF in the pre-tile detector test', () => 
 });
 
 it('keeps the nuclear continuum and deposits only the original nebular delta', () => {
-  const {splats} = generateProceduralSplats({...PRESETS.spiral, agnStrength: 1, enableStarClusters: true});
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+  const {sources} = generateGalaxyScene({...PRESETS.spiral, agnStrength: 1, enableStarClusters: true});
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
   const i = words.findIndex((v,i) => i%stride === Word.seed_id && v === 99000);
   expect(i).toBeGreaterThanOrEqual(0);
   const o = i - Word.seed_id;
-  expect(splats[o + Word.dust_or_neb]).toBe(0);
+  expect(sources[o + Word.dust_or_neb]).toBe(0);
   const code = `
     ${constants}
     ${abi}
     ${types}
-    ${cull.slice(cull.indexOf('fn lut_header_f32'), cull.indexOf('fn debug_archetype_color'))}
+    ${sourceBands}
     @group(0) @binding(0) var<storage, read> band_lut: array<vec4f>;
     @group(0) @binding(1) var<storage, read_write> data: array<vec4f>;
     @compute @workgroup_size(1) fn main() {
       let m = ${words[o+Word.meta]}u;
       let u = vec4f(6.3,.15,0,0);
       if (nuclear_point(m) && !population_member(m)) {
-        data[0] = vec4f(eval_band_lut(0u, 0., u, .35, false, false),0);
-        data[1] = vec4f(eval_band_lut(0u, 0., u, 0., false, false),0);
-        data[2] = vec4f(eval_band_lut(0u, 0., u, .35, false, true),0);
+        data[0] = vec4f(eval_band_lut(0u, 0., u, .35, false),0);
+        data[1] = vec4f(eval_band_lut(0u, 0., u, 0., false),0);
+        data[2] = vec4f(eval_band_lut(0u, 0., u, .35, true),0);
       }
     }`;
   const data = new Float32Array(12);
@@ -144,5 +146,39 @@ it('folds the immutable catalogue before the moving stars without changing f32 w
       const got = cached.compute(200, base, dynamic, fades, 7, end, 2);
       expect(new Uint32Array(got.buffer, 0, got.length)).toEqual(new Uint32Array(reference.buffer, 0, reference.length));
     }
+  }
+});
+
+it('keeps the nebular lines when stars take their share of field and cluster continua', () => {
+  const code = `
+    ${constants}
+    ${abi}
+    ${types}
+    @group(0) @binding(0) var<storage, read> band_lut: array<vec4f>;
+    @group(0) @binding(1) var<storage, read_write> result: array<vec4f>;
+    var<private> obs: ObsUniform;
+    ${sourceBands}
+    ${spectra.match(/fn field_light[\s\S]*?\n}/)![0]}
+    @compute @workgroup_size(1) fn main() {
+      let scores = vec4f(6.5, .125, 0., 0.);
+      let full = eval_band_lut(0u, 0., scores, .5, false);
+      let lines = eval_band_lut(0u, 0., scores, .5, true);
+      var field = FieldSource(0., 0., 0., VOLUME_STELLAR << SHIFT_ARCHETYPE, 0.,
+          pack2x16float(scores.xy), 0u, 0u, .5);
+      obs.low_right.w = .75;
+      result[0] = vec4f(full, 0.);
+      result[1] = vec4f(lines, 0.);
+      result[2] = vec4f(field_light(field, 1.), 0.);
+      field.meta_word = VOLUME_CLUSTER << SHIFT_ARCHETYPE;
+      result[3] = vec4f(field_light(field, .25), 0.);
+    }`;
+  const result = new Float32Array(16);
+  const { lut } = compileBandLut(makeDefaultObs());
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [lut, result] });
+  expect(Math.max(...result.slice(4, 7))).toBeGreaterThan(0);
+  for (let i = 0; i < 3; ++i) {
+    const expected = .25 * result[i]! + .75 * result[i + 4]!;
+    expect(result[i + 8]! / expected).toBeCloseTo(1, 6);
+    expect(result[i + 12]! / expected).toBeCloseTo(1, 6);
   }
 });

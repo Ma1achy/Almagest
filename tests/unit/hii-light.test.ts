@@ -3,16 +3,14 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import front from '../../src/kinds/nebula/shaders/hii-front.wgsl?raw';
 import marchOnly from '../../src/kinds/nebula/shaders/hii-march.wgsl?raw';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/makers/galaxy/scene/hii-clusters';
-import { hiiScene } from '../../src/kinds/nebula/hii-gpu';
-import { regionScore, rowShares, type RegionLight } from '../../src/engine/volume/hii-light';
+import { hiiScene, regionScore, rowShares } from '../../src/kinds/nebula/hii-gpu';
 import { nebularGroupLight } from '../../src/makers/galaxy/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
 import type { GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { regionSums } from '../../src/engine/volume/prims';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
+import { regionSums, type RegionLight, type VtPrimSource } from '../../src/engine/volume/prims';
 import { vtVoxel } from '../../src/universe/lattice';
 
 const march = front + marchOnly;
@@ -42,7 +40,7 @@ ${b.map((x, k) => Array.from({ length: cells + 1 }, (_, i) => {
 });
 
 it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', () => {
-  const ctx = generateProceduralSplats({ ...findScenario('milky_way')!.params }).structureCtx!;
+  const ctx = generateGalaxyScene({ ...findScenario('milky_way')!.params }).structureCtx!;
   const scene = hiiScene([{ ctx, kept: 1 }], 0), leaked = scene.regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
   // One region in an even layer: its halo integrates to its share.
   let halos = 0;
@@ -57,7 +55,7 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
 });
 
 const made = new Map<number, { ctx: GalaxyStructureContext; kept: number }>(), galaxy = (seed: number) => { const g = made.get(seed) ?? make(seed); made.set(seed, g); return g; };
-const make = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
+const make = (seed: number) => ({ ctx: generateGalaxyScene({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
 let two: ReturnType<typeof hiiScene> | undefined;
 const pair = () => two ??= hiiScene([galaxy(101), galaxy(202)], 0);
 it('gives a galaxy the same light with or without others beside it: those without rows of their own stay as light', () => {
@@ -72,7 +70,7 @@ it('gives a galaxy the same light with or without others beside it: those withou
 
 it('gives rows to the regions that show most from the eye, none missing near it, and lets them come and go as their summed light', () => {
   // More regions than seats: the measured generator has them.
-  const { regions } = hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0), most = 1000;
+  const { regions } = hiiScene([101, 202].map(seed => ({ ctx: generateGalaxyScene({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0), most = 1000;
   const from = (eye: [number, number, number]) => rowShares(Float64Array.from(regions, r => regionScore(r, r.system ? [30, 0, 0] : eye)), most);
   // Beside the faintest region of the first galaxy it is drawn whole, though by its light it would be the last.
   const faint = regions.filter(r => r.system === 0).reduce((a, r) => r.c.q < a.c.q ? r : a), i = regions.indexOf(faint), c = faint.c.centre;
@@ -91,7 +89,7 @@ it('gives rows to the regions that show most from the eye, none missing near it,
 });
 
 const evenCuts = (generator: 'accepted' | 'measured') => () => {
-  const all = (generator === 'accepted' ? pair() : hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0)).prims.map(p => p.map(q => q.sum!)), one = all[0]!;
+  const all = (generator === 'accepted' ? pair() : hiiScene([101, 202].map(seed => ({ ctx: generateGalaxyScene({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0)).prims.map(p => p.map(q => q.sum!)), one = all[0]!;
   const total = (list: RegionLight[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, r) => t + r.light[k]!, 0));
   // What a node of this level holds: hydrogen light, its other groups over it, stars; squared widths; place.
   const held = (list: RegionLight[], level: number, leaf = false) => { const { sums, kept } = regionSums(list, level, leaf);

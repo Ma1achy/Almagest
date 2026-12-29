@@ -1,16 +1,16 @@
 import { keepPlaces } from '../../src/makers/galaxy/physics/gas/place-disc';
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
-import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../src/makers/galaxy/scene/deformation';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
+import { deformSourceRange, placeBaseCatalogue, TidalMap } from '../../src/makers/galaxy/scene/deformation';
+import { SOURCE_FLOATS } from '../../src/makers/galaxy/types';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
 
 it.each(['spiral', 'barred', 'elliptical'] as const)(
   'matches serial %s stars word for word at the worker handoff', preset => {
     let early: Float32Array | undefined;
-    const data = generateProceduralSplats(PRESETS[preset], {
+    const data = generateGalaxyScene(PRESETS[preset], {
       onBirthsReady(ctx, resolved) {
         early = new CameraStarfieldRefiner().setModel('fork', { ...structuredClone(ctx), hii: undefined }, resolved).baseStars;
       },
@@ -20,7 +20,7 @@ it.each(['spiral', 'barred', 'elliptical'] as const)(
     ).baseStars;
     expect(early).toBeDefined();
     // As the worker does: the regions' own stars join once their light is known.
-    early = joinStars([{ buf: early! as Float32Array<ArrayBuffer>, count: early!.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false);
+    early = joinStars([{ buf: early! as Float32Array<ArrayBuffer>, count: early!.length / SOURCE_FLOATS }, regionStars(data.structureCtx)], false);
     expect(Buffer.from(early!.buffer).equals(Buffer.from(late.buffer))).toBe(true);
   },
 );
@@ -28,11 +28,11 @@ it.each(['spiral', 'barred', 'elliptical'] as const)(
 it.each([PRESETS.barred, PRESETS.edge_on, {...PRESETS.spiral, nStellar: 1200},
   {...PRESETS.spiral, gasFraction: 0}])('preserves packed order and donor joins for $seed', p => {
   const opts = {obRootDonorSceneRevision: 'placement'};
-  const serial = generateProceduralSplats(p, opts);
-  const fork = generateProceduralSplats(p, {...opts, onBirthsReady() {}});
+  const serial = generateGalaxyScene(p, opts);
+  const fork = generateGalaxyScene(p, {...opts, onBirthsReady() {}});
   expect(fork.count).toBe(serial.count);
-  for (const key of ['splats', 'residuals'] as const)
-    expect(Buffer.from(fork[key].buffer).equals(Buffer.from(serial[key].buffer))).toBe(true);
+  expect(Buffer.from(fork.sources.buffer).equals(Buffer.from(serial.sources.buffer))).toBe(true);
+  expect(fork).not.toHaveProperty('residuals');
   expect(fork.obRootDonors).toEqual(serial.obRootDonors);
   expect(fork.structureCtx.anchors).toEqual(serial.structureCtx.anchors);
 });
@@ -42,7 +42,7 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
   const p = {...PRESETS.edge_on!, stellarMixing: 1};
   keepPlaces(p);
   const layer = (step: number) => {
-    const data = generateProceduralSplats({...p, thick: p.thick + .004 * step,
+    const data = generateGalaxyScene({...p, thick: p.thick + .004 * step,
       warpAngleDeg: 18 + step, warpStrength: .48 + .01 * step});
     // The stars of mapped regions come last and go with their clusters (steady-places.test.ts): their number is held here.
     return { stars: new CameraStarfieldRefiner().setModel('edge', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars, regions: 16 * regionStars(data.structureCtx).count };
@@ -72,7 +72,7 @@ it('preserves every packed point-star word when sharing the rigid shape transfor
     const {buf, count} = placedStars(ctx, null, p.nStellar);
     expect(count).toBeGreaterThan(1);
     const serial = new Float32Array(buf.buffer.slice(0));
-    deformSplatRange(serial, new Uint32Array(serial.buffer), 0, count, map!);
+    deformSourceRange(serial, new Uint32Array(serial.buffer), 0, count, map!);
     placeBaseCatalogue(buf, count, map!);
     expect(Buffer.from(buf.buffer).equals(Buffer.from(serial.buffer))).toBe(true);
   }

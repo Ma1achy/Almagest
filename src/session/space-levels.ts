@@ -4,7 +4,7 @@ import { screenRay } from '../engine/debug-overlay';
 import { cube, projectView, type LevelMark } from '../engine/level';
 import type { RenderResources } from '../engine/renderer';
 import { VT_NODE_BYTES } from '../engine/volume/layout';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../makers/galaxy/types';
+import { POINT_BYTES, SOURCE_FLOATS as stride, Word } from '../makers/galaxy/types';
 import { vtVoxel } from '../universe/lattice';
 
 function projection(camera: CameraState, unitKpc: number) {
@@ -68,7 +68,7 @@ export function starMarks(renderer: Pick<RenderResources, 'currentData' | 'liste
       const p = projectView(screen, at);
       if (!p || p.x < 0 || p.y < 0 || p.x >= screen.width || p.y >= screen.height) continue;
       marks.push({ ...p, radiusPx: 0, depthM: Math.hypot(...at) * metres, answer: { what: 'star', level, levels: 3,
-        form: level ? 'field' : 'list', why: 'size', errorPx: null, samples: 1, bytes: stride * records.BYTES_PER_ELEMENT } });
+        form: level ? 'field' : 'list', why: 'size', errorPx: null, samples: 1, bytes: POINT_BYTES } });
     }
   }
   return marks;

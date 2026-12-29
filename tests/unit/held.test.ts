@@ -1,7 +1,7 @@
 /** What is held on the graphics card at its highest, moves included, 400x250. A larger picture adds its planes and more pages of ground. Clouds are not counted here: they are made in a worker. */
 import { expect, it, vi } from 'vitest';
 import { listed, mb, page } from './held';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../../src/engine/config';
 import { twoSuns } from '../../src/engine/body/scene';
 import { STORE } from '../../src/core/cube';
 import type { Page as Ground } from '../../src/kinds/planet/land/page';
@@ -12,7 +12,15 @@ import type { V3 } from '../../src/core/sunlight';
 type Page = Awaited<ReturnType<typeof page>>;
 const held = ({ memory }: Page, label: string) => mb(memory.byLabel().find(x => x.label === label)?.bytes ?? 0);
 /** The scene is there, every name says what it is, and nothing went wrong on the way. */
-const sound = (p: Page) => { expect(held(p, 'splats')).toBeGreaterThan(10); expect(p.renderer.gpu.faults.log).toEqual([]); expect((p.renderer as unknown as { resources: { dustVolume: { vt?: { trouble: string | null } } } }).resources.dustVolume.vt?.trouble ?? null, 'the scene of the brick tree was built').toBeNull(); for (const { label } of p.memory.byLabel()) expect(label).toMatch(/[a-z]/); };
+const sound = (p: Page) => {
+  expect(held(p, 'points')).toBeGreaterThan(10);
+  expect(held(p, 'field spectra')).toBeGreaterThan(0);
+  expect(held(p, 'sources')).toBe(0);
+  expect(p.renderer.gpu.faults.log).toEqual([]);
+  const { resources } = p.renderer as unknown as { resources: { dustVolume: { vt?: { trouble: string | null } } } };
+  expect(resources.dustVolume.vt?.trouble ?? null, 'the scene of the brick tree was built').toBeNull();
+  for (const { label } of p.memory.byLabel()) expect(label).toMatch(/[a-z]/);
+};
 
 it.each([[INITIAL_SCENARIO, 230], ['merger', 330]] as const)('%s', async (scenario, most) => {
   const p = await page(400, 250, scenario);

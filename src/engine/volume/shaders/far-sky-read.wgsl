@@ -1,6 +1,6 @@
 // Draw the half-resolution dust planes of this frame's camera from the far sky: the planes the march would write
 // (dust-volume-march.wgsl), so that everything after them stays as it is.
-// #import ./dust-depths.wgsl
+// #import ./dust-knots.wgsl
 // #import ./dust-closure.wgsl
 @group(0) @binding(0) var<uniform> cl: ClosureU; // now, cuts, lim, k_ext as for a page; grid.xy: the levels
 @group(0) @binding(1) var fs_light: texture_2d_array<f32>;

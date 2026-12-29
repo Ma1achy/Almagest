@@ -1,4 +1,3 @@
-import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import {
   decodeStateFromHash,
@@ -6,12 +5,14 @@ import {
   parseGalaxyState,
   snapshotViewportState,
 } from '../../src/engine/export';
+import { UniverseClock } from '../../src/universe/clock';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
 import { PRESETS } from '../../src/makers/galaxy/procedural';
 import {
   defaultSessionState,
   encodeReadback,
   readbackUnits,
+  RendererSession,
 } from '../../src/session/renderer-session';
 
 describe('readback units', () => {
@@ -43,16 +44,21 @@ describe('readback units', () => {
 
 describe('opening one scene after another', () => {
   it('leaves nothing of the last one\'s lens nor of its deep field in the next', () => {
-    const open = (...ids: string[]) => {
-      const session = fakeSession('spiral', 640, 480);
-      for (const id of ids) session.applyPreset(id);
-      return session.obs;
-    };
+    const open = (...ids: string[]) => { const { params, camera, obs } = defaultSessionState(640, 480, 'spiral'), s = Object.create(RendererSession.prototype) as RendererSession; Object.assign(s, { params, camera, obs, clock: new UniverseClock(), scenarioSky: {}, renderer: {}, markDirty() {}, markModelDirty() {} }); for (const id of ids) s.applyPreset(id); return s.obs; };
     expect(open('lens_quad', 'lens_cluster', 'einstein_lens')).toEqual(open('einstein_lens')); expect(open('lens_cluster', 'spiral')).toEqual(open('spiral')); expect(open('sketch_lensed', 'layered_lensed_merger')).toEqual(open('layered_lensed_merger'));
   });
 });
 
 describe('default session state', () => {
+  it('changes the resolved star tier without changing the field samples', () => {
+    const { params } = defaultSessionState(640, 480, 'spiral');
+    const session = Object.create(RendererSession.prototype) as RendererSession;
+    Object.assign(session, { params, markModelDirty() {} });
+    const expected = { ...params, qualityTier: 'laptop_32k' };
+    session.applyQualityTier('laptop_32k');
+    expect(params).toEqual(expected);
+  });
+
   it('is the spiral scenario at the requested size with independent objects per call', () => {
     const a = defaultSessionState(640, 480, 'spiral');
     const b = defaultSessionState(640, 480, 'spiral');

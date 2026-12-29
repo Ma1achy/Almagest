@@ -7,15 +7,15 @@
  */
 import { isAccepted } from '../generator';
 import { pcg4d } from '../../../core/rng';
-import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
+import { metaArchetype, metaComponent, SOURCE_FLOATS as STRIDE, SourceArchetype, SourceComponent, VolumeKind, Word } from '../types';
 import { SCENE_RD } from '../../../core/dynamics-units';
-import { attenuationKLambda } from '../stellar-spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../band-table';
+import { attenuationKLambda } from '../spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../../../engine/config';
 import { youngHeight } from '../physics/stellar-layers';
-import { stellarPattern } from './stellar-pattern';
+import { stellarPattern } from '../../../engine/volume/stellar-volume';
 import { half, youngClass } from '../scene/young-map';
 import { evalDiscWarpZ, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
-import { SplatBufferWriter } from './writer';
+import { SourceWriter } from './writer';
 
 /**
  * Stars brighter than M_r (AB) per solar luminosity in r, for stars formed at a
@@ -85,17 +85,17 @@ export interface FieldInput {
 }
 
 /** What the field's stars are drawn from: the same rows the march's light comes from. */
-export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, count: number): FieldInput {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0], accepted = isAccepted(ctx.params);
+export function fieldInput(ctx: GalaxyStructureContext, sources: Float32Array, count: number): FieldInput {
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0], accepted = isAccepted(ctx.params);
   let inner = 0;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
-    const amp = splats[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff;
-    if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SplatComponent.DISC || id >= 500000 || id % 5 === 0) continue;
+    const amp = sources[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff;
+    if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SourceComponent.DISC || id >= 500000 || id % 5 === 0) continue;
     const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = accepted || youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
     if (p < 0) continue;
     const l = amp > 20 ? amp : Math.log1p(Math.exp(amp));
     light[p as 0 | 1] += l;
-    if (accepted) inner += l * (1 - smoothstep01(.33, .73, Math.hypot(splats[o]!, splats[o + 1]!)));
+    if (accepted) inner += l * (1 - smoothstep01(.33, .73, Math.hypot(sources[o]!, sources[o + 1]!)));
     rows[p as 0 | 1].push(age, half(spec >>> 16), l);
   }
   // By age, then metals: every KINDS-th of the light picks the row it falls in.
@@ -174,7 +174,7 @@ export class NearField {
   private stamp = 0;
   /** Cell side of each step, scene units. */
   private readonly size: number[];
-  private readonly writer = new SplatBufferWriter(1);
+  private readonly writer = new SourceWriter(1);
   /** Draws, and those where the density stood over the bound they were drawn from. */
   draws = 0; over = 0;
 
@@ -273,7 +273,7 @@ export class NearField {
         const m = rank(p, n0 + uni(r[1]!) * (n1 - n0), m0), l = lightOf(m), g = COLOUR[p]![Math.min(COLOUR[p]!.length - 1, Math.floor((m - FIRST) / STEP))]![Math.floor(uni(r[2]!) * SPREAD)]! / 100;
         w.count = 0;
         w.emit({ x, y, z, sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: l, u0: HOT.age, u1: HOT.metals,
-          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
+          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: SourceComponent.CLUMP, archetype: SourceArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
         if ((n + 1) * STRIDE > records.length) { const more = new Float32Array(Math.max(4 * STRIDE, 2 * records.length)); new Uint32Array(more.buffer).set(new Uint32Array(records.buffer)); records = more; }
         new Uint32Array(records.buffer).set(w.words.subarray(0, STRIDE), STRIDE * n++);
         raw.push(l);

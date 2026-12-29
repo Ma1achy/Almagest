@@ -5,7 +5,7 @@
 // drawn pictures of the same bands after different ones test those.
 import { afterEach, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
@@ -22,7 +22,7 @@ import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
+const g = generateGalaxyScene(findScenario('milky_way')!.params), budget = starlightBudget(g.sources, g.count, 1);
 const bands = (over: Partial<ObsState>): GalaxyBands => {
   const obs = { ...makeDefaultObs(), presentMode: 1, ...over } as ObsState, lut = compileBandLut(obs), { albedo, g } = bandScattering(obs);
   return { k: lut.kExt, albedo, g, hydrogenLine: hydrogenLineFlux(obs), tables: [lut.lut, ...displaySupplements(obs).map(l => l.lut)], nebula: [nebularGroupLight(obs)] };

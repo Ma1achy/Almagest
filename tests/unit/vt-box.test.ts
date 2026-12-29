@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../src/engine/volume/box';
 import { clusterPrims, placeCluster } from '../../src/engine/volume/cluster';
 import { VT_EMPTY, VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
@@ -20,7 +20,7 @@ describe('the box of a galaxy that the march follows a ray through', () => {
   });
   it('holds the regions that tides lifted out of their disc', () => {
     // A box as high as the halo, 1.15, lost half of the pink regions of the merger's picture.
-    const g = generateProceduralSplats(PRESETS.antennae_merger), all = clusterPrims(g.splats, g.count); expect(all.length).toBeGreaterThan(500);
+    const g = generateGalaxyScene(PRESETS.antennae_merger), all = clusterPrims(g.sources, g.count); expect(all.length).toBeGreaterThan(500);
     const up = g.galaxies!.map((G, i) => reachOf(all.filter(q => Math.min(1, q.params![2]!) === i).map(q => placeCluster(q, G.place))).up);
     expect(Math.max(...up)).toBeGreaterThan(2);
   });

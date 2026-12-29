@@ -13,7 +13,7 @@ class Inputs {
 
 export interface FrameInputs {
   meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: Float32Array | null; clips: number;
-  splats: number; fieldStars: number; near: string; nearList?: Float32Array; membersAt: number;
+  points: number; fieldStars: number; near: string; nearList?: Float32Array; membersAt: number;
   lut: string; lines: string; bend: Float32Array | null;
   field: string; cone: string; mean: string;
   edits: number; index: number; placed: boolean; view: readonly unknown[];
@@ -35,7 +35,7 @@ export class FrameRetention {
   private lastRows?: number;
 
   inspect(ctx: FrameContext) {
-    return { marched: ctx.marched, deposited: ctx.deposited, lod: ctx.lodDispatches.length,
+    return { marched: ctx.marched, deposited: ctx.deposited,
       tiles: ctx.reuseTiles, fields: ctx.reuseFields, layer: ctx.reuseLayer, front: ctx.reuseFront,
       inputs: { tiles: this.tiles.last, fields: this.fields.last, layer: this.layer.last, front: this.front.last } };
   }
@@ -51,10 +51,10 @@ export class FrameRetention {
 
   prepare(ctx: FrameContext, x: FrameInputs, refine: boolean, simple: boolean) {
     const { b, telescope } = ctx, { body, items, dustVolume: dust } = b;
-    ctx.reuseTiles = this.tiles.match(!dust.bentRays, x.obs, x.optics, x.splats, x.fieldStars,
+    ctx.reuseTiles = this.tiles.match(!dust.bentRays, x.obs, x.optics, x.points, x.fieldStars,
       x.membersAt, x.near, x.nearList, dust.flows.version, x.lut, x.lines, x.bend, telescope?.activePyramid, telescope?.cannot, telescope?.layerCount,
-      ctx.activeSlots, b.clearBg, b.cullCountPipe, b.cullBg, b.prefixBg, b.scatterBg, b.shortSortBg, b.sortBg,
-      dust.dustEmit) && !ctx.lodDispatches.length;
+      ctx.activeSlots, ctx.fieldCount, b.clearBg, b.cullCountPipe, b.cullBg, b.prefixBg, b.scatterBg, b.shortSortBg, b.sortBg,
+      dust.dustEmit);
     ctx.reuseFields = this.fields.match(true, x.obs, x.sky, x.field, x.cone, x.mean, ctx.tileField,
       b.fieldTestsBg, b.fieldKnotsBg, b.skyCellsBg);
     const hasLayer = !!body.scene || items.on;

@@ -108,7 +108,7 @@ async function renderView(page, v, settleFrames, poolWords) {
       spill: Array.from(offsets, (off) => off === 0xffffffff),
       summary: {
         ...summary,
-        activeSplats: tel?.activeSplatCount ?? null,
+        activePoints: tel?.activePointCount ?? null,
         gpu: r.lastGpuPassTimings ?? null,
       },
     };

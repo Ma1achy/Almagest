@@ -1,7 +1,7 @@
 export function readyForPicture(e,result) {
   if (!result || result.held || result.preparing) return false;
   const s = e.session;
-  const stars = result.activeSplatCount > 0 && !s.obs.shaderDebugMode && !s.debug?.showOctree;
+  const stars = result.activePointCount > 0 && !s.obs.shaderDebugMode && !s.debug?.showOctree;
   const bodies = s.renderer.bodies;
   if (!result.stands && !stars && !bodies) return false;
   return !(e.trip || e.coming || e.arriving || e.landing || e.onward || s.universe?.travelling);

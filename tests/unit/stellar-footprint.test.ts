@@ -1,8 +1,9 @@
+import { POINT_PRECISE, POINT_WORDS, PointWord } from '../../src/generated/abi';
 import { expect, it } from 'vitest';
-import { scenarioState } from './scenario-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { erf } from '../../src/engine/camera/observe/psf';
 import { StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../src/makers/galaxy/scene/stellar-luminosity';
 import { hash, SIDE, splitCounts, StellarTree } from '../../src/makers/galaxy/scene/stellar-tree';
 import { resolvedStarFracOf } from '../../src/makers/galaxy/scene/populations';
@@ -23,7 +24,7 @@ function enclosed(x: number, r: number) {
 }
 
 it('conserves flux across a fixed off-axis sky aperture while the sensor pitch changes', () => {
-  const { camera, params } = scenarioState(768, 640, 'spiral');
+  const { camera, params } = defaultSessionState(768, 640, 'spiral');
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
     panGal: [0.9499825198466845, 0.41990654392411064, 0],
@@ -33,7 +34,7 @@ it('conserves flux across a fixed off-axis sky aperture while the sensor pitch c
     sensorShortMm: 6.4,
     framingCrop: 1,
   });
-  const data = generateProceduralSplats(params);
+  const data = generateGalaxyScene(params);
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   const field = new StellarField();
   const bins = stellarBins(100, 10, 0, fieldLF(reserved));
@@ -177,8 +178,8 @@ it('retains star positions, luminosities and colours when the viewing cone skips
 });
 
 it('reuses the worker cones without changing the lens-selected star records', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral');
-  const data = generateProceduralSplats(params);
+  const { camera, params } = defaultSessionState(384, 320, 'spiral');
+  const data = generateGalaxyScene(params);
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
     panGal: [0.95, 0.42, 0],
@@ -231,8 +232,8 @@ it('reuses the worker cones without changing the lens-selected star records', ()
 });
 
 it('filters one wider list over a moving orbit with the records of a fresh traversal', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral');
-  const data = generateProceduralSplats(params);
+  const { camera, params } = defaultSessionState(384, 320, 'spiral');
+  const data = generateGalaxyScene(params);
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
     panGal: [0.95, 0.42, 0],
@@ -331,23 +332,26 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
 
 it('keeps light, spectrum and seed of every single star in their words, as its packet has them', () => {
   // A star's system is made from these: they may not move by a bit (session/star-system.ts, seedOf).
-  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params), words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
+  const { camera, params } = defaultSessionState(384, 320, 'spiral'), data = generateGalaxyScene(params), words = new Uint32Array(data.sources.buffer, data.sources.byteOffset, data.sources.length);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   let bytes = new ArrayBuffer(0);
   const device = { queue: { writeBuffer: (_b: unknown, _o: number, raw: ArrayBuffer, from: number, length: number) => { bytes = raw.slice(from, from + length); } } } as unknown as GPUDevice;
-  const n = new StellarField().upload(device, {} as GPUBuffer, 0, new Float32Array(65536), data, camera, reserved), f = new Float32Array(bytes), u = new Uint32Array(bytes);
+  const field = new StellarField();
+  const n = field.upload(device, {} as GPUBuffer, 0, new Float32Array(65536), data, camera, reserved), f = new Float32Array(bytes), u = new Uint32Array(bytes);
   expect(n).toBeGreaterThan(100);
   // The packets by the seed their stars get.
   const packets = new Map<number, number>();
   for (let i = 0; i < data.count; i++) packets.set(hash(params.seed ^ words[16 * i + 15]! ^ Math.imul(i, 0x9e3779b9)) >>> 0, words[16 * i + 13]!);
   for (let i = 0; i < n; i++) {
-    const o = 16 * i, x = [0, 1, 2].map(c => f[o + c]!);
-    expect(packets.has(u[o + 15]!)).toBe(true);                   // seed_id
-    expect(u[o + 13]).toBe(packets.get(u[o + 15]!));              // spec01: log age and log Z of that packet
+    const o = POINT_WORDS * i, x = [0, 1, 2].map(c => f[o + c]!);
+    expect(packets.has(u[o + PointWord.seed_id]!)).toBe(true);                   // seed_id
+    expect(u[o + PointWord.spec01]).toBe(packets.get(u[o + PointWord.seed_id]!));              // spec01: log age and log Z of that packet
     // log_amp: the softplus' inverse of its light at .62 um, 1e6 Lsun, as every packet has it.
-    const light = Math.log1p(Math.exp(f[o + 12]!)); expect(light).toBeGreaterThan(0); expect(light).toBeLessThan(1);
-    expect([f[o + 11], f[o + 5], f[o + 6]]).toEqual([2, Math.fround(0.0001), Math.fround(0.0001)]);
-    for (let c = 0; c < 3; c++) expect(Math.abs(f[o + 8 + c]!)).toBeLessThanOrEqual(Math.max(Math.abs(x[c]!), 1e-6) * 2 ** -23);
+    const light = Math.log1p(Math.exp(f[o + PointWord.log_amp]!)); expect(light).toBeGreaterThan(0); expect(light).toBeLessThan(1);
+    const raw = 16 * i;
+    expect([field.list[raw + 11], field.list[raw + 5], field.list[raw + 6]]).toEqual([2, Math.fround(0.0001), Math.fround(0.0001)]);
+    expect(u[o + PointWord.meta]! & POINT_PRECISE).toBe(POINT_PRECISE);
+    for (let c = 0; c < 3; c++) expect(Math.abs(f[o + PointWord.reference + c]!)).toBeLessThanOrEqual(Math.max(Math.abs(x[c]!), 1e-6) * 2 ** -23);
   }
 });

@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {GpuContext, Lease, MemoryPressure, devicePlan, viewport} from '../../src/engine/gpu/context';
-import {sanitise, sanitiseSplats} from '../../src/engine/gpu/finite';
+import {sanitise, sanitiseSources} from '../../src/engine/gpu/finite';
 import {loadDisplayLut} from '../../src/engine/gpu/display';
 import {RendererOwner} from '../../src/engine/renderer-owner';
 import type {RenderResources} from '../../src/engine/renderer';
@@ -173,7 +173,7 @@ it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same
   expect(adapters).toHaveLength(1);
   expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('level 1'));
-  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
+  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced source budget'));
 });
 
 it('replays a timed-out cell request once and falls back after worker error', async () => {
@@ -205,7 +205,7 @@ it('keeps the catalogue out of a restarted worker under memory pressure', async 
     terminate = vi.fn();
   });
   const worker = new Prefetch(vi.fn(), vi.fn(), () => {}, () => true);
-  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
+  const data = {sources: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
   worker.post({type:'stellarData', modelKey:'scene', data});
   worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
   await vi.advanceTimersByTimeAsync(10000);
@@ -220,7 +220,7 @@ it('replays resident stellar packets before the pending cone request', async () 
     terminate = vi.fn();
   });
   const worker = new Prefetch(vi.fn(), vi.fn());
-  const data = {splats: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
+  const data = {sources: new Float32Array(16), count: 1, structureCtx: {params: {}}} as never;
   worker.post({type:'stellarData', modelKey:'scene', data});
   worker.post({type:'stellarCones', modelKey:'scene', camera: {} as never, reserved: 0});
   await vi.advanceTimersByTimeAsync(10000);
@@ -300,15 +300,15 @@ it('selects a smaller sort variant and SDR after pipeline faults', async () => {
   expect(owner.phase).toBe('ready');
 });
 
-it('preserves packed integer fields when suppressing a non-finite splat', () => {
+it('preserves packed integer fields when suppressing a non-finite source', () => {
   const record = new Float32Array(16);
   const words = new Uint32Array(record.buffer);
   for (const i of [3,13,14,15]) words[i] = 0xffffffff;
   const notice = vi.fn();
-  sanitiseSplats(record, 1, notice);
+  sanitiseSources(record, 1, notice);
   expect(notice).not.toHaveBeenCalled();
   record[0] = Infinity;
-  sanitiseSplats(record, 1, notice);
+  sanitiseSources(record, 1, notice);
   expect(notice).toHaveBeenCalledOnce();
   expect(record[0]).toBe(0);
   expect(words[15]).toBe(0xffffffff);
@@ -364,7 +364,7 @@ it('reports the catalogue sent to readback and warns about caps even at tier zer
   harness();
   const read = vi.fn();
   class Resources {
-    static createHierarchy() { return {}; }
+
     build() {}
     dispose() {}
     renderSceneLinearReadback = read;
@@ -426,12 +426,11 @@ it('ignores slow-frame fault injection and keeps everything after a failed map',
 it('keeps full viewport, tier and catalogue while scrubbing through slow frames', async () => {
   vi.stubGlobal('document', {getElementById: () => null});
   harness();
-  const render = vi.fn((..._: Parameters<RenderResources['render']>) => ({held: false}));
+  const render = vi.fn();
   class Resources {
-    static createHierarchy() { return {}; }
+
     build() {}
     dispose() {}
-    forget() {}
     render = render;
   }
   const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);

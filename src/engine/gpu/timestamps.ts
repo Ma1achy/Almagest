@@ -1,5 +1,4 @@
-import type { GpuPassTimingsMs } from '../frame-telemetry';
-import { MAX_LOD_PASSES } from './frame-graph';
+import type { GpuPassTimingsMs } from '../renderer';
 
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 export const FILTER_SLOTS = [20, 24];
@@ -36,13 +35,9 @@ export function decodeGpuTimestamps(
   const spanNs = maxEnd > minBegin && minBegin > 0n ? Number(maxEnd - minBegin) : 0;
   const gpuSpanMs = spanNs > 0 && spanNs < 5e9 ? spanNs * 1e-6 : 0;
 
-  let lodSpawnMs = 0;
-  for (let s = 0; s < MAX_LOD_PASSES; s++) {
-    lodSpawnMs += durMs(s);
-  }
   const clearMs = durMs(5);
   const cullCountMs = durMs(6);
-  const extSplatMs = durMs(7);
+  const extSourceMs = durMs(7);
   const extResolveMs = durMs(8);
   const dustVolumeMs = durMs(29);
   const dustDepositMs = durMs(30);
@@ -75,25 +70,24 @@ export function decodeGpuTimestamps(
     filterTelescopeMs += durMs(slot + 3);
   }
 
-  const splatsCullSortMs = lodSpawnMs + clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
+  const pointCullSortMs = clearMs + cullCountMs + prefixMs + scatterMs + sortMs;
   const rasterMs = rasterTilesMs + filterRasterMs;
-  const volumetricsMs = extSplatMs + extResolveMs + dustVolumeMs + dustDepositMs;
+  const volumetricsMs = extSourceMs + extResolveMs + dustVolumeMs + dustDepositMs;
   const composeMs =
     fieldTilesMs + composeSkyMs + autoExposureMs + lookMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs + filmMs;
-  const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
+  const totalPassesMs = pointCullSortMs + rasterMs + volumetricsMs + composeMs;
 
   return {
-    splatsCullSortMs,
+    pointCullSortMs,
     rasterMs,
     volumetricsMs,
     composeMs,
     totalPassesMs,
     gpuSpanMs: gpuSpanMs > 0 ? gpuSpanMs : totalPassesMs,
     subpasses: {
-      lodSpawnMs,
       clearMs,
       cullCountMs,
-      extSplatMs,
+      extSourceMs,
       extResolveMs,
       dustVolumeMs,
       dustDepositMs,

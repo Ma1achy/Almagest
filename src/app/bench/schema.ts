@@ -100,7 +100,7 @@ export interface PhaseSummary {
   onTimeFraction: number | null;
   droppedFrames: number;
   intervalMs: Dist;
-  /** Wall time of one session frame on the CPU (catalogue, LOD, encoding, submit). */
+  /** Wall time of one session frame on the CPU (catalogue, encoding, submit). */
   cpuMs: Dist;
   /** The renderer's own CPU stage total. */
   renderCpuMs: Dist;
@@ -272,12 +272,7 @@ export interface BenchmarkReport {
   quality: QualityRecord;
   /** Reserved for automatic quality tiers set from these measurements. */
   qualityTiers: null | Record<string, unknown>;
-  boot: {
-    firstFrameMs: number | null; settledMs: number | null;
-    stagesMs?: Record<string, number>;
-    files?: { file: string; by: string; startMs: number; endMs: number; transferred: number; bytes: number }[];
-    shaders?: { asked: number; made: number };
-  };
+  boot: {firstFrameMs: number | null; settledMs: number | null};
   memory: {peakTrackedBytes: number | null; liveTrackedBytes: number | null};
   profilingOverhead: OverheadRecord | null;
   runs: RunRecord[];

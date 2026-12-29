@@ -13,7 +13,7 @@ async function start({ load, device, thing, settle }) {
   const d = device(), canvas = { width: 64, height: 64, getContext: () => thing() };
   const lease = new Lease(d, 1, e => { throw e; });
   const owner = { bodies: null, things: new Things(), universe: null, faults: new Faults(), compactSort: false, forceSdr: false, notice() {}, onOpticsReady() {}, workerRestarts: 0 };
-  const r = new RenderResources(canvas, RenderResources.createHierarchy(), owner, { detectorFrame: 0 }, lease);
+  const r = new RenderResources(canvas, owner, { detectorFrame: 0 }, lease);
   return { r, d, lease, owner, settle };
 }
 async function built(t, change = () => {}) {
@@ -37,7 +37,7 @@ export const settings = {
     const { r, lease } = await built(t), { loadDisplayLut } = await t.load('engine/gpu/display.ts'), away = globalThis.fetch;
     globalThis.fetch = async url => new Response(await readFile(new URL(`../../public/aces/${String(url).split('/').at(-1)}`, import.meta.url)));
     try { r.displayLuts = { srgb: await loadDisplayLut(lease.device, 'srgb', lease, false), 'display-p3': await loadDisplayLut(lease.device, 'display-p3', lease, false) }; } finally { globalThis.fetch = away; }
-    r.ensureViewportBuffers(64, 64); r.ensureBindGroups(); if (!r.skyCellsBg) throw Error('Not made');
+    r.ensureViewportBuffers(64, 64); r.ensurePointBuffers(1); r.ensureBindGroups(); if (!r.skyCellsBg) throw Error('Not made');
   },
   'the start, compact sort': t => built(t, s => { s.owner.compactSort = true; }),
   'the march, its kernels and maps': t => marched(t),
@@ -65,8 +65,8 @@ export const settings = {
   },
   'bricks of the tree': async t => { const { VtFill } = await t.load('engine/volume/fill.ts'); await new VtFill(t.device(), t.thing()).ready; },
   'levels of the gas maps': async t => {
-    const { VtGasMaps } = await t.load('engine/volume/gas.ts'), { generateProceduralSplats } = await t.load('makers/galaxy/procedural.ts'), { findScenario } = await t.load('makers/galaxy/presets.ts'), { reviveGas } = await t.load('engine/volume/revive.ts');
-    const ctx = reviveGas(generateProceduralSplats(findScenario('spiral').params).structureCtx);
+    const { VtGasMaps } = await t.load('engine/volume/gas.ts'), { generateGalaxy } = await t.load('makers/galaxy/procedural.ts'), { findScenario } = await t.load('makers/galaxy/presets.ts'), { reviveGas } = await t.load('engine/volume/revive.ts');
+    const ctx = reviveGas(generateGalaxy(findScenario('spiral').params).structureCtx);
     await Promise.race([VtGasMaps.build(t.device(), [{ gas: ctx.gas, ctx }], 64), t.settle()]);
   },
   'the display again, wide range': async t => { const { r, d } = await built(t); r.format = HDR; r.createDisplayPipeline(d); },
@@ -96,10 +96,7 @@ for (const f of [F, HDR]) p.pipelines(f);
   // Rings, a star's surface, a black hole: alone and together.
   ...Object.fromEntries([['ring'], ['star'], ['hole'], ['ring', 'star'], ['ring', 'star', 'hole']].map(parts => [`worlds with ${parts.join(', ')}`, async t => {
     const { BodyPass } = await t.load('engine/body/pass.ts'), p = new BodyPass(t.device());
-    p.choose({ frame: { id: 'here' }, spheres: [Object.fromEntries(parts.map(k => [k, {}]))] });
-    await p.whole();
-    if (!p.sets.size) throw Error('No body trace was built');
-    for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
+    p.choose({ frame: { id: 'here' }, spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for'); for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
   }])),
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});

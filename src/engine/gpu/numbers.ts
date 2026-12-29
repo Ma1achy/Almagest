@@ -125,7 +125,7 @@ export class NumbersPass {
   }
 
   /** Tables for the kernel: what dust depths and star populations stand for. */
-  private fill(dust: DustVolume, s: NumbersSettings, catalogue: { splats: Float32Array; count: number }, kpcPerUnit: number, key: string) {
+  private fill(dust: DustVolume, s: NumbersSettings, catalogue: { sources: Float32Array; count: number }, kpcPerUnit: number, key: string) {
     if (key === this.weightKey) return;
     this.weightKey = key;
     const rows = new Float32Array(4 * NM_ROWS), layers = dust.vt?.gasLayers ?? [], each = 4 * GAS_TABLE * NM_PHASES;
@@ -133,7 +133,7 @@ export class NumbersPass {
     layers.slice(0, SYSTEMS).forEach((g, i) => rows.set(gasWeights({ profiles: g.ctx.gas!.tables.profiles, kpcPerUnit: g.ctx.gas!.tables.kpcPerUnit, ep: g.ctx.gas!.tables.ep, params: g.params, hydrogen: g.hydrogen }, s.parts), 8 + i * each));
     this.device.queue.writeBuffer(this.weights, 0, rows);
     if (readsStars(s.parts)) {
-      if (this.stars?.of !== catalogue.splats) this.stars = { of: catalogue.splats, masses: starMasses(catalogue.splats, catalogue.count, SYSTEMS) };
+      if (this.stars?.of !== catalogue.sources) this.stars = { of: catalogue.sources, masses: starMasses(catalogue.sources, catalogue.count, SYSTEMS) };
       this.device.queue.writeBuffer(this.peak, 0, starWeights(this.stars.masses, s.parts, kpcPerUnit) as Float32Array<ArrayBuffer>);
     }
   }
@@ -143,7 +143,7 @@ export class NumbersPass {
    * what the frame has recorded so far; without it the pieces go in submits of their own, before the frame's.
    */
   encode(enc: GPUCommandEncoder, target: () => GPUTextureView, format: GPUTextureFormat, dust: DustVolume, o: {
-    camera: CameraState; obs: NumbersObs; model: string; catalogue: { splats: Float32Array; count: number }; kpcPerUnit: number; whole: boolean; cut?: (ms: number) => void }) {
+    camera: CameraState; obs: NumbersObs; model: string; catalogue: { sources: Float32Array; count: number }; kpcPerUnit: number; whole: boolean; cut?: (ms: number) => void }) {
     const s = numbersSettings(o.obs), dev = this.device, w = Math.max(64, Math.floor(o.camera.width)), h = Math.max(64, Math.floor(o.camera.height));
     this.pending = false;
     if (!s.parts.length || this.failed || !dust.kernelText) return;

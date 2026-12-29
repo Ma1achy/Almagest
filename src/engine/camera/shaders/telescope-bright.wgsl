@@ -1,5 +1,5 @@
-// #import ../../points/shaders/splat-types.wgsl
-// #import ../../volume/shaders/dust-depths.wgsl
+// #import ../../points/shaders/point-types.wgsl
+// #import ../../volume/shaders/dust-knots.wgsl
 
 // Takes unresolved stars too bright for the pyramid's kernel error out of the
 // raster (after the dust march, before the tile lists) and lists them for the
@@ -43,7 +43,7 @@ struct BrightListRW {
 
 // Renderer star-pass bindings (extractBrightStars: 6 storage buffers total <= 8 limit)
 @group(0) @binding(7) var<uniform> obs: ObsUniform;
-@group(0) @binding(8) var<storage, read_write> proj_prims: array<TileProjectedPrim>;
+@group(0) @binding(8) var<storage, read_write> proj_prims: array<ProjectedPoint>;
 @group(0) @binding(9) var<storage, read> tile_bounds: array<vec4<u32>>;
 @group(0) @binding(10) var t_dv_a: texture_2d<f32>;
 @group(0) @binding(11) var t_dv_b: texture_2d<f32>;
@@ -191,32 +191,31 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   if ((b.w & 3u) != 2u) { return; }
 
   var pl = proj_prims[idx];
-  if (pl.mu_qmax.w < 0.0f) {
-    pl.mu_qmax.w = -pl.mu_qmax.w;
-    proj_prims[idx].mu_qmax.w = pl.mu_qmax.w;
+  if (pl.footprint.w < 0.0f) {
+    pl.footprint.w = -pl.footprint.w;
+    proj_prims[idx].footprint.w = pl.footprint.w;
   }
-  // mu_qmax.w <= 0 means already culled; mu_qmax.z < 0 means resolved Gaussian (not point star).
-  if (pl.mu_qmax.w <= 0.0f || pl.mu_qmax.z < 0.0f) { return; }
+  if (pl.footprint.w <= 0.0f || pl.footprint.z < 0.0f) { return; }
 
-  let cx = pl.mu_qmax.x;
-  let cy = pl.mu_qmax.y;
+  let cx = pl.footprint.x;
+  let cy = pl.footprint.y;
   let p = vec2<f32>(cx, cy) - 0.5f;
   // A star leaves the frame with its footprint, not with its centre.
   let near = clamp(round(p), vec2<f32>(0.0f), vec2<f32>(cfg.size) - 1.0f);
   if (any(abs(p - near) >= vec2<f32>(2.0f))) { return; }
 
-  let tau = dvTauAt(p.x, p.y, pl.a_row2.w);
-  let attScale = select(1.0f, 1.0f - pl.mu_qmax.z, pl.mu_qmax.z > 0.0f);
+  let tau = dvTauAt(p.x, p.y, pl.depth);
+  let attScale = select(1.0f, 1.0f - pl.footprint.z, pl.footprint.z > 0.0f);
   let transmission = exp(-obs.k_ext_flags.xyz * tau * attScale);
-  var flux = cleanFlux3(transmission * pl.flux_arch.xyz);
+  var flux = cleanFlux3(transmission * pl.flux);
   // Stars at the edge of a body stay in the raster, which cuts them pixel by pixel.
   if (has_layer(obs)) {
     let at = vec2<i32>(near);
     let km = textureLoad(layer_dist, at, 0).x;
     let slope = (vec2<f32>(cx, cy) - 0.5f * obs.screen_cfg.xy) / obs.reserved0.y;
-    if (km > 0.0f && pl.a_row2.w > km * obs.layer_cfg.y / sqrt(1.0f + dot(slope, slope)) - obs.screen_cfg.z) {
+    if (km > 0.0f && pl.depth > km * obs.layer_cfg.y / sqrt(1.0f + dot(slope, slope)) - obs.screen_cfg.z) {
       let passes = textureLoad(layer_through, at, 0).rgb;
-      if (all(passes == vec3<f32>(0.0f))) { proj_prims[idx].mu_qmax.w = -pl.mu_qmax.w; }
+      if (all(passes == vec3<f32>(0.0f))) { proj_prims[idx].footprint.w = -pl.footprint.w; }
       return;
     }
   }
@@ -235,8 +234,8 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   }
 
   let rAct = i32(pickActiveRadius(sPeak));
-  let gain = footprint_gain(p, rAct, pl.mu_qmax.z > 0.0f);
+  let gain = footprint_gain(p, rAct, pl.footprint.z > 0.0f);
   brightList.items[slot] = BrightStar(p, rAct, 0u, vec4<f32>(flux * gain, 0.0f));
   // Suppress rasterization in tile-radiative-raster.wgsl (r2_px <= -1.0 is always false).
-  proj_prims[idx].mu_qmax.w = -pl.mu_qmax.w;
+  proj_prims[idx].footprint.w = -pl.footprint.w;
 }

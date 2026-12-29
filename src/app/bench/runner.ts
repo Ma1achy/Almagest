@@ -5,7 +5,7 @@
 // web implementations.
 
 import { gate, summarise, DUPLICATE_NATIVE } from './gate';
-import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
+import type { GpuPassTimingsMs } from '../../engine/renderer';
 import {
   BENCH_SCHEMA, BENCH_SCHEMA_VERSION,
   type BenchmarkReport, type BuildRecord, type DeviceRecord, type EditTiming, type FrameTable, 
@@ -64,12 +64,12 @@ export interface EngineFrame {
   cpuMs: number;
   /** The renderer's own CPU stage total. */
   renderCpuMs: number | null;
-  activeSplats: number | null;
+  activePoints: number | null;
   /** Timestamp results for this submission, when profiling recorded it. */
   gpu?: Promise<GpuPassTimingsMs | undefined>;
   /** Queue completion of this submission. */
   done?: Promise<unknown>;
-  /** Content is still converging (LOD spawns, dust mean, star fade-in). */
+  /** Content is still converging (dust mean, star fade-in). */
   refining: boolean;
 }
 
@@ -241,13 +241,13 @@ interface Row {
   renderCpuMs: number | null;
   submitToDoneMs: number | null;
   gpu: GpuPassTimingsMs | null;
-  activeSplats: number | null;
+  activePoints: number | null;
   /** A rendered frame left work to refine on later frames. */
   refining: boolean | null;
 }
 
 const FRAME_COLUMNS = ['t', 'phase', 'pose', 'kind', 'intervalMs', 'cpuMs', 'renderCpuMs', 'submitToDoneMs',
-  'gpuSpanMs', ...PASS_BUCKETS.map(b => b + 'Ms'), 'activeSplats', 'refining'];
+  'gpuSpanMs', ...PASS_BUCKETS.map(b => b + 'Ms'), 'activePoints', 'refining'];
 
 class Cancelled extends Error {}
 class DeviceLost extends Error {}
@@ -444,7 +444,7 @@ export class BenchmarkRunner {
         t: round3(now - start), phase: step.phase, pose: index, kind,
         intervalMs: frame.rendered && prevRendered !== null ? round3(now - prevRendered) : null,
         cpuMs: round3(frame.cpuMs), renderCpuMs: frame.renderCpuMs === null ? null : round3(frame.renderCpuMs),
-        submitToDoneMs: null, gpu: null, activeSplats: frame.activeSplats,
+        submitToDoneMs: null, gpu: null, activePoints: frame.activePoints,
         refining: frame.rendered ? frame.refining : null,
       };
       if (frame.rendered) {
@@ -527,7 +527,7 @@ export class BenchmarkRunner {
       rows: rows.map(r => {
         const b = r.gpu ? passBuckets(r.gpu) : null;
         return [r.t, r.phase, r.pose, r.kind, r.intervalMs, r.cpuMs, r.renderCpuMs, r.submitToDoneMs,
-          r.gpu ? round3(r.gpu.gpuSpanMs) : null, ...PASS_BUCKETS.map(k => b ? round3(b[k]) : null), r.activeSplats,
+          r.gpu ? round3(r.gpu.gpuSpanMs) : null, ...PASS_BUCKETS.map(k => b ? round3(b[k]) : null), r.activePoints,
           r.refining === null ? null : Number(r.refining)];
       }),
     };
@@ -560,7 +560,7 @@ export class BenchmarkRunner {
         // The first frames of a block warm the switched path.
         const row: Row = {t: now, phase: on ? 'on' : 'off', pose, kind: frame.rendered ? 'full' : 'coalesced',
           intervalMs: frame.rendered && prev !== null ? now - prev : null, cpuMs: frame.cpuMs,
-          renderCpuMs: frame.renderCpuMs, submitToDoneMs: null, gpu: null, activeSplats: null, refining: null};
+          renderCpuMs: frame.renderCpuMs, submitToDoneMs: null, gpu: null, activePoints: null, refining: null};
         if (frame.rendered) {
           prev = now;
           this.observe(frame, row, submitted);

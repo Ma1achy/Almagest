@@ -31,7 +31,7 @@ class Nebula(Zoom):
     def light(self, fov, W, H):
         gas = self.sky.gas(fov, W, H)[..., :3].astype('f8'); st, _ = self.sky.stars(fov, W, H); img = gas + st; high = 2 * np.tan(fov / 2) / self.al; px = high / H
         # a point until it is two pixels wide; the disc's light is the point's to 1e-3 (test_zoom.py)
-        if px > 1.: splat(img, np.array([W / 2]), np.array([H / 2]), (self.flux / (px * self.al)**2)[None], .62)
+        if px > 1.: deposit(img, np.array([W / 2]), np.array([H / 2]), (self.flux / (px * self.al)**2)[None], .62)
         else:
             v = layers(self.vis, high, W, H) * self.face; b = smooth(np.log(9.), np.log(4.5), np.log(high)); img = img + v * (1 - b)
             if b > 0: img = img + layers(self.gold, high, W, H) * self.face.mean() * .5 * b
@@ -71,11 +71,11 @@ class Planet(Zoom):
     def light(self, fov, W, H):
         gas = self.sky.gas(fov, W, H)[..., :3].astype('f8'); st, _ = self.sky.stars(fov, W, H); img = gas + st; h = 2 * np.tan(fov / 2); px = h / H; sx, sy = W / 2 + self.off[0] / px, H / 2 - self.off[1] / px; r = self.rs / px
         if r < 1:
-            if -4 < sx < W + 4 and -4 < sy < H + 4: splat(img, np.array([sx]), np.array([sy]), (self.flux / px**2)[None], .62)
+            if -4 < sx < W + 4 and -4 < sy < H + 4: deposit(img, np.array([sx]), np.array([sy]), (self.flux / px**2)[None], .62)
         elif sx - r < W and sy - r < H and sx + r > 0:
             y, x = np.mgrid[0:H, 0:W]; q = np.hypot(x + .5 - sx, y + .5 - sy) / r; img = img + (np.clip((1 - q) * r + .5, 0, 1) * (.4 + .6 * np.sqrt(np.maximum(1 - q * q, 0))) )[..., None] * self.face
         high = h / self.al
-        if high / H > 1.: splat(img, np.array([W / 2]), np.array([H / 2]), (self.point / px**2)[None], .62)
+        if high / H > 1.: deposit(img, np.array([W / 2]), np.array([H / 2]), (self.point / px**2)[None], .62)
         elif self.pages: q = layers(self.pages, high, W, H); img = img * np.clip(q[..., 3:], 0, 1) + q[..., :3]
         return img, gas
     def words(self, fov):

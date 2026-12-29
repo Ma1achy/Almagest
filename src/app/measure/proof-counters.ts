@@ -1,6 +1,6 @@
 import type { RendererSession } from '../../session/renderer-session';
-import { pixelsOf } from '../../engine/body/apparent';
-import type { FrameRecord } from './frame-record';
+import { pixelsOf } from '../../engine/body/frame';
+import type { FrameRecord } from './tap';
 import type { Result } from './proof';
 
 export function checkedPixels(result: Result, before: number, after: number): Result {
@@ -15,7 +15,7 @@ export function counters(session: RendererSession) {
   return {
     stars: t ? t.starfield.dynamicPrimCount + t.starfield.baseStarCount : 0,
     starLevels: t?.starfield.activeOctreeLevels ?? 0,
-    splats: t?.activeSplatCount ?? 0,
+    activePoints: t?.activePointCount ?? 0,
     bricks: pool?.dustUsed ?? 0,
     overflow: pool?.coarse ?? 0,
     balls: frame?.order.length ?? 0,
@@ -46,7 +46,7 @@ export function hostReadings(surface: FrameRecord, sky: FrameRecord, surfaceByte
 export const passNames = (frame: FrameRecord) => frame.passes.filter(p => p.inFrame)
   .map(p => p.name || p.pipelines.join(' + ') || p.kind);
 
-const visible = ['stars', 'splats', 'bricks', 'balls', 'rings', 'holes', 'patches', 'surfaces', 'points'] as const;
+const visible = ['stars', 'activePoints', 'bricks', 'balls', 'rings', 'holes', 'patches', 'surfaces', 'points'] as const;
 export function transitions(frames: Counts[]) {
   const changes: string[] = [];
   let blinks = 0;

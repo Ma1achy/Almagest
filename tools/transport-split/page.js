@@ -43,7 +43,7 @@ const frame = pose => draw(st.params, pose, st.obs, false, false, false, undefin
 const f0 = o.frameCtx; let frozen = false, wantMeter = f0.runAutoExposure
 Object.defineProperty(f0, 'runAutoExposure', { configurable: true, get: () => !frozen && wantMeter, set: x => { wantMeter = x } })
 const units = d.encodeUnits
-const refining = t => !t || t.hierarchy?.spawnsThisFrame > 0 || t.starfield?.budgetExhausted || t.starfield?.fadingIn
+const refining = t => !t || t.starfield?.budgetExhausted || t.starfield?.fadingIn
 async function settle(pose, hold = false) { // tree, stars and lens for a pose, without its marches
   if (!hold) frozen = false; d.encodeUnits = () => {}
   try {

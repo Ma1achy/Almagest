@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { SplatArchetype, withArchetype, Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../src/generated/abi';
+import { SourceArchetype, withArchetype, Word, SOURCE_FLOATS as stride } from '../../src/generated/abi';
 import { packHalf2x16AsU32 } from '../../src/makers/galaxy/types';
 import { clusterPrims, placeCluster } from '../../src/engine/volume/cluster';
 import { VtPrimKind } from '../../src/engine/volume/layout';
@@ -9,7 +9,7 @@ it('keeps just the compact association, preserves the catalogue index and integr
   const u = new Uint32Array(data.buffer);
   for (let i = 0; i < 3; i++) {
     const o = stride * i;
-    u[o + Word.meta] = withArchetype(0, i === 0 ? SplatArchetype.POINT_STAR : SplatArchetype.HII_NEBULA);
+    u[o + Word.meta] = withArchetype(0, i === 0 ? SourceArchetype.POINT_STAR : SourceArchetype.HII_NEBULA);
     u[o + Word.spec23] = packHalf2x16AsU32(0, i === 1 ? .1 : 2.85);
     data.set([1, 2, 3], o + Word.scale);
     data.set([0, 0, Math.SQRT1_2, Math.SQRT1_2], o + Word.quat);

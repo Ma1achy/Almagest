@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { parseSceneConditioning } from '../../src/makers/galaxy/scene-conditioning';
 
 describe('versioned scene conditioning', () => {
   it('preserves a seeded scene for a no-op and replays a mock model edit deterministically', () => {
     const base = { ...PRESETS.spiral, nStellar: 800, nDustEmit: 200 };
-    const original = generateProceduralSplats(base).splats;
+    const original = generateGalaxyScene(base).sources;
     const unchanged = parseSceneConditioning({ version: 1, intrinsic: {} });
-    expect(generateProceduralSplats({ ...base, ...unchanged }).splats).toEqual(original);
+    expect(generateGalaxyScene({ ...base, ...unchanged }).sources).toEqual(original);
 
     const patch = parseSceneConditioning(JSON.parse('{"version":1,"intrinsic":{"arms":4,"dust":0.6}}'));
     const params = { ...base, ...patch };
     expect(params.seed).toBe(base.seed);
     expect(params.arms).toBe(4);
-    const modified = generateProceduralSplats(params).splats;
+    const modified = generateGalaxyScene(params).sources;
     expect(modified).not.toEqual(original);
-    expect(generateProceduralSplats(params).splats).toEqual(modified);
+    expect(generateGalaxyScene(params).sources).toEqual(modified);
   });
 
   it.each([

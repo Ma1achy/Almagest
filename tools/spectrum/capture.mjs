@@ -116,7 +116,7 @@ try {
       s.setCamera(c); fly.sort((x, y) => x - y);
       const med = a => a.sort((x, y) => x - y)[a.length >> 1], passes = {};
       for (const g of gpu) for (const [k, v] of Object.entries(g.subpasses ?? {})) (passes[k] ??= []).push(v ?? 0);
-      return { fly: [fly[45], fly[85], fly[89]], points: window.__near, active: s.telemetry()?.activeSplatCount, samples: gpu.length, span: med(gpu.map(g => g.gpuSpanMs)), cpu: med(cpu), stages: s.telemetry()?.cpuStages, passes: Object.fromEntries(Object.entries(passes).map(([k, v]) => [k, med(v)])) };
+      return { fly: [fly[45], fly[85], fly[89]], points: window.__near, active: s.telemetry()?.activePointCount, samples: gpu.length, span: med(gpu.map(g => g.gpuSpanMs)), cpu: med(cpu), stages: s.telemetry()?.cpuStages, passes: Object.fromEntries(Object.entries(passes).map(([k, v]) => [k, med(v)])) };
     })));
     console.log('starlight', JSON.stringify(await page.evaluate(() => globalThis.__vtLight ?? null)));
     console.log(job.id, notes.length ? '\n  ' + notes.join('\n  ') : '');

@@ -200,7 +200,7 @@ test('preserves the mean column across footprints and regimes', async ({ page })
 
 // T-cont (DESIGN.md section 6): a 1% change of a new physical parameter
 // changes the tau map by O(1%) and moves no pixel by more than 5 sigma of
-// the seed-to-seed scatter. ism-p1.test.ts checks the splat identities.
+// the seed-to-seed scatter. ism-p1.test.ts checks the source identities.
 test('changes the column continuously with the ISM parameters', async ({ page }) => {
   test.setTimeout(240000);
   await page.setViewportSize({ width: 512, height: 512 });

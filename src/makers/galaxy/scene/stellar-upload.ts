@@ -1,4 +1,5 @@
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../types';
+import { POINT_WORDS as stride } from '../../../generated/abi';
+import { stagePoints } from '../subsystems/points';
 
 export class StellarUpload {
   private buffer?: GPUBuffer;
@@ -15,11 +16,11 @@ export class StellarUpload {
   write(queue: GPUQueue, buffer: GPUBuffer, start: number, data: Float32Array, count: number, projected: boolean) {
     if (!count) { this.invalidate(); return; }
     const moved = buffer !== this.buffer || this.start !== start;
-    if (!moved && !projected) return;
-    const words = new Uint32Array(data.buffer, data.byteOffset, count * stride);
+    if (!moved && !projected && this.length === count * stride) return;
+    const words = stagePoints(data, 0, count);
     const known = moved ? 0 : Math.min(this.length, words.length);
     if (this.sent.length < words.length) {
-      const next = new Uint32Array(data.length);
+      const next = new Uint32Array(words.length);
       next.set(this.sent.subarray(0, known));
       this.sent = next;
     }
@@ -32,7 +33,7 @@ export class StellarUpload {
       if (same(i)) { i += stride; continue; }
       const first = i;
       do { i += stride; } while (i < words.length && !same(i));
-      queue.writeBuffer(buffer, 4*(start * stride + first), data.buffer as ArrayBuffer, data.byteOffset + 4*first, 4*(i-first));
+      queue.writeBuffer(buffer, 4*(start * stride + first), words.buffer, 4*first, 4*(i-first));
       this.sent.set(words.subarray(first, i), first);
       this.version++;
     }

@@ -2,7 +2,7 @@
 
 Usage: python3 -I tools/instrument-audit/audit.py REFERENCES RENDER_DIR OUT_JSON [SHEET_DIR]
 
-REFERENCES is the read-only galaxy-splat-references library. RENDER_DIR holds
+REFERENCES is the read-only galaxy-source-references library. RENDER_DIR holds
 capture.mjs output. Every statistic is computed by the same code on the real
 product and on the calibrated render tap, in signed nMgy per product pixel.
 """

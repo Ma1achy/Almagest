@@ -51,7 +51,7 @@ def _tri(a, b, c, x, y, A, B, C, px2, sd, sc, si, T, out, gain):
 
 
 @njit(cache=True)
-def splat(D, tr, px2, sd, sc, si, gain):
+def deposit(D, tr, px2, sd, sc, si, gain):
     H, W = tr.shape; out = np.zeros((H, W, 3))
     for j in range(H - 1):
         for i in range(W - 1):
@@ -66,6 +66,6 @@ def splat(D, tr, px2, sd, sc, si, gain):
 
 def sky(D, tr, p, stars, glow=.25):
     """Sky as seen: mean brightness of the whole star field is about 1."""
-    o = splat(D, tr.astype(float), p * p, stars.d, stars.c, stars.i, 1.); b = np.exp(-(D @ stars.ax)**2 / .12) + .25; l = (D * D).sum(-1) > .5
+    o = deposit(D, tr.astype(float), p * p, stars.d, stars.c, stars.i, 1.); b = np.exp(-(D @ stars.ax)**2 / .12) + .25; l = (D * D).sum(-1) > .5
     x = D * 3.1; n = np.sin(x[..., 0] * 2 + 1.7 * np.sin(x[..., 1] * 3)) * np.sin(x[..., 1] * 2.3 + 1.3 * np.sin(x[..., 2] * 2.9)) * np.sin(x[..., 2] * 2.6 + 1.1 * np.sin(x[..., 0] * 3.7))
     return (o + glow * (b * (1 + .5 * n) * l * tr)[..., None] * np.array([1.12, .98, .82])).astype(np.float32)

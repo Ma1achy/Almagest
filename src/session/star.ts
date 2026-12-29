@@ -6,7 +6,7 @@ import { draw } from '../core/chain';
 import type { StarAt } from '../names/where';
 import { crowdAt } from '../makers/galaxy/scene/crowd';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
-import { Word } from '../makers/galaxy/types';
+import { POINT_WORDS, PointWord, SOURCE_FLOATS, Word } from '../makers/galaxy/types';
 import { vtCellSize } from '../universe/lattice';
 import { DEAD, starPlace, starSeed, type StarPlace } from '../universe/address';
 import { redLight } from '../universe/systems/bodies';
@@ -17,10 +17,17 @@ export interface HeldStar { at: V3; /** of the Sun's red light */ light: number;
 
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
 export const lightOf = (a: number) => a <= -22 ? 0 : a > 20 ? a : Math.log1p(Math.exp(a));
+export function heldBlock(block: Float32Array | Uint32Array) {
+  const { buffer, byteOffset, length } = block;
+  return block instanceof Uint32Array
+    ? { values: new Float32Array(buffer, byteOffset, length), words: block, stride: POINT_WORDS, layout: PointWord }
+    : { values: block, words: new Uint32Array(buffer, byteOffset, length), stride: SOURCE_FLOATS, layout: Word };
+}
+
 /** One star of a block of the star field. */
-export function held(b: Float32Array, words: Uint32Array, o: number): HeldStar {
-  const spec = words[o + Word.spec01]!;
-  return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + Word.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (half(spec & 65535) - 9))), metals: Math.min(.5, Math.max(-3, half(spec >>> 16))), word: words[o + Word.seed_id]!, pixels: 0, distance: 0 };
+export function held(b: Float32Array, words: Uint32Array, o: number, layout: typeof Word | typeof PointWord = Word): HeldStar {
+  const spec = words[o + layout.spec01]!;
+  return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + layout.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (half(spec & 65535) - 9))), metals: Math.min(.5, Math.max(-3, half(spec >>> 16))), word: words[o + layout.seed_id]!, pixels: 0, distance: 0 };
 }
 /** What a star of a galaxy is, as the star field hands it over: its address and seed, and what its place gives it. The page and the search both ask here. */
 export function starOf(galaxy: number, ctx: GalaxyStructureContext | null, s: Omit<HeldStar, 'pixels' | 'distance'>): StarAt & { in: StarPlace } {

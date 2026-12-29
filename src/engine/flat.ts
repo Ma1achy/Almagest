@@ -1,8 +1,5 @@
 import type { CameraState, FlightFrames } from '../core/camera';
-import type { FlatFrame, Host } from './hosts';
 import { renderPipeline } from './gpu/pipelines';
-import { WebMarks } from './web-marks';
-import { FlatPasses } from './flat-passes';
 import { FlatTargets } from './flat-targets';
 import { FlatTime } from './flat-time';
 import { FlatView, NEAR_M } from './flat-view';
@@ -11,14 +8,9 @@ import type { FlatScene } from './flat-scene';
 import code from './shaders/flat.wgsl?raw';
 
 export { FlatScene } from './flat-scene';
-export interface Draw { name: string; rows: number }
-export interface FlatLook {
-  encode(encoder: GPUCommandEncoder, colour: GPUTextureView, scene: FlatScene, width: number, height: number, camera: CameraState, frames: FlightFrames, whole: boolean): void;
-  submitted(): void;
-}
 
 const solid = ['solidVertex', 'solidPixel'] as const;
-export const kinds = [
+const kinds = [
   ['Patches', 'triangle-list', solid, 1],
   ['Lines', 'line-list', solid, 1],
   ['Marks', 'triangle-strip', ['markVertex', 'markPixel'], 2],
@@ -49,8 +41,6 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
 class Storage {
   buffer?: GPUBuffer;
   group?: GPUBindGroup;
-  again = 0;
-  private held = 0;
   upload(device: GPUDevice, rows: FlatRows, name: string) {
     const fresh = !this.buffer || rows.bytes > this.buffer.size;
     if (fresh && rows.count) {
@@ -60,46 +50,31 @@ class Storage {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.group = undefined;
     }
-    const bytes = rows.upload(device.queue, this.buffer!, fresh);
-    this.again = fresh ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
-    this.held = fresh ? rows.bytes : Math.max(this.held, rows.bytes);
-    return bytes;
+    return rows.upload(device.queue, this.buffer!, fresh);
   }
 }
 
-export class FlatHost implements Host<FlatFrame> {
-  readonly name = 'flat';
-  readonly needs = ['scene', 'camera', 'frames', 'force'] as const;
-  readonly webMarks: WebMarks;
-  get chipMs() { return this.time?.ms ?? null; }
-  get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes;
-    for (const group of this.groups) bytes += group.buffer?.size ?? 0;
-    // source: depth32float, the flat colour targets and the two timestamp buffers
-    if (this.depth) bytes += this.depth.width * this.depth.height * 4;
-    return bytes + (this.time ? 32 : 0) + (this.targets?.bytes ?? 0);
-  }
+export class FlatHost {
   readonly view = new FlatView();
-  look?: FlatLook;
-  private seen?: Pick<FlatFrame, 'camera' | 'frames'>;
-  readonly writtenBy = new Float64Array(kinds.length + 1);
-  readonly againBy = new Float64Array(kinds.length + 1);
   readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0 };
   readonly time?: FlatTime;
   private readonly camera = new Storage();
   private readonly groups = kinds.map(() => new Storage());
   private readonly context: GPUCanvasContext;
   private depth?: GPUTexture;
-  private readonly passes: FlatPasses;
+  private readonly colour: GPURenderPassColorAttachment;
+  private readonly stencil: GPURenderPassDepthStencilAttachment;
+  private readonly pass: GPURenderPassDescriptor;
   private readonly commands = new Array<GPUCommandBuffer>(1);
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
     private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
-    this.webMarks = new WebMarks(device);
     const context = canvas.getContext('webgpu');
     if (!context) throw Error('WebGPU canvas unavailable');
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
-    this.passes = new FlatPasses(overlay);
+    this.colour = { view: null!, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, overlay ? 0 : 1] };
+    this.stencil = { view: null!, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' };
+    this.pass = { label: 'Flat', colorAttachments: [this.colour], depthStencilAttachment: this.stencil };
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
@@ -118,35 +93,33 @@ export class FlatHost implements Host<FlatFrame> {
     this.redirected = true;
   }
   private redirected = false;
-  redraw() { this.redirected = true; }
   present() { this.targets?.present(this.context); }
   onTime?: () => void;
   externalTiming = false;
-  prepare({ scene, camera, frames, force }: FlatFrame) {
+  draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force = false) {
     const start = performance.now(), stats = this.stats, { device, canvas } = this;
     const { width, height } = camera;
     const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
     this.view.update(camera, frames, scene.spaces);
-    if (this.look) this.seen = { camera, frames };
     const views = this.view.rows;
-    let changed = this.webMarks.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
+    let changed = force || resize || this.redirected || views.changed;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
-    if (!changed) { stats.written = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    if (!changed) { stats.written = 0; return false; }
     const upload = performance.now();
     stats.viewMs = upload - start;
     if (resize) {
       canvas.width = width; canvas.height = height;
       this.depth?.destroy();
       this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      this.passes.depthView = this.depth.createView();
+      this.stencil.view = this.depth.createView();
     }
     const previous = this.camera.buffer;
-    stats.written = this.note(kinds.length, this.camera, this.camera.upload(device, views, 'Flat view'));
+    stats.written = this.camera.upload(device, views, 'Flat view');
     stats.bytes = views.bytes;
     for (let i = 0; i < kinds.length; i++) {
       const group = this.groups[i]!, rows = scene.groups[i]!, kind = kinds[i]!;
       stats.bytes += rows.bytes;
-      stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
+      stats.written += group.upload(device, rows, kind[0]);
       if (previous !== this.camera.buffer) group.group = undefined;
       if (rows.count && !group.group) group.group = device.createBindGroup({
         layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
@@ -155,92 +128,35 @@ export class FlatHost implements Host<FlatFrame> {
         ],
       });
     }
-    stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
+    stats.marks = scene.marks.count; stats.lines = scene.lines.count / 2;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
-    stats.uploadMs = performance.now() - upload;
-    return true;
-  }
-
-  private note(i: number, { again }: Storage, bytes: number) {
-    this.writtenBy[i] = bytes;
-    this.againBy[i] = again;
-    return bytes;
-  }
-
-  draw(frame: FlatFrame): boolean;
-  draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force?: boolean): boolean;
-  draw(input: FlatScene | FlatFrame, camera?: CameraState, frames?: FlightFrames, force = false) {
-    if ('groups' in input && !this.prepare({ scene: input, camera: camera!, frames: frames!, force })) return false;
-    const scene = 'groups' in input ? input : input.scene;
-    const { device, stats, canvas: { width, height } } = this;
     const submit = performance.now();
+    stats.uploadMs = submit - upload;
     const encoder = device.createCommandEncoder();
-    const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    this.colour.view = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
-    this.encode(encoder, this.passes, scene, Infinity, time);
+    this.pass.timestampWrites = time?.stamps;
+    const pass = encoder.beginRenderPass(this.pass);
+    for (let i = 0; i < kinds.length; i++) {
+      const count = scene.groups[i]!.count;
+      if (!count) continue;
+      pass.setPipeline(this.pipes[i]!);
+      pass.setBindGroup(0, this.groups[i]!.group!);
+      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
+      else pass.draw(count);
+    }
+    pass.end();
     time?.resolve(encoder);
-    this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
-    this.look?.submitted();
     stats.frame++;
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = performance.now() - submit;
     return true;
   }
 
-  /** The draws of one frame, in order; `upTo` of them for a look, `told` hears each. */
-  private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
-    const passes = Math.max(1, this.webMarks.passCount);
-    time?.begin(passes);
-    let pass = attach.begin(encoder, 0, passes, time), n = 0;
-    for (let i = 0; i < kinds.length; i++) {
-      if (kinds[i]![0] === 'Marks') for (let p = 0; p < this.webMarks.passCount && n < upTo; p++) {
-        if (p) {
-          pass.end();
-          pass = attach.begin(encoder, p, passes, time);
-        }
-        this.webMarks.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
-        n++;
-        told?.({ name: 'Catalogue marks ' + p, rows: this.webMarks.count });
-      }
-      const count = scene.groups[i]!.count;
-      if (!count || n >= upTo) continue;
-      pass.setPipeline(this.pipes[i]!);
-      pass.setBindGroup(0, this.groups[i]!.group!);
-      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
-      else pass.draw(count);
-      n++;
-      told?.({ name: kinds[i]![0], rows: count });
-    }
-    pass.end();
-  }
-
-  /** The last frame drawn again into pictures of a looker's own, up to so many draws. Nothing of the frame is written. */
-  replay(scene: FlatScene, colour: GPUTextureView, depth: GPUTextureView, upTo = Infinity) {
-    const attach = new FlatPasses(false, true);
-    attach.colourView = colour;
-    attach.depthView = depth;
-    const encoder = this.device.createCommandEncoder(), draws: Draw[] = [];
-    this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
-    const all = this.webMarks.passCount + scene.groups.filter(rows => rows.count).length;
-    if (upTo >= all && this.seen) this.look?.encode(encoder, colour, scene, this.canvas.width, this.canvas.height, this.seen.camera, this.seen.frames, false);
-    this.device.queue.submit([encoder.finish()]);
-    return draws;
-  }
-
-  get rows() { return { camera: this.camera.buffer, buffers: this.groups.map(group => group.buffer), web: this.webMarks }; }
-
-  /** What stands in the buffers of the chip, by name. */
-  *held() {
-    yield { name: 'Flat view', binding: 0, rows: this.view.rows, bytes: this.camera.buffer?.size ?? 0 };
-    for (let i = 0; i < kinds.length; i++) yield { name: kinds[i]![0], binding: kinds[i]![3], bytes: this.groups[i]!.buffer?.size ?? 0 };
-  }
-
   destroy() {
-    this.look = undefined;
-    this.webMarks.destroy();
     this.targets?.destroy();
     this.context.unconfigure();
     this.depth?.destroy();

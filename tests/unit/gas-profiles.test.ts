@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { params } from '../../src/makers/galaxy/physics/data/params';

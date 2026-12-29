@@ -3,7 +3,7 @@ import { ClusterFrame } from '../../src/makers/galaxy/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
 import { VolumeKind } from '../../src/makers/galaxy/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
+import { f16BitsToF32, generateGalaxy, generateGalaxyScene, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { findScenario as accepted, withGenerator } from '../../src/makers/galaxy/presets';
@@ -11,7 +11,7 @@ import { stellarLight } from '../../src/makers/galaxy/scene/populations';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/makers/galaxy/physics/galaxy-model';
 import { associationClock } from '../../src/makers/galaxy/subsystems/star-clusters';
-import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { metaArchetype, metaComponent, SourceComponent, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
@@ -31,9 +31,9 @@ const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPer
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
 /** The stars of one galaxy, without its gas: a ring or a wind would make a scene of several, each with a gas model of a second. */
-const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
-function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { splats: Float32Array } = alone) {
-  const {splats: f} = make(p);
+const alone = (p: ProceduralGalaxyParams) => generateGalaxy(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
+function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { sources: Float32Array } = alone) {
+  const {sources: f} = make(p);
   const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const points = new Map<number, number[]>();
   for (let i = 0; i < f.length; i += 16) {
@@ -85,7 +85,7 @@ it('recovers the assigned spheroid mass regardless of the other light pools', ()
     const p = {...host, polarRing: 0, bulge, enableCameraStars};
     let luminosity = 0;
     for (const [key, point] of catalogue(p)) {
-      if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
+      if (Math.floor(key / 1e7) === SourceComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
     }
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
@@ -95,7 +95,7 @@ it('gives a host with a polar ring the spheroid of its own mass, not of the ring
   const p = { ...host, bulge: .04, enableCameraStars: false }, scene = buildGalaxyScene(p), own = scene.galaxies[0]!.spec.params;
   expect(scene.galaxies).toHaveLength(2);
   let luminosity = 0;
-  for (const [key, point] of catalogue(p, generateProceduralSplats)) if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
+  for (const [key, point] of catalogue(p, generateGalaxyScene)) if (Math.floor(key / 1e7) === SourceComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
   expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own).stellarMass).toBeCloseTo(.04, 5);
 });
 
@@ -119,15 +119,15 @@ it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', (
       }
       return light / p.intrinsicLum1e6LsunR;
     }
-    expect(share(SplatComponent.BAR)).toBeGreaterThan(.1);
-    expect(share(SplatComponent.BAR)).toBeLessThan(.3);
-    expect(share(SplatComponent.DISC)).toBeGreaterThan(.5);
+    expect(share(SourceComponent.BAR)).toBeGreaterThan(.1);
+    expect(share(SourceComponent.BAR)).toBeLessThan(.3);
+    expect(share(SourceComponent.DISC)).toBeGreaterThan(.5);
   }
 });
 
 it('preserves spiral dust heating when the camera resolves the bright tail', () => {
-  const diffuse = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: false });
-  const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
+  const diffuse = generateGalaxyScene({ ...PRESETS.spiral, enableCameraStars: false }, { sampleColumns: true });
+  const resolved = generateGalaxyScene({ ...PRESETS.spiral, enableCameraStars: true }, { sampleColumns: true });
   expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
   expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
   // The diffuse field stores its effective log age in half precision: 5.1e-5 apart on 24 December 2026.
@@ -136,15 +136,15 @@ it('preserves spiral dust heating when the camera resolves the bright tail', () 
 
 it('keeps compact clusters and expanding associations at physical sizes', () => {
   function radii(kpcPerUnit: number) {
-    const { splats } = generateProceduralSplats({
+    const { sources } = generateGalaxyScene({
       ...PRESETS.spiral, kpcPerUnit, enableFractalDust: false,
     });
-    const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+    const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
     const pc: number[] = [];
-    for (let i = 0; i < splats.length; i += 16) {
+    for (let i = 0; i < sources.length; i += 16) {
       const id = words[i + Word.seed_id]!;
-      if (id >= 80000 && id < 90000 && metaComponent(words[i + Word.meta]!) === SplatComponent.CLUMP) {
-        pc.push(1177 * kpcPerUnit * splats[i + Word.scale + 1]!);
+      if (id >= 80000 && id < 90000 && metaComponent(words[i + Word.meta]!) === SourceComponent.CLUMP) {
+        pc.push(1177 * kpcPerUnit * sources[i + Word.scale + 1]!);
       }
     }
     return pc.sort((a, b) => a - b);
@@ -165,7 +165,7 @@ it('retains a faint extended disc beyond a thin-disc truncation', () => {
     const points = catalogue({...PRESETS.spiral, discBreak, enableFractalDust: false});
     let thin = 0, thick = 0;
     for (const [key, v] of points) {
-      if (Math.floor(key / 1e7) !== SplatComponent.DISC || Math.hypot(v[0]!, v[1]!) < 4 * .55) continue;
+      if (Math.floor(key / 1e7) !== SourceComponent.DISC || Math.hypot(v[0]!, v[1]!) < 4 * .55) continue;
       if (key % 5 === 0) thick += v[3]!;
       else thin += v[3]!;
     }
@@ -182,7 +182,7 @@ it('does not create a third harmonic in an axisymmetric field population', () =>
   // Select the unresolved field lane and measure m=3 in narrow radial bins.
   const bins = Array.from({length: 8}, () => ({ re: 0, im: 0, n: 0 }));
   for (const [key, [x, y]] of disc) {
-    if (Math.floor(key / 1e7) !== SplatComponent.DISC || key % 5 !== 3) continue;
+    if (Math.floor(key / 1e7) !== SourceComponent.DISC || key % 5 !== 3) continue;
     const bin = bins[Math.floor((Math.hypot(x!, y!) - .4) / .12)];
     if (!bin) continue;
     const angle = 3 * Math.atan2(y!, x!);
@@ -198,7 +198,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
   const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0, enableFractalDust: false };
   let total = 0, inner = 0, second = 0, left = 0, right = 0;
   for (const [key, point] of catalogue(p)) {
-    if (Math.floor(key / 1e7) !== SplatComponent.BAR) continue;
+    if (Math.floor(key / 1e7) !== SourceComponent.BAR) continue;
     const x = point[0]! / p.barLen, y = point[1]! / p.barLen, light = point[3]!;
     total += light;
     if (Math.abs(x) < .4) {
@@ -240,13 +240,13 @@ it('lights a scene of a given mass by the stars it forms, and finds that mass ag
 it('recovers the assigned stellar mass from the packed SSPs', () => {
   for (const preset of [PRESETS.spiral, PRESETS.barred]) {
     const p = {...preset, enableCameraStars: false, enableStarClusters: false, enableHiiNebulae: false};
-    const { splats, count } = generateProceduralSplats(p);
-    const w = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+    const { sources, count } = generateGalaxyScene(p);
+    const w = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
     let mass = 0, light = 0;
     for (let i = 0; i < count * 16; i += 16) {
       if (metaArchetype(w[i + Word.meta]!) !== VolumeKind.STELLAR) continue;
       const s = w[i + Word.spec01]!;
-      const a = splats[i + Word.log_amp]!;
+      const a = sources[i + Word.log_amp]!;
       const lr = a > 20 ? a : Math.log1p(Math.exp(a));
       mass += lr * stellarML(f16BitsToF32(s & 65535), f16BitsToF32(s >>> 16));
       light += lr;
@@ -268,7 +268,7 @@ it('builds a coherent outer m=1 response outside the narrow arm streams', () => 
   function amplitude(vary: number) {
     let re = 0, im = 0, total = 0;
     for (const [key, point] of catalogue({...p, vary})) {
-      if (Math.floor(key / 1e7) !== SplatComponent.DISC || key % 5 === 1) continue;
+      if (Math.floor(key / 1e7) !== SourceComponent.DISC || key % 5 === 1) continue;
       const r = Math.hypot(point[0]!, point[1]!);
       if (r < 2 * .55 || r > 3.5 * .55) continue;
       re += point[3]! * point[0]! / r;
@@ -287,11 +287,11 @@ it('depletes the unresolved young field inside a strong bar and bends both ends 
     const ends = [0, 0], lean = [0, 0];
     for (const [key, [x, y, , lum]] of catalogue(p)) {
       const component = Math.floor(key / 1e7);
-      if (component === SplatComponent.DISC && key % 5 === 3) {
+      if (component === SourceComponent.DISC && key % 5 === 3) {
         field += lum!;
         if (Math.hypot(x!, y!) < .6 * p.barLen) inner += lum!;
       }
-      if (component === SplatComponent.BAR) {
+      if (component === SourceComponent.BAR) {
         bar += lum!;
         const side = Math.sign(x!);
         if (Math.abs(x!) > .75 * p.barLen) {
@@ -310,24 +310,24 @@ it('depletes the unresolved young field inside a strong bar and bends both ends 
 // diffuse kernels: a kernel standing in for a complex reads as a puff.
 it('keeps resolved young stars and a broad underlying stream just beyond each bar end', () => {
   const p = {...PRESETS.barred, seed: 1269899, barAngleDeg: 0};
-  const {splats} = generateProceduralSplats(p);
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+  const {sources} = generateGalaxyScene(p);
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
   const compact = [0, 0], broad = [0, 0];
-  const frame = new ClusterFrame(splats);
+  const frame = new ClusterFrame(sources);
   frame.update({...defaultCamera(1280,800), orbitDistance: 100}, p.seed, .001, 4.73, 4);
   for (let j = 0; j < frame.members.count; j++) {
     const x = frame.members.buf[16*j]!, y = frame.members.buf[16*j+1]!;
     const r = Math.hypot(x,y);
     if (r >= p.barLen && r <= 1.35 * p.barLen) compact[x > 0 ? 1 : 0]!++;
   }
-  for (let i = 0; i < splats.length; i += 16) {
+  for (let i = 0; i < sources.length; i += 16) {
     const id = words[i + Word.seed_id]!;
-    const r = Math.hypot(splats[i]!, splats[i+1]!);
+    const r = Math.hypot(sources[i]!, sources[i+1]!);
     if (r < p.barLen || r > 1.35 * p.barLen) continue;
-    const side = splats[i]! > 0 ? 1 : 0;
+    const side = sources[i]! > 0 ? 1 : 0;
     if (id < 400000 || id >= 410000 || id % 10 !== 6) continue;
-    const major = splats[i + Word.scale]!;
-    const vertical = splats[i + Word.scale + 2]!;
+    const major = sources[i + Word.scale]!;
+    const vertical = sources[i + Word.scale + 2]!;
     if (major > .10 && vertical > .04) broad[side]!++;
   }
   expect(Math.min(...compact)).toBeGreaterThan(1);

@@ -1,4 +1,4 @@
-import type { LodWorkerRequest, LodWorkerResponse } from './points/lod-worker';
+import type { StarfieldWorkerRequest, StarfieldWorkerResponse } from './points/starfield-worker';
 
 // Prefetch is speculative. After one replay the synchronous octree can take
 // over, so a broken cached worker script cannot stall the scene.
@@ -7,13 +7,13 @@ export class Prefetch {
   restarts = 0;
   private worker?: Worker;
   // Replayed into a restarted worker, one per message type.
-  private contexts = new Map<LodWorkerRequest['type'], LodWorkerRequest>();
-  private pending?: LodWorkerRequest;
+  private contexts = new Map<StarfieldWorkerRequest['type'], StarfieldWorkerRequest>();
+  private pending?: StarfieldWorkerRequest;
   private timer?: ReturnType<typeof setTimeout>;
   private restarted = false;
 
   constructor(
-    private readonly ingest: (response: LodWorkerResponse) => void,
+    private readonly ingest: (response: StarfieldWorkerResponse) => void,
     private readonly notice: (message: string) => void,
     /** Logs each restart (benchmark device events). */
     private readonly onRestart: (reason: string) => void = () => {},
@@ -27,9 +27,9 @@ export class Prefetch {
 
   private start() {
     try {
-      const worker = new Worker(new URL('./points/lod-worker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./points/starfield-worker.ts', import.meta.url), { type: 'module' });
       this.worker = worker;
-      worker.onmessage = ({data}: MessageEvent<LodWorkerResponse>) => {
+      worker.onmessage = ({data}: MessageEvent<StarfieldWorkerResponse>) => {
         if (worker !== this.worker || data.modelKey !== this.pending?.modelKey) return;
         clearTimeout(this.timer);
         this.pending = undefined;
@@ -64,7 +64,7 @@ export class Prefetch {
     this.start();
   }
 
-  post(request: LodWorkerRequest) {
+  post(request: StarfieldWorkerRequest) {
     if (!this.worker) return;
     // Resident data does not answer, so it keeps any pending watchdog.
     if (request.type !== 'stellarData') clearTimeout(this.timer);

@@ -15,8 +15,8 @@ import { atomicColumn, molecularColumn } from '../../makers/galaxy/physics/gas/p
 import { radialPair } from '../../makers/galaxy/physics/gas/gas-field';
 import { SCENE_RD } from '../../core/dynamics-units';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
-import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../makers/galaxy/types';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../generated/abi';
+import { f32ToF16Bits, metaArchetype, metaComponent, SourceArchetype, SourceComponent, VolumeKind, Word } from '../../makers/galaxy/types';
+import { SOURCE_FLOATS } from '../../generated/abi';
 import { randF32 } from '../../core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../core/streams';
 import { vtCellSize } from '../../universe/lattice';
@@ -293,20 +293,20 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
   };
 }
 /** The same for a galaxy's rows of points, before they are moved, and for its groups as the star map takes them. */
-export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace, splats: Float32Array, count: number): void {
+export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace, sources: Float32Array, count: number): void {
   if (!map.smooth) return;
   const { column, radius, k } = discGas(ctx), place = birthplaces(map, where, r => column(r * k), radius / k, ctx.params.seed >>> 0);
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), sums = new Map<number, [number, number]>(), rows: [number, number, number][] = [];
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length), sums = new Map<number, [number, number]>(), rows: [number, number, number][] = [];
   for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
-    if (metaComponent(meta) !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SplatArchetype.FRACTAL_DUST) continue;
+    const o = i * SOURCE_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
+    if (metaComponent(meta) !== SourceComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SourceArchetype.FRACTAL_DUST) continue;
     // Drawn by its place: a group and the gas it lights stand at one and go together.
-    const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0), a = splats[o + Word.log_amp]!, l = a > 20 ? a : Math.log1p(Math.exp(a)), sum = sums.get(kind) ?? [0, 0];
-    splats[o] = x; splats[o + 1] = y;
+    const [x, y, w] = place(sources[o]!, sources[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0), a = sources[o + Word.log_amp]!, l = a > 20 ? a : Math.log1p(Math.exp(a)), sum = sums.get(kind) ?? [0, 0];
+    sources[o] = x; sources[o + 1] = y;
     sum[0] += l; sum[1] += l * w; sums.set(kind, sum); rows.push([o, kind, l * w]);
   }
   // The light of each kind stays, whatever the draw.
-  for (const [o, kind, now] of rows) { const [was, all] = sums.get(kind)!, l = all > 0 ? now * was / all : 0; splats[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
+  for (const [o, kind, now] of rows) { const [was, all] = sums.get(kind)!, l = all > 0 ? now * was / all : 0; sources[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
   const young = ctx.young, was = [0, 0], all = [0, 0];
   if (!young) return;
   for (let i = 0; i < young.length; i += 5) {

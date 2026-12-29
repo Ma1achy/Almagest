@@ -14,7 +14,7 @@ import {
   radialSummary,
   renderMetrics,
 } from '../../tools/dust/dust-metrics';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { kpcPerUnit } from '../../src/core/dynamics-units';
 import { defaultCamera } from '../../src/core/camera';
 
@@ -55,7 +55,7 @@ it('uses only the high latitude aperture as the covering denominator', () => {
 });
 
 it('closes the packed budget independently of the projected grid', () => {
-  const scene = generateProceduralSplats({ ...PRESETS.spiral, seed: 628 });
+  const scene = generateGalaxyScene({ ...PRESETS.spiral, seed: 628 }, { sampleColumns: true });
   const m = catalogueMetrics(scene);
   expect(m.closureError).not.toBeNull();
   expect(m.closureError!).toBeLessThan(0.01);

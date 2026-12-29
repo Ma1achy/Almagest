@@ -16,12 +16,7 @@ export function ground(chance: number, m: number, radius: number, water: number,
   const v2 = m / radius, shore = v2 * v2 * 120 * pow(suns, .9) / Math.max(flux, 1e-9);
   // In the cold nitrogen lies on the ground as snow, and the air is no more than what that gives off.
   const air = shore < 1 ? 0 : Math.min(bare < 90 ? 1.25e4 * det.exp(830 * (1 / 63 - 1 / Math.max(bare, 10))) : Infinity, 1e5 * ten(clamp(1.1 * chance + .9 * lg(m) + .4 * Math.min(lg(shore), 3) - .2 + (bare > 300 ? 1.2 : bare < 200 ? -1 : 0), -3, 2.6)));
-  return { air, make: surfaceAt(air, water, bare, cold) };
-}
-export function surfaceAt(pressurePa: number, water: number, bareK: number, cold: boolean): Make {
-  if (pressurePa > 5e5 || pressurePa > 2e4 && bareK > 330) return 'cloud';
-  if (water > 5e-5 && pressurePa > 2e4 && bareK > 235 && bareK < 330) return 'sea';
-  return water > .05 || bareK < 170 && cold ? 'ice' : 'rock';
+  return { air, make: air > 5e5 || air > 2e4 && bare > 330 ? 'cloud' : water > 5e-5 && air > 2e4 && bare > 235 && bare < 330 ? 'sea' : water > .05 || bare < 170 && cold ? 'ice' : 'rock' };
 }
 export const BACK = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15 } as Record<Make, number>;
 
@@ -43,15 +38,8 @@ export function planet(c: Chance, p: Seedling & { sample: Ingredients }, seed: n
   const tilt = locked ? 0 : big && c.u(S.spin, j, 2) < .8 ? rayleigh(c.u(S.spin, j, 1), .28) : c.u(S.spin, j, 2) < .7 ? rayleigh(c.u(S.spin, j, 1), .4) : acos(1 - 2 * c.u(S.spin, j, 3));
   const day = locked ? year : TAU / (TAU / year + (w - TAU / year) * (1 - spec.age / lock));
   const body: Body = { id: '', name: '', kind: 'planet', make, about, orbit, mass: roundTo(mass), radius: roundTo(R), temperature: 0, day: roundTo(day), tilt: roundTo(Math.min(tilt, Math.PI)), lean: roundTo(TAU * c.u(S.spin, j, 4)), turn: roundTo(c.u(S.spin, j, 5)), locked, warmth: roundTo(warmth, 4), air: roundTo(air, 3), seed };
-  const past = { world: childOf(seed, 'world'), light: flux };
-  for (;;) {
-    body.mix = differentiate(body, mix, spec.age, past);
-    body.air = body.mix.pressurePa;
-    if (gas > 0) return body;
-    const surface = surfaceAt(body.air, water, bare, sample.delivered === 1);
-    if (surface === body.make) return body;
-    body.make = surface;
-    body.warmth = roundTo(balance(watts / SUN_W, a, BACK[surface], e), 4);
-  }
+  body.mix = differentiate(body, mix, spec.age, { world: childOf(seed, 'world'), light: flux });
+  body.air = body.mix.pressurePa;
+  return body;
 }
 

@@ -1,4 +1,4 @@
-// #import ../../points/shaders/splat-types.wgsl
+// #import ../../points/shaders/point-types.wgsl
 // #import ../../volume/shaders/packed-light.wgsl
 
 // Bind group 0 of the sky/compose pass: its two extra uniforms and every binding. Shared by all modules.

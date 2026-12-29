@@ -48,7 +48,7 @@ def sky(H, W, seed, scale=1.0):
     """Foreground stars of our own galaxy: numbers rise 2.5 times a magnitude, colours from 3500 to 9000 K."""
     r = np.random.default_rng(seed); n = int(H * W / 2600); im = np.zeros((H, W, 3)); f = np.minimum(r.random(n) ** -.95, 400) * .035 * scale; T = r.choice([3600, 4600, 5600, 6500, 8800], n, p=[.3, .3, .22, .13, .05])
     c = np.array([film.to_rgb(draw.WAVE, 1 / draw.WAVE**3 / np.expm1(14388 / draw.WAVE / t)) for t in (3600, 4600, 5600, 6500, 8800)]); c /= c[:, 1:2]
-    draw.splat(im, r.uniform(0, W, n), r.uniform(0, H, n), f[:, None] * c[np.searchsorted([3600, 4600, 5600, 6500, 8800], T)], .55); return im
+    draw.deposit(im, r.uniform(0, W, n), r.uniform(0, H, n), f[:, None] * c[np.searchsorted([3600, 4600, 5600, 6500, 8800], T)], .55); return im
 
 
 def place(img, tile, tr, x, y):

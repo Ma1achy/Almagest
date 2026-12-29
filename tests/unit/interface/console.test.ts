@@ -5,7 +5,6 @@
  * 3. Copy and export text format (timestamp, kind, build version, graphics name, count, sanitised)
  * 4. Nothing writes a message past the console (old places removed, global/GPU/worker paths route to console)
  */
-import { plugs } from '../../../src/session/plug/for-tools.mjs';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -157,14 +156,9 @@ describe('copy and export text format', () => {
 });
 
 describe('command table and external runner', () => {
-  // A system's own verbs come by its plug.
-  const EXPECTED = [
-    'help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench', 'open',
-    'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'frame', 'lod', 'views', 'check', 'look',
-    'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'gen', 'happenings', 'sound', 'way', 'physics',
-    'particles', 'page', 'proof', 'see', 'hand', 'faults', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp',
-    'stop', 'step', 'run', 'stamp', 'passes', 'records', 'hunt', 'plugs',
-    ...plugs.flatMap(plug => plug.verbs ?? []).map(verb => verb.name),];
+  const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench',
+    'open', 'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod',
+    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'hunt'];
 
   it('defines every required command in one table with (name, words, help, run)', () => {
     expect(COMMANDS.map(c => c.name)).toEqual(EXPECTED);
@@ -260,10 +254,9 @@ describe('command table and external runner', () => {
 
     // fps & stats
     expect(run('/fps')).toMatch(/fps|No frames/);
-    const hier = { activeL0: 1, activeL1: 0, activeL2: 0, activeL3Plus: 0, totalBlocks: 1, spawnsThisFrame: 0, evictionsThisFrame: 0, totalSplatsInCache: 0 };
     const sf = { baseStarCount: 0, octreeDynamicCount: 0, totalActive: 0, activeCells: 0, splitEvents: 0, mergeEvents: 0 };
-    r.session.perfMonitor.recordRenderedRafFrame(100, false, undefined, null, hier as never, sf as never, 0);
-    r.session.perfMonitor.recordRenderedRafFrame(116.7, false, undefined, null, hier as never, sf as never, 0);
+    r.session.perfMonitor.recordRenderedRafFrame(100, false, undefined, null, sf as never, 0);
+    r.session.perfMonitor.recordRenderedRafFrame(116.7, false, undefined, null, sf as never, 0);
     expect(run('/fps')).toContain('60 fps');
     expect(run('/stats')).toContain('Seed 12345');
 
@@ -315,7 +308,7 @@ describe('command table and external runner', () => {
 
   it('exposes window.almagest.run("...") to drive the same command table from outside', async () => {
     class El extends EventTarget {
-      classList = { toggle() {} }; style: Record<string, string> = {}; dataset: Record<string, string> = {}; children: El[] = []; parent?: El; id = ''; className = ''; textContent = ''; hidden = false; ariaLabel: string | null = null; ariaPressed: string | null = null; tabIndex = 0; width = 0; height = 0; value = ''; type = ''; [k: string]: unknown;
+      style: Record<string, string> = {}; dataset: Record<string, string> = {}; children: El[] = []; parent?: El; id = ''; className = ''; textContent = ''; hidden = false; ariaLabel: string | null = null; ariaPressed: string | null = null; tabIndex = 0; width = 0; height = 0; value = ''; type = ''; [k: string]: unknown;
       setAttribute(k: string, v: string) { this[k] = v; }
       append(...l: El[]) { for (const e of l) this.insertBefore(e, null); }
       insertBefore(e: El, at: El | null) { e.remove(); const i = at ? this.children.indexOf(at) : this.children.length; this.children.splice(i, 0, e); e.parent = this; }
@@ -329,8 +322,7 @@ describe('command table and external runner', () => {
     }
     const ids: Record<string, El> = {}, win = Object.assign(new EventTarget(), { setTimeout: () => 0 });
     const doc = Object.assign(new El(), { hidden: false, activeElement: null, pointerLockElement: null, documentElement: new El(), body: new El(), createElement: () => new El(), getElementById: (id: string) => ids[id] ??= new El() });
-    const page: Record<string, unknown> = { document: doc, window: win, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, matchMedia: () => ({ matches: false, addEventListener() {} }), visualViewport: null, HTMLElement: El, HTMLInputElement: El, HTMLButtonElement: El, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, ImageData: class { constructor(readonly data: unknown, readonly width: number, readonly height: number) {} }, requestAnimationFrame: () => 0, getComputedStyle: () => ({ fontSize: '16px' }), addEventListener: win.addEventListener.bind(win), removeEventListener: win.removeEventListener.bind(win), dispatchEvent: win.dispatchEvent.bind(win), navigator: { platform: 'MacIntel', getGamepads: () => [] }, localStorage: { getItem: () => null, setItem() {} }, location: { href: 'http://localhost/', search: '', reload() {} } };
-    for (const [k, v] of Object.entries(page)) vi.stubGlobal(k, v);
+    for (const [k, v] of Object.entries({ document: doc, window: win, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, HTMLElement: El, HTMLInputElement: El, HTMLButtonElement: El, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, ImageData: class { constructor(readonly data: unknown, readonly width: number, readonly height: number) {} }, requestAnimationFrame: () => 0, getComputedStyle: () => ({ fontSize: '16px' }), addEventListener: win.addEventListener.bind(win), removeEventListener: win.removeEventListener.bind(win), dispatchEvent: win.dispatchEvent.bind(win), navigator: { platform: 'MacIntel', getGamepads: () => [] }, localStorage: { getItem: () => null, setItem() {} }, location: { href: 'http://localhost/', search: '', reload() {} } })) vi.stubGlobal(k, v);
     try {
       const ui = startInterface();
       const { engine } = rig();

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { BALL_FLOATS, BallRows } from '../../src/engine/body/ball-rows';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
+import { BALL_FLOATS, BallRows, type BodyFrame } from '../../src/engine/body/frame';
 import { segment } from '../../src/engine/level';
 import { Detail } from '../../src/engine/surface/draws';
 import { choose } from '../../src/kinds/planet/land/choose';
@@ -12,9 +11,9 @@ import { bodyMarks, sphereLevel } from '../../src/session/body-levels';
 import { levelView } from '../../src/session/level-views';
 import { ACROSS, FINE, RingLayer, RingRows, RingsRows, TiltRows, WINDOW } from '../../src/kinds/ring/ring';
 import { LAYER_TEXELS } from '../../src/engine/body/tables';
-import { NET } from '../../src/kinds/planet/living/net';
+import { NET } from '../../src/kinds/planet/living/stream';
 import { starMarks, volumeMarks } from '../../src/session/space-levels';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
 import { behind } from '../../src/engine/level-depth';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { GLYPHS } from '../../src/ui/dots';
@@ -113,6 +112,7 @@ describe('level views of the hosts', () => {
     expect(read()).toEqual(['list']);
     obsF32[71] = .5;
     expect(read()).toEqual(['list', 'field']);
+    expect(starMarks(scene as never, camera, 1).map(m => m.answer.bytes)).toEqual([48, 48]);
     obsF32[50] = 2;
     expect(read()).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe('level views of the hosts', () => {
     expect(sphereLevel(f, 0)).toBeNull();
     const picture = new Float32Array(4 * RingsRows.rows);
     const pole = { x: 0, y: 0, z: 1, ball: 0 }, east = { x: 1, y: 0, z: 0 };
-    RingsRows.writeSome({ head: { count: 1, tilted: 1, first: 0, firstSun: 0 } }, picture);
+    RingsRows.writeSome({ head: { count: 1, tilted: 1, first: 0 } }, picture);
     RingRows.writeSome({ pole, east: { ...east, kind: 0 }, size: { r0: 2, wide: 2, across: ACROSS[0], thick: 0 },
       near: { r0: 3, wide: .05 }, nearAt: { across: FINE, common: 0, gap: 0 } }, picture, RingsRows.at.list);
     TiltRows.writeSome({ pole, east: { ...east, seed: 1 }, size: { rows: 2, a0: 3, da: .5, first: WINDOW.end * LAYER_TEXELS } },

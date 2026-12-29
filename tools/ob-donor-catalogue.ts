@@ -1,15 +1,14 @@
 /** Offline canonical scene recipe and source-only catalogue. No renderer import. */
 import { createHash } from 'node:crypto';
 import { SCENARIO_BY_ID } from '../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../src/makers/galaxy/procedural';
-import { tierBudgets } from '../src/makers/galaxy/subsystems/galaxy-field';
+import { generateGalaxyScene } from '../src/makers/galaxy/procedural';
 import type { ObRootDonor } from '../src/makers/galaxy/subsystems/star-clusters';
-import type { ProceduralGalaxyParams, QualityTierId } from '../src/makers/galaxy/types';
+import type { ProceduralGalaxyParams } from '../src/makers/galaxy/types';
 
 // Bump the generator contract when source-affecting model or identity semantics
 // changes even if the canonical request and its normalized numbers are unchanged.
 const RECIPE_VERSION = 'almagest.ob-root-catalogue/1';
-const GENERATOR_SEMANTICS = 'almagest.procedural-ob-optical-allocation/tracked-v1';
+const GENERATOR_SEMANTICS = 'almagest.procedural-ob-optical-allocation/tracked-v2';
 const SUPPORTED_PRESETS = ['spiral', 'barred', 'flocculent'] as const;
 type SupportedPresetId = typeof SUPPORTED_PRESETS[number];
 
@@ -21,7 +20,6 @@ type CanonicalEdits = Pick<ProceduralGalaxyParams,
 export interface OfflineDonorRequest {
   readonly presetId: SupportedPresetId;
   readonly model?: Readonly<Partial<CanonicalEdits>>;
-  readonly sourceBudget?: QualityTierId;
 }
 
 export interface CanonicalDonorCatalogue {
@@ -89,13 +87,6 @@ function sceneEdits(value: unknown): Partial<CanonicalEdits> {
   return edits;
 }
 
-function fullTier(value: unknown): QualityTierId {
-  if (value !== 'laptop_32k' && value !== 'desktop_96k' && value !== 'ultra_180k') {
-    throw new Error('Canonical source budget must be a full registered tier');
-  }
-  return value;
-}
-
 function canonicalByteInput(params: ProceduralGalaxyParams) {
   // ProceduralGalaxyParams is a flat scalar record. Pass this same normalized
   // object to the generator so the hashed bytes describe the executed inputs.
@@ -115,7 +106,7 @@ function canonicalByteInput(params: ProceduralGalaxyParams) {
 export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): CanonicalDonorCatalogue {
   const recipe = plainObject(request);
   for (const key of Object.keys(recipe)) {
-    if (key !== 'presetId' && key !== 'model' && key !== 'sourceBudget') {
+    if (key !== 'presetId' && key !== 'model') {
       throw new Error('Unsupported offline donor recipe field: ' + key);
     }
   }
@@ -126,18 +117,11 @@ export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): Ca
     throw new Error('Unsupported deterministic non-merger preset: ' + id);
   }
   const edited = { ...preset.params, ...sceneEdits(recipe.model) };
-  const tier = fullTier(recipe.sourceBudget === undefined
-    ? preset.params.qualityTier ?? 'desktop_96k'
-    : recipe.sourceBudget);
-  const budget = tierBudgets(tier, false);
   const canonicalParams = Object.freeze(canonicalByteInput({
     ...edited,
     enableCameraStars: edited.enableCameraStars ?? true,
     enableHiiNebulae: edited.enableHiiNebulae ?? true,
     enableStarClusters: edited.enableStarClusters ?? true,
-    qualityTier: tier,
-    nStellar: budget.nStellarMacro,
-    nDustEmit: edited.dust > 0.01 ? budget.nDustMacro : 0,
   }));
   const identityParams = { ...canonicalParams };
   Reflect.deleteProperty(identityParams, 'photometricLit');
@@ -145,7 +129,7 @@ export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): Ca
     .update(JSON.stringify([RECIPE_VERSION, GENERATOR_SEMANTICS, preset.id, identityParams]))
     .digest('hex');
   const canonicalSceneKey = RECIPE_VERSION + ':' + digest;
-  const scene = generateProceduralSplats(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
+  const scene = generateGalaxyScene(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
   if (!scene.obRootDonors) throw new Error('Canonical OB donor capture is unavailable');
   return { canonicalSceneKey, recipeVersion: RECIPE_VERSION, generatorSemantics: GENERATOR_SEMANTICS,
     canonicalPresetId: preset.id, canonicalParams, donors: scene.obRootDonors };

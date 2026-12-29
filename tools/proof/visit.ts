@@ -7,11 +7,11 @@ import { add, scale, unit } from '../../src/makers/land/noise';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { groundHeight, world, type Land } from '../../src/kinds/planet/land/relief';
 import { MOST, outward, placed, systemFrame } from '../../src/engine/body/system';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxy } from '../../src/makers/galaxy/procedural';
 import { sceneFrame } from '../../src/universe/scene-frames';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS } from '../../src/makers/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../src/universe/lattice';
 import { FarStars } from '../../src/search/far';
 import { specOf } from '../../src/search/find';
@@ -69,7 +69,7 @@ function landOnPlanet(stars: Star[], kpcPerUnit: number, reverse: boolean, page:
 export function visit(sky: Sky, stop: Stop, reverse: boolean) {
   const { rows, galaxies, record, params } = neighbourhood(sky, stop, reverse);
   const seed = galaxySeed(USUAL_UNIVERSE, record.address);
-  const data = generateProceduralSplats(params), ctx = data.structureCtx;
+  const data = generateGalaxy(params), ctx = data.structureCtx;
   const refiner = new CameraStarfieldRefiner();
   const { baseStars, baseCount } = refiner.setModel(keyOf(record.address), ctx, data.resolvedStarLum1e6LsunR);
   const kpcPerUnit = galaxyScale(params);
@@ -80,7 +80,7 @@ export function visit(sky: Sky, stop: Stop, reverse: boolean) {
     const block = refiner.cell(...cell);
     const words = new Uint32Array(block.buffer, block.byteOffset, block.length);
     const stars: Star[] = [];
-    for (let i = 0; i < block.length; i += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (let i = 0; i < block.length; i += SOURCE_FLOATS) {
       const star = starOf(seed, ctx, held(block, words, i));
       if (star.light > 0) {
         assert.deepEqual(star.in.slice(0, 4), cell);

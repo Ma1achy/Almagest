@@ -2,7 +2,7 @@
  * Far galaxies narrower than a pixel, as records of the pass of points (tile-cull-count.wgsl, family 4). The records hang on the list, the bands and the frame of the scene;
  * a turn of the camera changes nothing, a step or another lens only the weights. Larger ones are the sky's rows (sky.ts skyTable), with what is left of the weight.
  */
-import { packHalf2x16AsU32, packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../makers/galaxy/types';
+import { packHalf2x16AsU32, packPopulationBits, packSourceFlags, POINT_WORDS as STRIDE, POINT_PRECISE, SourceArchetype, SourceComponent, PointWord as Word } from '../../makers/galaxy/types';
 import type { Vec3 } from '../../universe/interface';
 import { coloursOf, dimming, halfLight, type Seen } from '../../universe/sky';
 
@@ -26,11 +26,11 @@ export interface PointFrame {
 /** A record a galaxy, its light in the picture's three channels. The pass thins it by the square of the way, so it is given here as it would be at `reach2`. */
 export function pointRecords(list: readonly Seen[], waves: readonly number[], f: PointFrame, count = Math.min(list.length, MOST_POINTS)): Float32Array<ArrayBuffer> {
   const out = new Float32Array(count * STRIDE), words = new Uint32Array(out.buffer), key = waves.join();
-  const meta = packPopulationBits(0, SplatComponent.HALO, OF_THE_SKY, packSplatFlags({ archetype: SplatArchetype.POINT_STAR, emitterFamily: FAMILY_GALAXY }));
+  const meta = packPopulationBits(0, SourceComponent.HALO, OF_THE_SKY, packSourceFlags({ archetype: SourceArchetype.POINT_STAR, emitterFamily: FAMILY_GALAXY }));
   for (let i = 0; i < count; i++) {
     const s = list[i]!, o = i * STRIDE, u = [0, 1, 2].map(a => s.at[a]! - f.middle[a]!);
-    f.axes.forEach((a, k) => { const x = (a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]!) / f.unitMpc; out[o + Word.pos + k] = x; out[o + Word.quat + k] = x - Math.fround(x); });
-    out[o + Word.quat + 3] = 2; words[o + Word.meta] = meta;
+    f.axes.forEach((a, k) => { const x = (a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]!) / f.unitMpc; out[o + Word.pos + k] = x; out[o + Word.reference + k] = x - Math.fround(x); });
+    words[o + Word.meta] = meta | POINT_PRECISE;
     const { all, most } = coloursOf(s, waves, key), light = most * dimming(f.unitMpc, s.z) / f.reach2;
     out[o + Word.log_amp] = light > 0 ? light > 20 ? light : light < 1e-6 ? Math.log(light) + light / 2 : Math.log(Math.expm1(light)) : -22;
     const [r, g, b] = all.map(x => most > 0 ? Math.max(0, x) / most : 0) as Vec3;

@@ -107,7 +107,7 @@ it('waits for a march or a prepared body, then sizes preview gas maps to the ray
   const engine = {session};
   expect(readyForPicture(engine,telemetry)).toBe(false);
   expect(readyForPicture(engine,{...telemetry,stands:true})).toBe(true);
-  const stars = {...telemetry,activeSplatCount:1};
+  const stars = {...telemetry,activePointCount:1};
   expect(readyForPicture(engine,stars)).toBe(true);
   session.obs.shaderDebugMode = 1;
   expect(readyForPicture(engine,stars)).toBe(false);

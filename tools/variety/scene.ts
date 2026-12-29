@@ -17,15 +17,14 @@ import { gamerLut, GAMER_DEFAULTS } from '../../src/makers/galaxy/physics/dust/g
 import { STIR_N, stirFlow, stirTile } from '../../src/makers/galaxy/physics/nebular/stir';
 import { NEBULAE_AT, STIR_STRETCH } from '../../src/engine/volume/tiles';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { VT_SHELL_BUILD_WGSL } from '../../src/engine/volume/fill';
 import { PnRows, ShellRows, VT_FRAME_ROWS as F, VT_NODE_WORDS, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/engine/volume/layout';
 import { lightBox, lightRow, SHELL_ATLAS, shapeBox, shapeRow, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/kinds/remnant/maps.gpu';
-import { coarseAt, globuleRows, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/kinds/nebula/pn-gpu';
-import { pnGalaxy } from '../../src/engine/volume/pn-galaxy';
+import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/kinds/nebula/pn-gpu';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { pnTexels } from '../../src/kinds/nebula/pn-map';
-import { fineCentre } from '../../src/engine/volume/prim-source';
+import { fineCentre } from '../../src/engine/volume/prims';
 import type { Shell } from '../../src/kinds/remnant/population';
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
@@ -34,7 +33,7 @@ import { VtTree } from '../../src/engine/volume/tree';
 
 const want = { class: 'remnants', from: 0, count: 100, n: 256, march: {}, ...JSON.parse(process.argv[2] ?? '{}') } as { class: 'remnants' | 'wind' | 'planetary' | 'bench'; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; /** A file of shells to draw in the place of the scene's (src/engine/study/shells.json). */ records?: string; march: Record<string, string> };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
-const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
+const ctx = generateGalaxyScene(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
 const shells = want.records ? Object.values(JSON.parse(readFileSync(want.records, 'utf8')) as Record<string, { shells: Shell[] }>).flatMap(o => o.shells) : ctx.remnants!.shells, wind = (s: Shell) => s.id[0] === 'w';
 const objects = new Map<string, Shell[]>();

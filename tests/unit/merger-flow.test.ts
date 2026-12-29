@@ -1,33 +1,33 @@
 import { VolumeKind } from '../../src/makers/galaxy/types';
 import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { emissionSettings, generateGalaxySplats, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { emissionSettings, generateGalaxy, generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import {
-  collideDust, deformSplatRange, newMapSample, quatToMat3, symEigen3, type DeformationMap,
+  collideDust, deformSourceRange, newMapSample, quatToMat3, symEigen3, type DeformationMap,
 } from '../../src/makers/galaxy/scene/deformation';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
 import { evaluateDynamicalMerger } from '../../src/makers/galaxy/sim/merger-sim';
 import { orbitRotationMatrix } from '../../src/core/camera';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS, SourceArchetype, SourceComponent, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
 
-// Splats in a merger must follow the flow that carries them, and the timeline must move them
+// Sources in a merger must follow the flow that carries them, and the timeline must move them
 // continuously. Every check here measures the output buffer or the map's own positions, never the
 // covariance code under test, so it would catch crossed dust sticks, H II ellipses left in the
-// progenitor's orientation, opaque chips and splats that jump between frames.
+// progenitor's orientation, opaque chips and sources that jump between frames.
 
-const F = RADIATIVE_SPLAT_3D_FLOATS;
-type Buf = { splats: Float32Array; count: number };
+const F = SOURCE_FLOATS;
+type Buf = { sources: Float32Array; count: number };
 
 const PRESETS = ['antennae_merger', 'merger_parallel_tails', 'merger_coalescing', 'merger_minor'] as const;
 const scenario = (id: string, mTime: number) => ({ ...structuredClone(findScenario(id).params), mTime });
 const antennae = (mTime: number) => scenario('antennae_merger', mTime);
 const emitScene = (id: string, mTime: number): Buf => {
-  const g = generateProceduralSplats(scenario(id, mTime));
-  return { splats: g.splats.slice(), count: g.count };
+  const g = generateGalaxyScene(scenario(id, mTime), { sampleColumns: true });
+  return { sources: g.sources.slice(), count: g.count };
 };
 const emit = (mTime: number): Buf => emitScene('antennae_merger', mTime);
 const softplus = (x: number) => (x > 30 ? x : Math.log1p(Math.exp(x)));
-const wordsOf = (b: Buf) => new Uint32Array(b.splats.buffer, b.splats.byteOffset, b.count * F);
+const wordsOf = (b: Buf) => new Uint32Array(b.sources.buffer, b.sources.byteOffset, b.count * F);
 const f16 = (h: number): number => {
   const s = h & 0x8000 ? -1 : 1, e = (h >>> 10) & 31, m = h & 1023;
   return e === 0 ? s * 2 ** -14 * m / 1024 : e === 31 ? NaN : s * 2 ** (e - 15) * (1 + m / 1024);
@@ -37,7 +37,7 @@ const quantile = (a: number[], q: number): number => {
   return b[Math.min(b.length - 1, Math.floor(q * b.length))]!;
 };
 
-/** Sorted axes of splat i: major direction and sizes (descending). */
+/** Sorted axes of source i: major direction and sizes (descending). */
 function axes(buf: Float32Array, i: number) {
   const o = i * F;
   const R = quatToMat3(buf[o + 8]!, buf[o + 9]!, buf[o + 10]!, buf[o + 11]!, new Float64Array(9));
@@ -51,7 +51,7 @@ const angleDeg = (a: number[], b: number[]): number => {
   return (Math.acos(Math.min(1, c)) * 180) / Math.PI;
 };
 
-/** Per persistent splat id: speed and acceleration over three consecutive frames. */
+/** Per persistent source id: speed and acceleration over three consecutive frames. */
 function temporal(p: Buf, c: Buf, n: Buf) {
   const index = (b: Buf) => {
     const w = wordsOf(b);
@@ -70,15 +70,15 @@ function temporal(p: Buf, c: Buf, n: Buf) {
     }
     let v2 = 0, a2 = 0;
     for (let d = 0; d < 3; d++) {
-      v2 += ((n.splats[k * F + d]! - p.splats[j * F + d]!) / 2) ** 2;
-      a2 += (n.splats[k * F + d]! - 2 * c.splats[i * F + d]! + p.splats[j * F + d]!) ** 2;
+      v2 += ((n.sources[k * F + d]! - p.sources[j * F + d]!) / 2) ** 2;
+      a2 += (n.sources[k * F + d]! - 2 * c.sources[i * F + d]! + p.sources[j * F + d]!) ** 2;
     }
     speed.push(Math.sqrt(v2));
     acc.push(Math.sqrt(a2));
     // Relative change of light (the word holds the inverse softplus of it: near-linear for bright rows).
     const light = (x: number) => x > 20 ? Math.log(x) : Math.log(Math.log1p(Math.exp(x)));
-    if (Math.max(n.splats[k * F + 12]!, c.splats[i * F + 12]!) > -12) amp.push(Math.abs(light(n.splats[k * F + 12]!) - light(c.splats[i * F + 12]!)));
-    const A = axes(c.splats, i), B = axes(n.splats, k);
+    if (Math.max(n.sources[k * F + 12]!, c.sources[i * F + 12]!) > -12) amp.push(Math.abs(light(n.sources[k * F + 12]!) - light(c.sources[i * F + 12]!)));
+    const A = axes(c.sources, i), B = axes(n.sources, k);
     if (A.s[0]! > 1.5 * A.s[1]!) turn.push(angleDeg(A.major, B.major));
   }
   return { missing, speed99: quantile(speed, 0.99), acc99: quantile(acc, 0.99), amp99: quantile(amp, 0.99), turn99: quantile(turn, 0.99) };
@@ -108,13 +108,13 @@ function flowStretch(map: DeformationMap, px: number, py: number) {
   return { dir: [0, 1, 2].map((k) => e[0]! * u[k]! + e[1]! * v[k]!), shear: 0.5 * Math.log(l1 / l2) };
 }
 
-describe('merger flow: splats follow the tidal stream and move continuously', () => {
+describe('merger flow: sources follow the tidal stream and move continuously', () => {
   it.each([6, 10, 14, 18, 22])('is temporally coherent at mTime %d: persistent ids, no jumps, no blinking', (t) => {
     const r = temporal(emit(t - 0.035), emit(t), emit(t + 0.035));
     console.log(`mTime ${t}: speed99 ${r.speed99.toFixed(3)}, acc99 ${r.acc99.toFixed(3)} per frame, ` +
       `|d log amp|99 ${r.amp99.toFixed(3)}, turn99 ${r.turn99.toFixed(1)} deg`);
     expect(r.missing).toBe(0);
-    // One display frame of the playing timeline, in world units (the discs are ~10 across). A splat
+    // One display frame of the playing timeline, in world units (the discs are ~10 across). A source
     // moves with its material: no packet jumps across the stream between frames, and its velocity
     // is nearly constant. Sampling a torn or phase-mixed pattern moved packets by whole world units.
     expect(r.speed99).toBeLessThan(0.15);
@@ -145,11 +145,11 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     const params = scenario(id, mTime);
     const scene = buildGalaxyScene(params);
     const parts = scene.galaxies.map(({ spec, map }) => {
-      const canon = generateGalaxySplats(spec.params, undefined, emissionSettings(params, scene, spec.params));
-      const out = canon.splats.slice();
+      const canon = generateGalaxy(spec.params, { sampleColumns: true }, emissionSettings(params, scene, spec.params));
+      const out = canon.sources.slice();
       const flowDisturbance = new Float32Array(canon.count);
-      deformSplatRange(out, new Uint32Array(out.buffer), 0, canon.count, map!, flowDisturbance);
-      return { map: map!, canon: { splats: canon.splats, count: canon.count }, out: { splats: out, count: canon.count, flowDisturbance } };
+      deformSourceRange(out, new Uint32Array(out.buffer), 0, canon.count, map!, flowDisturbance);
+      return { map: map!, canon: { sources: canon.sources, count: canon.count }, out: { sources: out, count: canon.count, flowDisturbance } };
     });
     collideDust(parts.map((p) => p.out));
     return parts;
@@ -163,12 +163,12 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       const w = wordsOf(canon);
       const stream: { x: number[]; d: number[]; s: number; e: number }[] = [];
       for (let i = 0; i < canon.count; i++) {
-        if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-        const flow = flowStretch(map, canon.splats[i * F]!, canon.splats[i * F + 1]!);
+        if (metaArchetype(w[i * F + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
+        const flow = flowStretch(map, canon.sources[i * F]!, canon.sources[i * F + 1]!);
         if (flow.shear < 0.8) continue;
-        const ax = axes(out.splats, i);
+        const ax = axes(out.sources, i);
         angles.push(angleDeg(ax.major, flow.dir));
-        stream.push({ x: [out.splats[i * F]!, out.splats[i * F + 1]!, out.splats[i * F + 2]!], d: ax.major, s: ax.s[0]!, e: ax.s[0]! / ax.s[1]! });
+        stream.push({ x: [out.sources[i * F]!, out.sources[i * F + 1]!, out.sources[i * F + 2]!], d: ax.major, s: ax.s[0]!, e: ax.s[0]! / ax.s[1]! });
       }
       for (let i = 0; i < stream.length; i++) {
         for (let j = i + 1; j < stream.length; j++) {
@@ -205,11 +205,11 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         const w = wordsOf(canon);
         const c0 = newMapSample(), a = newMapSample();
         for (let i = 0; i < canon.count; i++) {
-          if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-          const px = canon.splats[i * F]!, py = canon.splats[i * F + 1]!, pz = canon.splats[i * F + 2]!;
+          if (metaArchetype(w[i * F + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
+          const px = canon.sources[i * F]!, py = canon.sources[i * F + 1]!, pz = canon.sources[i * F + 2]!;
           map.map(px, py, pz, false, c0, false, 'gas', 0);
           if ((c0.relax ?? 0) > 0.05) continue;
-          const ax = axes(out.splats, i);
+          const ax = axes(out.sources, i);
           if (ax.s[0]! < 2 * ax.s[1]!) continue;
           const J = c0.J;
           const jx = [J[0]!, J[3]!, J[6]!], jy = [J[1]!, J[4]!, J[7]!];
@@ -226,7 +226,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
           let worst = 0;
           for (const sg of [1, -1]) {
             map.map(px + sg * u[0]!, py + sg * u[1]!, pz, false, a, true);
-            const d = [0, 1, 2].map((k) => a.x[k]! - out.splats[i * F + k]!);
+            const d = [0, 1, 2].map((k) => a.x[k]! - out.sources[i * F + k]!);
             const along = d[0]! * ax.major[0]! + d[1]! * ax.major[1]! + d[2]! * ax.major[2]!;
             worst = Math.max(worst, Math.sqrt(Math.max(d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2 - along * along, 0)));
           }
@@ -252,17 +252,17 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     const outs = placed(mTime, id).map((p) => p.out);
     const c = [0, 0, 0];
     let cn = 0;
-    for (const b of outs) for (let i = 0; i < b.count; i++, cn++) for (let k = 0; k < 3; k++) c[k] = c[k]! + b.splats[i * F + k]!;
+    for (const b of outs) for (let i = 0; i < b.count; i++, cn++) for (let k = 0; k < 3; k++) c[k] = c[k]! + b.sources[i * F + k]!;
     for (let k = 0; k < 3; k++) c[k] = c[k]! / cn;
     const R = new Float64Array(9);
     for (const b of outs) {
       const w = wordsOf(b);
       for (let i = 0; i < b.count; i++) {
         const o = i * F;
-        if (metaArchetype(w[o + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
+        if (metaArchetype(w[o + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
         const tau = f16(w[o + 14]! & 0xffff);
-        const s = [b.splats[o + 4]!, b.splats[o + 5]!, b.splats[o + 6]!];
-        quatToMat3(b.splats[o + 8]!, b.splats[o + 9]!, b.splats[o + 10]!, b.splats[o + 11]!, R);
+        const s = [b.sources[o + 4]!, b.sources[o + 5]!, b.sources[o + 6]!];
+        quatToMat3(b.sources[o + 8]!, b.sources[o + 9]!, b.sources[o + 10]!, b.sources[o + 11]!, R);
         // Projected covariance P R diag(s^2) R^T P^T and centre.
         const PR = [0, 1].map((a) => [0, 1, 2].map((k) => Rv[a * 3]! * R[k]! + Rv[a * 3 + 1]! * R[3 + k]! + Rv[a * 3 + 2]! * R[6 + k]!));
         const sxx = [0, 1, 2].reduce((acc, k) => acc + PR[0]![k]! ** 2 * s[k]! ** 2, 0);
@@ -272,7 +272,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         if (!(det > 0)) continue;
         const sorted = [...s].sort((x, y) => x - y);
         const amp = (tau * sorted[1]! * sorted[2]!) / Math.sqrt(det);
-        const x = [0, 1, 2].map((k) => b.splats[o + k]! - c[k]!);
+        const x = [0, 1, 2].map((k) => b.sources[o + k]! - c[k]!);
         const u = Rv[0]! * x[0]! + Rv[1]! * x[1]! + Rv[2]! * x[2]!, v = Rv[3]! * x[0]! + Rv[4]! * x[1]! + Rv[5]! * x[2]!;
         const r = 3 * Math.sqrt(Math.max(sxx, syy));
         const i0 = Math.max(0, Math.floor((u - r + half) / px)), i1 = Math.min(N - 1, Math.ceil((u + r + half) / px));
@@ -326,17 +326,17 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       const w = wordsOf(canon);
       for (let i = 0; i < canon.count; i++) {
         const arch = metaArchetype(w[i * F + 3]!);
-        if (arch !== SplatArchetype.HII_NEBULA && arch !== VolumeKind.CLUSTER) continue;
-        const c = axes(canon.splats, i);
+        if (arch !== SourceArchetype.HII_NEBULA && arch !== VolumeKind.CLUSTER) continue;
+        const c = axes(canon.sources, i);
         if (c.s[0]! < 1.3 * c.s[1]!) continue;
         // The canonical major axis carried by the flow, from the map's positions alone.
-        const px = canon.splats[i * F]!, py = canon.splats[i * F + 1]!, h = 0.01;
+        const px = canon.sources[i * F]!, py = canon.sources[i * F + 1]!, h = 0.01;
         const a = newMapSample(), b = newMapSample();
         map.map(px + h * c.major[0]!, py + h * c.major[1]!, 0, false, a, true);
         map.map(px - h * c.major[0]!, py - h * c.major[1]!, 0, false, b, true);
         const carried = [0, 1, 2].map((k) => a.x[k]! - b.x[k]!);
         if (flowStretch(map, px, py).shear < 0.5) continue;
-        const o = axes(out.splats, i);
+        const o = axes(out.sources, i);
         angles.push(angleDeg(o.major, carried));
         // Emitted sizes are kept: no shear history for objects younger than the encounter.
         expect(o.s[0]! / o.s[1]!).toBeCloseTo(c.s[0]! / c.s[1]!, 3);
@@ -354,8 +354,8 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     for (const { map, canon, out } of placed(mTime)) {
       const w0 = wordsOf(canon), w1 = wordsOf(out);
       for (let i = 0; i < canon.count; i++) {
-        if (metaArchetype(w0[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-        const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
+        if (metaArchetype(w0[i * F + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
+        const a = axes(canon.sources, i).s, b = axes(out.sources, i).s;
         const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
         before += t0 * a[0]! * a[1]! * map.scale * map.scale;
         after += t1 * b[0]! * b[1]!;
@@ -381,10 +381,10 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       for (const { map, canon, out } of placed(mTime, id)) {
         const w0 = wordsOf(canon), w1 = wordsOf(out);
         for (let i = 0; i < canon.count; i++) {
-          if (metaArchetype(w0[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
+          if (metaArchetype(w0[i * F + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
           const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
           if (t0 <= 1 || t1 <= 1) continue;
-          const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
+          const a = axes(canon.sources, i).s, b = axes(out.sources, i).s;
           // The emitted core is floored at the compression the design allows (tau x 1.25): the
           // width sqrt(2 ln tau) is singular at tau -> 1, where a packet going from tau 1.00 to
           // 1.03 read as 6x growth while its opaque core stayed a quarter of its width.
@@ -413,8 +413,8 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     const c = late.core0;
     const pts: number[][] = [];
     for (let i = 0; i < g.count; i++) {
-      if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-      const x = [g.splats[i * F]! - c[0], g.splats[i * F + 1]! - c[1], g.splats[i * F + 2]! - c[2]];
+      if (metaArchetype(w[i * F + 3]!) !== SourceArchetype.FRACTAL_DUST) continue;
+      const x = [g.sources[i * F]! - c[0], g.sources[i * F + 1]! - c[1], g.sources[i * F + 2]! - c[2]];
       if (Math.hypot(x[0]!, x[1]!, x[2]!) < 1.2) pts.push(x);
     }
     const C = new Float64Array(9);
@@ -496,7 +496,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
   });
 
   it('returns tail light to the remnant as the tails disperse (tidal light fraction only)', () => {
-    // Light in TIDAL splats from the interaction to the remnant: the tails thin out as they
+    // Light in TIDAL sources from the interaction to the remnant: the tails thin out as they
     // stretch and their bound part falls back. (Surface brightness along a tail does not yet fall
     // towards its tip: the restricted dynamics collect tail material at the turnaround.)
     for (const id of ['antennae_merger', 'merger_parallel_tails']) {
@@ -506,9 +506,9 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
         let all = 0, tidal = 0;
         for (let i = 0; i < g.count; i++) {
           if (metaArchetype(w[i * F + 3]!) !== VolumeKind.STELLAR) continue;
-          const l = softplus(g.splats[i * F + 12]!);
+          const l = softplus(g.sources[i * F + 12]!);
           all += l;
-          if (metaComponent(w[i * F + 3]!) === SplatComponent.TIDAL) tidal += l;
+          if (metaComponent(w[i * F + 3]!) === SourceComponent.TIDAL) tidal += l;
         }
         return tidal / all;
       };

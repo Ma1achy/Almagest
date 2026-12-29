@@ -1,9 +1,9 @@
 /** Far wings for light so strong that the live kernels' cut would show: telescope-wings.wgsl, by the laws of engine/camera/observe/wings.ts. */
 import shader from '../camera/shaders/telescope-wings.wgsl?raw';
-import floatPlanes from '../volume/shaders/light-planes-float.wgsl?raw';
+import floatPlanes from '../volume/shaders/light-planes.wgsl?raw';
 import packedPlanes from '../volume/shaders/light-planes-packed.wgsl?raw';
 import packedLight from '../volume/shaders/packed-light.wgsl?raw';
-import splatTypes from '../points/shaders/splat-types.wgsl?raw';
+import pointTypes from '../points/shaders/point-types.wgsl?raw';
 import abiWgsl from '../../generated/shaders/abi.wgsl?raw';
 import constantsWgsl from '../../generated/shaders/constants.wgsl?raw';
 import type { PhysicalCameraConfig } from '../camera/camera-optics';
@@ -17,7 +17,7 @@ const SHOWS = .02;
 const STAGES = ['list_fine', 'list_coarse', 'spread_wings', 'add_wings'] as const;
 
 export const wingsCode = (packed: boolean) => resolveWgslModule('engine/camera/shaders/telescope-wings.wgsl', { 'engine/camera/shaders/telescope-wings.wgsl': shader,
-  'engine/volume/shaders/light-planes-float.wgsl': packed ? packedPlanes : floatPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/splat-types.wgsl': splatTypes,
+  'engine/volume/shaders/light-planes.wgsl': packed ? packedPlanes : floatPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/point-types.wgsl': pointTypes,
   'generated/shaders/abi.wgsl': abiWgsl, 'generated/shaders/constants.wgsl': constantsWgsl });
 
 /** The layout and the four shaders, one set a device and plane format. */

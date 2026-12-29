@@ -1,5 +1,6 @@
 import { absolutePitchOffset, stellarBudget, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
+import { PRESETS } from '../../engine/config';
+import { smoothstep01 } from './subsystems/galaxy-field';
 import type {
   ObsState,
   ProceduralGalaxyParams,
@@ -146,7 +147,6 @@ export function fromVotesPhotometricFull(
     acant: frac('t11_arms_number', 'a37_cant_tell', 0.05),
   };
 
-  const budgets = tierBudgets(qualityTier);
   const rr = mulberry32(seed * 101 + 9);
   const qIn = clamp(extras.q ?? 0.76, 0.12, 1.0);
   const paIn = Math.round(extras.pa ?? 18);
@@ -165,8 +165,8 @@ export function fromVotesPhotometricFull(
 
   const params: ProceduralGalaxyParams = {
     seed,
-    nStellar: budgets.nStellarMacro,
-    nDustEmit: budgets.nDustMacro,
+    nStellar: PRESETS.spiral.nStellar,
+    nDustEmit: PRESETS.spiral.nDustEmit,
     nFgStars: 0,
     bulge: 0.22,
     bulgeSize: 0.28,
@@ -255,7 +255,7 @@ export function fromVotesPhotometricFull(
     params.halo = 0.14;
     params.knots = 0.0;
     params.dust = smoothDust;
-    params.nDustEmit = smoothDust > 0.02 ? Math.round(budgets.nDustMacro * 0.45) : 0;
+    params.nDustEmit = smoothDust > 0.02 ? Math.round(PRESETS.spiral.nDustEmit * 0.45) : 0;
     params.gcSwarm = 0.68;
     inclDeg = isCigar ? 86 : 68;
   } else if (v.edge > 0.5) {
@@ -395,5 +395,3 @@ export interface Gz2ArchetypeRecord {
   extras: Gz2CatalogExtras;
   votesRaw: Record<string, number>;
 }
-
-export { GZ2_PEAK_VOTE_ARCHETYPES } from './vote-archetypes';

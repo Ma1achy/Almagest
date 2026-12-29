@@ -1,7 +1,7 @@
 const P='/src/';
 const {buildGalaxyStructureContext}=await import(P+'makers/galaxy/subsystems/galaxy-field');
 const {findScenario}=await import(P+'makers/galaxy/presets');
-const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {generateGalaxyScene}=await import(P+'makers/galaxy/procedural');
 const {associationClock}=await import(P+'makers/galaxy/subsystems/star-clusters');
 const {vtDustField}=await import(P+'engine/volume/fill-tables');
 const {dustField}=await import(P+'makers/galaxy/physics/dust/field');
@@ -9,7 +9,7 @@ const {molecularSite,random,cloudCatalogue}=await import(P+'makers/galaxy/physic
 const {verticalAt}=await import(P+'makers/galaxy/physics/gas/vertical');
 for(const id of ['milky_way','spiral']){
  const params=findScenario(id)!.params;
- const g=generateProceduralSplats(params,{obRootDonorSceneRevision:'x'});
+ const g=generateGalaxyScene(params,{obRootDonorSceneRevision:'x'});
  const d=g.obRootDonors!; const ctx=buildGalaxyStructureContext(params), gas=ctx.gas!, t=gas.tables;
  console.log(id,'nStellar',params.nStellar,'donors',d.length,'kpc/u',gas.kpcPerUnit,'mH2',t.mH2,'depl',t.depletion,'SFR',t.mH2/t.depletion);
  let m=0,y=0;const seed=params.seed>>>0;const n=Math.round(params.nStellar*.135);

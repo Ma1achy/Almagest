@@ -66,7 +66,7 @@ const device = () => { const one = {
   createSampler: () => thing({ resourceKind: 'sampler' }), createBindGroup: bindGroup, createQuerySet: () => thing(), createCommandEncoder: () => thing(), createRenderBundleEncoder: () => thing(),
 }; return one; };
 
-const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), envFile: false, logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-moves-${process.pid}`),
+const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), configLoader: 'runner', envFile: false, logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-moves-${process.pid}`),
   plugins: [{ name: 'who binds', enforce: 'post', transform: (code, id) => id.startsWith(`${root}/src/`) && code.includes('.createBindGroup(')
     ? { code: code.replace(GROUPS, (call, at) => { const place = `${id.slice(root.length + 1)}: ${code.slice(at, at + 160).replace(/\s+/g, ' ')}#${[...code.slice(0, at).matchAll(GROUPS)].length + 1}`; groupPlaces.add(place); return `.groupsAt(${JSON.stringify(place)})${call}`; }), map: null } : null },
   { name: 'who asks', enforce: 'post', transform: (code, id) => id.startsWith(`${root}/src/`) && MAKES.test(code)

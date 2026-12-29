@@ -20,7 +20,6 @@ import {
   type MergerFlowLattice,
   type MergerProgenitorInputs,
 } from '../sim/merger-sim';
-import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import type { NodeFrame } from './frame';
 import { displacedParts, isDisplaced } from './displaced';
@@ -135,15 +134,15 @@ const ELLIPTICAL_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   gcSwarm: 0.88,
 };
 
-/** Apply the tier minimum before splitting, even when the preset starts with no dust. */
 export function sceneDustBudget(p: ProceduralGalaxyParams, exact: boolean): number {
-  const floor = exact ? 0 : tierBudgets(p.qualityTier, Math.round(p.nStellar) <= 3500).nDustMacro;
+  // source: original scrub and desktop sample counts in engine/config.ts, for row-based seeds.
+  const floor = exact ? 0 : Math.round(p.nStellar) <= 3500 ? 1600 : 4600;
   return Math.max(Math.round(p.nDustEmit), floor);
 }
 
 /**
  * Adaptor: scene parameters + the shared progenitor inputs -> one plain isolated `GalaxySpec`
- * parameter set per progenitor. Light and splat budgets split by stellar mass.
+ * parameter set per progenitor. Light and source budgets split by stellar mass.
  */
 export function mergerProgenitorParams(
   p: ProceduralGalaxyParams,
@@ -330,7 +329,7 @@ export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   const budgeted = { ...params, nDustEmit: sceneDustBudget(params, Math.round(params.nStellar) <= 1800) };
   const galaxies: PlacedGalaxy[] = ([0, 1] as const).map((g) => {
     const specParams = mergerProgenitorParams(budgeted, g, inputs);
-    // The emitters' clock is held at the preset moment across the timeline. Canonical splats are
+    // The emitters' clock is held at the preset moment across the timeline. Canonical sources are
     // the material labels of the flow map; letting the arm pattern, association drift and
     // generations move them as mTime plays slid them through torn and phase-mixed regions of the
     // map, where a tiny canonical step is a large jump. Motion comes from the map; the young

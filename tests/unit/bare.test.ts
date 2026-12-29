@@ -2,19 +2,53 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { stillLoading } from '../../src/app/bench/places';
 import { bareReading, pictureMode } from '../../src/app/bare-picture';
 import { defaultCamera } from '../../src/core/camera';
-import { simulated } from './bare-device';
 import type { BareAnswer, BareRequest } from '../../src/engine/bare-choice';
 import { FlatHost, FlatScene } from '../../src/engine/flat';
 import { RenderResources } from '../../src/engine/renderer';
 import { RendererOwner } from '../../src/engine/renderer-owner';
-import type { StageRequest } from '../../src/session/old-stage/around';
-import { bareParts } from '../../src/session/old-stage/parts';
+import { bareParts } from '../../src/session/bare/parts';
 import { runFrameLoop } from '../../src/session/frame-loop';
 import { defaultSessionState, RendererSession } from '../../src/session/renderer-session';
 import { GLYPHS } from '../../src/ui/dots';
 import { flightFrames } from '../../src/universe/scene-frames';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function simulated(timestamps = false) {
+  const draw = vi.fn(), submit = vi.fn(), write = vi.fn(), pipeline = vi.fn(async (_: GPURenderPipelineDescriptor) => ({ getBindGroupLayout: () => ({}) }));
+  const pass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), draw, end: vi.fn() };
+  const encoder = { beginRenderPass: vi.fn(() => pass), finish: vi.fn(), resolveQuerySet: vi.fn(), copyBufferToBuffer: vi.fn(), copyTextureToTexture: vi.fn() };
+  const texture = { createView: () => ({}), destroy: vi.fn() };
+  const context = { configure: vi.fn(), unconfigure: vi.fn(), getCurrentTexture: () => texture };
+  const canvas = { width: 0, height: 0, getContext: (kind: string) => kind === 'webgpu' ? context : null } as unknown as HTMLCanvasElement;
+  const features = new Set(timestamps ? ['timestamp-query'] : []);
+  const limits = { maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20 };
+  const buffers = vi.fn(({ size, label }: GPUBufferDescriptor) => ({ size, label, destroy: vi.fn(), mapAsync: async () => {},
+    unmap: vi.fn(), getMappedRange: () => new BigUint64Array([2000000n, 3250000n]).buffer }));
+  const device = {
+    lost: new Promise(() => {}), features, limits, addEventListener: vi.fn(), destroy: vi.fn(),
+    pushErrorScope: vi.fn(), popErrorScope: async () => null,
+    createShaderModule: vi.fn(), createRenderPipelineAsync: pipeline, createBuffer: buffers,
+    createBindGroup: vi.fn(), createTexture: ({ size }: { size: number[] }) => ({ ...texture, width: size[0], height: size[1] }), createCommandEncoder: () => encoder, createQuerySet: () => ({ destroy: vi.fn() }),
+    queue: { submit, writeBuffer: write, onSubmittedWorkDone: async () => {} },
+  };
+  const requestAdapter = vi.fn(async () => ({ limits, features, requestDevice: async () => device }));
+  vi.stubGlobal('navigator', { gpu: { requestAdapter, getPreferredCanvasFormat: () => 'bgra8unorm' } });
+  vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16 });
+  vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1 });
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  const sent: BareRequest[] = [];
+  class TestWorker {
+    onmessage!: (event: { data: BareAnswer }) => void;
+    postMessage(message: BareRequest) { sent.push(structuredClone(message)); }
+    terminate = vi.fn();
+    constructor() { worker = this; }
+  }
+  let worker: TestWorker;
+  vi.stubGlobal('Worker', TestWorker);
+  const deliver = (data: BareAnswer) => worker.onmessage({ data });
+  return { canvas, device: device as unknown as GPUDevice, submit, write, draw, pipeline, buffers, encoder, sent, deliver, requestAdapter };
+}
 
 it('submits one draw per kind, stays still, uploads one changed mark and only the camera when moving', async () => {
   const { canvas, device, submit, write, draw, pipeline, buffers } = simulated();
@@ -44,7 +78,7 @@ it('submits one draw per kind, stays still, uploads one changed mark and only th
   write.mockClear();
   camera.width++;
   expect(render(1)).toBe(true);
-  expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ label: 'Flat view' }), 0, expect.any(ArrayBuffer), 0, 96);
+  expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ label: 'Flat view' }), 0, expect.any(ArrayBuffer), 0, 80);
   expect(buffers).toHaveBeenCalledTimes(5);
   host.destroy();
 });
@@ -128,7 +162,6 @@ it('reads the single pass timestamps asynchronously without waiting for a sample
 
 it('starts a Bare session without any photograph resources and selects real cells and stars on demand', async () => {
   const { canvas, pipeline, buffers, sent, deliver, submit } = simulated();
-  const hierarchy = vi.spyOn(RenderResources, 'createHierarchy');
   const build = vi.spyOn(RenderResources.prototype, 'build');
   const picture = pictureMode(new URLSearchParams('bare=1'));
   const session = await RendererSession.create(canvas, () => {
@@ -142,15 +175,18 @@ it('starts a Bare session without any photograph resources and selects real cell
   expect(stillLoading(session)).toEqual(['selection']);
   expect(sent.length).toBe(1);
   expect(submit).not.toHaveBeenCalled();
-  const first: StageRequest = sent[0]!;
+  const first = sent[0]!;
   first.catalogue = new Float64Array([1, 2, 3]);
   const answer = vi.fn((data: BareAnswer) => deliver(structuredClone(data)));
   const scope = { onmessage: null! as (event: { data: BareRequest }) => void, postMessage: answer };
   vi.stubGlobal('self', scope);
-  await import('../../src/session/old-stage/stage.worker');
+  await import('../../src/session/bare/worker');
   scope.onmessage({ data: first });
-  expect(answer.mock.calls.map(([a]) => a.coarse)).toEqual([true, false]);
-  const result = answer.mock.calls[1]![0];
+  const result = answer.mock.calls[0]![0];
+  expect(result.base).toBeInstanceOf(Uint32Array);
+  expect(result.base!.byteLength).toBe(result.stars!.baseStarCount * 48);
+  expect(result.dynamic!.byteLength).toBe(result.stars!.dynamicPrimCount * 48);
+  expect([...renderer.heldStars()].map(b => b.byteLength)).toEqual([result.base!.byteLength, result.dynamic!.byteLength]);
   expect(result.visited).toBeGreaterThan(0);
   expect(result.galaxies).toBe(1);
   expect(first.viewChanged).toBe(true);
@@ -170,18 +206,18 @@ it('starts a Bare session without any photograph resources and selects real cell
   session.markDirty();
   await Promise.resolve();
   session.frame(4);
-  expect((sent[1]! as StageRequest).params).toBeUndefined();
+  expect(sent[1]!.params).toBeUndefined();
   scope.onmessage({ data: sent[1]! });
-  expect(answer.mock.calls[2]![0].tree!.nodes.length).toBeGreaterThan(0);
-  expect(answer.mock.calls[2]![0].edits[2]).toBeUndefined();
+  expect(answer.mock.calls[1]![0].tree!.nodes.length).toBeGreaterThan(0);
+  expect(answer.mock.calls[1]![0].edits[2]).toBeUndefined();
   session.frame(5);
   expect(renderer.flat!.numbers.galaxies).toBe(1);
   expect(bareReading(renderer.flat!)).toContain('bytes written');
   scope.onmessage({ data: { ...sent[1]!, viewChanged: false } });
-  expect(answer.mock.calls[3]![0].edits.every(row => !row)).toBe(true);
-  expect(answer.mock.calls[3]![0].dynamic).toBeUndefined();
+  expect(answer.mock.calls[2]![0].edits.every(row => !row)).toBe(true);
+  expect(answer.mock.calls[2]![0].dynamic).toBeUndefined();
   expect(build).not.toHaveBeenCalled();
-  expect(hierarchy).not.toHaveBeenCalled();
+  expect(RenderResources).not.toHaveProperty('createHierarchy');
   expect(pipeline.mock.calls.map(([p]) => p.label)).toEqual(['Patches', 'Lines', 'Marks', 'Letters']);
   expect(buffers.mock.calls.map(([b]) => b.label)).toEqual(['Flat view', 'Marks', 'Patches', 'Lines', 'Letters']);
   renderer.gpu.close();
@@ -191,7 +227,6 @@ it('changes picture on the same device and leaves the photographic path as the d
   const { canvas, requestAdapter } = simulated();
   const build = vi.fn(), dispose = vi.fn();
   class Photo {
-    static createHierarchy = vi.fn();
     build = build;
     dispose = dispose;
   }

@@ -1,7 +1,7 @@
-import { metaArchetype, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../../generated/abi';
+import { metaArchetype, SOURCE_FLOATS, SourceArchetype, Word } from '../../generated/abi';
 import { VtPrimKind } from './layout';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
-import type { VtPrimSource } from './prim-source';
+import type { VtPrimSource } from './prims';
 
 /** Compact complexes from emitIonisedGas. Their packet is the coeval
  * continuum and its H II light in one SED, evaluated in the active band
@@ -11,8 +11,8 @@ export function clusterPrims(records: Float32Array, count: number): VtPrimSource
   const words = new Uint32Array(records.buffer, records.byteOffset, records.length);
   const out: VtPrimSource[] = [];
   for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.HII_NEBULA) continue;
+    const o = i * SOURCE_FLOATS;
+    if (metaArchetype(words[o + Word.meta]!) !== SourceArchetype.HII_NEBULA) continue;
     // The upper half of spec23 is microDetail. Compact gas has detail >= 2.
     const detail = words[o + Word.spec23]! >>> 16;
     if (detail < 0x4000 || detail >= 0x7c00) continue;

@@ -138,7 +138,7 @@ def _ext(eye, B, p, w, h, L, T, opt, X, rad, px, py, half, n):
     return s.sum() * (2 * half / n) ** 2 / (math.pi * rad * rad)
 
 
-def splat(img, im, cnt, stars, planck, size=0.75, gain=1.0, g=1.0, halo=0.0):
+def deposit(img, im, cnt, stars, planck, size=0.75, gain=1.0, g=1.0, halo=0.0):
     """Draw images through a pixel-integrated Gaussian of rms `size` px, plus a faint wide halo."""
     h, w, _ = img.shape
     for i in range(len(stars)):

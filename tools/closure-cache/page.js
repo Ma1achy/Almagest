@@ -74,7 +74,7 @@ const frame = pose => draw(st.params, pose, st.obs, false, false, false, undefin
 const f0 = o.frameCtx; let frozen = false, wantMeter = f0.runAutoExposure
 Object.defineProperty(f0, 'runAutoExposure', { configurable: true, get: () => !frozen && wantMeter, set: x => { wantMeter = x } })
 const units = d.encodeUnits
-const refining = t => !t || t.hierarchy?.spawnsThisFrame > 0 || t.starfield?.budgetExhausted || t.starfield?.fadingIn
+const refining = t => !t || t.starfield?.budgetExhausted || t.starfield?.fadingIn
 // Frames whose marches are left out must not teach the submit clock that a march is free: it would put a
 // whole still, seconds of work, in one submit, and macOS then ends the GPU process.
 async function unmarched(run) {

@@ -5,9 +5,9 @@ import {
   createFrameContext,
   composeDisplayPass,
   displayGraph,
+  filterGraph,
   fixtureGraph,
   linearGraph,
-  lodWarmupGraph,
   type FrameBindings,
   type FrameContext,
 } from '../../src/engine/gpu/frame-graph';
@@ -16,7 +16,7 @@ import { PassGraph, type PassDecl, type TimedContext } from '../../src/engine/gp
 /** Each GPU object is a string tag so a trace reads as the commands encoded. */
 function fakeBindings(): FrameBindings {
   const names = [
-    'lodPipe', 'clearTilesPipe', 'clearBg', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
+    'clearTilesPipe', 'clearBg', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
     'shortSortPipe', 'shortSortBg', 'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
@@ -24,7 +24,6 @@ function fakeBindings(): FrameBindings {
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
   b.rasterBg = ['rasterBg'];
-  b.lodPassBgs = ['lodBg0', 'lodBg1', 'lodBg2', 'lodBg3', 'lodBg4'];
   // The dust volume encodes its own passes; the trace shows its timed march.
   b.dustVolume = {
     encode: (enc: GPUCommandEncoder, _slots: number, deposit?: GPUComputePassTimestampWrites,
@@ -92,14 +91,27 @@ const ALL_ON = {
 };
 
 describe('frame graphs', () => {
+  it.each([0, 1, 64, 65])('dispatches both star passes for only the %i point rows', points => {
+    const trace: string[] = [];
+    const fieldCount = 4338;
+    displayGraph.execute(recordingEncoder(trace), ctx({ fieldCount, activeSlots: points + fieldCount, displayTarget: () => ({} as GPUTextureView) }));
+    if (!points) {
+      expect(trace).not.toContain('  bg0 cullBg');
+      expect(trace).not.toContain('  bg0 scatterBg');
+      expect(trace).not.toContain('  bg0 sortBg');
+      return;
+    }
+    const groups = Math.ceil(points / 64);
+    expect(trace[trace.indexOf('  bg0 cullBg') + 1]).toBe('  dispatch ' + groups);
+    expect(trace[trace.indexOf('  bg0 scatterBg') + 1]).toBe('  dispatch ' + groups + ',32,1');
+  });
+
   it('declare the encode order the renderer had before J2', () => {
-    const lod = [{ passSlot: 0, workgroups: 2 }];
-    expect(displayGraph.plan(ctx({ ...ALL_ON, lodDispatches: lod }))).toEqual([
-      'lod-spawn', ...RADIATIVE, 'compose-display',
+    expect(displayGraph.plan(ctx(ALL_ON))).toEqual([
+      ...RADIATIVE, 'compose-display',
     ]);
     expect(linearGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'compose-linear', 'linear-readback']);
     expect(fixtureGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE.slice(0,-1), 'fixture-readback']);
-    expect(lodWarmupGraph.plan(ctx({ lodDispatches: lod }))).toEqual(['lod-spawn']);
   });
 
   it('draw a star system round the march, and only when the scene holds one', () => {
@@ -124,9 +136,8 @@ describe('frame graphs', () => {
       'fixture-readback',
     ]);
     // No independent lighting or camera-ray integration pass.
-    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('splat-lighting');
+    expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('source-lighting');
     expect(linearGraph.plan(ctx(ALL_ON))).not.toContain('god-ray-march');
-    expect(displayGraph.plan(ctx())).not.toContain('lod-spawn');
   });
 
   it('replays the display bundle only with its original detector bindings', () => {
@@ -156,18 +167,12 @@ describe('frame graphs', () => {
           trace.push('telescope');
         },
       } as unknown as FrameContext['telescope'],
-      lodDispatches: [
-        { passSlot: 0, workgroups: 3 },
-        { passSlot: 1, workgroups: 1 },
-      ],
       displayTarget: () => 'canvasView' as unknown as GPUTextureView,
     });
     const mask = displayGraph.execute(recordingEncoder(trace), c);
     const cp = (ts: number, pipe: string, bg: string, d: string) =>
       [`compute ts${ts}`, `  pipe ${pipe}`, `  bg0 ${bg}`, `  dispatch ${d}`, '  end'];
     expect(trace).toEqual([
-      ...cp(0, 'lodPipe', 'lodBg0', '3'),
-      ...cp(1, 'lodPipe', 'lodBg1', '1'),
       ...cp(5, 'clearTilesPipe', 'clearBg', '1'),
       ...cp(6, 'cullCountPipe', 'cullBg', '16'),
       'compute ts30', '  end', 'compute ts29', '  end',
@@ -188,7 +193,7 @@ describe('frame graphs', () => {
       'render canvasView clear a=1 ts16',
       '  pipe skyDisplayPipe', '  bg0 skyDisplayBg', '  draw 3', '  end',
     ]);
-    const slots = [0, 1, 5, 6, 9, 10, 11, 12, 13, 16, 18, 19, 29, 30];
+    const slots = [5, 6, 9, 10, 11, 12, 13, 16, 18, 19, 29, 30];
     expect(mask).toBe(slots.reduce((m, s) => m | (1 << s), 0));
   });
 
@@ -207,7 +212,7 @@ describe('frame graphs', () => {
     const trace: string[] = [];
     const mask = displayGraph.execute(
       recordingEncoder(trace),
-      ctx({ ...ALL_ON, lodDispatches: [{ passSlot: 0, workgroups: 1 }], displayTarget: () => 'v' as unknown as GPUTextureView }),
+      ctx({ ...ALL_ON, displayTarget: () => 'v' as unknown as GPUTextureView }),
     );
     expect(mask).toBe(0);
     expect(trace.filter((l) => l.includes(' ts'))).toEqual([]);
@@ -259,8 +264,19 @@ describe('pass graph validation', () => {
     expect(() => new PassGraph<TimedContext>('bad', res, passes, taps as Record<string, { resource: string }>)).toThrow(msg);
   });
 
+  it('adds field spectra to the light returned by the point pass in every filter', () => {
+    for (const graph of [displayGraph, linearGraph, fixtureGraph, filterGraph]) {
+      const cull = graph.passes.find(p => p.name === 'cull-count')!;
+      const volume = graph.passes.find(p => p.name.endsWith('dust-volume'))!;
+      expect(cull.reads).not.toContain('fields');
+      expect(cull.writes).toContain('dustEmit');
+      expect(volume.reads).toEqual(expect.arrayContaining(['points', 'fields', 'dustEmit']));
+      expect(volume.writes).toContain('dustEmit');
+    }
+  });
+
   it('declares every frame resource it binds', () => {
-    for (const g of [displayGraph, linearGraph, fixtureGraph, lodWarmupGraph]) {
+    for (const g of [displayGraph, linearGraph, fixtureGraph]) {
       for (const pass of g.passes) {
         for (const r of [...pass.reads, ...pass.writes]) expect(FRAME_RESOURCES).toHaveProperty(r);
       }

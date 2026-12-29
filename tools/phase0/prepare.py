@@ -9,7 +9,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 HERE = Path(__file__).parent
-ROOT = Path("$LAB/galaxy-splat-references")
+ROOT = Path("$LAB/galaxy-source-references")
 GROUND = ROOT / "lanes/ground/data"
 
 

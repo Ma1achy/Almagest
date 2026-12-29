@@ -1,7 +1,7 @@
 import { catalogueKey, RenderResources } from '../../src/engine/renderer';
 import { expect, it, vi } from 'vitest';
 import { EditCache } from '../../src/makers/galaxy/scene/edit-cache';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
@@ -20,7 +20,7 @@ it('evicts by bytes and recency, including when replacing entries', () => {
 it('reuses stellar records across foreground edits and matches a fresh draw byte for byte', () => {
   const field = new CameraStarfieldRefiner();
   const draw = (nFgStars: number, seed: number, refiner = field) => {
-    const model = generateProceduralSplats({...PRESETS.barred, nFgStars, seed});
+    const model = generateGalaxyScene({...PRESETS.barred, nFgStars, seed});
     return refiner.setModel(JSON.stringify([nFgStars, seed]), model.structureCtx,
       model.resolvedStarLum1e6LsunR).baseStars;
   };
@@ -34,7 +34,7 @@ it('reuses stellar records across foreground edits and matches a fresh draw byte
 
 it('replays the isolated base catalogue from the pre-dust worker snapshot', () => {
   let parallel: Float32Array | undefined;
-  const data = generateProceduralSplats(PRESETS.spiral, {
+  const data = generateGalaxyScene(PRESETS.spiral, {
     onBirthsReady(ctx, resolved) {
       const anchors = ctx.anchors.filter(a => a.kind === 1);
       const copy = structuredClone({...ctx, gas: null, anchors, superbubbles: []});
@@ -71,7 +71,7 @@ it('notifies a history hit once, outside the input stack, without dispatching', 
 /** The part of the renderer that asks for scenes, with workers that answer when told. */
 function asks(first = false) {
   const made: { name: string; jobs: { key: string; params: typeof PRESETS.barred }[]; over: boolean; onmessage?: (e: { data: object }) => void }[] = [];
-  vi.stubGlobal('Worker', class { name: string; jobs: never[] = []; over = false; onmessage = undefined; constructor(_: URL, o: { name?: string }) { this.name = o.name ?? 'builder'; made.push(this); } addEventListener() {} postMessage(j: never) { this.jobs.push(j); } terminate() { this.over = true; } });
+  vi.stubGlobal('Worker', class { name: string; jobs: never[] = []; over = false; onmessage = undefined; constructor(_: URL, o: { name?: string }) { this.name = o.name ?? 'builder'; made.push(this); } postMessage(j: never) { this.jobs.push(j); } terminate() { this.over = true; } });
   vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
   const renderer = Object.assign(Object.create(RenderResources.prototype), { history: new EditCache(10), lastParamsEpoch: -1, lastModelKey: 'before', pendingSince: 0, currentData: first ? undefined : { structureCtx: { params: PRESETS.spiral } }, owner: { onOpticsReady: vi.fn() } }) as RenderResources;
   (renderer as unknown as { startBuilder(): void }).startBuilder();

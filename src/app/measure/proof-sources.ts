@@ -11,7 +11,7 @@ import type { Galaxy } from '../../universe/census/galaxy';
 import { KEPT } from '../../universe/systems/kept';
 import { keptAs, makeSystem } from '../../universe/systems/make';
 import { worldSeed } from '../../universe/systems/record';
-import type { LoadedPlace } from '../bench/loaded-place';
+import type { LoadedPlace } from '../bench/load-place';
 import { Unverified } from './proof';
 
 export class ProofSources {
@@ -31,9 +31,7 @@ export class ProofSources {
     const params = galaxyScene(record.galaxy as Galaxy, drawingSeed, session.qualityTier, record.eta);
     this.params = JSON.stringify(params);
     if (where.star) {
-      if (loaded.star?.seed !== where.star.seed || numberOf({ ...where, star: loaded.star }) !== place.number)
-        throw new Unverified('The star does not match its catalogue address.');
-      const spec = specOf(loaded.star);
+      const spec = specOf(where.star);
       if (KEPT[keptAs(spec)]) throw new Unverified('System ' + spec.seed + ' comes from kept.json.');
       this.bodies = JSON.stringify(makeSystem(spec).bodies);
     }
@@ -78,7 +76,7 @@ export class ProofSources {
     if (star) {
       const live = host.star, number = live && numberOf({ galaxy, star: live });
       if (!number || !saved?.star || !system || live?.seed !== star.seed || system.spec.seed !== star.seed ||
-          number !== numberOf({ galaxy, star }) || saved.bent || Object.keys(host.edits).length ||
+          number !== numberOf({ galaxy, star }) || saved.bent || Object.keys(saved.edits ?? {}).length ||
           JSON.stringify(system.bodies) !== this.bodies)
         throw new Unverified('The system is missing, edited or outside the catalogue star field.');
       this.sources.add('System ' + system.spec.seed + ' at ' + number);

@@ -19,7 +19,7 @@ import type { FillPieces } from './fill';
 import { vtCellSize } from '../../universe/lattice';
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRows, VtSysRows, VtPrimKind } from './layout';
 import type { FlowScene } from './flow';
-import { fineCentre, type VtPrimSource } from './prim-source';
+import { fineCentre, type VtPrimSource } from './prims';
 import type { V3 } from './residency';
 import type { CellView } from '../../universe/octree';
 import { TreeFrame } from './tree-frame';
@@ -28,8 +28,7 @@ import { rayParts, unsound } from './sound';
 import { originIn, systemAnchor, viewSystems } from './origin';
 import { Starlight, eyeRows } from './starlight';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
-import { regionScore } from './hii-light';
-import { VtHii } from '../../kinds/nebula/hii-gpu';
+import { regionScore, VtHii } from '../../kinds/nebula/hii-gpu';
 import { sumOn, VtSum, type SumRegion } from '../../kinds/nebula/hii-sum';
 import { VtPn, pnSmooth } from '../../kinds/nebula/pn-gpu';
 import { VtTiles } from './tiles';
@@ -155,9 +154,6 @@ export class VtHost {
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
   /** A scene is being built, or could not be: drawing again shows nothing new until onReady. */
   get awaiting(): boolean { return this.building !== this.sceneKey; }
-  get holding() {
-    return this.awaiting && !this.trouble && (!this.active || this.scene?.records !== this.input?.catalogue?.splats);
-  }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending && !this.study.waiting; }
@@ -167,13 +163,13 @@ export class VtHost {
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
     if (inp.key === this.building) return;
-    this.building = inp.key; this.failed = null;
+    this.building = inp.key;
     this.input = inp;
     // Cluster prims name catalogue records, whose light the march reads from
     // the current catalogue's packets. Until the new tree is ready the old
     // prims would shine with other records' light: leave them out.
     const old = this.scene;
-    if (old && old.records !== inp.catalogue?.splats) {
+    if (old && old.records !== inp.catalogue?.sources) {
       const others = (l: VtPrimSource[]) => l.filter(p => p.kind !== VtPrimKind.CLUSTER);
       old.prims = old.prims.map(others);
       old.fixed = old.fixed.map(others);
@@ -197,7 +193,7 @@ export class VtHost {
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { if (this.turn === turn) { this.failed = `the scene was not built: ${e}`; this.onReady?.(); } console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.turn === turn) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
@@ -471,16 +467,6 @@ export class VtHost {
   /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
   get trouble(): string | null { return this.refused ?? this.failed; }
   /** Galaxies the march reads. */
-  get omitted() {
-    return this.scene && !this.refused ? {
-      nebulaMaps: this.pn.omitted, regionMaps: this.hii.omitted, remnantMaps: this.shells.omitted, cells: this.scene.tree.refused,
-    } : undefined;
-  }
-  get counts(): Record<string, number> {
-    if (!this.scene || this.refused) return {};
-    const regions = this.scene.hii.regions.filter(r => r.row >= 0 && r.share > 0).length;
-    return { galaxies: this.galaxies, regions, remnants: this.scene.shared.shells.prims.length, remnantMaps: this.shells.count, nebulae: this.pn.count };
-  }
   get galaxies(): number { return this.refused ? 0 : this.scene?.content.length ?? 0; }
   private cut = 0; private full: VtTree | null = null;
   private watching = false;

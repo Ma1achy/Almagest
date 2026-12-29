@@ -105,8 +105,8 @@ try {
   for (const [mode, last, lines] of [['ink', 'drawn vs_ribbon fs_ribbon'], ['ink', 'drawn vs_line fs_line', 'grown'], ['chalk', 'drawn vs_band fs_band'], ['oil', 'oil light fs_page'], ['watercolour', 'wash fs_wash'], ['graphite', 'pencil sheet pencil fs_pencil'], ['wash', 'pencil sheet both fs_both']]) states.push({ obs: { drawn: { mode, lines } }, runs: last });
   const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'remnant-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read', 'dark matter', 'dust march, stored flows'];
   await page.evaluate(() => { globalThis.__besideRegion = async (params) => {
-    const [{ generateProceduralSplats }, { frontAge, CLOUD_N }, { hasCrafted }, { spitzer }] = await Promise.all(['makers/galaxy/procedural', 'makers/galaxy/scene/hii-clusters', 'makers/galaxy/physics/nebular/crafted', 'makers/galaxy/physics/nebular/front'].map(f => import(`/src/${f}.ts`)));
-    const ctx = generateProceduralSplats({ ...params }).structureCtx, pc = 1000 * ctx.gas.kpcPerUnit;
+    const [{ generateGalaxyScene }, { frontAge, CLOUD_N }, { hasCrafted }, { spitzer }] = await Promise.all(['makers/galaxy/procedural', 'makers/galaxy/scene/hii-clusters', 'makers/galaxy/physics/nebular/crafted', 'makers/galaxy/physics/nebular/front'].map(f => import(`/src/${f}.ts`)));
+    const ctx = generateGalaxyScene({ ...params }).structureCtx, pc = 1000 * ctx.gas.kpcPerUnit;
     const best = ctx.hii.clusters.filter(c => hasCrafted(ctx.params.seed >>> 0, c.key, frontAge(c).ageMyr)).sort((a, b) => b.q - a.q)[0];
     if (!best) throw new Error('no region with crafted pieces in this galaxy');
     const [x, y, z] = best.centre;

@@ -21,7 +21,7 @@ fn dust_sample(p: vec3<f32>, phase: vec3<f32>, pixel: f32, detail: f32) -> f32 {
       field += micro * dot(c.xy - 0.5, vec2f(0.75, 0.44));
     }
   }
-  // Budget only sub-splat variance. The three filtered bands have
+  // Budget only sub-source variance. The three filtered bands have
   // different powers. Normalise their sum before spending the budget.
   // Measured over 65,536 uniform phases of the filtered RGBA8 bake.
   let variance = 0.0630 + 0.0436 * fine * fine + 0.0319 * micro * micro;

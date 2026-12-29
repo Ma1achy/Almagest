@@ -1,7 +1,7 @@
 // Regions whose 90 % light spheres touch, measured as one region, as an aperture on the sky would take them. argv: sizes.json; GATHER=0 for the old gas
 import { readFileSync } from 'node:fs';
-const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;const Fr=await import(P+'makers/galaxy/physics/nebular/front') as any;
-const c=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:process.env.GATHER!=='0'}).structureCtx,pc=1000*c.gas!.kpcPerUnit,all=c.hii!.clusters as any[],S=new Map((JSON.parse(readFileSync(process.argv[2]!,'utf8')) as any[]).map(x=>[x.id,x]));
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateGalaxyScene}=await import(P+'makers/galaxy/procedural') as any;const Fr=await import(P+'makers/galaxy/physics/nebular/front') as any;
+const c=generateGalaxyScene({...findScenario('milky_way')!.params,gatheredClouds:process.env.GATHER!=='0'}).structureCtx,pc=1000*c.gas!.kpcPerUnit,all=c.hii!.clusters as any[],S=new Map((JSON.parse(readFileSync(process.argv[2]!,'utf8')) as any[]).map(x=>[x.id,x]));
 const q=(a:number[],p:number)=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor(p*(a.length-1))]!;},s3=(a:number[])=>a.length?[.16,.5,.84].map(p=>q(a,p).toPrecision(3)).join('/'):'-';
 // Regions not measured get the median of measured ones of their age: size over the even-gas law, light kept.
 const bins=[0,.5,1,2,3,4,99],bin=(a:number)=>bins.findIndex((b,i)=>a>=b&&a<bins[i+1]!),mid=bins.slice(0,-1).map((_,i)=>{const v=[...S.values()].filter(x=>bin(x.age)===i);return{d90:q(v.map(x=>x.D90/x.even),.5),d50:q(v.map(x=>x.D50/x.even),.5),k:q(v.map(x=>x.kept*x.qH/x.q),.5)};});

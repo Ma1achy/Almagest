@@ -1,5 +1,5 @@
 import { metaArchetype } from '../../../generated/abi';
-import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../types';
+import { SOURCE_FLOATS, VolumeKind, Word } from '../types';
 
 function f16BitsToF32(h: number): number {
   const e = (h >>> 10) & 0x1f, m = h & 0x3ff, s = h & 0x8000 ? -1 : 1;
@@ -8,7 +8,7 @@ function f16BitsToF32(h: number): number {
 
 /**
  * King (1962) clusters. Members are point stars placed by the 3D King
- * density. The light below them is not drawn as a splat: it is an
+ * density. The light below them is not drawn as a source: it is an
  * emissivity field, read through clusterUnresolvedEmissivity(), for the
  * volume march to integrate with the rest of the unresolved starlight.
  *
@@ -110,22 +110,22 @@ export interface ClusterUnresolvedSource {
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 
-/** Collect the unresolved cluster light from a splat buffer. */
-export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolvedSource[] {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+/** Collect the unresolved cluster light from a source buffer. */
+export function clusterUnresolvedSources(sources: Float32Array): ClusterUnresolvedSource[] {
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
   const out: ClusterUnresolvedSource[] = [];
-  for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= splats.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (let o = 0; o + SOURCE_FLOATS <= sources.length; o += SOURCE_FLOATS) {
     if (metaArchetype(words[o + Word.meta]!) !== VolumeKind.CLUSTER) continue;
-    const lum = softplus(splats[o + Word.log_amp]!);
+    const lum = softplus(sources[o + Word.log_amp]!);
     if (!(lum > 1e-8)) continue;
     const spec01 = words[o + Word.spec01]!, spec23 = words[o + Word.spec23]!;
     const c = f16BitsToF32(spec23 >>> 16) || 1;
     const k = kingTidalPerSigma(c);
     out.push({
-      slot: o / RADIATIVE_SPLAT_3D_FLOATS, seed: words[o + Word.seed_id]!,
-      center: [splats[o]!, splats[o + 1]!, splats[o + 2]!],
-      tidal: [splats[o + Word.scale]! * k, splats[o + Word.scale + 1]! * k, splats[o + Word.scale + 2]! * k],
-      quat: [splats[o + Word.quat]!, splats[o + Word.quat + 1]!, splats[o + Word.quat + 2]!, splats[o + Word.quat + 3]!],
+      slot: o / SOURCE_FLOATS, seed: words[o + Word.seed_id]!,
+      center: [sources[o]!, sources[o + 1]!, sources[o + 2]!],
+      tidal: [sources[o + Word.scale]! * k, sources[o + Word.scale + 1]! * k, sources[o + Word.scale + 2]! * k],
+      quat: [sources[o + Word.quat]!, sources[o + Word.quat + 1]!, sources[o + Word.quat + 2]!, sources[o + Word.quat + 3]!],
       concentration: c,
       lum1e6LsunR: lum,
       logAgeYr: f16BitsToF32(spec01 & 0xffff),

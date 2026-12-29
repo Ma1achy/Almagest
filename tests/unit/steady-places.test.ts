@@ -2,9 +2,9 @@
 // (makers/galaxy/physics/gas/place-disc.ts). A scene that was not edited is drawn as ever.
 import { expect, it } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { keepPlaces, placeContext, placeParams } from '../../src/makers/galaxy/physics/gas/place-disc';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/generated/abi';
+import { SOURCE_FLOATS as F, Word, metaArchetype } from '../../src/generated/abi';
 import { VolumeKind } from '../../src/makers/galaxy/types';
 
 const base = findScenario('spiral')!.params;
@@ -13,9 +13,9 @@ it.each([
   ['accepted look with the regions of its pictures', { generator: 'accepted', starGroups: 'pattern', regionMaker: 'showcase' }],
   ['measured laws', { generator: 'measured' }],
 ] as const)('moves young clusters steadily with thickness and warp (%s)', (_, laws) => {
-const scene = (p: object) => { const d = generateProceduralSplats({ ...base, ...laws, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
+const scene = (p: object) => { const d = generateGalaxyScene({ ...base, ...laws, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.sources.buffer, d.sources.byteOffset, d.sources.length);
   const packets = new Map<number, number[]>();
-  for (let i = 0; i < d.count; i++) if (metaArchetype(w[i * F + Word.meta]!) === VolumeKind.CLUSTER) packets.set(w[i * F + Word.seed_id]!, [...d.splats.subarray(i * F, i * F + 3)]);
+  for (let i = 0; i < d.count; i++) if (metaArchetype(w[i * F + Word.meta]!) === VolumeKind.CLUSTER) packets.set(w[i * F + Word.seed_id]!, [...d.sources.subarray(i * F, i * F + 3)]);
   return { ctx: d.structureCtx, pc, packets, clusters: new Map(d.structureCtx.hii!.clusters.map(c => [c.id, c])) }; };
 /** Greatest move across the disc and in all, pc. */
 const moves = (a: Map<unknown, number[]>, b: Map<unknown, number[]>, pc: number) => {

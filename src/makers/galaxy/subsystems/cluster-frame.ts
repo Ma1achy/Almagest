@@ -1,3 +1,4 @@
+import { uploadPoints } from './points';
 import { stellarProfile } from '../../../engine/camera/observe/detector';
 import { ab } from '../../../engine/camera/observe/budget';
 import { localBubble, localDust } from '../physics/gas/gas-field';
@@ -6,10 +7,10 @@ import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type Cam
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
 import { maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
+import { SOURCE_FLOATS as STRIDE, SourceArchetype, SourceComponent, Word } from '../types';
 import { associationOffset, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from './cluster-king';
 import { smoothstep01, type GalaxyStructureContext } from './galaxy-field';
-import { SplatBufferWriter } from './writer';
+import { SourceWriter } from './writer';
 
 // Shared across the entire view. The catalogue and its dust phase keys
 // never change when an observation resolves a different set of stars.
@@ -53,7 +54,7 @@ export function memberRankStep(seed: number, id: number, j: number) {
   return -Math.log1p(-.999999 * randF32(seed, STREAM_PHOTO_KNOTS, id, 80 + j));
 }
 
-function place(writer: SplatBufferWriter, s: ClusterUnresolvedSource, seed: number, j: number, lum: number) {
+function place(writer: SourceWriter, s: ClusterUnresolvedSource, seed: number, j: number, lum: number) {
   const draw = (k: number) => randF32(seed, STREAM_PHOTO_KNOTS, s.seed, 4 * j + k);
   const loose = s.concentration === .5;
   const [dx,dy,dz] = loose ? associationOffset(s.seed,Math.floor(draw(3)*4)) : [0,0,0];
@@ -71,8 +72,8 @@ function place(writer: SplatBufferWriter, s: ClusterUnresolvedSource, seed: numb
     sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1,
     lum1e6Lsun: lum, u0: s.logAgeYr, u1: s.logZSolar,
     tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
-    component: s.concentration === 1.5 ? SplatComponent.HALO : SplatComponent.CLUMP,
-    archetype: SplatArchetype.POINT_STAR,
+    component: s.concentration === 1.5 ? SourceComponent.HALO : SourceComponent.CLUMP,
+    archetype: SourceArchetype.POINT_STAR,
     seedId: (Math.imul(s.seed, 0x9e3779b1) + j) >>> 0,
   });
   // Preserve the smooth tail below the catalogue writer's precision floor.
@@ -126,7 +127,7 @@ function foreground(ctx: GalaxyStructureContext) {
 
 export class ClusterFrame {
   readonly sources: ClusterUnresolvedSource[];
-  readonly members: SplatBufferWriter;
+  readonly members: SourceWriter;
   private readonly slots = new Map<number, number>();
   // Cache the intrinsic, observer-independent Poisson draw with its slot.
   // The cumulative rank lets us continue the series after a resident prefix.
@@ -173,9 +174,7 @@ export class ClusterFrame {
     const moved = start !== this.uploadedAt || buffer !== this.uploadedBuffer;
     const lo = moved ? 0 : this.dirtyStart;
     const hi = moved ? this.members.count : this.dirtyEnd;
-    const bytes = STRIDE * 4;
-    if (hi > lo) queue.writeBuffer(buffer, (start + lo) * bytes,
-      this.members.buf.buffer, lo * bytes, (hi - lo) * bytes);
+    if (hi > lo) uploadPoints(queue, buffer, start + lo, this.members.buf, lo, hi - lo);
     this.uploadedAt = start;
     this.uploadedBuffer = buffer;
     this.dirtyStart = CAPACITY;
@@ -185,12 +184,12 @@ export class ClusterFrame {
   private uploadedBuffer?: GPUBuffer;
 
   /** `groups`: the disc's own young groups are drawn (near-groups.ts), so its association rows only carry their spectra. */
-  constructor(splats: Float32Array, ctx?: GalaxyStructureContext, groups = false) {
+  constructor(sources: Float32Array, ctx?: GalaxyStructureContext, groups = false) {
     if (ctx) this.integrate = foreground(ctx);
-    this.sources = clusterUnresolvedSources(splats).filter(s => !groups || s.concentration === 1.5);
+    this.sources = clusterUnresolvedSources(sources).filter(s => !groups || s.concentration === 1.5);
     this.totals = this.sources.map(s => s.lum1e6LsunR);
     this.functions = this.sources.map(s => clusterLuminosityFunction(s.lum1e6LsunR, s.logAgeYr));
-    this.members = new SplatBufferWriter(this.sources.length ? CAPACITY : 1);
+    this.members = new SourceWriter(this.sources.length ? CAPACITY : 1);
     this.owners = new Int32Array(this.members.capacity);
     this.lights = new Float64Array(this.members.capacity);
     this.ranks = new Uint32Array(this.members.capacity);

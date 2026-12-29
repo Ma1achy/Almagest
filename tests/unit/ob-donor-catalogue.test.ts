@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { emitStarClustersSubsystem } from '../../src/makers/galaxy/subsystems/star-clusters';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { SourceWriter } from '../../src/makers/galaxy/subsystems/writer';
 import { packHalf2x16AsU32 } from '../../src/makers/galaxy/types';
 import {
   buildCanonicalObDonorCatalogue,
@@ -21,15 +21,15 @@ describe('offline canonical OB donor catalogue', () => {
     (presetId) => {
       const catalogue = buildCanonicalObDonorCatalogue({ presetId });
       const { canonicalParams, canonicalSceneKey, donors } = catalogue;
-      const control = generateProceduralSplats(canonicalParams);
-      const captured = generateProceduralSplats(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
+      const control = generateGalaxyScene(canonicalParams);
+      const captured = generateGalaxyScene(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
       expect(control).not.toHaveProperty('obRootDonors');
-      expect(digest(captured.splats)).toBe(digest(control.splats));
-      expect(digest(captured.residuals)).toBe(digest(control.residuals));
+      expect(digest(captured.sources)).toBe(digest(control.sources));
+      expect(captured).not.toHaveProperty('residuals');
       expect(captured.obRootDonors).toEqual(donors);
       expect(donors.length).toBeGreaterThan(0);
       const record = donors[0]!;
-      const words = new Uint32Array(captured.splats.buffer);
+      const words = new Uint32Array(captured.sources.buffer);
       expect(words[record.macroIndex * 16 + 13]).toBe(packHalf2x16AsU32(record.logAgeYr, record.logZSolar));
       expect(words[record.macroIndex * 16 + 15]).toBe(80000 + record.id.candidateIndex);
       const donorsBySlot = new Map(donors.map(donor => [donor.macroIndex, donor]));
@@ -48,7 +48,7 @@ describe('offline canonical OB donor catalogue', () => {
   it('keeps young anchors without macro ownership after the writer fills', () => {
     const params = SCENARIO_BY_ID.get('spiral')!.params;
     const context = buildGalaxyStructureContext(params);
-    const writer = new SplatBufferWriter(1);
+    const writer = new SourceWriter(1);
     const capture: NonNullable<Parameters<typeof emitStarClustersSubsystem>[3]> = {
       sceneRevision: 'capacity-fixture', records: [],
     };
@@ -69,15 +69,11 @@ describe('offline canonical OB donor catalogue', () => {
   it('normalizes default values and changes identity when full physical allocation changes', () => {
     const standard = buildCanonicalObDonorCatalogue({ presetId: 'spiral' });
     const restated = buildCanonicalObDonorCatalogue({
-      sourceBudget: 'desktop_96k', model: { enableCameraStars: true, seed: 628 }, presetId: 'spiral',
+      model: { enableCameraStars: true, seed: 628 }, presetId: 'spiral',
     });
     expect(restated).toEqual(standard);
-    const smaller = buildCanonicalObDonorCatalogue({ presetId: 'spiral', sourceBudget: 'laptop_32k' });
-    expect(smaller.canonicalSceneKey).not.toBe(standard.canonicalSceneKey);
-    expect(smaller.canonicalParams.nStellar).toBe(4600);
-    // Clusters stand where they stand, however many stars are drawn between them.
-    expect(smaller.donors.length).toBe(standard.donors.length);
-    expect(smaller.donors.map(d => d.positionHr)).toEqual(standard.donors.map(d => d.positionHr));
+    expect(standard.canonicalParams.nStellar).toBe(SCENARIO_BY_ID.get('spiral')!.params.nStellar);
+    expect(() => buildCanonicalObDonorCatalogue({ presetId: 'spiral', sourceBudget: 'laptop_32k' } as OfflineDonorRequest)).toThrow('Unsupported');
     const differentLuminosity = buildCanonicalObDonorCatalogue({
       presetId: 'spiral', model: { intrinsicLum1e6LsunR: 22500 },
     });

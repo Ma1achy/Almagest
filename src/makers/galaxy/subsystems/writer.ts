@@ -1,11 +1,11 @@
 import {
   Word,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SplatArchetype,
-  SplatProvenance,
+  SOURCE_FLOATS,
+  SourceArchetype,
+  SourceProvenance,
   packHalf2x16AsU32,
   packPopulationBits,
-  packSplatFlags,
+  packSourceFlags,
 } from '../types';
 
 export function invSoftplusF32(yIn: number): number {
@@ -37,13 +37,13 @@ export interface EmitPrimitiveArgs {
   isDustExtinction?: boolean;
   isForegroundStar?: boolean;
   provenance?: number;
-  hierarchyLevel?: number;
+  cellLevel?: number;
   frameId?: number;
   emitterFamily?: number;
   seedId: number;
 }
 
-export class SplatBufferWriter {
+export class SourceWriter {
   readonly buf: Float32Array<ArrayBuffer>;
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
@@ -52,9 +52,11 @@ export class SplatBufferWriter {
    * (makers/galaxy/scene/solar-neighbourhood.ts) and are not written. */
   keepStar?: (x: number, y: number, z: number, lum1e6Lsun: number) => boolean;
 
-  constructor(capacity: number) {
+  readonly seedOffsets: [number, number][] = [];
+
+  constructor(capacity: number, readonly outflows = false) {
     this.capacity = Math.max(capacity, 1);
-    this.buf = new Float32Array(new ArrayBuffer(this.capacity * RADIATIVE_SPLAT_3D_FLOATS * 4));
+    this.buf = new Float32Array(new ArrayBuffer(this.capacity * SOURCE_FLOATS * 4));
     this.words = new Uint32Array(this.buf.buffer);
   }
 
@@ -76,15 +78,15 @@ export class SplatBufferWriter {
 
   private append(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
-    if (this.keepStar && a.archetype === SplatArchetype.POINT_STAR && !this.keepStar(a.x, a.y, a.z, a.lum1e6Lsun)) return -1;
+    if (this.keepStar && a.archetype === SourceArchetype.POINT_STAR && !this.keepStar(a.x, a.y, a.z, a.lum1e6Lsun)) return -1;
     const idx = this.count;
-    const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
+    const o = idx * SOURCE_FLOATS;
 
-    const flags = packSplatFlags({
+    const flags = packSourceFlags({
       isDustEmission: a.isDustEmission,
       isDustExtinction: a.isDustExtinction,
       isForegroundStar: a.isForegroundStar,
-      hierarchyLevel: a.hierarchyLevel ?? 0,
+      cellLevel: a.cellLevel ?? 0,
       archetype: a.archetype,
       frameId: a.frameId,
       emitterFamily: a.emitterFamily,
@@ -92,7 +94,7 @@ export class SplatBufferWriter {
     const meta = packPopulationBits(
       a.clsId,
       a.component,
-      a.provenance ?? SplatProvenance.PROCEDURAL_SCAFFOLD,
+      a.provenance ?? SourceProvenance.PROCEDURAL_SCAFFOLD,
       flags,
     );
 

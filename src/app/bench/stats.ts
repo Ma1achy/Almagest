@@ -1,7 +1,7 @@
 // Summary statistics for benchmark samples. Pure functions over numbers, so
 // the same rules apply to any platform's samples.
 
-import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
+import type { GpuPassTimingsMs } from '../../engine/renderer';
 export { fpsSummary, type FpsSummary } from './places';
 
 export interface Dist {
@@ -82,9 +82,9 @@ export type PassBucket = typeof PASS_BUCKETS[number];
 export function passBuckets(g: GpuPassTimingsMs): Record<PassBucket, number> {
   const s = g.subpasses;
   return {
-    grid: (s.dustDepositMs ?? 0) + s.extSplatMs + s.extResolveMs,
+    grid: (s.dustDepositMs ?? 0) + s.extSourceMs + s.extResolveMs,
     march: s.dustVolumeMs ?? 0,
-    cullSortRaster: s.lodSpawnMs + s.clearMs + s.cullCountMs + s.prefixMs + s.scatterMs + s.sortMs +
+    cullSortRaster: s.clearMs + s.cullCountMs + s.prefixMs + s.scatterMs + s.sortMs +
       s.rasterTilesMs + s.filterRasterMs,
     scene: s.sceneMs + (s.fieldTilesMs ?? 0) + s.filterSceneMs,
     telescope: s.telescopeMs + s.filterTelescopeMs,

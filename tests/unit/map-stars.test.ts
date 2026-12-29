@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import { aimCamera, cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../src/core/camera';
 import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../src/core/frames';
-import { scenarioState } from './scenario-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { twoSuns } from '../../src/engine/body/scene';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
 import { pointRows, starSky } from '../../src/engine/light/lens/points';
 import { detectorUniforms, idealCamera } from '../../src/engine/camera/observe/detector';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxy } from '../../src/makers/galaxy/procedural';
 import { resolvedStarFracOf } from '../../src/makers/galaxy/scene/populations';
 import { projectedFraction, StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
 import { PopulationWeights } from '../../src/makers/galaxy/scene/stellar-partition';
@@ -16,13 +16,13 @@ import { CameraStarfieldRefiner, generateBaseStars, joinStars } from '../../src/
 import { ClusterFrame, detectionLimit } from '../../src/makers/galaxy/subsystems/cluster-frame';
 import { tierBudgets } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { NearGroups, nearInput, NearStars, pictureLimit, wholeSky, type NearList } from '../../src/makers/galaxy/subsystems/near-groups';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, SplatArchetype, SplatComponent, SplatProvenance, Word } from '../../src/makers/galaxy/types';
+import { SourceWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { SOURCE_FLOATS as stride, SourceArchetype, SourceComponent, SourceProvenance, Word } from '../../src/makers/galaxy/types';
 
-const session = scenarioState(1280, 720, 'milky_way');
+const session = defaultSessionState(1280, 720, 'milky_way');
 const { params } = session, kpcPerUnit = galaxyScale(params);
-const data = generateProceduralSplats(params), ctx = data.structureCtx;
-const input = nearInput(ctx, data.splats, data.count)!;
+const data = generateGalaxy(params), ctx = data.structureCtx;
+const input = nearInput(ctx, data.sources, data.count)!;
 const system = twoSuns(), world = system.spheres.find(s => s.id === 'world')!;
 const planet = convert(at(system.frame, world.position), system.frame.parent!).offset;
 const unitsFromKpc = (distanceKpc: number) => distanceKpc / kpcPerUnit;
@@ -66,15 +66,15 @@ it.each([100, 3000, 80000])('joins equal areas across the near reach at %i light
   // source: intersection of the camera's sphere with a flat sheet. Outside the galaxy, test the planet's footprint.
   const radius = outside ? reach : Math.sqrt(reach ** 2 - depth ** 2);
   expect(Math.SQRT2 * radius * cameraFocalPx(camera) / depth).toBeLessThan(camera.height / 2);
-  const count = 512, field = new SplatBufferWriter(count);
+  const count = 512, field = new SourceWriter(count);
   const rows = new Float32Array(count * 5), stars = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     const r = radius * Math.sqrt(2 * (i + .5) / count), angle = Math.PI * (3 - Math.sqrt(5)) * i;
     const x = eye[0] + r * Math.cos(angle), y = eye[1] + r * Math.sin(angle), z = eye[2] - depth;
     field.emit({ x, y, z, sx: .0005, sy: .0005, sz: .0005, qx: 0, qy: 0, qz: 0, qw: 1,
       lum1e6Lsun: .002, u0: 8, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 0,
-      component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
-      provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: i });
+      component: SourceComponent.DISC, archetype: SourceArchetype.POINT_STAR,
+      provenance: SourceProvenance.POPULATION_STAR, seedId: i });
     rows.set([x, y, 0, 1 / count, 0], 5 * i);
     stars.set([6.6, z], 2 * i);
   }
@@ -107,9 +107,9 @@ function galaxy(model = ctx) {
   const { baseStars, baseCount } = refiner.setModel('map', model, data.resolvedStarLum1e6LsunR);
   const population = new PopulationWeights(), cap = tierBudgets(params.qualityTier).octreeDynamicCap;
   const dynamic = new Float32Array(cap * stride), fades = new Float32Array(baseCount + cap);
-  const near = new NearStars(nearInput(model, data.splats, data.count)!), field = new StellarField();
-  const clusters = new ClusterFrame(data.splats, model, true);
-  const own = { records: data.splats, count: data.count, rows: pointRows(data.splats, data.count) };
+  const near = new NearStars(nearInput(model, data.sources, data.count)!), field = new StellarField();
+  const clusters = new ClusterFrame(data.sources, model, true);
+  const own = { records: data.sources, count: data.count, rows: pointRows(data.sources, data.count) };
   population.setResident(baseStars, model.params.solarNeighbourhood ? kpcPerUnit : undefined);
   return (camera: CameraState) => {
     const eye = cameraEye(camera), { limit, sky, members } = picture(camera);
@@ -214,7 +214,7 @@ it('uses the current eye and brightness limit while a replacement list is in fli
     postMessage() {}
     terminate() {}
   });
-  const near = new NearGroups(ctx, data.splats, data.count);
+  const near = new NearGroups(ctx, data.sources, data.count);
   near.copies = true;
   try {
     const home = wholeSky(planet, 14), moved = wholeSky(cameraEye(view(unitsFromLy(100))), 12);

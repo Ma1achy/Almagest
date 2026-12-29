@@ -16,7 +16,7 @@ import { ETA_NOW } from '../../../src/universe/cosmology';
 import { makeSystem } from '../../../src/universe/systems/make';
 import type { StarAt } from '../../../src/names/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
+import { SOURCE_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
 
 const sum = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 const sky = openCatalogue({ seed: 1 }), galaxy = galaxySeed(1, HOME), record = sky.recordNow(HOME, ETA_NOW).galaxy as Galaxy;

@@ -1,4 +1,4 @@
-// #import ../../points/shaders/splat-types.wgsl
+// #import ../../points/shaders/point-types.wgsl
 // #import ./dust-volume-common.wgsl
 // #import ./stellar-field.wgsl
 

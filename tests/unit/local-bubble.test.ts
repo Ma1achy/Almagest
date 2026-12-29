@@ -19,12 +19,12 @@ it('carves the Local Bubble out of the Milky Way dust packets and density', () =
     const x = sun[0] + pc / (1000 * k);
     expect(localDust(ctx, x, sun[1], sun[2], bubble)).toBe(gas.dustRho(x, sun[1], sun[2]));
   }
-  const { splats } = emitGasFieldDust(gas, 4600, 1);
+  const { sources } = emitGasFieldDust(gas, 4600, 1);
   // Column A_V from the Sun along (l, b), integrating each Gaussian packet.
   const column = (l: number, b: number) => {
     const d = galacticDirection(l, b), step = .002 / k;
     let tau = 0;
-    for (const s of splats) {
+    for (const s of sources) {
       const [x, y, z, w] = s.orientation as [number, number, number, number];
       const m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],

@@ -12,7 +12,7 @@ export function unsound(parts: Record<string, Numbers>): string | null {
   return null;
 }
 
-/** Every number of the observation uniform (splat-types.wgsl ObsUniform) that the march makes a ray from. */
+/** Every number of the observation uniform (point-types.wgsl ObsUniform) that the march makes a ray from. */
 export function rayParts(obs: Numbers): Record<string, Numbers> {
   const at = (...i: number[]) => i.map(k => obs[k]!);
   return { 'camera axes': at(12, 13, 14, 16, 17, 18, 20, 21, 22), 'camera centre (pixels)': at(3, 7), 'camera shift': at(26),

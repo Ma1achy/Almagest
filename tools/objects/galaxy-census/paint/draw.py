@@ -389,16 +389,16 @@ def render(g, px, half=None, incl=None, roll=None, ss=2, steps=96):
         # a cluster spreads and fades as it ages; the youngest fifth light nebulae
         age = hash01(seed, 46, n); L2 = L * (1.6 - 1.2 * age); L2 /= L2.sum()
         X, Y = (x @ r) / px + N / 2 - .5, N / 2 - .5 - (x @ u) / px
-        splat(img, X, Y, L2[:, None] * s["young"] * dim * (1 + np.array([[-.10, 0, .14]]) * (1 - 2 * age[:, None])), np.maximum((.010 + .05 * age) / px, .42))
+        deposit(img, X, Y, L2[:, None] * s["young"] * dim * (1 + np.array([[-.10, 0, .14]]) * (1 - 2 * age[:, None])), np.maximum((.010 + .05 * age) / px, .42))
         t = age < .2; w = L[t] / L[t].sum()
         size = (.03 + .09 * (w / w.max()) ** .33) * (.7 + .8 * hash01(seed, 47, n)[t])
         for f_, k_ in ((.5, .55), (.5, 1.3)):                         # bright core, faint skirt
-            splat(img, X[t], Y[t], f_ * w[:, None] * s["knot"] * dim[t], np.maximum(k_ * size / px, .42))
+            deposit(img, X[t], Y[t], f_ * w[:, None] * s["knot"] * dim[t], np.maximum(k_ * size / px, .42))
     return img, tr, dict(s, incl=incl, half=half)
 
 
 @njit(fastmath=True, cache=True)
-def _splat(img, x, y, c, s):
+def _deposit(img, x, y, c, s):
     H, W = img.shape[:2]
     for i in range(len(x)):
         k = int(np.ceil(3.2 * s[i])) + 1; X, Y = int(np.round(x[i])), int(np.round(y[i])); q = 1 / (2 * s[i] * s[i]); t = 0.0
@@ -410,7 +410,7 @@ def _splat(img, x, y, c, s):
                 for m in range(3): img[Y + a, X + b, m] += w * c[i, m]
 
 
-def splat(img, x, y, c, s):
+def deposit(img, x, y, c, s):
     """Soft round dots of true total light."""
     ok = (x > -60) & (y > -60) & (x < img.shape[1] + 60) & (y < img.shape[0] + 60)
-    _splat(img, x[ok], y[ok], np.ascontiguousarray(np.broadcast_to(c, (len(x), 3))[ok]), np.broadcast_to(s, len(x))[ok].astype(float))
+    _deposit(img, x[ok], y[ok], np.ascontiguousarray(np.broadcast_to(c, (len(x), 3))[ok]), np.broadcast_to(s, len(x))[ok].astype(float))

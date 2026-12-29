@@ -1,5 +1,5 @@
 /** Study scene G: a galaxy made by the engine's own record generator, seen by a simple camera. Fills the input contract of docs/drawn-modes.md. */
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { youngGroups } from '../../src/makers/galaxy/physics/young-stars';
 import { Word, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
@@ -19,7 +19,7 @@ export type { Anchors };
 export interface Galaxy { anchors: Anchors; sky: Points; chi: number; rTip: number; bar: number; barTurn: number; dustPhase(r: number): number; tau(x: number, y: number): number; dustZ(x: number, y: number): number; arm(k: number, r: number): number; arms: number; rEnd: number[] }
 
 export function galaxy(preset: string, seed: number, n: number, order: 'woven' | 'even' | 'chance' = 'even', over: object = {}): Galaxy {
-  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateProceduralSplats(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);
+  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateGalaxyScene(p, { outflows: true }), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);
   if (order === 'even') rank.set(evenOrder(P.x, P.y, reachOf(P.x, P.y, 5, 400), seed));
   // The picture's own light: other points of the same records, so that marks and tone share no chance.
   return { anchors: { ...P, rank }, sky: points(p, g, 3 * n, seed + 1000), arms: p.arms, chi: ctx.winding, rTip: p.bar > .3 ? barTipRadius(ctx) : .22, rEnd: ctx.arms.map(a => a.rMax), bar: p.bar > .3 ? p.barLen : 0, barTurn: p.barAngleDeg * Math.PI / 180, dustPhase: (r: number) => evalSpiralKinematics(ctx, r).dustPhaseRad,

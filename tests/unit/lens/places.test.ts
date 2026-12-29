@@ -4,8 +4,8 @@ import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../src/en
 import { pointRows, resolvedShare, starSky, CELLS } from '../../../src/engine/light/lens/points';
 import { compileBandLut } from '../../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../../src/session/defaults';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../src/makers/galaxy/types';
-import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../src/generated/abi';
+import { SOURCE_FLOATS, Word } from '../../../src/makers/galaxy/types';
+import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SourceArchetype } from '../../../src/generated/abi';
 import { fedHole } from '../../../src/engine/body/scene';
 import { readSystem } from '../../../src/session/star-system';
 import { PLACES } from '../../../src/ui/places';
@@ -26,15 +26,15 @@ it('opens each from where its picture was taken, and keeps it in a link', () => 
 });
 it('stands the hole before the galaxy as in the old picture: 18.1 kpc from its middle, 13.7 above its plane', () => { expect(Math.hypot(...BEFORE_GALAXY)).toBeCloseTo(Math.sqrt(329), 6); expect(BEFORE_GALAXY[2]).toBeCloseTo(13.7 / .9925 * .9925, 0); });
 it('sorts the stars into the cells the shader looks in, each with its light at its distance', () => {
-  const n = RADIATIVE_SPLAT_3D_FLOATS, records = new Float32Array(3 * n), { lut, kExt } = compileBandLut(makeDefaultObs()), put = (i: number, at: number[]) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; records[i * n + Word.quat + 3] = 2; };
+  const n = SOURCE_FLOATS, records = new Float32Array(3 * n), { lut, kExt } = compileBandLut(makeDefaultObs()), put = (i: number, at: number[]) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; records[i * n + Word.quat + 3] = 2; };
   put(0, [1, 0, 0]); put(1, [2, 0, 0]); put(2, [0, 0, -3]); const s = starSky([{ records, count: 3 }], [0, 0, 0], lut, kExt, 1);
   expect(s.count).toBe(3); expect(s.cells[CELLS[0] * CELLS[1]]).toBe(3); const at = (k: number) => Array.from(s.stars.subarray(8 * k, 8 * k + 8)), near = at(s.stars[3] === 1 ? 0 : 1), far = at(s.stars[3] === 1 ? 1 : 0);
   expect(near[3]).toBe(1); expect(near[5]! / far[5]!).toBeCloseTo(4, 4); expect(at(2).slice(0, 4)).toEqual([0, 0, -1, 3]); expect(starSky([{ records, count: 3 }], [0, 0, 0], lut, kExt, 1, 2.5).count).toBe(1);
 });
 it('takes from the model\'s own list its points alone, each with the share the detector tells apart, and leaves the dust out of a star measured through it', () => {
-  const n = RADIATIVE_SPLAT_3D_FLOATS, records = new Float32Array(4 * n), u = new Uint32Array(records.buffer), { lut, kExt } = compileBandLut(makeDefaultObs()), put = (i: number, at: number[], meta: number) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; u[i * n + Word.meta] = meta; };
-  const point = (prov: number, flags = 0) => (SplatArchetype.POINT_STAR << SHIFT_ARCHETYPE | prov << SHIFT_PROVENANCE | flags << SHIFT_FLAGS) >>> 0;
-  put(0, [1, 0, 0], point(0)); put(1, [0, 1, 0], point(2)); put(2, [0, 0, 1], SplatArchetype.HII_NEBULA << SHIFT_ARCHETYPE); put(3, [0, 0, 2], point(0, 2));
+  const n = SOURCE_FLOATS, records = new Float32Array(4 * n), u = new Uint32Array(records.buffer), { lut, kExt } = compileBandLut(makeDefaultObs()), put = (i: number, at: number[], meta: number) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; u[i * n + Word.meta] = meta; };
+  const point = (prov: number, flags = 0) => (SourceArchetype.POINT_STAR << SHIFT_ARCHETYPE | prov << SHIFT_PROVENANCE | flags << SHIFT_FLAGS) >>> 0;
+  put(0, [1, 0, 0], point(0)); put(1, [0, 1, 0], point(2)); put(2, [0, 0, 1], SourceArchetype.HII_NEBULA << SHIFT_ARCHETYPE); put(3, [0, 0, 2], point(0, 2));
   records.set([0, 0, 0, 1], 3 * n + Word.quat); records[3 * n + Word.dust_or_neb] = -5; u[3 * n + Word.spec23] = 0xbc00 << 16 >>> 0; // measured from the middle, 5 nMgy, nothing before it
   const rows = pointRows(records, 4); expect([...rows]).toEqual([0, 1, 3]);
   const optics = new Float32Array(64); optics.set([1, 1, 1], 16); optics[25] = optics[27] = 1; const at = (gain: number) => { const o = optics.slice(); o.fill(gain, 16, 19); return { optics: o, pixel: 1 }; }, seen = (gain: number) => { const s = starSky([{ records, count: 4, rows }], [0, 0, 0], lut, kExt, 1, 0, at(gain)), one = (d: number) => { for (let i = 0; i < s.count; i++) if (s.stars[8 * i + d] === 1) return [...s.stars.subarray(8 * i + 4, 8 * i + 8)]; return null; }; return [0, 1, 2].map(one); };

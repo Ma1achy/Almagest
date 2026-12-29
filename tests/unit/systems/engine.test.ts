@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
+import { packHalf2x16AsU32, SOURCE_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
 import { cameraEye } from '../../../src/core/camera';
 import { places } from '../../../src/universe/systems/orbit';
 import { rig } from '../interface/rig';

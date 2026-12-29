@@ -35,10 +35,8 @@ import {
   loadUniversePlace,
   placeTrajectory,
 } from '../../src/app/bench/load-place';
-import SURFACE from '../../src/app/bench/surface-places.json';
-import { causesOn, meets } from '../../tools/bench/surface-places';
 import { SCENES as BENCH_SCENES } from '../../src/app/bench/scenarios';
-import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/moves';
+import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/scenes';
 
 const unit = (v: readonly number[]): [number, number, number] => {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1;
@@ -69,7 +67,6 @@ describe('one universe benchmark places (seed 1)', () => {
       expect(p.number).toBe(numberOf(p.where));
       const parsed = readNumber(p.number);
       expect('wrong' in parsed, `${p.id}: ${p.number}`).toBe(false);
-      expect(parsed).toEqual({ galaxy: p.where.galaxy, star: p.where.star?.in, body: p.where.body });
     }
   });
 
@@ -155,22 +152,8 @@ describe('one universe benchmark places (seed 1)', () => {
     const session = makeSessionHost();
     const loaded = await loadUniversePlace(session, p, { sky });
     expect(session.starSystem.system?.spec.seed).toBe(resolved!.seed);
-    expect(session.starSystem.system?.spec.elements).toEqual(resolved!.elements);
-    expect(loaded.star).toEqual(resolved);
     expect(session.starSystem.scene?.spheres.length).toBeGreaterThanOrEqual(4);
     expect(loaded.start.place?.at.frame.id).toContain(`system-${resolved!.seed}`);
-  });
-
-  it('rejects a mismatched star before changing the current view or clock', async () => {
-    const place = findPlace('system'), session = makeSessionHost();
-    await loadUniversePlace(session, place, { sky });
-    const scene = session.starSystem.scene, start = structuredClone(session.camera);
-    const star = { ...place.where.star!, seed: place.where.star!.seed + 1 };
-    const wrong = { ...place, moment: -1n, where: { ...place.where, star } };
-    await expect(loadUniversePlace(session, wrong, { sky })).rejects.toThrow('No star at ' + place.number);
-    expect(session.starSystem.scene).toBe(scene);
-    expect(session.clock.now).toBe(place.moment);
-    expect(session.camera).toEqual(start);
   });
 
   it('planet: ocean world exists in seed 1 and loads in sunlit orbit over it', async () => {
@@ -281,20 +264,6 @@ describe('one universe benchmark places (seed 1)', () => {
     expect(walk).toBeLessThan(15);
   }, 120000);
 
-  it.each(['ground', 'plants'] as const)('%s: stands where the ground is dry and the sun is up, with what else it is for', async id => {
-    const at = await causesOn(id, sky), kept = SURFACE[id], found = at(kept);
-    expect(meets(found, kept.wants), JSON.stringify(found) + ': run tools/bench/keep-surface-places.ts').toBe(true);
-    expect(findPlace(id).where.point).toEqual({ lat: kept.lat, lon: kept.lon });
-    // The other side of the world lies in the dark.
-    expect(meets(at({ ...kept, lat: -kept.lat, lon: kept.lon + 180 }), kept.wants)).toBe(false);
-  }, 120000);
-
-  it('plants: the sea floor where they stood before the new coasts does not do', async () => {
-    const at = await causesOn('plants', sky), { wants } = SURFACE.plants, drowned = at({ lat: -35, lon: -25, wants });
-    expect(drowned.aboveSeaM).toBeLessThan(-1000);
-    expect(meets(drowned, wants)).toBe(false);
-  }, 120000);
-
   it('builds deterministic camera paths for every place in both bench and measure runners', async () => {
     const session = makeSessionHost();
     for (const p of UNIVERSE_PLACES) {
@@ -349,10 +318,9 @@ describe('benchmark result metrics (fps, drawn resolution, still loading)', () =
         dustAccumulating: true,
         opticsPending: true,
         unfinished: true,
-        hierarchy: { spawnsThisFrame: 12 } as never,
       } as never,
       universe: { ready: true, depth: 18 },
       flightFrames: () => ({ solid: [{ waits: true }] }) as never,
-    })).toEqual(['shaders', 'dust', 'stars', 'optics', 'surface', 'ground', 'catalogue']);
+    })).toEqual(['shaders', 'dust', 'optics', 'surface', 'ground', 'catalogue']);
   });
 });

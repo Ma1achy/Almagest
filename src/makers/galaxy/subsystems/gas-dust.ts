@@ -1,5 +1,5 @@
 import { params as p } from '../physics/data/params';
-import { columnArea, splatTau } from '../physics/dust-budget';
+import { columnArea, sourceTau } from '../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../physics/gas/clouds';
 import { azimuth, eddyStrain, localBubble, shockSite, modulation, radialPair, bins, type AnalyticDiscGas,
   type Bubble } from '../physics/gas/gas-field';
@@ -159,7 +159,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   const scale = resolved ? fraction * t.mH2 / resolved : 1;
   const clamps = Number(scale < 1 - 1e-9);
   let mDust = 0, mHI = 0, mH2 = 0, budget = 0;
-  const splats: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
+  const sources: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
   function add(i: number, phase: 'cloud' | 'HI' | 'H2' | 'ep', index: number,
     r: number, phi: number, gas: number, dust: number, width: number, ridge = 0, bend = 0, cold = false) {
@@ -288,7 +288,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       [sx, sy, sz] = carved.axes;
       orientation = carved.orientation;
     }
-    const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
+    const tau = sourceTau(dust, sx, sy, sz, t.kpcPerUnit);
     // Heyer linewidth for resolved GMCs, layer dispersion for diffuse
     // gas. Isothermal sound speeds at 10 K (H2), 100 K (cold HI) and 8000 K (warm HI).
     const molecular = phase === 'cloud' || phase === 'H2';
@@ -300,7 +300,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Keep the resolved front's variance. Diffuse gas averages
     // over more independent turbulent cells along the sightline.
     const detail = 2 + columnSigma(mach) * (sheet ? .16 + (.48 - .32 * inner) * aligned : .20);
-    splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
+    sources.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
     else if (phase !== 'ep') mH2 += gas;
@@ -330,7 +330,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   const cloudDust = mDust;
   const molecularDust = t.rings.reduce((s, a) => s + a.mH2 * a.dg * (1 - t.ep), 0);
   const correction = cloudDust ? molecularDust * fraction / cloudDust : 1;
-  for (const s of splats) s.tau *= correction;
+  for (const s of sources) s.tau *= correction;
   mDust *= correction;
   budget *= correction;
   // Stratify in enclosed mass. Correct the small quadrature error
@@ -349,7 +349,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep) * (phase === 'HI' ? a.coldMean : 1);
       cdf[i] = total;
     }
-    const start = splats.length;
+    const start = sources.length;
     // Rotate through the interpolated conditional CDF in rank.
     const shift = random(seed, start, 1);
     let assigned = 0;
@@ -398,12 +398,12 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
     // Preserve the exact phase integral despite sampling the metallicity
     // at discrete positions. Never borrow mass from another phase.
     const factor = assigned ? dustTotal / assigned : 1;
-    for (let i = start; i < splats.length; i++) {
-      const s = splats[i]!;
+    for (let i = start; i < sources.length; i++) {
+      const s = sources[i]!;
       budget += turn * (factor - 1) * s.tau * columnArea(s.sx, s.sy, s.sz);
       s.tau *= factor;
     }
     mDust += dustTotal - assigned;
   }
-  return { nearby, splats, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
+  return { nearby, sources, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
 }

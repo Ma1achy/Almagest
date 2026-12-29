@@ -12,7 +12,7 @@ export const RULES: readonly Rule[] = [
   { test: /bake|turb/i, module: 'noise', burst: 'bake' },
   { test: /body/i, module: 'planet' },
   { test: /layer.front|dust march|ks prep|\bks_|dust-volume|DustVolume|\bVt[A-Z]|VolumeHost|filter-dust|stellar (spectra|source)|\bvt\b/i, module: 'march' },
-  { test: /lod[-_]?spawn|cs_spawn|cull|prefix|scatter|sort|raster|clear[-_]tiles|spill|splat/i, module: 'points' },
+  { test: /cull|prefix|scatter|sort|raster|clear[-_]tiles|spill|point/i, module: 'points' },
   { test: /field-?tiles|deep.?field|\bscene\b|sky|cells|filter-scene/i, module: 'sky' },
   { test: /telescope|psf|bright|pyramid|fft/i, module: 'telescope' },
   { test: /film|halation|instant print/i, module: 'film' },

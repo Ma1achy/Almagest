@@ -94,7 +94,7 @@ try {
                 r.telemetry.renderScale !== 1 || r.telemetry.gpuTier !== 0 ||
                 r.telemetry.catalogueReduced || t.starfield.budgetExhausted)
               violation = 'Frame budget requires full-quality output throughout motion';
-            const sample = { start, cpu: t.frameMs, stars: t.activeSplatCount, ...t.cpuStages };
+            const sample = { start, cpu: t.frameMs, stars: t.activePointCount, ...t.cpuStages };
             if (t.gpuPasses && t.gpuPasses !== pass) {
               pass = t.gpuPasses;
               Object.assign(sample, pass, pass.subpasses);

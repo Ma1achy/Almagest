@@ -1,5 +1,6 @@
 /** What marks hang from: points and lines in the galaxy's own frame, made once from the engine's records and arm law. Nothing here looks at a picture. */
-import type { generateProceduralSplats } from '../../makers/galaxy/procedural';
+import { sourceSeedIndex } from '../../makers/galaxy/subsystems/points';
+import type { generateGalaxyScene } from '../../makers/galaxy/procedural';
 import { youngGroups } from '../../makers/galaxy/physics/young-stars';
 import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR } from '../../makers/galaxy/subsystems/galaxy-field';
 import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../../makers/galaxy/types';
@@ -16,15 +17,15 @@ const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane)
 export interface Anchors { n: number; x: Float32Array; y: Float32Array; z: Float32Array; rank: Float32Array; big: Float32Array; heat: Uint8Array; id: Uint32Array; /** Which part of the galaxy: 0 bulge, 1 halo, 2 bar, 3 ring, 4 disc, 5 young groups. */ part: Uint8Array; /** The star field: these stand whatever the picture shows there. */ stands?: Uint8Array }
 export type Points = Omit<Anchors, 'n' | 'rank'> & { n: number };
 /** The records' light cut into n equal shares, one point to each. Old disc light is gathered by the engine's own arm response; young light sits on the engine's young groups. */
-export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateProceduralSplats>, n: number, seed: number): Points {
-  const s = g.splats, w = new Uint32Array(s.buffer), ctx = g.structureCtx, L = new Float64Array(g.count), alone = !ctx.placedPopulations, young = alone ? youngGroups(ctx) : undefined; let sum = 0;
+export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateGalaxyScene>, n: number, seed: number): Points {
+  const s = g.sources, w = new Uint32Array(s.buffer), ctx = g.structureCtx, L = new Float64Array(g.count), alone = !ctx.placedPopulations, young = alone ? youngGroups(ctx) : undefined; let sum = 0;
   for (let i = 0; i < g.count; i++) { const o = i * 16, m = w[o + Word.meta]!, a = s[o + Word.log_amp]!, c = metaComponent(m); if (c === 7 || c === 10) continue; L[i] = (a > 20 ? a : Math.log1p(Math.exp(a))) * (metaArchetype(m) === 2 ? 3 : 1); sum += L[i]!; }
   // A colour picture shows young light stronger than its share in red: 45 % of what is drawn, when the galaxy forms stars as ours.
   // A placed or torn galaxy has no groups of its own frame: its records carry everything.
   const nY = young ? Math.round(n * Math.min(.45, .45 * (p.knots ?? .5) / .4)) : 0, nO = n - nY, big = Math.ceil(nO * 1.9), out = { n: 0, x: [] as number[], y: [] as number[], z: [] as number[], big: [] as number[], heat: [] as number[], id: [] as number[], part: [] as number[] };
   let i = 0, run = 0, k = 0, kept = 0; const arm = Math.min(1.6, 1.1 + 1.2 * (p.armStrength ?? .5));
   for (let q = 0; q < big; q++) { const want = (q + .5) / big * sum; while (i < g.count - 1 && run + L[i]! < want) { run += L[i]!; i++; k = 0; }
-    const o = i * 16, id = name(w[o + Word.seed_id]!, i, k++, seed), m = w[o + Word.meta]!, comp = metaComponent(m), arch = metaArchetype(m), a = [gauss(id, 1) * s[o + 4]!, gauss(id, 3) * s[o + 5]!, gauss(id, 5) * s[o + 6]!], [x, y, z, t] = [s[o + 8]!, s[o + 9]!, s[o + 10]!, s[o + 11]!];
+    const o = i * 16, id = name(w[o + Word.seed_id]!, sourceSeedIndex(i, g.seedOffsets), k++, seed), m = w[o + Word.meta]!, comp = metaComponent(m), arch = metaArchetype(m), a = [gauss(id, 1) * s[o + 4]!, gauss(id, 3) * s[o + 5]!, gauss(id, 5) * s[o + 6]!], [x, y, z, t] = [s[o + 8]!, s[o + 9]!, s[o + 10]!, s[o + 11]!];
     const c = [2 * (y * a[2]! - z * a[1]!), 2 * (z * a[0]! - x * a[2]!), 2 * (x * a[1]! - y * a[0]!)];
     const X = s[o]! + a[0]! + t * c[0]! + y * c[2]! - z * c[1]!, Y = s[o + 1]! + a[1]! + t * c[1]! + z * c[0]! - x * c[2]!, Z = s[o + 2]! + a[2]! + t * c[2]! + x * c[1]! - y * c[0]!, r = Math.hypot(X, Y);
     if (alone && comp === 4 && arch === 6) { const pull = (.28 + arm * evalSpiralPotentialResponse(ctx, r, Math.atan2(Y, X))) / (.28 + arm) * 1.5; if (unit(id, 15) > pull) continue; } else if (unit(id, 15) > .53) continue;
@@ -42,7 +43,7 @@ export interface Strand { at: Float32Array; id: number; order: number; weight: n
 export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** The first engine's line work on this galaxy: the owner's scanned strokes, beads and hatching (engine/drawn/first/scene.ts), and which anchors stand back beside its lanes. */ first?: FirstScene; back?: Uint8Array; /** The first engine's dot for each anchor: size on a page of 800, and its form plus its place among all (engine/drawn/first/dots.ts). */ laid?: Float32Array; /** The side of the stick, for dry media: `weight` is its width in pixels. */ sides: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: import('./oil').OilRecords; /** Strokes of a pencil illustration (pencil.ts). */ pencil?: import('./pencil').PencilPaths }
 
 /** Arms as a hand puts them down: one long line that is always there, others beside it that come where the arm is bright, and short ones along the dust lane. */
-export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {
+export function strands(ctx: ReturnType<typeof generateGalaxyScene>['structureCtx']): Strand[] {
   const p = ctx.params, out: Strand[] = [], arms = ctx.placedPopulations || p.armStrength < .05 || p.flocc > .75 || p.irregularMode ? 0 : Math.min(p.arms, ctx.arms.length), M = 72;
   for (let k = 0; k < arms; k++) { const r0 = p.bar > .3 ? barTipRadius(ctx) : .22, r1 = Math.min(ctx.arms[k]!.rMax, 2.7); if (r1 <= r0) continue;
     // In a barred galaxy the arm leaves the end of the bar: its line begins on the bar and bends over.
@@ -61,7 +62,7 @@ export function strands(ctx: ReturnType<typeof generateProceduralSplats>['struct
 }
 
 /** Broad side strokes: arcs round the disc, along the way things turn, and some along each arm. */
-export function sides(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx'], lines: Strand[]): Strand[] {
+export function sides(ctx: ReturnType<typeof generateGalaxyScene>['structureCtx'], lines: Strand[]): Strand[] {
   const out: Strand[] = [], M = 24; if (ctx.placedPopulations) return out;
   for (let k = 0; k < 130; k++) { const id = name(1300, k), r = .12 + 2.1 * unit(id, 1) ** 1.35, a0 = 6.283185 * unit(id, 2), wide = .45 + .7 * unit(id, 3), at = new Float32Array(3 * M); for (let i = 0; i < M; i++) { const a = a0 + wide * i / (M - 1); at.set([r * Math.cos(a), r * Math.sin(a), 0], 3 * i); } out.push({ at, id, order: unit(id, 4), weight: 12 + 14 * unit(id, 5), lane: true }); }
   for (const s of lines) if (!s.mass && !s.lane && s.order > 0) { const n = s.at.length / 3, at = new Float32Array(3 * M); for (let i = 0; i < M; i++) { const j = Math.round(i / (M - 1) * (n - 1)); at.set(s.at.subarray(3 * j, 3 * j + 3), 3 * i); } out.push({ at, id: name(s.id, 13), order: s.order, weight: 13 + 12 * unit(s.id, 5), lane: false }); }
@@ -74,14 +75,14 @@ const FIELD = { marks: 9500, long: .93, step: .25, end: 4.5 } as const;
  * The star field of a disc: some of the old stars' places stand whatever the picture shows there, so many at each distance as a disc has stars. Light alone leaves the outer disc bare: it falls faster
  * than the stars do, and the faint part is where a hand still puts single dots. Such a place is drawn at any cutoff.
  */
-export function starField(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx'], P: Pick<Points, 'n' | 'x' | 'y' | 'part' | 'id'>): Uint8Array | undefined {
+export function starField(ctx: ReturnType<typeof generateGalaxyScene>['structureCtx'], P: Pick<Points, 'n' | 'x' | 'y' | 'part' | 'id'>): Uint8Array | undefined {
   const p = ctx.params; if (ctx.placedPopulations || p.irregularMode || p.bulge >= .95 || starScene(ctx)) return; const { marks, long, step, end } = FIELD, bins = end / step, have = new Float64Array(bins), at = (i: number) => Math.floor(Math.hypot(P.x[i]!, P.y[i]!) / step), within = (r: number) => 1 - (1 + r / long) * Math.exp(-r / long), out = new Uint8Array(P.n);
   for (let i = 0; i < P.n; i++) if (P.part[i] === 4 && at(i) < bins) have[at(i)]!++;
   for (let i = 0; i < P.n; i++) { const b = at(i); if (P.part[i] === 4 && b < bins && unit(P.id[i]!, 90) * have[b]! < marks * (1 - p.bulge) * (within((b + 1) * step) - within(b * step)) / within(end)) out[i] = 1; }
   return out;
 }
 
-export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: number, small: number, starDrawings: number, sheets?: FirstSheets): DrawnScene {
+export function drawnScene(g: ReturnType<typeof generateGalaxyScene>, n: number, small: number, starDrawings: number, sheets?: FirstSheets): DrawnScene {
   const p = g.structureCtx.params, P = points(p, g, n, p.seed); let far = 1; for (let i = 0; i < P.n; i += 7) far = Math.max(far, Math.min(24, Math.hypot(P.x[i]!, P.y[i]!)));
   const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors: Anchors = { ...P, rank, stands: starField(g.structureCtx, P) };
   // Only the disc's own dots: those out of the plane by more than its thickness lie before or behind the lane.

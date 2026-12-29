@@ -1,6 +1,6 @@
-const P='/src/';const {generateProceduralSplats,PRESETS}=await import(P+'makers/galaxy/procedural') as any;const {CameraStarfieldRefiner}=await import(P+'makers/galaxy/subsystems/camera-starfield') as any;
+const P='/src/';const {generateGalaxyScene,PRESETS}=await import(P+'makers/galaxy/procedural') as any;const {CameraStarfieldRefiner}=await import(P+'makers/galaxy/subsystems/camera-starfield') as any;
 const p={...PRESETS.edge_on,stellarMixing:1};
-const layer=(s:number)=>{const d=generateProceduralSplats({...p,thick:p.thick+.004*s,warpAngleDeg:18+s,warpStrength:.48+.01*s});return {b:new CameraStarfieldRefiner().setModel('edge',d.structureCtx,d.resolvedStarLum1e6LsunR).baseStars,h:d.structureCtx.hii.clusters};};
+const layer=(s:number)=>{const d=generateGalaxyScene({...p,thick:p.thick+.004*s,warpAngleDeg:18+s,warpStrength:.48+.01*s});return {b:new CameraStarfieldRefiner().setModel('edge',d.structureCtx,d.resolvedStarLum1e6LsunR).baseStars,h:d.structureCtx.hii.clusters};};
 const a=layer(0),b=layer(.25),c=layer(1);let T=[0,0],rest=[0,0],jumps:any[]=[];const n=a.b.length/16;
 for(let i=0;i<n;i++){const o=16*i;if(Math.hypot(a.b[o],a.b[o+1])<=1.65)continue;const d=[b.b[o+2]-a.b[o+2],c.b[o+2]-a.b[o+2]].map(Math.abs) as number[];T[0]!+=d[0]!;T[1]!+=d[1]!;
  if(Math.abs(d[0]!-.25*d[1]!)>.002)jumps.push([i,d[0]!.toFixed(4),d[1]!.toFixed(4)]);else{rest[0]!+=d[0]!;rest[1]!+=d[1]!;}}

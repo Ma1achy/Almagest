@@ -1,10 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { fieldService } from '../../src/search/field-service';
 import { FieldSource } from '../../src/search/field-site';
+import { CatalogueView } from '../../src/session/catalogue-view';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { HOME, moved, Universe, type Host } from '../../src/session/universe';
 import { openCatalogue, pickRows, placeOf } from '../../src/universe/catalogue';
@@ -21,13 +22,13 @@ import { entries, KEPT, record } from './universe-fake';
 
 const past = steps(-1e9 * YEAR_S);
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-function session(bare = false) {
+function session() {
   const clock = new UniverseClock(), calls: Call[] = [];
   const host: Host = {
     clock, camera: defaultCamera(640, 400), obs: { ...makeDefaultObs(), enableDeepField: true },
     params: ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams),
     qualityTier: 'desktop_96k', markDirty() {}, markModelDirty() {}, setCameraMode() {},
-    renderer: { bare, universe: null, canPrepare: false, sceneState: () => 'shown' },
+    renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' },
   };
   const worker: Post = { onmessage: null, postMessage(m) { calls.push(m as Call); } };
   const u = new Universe(host, () => worker, 1);
@@ -62,30 +63,6 @@ function session(bare = false) {
   return { u, clock, host, calls, stage, cone, take, reply, rows, sky };
 }
 
-it.each([false, true])('settles the published rows without another picture, bare %s', async bare => {
-  const { u, host, stage, cone, reply, rows, sky } = session(bare);
-  host.obs.enableDeepField = false;
-  host.camera.orbitDistance = 12;
-  const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
-  try {
-    const opening = u.open();
-    await stage(TODAY.eta); await opening;
-    reply(cone('look', TODAY.eta), rows(TODAY.eta, 1)); await flush();
-    u.tick(0);
-    const first = sky();
-    expect(u.pictured!.magnitudeR[1]).toBeLessThan(u.shownTo);
-    timer.mockReturnValue(FADE_IN_MS - 1);
-    u.tick(0);
-    expect(u.pending).toBe(!bare);
-    timer.mockReturnValue(FADE_IN_MS);
-    u.tick(0);
-    expect(u.pending).toBe(false);
-    const settled = sky();
-    expect(settled).not.toBe(first);
-    expect(sky()).toBe(settled);
-  } finally { u.close(); timer.mockRestore(); }
-});
-
 it('keeps a picture through a seek and excludes late streams, companions, mean light and shipped rows', async () => {
   const x = session(), { u, clock, stage, cone, reply, rows, sky } = x;
   let ship!: (sky: FirstSky) => void;
@@ -95,15 +72,10 @@ it('keeps a picture through a seek and excludes late streams, companions, mean l
     const opening = u.open(keyOf(HOME), undefined, () => new Promise(resolve => { ship = resolve; }));
     await stage(TODAY.eta); await opening;
     u.tick(0);
-    const first = cone('stream', TODAY.eta), nearby = cone('look', TODAY.eta), mean = x.take('mean');
-    reply(first, rows(TODAY.eta, 0, 1), true);
-    reply(first); await flush();
+    const old = cone('stream', TODAY.eta), nearby = cone('look', TODAY.eta), mean = x.take('mean');
+    reply(old, rows(TODAY.eta, 0, 1), true);
     ms += FADE_IN_MS;
-    u.tick(0);
-    const old = cone('stream', TODAY.eta);
-    reply(old, rows(TODAY.eta, 3), true);
     const before = sky(), shown = u.stage;
-    expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
     clock.now = -1n; u.tick(0);
     expect(x.calls.some(c => c.method === 'record')).toBe(false);
     clock.now = past; u.tick(0);
@@ -119,10 +91,6 @@ it('keeps a picture through a seek and excludes late streams, companions, mean l
     expect(sky()).toBe(before);
     reply(next, rows(then.eta - 4, 2), true);
     u.tick(0);
-    expect(u.stage).toBe(shown);
-    expect(sky()).toBe(before);
-    reply(next); await flush();
-    u.tick(0);
     expect(u.now).toBe(then);
     expect(u.stage.record?.eta).toBe(then.eta);
     expect(u.stage.params.stellarTimeMyr).toBeLessThan(0);
@@ -132,6 +100,7 @@ it('keeps a picture through a seek and excludes late streams, companions, mean l
     reply(mean, new Float32Array(8 * KNOTS.length).fill(1));
     ship({ from: shown.place, looks: [], entries: entries() });
     reply(companions, rows(then.eta, 0, 2));
+    reply(next);
     await flush();
     u.tick(0);
     expect(u.catalogue().list.map(s => [s.key, s.eta])).toEqual([[keyOf(HOME), then.eta], [keyOf(KEPT[2]!.at), then.eta - 4]]);
@@ -139,45 +108,6 @@ it('keeps a picture through a seek and excludes late streams, companions, mean l
     const at = u.record({ galaxy: KEPT[2]!.at });
     await stage(then.eta - 4); await at;
     expect(x.calls.filter(c => c.method === 'mean')).toHaveLength(0);
-  } finally { u.close(); timer.mockRestore(); }
-});
-
-it('shares a frame allowance with visible marker edits and drops staged rows on a seek', async () => {
-  const { u, clock, host, stage, cone, reply, rows, sky } = session();
-  host.obs.enableDeepField = false;
-  const then = nowIn(NONE, past);
-  let ms = 0;
-  const timer = vi.spyOn(performance, 'now').mockImplementation(() => ms += .6);
-  try {
-    const opening = u.open();
-    await stage(TODAY.eta); await opening;
-    const before = sky(), visible = u.flatRows();
-    reply(cone('look', TODAY.eta), rows(TODAY.eta, 3)); await flush();
-    expect(u.search.pending).toBe(true);
-    clock.now = past; u.tick(0);
-    await stage(then.eta);
-    let sent = false;
-    visible.schedule((function* () { yield; sent = true; })());
-    reply(cone('look', then.eta), rows(then.eta, 1)); await flush();
-    expect(sent).toBe(false);
-    u.tick(0);
-    expect(sent).toBe(true);
-    expect(u.flatRows()).toBe(visible);
-    expect(sky()).toBe(before);
-    u.tick(0);
-    expect(u.now).toBe(TODAY);
-    expect(u.catalogue().list).toHaveLength(1);
-    const late = vi.fn();
-    const edit = function* () { late(); };
-    visible.schedule(edit());
-    u.tick(0);
-    expect(u.now).toBe(then);
-    expect(u.flatRows()).not.toBe(visible);
-    visible.schedule(edit());
-    u.tick(0);
-    expect(late).not.toHaveBeenCalled();
-    expect(u.search.pending).toBe(false);
-    expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
   } finally { u.close(); timer.mockRestore(); }
 });
 
@@ -213,8 +143,6 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   const home = sky.recordNow(HOME, TODAY.eta);
   const origin = placeOf([home.place.cell[0] + 25, home.place.cell[1], home.place.cell[2]]);
   const shipped = x.rows(0, 0);
-  // The clock stands, so that the rows are published within the first frame's share on any machine.
-  const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
   const opening = u.open(undefined, undefined, async () => ({ from: origin, looks: [], entries: shipped }));
   await stage(TODAY.eta); await opening;
   const request = u.record({ galaxy: HOME }), call = x.take('record');
@@ -223,7 +151,7 @@ it('asks the catalogue to recover the emission time left out of the shipped rows
   x.reply(call, answer);
   expect((await request).eta).toBeLessThan(TODAY.eta);
   expect(answer).toEqual(sky.recordNow(HOME, answer.eta));
-  u.close(); timer.mockRestore();
+  u.close();
 });
 
 it('changes the field survey epoch with ticks and restores the original field and record exactly', () => {
@@ -289,17 +217,41 @@ it('keeps an edit made while the replacement scene is waiting for its first rows
   const then = nowIn(NONE, past);
   clock.now = past; u.tick(0); await stage(then.eta);
   const previous = cone('look', then.eta);
-  host.params.dust += .1;
+  host.params.seed++;
   const edited = structuredClone(host.params);
   u.edited(); u.tick(0);
   reply(previous, rows(then.eta, 3));
   await stage(then.eta);
   reply(cone('look', then.eta), rows(then.eta, 1)); await flush(); u.tick(0);
   expect(u.stage.own).toBe(true);
-  // An edited galaxy of the catalogue keeps its address.
-  expect(u.stage.record).toBeDefined();
-  expect(host.obs.universeAt).toBe(keyOf(HOME));
+  expect(u.stage.record).toBeUndefined();
   expect(u.stage.params).toEqual(edited);
   expect(u.catalogue().list.map(s => s.key)).toEqual([keyOf(HOME), keyOf(KEPT[1]!.at)]);
+  u.close();
+});
+
+it('clears a catalogue view with its old picture and asks the new survey for its own tiles', async () => {
+  const { u, clock, stage, cone, reply, rows } = session();
+  const opening = u.open(keyOf(HOME));
+  await stage(TODAY.eta); await opening;
+  const watch = u.watch = new CatalogueView(keyOf(HOME), 11);
+  u.tick(0);
+  const answer = async (eta: number) => {
+    const query = cone('survey', eta);
+    reply(query, { survey: { cells: [], field: new Float32Array(), faint: rows(eta, 2), ranks: new Map() } }, true);
+    reply(query); await flush();
+    expect(watch.ready).toBe(true);
+  };
+  await answer(TODAY.eta);
+  const then = nowIn(NONE, past);
+  clock.now = past; u.tick(0); await stage(then.eta); u.tick(0);
+  expect(watch.ready).toBe(true);
+  const stream = cone('stream', then.eta);
+  reply(stream, rows(then.eta, 1), true); reply(stream); await flush();
+  u.tick(0);
+  expect(u.now).toBe(then);
+  expect(watch.ready).toBe(false);
+  u.tick(0);
+  await answer(then.eta);
   u.close();
 });

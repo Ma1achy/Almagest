@@ -1,11 +1,11 @@
-import { columnArea } from '../physics/dust-budget';
+import { columnArea, columnSamples } from '../physics/dust-budget';
 import { solarLayer } from '../physics/dust/density';
 import { emitGasFieldDust } from './gas-dust';
 import { params as priors } from '../physics/data/params';
 export { columnArea } from '../physics/dust-budget';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/streams';
-import { SplatArchetype, SplatComponent } from '../types';
+import { SourceArchetype, SourceComponent } from '../types';
 import {
   barDustSpine,
   barTipRadius,
@@ -21,7 +21,7 @@ import {
   spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import type { SplatBufferWriter } from './writer';
+import type { SourceWriter } from './writer';
 
 function wrapAnglePi(a: number): number {
   return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
@@ -88,7 +88,7 @@ function gmcColumn(seed: number, x: number, y: number, z: number): number {
  * - Centaurus A orthogonal (~78 deg minor-axis) folded S-warped dust ring, Cartwheel MIRI spokes, & Jellyfish bow-shock/wake.
  */
 export function emitFractalDustSubsystem(
-  writer: SplatBufferWriter,
+  writer: SourceWriter,
   ctx: GalaxyStructureContext,
   nMaxPool: number,
   absorbedBolLum1e6Lsun: number,
@@ -107,11 +107,7 @@ export function emitFractalDustSubsystem(
 
   const seed = p.seed >>> 0;
   const chi = ctx.winding;
-  // Continuous active fraction: exactBudgetMode emits all nMaxPool (for small unit-test budgets);
-  // interactive tiers rank-fade cloudlets in smoothly from dust = 0.00 -> 0.25 with permanent RNG IDs!
-  const gActivate = exactBudgetMode ? 1.0 : Math.pow(Math.min(dustStr / 0.22, 1.0), 0.55);
-  const nEff = gActivate * nMaxPool;
-  const nActive = exactBudgetMode || ctx.gas ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
+  const { fraction: gActivate, effective: nEff, count: nActive } = columnSamples(dustStr, nMaxPool, exactBudgetMode, !!ctx.gas);
   if (nActive <= 0) return 0;
 
   // Compact nuclear structures retain their confinement. The old disc widths
@@ -819,18 +815,18 @@ export function emitFractalDustSubsystem(
   }
 
   if (ctx.gas) {
-    const { nearby, splats, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
+    const { nearby, sources, diagnostics } = emitGasFieldDust(ctx.gas, nActive, gActivate);
     ctx.gas.catalogue = diagnostics;
     if ((ctx.params.localBubble ?? 0) > 0) ctx.gas.solarLayer = solarLayer(ctx.gas);
     // Deposit the UV field on exposed molecular surfaces, including
     // neighbouring parcels. A shell of zero radius has zero power.
     // The compact kernel and its derivative vanish at the search bound.
-    const uv = new Float64Array(splats.length);
+    const uv = new Float64Array(sources.length);
     const soft = .035 / ctx.gas.kpcPerUnit;
     const heights = new Map(ctx.superbubbles.map(b =>
       [b, b.z ?? evalYoungMidplaneZ(ctx, Math.hypot(b.x, b.y), Math.atan2(b.y, b.x))]));
-    for (let i = 0; i < splats.length; i++) {
-      const s = splats[i]!;
+    for (let i = 0; i < sources.length; i++) {
+      const s = sources[i]!;
       if (s.phase === 'HI' || s.phase === 'ep') break;
       for (const b of nearby(s.x, s.y)) {
         const width = soft + .48 * b.radius;
@@ -844,7 +840,7 @@ export function emitFractalDustSubsystem(
         uv[i]! += power * rim * rim;
       }
     }
-    for (const [rank, s] of splats.entries()) {
+    for (const [rank, s] of sources.entries()) {
       const o = rank * DUST_STRIDE;
       const r = Math.hypot(s.x, s.y, s.z);
       // A porous packet exposes more of its mass to UV than an
@@ -908,8 +904,8 @@ export function emitFractalDustSubsystem(
       microDetail: scratch[o + 15] ?? 1.28,
       dustOrNeb: scratch[o + 14] ?? 0.08,
       clsId: 0,
-      component: SplatComponent.DUST_EMISSION,
-      archetype: SplatArchetype.FRACTAL_DUST,
+      component: SourceComponent.DUST_EMISSION,
+      archetype: SourceArchetype.FRACTAL_DUST,
       isDustEmission: true,
       isDustExtinction: true,
       seedId: 100000 + i,

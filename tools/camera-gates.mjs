@@ -16,9 +16,9 @@ try {
   await page.goto(server.resolvedUrls.local[0]+'?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer);
   const results = await page.evaluate(async () => {
-    const { SplatBufferWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
+    const { SourceWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
     const { defaultCamera } = await import('/src/core/camera.ts');
-    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
+    const { SourceArchetype, SOURCE_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
     const obs = {
       surveyPreset: 'custom_bands', bandIds: ['sdss.r','sdss.r','sdss.r'],
       bandWavelengthsUm: [.618,.618,.618], redshiftZ: 0, distanceMpc: 100,
@@ -26,18 +26,18 @@ try {
     };
     const size = 512;
     async function measure(point, zoom, distance) {
-      const writer = new SplatBufferWriter(1);
+      const writer = new SourceWriter(1);
       writer.emit({
         x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, u0: 8, u1: 0,
         dustOrNeb: 0, microDetail: 0, clsId: 0, component: 1, tauV0: 0, seedId: 719,
         sx: distance ? 1 : .008, sy: distance ? 1 : .008, sz: .008, lum1e6Lsun: 400,
-        archetype: point ? SplatArchetype.POINT_STAR : SplatArchetype.DIFFUSE_STELLAR,
+        archetype: point ? SourceArchetype.POINT_STAR : SourceArchetype.DIFFUSE_STELLAR,
       });
       const camera = { ...defaultCamera(size,size), inclDeg: 0, azDeg: 0, paDeg: 0,
         baseScale256: 10, zoom, orbitDistance: 100000, ...(distance ? {mode:'fly', flyPos:[0,0,distance],flyQuat:[0,0,0,1]} : {}) };
       const data = await window.__galaxyRenderer.renderFixtureLinearReadback({
-        numSplats: 1, splatsBytes: new Uint8Array(writer.buf.buffer),
-        residualsBytes: new Uint8Array(SPLAT_RESIDUAL_FLOATS * 4), obs, camera, rasterMode:'physical',
+        numSources: 1, sourcesBytes: new Uint8Array(writer.buf.buffer),
+        residualsBytes: new Uint8Array(SOURCE_RESIDUAL_FLOATS * 4), obs, camera, rasterMode:'physical',
       });
       let sum = 0;
       for (let i=0;i<size*size;i++) {

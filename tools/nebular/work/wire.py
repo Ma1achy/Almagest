@@ -82,7 +82,7 @@ W.append(ed('src/kinds/nebula/hii-gpu.ts',[
 ]))
 t=open('src/makers/galaxy/procedural.ts').read()
 a="sceneDust(ctx), capture.records);";assert t.count(a)==1
-i=t.rfind("export function generateProceduralSplats");print(t[i:i+200])
+i=t.rfind("export function generateGalaxyScene");print(t[i:i+200])
 W.append(('src/makers/galaxy/procedural.ts',t.replace(a,"sceneDust(ctx), capture.records, ctx.params.gatheredClouds !== false);")))
 W.append(ed('src/makers/galaxy/types.ts',[("  craftedGas?: boolean;","  craftedGas?: boolean;\n  /** Star-forming clouds drawn together from the disc's own gas (makers/galaxy/physics/gas/gather.ts); off: smooth birth clouds added to it. */\n  gatheredClouds?: boolean;")]))
 W.append(ed('src/engine/export.ts',[("'craftedGas',","'craftedGas', 'gatheredClouds',")]))

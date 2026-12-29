@@ -24,7 +24,7 @@ import { VolumeKind } from '../types';
 import { Word, metaComponent, metaArchetype, withComponent } from '../../../generated/abi';
 import { hermiteWeights, type MergerFlowLattice } from '../sim/merger-sim';
 import { columnArea } from '../physics/dust-budget';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../types';
+import { packHalf2x16AsU32, SOURCE_FLOATS, SourceArchetype, SourceComponent } from '../types';
 
 export type Vec3 = [number, number, number];
 /** Row-major 3x3. */
@@ -32,7 +32,7 @@ export type Mat3 = Float64Array;
 
 /** Kinematic class of a component: cold discs follow the flow map, hot spheroids move rigidly. */
 export function isHotComponent(component: number): boolean {
-  return component === SplatComponent.BULGE || component === SplatComponent.HALO;
+  return component === SourceComponent.BULGE || component === SourceComponent.HALO;
 }
 
 /** G3 selects core motion, material flow or a rotating pattern per canonical sample. */
@@ -89,13 +89,13 @@ export interface DeformationMap {
   map(px: number, py: number, pz: number, hot: boolean, out: MapSample, positionOnly?: boolean,
     role?: RelaxRole, seed?: number): void;
   /**
-   * World position of a cold canonical point under the flow alone (no relaxation). Lets a splat
+   * World position of a cold canonical point under the flow alone (no relaxation). Lets a source
    * measure how far the flow bends across its own footprint. Absent for linear maps.
    */
   flowPoint?(px: number, py: number, pz: number, out: Vec3): void;
   /**
    * Canonical size of the flow lattice cell at (px, py): structure finer than this is not resolved
-   * by the map, so a splat's straightness is judged over at least this distance.
+   * by the map, so a source's straightness is judged over at least this distance.
    */
   cellSize?(px: number, py: number): number;
   /** Old stars are not moved: only gas, and what is born in it. */
@@ -184,7 +184,7 @@ export interface TidalMapInputs {
 
 /** Flattening of the relaxed stellar remnant (axis ratio of an E3-E4 spheroid). */
 const REMNANT_FLATTENING = 0.65;
-/** Thickening of a relaxed stellar splat across the former disc plane (its volume grows by this). */
+/** Thickening of a relaxed stellar source across the former disc plane (its volume grows by this). */
 export const REMNANT_THICKEN = 2.5;
 /**
  * Hernquist scale of the relaxed spheroid in emitter disc scale lengths: the remnant keeps the
@@ -198,7 +198,7 @@ const REMNANT_HERNQUIST_A = 0.7;
 const SHELL_FRACTION = 0.55;
 /** Half-opening angle (rad) of the cones the shell orbits fill about the plunge axis. */
 const SHELL_OPENING = 0.75;
-/** Tangential over volume-equivalent size of a shell star's splat (radially thin by its square). */
+/** Tangential over volume-equivalent size of a shell star's source (radially thin by its square). */
 const SHELL_TANGENTIAL = 1.6;
 /**
  * Spread of release phase (orbits) among shell stars. The phase is otherwise set by the apocentre
@@ -211,7 +211,7 @@ const SETTLED_GAS_THIN = 0.5;
 /** Fraction of the outer settled gas plane still tilted to the progenitor disc: a warped lane. */
 const SETTLED_GAS_WARP = 0.55;
 
-/** Uniforms in [0, 1) from a splat's persistent seed (integer avalanche hash), one per out slot. */
+/** Uniforms in [0, 1) from a source's persistent seed (integer avalanche hash), one per out slot. */
 function seedUniforms(seed: number, out: number[]): void {
   let h = (seed ^ 0x9e3779b9) >>> 0;
   for (let k = 0; k < out.length; k++) {
@@ -235,14 +235,14 @@ function smooth01(e0: number, e1: number, x: number): number {
  *
  * The lattice is sampled with Catmull-Rom cubics: periodic in label azimuth and non-uniform in
  * radius (`hermiteWeights`). Its Jacobian is therefore continuous across cells, so neighbouring
- * splats are sheared by nearly the same F and their shapes line up along the stream. The previous
+ * sources are sheared by nearly the same F and their shapes line up along the stream. The previous
  * bilinear lattice with nearest-node "tear" switches and a five-point finite-difference Jacobian
- * gave each splat in a torn cell an unrelated F (crossed dust needles, rows of identical copies)
- * and made splats jump as a switch flipped.
+ * gave each source in a torn cell an unrelated F (crossed dust needles, rows of identical copies)
+ * and made sources jump as a switch flipped.
  *
  * A canonical point (R, theta) is the material element with label azimuth
  * theta + psi(R) - refPhase(R) (see `MergerFlowLattice.psi`): pattern transport in the bound disc,
- * material transport once a ring is torn, so a tail's splats each ride one tracer and move
+ * material transport once a ring is torn, so a tail's sources each ride one tracer and move
  * continuously as the timeline plays.
  */
 export class TidalMap implements DeformationMap {
@@ -326,7 +326,7 @@ export class TidalMap implements DeformationMap {
   /**
    * Relaxed placement (sim units) of canonical (px, py, pz) into out, its Jacobian per canonical
    * length into Jr. Stars: a flattened spheroid with the orbital phase and inclination mixed by the
-   * splat's own seed (so the arm pattern dissolves, and the result is static in the remnant frame).
+   * source's own seed (so the arm pattern dissolves, and the result is static in the remnant frame).
    * Gas: a contracted thin disc in the orbital plane, tilting towards the progenitor's plane outside
    * (a warped lane, Centaurus A), keeping the canonical azimuth so lanes stay coherent.
    */
@@ -340,14 +340,14 @@ export class TidalMap implements DeformationMap {
       const pl = this.plunge;
       const rem = this.m.remnant;
       const aH = REMNANT_HERNQUIST_A * EMITTER_SCALE * s;
-      // Splat size follows the change of spacing between its place in the disc (surface density
+      // Source size follows the change of spacing between its place in the disc (surface density
       // e^-x, spacing e^(x/2)) and in the spheroid (Hernquist density, spacing r^1/3 (r + a)),
       // both normalised at the half-light radius, so the remnant's sparse outskirts stay smooth
       // instead of breaking into isolated balls.
       const spacing = (r: number) => Math.cbrt(Math.max(r, 1e-3 * aH)) * (r + aH);
       const sizeAt = (r: number) => Math.min(Math.max(
         (spacing(r) / spacing(2.414 * aH)) * Math.exp(-0.5 * (x - 1.68)), 0.6), 3.0) * Math.cbrt(REMNANT_THICKEN);
-      // Columns of the relaxed shape (unit-volume canonical splat -> world), into Jr.
+      // Columns of the relaxed shape (unit-volume canonical source -> world), into Jr.
       const shape = (f1: Vec3, f2: Vec3, f3: Vec3, k1: number, k2: number, k3: number) => {
         for (let k = 0; k < 3; k++) {
           Jr[k * 3] = s * k1 * f1[k]!;
@@ -375,11 +375,11 @@ export class TidalMap implements DeformationMap {
         }
         const t2: Vec3 = [dir[1] * t1[2] - dir[2] * t1[1], dir[2] * t1[0] - dir[0] * t1[2], dir[0] * t1[1] - dir[1] * t1[0]];
         // A shell is a caustic in radius: stars of neighbouring energies bunch radially at their
-        // turning points while the cone spreads them across it. The splat is a radially thin cap.
+        // turning points while the cone spreads them across it. The source is a radially thin cap.
         const k = sizeAt(ra);
         shape(t1, t2, dir, k * SHELL_TANGENTIAL, k * SHELL_TANGENTIAL, k / (SHELL_TANGENTIAL * SHELL_TANGENTIAL));
       } else {
-        // The smooth body: the disc's enclosed light fraction at the splat's radius mapped to a
+        // The smooth body: the disc's enclosed light fraction at the source's radius mapped to a
         // fraction of a flattened Hernquist spheroid (violent relaxation keeps the ordering in
         // binding energy, not the orbits), at a direction drawn from its seed.
         const q = 0.93 * Math.sqrt(1 - (1 + x) * Math.exp(-x));
@@ -391,7 +391,7 @@ export class TidalMap implements DeformationMap {
         const b = r * sz * Math.sin(ph);
         const h = r * REMNANT_FLATTENING * cz;
         for (let k = 0; k < 3; k++) out[k] = c[k]! + a * E1[k]! + b * E2[k]! + h * L[k]!;
-        // A phase-mixed spheroid has no local shear: relaxed body splats are round.
+        // A phase-mixed spheroid has no local shear: relaxed body sources are round.
         const k = sizeAt(r);
         shape(E1, [sY * E2[0], sY * E2[1], sY * E2[2]], [sY * L[0], sY * L[1], sY * L[2]], k, k, k);
       }
@@ -500,7 +500,7 @@ export class TidalMap implements DeformationMap {
     }
     // Each ring is sampled at its own label: the canonical azimuth advanced by that ring's material
     // phase psi_j, less its unperturbed rotation. The unperturbed point turns with it, so a torn
-    // ring reproduces its tracers exactly and every splat keeps one label on every ring as time
+    // ring reproduces its tracers exactly and every source keeps one label on every ring as time
     // advances (an interpolated psi would drift the label at the differential rotation rate).
     const psiArr = f.psi;
     let stretch = 0;
@@ -610,7 +610,7 @@ export class TidalMap implements DeformationMap {
     const P = this.P, jx = this.jx, jy = this.jy;
     const [nx, ny, nz] = this.nrm;
     const stretch = this.stretchScratch;
-    // Freeze the normal across each splat: the first two columns omit s * pz times dn/dpx and
+    // Freeze the normal across each source: the first two columns omit s * pz times dn/dpx and
     // dn/dpy, which vanish in the mid-plane.
     const zs = s * pz;
     const rho = this.relaxAcc;
@@ -799,7 +799,7 @@ export function mat3ToQuatXyzw(m: Mat3): [number, number, number, number] {
  * Bounds on the singular values of the deformation relative to the rigid placement. Folds compress
  * and tails stretch, but past these a single Gaussian becomes a needle (the old "hair") or a smear.
  * The anisotropy bound thickens the short axis instead of thinning it further, so a stretched tail
- * reads as a broad ribbon of overlapping splats. Flux is unchanged either way; only the footprint
+ * reads as a broad ribbon of overlapping sources. Flux is unchanged either way; only the footprint
  * is bounded.
  */
 export const DEFORM_SIGMA_MIN = 0.5;
@@ -815,9 +815,9 @@ export const DEFORM_ANISOTROPY_MAX = 3.0;
  */
 function isConvected(archetype: number): boolean {
   return (
-    archetype === SplatArchetype.HII_NEBULA ||
+    archetype === SourceArchetype.HII_NEBULA ||
     archetype === VolumeKind.CLUSTER ||
-    archetype === SplatArchetype.POINT_STAR
+    archetype === SourceArchetype.POINT_STAR
   );
 }
 
@@ -871,23 +871,23 @@ export function convectAxes(J: Mat3, Rq: Mat3, sx: number, sy: number, sz: numbe
  */
 export const DUST_TAU_GAIN_MAX = 1.25;
 /**
- * A Gaussian cannot bend, so a splat may only be stretched along the flow as far as the flow is
- * straight across it. The flow is probed one canonical sigma either side of the splat along its
+ * A Gaussian cannot bend, so a source may only be stretched along the flow as far as the flow is
+ * straight across it. The flow is probed one canonical sigma either side of the source along its
  * principal stretch; the curve's departure from its chord there grows with the square of the
- * length, and the stretch is cut so that departure stays within this fraction of the splat's own
+ * length, and the stretch is cut so that departure stays within this fraction of the source's own
  * width across the bend. Straight streams keep their full stretch (a tail is a smooth ribbon of
- * overlapping splats), curved lanes are drawn by short packets that each lie along the curve. A
- * fixed cap instead drew every sheared splat as the same 3:1 straight stick, which neither fits a
+ * overlapping sources), curved lanes are drawn by short packets that each lie along the curve. A
+ * fixed cap instead drew every sheared source as the same 3:1 straight stick, which neither fits a
  * curved lane nor covers a long straight tail.
  */
 export const FLOW_SAGITTA = 0.125;
 /**
  * Safety bound on the flow stretch once it is straight enough (footprint, not physics). The needle
- * bound stays DEFORM_ANISOTROPY_MAX: a longer straight splat is thickened, never thinned further.
+ * bound stays DEFORM_ANISOTROPY_MAX: a longer straight source is thickened, never thinned further.
  */
 export const FLOW_SIGMA_MAX = 6.0;
 /**
- * Shortest cut of a splat's emitted length where the flow bends across it, as a fraction of its
+ * Shortest cut of a source's emitted length where the flow bends across it, as a fraction of its
  * other stretched axes. A dust packet that loses more area than DUST_TAU_GAIN_MAX allows grows
  * back in its plane, so cutting further only widens its opaque core (a chip).
  */
@@ -1019,8 +1019,8 @@ function svdOfDeformation(J: Mat3, scale: number, workspace: ReturnType<typeof p
 
 /**
  * Needle bound on the deformed shape: the major-to-middle axis ratio may not exceed the emitted
- * splat's own ratio or DEFORM_ANISOTROPY_MAX, whichever is larger. The clamp above bounds F, but an
- * already elongated splat (a dust filament) stretched along its length by F would still become a
+ * source's own ratio or DEFORM_ANISOTROPY_MAX, whichever is larger. The clamp above bounds F, but an
+ * already elongated source (a dust filament) stretched along its length by F would still become a
  * hair; here the middle axis is thickened instead, keeping the major axis, orientation and flux.
  * Eigenvalues `w` are variances, modified in place.
  */
@@ -1111,9 +1111,9 @@ function flowProbe() {
 }
 
 /**
- * Singular values to draw a flow splat with (into workspace.sc), from F's (workspace.sig): bounded
+ * Singular values to draw a flow source with (into workspace.sc), from F's (workspace.sig): bounded
  * to [DEFORM_SIGMA_MIN, FLOW_SIGMA_MAX], the principal stretch cut where the flow bends across the
- * splat (FLOW_SAGITTA), then the anisotropy bound. C is the canonical covariance.
+ * source (FLOW_SAGITTA), then the anisotropy bound. C is the canonical covariance.
  */
 function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: number, C: Mat3,
   workspace: ReturnType<typeof polarWorkspace>, probe: ReturnType<typeof flowProbe>, centre?: Vec3): void {
@@ -1122,7 +1122,7 @@ function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: numbe
   const k1 = sig[0]! >= sig[1]! ? (sig[0]! >= sig[2]! ? 0 : 2) : sig[1]! >= sig[2]! ? 1 : 2;
   if (map.flowPoint && sig[k1]! > 1.05) {
     const v0 = V[k1]!, v1 = V[3 + k1]!, v2 = V[6 + k1]!;
-    // One canonical sigma of the splat along the principal stretch.
+    // One canonical sigma of the source along the principal stretch.
     const h = Math.sqrt(Math.max(
       v0 * (C[0]! * v0 + C[1]! * v1 + C[2]! * v2) +
       v1 * (C[3]! * v0 + C[4]! * v1 + C[5]! * v2) +
@@ -1134,7 +1134,7 @@ function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: numbe
     map.flowPoint(px - hp * v0, py - hp * v1, pz - hp * v2, b);
     if (centre) { c[0] = centre[0]; c[1] = centre[1]; c[2] = centre[2]; }
     else map.flowPoint(px, py, pz, c);
-    // The splat is drawn straight along its tangent, the image of the principal stretch (U k1).
+    // The source is drawn straight along its tangent, the image of the principal stretch (U k1).
     // The flow's departure from that line at either probe end (the worse one) includes the
     // curve's asymmetric (cubic, S-bend) part, which the symmetric chord sagitta missed.
     t[0] = U[k1]!; t[1] = U[3 + k1]!; t[2] = U[6 + k1]!;
@@ -1150,7 +1150,7 @@ function boundFlowStretch(map: DeformationMap, px: number, py: number, pz: numbe
       }
     }
     if (dev > 1e-12) {
-      // Width of the splat across the bend: n^T (J1 C J1^T) n with J1 = scale U diag(sc) V^T.
+      // Width of the source across the bend: n^T (J1 C J1^T) n with J1 = scale U diag(sc) V^T.
       const n0 = dv[0] / dev, n1 = dv[1] / dev, n2 = dv[2] / dev;
       m[0] = 0; m[1] = 0; m[2] = 0;
       for (let k = 0; k < 3; k++) {
@@ -1190,18 +1190,18 @@ function f16BitsToF32(h: number): number {
 }
 
 /**
- * Push splats [start, end) of a canonical-frame buffer through `map`, in place: positions forward
- * mapped, covariances through J (Sigma' = J Sigma J^T), cold disc splats that have left their
+ * Push sources [start, end) of a canonical-frame buffer through `map`, in place: positions forward
+ * mapped, covariances through J (Sigma' = J Sigma J^T), cold disc sources that have left their
  * progenitor relabelled TIDAL. Luminosity and every other word are untouched, so flux is conserved
  * exactly.
  */
-export function deformSplatRange(
+export function deformSourceRange(
   buf: Float32Array,
   words: Uint32Array,
   start: number,
   end: number,
   map: DeformationMap,
-  /** Optional per-splat output (index i - start): how disturbed the gas flow is, for `collideDust`. */
+  /** Optional per-source output (index i - start): how disturbed the gas flow is, for `collideDust`. */
   disturbance?: Float32Array,
 ): void {
   const smp = newMapSample();
@@ -1217,16 +1217,16 @@ export function deformSplatRange(
   const Sr = new Float64Array(9);
   const probe = flowProbe();
   for (let i = start; i < end; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+    const o = i * SOURCE_FLOATS;
     const pop = words[o + Word.meta]!;
     const comp = metaComponent(pop);
-    if (comp === SplatComponent.FOREGROUND_STAR) continue; // scene overlay, not part of the galaxy
+    if (comp === SourceComponent.FOREGROUND_STAR) continue; // scene overlay, not part of the galaxy
     const archetype = metaArchetype(pop);
     const hot = isHotComponent(comp);
     const px = buf[o]!;
     const py = buf[o + Word.pos + 1]!;
     const pz = buf[o + Word.pos + 2]!;
-    const role: RelaxRole = archetype === SplatArchetype.FRACTAL_DUST || archetype === SplatArchetype.HII_NEBULA ||
+    const role: RelaxRole = archetype === SourceArchetype.FRACTAL_DUST || archetype === SourceArchetype.HII_NEBULA ||
       archetype === VolumeKind.CLUSTER ? 'gas' : 'star';
     map.map(px, py, pz, hot, smp, false, role, words[o + Word.seed_id]!);
     buf[o] = smp.x[0];
@@ -1240,7 +1240,7 @@ export function deformSplatRange(
     const sz = buf[o + Word.scale + 2]!;
     quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, Rq);
 
-    // An isotropic splat has no axis to carry: the rigid turn gives the same covariance and keeps
+    // An isotropic source has no axis to carry: the rigid turn gives the same covariance and keeps
     // the shared shape of a point-star catalogue (`placeBaseCatalogue`).
     const isotropic = sx === sy && sy === sz;
     if (!rigidShape && !isotropic && isConvected(archetype)) {
@@ -1275,7 +1275,7 @@ export function deformSplatRange(
       continue;
     }
 
-    const dust = archetype === SplatArchetype.FRACTAL_DUST;
+    const dust = archetype === SourceArchetype.FRACTAL_DUST;
     const relax = smp.relax ?? 0;
     const Jflow = relax > 0 && smp.Jflow ? smp.Jflow : smp.J;
     // Canonical covariance; dust in disturbed flow lies along the flow instead (DUST_ALIGN).
@@ -1294,7 +1294,7 @@ export function deformSplatRange(
         // Gas settling into the remnant is as collisional as gas in a disturbed stream.
         if (disturbance) disturbance[i - start] = Math.max(dis, relax);
       }
-      // The flow position is the mapped one unless the splat is relaxing.
+      // The flow position is the mapped one unless the source is relaxing.
       boundFlowStretch(map, px, py, pz, C, workspace, probe, relax > 0 ? undefined : smp.x);
       rebuildDeformation(Jb, map.scale, workspace);
     } else {
@@ -1308,7 +1308,7 @@ export function deformSplatRange(
       sandwich(smp.Jrelax, C0, Sr);
       if (role === 'star') {
         // Relaxed stars lose their disc shape: the relaxed Jacobian is the whole shape, applied
-        // to the emitted splat's volume-equivalent sphere.
+        // to the emitted source's volume-equivalent sphere.
         const g2 = Math.cbrt(Math.max(det3(C0), 0));
         mul3(smp.Jrelax, transpose3(smp.Jrelax, Sr), M);
         for (let k = 0; k < 9; k++) Sr[k] = g2 * M[k]!;
@@ -1352,8 +1352,8 @@ export function deformSplatRange(
       words[o + Word.spec23] = packHalf2x16AsU32(f16BitsToF32(packed & 0xffff) * gain, f16BitsToF32(packed >>> 16));
     }
 
-    if (tidal > 0 && comp === SplatComponent.DISC) {
-      if (tidal > 0.5) words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
+    if (tidal > 0 && comp === SourceComponent.DISC) {
+      if (tidal > 0.5) words[o + Word.meta] = withComponent(pop, SourceComponent.TIDAL);
       if (archetype === VolumeKind.STELLAR && map.tailAgeYr > 0) {
         // Stars torn off with the disc stop being replenished by its arm wave: age them by the
         // time since the tail formed, graded with how far the material has left (whole where it counts as tail).
@@ -1387,15 +1387,15 @@ export const DUST_COLLISION_CELL = 2.0;
  */
 export const DUST_LANE_AGREE = [0.85, 0.97] as const;
 
-export function collideDust(parts: { splats: Float32Array; count: number; flowDisturbance?: Float32Array }[]): void {
+export function collideDust(parts: { sources: Float32Array; count: number; flowDisturbance?: Float32Array }[]): void {
   type P = { buf: Float32Array; words: Uint32Array; o: number; dis: number };
   const items: P[] = [];
   for (const part of parts) {
-    const words = new Uint32Array(part.splats.buffer, part.splats.byteOffset, part.count * RADIATIVE_SPLAT_3D_FLOATS);
+    const words = new Uint32Array(part.sources.buffer, part.sources.byteOffset, part.count * SOURCE_FLOATS);
     for (let i = 0; i < part.count; i++) {
-      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-      if (metaArchetype(words[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
-      items.push({ buf: part.splats, words, o, dis: part.flowDisturbance?.[i] ?? 1 });
+      const o = i * SOURCE_FLOATS;
+      if (metaArchetype(words[o + Word.meta]!) !== SourceArchetype.FRACTAL_DUST) continue;
+      items.push({ buf: part.sources, words, o, dis: part.flowDisturbance?.[i] ?? 1 });
     }
   }
   const n = items.length;
@@ -1557,14 +1557,14 @@ export function mapPoint(map: DeformationMap, p: Vec3, hot: boolean, out: MapSam
 export function placeBaseCatalogue(buf: Float32Array, count: number, map: DeformationMap): void {
   const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
   if (!(map instanceof TidalMap) || count < 2) {
-    deformSplatRange(buf, words, 0, count, map);
+    deformSourceRange(buf, words, 0, count, map);
     return;
   }
   // Compute the common axes and rotation with the normal packing path.
-  deformSplatRange(buf, words, 0, 1, map);
+  deformSourceRange(buf, words, 0, 1, map);
   const sample = newMapSample();
   for (let i = 1; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+    const o = i * SOURCE_FLOATS;
     const hot = isHotComponent(metaComponent(words[o + Word.meta]!));
     map.map(buf[o]!, buf[o+1]!, buf[o+2]!, hot, sample, true, 'star', words[o + Word.seed_id]!);
     buf[o] = sample.x[0];

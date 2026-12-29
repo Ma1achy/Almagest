@@ -1,20 +1,18 @@
 // Shells and planetary nebulae of a galaxy that stays when the scene changes keep their maps.
 import { afterEach, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { PnRows, ShellRows, VT_SHELL_ROWS } from '../../src/engine/volume/layout';
-import { VtPn } from '../../src/kinds/nebula/pn-gpu';
-import type { PnGalaxy } from '../../src/engine/volume/pn-galaxy';
-import { shellScene, VtShells } from '../../src/kinds/remnant/maps.gpu';
-import type { ShellScene } from '../../src/kinds/remnant/shell-scene';
+import { VtPn, type PnGalaxy } from '../../src/kinds/nebula/pn-gpu';
+import { shellScene, VtShells, type ShellScene } from '../../src/kinds/remnant/maps.gpu';
 import type { VtTiles } from '../../src/engine/volume/tiles';
 import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('keeps the maps of shells, and what the card measured of them, wherever their rows go', async () => {
-  const g = (seed: number) => generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }, { obRootDonorSceneRevision: 'remnants' }).structureCtx, a = g(101), b = g(202), FIRST = 10, group = { entries: [] } as unknown as GPUBindGroup;
+  const g = (seed: number) => generateGalaxyScene({ ...findScenario('milky_way')!.params, seed }, { obRootDonorSceneRevision: 'remnants' }).structureCtx, a = g(101), b = g(202), FIRST = 10, group = { entries: [] } as unknown as GPUBindGroup;
   const { device } = madeUpGpu(), shells = new VtShells(device, {} as GPUBindGroupLayout), size = 16 * (FIRST + VT_SHELL_ROWS * (a.remnants!.shells.length + b.remnants!.shells.length)), tables = device.createBuffer({ label: 'tables', size, usage: 0 });
   await shells.ready;
   const f32 = () => new Float32Array((tables as unknown as { thing: { bytes: Uint8Array<ArrayBuffer> } }).thing.bytes.buffer), at = (i: number) => 4 * (FIRST + VT_SHELL_ROWS * i);

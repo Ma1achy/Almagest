@@ -1,7 +1,37 @@
-import type { LodLevelCounts, PerfMonitorSnapshot } from './perf-snapshot';
-import type { CpuStageTimingsMs, GpuPassTimingsMs } from './frame-telemetry';
-import type { HierarchyStats } from './frame-telemetry';
+import type { CpuStageTimingsMs, GpuPassTimingsMs } from './renderer';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
+
+export interface PointCounts {
+  baseStars: number;
+  octreeDynamic: number;
+  totalActive: number;
+}
+
+export interface PerfMonitorSnapshot {
+  sampleCount: number;
+  fpsMean: number;
+  fpsP50: number;
+  rafP50Ms: number;
+  rafP95Ms: number;
+  rafP99Ms: number;
+  rafMeanMs: number;
+  rafMaxMs: number;
+  lastRafMs: number;
+  cpuP50Ms: number;
+  cpuP95Ms: number;
+  lastCpuStages: CpuStageTimingsMs;
+  hasGpuTimestamps: boolean;
+  gpuTimestampStatus: 'hardware-timestamp-query' | 'unsupported-by-browser';
+  gpuSpanP50Ms: number;
+  gpuSpanP95Ms: number;
+  lastGpuPasses: GpuPassTimingsMs | null;
+  droppedOver16_7: number;
+  droppedOver25_0: number;
+  longFramesOver50_0: number;
+  mainThreadLongTasksOver50_0: number;
+  maxMainThreadLongTaskMs: number;
+  pointCounts: PointCounts;
+}
 
 function percentileSorted(sorted: Float64Array, count: number, q: number): number {
   if (count <= 0) return 0;
@@ -40,18 +70,12 @@ export class FramePerformanceMonitor {
   private hasGpuTs = false;
   private lastRafMs = 0;
   private lastCpu: CpuStageTimingsMs = {
-    hierarchyMs: 0,
     starfieldMs: 0,
     uniformUploadMs: 0,
-    lodSpawnCpuMs: 0,
     totalMs: 0,
   };
   private lastGpu: GpuPassTimingsMs | null = null;
-  private lastLod: LodLevelCounts = {
-    l0: 0,
-    l1: 0,
-    l2: 0,
-    l3Plus: 0,
+  private lastPoints: PointCounts = {
     baseStars: 0,
     octreeDynamic: 0,
     totalActive: 0,
@@ -116,9 +140,8 @@ export class FramePerformanceMonitor {
     hasTimestampQuery: boolean,
     cpuStages: CpuStageTimingsMs | undefined,
     gpuPasses: GpuPassTimingsMs | null | undefined,
-    hierarchy: HierarchyStats,
     starfield: CameraStarfieldStats,
-    activeSplatCount: number,
+    activePointCount: number,
   ): void {
     this.hasGpuTs = hasTimestampQuery;
     if (cpuStages) {
@@ -131,14 +154,10 @@ export class FramePerformanceMonitor {
       if (this.gpuSampleCount < this.capacity) this.gpuSampleCount++;
     }
 
-    this.lastLod = {
-      l0: hierarchy.activeL0,
-      l1: hierarchy.activeL1,
-      l2: hierarchy.activeL2,
-      l3Plus: hierarchy.activeL3 ?? 0,
+    this.lastPoints = {
       baseStars: starfield.baseStarCount,
       octreeDynamic: starfield.dynamicPrimCount,
-      totalActive: activeSplatCount,
+      totalActive: activePointCount,
     };
 
     if (this.wasRenderingPrevTick && this.prevRenderedRafMs >= 0) {
@@ -215,7 +234,7 @@ export class FramePerformanceMonitor {
       longFramesOver50_0: this.longFrames50_0,
       mainThreadLongTasksOver50_0: this.longTaskCount50_0,
       maxMainThreadLongTaskMs: Number(this.maxLongTaskMs.toFixed(3)),
-      lodCounts: this.lastLod,
+      pointCounts: this.lastPoints,
     };
   }
 

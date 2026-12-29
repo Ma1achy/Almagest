@@ -15,8 +15,8 @@ import {
   VOL_NPHI,
   VOL_R_MAX,
   VOL_Z,
-} from './volume-grid';
-import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
+} from '../../../engine/config';
+import { copySourceRecords, SOURCE_BYTES } from '../types';
 import {
   cameraFrame,
   pixelFootprint,
@@ -30,10 +30,10 @@ import { resolvedStarLumOf } from '../scene/populations';
 import { CORE_CELLS } from '../scene/stellar-focus';
 import { galaxyScale } from '../scene/units';
 import {
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SplatArchetype,
-  SplatComponent,
-  SplatProvenance, Word, packPopulationBits, packSplatFlags, packHalf2x16AsU32,
+  SOURCE_FLOATS,
+  SourceArchetype,
+  SourceComponent,
+  SourceProvenance, Word, packPopulationBits, packSourceFlags, packHalf2x16AsU32,
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
@@ -55,7 +55,7 @@ import {
   type ClusterNebulaAnchor,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import { invSoftplusF32, SplatBufferWriter } from './writer';
+import { invSoftplusF32, SourceWriter } from './writer';
 import { SUN_POSITION } from '../milky-way';
 import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue, proceduralShare } from '../scene/solar-neighbourhood';
 
@@ -66,8 +66,8 @@ export interface CameraStarfieldStats {
   cachedCells: number;
   cellHits: number;
   cellMisses: number;
-  /** True only when `outSplats` content changed and needs GPU `writeBuffer` upload! */
-  splatsChanged?: boolean;
+  /** True only when `outPoints` content changed and needs GPU `writeBuffer` upload! */
+  pointsChanged?: boolean;
   /** Records shared with the preceding ordered dynamic catalogue. */
   unchangedPrefix?: number;
   /** True when per-primitive `outWeights` are unchanged from the previous frame. */
@@ -379,18 +379,18 @@ const EMPTY_CELL_F32 = new Float32Array(0);
 // Two spectral classes per component for the base catalogue and per
 // hierarchy level for the dynamic disc. No other flags vary within either.
 const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
-  packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-    packSplatFlags({archetype: SplatArchetype.POINT_STAR})));
+  packPopulationBits(i & 1, i >> 1, SourceProvenance.POPULATION_STAR,
+    packSourceFlags({archetype: SourceArchetype.POINT_STAR})));
 const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
-  packPopulationBits(i & 1, SplatComponent.DISC, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-    packSplatFlags({archetype: SplatArchetype.POINT_STAR, hierarchyLevel: i >> 1})));
+  packPopulationBits(i & 1, SourceComponent.DISC, SourceProvenance.POPULATION_STAR,
+    packSourceFlags({archetype: SourceArchetype.POINT_STAR, cellLevel: i >> 1})));
 
 // Only for procedural point stars. The base prefix and the cell scratch
 // buffer both start zeroed and never write the dust, nebular or quaternion
 // xyz lanes. Measured stars with nonzero extra fields use writer.emit.
-function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
+function writePoint(writer: SourceWriter, x: number, y: number, z: number,
   lum: number, age: number, logZ: number, scale: number, meta: number, seed: number) {
-  const j = writer.count++ * RADIATIVE_SPLAT_3D_FLOATS;
+  const j = writer.count++ * SOURCE_FLOATS;
   writer.buf[j + Word.pos] = x;
   writer.buf[j + Word.pos + 1] = y;
   writer.buf[j + Word.pos + 2] = z;
@@ -476,8 +476,6 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-/** Whether star `i` of the list may stand at a place where the gas gives birth, which is known only once the young regions are. */
-export const hangsOnBirths = (i: number) => i % 100 < 44;
 export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
@@ -506,7 +504,7 @@ export function generateBaseStars(
     return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   }
 
-  const writer = new SplatBufferWriter(nStars + catalogue.length);
+  const writer = new SourceWriter(nStars + catalogue.length);
   const seed = p.seed >>> 0;
 
   // The spheroid is already fully accounted for in the volume. Resolved
@@ -547,7 +545,7 @@ export function generateBaseStars(
     let w = 1.0;
     let age = 8.5;
     let logZ = 0.0;
-    let comp: number = SplatComponent.DISC;
+    let comp: number = SourceComponent.DISC;
 
     if (u0 < haloShare) {
       const sig = (.18 + 1.4 * u1) * (1 + .3 * (p.gcSwarm ?? 0));
@@ -564,7 +562,7 @@ export function generateBaseStars(
       age = 9.82 + 0.28 * u3;
       logZ = -.25 - .4 * u1;
       w = maxPhysicalStarLum1e6LsunR(age) * relative;
-      comp = SplatComponent.HALO;
+      comp = SourceComponent.HALO;
     } else {
       const uSub = (u0 - haloShare) / Math.max(1.0 - haloShare, 1e-5);
       const collShare = 0.45 * coll;
@@ -598,7 +596,7 @@ export function generateBaseStars(
         z = g2 * 0.024;
         logZ = -0.25;
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
-        comp = SplatComponent.RING;
+        comp = SourceComponent.RING;
       } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
         const sepSafe = Math.max(sep, 0.35);
         const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
@@ -642,7 +640,7 @@ export function generateBaseStars(
         age = 6.8 + 1.8 * u3;
         logZ = -0.35;
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
-        comp = SplatComponent.RING;
+        comp = SourceComponent.RING;
       } else {
         let r = Math.min(radial * (ctx.potential ? SCENE_RD : 0.56), 4.4);
         let phi = 2 * Math.PI * u3;
@@ -652,7 +650,7 @@ export function generateBaseStars(
         const cohort = (p.irregularMode ?? 0) < .35 && i % 100 < 64
           ? associationClock(seed, i, time) : null;
         if (cohort) {
-          if (hangsOnBirths(i) && ctx.sfComplexes.length > 0) {
+          if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
@@ -703,15 +701,15 @@ export function generateBaseStars(
           y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
           r = Math.hypot(x, y);
           phi = Math.atan2(y, x);
-          comp = SplatComponent.BAR;
+          comp = SourceComponent.BAR;
         }
 
-        if ((p.lopsidedM1 ?? 0) > 0 && comp === SplatComponent.DISC) {
+        if ((p.lopsidedM1 ?? 0) > 0 && comp === SourceComponent.DISC) {
           r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
           usedHubPos = false;
         }
 
-        if (comp !== SplatComponent.BAR && !usedHubPos) {
+        if (comp !== SourceComponent.BAR && !usedHubPos) {
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
@@ -734,11 +732,11 @@ export function generateBaseStars(
         // while phase-mixed (150 Myr - 1.2 Gyr) warm-white/golden A/F & red-clump giants populate the whole thin disc!
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
         const association = cohort && uHr < .58;
-        if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
+        if (comp === SourceComponent.BAR) age = 9.45 + .55 * uHr;
         else if (association) age = 6 + Math.log10(1 + cohort.ageMyr);
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
         // Associations still ride the corrugated gas layer they formed in.
-        if (association && comp !== SplatComponent.BAR) z += evalCorrugationZ(ctx, x, y);
+        if (association && comp !== SourceComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
         // Physics fix: ICM ram pressure displaces ONLY collisional gas-born young stars (<80 Myr)!
         if (ram > 1e-4 && age < 7.9 && r > 1.02) {
@@ -751,7 +749,7 @@ export function generateBaseStars(
           }
         }
 
-        const barGap = comp === SplatComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
+        const barGap = comp === SourceComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
         w = (maxPhysicalStarLum1e6LsunR(age) * relative) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
         if (association) w *= youngGate * cohort.weight * 4;
       }
@@ -792,13 +790,13 @@ export function generateBaseStars(
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005,
       qx: SUN_POSITION[0], qy: SUN_POSITION[1], qz: SUN_POSITION[2], qw: 1,
       lum1e6Lsun: star.lum1e6LsunR, u0: star.age, u1: CATALOGUE_LOG_Z, tauV0: star.av, microDetail: -1 - star.depth, dustOrNeb: -star.visualScale,
-      clsId: +(star.age < 7.5), component: SplatComponent.DISC, archetype: SplatArchetype.POINT_STAR,
-      provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD, seedId: 400000 + i,
+      clsId: +(star.age < 7.5), component: SourceComponent.DISC, archetype: SourceArchetype.POINT_STAR,
+      provenance: SourceProvenance.POPULATION_STAR, seedId: 400000 + i,
     });
   });
 
   return {
-    buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
+    buf: writer.buf.subarray(0, writer.count * SOURCE_FLOATS) as Float32Array<ArrayBuffer>,
     count: writer.count,
   };
 }
@@ -809,7 +807,7 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
   const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
     budget, ctx.params.nStellar / Math.max(budget, 1));
   if (ctx.hii) part.buf = joinStars([part, regionStars(ctx)], false);
-  part.count = part.buf.length / RADIATIVE_SPLAT_3D_FLOATS;
+  part.count = part.buf.length / SOURCE_FLOATS;
   if (map) placeBaseCatalogue(part.buf, part.count, map);
   return part;
 }
@@ -820,23 +818,23 @@ export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<Ar
   if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   // By cluster, not by region: which clusters share a front changes with the disc's height, a star's number may not.
   const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
-  const writer = new SplatBufferWriter(all.length);
+  const writer = new SourceWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
-      gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SplatComponent.DISC + 1]!, 500000 + writer.count);
-  return { buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>, count: writer.count };
+      gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SourceComponent.DISC + 1]!, 500000 + writer.count);
+  return { buf: writer.buf.subarray(0, writer.count * SOURCE_FLOATS) as Float32Array<ArrayBuffer>, count: writer.count };
 }
 
 /** galaxies: each part is a galaxy of its own, whose seeds must stay apart. */
 export function joinStars(parts: { buf: Float32Array<ArrayBuffer>; count: number }[], galaxies = true) {
   const total = parts.reduce((n, part) => n + part.count, 0);
-  const buf = new Float32Array(total * RADIATIVE_SPLAT_3D_FLOATS);
+  const buf = new Float32Array(total * SOURCE_FLOATS);
   const words = new Uint32Array(buf.buffer);
   let offset = 0;
   parts.forEach((part, gi) => {
-    copySplatRecords(buf, offset, part.buf, part.count);
+    copySourceRecords(buf, offset, part.buf, part.count);
     if (galaxies && gi > 0) {
       for (let i = offset; i < offset + part.count; i++) {
-        const o = i * RADIATIVE_SPLAT_3D_FLOATS + Word.seed_id;
+        const o = i * SOURCE_FLOATS + Word.seed_id;
         words[o] = (words[o]! + (gi << 24)) >>> 0;
       }
     }
@@ -899,12 +897,10 @@ export class CameraStarfieldRefiner {
   private compactWords = new Uint32Array(0);
   private compactCount = 0;
   readonly cells: TreeCell[] = [];
-  /** Where the records of each cell of the last cut end; the first begins at 0. */
-  readonly spans: { end: number; cell: TreeCell }[] = [];
   drawn = 0;
   private lastPoseKey = '';
   private lastMemoStats: CameraStarfieldStats | null = null;
-  private lastMemoSplatsRef: Float32Array | null = null;
+  private lastMemoPointsRef: Float32Array | null = null;
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
 
@@ -930,7 +926,7 @@ export class CameraStarfieldRefiner {
     this.buildVolume = isComposed(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
-  /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
+  /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `starfield-worker.ts`. */
   ingestPrefetchedCells(
     modelKey: string,
     entries: readonly PrefetchedStarfieldCell[],
@@ -942,9 +938,9 @@ export class CameraStarfieldRefiner {
       if (!this.cellCache.has(e.key53)) {
         const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
+        if (bytes % SOURCE_BYTES !== 0) throw new Error('Truncated worker source block');
         if (this.trackYoungAnchors && bytes !== 0) {
-          const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+          const n = bytes / (SOURCE_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
           sourceAnchors = new Int32Array(e.sourceAnchors);
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
@@ -979,7 +975,7 @@ export class CameraStarfieldRefiner {
         if (held) return true;
         const { block, sourceAnchors } = this.getOrGenerateOctreeCell(level, x, y, z, edge, key53);
         const copy = new Float32Array(new ArrayBuffer(block.byteLength));
-        copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
+        copySourceRecords(copy, 0, block, block.length / SOURCE_FLOATS);
         out.push({ key53, buffer: copy.buffer,
           ...(sourceAnchors ? { sourceAnchors: sourceAnchors.slice().buffer } : {}) });
         return out.length < maxNewCells;
@@ -1076,12 +1072,12 @@ export class CameraStarfieldRefiner {
       this.volume = null;
       this.buildVolume = merger ? () => sceneDensityVolumeFor(p) : null;
       this.baseStarsBuf = cached;
-      this.baseStarCount = cached.length / RADIATIVE_SPLAT_3D_FLOATS;
+      this.baseStarCount = cached.length / SOURCE_FLOATS;
       return {baseStars: cached, baseCount: this.baseStarCount};
     }
     if (merger) {
       // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
-      // canonical frame and pushed through its deformation map, exactly like its macro splats.
+      // canonical frame and pushed through its deformation map, exactly like its macro sources.
       const scene = buildGalaxyScene(p);
       const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
       this.volume = null;
@@ -1089,20 +1085,20 @@ export class CameraStarfieldRefiner {
       this.baseStarsBuf = joinStars(scene.galaxies.map((g, gi) =>
         placedStars(ctxs[gi]!, g.map, p.nStellar)));
       this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
-      this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
+      this.baseStarCount = this.baseStarsBuf.length / SOURCE_FLOATS;
       return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
     }
 
     this.volume = this.buildVolume = null;
     this.baseStarsBuf = joinStars([generateBaseStars(ctx, resolvedStarLum1e6LsunR - clusterStarLum(ctx), p.nStellar, 1), regionStars(ctx)], false);
     this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
-    this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
+    this.baseStarCount = this.baseStarsBuf.length / SOURCE_FLOATS;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 
   // One primary and at most one companion per rank. Cache a private
   // slice of the populated prefix and recycle the fixed-size staging area.
-  private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
+  private readonly cellWriter = new SourceWriter(maxFieldStars * 2);
 
   /** The stars of one cell of level 1 and finer, wherever one looks from. */
   cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
@@ -1274,7 +1270,7 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    const block = writer.buf.slice(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS);
+    const block = writer.buf.slice(0, writer.count * SOURCE_FLOATS);
     const owners = this.trackYoungAnchors ? new Int32Array(writer.count).fill(-1) : undefined;
     this.insertCache(key53, block, owners);
     return { block, sourceAnchors: owners, hit: false };
@@ -1285,11 +1281,11 @@ export class CameraStarfieldRefiner {
     let lums = this.measured.get(block);
     if (lums !== undefined) return lums;
     lums = null;
-    for (let i = 0, o = 0; o < block.length; i++, o += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (let i = 0, o = 0; o < block.length; i++, o += SOURCE_FLOATS) {
       const logAmp = block[o + Word.log_amp]!;
       const lum = logAmp <= -22 ? 0 : Math.log1p(Math.exp(logAmp));
       if (!ownedByCatalogue(block[o]!, block[o + 1]!, block[o + 2]!, lum, kpcPerUnit)) continue;
-      lums ??= new Float32Array(block.length / RADIATIVE_SPLAT_3D_FLOATS);
+      lums ??= new Float32Array(block.length / SOURCE_FLOATS);
       lums[i] = lum;
     }
     this.measured.set(block, lums);
@@ -1326,7 +1322,7 @@ export class CameraStarfieldRefiner {
    * lattice. Cell keys identify whole blocks for incremental uploads. */
   updateDynamicOctree(
     camera: CameraState,
-    outSplats: Float32Array,
+    outPoints: Float32Array,
     outWeights: Float32Array,
     weightStartIdx: number,
     maxDynamicSlots: number,
@@ -1335,7 +1331,7 @@ export class CameraStarfieldRefiner {
     projected = 0,
     walk?: FrameWalk,
   ): CameraStarfieldStats {
-    // Ownership is zero-based in outSplats, regardless of weightStartIdx. Only the active prefix is defined.
+    // Ownership is zero-based in outPoints, regardless of weightStartIdx. Only the active prefix is defined.
     if (outSourceAnchors && (!this.trackYoungAnchors || outSourceAnchors.length < maxDynamicSlots)) {
       throw new Error('Young-source ownership requires opt-in and one output slot per dynamic primitive');
     }
@@ -1350,7 +1346,7 @@ export class CameraStarfieldRefiner {
       maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
     ) {
       const changed = this.prevCopiedCount !== 0;
-      this.prevCopiedCount = this.drawn = this.spans.length = 0;
+      this.prevCopiedCount = this.drawn = 0;
       const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
       const weightsUnchanged = !changed && key === this.lastPoseKey;
       this.lastPoseKey = key;
@@ -1361,7 +1357,7 @@ export class CameraStarfieldRefiner {
         cachedCells: this.cellCache.size,
         cellHits: 0,
         cellMisses: 0,
-        splatsChanged: changed,
+        pointsChanged: changed,
         weightsUnchanged,
       };
     }
@@ -1373,7 +1369,7 @@ export class CameraStarfieldRefiner {
       poseKey !== '' &&
       poseKey === this.lastPoseKey &&
       this.lastMemoStats !== null &&
-      this.lastMemoSplatsRef === outSplats &&
+      this.lastMemoPointsRef === outPoints &&
       this.lastMemoWeightsRef === outWeights &&
       this.lastMemoSourceAnchorsRef === outSourceAnchors
     ) {
@@ -1381,7 +1377,7 @@ export class CameraStarfieldRefiner {
         ...this.lastMemoStats,
         cachedCells: this.cellCache.size,
         cellMisses: 0,
-        splatsChanged: false,
+        pointsChanged: false,
         weightsUnchanged: true,
       };
     }
@@ -1394,12 +1390,11 @@ export class CameraStarfieldRefiner {
 
     // Evaluate both supports before imposing the storage limit. In the
     // ordinary case the cut fits directly in the upload buffers.
-    let records = outSplats;
+    let records = outPoints;
     let weights = outWeights;
     let owners = outSourceAnchors;
-    const spans = this.spans;
-    spans.length = 0;
-    const stride = RADIATIVE_SPLAT_3D_FLOATS;
+    const spans: { end: number; cell: TreeCell }[] | undefined = collectDebug ? [] : undefined;
+    const stride = SOURCE_FLOATS;
     const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
     const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
     const kpcPerUnit = this.ctx.params.solarNeighbourhood ? galaxyScale(this.ctx.params) : 0;
@@ -1409,14 +1404,14 @@ export class CameraStarfieldRefiner {
       if (hit) hits++;
       else misses++;
 
-      const nPrims = block.length / RADIATIVE_SPLAT_3D_FLOATS;
+      const nPrims = block.length / SOURCE_FLOATS;
       if (nPrims <= 0) return true;
 
       const end = written + nPrims;
-      if (end > maxDynamicSlots && (records === outSplats || end * stride > records.length)) {
+      if (end > maxDynamicSlots && (records === outPoints || end * stride > records.length)) {
         const capacity = 2 * end;
         const grown = new Float32Array(capacity * stride);
-        copySplatRecords(grown, 0, records, written);
+        copySourceRecords(grown, 0, records, written);
         records = grown;
         const fades = new Float32Array(weightStartIdx + capacity);
         fades.set(weights.subarray(weightStartIdx, weightStartIdx + written), weightStartIdx);
@@ -1442,7 +1437,7 @@ export class CameraStarfieldRefiner {
       const measured = kpcPerUnit ? this.measuredStars(block, kpcPerUnit) : null;
       const fullSize = !wBulgeLobe && !measured && coverage(farthest) === 1 && cs / pixelFootprint(farthest, focalPx) > 50;
       for (let pIdx = 0; pIdx < nPrims; pIdx++) {
-        const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
+        const bo = pIdx * SOURCE_FLOATS;
         const px = block[bo] ?? 0;
         const py = block[bo + 1] ?? 0;
         const pz = block[bo + 2] ?? 0;
@@ -1480,7 +1475,7 @@ export class CameraStarfieldRefiner {
       copiedCellCount++;
       written += nPrims;
 
-      spans.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
+      spans?.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
       return true;
     }, walk);
 
@@ -1488,7 +1483,7 @@ export class CameraStarfieldRefiner {
     // flux. Switching ranks at the threshold therefore swaps zero light.
     // PopulationWeights accounts for the remaining LF budget before the
     // detector splits each retained record into point and field.
-    if (records !== outSplats) {
+    if (records !== outPoints) {
       const scores = new Float64Array(written);
       for (let i = 0; i < written; i++) {
         const o = i * stride;
@@ -1500,11 +1495,11 @@ export class CameraStarfieldRefiner {
       }
       const floor = scores.slice().sort()[written - maxDynamicSlots - 1]!;
       const src = new Uint32Array(records.buffer, records.byteOffset, records.length);
-      const dst = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
+      const dst = new Uint32Array(outPoints.buffer, outPoints.byteOffset, outPoints.length);
       let n = 0;
       let span = 0;
       for (let i = 0; i < written; i++) {
-        if (i === spans[span]!.end) {
+        if (spans && i === spans[span]!.end) {
           spans[span]!.end = n;
           span++;
         }
@@ -1516,10 +1511,10 @@ export class CameraStarfieldRefiner {
         if (outSourceAnchors) outSourceAnchors[n] = owners![i]!;
         n++;
       }
-      if (spans.length) spans[span]!.end = n;
+      if (spans?.length) spans[span]!.end = n;
       written = n;
     }
-    if (collectDebug) {
+    if (spans) {
       let first = 0;
       for (const { end, cell } of spans) {
         for (let i = first; i < end; i++) if (outWeights[weightStartIdx + i]! > 1e-4) {
@@ -1533,32 +1528,32 @@ export class CameraStarfieldRefiner {
     // A compacted cut can change inside a cell. Compare actual words
     // (including seed bits), reserving the shadow only on overflow.
     let unchangedPrefix = 0;
-    let splatsChanged: boolean;
-    if (records !== outSplats) {
-      const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, written * stride);
+    let pointsChanged: boolean;
+    if (records !== outPoints) {
+      const words = new Uint32Array(outPoints.buffer, outPoints.byteOffset, written * stride);
       const limit = this.prevCopiedCount === -1 ? Math.min(written, this.compactCount) * stride : 0;
       let i = 0;
       while (i < limit && words[i] === this.compactWords[i]) i++;
       unchangedPrefix = Math.floor(i / stride);
-      splatsChanged = unchangedPrefix !== written || this.compactCount !== written;
+      pointsChanged = unchangedPrefix !== written || this.compactCount !== written;
       if (this.compactWords.length < words.length) this.compactWords = new Uint32Array(maxDynamicSlots * stride);
       this.compactWords.set(words);
       this.compactCount = written;
       this.prevCopiedCount = -1;
     } else {
       this.compactCount = 0;
-      splatsChanged = copiedCellCount !== this.prevCopiedCount;
+      pointsChanged = copiedCellCount !== this.prevCopiedCount;
       const common = Math.min(copiedCellCount, this.prevCopiedCount);
       for (let i = 0; i < common; i++) {
         const k = 2 * i;
         if (this.curCopiedCells[k] !== this.prevCopiedCells[k] ||
             this.curCopiedCells[k+1] !== this.prevCopiedCells[k+1]) {
-          splatsChanged = true;
+          pointsChanged = true;
           break;
         }
         unchangedPrefix += this.curCopiedCells[k+1]!;
       }
-      if (splatsChanged) {
+      if (pointsChanged) {
         const length = copiedCellCount * 2;
         if (this.prevCopiedCells.length < length) this.prevCopiedCells = new Float64Array(Math.max(length, 1024));
         this.prevCopiedCells.set(this.curCopiedCells.subarray(0, length));
@@ -1574,7 +1569,7 @@ export class CameraStarfieldRefiner {
       cachedCells: this.cellCache.size,
       cellHits: hits,
       cellMisses: misses,
-      splatsChanged,
+      pointsChanged,
       unchangedPrefix,
       weightsUnchanged: false,
     };
@@ -1586,7 +1581,7 @@ export class CameraStarfieldRefiner {
         cellHits: hits + misses,
         cellMisses: 0,
       };
-      this.lastMemoSplatsRef = outSplats;
+      this.lastMemoPointsRef = outPoints;
       this.lastMemoWeightsRef = outWeights;
       this.lastMemoSourceAnchorsRef = outSourceAnchors;
     } else {

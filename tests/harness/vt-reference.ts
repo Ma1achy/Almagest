@@ -23,7 +23,7 @@ export interface ReferenceInputs {
   maps: GPUTexture;
   /** GAMER LUT bytes (gamer-lut.r16f). */
   lut: ArrayBuffer;
-  /** Volumetric uniform floats (splat-types.wgsl VolumetricUniform). */
+  /** Volumetric uniform floats (point-types.wgsl VolumetricUniform). */
   vol: Float32Array;
   /** Live DustClip floats (dust-volume.ts clipF32). */
   clip: Float32Array;

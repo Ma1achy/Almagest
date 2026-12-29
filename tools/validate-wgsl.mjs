@@ -73,11 +73,12 @@ function reflectWhole(code) {
 }
 
 const EXPECTED_STRUCT_SIZES = {
-  RadiativeSplat3D: 64,
-  TileProjectedPrim: 80,
+  SourceRecord: 64,
+  ProjectedPoint: 48,
+  Point: 48,
+  FieldSource: 36,
   PreppedSpike: 32,
-  SplatResidual: 64,
-  ProjectedSplat2D: 64,
+  SourceResidual: 64,
   ObsUniform: 320,
   VolumetricUniform: 1024,
   InkSample: 32,
@@ -105,7 +106,7 @@ for (const f of files) {
     const code = resolveImports(f);
     const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
-      if (s.name === 'RadiativeSplat3D') {
+      if (s.name === 'SourceRecord') {
         // Independent ABI assertion, including the scalar following each vec3.
         const layout = s.members.map(({ name, offset, type }) =>
           [name, offset, type.format ? `${type.name}<${type.format.name}>` : type.name]);
@@ -115,11 +116,11 @@ for (const f of files) {
           ['spec01', 52, 'u32'], ['spec23', 56, 'u32'], ['seed_id', 60, 'u32'],
         ];
         if (s.align !== 16 || JSON.stringify(layout) !== JSON.stringify(expected)) {
-          throw new Error('Unexpected splat layout ' + JSON.stringify(layout));
+          throw new Error('Unexpected source layout ' + JSON.stringify(layout));
         }
         for (const { type } of reflect.storage) {
           if (type.format?.name === s.name && type.stride !== 64) {
-            throw new Error('Unexpected splat array stride ' + type.stride);
+            throw new Error('Unexpected source array stride ' + type.stride);
           }
         }
       }

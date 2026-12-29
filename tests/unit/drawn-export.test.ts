@@ -7,7 +7,7 @@ import { drawnSvg, gifFile, type SvgJob } from '../../src/engine/drawn/export';
 import { encodeGif, encodeIndexed, type GifSpec } from '../../src/engine/drawn/first/gif';
 import { buildSvg, type ExportLayer } from '../../src/engine/drawn/first/svg';
 import { halfToFloat } from '../../src/engine/drawn/stage';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { defaultCamera } from '../../src/core/camera';
 
 const hash = (b: ArrayLike<number>) => { let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 16777619) >>> 0; return h; }, read = (n: string) => JSON.parse(readFileSync(new URL(`../../public/drawn/${n}.json`, import.meta.url), 'utf8'));
@@ -24,7 +24,7 @@ describe('the first engine\'s makers', () => {
 
 describe('a drawing of ours as a file', () => {
   it('writes every mark down in its own group, from the same galaxy', () => {
-    const params = defaultParams({ seed: 11 }), dots = read('dots'), sheets = { strokes: read('strokes'), penlines: read('penlines'), dots: firstDots(dots), cores: read('cores'), sketches: read('sketches') }, w = 300, h = 200, light = Float32Array.from({ length: w * h }, (_, i) => .7 * Math.exp(-Math.hypot(i % w - w / 2, Math.floor(i / w) - h / 2) / 40)), scene = drawnScene(generateProceduralSplats(params), 24000, 256, 160, sheets);
+    const params = defaultParams({ seed: 11 }), dots = read('dots'), sheets = { strokes: read('strokes'), penlines: read('penlines'), dots: firstDots(dots), cores: read('cores'), sketches: read('sketches') }, w = 300, h = 200, light = Float32Array.from({ length: w * h }, (_, i) => .7 * Math.exp(-Math.hypot(i % w - w / 2, Math.floor(i / w) - h / 2) / 40)), scene = drawnScene(generateGalaxyScene(params), 24000, 256, 160, sheets);
     const job = (more: Partial<SvgJob['settings']>): SvgJob => ({ params, camera: { ...defaultCamera(w, h), inclDeg: 30 }, settings: { mode: 'ink', ...more }, w, h, light, sheets, hand: read('hand'), fill: (dots.extent as number[]).map(() => .8), count: [256, 160] }), a = drawnSvg(job({}), scene, sheets.strokes), b = drawnSvg(job({ lines: 'grown' }), scene, sheets.strokes);
     expect(a.svg).toMatch(/^<\?xml/); expect(a.svg).not.toContain('NaN'); expect(a.counts.dots).toBeGreaterThan(300); expect(a.counts.arms).toBeGreaterThan(3); expect(a.counts.dust).toBeGreaterThan(10); expect(a.counts.cores).toBe(1); expect(drawnSvg(job({ sketch: 'whole' }), scene, sheets.strokes).counts.drawings).toBeGreaterThan(a.counts.drawings); expect(b.counts.arms).toBeGreaterThan(0); expect(b.svg).not.toBe(a.svg); expect(drawnSvg(job({}), scene, sheets.strokes).svg).toBe(a.svg);
   }, 60000);

@@ -8,12 +8,12 @@ import { keyShader } from '../../src/engine/drawn/key';
 import { oilShader } from '../../src/engine/drawn/oil';
 import { MODES, type ModeId } from '../../src/engine/drawn/paper';
 import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../src/engine/drawn/pencil';
-import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
+import { BALL_FLOATS } from '../../src/engine/body/frame';
 import { withDefaults } from '../../src/engine/drawn/first/params';
 import { DrawnStage, drawnShader, drawnUniform } from '../../src/engine/drawn/stage';
 import { thingsShader } from '../../src/engine/drawn/things';
 import { washShader } from '../../src/engine/drawn/washes';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 
 Object.assign(globalThis, { GPUBufferUsage: { MAP_READ: 1, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256 }, GPUTextureUsage: { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 } });
@@ -38,7 +38,7 @@ function recorder() {
   const enc = { beginComputePass: (d: any) => pass(d.label), beginRenderPass: (d: any) => pass(d.label), copyBufferToBuffer() {} }; return { device, enc, pipelines, wrong, work, bytes: () => live };
 }
 let scene: DrawnScene; const drawnFile = (n: string) => JSON.parse(readFileSync(new URL(`../../public/drawn/${n}.json`, import.meta.url), 'utf8')), sheets = { strokes: drawnFile('strokes'), penlines: drawnFile('penlines'), dots: firstDots(drawnFile('dots')), cores: drawnFile('cores'), sketches: drawnFile('sketches') }; const hand = JSON.parse(readFileSync(new URL('../../public/drawn/hand.json', import.meta.url), 'utf8')), view = (w: number, h: number, more: Partial<CameraState> = {}): CameraState => ({ ...defaultCamera(w, h), inclDeg: 45, azDeg: 30, ...more });
-beforeAll(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', () => new Promise(() => {})); scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets); }, 300000);
+beforeAll(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', () => new Promise(() => {})); scene = drawnScene(generateGalaxyScene(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets); }, 300000);
 function stage() { const r = recorder(), s = new DrawnStage(r.device as any, '/') as any, t = (label: string, w: number, h: number, format: string) => r.device.createTexture({ label, size: [w, h], format, usage: 6 }); s.art = { dots: t('dots', 64, 64, 'r8unorm'), stars: t('stars', 64, 64, 'r8unorm'), paper: t('paper', 1024, 1024, 'rgba8unorm'), strokes: t('strokes', 512, 64, 'r8unorm'), pieces: t('pieces', 1024, 640, 'r8unorm'), stamps: { dots: t('dots sheet', 2048, 512, 'r8unorm'), knots: t('knots', 768, 480, 'r8unorm'), cores: t('cores', 1152, 384, 'r8unorm'), sparks: t('sparks', 768, 256, 'r8unorm') }, sheets, fill: [1], hand, count: [256, 160] }; s.blots = r.device.createBuffer({ label: 'hand', size: 4096, usage: 136 }); s.asked = 'test'; s.take('test', scene); return { ...r, s, cuts: 0 }; }
 const frame = async (r: ReturnType<typeof stage>, mode: ModeId, w: number, h: number, more?: Partial<CameraState>, balls?: Float32Array, lines?: 'grown' | 'scans') => { for (let i = 0; !r.s.ready({ mode, lines }, 'rgba8unorm'); i++) { if (i > 99 || !r.s.waiting) throw new Error(mode + ' never ready'); await new Promise(f => setTimeout(f, 0)); } r.work.length = 0; r.s.picture(w, h, 'rgba8unorm'); r.s.encode(r.enc as any, { of: null } as any, view(w, h, more), { mode, lines }, { balls, between: () => { r.cuts++; } }); return r.work.slice(); };
 
@@ -68,7 +68,7 @@ describe('the stage on a device that only writes things down', () => {
 });
 
 describe('pencil illustrations', () => {
-  it('makes the same strokes for the same galaxy, arms in many', () => { const g = generateProceduralSplats(defaultParams({ seed: 11 })), a = pencilPaths(g.structureCtx), b = pencilPaths(g.structureCtx); expect(a).toEqual(b); expect(a.data.length).toBe(a.count * PATH_WORDS); expect(a.data.every(Number.isFinite)).toBe(true); expect(PLACES).toBe(13); let arms = 0; for (let i = 0; i < a.count; i++) if (a.data[i * PATH_WORDS + 3] === 1) arms++; expect(arms).toBeGreaterThanOrEqual(80); });
+  it('makes the same strokes for the same galaxy, arms in many', () => { const g = generateGalaxyScene(defaultParams({ seed: 11 })), a = pencilPaths(g.structureCtx), b = pencilPaths(g.structureCtx); expect(a).toEqual(b); expect(a.data.length).toBe(a.count * PATH_WORDS); expect(a.data.every(Number.isFinite)).toBe(true); expect(PLACES).toBe(13); let arms = 0; for (let i = 0; i < a.count; i++) if (a.data[i * PATH_WORDS + 3] === 1) arms++; expect(arms).toBeGreaterThanOrEqual(80); });
   it('keeps hatching on its place while the eye turns, and lets few strokes come or go', () => { const at = (az: number, more = {}) => { const u = drawnUniform(view(960, 600, { azDeg: az, ...more }), { mode: 'wash' }, 960, 600, 0, 0, 1024), s = pencilSeats(u, 960, 600, u[47]!, scene.pencil!), n = new Uint32Array(s.data.buffer), m = new Map<string, number[]>(); for (let i = 0; i < s.count; i++) if (n[12 * i + 9]! < 3) m.set(`${n[12 * i + 8]}:${n[12 * i + 9]}`, [...s.data.subarray(12 * i, 12 * i + 4)]); return m; }, a = at(30), b = at(30.25);
     let kept = 0; expect(a.size).toBeGreaterThan(200); for (const [k, v] of a) { const w = b.get(k); if (!w) { expect(v[3]!).toBeLessThan(.5); continue; } expect(w.slice(0, 3)).toEqual(v.slice(0, 3)); if (Math.abs(w[3]! - v[3]!) < .12) kept++; } expect(kept / a.size).toBeGreaterThan(.9); });
   it('draws a planet near by as a ball: its limb in many strokes on the outline, its hatching on the ground that faces the eye', async () => {

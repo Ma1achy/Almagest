@@ -5,21 +5,19 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { bodyStrips, BodyTiles } from '../../src/engine/body/tiles';
 import { groundTrace, listedTrace, shortTrace, sortCode, TILE_LIST, tileFlags } from '../../src/engine/body/tile-code';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { LivingPass } from '../../src/kinds/planet/living/pass';
 import { LivingRows } from '../../src/kinds/planet/living/living';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
 import { systemFrames } from '../../src/engine/body/scene';
 import { place, sphere } from '../body/poses';
-import { bodyFrame } from '../../src/engine/body/frame';
-import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
-import type { Bands } from '../../src/core/bands';
+import { BALL_FLOATS, bodyFrame, type Bands } from '../../src/engine/body/frame';
 import { parts } from './engine/trace-parts';
 import { inlined } from './engine/inlined';
 import { defaultCamera } from '../../src/core/camera';
 import { opticalView, repeatOptics } from '../../src/engine/gpu/optical-frame';
-import type { FrameTelemetry } from '../../src/engine/frame-telemetry';
+import type { FrameTelemetry } from '../../src/engine/renderer';
 import { ladder, ladderGroups, groupZero } from '../../tools/perf/body-ladder';
 
 const bare = markedTrace();
@@ -126,9 +124,8 @@ it('resets counts before each sort and reuses history only for the same trace an
   try {
     const tiles = new BodyTiles(device, markedTrace, () => pipeline as unknown as GPUComputePipeline);
     const plane = { width: 756, height: 426 } as GPUTexture;
-    const scene = {} as GPUBindGroup;
-    const draw = (light: GPUTexture, group: GPUBindGroup) => tiles.encode(enc, light, undefined, [], () => [], pipeline as unknown as GPUComputePipeline, group);
-    draw(plane, {} as GPUBindGroup); draw(plane, scene); draw({ ...plane } as GPUTexture, scene);
+    const draw = (light: GPUTexture) => tiles.encode(enc, light, undefined, [], () => [], pipeline as unknown as GPUComputePipeline, {} as GPUBindGroup);
+    draw(plane); draw(plane); draw({ ...plane } as GPUTexture);
     expect(buffers.filter(x => x === 'empty body tiles')).toHaveLength(2);
     expect(calls).toEqual(Array(24).fill(['reset', 'sort', '0', '16', '32', '48', '64']).flat());
     tiles.destroy();
@@ -138,7 +135,7 @@ it('resets counts before each sort and reuses history only for the same trace an
 it('uses the retained optics in a settled debug frame and invalidates them with time, view and outstanding work', () => {
   const camera = defaultCamera(756, 426), debug = { shaderDebugMode: 3 };
   const view = opticalView(camera, debug, 1, 2n);
-  const prior = { hierarchy: { spawnsThisFrame: 0 }, modelRebuilds: 2 } as FrameTelemetry;
+  const prior = { modelRebuilds: 2 } as FrameTelemetry;
   expect(repeatOptics(prior, view, view, 2, true)).toBe(true);
   expect(repeatOptics(prior, view, view, 2, false)).toBe(false);
   for (const key of ['unfinished', 'preparing', 'opticsPending', 'dustAccumulating', 'waiting']) {
@@ -238,7 +235,7 @@ it('keeps cloudy ground live while the visible weather settles and forgets it at
   const scene = livingScene('wet', { clouds: 'usual', waves: 'off' }), ball = sphere(scene, 'world');
   const k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene));
   const data = new Float32Array(4 * LivingRows.rows);
-  const clouds = { update: vi.fn(() => false), ready: true, passes: {}, settling: true };
+  const clouds = { update: vi.fn(), settling: true };
   const pass = Object.assign(Object.create(LivingPass.prototype) as LivingPass, {
     clouds, store: { data, ball, globe: {}, write() {}, giant: {} }, waves: {}, stream: { update() {} },
     mirror: { width: 1, height: 1 },
@@ -254,18 +251,10 @@ it('keeps cloudy ground live while the visible weather settles and forgets it at
   try {
     write(2);
     expect(clouds.update).toHaveBeenCalledOnce();
-    expect(pass.cloudsDrawn).toBe(false);
-    expect(pass.holding).toBe(true);
     expect(pass.waits).toBe(true);
     write(1e5);
     expect(clouds.update).toHaveBeenCalledOnce();
     expect(pass.waits).toBe(false);
-    expect(pass.holding).toBe(false);
-    clouds.ready = false;
-    clouds.update.mockReturnValue(true);
-    write(2);
-    expect(pass.cloudsDrawn).toBe(false);
-    expect(pass.holding).toBe(true);
     LivingRows.writeSome({ head: { body: 2, clouds: 1, giant: 0, waves: 0 } }, data);
     expect(pass.footprint).toEqual({ live_row: 3, live_sky: 1 });
     LivingRows.writeSome({ head: { body: 0xffffffff, clouds: 0, giant: 0, waves: 0 } }, data);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { summariseTiles } from '../../src/engine/gpu/tile-diagnostics';
+import { PROJECTED_POINT_WORDS } from '../../src/generated/abi';
 import abi from '../../src/generated/shaders/abi.wgsl?raw';
-import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
-import slots from '../../src/engine/points/shaders/tile-slot.wgsl?raw';
+import types from '../../src/engine/points/shaders/point-types.wgsl?raw';
 import prefix from '../../src/engine/points/shaders/tile-prefix-scatter.wgsl?raw';
 import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
 import raster from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
@@ -176,9 +176,9 @@ it('scatters each clipped row once across lane, group and slot boundaries', () =
   const unused = new Uint32Array(1);
   // wgsl_reflect iterates the characters of a single size ('64' becomes
   // 6 by 4). Spell out the two default dimensions for the interpreter.
-  const code = [abi, types, slots, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
+  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [2,16,1], {
-    0: [obs, bounds, unused, offsets, unused, cursors, entries, unused, unused, new Float32Array(3)],
+    0: [obs, bounds, unused, offsets, unused, cursors, entries, unused, unused],
   });
   for (let i = 0; i < width; i++) {
     expect(cursors[i]).toBe(i === 7 ? 0 : count);
@@ -195,14 +195,14 @@ it('scatters Gaussian axes once across clipped tiles without touching the counts
   new Float32Array(obs.buffer).set([2, 1, 2, 1], 32);
   obs[60] = 1;
   const bounds = new Uint32Array([0x7fff8001, 0x80018003, 0, 2 | 8]);
-  const prim = new Float32Array(20);
+  const prim = new Float32Array(PROJECTED_POINT_WORDS);
   prim.set([23.5, 7.5, -4]);
-  prim.set([5-16, 21], 12);
+  prim.set([5-16, 21], 4);
   const cache = new Uint32Array(38).fill(deferred);
   const unused = new Uint32Array(1);
-  const code = [abi, types, slots, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
+  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [1, 32, 1], {
-    0: [obs, bounds, cache, new Uint32Array(2), unused, new Uint32Array(2), new Uint32Array(1), unused, prim, new Float32Array(3)],
+    0: [obs, bounds, cache, new Uint32Array(2), unused, new Uint32Array(2), new Uint32Array(1), unused, prim],
   });
   const weights = new Float32Array(cache.buffer);
   expect(cache.slice(0, 5).every(x => x === deferred)).toBe(true);

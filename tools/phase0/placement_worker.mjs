@@ -53,7 +53,7 @@ try {
         w.postMessage({params, key: 'fresh', reuseStars: false});
       });
       const ms = performance.now() - start;
-      const buffers = [result.data.splats, result.data.residuals, result.stars];
+      const buffers = [result.data.sources, result.data.residuals, result.stars];
       const hashes = await Promise.all(buffers.map(async a =>
         Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', a)))
           .map(n => n.toString(16).padStart(2, '0')).join('')));
@@ -62,7 +62,7 @@ try {
   }
   const before = await openWorker(control, controlWorker, serial ? 1 : undefined);
   const after = await openWorker(current ?? control, currentWorker ?? controlWorker, serial ? 8 : undefined);
-  console.log('iteration,seed,beforeMs,afterMs,stars,splatsSha256,residualsSha256,starsSha256');
+  console.log('iteration,seed,beforeMs,afterMs,stars,sourcesSha256,residualsSha256,starsSha256');
   for (let i = 0; i < 48; i++) {
     const p = {...sample[i % sample.length]};
     p.kpcPerUnit = (p.kpcPerUnit ?? 4) * (1 + i * .002);

@@ -1,5 +1,5 @@
 import { cameraViewKey, type CameraState } from '../../core/camera';
-import type { FrameTelemetry } from '../frame-telemetry';
+import type { FrameTelemetry } from '../renderer';
 
 export function opticalView(camera: CameraState, obs: { freezeDetectorNoise?: boolean; shaderDebugMode?: number }, share: number, time?: bigint, epoch?: number, flashS?: number | null,
   written: (settings: object) => string = JSON.stringify) {
@@ -8,6 +8,6 @@ export function opticalView(camera: CameraState, obs: { freezeDetectorNoise?: bo
 }
 
 export function repeatOptics(prior: FrameTelemetry, view: string, last: string, builds: number, itemsReady: boolean) {
-  return !!view && view === last && prior.modelRebuilds === builds && !prior.hierarchy.spawnsThisFrame &&
+  return !!view && view === last && prior.modelRebuilds === builds &&
     !prior.waiting && !prior.dustAccumulating && !prior.unfinished && !prior.preparing && !prior.opticsPending && itemsReady;
 }

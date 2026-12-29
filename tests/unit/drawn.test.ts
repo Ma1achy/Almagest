@@ -15,14 +15,14 @@ import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../src/
 import { unit } from '../../src/engine/drawn/chance';
 import { DOTS, coverOf, dotted } from '../../src/engine/drawn/tone';
 import { sheet } from '../../tools/drawn/files';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 
 const at = new URL('../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
 const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), stars = sheet('stars', from);
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand }, ask: Ask = { mode: MODES.ink, pen: 1, colour: false, own: .35, wobble: 1 };
 const params = defaultParams({ seed: 11 }); let scene: DrawnScene;
-beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); }, 60000);
+beforeAll(() => { scene = drawnScene(generateGalaxyScene(params), 60000, dots.count, stars.count); }, 60000);
 const eye = (turn: number, dist = 14): See => { const c = Math.cos(turn), s = Math.sin(turn), i = .7, ci = Math.cos(i), si = Math.sin(i); return (x, y, z) => { const u = c * x + s * y, v = -s * x + c * y, d = dist + v * si - z * ci, k = 1000 / d; return d > .1 ? [W / 2 + u * k, H / 2 - (v * ci + z * si) * k, d, k] : null; }; };
 /** Light of the page from the anchors themselves, softened: what a picture of these records would show. */
 function picture(see: See, gain = 1) { let a = new Float32Array(W * H); const A = scene.anchors; for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (p && p[0] >= 0 && p[1] >= 0 && p[0] < W && p[1] < H) a[Math.floor(p[1]) * W + Math.floor(p[0])]! += 1; } for (let r = 0; r < 3; r++) for (const s of [1, W]) { const b = new Float32Array(a.length); for (let i = 3 * s; i < a.length - 3 * s; i++) { let v = 0; for (let k = -3; k <= 3; k++) v += a[i + k * s]!; b[i] = v / 7; } a = b; } return a.map(v => Math.min(1, Math.asinh(gain * v * 3) / 3.2)); }
@@ -33,7 +33,7 @@ const draw = (see: See, light: Float32Array, dist = 14) => { const page = new In
 
 describe('marks hang from the scene', () => {
   it('gives the same marks for the same seed, and others for another', () => {
-    const again = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 60000, dots.count, stars.count), other = drawnScene(generateProceduralSplats(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
+    const again = drawnScene(generateGalaxyScene(defaultParams({ seed: 11 })), 60000, dots.count, stars.count), other = drawnScene(generateGalaxyScene(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
     expect(again.anchors.x).toEqual(scene.anchors.x); expect(again.anchors.rank).toEqual(scene.anchors.rank); expect(again.face).toEqual(scene.face); expect(again.strands.length).toBe(scene.strands.length); expect(other.anchors.x[0]).not.toBe(scene.anchors.x[0]);
     const v = eye(.3), L = picture(v); expect(draw(v, L).page.ink).toEqual(draw(v, L).page.ink);
   });
@@ -50,7 +50,7 @@ describe('marks hang from the scene', () => {
     const own = scene, all: number[] = [];
     try {
       for (const seed of [11, 1, 2, 3]) {
-        scene = seed === 11 ? own : drawnScene(generateProceduralSplats(defaultParams({ seed })), 60000, dots.count, stars.count);
+        scene = seed === 11 ? own : drawnScene(generateGalaxyScene(defaultParams({ seed })), 60000, dots.count, stars.count);
         for (const share of [0, .35, 1]) { const v = eye(1.1), L = picture(v), page = new InkPage(W, H), r = drawPoints(page, v, 14, dotsOnly(), L, D, { ...ask, own: share }); all.push(toneError(page, r.cover)); }
       }
     } finally { scene = own; }

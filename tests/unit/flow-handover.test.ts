@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
-import { FLOW_FAR, FLOW_NEAR, flowWeight, placeFlow } from '../../src/engine/volume/placed-flow';
-import { FLOW_SLOTS, FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
-import type { FlowSpec } from '../../src/makers/galaxy/flow-spec';
+import { PointWork } from '../../src/engine/gpu/point-work';
+import { POINT_BYTES } from '../../src/generated/abi';
+import { FLOW_FAR, FLOW_NEAR, FLOW_SLOTS, FlowLibrary, FlowScene, flowWeight, placeFlow, type FlowSpec } from '../../src/engine/volume/flow';
 import { loadPiece, spec } from './flow-fixture';
 
 it('moves from points to volume without a gap', async () => {
@@ -32,13 +32,31 @@ describe('a scene of flows', () => {
     return s;
   };
   const file = async () => new Response(fs.readFileSync(new URL('../../src/makers/galaxy/physics/data/flow-young-star.flow', import.meta.url)));
-  const run = (s: FlowScene, px: number) => {
+  const points = {} as GPUBuffer, target = {} as GPUBuffer;
+  const work = new PointWork();
+  work.allocate(4096);
+  const run = (s: FlowScene, px: number, fieldCount = 0) => {
     const cam = { ...defaultCamera(1600, 900), sensorShortMm: undefined, focalLength_mm: undefined, orbitDistance: undefined, mode: 'fly' as const, fovYDeg: 40, flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
     const length = spec.lengthPc! / 4000, d = length * cameraFocalPx(cam) / px;
     cam.flyPos = [spec.centre[0], spec.centre[1], spec.centre[2] + d];
-    const weights = new Float32Array(4096), wb = {} as GPUBuffer;
-    return { slots: s.upload(queue as unknown as GPUQueue, {} as GPUBuffer, wb, weights, 100, cam), weights: weights.subarray(100) };
+    const weights = new Float32Array(4096), q = queue as unknown as GPUQueue;
+    const writeWeights = (first: number, end: number) => work.upload(q, target, weights, first, end);
+    return { slots: s.upload(q, points, writeWeights, weights, 100, cam, fieldCount), weights: weights.subarray(100) };
   };
+
+  it('packs flow points after the field prefix and leaves the full weights in place at rest', async () => {
+    const s = await scene([spec], file);
+    work.forget();
+    run(s, 50, 20);
+    expect(written.find(w => w.buffer === points)?.offset).toBe(80 * POINT_BYTES);
+    expect(written.find(w => w.buffer === target)?.offset).toBe(100 * 4);
+    const total = written.length;
+    run(s, 50, 20);
+    expect(written).toHaveLength(total);
+    run(s, 50, 30);
+    expect(written).toHaveLength(total + 1);
+    expect(written.at(-1)?.offset).toBe(70 * POINT_BYTES);
+  });
 
   it('uploads a flow uniform only when its projected record changes', async () => {
     const s = await scene([spec], file);

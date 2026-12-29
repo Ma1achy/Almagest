@@ -3,12 +3,12 @@
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../src/core/camera';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
+import { splitSources } from '../../src/makers/galaxy/subsystems/points';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { VT_PRIM_FLOATS, VT_HII_ROWS, VtPrimKind, VtPrimRows } from '../../src/engine/volume/layout';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
-import { choosePn } from '../../src/engine/volume/pn-galaxy';
-import { PN_REACH, PN_SINGLES, pnPrims } from '../../src/kinds/nebula/pn-gpu';
+import { choosePn, PN_REACH, PN_SINGLES, pnPrims } from '../../src/kinds/nebula/pn-gpu';
 import { VtTwin, type V3, type VtTwinTree } from '../../src/engine/volume/sample-twin';
 import { VT_BUDGET } from '../../src/engine/volume/scene';
 import { buildScene } from '../../src/engine/volume/scene-build';
@@ -22,10 +22,11 @@ const NAME = Object.fromEntries(Object.entries(VtPrimKind).map(([k, v]) => [v, k
 export interface PrimRow { row: number; spans: number; candidates: number; mostCandidates: number; regionTests: number; listed: Record<string, number>; met: number; most: number; shaped: number; by: Record<string, number> }
 export interface View { name: string; camera: Partial<CameraState> }
 export async function primShare(preset: string | ProceduralGalaxyParams, seed: number | null, views: View[], width: number, height: number, every: number, rows?: [number, number] | { only: number[] }, record?: (row: PrimRow) => void) {
-  const base = typeof preset === 'string' ? findScenario(preset)!.params : preset, params = seed === null ? base : { ...base, seed }, data = generateProceduralSplats(params), { device } = madeUpGpu();
+  const base = typeof preset === 'string' ? findScenario(preset)!.params : preset, params = seed === null ? base : { ...base, seed }, data = generateGalaxyScene(params), { device } = madeUpGpu();
   const store = new VtStore(device, VT_BUDGET), vol = new Float32Array(256); vol[3] = params.dust; vol[26] = vol[27] = 1;
   const light = { fill: async () => ({ glow: [] }) } as unknown as Starlight;
-  const built = await buildScene(device, store, light, { key: 'count', catalogue: data, galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }], kpcPerUnit: galaxyScale(params), vol, ism: params } as never, () => false, () => true, () => {});
+  const { fields } = splitSources(data.sources, data.count);
+  const built = await buildScene(device, store, light, { key: 'count', catalogue: fields, galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }], kpcPerUnit: galaxyScale(params), vol, ism: params } as never, () => false, () => true, () => {});
   if (!built) throw Error('no scene');
   const out = [];
   for (const view of views) {

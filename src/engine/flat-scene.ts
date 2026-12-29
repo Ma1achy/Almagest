@@ -1,7 +1,7 @@
 import type { Frame, FramePosition, Vec3 } from '../core/frames';
-import { FlatRows, type FlatEdits } from './flat-rows';
+import { FlatRows } from './flat-rows';
 
-export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
+export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
@@ -35,9 +35,6 @@ function glyph(art: string) {
 export interface FlatSpace { frame: Frame; cell: FlatPoint }
 
 export class FlatScene {
-  by = '';
-  owners?: Map<FlatRows, string[]>;
-  beside?: { address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -47,23 +44,6 @@ export class FlatScene {
   private signs = new Map<string, ReturnType<typeof glyph>>();
   constructor(font: BitmapFont = {}) {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
-  }
-
-  take(transfer: ArrayBuffer[]) {
-    return this.groups.map(rows => {
-      const edit = rows.take();
-      if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
-      return edit;
-    });
-  }
-
-  apply({ spaces, edits }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[] }) {
-    this.spaces.length = 0;
-    for (const space of spaces) this.spaces.push(space);
-    for (let i = 0; i < edits.length; i++) {
-      const edit = edits[i];
-      if (edit) this.groups[i]!.apply(edit);
-    }
   }
 
   clear() {
@@ -85,7 +65,6 @@ export class FlatScene {
 
   mark(frame: number, x: number, y: number, z: number, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc, diameterM = 0) {
     const r = this.marks, i = r.next(), f = r.floats;
-    if (this.owners) this.own(r, i);
     const changed = position(r, i, frame, x, y, z, colour);
     if (!changed && f[i + 8] === Math.fround(sizePx) && f[i + 9] === Math.fround(leastPx) &&
         r.words[i + 10] === shape && f[i + 11] === Math.fround(diameterM)) return;
@@ -93,15 +72,8 @@ export class FlatScene {
     r.dirty(i);
   }
 
-  private own(rows: FlatRows, at: number) {
-    let all = this.owners!.get(rows);
-    if (!all) this.owners!.set(rows, all = []);
-    all[at / rows.stride] = this.by;
-  }
-
   private vertex(rows: FlatRows, frame: number, p: FlatPoint, colour: number) {
     const i = rows.next();
-    if (this.owners) this.own(rows, i);
     if (position(rows, i, frame, p[0], p[1], p[2], colour)) rows.dirty(i);
   }
 
@@ -122,7 +94,6 @@ export class FlatScene {
     r.reserve(r.count + indices.length);
     for (let k = 0; k < indices.length; k++) {
       const i = r.next(), o = indices[k]! * stride;
-      if (this.owners) this.own(r, i);
       if (position(r, i, frame, xyz[o]!, xyz[o + 1]!, xyz[o + 2]!, colour)) r.dirty(i);
     }
   }
@@ -135,12 +106,6 @@ export class FlatScene {
     return end;
   }
 
-  textWidth(text: string, dotPx = 1) {
-    let dots = 0;
-    for (const c of text) dots += c === ' ' ? 4 : 1 + (this.signs.get(c) ?? this.signs.get('?'))!.width;
-    return dots * dotPx;
-  }
-
   text(frame: number, p: FlatPoint, text: string, colour: number, xPx = 0, yPx = 0, dotPx = 1) {
     const r = this.letters;
     for (const c of text) {
@@ -148,7 +113,6 @@ export class FlatScene {
       const g = this.signs.get(c) ?? this.signs.get('?');
       if (!g) throw new Error('Supply the bitmap font to FlatScene before writing letters');
       const i = r.next(), f = r.floats, u = r.words;
-      if (this.owners) this.own(r, i);
       const changed = position(r, i, frame, p[0], p[1], p[2], colour);
       const size = g.width | (g.height << 8);
       if (changed || f[i + 8] !== Math.fround(xPx) || f[i + 9] !== Math.fround(yPx) || f[i + 10] !== Math.fround(dotPx) ||

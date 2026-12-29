@@ -1,18 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
 import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import { NearGroups, NearStars, type NearView } from '../../src/makers/galaxy/subsystems/near-groups';
 import { StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/makers/galaxy/types';
+import { SOURCE_FLOATS as STRIDE, Word } from '../../src/makers/galaxy/types';
 
 /**
  * Every way by which single stars reach the picture, still against turning: a star of the still picture is in the turning one. The base stars are
  * one list that never changes; those of the octree (camera-starfield.ts) and of the field seen from outside (stellar-footprint.ts) are made for the
  * picture that asks; those near the eye (near-groups.ts) come from a worker some pictures later, which is where stars went missing.
  */
-const data = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')), ctx = data.structureCtx;
+const data = generateGalaxyScene(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')), ctx = data.structureCtx;
 const EYE = [1.7346, 0, .0044], HALF = .5;
 const way = (deg: number) => { const a = deg * Math.PI / 180; return [-Math.cos(a), Math.sin(a), 0]; };
 afterEach(() => { vi.unstubAllGlobals(); });

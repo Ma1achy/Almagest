@@ -12,7 +12,7 @@ echo "Replay directory $work"
 export HOME="$work" TMPDIR="$work" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
-fits="$disk/galaxy-splat-references/roman/venv/bin/python"
+fits="$disk/galaxy-source-references/roman/venv/bin/python"
 python3 -m unittest test_phase0
 gzip -dc gallery.json.gz > "$work/jobs.json"
 python3 fetch.py "$work"

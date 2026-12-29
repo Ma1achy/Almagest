@@ -1,6 +1,6 @@
 """Does dust read as primitives? Score dark structure by how well ellipses explain it.
 
-Splat dust shows as ovals and straight strokes: each dark component is close to
+Source dust shows as ovals and straight strokes: each dark component is close to
 its own second-moment ellipse. Real dust is curved, branched and filamentary,
 so ellipses explain it poorly. The same pipeline runs on renders and on
 reference photographs, so no tau map is needed:

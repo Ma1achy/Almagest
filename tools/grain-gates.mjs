@@ -45,15 +45,13 @@ try {
     throw Error(await page.evaluate(()=>document.body.innerText.slice(0,450)));
   }
   const results = await page.evaluate(async () => {
-    const { SplatBufferWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
+    const { SourceWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
     const { defaultCamera } = await import('/src/core/camera.ts');
-    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
+    const { SourceArchetype, SOURCE_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
     const { fluctuationGrid } = await import('/src/makers/galaxy/scene/stellar-luminosity.ts');
     const { makeDefaultObs } = await import('/src/session/defaults.ts');
     const { detectorUniforms, idealCamera } = await import('/src/engine/camera/observe/detector.ts');
-    const { PHYSICAL_CAMERA_PRESETS } = await import('/src/engine/config/physical-cameras.gen.ts');
-    const { PRESETS } = await import('/src/makers/galaxy/galaxy-presets.ts');
-    const { SURVEY_PRESETS } = await import('/src/makers/galaxy/survey-presets.gen.ts');
+    const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/engine/config.ts');
     const { skyAndLensingShaderCode } = await import('/src/engine/light/sky/sky-and-lensing-shader.ts');
     const size=512, n=size**2;
     function stats(a,b=a,lag=1) {
@@ -67,18 +65,18 @@ try {
     const stellar=[];
     let motion, subpixelRms, splitRms;
     const lum=50000000, age=10, focal=1e8;
-    const writer=new SplatBufferWriter(1);
+    const writer=new SourceWriter(1);
     writer.emit({x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,u0:age,u1:0,dustOrNeb:0,
       microDetail:0,clsId:0,component:1,tauV0:0,seedId:719,sx:1,sy:1,sz:.01,
-      lum1e6Lsun:lum,archetype:SplatArchetype.DIFFUSE_STELLAR});
+      lum1e6Lsun:lum,archetype:SourceArchetype.DIFFUSE_STELLAR});
     for (const distanceMpc of [.1,25,50,100]) {
       const d=distanceMpc*1000;
       const camera={...defaultCamera(size,size),inclDeg:0,azDeg:0,paDeg:0,
         sensorShortMm:10,focalLength_mm:focal*10/size,orbitDistance:d};
       const obs={...makeDefaultObs(),redshiftZ:0,distanceMpc,enableDust:false,presentMode:2};
       const read=rasterMode=>window.__galaxyRenderer.renderFixtureLinearReadback({
-        numSplats:1,splatsBytes:new Uint8Array(writer.buf.buffer),
-        residualsBytes:new Uint8Array(SPLAT_RESIDUAL_FLOATS*4),camera,obs,rasterMode});
+        numSources:1,sourcesBytes:new Uint8Array(writer.buf.buffer),
+        residualsBytes:new Uint8Array(SOURCE_RESIDUAL_FLOATS*4),camera,obs,rasterMode});
       const mean=await read('physical'),field=await read('stellar');
       if (distanceMpc===.1) {
         // A nearby sheet is resolved. No random single-pixel peaks.
@@ -88,14 +86,14 @@ try {
       if (distanceMpc===25) {
         // Each of eight overlapping sheets has fewer than 30 effective
         // stars per pixel. Their sum must retain the unsplit SBF signal.
-        const split=new SplatBufferWriter(8);
+        const split=new SourceWriter(8);
         for(let i=0;i<8;i++) split.emit({
           x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,u0:age,u1:0,dustOrNeb:0,
           microDetail:0,clsId:0,component:1,tauV0:0,seedId:719+i,sx:1,sy:1,sz:.01,
-          lum1e6Lsun:lum/8,archetype:SplatArchetype.DIFFUSE_STELLAR});
+          lum1e6Lsun:lum/8,archetype:SourceArchetype.DIFFUSE_STELLAR});
         const parts=await window.__galaxyRenderer.renderFixtureLinearReadback({
-          numSplats:8,splatsBytes:new Uint8Array(split.buf.buffer),
-          residualsBytes:new Uint8Array(8*SPLAT_RESIDUAL_FLOATS*4),camera,obs,rasterMode:'stellar'});
+          numSources:8,sourcesBytes:new Uint8Array(split.buf.buffer),
+          residualsBytes:new Uint8Array(8*SOURCE_RESIDUAL_FLOATS*4),camera,obs,rasterMode:'stellar'});
         let delta=0,power=0;
         for(let i=0;i<n;i++) {
           delta+=(parts[i]-field[i])**2;

@@ -17,7 +17,7 @@ const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src',
 const cut = (s: string, from: string) => { const a = s.indexOf(from), b = s.indexOf('\n}\n', a); if (a < 0 || b < 0) throw new Error(`no ${from}`); return s.slice(a, b + 3); };
 const march = read('engine/volume/shaders/dust-volume-march.wgsl');
 const CODE = ['engine/volume/shaders/dust-field.wgsl', 'engine/volume/shaders/vt-traverse.wgsl', 'engine/volume/shaders/vt-neb.wgsl', 'engine/volume/shaders/dust-ir.wgsl', 'engine/volume/shaders/vt-sample.wgsl'].map(read).join('\n') + `
-${cut(read('engine/points/shaders/splat-types.wgsl'), 'struct ObsUniform {')}${cut(march, 'struct DvAcc {')}
+${cut(read('engine/points/shaders/point-types.wgsl'), 'struct ObsUniform {')}${cut(march, 'struct DvAcc {')}
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> probe: array<vec4f>;   // pixel, depth behind the target
 @group(0) @binding(2) var<storage, read_write> found: array<vec4f>;

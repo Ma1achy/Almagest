@@ -4,8 +4,7 @@ import { rig } from './rig';
 
 type Rig = ReturnType<typeof rig>;
 const pages: [string, (g: Rig) => void][] = [
-  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')],
-  // The cameras are no row of tabs any more: one sheet of pictures, narrowed by words (camera-list.test.ts).
+  ['settings', g => g.m.open('settings')], ['camera', g => g.m.open('gear')], ['edit', g => g.m.open('edit')], ['places', g => g.m.open('places')], ['cameras', g => g.m.open('devices')],
 ];
 /** The same four ways by each hand. */
 const hands: Record<string, Record<'left' | 'right' | 'up' | 'down' | 'in', (g: Rig) => void>> = {
@@ -63,7 +62,7 @@ describe('settings', () => {
     for (const sub of [0, 1, 2]) expect(ids('Controls', sub).slice(0, 4)).toEqual(ids('Controls').slice(0, 4));
     expect(ids('Video')).toEqual(expect.arrayContaining(['resolution', 'frames', 'qualityTier', 'displayGamut', 'size', 'effect', 'hiding-0', 'hiding-1', 'hiding-2', 'hiding-3', 'hide', 'marks', 'hiding-4'])); expect(ids('Audio')).toEqual(expect.arrayContaining(['sound', 'volume', 'output', 'volume-interface', 'beeps']));
     expect(m.rows({ id: 'places', tab: 2, row: 0, top: 0 }).map(r => r.id)).toEqual(expect.arrayContaining(['link', 'file']));
-    for (const t of m.tabs()) for (const s of [0, 1, 2]) for (const r of m.rows({ id: 'settings', tab: m.tabs().indexOf(t), sub: s, row: 0, top: 0 })) expect(r.name + (r.text ?? '')).not.toMatch(/splat|32k|undefined/i);
+    for (const t of m.tabs()) for (const s of [0, 1, 2]) for (const r of m.rows({ id: 'settings', tab: m.tabs().indexOf(t), sub: s, row: 0, top: 0 })) expect(r.name + (r.text ?? '')).not.toMatch(/source|32k|undefined/i);
   });
   it('give each kind of sound its own volume and take any kept nonsense as the usual', () => {
     const on = soundSettings({ on: true, volume: .5, output: 2, kinds: { interface: [true, .5], animals: [false, 1], nobody: [true, 1] } });

@@ -1,6 +1,7 @@
+import { columnSamples } from '../physics/dust-budget';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../../core/streams';
-import { SplatArchetype, SplatComponent } from '../types';
+import { SourceArchetype, SourceComponent } from '../types';
 import {
   barHook,
   barTipRadius,
@@ -16,7 +17,7 @@ import {
   spiralArmAngleAtR,
   type GalaxyStructureContext,
 } from './galaxy-field';
-import type { SplatBufferWriter } from './writer';
+import type { SourceWriter } from './writer';
 
 function wrapAnglePi(a: number): number {
   return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
@@ -45,7 +46,7 @@ function ensureDustScratch(n: number): Float32Array {
  * - Centaurus A orthogonal (~78 deg minor-axis) folded S-warped dust ring, Cartwheel MIRI spokes, & Jellyfish bow-shock/wake.
  */
 export function emitFractalDustSubsystem(
-  writer: SplatBufferWriter,
+  writer: SourceWriter,
   ctx: GalaxyStructureContext,
   nMaxPool: number,
   absorbedBolLum1e6Lsun: number,
@@ -59,11 +60,7 @@ export function emitFractalDustSubsystem(
 
   const seed = p.seed >>> 0;
   const chi = ctx.winding;
-  // Continuous active fraction: exactBudgetMode emits all nMaxPool (for small unit-test budgets);
-  // interactive tiers rank-fade cloudlets in smoothly from dust = 0.00 -> 0.25 with permanent RNG IDs!
-  const gActivate = exactBudgetMode ? 1.0 : Math.pow(Math.min(dustStr / 0.22, 1.0), 0.55);
-  const nEff = gActivate * nMaxPool;
-  const nActive = exactBudgetMode ? nMaxPool : Math.min(nMaxPool, Math.ceil(nEff));
+  const { effective: nEff, count: nActive } = columnSamples(dustStr, nMaxPool, exactBudgetMode, false);
   if (nActive <= 0) return;
 
   // Allow razor-thin edge-on cold GMC midplanes down to thick = 0.04 (zero [0.04..0.06] clamp deadzone!)
@@ -693,8 +690,8 @@ export function emitFractalDustSubsystem(
       microDetail: scratch[o + 15] ?? 1.28,
       dustOrNeb: scratch[o + 14] ?? 0.08,
       clsId: 0,
-      component: SplatComponent.DUST_EMISSION,
-      archetype: SplatArchetype.FRACTAL_DUST,
+      component: SourceComponent.DUST_EMISSION,
+      archetype: SourceArchetype.FRACTAL_DUST,
       isDustEmission: true,
       isDustExtinction: true,
       seedId: 100000 + (scratch[o + 16] ?? i),

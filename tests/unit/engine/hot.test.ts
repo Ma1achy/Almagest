@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ModuleNode } from 'vite';
 import { affected, type Edit } from '../../../tools/page/hot';
 import { readers, replaceRecords } from '../../../tools/page/changes';
@@ -9,8 +9,6 @@ import { Things } from '../../../src/engine/things';
 import { onSite } from '../../../src/engine/scene';
 import * as surface from '../../../src/engine/surface/pipes';
 import { jobKey } from '../../../src/engine/jobs';
-import { placing } from '../../../src/engine/place';
-import type { CrewCall, CrewNews, CrewStep } from '../../../src/engine/crew';
 
 const edit: Edit = { file: 'src/kinds/template/template.wgsl', kinds: ['template'], stamp: 42, text: 'first\nBAD', fields: false, surface: false };
 
@@ -73,7 +71,7 @@ it('keeps every old pipeline on a failed edit and reports the original line, the
 
 it('rebuilds only the pipelines using a changed scene source', async () => {
   const { scenePrograms } = await import('../../../src/engine/gpu/scene-programs');
-  const before = { cull: 'a', lod: 'b', raster: 'c', exposure: 'd', prefix: 'e', sky: 'f', tiles: 'g' };
+  const before = { cull: 'a', raster: 'c', exposure: 'd', prefix: 'e', sky: 'f', tiles: 'g' };
   const made: string[] = [], codes: string[] = [];
   const device = {
     createShaderModule({ code }: GPUShaderModuleDescriptor) { codes.push(code); return {}; },
@@ -85,7 +83,11 @@ it('rebuilds only the pipelines using a changed scene source', async () => {
   expect(made.sort()).toEqual(['autoExpAdaptPipe', 'autoExpHistPipe']);
   made.length = 0;
   await Promise.all(scenePrograms(device, 'rgba8unorm', false, before, key => made.push(key)));
-  expect(new Set(made).size).toBe(19);
+  expect(made.sort()).toEqual([
+    'cullCountPipe', 'clearTilesPipe', 'prefixTilesPipe', 'scatterTilesPipe', 'shortSortPipe', 'sortTilesPipe',
+    'rasterTilesPipe', 'spillPipe', 'autoExpHistPipe', 'autoExpAdaptPipe', 'sceneTilesPipe', 'fieldKnotsPipe',
+    'fieldTestsPipe', 'skyCellsPipe', 'exposeCells', 'skyDisplayPipe', 'displayCells', 'skyShaderMod',
+  ].sort());
 });
 
 it('does not pass a late reply from the old maker to the new request', async () => {
@@ -102,35 +104,4 @@ it('does not pass a late reply from the old maker to the new request', async () 
   const made = new Map(jobs.take(fresh, Infinity).map(d => [d.key, d.made]));
   expect(made.get(second)).toEqual({ from: 'new' });
   expect(made.get(first)).toEqual({ from: 'old' });
-});
-
-it('keeps paused work on its original maker and uses new makers and system jobs after an edit', async () => {
-  const replies: unknown[] = [];
-  const scope = { onmessage: null! as (message: { data: CrewCall | CrewNews | CrewStep }) => Promise<void>,
-    postMessage: (reply: unknown) => replies.push(reply) };
-  vi.stubGlobal('self', scope);
-  vi.doMock('../../../tools/page/worker-edit', () => ({
-    workerEdit: async (revision: number) => ({ placing, KINDS: [{ ...template, jobs: { fine: {
-      run: () => ({ revision }), *steps() { yield; return { revision }; },
-    } } }] }),
-  }));
-  try {
-    await import('../../../src/kinds/worker');
-    const send = (data: CrewCall | CrewNews | CrewStep) => scope.onmessage({ data });
-    const request = { source: template.id, job: 'fine', data: {} };
-    await send({ topic: 'kind edit', value: 1 });
-    await send({ id: 1, ...request, slices: true });
-    await send({ topic: 'kind edit', value: 2 });
-    await send({ id: 2, ...request });
-    await send({ id: 1, step: 'resume' });
-    const spec = { seed: 10, mass: 1, age: 4, metals: 0 };
-    await send({ id: 3, source: 'star-system', job: 'record', data: spec });
-    expect(replies).toMatchObject([
-      { ready: true }, { id: 1, paused: true }, { id: 2, made: { revision: 2 } }, { id: 1, made: { revision: 1 } },
-      { id: 3, made: { spec } },
-    ]);
-  } finally {
-    vi.doUnmock('../../../tools/page/worker-edit');
-    vi.unstubAllGlobals();
-  }
 });

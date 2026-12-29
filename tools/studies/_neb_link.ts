@@ -1,7 +1,7 @@
 const P='/src/';
 const {buildGalaxyStructureContext,evalYoungMidplaneZ}=await import(P+'makers/galaxy/subsystems/galaxy-field');
 const {findScenario}=await import(P+'makers/galaxy/presets');
-const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {generateGalaxyScene}=await import(P+'makers/galaxy/procedural');
 const {hiiClusters}=await import(P+'makers/galaxy/scene/hii-clusters');const F=await import(P+'makers/galaxy/physics/nebular/front');
 const {vtDustField}=await import(P+'engine/volume/fill-tables');const {dustField}=await import(P+'makers/galaxy/physics/dust/field');
 const {verticalAt}=await import(P+'makers/galaxy/physics/gas/vertical');const {random}=await import(P+'makers/galaxy/physics/gas/clouds');
@@ -9,8 +9,8 @@ const {sceneDust}=await import(P+'makers/galaxy/physics/gas/birthplace');const Q
 const PH=(ctx:any,gas:any,p:any,w:number)=>dustField(sceneDust(ctx),null,p,w/(1000*gas.kpcPerUnit));
 for(const id of ['milky_way','spiral']){
 const params=findScenario(id)!.params;
-const d=generateProceduralSplats(params,{obRootDonorSceneRevision:'x'}).obRootDonors!; const ctx=buildGalaxyStructureContext(params),gas=ctx.gas!;
-console.time('gen2');generateProceduralSplats({...params,stellarTimeMyr:1},{obRootDonorSceneRevision:'x'});console.timeEnd('gen2');
+const d=generateGalaxyScene(params,{obRootDonorSceneRevision:'x'}).obRootDonors!; const ctx=buildGalaxyStructureContext(params),gas=ctx.gas!;
+console.time('gen2');generateGalaxyScene({...params,stellarTimeMyr:1},{obRootDonorSceneRevision:'x'});console.timeEnd('gen2');
 {for(const [lo,hi] of [[0,2],[2,5],[5,10],[10,20],[20,72]]){const l=d.filter((c:any)=>c.ageMyr>=lo!&&c.ageMyr<hi!);console.log('slots age',lo,hi,'N',l.length,'PHI2',Q0(l.map((c:any)=>PH(ctx,gas,c.positionHr,2))),'PHI10',Q0(l.map((c:any)=>PH(ctx,gas,c.positionHr,10))));}}
  const pop=hiiClusters(gas,(await import(P+'makers/galaxy/physics/gas/birthplace')).sceneDust(ctx),d); const u=1000*gas.kpcPerUnit,pc=1/u;
 const f=vtDustField(ctx,{},true), dp={topPeriod:f[0]!,ratio:f[1]!,shear:f[2]!,vertical:f[3]!,strength:f[4]!,core:f[5]!,regime:1,phase:[f[8]!,f[9]!,f[10]!] as any};

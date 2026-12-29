@@ -1,8 +1,8 @@
 // What bytes.mjs runs. Each case drives the engine's own writers through every way they write: made whole, patched, given up again. A private name in
 // here that a change renames must be renamed here too: the case then fails, it is never passed over.
 const galaxies = async (load, seeds, more = {}) => {
-  const { generateProceduralSplats } = await load('makers/galaxy/procedural.ts'), { findScenario } = await load('makers/galaxy/presets.ts');
-  return seeds.map(seed => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way').params, ...more, seed }).structureCtx, kept: 1 }));
+  const { generateGalaxyScene } = await load('makers/galaxy/procedural.ts'), { findScenario } = await load('makers/galaxy/presets.ts');
+  return seeds.map(seed => ({ ctx: generateGalaxyScene({ ...findScenario('milky_way').params, ...more, seed }).structureCtx, kept: 1 }));
 };
 
 export const cases = {
@@ -97,10 +97,10 @@ export const cases = {
 
   /** Single stars of a view, bit for bit: light, spectrum and seed are what a star's system is made from. */
   async stars({ load, device, stage }) {
-    const { generateProceduralSplats } = await load('makers/galaxy/procedural.ts'), { defaultSessionState } = await load('session/renderer-session.ts');
+    const { generateGalaxyScene } = await load('makers/galaxy/procedural.ts'), { defaultSessionState } = await load('session/renderer-session.ts');
     const { StellarField } = await load('makers/galaxy/scene/stellar-footprint.ts'), { resolvedStarFracOf } = await load('makers/galaxy/scene/populations.ts');
     for (const name of ['spiral', 'barred']) {
-      const { camera, params } = defaultSessionState(384, 320, name), data = generateProceduralSplats(params), reserved = resolvedStarFracOf(params, data.structureCtx);
+      const { camera, params } = defaultSessionState(384, 320, name), data = generateGalaxyScene(params), reserved = resolvedStarFracOf(params, data.structureCtx);
       Object.assign(camera, { orbitDistance: 20912.27, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1 });
       for (const focal of [1.3e4, 1.3e7, 1.3e9]) {
         camera.focalLength_mm = focal;

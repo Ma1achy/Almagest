@@ -1,14 +1,13 @@
 // A galaxy that stays when the scene changes keeps the maps of its regions, and what the card found of their fronts.
 import { expect, it } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { HII_TABLE_ROWS, hiiScene, VtHii } from '../../src/kinds/nebula/hii-gpu';
-import type { HiiScene } from '../../src/engine/volume/hii-scene';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
+import { HII_TABLE_ROWS, hiiScene, VtHii, type HiiScene } from '../../src/kinds/nebula/hii-gpu';
 import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
 import { madeUpGpu } from './made-up-gpu';
 
 it('keeps the maps and fronts of a galaxy that stays, wherever its rows and number go, and builds none of them again', async () => {
-  const g = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 }), a = g(101), b = g(202), FIRST = 10;
+  const g = (seed: number) => ({ ctx: generateGalaxyScene({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 }), a = g(101), b = g(202), FIRST = 10;
   const { device } = madeUpGpu(), hii = new VtHii(device, {} as GPUBindGroupLayout), tables = device.createBuffer({ label: 'tables', size: 16 * (FIRST + HII_TABLE_ROWS), usage: 0 });
   await hii.ready;
   const f32 = () => new Float32Array((tables as unknown as { thing: { bytes: Uint8Array<ArrayBuffer> } }).thing.bytes.buffer), row = (s: HiiScene, r: HiiScene['regions'][number]) => 4 * (s.firstRow + VT_HII_ROWS * r.row);

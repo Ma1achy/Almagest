@@ -1,10 +1,10 @@
+import sourceBands from './points/shaders/source-bands.wgsl?raw';
 import fieldTiles from './points/shaders/field-tiles.wgsl?raw';
 import { gasShader } from '../makers/galaxy/physics/gas/shader';
 import { USE_GAS_FIELD } from '../makers/galaxy/physics/galaxy-model';
-import rngWgsl from '../core/rng.wgsl?raw';
 import meterBinsWgsl from './camera/shaders/meter-bins.wgsl?raw';
 import lightReadingWgsl from './camera/shaders/light-reading.wgsl?raw';
-import dustKnotsWgsl from './volume/shaders/dust-depths.wgsl?raw';
+import dustKnotsWgsl from './volume/shaders/dust-knots.wgsl?raw';
 import dustVolumeCommonWgsl from './volume/shaders/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from './volume/shaders/dust-volume-jitter.wgsl?raw';
 import stellarFieldWgsl from './volume/shaders/stellar-field.wgsl?raw';
@@ -16,28 +16,26 @@ import dustFieldWgsl from './volume/shaders/dust-field.wgsl?raw';
 import { SKY_AND_LENSING_SOURCES } from './light/sky/sky-and-lensing-shader';
 import { plainWgsl, resolveWgslModule } from './gpu/wgsl-modules';
 import tileSortWgsl from './points/shaders/tile-sort.wgsl?raw';
-import tileSlotWgsl from './points/shaders/tile-slot.wgsl?raw';
 
 /** A pass's shader with every file it imports. `at` is the shader's own file, from which its imports count. A new import needs its entry here (renderer-shaders.test.ts).
  * The names of its parts stand in it still (`wgslPart`), for a shader that is made from this one. */
 export function markedShader(src: string, at: string): string {
   return resolveWgslModule(at, {
     ...SKY_AND_LENSING_SOURCES,
+    'engine/points/shaders/source-bands.wgsl': sourceBands,
     'engine/points/shaders/field-tiles.wgsl': fieldTiles,
     'engine/camera/shaders/meter-bins.wgsl': meterBinsWgsl,
     'engine/camera/shaders/light-reading.wgsl': lightReadingWgsl,
     'engine/points/shaders/tile-sort.wgsl': tileSortWgsl,
-    'engine/points/shaders/tile-slot.wgsl': tileSlotWgsl,
     'engine/volume/shaders/dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'engine/volume/shaders/dust-reads.wgsl': dustReadsWgsl,
     'engine/volume/shaders/dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
-    'engine/volume/shaders/dust-depths.wgsl': dustKnotsWgsl,
+    'engine/volume/shaders/dust-knots.wgsl': dustKnotsWgsl,
     'engine/volume/shaders/dust-closure.wgsl': dustClosureWgsl,
     'engine/volume/shaders/far-sky.wgsl': farSkyWgsl,
     'engine/volume/shaders/far-sky-light.wgsl': farSkyLightWgsl,
     'engine/volume/shaders/stellar-field.wgsl': stellarFieldWgsl,
     'engine/volume/shaders/dust-field.wgsl': dustFieldWgsl,
-    'core/rng.wgsl': rngWgsl,
     [at]: gasShader(src, USE_GAS_FIELD),
   });
 }

@@ -7,14 +7,14 @@ import origin from '../../src/engine/volume/origin.ts?raw';
 import host from '../../src/engine/volume/host.ts?raw';
 import volume from '../../src/engine/volume/dust-volume.ts?raw';
 import { cameraFrame, defaultCamera } from '../../src/core/camera';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
 import { prepareGasMaps } from '../../src/makers/galaxy/generator/accepted/gas-maps';
 import { TAU_PER_H } from '../../src/makers/galaxy/physics/dust/gas-map-parts';
 import { cloudsAt } from '../../src/engine/volume/origin';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
-const galaxy = (more: object) => generateProceduralSplats({ ...SCENARIO_BY_ID.get('milky_way')!.params, ...more }).structureCtx;
+const galaxy = (more: object) => generateGalaxyScene({ ...SCENARIO_BY_ID.get('milky_way')!.params, ...more }).structureCtx;
 /** Dust of the dense clouds in the map: tau_V times scene units^2. */
 const dense = (maps: ReturnType<typeof prepareGasMaps>, k: number) => maps.rows.reduce((s, q) => s + q.clumped * 2 * Math.PI * (q.r / k) ** 2, 0) * maps.lnSpan / maps.rows.length;
 

@@ -8,7 +8,7 @@ function session(during: (s: RendererSession, n: number) => Told | void = () => 
     gpu: {} as { onOpticsReady?: () => void }, drawn: 0, full: false, allowed: true, scene: true, reused: [] as boolean[],
     isGpuQueueSaturated: () => r.full, mayDraw: () => r.allowed,
     prepareEdit: (p: unknown) => r.scene ? p : null,
-    render: (...a: unknown[]) => { r.reused.push(!!a[9]); return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, ...during(s, ++r.drawn) }; },
+    render: (...a: unknown[]) => { r.reused.push(!!a[9]); return { starfield: { baseStarCount: 0 }, dustAccumulating: false, ...during(s, ++r.drawn) }; },
   };
   const make = RendererSession as unknown as new (r: unknown, b: string, i: ReturnType<typeof defaultSessionState>) => RendererSession;
   const s: RendererSession = new make(r, 'webgpu', defaultSessionState(64, 48, 'spiral'));

@@ -1,4 +1,4 @@
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import { retire } from '../gpu/retired';
 import { groundTrace, shortTrace, sortCode, TILE_KINDS, TILE_LIST } from './tile-code';
 
@@ -18,7 +18,6 @@ export class BodyTiles {
   private readonly commands: GPUBuffer;
   private readonly strips: GPUBuffer[] = [];
   private empty?: GPUBuffer;
-  private clearEmpty = false;
   private layer?: GPUTexture;
   private mirror?: GPUTexture;
   private count = 0;
@@ -48,8 +47,7 @@ export class BodyTiles {
     const grid = bodyStrips(layer.width, layer.height, count);
     if (this.layer !== layer || this.mirror !== mirror || this.trace !== full) {
       retire(this.device, this.empty);
-      this.empty = this.device.createBuffer({ label: 'empty body tiles', size: 4 * grid.across * grid.high, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      this.clearEmpty = false;
+      this.empty = this.device.createBuffer({ label: 'empty body tiles', size: 4 * grid.across * grid.high, usage: GPUBufferUsage.STORAGE });
       this.layer = layer; this.mirror = mirror; this.trace = full;
     }
     const group = (p: GPUComputePipeline, index: number, entries: GPUBindGroupEntry[]) =>
@@ -78,13 +76,9 @@ export class BodyTiles {
     this.count = count; this.bound = scene;
   }
 
-  forget(): void { this.clearEmpty = true; }
-
   encode(enc: GPUCommandEncoder, layer: GPUTexture, mirror: GPUTexture | undefined, layers: readonly PartLayer[], entries: () => GPUBindGroupEntry[],
     full: GPUComputePipeline, scene: GPUBindGroup, times?: GPUComputePassTimestampWrites, between?: () => void) {
-    if (scene !== this.bound || layer !== this.layer || mirror !== this.mirror || full !== this.trace)
-      this.bind(layer, mirror, layers, entries(), full, scene);
-    if (this.clearEmpty) { enc.clearBuffer(this.empty!); this.clearEmpty = false; }
+    if (scene !== this.bound) this.bind(layer, mirror, layers, entries(), full, scene);
     const grid = bodyStrips(layer.width, layer.height, this.count);
     const extra = (pipe: GPUComputePipeline) => layers.flatMap(layer => layer.groups?.(pipe) ?? []);
     const ground = this.draws[TILE_KINDS.indexOf('ground')]!.pipe;

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { encodeNodeKey32 } from '../../src/engine/points/lod-cache';
 import { MAX_BRIGHT_SPIKES, TILE_PRIM_INDEX_BITS } from '../../src/generated/abi';
 import { checkPrimitiveCapacity } from '../../src/engine/gpu/primitive-capacity';
 import abi from '../../src/generated/shaders/abi.wgsl?raw';
-import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import types from '../../src/engine/points/shaders/point-types.wgsl?raw';
 import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
 import spikes from './wide-spikes.wgsl?raw';
 
@@ -39,34 +38,14 @@ function execute(body: string, bindings: Uint32Array[], count: number): void {
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', count, { 0: bindings });
 }
 
-describe('wide splat indexing', () => {
-  it('keeps legacy keys, extends roots to 22 bits and reserves the empty key', () => {
-    const keys = new Set<number>();
-    for (const root of [...indices, 0, 4194303]) {
-      for (let level = 0; level <= 3; level++) {
-        for (let path = 0; path < 4 ** level; path++) {
-          const key = encodeNodeKey32(root, level, path);
-          expect(key).not.toBe(pad);
-          expect(keys.has(key)).toBe(false);
-          keys.add(key);
-          if (root < bank) {
-            expect(key).toBe((((root & 65535) << 8) | ((root >>> 16) << 29) | (level << 6) | path) >>> 0);
-          }
-        }
-      }
-    }
-    for (const root of [-1, 0.5, 4194304]) expect(() => encodeNodeKey32(root, 0, 0)).toThrow();
-    expect(() => encodeNodeKey32(0, 4, 0)).toThrow();
-    expect(() => encodeNodeKey32(0, 3, 64)).toThrow();
-  });
-
+describe('wide source indexing', () => {
   it('checks per-binding, buffer and dispatch limits before allocation', () => {
     const limits = {
       maxBufferSize: 1 << 28,
       maxStorageBufferBindingSize: 1 << 27,
       maxComputeWorkgroupsPerDimension: 65535,
     };
-    const maxSlots = Math.floor(limits.maxStorageBufferBindingSize / 80);
+    const maxSlots = Math.floor(limits.maxStorageBufferBindingSize / 48);
     checkPrimitiveCapacity(maxSlots, limits);
     expect(() => checkPrimitiveCapacity(maxSlots + 1, limits)).toThrow(/Cannot bind/);
     expect(() => checkPrimitiveCapacity(4096, { ...limits, maxBufferSize: 1024 })).toThrow(/Cannot bind/);

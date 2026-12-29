@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mappedStars } from '../../src/makers/galaxy/scene/hii-clusters';
+import { mappedStars } from '../../src/engine/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/makers/galaxy/milky-way';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
@@ -7,10 +7,11 @@ import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/gala
 import { params as physics } from '../../src/makers/galaxy/physics/data/params';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { f16BitsToF32, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
+import { SOURCE_FLOATS, SourceArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
+import { f16BitsToF32 } from '../../src/makers/galaxy/procedural';
 import sed from '../../src/generated/default_sed_v2.json';
-import { scenarioState } from './scenario-state';
+import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
@@ -19,7 +20,7 @@ const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
 describe('Milky Way scenario', () => {
   it('is the default scene, seen from the Sun toward Sgr A*', () => {
-    const {params, camera, obs} = scenarioState(960, 640);
+    const {params, camera, obs} = defaultSessionState(960, 640);
     expect(params.seed).toBe(p.seed);
     expect(camera.mode).toBe('fly');
     expect(camera.flyPos).toEqual(SUN_POSITION);
@@ -71,7 +72,7 @@ describe('Milky Way scenario', () => {
     const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
     // Galactic longitude increases to the left on the rendered sky.
-    const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
+    const camera = {...defaultSessionState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
     // The emitter spins about -winding z (makers/galaxy/scene/deformation.ts).
     const spin = [0, 0, -(p.winding ?? 1)];
@@ -97,19 +98,49 @@ describe('Milky Way scenario', () => {
     expect(phases.depletion / 1e9).toBeCloseTo(.82, 2);
     expect(physics.depletion).toBe(2.2e9);
   });
+
+  it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
+    const open = (scenarioId?: string, state = defaultSessionState(640, 480)) => {
+      const session = Object.assign(Object.create(RendererSession.prototype), state,
+        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k', renderer: {freshScene() {}}}) as RendererSession;
+      if (scenarioId) (session as unknown as {useScenario(s: unknown): void}).useScenario(findScenario(scenarioId));
+      return session;
+    };
+    const session = open('milky_way');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    // Only a galaxy seen from Earth has the Milky Way's stars before it.
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    session.applyPreset('real_m31');
+    expect(session.obs.enableForegroundStars).toBe(true);
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    expect(session.obs.cirrusStrength).toBe(defaultSessionState(640, 480, 'spiral').obs.cirrusStrength);
+    expect(session.camera.mode).toBe('orbit');
+    session.applyPreset('milky_way');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    expect(session.camera.flyPos).toEqual(SUN_POSITION);
+    // A saved link carries the user's own sky toggles; a preset change keeps them.
+    const link = open(undefined, defaultSessionState(640, 480, 'barred'));
+    link.obs.enableForegroundStars = true;
+    link.obs.cirrusStrength = .5;
+    link.applyPreset('spiral');
+    expect(link.obs.enableForegroundStars).toBe(true);
+    expect(link.obs.cirrusStrength).toBe(.5);
+  });
 });
 
 it('draws the far ultraviolet the star formation rate implies', () => {
   // Kennicutt & Evans (2012): log SFR = log(nu L_nu, FUV) - 43.35, over 0.1-0.2 um (ln 2 of nu L_nu).
-  const p = withGenerator(findScenario('milky_way')!.params, 'measured'), g = generateProceduralSplats(p);
-  const w = new Uint32Array(g.splats.buffer, g.splats.byteOffset, g.splats.length);
+  const p = withGenerator(findScenario('milky_way')!.params, 'measured'), g = generateGalaxyScene(p);
+  const w = new Uint32Array(g.sources.buffer, g.sources.byteOffset, g.sources.length);
   const lam = sed.scrubber.wavelength_um as number[], ages = sed.grids.log10_age_yr, solar = sed.scrubber.star_cont[3]!;
   const uv = solar.map(s => lam.reduce((t, l, i) => !i || l >= .2 ? t : t + s[i]! * 2.998e14 * (1 / lam[i - 1]! - 1 / l), 0)
     * 4 * Math.PI * 3.0857e19 ** 2 * 3631e-23 * 10 ** (-.4 * 4.65) / 3.828e33);
   let total = 0;
   for (let i = 0; i < g.count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, a = g.splats[o + Word.log_amp]!, kind = metaArchetype(w[o + Word.meta]!);
-    if (a < -16 || (kind !== VolumeKind.STELLAR && kind !== VolumeKind.CLUSTER && kind !== SplatArchetype.HII_NEBULA)) continue;
+    const o = i * SOURCE_FLOATS, a = g.sources[o + Word.log_amp]!, kind = metaArchetype(w[o + Word.meta]!);
+    if (a < -16 || (kind !== VolumeKind.STELLAR && kind !== VolumeKind.CLUSTER && kind !== SourceArchetype.HII_NEBULA)) continue;
     const age = Math.min(10.15, Math.max(6, f16BitsToF32(w[o + Word.spec01]! & 65535)));
     let j = 0;
     while (j < ages.length - 2 && ages[j + 1]! < age) j++;

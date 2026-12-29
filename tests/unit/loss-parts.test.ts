@@ -2,10 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
 import { filmCamera } from '../../src/engine/film/camera';
-import { bodyFrame, withoutDiscs } from '../../src/engine/body/frame';
-import { pixelsOf } from '../../src/engine/body/apparent';
-import { BallRows, SourceRows } from '../../src/engine/body/ball-rows';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
+import { BallRows, SourceRows, bodyFrame, pixelsOf, withoutDiscs, type BodyFrame } from '../../src/engine/body/frame';
 import { fedHole, systemFrames, type BodyScene } from '../../src/engine/body/scene';
 import { SYSTEMS } from '../../src/kinds/planet/living/scenes';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
@@ -27,7 +24,7 @@ async function made() {
   const device = { limits: { maxTextureDimension2D: 8192, maxStorageBufferBindingSize: 1 << 27, maxBufferSize: 1 << 28 }, lost: new Promise(() => {}), addEventListener() {}, destroy() {}, pushErrorScope() {}, popErrorScope: async () => null };
   vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ limits: device.limits, features: new Set(), info: {}, requestDevice: async () => device }) } }); vi.stubGlobal('document', { getElementById: () => null });
   const drawn: ObsState[] = [], from: CameraState[] = [];
-  class Small { static createHierarchy() { return {}; } build() {} dispose() {} forget() {} prepareEdit(p: unknown) { return p; } render(...a: unknown[]) { drawn.push(a[2] as ObsState); from.push(a[1] as CameraState); return {}; } }
+  class Small { build() {} dispose() {} forget() {} prepareEdit(p: unknown) { return p; } render(...a: unknown[]) { drawn.push(a[2] as ObsState); from.push(a[1] as CameraState); return {}; } }
   const owner = new RendererOwner({} as HTMLCanvasElement, Small as never as typeof RenderResources); await owner.init();
   return { owner, drawn, from };
 }

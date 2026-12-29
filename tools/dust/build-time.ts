@@ -1,9 +1,9 @@
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { createHash } from 'node:crypto';
 for (const preset of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {
   const p = { ...preset, qualityTier: 'desktop_96k' as const };
-  const draw = () => generateProceduralSplats(p);
-  const hash = (scene: ReturnType<typeof draw>) => createHash('sha256').update(new Uint8Array(scene.splats.buffer)).digest('hex');
+  const draw = () => generateGalaxyScene(p);
+  const hash = (scene: ReturnType<typeof draw>) => createHash('sha256').update(new Uint8Array(scene.sources.buffer)).digest('hex');
   const first = hash(draw());
   const times = Array.from({ length: 11 }, () => {
     const start = performance.now();

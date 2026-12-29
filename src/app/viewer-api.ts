@@ -1,12 +1,15 @@
 import { optics } from '../engine/camera/optical-zoom';
-import { encodeReadback, type RendererSession, type EncodedReadback } from '../session/renderer-session';
-import type { LinearReadbackOptions } from '../engine/camera/readback';
+import { encodeReadback, type RendererSession, type EncodedReadback, type LinearReadbackOptions } from '../session/renderer-session';
 import { startGoToPoint3D, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../core/camera';
 import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../makers/galaxy/types';
-import type { PerfMonitorSnapshot } from '../engine/perf-snapshot';
+import { type PerfMonitorSnapshot } from '../engine/perf-monitor';
 import { type CorePresetId } from '../makers/galaxy/procedural';
-import { PhotometricGalaxyRenderer, type BenchmarkSequenceResult } from '../engine/renderer';
-import type { CpuStageTimingsMs, GpuPassTimingsMs } from '../engine/frame-telemetry';
+import {
+  PhotometricGalaxyRenderer,
+  type BenchmarkSequenceResult,
+  type CpuStageTimingsMs,
+  type GpuPassTimingsMs,
+} from '../engine/renderer';
 
 type LinearSceneReadbackOptions = LinearReadbackOptions;
 
@@ -34,7 +37,7 @@ export interface GalaxyViewerApi {
       rafDeltaMs: number;
       cpu: CpuStageTimingsMs | undefined;
       gpu: GpuPassTimingsMs | null | undefined;
-      activeSplats: number;
+      activePoints: number;
     }>;
     continuity: BenchmarkSequenceResult['continuity'];
   }>;
@@ -117,7 +120,7 @@ export function installViewerApi(session: RendererSession, ui: { hidden: boolean
       session.scriptedRafActive = true;
       renderer.setProfiling('script', true);
       try {
-        // Warm-up pass over real requestAnimationFrame callbacks so pipelines & LOD blocks settle
+        // Warm-up pass over real requestAnimationFrame callbacks so pipelines settle
         for (let w = 0; w < warmup; w++) {
           await nextFrame(() => {
             Object.assign(camera, cameras[0]!);
@@ -142,7 +145,7 @@ export function installViewerApi(session: RendererSession, ui: { hidden: boolean
           rafDeltaMs: number;
           cpu: CpuStageTimingsMs | undefined;
           gpu: GpuPassTimingsMs | null | undefined;
-          activeSplats: number;
+          activePoints: number;
         }> = [];
         let prevNow = -1;
 
@@ -167,9 +170,8 @@ export function installViewerApi(session: RendererSession, ui: { hidden: boolean
             Boolean(tel0.hasTimestampQuery),
             tel0.cpuStages,
             tel0.gpuPasses,
-            tel0.hierarchy,
             tel0.starfield,
-            tel0.activeSplatCount,
+            tel0.activePointCount,
           );
         });
 
@@ -194,9 +196,8 @@ export function installViewerApi(session: RendererSession, ui: { hidden: boolean
               Boolean(tel.hasTimestampQuery),
               tel.cpuStages,
               tel.gpuPasses,
-              tel.hierarchy,
               tel.starfield,
-              tel.activeSplatCount,
+              tel.activePointCount,
             );
             const dt = prevNow >= 0 ? now - prevNow : 0;
             prevNow = now;
@@ -206,7 +207,7 @@ export function installViewerApi(session: RendererSession, ui: { hidden: boolean
               rafDeltaMs: Number(dt.toFixed(3)),
               cpu: tel.cpuStages,
               gpu: tel.gpuPasses,
-              activeSplats: tel.activeSplatCount,
+              activePoints: tel.activePointCount,
             });
           });
         }

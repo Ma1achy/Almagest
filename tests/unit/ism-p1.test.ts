@@ -8,8 +8,8 @@ import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../src/makers/galaxy/ph
 import {
   columnMips, columnSigma, columnTile, discSigma, fieldStretch, logVariance, MACH_CNM, regimeWeight, size,
 } from '../../src/makers/galaxy/physics/gas/turbulence';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { PRESETS } from '../../src/engine/config';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { shearShape } from '../../src/makers/galaxy/subsystems/gas-dust';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
@@ -164,14 +164,14 @@ describe('one corrugation for the gas and its young stars', () => {
 });
 
 describe('T-cont identities', () => {
-  // A 1% edit of a new ISM parameter keeps every splat (seed_id, the last
-  // word of each 16-word splat) and moves no packet: MA only reaches the
+  // A 1% edit of a new ISM parameter keeps every source (seed_id, the last
+  // word of each 16-word source) and moves no packet: MA only reaches the
   // shader, b only the packed column sigma.
-  it('keeps every splat across 1% edits of MA and b', () => {
+  it('keeps every source across 1% edits of MA and b', () => {
     const base = { ...PRESETS.spiral, seed: 628 } as ProceduralGalaxyParams;
     const ids = (params: ProceduralGalaxyParams) => {
-      const { splats, count } = generateProceduralSplats(params);
-      const w = new Uint32Array(splats.buffer, splats.byteOffset, count * 16);
+      const { sources, count } = generateGalaxyScene(params);
+      const w = new Uint32Array(sources.buffer, sources.byteOffset, count * 16);
       return { ids: Array.from({ length: count }, (_, i) => w[16 * i + 15]!), pos: Array.from({ length: count }, (_, i) => w[16 * i]!) };
     };
     const ref = ids(base);

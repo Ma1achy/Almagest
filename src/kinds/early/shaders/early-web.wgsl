@@ -1,4 +1,4 @@
-// The web of matter as a labelled view: how much matter lies along each line and how hot its gas is. By line from cloud/early-universe web_view.py (_own, _splat, gas_colour),
+// The web of matter as a labelled view: how much matter lies along each line and how hot its gas is. By line from cloud/early-universe web_view.py (_own, _source, gas_colour),
 // scenes.py (_web) and flight.py (picture). Matter is carried by the displacement of the engine's own field, one block of 16 Mpc at a time, and laid down with a width matched to
 // how far it has been stretched; what belongs to a halo falls onto it. Lengths in comoving Mpc from the block's low corner.
 struct Block {

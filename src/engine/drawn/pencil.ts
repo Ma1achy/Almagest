@@ -6,7 +6,7 @@ import common from './shaders/common.wgsl?raw';
 import wet from './shaders/wet.wgsl?raw';
 import pencilWgsl from './shaders/pencil.wgsl?raw';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
-import type { generateProceduralSplats } from '../../makers/galaxy/procedural';
+import type { generateGalaxyScene } from '../../makers/galaxy/procedural';
 import { barTipRadius, evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../makers/galaxy/subsystems/galaxy-field';
 import { name, noise1, noise3, unit } from './chance';
 import { Pipes, compute, render, sheet } from './pipes';
@@ -15,7 +15,7 @@ import { INSIDE } from './oil';
 import { seated, type SeatSkin, type SeatView } from './seated';
 
 export const pencilShader = () => resolveWgslModule('pencil.wgsl', { 'common.wgsl': common, 'wet.wgsl': wet, 'pencil.wgsl': pencilWgsl });
-type Ctx = ReturnType<typeof generateProceduralSplats>['structureCtx'];
+type Ctx = ReturnType<typeof generateGalaxyScene>['structureCtx'];
 /** Places on a path, and words a stroke takes: width, pressure, number, kind; then the places, four words each. */
 export const PLACES = 13, PATH_WORDS = 4 * (PLACES + 1);
 /** Pixels a unit of the drawing: one at 980 lines. Below 0.6 a pencil's line would vanish. */

@@ -179,7 +179,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
       m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, m_jit);
     }
-    // Radiance ended early. Splats behind still need the column that the
+    // Radiance ended early. Sources behind still need the column that the
     // e^-11 march gave them, or bright stars show through the lane: carry
     // the rest up to that depth as a screen where the march stopped.
     let deep = 11.0 / max(k_term, 1e-12);

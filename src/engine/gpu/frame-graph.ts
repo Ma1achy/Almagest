@@ -4,17 +4,13 @@
  *
  * Display runs scene composition and telescope before the detector and display.
  * Linear readback can stop at raster, scene or optics. Fixtures copy raw emission.
- *
- * `lodWarmupGraph` is the LOD spawn on its own, for the linear readback's warm-up submits.
- *
  */
 
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../camera/observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl } from './pass-graph';
 import type { FrameContext } from './frame-context';
-export { createFrameContext, type FrameContext, type FrameBindings, type LodDispatch } from './frame-context';
+export { createFrameContext, type FrameContext, type FrameBindings } from './frame-context';
 
-export const MAX_LOD_PASSES = 5;
 
 // --------------------------------------------------------------------------- resources
 
@@ -41,12 +37,9 @@ export const FRAME_RESOURCES = {
   camOptics: upload(),
   autoExpUniform: upload(),
   bandLut: upload(),
-  lodUniform: upload(),
-  spawnQueue: upload(),
   residuals: upload(),
-  lodWeights: upload(),
-  // Uploaded (macro splats and stars) and written in place by the LOD spawn.
-  splats: upload(),
+  stellarWeights: upload(),
+  points: upload(), fields: upload(),
   sceneTarget: pass('texture'),
   telescopeFlux: persistent(),
   // Baked once at init.
@@ -59,7 +52,7 @@ export const FRAME_RESOURCES = {
   tileEntries: persistent(),
   tileBounds: persistent(),
   projPrims: persistent(),
-  // Dust clipmap levels, per-splat dust emission and the march outputs.
+  // Dust clipmap levels, per-source dust emission and the march outputs.
   dustEmit: persistent(),
   dustVolume: persistent('texture'),
   // A star system in front of the galaxy: written and read only while the scene holds one.
@@ -84,7 +77,7 @@ type R = keyof typeof FRAME_RESOURCES;
 /** A pass of the frame must say what the picture is without it: one that says nothing does not compile. */
 type FramePass = PassDecl<FrameContext> & { reads: readonly R[]; writes: readonly R[]; without: NonNullable<PassDecl<FrameContext>['without']> };
 
-const blocks = (n: number): number => Math.ceil(Math.max(n, 1) / 64);
+const blocks = (n: number): number => Math.ceil(n / 64);
 
 function compute(
   enc: GPUCommandEncoder,
@@ -106,29 +99,6 @@ function compute(
 
 // --------------------------------------------------------------------------- passes
 
-/** LOD child synthesis, one compute pass per child level (timestamp slots 0..4). */
-export const lodSpawnPass: FramePass = {
-  name: 'lod-spawn',
-  without: 'none',
-  reads: ['lodUniform', 'spawnQueue'],
-  writes: ['splats'],
-  enabled: (ctx) => ctx.lodDispatches.length > 0,
-  encode: (enc, ctx) => {
-    let mask = 0;
-    for (const d of ctx.lodDispatches) {
-      const p = enc.beginComputePass({
-        timestampWrites: ctx.timestampWrites(d.passSlot, ctx.tsOn),
-      });
-      p.setPipeline(ctx.b.lodPipe);
-      p.setBindGroup(0, ctx.b.lodPassBgs[d.passSlot]!);
-      p.dispatchWorkgroups(d.workgroups);
-      p.end();
-      if (ctx.tsOn) mask |= 1 << d.passSlot;
-    }
-    return mask;
-  },
-};
-
 /** Pass 1a: clear tile counts and cursors. */
 export const clearTilesPass: FramePass = {
   name: 'clear-tiles',
@@ -148,17 +118,17 @@ export const clearTilesPass: FramePass = {
     ),
 };
 
-/** Pass 1d: ellipsoid setup, band LUT and tile counting. */
+/** Pass 1d: point projection, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
   without: 'none',
   needs: ['clear-tiles'],
-  reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
+  reads: ['obs', 'points', 'residuals', 'bandLut', 'stellarWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.cullSlots ?? ctx.activeSlots) > 0,
+  enabled: (ctx) => !ctx.reuseTiles && (ctx.activeSlots - ctx.fieldCount) > 0,
   encode: (enc, ctx) =>
-    compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.cullSlots ?? ctx.activeSlots)),
+    compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots - ctx.fieldCount)),
 };
 
 /** A star system's spheres and suns as one layer, before the march, which skips what they hide (slot 7). */
@@ -208,8 +178,8 @@ export const layerFrontPass: FramePass = {
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
   without: 'none',
-  reads: ['obs', 'splats', 'lodWeights', 'dustEmit', 'turb3d'],
-  writes: ['dustVolume'],
+  reads: ['obs', 'points', 'fields', 'bandLut', 'stellarWeights', 'dustEmit', 'turb3d'],
+  writes: ['dustEmit', 'dustVolume'],
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
     const r = ctx.b.dustVolume.encode(
@@ -249,7 +219,7 @@ export const extractBrightStarsPass: FramePass = {
         dv[1]!.resource as GPUTextureView,
         dv[2]!.resource as GPUTextureView,
       ],
-      activeSlots: ctx.activeSlots,
+      activeSlots: ctx.activeSlots - ctx.fieldCount,
     });
   },
 };
@@ -271,14 +241,14 @@ export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
   without: 'none',
   needs: ['prefix-tiles'],
-  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts', 'lodWeights'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
   writes: ['tileEntries', 'tileCursors', 'tileCounts'],
   timestampSlots: [10],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.scatterSlots ?? ctx.activeSlots) > 0,
+  enabled: (ctx) => !ctx.reuseTiles && (ctx.activeSlots - ctx.fieldCount) > 0,
   // Stripe long rows across 32 lanes. The divisor must divide the 64-wide
   // workgroup. Sort restores contribution order after atomic scatter.
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.scatterSlots ?? ctx.activeSlots), 32, 1),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots - ctx.fieldCount), 32, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches
@@ -299,7 +269,7 @@ export const sortTilesPass: FramePass = {
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.scatterSlots ?? ctx.activeSlots) > 0,
+  enabled: (ctx) => !ctx.reuseTiles && (ctx.activeSlots - ctx.fieldCount) > 0,
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(11, ctx.tsOn) });
     p.setPipeline(ctx.b.shortSortPipe);
@@ -621,13 +591,13 @@ export type LinearTapName = keyof typeof LINEAR_TAPS;
 
 // Consumer optics consume the scene before the telescope and detector.
 export const filmSceneGraph = new PassGraph<FrameContext, never>(
-  'film-scene', FRAME_RESOURCES, [lodSpawnPass, ...TILE_RADIATIVE_PASSES, scenePass], {},
+  'film-scene', FRAME_RESOURCES, [...TILE_RADIATIVE_PASSES, scenePass], {},
 );
 
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TELESCOPE_PASSES, sceneTilesPass,
+  [...TELESCOPE_PASSES, sceneTilesPass,
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
@@ -649,13 +619,6 @@ export const fixtureGraph = new PassGraph<FrameContext, 'fixture-raster'>(
   FRAME_RESOURCES,
   [...TILE_RADIATIVE_PASSES, fixtureReadbackPass],
   { 'fixture-raster': { resource: 'fixtureReadback' } },
-);
-
-export const lodWarmupGraph = new PassGraph<FrameContext, never>(
-  'lod-warmup',
-  FRAME_RESOURCES,
-  [lodSpawnPass],
-  {},
 );
 
 export const filterGraph = new PassGraph<FrameContext, never>(

@@ -1,4 +1,3 @@
-import type { StarlightBudget, StarlightScene } from './starlight-scene.gpu';
 /**
  * Starlight on dust (physics/spectrum/DESIGN.md 13). For each galaxy one
  * smooth table in its own frame holds the light of all the scene's stars
@@ -24,19 +23,18 @@ import fieldSrc from './shaders/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
 import { GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
 import { VtEyeRows } from './layout';
-import type { GasMaps } from './gas-maps.gpu';
+import type { VtGasMaps } from './gas';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
 import { smoothstep01 } from '../../core/smooth';
 import { starLayers } from '../../makers/galaxy/physics/stellar-layers';
 import { half, youngClass, youngPolar, youngSources } from '../../makers/galaxy/scene/young-map';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../../generated/abi';
+import { SOURCE_FLOATS, SourceArchetype, SourceComponent, Word, metaArchetype, metaComponent } from '../../generated/abi';
 import { VolumeKind } from '../../makers/galaxy/types';
 import { grainOptics } from '../../makers/galaxy/physics/dust/grain';
 import { RED_GLOW } from '../../makers/galaxy/spectra';
-import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../makers/galaxy/subsystems/stellar-pattern';
+import { STELLAR_PATTERN_FLOATS, stellarPattern } from './stellar-volume';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import sed from '../../generated/default_sed_v2.json';
-import { type MappedStars, SF_HEAT_K, LNU, SF_GROUPS, SF_POP_GROUP } from './stellar-heat';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 export const STARLIGHT_FILL_WGSL = [commonSrc, stellarSrc, tableSrc, fillSrc].map(strip).join('\n');
@@ -90,11 +88,44 @@ export class SlicePace {
     if (ms > 4 * goal) this.pace = [ms / units];
   }
 }
+
+/** Age groups: young clusters, thin disc over 100 Myr, thick disc, bulge with bar and halo. */
+export const SF_GROUPS = 4;
+export const SF_POP_GROUP = [3, 3, 3, 1, 2, 0, 1, 0] as const;
+/** Opacities (over V's) the absorbed power is summed at. */
+export const SF_HEAT_K = [.03, .1, .3, .6, 1, 1.7, 2.6, 4.2] as const;
+
+/** Solar r-band AB luminosity density (erg/s/Hz; M = 4.65) over the solar luminosity: star_cont x this is L_sun/Hz per L_sun,r. */
+const LNU = 4 * Math.PI * 3.0857e19 ** 2 * 3631e-23 * 10 ** (-.4 * 4.65) / 3.828e33;
+
+export interface StarlightBudget {
+  /** Bolometric light (1e6 L_sun) of each population of each galaxy, and of the stars in its compact H II regions. */
+  bol: number[][]; compact: number[];
+  /** Light of each age group absorbed per unit of dust depth, at SF_HEAT_K (1e6 L_sun); compact regions apart, by galaxy. */
+  heat: number[][]; compactHeat: number[][];
+  /** The part of `heat` the dust gives back as its red glow (RED_GLOW), and that of compact regions, by galaxy. */
+  glow: number[][]; compactGlow: number[][];
+  /** Each compact region by its catalogue row: light, and light absorbed per unit of dust depth (1e6 L_sun). */
+  regions: Map<number, { bol: number; heat: number }>;
+  /** All starlight, 0.1 to 10 um (1e6 L_sun). */
+  total: number;
+}
+
+/**
+ * The scene's own starlight from its catalogue, population by population as
+ * stellar-spectra.wgsl sums it, with the dust's absorption over each spectrum.
+ */
+/** Stars that stand for themselves and are in no packet: those of the H II regions with a map (hii-clusters.ts). */
+export interface MappedStars { logAge: number; logZ: number; light1e6LsunR: number }
+export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
+  const hii = ctx.hii, all = ctx.gas?.ionised?.mappedStars ?? 0;
+  return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
+}
 /** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
 /** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, and so are its young stars unless their groups are `placed`, as stellar-spectra.wgsl does. */
-export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace & { placed?: boolean } | null)[] = []): StarlightBudget {
+export function starlightBudget(sources: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace & { placed?: boolean } | null)[] = []): StarlightBudget {
   const ages = sed.grids.log10_age_yr, zs = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[];
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
   // Light by galaxy, population (8: compact regions) and node of the spectral table.
   const n = ages.length * zs.length;
   const light = Array.from({ length: galaxies }, () => Array.from({ length: 9 }, () => new Float64Array(n)));
@@ -106,15 +137,15 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     return [i - 1, (v - g[i - 1]!) / (g[i]! - g[i - 1]!)] as const;
   };
   for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, amp = splats[o + Word.log_amp]!;
+    const o = i * SOURCE_FLOATS, amp = sources[o + Word.log_amp]!;
     if (amp < -16) continue;
     const meta = words[o + Word.meta]!, kind = metaArchetype(meta), part = metaComponent(meta), seed = words[o + Word.seed_id]!, id = seed & 0xffffff;
     let pop = -1;
-    if (kind === SplatArchetype.HII_NEBULA) { if (half(words[o + Word.spec23]! >>> 16) >= 2) pop = 8; }
-    else if (kind === VolumeKind.CLUSTER && part === SplatComponent.CLUMP) pop = 5;
+    if (kind === SourceArchetype.HII_NEBULA) { if (half(words[o + Word.spec23]! >>> 16) >= 2) pop = 8; }
+    else if (kind === VolumeKind.CLUSTER && part === SourceComponent.CLUMP) pop = 5;
     else if (kind === VolumeKind.STELLAR && id < 500000) {
-      pop = part === SplatComponent.BULGE ? 0 : part === SplatComponent.HALO ? 1 : part === SplatComponent.BAR ? 2
-        : part === SplatComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
+      pop = part === SourceComponent.BULGE ? 0 : part === SourceComponent.HALO ? 1 : part === SourceComponent.BAR ? 2
+        : part === SourceComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
     }
     if (pop < 0) continue;
     const spec = words[o + Word.spec01]!, [ia, fa] = axis(ages, half(spec & 0xffff)), [iz, fz] = axis(zs, half(spec >>> 16));
@@ -129,7 +160,7 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
     if (at && (pop === 3 || pop === 5 && !at.placed)) {
-      const d = [0, 1, 2].map(k => splats[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
+      const d = [0, 1, 2].map(k => sources[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
       const inner = 1 - smoothstep01(.33, .73, Math.hypot(along(0), along(1)) / at.scale);
       add(pop, (1 - inner) * lr); add(pop === 3 ? 6 : 7, inner * lr);
     } else add(pop, lr);
@@ -192,6 +223,17 @@ export interface StarlightRegion { row: number; system: number; centre: readonly
 /** Farthest a region's surroundings reach, in its sigmas (vt_prims_march keeps q <= 30), and in heights of the molecular layer: even dust ends there. */
 const REGION_REACH = Math.sqrt(30), REGION_HEIGHTS = 1.5;
 
+export interface StarlightScene {
+  /** Per region: the depth of its surroundings (tau_V per unit of its galaxy) that absorbs its light at the mean rate, the power absorbed per unit depth, and the square of its reach in sigmas. */
+  glow: { kappa: number; heat: number; reach2: number }[];
+  moments: GPUBuffer; bands: GPUTexture; eye: GPUTexture;
+  uniform: GPUBuffer; budget: StarlightBudget; systems: number;
+  /** Wall time of the fill, its slices and the longest one (ms). */
+  stats: { ms: number; slices: number; longest: number };
+  bandsBg?: GPUBindGroup; eyeBg?: GPUBindGroup;
+  destroy(): void;
+}
+
 export class Starlight {
   private bake!: GPUComputePipeline;
   private gather!: GPUComputePipeline;
@@ -236,7 +278,7 @@ export class Starlight {
   }
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. Throws when the device is lost. */
-  async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: GasMaps, budget: StarlightBudget,
+  async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { sources: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
     regions: StarlightRegion[], stale: () => boolean, loading = false, gasAt: readonly number[] = galaxies.map((_, i) => i)): Promise<StarlightScene | null> {
     const target = loading ? LOADING_SLICE_MS : SLICE_MS;
     await this.answer(this.ready);
@@ -282,7 +324,7 @@ export class Starlight {
     const jobs: GPUBuffer[] = [];
     const young = dev.createBuffer({ label: 'starlight associations', size: n * BAKE[0] * BAKE[1] * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (catalogue) galaxies.forEach((g, s) => dev.queue.writeBuffer(young, s * BAKE[0] * BAKE[1] * 8,
-      youngPolar(g.ctx.young ?? youngSources(catalogue.splats, catalogue.count, s, n, g.place), BAKE[0], BAKE[1], BAKE_R0, BAKE_LN)));
+      youngPolar(g.ctx.young ?? youngSources(catalogue.sources, catalogue.count, s, n, g.place), BAKE[0], BAKE[1], BAKE_R0, BAKE_LN)));
     const layers = dev.createBuffer({ label: 'starlight layers', size: n * BAKE[0] * BAKE[1] * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     galaxies.forEach((g, s) => dev.queue.writeBuffer(layers, s * BAKE[0] * BAKE[1] * 16, starLayers(g.ctx, BAKE[0] * BAKE[1], i => {
       const a = (i % BAKE[0] + .5) / BAKE[0] * 2 * Math.PI, r = BAKE_R0 * Math.exp(BAKE_LN * (Math.floor(i / BAKE[0]) + .5) / BAKE[1]);
@@ -374,7 +416,7 @@ export class Starlight {
    * 1 / (u^2 + 1) - 1 / (R^2 + 1): a Gaussian cluster's in even dust, handed
    * over to the smooth field without an edge at the reach R.
    */
-  private async surroundings(regions: StarlightRegion[], budget: StarlightBudget, sf: GPUBuffer, dust: GPUTexture, gas: GasMaps) {
+  private async surroundings(regions: StarlightRegion[], budget: StarlightBudget, sf: GPUBuffer, dust: GPUTexture, gas: VtGasMaps) {
     const leaves = budget.compact.map(() => 1);
     if (!regions.length) return { regions: [] as StarlightScene['glow'], leaves };
     const dev = this.device, size = 8 * regions.length, S = GPUBufferUsage.STORAGE;

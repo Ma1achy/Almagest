@@ -4,20 +4,20 @@ import { defaultCamera } from '../../src/core/camera';
 import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import { tierBudgets } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { it, expect } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene, PRESETS } from '../../src/makers/galaxy/procedural';
 import { quatToMat3 } from '../../src/makers/galaxy/scene/deformation';
 import {
   metaArchetype,
   metaFlags,
-  SplatFlags,
+  SourceFlags,
   Word,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SplatArchetype,
+  SOURCE_FLOATS,
+  SourceArchetype,
 } from '../../src/makers/galaxy/types';
 
 // Read the actual packed scene, including half-precision optical depths.
 const seed = 628;
-const scene = generateProceduralSplats({ ...PRESETS.spiral, seed });
+const scene = generateGalaxyScene({ ...PRESETS.spiral, seed }, { sampleColumns: true });
 const camera = defaultCamera(512, 512);
 camera.mode = 'fly';
 camera.flyPos = [1.88, -0.36, 0.018];
@@ -49,11 +49,11 @@ function half(h: number) {
 function readClouds(buf: Float32Array, weights?: Float32Array) {
   const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
   const clouds: Cloud[] = [];
-  for (let o = 0; o < buf.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (let o = 0; o < buf.length; o += SOURCE_FLOATS) {
     const meta = words[o + Word.meta]!;
-    const dust = metaArchetype(meta) === SplatArchetype.FRACTAL_DUST;
-    if (weights ? !(metaFlags(meta) & SplatFlags.IS_DUST_EXTINCTION) : !dust) continue;
-    const index = o / RADIATIVE_SPLAT_3D_FLOATS;
+    const dust = metaArchetype(meta) === SourceArchetype.FRACTAL_DUST;
+    if (weights ? !(metaFlags(meta) & SourceFlags.IS_DUST_EXTINCTION) : !dust) continue;
+    const index = o / SOURCE_FLOATS;
     const spec = words[o + Word.spec23]!;
     const tauV0 = half(spec & 65535) * (weights?.[index] ?? 1);
     if (weights && !tauV0) continue;
@@ -77,17 +77,17 @@ function readClouds(buf: Float32Array, weights?: Float32Array) {
 
   return clouds;
 }
-const clouds = readClouds(scene.splats);
+const clouds = readClouds(scene.sources);
 
 function cameraClouds() {
   const refiner = new CameraStarfieldRefiner();
   refiner.setModel('s5', scene.structureCtx, scene.resolvedStarLum1e6LsunR);
   const cap = tierBudgets(scene.structureCtx.params.qualityTier).octreeDynamicCap;
-  const buf = new Float32Array(cap * RADIATIVE_SPLAT_3D_FLOATS);
+  const buf = new Float32Array(cap * SOURCE_FLOATS);
   const weights = new Float32Array(cap);
   const stats = refiner.updateDynamicOctree(camera, buf, weights, 0, cap);
   expect(stats.dynamicPrimCount).toBeGreaterThan(0);
-  return readClouds(buf.subarray(0, stats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS), weights);
+  return readClouds(buf.subarray(0, stats.dynamicPrimCount * SOURCE_FLOATS), weights);
 }
 
 // Standard normal CDF (Abramowitz & Stegun 26.2.17).

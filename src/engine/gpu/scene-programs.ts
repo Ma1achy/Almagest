@@ -2,11 +2,11 @@ import { SPILL_RUN_SIZE } from './tile-diagnostics';
 import { computePipeline, renderPipeline } from './pipelines';
 
 export interface SceneSources {
-  lod: string; cull: string; prefix: string; raster: string;
+  cull: string; prefix: string; raster: string;
   exposure: string; tiles: string; sky: string;
 }
 
-type Compute = 'lodPipe' | 'cullCountPipe' | 'clearTilesPipe' | 'prefixTilesPipe' | 'scatterTilesPipe'
+type Compute = 'cullCountPipe' | 'clearTilesPipe' | 'prefixTilesPipe' | 'scatterTilesPipe'
   | 'shortSortPipe' | 'sortTilesPipe' | 'rasterTilesPipe' | 'spillPipe' | 'autoExpHistPipe' | 'autoExpAdaptPipe'
   | 'sceneTilesPipe' | 'fieldKnotsPipe' | 'fieldTestsPipe' | 'skyCellsPipe' | 'exposeCells';
 type Display = 'skyDisplayPipe' | 'displayCells';
@@ -23,7 +23,6 @@ export function scenePrograms(device: GPUDevice, format: GPUTextureFormat, compa
     const descriptor: GPUComputePipelineDescriptor = { layout: 'auto', compute: { module: program, entryPoint, constants } };
     work.push(computePipeline(device, label, descriptor).then(p => set(key, p)));
   };
-  compute(module('lod', 'lod spawn'), 'lodPipe', 'main');
   compute(module('cull', 'tile cull count'), 'cullCountPipe', 'main');
   const prefix = module('prefix', 'tile prefix scatter');
   compute(prefix, 'clearTilesPipe', 'clear_tiles');

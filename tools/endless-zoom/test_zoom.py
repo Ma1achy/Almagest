@@ -19,7 +19,7 @@ class Light(unittest.TestCase):
         a = np.random.default_rng(0).random((360, 640, 3)).astype('f4')
         for s in (.5, .9, 1.4, 2., 2.2): self.assertAlmostEqual(float(C.resample(a, s, 200, 120).mean()), float(a.mean()), delta=.012)
     def test_a_point_keeps_its_light(self):
-        o = np.zeros((60, 80, 3)); C.splat(o, np.array([40.3]), np.array([30.7]), np.array([[1., 2., 3.]]), .62); np.testing.assert_allclose(o.sum((0, 1)), [1, 2, 3], rtol=1e-9)
+        o = np.zeros((60, 80, 3)); C.deposit(o, np.array([40.3]), np.array([30.7]), np.array([[1., 2., 3.]]), .62); np.testing.assert_allclose(o.sum((0, 1)), [1, 2, 3], rtol=1e-9)
     def disc(self, n=512):
         """A limb-darkened disc of radius 1 in a page 8 high, as the star's own pages are."""
         y, x = (np.mgrid[0:n, 0:n] + .5) / n * 8 - 4; q = x * x + y * y; return np.repeat(((q < 1) * (.4 + .6 * np.sqrt(np.maximum(1 - q, 0))))[..., None], 3, -1).astype('f4')

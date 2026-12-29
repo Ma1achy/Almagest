@@ -2,10 +2,9 @@
 // its absorbed power never sees the displayed bands, and the numbers shared
 // between the host and the shaders agree.
 import { expect, it } from 'vitest';
-import { SFE_DIM, SF_DIM, SF_LAYERS, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, starlightBudget } from '../../src/engine/volume/starlight';
-import { SF_HEAT_K, SF_POP_GROUP, mappedStars } from '../../src/engine/volume/stellar-heat';
+import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/engine/volume/starlight';
 import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { clusterPrims } from '../../src/engine/volume/cluster';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { grainOptics } from '../../src/makers/galaxy/physics/dust/grain';
@@ -33,22 +32,22 @@ it('shares its numbers between the host and the shaders', () => {
 
 it('counts the light of the catalogue once', () => {
   // Regions with maps are in no packet: their stars are handed in, all of them and once.
-  const m = generateProceduralSplats(withGenerator(findScenario('milky_way')!.params, 'measured')), mapped = mappedStars(m.structureCtx);
-  const sum = (x: readonly number[]) => x.reduce((t, l) => t + l, 0), without = starlightBudget(m.splats, m.count, 1), all = starlightBudget(m.splats, m.count, 1, [mapped]);
+  const m = generateGalaxyScene(withGenerator(findScenario('milky_way')!.params, 'measured')), mapped = mappedStars(m.structureCtx);
+  const sum = (x: readonly number[]) => x.reduce((t, l) => t + l, 0), without = starlightBudget(m.sources, m.count, 1), all = starlightBudget(m.sources, m.count, 1, [mapped]);
   expect(mapped.length).toBeGreaterThan(100); expect(without.regions.size).toBe(0);
   expect(all.total / (sum(all.bol[0]!) + all.compact[0]!)).toBeCloseTo(1, 10);
   const stars = sum(mapped.map(c => c.light1e6LsunR)), had = m.structureCtx.gas!.ionised!.mappedStars;
   expect(stars / had).toBeCloseTo(1, 10); expect(all.total).toBeGreaterThan(without.total + stars);
   // A galaxy whose regions are packets still.
-  const g = generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), enableStarClusters: false });
+  const g = generateGalaxyScene({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), enableStarClusters: false });
   expect(g.structureCtx.hii).toBeUndefined();
-  const b = starlightBudget(g.splats, g.count, 1);
+  const b = starlightBudget(g.sources, g.count, 1);
   const regions = [...b.regions.values()].reduce((t, r) => t + r.bol, 0);
   expect(regions).toBeCloseTo(b.compact[0]!, 0);
   expect([...b.regions.values()].reduce((t, r) => t + r.heat, 0) / b.compactHeat[0]!.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 5);
   expect(b.total / (b.bol[0]!.reduce((x, y) => x + y, 0) + b.compact[0]!)).toBeCloseTo(1, 10);
   // Every region with light has its prim, which draws its own glow.
-  const rows = new Set(clusterPrims(g.splats, g.count).map(q => q.params![1]));
+  const rows = new Set(clusterPrims(g.sources, g.count).map(q => q.params![1]));
   for (const [row, r] of b.regions) if (r.bol > 0) expect(rows.has(row)).toBe(true);
   // Absorption per unit depth stays below the largest the grains have.
   const most = Math.max(...[.0912, .1, .15, .2175, .3].map(l => { const o = grainOptics(l); return o.k * (1 - o.albedo); }));
@@ -70,7 +69,7 @@ it('puts the axis of the table through an eye in the disc and through the galaxy
 });
 
 it('gives a few per cent of the absorbed light back in the red', () => {
-  const g = generateProceduralSplats(withGenerator(findScenario('milky_way')!.params, 'measured')), b = starlightBudget(g.splats, g.count, 1);
+  const g = generateGalaxyScene(withGenerator(findScenario('milky_way')!.params, 'measured')), b = starlightBudget(g.sources, g.count, 1);
   const sum = (x: number[]) => x.reduce((a, c) => a + c, 0);
   b.glow.forEach((x, i) => x.forEach((v, j) => expect(v).toBeLessThanOrEqual(b.heat[i]![j]! * RED_GLOW.yield * RED_GLOW.below / RED_GLOW.um)));
   // Of all the energy dust gives out: .5 and 1.8 % (Chellew+2022, north and south), 3 % (Gordon+1998).

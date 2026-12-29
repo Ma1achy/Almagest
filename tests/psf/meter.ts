@@ -1,12 +1,11 @@
 import { TelescopePass } from '../../src/engine/gpu/telescope';
 import { resolveWgslModule } from '../../src/engine/gpu/wgsl-modules';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/engine/config';
 import packed from '../../src/engine/volume/shaders/packed-light.wgsl?raw';
 import histogram from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
 import lightReading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';
 import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
-import splats from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import sources from '../../src/engine/points/shaders/point-types.wgsl?raw';
 import abi from '../../src/generated/shaders/abi.wgsl?raw';
 import constants from '../../src/generated/shaders/constants.wgsl?raw';
 import { read } from './read';
@@ -34,7 +33,7 @@ export async function meter(survey:keyof typeof SURVEY_PRESETS, pixelScaleArcsec
   for (let i=0; i<plane.length; i+=4) plane.set([1,2,3].map(k=>k*random()**8*20*(random()<.002?500:1)).concat(random()),i);
   device.queue.writeBuffer(pass.input,0,plane);
   const pipe = device.createComputePipeline({layout:'auto',compute:{entryPoint:'build_lum_histogram',module:device.createShaderModule({
-    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'engine/camera/shaders/light-reading.wgsl':lightReading,'engine/camera/shaders/meter-bins.wgsl':bins,'engine/volume/shaders/packed-light.wgsl':packed,'engine/points/shaders/splat-types.wgsl':splats,
+    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'engine/camera/shaders/light-reading.wgsl':lightReading,'engine/camera/shaders/meter-bins.wgsl':bins,'engine/volume/shaders/packed-light.wgsl':packed,'engine/points/shaders/point-types.wgsl':sources,
       'generated/shaders/abi.wgsl':abi,'generated/shaders/constants.wgsl':constants})})}});
   const group = device.createBindGroup({layout:pipe.getBindGroupLayout(0),
     entries:[obs,program,pass.result,hist].map((buffer,binding)=>({binding,resource:{buffer}}))});

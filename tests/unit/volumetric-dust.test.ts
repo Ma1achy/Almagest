@@ -3,7 +3,7 @@ import { sampleDust, terminationRates } from './dust-wgsl';
 import { PRESETS } from './measured';
 import { emitFractalDustSubsystem } from '../../src/makers/galaxy/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { SourceWriter } from '../../src/makers/galaxy/subsystems/writer';
 
 // These pre-G2 byte/height oracles describe the explicit g2=0 control.
 vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
@@ -34,7 +34,7 @@ describe('volumetric dust', () => {
         thick: 0.1,
         dust: 0.6,
       };
-      const writer = new SplatBufferWriter(count);
+      const writer = new SourceWriter(count);
       let mass = 0;
       let moment = 0;
       writer.emit = ({ x, y, z, sx, sy, sz, tauV0 }) => {
@@ -62,7 +62,7 @@ describe('volumetric dust', () => {
     [7200, 0.6, 1.496842673081721],
   ] as const)('conserves the %i-cloud mass and absorbed luminosity', (count, dust, budget) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, seed: 628, dust });
-    const writer = new SplatBufferWriter(count);
+    const writer = new SourceWriter(count);
     let mass = 0;
     let light = 0;
     writer.emit = ({ tauV0, sx, sy, sz, lum1e6Lsun }) => {
@@ -77,7 +77,7 @@ describe('volumetric dust', () => {
   it('replays identical packed records after reusing the scratch buffer', () => {
     function generate(seed: number) {
       const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, seed, dust: 0.6 });
-      const writer = new SplatBufferWriter(512);
+      const writer = new SourceWriter(512);
       emitFractalDustSubsystem(writer, ctx, 512, 20, true);
       expect(writer.count).toBe(512);
       return writer.words;

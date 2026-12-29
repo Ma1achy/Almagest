@@ -3,14 +3,14 @@
 // once; and nothing more is sent to a device that is lost.
 import { afterEach, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import type { VtGasMaps } from '../../src/engine/volume/gas';
 import { CELL_POINTS, GATHER_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/engine/volume/starlight';
 import { madeUpGpu, type Slice } from './made-up-gpu';
 
-const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
+const g = generateGalaxyScene(findScenario('milky_way')!.params), budget = starlightBudget(g.sources, g.count, 1);
 const GROUPS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2] / 64, CLOUDS = 40;
 /** The work of a slice, in the points its cap is written in. */
 const points = (s: Slice) => s.entry === 'gather' ? 64 * s.groups[0]! * CELL_POINTS[Math.min(s.job![2]!, 1)]!

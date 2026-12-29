@@ -125,8 +125,7 @@ async function measureInPage(job) {
       cpuMs: rendered ? tel.frameMs : 0,
       cpuStages: rendered ? tel.cpuStages : undefined,
       gpu: gpu ? { gpuSpanMs: gpu.gpuSpanMs, subpasses: gpu.subpasses } : null,
-      activeSplats: tel?.activeSplatCount ?? 0,
-      spawns: rendered ? tel.hierarchy?.spawnsThisFrame ?? 0 : 0,
+      activePoints: tel?.activePointCount ?? 0,
     });
     prevTel = tel;
     if (tel?.gpuPasses) prevGpu = tel.gpuPasses;
@@ -141,8 +140,8 @@ async function measureInPage(job) {
     longTasks: observer ? longTasks : null,
     hasTimestampQuery: Boolean(last?.hasTimestampQuery),
     backend: last?.backend ?? null,
-    activeSplatsLast: last?.activeSplatCount ?? 0,
-    baseSplatCount: last?.baseSplatCount ?? 0,
+    activePointsLast: last?.activePointCount ?? 0,
+    basePointCount: last?.basePointCount ?? 0,
     canvas: { width: document.getElementById('galaxy-canvas')?.width, height: document.getElementById('galaxy-canvas')?.height },
     dpr: window.devicePixelRatio,
     adapter,
@@ -258,9 +257,8 @@ async function main() {
               if (!res.hasTimestampQuery || !summary.gpuSamples || !summary.gpuSpanMs.p95) {
                 throw new Error(`${scenarioId}/${tierId}: unsupported GPU timing`);
               }
-              summary.activeSplatsLast = res.activeSplatsLast;
-              summary.baseSplatCount = res.baseSplatCount;
-              summary.spawnFrames = res.frames.filter((f) => f.spawns > 0).length;
+              summary.activePointsLast = res.activePointsLast;
+              summary.basePointCount = res.basePointCount;
               runs.push(summary);
               meta.adapter ??= res.adapter;
               meta.hasTimestampQuery ??= res.hasTimestampQuery;

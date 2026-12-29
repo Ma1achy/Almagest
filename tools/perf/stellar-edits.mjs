@@ -58,7 +58,7 @@ try {
             await window.lastQueue.onSubmittedWorkDone();
             const elapsed = performance.now() - start;
             first ??= elapsed;
-            if (!t.hierarchy.spawnsThisFrame && !t.starfield.budgetExhausted && !t.starfield.fadingIn) {
+            if (!t.starfield.budgetExhausted && !t.starfield.fadingIn) {
               return [first, elapsed, frames, api.state().params.nStellar];
             }
           }

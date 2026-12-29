@@ -40,7 +40,7 @@ try {
       if (s && s.calls > 6000 && !/^body trace/.test(d.label ?? '')) { (globalThis.__empty ??= []).push(d.label + ' ' + entry); d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code }), entryPoint: entry } }; }
       return real.call(this, d); }; } })()`);
   await page.addInitScript(() => { const wait = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 1e6 : ms, ...a); });
-  // And the galaxy itself is thinned to nearly nothing, for its hundred thousand splats take software 40 s a frame.
+  // And the galaxy itself is thinned to nearly nothing, for its hundred thousand sources take software 40 s a frame.
   if (process.env.WHOLE !== '1' && process.env.STARS !== '1') await page.addInitScript(() => { globalThis.__beforeFrames = s => s.setScene({ params: { scaffoldOnly: true, enableCameraStars: false, enablePopulationStars: false, nStellar: 500, nDustEmit: 0, dust: 0, bulge: 0 } }); });
   // SAY=1: what it is busy with, every 10 s.
   await page.addInitScript(() => { const D = GPUDevice.prototype, busy = globalThis.__busy = new Map(); for (const n of ['createComputePipelineAsync', 'createRenderPipelineAsync']) { const f = D[n]; D[n] = function (d) { const k = `${d.label} ${d.compute?.entryPoint ?? ''}`, p = f.call(this, d); busy.set(k, performance.now()); p.catch(() => {}).finally(() => { (globalThis.__took ??= []).push([k, Math.round(performance.now() - busy.get(k))]); busy.delete(k); }); return p; }; } });

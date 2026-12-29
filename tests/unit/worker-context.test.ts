@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { stellarPattern } from '../../src/makers/galaxy/subsystems/stellar-pattern';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
+import { stellarPattern } from '../../src/engine/volume/stellar-volume';
 import { starLayerFace } from '../../src/makers/galaxy/physics/stellar-layers';
 import { NearGroups } from '../../src/makers/galaxy/subsystems/near-groups';
 
 // The frame works on contexts a worker sent: plain data, no methods. One throw there drops the graphics device.
 it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger', 'deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {
-  const scene = generateProceduralSplats(ALL_SCENARIOS.find(s => s.id === id)!.params);
+  const scene = generateGalaxyScene(ALL_SCENARIOS.find(s => s.id === id)!.params);
   for (const ctx of [scene.structureCtx, ...(scene.galaxies ?? []).map(g => g.ctx)]) {
     const copy = structuredClone(ctx);
     expect(stellarPattern(copy, 4)).toEqual(stellarPattern(ctx, 4));

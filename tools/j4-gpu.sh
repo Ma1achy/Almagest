@@ -8,22 +8,22 @@ jepa=$PWD
 out=$(mktemp -d "${TMPDIR:-/tmp}/j4-gpu.XXXXXXXX")
 old="$out/before"
 echo "J4 captures and logs in $out"
-export GALAXY_GPU_LOCK="$jepa/datasets/splat_realism_bench/.gpu.lock"
-export SPLAT_FIXTURE_DIR="$jepa/tests/fixtures/splats/parity_v1"
+export GALAXY_GPU_LOCK="$jepa/datasets/source_realism_bench/.gpu.lock"
+export SOURCE_FIXTURE_DIR="$jepa/tests/fixtures/sources/parity_v1"
 export CI=1
-uv run python src/galaxy_jepa/splats/generate_config.py --web-root "$web" --check
+uv run python src/galaxy_jepa/sources/generate_config.py --web-root "$web" --check
 git -C "$web" worktree add --detach "$old" 3f166a2
 cleanup() {
   if [[ -L "$old/node_modules" ]]; then unlink "$old/node_modules"; fi
-  if [[ -L "$old/tests/fixtures/splats/parity_v1" ]]; then unlink "$old/tests/fixtures/splats/parity_v1"; fi
+  if [[ -L "$old/tests/fixtures/sources/parity_v1" ]]; then unlink "$old/tests/fixtures/sources/parity_v1"; fi
   git -C "$web" worktree remove "$old"
 }
 trap cleanup EXIT
 ln -s "$web/node_modules" "$old/node_modules"
 # The original Playwright suite resolves its v1 fixture path relative to the repository.
-git archive b2c48e3 tests/fixtures/splats/parity_v1 | tar -x -C "$out"
-mkdir -p "$old/tests/fixtures/splats"
-ln -s "$out/tests/fixtures/splats/parity_v1" "$old/tests/fixtures/splats/parity_v1"
+git archive b2c48e3 tests/fixtures/sources/parity_v1 | tar -x -C "$out"
+mkdir -p "$old/tests/fixtures/sources"
+ln -s "$out/tests/fixtures/sources/parity_v1" "$old/tests/fixtures/sources/parity_v1"
 
 # Report every failed gate even if the historical frame-time assertions fail first.
 failed=0

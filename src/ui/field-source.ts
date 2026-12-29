@@ -3,8 +3,7 @@ import { groundEdge } from './ground-edge';
 import { DEEPEST } from '../core/cube';
 import { wet } from '../kinds/planet/living/record';
 import { waterDepth } from './world-water';
-import { openCatalogue } from '../universe/catalogue';
-import { minimumWebVolumeRatio } from '../universe/squeeze';
+import { openCatalogue, minimumWebVolumeRatio } from '../universe/catalogue';
 import { buildGalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { dispersionHI } from '../makers/galaxy/physics/gas/vertical';
 import { canMap, groundOf } from '../kinds/planet/maps/ground';
@@ -12,7 +11,7 @@ import { mapsOf } from '../kinds/planet/maps/record';
 import { groundHeight } from '../kinds/planet/land/relief';
 import { worldFor } from '../engine/fields/near';
 import type { FieldSource } from './sample-grid';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { usage } from './verbs.mjs';
 
 export function fieldSource(e: Engine, kind: string, flags: Record<string,string>): FieldSource {
@@ -55,9 +54,9 @@ export function fieldSource(e: Engine, kind: string, flags: Record<string,string
     return {edge,source:b.id+' ground at level '+flags.level,units:{height:'m',...depth && {water:'m'}},radius:1,coordinateUnit:'unit direction',
       read:p=>({height:height(p),...depth && {water:depth(p)}})};
   }
-  const known=e.mapBall();
+  const known=e['mapBall']();
   const maps=land && canMap(land) && known
-    ? mapsOf({...e.mapKnown(known),...groundOf(land,b.radiusM)}) : e.worldMaps();
+    ? mapsOf({...e['mapKnown'](known),...groundOf(land,b.radiusM)}) : e.worldMaps();
   if (!maps?.length) usage('World maps not in yet here. Try a world with ground');
   const fields=maps.filter(m=>!m.on && (!flags.fields || flags.fields.split(',').includes(m.id)));
   if (!fields.length && !depth) usage('Field not in yet. Choose '+maps.map(m=>m.id).join(', '));

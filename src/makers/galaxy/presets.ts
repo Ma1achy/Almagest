@@ -1,18 +1,7 @@
-import {
-  SCENARIO_RECIPES,
-  SCENARIO_ALIASES,
-  LEGACY_SCENARIO_NAMES,
-  ELLIPTICAL_BASE,
-  MERGER_BASE,
-  OBS_BASE,
-} from './scenario-recipes';
-import {
-  fromVotesPhotometricFull,
-  GZ2_PEAK_VOTE_ARCHETYPES,
-} from './from-votes-photometric';
+import { SCENARIO_RECIPES, SCENARIO_ALIASES, LEGACY_SCENARIO_NAMES, ELLIPTICAL_BASE, MERGER_BASE, OBS_BASE, GZ2_PEAK_VOTE_ARCHETYPES } from '../../engine/config';
+import { fromVotesPhotometricFull } from './from-votes-photometric';
 import { PRESETS as CORE_PRESETS, type CorePresetId } from './procedural';
 import { realGalaxyScenarios } from './real-galaxies';
-import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 import type { CameraState } from '../../core/camera';
 import { lightFor, stellarBudget } from './physics/galaxy-model';
@@ -51,18 +40,16 @@ export interface GalaxyScenarioSpec {
 }
 
 const DEF_TIER: QualityTierId = CORE_PRESETS.spiral.qualityTier ?? 'desktop_96k';
-const DEF_BUDGET = tierBudgets(DEF_TIER);
 
 function baseGal(overrides: Partial<ProceduralGalaxyParams> = {}): ProceduralGalaxyParams {
   return {
     ...structuredClone(CORE_PRESETS.spiral),
     stellarMixing: 1,
     qualityTier: DEF_TIER,
-    nStellar: DEF_BUDGET.nStellarMacro,
     nDustEmit:
       overrides.dust !== undefined && overrides.dust <= 0.01
         ? 0
-        : (overrides.nDustEmit ?? DEF_BUDGET.nDustMacro),
+        : (overrides.nDustEmit ?? CORE_PRESETS.spiral.nDustEmit),
     ...overrides,
   };
 }

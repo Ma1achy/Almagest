@@ -1,3 +1,4 @@
+import { sourceSeedIndex } from '../subsystems/points';
 import { StellarUpload } from './stellar-upload';
 import {
   cameraFocalPx,
@@ -8,15 +9,15 @@ import {
 } from '../../../core/camera';
 import { MIN_VOLUME_SIGMA, SCENE_RD } from '../../../core/dynamics-units';
 import { stellarBudget } from '../physics/galaxy-model';
-import { f16BitsToF32, type GeneratedSplatBuffers } from '../procedural';
+import { f16BitsToF32, type GeneratedGalaxy } from '../procedural';
 import {
   metaArchetype,
   metaFlags,
   VolumeKind,
-  SplatArchetype,
+  SourceArchetype,
   withArchetype,
   Word,
-  RADIATIVE_SPLAT_3D_FLOATS as stride,
+  SOURCE_FLOATS as stride,
 } from '../types';
 import { fieldLF, stellarBins, stellarSample } from './stellar-luminosity';
 import { galaxyScale } from './units';
@@ -64,8 +65,8 @@ function axes(s: Float32Array, o: number, floor: number) {
   ];
 }
 
-export type StellarPackets = Pick<GeneratedSplatBuffers, 'splats' | 'count'> & {
-  structureCtx: Pick<GeneratedSplatBuffers['structureCtx'], 'params'>;
+export type StellarPackets = Pick<GeneratedGalaxy, 'sources' | 'count' | 'seedOffsets'> & {
+  structureCtx: Pick<GeneratedGalaxy['structureCtx'], 'params'>;
 };
 // A cone's view frustum: the pivot, the apex distance in front of it along
 // the third camera row, and the rotation (cameraFrame, cameraRotationMatrix).
@@ -131,7 +132,7 @@ function crowds(list: Listed | undefined, place: ReturnType<typeof placer>, room
 }
 
 function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
-  const s = data.splats,
+  const s = data.sources,
     u = new Uint32Array(s.buffer, s.byteOffset, s.length);
   const roots = [];
   const pc = galaxyScale(data.structureCtx.params) * 1000;
@@ -149,7 +150,8 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
     const lum = log > 20 ? log : Math.log1p(Math.exp(log));
     const age = f16BitsToF32(spec & 65535);
     const bins = stellarBins(lum, age, f16BitsToF32(spec >>> 16), lf);
-    const seed = hash(data.structureCtx.params.seed ^ u[o + Word.seed_id]! ^ Math.imul(i, 0x9e3779b9));
+    const id = u[o + Word.seed_id]!;
+    const seed = hash(data.structureCtx.params.seed ^ id ^ Math.imul(sourceSeedIndex(i, data.seedOffsets), 0x9e3779b9));
     roots.push({
       association: {
         seed,
@@ -163,7 +165,7 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
       bins,
       axes: axes(s, o, MIN_VOLUME_SIGMA),
       seed,
-      meta: withArchetype(meta, SplatArchetype.POINT_STAR),
+      meta: withArchetype(meta, SourceArchetype.POINT_STAR),
     });
   }
   return roots;
@@ -273,9 +275,9 @@ export class StellarField {
     buffer: GPUBuffer,
     start: number,
     weights: Float32Array,
-    data: GeneratedSplatBuffers,
+    data: GeneratedGalaxy,
     camera: CameraState,
-    reserved: number,
+    reserved: number, fieldCount = 0,
   ) {
     const key = cameraViewKey(camera) + '/' + reserved;
     const projected = this.data !== data || this.key !== key;
@@ -284,7 +286,7 @@ export class StellarField {
       this.key = key;
     }
     weights.fill(1, start, start + this.length);
-    this.uploaded.write(device.queue, buffer, start, this.records, this.length, projected);
+    this.uploaded.write(device.queue, buffer, start - fieldCount, this.records, this.length, projected);
     return this.length;
   }
 

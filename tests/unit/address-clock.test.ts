@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
-import { ChangeShelf } from '../../src/names/change-shelf';
-import { namedBy, namesOf } from '../../src/names/own';
+import { packHalf2x16AsU32, SOURCE_FLOATS, Word } from '../../src/makers/galaxy/types';
+import { stagePoints } from '../../src/makers/galaxy/subsystems/points';
+import { OwnNames } from '../../src/names/own';
 import type { StarAt } from '../../src/names/where';
 import { Finder } from '../../src/search/find';
 import { HOME } from '../../src/session/universe';
@@ -18,14 +18,18 @@ const a: StarAt = { seed: 5, at: [1, 0, 0], in: [1, 0, 0, 0, 1], light: 1, age: 
 const b: StarAt = { ...a, age: 4, in: [1, 0, 0, 0, 2] };
 
 it('keeps colliding stars separate through names, search, navigation and saving', () => {
-  const shelf = new ChangeShelf(), names = shelf.of(1), f = new Finder(null);
-  names.set({ galaxy: HOME, star: a, body: 'A' }, 'name', 'First'); names.set({ galaxy: HOME, star: b, body: 'A' }, 'name', 'Second');
-  expect(namedBy(names)).toHaveLength(2);
-  expect(namesOf(names, HOME, a)).toEqual({ 'A.name': 'First' });
-  expect(namesOf(names, HOME, b)).toEqual({ 'A.name': 'Second' });
-  expect(namedBy(shelf.of(2))).toEqual([]);
-  shelf.of(2).set({ galaxy: HOME, star: a, body: 'A' }, 'name', 'Third');
-  expect(namesOf(names, HOME, a)).toEqual({ 'A.name': 'First' });
+  let universe = 1;
+  const names = new OwnNames(undefined, () => universe), f = new Finder(null);
+  names.set(HOME, a, 'A', 'First'); names.set(HOME, b, 'A', 'Second');
+  expect(names.list()).toHaveLength(2);
+  expect(names.of(HOME, a)).toEqual({ 'A.name': 'First' });
+  expect(names.of(HOME, b)).toEqual({ 'A.name': 'Second' });
+  expect(names.of(HOME, a.seed)).toEqual({});
+  universe = 2;
+  expect(names.list()).toEqual([]);
+  names.set(HOME, a, 'A', 'Third');
+  universe = 1;
+  expect(names.of(HOME, a)).toEqual({ 'A.name': 'First' });
   expect(f.system(a).spec.age).toBe(2);
   expect(f.system(b).spec.age).toBe(4);
   const { engine } = rig(), galaxy = engine.surroundings().galaxy;
@@ -68,7 +72,7 @@ it('breaks ties at the reticle and the nearest-star cutoff by address', () => {
   c.flyPos = [0, 0, 0]; c.flyQuat = [0, 0, 0, 1]; c.place = undefined;
   const pick = () => session.starSystem.starAt(c.width / 2, c.height / 2);
   const blocks = [12346, 12345].map(word => {
-    const block = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS), words = new Uint32Array(block.buffer);
+    const block = new Float32Array(SOURCE_FLOATS), words = new Uint32Array(block.buffer);
     block.set([0, 0, -1]);
     block[Word.log_amp] = Math.log(Math.expm1(3e-6));
     words[Word.spec01] = packHalf2x16AsU32(9.6, .1); words[Word.seed_id] = word;
@@ -79,6 +83,10 @@ it('breaks ties at the reticle and the nearest-star cutoff by address', () => {
   expect(first.word).toBeDefined();
   expect(nearest).toHaveLength(1);
   blocks.reverse();
+  expect(pick()).toEqual(first);
+  expect(session.starSystem.stars(c.flyPos, 1)).toEqual(nearest);
+  const packed = stagePoints(new Float32Array([...blocks[0]!, ...blocks[1]!]), 0, 2).slice();
+  Object.assign(session.renderer, { heldStars: () => [packed] });
   expect(pick()).toEqual(first);
   expect(session.starSystem.stars(c.flyPos, 1)).toEqual(nearest);
 });

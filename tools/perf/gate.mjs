@@ -57,7 +57,6 @@ export function cameraPath(path, n, keyframes = null) {
  * under their own name rather than dropped.
  */
 export const SUBPASS_TO_PASS = Object.freeze({
-  lodSpawnMs: 'lod-spawn',
   clearMs: 'clear-tiles',
   cullCountMs: 'cull-count',
   prefixMs: 'prefix-tiles',
@@ -75,7 +74,6 @@ export const SUBPASS_TO_PASS = Object.freeze({
 
 /** The cost families P1 ranks wins by. Every pass belongs to exactly one. */
 export const PASS_FAMILY = Object.freeze({
-  'lod-spawn': 'lod-spawn',
   'clear-tiles': 'tile-sort-raster',
   'cull-count': 'tile-sort-raster',
   'prefix-tiles': 'tile-sort-raster',

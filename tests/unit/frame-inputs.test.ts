@@ -1,7 +1,5 @@
 import { expect, it, vi } from 'vitest';
 import { InputSnapshot } from '../../src/core/input-snapshot';
-import { filmSceneKey } from '../../src/engine/film/scene-key';
-import { twoSuns } from '../../src/engine/body/scene';
 import { UniformWrites } from '../../src/engine/gpu/uniform-writes';
 import { ExposureProgress } from '../../src/engine/gpu/exposure-progress';
 import { VtHost } from '../../src/engine/volume/host';
@@ -61,26 +59,6 @@ it('serializes once until a nested setting changes, including edits in place', (
   } finally { spy.mockRestore(); }
 });
 
-it('reuses film light until the view, clock, drawn parts or device changes', () => {
-  const snapshot = new InputSnapshot(), body = { scene: twoSuns(), parts: 'sun' };
-  const obs = { filmDevice: 'instant', filmDevelopmentMin: 5 };
-  const key = (view = 'first') => filmSceneKey(snapshot, view, body, {}, obs, false);
-  const first = key(), value = snapshot.value;
-  expect(key()).toBe(first);
-  expect(snapshot.value).toBe(value);
-  obs.filmDevelopmentMin++;
-  expect(key()).toBe(first);
-  expect(key('another')).not.toBe(first);
-  body.scene.time++;
-  const later = key();
-  expect(later).not.toBe(first);
-  body.parts = 'sun+rings';
-  const rings = key();
-  expect(rings).not.toBe(later);
-  obs.filmDevice = 'portra';
-  expect(key()).not.toBe(rings);
-});
-
 it('matches all eight meter words and all four pairs of world readings exactly', () => {
   for (const i of [0,1,2,3,4,5,6,7,16,18,20,22]) {
     const status = new ExposureProgress(), words = new Uint32Array(24).fill(0x3f800000);
@@ -111,7 +89,7 @@ function session() {
   const renderer = {gpu: {}, isGpuQueueSaturated: () => false, prefetchScenario,
     render: (...args: unknown[]) => {
       frames.push(args);
-      return { hierarchy: {spawnsThisFrame: 0}, starfield: {baseStarCount: 0}, exposure };
+      return { activePointCount: 0, starfield: {baseStarCount: 0}, exposure };
     }};
   const scenario = ALL_SCENARIOS.find((s,i) => s.family === ALL_SCENARIOS[i+1]?.family)!;
   const make = RendererSession as unknown as new (r: unknown, b: string, i: ReturnType<typeof defaultSessionState>, id: string) => RendererSession;

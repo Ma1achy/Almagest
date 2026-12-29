@@ -9,7 +9,7 @@ import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../core/spectrum-domain';
 import { KAPPA_D } from '../../../makers/galaxy/physics/gas/metallicity';
 import { stellarML } from '../../../makers/galaxy/physics/galaxy-model';
 import type { GasProfiles } from '../../../makers/galaxy/physics/gas/profiles';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../../../generated/abi';
+import { SOURCE_FLOATS, SourceArchetype, SourceComponent, Word, metaArchetype, metaComponent } from '../../../generated/abi';
 import { VolumeKind } from '../../../makers/galaxy/types';
 import { half, youngClass } from '../../../makers/galaxy/scene/young-map';
 import { darkRamp, shown, type RGB } from './dark-matter-look';
@@ -159,17 +159,17 @@ export const IONISED_SHARES = [1 - DIG_FRACTION, DIG_FRACTION] as const;
 // ---------------------------------------------------------------- stars
 
 /** Mass (suns), mass times age (Gyr) and mass times metals (over solar) of each of the eight star populations of each galaxy, from the same records as their light (stellar-spectra.wgsl population_aged). */
-export function starMasses(splats: Float32Array, count: number, galaxies: number): { mass: Float64Array; age: Float64Array; metals: Float64Array }[] {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+export function starMasses(sources: Float32Array, count: number, galaxies: number): { mass: Float64Array; age: Float64Array; metals: Float64Array }[] {
+  const words = new Uint32Array(sources.buffer, sources.byteOffset, sources.length);
   const out = Array.from({ length: Math.max(1, galaxies) }, () => ({ mass: new Float64Array(8), age: new Float64Array(8), metals: new Float64Array(8) }));
   for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, amp = splats[o + Word.log_amp]!;
+    const o = i * SOURCE_FLOATS, amp = sources[o + Word.log_amp]!;
     if (!(amp > -16)) continue;
     const meta = words[o + Word.meta]!, kind = metaArchetype(meta), part = metaComponent(meta), seed = words[o + Word.seed_id]!, id = seed & 0xffffff;
     let pop = -1;
-    if (kind === VolumeKind.CLUSTER && part === SplatComponent.CLUMP) pop = 5;
-    else if (kind === VolumeKind.STELLAR && id < 500000) pop = part === SplatComponent.BULGE ? 0 : part === SplatComponent.HALO ? 1 : part === SplatComponent.BAR ? 2 : part === SplatComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
-    if (pop < 0 || kind === SplatArchetype.HII_NEBULA) continue;
+    if (kind === VolumeKind.CLUSTER && part === SourceComponent.CLUMP) pop = 5;
+    else if (kind === VolumeKind.STELLAR && id < 500000) pop = part === SourceComponent.BULGE ? 0 : part === SourceComponent.HALO ? 1 : part === SourceComponent.BAR ? 2 : part === SourceComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
+    if (pop < 0 || kind === SourceArchetype.HII_NEBULA) continue;
     const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), z = half(spec >>> 16);
     pop = youngClass(pop, id, age);
     const g = out[Math.min(seed >>> 24, out.length - 1)]!;

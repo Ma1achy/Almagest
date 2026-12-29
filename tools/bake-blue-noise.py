@@ -33,7 +33,7 @@ def kernel():
 K = kernel()
 
 
-def splat(e, y, x, s):
+def deposit(e, y, x, s):
     e += s * np.roll(np.roll(K, y, 0), x, 1)
 
 
@@ -62,28 +62,28 @@ def main():
     while True:
         cy, cx = tightest(p, e)
         p[cy, cx] = False
-        splat(e, cy, cx, -1)
+        deposit(e, cy, cx, -1)
         vy, vx = largest_void(p, e)
         if (vy, vx) == (cy, cx):
             p[cy, cx] = True
-            splat(e, cy, cx, 1)
+            deposit(e, cy, cx, 1)
             break
         p[vy, vx] = True
-        splat(e, vy, vx, 1)
+        deposit(e, vy, vx, 1)
     rank = np.zeros((N, N), np.int32)
     # Phase 1: ranks below the initial count, removing clusters.
     q, eq = p.copy(), e.copy()
     for r in range(ones - 1, -1, -1):
         y, x = tightest(q, eq)
         q[y, x] = False
-        splat(eq, y, x, -1)
+        deposit(eq, y, x, -1)
         rank[y, x] = r
     # Phases 2 and 3: fill the largest void up to every texel.
     q, eq = p.copy(), e.copy()
     for r in range(ones, total):
         y, x = largest_void(q, eq)
         q[y, x] = True
-        splat(eq, y, x, 1)
+        deposit(eq, y, x, 1)
         rank[y, x] = r
     assert sorted(rank.ravel().tolist()) == list(range(total))
     data = base64.b64encode(rank.astype('<u2').tobytes()).decode()

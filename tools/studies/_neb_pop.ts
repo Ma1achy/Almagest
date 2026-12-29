@@ -1,12 +1,12 @@
 const P='/src/';
 const {buildGalaxyStructureContext}=await import(P+'makers/galaxy/subsystems/galaxy-field');
 const {findScenario}=await import(P+'makers/galaxy/presets');
-const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {generateGalaxyScene}=await import(P+'makers/galaxy/procedural');
 const {hiiClusters}=await import(P+'makers/galaxy/scene/hii-clusters');
 const {Q_PER_SFR}=await import(P+'makers/galaxy/physics/nebular/front');
 for(const id of ['milky_way','spiral'])for(const t of [0,20,40]){
  const params={...findScenario(id)!.params,stellarTimeMyr:t};
- const d=generateProceduralSplats(params,{obRootDonorSceneRevision:'x'}).obRootDonors!; const ctx=buildGalaxyStructureContext(params),gas=ctx.gas!;
+ const d=generateGalaxyScene(params,{obRootDonorSceneRevision:'x'}).obRootDonors!; const ctx=buildGalaxyStructureContext(params),gas=ctx.gas!;
  const sfr=gas.tables.mH2/gas.tables.depletion;
  const h=hiiClusters(gas,(await import(P+'makers/galaxy/physics/gas/birthplace')).sceneDust(ctx),d);
  const q=h.clusters.map((c:any)=>c.q).sort((a:number,b:number)=>b-a);const N=(x:number)=>q.filter((y:number)=>y>x).length;

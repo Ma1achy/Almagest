@@ -9,8 +9,6 @@ import type { TimedContext } from './pass-graph';
 
 /** GPU objects the passes bind, resolved by the renderer just before each execution. */
 export interface FrameBindings {
-  lodPipe: GPUComputePipeline;
-  lodPassBgs: (GPUBindGroup | null)[];
   clearTilesPipe: GPUComputePipeline;
   clearBg: GPUBindGroup;
   cullCountPipe: GPUComputePipeline;
@@ -70,12 +68,6 @@ export interface FrameBindings {
   };
 }
 
-/** One LOD spawn dispatch: a run of tasks at one child level, with its uniform slot. */
-export interface LodDispatch {
-  passSlot: number;
-  workgroups: number;
-}
-
 /** Per-execution inputs. The renderer keeps one and refreshes it each frame. */
 export interface FrameContext extends TimedContext {
   b: FrameBindings;
@@ -86,11 +78,8 @@ export interface FrameContext extends TimedContext {
   ) => GPURenderPassTimestampWrites | undefined;
   tsOn: boolean;
 
-  lodDispatches: readonly LodDispatch[];
-
   activeSlots: number;
-  cullSlots?: number;
-  scatterSlots?: number;
+  fieldCount: number;
   reuseTiles?: boolean;
   reuseFields?: boolean;
   reuseLayer?: boolean;
@@ -140,8 +129,8 @@ export function createFrameContext(
     timestampWrites,
     renderTimestampWrites,
     tsOn: false,
-    lodDispatches: [],
     activeSlots: 0,
+    fieldCount: 0,
     tilesX: 0,
     tilesY: 0,
     numTiles: 0,

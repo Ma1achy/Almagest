@@ -1,15 +1,13 @@
-import { thinDisc, HEIGHT_STARS } from './scene/disc-height';
 import { carriedClusters, clusterStarLum, hiiClusters, type HiiPopulation } from './scene/hii-clusters';
+import { solarLayer } from './physics/dust/density';
 import { sceneDust } from './physics/gas/birthplace';
 import { placeContext, placeParams, setPlaceContext } from './physics/gas/place-disc';
-import { f16BitsToF32 } from './procedural-half';
-export { f16BitsToF32 };
+export { f16BitsToF32 } from './procedural-half';
+import { columnSamples } from './physics/dust-budget';
+import { sampleColumns } from './subsystems/columns';
 import { remnants } from '../../kinds/remnant/population';
 import { discMean } from './physics/gas/scene-gas';
 import { VolumeKind } from './types';
-import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
-import { absorbedLuminosity } from './physics/dust-budget';
-import { bins, radialPair } from './physics/gas/gas-field';
 import { solveVertical } from './physics/gas/vertical';
 import { metaArchetype, metaComponent } from './types';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
@@ -17,19 +15,17 @@ import { DUST_RD_RATIO, SCENE_RD } from '../../core/dynamics-units';
 import { randF32 } from '../../core/rng';
 import { STREAM_PHOTO_FGSTARS } from '../../core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
-import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
+import { collideDust, deformSourceRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { galaxyScale } from './scene/units';
 import { unevenAt } from './physics/gas/uneven';
 import { impliedPhotons } from './physics/gas/ionisation';
-import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
+import { smoothstep01 } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
-import { bolometricUvNirPerLr } from './stellar-spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { groupsPlaced, isAccepted, showcaseRegions } from './generator';
 import * as accepted from './generator/accepted/catalogue';
-import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from './scene/placement';
 import { CARRY_MOST, carriedGas, moveBirths, type CarriedField } from '../../engine/volume/carried';
 import { youngSources } from './scene/young-map';
@@ -45,18 +41,17 @@ import {
   type ObRootDonor,
   type ObRootDonorCapture,
 } from './subsystems/star-clusters';
-import { SplatBufferWriter } from './subsystems/writer';
+import { SourceWriter } from './subsystems/writer';
 import {
-  Word, copySplatRecords,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SPLAT_RESIDUAL_FLOATS,
-  SplatArchetype,
-  SplatComponent,
+  Word, copySourceRecords,
+  SOURCE_FLOATS,
+  SourceArchetype,
+  SourceComponent,
   type ProceduralGalaxyParams,
 } from './types';
 
-import { PRESETS, type CorePresetId } from './galaxy-presets';
-export { PRESETS, type CorePresetId };
+import { PRESETS } from '../../engine/config';
+export { PRESETS, type CorePresetId } from '../../engine/config';
 
 export function defaultParams(
   overrides: Partial<ProceduralGalaxyParams> = {},
@@ -78,7 +73,8 @@ export function fromVotesPhotometric(
 }
 
 export interface ProceduralGenerationOptions {
-  /** Snapshot synchronously. Emission continues appending nebulae after return. */
+  readonly sampleColumns?: boolean;
+  readonly outflows?: boolean;
   /** How far the work is, 0 to 1, by the time its parts take (measured on spirals: clusters a quarter, regions of glowing gas most of the rest). */
   readonly onShare?: (share: number) => void;
   readonly onBirthsReady?: (ctx: GalaxyStructureContext, resolved: number) => void;
@@ -86,10 +82,10 @@ export interface ProceduralGenerationOptions {
   readonly obRootDonorSceneRevision?: string;
 }
 
-export interface GeneratedSplatBuffers {
+export interface GeneratedGalaxy {
   readonly obRootDonors?: readonly ObRootDonor[];
-  splats: Float32Array<ArrayBuffer>;
-  residuals: Float32Array<ArrayBuffer>;
+  sources: Float32Array<ArrayBuffer>;
+  seedOffsets?: [number, number][];
   count: number;
   structureCtx: GalaxyStructureContext;
   /** A composed scene's galaxies and where each sits (the brick tree's components). */
@@ -107,19 +103,46 @@ export interface GeneratedSplatBuffers {
   hRDust: number;
   hZDust: number;
   ringREff: number;
-  /** Per splat, placed merger parts only: gas-flow disturbance for `collideDust` (not assembled). */
+  /** Per source, placed merger parts only: gas-flow disturbance for `collideDust` (not assembled). */
   flowDisturbance?: Float32Array<ArrayBuffer>;
 }
 
-function unpackHalf2x16Bits(bits: number): [number, number] {
-  return [f16BitsToF32(bits & 0xffff), f16BitsToF32((bits >>> 16) & 0xffff)];
+// Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
+// The sum of weighted absolute offsets is piecewise linear. Tabulate
+// the 25 non-negative knots once instead of 49 samples per stellar source.
+const absMoment = Float64Array.from({ length: 25 }, (_, k) => {
+  let sum = 0;
+  for (let j = -24; j <= 24; j++)
+    sum += Math.abs(k + j) / 4 * Math.exp(-(j ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI));
+  return sum;
+});
+
+function heightMoment(z: number, sigma: number) {
+  const t = Math.abs(z) * 4 / sigma;
+  if (t >= 24 || !sigma) return Math.abs(z) * absMoment[24]! / 6;
+  const i = Math.floor(t);
+  return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
 }
+
+/** Adds one source's light times height, and its light, if it is of the thin disc: G0's light-weighted aperture and thick-disc IDs. */
+function thinDisc(writer: SourceWriter, i: number, lr: number, sum: [number, number]) {
+  const o = i * SOURCE_FLOATS, meta = writer.words[o + Word.meta]!;
+  if (Math.abs(writer.buf[o]!) > 2.5 * SCENE_RD || metaArchetype(meta) !== VolumeKind.STELLAR ||
+      metaComponent(meta) !== SourceComponent.DISC || writer.words[o + Word.seed_id]! % 5 === 0) return;
+  const q = o + Word.quat, k = o + Word.scale;
+  const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
+  const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
+    (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
+  sum[0] += lr * heightMoment(writer.buf[o + 2]!, sigma);
+  sum[1] += lr;
+}
+/** Disc stars drawn ahead of everything else to find the disc's height. */
+const HEIGHT_STARS = 8192;
 
 /** Scene-level settings a composed scene imposes on each of its galaxies. */
 export interface GalaxyEmitOverrides {
   /** Budget mode decided once for the whole scene, so splitting a budget never flips it. */
   readonly exactBudgetMode?: boolean;
-  /** The tier minimum has already been applied to the scene before allocation. */
   readonly dustBudget?: number;
   /** Foreground sources belong to the observer and retain the full scene normalisation. */
   readonly foregroundLum1e6LsunR?: number;
@@ -143,15 +166,15 @@ let drawnHii: { ctx: GalaxyStructureContext; key: string; at: ObRootDonor[]; hii
  * An uneven disc's births and points: moved with their disc's centre and layer, brighter or fainter with the gas they are born from,
  * their light in all unchanged. The arms they lie on have their own pitch already.
  */
-function unevenPoints(ctx: GalaxyStructureContext, writer: SplatBufferWriter): void {
+function unevenPoints(ctx: GalaxyStructureContext, writer: SourceWriter): void {
   const t = ctx.uneven!, place = (c: { x: number; y: number; z: number }) => { const u = unevenAt(t, c.x, c.y); return { ...u, x: c.x + u.shift[0], y: c.y + u.shift[1], z: c.z + u.height }; };
   const before = new Map<number, [number, number]>(), moved: [number, number, number][] = [];
   for (let i = 0; i < writer.count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!, part = metaComponent(meta), kind = metaArchetype(meta);
-    if (part === SplatComponent.BULGE || part === SplatComponent.HALO || part === SplatComponent.FOREGROUND_STAR) continue;
+    const o = i * SOURCE_FLOATS, meta = writer.words[o + Word.meta]!, part = metaComponent(meta), kind = metaArchetype(meta);
+    if (part === SourceComponent.BULGE || part === SourceComponent.HALO || part === SourceComponent.FOREGROUND_STAR) continue;
     const u = place({ x: writer.buf[o]!, y: writer.buf[o + 1]!, z: writer.buf[o + 2]! });
     writer.buf[o] = u.x; writer.buf[o + 1] = u.y;
-    if (part !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR) continue;
+    if (part !== SourceComponent.CLUMP || kind === VolumeKind.STELLAR) continue;
     writer.buf[o + 2] = u.z;
     const x = writer.buf[o + Word.log_amp]!, light = x > 20 ? x : Math.log1p(Math.exp(x)), sum = before.get(kind) ?? [0, 0];
     sum[0] += light; sum[1] += light * u.births; before.set(kind, sum); moved.push([o, kind, light * u.births]);
@@ -186,29 +209,18 @@ export function withFrame(ctx: GalaxyStructureContext): GalaxyStructureContext {
   return { ...withLight(ctx), params, gas, gasFree: true };
 }
 
-/**
- * Generate compositional macro 3D radiative primitives (`diffuse stellar` + `H II Stromgren shells`
- * + `OB & globular clusters` + `AGN outflow` + `fractal dust` + optional `foreground stars`)
- * for a scene: each `GalaxySpec` goes through the one component emitter in its canonical frame and
- * is then placed by its deformation map. A single isolated galaxy has no map and is returned as
- * emitted.
- */
-export function generateProceduralSplats(
+export function generateGalaxyScene(
   params: ProceduralGalaxyParams,
   options?: ProceduralGenerationOptions,
-): GeneratedSplatBuffers {
+): GeneratedGalaxy {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    return isolated(generateGalaxySplats(params, options), params);
+    const only = generateGalaxy(params, options), ctx = only.structureCtx;
+    return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
   }
   const parts = scene.galaxies.map(({ spec, map }) =>
     emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
   return assembleScene(params, scene, parts, options);
-}
-
-export function isolated(only: GeneratedSplatBuffers, params: ProceduralGalaxyParams) {
-  const ctx = only.structureCtx;
-  return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
 }
 
 export function emissionSettings(params: ProceduralGalaxyParams,
@@ -229,7 +241,7 @@ export function emissionSettings(params: ProceduralGalaxyParams,
 export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   map: ReturnType<typeof buildGalaxyScene>['galaxies'][number]['map'],
   settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
-  const part = generateGalaxySplats(params, options, settings);
+  const part = generateGalaxy(params, options, settings);
   if (!map) return part;
   // Interacting specs emit without an equilibrium; the tree gets the progenitor's own disc, and what the tide made of it.
   const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
@@ -237,26 +249,27 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   const whole = isAccepted(params) && !map.starsStay;
   const field = own && !whole ? carriedGas(own, map, place, settings.carried) : undefined;
   // The young stars' map goes with the disc, so it is made before they are moved.
-  if (own && field) { own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY); moveBirths(own, map, place, part.splats, part.count); }
-  const flowDisturbance = new Float32Array(part.count);
-  deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map, flowDisturbance);
+  if (own && field) { own.young ??= youngSources(part.sources, part.count, 0, 1, VT_IDENTITY); moveBirths(own, map, place, part.sources, part.count); }
+  const flowDisturbance = options?.sampleColumns ? new Float32Array(part.count) : undefined;
+  deformSourceRange(part.sources, new Uint32Array(part.sources.buffer), 0, part.count, map, flowDisturbance);
   return { ...part, flowDisturbance, ...own && field && { carried: { ctx: own, field } } };
 }
 
 export function assembleScene(
   params: ProceduralGalaxyParams,
   scene: ReturnType<typeof buildGalaxyScene>,
-  parts: GeneratedSplatBuffers[],
+  parts: GeneratedGalaxy[],
   options?: ProceduralGenerationOptions,
-): GeneratedSplatBuffers {
+): GeneratedGalaxy {
   const total = parts.reduce((n, part) => n + part.count, 0);
   // Gas from every placed galaxy collides into shared lanes before the buffers are joined.
-  if (scene.dynamics) collideDust(parts);
-  const splats = new Float32Array(new ArrayBuffer(Math.max(total, 1) * RADIATIVE_SPLAT_3D_FLOATS * 4));
-  const words = new Uint32Array(splats.buffer);
+  if (scene.dynamics && options?.sampleColumns) collideDust(parts);
+  const sources = new Float32Array(new ArrayBuffer(Math.max(total, 1) * SOURCE_FLOATS * 4));
+  const words = new Uint32Array(sources.buffer);
   const anchors: ClusterNebulaAnchor[] = [];
   const donors: ObRootDonor[] = [];
   const smp = newMapSample();
+  const seedOffsets: [number, number][] = [];
   let offset = 0;
   let resolved = 0;
   let mapped = 0, mappedStars = 0;
@@ -264,11 +277,11 @@ export function assembleScene(
   let emittedIr = 0;
   scene.galaxies.forEach((g, gi) => {
     const part = parts[gi]!;
-    copySplatRecords(splats, offset, part.splats, part.count);
+    copySourceRecords(sources, offset, part.sources, part.count);
     if (gi > 0) {
-      // Keep per-splat hash seeds unique across the scene's galaxies.
+      // Keep per-source hash seeds unique across the scene's galaxies.
       for (let i = offset; i < offset + part.count; i++) {
-        const o = i * RADIATIVE_SPLAT_3D_FLOATS + Word.seed_id;
+        const o = i * SOURCE_FLOATS + Word.seed_id;
         words[o] = (words[o]! + (gi << 24)) >>> 0;
       }
     }
@@ -292,15 +305,15 @@ export function assembleScene(
     mappedStars += part.mappedStarLum1e6LsunR;
     absorbed += part.absorbedBol1e6Lsun;
     emittedIr += part.emittedIr1e6Lsun;
+    for (const [at, skip] of part.seedOffsets ?? []) seedOffsets.push([offset + at, skip]);
     offset += part.count;
   });
 
   const first = parts[0]!;
   return {
     ...(options?.obRootDonorSceneRevision !== undefined ? { obRootDonors: donors } : {}),
-    splats: splats.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
-    residuals: new Float32Array(new ArrayBuffer(total * SPLAT_RESIDUAL_FLOATS * 4)),
-    count: total,
+    sources: sources.subarray(0, total * SOURCE_FLOATS) as Float32Array<ArrayBuffer>,
+    count: total, seedOffsets,
     // The scene's parameters (so consumers see the merger) over the first spec's structure, with
     // every galaxy's anchors placed in world space.
     structureCtx: { ...first.structureCtx, params, anchors, placedPopulations: true },
@@ -325,23 +338,11 @@ export function assembleScene(
 }
 
 /** Emit one galaxy spec, isolated, in its canonical frame. */
-export function generateGalaxySplats(
+export function generateGalaxy(
   params: ProceduralGalaxyParams,
   options?: ProceduralGenerationOptions,
   overrides: GalaxyEmitOverrides = {},
-): GeneratedSplatBuffers {
-  const result = galaxySteps(params, options, overrides).next();
-  if (!result.done) throw new Error('Supply a worker to schedule remnants');
-  return result.value;
-}
-
-export type Blasts = { ctx: GalaxyStructureContext; donors: readonly ObRootDonor[] };
-type Shells = ReturnType<typeof remnants> | null;
-export const makeRemnants = ({ctx, donors}: Blasts, share?: (s: number) => void) =>
-  remnants(ctx.gas!, sceneDust(ctx), donors, discMean(ctx, ctx.gas!), share);
-
-export function* galaxySteps(params: ProceduralGalaxyParams, options: ProceduralGenerationOptions | undefined,
-  overrides: GalaxyEmitOverrides, send?: (job: Blasts) => Promise<Shells>): Generator<Promise<Shells>, GeneratedSplatBuffers, Shells> {
+): GeneratedGalaxy {
   const sceneRevision = options?.obRootDonorSceneRevision;
   if (sceneRevision !== undefined && sceneRevision.trim() === '') {
     throw new Error('OB root donor capture requires a nonempty canonical scene revision');
@@ -361,7 +362,7 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   // Special non-galaxy calibration / star subjects ('Lone bright star' & 'Artefacts only')
   if (subj === 'star' || subj === 'artefact') {
     const nStars = subj === 'star' ? 9 : 4;
-    const writer = new SplatBufferWriter(nStars);
+    const writer = new SourceWriter(nStars);
     const bright = Math.min(Math.max(params.starSubjectBright ?? 0.9, 0.1), 1.5);
     const lumScale = (params.intrinsicLum1e6LsunR / 18000) * 1850 * bright;
     if (subj === 'star') {
@@ -384,8 +385,8 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
         microDetail: 0,
         dustOrNeb: 0,
         clsId: 4,
-        component: SplatComponent.FOREGROUND_STAR,
-        archetype: SplatArchetype.POINT_STAR,
+        component: SourceComponent.FOREGROUND_STAR,
+        archetype: SourceArchetype.POINT_STAR,
         isForegroundStar: true,
         seedId: 310000,
       });
@@ -415,8 +416,8 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
         microDetail: 0,
         dustOrNeb: 0,
         clsId: 4,
-        component: SplatComponent.FOREGROUND_STAR,
-        archetype: SplatArchetype.POINT_STAR,
+        component: SourceComponent.FOREGROUND_STAR,
+        archetype: SourceArchetype.POINT_STAR,
         isForegroundStar: true,
         seedId: 310100 + k,
       });
@@ -425,8 +426,7 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
     const cnt = writer.count;
     return {
       ...(donorCapture ? { obRootDonors: donorCapture.records } : {}),
-      splats: writer.buf.subarray(0, cnt * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
-      residuals: new Float32Array(new ArrayBuffer(cnt * SPLAT_RESIDUAL_FLOATS * 4)),
+      sources: writer.buf.subarray(0, cnt * SOURCE_FLOATS) as Float32Array<ArrayBuffer>,
       count: cnt,
       structureCtx: ctx,
       resolvedStarLum1e6LsunR: 0,
@@ -443,14 +443,12 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
 
   const nStarTotal = Math.max(0, Math.round(params.nStellar));
   const exactBudgetMode = overrides.exactBudgetMode ?? nStarTotal <= 1800;
-  /** The usual setting's stars for each one of the setting in use: 1 there. */
-  const usual = exactBudgetMode ? 1 : tierBudgets(undefined).nStellarMacro / tierBudgets(params.qualityTier).nStellarMacro;
-
-  const nDustMaxPool =
+  const columnCount =
     params.enableFractalDust === false || params.dust <= 1e-4
       ? 0
       : (overrides.dustBudget ?? sceneDustBudget(params, exactBudgetMode));
 
+  const nDustMaxPool = options?.sampleColumns ? columnCount : 0;
   const nFgActual = Math.max(0, Math.round(params.nFgStars));
 
   const sfActivity = sfActivityOf(params);
@@ -489,14 +487,12 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
         ? 0
         : Math.max(0, nStarTotal - nHiiMax - nAgnMax - nGcMax - nObMax);
   } else {
-    // Fixed decoupled pools: changing `knots`, `gcSwarm`, or `agnStrength` NEVER alters nDiffPool or reshuffles disc splats!
+    // Fixed decoupled pools: changing `knots`, `gcSwarm`, or `agnStrength` NEVER alters nDiffPool or reshuffles disc sources!
     nDiffPool = params.enableDiffuseStellar === false ? 0 : nStarTotal;
-    // Where stars are born does not hang on the quality chosen: nebulae have names, and the brightest stars stand in them. All settings have as many as the usual one.
-    const births = Math.min(nStarTotal * usual, Math.max(nStarTotal, tierBudgets(undefined).nStellarMacro));
-    nHiiMax = params.enableHiiNebulae === false ? 0 : Math.round(births * 0.095);
+    nHiiMax = params.enableHiiNebulae === false ? 0 : Math.round(nStarTotal * 0.095);
     nAgnMax = params.enableStarClusters === false ? 0 : Math.max(24, Math.round(nStarTotal * 0.008));
     nGcMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.065);
-    nObMax = params.enableStarClusters === false ? 0 : Math.round(births * 0.135);
+    nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
   }
 
   // The accepted look lays its smooth stars by its own laws, and finds the disc's height from all its stars and not a first few.
@@ -512,12 +508,13 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
     1,
     diffCapBound + nHiiMax + nAgnMax + nGcMax + nObMax + nDustMaxPool + nFgActual,
   );
-  const writer = new SplatBufferWriter(totalCap);
+  const outflows = options?.outflows || options?.sampleColumns;
+  const writer = new SourceWriter(totalCap, outflows);
 
   // Only the worker needs early birth sites. Stage the compact populations
   // so resolved placement overlaps the diffuse disc without changing ABI order.
   const early = overrides.dustBudget === undefined && options?.onBirthsReady;
-  const compact = early ? new SplatBufferWriter(nHiiMax + nAgnMax + nGcMax + nObMax) : writer;
+  const compact = early ? new SourceWriter(nHiiMax + nAgnMax + nGcMax + nObMax, outflows) : writer;
   function emitDisc() {
     let fieldSlot: ((index: number) => boolean) | undefined;
     if (nDiffPool > 0) {
@@ -541,10 +538,10 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   };
   const settleHeights = (ctx: GalaxyStructureContext) => {
     if (!ctx.gas || nDiffPool <= 0) return;
-    const many = Math.round(nDiffPool * usual), few = new SplatBufferWriter(old ? exactBudgetMode ? many : Math.ceil(many * 1.65) + 256 : 2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
+    const many = nDiffPool, few = new SourceWriter(old ? exactBudgetMode ? many : Math.ceil(many * 1.65) + 256 : 2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
     const slot = emitStars(few, ctx, old ? many : HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
     const more = old && slot && light.field > 0 ? 1 + light.resolved / light.field : 1;
-    for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, (x > 20 ? x : Math.log1p(Math.exp(x))) * (more > 1 && slot!(i) ? more : 1), sum); }
+    for (let i = 0; i < few.count; i++) { const x = few.buf[i * SOURCE_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, (x > 20 ? x : Math.log1p(Math.exp(x))) * (more > 1 && slot!(i) ? more : 1), sum); }
     settle(sum, ctx);
   };
   settleHeights(ctx);
@@ -557,7 +554,7 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   }
   let fieldSlot = early ? undefined : emitDisc();
   options?.onShare?.(.03);
-  function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
+  function emitRegions(target: SourceWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
     const lum = luminosity * light.hii * burstGain;
     if (!showcase) { emitHiiNebulaeSubsystem(target, ctx, nHiiMax, lum, sfActivity, exactBudgetMode, donors); return; }
@@ -591,8 +588,6 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
   }
   withLight(ctx);
   options?.onShare?.(.28);
-  const blasts = ctx.gas?.tables?.mH2 && nHiiMax && births && ctx.params.smallNebulae !== false ? { ctx, donors: births } : undefined;
-  const pending = blasts && send?.(blasts);
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) {
     const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
@@ -603,15 +598,15 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
       const key = JSON.stringify([budget, how, showcase]);
       if (drawnHii?.ctx !== places || drawnHii.key !== key) {
         const at: ObRootDonor[] = [];
-        (showcase ? accepted.emitStarClustersSubsystem : emitStarClustersSubsystem)(new SplatBufferWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
+        (showcase ? accepted.emitStarClustersSubsystem : emitStarClustersSubsystem)(new SourceWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
         drawnHii = { ctx: places, key, at, hii: draw(places, at) };
       }
       ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, births!, ctx.gas.kpcPerUnit, showcase ? undefined : total);
     }
   }
 
-  if (blasts) {
-    ctx.remnants = (pending ? yield pending : null) ?? makeRemnants(blasts, options?.onShare && (s => options.onShare!(.72 + .24 * s)));
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
+    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), births!, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
     // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
     if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
   }
@@ -621,8 +616,9 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
     early(ctx, resolvedStarLum);
     fieldSlot = emitDisc();
     const offset = writer.count;
-    writer.words.set(compact.words.subarray(0, compact.count * RADIATIVE_SPLAT_3D_FLOATS),
-      offset * RADIATIVE_SPLAT_3D_FLOATS);
+    writer.words.set(compact.words.subarray(0, compact.count * SOURCE_FLOATS),
+      offset * SOURCE_FLOATS);
+    for (const [at, skip] of compact.seedOffsets) writer.seedOffsets.push([offset + at, skip]);
     writer.count += compact.count;
     for (const anchor of ctx.anchors)
       if (anchor.macroRootSlot !== undefined) anchor.macroRootSlot += offset;
@@ -634,63 +630,20 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
 
   options?.onShare?.(.97);
 
-  // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
-  let balance: ReturnType<typeof absorbedLuminosity> | null = null;
-  let absorbedBol = 0;
-  if (nDustMaxPool > 0) {
-    const gas = ctx.gas;
-    const annuli = new Float64Array(gas ? bins : 0);
-    // Restore the resolved fraction at its parent field slots. The
-    // radial population gradient also applies to the heating sources.
-    const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
-    let totalBolStellar = 0;
-    for (let i = 0; i < writer.count; i++) {
-      const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-      const logAmp = writer.buf[o + Word.log_amp] ?? -20;
-      if (logAmp < -16) continue;
-      let lr = logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
-      if (restoreField && fieldSlot!(i)) lr *= 1 + restoreField;
-      const [u0Age, u1LogZ] = unpackHalf2x16Bits(writer.words[o + Word.spec01] ?? 0);
-      const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
-      totalBolStellar += bol;
-      if (gas) {
-        const x = writer.buf[o]!, y = writer.buf[o + 1]!;
-        // Cloud-in-cell deposition keeps the absorbed luminosity continuous
-        // when an association crosses the boundary of a heating annulus.
-        const r = Math.hypot(x, y) * gas.kpcPerUnit;
-        const { a, f } = radialPair(gas.tables, r);
-        const index = a.index;
-        annuli[index]! += (1 - f) * bol;
-        annuli[index + 1]! += f * bol;
-      }
-    }
-    const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
-    totalBolStellar += reserved;
+  const gas = ctx.gas;
+  if (gas && ctx.useDustColumn && columnCount && !nDustMaxPool && (params.localBubble ?? 0) > 0) gas.solarLayer = solarLayer(gas);
+  const { balance, absorbedBol, dustColumnBudget } = nDustMaxPool
+    ? sampleColumns(writer, ctx, nDustMaxPool, exactBudgetMode, resolvedStarLum, light, fieldSlot)
+    : { balance: null, absorbedBol: 0, dustColumnBudget: 0 };
 
-    const meanAbsFrac = 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6));
-    if (gas) {
-      const t = gas.tables;
-      // Tiny budgets can lack field slots for the reserved stars.
-      // Integrate its exponential disc prior instead of putting it at R=0.
-      const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
-      t.rings.forEach((a, i) => { annuli[i]! += reserved * (tail(a.lo) - (i + 1 === bins ? 0 : tail(a.hi))); });
-    }
-    balance = gas ? absorbedLuminosity(annuli, gas) : null;
-    absorbedBol = balance?.absorbed ?? totalBolStellar * meanAbsFrac;
-  }
-
-  let dustColumnBudget = 0;
-  if (nDustMaxPool > 0) {
-    if (ctx.useDustColumn) {
-      dustColumnBudget = emitFractalDustSubsystem(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
-    } else {
-      emitS0Dust(writer, ctx, nDustMaxPool, absorbedBol, exactBudgetMode);
-    }
+  if (columnCount && !options?.sampleColumns && (overrides.dustBudget || nFgActual)) {
+    const { count } = columnSamples(params.dust, columnCount, exactBudgetMode, ctx.useDustColumn && !!gas);
+    writer.seedOffsets.push([writer.count, count]);
   }
 
   // Foreground sources belong to the observer and keep the full scene normalisation.
   const foregroundScale = (overrides.foregroundLum1e6LsunR ?? params.intrinsicLum1e6LsunR) / 18000;
-  // Explicit scene-local foreground splats also exercise PSF masking.
+  // Explicit scene-local foreground sources also exercise PSF masking.
   if (nFgActual > 0) {
     const fgLumBase = foregroundScale * 165;
     for (let k = 0; k < nFgActual; k++) {
@@ -717,8 +670,8 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
         microDetail: 0,
         dustOrNeb: 0,
         clsId: 4,
-        component: SplatComponent.FOREGROUND_STAR,
-        archetype: SplatArchetype.POINT_STAR,
+        component: SourceComponent.FOREGROUND_STAR,
+        archetype: SourceArchetype.POINT_STAR,
         isForegroundStar: true,
         seedId: 300000 + k,
       });
@@ -727,23 +680,19 @@ export function* galaxySteps(params: ProceduralGalaxyParams, options: Procedural
 
   if (ctx.uneven) unevenPoints(ctx, writer);
   const finalCount = writer.count;
-  const splats = writer.buf.subarray(
-    0,
-    finalCount * RADIATIVE_SPLAT_3D_FLOATS,
-  ) as Float32Array<ArrayBuffer>;
-  const residuals = new Float32Array(new ArrayBuffer(finalCount * SPLAT_RESIDUAL_FLOATS * 4));
+  const sources = new Float32Array(writer.words.slice(0, finalCount * SOURCE_FLOATS).buffer);
 
   return {
     ...(donorCapture ? { obRootDonors: donorCapture.records } : {}),
-    splats,
-    residuals,
+    sources,
     count: finalCount,
+    seedOffsets: writer.seedOffsets,
     structureCtx: ctx,
     resolvedStarLum1e6LsunR: resolvedStarLum + clusterStarLum(ctx),
     mappedLineLum1e6LsunR: ctx.gas?.ionised?.mapped ?? 0,
     mappedStarLum1e6LsunR: (ctx.gas?.ionised?.mappedStars ?? 0) - clusterStarLum(ctx),
     absorbedBol1e6Lsun: absorbedBol,
-    emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
+    emittedIr1e6Lsun: absorbedBol,
     hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,
     dustColumnBudget,
     hZDust: balance?.hZ ?? Math.max(params.thick * 0.34, 0.022),

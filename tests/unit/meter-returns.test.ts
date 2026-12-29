@@ -7,7 +7,7 @@ import reading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';
 
 const upTo = (s: string, end: string) => s.slice(0, s.indexOf(end));
 const body = meter.slice(meter.indexOf('  if (tid != 0u) {\n    return;\n  }\n') + 34), adapt = upTo(body, '\n}\n'), after = body.slice(adapt.length + 3);
-const code = `${upTo(bins, '// Bins 0-63 hold').replace('// #import ./splat-types.wgsl', '').replace(/^\/\/.*$/gm, '')}
+const code = `${upTo(bins, '// Bins 0-63 hold').replace('// #import ./point-types.wgsl', '').replace(/^\/\/.*$/gm, '')}
 @group(0) @binding(0) var<storage, read> u_ae: AutoExposureUniform;
 @group(0) @binding(1) var<storage, read> given: array<u32>;
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;

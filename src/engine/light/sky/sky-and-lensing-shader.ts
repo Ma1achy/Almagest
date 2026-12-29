@@ -16,7 +16,7 @@ import sceneLightWgsl from './scene-light.wgsl?raw';
 import skyGeometryWgsl from './sky-geometry.wgsl?raw';
 import skyLayersWgsl from './sky-layers.wgsl?raw';
 import spectraWgsl from './spectra.wgsl?raw';
-import splatTypesWgsl from '../../points/shaders/splat-types.wgsl?raw';
+import pointTypesWgsl from '../../points/shaders/point-types.wgsl?raw';
 import packedLightWgsl from '../../volume/shaders/packed-light.wgsl?raw';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
 
@@ -47,7 +47,7 @@ export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
   'generated/shaders/constants.wgsl': constantsWgsl,
   'generated/shaders/abi.wgsl': abiWgsl,
   'engine/camera/shaders/look-common.wgsl': lookCommonWgsl,
-  'engine/points/shaders/splat-types.wgsl': splatTypesWgsl,
+  'engine/points/shaders/point-types.wgsl': pointTypesWgsl,
   'engine/volume/shaders/packed-light.wgsl': packedLightWgsl,
 };
 

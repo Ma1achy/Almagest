@@ -2,13 +2,21 @@ import { KAPPA_D } from './gas/metallicity';
 import type { AnalyticDiscGas } from './gas/gas-field';
 import { verticalAt } from './gas/vertical';
 
+export function columnSamples(dust: number, limit: number, exact: boolean, gas: boolean) {
+  // source: the original dust column activation curve in fractal-dust.ts and s0-dust.ts.
+  const fraction = exact ? 1 : Math.pow(Math.min(dust / .22, 1), .55);
+  const effective = fraction * limit;
+  const count = exact || gas ? limit : Math.min(limit, Math.ceil(effective));
+  return { fraction, effective, count };
+}
+
 // Both raster and volume measure peak optical depth along the shortest
 // principal axis. The integrated column is invariant under rotation.
 export function columnArea(sx: number, sy: number, sz: number) {
   return (sx * sy * sz) / Math.min(sx, sy, sz);
 }
 
-export function splatTau(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
+export function sourceTau(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
   return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * (1000 * kpcPerUnit) ** 2);
 }
 

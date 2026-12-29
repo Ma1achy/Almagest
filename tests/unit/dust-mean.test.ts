@@ -33,7 +33,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
     bandBgs: { get: () => ({}) }, kept: new Map([[0, { tex: plane('saved') }]]),
   });
   const b = {} as GPUBuffer;
-  dust.bind(b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
+  dust.bind(b, b, b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
   const volume = dust as unknown as {
     lastFrame: number;
     encodeUnits(e: typeof enc, groups: [number, number][]): void;
@@ -55,20 +55,20 @@ it('publishes the first tent directly and keeps the right layer across phases', 
 
 it('uploads a leading weight that goes dark while the shadow grows', () => {
   const dust = new DustVolume();
-  dust.noteLodWeights(Float32Array.of(1, 1), 2);
-  expect(dust.noteLodWeights(Float32Array.of(0, 1, 0), 3)).toEqual({ first: 0, end: 3 });
-  expect(dust.noteLodWeights(Float32Array.of(0, 1, 0, 0, 0), 5)).toEqual({ first: 3, end: 5 });
+  dust.noteStellarWeights(Float32Array.of(1, 1), 2);
+  expect(dust.noteStellarWeights(Float32Array.of(0, 1, 0), 3)).toEqual({ first: 0, end: 3 });
+  expect(dust.noteStellarWeights(Float32Array.of(0, 1, 0, 0, 0), 5)).toEqual({ first: 3, end: 5 });
 });
 
 it('mirrors the uploaded weight span through shrink, regrowth and a shifted view', () => {
   const dust = new DustVolume();
   const w = Float32Array.of(9, 1, 0, 0, 1, 1).subarray(1);
-  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 0, end: 5 });
+  expect(dust.noteStellarWeights(w, 5)).toEqual({ first: 0, end: 5 });
   w.set([.5, 1, 0], 1);
-  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 1, end: 4 });
-  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 5, end: 0 });
-  expect(dust.noteLodWeights(w, 2)).toEqual({ first: 2, end: 0 });
-  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 2, end: 5 });
+  expect(dust.noteStellarWeights(w, 5)).toEqual({ first: 1, end: 4 });
+  expect(dust.noteStellarWeights(w, 5)).toEqual({ first: 5, end: 0 });
+  expect(dust.noteStellarWeights(w, 2)).toEqual({ first: 2, end: 0 });
+  expect(dust.noteStellarWeights(w, 5)).toEqual({ first: 2, end: 5 });
   w[0] = 0;
-  expect(dust.noteLodWeights(w, 5)).toEqual({ first: 0, end: 1 });
+  expect(dust.noteStellarWeights(w, 5)).toEqual({ first: 0, end: 1 });
 });

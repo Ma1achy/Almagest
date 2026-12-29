@@ -1,6 +1,8 @@
+import { POINT_BYTES, POINT_WORDS } from '../../src/generated/abi';
+import { packPoints } from '../../src/makers/galaxy/subsystems/points';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateGalaxyScene } from '../../src/makers/galaxy/procedural';
 import { sunPose } from '../../src/makers/galaxy/milky-way';
 import { defaultCamera, toUnifiedPinholeCamera } from '../../src/core/camera';
 import { populationWeights } from '../../src/makers/galaxy/scene/stellar-partition';
@@ -12,8 +14,8 @@ const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 
 describe('young cluster members', () => {
   it('resolves deeper with exposure and retains zero-weight slots on fade', () => {
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
-    const frame = new ClusterFrame(g.splats);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('milky_way')!.params);
+    const frame = new ClusterFrame(g.sources);
     const cam = {...defaultCamera(1280,800), orbitDistance: 100, zoom: 8};
     const co = new Float32Array(44);
     co[17] = 1000;
@@ -39,7 +41,7 @@ describe('young cluster members', () => {
   });
 
   it('keeps the same cluster split at the same eye regardless of the previous view', () => {
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('milky_way')!.params);
     const co = new Float32Array(44);
     co[17] = 1000; co[21] = 1; co[23] = 3; co[25] = 1; co[27] = 1;
     const base = toUnifiedPinholeCamera({...defaultCamera(1280,800), orbitDistance: 100, zoom: 8});
@@ -47,10 +49,10 @@ describe('young cluster members', () => {
     // Yaw a little about the camera's own up axis, keeping the eye fixed.
     const turned: [number,number,number,number] = [x*c+z*n, y*c+w*n, z*c-x*n, w*c-y*n];
     const fly = (q: [number,number,number,number]) => ({...base, flyQuat: q});
-    const warm = new ClusterFrame(g.splats, g.structureCtx);
+    const warm = new ClusterFrame(g.sources, g.structureCtx);
     warm.update(fly(base.flyQuat!),7,detectionLimit(co,4),4.73,4,{co,area:1});
     warm.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
-    const cold = new ClusterFrame(g.splats, g.structureCtx);
+    const cold = new ClusterFrame(g.sources, g.structureCtx);
     cold.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(cold.activeCount).toBeGreaterThan(0);
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(cold.sources.map(s => s.lum1e6LsunR));
@@ -58,14 +60,14 @@ describe('young cluster members', () => {
     const step = (dx: number) => ({...fly(turned), flyPos: base.flyPos!.map((v,k) => k ? v : v+dx) as [number,number,number]});
     const near = step(.3);
     warm.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
-    const exact = new ClusterFrame(g.splats, g.structureCtx);
+    const exact = new ClusterFrame(g.sources, g.structureCtx);
     exact.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(exact.sources.map(s => s.lum1e6LsunR));
     expect(warm.activeCount).toBe(exact.activeCount);
     // A step beyond 1% of the range integrates a new column.
     const moved = step(3);
     warm.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
-    const fresh = new ClusterFrame(g.splats, g.structureCtx);
+    const fresh = new ClusterFrame(g.sources, g.structureCtx);
     fresh.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(fresh.activeCount).toBeGreaterThan(0);
     expect(fresh.sources.map(s => s.lum1e6LsunR)).not.toEqual(cold.sources.map(s => s.lum1e6LsunR));
@@ -73,7 +75,7 @@ describe('young cluster members', () => {
   });
 
   it('reopens obscured sightlines when the detector goes deeper at the same eye', () => {
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('milky_way')!.params);
     const camera = {...defaultCamera(1280,860), ...sunPose(0,0,40)};
     const update = (frame: ClusterFrame, electrons: number) => {
       const co = new Float32Array(44);
@@ -83,10 +85,10 @@ describe('young cluster members', () => {
       frame.update(camera, 7, detectionLimit(co,4), 4.73, 4, {co,area:6300});
       return frame.sources.map(s => s.lum1e6LsunR);
     };
-    const warm = new ClusterFrame(g.splats, g.structureCtx);
+    const warm = new ClusterFrame(g.sources, g.structureCtx);
     const shallow = update(warm, 1e3);
     const deep = update(warm, 1e11);
-    const fresh = new ClusterFrame(g.splats, g.structureCtx);
+    const fresh = new ClusterFrame(g.sources, g.structureCtx);
     expect(deep).toEqual(update(fresh, 1e11));
     expect(warm.activeCount).toBe(fresh.activeCount);
     expect(deep).not.toEqual(shallow);
@@ -95,7 +97,7 @@ describe('young cluster members', () => {
 
   it('keeps the same global share when invisible clusters compete for capacity', () => {
     const params = SCENARIO_BY_ID.get('milky_way')!.params;
-    const g = generateProceduralSplats(params);
+    const g = generateGalaxyScene(params);
     const camera = {...defaultCamera(3024,1890), ...sunPose(0,0,40)};
     camera.flyPos = [1.24,0,.02];
     const update = (frame: ClusterFrame, electrons: number) => {
@@ -109,9 +111,9 @@ describe('young cluster members', () => {
     // An arbitrarily deep detector forces complete sightlines at this eye.
     // In a fresh frame the finite detector may reject a first draw early.
     const DEPTH = 3000;
-    const cached = new ClusterFrame(g.splats, g.structureCtx);
+    const cached = new ClusterFrame(g.sources, g.structureCtx);
     update(cached, 1e22);
-    const cold = new ClusterFrame(g.splats, g.structureCtx);
+    const cold = new ClusterFrame(g.sources, g.structureCtx);
     expect(update(cold,DEPTH)).toEqual(update(cached,DEPTH));
     expect(cold.activeCount).toBe(cached.activeCount);
     const demand = cold['beams'].reduce((sum, value) => sum + value, 0);
@@ -119,8 +121,8 @@ describe('young cluster members', () => {
   });
 
   it('preserves each cluster budget independently of field-star normalization', () => {
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('spiral')!.params);
-    const frame = new ClusterFrame(g.splats);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('spiral')!.params);
+    const frame = new ClusterFrame(g.sources);
     const totals = frame.sources.map(s => s.lum1e6LsunR);
     const field = new Float32Array(16);
     const end = g.count + 1;
@@ -169,8 +171,8 @@ describe('young cluster members', () => {
 
   it.each(['spiral', 'milky_way', 'elliptical'])('conserves each donor in %s through zoom', id => {
     const params = SCENARIO_BY_ID.get(id)!.params;
-    const g = generateProceduralSplats(params);
-    const frame = new ClusterFrame(g.splats);
+    const g = generateGalaxyScene(params);
+    const frame = new ClusterFrame(g.sources);
     expect(frame.sources.length).toBeGreaterThan(0);
     const weights = new Float32Array(g.count + frame.members.capacity);
     for (const zoom of [1,4,20,1]) {
@@ -182,7 +184,7 @@ describe('young cluster members', () => {
       }
       for (const source of frame.sources) {
         const slot = source.slot;
-        const initial = softplus(g.splats[16*slot + Word.log_amp]!);
+        const initial = softplus(g.sources[16*slot + Word.log_amp]!);
         expect(weights[slot]! + resolved[slot]! / initial).toBeCloseTo(1,5);
         expect(source.lum1e6LsunR / initial).toBeGreaterThanOrEqual(.099999);
       }
@@ -190,8 +192,8 @@ describe('young cluster members', () => {
   });
 
   it('resolves more than sixteen ranks and follows the faint tail below ten solar luminosities', () => {
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('elliptical')!.params);
-    const frame = new ClusterFrame(g.splats);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('elliptical')!.params);
+    const frame = new ClusterFrame(g.sources);
     const brightest = frame.sources.reduce((a,b) => a.lum1e6LsunR > b.lum1e6LsunR ? a : b);
     const cam = {...defaultCamera(1280,800), orbitDistance: 5, zoom: 4000,
       panGal: [...brightest.center] as [number,number,number]};
@@ -248,8 +250,8 @@ describe('young cluster members', () => {
       expect(r[n - 1]!).toBeLessThanOrEqual(1);
     }
     // The unresolved field integrates to each record's luminosity.
-    const g = generateProceduralSplats(SCENARIO_BY_ID.get('spiral')!.params);
-    const sources = clusterUnresolvedSources(g.splats);
+    const g = generateGalaxyScene(SCENARIO_BY_ID.get('spiral')!.params);
+    const sources = clusterUnresolvedSources(g.sources);
     expect(sources.length).toBeGreaterThan(0);
     const s = [...sources].sort((a, b) => b.lum1e6LsunR - a.lum1e6LsunR)[0]!;
     const n = 48, ext = s.tidal.map(t => t * 1.02);
@@ -271,7 +273,7 @@ describe('young cluster members', () => {
 });
 
 it('keeps GPU member slots exact through fade, seed, relocation and buffer replacement', () => {
-  const frame = new ClusterFrame(generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).splats);
+  const frame = new ClusterFrame(generateGalaxyScene(SCENARIO_BY_ID.get('milky_way')!.params).sources);
   const camera = {...defaultCamera(1280, 800), orbitDistance: 100, zoom: 8};
   const memory = new Uint8Array(frame.members.buf.byteLength + 1024);
   const queue = { writeBuffer(_: GPUBuffer, offset: number, data: ArrayBuffer, start: number, length: number) {
@@ -283,8 +285,10 @@ it('keeps GPU member slots exact through fade, seed, relocation and buffer repla
     if (start) memory.fill(255);
     frame.update(camera, seed, limit, 4.73, 4);
     frame.upload(queue as GPUQueue, buffer, start);
-    const src = new Uint8Array(frame.members.buf.buffer, 0, frame.members.count * 64);
+    const packed = new Uint32Array(frame.members.count * POINT_WORDS);
+    packPoints(packed, frame.members.buf, 0, frame.members.count);
+    const src = new Uint8Array(packed.buffer);
     expect(src.length).toBeGreaterThan(0);
-    expect(src.every((b, i) => memory[start * 64 + i] === b)).toBe(true);
+    expect(src.every((b, i) => memory[start * POINT_BYTES + i] === b)).toBe(true);
   }
 });

@@ -92,7 +92,7 @@ export interface MeasuredGalaxy {
 }
 
 /** Galaxy Zoo-like arm classes mapped onto the engine's own core presets
- * (galaxy-presets.ts: grand-design `spiral`, `flocculent`) and the
+ * (engine/config.ts: grand-design `spiral`, `flocculent`) and the
  * multiple-arm value the Milky Way preset adopted. */
 const FREE_BY_CLASS = {
   grand: { armStrength: 0.86, armWidth: 0.28, flocc: 0.24 },
@@ -101,7 +101,7 @@ const FREE_BY_CLASS = {
 } as const;
 const BAR_BY_CLASS = { none: 0, weak: 0.45, strong: 0.92 } as const;
 
-/** Thin-disc splats are Gaussian in z with sigma 0.55 thick (stellar
+/** Thin-disc sources are Gaussian in z with sigma 0.55 thick (stellar
  * mixing 1, makers/galaxy/subsystems/diffuse-stellar.ts); the mean |z| of a Gaussian,
  * sqrt(2/pi) sigma, equals the exponential scale height. */
 export const THIN_HZ_PER_THICK = 0.55 * Math.sqrt(2 / Math.PI);

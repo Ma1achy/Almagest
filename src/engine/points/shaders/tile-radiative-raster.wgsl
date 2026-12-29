@@ -1,10 +1,10 @@
 // #import ./tile-sort.wgsl
 // #import ../../light/sky/hash.wgsl
 // #import ../../volume/shaders/packed-light.wgsl
-// #import ../../volume/shaders/dust-depths.wgsl
+// #import ../../volume/shaders/dust-knots.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
-@group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
+@group(0) @binding(1) var<storage, read> proj_prims: array<ProjectedPoint>;
 // Light and tau_V. One vec2 per pixel on live frames, the light packed; two otherwise.
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec2f>;
 @group(0) @binding(6) var<storage, read_write> fg_overdraw: array<f32>;
@@ -156,9 +156,9 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       let entry = tile_entries[tile_off + base + tid];
       let prim_idx = select(entry & TILE_PRIM_INDEX_MASK, entry, wide_tile_indices(obs.counts_pad.x));
       let pl = proj_prims[prim_idx];
-      sh_axes[tid] = pl.a_row2.xy;
-      sh_point[tid] = vec4f(pl.mu_qmax.xyz, pl.a_row2.w);
-      sh_flux_qmax[tid] = vec4f(pl.flux_arch.xyz, pl.mu_qmax.w);
+      sh_axes[tid] = pl.axes;
+      sh_point[tid] = vec4f(pl.footprint.xyz, pl.depth);
+      sh_flux_qmax[tid] = vec4f(pl.flux, pl.footprint.w);
     }
     workgroupBarrier();
     if (inside && !is_scatter_debug) {

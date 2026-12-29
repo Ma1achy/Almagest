@@ -1,20 +1,21 @@
 import { expect, it } from 'vitest';
+import { reuseBetween } from '../../src/app/measure/reuse';
 import { createFrameContext, displayGraph, type FrameBindings } from '../../src/engine/gpu/frame-graph';
 import { DustVolume, DV_ACC_DELAY } from '../../src/engine/volume/dust-volume';
 import { FrameRetention, type FrameInputs } from '../../src/engine/gpu/frame-retention';
 import { StellarUpload } from '../../src/makers/galaxy/scene/stellar-upload';
-import { SplatWork, SLOT_HEADER } from '../../src/engine/gpu/splat-work';
+import { PointWork } from '../../src/engine/gpu/point-work';
 import { UniformWrites } from '../../src/engine/gpu/uniform-writes';
 import { updateMeter } from '../../src/engine/gpu/exposure-progress';
 import { LookPass } from '../../src/engine/gpu/look';
 import { LOOKS, lookLevels } from '../../src/engine/camera/graph/looks';
-import { RADIATIVE_SPLAT_3D_BYTES } from '../../src/makers/galaxy/types';
-import { STELLAR_PATTERN_FLOATS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
+import { POINT_BYTES, SOURCE_FLOATS } from '../../src/makers/galaxy/types';
+import { STELLAR_PATTERN_FLOATS } from '../../src/engine/volume/stellar-volume';
 import { VOLUMETRIC_UNIFORM_FLOATS } from '../../src/engine/volume/volumetric-lighting';
 import bright from '../../src/engine/camera/shaders/telescope-bright.wgsl?raw';
 import './made-up-gpu';
 
-const size = 256, roots = 8192, pool = 32768, stars = 1024, slots = roots + pool + stars;
+const size = 256, fieldCount = 8192, stars = 1024, slots = fieldCount + stars;
 function frame() {
   const passes: string[] = [];
   let threads = 0, draws = 0, bytes = 0, pipe = '';
@@ -51,19 +52,18 @@ function frame() {
   } as unknown as FrameBindings;
   const ctx = createFrameContext(bindings, () => undefined, () => undefined);
   Object.assign(ctx, { width: size, height: size, tilesX: size/16, tilesY: size/16, numTiles: (size/16)**2,
-    tileField: true, runAutoExposure: true, displayTarget: () => ({}), activeSlots: slots,
+    tileField: true, runAutoExposure: true, displayTarget: () => ({}), activeSlots: slots, fieldCount,
     telescope: { metered: false, encode() { this.metered = true; pass.setPipeline('pinholeMeter'); pass.dispatchWorkgroups(size/16, size/8); } },
   });
   const volume = new Float32Array(VOLUMETRIC_UNIFORM_FLOATS);
   const keys: FrameInputs = {
-    meter: new Float32Array(72), obs: 1, march: 1, optics: 1, sky: 1, volume, clips: 1, splats: 1, fieldStars: 1, membersAt: 1, near: '', lut: 'r', lines: '', bend: null,
+    meter: new Float32Array(72), obs: 1, march: 1, optics: 1, sky: 1, volume, clips: 1, points: 1, fieldStars: 1, membersAt: 1, near: '', lut: 'r', lines: '', bend: null,
     field: '', cone: '', mean: '', placed: true, edits: 1, index: 1, view: [{ width: size }],
   };
-  const retained = new FrameRetention(), work = new SplatWork(), uniforms = new UniformWrites();
-  const buffer = {size: (slots+SLOT_HEADER)*4} as GPUBuffer;
+  const retained = new FrameRetention(), work = new PointWork(), uniforms = new UniformWrites();
+  const buffer = {size: (slots)*4} as GPUBuffer;
   work.allocate(slots);
-  work.scene(queue, buffer, empty, roots, pool, new Uint32Array(0));
-  const field = new StellarUpload(), records = new Float32Array(stars * RADIATIVE_SPLAT_3D_BYTES / 4);
+  const field = new StellarUpload(), records = new Float32Array(stars * SOURCE_FLOATS);
   const weights = new Float32Array(slots).fill(1, slots-stars);
   const rows = [80,64,72,36,28+STELLAR_PATTERN_FLOATS,12]
     .map(n => ({ dest: {} as GPUBuffer, data: new Uint32Array(n) }));
@@ -77,13 +77,12 @@ function frame() {
       for (const {dest, data} of [...rows, rows.at(-1)!]) queue.writeBuffer(dest, 0, data);
       queue.writeBuffer(rows[0]!.dest, 75*4, rows[0]!.data.subarray(75,76));
       queue.writeBuffer(buffer, 0, weights.subarray(slots-stars));
-      queue.writeBuffer(empty, 0, new Uint8Array(stars * RADIATIVE_SPLAT_3D_BYTES));
+      queue.writeBuffer(empty, 0, new Uint8Array(stars * POINT_BYTES));
       displayGraph.execute(enc, ctx);
     } else {
       for (const {dest, data} of rows) uniforms.write(queue, dest, 0, data);
-      field.write(queue, empty, slots-stars, records, stars, !refine);
+      field.write(queue, empty, 0, records, stars, !refine);
       work.upload(queue, buffer, weights, slots-stars, slots);
-      work.prepare(ctx, enc, queue, buffer, empty, 0, rows[0]!.data, keys.lut, true);
       retained.prepare(ctx, keys, refine, true);
       retained.execute(enc, ctx, () => true);
     }
@@ -116,7 +115,7 @@ it('counts a turn, two waiting frames and a new sample on the same 256 square de
   expect(a.draw(true, true)).toEqual(before);
   expect(b.passes.slice(0, 5)).toEqual(['raster', 'spill', 'scene', 'pinholeMeter', 'adapt']);
   expect({before, moving, settling}).toEqual({
-    before: {dispatches: 27, threads: 1675904, bytes: 84532, draws: 1},
+    before: {dispatches: 27, threads: 324224, bytes: 68148, draws: 1},
     moving: {dispatches: 27, threads: 324224, bytes: 320, draws: 1},
     settling: {dispatches: 18, threads: 240512, bytes: 0, draws: 1},
   });
@@ -126,7 +125,7 @@ it('invalidates clear/count/prefix/scatter/sort on any source, layout or binding
   const a = frame();
   const list = ['clear','cull','prefix','scatter','short','long'];
   const changes = {
-    obsCameraTilesCountsSeedMode: {obs: 2}, optics: {optics: 2}, splatsResidualsLodAndClusterUploads: {splats: 2},
+    obsCameraTilesCountsSeedMode: {obs: 2}, optics: {optics: 2}, pointAndClusterUploads: {points: 2},
     fieldStars: {fieldStars: 2}, near: {near: 'other'}, nearList: {nearList: new Float32Array(4)},
     dynamicEnd: {membersAt: 3}, lut: {lut: 'g'}, lines: {lines: 'lines'}, bentStars: {bend: new Float32Array(4)},
   };
@@ -140,6 +139,11 @@ it('invalidates clear/count/prefix/scatter/sort on any source, layout or binding
     a.ctx.b[group] = {} as GPUBindGroup;
     a.draw(); expect(a.passes).toEqual(expect.arrayContaining(list));
   }
+  const before = a.retained.inspect(a.ctx);
+  a.ctx.fieldCount--;
+  a.draw(); expect(a.passes).toEqual(expect.arrayContaining(list));
+  expect(reuseBetween(before, a.retained.inspect(a.ctx)).parts[0]!.reasons).toEqual(['field count']);
+  expect(a.draw()).toEqual({ dispatches: 0, threads: 0, bytes: 0, draws: 0 });
   a.ctx.b.dustVolume.flows.version++;
   a.draw(); expect(a.passes).toContain('cull');
   a.retained.reset(a.ctx); a.draw(); expect(a.passes).toContain('cull');
@@ -184,7 +188,7 @@ it('keeps body, sun view and items only with the same scene, clock, camera, flig
 
 it('refreshes front rays on body, clip, turbulence, volume, table, brick or emission changes even if only dust changed during encode', () => {
   const a = frame(); a.body.scene = {time: 1n}; a.draw();
-  for (const change of [() => { a.keys.volume![0] = 1; }, () => a.keys.march++, () => a.keys.clips++, () => a.vt.rowVersion++, () => a.keys.splats++,
+  for (const change of [() => { a.keys.volume![0] = 1; }, () => a.keys.march++, () => a.keys.clips++, () => a.vt.rowVersion++, () => a.keys.points++,
     () => { a.vt.version = 'new'; }, () => { a.ctx.b.rasterBg = []; }, () => { a.flags.deposited = true; }]) {
     a.draw(); expect(a.passes).not.toContain('front');
     change(); a.draw(); expect(a.passes).toContain('front');
@@ -239,7 +243,7 @@ it('keeps the order of point additions and restores the exact squared radius bef
   const add = (a: number, b: number) => Math.fround(a+b);
   const big = 2**24;
   expect(add(add(big, 1), 1)).not.toBe(add(big, add(1, 1)));
-  expect(bright.match(/proj_prims\[idx\]\.mu_qmax\.w = -pl\.mu_qmax\.w;/g)).toHaveLength(2);
-  expect(bright.indexOf('pl.mu_qmax.w = -pl.mu_qmax.w;')).toBeGreaterThan(0);
-  expect(bright.indexOf('pl.mu_qmax.w = -pl.mu_qmax.w;')).toBeLessThan(bright.indexOf('if (pl.mu_qmax.w <='));
+  expect(bright.match(/proj_prims\[idx\]\.footprint\.w = -pl\.footprint\.w;/g)).toHaveLength(2);
+  expect(bright.indexOf('pl.footprint.w = -pl.footprint.w;')).toBeGreaterThan(0);
+  expect(bright.indexOf('pl.footprint.w = -pl.footprint.w;')).toBeLessThan(bright.indexOf('if (pl.footprint.w <='));
 });

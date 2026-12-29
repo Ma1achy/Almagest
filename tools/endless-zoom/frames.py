@@ -71,11 +71,11 @@ class Sky:
             if not len(X): continue
             tp = p if j == k or f >= 1 else self.page(k)                      # the wider page knows the dust all over the picture
             i = np.clip(((p.x[ok] / tp.k * tp.h) + tp.w / 2).astype(int), 0, tp.w - 1); l = np.clip((tp.h / 2 - p.y[ok] / tp.k * tp.h).astype(int), 0, tp.h - 1); u = np.clip(np.log(r * self.pc) / np.log(30000) * (KN - 1), 0, KN - 1.001); m = u.astype(int); g = u - m
-            t = tp.tau[l, i, m] * (1 - g) + tp.tau[l, i, m + 1] * g; F = F * np.exp(-np.minimum(t[:, None] * self.k_ext, 60)) * (w / px**2 * scale); splat(out, X, Y, F, sigma); n += len(X)
+            t = tp.tau[l, i, m] * (1 - g) + tp.tau[l, i, m + 1] * g; F = F * np.exp(-np.minimum(t[:, None] * self.k_ext, 60)) * (w / px**2 * scale); deposit(out, X, Y, F, sigma); n += len(X)
         return out, n
 
 
-def splat(out, X, Y, F, sigma):
+def deposit(out, X, Y, F, sigma):
     """A small Gaussian of unit sum at each place."""
     H, W = out.shape[:2]; R = 3; bx, by = np.floor(X).astype(int), np.floor(Y).astype(int); o = np.arange(-R, R + 1); gx = np.exp(-.5 * ((bx[:, None] + o + .5 - X[:, None]) / sigma)**2); gy = np.exp(-.5 * ((by[:, None] + o + .5 - Y[:, None]) / sigma)**2); gx /= gx.sum(1, keepdims=True); gy /= gy.sum(1, keepdims=True)
     for j in range(2 * R + 1):

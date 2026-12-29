@@ -34,10 +34,10 @@ async function scene(id, survey) {
 }
 const frame = (st, pose, obs) => draw(st.params, pose, obs ?? st.obs, false, false, false, undefined, undefined, false, null, true);
 async function settle(st, pose, n = 6) {
-  for (let i = 0; i < n; i++) { const f = frame(st, pose); await idle(); if (i >= 1 && !f?.hierarchy?.spawnsThisFrame) break; }
+  for (let i = 0; i < n; i++) { frame(st, pose); await idle(); if (i >= 1) break; }
 }
-// The session's own refining test (renderer-session.ts frame()): LOD spawns, the dust mean, star budget / fade-in.
-const refining = t => !t || t.hierarchy?.spawnsThisFrame > 0 || Boolean(t.dustAccumulating) || Boolean(t.starfield?.budgetExhausted) || Boolean(t.starfield?.fadingIn);
+// The session's own refining test (renderer-session.ts frame()): the dust mean, star budget / fade-in.
+const refining = t => !t || Boolean(t.dustAccumulating) || Boolean(t.starfield?.budgetExhausted) || Boolean(t.starfield?.fadingIn);
 // Hold a pose until the vt tree is built, nothing refines for 3 frames in a row and the march mean has 16 frames;
 // then draw once more and grab in the same task (the canvas's current texture, before it is presented).
 let lastHold = null;
