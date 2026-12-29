@@ -7,11 +7,12 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Answer, AnswerFault } from '../../../../universe/address/faces';
 import type { LightOf } from '../../../../makers/shared/light/gives';
 import type { Sound, SoundHit } from '../../../sound/gives';
-import { visibleBands } from '../../matter/surface/answers';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { depthColour, keyed } from './sense';
 import { heatColour } from './heat';
 import { exitanceAt } from './exitance';
 
+const SEEN: Bands = { channels: PAINT_UM.map(um => [[um, 1]]), z: 0 };
 export const PICTURE_SENSES = ['eye', 'echo', 'warmth', 'laser'] as const;
 export type PictureSense = typeof PICTURE_SENSES[number];
 export interface View { readonly fromM: Vec3; readonly forward: Vec3; readonly up: Vec3; readonly width: number; readonly height: number; readonly fovRad: number; readonly reachM: number; readonly cellM: number; readonly heightM: number }
@@ -93,7 +94,7 @@ function pixelOf(sound: Sound, light: Answer<LightOf>, view: View, hit: SoundHit
   else pixel.warmth = warm.value.value;
   const row = sound.matterOf(hit, heightM);
   const local = light.ok ? light.value.at({ direction: unit(hit.atM), heightM, cellM: view.cellM }) : light;
-  const incident = local.ok ? local.value.incident({ direction: unit(hit.atM), heightM, cellM: view.cellM }, visibleBands) : local;
+  const incident = local.ok ? local.value.incident({ direction: unit(hit.atM), heightM, cellM: view.cellM }, SEEN) : local;
   if (!row.ok) said('eye', row.error);
   else if (!incident.ok) said('eye', incident.error);
   else {

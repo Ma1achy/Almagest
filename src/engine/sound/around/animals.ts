@@ -3,7 +3,7 @@ import { unit, type Vector3 } from '../../../core/math/vec';
 import { SOUND_RECORDS } from '../../../makers/shared/sound/records/catalogue';
 import type { SoundRecord } from '../../../makers/shared/sound/records/form';
 import type { PlaceSpecies } from '../../../makers/life/biospheres/web';
-import { cellsOf } from '../../simulate/solid/cells';
+import { faceOf } from '../../../core/math/geometry/cube';
 import { directionAway, farM, heard, placedM, quiet, ringFarM, saidOf, type Around, type Layer, type Sounding } from './here';
 
 const NEAR_M = 40, OUT_M = 300, MOST_APART = 6, CELL_M = 16, SPECIES_FAR = 3;
@@ -32,7 +32,9 @@ interface Caller { readonly species: PlaceSpecies; readonly voice: Voice; readon
 
 function nearCallers(here: Around, kinds: readonly { species: PlaceSpecies; voice: Voice }[], level: number, groundM: (d: Vector3) => number | undefined): Caller[] {
   const n = 2 ** level, out: Caller[] = [];
-  cellsOf(unit(here.walker.atM), NEAR_M, here.radiusM, n, (face, i, j) => {
+  const under = faceOf(unit(here.walker.atM)), across = Math.ceil(NEAR_M / CELL_M) + 1;
+  const atI = Math.floor((under.u + 1) / 2 * n), atJ = Math.floor((under.v + 1) / 2 * n), face = under.face;
+  for (let i = Math.max(0, atI - across); i <= Math.min(n - 1, atI + across); i++) for (let j = Math.max(0, atJ - across); j <= Math.min(n - 1, atJ + across); j++) {
     for (const { species, voice } of kinds) {
       const name = species.record.id, cell = inCell(byName(here.seed, 'stand', `${here.address} ${name}`), 'stand', face, level, i, j);
       const mean = species.densityPerM2 * species.activity * CALLING * CELL_M ** 2;
@@ -47,7 +49,7 @@ function nearCallers(here: Around, kinds: readonly { species: PlaceSpecies; voic
         if (awayM <= NEAR_M) out.push({ species, voice, atM, awayM, seed: inCell(cell, 'individual', face, level, i, j, k) });
       }
     }
-  });
+  }
   return out.sort((a, b) => a.awayM - b.awayM || a.seed - b.seed);
 }
 

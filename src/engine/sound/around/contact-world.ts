@@ -10,8 +10,7 @@ import { localMedium } from '../local-medium';
 import { surfaceOf, type Surface } from '../room/surface';
 import { standingFrame } from '../room';
 import type { SoundWorld, RayHit } from '../world';
-import type { Around } from './here';
-import type { Substances } from '../../../session/substances/gives';
+import type { Around, Substances } from './here';
 
 // source: PRIOR: a ray of sound is followed no farther than this, and past it the way is open.
 const MOST_RAY_M = 200;

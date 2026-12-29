@@ -1,6 +1,6 @@
 import { cross, len, scale, unit, add, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import type { Answer, AnswerFault } from '../../../universe/address/faces';
+import type { Answer, AnswerFault, Face, Faces } from '../../../universe/address/faces';
 import type { PlaceKey } from '../../../universe/address/place-key';
 import type { Moment } from '../../../universe/time/clock';
 import type { Life } from '../../../makers/life/biospheres/gives';
@@ -8,10 +8,12 @@ import type { Waters } from '../../../makers/land/waters/gives';
 import type { Weather } from '../../../makers/land/weather/gives';
 import type { Peoples } from '../../../makers/built/settlements/gives';
 import type { Vehicles } from '../../../makers/built/vehicles/gives';
-import type { Substances } from '../../../session/substances/gives';
-import type { Ground } from '../../../kinds/land/planet/land/ground/gives';
 import type { Contact } from '../../simulate/solid/gives';
 import type { SoundKind, SoundMake } from '../room/faces';
+
+type Given<F extends keyof Faces> = Faces[F] extends Face<infer T> ? T : never;
+export type Substances = Given<'substances'>;
+export type Ground = Given<'ground'>;
 
 export interface Walker {
   readonly atM: Vec3;
