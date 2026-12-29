@@ -9,7 +9,7 @@ import {
   driveThrustN,
 } from './constants';
 import type { Measured, NumberRange } from './designs';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 // source: owner's brief part 3 & star-life-2 item 7: living Astrophage rotary drum thruster (0.4 m diameter, 0.2 m long, 0.5 mm gap, ~100 rpm -> ~2.2 g, CO2-band lure lamp behind front plate, open rear 25.984 um exhaust).
 export type DrumNumberKey =
@@ -128,10 +128,10 @@ export function evaluateDrumEngine(design: DrumEngineDesign = DRUM_ENGINE_DESIGN
 }
 
 export interface DrumFrame3 {
-  readonly x: Vec3;
-  readonly y: Vec3;
-  readonly z: Vec3;
-  readonly p: Vec3;
+  readonly x: V3;
+  readonly y: V3;
+  readonly z: V3;
+  readonly p: V3;
 }
 
 export type DrumProfile = readonly (readonly [radiusM: number, zM: number])[];
@@ -146,7 +146,7 @@ export interface DrumSolidSink {
     smoothAngleRad: number,
     materialIndex: number,
   ): void;
-  rod(start: Vec3, end: Vec3, radiusM: number, sides: number, materialIndex: number): void;
+  rod(start: V3, end: V3, radiusM: number, sides: number, materialIndex: number): void;
 }
 
 export interface DrumMaterialPalette {

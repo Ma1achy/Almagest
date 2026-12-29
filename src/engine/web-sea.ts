@@ -2,7 +2,7 @@ import type { Vec3 } from '../core/frames';
 import type { LatticeCell } from '../universe/interface';
 import { octantOf, parentOf, standNumber, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../universe/stands';
 import { Shape } from './flat-scene';
-import { growFrom, lightBits } from './growth';
+import { growFrom } from './growth';
 import { lightStrength, MARK_STRIDE, packFormColour, STANDS_SLOT, type GrowsFrom } from './web-tree';
 
 export interface SeaBlock { slot: number; words: Uint32Array; count: number; number: number; lightSun: number; space: number; lo: Vec3; hi: Vec3 }
@@ -22,12 +22,12 @@ const nameOf = ({ level, cell }: LatticeCell) => `${level}/${cell.join('/')}`;
 // source: hosts.ts STRAY and the pulls of seed 1, no halo lies further than this from its early place, Mpc
 const PULL_MPC = 40;
 
-const looks = new Map<number, Stood & { sizePx: number; strength: number; light: number }>();
+const looks = new Map<number, Stood & { sizePx: number; strength: number }>();
 function lookOf(level: number) {
   let look = looks.get(level);
   if (!look) {
     const stood = stoodFor(level), each = stood.number * (tileMpc(level) / 2 / standsSide(level)) ** 3;
-    looks.set(level, look = { ...stood, strength: lightStrength(stood.lightSun / stood.number), light: lightBits(stood.lightSun / stood.number * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
+    looks.set(level, look = { ...stood, strength: lightStrength(stood.lightSun / stood.number), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
   }
   return look;
 }
@@ -115,7 +115,7 @@ export class WebSea {
       words[at + 3] = packFormColour(form, look.strength);
       words[at + 7] = space;
       floats[at + 8] = floats[at + 9] = look.sizePx;
-      words[at + 10] = (Shape.square | look.light) >>> 0;
+      words[at + 10] = Shape.square;
       const from = parent && this.stoodAt(parent, share.map((s, a) => (s + (tile.cell[a]! & 1)) / 2) as Vec3);
       if (from) growFrom(floats, words, at, inUnits(from), bornS!);
       for (const point of from ? [own, from] : [own]) for (let a = 0; a < 3; a++) {

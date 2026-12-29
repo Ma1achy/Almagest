@@ -9,25 +9,12 @@ export const NONE = 0xffffffff;
 /** The same in the 16 bits a material row has for it. */
 export const NONE16 = 0xffff;
 
-export interface SolidHeat {
-  heldJKgK: number;
-  ledWMK: number;
-  expansionPerK?: number;
-}
-export interface Bed {
-  bearingPa: number;
-  pieceM: number;
-  rattleShare: number;
-  softensAtK?: number;
-}
 export interface Solid {
   densityKgM3: number;
   youngPa: number;
   poisson: number;
   lossFactor: number;
   flowResistivityPaSM2?: number;
-  heat: SolidHeat;
-  bed: Bed | null;
 }
 export interface SolidBody extends Solid {
   looseHeap: boolean;

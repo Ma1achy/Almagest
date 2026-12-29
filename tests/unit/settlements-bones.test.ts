@@ -91,7 +91,7 @@ function emptyReading(eye: Eye): FrameReading {
     asked: 0,
     choices: [],
     chosen: {},
-    late: [], coming: 0,
+    late: [],
     faults: [],
     over: 0,
     bytes: 0,

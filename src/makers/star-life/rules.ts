@@ -17,8 +17,7 @@ import {
   type CellKind,
 } from './constants';
 import { FOUND, GAS_AT_SUN_PER_CM3, LEAVE, reachM, shareThatArrives } from './dust';
-import { legInSystem, voyage } from './flight';
-import { longerThanStraight, straightFlightS } from './flown';
+import { legInSystem, voyage, wayOutM } from './flight';
 import { clampRange, expExact, exponentialWait, lnExact, sqrtExact, unitDraw, wordHash } from './random';
 
 export type Stage = 'none' | 'early' | 'bloom' | 'collapse';
@@ -107,24 +106,15 @@ function portedRound(star: RuleStar, world: RuleWorld, survivalShare: number, { 
 // source: STAR-LIFE.md part 2 and "Born in Fire" 6.2: a cell feeds until it is full, divides, carries both cores to the carbon, and two go home on what is left
 function ownRound(star: RuleStar, world: RuleWorld, survivalShare: number, { cell }: Laws): Round {
   const luminosityW = star.L * SOLAR.luminosityW, orbitM = world.au * PHYSICS.astronomicalUnitM, from = { starMassKg: star.M * SOLAR.massKg, starRadiusM: star.Rs * SOLAR.radiusM };
-  const straightS = straightFlightS(orbitM), longer = longerThanStraight(), out = legInSystem({ ...from, fullness: 1, durationS: longer.out * straightS }, cell), back = legInSystem({ ...from, fullness: out.fullnessLeft / 2, durationS: longer.back * straightS }, cell);
+  const out = legInSystem({ ...from, fullness: 1, stretchesM: wayOutM(luminosityW, orbitM) }, cell), back = legInSystem({ ...from, fullness: out.fullnessLeft / 2, stretchesM: [orbitM] }, cell);
   const feed = (1 - back.fullnessLeft) * feedDays(luminosityW, from.starRadiusM, 0, cell), flight = out.durationS / PHYSICS.dayS, flightBack = back.durationS / PHYSICS.dayS, days = flight + flightBack + feed + LAW.divide + LAW.quarry;
   return { flight, flightBack, feed, days, rate: paceOf(survivalShare, days), outJ: out.spentJ, backJ: back.spentJ, fullOut: 1, fullBack: back.fullnessLeft };
 }
 
 // source: cloud/star-life, old/rules.ts and old/cell.ts
 export const PORTED: Laws = { cell: FIRST_PASS_CELL, live: [0.512, 0.545], dose: 0.06, held: [0.05, 0.10], holdsAtHome: false, leastLift: 0.45, mostLift: 2.2, round: portedRound };
-// source: `dose`: design, "Born in Fire" 16.2: any nitrogen one can measure is deadly, and the 3.5 % of Venus kills; the value within that is free. `leastLift`: an empty shell that eats 2 F and is pushed by F hovers down to a lift of a half. `held` is free
-export const OWNERS: Laws = { cell: ASTROPHAGE_CELL, get live() { const share = bookSurvival(); return [share, share] as const; }, dose: 1e-4, held: [0.0006, 0.0018], holdsAtHome: true, leastLift: 0.5, mostLift: Infinity, round: ownRound };
-
-// source: cloud/star-life, old/rules.ts: how much of a star a mat covers before it crowds itself out
-const CROWD = { least: 0.12, more: 0.30, power: 1.3 }, USUAL_CROWD = CROWD.least + CROWD.more / (1 + CROWD.power);
-// source: set so that the pace is the book's: the Sun 1 % dimmer after 9 years and 5 % after 20, as told by thescience360.com and projecthailmary.net, not read in the novel itself; of a star of the usual crowding
-export const BOOK = { years: [9, 20], cover: [0.01, 0.05], crowd: USUAL_CROWD } as const;
-export const bookRate = (): number => grown(BOOK.cover[0], BOOK.crowd, 1, BOOK.cover[1]) / (BOOK.years[1] - BOOK.years[0]);
-export const bookStart = (): number => logisticCover(BOOK.cover[0], BOOK.crowd, bookRate(), -BOOK.years[0]);
-let survival: number | undefined;
-export const bookSurvival = (): number => survival ??= expExact(bookRate() * ownRound(SOL, SOL.worlds[1]!, 1, OWNERS).days / 365.25) / 2;
+// source: `dose`: design, "Born in Fire" 16.2: any nitrogen one can measure is deadly, and the 3.5 % of Venus kills; the value within that is free. `leastLift`: an empty shell that eats 2 F and is pushed by F hovers down to a lift of a half. `live` and `held` are free
+export const OWNERS: Laws = { cell: ASTROPHAGE_CELL, live: [0.92, 0.96], dose: 1e-4, held: [0.0006, 0.0018], holdsAtHome: true, leastLift: 0.5, mostLift: Infinity, round: ownRound };
 
 export function carbon(world: RuleWorld): number {
   const areaM2 = 4 * Math.PI * world.R * world.R;
@@ -196,7 +186,7 @@ export function course(
   const world = star.worlds[quarryIndex]!;
   const survivalShare = laws.live[0] + (laws.live[1] - laws.live[0]) * unitDraw(seed, star.id, 1);
   const cycle = laws.round(star, world, survivalShare, laws);
-  const cap = CROWD.least + CROWD.more * unitDraw(seed, star.id, 2) ** CROWD.power;
+  const cap = 0.12 + 0.30 * unitDraw(seed, star.id, 2) ** 1.3;
   const firstCover = LAW.landing / cellCountForCover(1, star.Rs * SOLAR.radiusM, laws.cell);
   const carbonLostPerYearKg =
     cellCountForCover(cap, star.Rs * SOLAR.radiusM, laws.cell) *

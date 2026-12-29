@@ -398,5 +398,5 @@ describe('field register integration', () => {
       expect(Math.abs(a - b), id).toBeLessThan(1e-5);
     }
     expect(readField(fieldOf('ground.rock'), left)).toEqual(readField(fieldOf('ground.rock'), right));
-  }, 240000);
+  }, 60000);
 });

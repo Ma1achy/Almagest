@@ -49,7 +49,6 @@ export interface FrameReading {
   /** How many were chosen, by level. */
   chosen: Record<string, number>;
   late: string[];
-  coming: number;
   faults: string[];
   over: number;
   bytes: number;

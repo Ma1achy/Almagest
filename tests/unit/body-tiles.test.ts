@@ -5,21 +5,19 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { bodyStrips, BodyTiles } from '../../src/engine/body/tiles';
 import { groundTrace, listedTrace, shortTrace, sortCode, TILE_LIST, tileFlags } from '../../src/engine/body/tile-code';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { LivingPass } from '../../src/kinds/planet/living/pass';
 import { LivingRows } from '../../src/kinds/planet/living/living';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
 import { systemFrames } from '../../src/engine/body/scene';
 import { place, sphere } from '../body/poses';
-import { bodyFrame } from '../../src/engine/body/frame';
-import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
-import type { Bands } from '../../src/core/bands';
+import { BALL_FLOATS, bodyFrame, type Bands } from '../../src/engine/body/frame';
 import { parts } from './engine/trace-parts';
 import { inlined } from './engine/inlined';
 import { defaultCamera } from '../../src/core/camera';
 import { opticalView, repeatOptics } from '../../src/engine/gpu/optical-frame';
-import type { FrameTelemetry } from '../../src/engine/frame-telemetry';
+import type { FrameTelemetry } from '../../src/engine/renderer';
 import { ladder, ladderGroups, groupZero } from '../../tools/perf/body-ladder';
 
 const bare = markedTrace();

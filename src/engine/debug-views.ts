@@ -1,6 +1,5 @@
 import type { OctreeChannel, ShaderDebugMode } from '../makers/galaxy/types';
 import { KERNEL, STOP } from './volume/ray-record';
-import { freshViews, onBareOf, type OnBare } from './view-forms';
 
 /** Whose levels a view can show: each host of the picture and each kind of thing. */
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',
@@ -32,13 +31,11 @@ export interface View {
   /** A live one that is made of lines, marks and letters, by the flat renderer. */ flat?: boolean;
   levels?: LevelView;
   /** The bare engine in place of the photograph. */ bare?: boolean;
-  onBare?: OnBare;
   aliases?: string[];
 }
 
 function view(id: string, label: string, sentence: string, scale: string | string[] = '0 black, half the maximum pink, maximum yellow', more: Partial<View> = {}): View {
-  const onBare = onBareOf(id);
-  return { id, label, sentence, ...onBare && { onBare }, ...more, ...(typeof scale === 'string' ? { scale } :
+  return { id, label, sentence, ...more, ...(typeof scale === 'string' ? { scale } :
     { categories: scale, scale: scale.map((name, i) => i + ' ' + name + ' ' + colours[i]).join(', ') }) };
 }
 
@@ -110,7 +107,6 @@ export const views: readonly View[] = [
   view('points', 'Points per tile', 'Count point requests per tile.'),
   view('dropped', 'Dropped points', 'Count requests left unwritten in each tile.'),
   ...levelViews.map(name => view('levels/' + name, 'Levels: ' + name.replaceAll('-', ' '), 'Show the level chosen for each thing, and why.', 'One hue per level', { live: true, flat: true, levels: name, aliases: [name] })),
-  ...freshViews.map(([id, label, sentence, scale, onBare]) => view(id, label, sentence, scale, { bare: true, onBare })),
 ];
 /** Read once, when asked for; nothing of it stays on. */
 export const isSnapshot = (v: View) => v.mode === undefined && !v.channel && !v.live && !v.bare;

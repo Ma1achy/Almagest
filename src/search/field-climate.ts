@@ -1,5 +1,4 @@
-import { REACH, cellOf, finerClimate, type Globe } from '../kinds/planet/living/globe';
-import { broadGroundM } from '../kinds/planet/living/broad-ground';
+import { REACH, broad, cellOf, finerClimate, large, type Globe } from '../kinds/planet/living/globe';
 import { gridOf, sampleClimateAt, type ClimateSample } from '../makers/land/climate';
 import { entries, log, share, type Field } from './field';
 import type { FieldSite } from './field-site';
@@ -16,7 +15,7 @@ function sampleOf(s: FieldSite): ClimateSample | undefined {
   if (hit) return hit;
   const l = s.living();
   const elevationM = l
-    ? broadGroundM(l.planet, l.globe, dir)
+    ? broad(large(l.planet, dir), l.globe.shore, l.planet)
     : gridOf(c.solution.cellsAFace).read(c.solution.heightM, dir[0], dir[1], dir[2]);
   const finer = l && finerClimate(l.globe, dir);
   const sample = sampleClimateAt(c, dir, elevationM, s.time, finer);
@@ -51,7 +50,7 @@ const seasonFields: readonly Field[] = [
   seasonal('physics', 'seasonSnow', 'Snow cover', 'share', s => sampleOf(s)?.snowCover,
     ['planet.seasonWarmth', 'planet.seasonRain'], share),
   seasonal('physics', 'snowPack', 'Snow pack', 'kg/m²', s => sampleOf(s)?.snowKgM2,
-    ['planet.seasonWarmth', 'planet.seasonRain'], log),
+    ['planet.seasonWarmth', 'planet.seasonRain'], [0, 300]),
   seasonal('physics', 'glacierIce', 'Permanent ice cover', 'share', s => sampleOf(s)?.glacierIce,
     ['planet.snowPack', 'planet.warmestMonth'], share),
   seasonal('physics', 'seaIce', 'Sea ice cover', 'share', s => sampleOf(s)?.seaIce,

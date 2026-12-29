@@ -60,9 +60,6 @@ export function checkPoint(host: FieldHost, p: FieldPoint) {
   if (p.depthBar !== undefined && !(p.depthBar > 0 && Number.isFinite(p.depthBar))) {
     broken('a pressure depth is positive, in bar');
   }
-  if (p.depthM !== undefined && !(p.depthM >= 0 && Number.isFinite(p.depthM))) {
-    broken('a depth below the surface is non-negative, in metres');
-  }
   const level = p.groundLevel;
   if (level !== undefined && (!Number.isInteger(level) || level < 0 || !host.body() || level > finestLevel(host.body()!.radius))) {
     throw new RangeError('Choose a terrain level made on this body');

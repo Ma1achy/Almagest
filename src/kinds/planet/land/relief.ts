@@ -376,12 +376,3 @@ export function matter(w: World, d: V3, s: Sheet, i: number, rise: V3, texel: nu
   const k = clamp(0.045 * Math.exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
   out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
 }
-
-export function heightsOf(w: World, radiusM: number): (d: V3, cellM: number) => number {
-  const kept = new Map<string, Float64Array>(), side = CELLS + 1;
-  return (d, cellM) => {
-    const level = Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / cellM))), n = CELLS / 2 * 2 ** level, { face, u, v } = faceOf(d), x = Math.min((u + 1) * n, 2 * n - 1e-6), y = Math.min((v + 1) * n, 2 * n - 1e-6), i = Math.floor(x / CELLS), j = Math.floor(y / CELLS), key = `${level}/${face}/${i}/${j}`;
-    let h = kept.get(key); if (!h) kept.set(key, h = sheet(w, face, level, i * CELLS, j * CELLS, side, side).h as Float64Array);
-    const p = Math.floor(x) - i * CELLS, q = Math.floor(y) - j * CELLS, a = x - Math.floor(x), b = y - Math.floor(y), o = q * side + p; return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
-  };
-}

@@ -176,7 +176,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
   // Planets of gas with moons of their own discs were made beyond the snow line, also those that came nearer since: their moons are half ice.
   const add = (mass: number, a: number, e: number, inc: number, stuff: 'rock' | 'ice' | 'soot', k: number) => {
     const rho = stuff === 'rock' ? 3300 : 1900;
-    if (!(a * (1 + e) < .42 * hold && a > 2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 1 / 3)) || !(mass > 1e13)) return;
+    if (!(a * (1 + e) < .42 * hold && a > 2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * p.radius ** 3) / rho, 1 / 3)) || !(mass > 1e13)) return;
     const orbit = { a: roundTo(a), e: roundTo(e), inc: roundTo(inc), node: roundTo(TAU * sub.u(2, k, 2)), peri: roundTo(TAU * sub.u(2, k, 3)), phase: roundTo(sub.u(2, k, 4)) }, m = mass / EARTH_KG;
     const base = { id: '', name: '', kind: 'moon' as const, about: p.id, orbit, mass: roundTo(mass), temperature: 0, day: kepler3(orbit.a, p.mass + mass), tilt: 0, lean: 0, turn: 0, locked: true, seed: childOf(p.seed!, 'body', k) };
     if (stuff === 'soot' || mass < 5e18) { out.push({ ...base, make: stuff, radius: roundTo(pow(3 * mass / (4 * Math.PI * 1600), 1 / 3)), warmth: p.warmth, air: 0 }); return; }
@@ -202,7 +202,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
   } else if (sub.u(1, 0, 7) < chances.capture) for (let k = 0; k < 2; k++) add(ten(16 + .6 * sub.n(1, 40 + k, 0)), p.radius * (2.8 + 5 * sub.u(1, 40 + k, 1)), rayleigh(sub.u(2, k, 0), .008), rayleigh(sub.u(2, k, 1), .02), 'soot', k);
   if (chances.rings) {
     // Rings lie inside the distance where the planet's pull tears loose grains apart. One set in five is bright.
-    const icy = p.warmth < 150, rho = icy ? 540 : 1500, outer = Math.min(2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 1 / 3), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
+    const icy = p.warmth < 150, rho = icy ? 540 : 1500, outer = Math.min(2.456 * p.radius * pow(3 * p.mass / (4 * Math.PI * p.radius ** 3) / rho, 1 / 3), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
     if (outer > 1.1 * inner) p.ring = { inner: roundTo(inner), outer: roundTo(outer), depth: roundTo(ten(bright ? -.1 + .3 * sub.n(1, 0, 9) : -4.5 + 1.8 * sub.u(1, 0, 10)), 3), ice: icy ? bright ? .95 : .25 : 0, seed: Math.floor(sub.u(1, 0, 12) * 65536) };
   }
   out.sort((a, b) => a.orbit!.a - b.orbit!.a);
@@ -298,6 +298,6 @@ function guests(c: Chance, s: StarSystem, about: string, letter: number, watts: 
     const q = Math.max(least, warm * power(c.u(S.comet, k + 1, 0), .3, 2.5, .5)), Q = Math.max(q * 4, far * (.2 + .7 * c.u(S.comet, k + 1, 1))), r = 1e3 * power(c.u(S.comet, k + 1, 2), 1, 20, -1.5);
     if (Q > room(s, about)[1]) continue;
     const orbit = { a: roundTo((q + Q) / 2), e: roundTo((Q - q) / (Q + q)), inc: roundTo(acos(1 - (c.u(S.comet, k + 1, 3) < .7 ? .1 : 2) * c.u(S.comet, k + 1, 4))), node: roundTo(TAU * c.u(S.comet, k + 1, 5)), peri: roundTo(TAU * c.u(S.comet, k + 1, 6)), phase: roundTo(c.u(S.comet, k + 1, 7)) };
-    s.bodies.push({ seed: childOf(s.spec.seed, 'body', COMETS + 16 * letter + k), id: `${about}c${k + 1}`, name: `Comet ${k + 1}`, kind: 'comet', make: 'soot', about, orbit, mass: roundTo(4 / 3 * Math.PI * det.whole(r, 3) * 500), radius: roundTo(r), temperature: 0, day: roundTo(Math.max(3600 * ten(1.1 + .3 * c.n(S.comet, k + 1, 0)), shortestDay(4 / 3 * Math.PI * det.whole(r, 3) * 500, r))), tilt: roundTo(acos(1 - 2 * c.u(S.comet, k + 1, 8))), lean: 0, turn: 0, locked: false, warmth: roundTo(balance(watts / SUN_W, orbit.a / AU, .04, 0), 4), air: 0 });
+    s.bodies.push({ seed: childOf(s.spec.seed, 'body', COMETS + 16 * letter + k), id: `${about}c${k + 1}`, name: `Comet ${k + 1}`, kind: 'comet', make: 'soot', about, orbit, mass: roundTo(4 / 3 * Math.PI * r ** 3 * 500), radius: roundTo(r), temperature: 0, day: roundTo(Math.max(3600 * ten(1.1 + .3 * c.n(S.comet, k + 1, 0)), shortestDay(4 / 3 * Math.PI * r ** 3 * 500, r))), tilt: roundTo(acos(1 - 2 * c.u(S.comet, k + 1, 8))), lean: 0, turn: 0, locked: false, warmth: roundTo(balance(watts / SUN_W, orbit.a / AU, .04, 0), 4), air: 0 });
   }
 }

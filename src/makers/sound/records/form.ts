@@ -2,7 +2,6 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import type { SoundEventKind } from '../events';
 import type { LawId } from '../laws';
 import type { BodyShape, Numbers } from '../making';
-import { FRICTION_SOUND_SHARE } from '../power';
 import { drawFour } from '../time';
 
 export interface Range { readonly value: number; readonly min: number; readonly max: number; readonly unit: string }
@@ -57,17 +56,13 @@ export function varyRecord(record: SoundRecord, seed: number, amount: number, id
   return { ...record, id, causes, parts };
 }
 
-// source: p goes as the root of a share of power and of thrust (NASA SP-8072), and as the lift of wings and the speed of a blow themselves.
-const LOUDNESS = [['soundShare', 0.5], ['loudPa', 1], ['liftKg', 1], ['thrustN', 0.5], ['speedMs', 1]] as const;
+const LOUDNESS = ['loudPa', 'speedMs', 'thrustN'] as const;
 const between = (a: number, b: number, t: number) => a > 0 && b > 0 ? a * (b / a) ** t : a + (b - a) * t;
 const meet = (a: Numbers, b: Numbers, t: number): Numbers => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(name => [name, between(a[name] ?? b[name]!, b[name] ?? a[name]!, t)]));
 const alike = (a: SoundPart, b: SoundPart) => a.name === b.name && a.law === b.law && a.shape === b.shape && a.struck === b.struck && a.striker === b.striker;
 function softer(part: SoundPart, share: number): SoundPart {
-  const rubs = part.law === 'rub' || part.law === 'roll', numbers = rubs ? { soundShare: FRICTION_SOUND_SHARE, ...part.numbers } : part.numbers;
-  const loudness = LOUDNESS.find(([name]) => numbers[name] !== undefined);
-  if (!loudness) return part;
-  const [name, power] = loudness;
-  return { ...part, numbers: { ...numbers, [name]: numbers[name]! * share ** (0.5 / power) } };
+  const name = LOUDNESS.find(n => part.numbers[n] !== undefined);
+  return name ? { ...part, numbers: { ...part.numbers, [name]: part.numbers[name]! * Math.sqrt(share) } } : part;
 }
 export interface NothingShared { readonly kind: 'no-way-between'; readonly from: string; readonly to: string; readonly why: string }
 export function blendRecords(a: SoundRecord, b: SoundRecord, share: number, id: string): Result<SoundRecord, NothingShared> {

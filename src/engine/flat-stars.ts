@@ -26,7 +26,6 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
 }
 
 const OLD_STAR = 0xffffd8ad;
-const NEAR_STAR = 0xffa0a0ff;
 
 /** What an open galaxy shows before all of it is made: some of its own stars, at their places. */
 export class FlatFirstStars {
@@ -98,7 +97,7 @@ export class FlatStars {
 
   /** The near stars of one cell of the cut. */
   drawCell(out: FlatScene, frame: number, start: number, end: number) {
-    starList(out, frame, this.dynamic, end - start, NEAR_STAR, undefined, this.weights, start);
+    starList(out, frame, this.dynamic, end - start, 0xff9bf4b1, undefined, this.weights, start);
   }
 
   /** The rest of its light as points for this eye. */

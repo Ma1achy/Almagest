@@ -6,7 +6,7 @@ export type SoundEventKind = 'strike' | 'step' | 'burst' | 'call' | 'touchdown';
 export interface SoundEvent {
   readonly at: Moment;
   readonly kind: SoundEventKind;
-  readonly energyOverMean: number;
+  readonly energy: number;
   readonly seed: number;
 }
 export interface EventStream { eventsIn(start: Moment, end: Moment): readonly SoundEvent[] }
@@ -21,7 +21,7 @@ export function regular(kind: SoundEventKind, beat: Beat, seed: number, sampleRa
       const out: SoundEvent[] = [], from = floorDiv(sampleAt(start, sampleRateHz) - first, period) - 1n, to = floorDiv(sampleAt(end, sampleRateHz) - first, period) + 1n;
       for (let k = from; k <= to; k++) {
         const [u, v] = drawFour(seed, 'sound.regular', k), at = momentOf(k * period + first + BigInt(Math.round((u - 0.5) * beat.jitterShare * length)), sampleRateHz);
-        if (at >= start && at <= end) out.push({ at, kind, energyOverMean: 0.85 + 0.3 * v, seed: stream(seed, 'sound.regular-event', lowWord(k)) });
+        if (at >= start && at <= end) out.push({ at, kind, energy: 0.85 + 0.3 * v, seed: stream(seed, 'sound.regular-event', lowWord(k)) });
       }
       return out;
     },
@@ -44,7 +44,7 @@ export function scattered(kind: SoundEventKind, rateHz: number, seed: number, sa
         const own = stream(seed, 'sound.scattered-cell', lowWord(c)), many = poissonCount(mean, drawFour(seed, 'sound.scattered', c)[0]);
         for (let j = 0; j < many; j++) {
           const [u, v] = drawFour(seed, 'sound.scattered', c, j + 1), at = momentOf(c * cell + BigInt(Math.floor(u * Number(cell))), sampleRateHz);
-          if (at >= start && at <= end) out.push({ at, kind, energyOverMean: 0.4 + 1.2 * v, seed: stream(own, 'sound.scattered-event', j) });
+          if (at >= start && at <= end) out.push({ at, kind, energy: 0.4 + 1.2 * v, seed: stream(own, 'sound.scattered-event', j) });
         }
       }
       return out;

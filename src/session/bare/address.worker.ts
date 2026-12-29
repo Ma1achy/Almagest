@@ -17,7 +17,7 @@ const MAKE_MS = 4;
 
 self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const { opened, sky, root, near } = await openAddress(data);
-  const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
+  const wake = (news?: unknown) => { self.postMessage({ wake: true, news } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); });
   const worlds = openPlugs(plugs, data.how ?? NONE, () => { wake(); });
   let crew: Promise<Jobs> | undefined;
@@ -28,20 +28,13 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     worlds.start();
     return jobs;
   };
-  const web = new EndlessWeb(async (tile, signal, urgency) => workedTiles(await (crew ??= startCrew()), data.seed)(tile, signal, urgency), behind => { wake(undefined, behind); }, {}, data.seed, () => { galaxies.jobs?.turned(); });
-  const universe = new OpenUniverse(web, galaxies);
-  const selection = new BareSelection(undefined, worlds, undefined, universe);
+  const web = new EndlessWeb(async (tile, signal, urgency) => workedTiles(await (crew ??= startCrew()), data.seed)(tile, signal, urgency), () => { wake(); }, {}, data.seed);
+  const selection = new BareSelection(undefined, worlds, undefined, new OpenUniverse(web, galaxies));
   web.tree.addTile(near.key, near.rows);
 
   self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
     const { camera, frames } = request, first = !crew;
-    if (request.systemRecords?.size && !universe.charts) {
-      const { SystemCharts } = await untilLoaded('System orbits', () => import('./system-charts'));
-      universe.charts = new SystemCharts();
-    }
-    const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
-    const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, nowS: request.nowS, seen: { camera, frames },
-      about: (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
+    const lookRound = () => { web.look(cameraPlace(camera, frames), (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined, request.nowS); };
     if (!first) lookRound();
     await answerFrame(selection, request, wake);
     await (crew ??= startCrew());

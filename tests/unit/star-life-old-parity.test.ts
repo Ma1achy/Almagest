@@ -3,7 +3,7 @@ import { steps } from '../../src/universe/clock';
 import { PHYSICS, planckRadiance } from '../../src/makers/star-life/constants';
 import { findSolAt } from '../../src/makers/star-life/rules';
 import { PcgGenerator } from '../../src/makers/star-life/random';
-import { KEPT_ARC_FIELD, KEPT_STAR_INFO, keptSurfaceField, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { KEPT_ARC_FIELD, KEPT_STAR_INFO, keptSurfaceField, type V3 } from '../../src/makers/star-life/surface-noise';
 import {
   between,
   cutFor,
@@ -27,11 +27,12 @@ import {
   lineLight,
   lumpAt,
   makeArc,
+  POINTS,
   SHADOW,
   strands,
+  WAY,
   type ArcAsk,
 } from '../../src/makers/star-life/arc';
-import { POINTS, WAY } from '../../src/makers/star-life/strand';
 import { CLOTH, NET, rowsFor, VEIL, Waves } from '../../src/makers/star-life/veil';
 import { BOXES, insideAt, sparkStateAt } from '../../src/makers/star-life/spark';
 import {
@@ -63,13 +64,13 @@ import matOld from './mat-old.json';
 import quarryOld from './quarry-old.json';
 import cellsOld from './cells-old.json';
 
-const APPROVED_EYE: Vec3 = [61.9159040913125, -28.13133688816295, 13.818132819102985];
+const APPROVED_EYE: V3 = [61.9159040913125, -28.13133688816295, 13.818132819102985];
 const APPROVED_VIEW = {
   rows: [
-    [-0.6000556106989933, -0.7999582889555293, 0] as Vec3,
-    [0.1218103646101899, -0.09137100488210313, 0.9883387954241034] as Vec3,
-    [0.7906298116958347, -0.5930582394657178, -0.15227089498532778] as Vec3,
-  ] as [Vec3, Vec3, Vec3],
+    [-0.6000556106989933, -0.7999582889555293, 0] as V3,
+    [0.1218103646101899, -0.09137100488210313, 0.9883387954241034] as V3,
+    [0.7906298116958347, -0.5930582394657178, -0.15227089498532778] as V3,
+  ] as [V3, V3, V3],
   focal: 640 / Math.tan(22 * Math.PI / 180),
   width: 1280,
   height: 720,
@@ -170,8 +171,8 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
       for (let i = 0; i < POINTS - 1; i++) {
         const base = (s * POINTS + i) * 8;
         const pointLight = (offset: number, ptIdx: number): number => {
-          const at: Vec3 = [pts[offset]!, pts[offset + 1]!, pts[offset + 2]!];
-          const toEye: Vec3 = [eye.eye[0] - at[0], eye.eye[1] - at[1], eye.eye[2] - at[2]];
+          const at: V3 = [pts[offset]!, pts[offset + 1]!, pts[offset + 2]!];
+          const toEye: V3 = [eye.eye[0] - at[0], eye.eye[1] - at[1], eye.eye[2] - at[2]];
           const dist = Math.hypot(...toEye);
           const isOut = madeArc.strands[4 * s + 3]! > 0.5;
           const lump = lumpAt(
@@ -195,12 +196,12 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
         const segLen = Math.hypot(pts[base + 8]! - pts[base]!, pts[base + 9]! - pts[base + 1]!, pts[base + 10]! - pts[base + 2]!);
         for (let sub = 0; sub < 16; sub++) {
           const t = (sub + 0.5) / 16;
-          const rel: Vec3 = [
+          const rel: V3 = [
             pts[base]! + (pts[base + 8]! - pts[base]!) * t - eye.eye[0],
             pts[base + 1]! + (pts[base + 9]! - pts[base + 1]!) * t - eye.eye[1],
             pts[base + 2]! + (pts[base + 10]! - pts[base + 2]!) * t - eye.eye[2],
           ];
-          const proj = (axis: Vec3): number => axis[0] * rel[0] + axis[1] * rel[1] + axis[2] * rel[2];
+          const proj = (axis: V3): number => axis[0] * rel[0] + axis[1] * rel[1] + axis[2] * rel[2];
           const depth = proj(eye.rows[2]);
           if (depth < 1e-4) continue;
           const halfWide = pts[base + 3]! + (pts[base + 11]! - pts[base + 3]!) * t;
@@ -219,7 +220,7 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
     const stars = farStars(APPROVED_VIEW);
     const seenStars: [number, number, number][] = [];
     for (let i = 0; i < stars.length; i += 4) {
-      const proj = (v: Vec3): number => stars[i]! * v[0] + stars[i + 1]! * v[1] + stars[i + 2]! * v[2];
+      const proj = (v: V3): number => stars[i]! * v[0] + stars[i + 1]! * v[1] + stars[i + 2]! * v[2];
       const z = proj(APPROVED_VIEW.rows[2]);
       if (z > 0.2) {
         seenStars.push([
@@ -272,7 +273,7 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
     for (const fieldCase of matOld.fields) {
       for (const [foot, expected] of [[0.001, fieldCase.fine], [0.02, fieldCase.coarse]] as const) {
         const diffs = matOld.points.map((pt, i) =>
-          Math.abs(matField(matStar, { seed: MAT.seed, days: fieldCase.days, rot: fieldCase.rot }, pt as Vec3, foot) - expected[i]!),
+          Math.abs(matField(matStar, { seed: MAT.seed, days: fieldCase.days, rot: fieldCase.rot }, pt as V3, foot) - expected[i]!),
         );
         expect(Math.max(...diffs)).toBeLessThan(0.04);
         expect(diffs.reduce((a, b) => a + b, 0) / diffs.length).toBeLessThan(0.001);
@@ -369,7 +370,7 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
     expect(tryRoom('swarm').ok).toBe(false);
     expect(tryRoom('four', 3, 3).ok).toBe(true);
 
-    const traceBvh = (laid: Laid, origin: Vec3, dir: Vec3) => {
+    const traceBvh = (laid: Laid, origin: V3, dir: V3) => {
       const nodes = laid.nodes;
       const words = new Uint32Array(nodes.buffer);
       const corners = laid.corners;
@@ -441,7 +442,7 @@ describe('first-pass numerical parity (exp/star-life b8a19e14a)', () => {
     const look = face([roomAt[0] - roomEye[0], roomAt[1] - roomEye[1], roomAt[2] - roomEye[2]]);
     let hits = 0;
     for (let i = 0; i < 20; i++) {
-      const rayDir: Vec3 = [
+      const rayDir: V3 = [
         look[0][0] + (i % 5 - 2) * 0.05 * look[1][0],
         look[0][1] + (i % 5 - 2) * 0.05 * look[1][1],
         look[0][2] + (i % 5 - 2) * 0.05 * look[1][2],

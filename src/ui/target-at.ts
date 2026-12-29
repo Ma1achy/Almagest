@@ -1,4 +1,4 @@
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { Sphere } from '../engine/body/scene';
 
 export function onScreen(e: Engine, p: [number,number,number] | null): p is [number,number,number] {

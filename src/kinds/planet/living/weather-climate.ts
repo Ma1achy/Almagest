@@ -4,8 +4,7 @@ import { airProperties } from '../../../makers/land/climate/record';
 import { add, cross, scale, smooth, unit } from '../../../makers/land/noise';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../makers/weather';
 import type { Moment } from '../../../universe/clock';
-import { broadGroundM, mountainsAt } from './broad-ground';
-import { A, eastOf, finerClimate, lapse, readAt, type Globe } from './globe';
+import { A, broad, eastOf, finerClimate, lapse, large, readAt, type Globe } from './globe';
 import { molar, type Planet } from './record';
 import { giantRecordOf } from '../giants/profile';
 
@@ -73,8 +72,8 @@ function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): Clim
 }
 
 export const climateFromGlobe = (planet: Planet, globe: Globe): ClimateMean => climateMean(globe.seasonal, {
-  heightM: dir => broadGroundM(planet, globe, dir),
-  range: dir => mountainsAt(planet, globe, dir),
+  heightM: dir => broad(large(planet, dir), globe.shore, planet),
+  range: dir => large(planet, dir).range,
   inland: dir => smooth(0, 1, readAt(globe.inland, A, dir)),
 }, globe);
 

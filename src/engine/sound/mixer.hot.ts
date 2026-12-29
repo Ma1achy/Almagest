@@ -266,7 +266,7 @@ export function makeMixer(sampleRate: Hertz = 48000, output: OutputMode = 'headp
     activeVoiceCount: 0,
     opsLastBlock: 0,
   };
-  updateListenerAxes([0, 0, -1], [0, 1, 0], 0, mixer.head.axes);
+  updateListenerAxes(0, 0, -1, 0, 1, 0, mixer.head.axes);
   return mixer;
 }
 
@@ -314,10 +314,9 @@ function refreshSlotHeadTargets(mixer: SoundMixer, slot: number, snapImmediate: 
   dirVec[2] = mixer.slotDir[slot * 3 + 2]!;
   evaluateHeadDirection(
     dirVec,
-    mixer.slotDistanceM,
-    slot,
+    mixer.slotDistanceM[slot]!,
     mixer.body,
-    mixer,
+    mixer.soundMps,
     mixer.sampleRate,
     mixer.output,
     mixer.head,
@@ -369,8 +368,16 @@ function refreshSlotHeadTargets(mixer: SoundMixer, slot: number, snapImmediate: 
   }
 }
 
-export function turnMixerHead(mixer: SoundMixer, ahead: ArrayLike<number>, up: ArrayLike<number>): void {
-  updateListenerAxes(ahead, up, 0, mixer.head.axes);
+export function turnMixerHead(
+  mixer: SoundMixer,
+  fx: number,
+  fy: number,
+  fz: number,
+  ux: number,
+  uy: number,
+  uz: number,
+): void {
+  updateListenerAxes(fx, fy, fz, ux, uy, uz, mixer.head.axes);
   for (let s = 0; s < MAX_VOICES; s++) {
     if (mixer.slotActive[s] && !mixer.slotDropping[s]) {
       refreshSlotHeadTargets(mixer, s, 0);
@@ -472,7 +479,7 @@ export function applyPackedScene(mixer: SoundMixer, scene: PackedScene, snapNewS
   mixer.pinna.depth = ears[11]!;
   mixer.pinna.fold = ears[12]!;
 
-  updateListenerAxes(ears, ears, 3, mixer.head.axes);
+  updateListenerAxes(ears[0]!, ears[1]!, ears[2]!, ears[3]!, ears[4]!, ears[5]!, mixer.head.axes);
 
   for (let i = 0; i < mixer.sourceMeta.length; i++) mixer.sourceMeta[i] = scene.sourceMeta[i]!;
 

@@ -1,6 +1,6 @@
 import { balance, zonalT, type Climate, type ClimateIn } from '../land/planet-surfaces/climate';
 import type { StarLifeFace } from './face';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 // source: North 1975 / planet-surfaces/climate.ts Earth-like default EBM parameters (A = 203.3 W/m2, B = 2.09 W/m2/K, D = 0.6 W/m2/K).
 export const EARTH_LIKE_CLIMATE_IN: ClimateIn = {
@@ -29,7 +29,7 @@ export interface StarLifeClimateEffect {
 export function coolWorldThroughClimate(
   baseInput: ClimateIn,
   face: Pick<StarLifeFace, 'coverMean' | 'seenCoverFrom'>,
-  planetDirectionFromStar: Vec3 = [1, 0, 0],
+  planetDirectionFromStar: V3 = [1, 0, 0],
 ): StarLifeClimateEffect {
   const seenCoverShare = face.seenCoverFrom(planetDirectionFromStar);
   const unshadedFluxWm2 = baseInput.flux;

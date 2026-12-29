@@ -6,6 +6,11 @@ export interface GasOverLiquid {
   readonly kinematicViscosityM2S: number;
 }
 
+export const EARTH_AIR: GasOverLiquid = {
+  densityKgM3: 1.22,
+  kinematicViscosityM2S: 1.5e-5,
+};
+
 export interface WaveState {
   readonly liquid: LiquidRecord;
   readonly liquidDensityKgM3: number;

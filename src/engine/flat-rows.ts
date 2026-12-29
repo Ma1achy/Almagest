@@ -4,8 +4,6 @@ export interface FlatEdits {
   data: Uint32Array<ArrayBuffer>;
 }
 
-const WITH_ROOM = 1.25;
-
 export class FlatRows {
   words = new Uint32Array(0);
   floats = new Float32Array(0);
@@ -21,7 +19,7 @@ export class FlatRows {
   reserve(rows: number) {
     const need = rows * this.stride;
     if (need <= this.words.length) return;
-    const words = new Uint32Array(this.stride * Math.max(Math.ceil(rows * WITH_ROOM), 2 * this.words.length / this.stride, 16));
+    const words = new Uint32Array(Math.max(need, 2 * this.words.length, this.stride * 16));
     this.allocatedBytes += words.byteLength;
     words.set(this.words);
     this.words = words;

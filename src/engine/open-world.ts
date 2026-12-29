@@ -25,7 +25,6 @@ export interface OpenWorld {
   begin?(request: BareRequest): void;
   news?(request: BareRequest): boolean;
   levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>>;
-  about?(key: string): object | undefined;
   drawView?(out: FlatScene, view: string, request: BareRequest): void;
 }
 export interface WorldHost {

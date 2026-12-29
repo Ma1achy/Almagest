@@ -4,8 +4,7 @@ import { sunOver, tide } from '../engine/body/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../kinds/aurora/field';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../kinds/planet/giants/profile';
 import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../kinds/planet/living/crust';
-import { A, N, LAKE, REACH, readAt } from '../kinds/planet/living/globe';
-import { broadGroundM, mountainsAt } from '../kinds/planet/living/broad-ground';
+import { A, N, LAKE, REACH, broad, large, readAt } from '../kinds/planet/living/globe';
 import { magnetOf, hasPlants } from '../kinds/planet/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../kinds/planet/living/record';
 import { waterOf } from '../kinds/planet/living/water';
@@ -127,10 +126,10 @@ export const planetFields = [
   body('generation', 'lakes', 'Lakes', 'count', s => s.living() && s.living()!.globe.lakes.length / LAKE),
   body('generation', 'volcanoes', 'Dry shield volcanoes', 'count', s => s.world()?.inside?.shields.length),
   body('generation', 'basins', 'Large impact basins', 'count', s => s.world()?.basins?.length),
-  globe('generation', 'range', 'Mountain belt', 'weight', s => { const l = s.living(); return l && mountainsAt(l.planet, l.globe, s.point.dir!); }),
+  globe('generation', 'range', 'Mountain belt', 'weight', s => s.living() && large(s.planet()!, s.point.dir!).range),
   globe('physics', 'height', 'Broad height', 'm', s => {
     const l = s.living();
-    return l && broadGroundM(l.planet, l.globe, s.point.dir!);
+    return l && broad(large(l.planet, s.point.dir!), l.globe.shore, l.planet);
   }, ['planet.range', 'planet.gravity', 'planet.ocean']),
   ...climateRows.map(([key, name, unit]) => climate('physics', key, name, unit, s => {
     const l = s.living();

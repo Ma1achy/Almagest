@@ -1,5 +1,5 @@
 import { phase, rate, type Moment } from '../../universe/clock';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 // source: cloud/star-life spark.ts nested repeating cubic octaves around co-moving observer inside the Petrova stream.
 export const BOXES = {
@@ -34,12 +34,12 @@ export interface SparkState {
 }
 
 export function sparkStateAt(
-  eyeM: Vec3,
-  rows: readonly [Vec3, Vec3, Vec3],
+  eyeM: V3,
+  rows: readonly [V3, V3, V3],
   focalPx: number,
   widthPx: number,
   heightPx: number,
-  flowDir: Vec3,
+  flowDir: V3,
   inside01: number,
   now: Moment,
   exposureStepS = 0,

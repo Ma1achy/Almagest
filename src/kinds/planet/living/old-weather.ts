@@ -1,8 +1,8 @@
 /** The old weather (src/kinds/weather) on a living planet: which worlds have it, in which bands, and the colours of its sea. */
-import type { Bands } from '../../../core/bands';
+import type { Bands } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { BANDS_UM, bandShares } from '../../weather/march/sky';
-import type { Files } from '../../../engine/body/weather-files';
+import type { Files } from '../../weather/layer';
 import { EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../makers/galaxy/physics/cones';
 
 export type OldWorld = 'first-earth';
