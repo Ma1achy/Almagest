@@ -34,8 +34,14 @@ it('leaves a plant its mark until it has grown, then draws more of it the nearer
   expect(skeletons.draw(out, [first])).toEqual([first]);
   expect(out.lines.count).toBe(0);
   expect(skeletons.missing).toBe(1);
-  await later(); await later();
-  const lines = [4, 20, 100].map(pxPerM => { const out = new FlatScene(); expect(skeletons.draw(out, [plant(pxPerM)])).toEqual([]); return skeletons.lines; });
+  const lines: number[] = [];
+  for (const pxPerM of [4, 20, 100]) {
+    skeletons.draw(new FlatScene(), [plant(pxPerM)]);
+    await later(); await later();
+    expect(skeletons.draw(new FlatScene(), [plant(pxPerM)])).toEqual([]);
+    expect(skeletons.missing).toBe(0);
+    lines.push(skeletons.lines);
+  }
   expect(lines[0]).toBeGreaterThan(0);
   expect(lines[1]).toBeGreaterThan(2 * lines[0]!);
   expect(lines[2]).toBeGreaterThan(lines[1]!);
@@ -44,6 +50,21 @@ it('leaves a plant its mark until it has grown, then draws more of it the nearer
   expect(skeletons.lines).toBeGreaterThan(6_000);
   expect(skeletons.drawn).toBeGreaterThan(5);
   expect(skeletons.drawn + marks.length).toBe(500);
+  jobs.stop();
+});
+
+it.each([['all of them', 6_000_000], ['a few', 400_000]])('stops growing the plants of a picture that stands still, with room for %s', async (_, room) => {
+  const source = growing(kinds); let grown = 0;
+  const jobs = new Jobs({ size: 4, stop() {}, run: async (_s, job, data) => { grown++; return source.jobs![job]!.run(data) as object; } });
+  const skeletons = new Skeletons(kinds, jobs, room), wood = Array.from({ length: 40 }, (_, i) => plant(3 + i, { species: 'oak', stand: i % 4, g: 5 + (i >> 2) } satisfies FormKey));
+  const turns = async (n: number) => { for (let i = 0; i < n; i++) { skeletons.draw(new FlatScene(), wood); await later(); } };
+  await turns(80);
+  const first = grown;
+  expect(first).toBeLessThanOrEqual(2 * wood.length);
+  await turns(40);
+  expect(grown).toBe(first);
+  expect(skeletons.missing).toBe(0);
+  expect(skeletons.drawn).toBeGreaterThan(2);
   jobs.stop();
 });
 
