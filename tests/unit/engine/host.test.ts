@@ -2,10 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { cameraFocalPx } from '../../../src/core/camera';
-import { viewAxes } from '../../../src/engine/body/frame';
+import { viewAxes } from '../../../src/photometric/body/frame';
 import { FramesNow, seen } from '../../../src/engine/items';
-import { Detail, within } from '../../../src/engine/surface/draws';
-import type { Draw } from '../../../src/engine/surface/draw';
+import { Detail, within, type Draw } from '../../../src/engine/surface/draws';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
 import { hasFilms, lightCode, seeCode } from '../../../src/engine/surface/pipes';
@@ -15,12 +14,12 @@ import { inFrame, standing } from '../../../src/engine/stand';
 import { Things } from '../../../src/engine/things';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { greyBall, template } from '../../../src/kinds/template/index';
-import { AIR_BYTES } from '../../../src/engine/body/air';
-import { freeRetired } from '../../../src/engine/gpu/retired';
+import { AIR_BYTES } from '../../../src/photometric/body/air';
+import { freeRetired } from '../../../src/photometric/gpu/retired';
 import { device, host, later, stage } from './stage';
 
-/** The sun view's few bytes and its one texel, which the ground's shaders bind. */
-const SUN = ['sun view', 'sun square', 'sun square', 'sun square', 'sun depth'];
+/** The sun view's few bytes and its one texel, and one for the shade of the land, which the shaders of things bind. */
+const SUN = ['no sun sheets', 'no views from the suns', 'sun view', 'sun square', 'sun square', 'sun square', 'sun depth'];
 
 describe('without a thing', () => {
   it('nothing is made, nothing runs, and the layer is the spheres\' own', () => {
@@ -29,7 +28,7 @@ describe('without a thing', () => {
   it('things without a star system near say why they are not drawn', () => { const s = stage(20), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.body.scene = null; expect(t.write()).toBe(false); expect(t.h.state.why).toContain('star system'); expect(t.made).toEqual(SUN); });
 });
 
-describe('the gas grid of an old place (engine/body/cloud.ts)', () => {
+describe('the gas grid of an old place (photometric/body/cloud.ts)', () => {
   /** Every buffer of the air that the host makes, and which of them are gone. */
   const watched = (t: ReturnType<typeof host>) => { const airs: { size: number; gone: boolean }[] = [], make = t.dev.createBuffer.bind(t.dev); t.dev.createBuffer = (d => { const b = make(d); if (d.label !== 'items, air') return b; const a = { size: d.size, gone: false }; airs.push(a); return { ...b, destroy() { a.gone = true; } } as unknown as GPUBuffer; }) as typeof t.dev.createBuffer; return airs; };
   const drawn = async () => { const s = stage(4), t = host(s), airs = watched(t); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); return { t, airs }; };

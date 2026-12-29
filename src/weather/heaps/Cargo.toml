@@ -1,0 +1,21 @@
+[package]
+name = "heaps"
+version = "0.1.0"
+edition = "2021"
+description = "Broken heaps of cloud over a place, as a grid of drops that repeats sideways. The maker of cloud/cinematic-light"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[profile.test]
+opt-level = 3
+
+[workspace]
+
+# Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --target wasm32-unknown-unknown, then copy heaps.wasm to src/weather.

@@ -4,12 +4,12 @@ import { onLand, orbitWay, placeAt, type LandWay } from '../../../src/engine/way
 import { FramesNow, seen } from '../../../src/engine/items';
 import { template, greyBall } from '../../../src/kinds/template/index';
 import { Things } from '../../../src/engine/things';
-import { outward, placed } from '../../../src/engine/body/system';
+import { outward, placed } from '../../../src/photometric/body/system';
 import { SECOND, steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { periodOf } from '../../../src/universe/systems/record';
 import { places } from '../../../src/universe/systems/orbit';
-import { sceneFrame } from '../../../src/universe/scene-frames';
+import { sceneFrame } from '../../../src/photometric/scene/frames';
 import { childFrame } from '../../../src/core/frames';
 import { host, later, stage } from './stage';
 type V3 = readonly [number, number, number];
@@ -18,8 +18,8 @@ const det = ([a, b, c]: [V3, V3, V3]) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[
 const FLAT = [0, 0, 0, 1] as const;
 
 describe('on an ellipse', () => {
-  // The first system with a moon on an oval way that is drawn.
-  const [s, moon] = (() => { for (let seed = 11; seed < 200; seed++) { const s = makeSystem({ seed, mass: 1, age: 4.5, metals: 0 }), moon = s.bodies.find(b => b.kind === 'moon' && b.orbit!.e > 0); if (moon && placed(s, childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), 0n, null, 99).spheres.some(b => b.id === moon.id)) return [s, moon] as const; } throw new Error('No such moon'); })(), flip = outward(s);
+  // The first system from seed 11 on that has such a moon: which one that is goes by how systems are made.
+  const oval = (b: { kind: string; orbit?: { e: number } | null }) => b.kind === 'moon' && !!b.orbit && b.orbit.e > 0, s = Array.from({ length: 60 }, (_, i) => makeSystem({ seed: 11 + i, mass: 1, age: 4.5, metals: 0 })).find(x => x.bodies.some(oval))!, moon = s.bodies.find(oval)!, flip = outward(s);
   it('goes the way a moon with the same elements goes, at any time', () => {
     // A moon has a mass of its own, which shortens its year: that alone is taken over.
     const w = { ...orbitWay(s, moon.about!, moon.orbit!, flip), periodS: periodOf(s, moon.id) };
@@ -39,7 +39,7 @@ describe('on an ellipse', () => {
     }
   });
   it('goes the same way round as the worlds do in the scene', () => {
-    const frame = childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), at = (t: bigint) => { const b = placed(s, frame, t, null, 99).spheres, where = places(s, t), p = (id: string) => b.some(x => x.id === id) ? flip(where.get(id)!) : undefined; return [p(moon.id), p(moon.about!)] as const; };
+    const frame = childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), at = (t: bigint) => { const b = placed(s, frame, t, null, 99).spheres, p = (id: string) => b.find(x => x.id === id)?.position; return [p(moon.id), p(moon.about!)] as const; };
     const [m, p] = at(0n); if (!m || !p) throw new Error('The moon is not among the few that are drawn: take another seed');
     const w = orbitWay(s, moon.about!, moon.orbit!, flip), got = placeAt({ frame: 'x', offset: p, turn: FLAT, way: w }, 0n, 1).offset; expect(away(got, m) / moon.orbit!.a).toBeLessThan(1e-6);
   });

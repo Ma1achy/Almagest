@@ -85,7 +85,7 @@ fn touch_parts(p: vec3f, part: f32) -> vec3f {
   let up = normalize(from_);
   let h = max(length(from_) - b.radius, 0.0);
   let l = light_at(BodyPoint(b.id, up, -1.0, h), sun_view.src);
-  let ratio = l.whole * air_beam(h, dot(up, l.dir), b.radius) / max(l.soft * air_sky(h, dot(up, l.dir)), vec3f(1e-30));
+  let ratio = l.whole * air_beam(h, dot(up, l.dir), b.radius) / max(l.soft * air_sky(h, dot(up, l.dir)) * select(vec3f(1.0), heaps_share(), heaps_there(u32(sun_view.most.y))), vec3f(1e-30));
   let odds = part / (1.0 - part) * ratio / max(ratio.y, 1e-30);
   return odds / (vec3f(1.0) + odds);
 }

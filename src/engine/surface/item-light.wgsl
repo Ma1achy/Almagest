@@ -20,7 +20,7 @@ fn seen_rise(mu: f32, dip: f32) -> f32 {
   return (middle + wide) * (middle + wide) / (4.0 * wide);
 }
 
-// Light just under the surface of the sea over a place, as the trace has it (kinds/planet/living/shaders/water.wgsl), but for the clouds, which things do not know of.
+// Light just under the surface of the sea over a place, as the trace has it (living/water.wgsl), but for the clouds, which things do not know of.
 fn item_deep(body: u32, up: vec3f) -> DeepLight {
   var o: DeepLight;
   let b = balls[body];
@@ -84,7 +84,9 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   var skin = matter_skin(m);
   skin.n = normalize(it.x * m.n.x + it.y * m.n.y + it.z * m.n.z);
   let out = -d;
-  skin.n = select(skin.n, -skin.n, dot(skin.n, out) < 0.0);
+  // A thin leaf is seen from both sides; a smooth normal that has turned a little past the edge is bent back.
+  let turned = dot(skin.n, out);
+  if (turned < -0.3) { skin.n = -skin.n; } else if (turned < 0.0) { skin.n = normalize(skin.n - 1.01 * turned * out); }
   if (tissue.front > 0.0) { skin.front = tissue.front; }
   if (any(tissue.soft > vec3f(0.0))) { let q = normalize(it.x * tissue.plain.x + it.y * tissue.plain.y + it.z * tissue.plain.z); tissue.plain = select(q, -q, dot(q, out) < 0.0); }
   if (any(tissue.strand != vec3f(0.0))) { tissue.strand = normalize(it.x * tissue.strand.x + it.y * tissue.strand.y + it.z * tissue.strand.z); }
@@ -128,8 +130,12 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
     var direct = l.light;
     let rise = dot(up, l.dir);
     if (airy) {
-      direct *= air_beam(h, rise, b.radius);
-      sky += l.soft * air_sky(h, rise);
+      direct *= air_beam(h, rise, b.radius) * heaps_open(it.body, k, p);
+    }
+    // Hills stand before a low sun for things as for ground and haze: the same view answers all three.
+    if (any(direct > vec3f(0.0))) { direct *= sun_open(it.body, k, p - b.dir * b.dist, true).ground; }
+    if (airy) {
+      sky += l.soft * air_sky(h, rise) * select(vec3f(1.0), heaps_share(), heaps_there(it.body));
     }
     var lit_there = 1.0;
     if (above < 0.1 && rise > 0.0) { lit_there = mix(item_ground_lit(it, p, up, skin.n, k), 1.0, 10.0 * above); }
@@ -155,6 +161,16 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   let even = sky * tilt + thrown * (1.0 - tilt) * dip * dip;
   sum += matter_sky(skin, even, out);
   item_gloss(skin, even, out);
+  if (airy && m.wet > 0.0 && heaps_wet(it.body) > 0.0) {
+    // What a skin of rain mirrors is the sky that stands there, with its clouds, and not the mean of it (photo-real/src/draw.rs); under the edge, the ground.
+    let way = reflect(d, skin.n);
+    let level = dot(way, up);
+    let seen = mix(thrown / 3.14159265, heaps_mirrored(b, p - b.dir * b.dist, way, 0.5), smoothstep(-0.02, 0.05, level));
+    let more = (seen - even / 3.14159265) * skin.open * mirror_glass(skin, max(dot(skin.n, out), 0.0));
+    sum += more;
+    // What the picture itself puts in this mirror's place takes this away too.
+    if (any(gloss_share > vec3f(0.0))) { gloss_even += (1.0 - smoothstep(0.08, 0.25, skin.rough)) * more; }
+  }
   if (any(skin.through > vec3f(0.0))) { sum += matter_sky_behind(skin, sky * (1.0 - tilt) + thrown * tilt * dip * dip, out); }
   return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0)) + matter_lamp(m) + maker_glow;
 }

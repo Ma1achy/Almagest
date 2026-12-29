@@ -1,8 +1,8 @@
 /**
- * Loose things on the wind over a place whose state calls for them (src/makers/ground/effects): made and lit once a picture from their seeds and the time (loose.wgsl), then drawn as strokes among the points of
+ * Loose things on the wind over a place whose state calls for them (src/ground/effects): made and lit once a picture from their seeds and the time (loose.wgsl), then drawn as strokes among the points of
  * light (points.ts), with the same two targets and the same join. Without such a place nothing here is made.
  */
-import { retire } from '../gpu/retired';
+import { retire } from '../../photometric/gpu/retired';
 import type { LoosePipes, Pipes } from './pipes';
 import type { Shared } from './points';
 
@@ -27,7 +27,7 @@ export class LooseThings {
     if (!this.count) { this.groups = null; return; }
     const d = this.device, L = pipes.layout, P = s.planes, buffer = (binding: number, b: GPUBuffer): GPUBindGroupEntry => ({ binding, resource: { buffer: b } }), texture = (binding: number, t: GPUTexture, v?: GPUTextureViewDescriptor): GPUBindGroupEntry => ({ binding, resource: t.createView(v) });
     this.groups = {
-      made: d.createBindGroup({ layout: L.points, entries: [buffer(0, s.view), ...s.bodies.map((b, i) => buffer(1 + i, b)), buffer(5, this.rows!), buffer(6, s.matter), buffer(13, s.sun.uniform), texture(14, s.sun.depth, { dimension: '2d-array' }), buffer(15, s.air), { binding: 16, resource: s.sun.sampler }] }),
+      made: d.createBindGroup({ layout: L.points, entries: [buffer(0, s.view), ...s.bodies.map((b, i) => buffer(1 + i, b)), buffer(5, this.rows!), buffer(6, s.matter), buffer(13, s.sun.uniform), texture(14, s.sun.depth, { dimension: '2d-array' }), buffer(15, s.air), { binding: 16, resource: s.sun.sampler }, ...s.sun.landEntries()] }),
       draw: P.strips.map((_, i) => d.createBindGroup({ layout: L.spots, entries: [buffer(0, s.eyes[i]!), buffer(1, this.rows!), texture(2, s.through), texture(3, s.dist), texture(4, P.what), texture(5, P.depth)] })),
     };
   }

@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
-"""Draw feeding pairs on the processor from the shader's own text, one thread: draw-pair.py OUT WIDTH ID... [--old DIR] [--even]
-With --old (raw light, table and points of the study's own program, as its kernel gives them) both are compared pixel by pixel. --even: one ray through the middle of each pixel and every step at its middle, where the study was drawn so too. Needs clang++, node, numpy."""
-import json, pathlib, re, subprocess, sys
+"""Draw feeding pairs on the processor from the shader's own text, one thread: draw-pair.py OUT WIDTH ID... [--old DIR]
+With --old (raw light, table and points of the study's own program, as its kernel gives them) both are compared pixel by pixel. Needs clang++, node, numpy."""
+import json, pathlib, subprocess, sys
 import numpy as np
-here = pathlib.Path(__file__).resolve().parent; root = here.parents[2]; a = [x for x in sys.argv[1:] if x != '--even']; old = None
+here = pathlib.Path(__file__).resolve().parent; root = here.parents[2]; a = sys.argv[1:]; old = None
 if '--old' in a: i = a.index('--old'); old = pathlib.Path(a[i + 1]); a = a[:i] + a[i + 2:]
 out, W, ids = pathlib.Path(a[0]), a[1], a[2:]; out.mkdir(parents=True, exist_ok=True)
 subprocess.run([sys.executable, str(root / 'tools/transport-split/wgsl2cpp.py'), str(here), 'pair.wgsl', str(out / 'pair.gen.hpp'), 'host,View,view'], check=True)
-if '--even' in sys.argv:
-    f = out / 'pair.gen.hpp'; s = f.read_text()
-    for x, y in ((r'(static float fd_rnd\(uint2 p, uint ray, uint k\) \{ return )[^;]*;', r'\g<1>0.5f;'), (r'side = to_u32\(eye\.w\)', 'side = 1u')): s, n = re.subn(x, y, s); assert n == 1, x
-    f.write_text(s)
 (out / 'pair.cpp').write_text('''#include "%s/tools/transport-split/rt.hpp"
 static inline int3 mk3i(int a,int b,int c){return int3{a,b,c};}
 static inline uint2 mk2u(float2 a){return uint2{(uint)a.x,(uint)a.y};}static inline int2 mk2i(float2 a){return int2{(int)a.x,(int)a.y};}

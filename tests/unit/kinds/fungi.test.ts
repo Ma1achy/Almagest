@@ -1,7 +1,7 @@
 /** The fungi of cloud/fungi in the engine: the scene as its own program counts it, and what the soil alone says of it. */
 import { beforeEach, expect, it } from 'vitest';
-import { fungiGround, fungiMesh, fungiTable, fungiThings, fungiView } from '../../../src/makers/flora/fungi';
-import { keptOf } from '../../../src/makers/ground/kept';
+import { fungiGround, fungiMesh, fungiTable, fungiThings, fungiView } from '../../../src/flora/fungi';
+import { keptOf } from '../../../src/ground/kept';
 import { lots } from '../../../src/kinds/fungi/index';
 
 /** The makers hold the worker for up to a minute: what vitest has asked of its parent must be answered before. */

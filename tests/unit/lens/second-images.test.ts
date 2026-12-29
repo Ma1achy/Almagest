@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { behind, LEAST, withSecond } from '../../../src/engine/light/lens/second-images';
-import { paths } from '../../../src/engine/light/lens/paths';
-import { RayTable } from '../../../src/engine/light/lens/table';
+import { behind, LEAST, withSecond } from '../../../src/photometric/lens/second-images';
+import { paths } from '../../../src/photometric/lens/paths';
+import { RayTable } from '../../../src/photometric/lens/table';
 
 const r = 61, rays = new RayTable(Float32Array.from(paths(r, 256, 128).all), r), hole = [0, 0, r], ring = Math.sqrt(4 / r), star = (angle: number, far = 1e7) => [far * Math.sin(angle), 0, far * Math.cos(angle)];
 it('knows a star behind the hole from one before it', () => { expect(behind([0, 0, r / 2], hole)).toBeNull(); expect(behind(star(.1), hole)!.round).toBeCloseTo(Math.PI - .1, 4); });
