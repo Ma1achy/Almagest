@@ -1,11 +1,5 @@
-/// <reference types="vite/client" />
-declare module '*.wgsl?raw' {
-  const src: string;
-  export default src;
+/** WGSL sources are imported as strings, with `// #import` lines resolved (tools/vite-wgsl.js). */
+declare module '*.wgsl' {
+  const source: string;
+  export default source;
 }
-
-declare const __ALMAGEST_VERSION__: string;
-
-declare const __ALMAGEST_BUILD_SOURCE__:
-  | { readonly mode: 'development' }
-  | { readonly mode: 'build'; readonly commit: string | null; readonly dirty: boolean | null };
