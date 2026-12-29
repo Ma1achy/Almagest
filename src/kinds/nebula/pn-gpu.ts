@@ -1,23 +1,23 @@
-import { type PnGalaxy, type PnChoice, choosePn, pnLeft } from '../../engine/volume/pn-galaxy';
-import { largest, mapSizes } from '../../engine/visible';
 /**
  * Planetary nebulae in the live march: which of a galaxy's ~24,000 are prims
- * of their own from here, the smooth light they all add to the old stars', and
- * the maps of those near enough to show a shape (built in a worker).
+ * of their own from here, how the rest keep their light, and the maps of
+ * those near enough to show a shape (built in a worker).
  */
 import { spawn } from '../../core/spawn';
-import { PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
+import { nebulaUnit } from '../../makers/galaxy/spectra';
+import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
+import { planetaryNebulae, PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
 import { drawNebula, globules, GLOBULES_MAX } from '../../makers/galaxy/physics/planetary/shape';
 import { Table } from '../../engine/table';
 import { PnRows, VT_PN_ROWS, VtPrimKind } from '../../engine/volume/layout';
 import { PN_COARSE, type PnTexels } from './pn-map';
-import { fineCentre, type VtPrimSource } from '../../engine/volume/prim-source';
-import { PN_SMOOTH_ROWS } from '../../engine/volume/scene';
+import { fineCentre, type VtPrimSource } from '../../engine/volume/prims';
 import { NEBULAE_AT, type VtTiles } from '../../engine/volume/tiles';
 
 type V3 = [number, number, number];
-/** Nebulae drawn one by one, over all the scene's galaxies. */
-export const PN_SINGLES = 1024;
+/** Nebulae drawn one by one, over all the scene's galaxies, and the groups that carry the rest. */
+export const PN_SINGLES = 1024, PN_GROUPS = 512;
+const PN_MAX = PN_SINGLES + PN_GROUPS;
 /** Rms and outer radius over the catalogue radius until the map says better [M on 40 draws: rms 0.35-1.58, median 0.85]. */
 const RMS = 0.85, OUTER = 1;
 /** A map cannot reach past this many catalogue radii (ansae and all) [M on 400 draws: 1.1-6.3]. */
@@ -39,7 +39,7 @@ export const KnotRows = new Table('PN_KNOT', { place: ['x', 'y', 'z', 'size'], t
 export const GlobuleRows = new Table('PN_GLOBS', { first: ['x', 'y', 'z', 'share'], second: ['x', 'y', 'z', 'half'], cells: CELLS * CELLS / 4, list: LISTED / 4, knots: KnotRows.rows * GLOBULES_MAX } as const);
 export const PN_GLOBULE_ROWS = GlobuleRows.rows;
 /** Rows all nebulae need: their own, then the globules. */
-export const PN_TABLE_ROWS = VT_PN_ROWS * PN_SINGLES + PN_GLOBULE_ROWS;
+export const PN_TABLE_ROWS = VT_PN_ROWS * PN_MAX + PN_GLOBULE_ROWS;
 /** Radius in pixels of the smallest nebula whose globules are drawn one by one. */
 const GLOBULES_FROM = 90;
 /**
@@ -84,31 +84,79 @@ export function globuleRows(id: number, eye: V3, pix: number): Float32Array | nu
   });
   return out;
 }
-/**
- * The light of all nebulae of a galaxy as part of its old stars', whose places they share: in the units of l_nebula's four rows, for each of PN_SMOOTH_ROWS.
- * What those drawn one by one show themselves is taken off again (pnLeft).
- */
-export function pnSmooth(g: PnGalaxy): Float64Array {
-  const out = new Float64Array(4 * PN_SMOOTH_ROWS), unit = [1 / g.unit[0], 1 / g.unit[1], 1 / g.unit[2], 1e-6];
+
+export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; pc: number; unit: [number, number, number] }
+export function pnGalaxy(ctx: GalaxyStructureContext): PnGalaxy | null {
+  if (!ctx.gas || ctx.params.scaffoldOnly || ctx.params.smallNebulae === false) return null;
+  const p = planetaryNebulae(ctx);
+  return p.count ? { ...p, pc: 1000 * ctx.gas.kpcPerUnit, unit: nebulaUnit() } : null;
+}
+
+export interface PnChoice {
+  /** Nebulae with a prim of their own, brightest on the sky first. */
+  singles: Uint32Array;
+  /** Sums over the rest by place: x, y, z, rms size (scene units), then the four lights in erg/s and Lsun. */
+  groups: Float64Array;
+}
+/** The nebulae brightest from `eye` one by one, the rest summed in cells of a 32 x 32 x 5 grid. No light is dropped. */
+export function choosePn(g: PnGalaxy, eye: V3, singles: number, groups: number): PnChoice {
+  const D = PN_FLOATS, flux = new Float64Array(g.count);
   for (let i = 0; i < g.count; i++) {
-    // The accepted look parts its disc's spectrum by radius (stellar-spectra.wgsl spectra).
-    const o = i * PN_FLOATS, t = Math.min(1, Math.max(0, (Math.hypot(g.data[o]!, g.data[o + 1]!) - .33) / .4)), inner = 1 - t * t * (3 - 2 * t);
-    for (let a = 0; a < 4; a++) { const l = g.data[o + 4 + a]! * unit[a]!; if (g.bulge[i]) out[a]! += l; else { out[4 + a]! += (1 - inner) * l; out[8 + a]! += inner * l; } }
+    const o = i * D, d2 = (g.data[o]! - eye[0]) ** 2 + (g.data[o + 1]! - eye[1]) ** 2 + (g.data[o + 2]! - eye[2]) ** 2;
+    flux[i] = (g.data[o + 4]! + g.data[o + 5]!) / (d2 + 1e-12);
   }
-  return out;
+  const order = Uint32Array.from({ length: g.count }, (_, i) => i);
+  const kept = Math.min(singles, g.count);
+  if (kept < g.count) order.sort((a, b) => flux[b]! - flux[a]!);
+  let half = 1e-6, high = 1e-6;
+  for (let k = kept; k < g.count; k++) { const o = order[k]! * D; half = Math.max(half, Math.abs(g.data[o]!), Math.abs(g.data[o + 1]!)); high = Math.max(high, Math.abs(g.data[o + 2]!)); }
+  const cells = new Map<number, number[]>();
+  // Cells halve in number until they fit.
+  for (let n = 32; ; n = n >> 1) {
+    cells.clear();
+    for (let k = kept; k < g.count; k++) {
+      const i = order[k]!, o = i * D, at = (a: number, h: number, m: number) => Math.min(m - 1, Math.floor((g.data[o + a]! / h + 1) / 2 * m));
+      const key = (at(2, high, n > 4 ? 5 : 1) * n + at(1, half, n)) * n + at(0, half, n), c = cells.get(key);
+      if (c) c.push(i); else cells.set(key, [i]);
+    }
+    if (cells.size <= groups || n === 1) break;
+  }
+  const out = new Float64Array(8 * cells.size);
+  let c = 0;
+  for (const list of cells.values()) {
+    const s = new Float64Array(8); let w = 0, sq = 0;
+    for (const i of list) {
+      const o = i * D, l = g.data[o + 4]! + g.data[o + 5]!; w += l;
+      for (let a = 0; a < 3; a++) { s[a]! += l * g.data[o + a]!; sq += l * g.data[o + a]! ** 2; }
+      for (let a = 0; a < 4; a++) s[4 + a]! += g.data[o + 4 + a]!;
+    }
+    for (let a = 0; a < 3; a++) s[a]! /= w;
+    s[3] = Math.sqrt(Math.max(0, sq / w - s[0]! ** 2 - s[1]! ** 2 - s[2]! ** 2));
+    out.set(s, 8 * c++);
+  }
+  return { singles: order.slice(0, kept), groups: out };
 }
 
 const NO_MAP = { x: 0, y: 0, n: 0, m: 0 } as const;
 /** Table rows and prims of a choice. Light in units of the gas rows' strongest lines, the star in 1e6 Lsun. */
-export function pnPrims(g: PnGalaxy, choice: Pick<PnChoice, 'singles' | 'shown'>, firstRow: number): { rows: Float32Array; prims: VtPrimSource[] } {
-  const rows = new Float32Array(4 * VT_PN_ROWS * choice.singles.length), prims: VtPrimSource[] = [];
-  choice.singles.forEach((i, k) => {
-    const o = i * PN_FLOATS, r = g.data[o + 3]!, c: V3 = [g.data[o]!, g.data[o + 1]!, g.data[o + 2]!], share = choice.shown[k]!, e = PN_REACH * r / g.pc;
-    PnRows.writeSome({ light: { high: share * g.data[o + 4]! / g.unit[0], hydrogen: share * g.data[o + 5]! / g.unit[1], low: share * g.data[o + 6]! / g.unit[2], star: share * g.data[o + 7]! * 1e-6 }, map: NO_MAP,
-      size: { grid: OUTER * r, rms: RMS * r, outer: OUTER * r, globules: 0 } }, rows, VT_PN_ROWS * k);
+export function pnPrims(g: PnGalaxy, choice: PnChoice, firstRow: number): { rows: Float32Array; prims: VtPrimSource[] } {
+  const n = choice.singles.length, m = choice.groups.length / 8, rows = new Float32Array(4 * VT_PN_ROWS * (n + m)), prims: VtPrimSource[] = [];
+  const put = (k: number, c: V3, light: ArrayLike<number>, at: number, rms: number, outer: number, reach: number) => {
+    PnRows.writeSome({ light: { high: light[at]! / g.unit[0], hydrogen: light[at + 1]! / g.unit[1], low: light[at + 2]! / g.unit[2], star: light[at + 3]! * 1e-6 }, map: NO_MAP,
+      size: { grid: outer, rms, outer, globules: 0 } }, rows, VT_PN_ROWS * k);
+    const e = reach / g.pc;
     // Blurred over a pixel its light reaches 2.74 of them; a node is at least 16 across where it is read.
     prims.push({ kind: VtPrimKind.PN, centre: c, rows: fineCentre(c), params: [firstRow + VT_PN_ROWS * k, g.pc, e, 0], pad: 2.74 / 16, lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
+  };
+  choice.singles.forEach((i, k) => {
+    const o = i * PN_FLOATS, r = g.data[o + 3]!;
+    put(k, [g.data[o]!, g.data[o + 1]!, g.data[o + 2]!], g.data, o + 4, RMS * r, OUTER * r, PN_REACH * r);
   });
+  for (let k = 0; k < m; k++) {
+    // A group is never a shell: with no outer radius it stays a Gaussian of its members' spread.
+    const o = 8 * k, rms = choice.groups[o + 3]! * g.pc;
+    put(n + k, [choice.groups[o]!, choice.groups[o + 1]!, choice.groups[o + 2]!], choice.groups, o + 4, rms, 0, 3.2 * rms);
+  }
   return { rows, prims };
 }
 
@@ -118,18 +166,11 @@ export class VtPn {
   private galaxies: (PnGalaxy | null)[] = [];
   private firstRow = 0;
   private eyes: V3[] = [];
-  private pix = 0;
-  /** pnLeft of each galaxy, for the nebulae chosen last. */
-  left: (number[] | null)[] = [];
   private choice: (PnChoice | null)[] = [];
   private rowOf: Map<number, number>[] = [];
   private readonly slots: Slot[] = [];
   private worker: Worker | null = null;
   private job = 0;
-  private request = '';
-  private refused = '';
-  private selected = new Map<string, number>();
-  omitted = 0;
   private waiting = new Map<number, Slot>();
   /** Goes up whenever a map lands. */
   built = 0;
@@ -138,7 +179,6 @@ export class VtPn {
   constructor(private device: GPUDevice, private tiles: VtTiles) {
     for (const s of pnSlots()) this.slots.push({ ...s, id: -1, system: 0, map: null, asked: 0 });
   }
-  get count() { return this.rowOf.reduce((n, rows) => n + rows.size, 0); }
   get pending() { return this.waiting.size; }
   private heard: (() => void)[] = [];
   /** Resolves when the worker next answers. */
@@ -147,7 +187,6 @@ export class VtPn {
 
   /** `stays`: for each galaxy, its number in the scene before, where it is the same one: its nebulae keep their maps, also those still being made. Their rows are written with the next eye. */
   setScene(galaxies: (PnGalaxy | null)[], firstRow: number, stays: readonly (number | undefined)[] = []) {
-    this.refused = ''; this.selected.clear(); this.omitted = 0;
     this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.withGlobules = 0;
     for (const s of this.slots) {
       const now = s.id < 0 ? -1 : stays.indexOf(s.system);
@@ -157,27 +196,26 @@ export class VtPn {
 
   /**
    * New prims per system when the view has moved enough to change who is bright (a tenth of the way to the nearest
-   * nebula drawn alone) or a pixel has become as much wider or narrower, else null. Eyes in each system's own units; pix: a pixel's width per unit distance.
+   * nebula drawn alone), else null. Eyes in each system's own units.
    */
-  choose(tables: GPUBuffer, eyes: V3[], pix: number): VtPrimSource[][] | null {
+  choose(tables: GPUBuffer, eyes: V3[]): VtPrimSource[][] | null {
     const live = this.galaxies.filter(Boolean).length;
     if (!live) return null;
-    const moved = Math.abs(pix / this.pix - 1) > 0.1 || eyes.some((e, i) => {
+    const moved = eyes.some((e, i) => {
       const g = this.galaxies[i], was = this.eyes[i], c = this.choice[i];
       if (!g) return false;
       if (!was || !c) return true;
-      return Math.hypot(e[0] - was[0], e[1] - was[1], e[2] - was[2]) > 0.1 * Math.max(c.near, 1 / g.pc);
+      let near = Infinity;
+      for (const k of c.singles) { const o = k * PN_FLOATS; near = Math.min(near, Math.hypot(g.data[o]! - was[0], g.data[o + 1]! - was[1], g.data[o + 2]! - was[2])); }
+      return Math.hypot(e[0] - was[0], e[1] - was[1], e[2] - was[2]) > 0.1 * Math.max(near, 1 / g.pc);
     });
     if (!moved) return null;
-    this.eyes = eyes.map(e => [...e] as V3); this.pix = pix;
+    this.eyes = eyes.map(e => [...e] as V3);
     let row = this.firstRow;
-    this.left = [];
     return this.galaxies.map((g, i) => {
       this.rowOf[i]!.clear();
-      this.left[i] = null;
       if (!g) return [];
-      const c = this.choice[i] = choosePn(g, eyes[i]!, Math.floor(PN_SINGLES / live), pix), { rows, prims } = pnPrims(g, c, row);
-      this.left[i] = pnLeft(g, c);
+      const c = this.choice[i] = choosePn(g, eyes[i]!, Math.floor(PN_SINGLES / live), Math.floor(PN_GROUPS / live)), { rows, prims } = pnPrims(g, c, row);
       this.device.queue.writeBuffer(tables, 16 * row, rows as Float32Array<ArrayBuffer>);
       c.singles.forEach((k, j) => this.rowOf[i]!.set(k, row + VT_PN_ROWS * j));
       for (const s of this.slots) if (s.id >= 0 && s.system === i && s.map) this.link(tables, s);
@@ -213,24 +251,18 @@ export class VtPn {
         if (px > SIZES[1].px * 0.7) seen.push({ id, system, px });
       }
     });
-    const id = (v: { system: number; id: number }) => v.system + '/' + v.id;
-    const held = new Set(this.selected.keys());
-    for (const s of this.slots) if (s.id >= 0) held.add(id(s));
-    const ordered = largest(seen.map(v => ({ ...v, key: id(v), radiusPx: v.px })), seen.length, held);
-    this.globules(tables, eyes, pix, ordered[0]);
-    const chosen = mapSizes(SIZES.map(s => ({ ...s, count: s.at.length })), ordered, v => ({
-      key: v.key, radiusPx: v.px, held: this.selected.get(v.key) ?? this.slots.find(s => id(s) === v.key)?.n ?? 0,
-    }));
-    const want = [...chosen.want].map(([v, n]) => ({ id: v.id, system: v.system, n }));
-    this.omitted = chosen.omitted;
-    this.request = want.map(w => id(w) + '/' + w.n).sort().join(',');
-    this.selected = new Map(want.map(w => [id(w), w.n]));
-    if (this.refused !== this.request) this.refused = '';
+    seen.sort((a, b) => b.px - a.px);
+    this.globules(tables, eyes, pix, seen[0]);
+    const room = new Map<number, number>(SIZES.map(s => [s.n, s.at.length])), want: { id: number; system: number; n: number }[] = [];
+    for (const v of seen) for (const z of SIZES) {
+      const held = this.slots.some(s => s.id === v.id && s.system === v.system && s.n === z.n);
+      if (v.px < z.px * (held ? 0.7 : 1) || !room.get(z.n)) continue;
+      room.set(z.n, room.get(z.n)! - 1); want.push({ id: v.id, system: v.system, n: z.n }); break;
+    }
     const is = (s: Slot, w: (typeof want)[number]) => s.id === w.id && s.system === w.system && s.n === w.n;
     // A map stays until the one of another size that follows it has come: no plain disc between the two.
     const next = (s: Slot) => want.find(w => w.id === s.id && w.system === s.system && !this.slots.some(q => is(q, w) && q.map));
     for (const s of this.slots) if (s.id >= 0 && !want.some(w => is(s, w)) && !(s.map && next(s))) this.unlink(tables, s);
-    if (this.refused) return;
     for (const w of want) if (!this.slots.some(s => is(s, w))) {
       const s = this.slots.find(x => x.n === w.n && x.id < 0) ?? this.slots.find(x => x.n === w.n && !want.some(v => is(x, v)));
       if (!s) continue;
@@ -243,7 +275,7 @@ export class VtPn {
   /** Row whose nebula shows its globules now. */
   private withGlobules = 0;
   private globules(tables: GPUBuffer, eyes: V3[], pix: number, top: { id: number; system: number; px: number } | undefined) {
-    const Q = this.device.queue, first = this.firstRow + VT_PN_ROWS * PN_SINGLES;
+    const Q = this.device.queue, first = this.firstRow + VT_PN_ROWS * PN_MAX;
     let row = 0;
     if (top && top.px > GLOBULES_FROM) {
       const g = this.galaxies[top.system]!, o = top.id * PN_FLOATS, r = g.data[o + 3]! / g.pc;
@@ -259,8 +291,7 @@ export class VtPn {
   private thread(tables: GPUBuffer) {
     if (this.worker) return this.worker;
     this.worker = spawn('planetary nebulae', () => new Worker(new URL('./pn-worker.ts', import.meta.url), { type: 'module' }), () => {
-      this.worker?.terminate?.(); this.worker = null; this.refused = this.request;
-      for (const s of this.waiting.values()) { s.id = -1; s.map = null; }
+      for (const s of this.waiting.values()) s.map = null;
       this.waiting.clear(); this.tell();
     });
     this.worker.onmessage = (e: MessageEvent<PnTexels & { job: number }>) => {

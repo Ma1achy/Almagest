@@ -1,23 +1,15 @@
 // How common imagined life and peoples are (universe/common.ts): which worlds have any, and that the settings travel.
 import { describe, expect, it } from 'vitest';
-import { defaultCamera } from '../../src/core/camera';
 import { childOf } from '../../src/core/chain';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { UniverseChanges } from '../../src/names/changes';
 import { fromLayers, fromSaved, layersOf, readHash, placeHash, readPlace, toSaved, writePlace, WORLD, type PlaceRecord } from '../../src/names/place';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export';
 import type { PersistentGalaxyState } from '../../src/makers/galaxy/types';
-import type { BareSession } from '../../src/session/bare/session';
-import { BareTravel } from '../../src/session/bare/travel';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { HOME } from '../../src/session/universe';
 import { fromFile, readMade, toFile } from '../../src/ui/universes';
-import { keyOf } from '../../src/universe/catalogue';
-import { UniverseClock } from '../../src/universe/clock';
 import { barren, carried, carriedBy, commonIn, KINDS, lawful, LAWS, LAW_KEYS, sameLaws, specIn, MOST, NONE, setCommon, share, withLife } from '../../src/universe/common';
-import { flightFrames } from '../../src/universe/scene-frames';
 import { makeSystem } from '../../src/universe/systems/make';
 import type { Spec } from '../../src/universe/systems/record';
+import { rig } from './interface/rig';
 
 const worlds = Array.from({ length: 20000 }, (_, i) => childOf(i, 'world')), steps = [0, .01, .1, .35, .5, .8, 1], both = (x: number) => ({ imagined: x, peoples: x });
 const state = (more: object = {}): PersistentGalaxyState => { const s = defaultSessionState(800, 600, 'spiral'); return { version: 'galaxy-jepa-s0-v5', params: s.params, obs: { ...s.obs, ...more }, camera: s.camera }; };
@@ -62,18 +54,9 @@ describe('the settings belong to the universe', () => {
     const u = readMade({ id: 3, name: 'Two', seed: 9, start: 'spiral', imagined: .4, peoples: 5 })!; expect(u).toMatchObject({ imagined: .4, peoples: 1 }); expect(fromFile(toFile(u))).toMatchObject({ seed: 9, imagined: .4, peoples: 1 }); expect(readMade({ name: 'One', seed: 9, start: 'spiral' })).not.toHaveProperty('imagined');
   });
   it('raised in the engine, the system one is in follows, and undone it is what it was', () => {
-    const session = {
-      camera: { ...defaultCamera(320, 240), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 1] },
-      clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(HOME),
-      changes: new UniverseChanges({ seed: 1 }), flightFrames: () => flightFrames(1),
-      gpu: { bodies: null }, flat: { heldStars: () => [] }, markDirty() {},
-    };
-    const travel = new BareTravel(session as unknown as BareSession, 1), frame = () => travel.stars.update();
-    travel.stars.open({ seed: 7, at: [0, 0, 0], light: 1, age: 4.6, metals: 0, mass: 1, star: true });
-    const was = travel.stars.system!, plain = JSON.stringify(was); expect(plain).not.toContain('carries');
-    setCommon(travel.obs, { imagined: 1 }); frame(); expect(travel.stars.system!.bodies.every(b => b.carries?.imagined !== undefined && b.carries.peoples === undefined)).toBe(true); expect(commonIn(travel.obs)).toEqual({ imagined: 1, peoples: 0 });
-    setCommon(travel.obs, { imagined: 0 }); frame(); expect(JSON.stringify(travel.stars.system)).toBe(plain);
-    travel.leave();
+    const { engine, session } = rig(), frame = () => session.starSystem.update(); engine.loadScene('system:7'); const was = engine.record!, plain = JSON.stringify(was); expect(plain).not.toContain('carries');
+    engine.setCommon({ imagined: 1 }); frame(); expect(engine.record!.bodies.every(b => b.carries?.imagined !== undefined && b.carries.peoples === undefined)).toBe(true); expect(engine.common).toEqual({ imagined: 1, peoples: 0 });
+    engine.setCommon({ imagined: 0 }); frame(); expect(JSON.stringify(engine.record)).toBe(plain);
   });
 });
 describe('causes that are not ours', () => {
@@ -86,28 +69,9 @@ describe('causes that are not ours', () => {
     const at = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ planets: x })))), none = at(0), many = at(2), n = planets(ours); expect(planets(none)).toBe(0); expect(barren(commonIn({ planets: 0 }))).toHaveLength(1);
     console.log('PLANETS', n, planets(at(.5)), planets(many)); expect(planets(many)).toBeGreaterThan(1.3 * n); expect(planets(at(.5))).toBeLessThan(.75 * n); expect(JSON.stringify(none[0]!.pairs)).toBe(JSON.stringify(ours[0]!.pairs));
   });
-  it('wet worlds: no rocky seas at zero, fewer at a tenth, and the stable orbits for each water supply', () => {
+  it('wet worlds: no seas of rocky worlds at 0, fewer at a tenth, and as many planets', () => {
     const at = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ wet: x })))), seas = (all: typeof ours) => all.reduce((a, s) => a + s.bodies.filter(b => b.kind === 'planet' && b.make === 'sea').length, 0), none = at(0), many = at(.1);
-    expect(seas(none)).toBe(0);
-    expect(seas(many)).toBeGreaterThan(0);
-    expect(seas(many)).toBeLessThan(.75 * seas(ours));
-    expect(barren(commonIn({ wet: 0 }))).toHaveLength(1);
-
-    const orbits = (s: typeof ours[number]) => s.bodies.filter(b => b.kind === 'planet')
-      .map(b => ({ seed: b.seed, axisM: b.orbit!.a }));
-    const changes = many.flatMap((s, i) => {
-      const before = orbits(ours[i]!), after = orbits(s);
-      const added = after.filter(p => !before.some(q => p.seed === q.seed));
-      const lost = before.filter(p => !after.some(q => p.seed === q.seed));
-      expect(after.filter(p => !added.includes(p)), String(s.spec.seed)).toEqual(before.filter(p => !lost.includes(p)));
-      return added.length || lost.length ? [{ system: s.spec.seed, before: before.length, added, lost }] : [];
-    });
-    // source: feedSeeds, retain and settle for the systems above at one tenth of the usual water delivery.
-    expect(changes).toEqual([
-      { system: 41337, before: 2, added: [{ seed: 2067695830, axisM: 27074000000 }], lost: [{ seed: 3716952200, axisM: 43005400000 }] },
-      { system: 41398, before: 11, added: [{ seed: 1149249590, axisM: 49199600000 }], lost: [{ seed: 1393327479, axisM: 36144600000 }] },
-      { system: 41620, before: 5, added: [{ seed: 662870306, axisM: 18866100000 }], lost: [] },
-    ]);
+    console.log('SEAS', seas(none), seas(many), seas(ours), 'planets', planets(none), planets(ours), planets(many)); expect(seas(none)).toBe(0); expect(seas(many)).toBeGreaterThan(0); expect(seas(many)).toBeLessThan(.75 * seas(ours)); expect(many.map(s => s.bodies.filter(b => b.kind === "planet").length)).toEqual(ours.map(s => s.bodies.filter(b => b.kind === "planet").length)); expect(barren(commonIn({ wet: 0 }))).toHaveLength(1);
   });
   it('heavy elements: more of them, more giants', () => {
     const giants = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ metals: x })))).reduce((a, s) => a + s.bodies.filter(b => b.make === 'giant' && b.mass > 5e26).length, 0), [few, some, many] = [giants(-1), giants(0), giants(.5)];

@@ -6,7 +6,7 @@
 import { DEFAULT_LOOK, LUMA, OLD_FILMS, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type OldFilm, type White } from '../graph/looks';
 import type { ObsState } from '../../../makers/galaxy/types';
 import { observer } from '../../../makers/galaxy/physics/cones';
-import type { Bands } from '../../../core/bands';
+import type { Bands } from '../../body/frame';
 import { radiance } from '../../../core/planck';
 import type { V3 } from '../../../core/sunlight';
 import type { BodyScene } from '../../body/scene';
@@ -33,12 +33,15 @@ export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Lo
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 /** What a scene without a world is measured against where its visitor chose the look of worlds: a bright galaxy, nMgy an arcsec2. */
 const STARLIT = 16;
+/**
+ * How far what is in the picture is a world: 1 from a sixth of the picture's height, 0 under a twenty-fifth, and 1 wherever the eye is low over its ground, whichever way it looks. By place and not by light, so that a night side counts too.
+ * The picture goes over to it as fast as the exposure adapts. `eyeKm`: the world's middle on the camera's axes (right, down, back); `half`: from the middle of the picture to its corner; `high`: its height, both rad.
+ */
 export function worldShare(worlds: readonly { eyeKm: V3; radiusKm: number }[], half: number, high: number): number {
   const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   return Math.max(0, ...worlds.map(({ eyeKm, radiusKm }) => {
     const far = Math.hypot(...eyeKm), limb = Math.asin(Math.min(1, radiusKm / far)), apart = Math.acos(Math.min(1, Math.max(-1, -eyeKm[2] / far)));
-    const inView = Math.min(2 * limb, limb + half - apart) / high;
-    return Math.max(ease(.3, .05, far / radiusKm - 1) * ease(0, .04, inView), ease(.04, .16, inView));
+    return Math.max(ease(.3, .05, far / radiusKm - 1), ease(.04, .16, Math.min(2 * limb, limb + half - apart) / high));
   }));
 }
 /** What the meter needs for the film of a world (meter-bins.wgsl `world`): the light of a white card, nMgy an arcsec2, the share, the key and how: 1 only what has light, 2 brightness, 4 no share but a fixed light, which is `share` cards. */

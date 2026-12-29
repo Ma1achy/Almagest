@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Kept } from '../../src/engine/body/kept';
-import { airFor } from '../../src/engine/body/air-for';
+import { airFor } from '../../src/engine/body/pass';
 import { thinAir } from '../../src/engine/body/air';
 
 /** Work of `steps` steps that takes a while; `count.steps` says how many were done in all. */

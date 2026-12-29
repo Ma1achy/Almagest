@@ -124,25 +124,14 @@ fn star_huge(n: vec3f, k: u32) -> f32 {
 }
 
 // The field of the poles buried under the spots, over its peak. Only the poles gathered by star_share for this pixel count.
-// source: STAR_SPOTS membership bits per lane of the trace's 8 by 8 group
-var<workgroup> star_near: array<u32, 3072>;
-var<private> star_lane: u32;
+var<private> star_near: array<u32, 256>;
 var<private> star_nears: u32;
 fn star_field(k: u32, p: vec3f) -> vec3f {
   var b = vec3f(0.0);
   let count = select(star_nears, min(u32(stars[k].y.w), STAR_SPOTS), STAR_ALL);
-  var word = 0u;
-  var bits = 0u;
   for (var i = 0u; i < count; i++) {
     var at = i;
-    if (!STAR_ALL) {
-      while (bits == 0u) {
-        bits = star_near[word * 64u + star_lane];
-        word++;
-      }
-      at = (word - 1u) * 32u + firstTrailingBit(bits);
-      bits &= bits - 1u;
-    }
+    if (!STAR_ALL) { at = star_near[i]; }
     let s = stars[k].spot[at];
     let d = p - s.xyz;
     let r2 = dot(d, d);
@@ -190,12 +179,7 @@ fn star_share(k: u32, n: vec3f, foot: f32, mu: f32) -> f32 {
     let r2 = dot(d, d);
     let f = s.w / (r2 * sqrt(r2));
     b += d * f;
-    let slot = (i / 32u) * 64u + star_lane;
-    if (i % 32u == 0u) { star_near[slot] = 0u; }
-    if (abs(f) * sqrt(r2) > 0.0004 && star_nears < 256u) {
-      star_near[slot] |= 1u << (i % 32u);
-      star_nears++;
-    }
+    if (abs(f) * sqrt(r2) > 0.0004 && star_nears < 256u) { star_near[star_nears] = i; star_nears++; }
   }
   let up = abs(dot(b, n));
   var light = 1.0;
@@ -275,24 +259,28 @@ fn star_light(b: Ball, k: u32, normal: vec3f, mu: f32) -> vec3f {
   return own * mix(quiet, star_heat(k, stars[k].clock.w), burning);
 }
 
-// The gas above the surface: starlight scattered by its electrons (Baumbach's law for the Sun, a millionth of the disc at the edge) and its own glow, in
-// rays and streamers near the belts of spots. d: the ray; sin_t: of its angle from the star's middle.
+// source: Baumbach brightness law in millionths of disc centre (docs/ports/port-stars-holes.md).
+fn star_scattered(p: f32) -> f32 {
+  let q = max(p, 1.0);
+  let q2 = 1.0 / (q * q);
+  let seen = select(1.0, 0.5, p < 1.0);
+  return 1e-6 * seen * (0.0532 * q2 / sqrt(q) + 1.425 * q2 * q2 * q2 / q + 2.565 * q2 * q2 * q2 * q2 * q2 * q2 * q2 * q2 / q);
+}
+
 fn star_corona(b: Ball, k: u32, d: vec3f, sin_t: f32, cos_t: f32) -> vec3f {
-  let p = b.dist * sin_t / b.radius;
-  if (p > 8.0) { return vec3f(0.0); }
+  let p = b.dist * select(1.0, sin_t, cos_t > 0.0) / b.radius;
+  let white = star_scattered(p);
+  let thin = stars[k].hot.w;
+  // Length of the way through a shell that thins by e in `thin`.
+  let column = select(sqrt(6.2831853 * p * thin) * exp(-max(p - 1.0, 0.0) / thin), thin / max(sqrt(max(1.0 - p * p, 0.0)), sqrt(0.6366 * thin)), p < 1.0);
+  let light = b.glow * white + stars[k].hot.rgb * column;
+  if (all(light == vec3f(0.0))) { return light; }
   // Its nearest point to the middle, or where the ray meets the surface.
-  let way = d * (b.dist * (cos_t - select(0.0, sqrt(max(1.0 - p * p, 0.0)) * b.radius / b.dist, p < 1.0))) - b.dir * b.dist;
+  let way = d * (b.dist * (max(cos_t, 0.0) - select(0.0, sqrt(max(1.0 - p * p, 0.0)) * b.radius / b.dist, p < 1.0))) - b.dir * b.dist;
   let v = way / max(length(way), 1e-9);
   let u = vec3f(dot(v, stars[k].x.xyz), dot(v, stars[k].y.xyz), dot(v, stars[k].z.xyz));
   let seed = u32(stars[k].seed) + 90u;
   let rays = exp(0.75 * star_noise(u * 3.1, seed) + 0.55 * star_noise(u * 9.0, seed + 1u) + 0.3 * star_noise(u * 27.0, seed + 2u) - 0.48);
   let belt = 0.35 + 1.3 * exp(-star_sq(u.z / 0.55));
-  let q = max(p, 1.0);
-  let q2 = 1.0 / (q * q);
-  let seen = select(1.0, 0.5, p < 1.0);
-  let white = 1e-6 * seen * (0.0532 * q2 / sqrt(q) + 1.425 * q2 * q2 * q2 / q + 2.565 * q2 * q2 * q2 * q2 * q2 * q2 * q2 * q2 / q);
-  let thin = stars[k].hot.w;
-  // Length of the way through a shell that thins by e in `thin`.
-  let column = select(sqrt(6.2831853 * p * thin) * exp(-(p - 1.0) / thin), thin / max(sqrt(max(1.0 - p * p, 0.0)), sqrt(0.6366 * thin)), p < 1.0);
-  return (b.glow * white + stars[k].hot.rgb * column) * rays * belt;
+  return light * rays * belt;
 }

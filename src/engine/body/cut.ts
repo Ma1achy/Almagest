@@ -2,11 +2,11 @@
  * Parts whose text stands among another's: where a scene has none of what they draw, their few entries are left empty, so that the graphics driver has nothing of them to compile. Such a part has no
  * text of its own, only its name in the set. Nothing in the picture changes by it: without a ball of gas, a tilted ring or a body of mist these functions are never reached, or give nothing.
  */
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import type { BodyScene } from './scene';
 
 const EMPTY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  mist: { mist_gather: 'mist_hits = 0u;', mist_met: 'return o;', mist_walk: 'return MistHit(vec3f(0.0), 1.0, 0.0);', mist_depth: 'return 0.0;' },
+  mist: { mist_walk: 'return MistHit(vec3f(0.0), 1.0, 0.0);', mist_depth: 'return 0.0;' },
   // A living planet of gas (kinds/planet/living/shaders/giant.wgsl): the trace asks for it only where `kind` says so.
   gas: { giant_meet: 'return GiantHit();', giant_light: 'return vec3f(0.0);', giant_rim: 'return vec3f(0.0);', giant_tail: 'return vec3f(0.0);' },
   // Rings that need not lie flat (ring-tilted.wgsl). Their number stands before each use.

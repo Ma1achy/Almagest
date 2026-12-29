@@ -4,12 +4,11 @@
  */
 import { NEAR_BYTES, groundEye, groundMatterCode, groundWords, type GroundPlace } from '../../../engine/matter/ground';
 import groundMatterWgsl from './shaders/ground-matter.wgsl?raw';
-import type { Bands } from '../../../core/bands';
-import type { BodyFrame } from '../../../engine/body/body-frame';
-import type { PartLayer, TracePart } from '../../../engine/body/trace-part.gpu';
+import type { Bands, BodyFrame } from '../../../engine/body/frame';
+import type { PartLayer, TracePart } from '../../../engine/body/parts';
 import type { BodyScene, Sphere } from '../../../engine/body/scene';
 import { listOf } from './relief';
-import type { V3 } from '../../../core/sunlight';
+import type { LandStore } from './store';
 
 export const closePart: TracePart = { id: 'close', module: groundMatterCode(groundMatterWgsl), at: { lie: 'o = ground_near(o, off);' } };
 /** Higher than this over a sphere no pixel is as small as a pebble, m: over the highest ground and what a long lens sees from there. */
@@ -20,7 +19,7 @@ export const placeOf = (s: Pick<Sphere, 'land' | 'air'>): GroundPlace => ({ seed
 export class CloseGround implements PartLayer {
   readonly part = closePart;
   /** The store that says which ground is near: given before each `write`. */
-  land: { readonly under: { sphere: Sphere; highM: number; row: number; n: V3 } | null } | null = null;
+  land: LandStore | null = null;
   private readonly data: GPUBuffer; private of = '';
   constructor(private readonly device: GPUDevice) { this.data = device.createBuffer({ label: 'ground materials', size: NEAR_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.land?.close); }

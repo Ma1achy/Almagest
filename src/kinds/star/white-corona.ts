@@ -8,7 +8,7 @@ import type { JobSource } from '../../engine/jobs';
 import { steps, window, words, type Moment } from '../../universe/clock';
 import type { V3 } from '../../core/sunlight';
 import { dice, POINTS, wave } from './star-threads';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import type { BodyFrame } from '../../engine/body/frame';
 import { LAYER_TEXELS } from '../../engine/body/tables';
 
 /** Places of the grid: heights, evenly in the square root, latitudes and longitudes. Then the field on the source surface, latitudes and longitudes. */
@@ -74,7 +74,7 @@ const axesOf = (e: Eruption): [V3, V3] => { const k = unit(e.way); return [k, un
 export const frontRows = (e: Eruption): number[] => { const [k, a] = axesOf(e); return [...k, e.nose, ...a, e.wide, e.deep, e.mass, e.shock, e.seed]; };
 const ease = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** The rope's lines as threads: a core of a few tangled strands low in it, and a sparse net round the hollow; each point's light is what its electrons send on of the disc's, for the eye given, in radii. */
-export function ropeThreads(e: Eruption, eye: V3, many = 1500): Float32Array<ArrayBuffer> {
+export function ropeThreads(e: Eruption, eye: V3, radiusMm: number, many = 1500): Float32Array<ArrayBuffer> {
   const [k, a] = axesOf(e), h = e.top, legs = .16, N = 961, U = Array.from({ length: N }, (_, i) => 2 * i / (N - 1) - 1), cen = 1 + (h - 1) * .58, rad = (h - 1) * .42, end = .62 * (Math.PI / 2 + .55), width = .5, e0 = cen + rad * Math.cos(end), e1 = rad * Math.sin(end) * width * 2;
   let X = U.map(u => { const v = Math.abs(u), f = (v - .62) / .38; return v < .62 ? cen + rad * Math.cos(u * (Math.PI / 2 + .55)) : e0 + (.97 - e0) * f; }), Y = U.map(u => { const v = Math.abs(u), f = (v - .62) / .38; return v < .62 ? rad * Math.sin(u * (Math.PI / 2 + .55)) * width * 2 : Math.sign(u) * (e1 + (legs - e1) * (3 * f * f - 2 * f ** 3)); });
   const R = Math.floor(N / 10), ker = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-(((i / R - 1) * 2.5) ** 2))), all = ker.reduce((s, x) => s + x, 0), soft = (v: number[]) => v.map((_, i) => { let s = 0; for (let j = -R; j <= R; j++) { const n = i + j; s += ker[j + R]! * (n < 0 ? 2 * v[0]! - v[-n]! : n >= N ? 2 * v[N - 1]! - v[2 * N - 2 - n]! : v[n]!); } return s / all; });
@@ -94,7 +94,10 @@ export function ropeThreads(e: Eruption, eye: V3, many = 1500): Float32Array<Arr
       const u = us[i]!, tw = e.twist * p.s; let x: number, y: number, E: number;
       if (inner) { const an = ph[own]! + 1.7 * tw * (1 - rk[own]!), sa = 2.4 * tw + turn; x = -.42 + .1 * sag[i]! + rk[own]! * Math.cos(an) + .11 * ck[own]![i]! + s0 * Math.cos(sa) - s1 * Math.sin(sa) + .006 * w1(u); y = rk[own]! * Math.sin(an) + .11 * cs[own]![i]! + s0 * Math.sin(sa) + s1 * Math.cos(sa) + .006 * w2(u); E = 3.6 * e.core * Math.exp(patch[own]![i]! + .8 * w3(u) + bright) * (.18 + .82 * Math.exp(-(((u - .5) / .3) ** 2))); }
       else { const an = t0 + tw * (1.25 - .45 * r2 * r2) + .05 * wv[own]![i]!; x = r2 * Math.cos(an) + .008 * w1(u); y = r2 * Math.sin(an) + .008 * w2(u); E = 1.5 * .12 * Math.exp(.8 * wp[own]![i]! + bright + .35 * w3(u)); }
-      const q = go(go(p.c, p.a * x, p.no), p.a * y, p.bi), r = len(q), c = dot(unit(go(q, -1, eye)), q) / r, rr = Math.max(r, 1.001), bm = Math.sqrt(1 - 1 / (rr * rr)), sent = 6.652e-25 * .5 * (1 - bm) * ((1 - bm) + bm * .75 * (1 + c * c)) * 695.7e8;
+      const q = go(go(p.c, p.a * x, p.no), p.a * y, p.bi), r = len(q), c = dot(unit(go(q, -1, eye)), q) / r, rr = Math.max(r, 1.001), bm = Math.sqrt(1 - 1 / (rr * rr));
+      // source: Thomson scattering as in co_white, 6.652e-25 cm² times 1e8 cm/Mm.
+      const cone = 1 / (rr * rr * (1 + bm));
+      const sent = 6.652e-17 * .5 * cone * (cone + bm * .75 * (1 + c * c)) * radiusMm;
       out.set([...q, (inner ? .0085 : .0075) * Math.max(p.a, .12), r > 1.02 ? E * e.rope / p.a ** 2 * sent * 1500 / many : 0, 0, 0, 0], 8 * (n * M + i));
     });
   }

@@ -7,7 +7,7 @@ const CO_POLES = 17u;
 const CO_LINES = 2701u;                                                    // where the field line of a place lands and its length, 16 heights of 40 latitudes of 80 longitudes; then the field on the source surface, 32 of 64
 const CO_BELT = 54020u;
 fn co_row(i: u32) -> vec4f { return table_texel((view.remnants >> 24u) & 255u, i); }
-fn co_here(b: Ball) -> bool { return co_row(0u).w == f32(b.id) && b.radius * view.focal > 6.0 * max(b.dist - b.radius, 1e-6); }
+fn co_here(b: Ball) -> bool { return co_row(0u).w == f32(b.id); }
 fn co_sort() -> f32 { return co_row(3u).w; }
 fn co_own(v: vec3f) -> vec3f { return vec3f(dot(v, co_row(0u).xyz), dot(v, co_row(1u).xyz), dot(v, co_row(2u).xyz)); }
 fn co_load() { let a = co_row(3u); let b = co_row(4u); co.mm = a.x; co.seed = u32(a.y); co.t = a.z; co.sort = a.w; co.super_ = b.x; co.heat = b.y; co.poles = u32(b.z); co.unit = b.w; }
@@ -35,10 +35,15 @@ fn co_quiet(n: vec3f, px: f32, bz: f32) -> vec3f {
 }
 // Light of the hot gas along a ray; w: 1 on the disc. m: as in sun_in_line. Rows 5 to 9: light of the five families of lines in the bands.
 fn co_look(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, pixel: f32, id: vec2u) -> vec4f {
-  co_load(); let away = b.dist / b.radius; let way = co_own(d); let off = co_own(cross(b.dir, m) * cos_t - b.dir * (sin_t * sin_t)) * away; let p = length(off); let on = p < 1.0 && cos_t > 0.0; if (p > 2.6) { return vec4f(0.0); }
+  co_load(); let away = b.dist / b.radius; let way = co_own(d);
+  let off = co_own(cross(b.dir, m) * cos_t - b.dir * (sin_t * sin_t)) * away + way * max(0.0, -away * cos_t);
+  let p = length(off); let on = p < 1.0 && cos_t > 0.0;
   let half = sqrt(max(1.0 - p * p, 0.0)); let n = normalize(off - way * half); let px = pixel * max(away * cos_t - half, 0.0);
   // The even quiet corona: thins by e in .052 radii, as a real frame of the Sun falls off past its edge; in rays by where its line stands.
-  let rays = exp(0.55 * sn_noise(n * 8.0, co.seed + 351u) + 0.40 * sn_noise(n * 23.0, co.seed + 352u) + 0.3 * sn_noise(n * 61.0, co.seed + 353u) - 0.25); let thin = 0.052; let column = select(sqrt(6.2831853 * p * thin) * exp(-(p - 1.0) / thin), thin / max(half, sqrt(0.6366 * thin)), on);
+  let thin = 0.052;
+  let column = select(sqrt(6.2831853 * p * thin) * exp(-max(p - 1.0, 0.0) / thin), thin / max(half, sqrt(0.6366 * thin)), on);
+  if (column == 0.0) { return vec4f(co_threads(id) * co.unit, 0.0); }
+  let rays = exp(0.55 * sn_noise(n * 8.0, co.seed + 351u) + 0.40 * sn_noise(n * 23.0, co.seed + 352u) + 0.3 * sn_noise(n * 61.0, co.seed + 353u) - 0.25);
   var gas = array<f32, 5>(0.0, 0.0080, 0.0040, 0.0020, 0.0); for (var i = 0u; i < 5u; i++) { gas[i] *= column * rays * mix(1.0, 0.5, sn_smooth(0.8, 0.95, abs(n.z))); }
   if (on) {
     let bz = co_field(n); let q = co_quiet(n, px, bz); let mu = max(half, 0.12); let lim = 1.0 / (mu + 0.15); let g = 0.55 * q.x; let absorb = 1.0 - 0.72 * q.y * (1.0 - q.z); let keep = mix(1.0, absorb, 0.6); for (var i = 0u; i < 5u; i++) { gas[i] *= keep; }
@@ -55,8 +60,12 @@ fn co_line(k: i32, j: i32, n: i32) -> vec4f { return co_row(CO_LINES + u32((k * 
 // Foot of the field line through a place, and its length; 9: it stays open.
 fn co_follow(d: vec3f, r: f32) -> vec4f {
   let h = sqrt(clamp((r - 1.002) / (CO_RSS * 0.985 - 1.002), 0.0, 1.0)) * 15.0; let v = (asin(clamp(d.z, -1.0, 1.0)) / 3.14159265 + 0.5) * 40.0 - 0.5; let u = atan2(d.y, d.x) * 12.7323954; let k = min(i32(h), 14); let j = i32(floor(v)); let n = i32(floor(u)); let f = vec3f(h - f32(k), v - floor(v), u - floor(u));
-  let a = mix(mix(co_line(k, j, n), co_line(k, j, n + 1), f.z), mix(co_line(k, j + 1, n), co_line(k, j + 1, n + 1), f.z), f.y); let b = mix(mix(co_line(k + 1, j, n), co_line(k + 1, j, n + 1), f.z), mix(co_line(k + 1, j + 1, n), co_line(k + 1, j + 1, n + 1), f.z), f.y);
-  let o = mix(a, b, f.x); return vec4f(o.xyz / max(length(o.xyz), 1e-4), o.w);
+  var o = mix(mix(co_line(k + 1, j, n), co_line(k + 1, j, n + 1), f.z), mix(co_line(k + 1, j + 1, n), co_line(k + 1, j + 1, n + 1), f.z), f.y);
+  if (f.x < 1.0) {
+    let a = mix(mix(co_line(k, j, n), co_line(k, j, n + 1), f.z), mix(co_line(k, j + 1, n), co_line(k, j + 1, n + 1), f.z), f.y);
+    o = mix(a, o, f.x);
+  }
+  return vec4f(o.xyz / max(length(o.xyz), 1e-4), o.w);
 }
 fn co_edge_at(j: i32, n: i32) -> f32 { return co_row(CO_BELT + u32(clamp(j, 0, 31) * 64 + ((n % 64) + 64) % 64)).x; }
 fn co_edge(d: vec3f) -> f32 { let v = (asin(clamp(d.z, -1.0, 1.0)) / 3.14159265 + 0.5) * 32.0 - 0.5; let u = atan2(d.y, d.x) * 10.1859164; let j = i32(floor(v)); let n = i32(floor(u)); return mix(mix(co_edge_at(j, n), co_edge_at(j, n + 1), u - floor(u)), mix(co_edge_at(j + 1, n), co_edge_at(j + 1, n + 1), u - floor(u)), v - floor(v)); }
@@ -86,12 +95,32 @@ fn co_front_mean(e: u32, A: CoFront, B: CoFront, r: f32) -> f32 {
 // xyz: light, over that of the star's disc for each band; w: how much of what lies behind is hidden by the covering disc of a telescope, or -1: nothing to do with this pixel.
 fn co_white(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, id: vec2u) -> vec4f {
   co_load(); let mask = co_row(10u); let away = b.dist / b.radius; let way = co_own(d); let off = co_own(cross(b.dir, m) * cos_t - b.dir * (sin_t * sin_t)) * away; let p = length(off); let on = p < 1.0 && cos_t > 0.0;
-  if (on && mask.y <= 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); } let shown = select(1.0, sn_smooth(mask.x, mask.y, p), mask.y > 0.0); if (shown <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-  let R = 14.0; let mid = away * cos_t; if (p >= R) { return vec4f(0.0, 0.0, 0.0, 1.0 - shown); } let half = sqrt(R * R - p * p); let h = max(p, 0.6); let t0 = max(-half, -mid); let t1 = select(half, -sqrt(max(1.0 - p * p, 0.0)), on); if (t1 <= t0) { return vec4f(0.0, 0.0, 0.0, 1.0 - shown); }
-  let u0 = asinh(t0 / h); let u1 = asinh(t1 / h); let steps = 110u; let jitter = sn_01(sn_hash(i32(id.x), i32(id.y), 3, 17u)); let fronts = u32(mask.z); var sum = 0.0; var old = array<CoFront, 2>(); var last = 0.0;
+  if (on && mask.y <= 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+  var shown = 1.0;
+  if (mask.y > 0.0 && cos_t > 0.0) {
+    shown = sn_smooth(mask.x, mask.y, p);
+    if (shown <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  }
+  // source: t = h cot(angle), |dt| = h d(angle) / sin²(angle). Infinity is angle zero.
+  let steps = 110u;
+  let start = -away * cos_t;
+  let h = max(max(p, start), 1.0);
+  let end = select(0.0, atan2(h, -sqrt(max(1.0 - p * p, 0.0))), on);
+  let step = max(atan2(h, start) - end, 0.0) / f32(steps);
+  let fronts = u32(mask.z); var sum = 0.0; var old = array<CoFront, 2>(); var last = 0.0;
   for (var i = 0u; i < steps; i++) {
-    let u = mix(u0, u1, (f32(i) + jitter) / f32(steps)); let t = h * sinh(u); let ds = h * cosh(u) * (u1 - u0) / f32(steps); let p0 = off + way * t; var at = p0; let r = max(length(p0), 1.001); let cs = dot(p0, way) / r; let bm = sqrt(max(1.0 - 1.0 / (r * r), 0.0));
-    let sent = 6.652e-17 * 0.5 * (1.0 - bm) * ((1.0 - bm) + bm * 0.75 * (1.0 + cs * cs)) * ds * co.mm; var left = 1.0; var thrown = 0.0;      // a cross section a cm2, 1e8 cm in a Mm
+    let angle = end + (f32(steps - i) - 0.5) * step;
+    let sine = sin(angle);
+    let t = h * cos(angle) / sine;
+    let ds = h * step / (sine * sine);
+    let p0 = off + way * t; var at = p0; let r = max(length(p0), 1.001);
+    // source: Thomson scattering, others.h corona_ray. 6.652e-25 cm², 1e8 cm/Mm. 1 - cos(a) = sin²(a)/(1 + cos(a)).
+    let cs = dot(p0, way) / r;
+    let area = 1.0 / (r * r);
+    let bm = sqrt(1.0 - area);
+    let cone = area / (1.0 + bm);
+    let sent = 6.652e-17 * 0.5 * cone * (cone + bm * 0.75 * (1.0 + cs * cs)) * ds * co.mm;
+    var left = 1.0; var thrown = 0.0;
     for (var j = 0u; j < fronts; j++) {
       let A = co_front(11u + 3u * j, p0); if (i > 0u) { thrown += co_front_mean(11u + 3u * j, old[j], A, r) * (t - last) / ds; } old[j] = A; left *= mix(0.13, 1.0, sn_smooth(0.93, 1.03, A.f));
       // Streamers beside it are pushed aside.
@@ -99,7 +128,10 @@ fn co_white(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, id: vec2u) -> v
     }
     last = t; let rn = max(length(at), 1.001); let n = at / rn; let line = co_follow(n, min(rn, CO_RSS * 0.985));
     let belt = exp(-min(sn_sq(co_edge(n) / (0.10 + 0.26 * sn_smooth(2.6, 1.2, rn))), 80.0)); let fine = co_strands(line.xyz); var w = 0.20 * exp(0.8 * fine - 0.1) + (0.45 + 1.3 * sn_smooth(0.4, 1.6, line.w)) * sn_smooth(4.4, 1.5, line.w) * exp(0.8 * fine);
-    if (belt > 1e-3 && rn > 1.2) { w += 2.3 * belt * co_streamer(n) * sn_smooth(1.2, 2.5, rn); }
+    // source: sn_noise sums at most 0.5 per axis (gradient components ≤ 1, quintic interpolation), times 5.2.
+    // co_streamer is at most exp(3.45 * 7.8 - 1); 2.3 times that at 1e-20 is below 2^-25, half an f32 ulp even at the top of a binade.
+    if (rn > 1.2 && belt > 1e-20 * w) { w += 2.3 * belt * co_streamer(n) * sn_smooth(1.2, 2.5, rn); }
+    // source: Baumbach–Allen electron density, cm⁻³, as used in others.h corona_ray.
     sum += ((2.99e8 * pow(r, -16.0) + 1.55e8 * pow(r, -6.0) + 0.036e8 * pow(r, -1.5)) * w * left + thrown) * sent;
   }
   return vec4f(co_row(5u).rgb * ((sum + co_threads(id).x) * shown), 1.0 - shown);

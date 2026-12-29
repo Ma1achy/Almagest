@@ -52,8 +52,8 @@ const AUTO_EXPOSURE_SUN_LOG2 = 49.;
 fn wide_meter() -> bool { return u_ae.surface.w > .5; }
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
-// brightness (sky excluded) that sets the black and white levels. Wide and
-// Centre Auto sum linear flux within those bins in 128-191. 192-255 hold the light of a world against a white card in its sun.
+// brightness (sky excluded) that sets the black and white levels. Centre
+// Auto additionally sums linear flux within those bins in 128-191. 192-255 hold the light of a world against a white card in its sun.
 var<workgroup> sh_bins: array<atomic<u32>, 256>;
 
 // Metering patterns, as on a camera body (Nikon/Canon manuals):
@@ -98,7 +98,7 @@ fn meter_block(light: vec3f, cell: vec2u) {
   // crosses a zone edge. Radius in units of the frame half-height.
   let scr = vec2f(size);
   let r = (vec2f(cell)*4.+2.5 - 0.5*scr) / max(0.5*scr.y, 1.0);
-  let subject = select(subject_weight(cell), 1., wide_meter() && all(em <= vec3f(0.)));
+  let subject = subject_weight(cell);
   let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r))*subject;
   // The display levels describe the whole frame, whatever the pattern. A plain block counts 4, so weights are held to a quarter.
   // Nobody meters the sun, nor the glare of the air close about it: the land it lights would come out black. Under a tenth of a block it counts as empty.
@@ -110,7 +110,7 @@ fn meter_block(light: vec3f, cell: vec2u) {
   let surface = max(dot(em,u_ae.surface.xyz),.02*max(em.x,max(em.y,em.z)))/obs.flux_cfg.x;
   let level = level_bin(surface);
   atomicAdd(&sh_bins[64u+level], blocks);
-  if (level > 0u && (wide_meter() || (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1.))) {
+  if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {
     atomicAdd(&sh_bins[128u+level], blocks*level_offset(surface,level));
   }
   if (u_ae.world.x > 0.) {
@@ -155,7 +155,7 @@ fn lum_bin(lum: f32) -> u32 {
 // most of an IR frame. Half-stop bins span -14 to +17.5 stops.
 fn level_width() -> f32 { return select(.5, 1., wide_meter()); }
 fn level_bin(surface: f32) -> u32 {
-  if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return select(0u,1u,wide_meter() && surface>0.); }
+  if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
   let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/level_width());
   return min(63u,1u+u32(bin));
 }

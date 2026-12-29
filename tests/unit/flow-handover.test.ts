@@ -2,9 +2,7 @@
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
-import { FLOW_FAR, FLOW_NEAR, flowWeight, placeFlow } from '../../src/engine/volume/placed-flow';
-import { FLOW_SLOTS, FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
-import type { FlowSpec } from '../../src/makers/galaxy/flow-spec';
+import { FLOW_FAR, FLOW_NEAR, FLOW_SLOTS, FlowLibrary, FlowScene, flowWeight, placeFlow, type FlowSpec } from '../../src/engine/volume/flow';
 import { loadPiece, spec } from './flow-fixture';
 
 it('moves from points to volume without a gap', async () => {
@@ -39,18 +37,6 @@ describe('a scene of flows', () => {
     const weights = new Float32Array(4096), wb = {} as GPUBuffer;
     return { slots: s.upload(queue as unknown as GPUQueue, {} as GPUBuffer, wb, weights, 100, cam), weights: weights.subarray(100) };
   };
-
-  it('uploads a flow uniform only when its projected record changes', async () => {
-    const s = await scene([spec], file);
-    s.marchReady = true;
-    s.holds = () => true;
-    const count = () => written.filter(w => w.buffer === s.library.uniforms).length;
-    run(s, 50);
-    const before = count();
-    expect(before).toBeGreaterThan(0);
-    run(s, 50); expect(count()).toBe(before);
-    run(s, 55); expect(count()).toBe(before + 1);
-  });
 
   it('keeps every flow whole at every size, and leaves it points where the octree has no room', async () => {
     const s = await scene([spec, { ...spec, seed: 8 }], file);

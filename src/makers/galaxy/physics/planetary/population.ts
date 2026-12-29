@@ -46,18 +46,16 @@ const normal = (s: number, k: number) => Math.sqrt(-2 * Math.log(rnd(s, k))) * M
 
 /** Floats per nebula: x, y, z (scene units), radius (pc), L(5007), L(H-alpha), L(6584) (erg/s), star (Lsun, r band). */
 export const PN_FLOATS = 8;
-/** bulge: 1 for those of the bulge, else 0. */
-export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array }
+export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Array }
 
 export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
   const { stellarMass, bulgeFraction } = stellarBudget(ctx.params), kpc = ctx.gas?.kpcPerUnit ?? ctx.units.kpcPerUnit;
   const count = Math.min(200000, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
-  const data = new Float32Array(count * PN_FLOATS), ids = new Uint32Array(count), bulge = new Uint8Array(count), rank = new Float64Array(count);
+  const data = new Float32Array(count * PN_FLOATS), ids = new Uint32Array(count), rank = new Float64Array(count);
   for (let i = 0; i < count; i++) {
     const id = ids[i] = mix(seed + i), s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), { radiusPc, kind } = nebulaClass(id), o = i * PN_FLOATS;
     let x: number, y: number, z: number;
     if (u(0) < bulgeFraction) {
-      bulge[i] = 1;
       // Hernquist profile of the potential's bulge scale, cut at one disc length, flattened to 0.7 [A].
       const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
       x = h * Math.cos(f); y = h * Math.sin(f); z = 0.7 * r * c;
@@ -76,5 +74,5 @@ export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
   }
   const order = Uint32Array.from({ length: count }, (_, i) => i).sort((a, b) => rank[a]! - rank[b]!);
   order.forEach((i, k) => { data[i * PN_FLOATS + 4] = o3Lum(PN_CUTOFF + pnlfMag((k + 0.5) / count)); });
-  return { count, data, ids, bulge };
+  return { count, data, ids };
 }

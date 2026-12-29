@@ -46,6 +46,7 @@ struct VtPageCache {
   step: vec3f,   // lo is an offset from the origin
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
+struct VtMarchHit { t: f32, val: f32, hi: f32 } // a cloud's column (tau_V) and its neutral hydrogen (as neb.z of a sample, times path), at closest approach
 // A cluster's light along the ray: a Gaussian of column val centred on t, with
 // inverse width rate. at = the share of it already passed (vt_gauss_cdf).
 // The dust round a compact H II region glows with it, over a wider chord
@@ -65,7 +66,7 @@ const VT_SHARED: u32 = 5u;
 // Light of nebulae, laid out the same way. val: high ions, hydrogen, [N II], [S II] with [O I]; young: stars (l_nebula, l_rim).
 struct VtNebGlow { val: vec4f, t: f32, rate: f32, young: f32, at: f32 }
 const VT_NEBS: u32 = 8u;
-struct VtMarchHits { glows: u32, glow: array<VtMarchGlow, 16>, nebs: u32, neb: array<VtNebGlow, 8> }
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16>, nebs: u32, neb: array<VtNebGlow, 8> }
 // Light on this ray round ts, over a width of 1 / rate. A full list gives it to the nearest entry: none is lost.
 fn vt_neb_put(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, rate: f32, val: vec4f, young: f32) {
   let n = (*hits).nebs;
@@ -144,6 +145,26 @@ fn vt_glow_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2
   (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate, v, tag, vt_gauss_cdf(s.t0 - ts, 1.0 / rate), s.t0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
   (*hits).glows += 1u;
 }
+// A cloud's column (tau_V) and its neutral hydrogen, in order along the ray.
+fn vt_hit_add(hits: ptr<function, VtMarchHits>, at: f32, col: f32, hydrogen: f32) {
+  if ((*hits).n >= 16u) {
+    // A full list: the nearest screen takes this cloud's gas too, so none is lost. Between two neighbours the order holds.
+    var near = 0u;
+    for (var h = 1u; h < 16u; h++) { if (abs((*hits).hit[h].t - at) < abs((*hits).hit[near].t - at)) { near = h; } }
+    let had = (*hits).hit[near];
+    let sum = had.val + col;
+    (*hits).hit[near] = VtMarchHit(mix(had.t, at, col / max(sum, 1e-30)), sum, had.hi + hydrogen);
+    return;
+  }
+  var j = (*hits).n;
+  while (j > 0u) {
+    if (!((*hits).hit[j - 1u].t > at)) { break; }
+    (*hits).hit[j] = (*hits).hit[j - 1u];
+    j -= 1u;
+  }
+  (*hits).hit[j] = VtMarchHit(at, col, hydrogen);
+  (*hits).n += 1u;
+}
 // An H II region: its cluster's stars, and from afar its complex's cloud and its lines, a Gaussian of a uniform ball's
 // rms width. Neither is narrower than the pixel.
 fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim, at_prim: u32, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
@@ -178,7 +199,7 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim,
   if (x > 8.0) { return; }
   // The field over the cloud, as up close, at a footprint that stands for its mean along the way through.
   let phi = vt_dust_field(vt_sys_row, dust_point(vt_dir_to_local(sys, ray.o) + tg * dl, q.params.w), max(fp, 0.1 * giant.w)).x;
-  cloud_screen_add(tg, (1.0 - show) * (1.0 - vt_tables[vt_systems[sys].tables.x + VT_SYS_AFAR].y) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi, 0.0);
+  vt_hit_add(hits, tg, (1.0 - show) * (1.0 - vt_tables[vt_systems[sys].tables.x + VT_SYS_AFAR].y) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi, 0.0);
 }
 
 // Regions a node cannot tell apart: their stars and their lines, each a Gaussian as wide as they are spread.
@@ -207,7 +228,7 @@ fn vt_from_centre(sys: u32, ray_o: vec3f, q: VtPrim) -> vec3f {
 }
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
-  screen_count = 0u;
+  (*hits).n = 0u;
   (*hits).glows = 0u;
   (*hits).nebs = 0u;
   // #place prims_begin
@@ -222,7 +243,6 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
-      // #count prim_met
       if (kind == VT_PRIM_HII) {
         vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
@@ -234,8 +254,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       // #place prim_glow
       if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
       if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
-      if (kind == VT_PRIM_CLOUD) { cloud_screen_meet(s, ray, sys, q, ol, dl, lw); continue; }
-      if (kind != VT_PRIM_CLUSTER) { continue; }
+      if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       let oc = ol - q.centre;
       let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
@@ -243,21 +262,37 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let vv = max(dot(v, v), 1e-30);
       let ts = -dot(u0, v) / vv;
       let wq = u0 + ts * v;
-      let soft = vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw);
+      let soft = select(1.0, vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
       let side2 = dot(wq, wq);
       let qq = side2 * soft;
       if (qq > 30.0) { continue; }
-      // Large complexes span many nodes and can surround the camera: each
-      // span takes the part of the chord inside it.
-      let rate = sqrt(vv);
-      let reach = sqrt(30.0 - qq) / rate;
-      if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { continue; }
-      let g = lw * lw * pow(abs(determinant(m)), 0.6666666667) / 12.566370614;   // 1 / (4 pi sigma^2), world units
-      let end = q.params2.y;
-      (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
-        q.params.x * soft * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
-        s.t0, q.params.z * length(dl) / rate, sqrt(side2 + 1.0), sqrt(max(end - side2, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
-      (*hits).glows += 1u;
+      if (kind == VT_PRIM_CLUSTER) {
+        // Large complexes span many nodes and can surround the camera: each
+        // span takes the part of the chord inside it.
+        let rate = sqrt(vv);
+        let reach = sqrt(30.0 - qq) / rate;
+        if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { continue; }
+        let g = lw * lw * pow(abs(determinant(m)), 0.6666666667) / 12.566370614;   // 1 / (4 pi sigma^2), world units
+        let end = q.params2.y;
+        (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
+          q.params.x * soft * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
+          s.t0, q.params.z * length(dl) / rate, sqrt(side2 + 1.0), sqrt(max(end - side2, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
+        (*hits).glows += 1u;
+        continue;
+      }
+      let at = max(ts, ray.t0);
+      if (at < s.t0 || at >= s.t1) { continue; }
+      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * vt_cloud_ahead((ray.t0 - ts) * sqrt(vv));
+      if (mean < VT_CLOUD_LEAST) { continue; }
+      let pl = ol + at * dl;
+      let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
+      let fp = (ray.fp0 + ray.fp_rate * max(at, 0.0)) * lw;
+      let fine = max(fp, 0.02 * s_big);
+      let coarse = max(fine, min(2.0 * s_big, q.params.y));
+      let col = mean * vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean, q.params.w);
+      var hydrogen = 0.0;
+      if (q.params.z > 0.0 && vt_tables[VT_FRAME_STEPS].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
+      vt_hit_add(hits, at, col, hydrogen);
     }
   }
 }

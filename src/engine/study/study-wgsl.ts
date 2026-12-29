@@ -1,4 +1,4 @@
-import { withPart } from '../shader-part';
+import { withPart } from '../volume/marks';
 import hostSrc from './shaders/host.wgsl?raw';
 import joinSrc from './shaders/join.wgsl?raw';
 import { studySource } from './index';
@@ -12,7 +12,7 @@ export const withStudy = (march: string, host: string, kind: StudyKind): string 
   prim_near: `if (kind == VT_PRIM_STUDY) {
   let away = ol - q.centre;
   let near = away + clamp(-dot(away, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
-  if (dot(near, near) <= q.params.z * q.params.z) { return KS_ASKS_PRIM; }
+  if (dot(near, near) <= q.params.z * q.params.z) { return true; }
   continue;
 }`,
   neb_light: 'if (st_on) { j += st_light(t1); }',

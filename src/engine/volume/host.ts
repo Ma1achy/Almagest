@@ -11,7 +11,6 @@
  * the march that reads it, so a content miss is a bug (gate 0).
  */
 import { heard } from '../../core/spawn';
-import { UniformWrites } from '../gpu/uniform-writes';
 import { retire } from '../gpu/retired';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_BLOCKS, DIR_ROWS } from './dust-ir';
@@ -19,26 +18,23 @@ import type { FillPieces } from './fill';
 import { vtCellSize } from '../../universe/lattice';
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRows, VtSysRows, VtPrimKind } from './layout';
 import type { FlowScene } from './flow';
-import { fineCentre, type VtPrimSource } from './prim-source';
-import type { V3 } from './residency';
-import type { CellView } from '../../universe/octree';
-import { TreeFrame } from './tree-frame';
+import { fineCentre, type VtPrimSource } from './prims';
+import type { V3, VtEye } from './residency';
 import { MAX_NODES, VtTree } from './tree';
 import { rayParts, unsound } from './sound';
 import { originIn, systemAnchor, viewSystems } from './origin';
 import { Starlight, eyeRows } from './starlight';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
-import { regionScore } from './hii-light';
-import { VtHii } from '../../kinds/nebula/hii-gpu';
+import { regionScore, VtHii } from '../../kinds/nebula/hii-gpu';
 import { sumOn, VtSum, type SumRegion } from '../../kinds/nebula/hii-sum';
-import { VtPn, pnSmooth } from '../../kinds/nebula/pn-gpu';
+import { VtPn } from '../../kinds/nebula/pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from '../../kinds/remnant/maps.gpu';
 import { VtStudy } from '../study/study-gpu';
-import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, PN_SMOOTH_ROWS, VT_BUDGET } from './scene';
+import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_BUDGET, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
-import { debugTree, probe, readStats, wholeTree } from './scene-look';
+import { debugTree, probe, readStats } from './scene-look';
 import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
 import { VtStore } from './store';
 import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
@@ -69,18 +65,13 @@ export class VtHost {
   private tilesAt = -1; private atlasesAt = -1;
   /** Colours of the regions' lines and stars (VtSysRow.colour): 4 band tables of each galaxy. */
   private coloursAll: GPUBuffer;
-  scene: VtScene | null = null;
+  private scene: VtScene | null = null;
   /** A scene with no gas-bearing galaxy: no tree (the march walks nothing). */
   private emptyKey = '';
   private building = '';
   /** Fill jobs encoded for the current scene (the march's mean restarts when content changes). */
   private fills = 0;
   private frameIndex = 0;
-  private sent?: UniformWrites;
-  private get uniforms() { return this.sent ??= new UniformWrites(); }
-  get rowVersion() { return this.uniforms.version + this.tiles.version + this.hii.atlas.version + this.shells.maps.version; }
-  private cutForFrame = new TreeFrame();
-  gather(view: CellView, velocity: V3) { this.cutForFrame.gather(this.scene, view, velocity); }
   /** The camera origin (scene units, doubles). */
   private origin: V3 = [0, 0, 0];
   /** The eye, scene units. */
@@ -155,9 +146,6 @@ export class VtHost {
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
   /** A scene is being built, or could not be: drawing again shows nothing new until onReady. */
   get awaiting(): boolean { return this.building !== this.sceneKey; }
-  get holding() {
-    return this.awaiting && !this.trouble && (!this.active || this.scene?.records !== this.input?.catalogue?.splats);
-  }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending && !this.study.waiting; }
@@ -167,7 +155,7 @@ export class VtHost {
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
     if (inp.key === this.building) return;
-    this.building = inp.key; this.failed = null;
+    this.building = inp.key;
     this.input = inp;
     // Cluster prims name catalogue records, whose light the march reads from
     // the current catalogue's packets. Until the new tree is ready the old
@@ -191,13 +179,12 @@ export class VtHost {
       old?.light.destroy();
       shown?.commit();
       this.scene = shown;
-      this.cutForFrame = new TreeFrame();
       this.doubted = false;
       this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { if (this.turn === turn) { this.failed = `the scene was not built: ${e}`; this.onReady?.(); } console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.turn === turn) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
@@ -209,7 +196,6 @@ export class VtHost {
   private doubted = false;
   /** Bricks, maps and tables recorded as filled were not: build the scene anew. The old one is drawn until then. */
   forget(): void {
-    this.uniforms.forget();
     if (this.scene) this.scene.tableKey = this.scene.bandsKey = '';
     this.again++;
     this.doubted = true;
@@ -227,7 +213,7 @@ export class VtHost {
       const { shells, pn } = scene.shared, Q = this.device.queue;
       Q.writeBuffer(this.store.fillData, 0, scene.fillData as Float32Array<ArrayBuffer>);
       // A galaxy that stays keeps its maps. What the card itself found of them stands in the table: read before the new rows come, put back after.
-      const { stays } = scene, rows = () => { this.uniforms.forget(this.tables); Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>); };
+      const { stays } = scene, rows = () => { Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>); };
       this.hii.setScene(scene.hii, this.tables, () => { this.shells.setScene(shells, this.tables, rows, stays); }, stays);
       this.sum.reset(); this.sumRegions = this.hii.sumRegions();
       this.pn.setScene(pn, PN_ROW, stays);
@@ -248,7 +234,7 @@ export class VtHost {
     if (this.scene) this.writeOrigin(this.scene);
   }
   private writeOrigin(sc: VtScene) {
-    const Q = this.uniforms.writer(this.device.queue), local = sc.frames.map(f => originIn(sc.frame, f, this.origin)), eyes = sc.frames.map(f => originIn(sc.frame, f, this.eyeAt));
+    const Q = this.device.queue, local = sc.frames.map(f => originIn(sc.frame, f, this.origin)), eyes = sc.frames.map(f => originIn(sc.frame, f, this.eyeAt));
     this.misplaced = unsound(Object.fromEntries(sc.places.flatMap((p, i) => [
       [`place of galaxy ${i} from the camera`, p.centre.map((c, k) => c - this.origin[k]!)], [`camera in the frame of galaxy ${i}`, local[i]!]])));
     if (this.misplaced) return;
@@ -269,7 +255,7 @@ export class VtHost {
    * `light` holds the multiple-scattering factor and boost.
    */
   writeFrame(galaxies: readonly GalaxyBands[], dustOn: number, light: { fMs: number; boost: number }, stepK = 0) {
-    writeFrameRows(this.uniforms.writer(this.device.queue), this.tables, this.tableRows, this.gamerBounds, this.scene, galaxies, dustOn, light, stepK);
+    writeFrameRows(this.device.queue, this.tables, this.tableRows, this.gamerBounds, this.scene, galaxies, dustOn, light, stepK);
   }
 
   /** The dust IR rows of each galaxy: of the display's band table (block 0) and of each supplementary filter's. */
@@ -284,26 +270,8 @@ export class VtHost {
   /** The rows l_nebula reads, for a march that carries several layers: those of every galaxy, one after another. */
   copyNebula(enc: GPUCommandEncoder, block: number, to: GPUBuffer, at: number) { copyNebula(enc, this.luts, this.irBlocks, block, to, at); }
 
-  /** The nebulae's smooth light of the scene shown: made anew when its galaxies are. */
-  private smooth: { of: VtScene | null; light: (Float64Array | null)[] } = { of: null, light: [] };
-  private get smoothLight() {
-    if (this.smooth.of !== this.scene) this.smooth = { of: this.scene, light: this.scene?.shared.pn.map(g => g && pnSmooth(g)) ?? [] };
-    return this.smooth.light;
-  }
-  /** Changes with what smoothNebulae gives, but for the bands. */
-  get nebulaKey(): string { return this.smoothLight.map((l, i) => l ? `${l.reduce((s, x) => s + x, 0)} ${this.pn.left[i] ?? ''}` : 0).join(); }
-  /** Band light of the nebulae that the old stars of each galaxy carry (stellar-spectra.wgsl spectra_merge): PN_SMOOTH_ROWS rows a galaxy, with the colours of band table `block`. */
-  smoothNebulae(galaxies: readonly GalaxyBands[], block: number): Float32Array<ArrayBuffer> {
-    const out = new Float32Array(4 * PN_SMOOTH_ROWS * MAX_SYSTEMS);
-    this.smoothLight.forEach((l, s) => {
-      const left = this.pn.left[s], tables = galaxies[Math.min(s, galaxies.length - 1)]?.nebula, colours = tables?.[Math.min(block, tables.length - 1)];
-      if (l && colours) for (let r = 0; r < PN_SMOOTH_ROWS; r++) for (let c = 0; c < 3; c++) for (let a = 0; a < 4; a++) out[4 * (PN_SMOOTH_ROWS * s + r) + c]! += l[4 * r + a]! * (left?.[a] ?? 1) * colours[4 * a + c]!;
-    });
-    return out;
-  }
-
   /** Select the dust IR rows of band table `block` for the marches encoded next. */
-  selectIr(enc: GPUCommandEncoder, block: number) { if (this.irBlocks > 1) this.uniforms.forget(this.tables); selectIr(enc, this.luts, this.irBlocks, this.irSystems, block); }
+  selectIr(enc: GPUCommandEncoder, block: number) { selectIr(enc, this.luts, this.irBlocks, this.irSystems, block); }
 
   /**
    * Residency and fills for this frame (encoded before the march). `eye` is
@@ -315,18 +283,24 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[10] = sc?.content.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.content.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     // A camera that is nowhere sees no galaxies: rays from it have no end.
     const bad = this.lost ?? this.misplaced ?? unsound({ eye, 'camera velocity': velocity, 'pixel size': [pix], ...(obs && rayParts(obs)) });
     if (bad) { f[10] = 0; ff[4] = 1; }
     if (bad && bad !== this.refused) console.error(`vt: no galaxies drawn, ${bad}`);
     this.refused = bad;
-    if (bad || !sc) this.uniforms.write(this.device.queue, this.frame, 0, f);
+    this.device.queue.writeBuffer(this.frame, 0, f);
     if (bad) return;
     if (this.frameIndex % 120 === 119) heard(this.watch(), 'The counters of the volume could not be read');
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
-    const dust = this.cutForFrame.fills(sc, eye, velocity, pix, frame);
+    const eyes: VtEye[] = [{ eye, pix }];
+    for (const t of VT_PREDICT_S) eyes.push({ eye: [eye[0] + velocity[0] * t, eye[1] + velocity[1] * t, eye[2] + velocity[2] * t], pix });
+    const jobs = sc.content.flatMap((c,i)=>{
+      const m=sc.tree.systems[i]!;
+      const local=eyes.map(e=>({...e,eye:[0,1,2].map(j=>m[j]!*e.eye[0]+m[j+4]!*e.eye[1]+m[j+8]!*e.eye[2]+m[j+12]!) as V3}));
+      return sc.res.select(i,c,local,{frame});
+    });
     this.upload(sc);
     const at = sc.tree.systems.map(m => [0, 1, 2].map(j => !m ? 0 : m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
@@ -341,7 +315,8 @@ export class VtHost {
     this.objects(enc, sc, eye, ahead, half, pix);
     if (this.shells.built > shells) by?.cut(0);
     ff[6] = this.sum.fade;
-    this.uniforms.write(this.device.queue, this.frame, 0, f);
+    this.device.queue.writeBuffer(this.frame, 0, f);
+    const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
       this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: this.store.fillData, gasMaps: this.store.gas!.maps,
@@ -359,14 +334,14 @@ export class VtHost {
       const a = [0, 1, 2].map(j => m[j]! * ahead[0] + m[j + 4]! * ahead[1] + m[j + 8]! * ahead[2]), l = Math.hypot(...a);
       return { eye: local[i]!, ahead: a.map(x => x / l) as V3, half };
     });
-    const nebulae = this.pn.choose(this.tables, local, pix);
+    const nebulae = this.pn.choose(this.tables, local);
     if (nebulae) { sc.prims = sc.fixed.map((p, i) => [...p, ...nebulae[i]!]); sc.primsAt = -1; this.fills++; }
     this.pn.maps(this.tables, local, pix);
     this.study.look(local[0]!, pix, 1000 * sc.kpcPerUnit * sc.places[0]!.scale);
     this.upload(sc);
     const shells = this.shells.encode(enc, this.bindGroup()!, this.tables, looks, pix);
     this.fills += shells.built;
-    this.uniforms.write(this.device.queue, this.tables, VtFrameRows.byte(0, 'shells'), Float32Array.of(shells.least));
+    this.device.queue.writeBuffer(this.tables, VtFrameRows.byte(0, 'shells'), Float32Array.of(shells.least));
   }
   /** Every map this view asks for, built now: a capture does not wait for the next frames to bring them. */
   async whenMapped(eye: V3, ahead: V3, half: number, pix: number): Promise<void> {
@@ -421,7 +396,7 @@ export class VtHost {
     // The eye in each galaxy's frame.
     sc.frames.forEach((f, i) => {
       const local = originIn(sc.frame, f, eye);
-      this.uniforms.write(this.device.queue, this.tables, 16 * eyeRow(i), eyeRows(local, sc.gasMass[i]));
+      this.device.queue.writeBuffer(this.tables, 16 * eyeRow(i), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
     });
     if (sc.bandsKey !== bands) {
       sc.bandsKey = bands;
@@ -444,7 +419,7 @@ export class VtHost {
   get starlightStats() { const l = this.scene?.light; return l ? { ...l.stats, systems: l.systems, total: l.budget.total, compact: l.budget.compact, gasMass: this.scene!.gasMass } : null; }
 
   /** Group VT_GROUP for this scene (or the empty tree before the first build). `fill`: points in the scene frame, not relative to the camera origin. */
-  bindGroup(fill = false, stats = this.stats): GPUBindGroup | null {
+  bindGroup(fill = false): GPUBindGroup | null {
     const sc = this.scene, library = this.flows.library;
     sc?.carried?.keep(this.device, this.tiles);
     // A piece that arrives brings a new texture: both groups of the scene must be made again.
@@ -455,11 +430,11 @@ export class VtHost {
     if (this.atlasesAt !== atlases) { this.atlasesAt = atlases; if (sc) sc.bg = sc.fillBg = undefined; }
     if (this.tilesAt !== this.tiles.version) { this.tilesAt = this.tiles.version; if (sc) sc.bg = sc.fillBg = undefined; }
     const held = fill ? sc?.fillBg : sc?.bg;
-    if (held && stats === this.stats) return held;
+    if (held) return held;
     const bg = vtBindGroup(this.device, { layout: this.layout, systems: fill ? this.systems : this.viewSystems, nodes: this.nodes, prims: this.prims, tables: this.tables, comp: this.comp, frame: this.frame,
-      stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library: this.studied ? this.study : library,
+      stats: this.stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library: this.studied ? this.study : library,
       c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: this.store.gas?.maps ?? this.flatMaps, hii: this.hii.atlas.texture ?? this.flatMaps, tiles: this.tiles.texture, shell: this.shells.maps.texture ?? this.flatMaps });
-    if (sc && stats === this.stats) sc[fill ? 'fillBg' : 'bg'] = bg;
+    if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
   }
 
@@ -471,16 +446,6 @@ export class VtHost {
   /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
   get trouble(): string | null { return this.refused ?? this.failed; }
   /** Galaxies the march reads. */
-  get omitted() {
-    return this.scene && !this.refused ? {
-      nebulaMaps: this.pn.omitted, regionMaps: this.hii.omitted, remnantMaps: this.shells.omitted, cells: this.scene.tree.refused,
-    } : undefined;
-  }
-  get counts(): Record<string, number> {
-    if (!this.scene || this.refused) return {};
-    const regions = this.scene.hii.regions.filter(r => r.row >= 0 && r.share > 0).length;
-    return { galaxies: this.galaxies, regions, remnants: this.scene.shared.shells.prims.length, remnantMaps: this.shells.count, nebulae: this.pn.count };
-  }
   get galaxies(): number { return this.refused ? 0 : this.scene?.content.length ?? 0; }
   private cut = 0; private full: VtTree | null = null;
   private watching = false;
@@ -512,7 +477,6 @@ export class VtHost {
 
   /** For the diagnostics overlay (scene-look.ts). */
   debugTree(channel: 'dust' | 'gas' | 'ionised'): VtDebugNode[] { return this.scene ? debugTree(this.scene, channel) : []; }
-  wholeTree() { return this.scene ? wholeTree(this.scene) : { nodes: [], bounds: [] }; }
 
   /** For the diagnostics cursor (scene-look.ts). */
   probe(o: V3, d: V3, pix: number) { return this.scene ? probe(this.scene, o, d, pix) : null; }
@@ -534,4 +498,4 @@ export class VtHost {
 }
 
 export { vtCellSize };
-export { MAX_SYSTEMS, vtSceneVolume, VT_BUDGET, VT_CONTENT_CAP, VT_PREDICT_S, type GalaxyBands, type VtGalaxy, type VtSceneInput } from './scene';
+export { MAX_SYSTEMS, vtSceneVolume, VT_BUDGET, VT_CONTENT_CAP, VT_PREDICT_S, type GalaxyBands, type VtDebugNode, type VtGalaxy, type VtSceneInput } from './scene';

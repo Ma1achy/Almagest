@@ -3,12 +3,12 @@ import { expect, it } from 'vitest';
 import { finestLevel } from '../../src/core/cube';
 import { landmarks, type Landmark } from '../../src/kinds/planet/land/landmarks';
 import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { systemOf } from '../../src/kinds/planet/living/scenes';
 import { landmarkNames } from '../../src/names/landmarks';
+import { rig } from './interface/rig';
 
 const towards = (lat: number, lon: number) => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)] as [number, number, number]; };
 function of(scene: string) {
-  const s = systemOf(scene)!.spheres.find(x => x.land)!, all = landmarks(s.land!, s.radiusM), g = groundHeight(world(s.land!, s.radiusM), Math.min(4, finestLevel(s.radiusM)));
+  const r = rig(720, 450, 'spiral'); r.m.attach(r.engine); r.engine.loadScene(scene); r.run(5); const s = r.engine.system!.spheres.find(x => x.land)!, all = landmarks(s.land!, s.radiusM), g = groundHeight(world(s.land!, s.radiusM), Math.min(4, finestLevel(s.radiusM)));
   return { s, all, kind: (k: Landmark['kind']) => all.filter(m => m.kind === k), high: (m: Landmark) => g(towards(m.lat, m.lon)) / 1e3 };
 }
 it('of a world with seas: water in the seas, land on islands, summits where it says', () => {

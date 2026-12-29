@@ -224,10 +224,27 @@ fn programmed(ev: f32) -> vec3f {
   return vec3f(f,t,status);
 }
 
+// Light of the brightest part of the picture, in stops: the mean from the share `least` to the share `most`, brightest first, so that
+// nothing jumps when something comes in or leaves.
+fn brightest(least: f32, most: f32) -> f32 {
+  var all = 0.;
+  for (var i=0u; i<64u; i++) { all += f32(sh_counts[i]); }
+  var above = 0.;
+  var sum = 0.;
+  for (var k=0u; k<64u; k++) {
+    let i = 63u-k;
+    let c = f32(sh_counts[i]);
+    let share = max(0.,min(above+c,most*all)-max(above,least*all));
+    if (share > 0.) { sum += share*select(METER_FROM,bin_light(i),i>0u); }
+    above += c;
+  }
+  return sum/max((most-least)*all,1e-6);
+}
+
 // The mean of all light in the picture, in stops, as cameras of the film's time weigh it. What fills less than about a thirtieth
 // counts as no more than 3 stops over the rest.
 fn mean_light() -> f32 {
-  let most = brightest(.01,.06,0u,false)+3.;
+  let most = brightest(.01,.06)+3.;
   var light = 0.;
   var all = f32(sh_counts[0]);
   for (var i=1u; i<64u; i++) {
@@ -243,8 +260,8 @@ fn mean_light() -> f32 {
 // 16 cd/m²) the tenth is sky or cloud and the ground would go dark: there the mean stays.
 // Returns the reading, and how far it is the mean's.
 fn subject_light(mean: f32) -> vec2f {
-  let tenth = brightest(.05,.15,0u,false);
-  let sun = sunlight(tenth);
+  let tenth = brightest(.05,.15);
+  let sun = smoothstep(-4.,4.,tenth);
   return vec2f(mix(max(mean,tenth)+cfg[469].w,mean,sun),sun);
 }
 

@@ -6,7 +6,7 @@
  * arch/dust-volume-noise (a6b15438, 1543e1b3: dust-bricks.ts dbCellSize,
  * dbVoxel, dbRootLevel, DB_LEVEL_BIAS) and camera-starfield.ts (keys).
  */
-import { CLIPMAP_CELL, CLIPMAP_DEPTH } from './clipmap';
+import { CLIPMAP_CELL, CLIPMAP_DEPTH } from '../engine/config';
 
 /** Interior voxels per brick side. */
 export const VT_INTERIOR = 16;
@@ -21,13 +21,6 @@ export const VT_FLAT_PER_SLOT = 3;
 export const VT_LEVEL_BIAS = 32;
 /** Deepest content level (desktop budget; phones use 9 via the budget table). */
 export const VT_LEVEL_MAX = CLIPMAP_DEPTH;
-
-export const binaryLevel = 8, companionRank = 1500;
-export const binarySeparationCells = (draw: number) => 0.005 + 0.025 * draw;
-export const binaryVerticalScale = 0.3;
-// Companions can be 0.03 cells outside their primary's cell. Include
-// that reach in the broad phase while keeping the 1.96 radial taper.
-export const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
 
 /** Cell edge of lattice level L, system-local units. */
 export function vtCellSize(level: number): number {

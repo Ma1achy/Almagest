@@ -16,7 +16,7 @@ try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
   const said = await page.evaluate(async () => {
     const at = x => import(/* @vite-ignore */ x), text = async x => (await at(`/src/${x}?raw`)).default;
-    const [R, F, S, B, G, M] = await Promise.all([at('/src/engine/shader-imports.ts'), at('/src/engine/volume/fill.ts'), at('/src/engine/gpu/dust-shafts.ts'), at('/src/engine/body/pass.ts'), at('/src/kinds/ring/ring.ts'), at('/src/engine/volume/march-wgsl.ts')]);
+    const [R, F, S, B, G, M] = await Promise.all([at('/src/engine/renderer.ts'), at('/src/engine/volume/fill.ts'), at('/src/engine/gpu/dust-shafts.ts'), at('/src/engine/body/pass.ts'), at('/src/kinds/ring/ring.ts'), at('/src/engine/volume/march-wgsl.ts')]);
     const march = R.resolveShaderImports(M.marchWith(F.VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice(), out = {};
     for (const [name, code] of Object.entries({ march, numbers: `${march}\n${await text('engine/camera/shaders/numbers.wgsl')}`, shafts: S.shaftText(march), dust: B.bodyTraceCode(true), 'dust and rings': G.withRings(B.bodyTraceCode(true)) })) {

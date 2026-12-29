@@ -1,4 +1,3 @@
-import type { StarlightBudget, StarlightScene } from './starlight-scene.gpu';
 /**
  * Starlight on dust (physics/spectrum/DESIGN.md 13). For each galaxy one
  * smooth table in its own frame holds the light of all the scene's stars
@@ -24,7 +23,7 @@ import fieldSrc from './shaders/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
 import { GasParams } from '../../makers/galaxy/physics/dust/gas-rows';
 import { VtEyeRows } from './layout';
-import type { GasMaps } from './gas-maps.gpu';
+import type { VtGasMaps } from './gas';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
 import { smoothstep01 } from '../../core/smooth';
 import { starLayers } from '../../makers/galaxy/physics/stellar-layers';
@@ -33,10 +32,9 @@ import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaAr
 import { VolumeKind } from '../../makers/galaxy/types';
 import { grainOptics } from '../../makers/galaxy/physics/dust/grain';
 import { RED_GLOW } from '../../makers/galaxy/spectra';
-import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../makers/galaxy/subsystems/stellar-pattern';
+import { STELLAR_PATTERN_FLOATS, stellarPattern } from './stellar-volume';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import sed from '../../generated/default_sed_v2.json';
-import { type MappedStars, SF_HEAT_K, LNU, SF_GROUPS, SF_POP_GROUP } from './stellar-heat';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 export const STARLIGHT_FILL_WGSL = [commonSrc, stellarSrc, tableSrc, fillSrc].map(strip).join('\n');
@@ -62,8 +60,6 @@ const SLICE_MS = 5, LOADING_SLICE_MS = 12;
  * the clock says: a chip whose first slices looked quick never gets more.
  */
 export const SLICE_POINTS = 2 ** 25;
-// source: proof tour gather 30.2 ms, SLICE_MS 5 ms, next power-of-two subdivision
-export const GATHER_POINTS = SLICE_POINTS / 8;
 /** Points one cell of the table looks up in each galaxy: rays x steps (starlight-fill.wgsl gather), for the stars and for scattered light. */
 export const CELL_POINTS = [16 * 12 * 65, 8 * 8 * 17] as const;
 /** The bake runs in tiles of 8 x 8 columns; a column's cells each cost about this many points, and one more a cloud. */
@@ -83,12 +79,44 @@ export class SlicePace {
   next(left: number): number { return Math.min(this.size, left); }
   /** `units` took `ms` of their own, after a wait of `waited` for the frames drawn before them. */
   took(units: number, ms: number, waited = 0): void {
-    const goal = Math.max(this.aim, Math.min(waited, 60) / 3);
     this.pace = [...this.pace.slice(-3), ms / units];
+    const goal = Math.max(this.aim, Math.min(waited, 60) / 3);
     const fits = Math.min(goal / Math.min(...this.pace), 2 * this.size, this.most);
     this.size = Math.max(1, Math.floor(ms > 4 * goal ? Math.min(fits, units / 2) : fits));
-    if (ms > 4 * goal) this.pace = [ms / units];
   }
+}
+
+/** Age groups: young clusters, thin disc over 100 Myr, thick disc, bulge with bar and halo. */
+export const SF_GROUPS = 4;
+export const SF_POP_GROUP = [3, 3, 3, 1, 2, 0, 1, 0] as const;
+/** Opacities (over V's) the absorbed power is summed at. */
+export const SF_HEAT_K = [.03, .1, .3, .6, 1, 1.7, 2.6, 4.2] as const;
+
+/** Solar r-band AB luminosity density (erg/s/Hz; M = 4.65) over the solar luminosity: star_cont x this is L_sun/Hz per L_sun,r. */
+const LNU = 4 * Math.PI * 3.0857e19 ** 2 * 3631e-23 * 10 ** (-.4 * 4.65) / 3.828e33;
+
+export interface StarlightBudget {
+  /** Bolometric light (1e6 L_sun) of each population of each galaxy, and of the stars in its compact H II regions. */
+  bol: number[][]; compact: number[];
+  /** Light of each age group absorbed per unit of dust depth, at SF_HEAT_K (1e6 L_sun); compact regions apart, by galaxy. */
+  heat: number[][]; compactHeat: number[][];
+  /** The part of `heat` the dust gives back as its red glow (RED_GLOW), and that of compact regions, by galaxy. */
+  glow: number[][]; compactGlow: number[][];
+  /** Each compact region by its catalogue row: light, and light absorbed per unit of dust depth (1e6 L_sun). */
+  regions: Map<number, { bol: number; heat: number }>;
+  /** All starlight, 0.1 to 10 um (1e6 L_sun). */
+  total: number;
+}
+
+/**
+ * The scene's own starlight from its catalogue, population by population as
+ * stellar-spectra.wgsl sums it, with the dust's absorption over each spectrum.
+ */
+/** Stars that stand for themselves and are in no packet: those of the H II regions with a map (hii-clusters.ts). */
+export interface MappedStars { logAge: number; logZ: number; light1e6LsunR: number }
+export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
+  const hii = ctx.hii, all = ctx.gas?.ionised?.mappedStars ?? 0;
+  return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
 }
 /** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
 /** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, and so are its young stars unless their groups are `placed`, as stellar-spectra.wgsl does. */
@@ -192,6 +220,17 @@ export interface StarlightRegion { row: number; system: number; centre: readonly
 /** Farthest a region's surroundings reach, in its sigmas (vt_prims_march keeps q <= 30), and in heights of the molecular layer: even dust ends there. */
 const REGION_REACH = Math.sqrt(30), REGION_HEIGHTS = 1.5;
 
+export interface StarlightScene {
+  /** Per region: the depth of its surroundings (tau_V per unit of its galaxy) that absorbs its light at the mean rate, the power absorbed per unit depth, and the square of its reach in sigmas. */
+  glow: { kappa: number; heat: number; reach2: number }[];
+  moments: GPUBuffer; bands: GPUTexture; eye: GPUTexture;
+  uniform: GPUBuffer; budget: StarlightBudget; systems: number;
+  /** Wall time of the fill, its slices and the longest one (ms). */
+  stats: { ms: number; slices: number; longest: number };
+  bandsBg?: GPUBindGroup; eyeBg?: GPUBindGroup;
+  destroy(): void;
+}
+
 export class Starlight {
   private bake!: GPUComputePipeline;
   private gather!: GPUComputePipeline;
@@ -236,7 +275,7 @@ export class Starlight {
   }
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. Throws when the device is lost. */
-  async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: GasMaps, budget: StarlightBudget,
+  async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
     regions: StarlightRegion[], stale: () => boolean, loading = false, gasAt: readonly number[] = galaxies.map((_, i) => i)): Promise<StarlightScene | null> {
     const target = loading ? LOADING_SLICE_MS : SLICE_MS;
     await this.answer(this.ready);
@@ -332,7 +371,7 @@ export class Starlight {
     }
     const glow = await this.surroundings(regions, budget, sf, dust, gas);
     // Cells go by workgroups of 64.
-    const paces = CELL_POINTS.map(points => new SlicePace(GATHER_POINTS / (64 * points * n), target)), groups = CELLS / 64;
+    const paces = CELL_POINTS.map(points => new SlicePace(SLICE_POINTS / (64 * points * n), target)), groups = CELLS / 64;
     for (let order = 0; order < 3; order++) for (let s = 0; s < n; s++) {
       for (let first = 0; first < groups;) {
         if (stale()) return abandon();
@@ -374,7 +413,7 @@ export class Starlight {
    * 1 / (u^2 + 1) - 1 / (R^2 + 1): a Gaussian cluster's in even dust, handed
    * over to the smooth field without an edge at the reach R.
    */
-  private async surroundings(regions: StarlightRegion[], budget: StarlightBudget, sf: GPUBuffer, dust: GPUTexture, gas: GasMaps) {
+  private async surroundings(regions: StarlightRegion[], budget: StarlightBudget, sf: GPUBuffer, dust: GPUTexture, gas: VtGasMaps) {
     const leaves = budget.compact.map(() => 1);
     if (!regions.length) return { regions: [] as StarlightScene['glow'], leaves };
     const dev = this.device, size = 8 * regions.length, S = GPUBufferUsage.STORAGE;

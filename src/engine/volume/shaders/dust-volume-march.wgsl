@@ -1,7 +1,8 @@
 // #import ../../points/shaders/splat-types.wgsl
 // #import ./dust-volume-common.wgsl
-// #import ./dust-depths.wgsl
+// #import ./dust-knots.wgsl
 // #import ./dust-volume-jitter.wgsl
+// #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
 // #import ./vt-sample.wgsl
 // #import ./dust-reads.wgsl
@@ -38,7 +39,6 @@
 // #import ./march/state.wgsl
 // #import ./march/whole.wgsl
 // #import ./march/tiles.wgsl
-// #import ./march/asks.wgsl
 // #import ./march/subspans.wgsl
 // #import ./march/classify.wgsl
 // #import ./march/tail.wgsl

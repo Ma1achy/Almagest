@@ -1,10 +1,12 @@
-import type { Picture, EyeError, Difference, Flicker, Ghost } from './picture-data';
 // What a faster frame costs in quality. Pictures are 8-bit display levels, as a screen shows them; the reference is the same
 // engine, same pose, settled. None of these numbers is a gate by itself: the pictures are always kept, and a person decides on look.
 import { quantile, median, round } from './stats';
 
+/** RGBA, 8 bits. */
+export interface Picture { width: number; height: number; data: Uint8ClampedArray | Uint8Array }
+
 type Plane = Float32Array;
-export const LUMA = [.2126, .7152, .0722] as const;
+const LUMA = [.2126, .7152, .0722] as const;
 function luma(p: Picture): Plane {
   const n = p.width * p.height, out = new Float32Array(n);
   for (let i = 0, k = 0; i < n; i++, k += 4) out[i] = LUMA[0] * p.data[k]! + LUMA[1] * p.data[k + 1]! + LUMA[2] * p.data[k + 2]!;
@@ -39,6 +41,8 @@ export const sensitivity = (cpd: number) => 2.6 * (.0192 + .114 * cpd) * Math.ex
 const JUST_SEEN = 1;
 /** A band between two Gaussians of width s / 2 and s lets most through at 0.306 / s cycles a pixel, and there this share. */
 const PEAK = .47;
+
+export interface EyeError { /** Share of the picture where the difference can be seen. */ seen: number; /** 99th percentile, in just visible steps. */ strong: number }
 /**
  * Differences as an eye takes them: split by size on the screen, each size weighted by how well it is seen at this many pixels a
  * degree, and hidden in part where the reference itself is busy at that size. An estimate, built on two standard laws; not a model of vision.
@@ -60,7 +64,16 @@ export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 6
   let seen = 0; for (const x of total) if (x > 1) seen++;
   return { seen: round(seen / n, 5), strong: round(quantile(total, .99), 2) };
 }
-export const linear = Float64Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+
+export interface Difference {
+  /** Share of pixels whose worst channel is off by more than 2 of 255 levels. A guide, not a gate. */ over2: number;
+  p99: number; worst: number; at: [number, number];
+  eye: EyeError;
+  /** Typical contrast of the picture over the reference's, at 1 to 4 and 4 to 16 pixels: 1 is as sharp, below 1 softer. Null where the picture is empty. */
+  detail: [number | null, number | null];
+  /** All light, over the reference's. */ light: number | null;
+}
+const linear = Float64Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
 
 /** As tools/universe/compare.py: the median over parts, each by its own median, so a few bright stars do not count. */
 function detail(a: Plane, b: Plane, w: number, h: number): [number | null, number | null] {
@@ -86,6 +99,8 @@ export function difference(reference: Picture, shown: Picture, pixelsPerDegree =
   return { over2: round(1 - (levels[0]! + levels[1]! + levels[2]!) / n, 5), p99, worst, at: [at % w, Math.floor(at / w)], eye: eyeError(reference, shown, pixelsPerDegree),
     detail: detail(luma(reference), luma(shown), w, h), light: la > 0 ? round(lb / la, 5) : null };
 }
+
+export interface Flicker { /** RMS over pixels of the change of the error from one frame to the next, in levels. */ rms: number; /** Share of pixels whose error jumped by more than 4 levels. */ jumped: number }
 /** Two neighbouring frames, each with its own reference: what moves in the picture though nothing in the scene does it. */
 export function flicker(before: Picture, beforeRef: Picture, now: Picture, nowRef: Picture): Flicker {
   for (const p of [beforeRef, now, nowRef]) same(before, p);
@@ -93,6 +108,8 @@ export function flicker(before: Picture, beforeRef: Picture, now: Picture, nowRe
   for (let i = 0, k = 0; i < n; i++, k += 4) { let m = 0; for (let c = 0; c < 3; c++) { const x = now.data[k + c]! - nowRef.data[k + c]! - before.data[k + c]! + beforeRef.data[k + c]!; sum += x * x; m = Math.max(m, Math.abs(x)); } if (m > 4) jumped++; }
   return { rms: round(Math.sqrt(sum / (3 * n))), jumped: round(jumped / n, 5) };
 }
+
+export interface Ghost { /** Share of the frame before that is still in this one. */ share: number; /** The same in the worst tenth of the picture's parts. */ worst: number; /** Parts of the picture with enough motion to judge by. */ parts: number }
 /**
  * How much of the last frame hangs in this one. The error is explained by two pictures at once: how the frame BEFORE differs from
  * this one, and how the frame AFTER does. A trail knows only the past. A blur knows both alike, and so does noise in the

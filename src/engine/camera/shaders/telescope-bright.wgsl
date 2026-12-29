@@ -1,5 +1,5 @@
 // #import ../../points/shaders/splat-types.wgsl
-// #import ../../volume/shaders/dust-depths.wgsl
+// #import ../../volume/shaders/dust-knots.wgsl
 
 // Takes unresolved stars too bright for the pyramid's kernel error out of the
 // raster (after the dust march, before the tile lists) and lists them for the
@@ -151,7 +151,7 @@ fn white_span(fluxScale: f32) -> f32 {
 
 fn dvTauAt(pxf: f32, pyf: f32, depth: f32) -> f32 {
   let dims = vec2<i32>(textureDimensions(t_dv_t));
-  let u = march_place(vec2<f32>(pxf, pyf), dims, f32(cfg.size.y));
+  let u = vec2<f32>(pxf, pyf) * 0.5f - 0.25f;
   let j0 = vec2<i32>(floor(u));
   let fr = u - floor(u);
   var sumTau = 0.0f;
@@ -190,11 +190,7 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   let b = tile_bounds[idx];
   if ((b.w & 3u) != 2u) { return; }
 
-  var pl = proj_prims[idx];
-  if (pl.mu_qmax.w < 0.0f) {
-    pl.mu_qmax.w = -pl.mu_qmax.w;
-    proj_prims[idx].mu_qmax.w = pl.mu_qmax.w;
-  }
+  let pl = proj_prims[idx];
   // mu_qmax.w <= 0 means already culled; mu_qmax.z < 0 means resolved Gaussian (not point star).
   if (pl.mu_qmax.w <= 0.0f || pl.mu_qmax.z < 0.0f) { return; }
 
@@ -216,7 +212,7 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
     let slope = (vec2<f32>(cx, cy) - 0.5f * obs.screen_cfg.xy) / obs.reserved0.y;
     if (km > 0.0f && pl.a_row2.w > km * obs.layer_cfg.y / sqrt(1.0f + dot(slope, slope)) - obs.screen_cfg.z) {
       let passes = textureLoad(layer_through, at, 0).rgb;
-      if (all(passes == vec3<f32>(0.0f))) { proj_prims[idx].mu_qmax.w = -pl.mu_qmax.w; }
+      if (all(passes == vec3<f32>(0.0f))) { proj_prims[idx].mu_qmax.w = -1.0f; }
       return;
     }
   }
@@ -238,5 +234,5 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   let gain = footprint_gain(p, rAct, pl.mu_qmax.z > 0.0f);
   brightList.items[slot] = BrightStar(p, rAct, 0u, vec4<f32>(flux * gain, 0.0f));
   // Suppress rasterization in tile-radiative-raster.wgsl (r2_px <= -1.0 is always false).
-  proj_prims[idx].mu_qmax.w = -pl.mu_qmax.w;
+  proj_prims[idx].mu_qmax.w = -1.0f;
 }

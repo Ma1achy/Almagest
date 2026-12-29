@@ -1,6 +1,5 @@
 /** Rows of a frame: what its bands see of each galaxy, and the infrared and nebula tables of its filters. */
-import { DIR_BLOCKS, DIR_ROWS, dustIrTable } from './dust-ir';
-import { DUST_Q_PAH_DEFAULT, dustIrFluxScale } from './dust-power';
+import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtFrameRow, VtFrameRows, VtSysRows } from './layout';
 import { KPC, TAU_V_PER_H } from '../../core/spectrum-domain';
 import { hiiFrameRow } from '../../kinds/nebula/hii-gpu';
@@ -22,7 +21,7 @@ export function writeFrameRows(Q: GPUQueue, tables: GPUBuffer, r: Float32Array, 
   const [all, one, two, three] = gamer;
   VtFrameRows.writeSome({ gamer: { all, one, two, three }, steps: { least: stepK, hydrogen: seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0 },
     extLeast: rgb(over(Math.min)), extMost: rgb(over(Math.max)), ...sc?.hii.regions.length ? { regions: hiiFrameRow(sc.hii) } : {} }, r);
-  Q.writeBuffer(tables, 0, r.subarray(0, 4 * VtFrameRow.places) as Float32Array<ArrayBuffer>);
+  Q.writeBuffer(tables, 0, r as Float32Array<ArrayBuffer>, 0, 4 * VtFrameRow.places);
   if (!sc) return;
   // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.
   const atoms = (KPC * sc.kpcPerUnit) ** 2 / TAU_V_PER_H;

@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { defaultCamera } from '../../src/core/camera';
-import { PHYSICAL_CAMERA_PRESETS as devices } from '../../src/engine/config/physical-cameras.gen';
-import { REGISTERED_BANDS as bands } from '../../src/makers/galaxy/bands.gen';
-import { SURVEY_PRESETS as surveys } from '../../src/makers/galaxy/survey-presets.gen';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PHYSICAL_CAMERA_PRESETS as devices, REGISTERED_BANDS as bands, SURVEY_PRESETS as surveys, PRESETS } from '../../src/engine/config';
 import { computeCameraPixelScaleArcsec as scale, evaluateDetectorElectronsAndSnr, resolveCameraPresetForState } from '../../src/engine/camera/camera-optics';
 import { compileBandLut, displaySupplements } from '../../src/makers/galaxy/spectra';
 import { detectorUniforms } from '../../src/engine/camera/observe/detector';

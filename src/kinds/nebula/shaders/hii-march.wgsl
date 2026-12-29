@@ -31,27 +31,13 @@ var<private> hii_at: array<HiiActive, 12>;
 // Line light per 1e6 Lsun r of hydrogen light for a mix of the four groups.
 fn hii_lines(row: u32, mix: vec4f) -> Light {
   let own = vt_tables[row + HII_LINES];
-  return m_neb_high * (mix.x * own.x) + m_neb_h * mix.y + m_neb_low * (mix.z * own.y) + m_neb_rim * (mix.w * vt_tables[row + HII_RIM].x);
+  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y) + l_rim() * (mix.w * vt_tables[row + HII_RIM].x);
 }
+// ... and with its complex's giant cloud, if it carries that.
 fn hii_weight(row: u32) -> f32 { let m = vt_tables[row + HII_GIANT_GAS]; return select(0.0, m.y, m.x > 0.0); }
-// Where a ray is in a ball of radius R round its origin less oc: ray t of its two ends, the second under the first if nowhere.
-fn hii_ball(oc: vec3f, d: vec3f, R: f32) -> vec2f {
-  let a = max(dot(d, d), 1e-30);
-  let b = dot(oc, d) / a;
-  let near = oc - b * d;
-  let disc = (R * R - dot(near, near)) / a;
-  if (disc <= 0.0) { return vec2f(1e30, -1e30); }
-  let h = sqrt(disc);
-  return vec2f(-b - h, -b + h);
-}
-// ... and in what a region has: its own ball and that of its complex's giant cloud, if it carries that, which can stand hundreds of
-// parsecs from the star. A ray that passes between the two meets neither.
-fn hii_chord_of(row: u32, oc: vec3f, d: vec3f) -> vec2f {
-  let own = hii_ball(oc, d, hii_own(row));
+fn hii_reach(row: u32) -> f32 {
   let more = vt_tables[row + HII_GIANT_GAS];
-  if (more.x <= 0.0) { return own; }
-  let giant = hii_ball(oc - vt_tables[row + HII_GIANT].xyz, d, more.y);
-  return vec2f(min(own.x, giant.x), max(own.y, giant.y));
+  return max(hii_own(row), select(0.0, length(vt_tables[row + HII_GIANT].xyz) + more.y, more.x > 0.0));
 }
 
 // Regions this span meets, clipped to it.
@@ -60,7 +46,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
   hs_on = false;
   hs_t = vec2f(1e30, -1e30);
   for (var k = 0u; k < s.n; k++) {
-    let pr = vt_hii_range(s.node[k]);
+    let pr = vt_prim_range(s.node[k]);
     if (pr.y == 0u) { continue; }
     let sys = s.sys[k];
     let ol = vt_to_local(sys, ray.o);
@@ -80,9 +66,13 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
       let d = dl * pc;
       let a = max(dot(d, d), 1e-30);
       let b = dot(oc, d) / a;
-      let chord = hii_chord_of(row, oc, d);
-      let t0 = max(s.t0, chord.x);
-      let t1 = min(s.t1, chord.y);
+      let near = oc - b * d;
+      let reach = hii_reach(row);
+      let disc = (reach * reach - dot(near, near)) / a;
+      if (disc <= 0.0) { continue; }
+      let h = sqrt(disc);
+      let t0 = max(s.t0, -b - h);
+      let t1 = min(s.t1, -b + h);
       if (t1 <= t0) { continue; }
       let px = (ray.fp0 + ray.fp_rate * max(-b, 0.0)) * lw * pc;
       let kept = vt_tables[row + HII_SUM].xy;
@@ -237,7 +227,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let warm = sqrt(3.0 * g.y / (12.566371 * HII_RECOMB * max(rs * rs * rs, 1e-6)));
     let y = here_n / (1.6 * here_n / max(hii_x, 1e-3) + 4.0 * warm + 1e-20);
     let ion = 1.0 / (1.0 + y * y * y * y);
-    let glow = ion * cr.glow * window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc, R);
+    let glow = ion * cr.glow * window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc, R, vt_tables[row + HII_LINES].z < 0.0);
     if (cr.skin > 0.0) {
       let L = hii_layers(row, cr.left, 1.0, 3.0);
       o.add += hii_lines(row, L) * ((*h).show * window * lum.z * cr.skin * ds * per_world * per_world);
@@ -285,7 +275,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
     let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     // The gas's own line light falls on the cloud too, from a body as wide as the region.
-    flux += l_mul(reach, m_neb_young) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec4f(vec3f(1.0), HII_RIM_MEAN))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
+    flux += l_mul(reach, l_nebula(3u)) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec4f(vec3f(1.0), HII_RIM_MEAN))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
   o.dust = (clouds + walls) * open + dense;

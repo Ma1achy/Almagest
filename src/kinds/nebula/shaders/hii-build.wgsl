@@ -9,7 +9,7 @@ struct HiiJob {
   peak: f32, tau_h: f32, open_x: f32, level: u32,
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
-  wide: f32, _pw: f32, spread: f32, _p1: f32,
+  wide: f32, _pw: f32, spread: f32, plain: f32,          // 1: the solver of the accepted pictures (front.ts, FrontSource.plain)
   gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
   light: array<vec4f, 4>,          // light over today's, at age (i / 15)^2
   blast: array<vec4f, 4>,          // supernovae: time since the first stars (Myr) and how many, in pairs
@@ -102,6 +102,7 @@ fn hb_ionised(n: f32) -> f32 {
 // Width (pc) of the gas at r that decides how much light reaches the front, never under a map patch: a wide cone near the
 // stars that closes at the mean front (front.ts, lightCone).
 fn hb_width(patch_pc: f32, r: f32, mean_r: f32) -> f32 {
+  if (job.plain > 0.5) { return patch_pc; }
   return max(patch_pc, max(mean_r - r, 0.0) * min(1.0, 0.3333333 + 2.0 * job.spread / max(mean_r, 1e-6)));
 }
 @compute @workgroup_size(8, 8)
@@ -127,7 +128,7 @@ fn hb_advance(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r:
   let cube = (e1 * e1 * e1 - e0 * e0 * e0) / 3.0;
   let du = 12.566371 * HB_A * e * e * cube / qh;
   let flash = select(clamp((1.0 - (*q).thin) / max(du, 1e-20), 0.0, 1.0), 0.0, g > n2);
-  let dt = (flash / HB_FLASH + (1.0 - flash) * max(1.0, sqrt(g / (n2 + HB_PUSH * job.q49 / (rs * rs)))) / HB_CII) * dr;
+  let dt = (flash / HB_FLASH + (1.0 - flash) * max(1.0, sqrt(g / (n2 + select(HB_PUSH, 0.0, job.plain > 0.5) * job.q49 / (rs * rs)))) / HB_CII) * dr;
   let x = min(1.0, (job.age - (*q).time) / dt);
   if (g <= n2) { (*q).thin += du * x; }
   (*q).used += du * x;
@@ -306,7 +307,7 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
 fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
   var sum = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
   var ws = 0.0;
-  let fill = max(HB_FILL_TEXELS, HB_FILL * f32(job.n) / 3.5449077);
+  let fill = max(HB_FILL_TEXELS, select(HB_FILL, 0.0, job.plain > 0.5) * f32(job.n) / 3.5449077);
   let wide = i32(min(ceil(2.0 * fill), 8.0));
   let across = 2 * wide + 1;
   for (var k = 0; k < across * across; k++) {
