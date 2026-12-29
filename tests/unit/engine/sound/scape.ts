@@ -8,6 +8,7 @@ import type { Around, Walker } from '../../../../src/engine/sound/around/here';
 export const RADIUS_M = 6_000_000;
 export const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' });
 export const stone = materialRow({ sub: [substance('granite'), 0xffffffff, 0xffffffff, 0xffffffff], share: [1, 0, 0, 0] });
+export const earth = materialRow({ sub: [substance('stained soil'), 0xffffffff, 0xffffffff, 0xffffffff], share: [1, 0, 0, 0] });
 export const walker: Walker = { atM: [0, 0, RADIUS_M + 1.7], forward: [1, 0, 0], up: [0, 0, 1], speedMps: 1.3 };
 
 export interface Scene {
@@ -34,7 +35,8 @@ function chamber(halfM: number, from: Vec3, way: Vec3) {
   if (!Number.isFinite(near)) return null;
   const normal: Vec3 = [0, 0, 0];
   (normal as number[])[axis] = -side;
-  return { atM: from.map((x, i) => x + way[i]! * near) as unknown as Vec3, normal, what: 'granite wall', stuffId: 'granite', stuff: stone };
+  const floor = axis === 2 && side < 0;
+  return { atM: from.map((x, i) => x + way[i]! * near) as unknown as Vec3, normal, what: floor ? 'soil floor' : 'granite wall', stuffId: floor ? 'soil' : 'granite', stuff: floor ? earth : stone };
 }
 
 export function around(scene: Scene, at: Walker = walker): Around {

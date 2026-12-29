@@ -13,6 +13,8 @@ import { heatColour } from './heat';
 import { exitanceAt } from './exitance';
 
 const SEEN: Bands = { channels: PAINT_UM.map(um => [[um, 1]]), z: 0 };
+// source: PRIOR: warmth closer together than a twentieth is shown as much the same.
+const LEAST_SPREAD = 0.05;
 export const PICTURE_SENSES = ['eye', 'echo', 'warmth', 'laser'] as const;
 export type PictureSense = typeof PICTURE_SENSES[number];
 export interface View { readonly fromM: Vec3; readonly forward: Vec3; readonly up: Vec3; readonly width: number; readonly height: number; readonly fovRad: number; readonly reachM: number; readonly cellM: number; readonly heightM: number }
@@ -75,7 +77,7 @@ export function pictureOf(sound: Sound, light: Answer<LightOf>, view: View): Ans
     of: {
       eye: draw(p => p.eye && p.eye.map(v => linearToSrgbScalar(clamp(v / white, 0, 1))) as Vector3),
       echo: draw(p => p.echo),
-      warmth: draw(p => p.warmth === undefined ? undefined : heatColour((p.warmth - warmthWm2[0]) / Math.max(1e-9, warmthWm2[1] - warmthWm2[0]))),
+      warmth: draw(p => p.warmth === undefined ? undefined : heatColour((p.warmth - warmthWm2[0]) / Math.max(1e-9, warmthWm2[1] - warmthWm2[0], LEAST_SPREAD * warmthWm2[1]))),
       laser: draw(p => p.laser === undefined ? undefined : depthColour(Math.log(p.laser / laserM[0]) / Math.max(1e-9, Math.log(laserM[1] / laserM[0])))),
     },
   } };
