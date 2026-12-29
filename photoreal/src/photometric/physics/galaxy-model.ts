@@ -1,0 +1,169 @@
+import { gasMasses } from './gas/masses';
+import sed from '../default_sed_v2.json';
+import type { ProceduralGalaxyParams } from '../types';
+import { GalaxyPotential, type GalaxyInput } from './potential';
+import { abundanceMatch, spiralHaloMass } from './halo';
+import { SCENE_RD } from './units';
+
+/** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */
+export const BAR_AGE = 8;
+
+// g2=0 retains the legacy comparison path.
+// The HUD uses physical unit metadata in either mode.
+// D1 catalogue remains independently reproducible in the G0 regression suite.
+export const USE_D1_DUST = false;
+// Fixed for the renderer lifetime, including device recovery.
+const query = new URLSearchParams(globalThis.location?.search);
+export const USE_GAS_FIELD = query.get('g2') !== '0';
+export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
+
+// The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
+// vs 5.27 for Salpeter E-MILES). Adopt the Bell et al. diet Salpeter
+// normalization for surviving mass, including remnants, in every inverse.
+export const MASS_NORMALIZATION = .70;
+const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function solarML(logAge: number): number {
+  const g = sed.grids;
+  return massGrid[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
+}
+
+// Same bilinear interpolation as the SED integrator. Its r-band M/L
+// sequence is monotone from 10 Myr onwards, permitting an exact inverse
+// for the phase-mixed disc population.
+const grid = sed.grids;
+function atZ(i: number, z: number) {
+  const j = z < -1 ? 0 : z < -.5 ? 1 : z < 0 ? 2 : 3;
+  const t = Math.max(0, Math.min(1, (z - grid.log10_z_solar[j]!) * (j === 3 ? 4 : 2)));
+  const tab = massGrid;
+  return tab[j]![i]! * (1 - t) + tab[j+1]![i]! * t;
+}
+export function stellarML(age: number, z: number) {
+  const ages = grid.log10_age_yr;
+  let i = ages.length - 2;
+  while (i > 0 && ages[i]! > age) i--;
+  const t = Math.max(0, Math.min(1, (age - ages[i]!) / (ages[i+1]! - ages[i]!)));
+  return atZ(i,z) * (1 - t) + atZ(i+1,z) * t;
+}
+export function discAge(ml: number, z: number) {
+  const ages = grid.log10_age_yr;
+  let i = ages.length - 2;
+  let hi = atZ(i + 1,z), lo = atZ(i,z);
+  while (i > 6 && lo > ml) {
+    hi = lo;
+    lo = atZ(--i,z);
+  }
+  return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
+}
+
+/** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
+ * table's young stars are per mass formed on the Kroupa scale of measured
+ * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. Under
+ * 12 Myr it is 12-24 % below FSPS (MIST, Kroupa); see DESIGN.md section 16. */
+export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
+
+/** Oldest star, Myr, the star formation rate's light counts; associations are gone by `ASSOCIATION_LIFE`. */
+export const YOUNG_LIFE = 126, ASSOCIATION_LIFE = 72;
+/** Where the stars of one age are drawn, shares that add to 1: in their H II
+ * region, in their association, and dispersed in the thin disc. Clusters leave
+ * their gas by about 5 Myr (Corbelli+2017, M33). A fifth of a younger complex
+ * lying outside its gas, and half of an association gone at 36 Myr, are assumed. */
+export function youngPlace(ageMyr: number) {
+  const cluster = smooth(0, 2, ageMyr) * (.2 + .8 * smooth(3, 6, ageMyr)), bound = 1 - smooth(0, ASSOCIATION_LIFE, ageMyr);
+  return { region: 1 - cluster, association: cluster * bound, dispersed: cluster * (1 - bound) };
+}
+/** Light and mass-to-light ratio of the three parts per M_sun/yr, over the ages above. */
+const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
+  let light = 0, mass = 0;
+  const n = 2000, dt = YOUNG_LIFE / n;
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) * dt, share = youngPlace(t)[part] * dt * 1e6;
+    light += share * lightPerFormed(t);
+    mass += share * MASS_NORMALIZATION;
+  }
+  return { light, ml: mass / light };
+});
+export const youngParts = () => YOUNG;
+
+const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
+
+/** Mix solar-metallicity reference SSPs by surviving
+ * mass. Luminosities add, so weight L/M before inverting once for the scene. */
+export function stellarBudget(p: ProceduralGalaxyParams) {
+  const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
+  const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
+  // Hold the recent-to-field light ratio fixed when ageing the underlying
+  // disc. Convert the reference mass odds through the two SSP M/Ls.
+  const reference = .025 * activity;
+  const recent = reference / (reference + (1 - reference) * disc / solarML(9.5));
+  const spheroid = Math.max(0, Math.min(1, (bulgeFraction - .6) / .26));
+  const oldML = disc + (old - disc) * spheroid * spheroid * (3 - 2 * spheroid);
+  const discLight = (1 - recent) / oldML + recent / young;
+  const lightPerMass = bulgeFraction / old + (1 - bulgeFraction) * discLight;
+  // Dark calibration scenes still need a finite coordinate frame.
+  const stellarMass = Math.max(1, p.intrinsicLum1e6LsunR * 1e6 / lightPerMass);
+  const bulgeLight = bulgeFraction / old / lightPerMass;
+  const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
+  return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
+}
+
+/** Bar strength 0 to 1, as the scene's wBar. */
+const barWeight = (bar: number) => { const x = Math.min(1, Math.max(0, bar / .65)); return x * x * (3 - 2 * x); };
+
+export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
+  const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
+  const seed = p.seed >>> 0;
+  // Smooth the narrow crossover so a B/T scrub does not jump between
+  // halo masses. Both priors use the same scatter lane for this galaxy.
+  const x = Math.min(1, Math.max(0, (bulgeFraction - 0.5) / 0.1));
+  const mix = x * x * (3 - 2 * x);
+  const m200 = x > 0 && x < 1
+    ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
+    : undefined;
+  const phases = physical && p.gasFraction !== 0 ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
+  if (phases && p.gasFraction != null) {
+    const f = Math.max(0, Math.min(.95, p.gasFraction));
+    const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
+    phases.mHI *= scale;
+    phases.mHIH *= scale;
+    phases.mH2 *= scale;
+  }
+  // A measured molecular share of the gas, and a measured star-formation
+  // rate that sets the depletion time t_dep = mH2 / SFR.
+  if (phases && p.molecularFraction != null) {
+    const total = phases.mHI + phases.mH2, f = Math.max(0, Math.min(1, p.molecularFraction));
+    const hi = total * (1 - f) / phases.mHI;
+    phases.mHI *= hi;
+    phases.mHIH *= hi;
+    phases.mH2 = total * f;
+    phases.measured = true;
+  }
+  if (phases && p.starFormationRate) phases.depletion = phases.mH2 / p.starFormationRate;
+  if (phases && p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1] };
+  return {
+    ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
+    stellarMass, bulgeFraction, seed, m200, molecularRing: (p.molecularRing ?? 0) > 0,
+    haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
+    gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
+      ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
+    barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
+    barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE },
+    // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
+    // At log M* = 10.65–10.8, the audit peak-force estimator gives
+    // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
+    barStrength: .12 * p.bar * (1 - bulgeFraction),
+    barCrRatio: 1.08 + .23 * (1 - p.bar) + .18 * (p.gasFraction ?? .2),
+    arms: Math.max(1, p.arms),
+    armStrength: 0.05 * p.armStrength * Math.min(1, Math.max(0, p.arms)),
+    pitchOffsetDeg: p.pitchOffsetDeg ?? 0,
+  };
+}
+
+/** Absolute edits and pre-G1 links should open at the requested angle.
+ * Thereafter the residual stays fixed as the user changes the mass model. */
+export function absolutePitchOffset(p: ProceduralGalaxyParams): number {
+  const base = new GalaxyPotential({ ...galaxyInput(p), pitchOffsetDeg: 0 });
+  return p.pitchDeg - base.pitchRad * 180 / Math.PI;
+}

@@ -1,0 +1,8 @@
+const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const G=await import(P+'physics/dust/gas-maps') as any;const H=await import(P+'volume/hii-clusters') as any;
+const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,g=c.gas!,k=g.kpcPerUnit;const m=G.buildGasMaps(g,c,256,256,true),nR=256,n=256,rows=G.prepareGasMaps(g,c,nR,n,true).rows;
+const Qd=c.hii.diffuseQ,pc=3.0857e18,toR=(w:number)=>Qd*w/k/k/(2*2.59e-13*pc*(1000*pc)**2)/2.25;
+let tot=0;const at=(r:number,phi:number,ch:number)=>{let i=rows.findIndex((x:any)=>x.r>r);const o=rows[i].offset,j=((Math.floor((phi-o)/(2*Math.PI)*n)%n)+n)%n;return m.aux[4*(i*n+j)+ch];};
+console.log('Qdiffuse',Qd.toExponential(3),'rayleigh x sin b by radius: mean over azimuth, then at phi 0; young same');
+for(const r of [2,3,4,5,6,7,8.2,9,10,12]){let a=0,b=0;for(let j=0;j<n;j++){a+=at(r,2*Math.PI*j/n,1)/n;b+=at(r,2*Math.PI*j/n,2)/n;}console.log(r,toR(a).toFixed(2),toR(at(r,0,1)).toFixed(2),'| young',toR(b).toFixed(2),toR(at(r,0,2)).toFixed(2));}
+const near=c.hii.clusters.map((x:any)=>({d:Math.hypot(x.centre[0]*k-8.2,x.centre[1]*k),l:H.leakedPhotons(x)})).sort((a:any,b:any)=>a.d-b.d);const L=Qd;let run=0;for(const d of [.5,1,1.5,2,3]){console.log('leak within',d,'kpc of the Sun',near.filter((x:any)=>x.d<d).reduce((a:number,x:any)=>a+x.l,0).toExponential(2),'n',near.filter((x:any)=>x.d<d).length);}
+const bins=[0,2,4,6,8,10,12,20];for(let i=0;i<7;i++){const f=c.hii.clusters.filter((x:any)=>{const r=Math.hypot(x.centre[0],x.centre[1])*k;return r>=bins[i]!&&r<bins[i+1]!}).reduce((a:number,x:any)=>a+x.q,0);console.log('q in',bins[i],bins[i+1],(f/c.hii.q).toFixed(3));}
