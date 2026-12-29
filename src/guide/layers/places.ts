@@ -2,7 +2,7 @@
  * What is worth going to see on one world. Each finder looks through the maps for the best of one kind of place and gives its measure; a table
  * of what 600 other worlds have (norms.json, made by tools/guide/norms.ts) says how unusual that measure is. Few are kept, and no two of a kind.
  */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { log } from '../../universe/det';
 import { THEMES, SIDES } from '../text/places';
 import type { World } from '../shapes';

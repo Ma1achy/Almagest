@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import sunviewWgsl from '../../src/engine/body/shaders/sunview.wgsl?raw';
-import makeWgsl from '../../src/engine/body/shaders/sunview-make.wgsl?raw';
-import { SHEET_FLOATS, SUN_CELLS, SUN_SHEETS, WIDER, laySheets, stale, withVeil } from '../../src/engine/body/sunview';
-import { groundOpen } from '../../src/engine/body/ground-shadow';
-import type { V3 } from '../../src/core/sunlight';
+import sunviewWgsl from '../../src/shaders/photometric/body/sunview.wgsl?raw';
+import makeWgsl from '../../src/shaders/photometric/body/sunview-make.wgsl?raw';
+import { SHEET_FLOATS, SUN_CELLS, SUN_SHEETS, WIDER, groundOpen, laySheets, stale, withVeil } from '../../src/photometric/body/sunview';
+import type { V3 } from '../../src/photometric/body/light';
 
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }, dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a: V3, b: V3, t = 1): V3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
 const R = 3390, eye: V3 = [R + .5, 0, 0], way = unit([.12, 1, .1]), look: V3 = [0, .6, .8];

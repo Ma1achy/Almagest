@@ -1,11 +1,4 @@
-import { actions, groundPoint, land, landingSpot } from './map-actions';
-import { selected, state } from './map-state';
-import { picturePick } from './map-find';
-export { mark, markBody, picturePick } from './map-find';
-export { bottomSheet } from './map-state';
-export { reset } from './map-state';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapStar, Target } from './map-objects';
+import type { Engine, MapStar, Target } from './engine';
 import type { Digicam, Dir, Duty } from './digicam';
 import { obscured } from './map-geometry';
 import { LY } from './map-zoom';
@@ -98,70 +91,24 @@ export function entries(e: Engine, marked: MapPick | null): Entry[] {
   return out;
 }
 
-function perPoint(m: Digicam): number { const c = m.engine?.drawnCamera(); return c && globalThis.innerWidth ? c.width / globalThis.innerWidth : 1; }
-
-function hit(m: Digicam, at: Pixel) {
-  const e = m.engine!, least = m.hand === 'touch' ? 22 * perPoint(m) : 24;
+export function select(m: Digicam, at: Pixel) {
+  const e = m.engine!, least = m.hand === 'touch' ? 22 * m.perPoint : 24;
   let best: MapPick | null = null, score = 1;
   for (const x of entries(e, m.mapPick)) {
     const fraction = apart(x.at, at) / Math.max(x.radius, least);
     if (fraction < score) { score = fraction; best = x.pick; }
   }
-  for (const picture of m.pictures.slice(0, 12)) {
-    const pick = picturePick(m, picture);
-    if (!pick.at || e.hides(pick.at)) continue;
-    const q = e.project(pick.at);
-    if (q && apart(q, at) / least < score) { best = pick; score = apart(q, at) / least; }
-  }
-  const p = m.mapPick;
-  if (p?.visit && p.at) {
-    const q = e.project(p.at);
-    if (q && apart(q, at) < least) return p;
-  }
-  const surface = landingSpot(e, at);
-  if (surface && (!best || best.id === surface.id)) {
-    const t = e.targets().find(t => t.id === surface.id);
-    if (t) return { ...body(e, t), ...surface };
-  }
-  return best;
-}
-
-export function hover(m: Digicam, at: Pixel | null) {
-  const s = state(m);
-  s.hover = at && !m.page && !m.measure && !m.journey?.list ? hit(m, at) : null;
-  m.touch();
-}
-
-export function measurePoint(m: Digicam, at: Pixel) {
-  const e = m.engine!, p = hit(m, at);
-  return p && !p.spot ? e.pickPoint(p) : e.pick(...at);
-}
-
-export function select(m: Digicam, at: Pixel) {
-  const e = m.engine!, marked = selected(m);
-  if (m.page) return m.closePage();
-  let best = hit(m, at);
   if (!best && !e.system) {
-    const previous = marked?.at && e.project(marked.at);
-    if (previous && apart(previous, at) < 24) best = marked;
-    else if (!marked) {
+    const previous = m.mapPick?.at && e.project(m.mapPick.at);
+    if (previous && apart(previous, at) < least) best = m.mapPick;
+    else {
       const point = e.pick(...at);
       if (point) best = { at: point, name: 'Here', what: 'Place in galaxy', distance: 0 };
     }
   }
-  const first = !best?.spot && m.hand === 'touch' && !samePick(m.mapPick, best);
-  if (marked && samePick(marked, best)) {
-    if (marked.spot && marked.id) {
-      const q = groundPoint(e, marked.id, marked.spot), screen = q && e.project(q);
-      if (screen && apart(screen, at) < (m.hand === 'touch' ? 22 : 6) * perPoint(m)) return land(m, marked);
-    } else {
-      const centre = e.pickScreen(marked);
-      if (!best?.spot || centre && apart(centre, at) < 10 * perPoint(m)) return m.goPick();
-    }
-  }
+  if (samePick(m.mapPick, best)) return m.goPick();
   m.journey!.list = null;
   m.mapPick = best && describe(e, best);
-  if (first && m.mapPick) state(m).touch = state(m).hover = m.mapPick;
   m.sound(best ? 'move' : 'back');
 }
 
@@ -178,18 +125,6 @@ export function mapDuty(m: Digicam, e: Engine): Record<Dir, Duty> {
     m.mapPick = describe(e, items[j]!);
     m.sound('move'); m.touch();
   } : null;
-  const p = selected(m), rows = p && actions(m, p), s = state(m);
-  const move = (by: number) => () => {
-    s.row = (s.row + by + rows!.length) % rows!.length;
-    m.touch();
-  };
-  if (rows?.length) {
-    const action = rows[s.row] ?? rows[0]!;
-    return {
-      left: ['', hop(-1)], right: ['Next', hop(1)],
-      up: ['', move(-1)], down: ['', move(1)], set: [action.label, action.run, 'ok'],
-    };
-  }
   return {
     left: ['', hop(-1)], right: [items.length ? 'Next' : '', hop(1)],
     up: [inn === undefined ? '' : 'In', inn === undefined ? null : step(inn), 'motor'],
@@ -200,7 +135,6 @@ export function mapDuty(m: Digicam, e: Engine): Record<Dir, Duty> {
 
 export function samePick(a: MapPick | null, b: MapPick | null): boolean {
   if (!a || !b) return false;
-  if (a.key || b.key) return a.key === b.key;
   if (a.id || b.id) return a.id === b.id;
   if (a.ship || b.ship) return a.ship?.id === b.ship?.id;
   if (a.star || b.star) return a.star?.star.seed === b.star?.star.seed;
@@ -209,12 +143,3 @@ export function samePick(a: MapPick | null, b: MapPick | null): boolean {
   return false;
 }
 
-export function goPick(m: Digicam) {
-  const e = m.engine!, p = selected(m);
-  if (!p || m.journey!.openPick(p)) return;
-  m.mapPick = null;
-  e.flyPick(p);
-  m.mode = e.mode;
-  m.sound('ok');
-  m.tell(p.name);
-}

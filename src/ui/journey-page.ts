@@ -1,6 +1,5 @@
 import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick } from './engine';
 import { during, type Way } from '../journey/ride';
 import { rootOf } from '../journey/worlds';
 import { brightest } from '../journey/events';
@@ -42,7 +41,7 @@ export class JourneyPage {
 
   openPick(pick: MapPick): boolean {
     const e = this.m.engine!;
-    if (!e.travels && !pick.visit) return false;
+    if (!e.travels) return false;
     const ways = pick.id && e.system ? e.waysTo(pick.id) : [], lines = ways.map(w => e.wayLine(w));
     const def = ways.length ? Math.max(0, ways.findIndex(w => w.name === 'Scenic')) : 0;
     this.list = {
@@ -60,8 +59,8 @@ export class JourneyPage {
   open(id: string, name: string): boolean {
     return this.openPick(this.m.mapPick?.id === id ? this.m.mapPick : { id, name, distance: this.m.engine?.fromYou(id) ?? 0 });
   }
-  private count(l: JourneyChoice): number { return l.pick.visit && !l.pick.at ? 1 : (l.ways.length || 1) + 1; }
-  private isAtOnce(l: JourneyChoice, idx = l.at): boolean { return idx === this.count(l) - 1; }
+  private count(l: JourneyChoice): number { return (l.ways.length || 1) + 1; }
+  private isAtOnce(l: JourneyChoice, idx = l.at): boolean { return idx >= (l.ways.length || 1); }
   private events(e: Engine, w: Way) { if (this.told?.way !== w) this.told = { way: w, events: e.events(w).filter(x => x.worth >= .3 || x.kind === 'burn') }; return this.told.events; }
   /** How far the nearest world is all along the way, 0 to 1, and whether it hides the sun. */
   private heights(w: Way) {
@@ -97,8 +96,7 @@ export class JourneyPage {
     const m = this.m, e = m.engine!;
     this.list = null; m.mapPick = null;
     const way = l.ways[idx];
-    if (l.pick.visit) { e.leaveMap(); l.pick.visit(this.isAtOnce(l, idx)); }
-    else if (this.isAtOnce(l, idx)) e.goAtOnce(l.pick);
+    if (this.isAtOnce(l, idx)) e.goAtOnce(l.pick);
     else if (way) e.ride(way);
     else e.flyPick(l.pick);
     m.mode = e.mode; m.tell(l.name); m.sound('ok'); m.touch();
@@ -133,13 +131,13 @@ export class JourneyPage {
         d.rect(Math.round(X + s.middle[0]) - 1, Math.round(Y + s.middle[1]) - 1, 3, 2, WHITE);
         addZone('journey-way-' + i, `Fly on ${w.name} trajectory`, x - wide - 6, y, f.edge - (x - wide - 6), on, i);
       });
-    } else if (this.count(l) > 1) {
+    } else {
       const y = f.top, on = l.at === 0, label = 'Fly there', wide = measure(label);
       if (on) { d.rect(f.edge - wide - 3, y - 2, wide + 6, 12, WHITE); d.text(label, f.edge - wide, y, BLACK); } else d.textEnd(label, f.edge, y);
       addZone('journey-way-0', label, f.edge - wide - 6, y, wide + 10, on, 0);
     }
 
-    const nowIdx = this.count(l) - 1, nowY = f.top + nowIdx * 18, nowOn = l.at === nowIdx, nowLabel = 'Go at once', nowW = measure(nowLabel);
+    const nowIdx = l.ways.length || 1, nowY = f.top + nowIdx * 18, nowOn = l.at === nowIdx, nowLabel = 'Go at once', nowW = measure(nowLabel);
     if (nowOn) { d.rect(f.edge - nowW - 3, nowY - 2, nowW + 6, 12, WHITE); d.text(nowLabel, f.edge - nowW, nowY, BLACK); }
     else d.textEnd(nowLabel, f.edge, nowY, GREEN);
     addZone('journey-now', nowLabel, f.edge - nowW - 6, nowY, nowW + 10, nowOn, nowIdx);

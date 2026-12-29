@@ -1,10 +1,8 @@
 /** The map's one zoom, from a world out to its galaxy: how far the eye is says what it looks at. Plain numbers, m. */
 import { cameraEye, clearance, flyBy, type CameraState } from '../core/camera';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { convertVector } from '../core/frames';
-import { toward } from '../kinds/planet/maps/flat';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine } from './engine';
 import { add, between, cross, dot, facing, len, round, unit, type Pose, type Rows, type V3 } from './travel';
 
 /** Steps the arrows go by; the wheel passes through all between them. */
@@ -113,41 +111,6 @@ export class MapCamera {
     const stop = this.stops().reduce((a, b) => Math.abs(b.step - i) < Math.abs(a.step - i) ? b : a);
     this.far = stop.far; this.step = stop.step;
     return { at: add(stop.centre, stop.rows[2], this.far), rows: stop.rows };
-  }
-
-  withPlayer<T>(run: () => T, resume: (view: MapCamera) => void) {
-    const e = this.e;
-    if (!e.mapped) return run();
-    const system = e.system?.frame.id;
-    e.closeMap();
-    try { return run(); }
-    finally {
-      if (system === e.system?.frame.id) {
-        resume(this);
-        e.openMap();
-      }
-    }
-  }
-
-  centreOn(p: MapPick): Pose | null {
-    const e = this.e;
-    if (p.id && e.sphere(p.id)) {
-      if (e.record) e.session.starSystem.keep(p.id);
-      this.world = p.id;
-      const ground = e.session.flightFrames().solid?.find(s => s.frame.id.endsWith('/' + p.id))?.ground;
-      this.openingSide = p.spot && ground ? convertVector(toward(p.spot.latDeg, p.spot.lonDeg), ground, e.system!.frame) : undefined;
-      return this.toStep(0);
-    }
-    const at = e.pickPoint(p);
-    if (!at) return null;
-    const eye = e.drawnEye(), direction = add(eye, at, -1);
-    const rows = len(direction) ? stand(direction, [0, 0, 1]) : e.axes();
-    this.mode = 'orbit';
-    this.fitted = false;
-    this.focus = at;
-    this.turned = true;
-    this.far = len(direction) || this.far;
-    return { at: eye, rows };
   }
 
   modeAt(mode: 'orbit' | 'fly', pose: Pose) {

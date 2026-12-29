@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { coarseNumbers, finishOf, flyOf, mapOf, readFlow, rowOf, sceneNumbers, SEED, THREADS } from '../../src/kinds/young-disc/core';
-import { optics, planetLight, sizes, starSpec } from '../../src/kinds/young-disc/optics';
-import { bodies, birthOf, type BirthKind, type Cells, type Flow } from '../../src/kinds/young-disc/record';
+import { coarseNumbers, finishOf, flyOf, mapOf, readFlow, rowOf, sceneNumbers, SEED, THREADS } from '../../src/photometric/body/birth/core';
+import { optics, planetLight, sizes, starSpec } from '../../src/photometric/body/birth/optics';
+import { bodies, birthOf, type BirthKind, type Cells, type Flow } from '../../src/photometric/body/birth/record';
 
 /** Discs in which planets form, held against the old program (tools/birth/reference.py on cloud/planet-discs-3). */
 interface Ref { cells: number[]; values: number[]; filled: number; sum: number[]; star: number[]; planets: number[][]; at?: number[]; gas?: number[]; sand?: number[]; jshape: number[]; jat: number[]; j: number[] }
 const ref = JSON.parse(readFileSync(new URL('./birth.reference.json', import.meta.url), 'utf8')) as { shape: Cells['shape']; octaves: number; um: number[]; packets: number; optics: Record<string, number[]>; sand: number[]; planet: number[]; planet2: number[]; kinds: Record<BirthKind, Ref> };
-const flow = (n?: string): Flow | null => { if (!n) return null; const b = readFileSync(new URL(`../../src/kinds/young-disc/flow/${n}.flow`, import.meta.url)); return readFlow(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); };
+const flow = (n?: string): Flow | null => { if (!n) return null; const b = readFileSync(new URL(`../../src/photometric/body/birth/flow/${n}.flow`, import.meta.url)); return readFlow(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); };
 const off = (a: ArrayLike<number>, b: ArrayLike<number>) => Array.from(a, (x, i) => Math.abs(x - b[i]!) / Math.max(Math.abs(b[i]!), 1e-30));
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, share: number) => { expect(a.length).toBe(b.length); expect(Math.max(...off(a, b))).toBeLessThan(share); };
 

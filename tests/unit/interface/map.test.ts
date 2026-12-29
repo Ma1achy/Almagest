@@ -1,11 +1,10 @@
-import { inks, mapColours, trail } from './map-ink';
 import { expect, it } from 'vitest';
-import { MILKY_WAY_SCENARIO_ID } from '../../../src/makers/galaxy/milky-way';
+import { MILKY_WAY_SCENARIO_ID } from '../../../src/photometric/milky-way';
 import { GREEN, WHITE, measure } from '../../../src/ui/screen';
-import { fitsMap, rim } from '../../../src/ui/chart';
+import { KIND_COLOR, KIND_FADE, fitsMap, rim } from '../../../src/ui/chart';
 import { drawOrbits } from '../../../src/ui/map-lines';
-import { lookUniform } from '../../../src/engine/gpu/look';
-import { LOOKS } from '../../../src/engine/camera/graph/looks';
+import { lookUniform } from '../../../src/photometric/gpu/look';
+import { LOOKS } from '../../../src/graph/looks';
 import { starsRound } from './held-stars';
 import { rig } from './rig';
 
@@ -22,12 +21,11 @@ it('draws the orbits of a made system from its record, and names what is chosen 
   const t = r.engine.targets().find(x => x.id === r.m.mapPick?.id)!; expect(t.at).toBeTruthy(); r.draw(); expect(count(r, t.at!, 12, GREEN)).toBeGreaterThan(8);
 });
 it('has no orbits where the engine knows none', () => { const r = begun('two-suns'); expect(r.engine.systemMap()).toBeNull(); r.draw(); });
-it('draws every orbit in its own colour: dotted ahead of the body, solid and fading behind it', () => {
+it('draws every orbit in its kind colour: dotted ahead of the body, solid and fading behind it', () => {
   const r = begun('system:1719'); r.m.mapPick = null; r.m.rest(); r.draw();
-  const k = 720 / r.session.camera.width;
+  const k = 720 / r.session.camera.width, planetFades = new Set(KIND_FADE.planet);
   let checked = 0;
   for (const o of r.engine.systemMap()!.orbits.filter(x => x.kind === 'planet')) {
-    const colour = mapColours(r.engine).get(o.id)!, planetFades = new Set(trail(colour));
     const way = o.points.map(p => r.engine.project(p)).map(p => p && [p[0] * k - .5, p[1] * k - .5] as [number, number]);
     if (way.some(p => !p || p[0] < 2 || p[1] < 2 || p[0] > 717 || p[1] > 440)) continue;
     let length = 0; for (let i = 1; i < way.length; i++) length += Math.hypot(way[i]![0] - way[i - 1]![0], way[i]![1] - way[i - 1]![1]);
@@ -44,7 +42,7 @@ it('draws every orbit in its own colour: dotted ahead of the body, solid and fad
       }
       return { density: seen.size / segLen, seen };
     };
-    const ahead = sampleHalf(0, half, c => c === colour);
+    const ahead = sampleHalf(0, half, c => c === KIND_COLOR.planet);
     const behind = sampleHalf(half, way.length - 1, c => planetFades.has(c));
     expect(ahead.density, o.name + ' ahead dotted').toBeGreaterThan(.08);
     expect(ahead.density, o.name + ' ahead dotted').toBeLessThan(.4);
@@ -65,7 +63,7 @@ it('keeps fitsMap for distance rings while clipping wide system orbits so they s
   expect(ways.filter(x => x.o.kind === 'planet').every(x => fitsMap(x.way, W))).toBe(true);
   const suns = ways.filter(x => x.o.kind === 'star'); expect(suns.length).toBeGreaterThan(0); expect(suns.some(x => fitsMap(x.way, W))).toBe(false);
   r.engine.toStep(0); r.engine.look(150, 0); r.m.mapPick = null; r.m.rest(); r.draw();
-  const planetSet = inks(r.engine, 'planet'), starSet = inks(r.engine, 'star');
+  const planetSet = new Set([KIND_COLOR.planet, ...KIND_FADE.planet]), starSet = new Set([KIND_COLOR.star, ...KIND_FADE.star]);
   expect(r.dots.data.some(c => planetSet.has(c))).toBe(true);
   expect(r.dots.data.some(c => starSet.has(c))).toBe(true);
 });
@@ -130,7 +128,7 @@ it('switches at once in both directions with no travelling, and draws its lines 
   expect(r.engine.mapped).toBe(true);
   expect(r.m.state()[0]).not.toBe('Map');
   expect(r.engine.trip).toBeNull();
-  const planetSet = inks(r.engine, 'planet');
+  const planetSet = new Set([KIND_COLOR.planet, ...KIND_FADE.planet]);
   expect(r.dots.data.some(c => planetSet.has(c))).toBe(true);
   r.engine.toStep(1);
   expect(r.engine.trip).toBeNull(); expect(r.engine.mapStep).toBe(1);

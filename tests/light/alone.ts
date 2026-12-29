@@ -1,22 +1,21 @@
 /** The body pass alone with the light of docs/ports/port-engine-light.md: quick pictures, and its numbers against the slow answer on the processor. Imported by a page served by vite (tools/light/alone.mjs). */
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { convertVector } from '../../src/core/frames';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
-import { BodyPass, bodyTraceCode } from '../../src/engine/body/pass';
-import { groundOpen } from '../../src/engine/body/ground-shadow';
-import { sunviewPart } from '../../src/engine/body/sunview';
-import { radiance } from '../../src/core/planck';
-import { systemFrames, twoSuns, type BodyScene } from '../../src/engine/body/scene';
-import { makePage } from '../../src/kinds/planet/land/page';
-import { heightsOf, world, type World } from '../../src/kinds/planet/land/relief';
-import type { V3 } from '../../src/core/sunlight';
-import type { Lamp } from '../../src/engine/body/lamp';
-import { answer } from '../../src/engine/body/arrive-work';
-import type { StandJob } from '../../src/kinds/planet/stand-job';
-import { viewAxes } from '../../src/engine/body/frame';
-import { flightFrames } from '../../src/universe/scene-frames';
-import { FILM, GREY, filmTone, filmUse, litKey } from '../../src/engine/camera/graph/film-curve';
-import { litBalls, skySide, sunGlare } from '../../src/engine/body/develop';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { BodyPass, bodyTraceCode } from '../../src/photometric/body/pass';
+import { groundOpen, sunviewPart } from '../../src/photometric/body/sunview';
+import { radiance } from '../../src/photometric/body/planck';
+import { systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
+import { makePage } from '../../src/photometric/body/land/page';
+import { heightsOf } from '../../src/photometric/body/arrive';
+import { world, type World } from '../../src/photometric/body/land/relief';
+import type { V3 } from '../../src/photometric/body/light';
+import type { Lamp } from '../../src/photometric/body/lamps';
+import { answer, type StandJob } from '../../src/photometric/body/arrive-worker';
+import { viewAxes } from '../../src/photometric/body/frame';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import { FILM, GREY, filmTone, filmUse, litKey } from '../../src/graph/film-curve';
+import { litBalls, skySide, sunGlare } from '../../src/photometric/body/develop';
 import { steps } from '../../src/universe/clock';
 import { cross, place, unit } from '../body/poses';
 
@@ -67,7 +66,7 @@ export async function draw(v: View) {
   const w = v.width ?? 480, h = v.height ?? 300, { pass, scene, camera, ground } = await ready(v, w, h), e = dev!.createCommandEncoder(), due = pass.suns?.views.due ?? 0, t = performance.now(); pass.encode(e); dev!.queue.submit([e.finish()]); await dev!.queue.onSubmittedWorkDone();
   const words = new Uint32Array(await readBack(`@group(0) @binding(0) var a: texture_2d<u32>; @group(0) @binding(1) var<storage, read_write> o: array<vec4u>;
     @compute @workgroup_size(64) fn m(@builtin(global_invocation_id) i: vec3u) { let s = textureDimensions(a); if (i.x >= s.x * s.y) { return; } o[i.x] = textureLoad(a, vec2u(i.x % s.x, i.x / s.x), 0); }`, [{ binding: 0, resource: pass.light.createView() }], Math.ceil(w * h / 64), w * h * 16, 1));
-  const { unpackLight } = await import('../../src/engine/gpu/packed-light'), light = unpackLight(Uint32Array.from({ length: w * h }, (_, i) => words[4 * i]!)), b = scene.spheres.find(x => x.id === 'world')!, S = scene.spheres[0]!, d = Math.hypot(...add(b.position, S.position, -1)), sr = (Math.PI / 648000) ** 2, white = [0.61, 0.547, 0.462].map(x => radiance(S.temperatureK, x) * (S.radiusM / d) ** 2 * sr), rgb = new Float32Array(3 * w * h);
+  const { unpackLight } = await import('../../src/photometric/gpu/packed-light'), light = unpackLight(Uint32Array.from({ length: w * h }, (_, i) => words[4 * i]!)), b = scene.spheres.find(x => x.id === 'world')!, S = scene.spheres[0]!, d = Math.hypot(...add(b.position, S.position, -1)), sr = (Math.PI / 648000) ** 2, white = [0.61, 0.547, 0.462].map(x => radiance(S.temperatureK, x) * (S.radiusM / d) ** 2 * sr), rgb = new Float32Array(3 * w * h);
   let bad = 0; for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]!; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; }
   return { rgb, w, h, ground: Math.round(ground), sheets: due, use: filmUse(litBalls(pass.frame!, camera)), glare: sunGlare(pass.frame!, camera, 1), over: skySide(pass.frame!, camera, 1), bad, ms: Math.round(performance.now() - t), errors: errors.splice(0) };
 }

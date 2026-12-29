@@ -5,7 +5,7 @@ import { Book, type News } from '../guide/keep';
 import { leaf } from '../guide/open';
 import { bodyOfPage, ourSystems } from '../guide/ours';
 import type { Picture, Sight } from '../guide/seen';
-import { findOf, nodsGuide } from '../guide/nods/guide';
+import { findOf, nodsGuide } from '../nods/guide';
 import { bodyOf, stars, type StarSystem } from '../universe/systems/record';
 import { starKind } from '../search/find';
 import type { Digicam, Dir, Duty } from './digicam';
@@ -62,14 +62,6 @@ export class GuidePage {
   /** At the shutter: what is seen now. `keep` once the picture has its number. */
   look(): Omit<Picture, 'id'> | null { const e = this.m.engine!; if (!this.on) return null; const c = e.session.camera; return { time: e.session.clock.now, band: 'visible', width: c.width, height: c.height, span: 0, sights: this.sights() }; }
   keep(p: Omit<Picture, 'id'>, id: number): News[] { return this.kept.take({ ...p, id: String(id) }, [this.kinds, ...this.here()]); }
-  forBody(id: string) {
-    const s = this.m.engine!.record;
-    if (!this.on || !s) return;
-    for (const guide of this.system()) {
-      const page = guide.pages.find(p => !p.hides && p.kind !== 'rings' && p.kind !== 'belt' && bodyOfPage(s, p.id)?.id === id);
-      if (page && this.kept.find(guide.id, page.id)) return () => this.m.open('leaf', { slot: guide.id + '|' + page.id });
-    }
-  }
   /** Pages found, and a blank line for each that is not, without a word of what it would be. */
   rows(): Row[] {
     const out: Row[] = [], line = (guide: Guide, p: Leaf): Row | null => { const f = this.kept.find(guide.id, p.id); return f ? { id: 'leaf-' + p.id, name: f.name, text: this.sort(guide, p), run: () => this.m.open('leaf', { slot: guide.id + '|' + p.id }, true), does: 'Read' } : null; };
@@ -90,7 +82,7 @@ export class GuidePage {
   tell() { const id = this.atlas; if (id) this.m.open('leaf', { slot: 'atlas|' + id }, true); }
   private world(id: string) {
     if (this.words?.id === id) return this.words;
-    if (this.coming !== id) { this.coming = id; import('../guide/atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
+    if (this.coming !== id) { this.coming = id; import('../atlas/words').then(w => { this.words = { id, ...w.wordsOf(id) }; this.m.touch(); }, (e: unknown) => { console.error(e); this.coming = ''; this.m.tell('This page did not load', 'amber'); this.m.esc(); }); }
     return null;
   }
   /** The page's words, and the picture that opened it. */

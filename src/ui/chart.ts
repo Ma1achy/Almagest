@@ -1,19 +1,15 @@
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine } from './engine';
 import { brackets, dotted, toDots } from './over';
 import type { Frame, Laid } from './paint';
-import { drawPortrait } from './map-icons';
-import { mapColours } from './map-colours';
-import { drawSheet } from './map-sheet';
-import { selected, state } from './map-state';
-import { DIM, FAINT, GREEN, GREY, WHITE, measure, type Box, type Dots } from './screen';
+import * as say from './say';
+import { DIM, FAINT, GREEN, GREY, WHITE, fit, measure, type Box, type Dots } from './screen';
 import type { V3 } from './travel';
-import { drawKindIcon, drawLegend } from './map-key';
+import { KIND_COLOR, drawKindIcon, drawLegend } from './map-key';
 import { drawOrbits } from './map-lines';
 
 import { entries, samePick } from './map-input';
-export { KIND_ICON, KIND_LABEL, MAP_KINDS } from './map-key';
+export { KIND_COLOR, KIND_FADE, KIND_ICON, KIND_LABEL, MAP_KINDS } from './map-key';
 
 type Way = readonly ([number, number] | null)[];
 export function fitsMap(way: Way, wide: number) {
@@ -22,13 +18,13 @@ export function fitsMap(way: Way, wide: number) {
   return long < 12 * wide;
 }
 
-interface LabelItem { pick?: MapPick; text: string; x: number; y: number; c: number; close: boolean; weight: number }
+interface LabelItem { text: string; x: number; y: number; c: number; close: boolean; weight: number }
 
-function names(d: Dots, e: Engine, said: readonly LabelItem[], taken: Box[]) {
+function names(d: Dots, said: readonly LabelItem[], taken: Box[]) {
   const ordered = [...said].sort((a, b) => b.weight - a.weight);
-  for (const { text, x, y, c, close, pick } of ordered) {
+  for (const { text, x, y, c, close } of ordered) {
     if (!text) continue;
-    const gap = pick ? 12 : 0, w = measure(text) + gap, X = Math.round(x), Y = Math.round(y);
+    const w = measure(text), X = Math.round(x), Y = Math.round(y);
     let best: Box | null = null, least = Infinity;
     const candidates = close
       ? [[X + 4, Y - 4], [X - 4 - w, Y - 4]] as const
@@ -39,11 +35,7 @@ function names(d: Dots, e: Engine, said: readonly LabelItem[], taken: Box[]) {
       let under = 0; for (let v = j - 1; v < j + 10; v++) for (let u = i - 2; u < i + w + 2; u++) if (u >= 0 && u < d.w && v >= 0 && v < d.h && d.data[v * d.w + u]) under++;
       if (under < least) { least = under; best = b; }
     }
-    if (best) {
-      taken.push(best);
-      if (pick) drawPortrait(d, e, pick, best.x + 4, best.y + 3, 9);
-      d.text(text, best.x + gap, best.y, c);
-    }
+    if (best) { taken.push(best); d.text(text, best.x, best.y, c); }
   }
 }
 
@@ -58,7 +50,7 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
   const c = e.drawnCamera();
   const said: LabelItem[] = [];
   const taken: Box[] = [{ x: f.cx - 70, y: f.cy - 58, w: f.W, h: f.H }, { x: 0, y: (f.narrow ? f.cy - 74 : f.H - 31) - 6, w: f.W, h: 19 }];
-  const name = (text: string, x: number, y: number, col = WHITE, weight = 50, close = false, pick?: MapPick) => { said.push({ pick, text, x, y, c: col, close, weight }); };
+  const name = (text: string, x: number, y: number, col = WHITE, weight = 50, close = false) => { said.push({ text, x, y, c: col, close, weight }); };
 
   const you = e.you(), mark = you && at(you);
   if (you && e.came.length > 1) dotted(d, [...e.came.map(p => { const q = e.whereWas(p); return q && at(q); }), mark], WHITE, 3);
@@ -74,7 +66,7 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
     name('You', mark[0], mark[1], WHITE, 95);
   }
 
-  const sm = e.systemMap(), colours = mapColours(e), marked = selected(m), hover = state(m).hover;
+  const sm = e.systemMap();
   if (!sm || e.mapStep >= 2) {
     for (const [label, r] of e.rings()) {
       const way = Array.from({ length: 97 }, (_, i) => at(r(i / 96 * 2 * Math.PI)));
@@ -87,7 +79,7 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
   }
 
   if (e.system) {
-    if (sm) drawOrbits(d, e, sm.orbits, hover?.id ?? hover?.ship?.id);
+    if (sm) drawOrbits(d, e, sm.orbits);
     const g = e.globe();
     if (g.lines.length) {
       for (const line of g.lines) {
@@ -108,10 +100,9 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
     }
   }
 
-  const objects = entries(e, marked);
-  for (const { at: point, pick, radius, weight } of objects) {
-    const [x, y] = toDots(d, e, point), size = radius * d.spanH / c.height, on = samePick(marked, pick);
-    const kind = pick.mapKind, col = on ? GREEN : colours.get(pick.id ?? pick.ship?.id ?? '') ?? WHITE;
+  for (const { at: point, pick, radius, weight } of entries(e, m.mapPick)) {
+    const [x, y] = toDots(d, e, point), size = radius * d.spanH / c.height, on = samePick(m.mapPick, pick);
+    const kind = pick.mapKind, col = on ? GREEN : kind ? KIND_COLOR[kind] : WHITE;
     if (pick.star) {
       if (!on && !pick.name) { d.dot(x, y, DIM); continue; }
       const foot = at(pick.star.foot);
@@ -123,18 +114,13 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
     if (pick.galaxy) {
       if (pick.galaxy.key === 'home') d.ring(x, y, 4, col);
       else { d.ring(x, y, Math.max(3, Math.min(9, size)), on ? GREEN : GREY); d.dot(x, y, col); }
-    } else if (kind && size < 10) {
-      const room = objects.every(o => o.pick === pick || Math.hypot(o.at[0] - point[0], o.at[1] - point[1]) * d.spanH / c.height >= 20);
-      const icon = !room || pick.star ? 9 : kind === 'star' || on ? 23 : 15;
-      drawPortrait(d, e, pick, x, y, icon);
-      taken.push({ x: x - icon / 2, y: y - icon / 2, w: icon, h: icon });
-    }
+    } else if (kind && size < 10) drawKindIcon(d, kind, x, y);
     if (on) {
       const b = Math.min(d.h * .4, Math.max(9, size + 4));
       brackets(d, x, y, b, b * .85, Math.min(6, b * .5));
       if (b < 40) taken.push({ x: x - b, y: y - b * .85, w: 2 * b, h: 1.7 * b });
     }
-    if (!m.page && !samePick(hover, pick) && (size < 50 || on || pick.galaxy)) name(on ? m.mapPick!.name : pick.name, x, y, col, on ? 100 : weight, false, pick.id || pick.ship ? pick : undefined);
+    if (size < 50 || on || pick.galaxy) name(on ? m.mapPick!.name : pick.name, x, y, col, on ? 100 : weight);
   }
 
   for (const p of m.pictures.slice(0, 12)) {
@@ -146,9 +132,23 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame, laid?: Laid) {
     if (s) { d.ring(s[0], s[1], 5, GREEN); d.dot(s[0], s[1], GREEN); }
   }
 
-  drawLegend(d, m, f, taken, laid);
+  const legend = drawLegend(d, m, f, taken, laid);
   const prompt = m.journey!.draw(d, e, f, laid);
   if (prompt) taken.push({ x: f.edge - 174, y: f.top - 24, w: 180, h: 90 + (m.journey!.list!.ways.length || 1) * 18 });
-  if (!prompt) drawSheet(d, m, e, f, taken, laid);
-  if (!m.page) names(d, e, said, taken);
+  const p = m.mapPick;
+  if (!prompt && p) {
+    const dist = e.pickDistance(p), info = p.id && e.system && dist < .01 * (e.sphere(p.id)?.radiusM ?? 0) ? 'Here' : say.length(dist) + ' from you';
+    const w = Math.min(f.edge - 12, Math.max(measure(p.name) + 16, measure(p.what ?? ''), measure(info)));
+    const panel = { x: f.edge - w, y: f.top - 4, w, h: 40 };
+    if (legend && panel.x < legend.x + legend.w) panel.y = Math.max(panel.y, legend.y + legend.h);
+    taken.push(panel);
+    let y = panel.y + 4;
+    const title = fit(p.name, w - 16);
+    if (p.mapKind) drawKindIcon(d, p.mapKind, f.edge - measure(title) - 9, y + 3, KIND_COLOR[p.mapKind]);
+    d.textEnd(title, f.edge, y, GREEN);
+    y += 12;
+    if (p.what) { d.textEnd(fit(p.what, w), f.edge, y, WHITE); y += 12; }
+    d.textEnd(fit(info, w), f.edge, y, GREY);
+  }
+  names(d, said, taken);
 }
