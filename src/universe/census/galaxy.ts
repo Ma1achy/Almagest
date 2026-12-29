@@ -3,7 +3,7 @@ import { SOLAR_OH } from '../../core/physics/light/spectrum/abundances';
 import * as det from '../../core/math/det';
 import { discTransmission, GAS_TO_DISC } from './attenuation';
 import { defaultCosmology, type CosmicNumbers } from '../../core/physics/cosmology';
-import { FALLS, TOP, DX, LATE, TO_TODAY, STEPS, quicker, reach, held, gasSpread, ladderOf, type Ladder } from './ladder';
+import { FALLS, TOP, RUNG_WIDTH, LATE, TO_TODAY, STEPS, quicker, reach, held, gasSpread, ladderOf, type Ladder } from './ladder';
 import type { GalaxyCauses } from './causes';
 import { coldGas, h2DepleteGyr } from './gas';
 import { child, poisson, flicker, normal, uniform, wave, type Name } from './chance';
@@ -63,7 +63,7 @@ function rungs(c: Ladder): Rungs {
 }
 function rungOf(c: Ladder, z: number) {
   if (z < -1e-9) return Math.min(STEPS, TO_TODAY + Math.max(1, Math.ceil((c.cosmos.ageGyr(z) - c.TODAY_GYR) / c.AFTER_GYR - 1e-9)));
-  const x = (TOP - det.log1p(z)) / DX - 1e-9, late = FALLS - LATE; return Math.min(TO_TODAY, Math.max(1, Math.ceil(x > late ? x - late + late / 2 : x / 2)));
+  const x = (TOP - det.log1p(z)) / RUNG_WIDTH - 1e-9, late = FALLS - LATE; return Math.min(TO_TODAY, Math.max(1, Math.ceil(x > late ? x - late + late / 2 : x / 2)));
 }
 const YM = new Float64Array(STEPS), YE = new Float64Array(STEPS + 1), LY = new Float64Array(STEPS), SLOPE = new Float64Array(STEPS);
 function climb(c: Ladder, path: Path, steps: number) {
@@ -124,7 +124,7 @@ function meanStars(c: Ladder, causes: GalaxyCauses | undefined, m: number, z: nu
     }
   }
   const x = Math.max(0, Math.min(HM - 1.001, (det.log10(m) - HM0) / HMD)), i = Math.floor(x);
-  const k = Math.max(1, Math.min(FALLS, Math.ceil((TOP - det.log1p(z)) / DX)));
+  const k = Math.max(1, Math.min(FALLS, Math.ceil((TOP - det.log1p(z)) / RUNG_WIDTH)));
   return det.exp(LN10 * (mean[i + HM * k]! * (1 - x + i) + mean[i + 1 + HM * k]! * (x - i)));
 }
 

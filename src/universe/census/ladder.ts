@@ -14,7 +14,7 @@ export function cosmologyOfCauses(causes?: { readonly cosmology?: CosmicNumbers 
   return law;
 }
 
-export const FALLS = 64, TOP = det.log(21), DX = TOP / FALLS, LATE = 10;
+export const FALLS = 64, TOP = det.log(21), RUNG_WIDTH = TOP / FALLS, LATE = 10;
 export const TO_TODAY = LATE + (FALLS - LATE) / 2, AFTER = 96;
 export const STEPS = TO_TODAY + AFTER;
 // source: PRIOR, the published growth law read on past today: it comes to a halt by itself at 1.11 z = -1, some 50 Gyr after the start, as haloes do in simulations of the far future (Busha and others 2005).
@@ -25,12 +25,11 @@ export const quicker = (z: number) => z > HALT ? 1 + 1.11 * z : 0;
 export const reach = (z: number) => { const x = z > HALT ? z : HALT; return 1.11 * x - 0.11 * det.log1p(x); };
 // source: PRIOR, laws fitted against redshift are held at today's value after today.
 export const held = (z: number) => z < -1e-9 ? 0 : z;
-/** Ordered turning against random motion of the gas. Random motion with age: Uebler et al. (2019), molecular. */
+// source: ordered turning against random motion of the gas; random motion with age, Uebler et al. (2019), molecular.
 export function gasSpread(z: number) { return 10.9 + 11 * Math.min(held(z), 5); }
 
-/** The steps of cosmic time on which a galaxy grows, under one cosmology. */
 export function ladderFor(cosmos: Cosmology) {
-  const FZ = Float64Array.from({ length: FALLS + 1 }, (_, k) => det.expm1(TOP - k * DX)), FT = FZ.map(cosmos.ageGyr);
+  const FZ = Float64Array.from({ length: FALLS + 1 }, (_, k) => det.expm1(TOP - k * RUNG_WIDTH)), FT = FZ.map(cosmos.ageGyr);
   const FM = Float64Array.from({ length: FALLS }, (_, k) => cosmos.redshiftAtAgeGyr((FT[k]! + FT[k + 1]!) / 2));
   const TODAY_GYR = FT[FALLS]!, AFTER_GYR = (FURTHEST_GYR - TODAY_GYR) / AFTER;
   const Z = Float64Array.from({ length: STEPS + 1 }, (_, k) => k > TO_TODAY ? cosmos.redshiftAtAgeGyr(TODAY_GYR + (k - TO_TODAY) * AFTER_GYR) : FZ[k <= TO_TODAY - LATE ? 2 * k : k + FALLS - TO_TODAY]!);
