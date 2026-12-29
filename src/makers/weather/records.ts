@@ -68,26 +68,18 @@ export interface GiantVortexRecord {
   readonly anticyclonic: boolean;
 }
 
-export interface GiantRecord {
+export interface GiantBandProfile {
   readonly name: string;
-  readonly bandLats: readonly number[];
-  readonly bandClouds: readonly number[];
-  readonly bandDyes: readonly number[];
-  readonly bandRoughs: readonly number[];
-  readonly jetLats: readonly number[];
-  readonly jetWinds: readonly number[];
-  readonly reliefKm: number;
-  readonly day?: number;
-  readonly night?: number;
-  readonly shiftDeg?: number;
+  readonly jets: readonly (readonly [latDeg: number, eastMS: number])[];
+  readonly bands: readonly (readonly [latDeg: number, cloudCover: number, dye: number, roughness: number])[];
   readonly deformationRadiusM: number;
-  readonly waves: readonly { readonly latRad: number; readonly wideRad: number; readonly northMS: number; readonly count: number; readonly driftRadS: number }[];
+  readonly polarWaveCount: number;
+  readonly polarWaveLatDeg: number;
+  readonly polarWaveAmpMS: number;
   readonly vortices: readonly GiantVortexRecord[];
-  readonly stormsPerDay: number;
-  readonly stormLifeDays: number;
-  readonly stormRadiiM: readonly [number, number];
-  readonly stormLats: readonly number[];
-  readonly stormWeights: readonly number[];
+  readonly stormBirthsPerDay: number;
+  readonly dayNightContrastK: number;
+  readonly hotSpotShiftDeg: number;
 }
 
 export interface WeatherWorld {
@@ -103,7 +95,9 @@ export interface WeatherWorld {
   readonly waterShare: number;
   readonly dustSupply: number;
   readonly landRoughnessM: number;
-  readonly giant?: GiantRecord;
+  readonly giant: boolean;
+  readonly giantKind?: string;
+  readonly giantProfile?: GiantBandProfile;
   readonly vapour: VapourRecord;
 }
 

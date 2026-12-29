@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { onOrbit } from '../../../src/makers/made/orbit';
 import { placeAt } from '../../../src/engine/way';
-import { madeThing } from '../../../src/kinds/made-thing/world';
+import { madeThing } from '../../../src/kinds/made-thing/index';
 import { madeScene } from '../../../src/makers/made/scenes';
 import { outward } from '../../../src/engine/body/system';
 import { twoSuns } from '../../../src/engine/body/scene';

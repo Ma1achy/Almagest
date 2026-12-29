@@ -1,4 +1,3 @@
-import type { CraftedRegion } from '../../makers/galaxy/physics/nebular/crafted-region';
 /**
  * Crafted gas of the regions that hold a front map: chosen and packed here, on
  * first need, for crafted-gas.wgsl. Each atlas cell owns one block of rows at
@@ -25,6 +24,7 @@ export const CRAFT_MIN_MAP = 128;
 const LOOK = { n: 16, steps: 32 };
 
 export interface CraftSource extends FrontSource { seed: number; key: number; massMsun: number }
+export interface CraftedRegion { gas: CraftedGas; young: YoungBodies; /** Row 6 of the region without its first number: walls' share, map's share of the light. */ walls: number; light: number; rows: Float32Array<ArrayBuffer> }
 
 /** Pieces and small bodies of one region, or null for a region left to nature. */
 export function craftRegion(s: CraftSource, density: GasDensity, tile: TileRead): CraftedRegion | null {

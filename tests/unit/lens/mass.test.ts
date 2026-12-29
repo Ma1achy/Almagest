@@ -5,7 +5,7 @@ import { G } from '../../../src/core/dynamics-units';
 import { bend, hernquist, nfw, nfwParameters, type Vec } from '../../../src/engine/light/lens/fields';
 import { clusterMass, composite, galaxyMass, projectedDisc } from '../../../src/engine/light/lens/mass';
 import { local, sigmaCritical, trace } from '../../../src/engine/light/lens/planes';
-import { PRESETS } from '../../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../../src/engine/config';
 import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
 
 const params = { ...PRESETS.barred, kpcPerUnit: 6, gasFraction: .2 };

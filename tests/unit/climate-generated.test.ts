@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorldClimate, gridOf, seasonStateAt, skyOf, type WorldClimate } from '../../src/makers/land/climate';
-import { atan2, dot3, unit3 } from '../../src/makers/land/climate/math';
-import type { V3 } from '../../src/core/sunlight';
+import { atan2, dot3, unit3, type V3 } from '../../src/makers/land/climate/math';
 import { steps } from '../../src/universe/clock';
 import { places, turnOf } from '../../src/universe/systems/orbit';
 import { makeSystem } from '../../src/universe/systems/make';
@@ -24,7 +23,6 @@ function sunOverGround(s: StarSystem, b: Body, seconds: number): V3 {
 }
 const systems = Array.from({ length: 60 }, (_, i) => makeSystem({ seed: i + 1, mass: i % 3 ? 0.9 : 0.35, age: 4.5, metals: 0 }));
 const wetBodies = systems.flatMap(s => s.bodies.filter(b => b.make === 'sea' && wet(livingPlanet(s, b))).map(b => ({ s, b, planet: livingPlanet(s, b) })));
-const breath = () => new Promise<void>(r => setImmediate(r));
 
 describe('generated worlds', () => {
   it('have the sun where the system has it, at any date, on planets and moons', () => {
@@ -46,23 +44,21 @@ describe('generated worlds', () => {
     expect(moons).toBeGreaterThan(10);
   });
 
-  it('keep the mean warmth of their record, boil no sea and run no river backwards', async () => {
+  it('keep the mean warmth of their record, boil no sea and run no river backwards', () => {
     const some = wetBodies.slice(0, 8);
     expect(some.length).toBe(8);
     for (const { b, planet } of some) {
-      await breath();
       const { solution } = globe(planet, b.radius).seasonal, grid = gridOf(solution.cellsAFace);
       expect(Math.abs(grid.mean(solution.meanSeaLevelK) - planet.warmth), b.id).toBeLessThan(1.5);
       expect(Math.max(...solution.meanSeaLevelK)).toBeLessThan(350);
       expect(Math.min(...solution.runoffKgM2S.flatMap(m => [...m]))).toBeGreaterThanOrEqual(0);
       expect(Math.abs(solution.radiationBalanceWm2) < 8 || solution.greenhouse === 0, b.id).toBe(true);
     }
-  }, 240000);
+  }, 60000);
 
-  it('are told from afar as they are found near, band by band', async () => {
+  it('are told from afar as they are found near, band by band', () => {
     const off: number[] = [];
     for (const { b, planet } of wetBodies.slice(0, 10)) {
-      await breath();
       const { solution } = globe(planet, b.radius).seasonal, grid = gridOf(solution.cellsAFace), near = Array.from({ length: 8 }, () => [0, 0] as [number, number]);
       for (let i = 0; i < grid.c; i++) {
         const x = planet.still ? grid.dir[3 * i]! : grid.dir[3 * i + 2]!, band = near[Math.min(7, Math.floor((x + 1) * 4))]!;
@@ -72,7 +68,7 @@ describe('generated worlds', () => {
       off.push(...wrong.map(Math.abs));
     }
     expect(off.reduce((a, x) => a + x, 0) / off.length).toBeLessThan(6);
-  }, 240000);
+  }, 60000);
 
   it('have trade winds that blow against the turning, whichever way they turn', () => {
     const trades = (spinWay: 1 | -1) => {

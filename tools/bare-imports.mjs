@@ -1,12 +1,11 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
-import { treeOf } from './parsed.mjs';
 
 const entry = 'src/app/bare.ts';
-const base = ['index.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
+const base = ['bare.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
 
 function photographic(file) {
-  if (file.endsWith('.wgsl')) return !/^src\/engine\/shaders\/(flat|look-rows|look-paint|look-census)\.wgsl$/.test(file);
+  if (file.endsWith('.wgsl')) return file !== 'src/engine/shaders/flat.wgsl';
   return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
@@ -55,8 +54,7 @@ export function bareImports(files, imports, resolved, from = base, forbidden = p
       });
     }
     if (!file.endsWith('.ts')) continue;
-    if (/import\.meta\.glob(<\w+>)?\(\s*'[^']*plug\.ts'/.test(text)) pending.push(...[...files.keys()].filter(path => path.endsWith('/plug.ts')));
-    const tree = treeOf(file, text);
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     for (const [spec, node] of imports(tree, true)) {
       if (onlyTypes(node)) continue;
       const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;

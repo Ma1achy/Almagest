@@ -1,4 +1,3 @@
-import { type PnGalaxy, type PnChoice, choosePn, pnLeft } from '../../engine/volume/pn-galaxy';
 import { largest, mapSizes } from '../../engine/visible';
 /**
  * Planetary nebulae in the live march: which of a galaxy's ~24,000 are prims
@@ -6,12 +5,14 @@ import { largest, mapSizes } from '../../engine/visible';
  * the maps of those near enough to show a shape (built in a worker).
  */
 import { spawn } from '../../core/spawn';
-import { PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
+import { nebulaUnit } from '../../makers/galaxy/spectra';
+import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
+import { planetaryNebulae, PN_FLOATS } from '../../makers/galaxy/physics/planetary/population';
 import { drawNebula, globules, GLOBULES_MAX } from '../../makers/galaxy/physics/planetary/shape';
 import { Table } from '../../engine/table';
 import { PnRows, VT_PN_ROWS, VtPrimKind } from '../../engine/volume/layout';
 import { PN_COARSE, type PnTexels } from './pn-map';
-import { fineCentre, type VtPrimSource } from '../../engine/volume/prim-source';
+import { fineCentre, type VtPrimSource } from '../../engine/volume/prims';
 import { PN_SMOOTH_ROWS } from '../../engine/volume/scene';
 import { NEBULAE_AT, type VtTiles } from '../../engine/volume/tiles';
 
@@ -84,6 +85,8 @@ export function globuleRows(id: number, eye: V3, pix: number): Float32Array | nu
   });
   return out;
 }
+
+export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array; pc: number; unit: [number, number, number] }
 /**
  * The light of all nebulae of a galaxy as part of its old stars', whose places they share: in the units of l_nebula's four rows, for each of PN_SMOOTH_ROWS.
  * What those drawn one by one show themselves is taken off again (pnLeft).
@@ -96,6 +99,48 @@ export function pnSmooth(g: PnGalaxy): Float64Array {
     for (let a = 0; a < 4; a++) { const l = g.data[o + 4 + a]! * unit[a]!; if (g.bulge[i]) out[a]! += l; else { out[4 + a]! += (1 - inner) * l; out[8 + a]! += inner * l; } }
   }
   return out;
+}
+export function pnGalaxy(ctx: GalaxyStructureContext): PnGalaxy | null {
+  if (!ctx.gas || ctx.params.scaffoldOnly || ctx.params.smallNebulae === false) return null;
+  const p = planetaryNebulae(ctx);
+  return p.count ? { ...p, pc: 1000 * ctx.gas.kpcPerUnit, unit: nebulaUnit() } : null;
+}
+
+/**
+ * Of each of the four lights, the share left to the old stars when some nebulae show their own. In steps of a fiftieth: the spectra are made anew when it
+ * changes, and no more than a hundredth of the nebulae's light is counted twice or lost.
+ */
+export function pnLeft(g: PnGalaxy, c: Pick<PnChoice, 'singles' | 'shown'>): number[] {
+  return [4, 5, 6, 7].map(a => {
+    let all = 0, own = 0;
+    for (let i = 0; i < g.count; i++) all += g.data[i * PN_FLOATS + a]!;
+    c.singles.forEach((i, k) => { own += c.shown[k]! * g.data[i * PN_FLOATS + a]!; });
+    return 1 - Math.round(50 * own / Math.max(all, 1e-300)) / 50;
+  });
+}
+
+export interface PnChoice {
+  /** Nebulae with a prim of their own, brightest on the sky first. */
+  singles: Uint32Array;
+  /** Share of its light that each of them shows itself. */
+  shown: Float32Array;
+  /** Distance from the eye to the nearest single, or to the nearest nebula where there is none. */
+  near: number;
+}
+/** Diameter in pixels below which a nebula is only smooth light, and from which on it is all there. Unresolved ones near the eye stay: they are dots. */
+const PN_OWN = [0.1, 0.3] as const;
+/** The nebulae brightest from `eye`, but for those far smaller than a pixel (`pix`: its width per unit distance; 0: none is). */
+export function choosePn(g: PnGalaxy, eye: V3, singles: number, pix = 0): PnChoice {
+  const D = PN_FLOATS, flux = new Float64Array(g.count), far = new Float64Array(g.count), mine: number[] = [];
+  let near = Infinity;
+  for (let i = 0; i < g.count; i++) {
+    const o = i * D, d = far[i] = Math.hypot(g.data[o]! - eye[0], g.data[o + 1]! - eye[1], g.data[o + 2]! - eye[2]);
+    flux[i] = (g.data[o + 4]! + g.data[o + 5]!) / (d * d + 1e-12); near = Math.min(near, d);
+    if (2 * g.data[o + 3]! / g.pc > PN_OWN[0] * pix * d) mine.push(i);
+  }
+  if (mine.length > singles) { mine.sort((a, b) => flux[b]! - flux[a]!); mine.length = singles; }
+  const shown = mine.map(i => { const t = pix > 0 ? Math.min(1, (2 * g.data[i * D + 3]! / g.pc / (pix * far[i]!) - PN_OWN[0]) / (PN_OWN[1] - PN_OWN[0])) : 1; return t * t * (3 - 2 * t); });
+  return { near: mine.length ? mine.reduce((m, i) => Math.min(m, far[i]!), Infinity) : near, singles: Uint32Array.from(mine), shown: Float32Array.from(shown) };
 }
 
 const NO_MAP = { x: 0, y: 0, n: 0, m: 0 } as const;

@@ -1,6 +1,6 @@
 // #import ./packed-light.wgsl
 
-// light-planes-float.wgsl for live frames: each pixel is one packed word.
+// light-planes.wgsl for live frames: each pixel is one packed word.
 @group(0) @binding(1) var<storage, read_write> scene: array<u32>;
 @group(0) @binding(2) var<storage, read_write> result: array<u32>;
 

@@ -1,6 +1,5 @@
 import { phase, rate, type Moment, type Rate } from '../../../universe/clock';
-import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
-import type { V3 } from '../../../core/sunlight';
+import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat, type V3 } from './math';
 import { gridOf } from './grid';
 import type { ClimateRecord } from './record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
@@ -36,7 +35,6 @@ export interface ClimateSample {
   readonly rainMmDay: number;
   readonly rainMYr: number;
   readonly annualRainMYr: number;
-  readonly annualRunoffMYr: number;
   readonly evapMmDay: number;
   readonly petMmDay: number;
   readonly dryness: number;
@@ -167,16 +165,6 @@ function readMonth(arrs: readonly Float32Array[], m0: number, m1: number, frac: 
   return v0 + (v1 - v0) * frac;
 }
 
-function soilMonth(sol: ClimateSolution, m0: number, m1: number, frac: number): number {
-  let land = 0, wet = 0;
-  for (let k = 0; k < 4; k++) {
-    const i = _idx[k]!, w = sol.seaMask[i]! < 1 ? _w[k]! : 0;
-    land += w;
-    wet += w * (sol.soilWet[m0]![i]! * (1 - frac) + sol.soilWet[m1]![i]! * frac);
-  }
-  return land > 1e-6 ? sat(wet / land) : 1;
-}
-
 function finerBy(climate: WorldClimate, elevationM: number, finer: FinerMaps | undefined) {
   const { solution: sol, record } = climate;
   const finerK = finer ? finer.seaLevelKelvin - read4(sol.meanSeaLevelK) : 0;
@@ -222,7 +210,6 @@ function sampleCore(
   const petKgS = Math.max(0, readMonth(sol.petKgM2S, m0, m1, frac));
   const rainMmDay = rainKgS * 86400;
   const rainMYr = rainKgS * EARTH_YEAR_S * 1e-3;
-  const annualRunoffMYr = read4(sol.annualRunoffMYr) * moreRain;
   const annualPetMYr = Math.max(0, read4(sol.annualPetMYr));
   const evapMmDay = evapKgS * 86400;
   const petMmDay = petKgS * 86400;
@@ -247,7 +234,7 @@ function sampleCore(
 
   const gust = sat(readMonth(sol.gust, m0, m1, frac));
   const humidity = Math.max(0, readMonth(sol.humidity, m0, m1, frac));
-  const soilWetness = isSea ? 1 : soilMonth(sol, m0, m1, frac);
+  const soilWetness = sat(readMonth(sol.soilWet, m0, m1, frac));
   const cloud = sat(readMonth(sol.cloud, m0, m1, frac));
   const heaps = sat(readMonth(sol.heaps, m0, m1, frac));
   const decks = sat(readMonth(sol.decks, m0, m1, frac));
@@ -294,7 +281,6 @@ function sampleCore(
     rainMmDay,
     rainMYr,
     annualRainMYr,
-    annualRunoffMYr,
     evapMmDay,
     petMmDay,
     dryness,

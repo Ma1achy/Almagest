@@ -1,3 +1,4 @@
+/** Rows of a buffer read by a type a shader declares; texels by a format. */
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { usage } from './verbs.mjs';
 

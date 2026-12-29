@@ -1,4 +1,3 @@
-import type { Placed, Slot, ShellScene } from './shell-scene';
 /**
  * Remnants, pulsar nebulae and wind bubbles in the live march: their prims and table rows, and the GPU build of their
  * maps (kinds/remnant/build.wgsl) into two atlases, one of shapes and one of light: big on screen gets maps, the biggest the finest.
@@ -9,13 +8,12 @@ import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/gala
 import { VT_SHELL_BUILD_WGSL } from '../../engine/volume/fill';
 import { Table } from '../../engine/table';
 import { ShellRows, VT_SHELL_ROWS, VtPrimKind } from '../../engine/volume/layout';
-import { fineCentre, type VtPrimSource } from '../../engine/volume/prim-source';
+import { fineCentre, type VtPrimSource } from '../../engine/volume/prims';
 import { aroundRows, paces } from '../../makers/galaxy/physics/nebular/surroundings';
 import { ShellKind, SHELLS_MAX, type Shell } from './population';
 import { Shelves } from '../../engine/volume/shelves';
 import { retire } from '../../engine/gpu/retired';
 import { mapSizes } from '../../engine/visible';
-import { phase, O3_DOUBLET, type Look, shellPx } from './shell-view';
 
 type V3 = [number, number, number];
 /** Maps held at once: directions per edge of the light's map, how many, and the radius in march pixels that asks for one. */
@@ -46,10 +44,32 @@ export const ShellJobRows = new Table('RB_JOB', {
   size: ['radius', 'soft', 'cover', 'speed'], what: ['kind:u32', 'n:u32', 'system:u32', 'step:u32'], map: ['level:u32', 'shape:u32', 'steps:u32', 'front:u32'], around: 9,
 } as const);
 const JOB_BYTES = 16 * ShellJobRows.rows, JOB_USED = JOB_BYTES;
+
+/** `at`: where it is shown. All but a studied one (engine/study/shells.ts) are shown where their gas is. */
+interface Placed { s: Shell; at: V3; system: number; pc: number; slot: Slot | null }
+/** Map `i` of size n. */
+interface Slot { i: number; n: number; shell: Placed | null }
+export interface ShellScene { shells: Placed[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
+
+/** [O III] 4959 comes with 5007 at 1/2.98; both, with everything else in the high-ion colour row, per H-alpha there. */
+export const O3_DOUBLET = 1 + 1 / 2.98;
+
+/** Where the eye of a system looks (unit), and the angle from there to the frame's corners. */
+export interface Look { eye: V3; ahead: V3; half: number }
+/** What a shell of `r` at `c` counts for: its radius in pixels where the frame shows it, less and less beyond, so that nothing jumps as it comes in. */
+export function shellPx(r: number, c: V3, { eye, ahead, half }: Look, pix: number) {
+  const d = c.map((x, i) => x - eye[i]!) as V3, l = Math.hypot(...d), px = r / Math.max(pix * l, 1e-12);
+  if (l <= r) return px;
+  const off = Math.acos(Math.max(-1, Math.min(1, (d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2]) / l))) - Math.asin(r / l) - half;
+  const t = Math.max(0, Math.min(1, (off - 0.1) / 0.5));
+  return px * (1 - t * t * (3 - 2 * t));
+}
 /** Which size of map each shell gets, the biggest first; `held`: the size it has. `least`: pixels of the largest one left without: shells fade into theirs from there on. */
 export function shellMaps(px: readonly number[], held: (i: number) => number) {
   return mapSizes(SHELL_SIZES, px.map((_, i) => i), i => ({ key: String(i), radiusPx: px[i]!, held: held(i) }));
 }
+
+const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97 * ((key * x) % 1)) as V3;
 
 export function shellRows(s: Shell): Float32Array {
   const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), { high, nitrogen, sulphur } = nebulaGroupRatio();

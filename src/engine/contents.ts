@@ -1,9 +1,8 @@
-import type { Contents } from './frame-contents';
 import type { BodyPass } from './body/pass';
 import type { DustVolume } from './volume/dust-volume';
 import type { NearGroups } from '../makers/galaxy/subsystems/near-groups';
-import type { BodyFrame } from './body/body-frame';
-import type { PartLayer } from './body/trace-part.gpu';
+import type { BodyFrame } from './body/frame';
+import type { PartLayer } from './body/parts';
 import type { BodyScene } from './body/scene';
 import type { ItemHost } from './surface/host';
 
@@ -23,6 +22,13 @@ export function holdFrame(pass: BodyPass, start?: Preparing, items?: Preparing, 
   const tree = dust?.enabled && dust.vt;
   return !!(start?.holding || pass.holding || pass.scene && pass.land.holding || items?.holding ||
     near?.holding || tree && tree.holding);
+}
+
+export interface Contents {
+  parts: string[];
+  counts: Record<string, number>;
+  radiusPx: Record<string, number>;
+  dropped: Record<string, number>;
 }
 
 export function bodyContents(f: BodyFrame, scene: BodyScene, layers: readonly PartLayer[], land: BodyPass['land'], air: boolean, mist: number): Contents {

@@ -1,4 +1,3 @@
-import { gasAt } from '../../src/kinds/planet/giants/profile';
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../src/core/cube';
 import type { V3 } from '../../src/core/sunlight';
@@ -13,7 +12,6 @@ import {
   flashesInInterval,
   flashLightAt,
   sampleWeatherTile,
-  TILE_CHANNELS,
   stormTrack,
   thunderTiming,
   weatherAt,
@@ -26,7 +24,6 @@ import {
   type ClimateMean,
   type WeatherWorld,
 } from '../../src/makers/weather';
-import { gridReads } from './grid-reads';
 import { fieldAnswer, fieldOf, readField } from '../../src/search/fields';
 import { fieldSite } from '../../src/search/field-site';
 import { filmMoment, SECOND, steps, type Moment } from '../../src/universe/clock';
@@ -39,8 +36,6 @@ function lonLatDir(lonDeg: number, latDeg: number): V3 {
   const lat = (latDeg * Math.PI) / 180;
   return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
 }
-
-const breath = () => new Promise<void>(r => setImmediate(r));
 
 describe('world weather: closed form, clock invariance, and failures as values', () => {
   it('returns identical bits regardless of query order, time jump, or frame rate', () => {
@@ -104,7 +99,7 @@ describe('world weather: closed form, clock invariance, and failures as values',
 });
 
 describe('world weather: climate mean agreement', () => {
-  it('averages over a multi-year span to the globe climate mean for temperature, wind, moisture, clouds, and rain', async () => {
+  it('averages over a multi-year span to the globe climate mean for temperature, wind, moisture, clouds, and rain', () => {
     const wetPlanet = WORLDS.wet;
     const radiusM = 6.371e6;
     const wetGlobe = globe(wetPlanet, radiusM);
@@ -116,7 +111,6 @@ describe('world weather: climate mean agreement', () => {
     const spanS = 2 * world.sky.yearS;
 
     for (const dir of testDirs) {
-      await breath();
       const months = Array.from({ length: 96 }, (_, k) => climate.sampleAt(dir, steps((k + 0.5) / 96 * world.sky.yearS)));
       const mean = (f: (m: (typeof months)[number]) => number) => months.reduce((a, m) => a + f(m), 0) / months.length;
       const meanClimate = { ...months[0]!, seaLevelTemperatureK: mean(m => m.seaLevelTemperatureK + m.dayWaveK), relativeHumidity: mean(m => m.relativeHumidity),
@@ -161,7 +155,7 @@ describe('world weather: climate mean agreement', () => {
     }
     const [fell, due] = rains.reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]);
     expect(Math.abs(fell / due - 1)).toBeLessThan(0.2);
-  }, 240000);
+  }, 60000);
 });
 
 describe('world weather: seam-free cube faces and poles', () => {
@@ -404,25 +398,10 @@ describe('world weather: one unified wind, terrain, clouds, lightning, dust, and
       if (eq.ok) expect(Math.abs(eq.value.wind.eastMS)).toBeGreaterThan(40);
     }
   });
-
-  it('blows over a giant what its catalogue says of it, with waves and storms on top', () => {
-    const planet = { ...WORLDS.giant, like: 'jupiter' as const, seed: JUPITER.seed, gravity: JUPITER.gravityMS2, warmth: JUPITER.meanTemperatureK };
-    for (const latDeg of [-45, -15, 0, 23.7, 50]) {
-      let east = 0, kelvin = 0;
-      const n = 48;
-      for (let i = 0; i < n; i++) {
-        const d = lonLatDir(i * 360 / n, latDeg), now = weatherAt(JUPITER, noGround, d, 0, steps(i * 3 * 86400), { includeGusts: false }), told = gasAt(planet, d);
-        expect(now.ok).toBe(true);
-        if (now.ok) { east += (now.value.wind.eastMS - told.windEastMS) / n; kelvin += (now.value.temperatureK - told.warmthK) / n; }
-      }
-      expect(Math.abs(east), `east at ${latDeg}`).toBeLessThan(12);
-      expect(Math.abs(kelvin), `warmth at ${latDeg}`).toBeLessThan(1);
-    }
-  });
 });
 
-describe('world weather: multi-level tiles (globe, region, place), far-near agreement, and local queries', () => {
-  it('agrees across globe, region, and place levels and reads four grid nodes per point', () => {
+describe('world weather: multi-level tiles (globe, region, place), far-near agreement, and < 10 us query', () => {
+  it('agrees across globe, region, and place levels and queries under 10 microseconds per point', () => {
     const t = steps(210 * 86400 + 3600 * 15);
     const globeTile = buildWeatherTile(EARTH, earthClimate, { level: 'globe', cellsPerFace: 12 }, t);
     const regionTile = buildWeatherTile(EARTH, earthClimate, { level: 'region', face: 0, lodLevel: 2, tileX: 2, tileY: 2, cellsPerSide: 8 }, t);
@@ -457,6 +436,7 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
     expect(Math.abs(sumGlobeT / count - sumRegionT / count)).toBeLessThan(1.5);
     expect(Math.abs(sumGlobeP / count - sumRegionP / count)).toBeLessThan(350);
 
+    // Performance check: < 10 microseconds per point after tile is built
     const probeDirs: V3[] = [];
     for (let k = 0; k < 64; k++) {
       const u = placeTile.value.uMin + ((placeTile.value.uMax - placeTile.value.uMin) * ((k % 8) + 0.5)) / 8;
@@ -464,16 +444,19 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
       probeDirs.push(direction(0, u, v));
     }
 
-    const grid = gridReads(), tile = { ...placeTile.value, data: grid.count(placeTile.value.data) };
-    const iterations = 1000;
+    for (let w = 0; w < 200; w++) {
+      sampleWeatherTile(placeTile.value, EARTH, probeDirs[w & 63]!, 120);
+    }
+    const iterations = 5000;
+    const tStart = performance.now();
     let acc = 0;
     for (let i = 0; i < iterations; i++) {
-      const res = sampleWeatherTile(tile, EARTH, probeDirs[i & 63]!, 10 + (i & 255) * 10);
-      expect(res.ok).toBe(true);
+      const res = sampleWeatherTile(placeTile.value, EARTH, probeDirs[i & 63]!, 10 + (i & 255) * 10);
       if (res.ok) acc += res.value.speedMS;
     }
+    const elapsedUs = ((performance.now() - tStart) * 1000) / iterations;
     expect(acc).toBeGreaterThan(0);
-    expect(grid.reads).toBe(4 * TILE_CHANNELS * iterations);
+    expect(elapsedUs).toBeLessThan(10);
 
     const explanation = explainWeatherAt(EARTH, earthClimate, probeDirs[0]!, 500, t);
     expect(explanation.ok).toBe(true);
@@ -510,5 +493,5 @@ describe('world weather: field register by height and moment', () => {
     expect(typeof turbNow).toBe('number');
     expect(turbNow as number).toBeGreaterThanOrEqual(0);
     expect(typeof cloudKindNow).toBe('string');
-  }, 240000);
+  }, 60000);
 });

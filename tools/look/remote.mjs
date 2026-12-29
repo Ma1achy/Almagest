@@ -1,6 +1,5 @@
 import { pageWords, pageUrl } from '../../src/ui/agent-verbs.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
-import { bareQuery } from './bare-query.mjs';
 import { writeFileSync } from 'node:fs';
 
 export async function pageHost(channel, info={}) {
@@ -10,7 +9,7 @@ export async function pageHost(channel, info={}) {
     if (!result?.at?.build) throw Error('This page has no engine build name');
     at=result.at;
     const value=result.value;
-    if (ask.name==='look' && at.settings?.engine!=='bare') {
+    if (ask.name==='look') {
       if (typeof value?.png!=='string') throw Error('This page did not return a PNG');
       const out=ask.flags.out ?? 'look.png';
       writeFileSync(out,Buffer.from(value.png,'base64'));
@@ -32,7 +31,7 @@ export async function pageHost(channel, info={}) {
 }
 
 export async function published(page, url, flags, close) {
-  const target=pageUrl(url), path=flags.bare ? 'index.html'+bareQuery({seed:flags.seed,change:flags.change}) : '?menu=0&scenario=spiral';
+  const target=pageUrl(url), path=flags.bare ? 'bare.html' : '?menu=0&scenario=spiral';
   const timeout=1000*Number(flags.within ?? 180);
   await page.goto(target+path,{waitUntil:'domcontentloaded',timeout});
   if (new URL(page.url()).origin!==new URL(target).origin) usage('The build changed origin');
@@ -51,8 +50,7 @@ export async function published(page, url, flags, close) {
     close,onDeath:stop=>page.on('crash',stop),
   },{url:target});
   return {...host,run:async ask=>{
-    // The bare engine reads its own buffers and pictures (ui/bare-frame.ts).
-    if (!host.bare && ['texture','buffer'].includes(ask.name)) {
+    if (['texture','buffer'].includes(ask.name)) {
       if (ask.flags.after || ask.flags.before) usage('Pass boundaries require an instrumented local build');
       const {resource}=await import('./resources.mjs');
       return resource(page,ask,async()=>{await host.run(parse(['frame']));});

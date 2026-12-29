@@ -173,7 +173,7 @@ export function weatherAt(
   const solar = solarGeometryAt(world, d, moment);
 
   if (world.giant) {
-    const giant = giantWeatherAt(world.giant, world, d, altitudeM, moment);
+    const giant = giantWeatherAt(world, d, altitudeM, moment);
     const windRes = windAt(world, climate, d, altitudeM, moment, options);
     if (!windRes.ok) return windRes;
     const stormsRes = options.storms ? succeeded([...options.storms]) : activeStormsAt(world, climate, moment);
@@ -497,7 +497,7 @@ export function weatherAt(
     absLatDeg,
   };
 
-  const sky = diagnoseSky(world, colInput, climateSample, options.rainShare ?? rainShareAt(world, climate, sinLat, weatherAt));
+  const sky = diagnoseSky(world, colInput, climateSample, options.rainShare ?? rainShareAt(world, climate, sinLat));
   const altTempK = readProfile(heightsM, temperatureK, altitudeM);
   const altPressurePa = readProfile(heightsM, pressurePa, altitudeM);
   const altQ = readProfile(heightsM, mixingRatio, altitudeM);

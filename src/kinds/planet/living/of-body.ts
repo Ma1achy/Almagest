@@ -7,12 +7,9 @@ import { LEAF_OXYGEN } from '../../../universe/systems/oxygen';
 import { draw } from '../../../core/chain';
 import type { Magnet } from '../../aurora/field';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
-import { crustCause } from './crust';
 import { level, levelAt } from './globe';
 import { fromBody, wet, type Past, type Planet } from './record';
 import { grows } from './relief';
-
-export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
 
 /** Seed of its ground. */
 export const landSeed = (s: StarSystem, b: Body): number => b.land ?? 1 + Math.floor(draw(worldSeed(s, b), 'world.land') * 65535);
@@ -41,10 +38,7 @@ export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
 export const drawnLiving = (b: Body, p: Planet): boolean => !!p.giant || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;
 /** The living planet's record of a body, as the engine draws it. */
 export function livingPlanet(s: StarSystem, b: Body): Planet {
-  const sky = skyOf(s, b), made = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landSeed(s, b), s.spec.age, pastOf(s, b));
-  const base: Planet = made.giant || !sky ? made : { ...made, sky };
-  const p: Planet = b.make === 'sea' && wet(base) && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base) } : base;
-  const imagined = b.carries?.imagined;
+  const sky = skyOf(s, b), made = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landSeed(s, b), s.spec.age, pastOf(s, b)), p: Planet = made.giant || !sky ? made : { ...made, sky }, imagined = b.carries?.imagined;
   if (imagined === undefined) return p;
   const suns = b.orbit ? sunsOf(s, b) : 1;
   return { ...p, imagined, ...suns > 1 && { suns } };

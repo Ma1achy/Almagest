@@ -1,17 +1,13 @@
-import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../../kinds/planet/living/relief';
-import type { Planet } from '../../kinds/planet/living/record';
+import { globeOf, heldGlobes, mapNote, type MapNote } from '../../kinds/planet/living/relief';
 import type { Page } from '../../kinds/planet/land/pack';
 import type { PageMaker } from '../../kinds/planet/land/page-maker';
 import type { Patch } from '../../kinds/planet/land/patch';
-import type { Land } from '../../kinds/planet/land/relief';
 import type { GroundBody } from '../../engine/level-system';
 import type { Cell, WorldLevel } from '../../engine/world-level';
 import type { Frame, Vec3 } from '../../core/frames';
 import { cameraFocalPx } from '../../core/camera';
 import type { EyeThen } from '../../engine/bare-choice';
 import { FramesNow } from '../../engine/items';
-import { work } from '../../engine/work';
-import { Setbacks } from '../../engine/setbacks';
 import type { GroundView } from '../../kinds/planet/land/ask';
 import { FlatGround, type GroundDelivery, type GroundPatch, type PatchView } from './ground';
 
@@ -20,13 +16,10 @@ interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: Fla
 // source: tools/perf/filling.test.ts: a horizon of 2,000 patches takes six makers a second; what is made for later has left the table again
 const GROUND_S = 5;
 
-const gasLand = (planet: Planet): Land => ({ seed: planet.seed, gravity: planet.gravity, oldestGyr: Math.min(3.9, planet.age), planet });
-
+/** The grounds of the worlds in the picture, each kept while its world is wide enough to show it. */
 export class FlatBodies {
   private readonly grounds = new Map<string, FlatGround>();
   private readonly keep = new Map<string, Frame>();
-  private readonly loadingGlobes = new Set<string>();
-  private readonly setbacks = new Setbacks();
   private ahead: readonly EyeThen[] = [];
   private readonly views = new Map<string, GroundView[]>();
   /** Drawn, and wanted but not made yet. */ patches = 0; late = 0;
@@ -34,48 +27,26 @@ export class FlatBodies {
   constructor(private readonly wake: (pages?: GroundDelivery[], map?: MapNote) => void,
     private readonly maker: () => PageMaker<Page | Patch>) {}
 
-  get faults() { return [...[...this.grounds.values()].flatMap(ground => ground.faults), ...this.setbacks.told.map(text => 'globe ' + text)]; }
+  get faults() { return [...this.grounds.values()].flatMap(ground => ground.faults); }
 
   get maps() { return heldGlobes(); }
-  get waiting() { return this.loadingGlobes.size; }
-
-  private ensureGlobe(planet: Planet, radiusM: number): boolean {
-    if (planet.giant || held(planet, radiusM)) return true;
-    if (typeof Worker === 'undefined') {
-      globeOf(planet, radiusM);
-      const map = mapNote({ planet }, radiusM);
-      if (map) this.wake(undefined, map);
-      return true;
-    }
-    const k = keyOf(planet, radiusM);
-    if (!this.loadingGlobes.has(k) && !this.setbacks.waits(k)) {
-      this.loadingGlobes.add(k);
-      void import('../../kinds/planet/requests').then(({ climateOf }) => climateOf(work(), planet, radiusM, 'screen')).then(() => {
-        this.loadingGlobes.delete(k);
-        this.setbacks.over(k);
-        this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);
-      }, (why: unknown) => {
-        this.loadingGlobes.delete(k);
-        setTimeout(() => this.wake(), this.setbacks.add(k, String(why)));
-      });
-    }
-    return false;
-  }
 
   /** `patches`: takes the drawn patches in place of the scene, for whoever colours them by what they hold. */
-  level(patches?: PatchView, depthBar?: number): WorldLevel<PatchCell, GroundBody> {
+  level(patches?: PatchView): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
-      here: ({ sphere: { radiusM, land: solidLand, planet }, own, view, address }) => {
-        const land = solidLand ?? (planet?.giant ? gasLand(planet) : undefined);
+      here: ({ sphere: { radiusM, land }, own, view, address }) => {
         if (!land || !own || !view) return [];
-        const depth = land.planet?.giant ? depthBar : undefined;
-        const key = JSON.stringify([own.id, radiusM, land, depth]);
+        const key = JSON.stringify([own.id, radiusM, land]);
         this.keep.set(key, own);
         let ground = this.grounds.get(key);
         if (!ground) {
-          if (land.planet && !this.ensureGlobe(land.planet, radiusM)) return [];
-          ground = new FlatGround(land, radiusM, this.wake, this.maker(), depth);
+          if (land.planet) {
+            globeOf(land.planet, radiusM);
+            const map = mapNote(land, radiusM);
+            if (map) this.wake(undefined, map);
+          }
+          ground = new FlatGround(land, radiusM, this.wake, this.maker());
           this.grounds.set(key, ground);
         }
         return ground.select(view).map(patch => {

@@ -1,6 +1,5 @@
 import { broken } from '../../../core/result';
-import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan } from './math';
-import type { V3 } from '../../../core/sunlight';
+import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan, type V3 } from './math';
 
 const FOUR_OVER_PI = 4 / PI;
 

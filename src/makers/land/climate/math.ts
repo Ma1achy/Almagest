@@ -1,5 +1,4 @@
 import { cos, log, sin } from '../../../universe/det';
-import type { V3 } from '../../../core/sunlight';
 
 export { cos, log, sin };
 
@@ -18,6 +17,8 @@ export function exp(x: number): number {
 export function pow(x: number, y: number): number {
   return x <= 0 ? 0 : exp(y * log(x));
 }
+
+export type V3 = [number, number, number];
 
 export const PI = 3.141592653589793;
 export const TAU = 6.283185307179586;

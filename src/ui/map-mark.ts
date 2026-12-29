@@ -1,5 +1,5 @@
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { GREEN, measure, type Dots } from './screen';
 
 export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => {

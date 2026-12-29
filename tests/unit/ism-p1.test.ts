@@ -8,7 +8,7 @@ import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../src/makers/galaxy/ph
 import {
   columnMips, columnSigma, columnTile, discSigma, fieldStretch, logVariance, MACH_CNM, regimeWeight, size,
 } from '../../src/makers/galaxy/physics/gas/turbulence';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { shearShape } from '../../src/makers/galaxy/subsystems/gas-dust';

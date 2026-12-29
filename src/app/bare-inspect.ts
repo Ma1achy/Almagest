@@ -1,3 +1,4 @@
+/** A plain panel on the bare page over the same verbs that agents ask (ui/bare-agent.ts): the frame held and stepped, a making walked step by step. */
 import { heard } from '../core/spawn';
 
 let panel: HTMLElement | undefined;

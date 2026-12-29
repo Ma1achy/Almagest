@@ -1,10 +1,9 @@
 import type { OctreeChannel, ShaderDebugMode } from '../makers/galaxy/types';
 import { KERNEL, STOP } from './volume/ray-record';
-import { freshViews, onBareOf, type OnBare } from './view-forms';
 
 /** Whose levels a view can show: each host of the picture and each kind of thing. */
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',
-  'stars', 'planets', 'moons', 'rings', 'water', 'particles'] as const;
+  'stars', 'planets', 'moons', 'rings', 'water'] as const;
 
 export const things = ['alien-animal', 'alien-things', 'alien-wild', 'animal', 'beech-wood', 'far-wood',
   'fern', 'floating-isle', 'fungi', 'ground-pieces', 'hanging-rock', 'herb', 'laid-building', 'laid-things',
@@ -32,13 +31,11 @@ export interface View {
   /** A live one that is made of lines, marks and letters, by the flat renderer. */ flat?: boolean;
   levels?: LevelView;
   /** The bare engine in place of the photograph. */ bare?: boolean;
-  onBare?: OnBare;
   aliases?: string[];
 }
 
 function view(id: string, label: string, sentence: string, scale: string | string[] = '0 black, half the maximum pink, maximum yellow', more: Partial<View> = {}): View {
-  const onBare = onBareOf(id);
-  return { id, label, sentence, ...onBare && { onBare }, ...more, ...(typeof scale === 'string' ? { scale } :
+  return { id, label, sentence, ...more, ...(typeof scale === 'string' ? { scale } :
     { categories: scale, scale: scale.map((name, i) => i + ' ' + name + ' ' + colours[i]).join(', ') }) };
 }
 
@@ -66,7 +63,6 @@ export const views: readonly View[] = [
   view('direct-light', 'Direct light', 'Show direct light on each sphere by band.', 'Linear to the peak', { live: true }),
   view('shadow', 'Shadow', 'Show the share of the first source hidden by spheres or the horizon.', 'White when hidden', { live: true }),
   view('collisions', 'Collisions', 'Draw the solid shapes and the sweep of a body among them.', 'Shapes cyan, sweep green or red on contact', { live: true, flat: true }),
-  view('poses', 'Poses and footholds', 'Draw bones, joints, footholds, targets and paths from the clock.', 'White bones, green planted feet, amber swing, cyan targets, grey path', { live: true, flat: true }),
   view('exposure', 'Exposure', 'Show calibrated light in stops, with the exposure plan.', 'Black to white over the measured range', { live: true }),
   view('steps', 'March steps', 'Count integration steps along each ray.'),
   view('empty', 'Empty steps', 'Count steps with neither dust depth nor emitted light.'),
@@ -110,7 +106,6 @@ export const views: readonly View[] = [
   view('points', 'Points per tile', 'Count point requests per tile.'),
   view('dropped', 'Dropped points', 'Count requests left unwritten in each tile.'),
   ...levelViews.map(name => view('levels/' + name, 'Levels: ' + name.replaceAll('-', ' '), 'Show the level chosen for each thing, and why.', 'One hue per level', { live: true, flat: true, levels: name, aliases: [name] })),
-  ...freshViews.map(([id, label, sentence, scale, onBare]) => view(id, label, sentence, scale, { bare: true, onBare })),
 ];
 /** Read once, when asked for; nothing of it stays on. */
 export const isSnapshot = (v: View) => v.mode === undefined && !v.channel && !v.live && !v.bare;

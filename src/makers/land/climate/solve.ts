@@ -1,5 +1,30 @@
-import { EARTH_GRAVITY_MS2, EARTH_OMEGA_RADS, EARTH_PRESSURE_PA, EARTH_YEAR_S, HALF_PI, PI, STEFAN_WM2K4, TAU, aboveZero, asin, clamp, cos, eastOf, exp, iceAlbedo, mix, pow, pressureOpticalScale, qsatKgM3, sat, shareBelow, sin, smooth, snowAlbedo } from './math';
-import type { V3 } from '../../../core/sunlight';
+import {
+  EARTH_GRAVITY_MS2,
+  EARTH_OMEGA_RADS,
+  EARTH_PRESSURE_PA,
+  EARTH_YEAR_S,
+  HALF_PI,
+  PI,
+  STEFAN_WM2K4,
+  TAU,
+  aboveZero,
+  asin,
+  clamp,
+  cos,
+  eastOf,
+  exp,
+  iceAlbedo,
+  mix,
+  pow,
+  pressureOpticalScale,
+  qsatKgM3,
+  sat,
+  shareBelow,
+  sin,
+  smooth,
+  snowAlbedo,
+  type V3,
+} from './math';
 import { ClimateGrid, Tower, gridOf, towerOf } from './grid';
 import {
   airDensityKgM3,
@@ -67,7 +92,6 @@ export interface ClimateSolution {
   readonly coldestMonthK: Float32Array;
   readonly annualRainMYr: Float32Array;
   readonly annualPetMYr: Float32Array;
-  readonly annualRunoffMYr: Float32Array;
   readonly meanWindEastMS: Float32Array;
   readonly meanWindNorthMS: Float32Array;
   readonly meanHumidity: Float32Array;
@@ -1197,7 +1221,6 @@ function finalize(st: SolverState): ClimateSolution {
   const coldestMonthK = new Float32Array(c).fill(1e9);
   const annualRainMYr = new Float32Array(c);
   const annualPetMYr = new Float32Array(c);
-  const annualRunoffMYr = new Float32Array(c);
   const meanWindEastMS = new Float32Array(c);
   const meanWindNorthMS = new Float32Array(c);
   const meanHumidity = new Float32Array(c);
@@ -1220,7 +1243,6 @@ function finalize(st: SolverState): ClimateSolution {
       if (ti < coldestMonthK[i]!) coldestMonthK[i] = ti;
       annualRainMYr[i] = annualRainMYr[i]! + rm[i]! * mYrFactor;
       annualPetMYr[i] = annualPetMYr[i]! + pm[i]! * mYrFactor;
-      annualRunoffMYr[i] = annualRunoffMYr[i]! + st.run[m]![i]! * mYrFactor;
       meanWindEastMS[i] = meanWindEastMS[i]! + em[i]! / MONTHS;
       meanWindNorthMS[i] = meanWindNorthMS[i]! + nm[i]! / MONTHS;
       meanHumidity[i] = meanHumidity[i]! + hm[i]! / MONTHS;
@@ -1296,7 +1318,6 @@ function finalize(st: SolverState): ClimateSolution {
     coldestMonthK,
     annualRainMYr,
     annualPetMYr,
-    annualRunoffMYr,
     meanWindEastMS,
     meanWindNorthMS,
     meanHumidity,

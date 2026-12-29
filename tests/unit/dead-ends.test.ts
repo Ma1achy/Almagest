@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
 import { lightLayers, MAX_LIGHT_LAYERS } from '../../src/engine/volume/light-layers';
@@ -76,9 +76,7 @@ it('keeps old spike banks, dust splats and the untiled cloud pass out of the ren
 it('keeps the offline meter in the drawing tool and obsolete layouts out of production', () => {
   expect(existsSync('src/makers/land/terrain/' + 'exposure.ts')).toBe(false);
   expect(read('tools/objects/terrain/exposure.ts')).toContain('whiteCard');
-  const settings = [...readdirSync('src/engine/config').map(f => 'src/engine/config/' + f), 'src/core/camera-defaults.ts', 'src/universe/clipmap.ts'];
-  expect(settings.length).toBeGreaterThan(5);
-  for (const file of settings) expect(read(file), file).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
+  expect(read('src/engine/config.ts')).not.toMatch(/CLIPMAP_ON|PSF_SPRITE_TILE_PX|MAX_BRIGHT_SPIKE_CANDIDATES|VALIDATOR/);
   expect(read('src/engine/drawn/first/camera.ts')).not.toMatch(/packView|INCL_BUCKETS\s*=/);
   expect(read('src/engine/drawn/first/whole/merger-kernel.ts')).not.toMatch(/MJOB_LAYOUT|MSEL_LAYOUT|MSIM_LAYOUT/);
   expect(read('src/makers/galaxy/physics/dust/field.ts')).not.toMatch(/function tileSampler|dustTileF16/);

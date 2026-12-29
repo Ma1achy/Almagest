@@ -25,7 +25,7 @@ function envelopeGas(gas: Inventory): Gases {
 
 // source: stoichiometric outgassing limit. N2 and CO2, or N2 and CH4 below the
 // existing cold-world boundary in living/record. Equal release fractions are a model prior.
-export function dryGas(bulk: Inventory, temperatureK: number): Gases {
+function dryGas(bulk: Inventory, temperatureK: number): Gases {
   const cold = temperatureK < 150;
   const carbon = Math.min(bulk.C / atom.C, cold ? bulk.H / (4 * atom.H) : bulk.O / (2 * atom.O));
   const nitrogenMolecules = bulk.N / (2 * atom.N);

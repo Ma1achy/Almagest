@@ -12,13 +12,15 @@ export {
   WATER_VAPOUR,
   type ClimateMean,
   type ClimateMeanSample,
-  type GiantRecord,
+  type GiantBandProfile,
   type GiantVortexRecord,
   type VapourRecord,
   type WeatherWorld,
 } from './records';
 
 export {
+  GIANT_PROFILES,
+  giantProfileFor,
   giantVortexCenterAt,
   giantWeatherAt,
   type GiantCloudDeck,

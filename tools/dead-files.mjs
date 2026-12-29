@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { source, resolveFile } from './dead-source.mjs';
 
@@ -6,9 +6,7 @@ const script = /\.[cm]?[jt]sx?$/;
 const code = /\.(?:wgsl|rs|css|html|py|sh|cpp|toml)$/;
 export function inventory(root) {
   const files = new Map();
-  for (const file of ['index.html', 'old.html', 'headless.html', 'vite.config.ts']) {
-    if (existsSync(join(root, file))) files.set(file, readFileSync(join(root, file), 'utf8'));
-  }
+  for (const file of ['index.html', 'headless.html', 'vite.config.ts']) files.set(file, readFileSync(join(root, file), 'utf8'));
   for (const folder of ['src', 'tests', 'tools', 'assets', 'data', 'public']) {
     for (const d of readdirSync(join(root, folder), { recursive: true, withFileTypes: true })) {
       if (!d.isFile() || d.name.startsWith('.') || /(?:\.d\.[cm]?ts|\.md|\.lock|^NOTICE.*|.*LICENSE|^\.)$/.test(d.name)) continue;
@@ -100,7 +98,6 @@ export function graph(files) {
     queue.push([file, who]);
   }
   mark('index.html', 'page');
-  mark('old.html', 'page');
   mark('headless.html', 'headless');
   for (const file of files.keys()) {
     if (file.startsWith('tools/') || file === 'vite.config.ts' || file.endsWith('.py')) mark(file, 'tools');

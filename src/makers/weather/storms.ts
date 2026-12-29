@@ -1,7 +1,7 @@
 import { sunHeightAt } from '../land/climate';
 import type { V3 } from '../../core/sunlight';
 import { phase, rate, steps, window, type Moment } from '../../universe/clock';
-import { giantVortexCenterAt } from './giants';
+import { giantProfileFor, giantVortexCenterAt } from './giants';
 import {
   clamp01,
   clampValue,
@@ -20,7 +20,6 @@ import {
   specificGasConstant,
   withAir,
   type ClimateMean,
-  type GiantRecord,
   type WeatherWorld,
   starFluxWm2,
   spinDayS,
@@ -349,8 +348,9 @@ function dustStormsAt(world: WeatherWorld, climate: ClimateMean, moment: Moment)
   return out;
 }
 
-function giantVortexRecordsAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): StormRecord[] {
-  return giant.vortices.map((vortex, index) => {
+function giantVortexRecordsAt(world: WeatherWorld, moment: Moment): StormRecord[] {
+  const profile = giantProfileFor(world);
+  return profile.vortices.map((vortex, index) => {
     const centerDir = giantVortexCenterAt(vortex, moment);
     const cosLat = Math.cos(vortex.latDeg * (Math.PI / 180));
     const driftEastMS = (vortex.driftDegPerDay * (Math.PI / 180) * world.radiusM * cosLat) / 86400;
@@ -386,7 +386,7 @@ export function activeStormsAt(
   if (!checked.ok) return checked;
 
   if (world.giant) {
-    return succeeded(giantVortexRecordsAt(world.giant, world, moment));
+    return succeeded(giantVortexRecordsAt(world, moment));
   }
 
   const storms: StormRecord[] = [];

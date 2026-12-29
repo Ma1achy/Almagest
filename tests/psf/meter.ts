@@ -1,7 +1,6 @@
 import { TelescopePass } from '../../src/engine/gpu/telescope';
 import { resolveWgslModule } from '../../src/engine/gpu/wgsl-modules';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
-import { SURVEY_PRESETS } from '../../src/makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/engine/config';
 import packed from '../../src/engine/volume/shaders/packed-light.wgsl?raw';
 import histogram from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
 import lightReading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';

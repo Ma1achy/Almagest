@@ -298,7 +298,7 @@ export function windAt(
   const includeGusts = options.includeGusts ?? true;
 
   if (world.giant) {
-    const giant = giantWeatherAt(world.giant, world, d, altitudeM, moment);
+    const giant = giantWeatherAt(world, d, altitudeM, moment);
     const [eastMS, northMS] = tangentToEastNorth(d, giant.windTangentMS);
     const speedMS = Math.hypot(eastMS, northMS);
     const roughnessM = 0.001;

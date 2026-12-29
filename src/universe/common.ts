@@ -44,12 +44,11 @@ export interface Law { name: string; unit: string; usual: number; least: number;
 export type LawKey = keyof typeof LAWS;
 export const LAW_KEYS = Object.keys(LAWS) as LawKey[];
 /** Kinds: each from 0, none, to 1. Causes: only where they are not ours. */
-export type Common = Readonly<Record<Kind, number>> & { readonly [K in LawKey]?: number } & { readonly systems?: Readonly<Record<string, number>> };
+export type Common = Readonly<Record<Kind, number>> & { readonly [K in LawKey]?: number };
 /** As `Common`, where none is nothing. */
-export type Settings = { -readonly [K in Kind | LawKey]?: number } & { systems?: Readonly<Record<string, number>> };
+export type Settings = { -readonly [K in Kind | LawKey]?: number };
 /** On its step and within its range; ours for whatever is no number. */
-export const lawful = (k: LawKey, x: unknown): number => onStep(LAWS[k], x);
-export function onStep(l: Pick<Law, 'usual' | 'least' | 'most' | 'step'>, x: unknown): number { return typeof x === 'number' && Number.isFinite(x) ? Number((l.least + l.step * Math.round((Math.min(l.most, Math.max(l.least, x)) - l.least) / l.step)).toFixed(4)) : l.usual; }
+export function lawful(k: LawKey, x: unknown): number { const l: Law = LAWS[k]; return typeof x === 'number' && Number.isFinite(x) ? Number((l.least + l.step * Math.round((Math.min(l.most, Math.max(l.least, x)) - l.least) / l.step)).toFixed(4)) : l.usual; }
 /** The causes that are not ours, for what a system is made from. */
 export function lawsOf(how: Common): { [K in LawKey]?: number } { const out: { [K in LawKey]?: number } = {}; for (const k of LAW_KEYS) if (how[k] !== undefined) out[k] = how[k]; return out; }
 export type GalaxyCauses = Pick<Common, 'mergers' | 'gas' | 'cooling'>;
@@ -57,11 +56,7 @@ export function galaxiesOf({ mergers, gas, cooling }: GalaxyCauses): GalaxyCause
   return mergers === undefined && gas === undefined && cooling === undefined ? undefined : { mergers, gas, cooling };
 }
 export const sameSky = (a: Common, b: Common) => a.began === b.began && a.mergers === b.mergers && a.gas === b.gas && a.cooling === b.cooling;
-export const sameLaws = (a: Common, b: Common) => LAW_KEYS.every(k => a[k] === b[k]) && JSON.stringify(a.systems) === JSON.stringify(b.systems);
-function ofSystems(given: unknown): Readonly<Record<string, number>> | undefined {
-  const held = Object.entries(given ?? {}).filter((e): e is [string, number] => Number.isFinite(e[1])).sort(([a], [b]) => a < b ? -1 : 1);
-  return held.length ? Object.fromEntries(held) : undefined;
-}
+export const sameLaws = (a: Common, b: Common) => LAW_KEYS.every(k => a[k] === b[k]);
 /** One plain line for each setting at which nothing can live. */
 export const barren = (how: Common): string[] => LAW_KEYS.flatMap(k => { const t = (LAWS[k] as Law).none(how[k] ?? LAWS[k].usual); return t ? [t] : []; });
 /** No star is older, Gyr: the first ones shone some 200 million years after the beginning. */
@@ -85,18 +80,14 @@ export const MOST: Common = { imagined: 1, peoples: .24 };
 /** Whole hundredths, so that a link holds what was set; whatever is no such number is 0. */
 export const share = (x: unknown): number => typeof x === 'number' && x > 0 ? Math.min(100, Math.round(100 * x)) / 100 : 0;
 /** The settings of the universe one is in. */
-export function commonIn(settings: { readonly [K in Kind | LawKey]?: unknown } & { readonly systems?: unknown }): Common {
+export function commonIn(settings: { readonly [K in Kind | LawKey]?: unknown }): Common {
   const how: Settings & Record<Kind, number> = { imagined: share(settings.imagined), peoples: share(settings.peoples) };
-  for (const k of LAW_KEYS) { const v = lawful(k, settings[k]); if (v !== LAWS[k].usual) how[k] = v; }
-  const systems = ofSystems(settings.systems);
-  return systems ? { ...how, systems } : how;
+  for (const k of LAW_KEYS) { const v = lawful(k, settings[k]); if (v !== LAWS[k].usual) how[k] = v; } return how;
 }
 /** Writes them, none and ours as nothing: a universe without them stays the very record it was. */
 export function setCommon(settings: Settings, how: Partial<Common>): void {
   for (const k of KINDS) { const v = share(how[k]); if (v) settings[k] = v; else delete settings[k]; }
   for (const k of LAW_KEYS) { const v = lawful(k, how[k]); if (v !== LAWS[k].usual) settings[k] = v; else delete settings[k]; }
-  const systems = ofSystems(how.systems);
-  if (systems) settings.systems = systems; else delete settings.systems;
 }
 
 /** The seed of what a world has of a kind, by the world's own seed; null where it has none. */

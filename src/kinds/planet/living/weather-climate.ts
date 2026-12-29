@@ -4,12 +4,8 @@ import { airProperties } from '../../../makers/land/climate/record';
 import { add, cross, scale, smooth, unit } from '../../../makers/land/noise';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../makers/weather';
 import type { Moment } from '../../../universe/clock';
-import { broadGroundM, mountainsAt } from './broad-ground';
-import { A, eastOf, finerClimate, lapse, readAt, type Globe } from './globe';
+import { A, broad, eastOf, finerClimate, lapse, large, readAt, type Globe } from './globe';
 import { molar, type Planet } from './record';
-import { giantRecordOf } from '../giants/profile';
-
-const ONE_BAR_PA = 1e5;
 
 function vapourOf(planet: Planet): VapourRecord {
   if (planet.giant && planet.warmth > 700) return SILICATE_VAPOUR;
@@ -27,14 +23,15 @@ export function weatherWorldFromPlanet(planet: Planet, radiusM: number, sky: Cli
     gravityMS2: planet.gravity,
     sky,
     lapseKM: lapse(planet),
-    surfacePressurePa: planet.giant ? ONE_BAR_PA : planet.pressure,
+    surfacePressurePa: planet.pressure,
     meanTemperatureK: planet.warmth,
     molarMassKg: molar(planet.gases),
     heatCapacityJKgK: airProperties(planet.gases).heatCapacityJKgK,
     waterShare: planet.giant ? 0 : planet.water,
     dustSupply: planet.giant ? 0 : dustSupply,
     landRoughnessM: planet.water > 0.9 ? 0.005 : 0.03,
-    ...planet.giant && { giant: giantRecordOf(planet) },
+    giant: Boolean(planet.giant),
+    giantKind: planet.like,
     vapour: vapourOf(planet),
   };
 }
@@ -73,8 +70,8 @@ function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): Clim
 }
 
 export const climateFromGlobe = (planet: Planet, globe: Globe): ClimateMean => climateMean(globe.seasonal, {
-  heightM: dir => broadGroundM(planet, globe, dir),
-  range: dir => mountainsAt(planet, globe, dir),
+  heightM: dir => broad(large(planet, dir), globe.shore, planet),
+  range: dir => large(planet, dir).range,
   inland: dir => smooth(0, 1, readAt(globe.inland, A, dir)),
 }, globe);
 

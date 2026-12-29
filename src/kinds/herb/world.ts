@@ -4,7 +4,7 @@ import { compareShoots } from '../../engine/surface/bunches';
  * Small plants of the ground: grasses, reeds, flowers, mosses, fungi, by their makers in src/makers/flora/herbs. One thing is a patch of one sort. They stand where the place gives
  * what they want: warmth, light under the trees, and wetness from the rain and the nearness of water. The law of sowing is living-ground/place.ts `floor`.
  */
-import { unrested, worldKind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
+import { worldKind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
 import { tuftsIn } from '../../makers/ground/core';
 import { grows } from '../planet/land/relief';
 import { ISLE_CELL, islesOver } from '../../engine/isles-over';
@@ -14,7 +14,6 @@ import { HILL, HILL_HIGH } from '../../makers/flora/herbs/hill';
 import { grownAt } from '../../makers/flora/sites/all';
 import { hasBank } from '../../makers/flora/sites/bank';
 import { BANDS, type Sprout } from '../../makers/flora/sites/floor';
-import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
 import { grownCell, madeCell, madeShare } from '../../engine/made-land';
@@ -68,7 +67,7 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
 export const fits = (id: string, C: number, wet: number, light: number): number => { const W = WANTS[id]!; return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]); };
 const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sort() as PlantId[];
 
-function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb> | undefined> {
+function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb>> {
   const body = ctx.body;
   if (!body || ctx.settings.amount <= 0) return;
   if (cell.layer! === HUNG) {
@@ -93,7 +92,6 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
   // The sorts of this neighbourhood: those that would do best, some 300 m to a change of company.
   const much = (id: string) => 1 + ctx.settings.river * ((RIVER[id] ?? 1) - 1), sea = water !== null && Math.abs(water) < 0.5, sorts = NAMES.map((id, q) => ({ id, q, k: SALT.has(id) && !sea ? 0 : Math.max(...wets.map(w => fits(id, C, w, light))) * (0.35 + 0.65 * smooth(-0.8, 0.8, by(middle, 300, 5000 + q))) * (ctx.settings.river > 0 && id in RIVER ? 1 + ctx.settings.river : 1) })).filter(x => x.k > 0.03).sort((a, b) => b.k - a.k || a.q - b.q).slice(0, MOST);
   for (const { id, q } of sorts) {
-    yield undefined;
     const W = WANTS[id]!, few = W.n < 1.2, size = (wide && !few ? WIDER : 1) * (W.s ?? 1), n = W.n * much(id) * ctx.settings.amount / (wide && !few ? WIDER ** 2 : 1), most = n * side * side * 1.6, count = Math.floor(most) + Number(ctx.chance(q, 20) < most % 1), blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
     const g = Math.max(1, Math.ceil(Math.sqrt(count)));
     for (let k = 0; k < count; k++) {
@@ -132,17 +130,14 @@ function runs(all: readonly Herb[]): Herb[][] {
   return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
 }
 /** The own plants of a place made by hand, where its maker puts them (makers/flora/sites/floor.ts). */
-function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb> | undefined> {
+function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
   const body = ctx.body!, made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (!made) return;
   const maker = made.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
-  if (made.grown) yield* made.grown.ready(made.box, { shade: true, padM: 25, borne: band === 2 });
   const place = made.grown ?? grownAt(maker), open = place?.open && ((x: number, y: number) => place.open!(x, y));
-  function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb> | undefined> {
-    let seen = 0;
+  function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb>> {
     const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
     for (const s of all) {
-      if (!(++seen & 15)) yield undefined;
       let p = made!.there(s.x, s.y, s.z); const at = made!.uv(p);
       if (!at) continue;
       if (!made!.grown && Math.hypot(s.x, s.y) > made!.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3; if (share(dir) < 0.5) continue; const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }); p = [dir[0] * k, dir[1] * k, dir[2] * k]; }
@@ -154,17 +149,15 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   if (!place && isStony(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
   if (!place) return;
   const late = place.autumn > 0.2;
-  for (const [q, id] of place.herbs.entries()) { yield undefined; yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late); }
+  for (const [q, id] of place.herbs.entries()) yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late);
   // What sits on trees, logs and in the mud lies in bunches of neighbours, however high up.
   if (band > 0) {
     const by = new Map<string, Herb[]>();
-    let seen = 0;
-    for (const b of place.borne(...made.box, band === 1)) { if (!(++seen & 15)) yield undefined; const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250, ...open && { open: open(b.at[0], b.at[1]) } }; if (l) l.push(one); else by.set(b.plant, [one]); }
+    for (const b of place.borne(...made.box, band === 1)) { const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250, ...open && { open: open(b.at[0], b.at[1]) } }; if (l) l.push(one); else by.set(b.plant, [one]); }
     let n = BORNE;
     for (const [id, all] of [...by].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const item = bed(n++, id as PlantId, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, runs(all), to, 0, late); if (item) yield item; }
   }
-  const fallen: (Sprout & { tree: string })[] = [];
-  for (const s of place.litter(...made.box)) { fallen.push(s); if (!(fallen.length & 15)) yield undefined; }
+  const fallen = [...place.litter(...made.box)];
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
 }
 
@@ -185,14 +178,7 @@ export const herb = worldKind({
     ...[NEAR, WIDE].map(l => ({ ...l, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
     ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
-  ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
-    counts: item => item.pieces!.length,
-    tally: function* (ctx, cell) {
-      const band = (cell.layer ?? 0) - MADE, body = ctx.body;
-      if (!body || band < 0 || band >= BANDS.length) return null;
-      const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
-      return made?.grown ? yield* herbTally(made.grown, made.box, band, ctx.settings.amount) : null;
-    } },
+  ], items: sow },
   reachM: item => item.data.reachM,
   heightM: (b, one) => PLANT[b.plant].high * (one?.size ?? b.largest ?? 1),
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },

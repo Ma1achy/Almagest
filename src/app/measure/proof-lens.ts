@@ -1,7 +1,7 @@
 import { sweep } from '../../engine/light/lens/bend';
 import { sis } from '../../engine/light/lens/fields';
 import { local, sisEinstein, trace } from '../../engine/light/lens/planes';
-import type { Picture } from './picture-data';
+import type { Picture } from './picture';
 import type { Readings } from './proof';
 
 // source: tests/unit/lens/planes.test.ts, isothermal sphere with 200 km/s dispersion halfway to the source plane, distances in kpc.
