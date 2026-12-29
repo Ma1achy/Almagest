@@ -1,18 +1,17 @@
 /** What the engine hands to the graphics card for an old view of a giant, for giant-proof.py: node giant-dump.mjs OUT VIEW WIDTH HEIGHT (esbuild first). A device that only writes down; layers, tables and shader are the engine's. Channels are X, Y and Z of sunlight, as the old makers count light. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { defaultCamera } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { bodyFrame } from '../../src/engine/body/frame';
-import type { Bands } from '../../src/core/bands';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { livingPart } from '../../src/kinds/planet/living/compose';
-import { LivingStore, PLANET_BYTES } from '../../src/kinds/planet/living/living';
-import { radiance } from '../../src/core/planck';
-import { RingLayer, ringPart } from '../../src/kinds/ring/ring';
-import { LAM } from '../../src/kinds/ring/systems';
-import { systemFrames } from '../../src/engine/body/scene';
-import { LAYER_TEXELS } from '../../src/engine/body/tables';
-import { flightFrames } from '../../src/universe/scene-frames';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
+import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { livingPart } from '../../src/photometric/body/living/compose';
+import { LivingStore, PLANET_BYTES } from '../../src/photometric/body/living/living';
+import { radiance } from '../../src/photometric/body/planck';
+import { RingLayer, ringPart } from '../../src/photometric/body/ring';
+import { LAM } from '../../src/photometric/body/rings/systems';
+import { systemFrames } from '../../src/photometric/body/scene';
+import { LAYER_TEXELS } from '../../src/photometric/body/tables';
+import { flightFrames } from '../../src/photometric/scene/frames';
 import { oldScene } from '../../tests/giants/old-camera';
 import XYZ from '../../tests/giants/xyz.json';
 

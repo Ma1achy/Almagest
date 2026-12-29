@@ -1,11 +1,11 @@
-// Night vision (src/engine/camera/senses/night.ts): how many electrons a dark place frees, how the gain sets itself, and that its noise is chance of the right kind and the same for the same picture.
+// Night vision (src/senses/night.ts): how many electrons a dark place frees, how the gain sets itself, and that its noise is chance of the right kind and the same for the same picture.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../../src/engine/camera/shaders/night.wgsl?raw';
-import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../src/engine/camera/senses/night';
+import shader from '../../../src/shaders/photometric/night.wgsl?raw';
+import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../src/senses/night';
 import { makeDefaultObs } from '../../../src/session/defaults';
-import fields from '../../../src/engine/export.ts?raw';
-import { resolveBandWavelengthsUm } from '../../../src/makers/galaxy/spectra';
+import fields from '../../../src/photometric/export.ts?raw';
+import { resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
 import { SECOND } from '../../../src/universe/clock';
 
 const W = 1056, H = 704, FOCAL = H / 2 / Math.tan(20 * Math.PI / 180), OMEGA = (648000 / Math.PI / FOCAL) ** 2;

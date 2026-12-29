@@ -1,5 +1,5 @@
 // Loose things on the wind (cloud/planet-effects, blow.rs): grains, drops, sparks, seeds and pollen. Each picture they are made anew from their seeds and the time, so nothing is remembered:
-// where one is follows from the wind along its way. The words of the place lie in the air's store (src/makers/ground/effects): its ground, its gusts, and a record for each source.
+// where one is follows from the wind along its way. The words of the place lie in the air's store (src/ground/effects): its ground, its gusts, and a record for each source.
 // Follows on body/light, body/air with mist, the sun view and matter.
 struct View { size: vec2f, focal: f32, omega: f32, balls: u32, sources: u32, near: f32, pad: f32 }
 @group(0) @binding(0) var<uniform> view: View;

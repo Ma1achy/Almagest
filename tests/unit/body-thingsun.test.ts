@@ -1,4 +1,4 @@
-// Shadows of things on ground, water, mist and air (src/engine/body/thingsun.ts): each light is dimmed once, by the trace or by the join, never by both. The shader's own text is
+// Shadows of things on ground, water, mist and air (src/photometric/body/thingsun.ts): each light is dimmed once, by the trace or by the join, never by both. The shader's own text is
 // run by the wgsl_reflect interpreter under a plate drawn here, with the look into the depth picture put in by hand.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -6,11 +6,10 @@ import thingsWgsl from '../../src/engine/light/things.wgsl?raw';
 import viewWgsl from '../../src/engine/light/view.wgsl?raw';
 import joinWgsl from '../../src/engine/surface/join.wgsl?raw';
 import { SQUARES, middle, noView, sunAxes, viewWords } from '../../src/engine/light/view';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { livingPart } from '../../src/kinds/planet/living/compose';
-import { mistPart } from '../../src/engine/body/mist-part';
-import { closePart } from '../../src/kinds/planet/land/close';
-import { thingSunPart, thingSunRows } from '../../src/engine/body/thingsun';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { livingPart } from '../../src/photometric/body/living/compose';
+import { closePart } from '../../src/photometric/body/land/close';
+import { thingSunPart, thingSunRows } from '../../src/photometric/body/thingsun';
 import { host, later, stage } from './engine/stage';
 import { template } from '../../src/kinds/template/index';
 
@@ -22,7 +21,7 @@ describe('the shadow of things in the trace', () => {
     for (const code of [bodyTraceCode(), bodyTraceCode([livingPart, closePart])]) for (const w of ['view_share', 'sun_depth', 'sun_near', 'thing_sun', 'binding(32)', 'binding(33)']) expect(code).not.toContain(w);
   });
   it('dims each direct light once: on ground, on a living world\'s ground and water, in air and in mist', () => {
-    const code = bodyTraceCode([livingPart, closePart, thingSunPart, mistPart]);
+    const code = bodyTraceCode([livingPart, closePart, thingSunPart]);
     expect(calls(code, 'view_share(')).toBe(3);   // it, and two that ask
     expect(calls(fn(code, 'land_light'), 'view_share(')).toBe(1); expect(calls(fn(code, 'falls'), 'view_share(')).toBe(1);
     for (const f of ['life_land', 'life_sea', 'water_light']) expect(calls(fn(code, f), 'view_share('), f).toBe(0);

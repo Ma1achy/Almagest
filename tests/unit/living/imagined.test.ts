@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { withLife } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
-import { keyOf } from '../../../src/kinds/planet/living/relief';
+import { livingPlanet } from '../../../src/photometric/body/system';
+import { keyOf } from '../../../src/photometric/body/living/relief';
 
 it('a planet carries the seed of its imagined life beside its record, and is else the same planet with the same map', () => {
   let seen = 0;

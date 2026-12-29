@@ -5,13 +5,13 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { exposureText, source, steadySeconds } from '../../src/engine/film/pass';
-import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../src/engine/film/device';
-import { filmParameters, steep } from '../../src/engine/film/parameters';
-import { skyGlow, underAir } from '../../src/engine/film/night';
-import { filmCamera } from '../../src/engine/film/camera';
-import { renderGrid } from '../../src/makers/galaxy/scene/units';
-import { compile, graph } from '../../src/engine/camera/graph/observe';
+import { exposureText, source, steadySeconds } from '../../src/photometric/film/pass';
+import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../src/photometric/film/device';
+import { filmParameters, steep } from '../../src/photometric/film/parameters';
+import { skyGlow, underAir } from '../../src/photometric/film/night';
+import { filmCamera } from '../../src/photometric/film/camera';
+import { renderGrid } from '../../src/photometric/scene/units';
+import { compile, graph } from '../../src/graph/observe';
 import { fakeSession } from './interface/rig';
 
 const mag = (m: number) => 108864 * 10 ** (-.4 * m);

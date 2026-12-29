@@ -1,32 +1,34 @@
 /**
- * Places that open by name and stand in no list: the imagined worlds (`alien-…`, src/makers/alien/systems.ts), the places where things grow (`place-…`, src/makers/flora/sites) and the stony ones
- * (`ground-…`, src/makers/ground/core.ts), fungi and small green things (`fungi-…` and `green-…`, src/makers/flora/fungi.ts), insects and other small animals (`small-…`, src/makers/fauna/small/pictures.ts), the old ages with their animals (`age-…`, src/makers/fauna/cast/worlds.ts), worlds under their aurora (`aurora-…`, src/kinds/aurora/scenes.ts), and the worlds of the atlas (`atlas-…`, src/guide/atlas), each from the camera of its old picture. A name comes from `?place=` or from the viewer's setPreset. Old landforms have their own ids (kinds/planet/living/scenes.ts systemOf).
+ * Places that open by name and stand in no list: the imagined worlds (`alien-…`, src/alien/systems.ts), the places where things grow (`place-…`, src/flora/sites) and the stony ones
+ * (`ground-…`, src/ground/core.ts), fungi and small green things (`fungi-…` and `green-…`, src/flora/fungi.ts), insects and other small animals (`small-…`, src/fauna/small/pictures.ts), the old ages with their animals (`age-…`, src/fauna/cast/worlds.ts), worlds under their aurora (`aurora-…`, src/aurora/scenes.ts), and the worlds of the atlas (`atlas-…`, src/atlas), each from the camera of its old picture. A name comes from `?place=` or from the viewer's setPreset. Old landforms have their own ids (living/scenes.ts systemOf).
  */
-import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../makers/alien/systems';
-import { alienCamera, alienWorld } from '../makers/alien/worlds';
-import { ATLAS } from '../guide/atlas';
-import { auroraWorlds } from '../kinds/aurora/planet-views';
+import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../alien/systems';
+import { alienCamera, alienWorld } from '../alien/worlds';
+import { ATLAS } from '../atlas';
+import { AURORA_WORLDS } from '../aurora/scenes';
 import { mat3ToQuat, type CameraState } from '../core/camera';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../core/frames';
 import { inFrame, standing } from '../engine/stand';
-import { AGE_CASTS, AGE_NAMES, ELSE_CASTS, ageCamera, ageWorld } from '../makers/fauna/cast/worlds';
-import { FUNGI_IDS } from '../makers/flora/fungi';
-import { townSoon } from '../makers/flora/old/town';
-import { LIVING_ALONE } from '../makers/flora/sites/all';
-import { SMALL_IDS, isSmall } from '../makers/fauna/small/pictures';
-import type { OldSky } from '../makers/flora/sites/places';
-import { MAKERS as STONY, groundSoon, type Maker as StonyId } from '../makers/ground/core';
-import { STREAMS } from '../makers/ground/streams';
-import { EFFECTS, type Effect } from '../makers/ground/effects/index';
-import { keptOf, type Kept } from '../makers/ground/kept';
-import { isFungi, isLiving, type Maker } from '../makers/ground/makers';
-import { direction } from '../core/cube';
-import type { V3 } from '../core/sunlight';
-import { type Planet, WORLDS } from '../kinds/planet/living/record';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../engine/body/scene';
-import { moonBefore } from '../engine/body/eclipse';
-import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../makers/galaxy/milky-way';
-import { flightFrames, sceneFrame } from '../universe/scene-frames';
+import { AGE_CASTS, AGE_NAMES, ELSE_CASTS, ageCamera, ageWorld } from '../fauna/cast/worlds';
+import { FUNGI_IDS } from '../flora/fungi';
+import { townSoon } from '../flora/old/town';
+import { LIVING_ALONE } from '../flora/sites/all';
+import { SMALL_IDS, isSmall } from '../fauna/small/pictures';
+import type { OldSky } from '../flora/sites/places';
+import { MAKERS as STONY, groundSoon, type Maker as StonyId } from '../ground/core';
+import { STREAMS } from '../ground/streams';
+import { EFFECTS, type Effect } from '../ground/effects/index';
+import { keptOf, type Kept } from '../ground/kept';
+import { isFungi, isLiving, type Maker } from '../ground/makers';
+import { direction } from '../photometric/body/land/cube';
+import type { V3 } from '../photometric/body/light';
+import { type Planet, WORLDS } from '../photometric/body/living/record';
+import { livingSphere } from '../photometric/body/living/scenes';
+import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../photometric/body/scene';
+import { moonBefore } from '../photometric/body/many-suns';
+import { alienLens, livingLens, type Glass } from './old-lens';
+import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../photometric/milky-way';
+import { flightFrames, sceneFrame } from '../photometric/scene/frames';
 import type { Moment } from '../universe/clock';
 
 export interface Named { id: string; name: string; /** Until its maker can be asked. */ soon(): Promise<void>; make(time: Moment): BodyScene; /** Straight up over the place, on the system's axes. */ up(scene: BodyScene): V3; camera(scene: BodyScene, kpcPerUnit: number): Partial<CameraState> }
@@ -34,7 +36,7 @@ const big = (s: string) => s[0]!.toUpperCase() + s.slice(1).replaceAll('-', ' ')
 const RAD = Math.PI / 180, AIR = 101325;
 /** The old records count the sun's way from x to y, those of cloud/photo-real as a compass does, from y to x. */
 const way = (az: number, el: number): V3 => [Math.cos(az * RAD) * Math.cos(el * RAD), Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD)], compass = (az: number, el: number) => way(90 - az, el);
-/** Ways to the suns of the stony places' pictures, on the place's axes: the maker says the same (makers/ground/core.ts `aboutPlace`), but a link is read before it has come. The valley's and the wood's are those of cloud/photo-real (valley.rs, wood.rs `view`). */
+/** Ways to the suns of the stony places' pictures, on the place's axes: the maker says the same (ground/core.ts `aboutPlace`), but a link is read before it has come. The valley's and the wood's are those of cloud/photo-real (valley.rs, wood.rs `view`). */
 export const STONY_SUNS: Readonly<Record<string, V3>> = {
   ...Object.fromEntries(Object.entries(STREAMS).map(([m, s]) => [m, [...s.sun] as V3])),
   valley: compass(218, 31), 'beech wood': compass(292, 43),
@@ -43,7 +45,7 @@ export const STONY_SUNS: Readonly<Record<string, V3>> = {
   obsidian: [0.372, -0.644, 0.669], slate: [0.587, -0.492, 0.643], cinder: [-0.41, -0.709, 0.574], 'scree-middle': [-0.394, -0.63, 0.669], 'kinds-a': [-0.676, -0.36, 0.643], 'kinds-b': [-0.676, -0.36, 0.643], minerals: [-0.676, -0.36, 0.643],
 };
 const BARE = { ...WORLDS.dry, pressure: 0 };
-/** Worlds of the stony places that are not on the Earth. Titan's air as over the old landforms (kinds/planet/land/views.ts). */
+/** Worlds of the stony places that are not on the Earth. Titan's air as over the old landforms (body/land/views.ts). */
 const ELSEWHERE: Readonly<Record<string, { radiusM: number; planet: Planet }>> = {
   mars: { radiusM: 3.39e6, planet: WORLDS.dry }, moon: { radiusM: 1.7374e6, planet: { ...BARE, gravity: 1.62 } }, europa: { radiusM: 1.5608e6, planet: { ...BARE, gravity: 1.31 } }, io: { radiusM: 1.8216e6, planet: { ...BARE, gravity: 1.8 } },
   /* the old planet's own size */ earth: { radiusM: 6.371e6, planet: WORLDS.wet },
@@ -109,20 +111,22 @@ const eyeOf = (scene: BodyScene, maker: Maker): V3 => { const { ground } = syste
 const effect = (n: string, e: Effect): Named => { const id = `effect-${n}`; return { id, name: e.name, soon: () => isLiving(e.on) ? Promise.resolve() : groundSoon(e.on as StonyId), make: t => placeWorld(id, e.on, t, n), up: upOver, camera: (s, k) => placeCamera(s, e.on, k, n) }; };
 const place = (kind: 'place' | 'ground' | 'fungi' | 'green' | 'small', m: Maker, soon: () => Promise<void>, plain: string = m): Named => { const id = `${kind}-${called(plain)}`; return { id, name: big(plain), soon, make: t => placeWorld(id, m, t), up: upOver, camera: (s, k) => placeCamera(s, m, k) }; };
 
-/** Up over a scene's place; it needs no height. A giant has no land: there as the imagined places have it (makers/alien/worlds.ts `siteOf`). */
+/** A place in the lens of its old picture, which holds where that picture's eye stood. */
+const behind = (n: Named, g: Glass | undefined): Named => g ? { ...n, make: t => { const s = n.make(t), at = n.camera(s, MILKY_WAY_KPC_PER_UNIT).place!.at; return { ...s, lens: { ...g, eye: [...at.offset] as V3 } }; } } : n;
+/** Up over a scene's place; it needs no height. A giant has no land: there as the imagined places have it (alien/worlds.ts `siteOf`). */
 const upOver = (scene: BodyScene): V3 => { const { ground } = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!, p = scene.spheres.find(s => s.id === 'world')!.land?.place; return unit(convertVector([...direction(...p?.at ?? [0, 0.31, 0.27] as const)] as V3, ground, scene.frame)); };
-const imagined = (a: AlienSystem): Named => ({ id: a.id, name: a.name, soon: a.soon, make: t => { const s = alienWorld(a.view, t); return { ...s, ...a.sensed && { sensed: a.sensed }, frame: { ...s.frame, id: a.id } }; }, up: upOver, camera: (s, k) => alienCamera(s, a.view, k) });
+const imagined = (a: AlienSystem): Named => behind({ id: a.id, name: a.name, soon: a.soon, make: t => { const s = alienWorld(a.view, t); return { ...s, ...a.sensed && { sensed: a.sensed }, frame: { ...s.frame, id: a.id } }; }, up: upOver, camera: (s, k) => alienCamera(s, a.view, k) }, alienLens(a.view));
 /** The pictures of these places are made in `eye` (the old programs had a film each, by the light at the place). The atlas's are whole worlds and keep the look of those. */
 export const NAMED: readonly Named[] = [
   ...([
     ...ALIEN_SYSTEMS.map(imagined),
     ...[...AGE_CASTS, ...ELSE_CASTS].map((c): Named => ({ id: `age-${c}`, name: AGE_NAMES[c], soon: c.startsWith('ossar') ? townSoon : async () => {}, make: () => ageWorld(c), up: upOver, camera: (s, k) => ageCamera(s, c, k) })),
-    ...LIVING_ALONE.map(m => place('place', m, async () => {})),
+    ...LIVING_ALONE.map(m => behind(place('place', m, async () => {}), livingLens(m))),
     ...STONY.map(m => place('ground', m, () => groundSoon(m as StonyId))),
     ...FUNGI_IDS.map(m => place(m.startsWith('m-') ? 'green' : 'fungi', m, async () => {}, m.slice(2))),
     ...SMALL_IDS.map((m): Named => { const p = place('small', m, async () => {}, m.slice(2)); return { ...p, name: `Small animals: ${m.slice(2).replaceAll('-', ' ')}`, make: t => ({ ...p.make(t), seenIn: 'eye' }) }; }),
     ...Object.entries(EFFECTS).map(([n, e]) => effect(n, e)),
-    ...auroraWorlds(WORLDS),
+    ...AURORA_WORLDS,
     { id: UNDER_CRESCENT.id, name: UNDER_CRESCENT.name, soon: async () => {}, make: crescentWood, up: upOver, camera: (s, k) => placeCamera(s, UNDER_CRESCENT.on, k, undefined, floorOf(keptOf(UNDER_CRESCENT.on))) },
   ] satisfies Named[]).map((n): Named => ({ ...n, make: t => ({ seenIn: 'eye', ...n.make(t) }) })),
   ...ATLAS.map((a): Named => ({ ...a, soon: async () => {}, up: () => [0, 0, 1] })),

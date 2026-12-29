@@ -1,4 +1,4 @@
-// Still water, sea and pool alike: the ray that the water sends on (kinds/planet/living/shaders/world.wgsl `mirrored`) goes into what is there. First the picture already drawn, land
+// Still water, sea and pool alike: the ray that the water sends on (body/living/world.wgsl `mirrored`) goes into what is there. First the picture already drawn, land
 // and things by their distance; then the things' own bodies, also those outside the picture (rays.wgsl); where neither is met the sky's light stays, which the
 // spheres' trace has put there. Follows on what item-light.wgsl names, on it, and on packed-light. The whole picture is written anew: nothing is read that is written.
 @group(0) @binding(5) var<storage, read> pool: array<u32>;   // the list of rays.ts

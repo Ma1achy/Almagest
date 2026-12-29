@@ -28,12 +28,7 @@ def held(what, x, o):
     if o.max() <= 0: print('   ', what, 'none in the study; ours', x.max()); return
     top = np.quantile(o[o > 0], .99); d = np.abs(np.minimum(x, 4 * top) - np.minimum(o, 4 * top)) / top; c = np.corrcoef(np.minimum(x, 4 * top).ravel(), np.minimum(o, 4 * top).ravel())[0, 1]; print('   ', what, 'light over the study\'s %.4g, alike %.4f, mean difference %.2f %% of the bright part' % (x.mean() / o.mean(), c, 100 * d.mean()), flush=True)
 for n in ids:
-    o = np.load(old / (n + '.npy')); H, W = o.shape[:2]; ones, both, plain = draw(n, H, W, 2), draw(n, H, W, 1), draw(n, H, W, 0); neb = n.endswith('nebula'); print(n, W, H); old1 = o[..., 2 if neb else 1].astype(float)
-    if n == 'o-star': old1 *= 1 + 1.2 * (o[..., 5] > 0)      # as the study then develops it
-    held('black bodies', plain[..., 1], old1); np.save(out / (n + '.npy'), np.concatenate([plain, both], -1))
+    o = np.load(old / (n + '.npy')); H, W = o.shape[:2]; ones, both, plain = draw(n, H, W, 2), draw(n, H, W, 1), draw(n, H, W, 0); neb = n.endswith('nebula'); print(n, W, H); held('black bodies', plain[..., 1], o[..., 2 if neb else 1]); np.save(out / (n + '.npy'), np.concatenate([plain, both], -1))
     for c in range(2):
-        if not (neb or o.shape[-1] > 4 + c) or (c and n == 'be-star'): continue
-        by, k = {'o-star': (1, 3), 'be-star': (1, 3), 'wolf-rayet': (1, 4 - c), 'brown-dwarf': (.6, 3), 'white-dwarf-rubble': (4.9e-4 / 17**3, 3), 'wolf-rayet-nebula': ((1, 1.12)[c], c)}[n]      # what ours holds in the rows of its light, and which of the study's families it is
-        held('lines %d' % (c + 1), (both[..., c] - ones[..., c]) / by, o[..., k])
-    if n == 'white-dwarf-rubble': y = o[..., :3] @ [.2126, .7152, .0722]; W = plain[..., :3].max(); print('    half the ring over the star', .5 * np.quantile(y[(o[..., 4] < .5) & (y < .1 * W)], .6) / W, 'ours', 4.9e-4 / 17**3)
+        if neb or o.shape[-1] > 4 + c: held('lines %d' % (c + 1), both[..., c] - ones[..., c], o[..., c if neb else 3 + c])
     held('let through', plain[..., 3], o[..., -1])

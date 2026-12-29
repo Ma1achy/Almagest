@@ -94,14 +94,3 @@ export function feeding(giver: Pick<Body, 'mass' | 'radius'>, eater: Pick<Body, 
 }
 /** Heat of a white dwarf that is fed, K (Townsley and Gansicke 2009, eq. 2). */
 export const fedHeat = (rate: number, suns: number) => 17000 * pow(rate * YEAR / SUN_KG / 1e-10, .25) * suns / .9;
-/**
- * What a neutron star has become by being fed: heavier by what fell on it, its field buried, its turning driven up, never down. `rate`: kg/s; `share`: an even chance, for how long it has been fed: at most since its birth, or until its giver
- * has given half of what it has left (OURS). Field: the form of Shibazaki and others 1989, its scale of 1e-4 suns uncertain, down to where the fastest pulsars end. Turning: Bhattacharya and van den Heuvel 1991, and the gas it takes, Tauris
- * and others 2012. More than the light lets through, 1.5e-8 suns a year on 1.4, does not land. All from memory.
- */
-export function spunUp(b: Pick<Body, 'mass' | 'radius' | 'day' | 'gone' | 'compact'>, giver: number, rate: number, share: number, seed: number): Pick<Body, 'mass' | 'day' | 'compact'> {
-  const m = b.mass / SUN_KG, most = 1.5e-8 * m / 1.4, pace = rate * YEAR / SUN_KG, lands = Math.min(pace, most), since = b.gone!.since, years = share * Math.min(since * 1e9, .5 * giver / SUN_KG / pace), more = lands * years, now = m + more;
-  const old = b.compact!.field, field = Math.min(old, Number(Math.max(old / (1 + more / 1e-4), 1e8).toPrecision(4)));
-  const least = 1.9 * pow(field / 1e9, 6 / 7) * pow(now / 1.4, -5 / 7) * pow(lands / most, -3 / 7), took = more > 0 ? pow(.22 * pow(now / 1.4, 1 / 3) / more, .75) : Infinity, day = Number(Math.min(b.day, Math.max(least, took, 1) / 1e3).toPrecision(9));
-  return { mass: now * SUN_KG, day, compact: compactOf({ kind: 'neutron star', mass: now, radius: b.radius, since, day, field }, seed) };
-}

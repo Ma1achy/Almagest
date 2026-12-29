@@ -1,12 +1,12 @@
-/** Small animals of the old pictures (src/makers/fauna/small) as laid scenes. */
+/** Small animals of the old pictures (src/fauna/small) as laid scenes. */
 import { expect, it } from 'vitest';
-import { shapesOf } from '../../../src/makers/craft/laid/kind';
-import { coarser, gather, pack } from '../../../src/makers/craft/laid/mesh';
-import { SMALL_IDS, SMALL_PICTURES, pictureOf, smallSky } from '../../../src/makers/fauna/small/pictures';
-import { smallScene } from '../../../src/makers/fauna/small/small';
-import { isWork } from '../../../src/makers/made/works/index';
-import { isLiving } from '../../../src/makers/ground/makers';
-import { keptOf } from '../../../src/makers/ground/kept';
+import { shapesOf } from '../../../src/craft/laid/kind';
+import { coarser, gather, pack } from '../../../src/craft/laid/mesh';
+import { SMALL_IDS, SMALL_PICTURES, pictureOf, smallSky } from '../../../src/fauna/small/pictures';
+import { smallScene } from '../../../src/fauna/small/small';
+import { isWork } from '../../../src/made/works/index';
+import { isLiving } from '../../../src/ground/makers';
+import { keptOf } from '../../../src/ground/kept';
 
 it('is taken for nobody else\'s place', () => { for (const id of SMALL_IDS) { expect(isWork(id), id).toBe(false); expect(isLiving(id), id).toBe(false); } });
 it('keeps the camera and light of every old picture', () => {

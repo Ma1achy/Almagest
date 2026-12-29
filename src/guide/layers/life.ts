@@ -1,11 +1,11 @@
 /** Pages of what lives on a world, from its species records. A thing that hides is never placed by a hint, and its hint does not say that it lives. */
-import { uniform } from '../../universe/census/chance';
+import { uniform } from '../../photometric/census/chance';
 import { log, pow } from '../../universe/det';
 import type { World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
 import { PLANTS, speciesOf, type Bold, type Species } from '../standin/life';
 import type { State } from '../standin/world';
-import { child } from '../../universe/census/chance';
+import { child } from '../../photometric/census/chance';
 
 const far = (x: number, usual: number, by: number) => Math.min(1, Math.abs(log(x / usual)) / log(by));
 const GROUP: Partial<Record<Species['life'], string>> = { tree: 'What grows', mat: 'What grows', reed: 'What grows', 'climbing plant': 'What grows', flier: 'In the air', soarer: 'In the air', drifter: 'In the air', swimmer: 'In the water', sitter: 'In the water' };

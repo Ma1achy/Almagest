@@ -1,7 +1,7 @@
 /** The makers in the engine beside their own programs: what those said of their scenes (built from the branches, 25 December 2026) and what the core has. */
 import { expect, it } from 'vitest';
-import { TRIANGLE, placesOf, runsOf, shapesOf, trianglesOf } from '../../../src/makers/made/core';
-import { PICTURES } from '../../../src/makers/made/scenes';
+import { TRIANGLE, placesOf, runsOf, shapesOf, trianglesOf } from '../../../src/made/core';
+import { PICTURES } from '../../../src/made/scenes';
 import OLD from './made.json';
 
 // Shapes, places, triangles, triangles seen: what each old program prints first (tips of 25 December 2026, run natively). In the browser's core the last digits of a sine are others: up to a dozen

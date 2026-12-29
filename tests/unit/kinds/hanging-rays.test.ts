@@ -1,9 +1,9 @@
 /** The rock as the old camera saw it: rays of the pictures `arch` and `hoodoos` through the old maker's own solid (fixture: way and distance, -1 where it met none), against the triangles that stand in the engine. A share of the 200 rays a picture with which it was proven on 25 December: there 1 parted at the arch and 8 at the pillars, whose outlines are rough. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { EAST, NORTH, PLACE } from '../../../src/makers/land/landforms/scene';
-import { siteMaker } from '../../../src/makers/land/site';
-import { PAINT_UM } from '../../../src/kinds/planet/land/paint';
+import { EAST, NORTH, PLACE } from '../../../src/land-makers/landforms/scene';
+import { siteMaker } from '../../../src/land-makers/site';
+import { PAINT_UM } from '../../../src/photometric/body/land/paint';
 import { SIDE, WORDS, columnAt, mesh } from '../../../src/kinds/hanging-rock/index';
 
 type V = [number, number, number];
