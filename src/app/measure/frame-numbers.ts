@@ -1,10 +1,10 @@
 // The numbers of the frame overlay: one source, read by whoever draws it. Closed it costs nothing: no display callback and no stamps
 // on the chip. Open it has a callback of its own and writes into fixed arrays.
 //
-//   const numbers = new FrameNumbers(session);
+//   const numbers = frameNumbers(session);
 //   numbers.open(); ... numbers.read() a few times a second for the words, gaps / work / spike / head / count for the graph ... numbers.close();
 import { passBuckets, quantileSorted, type PassBucket } from '../bench/stats';
-import type { GpuPassTimingsMs } from '../../engine/frame-telemetry';
+import type { GpuPassTimingsMs } from '../../engine/renderer';
 
 /** What is read of a session: small, so that a test can stand in for it. */
 export interface Watched {
@@ -100,3 +100,4 @@ export class FrameNumbers {
     };
   }
 }
+export const frameNumbers = (session: Watched) => new FrameNumbers(session);

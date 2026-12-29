@@ -1,7 +1,7 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { bodyTraceCode } from '../../src/engine/body/pass';
-import { ORDER, partsKey, readyFor, withParts } from '../../src/engine/body/parts';
-import { PLACES, type Place } from '../../src/engine/body/trace-part.gpu';
+import { ORDER, PLACES, partsKey, readyFor, withParts, type Place } from '../../src/engine/body/parts';
 import { holePart } from '../../src/kinds/black-hole/layer';
 import { ringPart } from '../../src/kinds/ring/ring';
 import { starPart } from '../../src/kinds/star/star';
@@ -9,12 +9,12 @@ import { livingPart } from '../../src/kinds/planet/living/compose';
 import { gasBallPart } from '../../src/engine/body/cut';
 import { fumePart } from '../../src/engine/body/fume';
 import { mixes, parts } from './engine/trace-parts';
-import { codeHash } from '../code-hash';
 
+const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 describe('optional parts of the body trace', () => {
   it('leave no mark when there are none: the text is the one that was seen last', () => {
     // It changes when the trace itself is edited, and then only.
-    expect(codeHash('wgsl', bodyTraceCode())).toBe('c2b1cf8956f491b7');
+    expect(hash(bodyTraceCode())).toBe('0f051fe8816f5e55');
     for (const code of Object.values(mixes())) expect(code).not.toContain('#place');
   });
   it('stand in one written order, however they are asked', () => {

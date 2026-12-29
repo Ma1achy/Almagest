@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { resolveShaderImports } from '../../src/engine/shader-imports';
+import { resolveShaderImports } from '../../src/engine/renderer';
 import { VT_MARCH_WGSL } from '../../src/engine/volume/fill';
 import { marchWith } from '../../src/engine/volume/march-wgsl';
 

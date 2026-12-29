@@ -579,13 +579,12 @@ var<private> puff_rays: array<vec4f, 4>;
 var<private> puff_places: array<f32, 4>;     // brought to this pixel's own ray
 var<private> puff_shares: array<f32, 4>;
 var<private> puff_ends: array<bool, 4>;      // the ray ended on the ball
+// The clouds' heights count from the ball and know no hills: ground higher than a cloud's foot would cut it along a contour. Over a texel so wide that the two are one place the cloud
+// lies on the ground instead; near by a mountain stands through its clouds. Here: up to which ground, km over the ball, each does so.
 var<private> puff_tall: array<f32, 4>;
-var<private> puff_across: f32;
 fn puff_place(i: u32, far: f32, ground: f32) -> f32 { let t = puff_places[i]; if (t < far || ground > puff_tall[i]) { return t; } return far * (1.0 - 1e-5); }
 fn puffs_read(b: Ball, eye: vec3f, d: vec3f, id: vec2u) {
   let across = vec2f(textureDimensions(t_cloud_place));
-  // source: the tangential component of a unit ray at the surface is |eye cross d| / radius. Divide by one cloud texel's angle.
-  puff_across = length(cross(eye, d)) / b.radius * (across.x * view.focal / view.size.x);
   let q = (vec2f(id) + 0.5) / view.size * across - 0.5;
   let low = floor(q);
   let f = q - low;
@@ -603,6 +602,7 @@ fn puffs_read(b: Ball, eye: vec3f, d: vec3f, id: vec2u) {
     puff_shares[i] = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
   }
 }
+// far: km to the surface; 1e29 and more: the open sky.
 fn puffs_before(far: f32, ground: f32) -> Puffs {      // ground: km over the ball that the surface lies
   let sky = far > 1e29;
   var sum = vec4f(0.0);
@@ -612,7 +612,7 @@ fn puffs_before(far: f32, ground: f32) -> Puffs {      // ground: km over the ba
     if (sky && puff_ends[i]) { continue; }
     let w = puff_shares[i];
     all += w;
-    let t = select(puff_places[i], puff_place(i, far, ground), (puff_places[i] - far) * puff_across <= far);
+    let t = puff_place(i, far, ground);
     if (t >= far) { sum.a += w; continue; }
     let v = puff_rays[i];
     sum += w * v;

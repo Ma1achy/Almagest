@@ -202,20 +202,6 @@ fn rm_reach2(q: VtPrim, fp: f32) -> f32 {
   let lim = min(far, q.params.z);
   return lim * lim;
 }
-// A shell too small on the picture for its map is a Gaussian of its light, here as a screen (engine/volume/shaders/sample/screens.wgsl). side2: squared distance the ray passes it at.
-fn rm_is_small(q: VtPrim, fp: f32) -> bool {
-  let row = u32(q.params.x);
-  return vt_tables[row + SHELL_SIZE].x == 0.0 || vt_tables[row].x <= rm_least() * fp * q.params.y;
-}
-fn rm_screen(at: f32, side2: f32, q: VtPrim, fp: f32, lw: f32) {
-  if (side2 > rm_reach2(q, fp)) { return; }
-  let row = u32(q.params.x);
-  let radius = vt_tables[row].x / q.params.y;
-  let soft = 0.25 * fp * fp;
-  light_screen_add(at, side2, radius * radius / 3.0 + soft, lw * lw * vt_tables[row + SHELL_LIGHT].yxzw, 0.0);
-  let smooth_light = vt_tables[row + SHELL_PHASE].w;
-  if (smooth_light > 0.0) { light_screen_add(at, side2, 0.13 * radius * radius + soft, vec4f(0.0), smooth_light * lw * lw); }
-}
 // A shell's light on this span: oc0, dl0: the ray in the system's units from the shell's centre.
 fn rm_shell(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc0: vec3f, dl0: vec3f, ray: VtRay, lw: f32) {
   // Most shells of a node are passed by: out before anything else is worked out.

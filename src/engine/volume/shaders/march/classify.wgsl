@@ -72,9 +72,9 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
     if (sn > 0u && !all_empty) {
       for (var k = 0u; k < sn; k++) {
         let sk = sp_sys[k];
-        let asks = ks_node_asks(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), ray.t0, t, st1, ray.fp0, ray.fp_rate, vt_local_per_world(sk));
-        if (asks == KS_ASKS_PRIM) { return 4u; }
-        if (asks == KS_ASKS_SCREENS) { any_dense = true; }
+        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1, ray.fp0, ray.fp_rate, vt_local_per_world(sk))) {
+          return 4u;
+        }
       }
       if (!any_dense) {
         var cspan: VtSpan;
@@ -174,7 +174,6 @@ fn ks_classify(
             var t = select(hit_a, max(hit_a, g.near + vt_nudge(g.near, reach)), hit_a > g.near);
             var c_node = VT_NONE;
             var any_prims = false;
-            var any_screens = false;
             var any_dense = false;
             for (var it = 0; it < 256; it++) {
               if (t >= hit_b) { break; }
@@ -193,9 +192,7 @@ fn ks_classify(
               if (c_node != VT_NONE) {
                 let nd = vt_nodes[c_node];
                 if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
-                  let asks = ks_node_asks(c_node, ol, dl, g.near, t, t1, g.fp0, g.fp_rate, lw);
-                  if (asks == KS_ASKS_PRIM) { any_prims = true; break; }
-                  any_screens = any_screens || asks == KS_ASKS_SCREENS;
+                  if (ks_node_hits_prim(c_node, ol, dl, t, t1, g.fp0, g.fp_rate, lw)) { any_prims = true; break; }
                   if (!any_dense) {
                     let owner = nd.dust & VT_SLOT_MASK;
                     let kmax = unpack2x16float(nd.kappa).y * lw;
@@ -216,7 +213,6 @@ fn ks_classify(
               t = t1;
             }
             if (any_prims) { cls = 4u; }
-            else if (any_screens) { cls = 3u; }
             else if (any_dense) { cls = 2u; }
             else { cls = 1u; }
           } else {
@@ -227,7 +223,6 @@ fn ks_classify(
     }
   }
   // #place ray_class
-  // #count ray_classed
   ks_wg_cls[li] = ks_pixel_bits(cls, n_hit);
   workgroupBarrier();
   if (li == 0u) {

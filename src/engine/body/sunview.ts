@@ -18,16 +18,13 @@ import sunviewMakeWgsl from './shaders/sunview-make.wgsl?raw';
 import sunviewWgsl from './shaders/sunview.wgsl?raw';
 import { noteFault } from '../../core/spawn';
 import { computePipeline } from '../gpu/pipelines';
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import type { BodyScene } from './scene';
 import type { LandStore } from '../../kinds/planet/land/store';
-import { viewAxes } from './frame';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from './body-frame';
+import { viewAxes, type Bands, type BodyFrame } from './frame';
 import type { CameraState, FlightFrames } from '../../core/camera';
-import { BALL_FLOATS, BallRows, PAIR_FLOATS } from './ball-rows';
+import { BALL_FLOATS, BallRows, PAIR_FLOATS } from './frame';
 import type { V3 } from '../../core/sunlight';
-import { unit, add, dot } from './ground-shadow';
 
 export const SUN_VIEWS = 2, SUN_SHEETS = 3, SUN_CELLS = 256, SHEET_FLOATS = 16, WIDER = 6;
 /** Half the width of the nearest sheet, km: at least NEAR, and this many times the eye's height. */
@@ -40,7 +37,11 @@ export const PIECE_LINES = 32, PIECES = SUN_CELLS / PIECE_LINES;
 const JOB_BYTES = 256;
 /** A shadow is drawn again when the sun has moved by this share of a texel, seen from what throws it as far off as the sheet is wide / 4. */
 const MOVED = 0.5;
+
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const add = (a: V3, b: V3, t = 1): V3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
+const unit = (a: V3): V3 => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** A sheet on the axes of the turning ground, km from the ball's centre. */
 export interface Sheet { way: V3; right: V3; down: V3; at: V3; half: number }
@@ -61,6 +62,14 @@ export function stale(drawn: Sheet | undefined, now: Sheet): boolean {
   const cell = 2 * now.half / SUN_CELLS;
   return Math.abs(dot(add(now.at, drawn.at, -1), drawn.right)) > 0.12 * now.half || Math.abs(dot(add(now.at, drawn.at, -1), drawn.down)) > 0.12 * now.half ||
     Math.hypot(...add(now.way, drawn.way, -1)) * now.half / 4 > MOVED * cell;
+}
+/** Share of a source's light at p that the ground lets by, asked directly: a walk towards the sun over `height` (km over the sphere by the way from the centre). What the sheets are tested against. */
+export function groundOpen(p: V3, way: V3, radiusKm: number, topKm: number, height: (d: V3) => number, step = 0.05): number {
+  for (let t = 0; t < 4 * radiusKm;) {
+    const q = add(p, way, t), r = Math.hypot(...q), up = r - radiusKm; if (up > topKm && dot(q, way) > 0) return 1;
+    const gap = up - height(unit(q)); if (gap < 0) return 0; t += Math.max(gap * 0.5, step);
+  }
+  return 1;
 }
 
 /** Puts a world's own veil into the sheets: `text` defines veil_on (sunview-make.wgsl). */
@@ -85,8 +94,6 @@ export class SunViews {
   }
   get bytes() { return this.sheets.size + this.jobs.size + SUN_CELLS ** 2 * SUN_VIEWS * SUN_SHEETS * 16; }
   /** The number of sheets the next encode() draws. */
-  get count() { return this.drawn.filter(Boolean).length; }
-  get holding() { return !this.refused && !!this.bodyWanted && this.asked && !this.pipe; }
   get due() { return this.late.length; }
   /** The picture is not finished: the shader is being made, or sheets wait for their turn. */
   get waits() { return this.asked && !this.pipe || this.owed > 0; }
@@ -101,16 +108,13 @@ export class SunViews {
     return false;
   }
   private refused = false;
-  private bodyWanted = '';
 
   /** Lays the sheets for the ball of row `row`, or takes them away (-1). `ground`: its row among the grounds, or -1; `pages`: changes whenever finer ground has come; `cut`: nothing of the last picture holds. */
   write(f: BodyFrame, row: number, ground: number, camera: CameraState, frames: FlightFrames, pages: number, cut: boolean): void {
     const out = new Float32Array(this.sheets.size / 4), s = f.order[row]; this.late = []; this.owed = 0;
     const solid = s && (frames.solid ?? []).find(x => x.frame.id.endsWith('/' + s.id));
-    const worldId = solid?.frame.id ?? '';
-    if (this.bodyWanted !== worldId) { this.bodyWanted = worldId; this.refused = false; }
     if (!s || !solid?.ground || this.refused || !this.make()) { this.drawn = []; this.body = ''; this.device.queue.writeBuffer(this.sheets, 0, out); return; }
-    if (this.body !== worldId) { this.drawn = []; this.body = worldId; }
+    if (this.body !== s.id) { this.drawn = []; this.body = s.id; }
     // The picture's right, down and back on the ground's axes: from there to the view and the other way.
     const axes = viewAxes(camera, frames, solid.ground), view = (v: V3): V3 => [dot(axes[0]!, v), dot(axes[1]!, v), dot(axes[2]!, v)], back = (v: readonly number[]): V3 => add(add(axes[0]!.map(x => x * v[0]!) as V3, axes[1]!, v[1]!), axes[2]!, v[2]!);
     const n = f.order.length, R = s.radiusM / 1e3, eye = back(f.eyeKm[row]!.map(x => -x)), look = axes[2]!.map(x => -x) as V3, o = BALL_FLOATS * row + 4 * BallRows.at.pole, pole = unit(back([f.balls[o]!, f.balls[o + 1]!, f.balls[o + 2]!]));
@@ -185,8 +189,6 @@ export class SunviewLayer implements PartLayer {
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.air && !s.planet); }
   wanted(scene: BodyScene) { return SunviewLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 26, resource: { buffer: this.views.sheets } }, { binding: 27, resource: this.views.texture.createView({ dimension: '2d-array' }) }]; }
-  get count() { return this.views.count; }
-  get holding() { return this.views.holding; }
   get waits() { return this.views.waits; }
   write(f: BodyFrame, _bands: Bands, _scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }): void {
     const row = f.order.findIndex(s => s.air), s = f.order[row], close = !!s && !s.planet && Math.hypot(...f.eyeKm[row]!) < CLOSE * s.radiusM / 1e3;

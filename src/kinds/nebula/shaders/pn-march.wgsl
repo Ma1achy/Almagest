@@ -122,17 +122,6 @@ fn pn_globules(first: u32, near: vec3f, v: vec3f, px: f32) -> f32 {
   return sum;
 }
 
-// One too small for its shape, as a screen of light (engine/volume/shaders/sample/screens.wgsl): its star, a point, and its gas.
-const PN_SHAPE_PX: f32 = 3.0;
-fn pn_is_small(q: VtPrim, fp: f32) -> bool { return vt_tables[u32(q.params.x) + PN_SIZE].z <= PN_SHAPE_PX * fp * q.params.y; }
-fn pn_screen(at: f32, side2: f32, q: VtPrim, fp: f32, lw: f32) {
-  let row = u32(q.params.x);
-  let light = vt_tables[row] * (lw * lw);
-  let rms = vt_tables[row + PN_SIZE].y / q.params.y;
-  let soft = 0.25 * fp * fp;
-  light_screen_add(at, side2, soft + 1e-20, vec4f(0.0), light.w);
-  light_screen_add(at, side2, rms * rms / 3.0 + soft, vec4f(light.xyz, 0.0), 0.0);
-}
 fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
   let row = u32(q.params.x);
   let pc = q.params.y;
@@ -148,7 +137,7 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
   let speed = sqrt(vv);
   // The star is a point: a Gaussian as narrow as the pixel allows.
   vt_neb_add(hits, s, ts, dd, soft + 1e-20, speed, vec4f(0.0), light.w);
-  let show = smoothstep(PN_SHAPE_PX, 2.0 * PN_SHAPE_PX, g.z / pc / max(fp, 1e-30));
+  let show = smoothstep(3.0, 6.0, g.z / pc / max(fp, 1e-30));
   if (show < 1.0) {
     let rms = g.y / pc;
     vt_neb_add(hits, s, ts, dd, rms * rms / 3.0 + soft, speed, (1.0 - show) * vec4f(light.xyz, 0.0), 0.0);

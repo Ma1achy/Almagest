@@ -1,5 +1,5 @@
 /** The sun view on the graphics card: when a square must be drawn anew, and with which things. */
-import type { BodyFrame } from '../body/body-frame';
+import type { BodyFrame } from '../body/frame';
 import type { BodyScene } from '../body/scene';
 import { retire } from '../gpu/retired';
 import type { FramesNow, Seen } from '../items';

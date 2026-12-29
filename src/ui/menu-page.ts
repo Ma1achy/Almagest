@@ -7,11 +7,11 @@
 import type { Digicam, PageId } from './digicam';
 import type { Row } from './rows';
 import { cap, meter, METER, room, type Frame, type Laid } from './paint';
-import { draw as sign } from './signs';
+import { draw as sign } from './search-page';
 import { follow, scrollBar } from './scroll-bar';
 import { BLACK, DIM, GREEN, GREY, WHITE, fit, measure, type Dots } from './screen';
 import { commonIn, type Common } from '../universe/common';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 
 /** Pages it draws itself. */
 const OWN: readonly PageId[] = ['menu', 'universe', 'causes', 'universes', 'made'];
@@ -29,43 +29,42 @@ export class MenuPage {
 
   /** The start of a visit: the last view stands behind, where there is one. */
   begin() {
-    const e = this.m.world!, l = e.shelf.left;
-    const u = l?.made ? e.shelf.of(l.made) : undefined;
-    if (l && e.restore(l.view, false, u ? commonIn(u) : undefined)) { e.history.forget(); e.entered = u?.id ?? 0; this.was = true; this.m.mode = e.mode; }
+    const e = this.m.engine!, l = e.shelf.left, u = l && e.shelf.of(l.made);
+    if (l && e.restore(l.view, false, u ? commonIn(u) : undefined)) { e.history.forget(); e.entered = l.made; this.was = true; this.m.mode = e.mode; }
     this.show();
   }
   /** Out of the universe one is in. */
   out() { this.m.universe?.stamp(); this.was = this.inside = true; this.show(); this.m.sound('back'); }
-  private show() { const m = this.m, e = m.world!; this.view = { at: e.saved(), how: e.common, label: `${m.universe!.name()}, ${e.name()}` }; this.away = false; m.rest(); m.hidden = false; m.awake = true; this.shown = true; e.drift(true); m.page = this.root(); m.touch(); }
+  private show() { const m = this.m, e = m.engine!; this.view = { at: e.saved(), how: e.common, label: `${m.universe!.name()}, ${e.name()}` }; this.away = false; m.rest(); m.hidden = false; m.awake = true; this.shown = true; e.drift(true); m.page = this.root(); m.touch(); }
   root() { return { id: 'menu' as const, tab: 0, row: 0, top: 0 }; }
   /** Back to where one was, from where the view has turned to. */
   goOn() {
-    const m = this.m, e = m.world!; if (m.universe?.making) return m.sound('no');
+    const m = this.m, e = m.engine!; if (m.universe?.making) return m.sound('no');
     if (this.away) this.lay(); this.end(() => e.comeBack()); m.sound('ok');
   }
   /** Another scene comes behind the menu; `putBack` brings the first one again. */
   goAway() { this.away = true; }
   putBack() { const go = () => { if (this.away && this.shown) { this.lay(); this.m.touch(); } }; if (!this.away || !this.shown) return; if (this.m.out.hold) this.m.out.hold(go); else go(); }
-  private lay() { const e = this.m.world!, v = this.view!; this.away = false; this.own_ = true; e.drift(false); e.restore(v.at, false, v.how); e.history.forget(); this.own_ = false; e.drift(true); }
+  private lay() { const e = this.m.engine!, v = this.view!; this.away = false; this.own_ = true; e.drift(false); e.restore(v.at, false, v.how); e.history.forget(); this.own_ = false; e.drift(true); }
   /** Into the scene that stands behind the menu now. */
-  goInto() { this.away = false; this.end(() => this.m.world!.comeBack()); }
+  goInto() { this.away = false; this.end(() => this.m.engine!.comeBack()); }
   /** Something else leads into a place: the menu is over. */
-  leave() { if (this.shown && !this.own_) this.end(() => this.m.world!.drift(false)); }
-  private end(then: () => void) { const m = this.m; this.shown = this.away = this.inside = false; then(); m.rest(); m.mode = m.world!.mode; m.touch(); }
+  leave() { if (this.shown && !this.own_) this.end(() => this.m.engine!.drift(false)); }
+  private end(then: () => void) { const m = this.m; this.shown = this.away = this.inside = false; then(); m.rest(); m.mode = m.engine!.mode; m.touch(); }
   /** Esc in the menu itself. */
   back() { if (this.inside) this.goOn(); else this.m.sound('no'); }
 
   // ---------------------------------------------------------------- lines
 
   rows(): Row[] {
-    const m = this.m, e = m.world!, lacking = m.engine ? {} : { text: 'Not in yet', held: true }, U = m.universe!, open = (id: PageId, more = {}) => () => m.open(id, more, true), held = U.making;
+    const m = this.m, e = m.engine!, U = m.universe!, open = (id: PageId, more = {}) => () => m.open(id, more, true), held = U.making;
     return [
       { id: 'go-on', name: this.was ? 'Continue' : 'Start', ...(this.was ? { text: this.away ? this.view!.label : `${U.name()}, ${e.name()}` } : {}), run: () => this.goOn(), held },
       { id: 'universe', name: 'New universe', run: open('universe') },
       { id: 'universes', name: 'Universes', run: open('universes') },
-      { id: 'pictures', name: 'Pictures', run: open('places'), ...lacking },
-      { id: 'settings', name: 'Settings', run: open('settings'), ...lacking },
-      { id: 'about', name: 'About', run: open('settings', { tab: m.tabs({ id: 'settings', tab: 0, row: 0, top: 0 }).indexOf('About') }), ...lacking },
+      { id: 'pictures', name: 'Pictures', run: open('places') },
+      { id: 'settings', name: 'Settings', run: open('settings') },
+      { id: 'about', name: 'About', run: open('settings', { tab: m.tabs({ id: 'settings', tab: 0, row: 0, top: 0 }).indexOf('About') }) },
     ];
   }
   /** The line inside that leads here. */

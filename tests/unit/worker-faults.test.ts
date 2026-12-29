@@ -5,7 +5,7 @@ import { defaultCamera } from '../../src/core/camera';
 import { STORE } from '../../src/core/cube';
 import type { Page } from '../../src/kinds/planet/land/page';
 import { LandStore } from '../../src/kinds/planet/land/store';
-import type { PageJob } from '../../src/kinds/planet/land/work';
+import type { PageJob } from '../../src/kinds/planet/land/worker';
 import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { DustVolume } from '../../src/engine/volume/dust-volume';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
@@ -84,7 +84,7 @@ it('stops waiting for the map of a nebula whose answer cannot be read, and says 
   vi.stubGlobal('Worker', class { constructor() { worker = this as never; } postMessage(j: unknown) { jobs.push(j); } });
   const device = { queue: { writeTexture() {}, writeBuffer() {} } } as unknown as GPUDevice, data = new Float32Array(PN_FLOATS); data.set([0, 0, 0, 0.3, 1, 1, 1, 1]);
   const pn = new VtPn(device, { texture: {}, room() {} } as unknown as VtTiles), eye: [number, number, number] = [0, 0, 0.3 / 1000 / (0.002 * 2.5)];
-  pn.setScene([{ count: 1, data, ids: Uint32Array.of(3), bulge: new Uint8Array(1), pc: 1000, unit: [1, 1, 1] }], 100); pn.choose(null!, [eye], 0.002); pn.maps(null!, [eye], 0.002);
+  pn.setScene([{ count: 1, data, ids: Uint32Array.of(3), pc: 1000, unit: [1, 1, 1] }], 100); pn.choose(null!, [eye]); pn.maps(null!, [eye], 0.002);
   expect(jobs).toHaveLength(1); expect(pn.pending).toBe(1);
   const told = pn.arrived(); worker.onmessageerror!({ type: 'messageerror', preventDefault() {} } as never);
   await told; expect(pn.pending).toBe(0);

@@ -62,7 +62,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   var total: array<vec3f, 10>;
   for (var i = group.x * size + lane; i < end; i += 256u) {
     if (lod_weights[i] <= 0.) { continue; }
-    let light = dust_emit[i].xyz;
+    let light = dust_emit[2u*i].xyz;
     if (all(light == vec3f(0))) { continue; }
     let sp = base_splats[i];
     if (sys != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)) { continue; }
@@ -101,25 +101,11 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   }
 }
 
-// Planetary nebulae share the old stars' places: after the slices, for each galaxy, the band light of those of its bulge, its
-// outer and its inner disc (kinds/nebula/pn-gpu.ts pnSmooth, host.ts smoothNebulae).
-const NEBULAE: u32 = 4u * SLICES * 10u;
-fn nebulae(sys: u32, pop: u32) -> vec3f {
-  let at = NEBULAE + 3u * sys;
-  if (pop == 0u) { return partial_sums[at].xyz; }
-  // Only the accepted look has a spectrum of its own for the inner disc (6 there).
-  let parted = clips[sys].disc.y > 0.;
-  if (pop == 3u) { return partial_sums[at + 1u].xyz + select(partial_sums[at + 2u].xyz, vec3f(0), parted); }
-  if (pop == 6u && parted) { return partial_sums[at + 2u].xyz; }
-  return vec3f(0);
-}
-
 @compute @workgroup_size(10)
 fn spectra_merge(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) k: u32) {
   let sys = group.y;
   var flux = vec3f(0);
   for (var i = 0u; i < SLICES; i++) { flux += partial_sums[(sys*SLICES+i)*10u+k].xyz; }
-  flux += nebulae(sys, k);
   let offset = 32u*sys + select(8u+3u*k, 3u*(k-8u), k >= 8u);
   for (var c = 0u; c < 3u; c++) { peak[offset+c] = bitcast<u32>(flux[c]); }
 }

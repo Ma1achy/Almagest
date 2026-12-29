@@ -43,6 +43,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
       let e = l_mul(l_mul(m_trans, phi), add);
       m_emis += e;
       sg_light(l_show(phi) * l_show(add), tm, detail);
+      dv_moment(e, tm);
     }
     sg_dust(dtau, l_show(step_t), tm);
     m_trans = l_mul(m_trans, step_t);
@@ -51,6 +52,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
       let e = l_mul(m_trans, add);
       m_emis += e;
       sg_light(l_show(add), tm, detail);
+      dv_moment(e, tm);
     }
     return;
   }
@@ -75,23 +77,13 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 }
 
 fn m_glow_colour(tag: u32) -> Light {
-  if (tag == VT_GLOW_YOUNG) { return m_neb_young; }
+  if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
   if (tag >= VT_GLOW_SUM) {
     let m = vt_prims_buf[tag - VT_GLOW_SUM].rows;
-    return m_neb_high * m[0].x + m_neb_h * m[0].y + m_neb_low * m[0].z + m_neb_rim * m[1].x;
+    return l_nebula(0u) * m[0].x + l_nebula(1u) * m[0].y + l_nebula(2u) * m[0].z + l_rim() * m[1].x;
   }
   if (tag >= VT_GLOW_HII) { return hii_lines(tag - VT_GLOW_HII, vec4f(vec3f(1.0), HII_RIM_MEAN)); }
   return l_cluster(tag);
-}
-// Light of each glow of a span, and after them of each nebula: their colours do not change along it.
-var<private> m_glow_lit: array<Light, 24>;
-// After vt_prims_march and m_enter.
-fn m_glow_begin(hits: ptr<function, VtMarchHits>) {
-  for (var i = 0u; i < (*hits).glows; i++) { m_glow_lit[i] = m_glow_colour((*hits).glow[i].tag) * (*hits).glow[i].val; }
-  for (var i = 0u; i < (*hits).nebs; i++) {
-    let g = (*hits).neb[i];
-    m_glow_lit[16u + i] = m_neb_high * g.val.x + m_neb_h * g.val.y + m_neb_low * g.val.z + m_neb_rim * g.val.w + m_neb_young * g.young;
-  }
 }
 // wisp: density structure of the ionised gas here; a region too small or far for its map still shows it.
 // Clusters' light between the last call and t1: a compact complex has a
@@ -101,7 +93,7 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
   for (var i = 0u; i < (*hits).glows; i++) {
     let g = (*hits).glow[i];
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
-    if (at > g.at) { j += m_glow_lit[i] * ((at - g.at) * select(1.0, wisp, g.tag >= VT_GLOW_HII && g.tag != VT_GLOW_YOUNG)); }
+    if (at > g.at) { j += m_glow_colour(g.tag) * (g.val * (at - g.at) * select(1.0, wisp, g.tag >= VT_GLOW_HII && g.tag != VT_GLOW_YOUNG)); }
     if (g.half > 0.0) { j += dv_region_glow(g, (g.begin - g.t) * g.rate, (t1 - g.t) * g.rate); }
     (*hits).glow[i].at = at;
     (*hits).glow[i].begin = t1;
@@ -109,7 +101,9 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
   for (var i = 0u; i < (*hits).nebs; i++) {
     let g = (*hits).neb[i];
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
-    if (at > g.at) { j += m_glow_lit[16u + i] * (at - g.at); }
+    if (at > g.at) {
+      j += (l_nebula(0u) * g.val.x + l_nebula(1u) * g.val.y + l_nebula(2u) * g.val.z + l_rim() * g.val.w + l_nebula(3u) * g.young) * (at - g.at);
+    }
     (*hits).neb[i].at = at;
   }
   // #place neb_light

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { lightLayers } from '../../src/engine/volume/light-layers';
-import { resolveShaderImports } from '../../src/engine/shader-imports';
+import { resolveShaderImports } from '../../src/engine/renderer';
 import { VT_MARCH_WGSL } from '../../src/engine/volume/fill';
 import { marchWith } from '../../src/engine/volume/march-wgsl';
 import { withCarried } from '../../src/engine/volume/carried-wgsl';

@@ -10,8 +10,7 @@ import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
 import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../makers/land/noise';
 import type { V3 } from '../../../core/sunlight';
 import { A, daylight, readAt } from './globe';
-import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
-import { atOnce } from '../../../makers/galaxy/slices';
+import { DEEP_M, growing, livingSheet, type Living, type LivingSheet } from './relief';
 
 /** Width of the lattice, m, about; nodes round a tile that are looked at for water, and how far off water counts, m. */
 const TEXEL_M = 8, ROUND = 12, BANK_M = 30;
@@ -62,59 +61,23 @@ export class Causes {
     const had = this.here; if (had && had.x === x && had.y === y && this.on === face) return had;
     this.on = face; return this.here = this.read(face, x, y);
   }
-  forWood(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null {
-    const h = this.read(face, x, y, takes);
-    if (h) { this.on = face; this.here = h; }
-    return h;
-  }
-  private read(face: number, x: number, y: number): Here;
-  private read(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null;
-  private read(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
+  private read(face: number, x: number, y: number): Here {
     const [u, v] = this.uv(face, x, y), n = CELLS / 2 * 2 ** this.level, X = (u + 1) * n, Y = (v + 1) * n, i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS), t = this.tile(face, i, j);
     const fx = X - i * CELLS, fy = Y - j * CELLS, a = Math.min(CELLS - 1, Math.floor(fx)), b = Math.min(CELLS - 1, Math.floor(fy)), p = fx - a, q = fy - b, o = b * SIDE + a, A = o * MANY, B = A + SIDE * MANY, w0 = (1 - p) * (1 - q), w1 = p * (1 - q), w2 = (1 - p) * q, w3 = p * q, r = (k: number) => t[A + k]! * w0 + t[A + MANY + k]! * w1 + t[B + k]! * w2 + t[B + MANY + k]! * w3;
-    const warmth = r(13), water = r(14), years = r(15);
-    if (takes && !takes(warmth, water, years)) return null;
-    return { x, y, h: r(0), gx: r(1), gy: r(2), T: r(3), wet: r(4), soil: r(5), whole: r(6), snow: r(7), rock: r(8), swing: r(9), bank: r(10), salt: r(11), age: r(12), warmth, water, years, floraA: r(16), floraB: r(17), floraC: r(18), grass: r(19) };
-  }
-  /** Between what the nodes about a box have of some causes: least and most of each. What `at` says in the box lies between. */
-  span(face: number, x0: number, y0: number, x1: number, y1: number, fields: readonly Field[]): { low: number[]; high: number[] } {
-    const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * 2 ** this.level, low = fields.map(() => Infinity), high = fields.map(() => -Infinity);
-    const from = (a: number, b: number) => Math.floor((Math.min(a, b) + 1) * n), to = (a: number, b: number) => Math.floor((Math.max(a, b) + 1) * n) + 1;
-    for (let Y = from(v0, v1); Y <= to(v0, v1); Y++) for (let X = from(u0, u1); X <= to(u0, u1); X++) {
-      const i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS), t = this.tile(face, i, j), o = ((Y - j * CELLS) * SIDE + X - i * CELLS) * MANY;
-      fields.forEach((f, k) => { const v = t[o + F[f]]!; if (v < low[k]!) low[k] = v; if (v > high[k]!) high[k] = v; });
-    }
-    return { low, high };
+    return { x, y, h: r(0), gx: r(1), gy: r(2), T: r(3), wet: r(4), soil: r(5), whole: r(6), snow: r(7), rock: r(8), swing: r(9), bank: r(10), salt: r(11), age: r(12), warmth: r(13), water: r(14), years: r(15), floraA: r(16), floraB: r(17), floraC: r(18), grass: r(19) };
   }
   private tile(face: number, i: number, j: number): Tile {
     if (this.last && this.last[0] === face && this.last[1] === i && this.last[2] === j) return this.last[3];
     const k = `${face},${i},${j}`; let t = this.tiles.get(k);
     if (t) { this.last = [face, i, j, t]; this.tiles.delete(k); this.tiles.set(k, t); return t; }
-    return this.keep(face, i, j, atOnce(this.making(face, i, j)));
-  }
-  private keep(face: number, i: number, j: number, t: Tile): Tile {
-    const k = `${face},${i},${j}`;
-    this.tiles.delete(k); this.tiles.set(k, t); this.last = [face, i, j, t]; if (this.tiles.size > 24) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(k, t = this.make(face, i, j)); this.last = [face, i, j, t]; if (this.tiles.size > 24) this.tiles.delete(this.tiles.keys().next().value!);
     return t;
   }
-  *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
-    const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * 2 ** this.level, at = (u: number) => Math.floor((u + 1) * n / CELLS);
-    for (let j = at(Math.min(v0, v1)); j <= at(Math.max(v0, v1)); j++) for (let i = at(Math.min(u0, u1)); i <= at(Math.max(u0, u1)); i++) {
-      const had = this.tiles.get(`${face},${i},${j}`);
-      this.keep(face, i, j, had ?? (yield* this.making(face, i, j)));
-    }
-  }
-  private *making(face: number, i: number, j: number): Generator<undefined, Tile> {
-    const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, { sheet: s, fill, record } = livingPlaces(w, face, level, x0, y0, W, W);
-    for (let o = 0; o < W * W; o++) { fill(o); if (o % W === W - 1) yield; }
-    record();
-    const t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
-    // source: Earth sea salt reference, 35 g/kg
-    const salinity = w.planet.solution ? w.planet.solution.saltGKg / 35 : 1;
+  private make(face: number, i: number, j: number): Tile {
+    const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, s = livingSheet(w, face, level, x0, y0, W, W), t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
     const bank = banks(s, W, (x, y) => { const u = nodeAt(level, x0 + x), v = nodeAt(level, y0 + y), l = 1 + u * u + v * v; return [texel * Math.sqrt(1 + v * v) / l, texel * Math.sqrt(1 + u * u) / l]; });
     const h = (x: number, y: number) => s.h[y * W + x]!;
-    yield;
-    for (let b = 0; b < SIDE; b++, yield) for (let a = 0; a < SIDE; a++) {
+    for (let b = 0; b < SIDE; b++) for (let a = 0; a < SIDE; a++) {
       const X = a + ROUND, Y = b + ROUND, o = Y * W + X, k = (b * SIDE + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R), P = (c: number, e: number) => scale(direction(face, nodeAt(level, x0 + X + c), nodeAt(level, y0 + Y + e)), R);
       // The way the ground rises, from the differences along the two directions of the face, which are not square to one another.
       const along = add(P(1, 0), scale(P(-1, 0), -1)), across = add(P(0, 1), scale(P(0, -1), -1)), la = Math.hypot(...along), lb = Math.hypot(...across), p1 = (h(X + 1, Y) - h(X - 1, Y)) / la, p2 = (h(X, Y + 1) - h(X, Y - 1)) / lb, c = dot(along, across) / (la * lb), rise = add(scale(along, (p1 - c * p2) / (la * (1 - c * c))), scale(across, (p2 - c * p1) / (lb * (1 - c * c))));
@@ -125,7 +88,7 @@ export class Causes {
       t[k + F.h] = z; t[k + F.gx] = dot(rise, ax.x); t[k + F.gy] = dot(rise, ax.y); t[k + F.T] = C; t[k + F.wet] = wet; const day = daylight(w.planet, d); t[k + F.whole] = g.whole * day; t[k + F.snow] = g.snow; t[k + F.grass] = z < 0 ? 0 : Math.max(g.grass, 0.9 * smooth(0.04, 0.3, dry) * smooth(1, 8, C + 0.32 * swingAt(w, d)) * smooth(1.15, 0.55, g.tan) * (1 - g.snow) * day); t[k + F.rock] = g.rock; t[k + F.swing] = swingAt(w, d);
       // Soil is made by warmth and water, lies on flat ground, and rivers bring more; waves leave none.
       t[k + F.soil] = sat((0.3 + 0.65 * smooth(0.02, 0.4, dry) * smooth(-14, 4, C + 0.32 * t[k + F.swing]!)) * smooth(1.05, 0.4, g.tan) + 0.3 * g.damp) * (z < 6 ? smooth(1.5, 6, z + (bank.sea[o] ? 0 : 6)) : 1);
-      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? sat(salinity * smooth(0, 0.7, near) * Math.exp(-over / 1.5)) : 0;
+      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? smooth(0, 0.7, near) * Math.exp(-over / 1.5) : 0;
       // Years since the wood was felled by wind or fire, in pieces of some hundred metres: chance of an even hazard, with a mean by how often it burns or blows down.
       const burn = fireOf(C, dry), mean = burn > 12 ? Math.min(burn * 1.5, 170) : 170, luck = 0.5 + 0.5 * Math.tanh(1.2 * noise(q[0] / 760, q[1] / 760, q[2] / 760, seed) + 0.3 * noise(q[0] / 240 + 70, q[1] / 240, q[2] / 240, seed));
       const age = t[k + F.age] = Math.max(4, -mean * Math.log(1 - 0.97 * luck)), [px, py] = this.onFace(face, u, v);

@@ -5,7 +5,6 @@
 // Three parts: spheroid, disc (stars over 100 Myr) and young disc. A disc is an
 // exponential, a spheroid a de Vaucouleurs profile, each as Gaussians (Hogg & Lang
 // 2013 give the idea; fitted here, 2 % between 0.2 (0.1) and 4 half-light radii).
-import * as det from '../det';
 import type { Galaxy } from './galaxy';
 import { BAND_NAMES, NB, REDDENING as RED, type Band } from './starlight';
 
@@ -22,7 +21,7 @@ export function sprite(g: Galaxy, cosTilt: number): Sprite {
   for (let q = 0; q < NB; q++) {
     const first = L[q]!, second = L[NB + q]!, rest = second + L[2 * NB + q]! + L[3 * NB + q]!, seen = g.seen[BAND_NAMES[q]!];
     // the youngest shine through their own clouds, the rest through the open disc; together exactly the record's light
-    const buried = Math.min(seen, first * det.exp(-0.4 * Math.LN10 * g.birthAv * RED[q]!)), open = rest > 0 ? (seen - buried) / rest : 0;
+    const buried = Math.min(seen, first * Math.exp(-0.4 * Math.LN10 * g.birthAv * RED[q]!)), open = rest > 0 ? (seen - buried) / rest : 0;
     const old = L[3 * NB + q]! * g.bulge;
     ball[q] = old * open; young[q] = buried + second * open; disc[q] = (rest - second - old) * open;
   }
@@ -40,7 +39,7 @@ export function spriteLight(s: Sprite, band: Band, x: number, y: number, blur = 
   let sum = 0;
   for (const p of s.parts) for (const [share, width] of p.round ? VAUCOULEURS : EXPONENTIAL) {
     const a = (width * p.half) ** 2 + blur * blur, b = (width * p.half * p.axis) ** 2 + blur * blur;
-    sum += p.light[q]! * share / (2 * Math.PI * Math.sqrt(a * b)) * det.exp(-0.5 * (x * x / a + y * y / b));
+    sum += p.light[q]! * share / (2 * Math.PI * Math.sqrt(a * b)) * Math.exp(-0.5 * (x * x / a + y * y / b));
   }
   return sum;
 }

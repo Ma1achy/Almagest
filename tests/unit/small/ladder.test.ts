@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights, sheetView, KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../src/kinds/small/ladder';
+import { LADDERS, aimAt, fieldOf, keyPage, restPage, stepOf, weights } from '../../../src/kinds/small/ladder';
 import { MOLECULE, PLASTID } from '../../../src/kinds/small/leaf';
 import { windowOf } from '../../../src/kinds/small/pages';
 import { poseAt, wayIn, wayOff } from '../../../src/kinds/small/way';
+import { sheetView } from '../../../src/engine/body/small';
 import { u01 } from '../../../src/kinds/small/noise';
+import { KILN_AT, ROD, SODIUM, WATER, type ThingId } from '../../../src/kinds/small/ladder';
 import { pores, stand } from '../../../src/kinds/small/hide';
 import { leafTurn, oil, sliceAt } from '../../../src/kinds/small/kiln';
 import { cut } from '../../../src/kinds/small/brine';

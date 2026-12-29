@@ -21,11 +21,10 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { VT_SHELL_BUILD_WGSL } from '../../src/engine/volume/fill';
 import { PnRows, ShellRows, VT_FRAME_ROWS as F, VT_NODE_WORDS, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/engine/volume/layout';
 import { lightBox, lightRow, SHELL_ATLAS, shapeBox, shapeRow, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/kinds/remnant/maps.gpu';
-import { coarseAt, globuleRows, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/kinds/nebula/pn-gpu';
-import { pnGalaxy } from '../../src/engine/volume/pn-galaxy';
+import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/kinds/nebula/pn-gpu';
 import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
 import { pnTexels } from '../../src/kinds/nebula/pn-map';
-import { fineCentre } from '../../src/engine/volume/prim-source';
+import { fineCentre } from '../../src/engine/volume/prims';
 import type { Shell } from '../../src/kinds/remnant/population';
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
@@ -87,7 +86,7 @@ const pnOrder = pn ? Array.from({ length: pn.count }, (_, i) => i).sort((a, b) =
 const FAR = 30;
 function pnObject(index: number) {
   const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slots3 = pnSlots(), slot = slots3[want.n >= 256 ? 0 : 1]!;
-  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), shown: Float32Array.of(1) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
+  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float64Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
   const z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z), view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
   PnRows.writeSome({ map: { x: slot.x, y: slot.y, n: t.n, m: t.m }, size: { grid: t.rOutPc, rms: t.rmsPc, outer: r, globules: 0 } }, rows);
   const reachPc = t.rOutPc, first = base + VT_PN_ROWS, knots = globuleRows(id, view.map(x => -x * FAR * reachPc / r) as V3, want.n >= 256 ? 2.5 / 1000 / (FAR * reachPc / r) * reachPc / r : 1);

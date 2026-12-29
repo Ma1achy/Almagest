@@ -177,8 +177,9 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
   return col;
 }
 
-// Single-system smooth-mean column over [ta, tb]: exact same physics as vt_sheet_column,
-// a cavity with it (no vt_load / u_dust_field).
+// Prim-free single-system smooth-mean column over [ta, tb]: exact same physics as
+// vt_sheet_column when the span has zero primitives (no vt_cavity, no vt_solar_layer,
+// no vt_load / u_dust_field).
 fn vt_sheet_column_dense1(sys: u32, snode: u32, ray_o: vec3f, ray_d: vec3f, fp0: f32, fp_rate: f32, ta: f32, tb: f32, jitter: f32) -> f32 {
   vt_col_begin();
   vt_sys_row = vt_systems[sys].tables.x;
@@ -202,13 +203,6 @@ fn vt_sheet_column_dense1(sys: u32, snode: u32, ray_o: vec3f, ray_d: vec3f, fp0:
     let n = vt_locate(sys, snode, ph, lv);
     if (n != VT_NONE) { vt_col_halo(th, vt_fetch_dust(n, ph) * vt_halo_mean_exp(sys, za, zb) * vt_halo_fade(sys, dl, hc, ha, hb) * (hb - ha) * length(dl)); }
   }
-  let pm = mix(pa, pb, 0.5);
-  let cv = vt_cavity(snode, pm);
-  var lay = vec4f(0.0);
-  if (cv.blend > 0.0) {
-    lay = (vt_solar_layer(cv, pa.z, dc.hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, dc.hs.h.w) + vt_solar_layer(cv, pb.z, dc.hs.h.w)) * (len / 6.0);
-  }
-  let disc = (dc.tau * (1.0 - cv.blend) + lay) * cv.f;
-  vt_col_disc(mix(ta, tb, dc.s), disc.x + disc.y + disc.z + disc.w);
+  vt_col_disc(mix(ta, tb, dc.s), dc.tau.x + dc.tau.y + dc.tau.z + dc.tau.w);
   return vt_col.disc + vt_col.halo;
 }

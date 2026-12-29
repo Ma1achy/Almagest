@@ -21,13 +21,6 @@ fn gk_law(pull: f32, reach: f32, r2: f32) -> vec3f {
   q *= q;
   return vec3f(pull * inverseSqrt(sqrt(1.0 + q)), max(1.0 - v * sqrt(v), 0.0), q);
 }
-// Whether a ray that passes a cloud at a distance y meets gas that it changed: more than GK_LEAST of its density. |dx/dy| - 1 is
-// less than 2 law.x law.y / y, which falls outward, so what is under it there is under it all the way.
-const GK_LEAST: f32 = 0.005;
-fn gk_shows(pull: f32, reach: f32, y: f32) -> bool {
-  let law = gk_law(pull, reach, y * y);
-  return 2.0 * law.x * law.y > GK_LEAST * y;
-}
 fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
   var o = GkMoved(p0, 1.0, 1.0, 0.0, vec3f(0.0));
   for (var i = 0u; i < gk_n; i++) {
@@ -74,7 +67,7 @@ fn gk_add(c: GkCloud) {
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
   gk_n = 0u;
-  let pr = vt_hii_range(s.node[0]);
+  let pr = vt_prim_range(s.node[0]);
   if (pr.y == 0u) { return; }
   let sys = s.sys[0];
   let ol = vt_to_local(sys, ray.o);
@@ -94,8 +87,8 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
     let near = o + clamp(-dot(o, dl) / dd, s.t0, s.t1) * dl;
     // more.z: how far another cloud can move a point before it meets this one.
     let far = (more.y + more.z) / q.params.y;
-    let l = more.y / q.params.y;
-    if (dot(near, near) < far * far && gk_shows(at.w / q.params.y, l, max(length(near) - more.z / q.params.y, 0.02 * l))) {
+    if (dot(near, near) < far * far) {
+      let l = more.y / q.params.y;
       let y = max(length(near), 0.02 * l);
       let law = gk_law(at.w / q.params.y, l, y * y);
       gk_add(GkCloud(c, at.w / q.params.y, l, row, seat.share * law.x * law.y * law.y / y, seat.share));

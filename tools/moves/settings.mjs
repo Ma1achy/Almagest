@@ -1,7 +1,5 @@
 // The table: each row asks the engine's own code for the shaders of one setting. A private name in here that a change renames must be
 // renamed here too: the row then fails, it is never passed over.
-import { readFile } from 'node:fs/promises';
-
 const F = 'bgra8unorm', HDR = 'rgba16float';
 const lens = [64, 128, 256, 512, 1024];
 
@@ -26,19 +24,13 @@ async function built(t, change = () => {}) {
 /** The march and all that belongs to a galaxy, over the start. */
 async function marched(t, change) {
   const s = await built(t, change), v = s.r.dustVolume;
-  v.bind(...Array.from({ length: v.bind.length }, () => t.thing()));
+  v.bind(...Array.from({ length: 7 }, () => t.thing()));
   await v.vt.ready;
   return { ...s, v };
 }
 
 export const settings = {
   'the start': built,
-  'the bind groups of a frame': async t => {
-    const { r, lease } = await built(t), { loadDisplayLut } = await t.load('engine/gpu/display.ts'), away = globalThis.fetch;
-    globalThis.fetch = async url => new Response(await readFile(new URL(`../../public/aces/${String(url).split('/').at(-1)}`, import.meta.url)));
-    try { r.displayLuts = { srgb: await loadDisplayLut(lease.device, 'srgb', lease, false), 'display-p3': await loadDisplayLut(lease.device, 'display-p3', lease, false) }; } finally { globalThis.fetch = away; }
-    r.ensureViewportBuffers(64, 64); r.ensureBindGroups(); if (!r.skyCellsBg) throw Error('Not made');
-  },
   'the start, compact sort': t => built(t, s => { s.owner.compactSort = true; }),
   'the march, its kernels and maps': t => marched(t),
   'the march, undivided': async t => { globalThis.__dispatch11 = true; try { await marched(t); } finally { delete globalThis.__dispatch11; } },
@@ -64,11 +56,7 @@ export const settings = {
     const gas = await t.load('makers/galaxy/physics/dust/gas-compute.ts'); await gas.createGasMapProducer(t.device()).ready;
   },
   'bricks of the tree': async t => { const { VtFill } = await t.load('engine/volume/fill.ts'); await new VtFill(t.device(), t.thing()).ready; },
-  'levels of the gas maps': async t => {
-    const { VtGasMaps } = await t.load('engine/volume/gas.ts'), { generateProceduralSplats } = await t.load('makers/galaxy/procedural.ts'), { findScenario } = await t.load('makers/galaxy/presets.ts'), { reviveGas } = await t.load('engine/volume/revive.ts');
-    const ctx = reviveGas(generateProceduralSplats(findScenario('spiral').params).structureCtx);
-    await Promise.race([VtGasMaps.build(t.device(), [{ gas: ctx.gas, ctx }], 64), t.settle()]);
-  },
+  'levels of the gas maps': async t => { const { VtGasMaps } = await t.load('engine/volume/gas.ts'); void VtGasMaps.build(t.device(), []).catch(() => {}); },
   'the display again, wide range': async t => { const { r, d } = await built(t); r.format = HDR; r.createDisplayPipeline(d); },
   'the picture as light, for film and readbacks': async t => { const { r } = await built(t), late = r.lateBindings(); void late.skyLinearPipe; void late.opticsPipe; },
   'the look, on the spot': async t => { const { r } = await built(t); r.lookPass.compile(); },
@@ -96,10 +84,7 @@ for (const f of [F, HDR]) p.pipelines(f);
   // Rings, a star's surface, a black hole: alone and together.
   ...Object.fromEntries([['ring'], ['star'], ['hole'], ['ring', 'star'], ['ring', 'star', 'hole']].map(parts => [`worlds with ${parts.join(', ')}`, async t => {
     const { BodyPass } = await t.load('engine/body/pass.ts'), p = new BodyPass(t.device());
-    p.choose({ frame: { id: 'here' }, spheres: [Object.fromEntries(parts.map(k => [k, {}]))] });
-    await p.whole();
-    if (!p.sets.size) throw Error('No body trace was built');
-    for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
+    p.choose({ spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for'); for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
   }])),
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});

@@ -1,4 +1,3 @@
-import { startReport } from '../start-times';
 // The web benchmark engine: the runner's BenchEngine over one RendererSession.
 // Every benchmark scene is a real place in the one universe (places.ts / load-place.ts).
 // Optics modes install Observe-library devices exactly as the device picker does.
@@ -10,8 +9,14 @@ import { NO_FLY_INPUT, type RendererSession } from '../../session/renderer-sessi
 import type { SavedSystem } from '../../session/star-system';
 import type { CameraState } from '../../core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types';
-import { BENCH_FLIGHT_POSES, BENCH_HOLD_POSES, BENCH_REVERSE_POSES, loadUniversePlace, placeTrajectory } from './load-place';
-import type { LoadedPlace } from './loaded-place';
+import {
+  BENCH_FLIGHT_POSES,
+  BENCH_HOLD_POSES,
+  BENCH_REVERSE_POSES,
+  loadUniversePlace,
+  placeTrajectory,
+  type LoadedPlace,
+} from './load-place';
 import { drawnResolution, stillLoading } from './places';
 import type { BenchEngine, EngineFrame, PathFrame } from './runner';
 import { FIXED_OBS, type BenchOptics, type BenchScene } from './scenarios';
@@ -105,6 +110,7 @@ export class SessionEngine implements BenchEngine<CameraState> {
   setOptics(optics: BenchOptics) {
     const s = this.session;
     const keepUniverse = {
+      universeSky: s.obs.universeSky,
       universeAt: s.obs.universeAt,
       universeSeed: s.obs.universeSeed,
       enableDeepField: s.obs.enableDeepField,
@@ -232,6 +238,6 @@ export class SessionEngine implements BenchEngine<CameraState> {
   }
 
   boot() {
-    return {...this.session.boot, ...startReport()};
+    return {...this.session.boot};
   }
 }

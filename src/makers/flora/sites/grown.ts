@@ -25,16 +25,15 @@ import { WANTS } from '../old/place';
 import type { Species } from '../old/grow';
 import { INVENTED, TREES } from '../trees/all';
 import { homeOf, isWild, kindsNear, type Home } from '../trees/wild';
-import { type Borne, breathing, freed, freeing, onTrees, readyOnTree } from './borne';
+import { type Borne, breathing, freed, onTrees } from './borne';
 import { type Cause, closure, litterMass } from './causes/cause';
 import { type Country, earth, rockTone } from './causes/land';
-import { clumps, even, type Wanted } from './causes/points';
+import { clumps, even } from './causes/points';
 import { type Fallen, type Kind, type Recipe, wood } from './causes/stand';
 import { BANDS, litter, type Log, type Sprout } from './floor';
 import type { Grown, Living } from './places';
 import { type Site, type Spot, bell } from './site';
 import { Stems, type Stem, grownFor } from './wood';
-import { atOnce } from '../../../makers/galaxy/slices';
 
 const lerp = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 
@@ -90,22 +89,6 @@ export const LIES = { snow: 2, soil: 5, litter: 6, green: 7, moss: 10, sand: 11,
 interface Load { all: number; /** Of the one that does best. */ best: number; chief: { q: number; k: number }[] }
 /** So many kinds make the colour of a place. */
 const CHIEF = 7;
-const takes = SMALL.map(name => {
-  const W = WANTS[name]!, plant = PLANT[name as keyof typeof PLANT];
-  return Math.min(1, 0.55 * W.n * (W.s ?? 1) ** 2 * Math.min(0.3, plant.reach * plant.reach));
-});
-/** Width of the squares in which a company's ground is told, m; what a wood asks beyond its box (causes/stand.ts `pad`), m, and the causes by which its ground ends. */
-const SQUARE_M = 8, WOOD_PAD_M = 26, ASKED_PAST_M = 24, CAUSES_OF_LAND = ['warmth', 'water', 'years', 'floraA', 'floraB', 'floraC', 'bank'] as const;
-const unsalted = (h: Here) => 1 - 0.9 * smooth(0.1, 0.5, h.salt);
-/** What a small plant needs of its place, each met from 0 to 1. */
-const HERB_NEEDS = {
-  water: (W: (typeof WANTS)[string], h: Here) => bell((h.wet - W.wet[0]) / W.wet[1]),
-  light: (W: (typeof WANTS)[string], light: number) => bell((light - W.light[0]) / W.light[1]),
-  warmth: (W: (typeof WANTS)[string], h: Here) => bell((h.T + 0.1 * (h.swing - SWING) - W.T[0]) / W.T[1]),
-  soil: (h: Here) => smooth(0, 0.2, h.soil),
-  slope: (h: Here) => smooth(1.7, 0.8, Math.hypot(h.gx, h.gy)),
-  salt: (name: string, h: Here) => SALT.has(name) ? h.salt >= 0.08 : h.salt <= 0.35,
-} as const;
 /** All that grows on one planet. Kept as long as its planet's map is; cells ask it through `Ground`, which knows their height. */
 export class Growth {
   readonly causes: Causes; private readonly s: Record<'rag' | 'fine' | 'flora' | 'home' | 'carpet', number>; private readonly stems = new Map<string, Stems<Fallen>>(); private readonly loads = new Map<string, Load>();
@@ -134,145 +117,68 @@ export class Growth {
     }
     return out;
   }
+  /** The share of one of them. */
+  private shareOf(s: Step, h: Here): number {
+    const of = (v: number, k: number) => { const [i, f] = between(v); return k === i ? 1 - f : k === i + 1 ? f : 0; }, bit = (k: number, w: number) => s.flora >> k & 1 ? w : 1 - w, w = of(h.warmth, s.warm);
+    return w && w * of(h.water, s.wet) * of(h.years, s.age) * bit(0, h.floraA) * bit(1, h.floraB) * bit(2, h.floraC);
+  }
   /** Whether trees may stand at a place, 0 to 1, whatever the climate: not in water, on ice, on a wall of rock or the open beach. */
-  open(h: Here): number { return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * unsalted(h); }
+  private open(h: Here): number { return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * (1 - 0.9 * smooth(0.1, 0.5, h.salt)); }
   /** The land as the maker of woods asks it, for one company. */
   private land(face: number, step: Step): Country {
     const c = causeFor(step), seed = childOf(childOf(this.causes.seed, 'community', step.flora), 'stand', ((step.warm + 64) * 64 + step.wet) * 4 + step.age) >>> 8, at = (x: number, y: number) => this.spot(face, x, y);
-    const part = (v: number, k: number) => {
-      const i = Math.floor(v);
-      if (k !== i && k !== i + 1) return 0;
-      const f = smooth(0.34, 0.66, v - i);
-      return k === i ? 1 - f : f;
-    };
-    let climate = 0;
-    const takes = (warmth: number, water: number, years: number) => {
-      climate = part(warmth, step.warm) * part(water, step.wet) * part(years, step.age);
-      return climate > 0;
-    };
     return { cause: c, seed, cover: 1, at, bank: (x, y) => this.causes.at(face, x, y).bank, base: 0, high: (x, y) => this.causes.at(face, x, y).h, ice: () => 0,
-      land: (x, y) => {
-        const h = this.causes.forWood(face, x, y, takes);
-        if (!h || h.bank < 0) return 0;
-        const share = climate * (step.flora & 1 ? h.floraA : 1 - h.floraA)
-          * (step.flora & 2 ? h.floraB : 1 - h.floraB) * (step.flora & 4 ? h.floraC : 1 - h.floraC);
-        const open = this.open(h);
-        return open < 0.02 ? 0 : open * share;
-      } };
-  }
-  /** Where in a box each company has any ground at all (`land`), in squares of the lattice's width: known from its nodes, before any tree is asked. None: null. */
-  private reach(face: number, x0: number, y0: number, x1: number, y1: number): (step: Step) => Wanted | null {
-    const nx = Math.ceil((x1 - x0) / SQUARE_M), ny = Math.ceil((y1 - y0) / SQUARE_M);
-    const spans = Array.from({ length: nx * ny }, (_, k) => { const x = x0 + k % nx * SQUARE_M, y = y0 + Math.floor(k / nx) * SQUARE_M; return this.causes.span(face, x, y, x + SQUARE_M, y + SQUARE_M, CAUSES_OF_LAND); });
-    return step => {
-      const most = new Float64Array(nx * ny), away = new Uint8Array(nx * ny).fill(255), sides = [step.warm, step.wet, step.age];
-      let a = nx, b = ny, c = -1, d = -1;
-      spans.forEach(({ low, high }, k) => {
-        if (high[6]! < 0) return;
-        // As in `land`, where the square suits the company best; a little more, for the rounding.
-        let share = 1.00001;
-        for (let q = 0; q < 3; q++) share *= 1 - smooth(0.34, 0.66, Math.max(low[q]! - sides[q]!, sides[q]! - high[q]!) - 1e-5);
-        for (let q = 0; q < 3; q++) share *= step.flora >> q & 1 ? high[3 + q]! : 1 - low[3 + q]!;
-        if (share <= 0) return;
-        most[k] = share; away[k] = 0; const i = k % nx, j = Math.floor(k / nx); a = Math.min(a, i); b = Math.min(b, j); c = Math.max(c, i); d = Math.max(d, j);
-      });
-      if (c < 0) return null;
-      // Squares from each to the nearest that has some, along the farther axis: there and back.
-      const pass = (from: number, by: number) => { for (let k = from; k >= 0 && k < nx * ny; k += by) { const i = k % nx, j = Math.floor(k / nx); for (const [p, q] of [[by, 0], [-by, by], [0, by], [by, by]] as const) { const m = i - p, n = j - q; if (m >= 0 && n >= 0 && m < nx && n < ny) away[k] = Math.min(away[k]!, away[n * nx + m]! + 1); } } };
-      pass(0, 1); pass(nx * ny - 1, -1);
-      const box = [x0 + a * SQUARE_M, y0 + b * SQUARE_M, x0 + (c + 1) * SQUARE_M, y0 + (d + 1) * SQUARE_M] as const;
-      const at = (x: number, y: number) => Math.floor((y - y0) / SQUARE_M) * nx + Math.floor((x - x0) / SQUARE_M);
-      return { box, most: (x, y) => most[at(x, y)] ?? 0, away: (x, y) => x >= x0 && y >= y0 && x < x0 + nx * SQUARE_M && y < y0 + ny * SQUARE_M ? (away[at(x, y)]! - 1) * SQUARE_M : Math.max(box[0] - x, x - box[2], box[1] - y, y - box[3]) };
-    };
+      land: (x, y) => { const h = this.causes.at(face, x, y), o = this.open(h); return o < 0.02 || h.bank < 0 ? 0 : o * this.shareOf(step, h); } };
   }
   /** Every company of a box mixed, in the order of their names. */
-  private *mixing(face: number, x0: number, y0: number, x1: number, y1: number, large: boolean, minimumBushM: number): Generator<undefined, { stems: Stem[]; fallen: Fallen[] }> {
-    yield* this.causes.ready(face, x0 - WOOD_PAD_M - ASKED_PAST_M, y0 - WOOD_PAD_M - ASKED_PAST_M, x1 + WOOD_PAD_M + ASKED_PAST_M, y1 + WOOD_PAD_M + ASKED_PAST_M);
+  private mixed(face: number, x0: number, y0: number, x1: number, y1: number, large: boolean): { stems: Stem[]; fallen: Fallen[] } {
     const here = new Map<string, Step>(), n = Math.max(2, Math.ceil((x1 - x0) / 16));
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) for (const { step } of this.steps(face, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * j / n)) here.set(nameOf(step), step);
-    const all: { s: Stem; of: number }[] = [], fallen: Fallen[] = [], reach = this.reach(face, x0 - WOOD_PAD_M, y0 - WOOD_PAD_M, x1 + WOOD_PAD_M, y1 + WOOD_PAD_M);
-    for (const [of, [, step]] of [...here].sort((a, b) => a[0] < b[0] ? -1 : 1).entries()) {
-      yield;
-      const r = companyOf(step, this.home); if (!r.kinds.length && !r.bushes?.length) continue;
-      const L = this.land(face, step), wanted = reach(step);
-      if (!wanted) continue;
-      const recipe = large ? {
-        ...r, young: 0, standingOnly: minimumBushM > 0,
-        bushes: r.bushes?.map(k => TREES[k.name]!.H >= minimumBushM ? k : { ...k, share: 0 }),
-      } : r;
-      const W = wood(L, recipe, x0, y0, x1, y1, (x, y, id) => { const u = U(id, 91); return u < wanted.most(x, y) && u < L.land!(x, y); }, wanted);
+    const all: { s: Stem; of: number }[] = [], fallen: Fallen[] = [];
+    [...here].sort((a, b) => a[0] < b[0] ? -1 : 1).forEach(([, step], of) => {
+      const r = companyOf(step, this.home); if (!r.kinds.length && !r.bushes?.length) return;
+      const L = this.land(face, step), W = wood(L, large ? { ...r, young: 0 } : r, x0, y0, x1, y1);
       // The maker thins bushes by light alone: here by their company's share of the ground too.
-      for (const s of W.stems) all.push({ s, of });
+      for (const s of W.stems) if (!s.bush || U(s.id, 91) < L.land!(s.x, s.y)) all.push({ s, of });
       fallen.push(...W.fallen);
-    }
-    yield;
+    });
     // Two companies do not know of one another: of two trees in one place the larger has it. Nobody asks whether that one stands itself, so that the answer hangs on nothing farther off.
-    const G = 12, cells = new Map<number, { x: number; y: number; of: number; size: number; s: Stem }[]>(), size = (s: Stem) => s.S.H * Math.min(1, s.age) ** 0.5;
-    const cellOf = (i: number, j: number) => i * 0x100000 + j;
-    if (here.size > 1) for (const { s, of } of all) if (!s.bush) {
-      const k = cellOf(Math.floor(s.x / G), Math.floor(s.y / G)), l = cells.get(k), one = { x: s.x, y: s.y, of, size: size(s), s };
-      if (l) l.push(one); else cells.set(k, [one]);
-    }
-    for (const l of cells.values()) l.sort((p, q) => q.size - p.size);
-    const stands = ({ s, of }: { s: Stem; of: number }) => {
-      const a = Math.floor(s.x / G), b = Math.floor(s.y / G), own = size(s);
-      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const t of cells.get(cellOf(a + i, b + j)) ?? []) {
-        // Largest first: from here on nobody takes the place of this one.
-        if (t.size < own) break;
-        if (t.of === of || t.size === own && t.s.id <= s.id) continue;
-        const wide = s.bush ? 0.3 + t.s.S.D : Math.min(G, 0.42 * (s.R + t.s.R)), dx = t.x - s.x, dy = t.y - s.y;
-        if (Math.abs(dx) < wide && Math.abs(dy) < wide && Math.hypot(dx, dy) < wide) return false;
-      }
-      return true;
-    };
+    const cells = new Map<string, { s: Stem; of: number }[]>(), G = 12, size = (s: Stem) => s.S.H * Math.min(1, s.age) ** 0.5;
+    if (here.size > 1) for (const e of all) { const k = `${Math.floor(e.s.x / G)},${Math.floor(e.s.y / G)}`, l = cells.get(k); if (l) l.push(e); else cells.set(k, [e]); }
+    const stands = ({ s, of }: { s: Stem; of: number }) => { const a = Math.floor(s.x / G), b = Math.floor(s.y / G); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const t of cells.get(`${a + i},${b + j}`) ?? []) if (t.of !== of && !t.s.bush && Math.hypot(t.s.x - s.x, t.s.y - s.y) < (s.bush ? 0.3 + t.s.S.D : Math.min(G, 0.42 * (s.R + t.s.R)))) { const d = size(t.s) - size(s); if (d > 0 || d === 0 && t.s.id > s.id) return false; } return true; };
     const real = (x: number, y: number, id: number) => U(id, 77) < this.causes.crowds(face, x, y) && this.stays(face, x, y, id);
     return { stems: all.filter(e => real(e.s.x, e.s.y, e.s.id) && (here.size < 2 || stands(e))).map(e => e.s), fallen: fallen.filter(f => real(f.x, f.y, f.id)) };
   }
-  stand(face: number, large = false, minimumBushM = 0): Stems<Fallen> {
-    const k = `${face},${large},${minimumBushM}`; let s = this.stems.get(k);
-    const mixing = (x0: number, y0: number, x1: number, y1: number) => this.mixing(face, x0, y0, x1, y1, large, minimumBushM);
-    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), standTileM(large), 14, mixing));
+  stand(face: number, large = false): Stems<Fallen> {
+    const k = `${face},${large}`; let s = this.stems.get(k);
+    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => this.mixed(face, x0, y0, x1, y1, large), large ? 288 : 96, 14));
     return s;
   }
   /** Share of the sky that the trees leave open, evenly between the maker's cells of a metre. */
   light(face: number, x: number, y: number): number { const s = this.stand(face), a = Math.floor(x - 0.5) + 0.5, b = Math.floor(y - 0.5) + 0.5, p = x - a, q = y - b; return mix(mix(s.light(a, b), s.light(a + 1, b), p), mix(s.light(a, b + 1), s.light(a + 1, b + 1), p), q); }
   /** How well a small plant does at a place, before it shares the ground with others. */
-  thrive(name: string, h: Here, light: number, q = SMALL.indexOf(name)): number {
-    const W = WANTS[name]!;
-    if (!HERB_NEEDS.salt(name, h) || !SALT.has(name) && h.snow > 0.85) return 0;
+  thrive(name: string, h: Here, light: number): number {
+    const W = WANTS[name]!, bare = Math.hypot(h.gx, h.gy);
+    if (SALT.has(name) ? h.salt < 0.08 : h.salt > 0.35 || h.snow > 0.85) return 0;
     // Flower and mat alike have parts of the world and of the hillside where they are at home.
-    const k = HERB_NEEDS.water(W, h) * HERB_NEEDS.light(W, light) * HERB_NEEDS.warmth(W, h) * HERB_NEEDS.soil(h) * HERB_NEEDS.slope(h) * (1 - h.snow);
+    const q = SMALL.indexOf(name), s = this.s.home, home = smooth(-0.25, 0.55, noise(h.x / 270, h.y / 270, q * 1.7, s) + 0.4 * noise(h.x / 3100, h.y / 3100, q * 2.3 + 500, s));
+    const k = bell((h.wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((h.T + 0.1 * (h.swing - SWING) - W.T[0]) / W.T[1]) * smooth(0, 0.2, h.soil) * smooth(1.7, 0.8, bare) * (1 - h.snow);
     // The far ends of a bell are nobody's home.
-    if (k < 0.03) return 0;
-    const s = this.s.home, home = smooth(-0.25, 0.55, noise(h.x / 270, h.y / 270, q * 1.7, s) + 0.4 * noise(h.x / 3100, h.y / 3100, q * 2.3 + 500, s));
-    return (k - 0.03) / 0.97 * (0.06 + 0.94 * home);
+    return k < 0.03 ? 0 : (k - 0.03) / 0.97 * (0.06 + 0.94 * home);
   }
   /** `l`: 1 in the open, 0 under trees. */
   private loadAt(face: number, i: number, j: number, l: 0 | 1): Load {
-    const slot = (i & 7) + 8 * (j & 7) + 64 * l, old = this.near[slot];
-    if (old && old.face === face && old.i === i && old.j === j) return old.value;
-    const k = `${face},${i},${j},${l}`;
-    const value = this.loads.get(k) ?? this.load(face, i, j, l, k);
-    this.near[slot] = { face, i, j, value };
-    return value;
-  }
-  private readonly near: { face: number; i: number; j: number; value: Load }[] = [];
-  private load(face: number, i: number, j: number, l: 0 | 1, k: string): Load {
-    const h = this.causes.at(face, i * 8, j * 8), each = SMALL.map((n, q) => ({ q, k: this.thrive(n, h, l ? 1 : 0.12, q), takes: takes[q]! })).filter(e => e.k > 0);
+    const k = `${face},${i},${j},${l}`; let v = this.loads.get(k); if (v) return v;
+    const h = this.causes.at(face, i * 8, j * 8), each = SMALL.map((n, q) => { const W = WANTS[n]!, p = PLANT[n as keyof typeof PLANT], k_ = this.thrive(n, h, l ? 1 : 0.12); return { q, k: k_, takes: Math.min(1, 0.55 * W.n * (W.s ?? 1) ** 2 * Math.min(0.3, p.reach * p.reach)) }; }).filter(e => e.k > 0);
     // Who does best keeps the ground, and others in so far as they come near it.
     const best = each.reduce((a, e) => Math.max(a, e.k), 0);
-    const v = { best, all: each.reduce((a, e) => a + e.takes * won(e.k, best), 0), chief: each.map(({ q, k: c }) => ({ q, k: c, leaf: won(c, best) * WANTS[SMALL[q]!]!.n * meanOf(SMALL[q]!).leafM2 })).sort((a, b) => b.leaf - a.leaf || a.q - b.q).slice(0, CHIEF).map(({ q, k: c }) => ({ q, k: c })) };
+    v = { best, all: each.reduce((a, e) => a + e.takes * won(e.k, best), 0), chief: each.map(({ q, k: c }) => ({ q, k: c, leaf: won(c, best) * WANTS[SMALL[q]!]!.n * meanOf(SMALL[q]!).leafM2 })).sort((a, b) => b.leaf - a.leaf || a.q - b.q).slice(0, CHIEF).map(({ q, k: c }) => ({ q, k: c })) };
     if (this.loads.size > 20000) this.loads.clear(); this.loads.set(k, v); return v;
   }
   private round(x: number, y: number): { i: number; j: number; w: number }[] { const i = Math.floor(x / 8), j = Math.floor(y / 8), p = x / 8 - i, q = y / 8 - j; return [{ i, j, w: (1 - p) * (1 - q) }, { i: i + 1, j, w: p * (1 - q) }, { i, j: j + 1, w: (1 - p) * q }, { i: i + 1, j: j + 1, w: p * q }]; }
   /** Which share of its places a kind holds that does so well here, `k`: the open ground of a climate is covered by whoever bears it best, however well that is. Never more than all its places. */
   held(face: number, h: Here, light: number): (k: number) => number {
-    const l = sat(light);
-    let all = 0, best = 0;
-    for (const { i, j, w } of this.round(h.x, h.y)) {
-      if (w * l > 0) { const v = this.loadAt(face, i, j, 1); all += w * l * v.all; best += w * l * v.best; }
-      if (w * (1 - l) > 0) { const v = this.loadAt(face, i, j, 0); all += w * (1 - l) * v.all; best += w * (1 - l) * v.best; }
-    }
+    const { x, y } = h, l = sat(light); let all = 0, best = 0; for (const { i, j, w } of this.round(x, y)) for (const [o, m] of [[1, l], [0, 1 - l]] as const) if (w * m > 0) { const v = this.loadAt(face, i, j, o); all += w * m * v.all; best += w * m * v.best; }
     const much = all > 0 ? 1.6 * h.grass * mix(0.45, 1, l) / all : 0; return k => much && k > 0 ? Math.min(1, won(k, best) * much) : 0;
   }
   /** Whether the small patches of a kind have a place, 0 to 1: the plants themselves stand by it, and the ground's colour from afar. */
@@ -286,65 +192,36 @@ export class Growth {
   }
 }
 
-/** All kinds that a tree or bush at a place could be of. */
-export const treesAt = (growth: Growth, face: number, h: Here): readonly Species[] => { const { home } = growth, own = growth.steps(face, h.x, h.y).map(({ step }) => companyOf(step, home)).flatMap(c => [...c.kinds, ...c.first ?? [], ...c.bushes ?? []]).map(k => TREES[k.name]!); return [...own, ...home ? [0, 1, 2].flatMap(layer => kindsNear(home, h.T, h.wet, layer).map(n => TREES[n]!)) : [], ...!home || kinOf(home) > 0.02 ? [...TALL_ONES, ...LOW_ONES] : []].filter((S, i, all) => all.indexOf(S) === i); };
-/** What the needs of a tree and of a small plant get of the ground at a place, beside their niche. */
-export const treeGround = (h: Here) => ({ snow: 1 - h.snow, salt: unsalted(h), 'dry ground': h.whole });
-export const herbNeeds = (name: string, h: Here, light: number) => { const W = WANTS[name]!; return { warmth: HERB_NEEDS.warmth(W, h), water: HERB_NEEDS.water(W, h), light: HERB_NEEDS.light(W, light), slope: HERB_NEEDS.slope(h), soil: HERB_NEEDS.soil(h), salt: Number(HERB_NEEDS.salt(name, h)), snow: 1 - h.snow }; };
-
 /** Height over the world's zero at a point of the lattice, m, and depth of water there: from whoever knows it finest. */
 export interface Level { high(x: number, y: number): number; deep(x: number, y: number): number }
 /** One face's growth as the kinds and the ground's pages ask a place (places.ts `Living`): points on the world's lattice, heights over its zero. */
-const LOOSE = { much: 0.5 };
-export const standTileM = (large: boolean): number => large ? 288 : 96;
-export function thrown(name: string, band: number): { few: boolean; fat: number; per: number } {
-  const dens = WANTS[name]!.n, few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9;
-  return { few, fat, per: few ? dens * 1.5 : dens / (fat * fat) * 1.25 };
-}
-export function stands(name: string, deepM: number): boolean { return name === 'water-lily' ? deepM >= 0.15 && deepM <= WADES[name]! : deepM <= (WADES[name] ?? 0); }
 export class Ground implements Living {
   readonly herbs = HERBS; readonly sheds: readonly string[] = SHEDS; readonly autumn = 0; readonly sky = {};
   readonly view = { eye: [0, 0, 0] as V3, look: [1, 0, 0] as V3, fov: 60 };
-  private readonly loose = new Map<string, Borne[]>();
   constructor(readonly of: Growth, readonly face: number, private readonly level: Level) {}
-  *ready(box: readonly [number, number, number, number], { large = false, minimumBushM = 0, shade = false, padM = 0, borne = false } = {}): Generator<undefined, void> {
-    const [x0, y0, x1, y1] = [box[0] - padM, box[1] - padM, box[2] + padM, box[3] + padM];
-    yield* this.of.causes.ready(this.face, x0, y0, x1, y1);
-    yield* this.of.stand(this.face, large, minimumBushM).ready(x0, y0, x1, y1);
-    if (shade) yield* this.of.stand(this.face).readyLight(...box);
-    if (borne) {
-      for (const t of this.trees(...box)) { yield* readyOnTree(t.stem.S, t.E); yield; }
-      this.loose.set(box.join(), yield* freeing(this.land, LOOSE, ...box));
-    }
-  }
   base(x: number, y: number): number { return this.level.high(x, y); }
   deep(x: number, y: number): number { return this.level.deep(x, y); }
   open(x: number, y: number): number { return this.of.light(this.face, x, y); }
   private get land(): Country { const c = this.of.causes, f = this.face; return { cause: { T: 10, swing: 10, wet: 0.5, soil: 0.8, age: 100 }, seed: c.seed, cover: 1, bank: (x, y) => c.at(f, x, y).bank, base: 0, ice: () => 0, high: (x, y) => this.level.high(x, y), at: (x, y) => ({ ...this.of.spot(f, x, y), z: this.level.high(x, y) }) }; }
-  *trees(x0: number, y0: number, x1: number, y1: number, large = false, minimumBushM = 0, wanted?: (species: string, tree: ReturnType<typeof grownFor>) => boolean): Iterable<Grown> {
-    for (const s of this.of.stand(this.face, large, minimumBushM).in(x0, y0, x1, y1)) {
-      const tree = grownFor(s, undefined, false);
-      if (!wanted || wanted(s.S.name, tree)) yield { x: s.x, y: s.y, z: this.level.high(s.x, s.y) - 0.05, stem: s, ...tree };
-    }
+  *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
+    for (const s of this.of.stand(this.face, large).in(x0, y0, x1, y1)) yield { x: s.x, y: s.y, z: this.level.high(s.x, s.y) - 0.05, stem: s, ...grownFor(s, undefined, false) };
   }
   *plants(q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
-    const name = this.herbs[q]!, W = WANTS[name]!, { of, face } = this, f = BANDS[band]!.thin, { few, fat, per } = thrown(name, band), c = of.causes, s = of.sowing;
+    const name = this.herbs[q]!, W = WANTS[name]!, { of, face } = this, dens = W.n, few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9, per = few ? dens * 1.5 : dens / (fat * fat) * 1.25, c = of.causes, s = of.sowing;
     // Nowhere in the box: known from its corners and middle, by the parts of the wants that change slowly.
     let most = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]] as const) { const h = c.at(face, mix(x0, x1, a), mix(y0, y1, b)); most = Math.max(most, bell(Math.max(0, Math.abs(h.wet - W.wet[0]) - 0.15 - (h.bank < 40 ? 1 : 0)) / W.wet[1]) * bell(Math.max(0, Math.abs(h.T + 0.1 * (h.swing - SWING) - W.T[0]) - 1) / W.T[1])); }
     if (most < 0.02) return;
     for (const t of few ? clumps(s + 40, 600 + q * 3, per, 4.5, Math.max(0.25, W.patch * 0.14), x0, y0, x1, y1) : even(s + 41, 600 + q * 3 + f, per, x0, y0, x1, y1)) {
-      const draw = U(t.id, 1), patch = of.patch(q, t.x, t.y), area = c.crowds(face, t.x, t.y);
-      if (draw > patch * amount * area) continue;
-      const p = of.spot(face, t.x, t.y); if (p.bank < -5) continue; const light = of.light(face, t.x, t.y), k = of.thrive(name, p, light, q);
-      if (k <= 0 || draw > of.held(face, p, light)(k) * patch * amount * area || !of.stays(face, t.x, t.y, t.id)) continue;
-      const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (!stands(name, deep)) continue;
+      const p = of.spot(face, t.x, t.y); if (p.bank < -5) continue; const light = of.light(face, t.x, t.y), k = of.thrive(name, p, light);
+      if (k <= 0 || U(t.id, 1) > of.held(face, p, light)(k) * of.patch(q, t.x, t.y) * amount * c.crowds(face, t.x, t.y) || !of.stays(face, t.x, t.y, t.id)) continue;
+      const deep = p.bank < 12 ? this.level.deep(t.x, t.y) : 0, lily = name === 'water-lily'; if (lily ? deep < 0.15 || deep > WADES[name]! : deep > (WADES[name] ?? 0)) continue;
       // The level over fresh water is the water's: what stands in it has its foot on the bed.
       const z = this.level.high(t.x, t.y) - (lily || !deep ? 0 : deep);
       yield { x: t.x, y: t.y, z: z - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {
-    if (!fine) { yield* onTrees(this.trees(x0, y0, x1, y1)); for (const s of this.loose.get([x0, y0, x1, y1].join()) ?? freed(this.land, LOOSE, x0, y0, x1, y1)) { const h = this.of.causes.at(this.face, s.at[0], s.at[1]); if (h.bank > 0 && U(Math.round(s.at[0] * 64) ^ Math.round(s.at[1] * 64) << 9, 3) < (0.08 + 0.92 * Math.max(smooth(0.6, 0.15, h.soil), smooth(0.25, 0.6, Math.hypot(h.gx, h.gy)))) * this.of.causes.crowds(this.face, s.at[0], s.at[1])) yield s; } }
+    if (!fine) { yield* onTrees(this.trees(x0, y0, x1, y1)); for (const s of freed(this.land, { much: 0.5 }, x0, y0, x1, y1)) { const h = this.of.causes.at(this.face, s.at[0], s.at[1]); if (h.bank > 0 && U(Math.round(s.at[0] * 64) ^ Math.round(s.at[1] * 64) << 9, 3) < (0.08 + 0.92 * Math.max(smooth(0.6, 0.15, h.soil), smooth(0.25, 0.6, Math.hypot(h.gx, h.gy)))) * this.of.causes.crowds(this.face, s.at[0], s.at[1])) yield s; } }
     else { const h = this.of.causes.at(this.face, (x0 + x1) / 2, (y0 + y1) / 2); if (h.salt > 0.05 && h.T > 20) yield* breathing({ ...this.land, water: 0 }, x0, y0, x1, y1); }
   }
   *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { const site: Site = this.land; yield* litter(site, this.of.stand(this.face), 1, x0, y0, x1, y1); }

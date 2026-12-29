@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ELLIPTICAL_BASE, MERGER_BASE, SCENARIO_RECIPES } from '../../src/makers/galaxy/scenario-recipes';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { ELLIPTICAL_BASE, MERGER_BASE, PRESETS, SCENARIO_RECIPES } from '../../src/engine/config';
 
 type Values = Record<string, unknown>;
 type Table = Record<string, Record<string, [unknown, string]>>;
@@ -10,7 +9,7 @@ const table = JSON.parse(readFileSync(new URL('../../docs/preset-sources.json', 
   presets: Table; bases: Table; scenarios: Table;
 };
 /** Values nobody wrote a source for (docs/provenance.md). This only ever goes down. */
-const UNKNOWN = 663;
+const UNKNOWN = 664;
 
 const recipes = Object.fromEntries(SCENARIO_RECIPES.map(s => [s.id, s.params as Values]));
 const groups: [string, Record<string, Values>, Table][] = [

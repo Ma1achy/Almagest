@@ -205,8 +205,9 @@ fn hii_left(k: f32, w: f32, x0: f32, v: f32) -> f32 {
 // Clumping of a region's light (vt_ion_clumps is the thin layer's): dense ionised gas fills a share e of a region this
 // wide (hii-clusters.ts, filling). For lognormal gas ln n then has an rms of sqrt(ln(1/e) / 3), and light, as n^2, goes as
 // the field (ln rms 2.23) to twice that over 2.23. Its mean at a footprint (fp, pc) follows from the measured one of 0.4.
-fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
-  let p = 0.518 * sqrt(-log(clamp(27.0 / (front * front), 0.01, 0.3)));
+fn hii_clumps(phi: f32, fp: f32, front: f32, even: bool) -> f32 {
+  // even: the accepted look, where every region clumps as the thin layer does.
+  let p = select(0.518 * sqrt(-log(clamp(27.0 / (front * front), 0.01, 0.3))), 0.4, even);
   return pow(max(phi, 1e-6), p) * pow(0.55 + 0.45 * fp / (fp + 12.0), -p * (1.0 - p) / 0.24);
 }
 // Which lines shine at a share s of the photons left, at rho of the front's radius, in gas x times as dense as around it.

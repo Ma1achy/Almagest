@@ -195,7 +195,8 @@ export function rewind(x: number, y: number, dk: number, flip: boolean): [number
 
 /**
  * The type a whole drawing is matched to (L999–1001): `kind` when set, else from the bulge, the
- * inclination, dust, flocculence, bar and arms.
+ * inclination (structure predicates: `incE` > 70 and > 78, and L1000's projected flattening, all
+ * in `structureKey`), dust, flocculence, bar and arms.
  */
 export function wholeTypeOf(P: Params, incl: number): string {
   if (P.kind !== 'auto') return P.kind;
@@ -681,6 +682,12 @@ export function vectorRows(
     'sstars',
   ];
   return order.flatMap((a) => by[a] ?? []);
+}
+
+/** GLSL smoothstep. */
+export function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
 /**
