@@ -2,10 +2,14 @@ import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { Answer, AnswerFault } from '../../universe/address/faces';
 import type { PlaceKey } from '../../universe/address/place-key';
 import type { AddressedJourney, JourneyOrder } from '../../journey/ship/gives';
+import type { MapCamera } from './camera';
 
-export interface MapSign { readonly address: string; readonly name: string; readonly kind: string; readonly brightness: number }
 export interface MapViewport { readonly widthPx: number; readonly heightPx: number; readonly most: number }
-export interface MapMark extends MapSign {
+export interface MapMark {
+  readonly address: PlaceKey;
+  readonly name: string;
+  readonly kind: string;
+  readonly brightness: number;
   readonly positionM: Vec3;
   readonly xPx: number;
   readonly yPx: number;
@@ -16,14 +20,17 @@ export interface MapPath { readonly address: PlaceKey; readonly pointsM: readonl
 export interface MapCourse { readonly journey: AddressedJourney; readonly path: MapPath }
 export interface MapPicture {
   readonly address: PlaceKey;
+  readonly camera: MapCamera;
+  readonly ruler: { readonly lengthM: number; readonly px: number };
   readonly marks: readonly MapMark[];
   readonly paths: readonly MapPath[];
   readonly missing: readonly AnswerFault[];
+  readonly coming: readonly string[];
 }
 export interface MapOf {
-  signs(most: number): readonly MapSign[];
-  view(viewport: MapViewport): Answer<MapPicture>;
-  pick(viewport: MapViewport, xPx: number, yPx: number): Answer<MapMark | null>;
+  view(viewport: MapViewport, camera?: MapCamera, overlay?: readonly MapPath[]): Answer<MapPicture>;
+  settle(viewport: MapViewport, camera?: MapCamera): Promise<Answer<MapPicture>>;
+  pick(viewport: MapViewport, xPx: number, yPx: number, camera?: MapCamera): Answer<MapMark | null>;
   course(from: PlaceKey, order: JourneyOrder, most: number): Promise<Answer<MapCourse>>;
 }
 

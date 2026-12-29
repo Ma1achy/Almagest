@@ -18,8 +18,8 @@ import { NONE } from '../../../../src/universe/common';
 import { steps } from '../../../../src/universe/time/clock';
 import { valueOf } from '../../names/value';
 
-// source: tests/unit/universe/ages/journey.test.ts, the seed-one ocean-world catalogue entry.
-const address = '10/297/449/222/0>14/11265/1/0/2';
+// source: star-tree near 10/273/448/247/0 0 0 0 30 5 at seed 1.
+const address = '10/273/448/247/0>14/-1/0/0/16403';
 const moment = 0n;
 const world = { seed: 1, how: NONE };
 const eyeHeightM = 2;
@@ -40,7 +40,7 @@ it('plans an addressed course from the map and samples the same flight at touchd
   const { system } = valueOf(await birth.of({ address, moment }));
   const visit = valueOf(await chart.of({ address, moment }));
   const view = { widthPx: 1920, heightPx: 1080, most: 128 };
-  const picture = valueOf(visit.view(view));
+  const picture = valueOf(await visit.settle(view));
   const parts = valueOf(placeParts(address));
   const planets = system.bodies.filter(body => body.kind === 'planet');
   const targetIndex = planets.findIndex((body, index) => index > 0 && body.make !== 'giant' && body.make !== 'neptune');
@@ -48,6 +48,7 @@ it('plans an addressed course from the map and samples the same flight at touchd
   const from = placeKey({ ...parts, body: origin.id }), to = placeKey({ ...parts, body: target.id });
   const mark = picture.marks.find(mark => mark.address === to)!;
   expect(picture.marks.filter(mark => mark.address === to)).toHaveLength(1);
+  expect(picture.coming).toEqual([]);
   expect(valueOf(visit.pick(view, mark.xPx, mark.yPx))).toEqual(mark);
   expect(valueOf(visit.pick({ ...view, most: 0 }, mark.xPx, mark.yPx))).toBeNull();
   expect(picture.missing).toContainEqual(expect.objectContaining({ kind: 'not-in-yet', face: 'works' }));
@@ -65,7 +66,7 @@ it('plans an addressed course from the map and samples the same flight at touchd
 
   const reader = valueOf(await flight.of({ address: from, moment }));
   const arrived = valueOf(reader.at(journey, end));
-  expect(reader.at({ ...journey, reference: '10/297/449/222/0>14/11266/1/0/2' }, end)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+  expect(reader.at({ ...journey, reference: '10/273/448/247/0>14/-1/0/0/16404' }, end)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
   expect(arrived.piece).toBe('ground');
   expect(arrived.aboardS).toBeGreaterThan(0);
   expect(arrived.aboardS).toBeLessThan(arrived.outsideS);

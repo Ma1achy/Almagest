@@ -2,17 +2,18 @@ import { failed, type Result } from '../../core/result';
 import { defaultCamera } from '../../engine/render/camera/flight/state';
 import { placeParts } from '../../universe/address/place-key';
 import type { VerbAsk, VerbFault } from '../plug/contract';
+import { turned, zoomed, type MapCamera } from './camera';
 
 const use = (say: string): Result<never, Extract<VerbFault, { kind: 'usage' }>> => failed({ kind: 'usage', say });
+const ACTIONS = ['view', 'pick', 'course', 'why'] as const;
 
 export async function mapVerb({ args, flags, address: visited, moment, take, visit }: VerbAsk) {
-  const [action, address = visited, x, y] = args;
-  if (action !== 'view' && action !== 'pick' && action !== 'course') return use('Use map view, pick or course');
-  if (!address) return use('Choose a place key for the map');
-  const parts = placeParts(address);
-  if (!parts.ok) return use('Choose a valid map place key');
+  const [action, address = visited ?? '', x, y] = args;
+  if (!ACTIONS.some(known => known === action)) return use('Use map view, pick, course or why');
+  if (address && !placeParts(address).ok) return use('Choose a valid map place key, or "" for the web of galaxies');
   if (action === 'course' && !x) return use('Give a departure and destination place key');
   if (action === 'pick' && (x === undefined || y === undefined || !Number.isFinite(+x) || !Number.isFinite(+y))) return use('Give the pixel X and Y of the mark');
+  if (action === 'why' && !x) return use('Give the place key of the mark to ask about');
   const face = await take('map');
   if (!face.ok) return face;
   const opened = await face.value.of({ address, moment });
@@ -21,5 +22,19 @@ export async function mapVerb({ args, flags, address: visited, moment, take, vis
   if (action === 'course') return map.course(address, { to: x!, mode: 'coast', land: flags.land !== undefined }, most);
   const camera = visit?.camera() ?? defaultCamera();
   const viewport = { widthPx: Number(flags.width ?? camera.width), heightPx: Number(flags.height ?? camera.height), most };
-  return action === 'pick' ? map.pick(viewport, Number(x), Number(y)) : map.view(viewport);
+  const first = await map.settle(viewport);
+  if (!first.ok) return first;
+  const turnRad = Number(flags.turn ?? 0) * Math.PI / 180, tiltRad = Number(flags.tilt ?? 0) * Math.PI / 180;
+  const stood: MapCamera = turned(zoomed({ ...first.value.camera, ...flags.span !== undefined && { spanM: Number(flags.span) } }, Number(flags.zoom ?? 1)), turnRad, tiltRad);
+  const picture = await map.settle(viewport, stood);
+  if (!picture.ok) return picture;
+  if (action === 'pick') return map.pick(viewport, Number(x), Number(y), stood);
+  if (action === 'view') return picture;
+  const mark = picture.value.marks.find(mark => mark.address === x);
+  return {
+    ok: true as const,
+    value: mark
+      ? { shown: true, mark, rule: `A mark is as wide as the thing on the picture, and at least five pixels; the ${most} widest of those opened are drawn` }
+      : { shown: false, why: 'It is off the picture, inside a place too small on it to be opened, or narrower than the last of the marks in the budget' },
+  };
 }
