@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
+import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/photometric/types';
 import { cameraEye } from '../../../src/core/camera';
 import { places } from '../../../src/universe/systems/orbit';
 import { rig } from '../interface/rig';
 import { len, type V3 } from '../../../src/ui/travel';
 import { luminosity, stars } from '../../../src/universe/systems/record';
-import { MOST_EVER } from '../../../src/engine/body/system';
+import { MOST_EVER } from '../../../src/photometric/body/system';
 
 const DAY = 86400000;
 describe('a system of its own in the engine', () => {
@@ -13,7 +13,7 @@ describe('a system of its own in the engine', () => {
     const { engine, session, run } = rig();
     engine.loadScene('system:7'); expect(engine.record!.spec.seed).toBe(7); expect(engine.system!.spheres.length).toBeLessThanOrEqual(MOST_EVER);
     const moon = engine.record!.bodies.find(b => b.kind === 'moon') ?? engine.record!.bodies.find(b => b.kind === 'planet')!;
-    engine.go(moon.id); run(20); expect(engine.name()).toBe(engine.targets().find(t => t.id === moon.id)!.name); expect(engine.targets().length).toBe(engine.record!.bodies.length);
+    engine.go(moon.id); run(20); expect(engine.name()).toBe(moon.name); expect(engine.targets().length).toBe(engine.record!.bodies.length);
     engine.go('galaxy'); run(20); expect(engine.system).toBeNull(); expect(session.renderer.bodies).toBeNull(); expect(session.starSystem.system).toBeNull();
   });
   it('gives every star of the galaxy its own, and arrives there', () => {

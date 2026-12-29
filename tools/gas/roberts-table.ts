@@ -3,14 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
-import { params } from '../../src/makers/galaxy/physics/data/params';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { params } from '../../src/photometric/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
-const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^import .*\n/gm, '');
-const sha256 = createHash('sha256').update(maker)
+const sha256 = createHash('sha256').update(readFileSync(join(__dirname, 'roberts-table.ts')))
   .update(readFileSync(source)).digest('hex');
 const exe = join(mkdtempSync(join(tmpdir(), 'roberts-')), 'hll');
 execFileSync('c++', ['-std=c++17', '-O3', '-ffp-contract=fast', '-mcpu=native', source, '-o', exe]);
@@ -45,5 +44,5 @@ const rows = jobs.map((_, i) => {
   return JSON.stringify(row.map(x => Number(x.toPrecision(8))));
 });
 console.log({ massError, unconverged, limited });
-writeFileSync(process.argv[2] ?? join(__dirname, 'roberts-table.json'),
+writeFileSync(process.argv[2] ?? 'src/photometric/physics/data/roberts-table.json',
   JSON.stringify({ sha256, axes, massError, unconverged, limited }).slice(0, -1) + ',"rows":[\n' + rows.join(',\n') + ']}\n');

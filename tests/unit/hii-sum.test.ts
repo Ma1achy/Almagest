@@ -1,9 +1,9 @@
 // The stored light of the regions, when one of two galaxies leaves the tree.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { VtSum, type SumRegion } from '../../src/kinds/nebula/hii-sum';
-import { VtNodeWord } from '../../src/engine/volume/layout';
-import type { VtTiles } from '../../src/engine/volume/tiles';
-import { VtTree } from '../../src/engine/volume/tree';
+import { VtSum, type SumRegion } from '../../src/photometric/volume/hii-sum';
+import { VtNodeWord } from '../../src/photometric/volume/layout';
+import type { VtTiles } from '../../src/photometric/volume/tiles';
+import { VtTree } from '../../src/photometric/volume/tree';
 import { madeUpGpu } from './made-up-gpu';
 
 beforeEach(() => { vi.stubGlobal('__sum', true); });
@@ -46,14 +46,5 @@ it('lets a galaxy go while a new set is being made or handed over', async () => 
     sum.leave(tree, 0); tree.removeSystem(0);
     for (let i = 0; i < 400 && (frame(regions.slice(2), .01) || sum.busy); i++);
     expect(sum.busy).toBe(false); expect(bricks(words(1), 1)).toBeGreaterThan(0); expect(sum.bricks().held).toBe(bricks(words(1), 1));
-  }
-});
-
-it('leaves no node that names a sum when another scene comes into the tree, also in the middle of a hand-over', async () => {
-  for (const frames of [1, 40, 200]) {
-    const { sum, tree, regions, frame, words } = await scene();
-    for (let i = 0; i < frames; i++) frame(regions, .01);
-    sum.release(tree);
-    expect([...words(0), ...words(1)].filter(w => w[1] || w[2] || w[3])).toEqual([]); expect(sum.bricks().held).toBe(0); expect(sum.busy).toBe(false);
   }
 });

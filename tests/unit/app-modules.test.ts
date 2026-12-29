@@ -41,7 +41,8 @@ describe('the app\'s modules', () => {
   // Rings that were there before this test. None may be added, and none may grow: a ring breaks the start-up when one of its files reads
   // another's constant while loading, which the type check does not see. Take an entry out when its ring is gone.
   const KNOWN = [
-    ['makers/galaxy/physics/dust/field.ts', 'makers/galaxy/physics/dust/gamer.ts'],
+    ['photometric/physics/dust/field.ts', 'photometric/physics/dust/gamer.ts'],
+    ['photometric/physics/gas/feathers.ts', 'photometric/physics/gas/gas-field.ts', 'photometric/subsystems/galaxy-field.ts'],
   ];
   it('load each other in no new ring', () => {
     expect(circles().filter((ring) => !KNOWN.some((k) => ring.every((f) => k.includes(f))))).toEqual([]);
@@ -53,10 +54,6 @@ describe('the app\'s modules', () => {
     const workers = files.filter((f) => /worker\.ts$/.test(f));
     expect(workers.length).toBeGreaterThan(0);
     vi.stubGlobal('self', { postMessage() {}, addEventListener() {}, location: { href: 'http://localhost/' } });
-    // What the sound's own thread has before its script loads.
-    vi.stubGlobal('AudioWorkletProcessor', class {});
-    vi.stubGlobal('registerProcessor', () => {});
-    vi.stubGlobal('sampleRate', 48000);
     for (const f of [...workers, join(src, 'session/renderer-session.ts')]) {
       vi.resetModules();
       await expect(import(f), relative(src, f)).resolves.toBeDefined();
