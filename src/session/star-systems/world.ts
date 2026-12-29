@@ -2,7 +2,7 @@ import { bond, colour } from '../../engine/simulate/worlds/light/reflect';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { ringPart } from '../../engine/simulate/worlds/system/ring';
 import { isSmallBody, smallBodyOf } from '../../makers/cosmos/small-bodies/population';
-import { STUFF } from '../../makers/cosmos/small-bodies/stuff';
+import { STUFF } from '../../makers/cosmos/small-bodies/substance';
 import { gravity, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import type { Axes } from './placement';
 import { surfaceOf } from './surface';

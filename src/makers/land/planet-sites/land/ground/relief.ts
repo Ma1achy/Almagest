@@ -26,7 +26,7 @@ import { madeHeights } from '../../made/page';
 import type { Planet } from '../../living/record';
 import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type LivingSheet } from '../../living/ground/relief';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
-import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/stuff';
+import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
 
 export interface SmallLand { body: SmallBody; stuff: Stuff }
 

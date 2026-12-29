@@ -9,7 +9,7 @@ import { balance } from '../../../universe/systems/bodies';
 import { formOf, type Form, type SmallBody } from './form';
 import { memberOrbit, type OrbitalCells } from './orbital-cells';
 import { populationNear, type Near } from './population-near';
-import { reflectsOf, STUFF, stuffOf, type Stuff } from './stuff';
+import { reflectsOf, STUFF, stuffOf, type Stuff } from './substance';
 
 // source: Lineweaver & Norman 2010, ice pulls itself round from about 200 km of radius, rock from 250 to 300 km
 const ROCK_LIMIT_M = 2.5e5;

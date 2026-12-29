@@ -16,7 +16,7 @@ import { samplePatch } from '../../../../../src/kinds/land/planet/land/ground/pa
 import { endsOf, groundHeight, sheet, unevenOf, world, type Land } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { PageTable } from '../../../../../src/kinds/land/planet/land/page/table';
 import { formOf, reach, waysRound, type SmallBody } from '../../../../../src/makers/cosmos/small-bodies/form';
-import { stuffOf } from '../../../../../src/makers/cosmos/small-bodies/stuff';
+import { stuffOf } from '../../../../../src/makers/cosmos/small-bodies/substance';
 
 function findTwoLobeComet(): SmallBody {
   for (let i = 0; i < 50; i++) {
