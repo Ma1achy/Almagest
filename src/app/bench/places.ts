@@ -11,9 +11,8 @@ import type { Where } from '../../names/where';
 import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
 import type { Address } from '../../universe/interface';
 import { SCENE_RD } from '../../core/dynamics-units';
-import type { FrameTelemetry } from '../../engine/frame-telemetry';
+import type { FrameTelemetry } from '../../engine/renderer';
 import type { FlightFrames } from '../../core/camera';
-import SURFACE from './surface-places.json';
 
 export const BENCH_PLACE_SET_VERSION = '2026-12-26.2';
 
@@ -67,9 +66,9 @@ function worldAt(number: string) {
 // source: FarStars.ring in the proof tour's disc.
 const SEA = worldAt('UnS 4Q6Q VGG4-ACPJMGG01DED-A5-Z');
 const ROCK = worldAt('UnS 4Q6Q VGG4-MSEJM88000Y-A1-W');
-// source: found by what they must meet, tools/bench/surface-places.ts.
-const standing = ({ lat, lon }: { lat: number; lon: number }) => ({ lat, lon });
-const TREES = standing(SURFACE.plants), GROUND = standing(SURFACE.ground);
+// source: Growth.causes on sunlit land above sea level. The rock faces its star at zero longitude.
+const TREES = { lat: -35, lon: -25 };
+const GROUND = { lat: 0, lon: 0 };
 
 function place(spec: Omit<UniversePlace, 'seed' | 'number' | 'moment'> & { moment?: bigint }): UniversePlace {
   const num = numberOf(spec.where);

@@ -2,10 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
 import { filmCamera } from '../../src/engine/film/camera';
-import { bodyFrame, withoutDiscs } from '../../src/engine/body/frame';
-import { pixelsOf } from '../../src/engine/body/apparent';
-import { BallRows, SourceRows } from '../../src/engine/body/ball-rows';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
+import { BallRows, SourceRows, bodyFrame, pixelsOf, withoutDiscs, type BodyFrame } from '../../src/engine/body/frame';
 import { fedHole, systemFrames, type BodyScene } from '../../src/engine/body/scene';
 import { SYSTEMS } from '../../src/kinds/planet/living/scenes';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';

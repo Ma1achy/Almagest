@@ -2,8 +2,7 @@ import { mpcOf } from '../universe/catalogue';
 import { direction } from '../core/cube';
 import type { Vec3 } from '../universe/interface';
 import { path } from '../universe/systems/orbit';
-import { colourSamples, type Mixed } from './field-colours';
-import { DEFAULT_DEPTH_BAR } from '../kinds/planet/giants/profile';
+import { colourSamples } from './field-colours';
 import type { FieldValue, Limits } from './field';
 import { checkPoint, fieldAnswer, fieldOf, readField } from './fields';
 import { fieldSite, type FieldHost, type FieldPoint } from './field-site';
@@ -30,15 +29,11 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
   if (!Number.isInteger(face) || face < 0 || face > 5) throw new RangeError('Use a cube face from 0 to 5');
   checkPoint(host, centre);
   const samples: (FieldValue | null)[] = [], xyz: number[] = [], ids: string[] = [];
-  const mixes: Mixed[] = [], flows: number[] = [];
-  let geometry = 'points' as 'points' | 'line' | 'page', unit = '';
+  let geometry: 'points' | 'line' | 'page' = 'points', unit = '';
   function add(position: readonly number[], point: FieldPoint, from = host) {
     checkPoint(from, point);
     xyz.push(...position);
-    const site = fieldSite(from, point), value = readField(field, site);
-    samples.push(value);
-    if (field.mix) mixes[samples.length - 1] = value === null ? undefined : field.mix(site);
-    if (field.flow) flows.splice(3 * samples.length - 3, 3, ...value === null ? [0, 0, 0] : field.flow(site) ?? [0, 0, 0]);
+    samples.push(readField(field, fieldSite(from, point)));
   }
   function grid(at: (x: number, y: number) => void) {
     for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) at(2 * i / (side - 1) - 1, 2 * j / (side - 1) - 1);
@@ -94,26 +89,19 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
     case 'belt':
     case 'orbit': {
       unit = 'm';
-      const line = (about: string, orbit: Parameters<typeof path>[2], from: FieldHost) => {
+      const belt = field.shape === 'belt' && host.system()?.belts.find(b => b.id === host.address.belt);
+      const body = field.shape === 'orbit' && host.body();
+      const about = belt ? belt.about : body ? body.about : null;
+      const orbit = belt ? { a: (belt.inner + belt.outer) / 2, e: 0, inc: belt.inc, node: belt.node, peri: 0, phase: 0 }
+        : body ? body.orbit : null;
+      if (orbit && about) {
         geometry = 'line';
         const origin = host.where()!.get(about)!;
         for (const p of path(host.system()!, about, orbit, side * 4)) {
           const systemM = p.map((v, i) => v + origin[i]!) as Vec3;
-          add(systemM, { ...centre, systemM }, from);
+          add(systemM, { ...centre, systemM });
         }
-      };
-      if (field.shape === 'belt') {
-        for (const belt of host.system()?.belts ?? []) {
-          if (host.address.belt && belt.id !== host.address.belt) continue;
-          ids.push(belt.id);
-          line(belt.about, { a: (belt.inner + belt.outer) / 2, e: 0, inc: belt.inc, node: belt.node, peri: 0, phase: 0 },
-            { ...host, address: { ...host.address, belt: belt.id } });
-        }
-        break;
-      }
-      const body = host.body();
-      if (body?.orbit && body.about) line(body.about, body.orbit, host);
-      else if (host.sun()) add(host.where()!.get(host.sun()!.id)!, centre);
+      } else if (field.shape === 'orbit' && host.sun()) add(host.where()!.get(host.sun()!.id)!, centre);
       break;
     }
     default: {
@@ -123,12 +111,9 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
     }
   }
   return {
-    field: id, shape: field.shape, unit: field.unit, state: field.state, geometry, positionUnit: unit,
-    /** Of the system whose metres the positions are. */ seed: unit === 'm' ? host.system()?.spec.seed : undefined, log: field.colour === 'powers of ten', positions: Float64Array.from(xyz), ids,
+    field: id, unit: field.unit, state: field.state, geometry, positionUnit: unit, positions: Float64Array.from(xyz), ids,
     side: geometry === 'page' ? side : 0,
-    flow: field.flow && Float64Array.from({ length: 3 * samples.length }, (_, i) => flows[i] ?? 0),
-    depthBar: field.reads.includes('planet.depthBar') ? centre.depthBar ?? DEFAULT_DEPTH_BAR : undefined,
-    ...colourSamples(field, samples, view.limits, field.mix && mixes),
+    ...colourSamples(field, samples, view.limits),
     pointer: view.pointer && fieldAnswer(host, id, view.pointer),
     eye: view.eye && fieldAnswer(host, id, view.eye),
   };

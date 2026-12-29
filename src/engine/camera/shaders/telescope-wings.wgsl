@@ -1,5 +1,5 @@
 // #import ../../points/shaders/splat-types.wgsl
-// #import ../../volume/shaders/light-planes-float.wgsl
+// #import ../../volume/shaders/light-planes.wgsl
 
 // The far wings of the point spread that the live kernels leave out, for light so strong that they would show: a sun in the
 // picture, or any other source. The bright pixels are listed cell by cell, so a bitten sun keeps its shape; each point of a

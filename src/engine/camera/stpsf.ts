@@ -1,6 +1,5 @@
 // STScI STPSF data 2.3.0. See tools/instrument-audit/stpsf for reduction.
-import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../makers/galaxy/bands.gen';
+import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../config';
 import calibration from '../../generated/stpsf.json' with { type: 'json' };
 import type { PhysicalCameraConfig } from './camera-optics';
 

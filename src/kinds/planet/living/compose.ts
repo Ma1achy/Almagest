@@ -1,6 +1,6 @@
 /** The living ball as an optional part of the body trace (engine/body/parts.ts). A scene without such a ball never asks for it. */
 import { resolveWgslModule } from '../../../engine/gpu/wgsl-modules';
-import type { TracePart } from '../../../engine/body/trace-part.gpu';
+import type { TracePart } from '../../../engine/body/parts';
 import worldWgsl from './shaders/world.wgsl?raw';
 import shadeWgsl from './shaders/shade.wgsl?raw';
 import oldWeatherWgsl from './shaders/old-weather.wgsl?raw';

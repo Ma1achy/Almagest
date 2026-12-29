@@ -1,10 +1,16 @@
-import type { Bench, Listener } from './bench';
+import { framePair } from './frame-pair';
 // The page the command drives (tools/measure/page.html): opens a subject and hands out its raw numbers. Nothing is decided here.
 import { heard } from '../../core/spawn';
-import type { BlockOptions, Raw } from './block';
-import { MOVES, find, type Move, type Scene } from './moves';
-import type { Subject } from './measured.gpu';
-import type { Picture } from './picture-data';
+import { Engine } from './engine';
+import { Toy } from './toy';
+import { Runner, pageStepMs, type BlockOptions, type Raw } from './runner';
+import { MOVES, find, type Move, type Scene } from './scenes';
+import { Tap, tapDevices } from './tap';
+import { drawOffscreen } from './offscreen';
+import { belongs } from './modules';
+import { account } from './timeline';
+import type { Subject } from './subject';
+import type { Picture } from './picture';
 
 type Save = (name: string, base64: string) => Promise<void>;
 async function png(p: Picture): Promise<string> {
@@ -13,14 +19,11 @@ async function png(p: Picture): Promise<string> {
 }
 const refresh = async () => { const t: number[] = []; let last = 0; for (let k = 0; k < 24; k++) { const now = await Promise.race([new Promise<number>(r => requestAnimationFrame(r)), new Promise<number>(r => setTimeout(() => r(NaN), 500))]); if (k) t.push(now - last); last = now; } const m = t.filter(Number.isFinite).sort((a, b) => a - b); return m.length > 10 ? 1000 / m[m.length >> 1]! : null; };
 
-interface Options { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean; resources?: boolean; offscreen: boolean }
-
-async function open<T extends Listener, Book>(o: Options, bench: Bench<T, Book>) {
-  const { Tap, Runner, drawOffscreen, tapDevices, pageStepMs, account, belongs, framePair } = bench;
-  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement, taps: { tap: T; device: GPUDevice }[] = []; canvas.width = o.width; canvas.height = o.height; if (o.offscreen) drawOffscreen();
-  const resources = o.resources ? await bench.resources() : undefined;
+async function open(o: { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean; resources?: boolean; offscreen: boolean }) {
+  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement, taps: { tap: Tap; device: GPUDevice }[] = []; canvas.width = o.width; canvas.height = o.height; if (o.offscreen) drawOffscreen();
+  const resources = o.resources ? new (await import('./frame-resources')).FrameResources() : undefined;
   if (o.tap) tapDevices({ resources }, (tap, device) => { taps.push({ tap, device }); tap.begin(-1); });
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), info = adapter?.info, subject: Subject = await bench.open(o.subject, canvas, o.width, o.height), runner = new Runner(subject);
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), info = adapter?.info, subject: Subject = o.subject === 'toy' ? await Toy.open(canvas) : await Engine.open(canvas, o.width, o.height), runner = new Runner(subject);
   heard(subject.device.lost.then(l => { if (l.reason !== 'destroyed') console.error(`the graphics device was lost: ${l.message}`); }), 'The loss of the device could not be told'); subject.device.addEventListener('uncapturederror', e => console.error(e.error.message));
   runner.tap = taps.find(t => t.device === subject.device)?.tap ?? null; let scene: Scene | null = null;
   const save = (dir: string) => async (name: string, p: Picture) => { const file = `${dir}/${name}.png`; await (globalThis as unknown as { measureSave: Save }).measureSave(file, await png(p)); return file; };
@@ -49,8 +52,8 @@ async function open<T extends Listener, Book>(o: Options, bench: Bench<T, Book>)
       subject.pose(move, n >> 1, n);
       const h = await subject.heat?.();
       if (!h) return null;
-      const { picture } = await import('../../engine/view-picture');
-      const { describeRow } = await import('../../engine/volume/march-work');
+      const { picture } = await import('../../engine/debug-picture');
+      const { describeRow } = await import('../../engine/volume/march-view');
       const frame = runner.tap?.inventory && subject.replay ? await framePair(runner.tap, () => subject.replay!()) : null;
       const steps = picture('steps', h.width, h.height, h.values);
       const s = h.values.sort(), p99 = s[Math.floor(.99 * (s.length - 1))]!;
@@ -62,7 +65,5 @@ async function open<T extends Listener, Book>(o: Options, bench: Bench<T, Book>)
   };
 }
 export type Page = Awaited<ReturnType<typeof open>>;
-declare global { interface Window { measureOpen?: (options: Options) => Promise<Page>; measure?: Page } }
-export function measurePage<T extends Listener, Book>(bench: Bench<T, Book>) {
-  window.measureOpen = async o => window.measure = await open(o, bench);
-}
+declare global { interface Window { measureOpen?: typeof open; measure?: Page } }
+window.measureOpen = async o => window.measure = await open(o);

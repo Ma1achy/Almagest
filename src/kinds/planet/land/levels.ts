@@ -1,6 +1,6 @@
 import { CELLS, STORE, direction, finestLevel, texelM } from '../../../core/cube';
 import { projectView, segment, type LevelMark, type Stroke } from '../../../engine/level';
-import { TEXEL_PX, onView } from './ask';
+import { TEXEL_PX, type GroundView } from './ask';
 import { chosenPages, type Read } from './choose';
 import type { LandStore } from './store';
 import type { PageTable } from './table';
@@ -74,4 +74,8 @@ export function groundMarks(land: LandStore): LevelMark[] {
     }
   }
   return marks;
+}
+
+function onView(v: GroundView, n: readonly number[], radiusKm: number) {
+  return v.axes.map(a => a.reduce((s,x,i) => s + x * (n[i]! * radiusKm - v.eye[i]!), 0));
 }
