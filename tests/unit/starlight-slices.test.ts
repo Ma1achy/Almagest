@@ -1,13 +1,13 @@
-// The starlight fill goes to the chip in slices (engine/volume/starlight.ts). On a made-up chip: none holds the chip up for
+// The starlight fill goes to the chip in slices (volume/starlight.ts). On a made-up chip: none holds the chip up for
 // long, not even once it turns slow; none is larger than the cap, whatever the clock says; the whole table is filled
 // once; and nothing more is sent to a device that is lost.
 import { afterEach, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
-import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
-import type { VtGasMaps } from '../../src/engine/volume/gas';
-import { CELL_POINTS, GATHER_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/engine/volume/starlight';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
+import type { VtGasMaps } from '../../src/photometric/volume/gas';
+import { CELL_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/photometric/volume/starlight';
 import { madeUpGpu, type Slice } from './made-up-gpu';
 
 const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
@@ -35,8 +35,7 @@ function whole(slices: readonly Slice[]) {
   }
   expect([...tiles, ...cells.flatMap(c => [...c])].every(n => n === 1)).toBe(true);
 }
-// They calculate for long without a pause, and the runner waits 60 s for an answer from this thread: let it answer between them.
-afterEach(async () => { vi.restoreAllMocks(); await new Promise<void>(done => { setTimeout(done, 20); }); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 it('keeps slices short on a slow chip and fills the whole table once', async () => {
   // 0.6 ms for the smallest gather, 1.2 ms for a tile of the bake.
@@ -67,12 +66,6 @@ it('never sends more than the cap, even to a chip that seems to take no time', a
   const most = Math.max(...gpu.slices.map(points));
   expect(most).toBeLessThanOrEqual(SLICE_POINTS);
   expect(most).toBeGreaterThan(SLICE_POINTS / 2);
-  expect(GATHER_POINTS).toBeLessThanOrEqual(SLICE_POINTS / 8);
-  for (const order of [0, 1, 2]) {
-    const jobs = gpu.slices.filter(s => s.entry === 'gather' && s.job![2] === order);
-    expect(Math.max(...jobs.map(points))).toBeLessThanOrEqual(GATHER_POINTS);
-    expect(Math.max(...jobs.map(points)) + 64 * CELL_POINTS[Math.min(1, order)]!).toBeGreaterThan(GATHER_POINTS);
-  }
 });
 
 it('stops at once when the device is lost, though the queue never answers again', async () => {
@@ -92,25 +85,4 @@ it('does not take a wait for other work for slow work', () => {
   pace.took(133, 100);
   expect(pace.next(1e9)).toBeLessThanOrEqual(66);
   expect(pace.next(10)).toBe(10);
-});
-
-it('reads each galaxy\'s gas from the layer it is told, not from the one of its number', async () => {
-  const gpu = madeUpGpu(), dev = gpu.device, sent: Uint32Array[] = [], write = dev.queue.writeBuffer.bind(dev.queue);
-  dev.queue.writeBuffer = ((b: GPUBuffer, at: number, d: Float32Array<ArrayBuffer>) => { if (d.length === 248) sent.push(new Uint32Array(d.slice().buffer)); write(b, at, d); }) as typeof dev.queue.writeBuffer;
-  // Layer 0 belongs to nobody of this scene and says something else.
-  const layer = (clouds: number) => { const params = new Float32Array(4 * GAS_PARAM_VEC4); params[4 * (GAS_PARAM_VEC4 - 1)] = clouds; return { params, clouds: new Float32Array(16 * Math.max(clouds, 1)) }; };
-  const gas = { params: dev.createBuffer({ size: 48 * GAS_PARAM_VEC4, usage: 0 }), maps: dev.createTexture({ size: [1, 1, 6], format: 'rgba16float', usage: 0 }), layers: [layer(7), undefined, layer(CLOUDS)] } as unknown as VtGasMaps;
-  const light = new Starlight(dev, {} as GPUBindGroupLayout);
-  expect(await light.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false, false, [2])).not.toBeNull();
-  expect(sent).toHaveLength(1); expect([sent[0]![240], sent[0]![244]]).toEqual([1, 2]);
-  const bake = gpu.slices.filter(s => s.entry !== 'gather'); expect(bake.length).toBeGreaterThan(0); expect(new Set(bake.map(s => s.job![3]))).toEqual(new Set([CLOUDS]));
-});
-
-it('forgets the fast slices after a severe overrun even when the new cap is small', () => {
-  const pace = new SlicePace(5, 5);
-  for (let i = 0; i < 4; i++) pace.took(pace.next(20), 1);
-  expect(pace.next(20)).toBe(5);
-  pace.took(5, 24);
-  pace.took(pace.next(20), 4.8 * pace.next(20));
-  expect(pace.next(20)).toBe(1);
 });

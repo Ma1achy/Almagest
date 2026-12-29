@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { mappedStars } from '../../src/makers/galaxy/scene/hii-clusters';
+import { mappedStars } from '../../src/photometric/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/makers/galaxy/milky-way';
-import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
-import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
-import { params as physics } from '../../src/makers/galaxy/physics/data/params';
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { f16BitsToF32, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
-import sed from '../../src/generated/default_sed_v2.json';
-import { scenarioState } from './scenario-state';
+import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/photometric/milky-way';
+import { findScenario } from '../../src/photometric/presets';
+import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
+import { params as physics } from '../../src/photometric/physics/data/params';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/photometric/types';
+import { f16BitsToF32 } from '../../src/photometric/procedural';
+import sed from '../../src/photometric/default_sed_v2.json';
+import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
-// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
-const p = withGenerator(mw.params, 'measured');
+const p = mw.params;
 const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
 describe('Milky Way scenario', () => {
   it('is the default scene, seen from the Sun toward Sgr A*', () => {
-    const {params, camera, obs} = scenarioState(960, 640);
+    const {params, camera, obs} = defaultSessionState(960, 640);
     expect(params.seed).toBe(p.seed);
     expect(camera.mode).toBe('fly');
     expect(camera.flyPos).toEqual(SUN_POSITION);
@@ -71,9 +71,9 @@ describe('Milky Way scenario', () => {
     const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
     // Galactic longitude increases to the left on the rendered sky.
-    const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
+    const camera = {...defaultSessionState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
-    // The emitter spins about -winding z (makers/galaxy/scene/deformation.ts).
+    // The emitter spins about -winding z (scene/deformation.ts).
     const spin = [0, 0, -(p.winding ?? 1)];
     const velocity = [spin[1]! * SUN_POSITION[2] - spin[2]! * SUN_POSITION[1], spin[2]! * SUN_POSITION[0] - spin[0]! * SUN_POSITION[2], 0];
     const toward90 = galacticDirection(90, 0);
@@ -97,11 +97,41 @@ describe('Milky Way scenario', () => {
     expect(phases.depletion / 1e9).toBeCloseTo(.82, 2);
     expect(physics.depletion).toBe(2.2e9);
   });
+
+  it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
+    const open = (scenarioId?: string, state = defaultSessionState(640, 480)) => {
+      const session = Object.assign(Object.create(RendererSession.prototype), state,
+        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k'}) as RendererSession;
+      if (scenarioId) (session as unknown as {useScenario(s: unknown): void}).useScenario(findScenario(scenarioId));
+      return session;
+    };
+    const session = open('milky_way');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    // Only a galaxy seen from Earth has the Milky Way's stars before it.
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    session.applyPreset('real_m31');
+    expect(session.obs.enableForegroundStars).toBe(true);
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    expect(session.obs.cirrusStrength).toBe(defaultSessionState(640, 480, 'spiral').obs.cirrusStrength);
+    expect(session.camera.mode).toBe('orbit');
+    session.applyPreset('milky_way');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    expect(session.camera.flyPos).toEqual(SUN_POSITION);
+    // A saved link carries the user's own sky toggles; a preset change keeps them.
+    const link = open(undefined, defaultSessionState(640, 480, 'barred'));
+    link.obs.enableForegroundStars = true;
+    link.obs.cirrusStrength = .5;
+    link.applyPreset('spiral');
+    expect(link.obs.enableForegroundStars).toBe(true);
+    expect(link.obs.cirrusStrength).toBe(.5);
+  });
 });
 
 it('draws the far ultraviolet the star formation rate implies', () => {
   // Kennicutt & Evans (2012): log SFR = log(nu L_nu, FUV) - 43.35, over 0.1-0.2 um (ln 2 of nu L_nu).
-  const p = withGenerator(findScenario('milky_way')!.params, 'measured'), g = generateProceduralSplats(p);
+  const p = findScenario('milky_way')!.params, g = generateProceduralSplats(p);
   const w = new Uint32Array(g.splats.buffer, g.splats.byteOffset, g.splats.length);
   const lam = sed.scrubber.wavelength_um as number[], ages = sed.grids.log10_age_yr, solar = sed.scrubber.star_cont[3]!;
   const uv = solar.map(s => lam.reduce((t, l, i) => !i || l >= .2 ? t : t + s[i]! * 2.998e14 * (1 / lam[i - 1]! - 1 / l), 0)

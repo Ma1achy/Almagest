@@ -130,7 +130,8 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   await set(page, 'lensMode', 'quasar_cross');
   await set(page, 'enableLensedSource', false);
   expect(await shown(page, 'sourceOffsetX')).toBe(false);
-  await set(page, 'showOctree', true);
+  await set(page, 'developer', true);
+  await set(page, 'showHierarchyTree', true);
   const snapshot = () => page.evaluate(() => {
     const {params, camera, obs, debug} = window.__galaxyViewer!.getState();
     return JSON.parse(JSON.stringify({params, camera, obs, debug}));
