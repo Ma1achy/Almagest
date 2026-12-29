@@ -1,0 +1,13 @@
+// The old maker's own text (cloud/reef-life 38752a019, photoreal/tools/objects/reef-life/surge.ts). Only where it imports from is changed.
+// The push of waves under water: to and fro near the surface, less with depth (linear wave theory, textbook). A function of place and time only.
+import { type V3, noise } from '../../alien/old/living-ground/kit.ts';
+export interface Swell { /** Height crest to trough, m; period, s; heading, radians; depth of the bed, m. */ H: number; T: number; to: number; bed: number; /** Steady current, m/s. */ drift?: [number, number] }
+/** Wave number from w^2 = g k tanh(k h). */
+export function waveNumber(T: number, h: number, g = 9.81): number { const w2 = (2 * Math.PI / T) ** 2; let k = w2 / g / Math.sqrt(Math.tanh(w2 * h / g)); for (let i = 0; i < 12; i++) { const th = Math.tanh(k * h), f = g * k * th - w2, d = g * th + g * k * h * (1 - th * th); k -= f / d; } return k; }
+/** Greatest speed of the water at height z (0 surface, -bed at the bottom). */
+export const speed = (s: Swell, z: number): number => { const k = waveNumber(s.T, s.bed); return Math.PI * s.H / s.T * Math.cosh(k * Math.max(0, z + s.bed)) / Math.sinh(k * s.bed); };
+/** How far the water has moved at a place and time, m: a main swell and two smaller trains beside it, so no two beats are the same. */
+export function shift(s: Swell, x: number, y: number, z: number, t: number): [number, number] { const o: [number, number] = [0, 0]; for (const [a, q, d, p] of [[0.80, 1, 0, 0], [0.38, 0.73, 0.35, 2.1], [0.26, 1.31, -0.5, 4.4]] as const) { const T = s.T * q, k = waveNumber(T, s.bed), w = 2 * Math.PI / T, c = Math.cos(s.to + d), e = Math.sin(s.to + d), A = a * s.H / 2 * Math.cosh(k * Math.max(0, z + s.bed)) / Math.sinh(k * s.bed), v = A * Math.sin(k * (x * c + y * e) - w * t + p); o[0] += v * c; o[1] += v * e; } return o; }
+/** Bend of something rooted at a place, `tall` high: it follows the water as far as its length and limpness let it, and leans with the current. Length is kept: what goes sideways comes down. */
+export function sway(s: Swell | null, at: V3, tall: number, limp: number, t: number): (p: V3) => V3 { if (!s) return p => p; return p => { const u = Math.max(0, p[2] / tall), lag = 0.25 * u, [dx, dy] = shift(s, at[0], at[1], at[2] + p[2], t - lag), most = limp * tall, d = Math.hypot(dx, dy) + 1e-9, r = most * Math.tanh(d / most), D = s.drift ?? [0, 0], c = Math.min(1, u) ** 1.5, X = (dx / d * r + most * Math.tanh(1.6 * D[0])) * c, Y = (dy / d * r + most * Math.tanh(1.6 * D[1])) * c, sag = p[2] > 0 ? 1 - 0.45 * Math.min(1, (X * X + Y * Y) / (p[2] * p[2] + 1e-9)) : 1; return [p[0] + X, p[1] + Y, p[2] * sag]; }; }
+export const gusty = (x: number, y: number): number => 0.5 + 0.5 * noise(x, y, 0, 5);

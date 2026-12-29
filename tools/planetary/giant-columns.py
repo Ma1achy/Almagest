@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Light of the solved columns of giants for the engine: src/kinds/planet/giants/maps/columns.bin (columns.ts reads it).
+"""Light of the solved columns of giants for the engine: src/photometric/body/giants/maps/columns.bin (columns.ts reads it).
   giant-columns.py light OLD OUT kind [kind ...]   OLD: a checkout of photoreal/tools/objects of cloud/ringed-giants, its columns solved (solve.sh there, about 7 minutes on four cores)
   giant-columns.py pack OUT FILE kind [kind ...]   sums of products, 16 bits a number
 The light is that of globe.py `light` there, before it is summed to X, Y, Z, on 80 by 32 places of the disc."""

@@ -1,14 +1,14 @@
-/** Fire and smoke in the shader (src/engine/body/shaders/fume.wgsl) beside the maker's own numbers for the same rays (fume.old.txt, written by a program over src/makers/made/core, fire.rs, 25 December 2026). */
+/** Fire and smoke in the shader (src/shaders/photometric/body/fume.wgsl) beside the maker's own numbers for the same rays (fume.old.txt, written by a program over src/made/core, fire.rs, 25 December 2026). */
 import { readFileSync } from 'node:fs';
 import { shaders } from '../engine/shaders';
 import { expect, it } from 'vitest';
 import { fumesNow } from '../../../src/engine/surface/fume';
 import type { Seen } from '../../../src/engine/items';
-import { FUME, FUME_AT } from '../../../src/engine/body/fume';
+import { FUME, FUME_AT } from '../../../src/photometric/body/fume';
 import { able, runNative } from './native';
 
 const BANDS = { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]] as [number, number][][], z: 0 };
-const wgsl = readFileSync(new URL('../../../src/engine/body/shaders/fume.wgsl', import.meta.url), 'utf8').split('fn fume_dice(')[0]!;
+const wgsl = readFileSync(new URL('../../../src/shaders/photometric/body/fume.wgsl', import.meta.url), 'utf8').split('fn fume_dice(')[0]!;
 const code = `struct AirData { mist: vec4f, store: array<u32> }
 @group(0) @binding(0) var<storage, read> air: AirData;
 @group(0) @binding(1) var<storage, read> asked: array<vec4f>;
@@ -20,7 +20,7 @@ ${wgsl}
   switch (f.sort) { case 4u: { h = fume_jet(f.data, o, d, 1e9, a, 0.5, s); } case 5u: { h = fume_smoke(f.data, o, d, 1e9, a, 0.5, s); } case 6u: { h = fume_entry(f.data, o, d, 1e9, a, 0.5); } default: { h = fume_torch(f.data, o, d, 1e9, 0.5); } }
   out[2u * id.x] = vec4f(h.light, h.near); out[2u * id.x + 1u] = vec4f(h.left, 0.0);
 }`;
-/** Smoke behind the grid of a cloud, as it lies in the air's one open list (engine/body/air-buffer.ts). */
+/** Smoke behind the grid of a cloud, as it lies in the air's one open list (body/air-buffer.ts). */
 const GAS = 4096, held = (head: Uint32Array, words: Uint32Array) => { const air = new Uint32Array(4 + GAS + FUME_AT + words.length).fill(0x7fc00000, 4, 4 + GAS); new Float32Array(air.buffer)[3] = GAS; air.set(head, 4 + GAS); air.set(words, 4 + GAS + FUME_AT); return air; };
 const blocks = readFileSync(new URL('./fume.old.txt', import.meta.url), 'utf8').split(/^(?=fume )/m).filter(Boolean).map(b => { const l = b.trim().split('\n'), [, name, hex] = l[0]!.split(' '); return { name: name!, words: Uint32Array.from(hex!.match(/.{8}/g)!, h => parseInt(h, 16)), light: l[1]!.split(' ').slice(1).map(Number), rays: l.slice(2).map(r => r.split(' ').map(Number)) }; });
 it.skipIf(!able).each(blocks)('$name burns as its maker had it', ({ name, words, light, rays }) => {
@@ -52,6 +52,6 @@ it.skipIf(!able).each(blocks.filter(b => b.words[0] === 5))('$name throws its sh
 }, 300_000);
 it('takes light from ground, water and things alike', () => {
   const all = Object.entries(shaders()).filter(([n]) => n.includes('fume')), calls = (t: string, from: string) => t.split(from).length - 1;
-  for (const [n, t] of all) expect(calls(t, 'fume_shade(') - 1, n).toBe((t.includes('fn land_light(') ? 1 : 0) + (t.includes('fn item_light(') ? 1 : 0) + (t.includes('fn cloud_over(') && t.includes('mist_depth(there, o.ways[k]') ? 1 : 0));
+  for (const [n, t] of all) expect(calls(t, 'fume_shade(') - 1, n).toBe((t.includes('fn land_light(') ? 1 : 0) + (t.includes('fn item_light(') ? 1 : 0) + (t.includes('fn cloud_over(') && t.includes('o.beams[k] *= view_share(') ? 1 : 0));
   expect(all.some(([, t]) => t.includes('o.beams[k] *= fume_shade('))).toBe(true);
 });
