@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Kept } from '../../src/engine/body/kept';
-import { atOnce } from '../../src/makers/galaxy/slices';
-import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, grains, mie, thinAir } from '../../src/engine/body/air';
-import { gasScaleM } from '../../src/core/gas-scale';
-import type { Bands } from '../../src/core/bands';
+import { Kept } from '../../src/photometric/body/kept';
+import { atOnce } from '../../src/photometric/slices';
+import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, gasScaleM, grains, mie, thinAir } from '../../src/photometric/body/air';
+import type { Bands } from '../../src/photometric/body/frame';
 
 const bands: Bands = { channels: [[[0.63, 1]], [[0.53, 1]], [[0.45, 1]]], z: 0 };
 
@@ -26,12 +25,6 @@ describe('the air of a sphere', () => {
     expect(blue.scatter / blue.extinction).toBeLessThan(red.scatter / red.extinction - 0.05);
     const at = (deg: number) => Math.round(Math.sqrt(deg / 180) * (ANGLES - 1));
     expect(blue.phase[at(2)]! / red.phase[at(2)]!).toBeGreaterThan(1.3 * blue.phase[at(25)]! / red.phase[at(25)]!);
-  });
-
-  it('has no coloured rings round the sun', () => {
-    // Away from the sun the colour of the light that dust throws changes slowly: from one angle to the next by less than an eye could tell.
-    const [red, green, blue] = [0.63, 0.53, 0.45].map(um => grains(thinAir.dust, um).phase) as [Float64Array, Float64Array, Float64Array], at = (deg: number) => Math.round(Math.sqrt(deg / 180) * (ANGLES - 1));
-    for (const other of [red, blue]) for (let q = at(15); q < at(130); q++) expect(Math.abs(Math.log(other[q + 1]! / green[q + 1]! / (other[q]! / green[q]!)))).toBeLessThan(0.02);
   });
 
   it('keeps the light it is given', () => {

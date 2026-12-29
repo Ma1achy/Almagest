@@ -2,13 +2,12 @@
 // interface but its bar, can be stopped at any time and hands over its
 // report as a file. Everything stays on this device.
 
-import { heard } from '../core/spawn';
 import { gaveUp } from './say';
-import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../app/bench/runner';
-import { BrowserHost } from '../app/bench/browser-host';
-import { SessionEngine } from '../app/bench/session-engine';
-import { SUITES, findSuite, restrictSuite } from '../app/bench/scenarios';
-import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../app/bench/schema';
+import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
+import { BrowserHost } from '../bench/browser-host';
+import { SessionEngine } from '../bench/session-engine';
+import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
+import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
 import { downloadBlob } from './download';
 import type { Digicam } from './digicam';
@@ -76,13 +75,13 @@ async function holdScreen(): Promise<{release(): void}> {
     try { lock = await nav.wakeLock?.request('screen') ?? null; } catch { lock = null; }
   };
   // The system drops the lock when the page is hidden; take it again on return.
-  const again = () => { if (held && !document.hidden) heard(request(), 'The screen could not be kept on'); };
+  const again = () => { if (held && !document.hidden) void request(); };
   document.addEventListener('visibilitychange', again);
   await request();
   return {release() {
     held = false;
     document.removeEventListener('visibilitychange', again);
-    lock?.release().catch(() => { /* It is let go in any case. */ });
+    void lock?.release().catch(() => {});
   }};
 }
 
@@ -153,8 +152,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
         cancelled: () => cancelled,
         onProgress: p => {
-          // Started from a link or after a reload, the suite draws before the page's own first picture has come to rest.
-          if (p.run > 0 || /(flight|hold)$/.test(p.stage)) ui.reveal();
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
@@ -182,7 +179,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     if (abortReason && !cancelled) {
       // Nothing can be drawn: the message stays, with the file to take along before the browser is closed.
       ui.fault = ended = {text: abortReason, label: 'Save report', retry: () => save(report)};
-      ui.console.error(abortReason, { label: 'Save report', act: () => save(report), actionId: 'bench-report' });
       ui.touch(); draw();
       return;
     }
@@ -190,22 +186,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     ui.wake();
     ui.tell(`${report.cancelled ? 'Stopped' : 'Done'}: ${report.summary.ok} of ${report.summary.runs}, file saved`, report.completed ? 'green' : 'amber', 8000);
     draw();
-  }
-
-  /** begin(), for who does not wait for it. An error of our own ends it: that is said, and what was measured can still be saved. */
-  function launch(...of: Parameters<typeof begin>) {
-    const before = state.report;
-    heard(begin(...of).catch((error: unknown) => {
-      state.running = false; ui.running = null;
-      const report = state.report === before ? null : state.report;
-      if (report) {
-        ui.fault = ended = {text: 'The benchmark broke off. Its report can be saved.', label: 'Save report', retry: () => save(report)};
-        ui.console.error('The benchmark broke off. Its report can be saved.', { label: 'Save report', act: () => save(report), actionId: 'bench-report' });
-      }
-      else ui.console.error('The benchmark broke off');
-      ui.touch(); draw();
-      throw error;
-    }), 'The benchmark ended in an error');
   }
 
   // A checkpoint means this tab reloaded mid-suite, on purpose or because the
@@ -228,7 +208,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     const start = performance.now();
     // It counts as running from here on: until it has ended, the page reloads only when the benchmark says so (app/boot.ts).
     state.running = true;
-    const go = (reason?: string) => { state.running = false; launch(saved.suite, saved, reason); };
+    const go = (reason?: string) => { state.running = false; void begin(saved.suite, saved, reason); };
     show('Going on after a reload', 0);
     let asked = 0, since = start;
     const ready = () => {
@@ -240,6 +220,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);
-  } else if (flag && SUITES.some(x => x.id === flag)) requestAnimationFrame(() => launch(flag));
-  return {suites: SUITES.map(x => [x.id, x.label] as [string, string]), run: (id: string) => launch(id)};
+  } else if (flag && SUITES.some(x => x.id === flag)) requestAnimationFrame(() => void begin(flag));
+  return {suites: SUITES.map(x => [x.id, x.label] as [string, string]), run: (id: string) => void begin(id)};
 }
