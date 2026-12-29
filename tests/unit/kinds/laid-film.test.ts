@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { filmBy } from '../../../src/makers/craft/laid/kind';
+import { filmBy } from '../../../src/craft/laid/kind';
 import { jointed, turned } from '../../../src/engine/joints';
 
 type V3 = [number, number, number];

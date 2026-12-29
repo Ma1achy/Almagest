@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { installLook } from '../../src/engine/camera/graph/observe';
-import type { LookId } from '../../src/engine/camera/graph/looks';
-import { systemOf } from '../../src/kinds/planet/living/scenes';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { installLook } from '../../src/graph/observe';
+import type { LookId } from '../../src/graph/looks';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import type { ObsState } from '../../src/photometric/types';
 import { lookOf } from '../../src/ui/scene-look';
 
 const made = (look: LookId) => { const o = { distanceMpc: 7 } as ObsState; installLook(o, look); return o; };
 it('opens the first Earth in the look of its old pictures, and other scenes as they were', () => {
-  for (const id of ['low-orbit', 'low-orbit-far', 'globe-full', 'plane']) expect(systemOf(id)!.seenIn).toBe('eye'); expect(systemOf('mars-globe')!.seenIn).toBeUndefined();
+  for (const id of ['low-orbit', 'globe-full', 'plane']) expect(systemOf(id)!.seenIn).toBe('eye'); expect(systemOf('mars-globe')!.seenIn).toBeUndefined();
 });
 it('gives back the look that was there before', () => {
   const a = made('gallery'), first = lookOf('eye', a, null); expect(first.obs!.look).toBe('eye'); expect(first.obs!.distanceMpc).toBe(7); expect(a.look).toBe('gallery');

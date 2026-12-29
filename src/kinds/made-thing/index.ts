@@ -1,14 +1,62 @@
-export * from './world';
-import { madeThing as world } from './world';
-import { drawnKind } from '../../engine/kind';
+/**
+ * Whatever the makers of stations, cities in space, craft and instruments make (src/made): one kind, for they all lay triangles of numbered stuffs. Its far levels are the same
+ * triangles, fewer (src/made/core/src/less.rs). Colours, seams and wear are the makers' own law (src/made/skin.wgsl).
+ */
+import { kind, type Item } from '../../engine/kind';
 import { RowLayout } from '../../engine/rows';
-import skin from '../../makers/made/skin.wgsl?raw';
-import { PIECE_ROW, ROW } from '../../makers/made/things';
+import skin from '../../made/skin.wgsl?raw';
+import { MADE_MAKER, NoScene, TRIANGLE, trianglesOf } from '../../made/core';
+import { faceOf } from '../../photometric/body/land/cube';
+import type { LaidRecord } from '../../photometric/body/scene';
+import { PIECE_ROW, ROW, bandOf, fixedOf, madeItems, spotValues, type MadeThing, type Spot } from '../../made/things';
 import wgsl from './made.wgsl?raw';
-import veil from './veil.wgsl?raw';
+
+/** Its width over the cell of each level that is made; 0: every triangle. */
+const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
+const cellOf = (t: MadeThing, l: number) => CELLS[l] ? t.spanM / CELLS[l]! : 0;
+const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] || FINEST);
+/** The same for all things that have this run: made once. */
+const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM }).get(k)!; };
+interface Asked { line: string; shape: number; from: number; to: number; spanM: number }
+const run = (l: number) => (q: Asked) => { const words = trianglesOf(q.line, q, CELLS[l] ? q.spanM / CELLS[l]! : 0), n = words.length / TRIANGLE; return { index: Uint32Array.from({ length: 3 * n }, (_, i) => i), words }; };
 
 const row = new RowLayout(ROW), piece = new RowLayout(PIECE_ROW, 1), of = (r: RowLayout<any>, name: string) => `${r.fields.find(f => f.name === name)!.at}u`;
-const WORDS = { MADE_STUFF: of(row, 'a0'), MADE_BAND: of(row, 'r0'), MADE_DYE: of(row, 'y0'), BOX_LOW: of(row, 'low'), BOX_HIGH: of(row, 'high'), BOX_DIRT: of(row, 'dirt'), BOX_MOST: of(row, 'most'), TURN_AT: of(row, 'pivot'), TURNS: of(row, 'turns'), TURN_AXIS: of(row, 'axis'), TURN_REST: of(row, 'rest'), TURN_WAY: of(row, 'way'), VEIL_UP: of(row, 'veil_up'), VEIL_TOP: of(row, 'veil_top'), VEIL_REACH: of(row, 'veil_reach'), VEIL_G: of(row, 'veil_g'), VEIL_SEA: of(row, 'veil_sea'), VEIL_SCATTER: of(row, 'veil_scatter'), VEIL_LOSS: of(row, 'veil_loss'), VEIL_DAY: of(row, 'veil_day'), VEIL_FADE: of(row, 'veil_fade'),
+const WORDS = { MADE_STUFF: of(row, 'a0'), MADE_BAND: of(row, 'r0'), MADE_DYE: of(row, 'y0'), BOX_LOW: of(row, 'low'), BOX_HIGH: of(row, 'high'), BOX_DIRT: of(row, 'dirt'), BOX_MOST: of(row, 'most'), TURN_AT: of(row, 'pivot'), TURNS: of(row, 'turns'), TURN_AXIS: of(row, 'axis'), TURN_REST: of(row, 'rest'),
   SPOT_X: of(piece, 'x'), SPOT_Y: of(piece, 'y'), SPOT_Z: of(piece, 'z'), SPOT_AT: of(piece, 'at'), SPOT_SEED_LOW: of(piece, 'seed_low'), SPOT_SEED_HIGH: of(piece, 'seed_high'), SPOT_CELLS: of(piece, 'c0') };
 
-export const madeThing = drawnKind(world, { gloss: true, wgsl: `${Object.entries(WORDS).map(([k, v]) => `const ${k} = ${v};`).join('\n')}\n${skin}\n${wgsl}`, veil });
+/** A scene that cannot be made is left out, and said once. */
+const lost = new Set<string>();
+function itemsOf(...q: Parameters<typeof madeItems>): Item<MadeThing, Spot>[] {
+  if (lost.has(q[0])) return [];
+  try { return madeItems(...q); } catch (e) { if (!(e instanceof NoScene)) throw e; lost.add(q[0]); console.error(e.message); return []; }
+}
+/** Things may be this far over the ground they hang from, m: over the Moon's distance. */
+const FAR = 6e8;
+export const madeThing = kind({
+  id: 'made-thing',
+  under: ['body', 'system', 'galaxy'],
+  settings: { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } },
+  wanted: scene => { const mine = scene.laid?.filter(l => l.kind === 'made-thing'); return mine?.length ? { laid: JSON.stringify(mine) } : null; },
+  // A scene is one cell's: the side of the cube its origin lies over.
+  place: { layers: [{ cellM: 1e9, reachM: FAR }], *items(ctx, cell): Iterable<Item<MadeThing, Spot>> {
+    if (!ctx.settings.laid) return;
+    let first = 0;
+    for (const l of JSON.parse(String(ctx.settings.laid)) as LaidRecord[]) {
+      if (l.body !== ctx.body?.id || faceOf([...l.offset]).face !== cell.at[0]) continue;
+      const items = itemsOf(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
+    }
+  } },
+  fume: t => t.fires ?? [], lamps: t => t.lamps ?? [],
+  reachM: (item: Item<MadeThing, Spot>) => item.data.reachM,
+  levels: [
+    { corners: 36, error: (t: MadeThing) => ({ lengthM: t.sizeM * t.spanM, light: 0.3 }), bytes: () => 0 },
+    ...CELLS.map((c, l) => ({ needs: { job: `cut${l + 1}` }, error: (t: MadeThing) => ({ lengthM: offOf(t, l), light: 0.01 }), bytes: (t: MadeThing) => 4 * (TRIANGLE + 3) * Math.min(t.run.to - t.run.from, c ? 6 * c * c : Infinity) })),
+  ],
+  row: ROW as unknown as { fixed: Record<string, 'vec4f'>; band: Record<string, 'vec4f'> },
+  fixed: t => fixedOf(t) as Record<string, [number, number, number, number]>,
+  band: (t, bands) => bandOf(t, bands) as Record<string, [number, number, number, number]>,
+  piece: { row: PIECE_ROW, values: spotValues },
+  jobs: Object.fromEntries(CELLS.map((_, l) => [`cut${l + 1}`, { estimateMs: 2500, keep: `${MADE_MAKER}|${l}`, of: ofRun, run: run(l) }])),
+  gpu: { wgsl: `${Object.entries(WORDS).map(([k, v]) => `const ${k} = ${v};`).join('\n')}\n${skin}\n${wgsl}` },
+});
+export { cellOf };
