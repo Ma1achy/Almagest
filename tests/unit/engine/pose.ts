@@ -1,0 +1,36 @@
+/** Runs a kind's K_pose in the wgsl_reflect interpreter, for one level of one item, every corner of every piece. */
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { kindCode, layoutsOf, rowValues } from '../../../src/engine/compose';
+import { wgslName, type AnyKind, type Item } from '../../../src/engine/kind';
+import { HEAD } from '../../../src/engine/surface/head';
+import type { V3 } from '../../../src/engine/matter/types';
+
+export interface Corner { p: V3; n: V3; uv: [number, number]; part: number; edge: number; own: number }
+const code = new Map<AnyKind, WgslExec>();
+
+export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 64): Corner[][] {
+  const { row, piece } = layoutsOf(k), L = k.levels[level]!, job = L.needs?.job, made = job ? k.jobs![job]!.run(item.data) : null, material = () => 0;
+  const pieces = (item.pieces ?? [undefined]).slice(0, mostPieces), at = { row: HEAD.words, pieces: HEAD.words + row.words, made: 0 }, stride = piece.words;
+  at.made = at.pieces + pieces.length * stride;
+  const pool = new Uint32Array(at.made + (made?.words.length ?? 0) + 1);
+  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, wind: [0, 0, 0], kelvin: 288, rise_km: 0, reach: 1 }, pool, 0, material);
+  row.write(rowValues(k, item.data, 0n, { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), pool, at.row, material);
+  pieces.forEach((p, i) => { if (p !== undefined) piece.write(k.piece!.values(p), pool, at.pieces + i * stride, material); });
+  if (made) pool.set(made.words, at.made);
+  const corners = made ? Uint32Array.from(new Set(made.index)) : Uint32Array.from({ length: L.corners! }, (_, i) => i), out = new Float32Array(pieces.length * corners.length * 12);
+  let exec = code.get(k);
+  if (!exec) code.set(k, exec = new WgslExec(new WgslParser().parse(`${kindCode(k).replaceAll('0xffffffffu', '0xffff00u')}
+@group(0) @binding(0) var<storage, read> pool: array<u32>;
+@group(0) @binding(1) var<storage, read> matter_table: array<vec4u>;
+@group(0) @binding(2) var<storage, read> asked: array<u32>;
+@group(0) @binding(3) var<storage, read_write> out: array<f32>;
+@group(0) @binding(4) var<storage, read> how: array<u32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let c = ${wgslName(k.id)}_pose(head_read(0u), how[0] + how[1] * id.y, asked[id.x]);
+  let o = 12u * (id.y * how[2] + id.x);
+  out[o] = c.p.x; out[o + 1u] = c.p.y; out[o + 2u] = c.p.z; out[o + 3u] = c.n.x; out[o + 4u] = c.n.y; out[o + 5u] = c.n.z;
+  out[o + 6u] = c.uv.x; out[o + 7u] = c.uv.y; out[o + 8u] = f32(c.part); out[o + 9u] = c.edge; out[o + 10u] = c.own;
+}`)));
+  exec.dispatchWorkgroups('main', [corners.length, pieces.length, 1], { 0: { 0: pool, 1: new Uint32Array(16), 2: corners, 3: out, 4: new Uint32Array([at.pieces, stride, corners.length, 0]) } });
+  return pieces.map((_, i) => Array.from(corners, (_c, j) => { const f = out.subarray(12 * (i * corners.length + j)); return { p: [f[0]!, f[1]!, f[2]!], n: [f[3]!, f[4]!, f[5]!], uv: [f[6]!, f[7]!], part: f[8]!, edge: f[9]!, own: f[10]! }; }));
+}

@@ -1,12 +1,15 @@
-import { optics } from '../engine/camera/optical-zoom';
-import { encodeReadback, type RendererSession, type EncodedReadback } from '../session/renderer-session';
-import type { LinearReadbackOptions } from '../engine/camera/readback';
+import { optics } from '../core/optical-zoom';
+import { encodeReadback, type RendererSession, type EncodedReadback, type LinearReadbackOptions } from '../session/renderer-session';
 import { startGoToPoint3D, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../core/camera';
-import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../makers/galaxy/types';
-import type { PerfMonitorSnapshot } from '../engine/perf-snapshot';
-import { type CorePresetId } from '../makers/galaxy/procedural';
-import { PhotometricGalaxyRenderer, type BenchmarkSequenceResult } from '../engine/renderer';
-import type { CpuStageTimingsMs, GpuPassTimingsMs } from '../engine/frame-telemetry';
+import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../photometric/types';
+import { type PerfMonitorSnapshot } from '../photometric/perf-monitor';
+import { type CorePresetId } from '../photometric/procedural';
+import {
+  PhotometricGalaxyRenderer,
+  type BenchmarkSequenceResult,
+  type CpuStageTimingsMs,
+  type GpuPassTimingsMs,
+} from '../photometric/renderer';
 
 type LinearSceneReadbackOptions = LinearReadbackOptions;
 

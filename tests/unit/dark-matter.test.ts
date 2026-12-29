@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bodyColumn, bodyDensity, body, enclosedOf, galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, massOf, termColumn,
-  termPotential, termSpeedSquared, type Vec3 } from '../../src/makers/galaxy/physics/dark-matter';
-import { G } from '../../src/core/dynamics-units';
-import { ContractedHalo, GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
-import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
-import { findScenario } from './measured';
+  termPotential, termSpeedSquared, type Vec3 } from '../../src/photometric/physics/dark-matter';
+import { G } from '../../src/photometric/physics/units';
+import { ContractedHalo, GalaxyPotential } from '../../src/photometric/physics/potential';
+import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
+import { findScenario } from '../../src/photometric/presets';
 
 const mwBaryons = (r: number) => {
   const x = r/2.6, g = r/6;
