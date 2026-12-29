@@ -1,7 +1,6 @@
 import { commonIn, KINDS, LAW_KEYS, setCommon } from '../universe/common';
 import { defects } from './film/parameters';
 import { graphLink, restoreGraph } from './camera/graph/link';
-import { markWhole } from './link-fields';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from './camera/camera-state';
 import { luminosityDistanceMpc } from '../universe/scene-cosmology';
@@ -61,7 +60,7 @@ const observationFields = [
   'cameraPreset', 'unlockOptics', 'zoomLens', 'rotatorDeg', 'pulseFuv', 'pulseNuv', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',
-  'enableSaturationBleed', 'look', 'lookChosen', 'ownCamera', 'whiteBalance', 'whiteKelvin', 'drawn', 'overlays', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'hazeShadows', 'litExposure', 'litFilm',
+  'enableSaturationBleed', 'look', 'lookChosen', 'whiteBalance', 'whiteKelvin', 'drawn', 'overlays', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'hazeShadows', 'litExposure', 'litFilm',
   'displayGamut', 'displayHeadroom', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
 
@@ -138,7 +137,6 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
   return {
     scene: {
       version: state.version,
-      ...markWhole(state.params),
       params: captureFields(state.params, sceneFields),
       camera: migrateCameraV1(camera, state.params, state.obs),
       obs,
@@ -186,7 +184,7 @@ export function encodeStateToHash(state: PersistentGalaxyState, graph = false): 
     const { deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg } = state.camera;
     saved.camera.scene = { ...saved.camera.scene, deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg };
   }
-  const bytes = new TextEncoder().encode(JSON.stringify({...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)}));
+  const bytes = new TextEncoder().encode(JSON.stringify(graph ? {...graphLink(state), camera:saved.camera} : saved));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);

@@ -11,7 +11,7 @@ import works from '../../makers/made/works/views.json';
 import { substance } from '../../engine/matter/substances';
 import { materialRow } from '../../core/matter-types';
 import type { V3 } from '../../core/matter-types';
-import type { Mist } from '../../core/mist';
+import type { Mist } from '../../engine/surface/mist';
 
 /** The even mist goes so far; the low fog as far as a visitor sees it as a layer: the old one had no end. */
 export const MIST_M = 160, FOG_M = 4000;

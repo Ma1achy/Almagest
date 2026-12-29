@@ -2,8 +2,8 @@ import { BareRenderer } from './bare';
 import { FlatHost } from './flat';
 import type { BareParts } from './bare-choice';
 import type { GpuContext, Lease } from './gpu/context';
-import { Hosts, type FlatFrame, type Host } from './hosts';
-import type { PhotographFrame } from './photograph-frame';
+import { Hosts, type FlatFrame } from './hosts';
+import type { Photograph, PhotographFrame } from './photograph';
 import { showFrame } from './world-frame';
 
 /** What draws the picture: the flat host with the bare picture, or the photograph, a guest that is loaded when it is asked for. */
@@ -12,7 +12,7 @@ export class PictureHosts {
   flat?: BareRenderer;
   constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {}
 
-  open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Host<FlatFrame | PhotographFrame>>) {
+  open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Photograph>) {
     return this.list.open([
       { name: 'flat', load: async () => {
         const host = await FlatHost.create(lease.device, canvas);

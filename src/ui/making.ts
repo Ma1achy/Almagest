@@ -1,3 +1,7 @@
+/**
+ * How a made thing was made, from seed and address: each step with its causes, draws and output, read from the makers while they run
+ * (core/tape.ts). No law of a maker is written here: this only calls the makers and draws rough pictures of what they held.
+ */
 import { record, tape, type StatePicture, type Step } from '../core/tape';
 import { CELLS, direction, nodeAt, texelM } from '../core/cube';
 import { formSystem } from '../universe/systems/make';
@@ -28,6 +32,7 @@ export const THINGS = [
 ];
 
 type Changes = Record<string, number>;
+/** `name=value,...`; `draw:STREAM#N=value` changes the n-th draw of a stream. */
 export function changesOf(text = '') {
   const inputs: Changes = {}, draws = new Map<string, number>();
   for (const part of text.split(',').filter(Boolean)) {
@@ -40,12 +45,14 @@ export function changesOf(text = '') {
 
 const number = (text: string | undefined, what: string) => Number.isFinite(Number(text)) && text ? Number(text) : usage('Give ' + what + ' as a number');
 
+/** The spec of the star a visit is at: `here` in an address stands for it. */
 let here: Spec | undefined;
 function systemFor(seed: string | undefined, inputs: Changes): StarSystem {
   if (seed === 'here' && !here) usage('No star is visited. Use go star first, or give a seed');
   // source: Engine.loadScene, system:SEED
   const spec = seed === 'here' ? here! : { seed: number(seed, 'SEED'), mass: 1, age: 4.6, metals: 0 };
   const given = Object.fromEntries(['seed', 'mass', 'age', 'metals'].flatMap(k => inputs[k] !== undefined ? [[k, inputs[k]]] : []));
+  // The elements follow from the metals when those are changed.
   return formSystem({ ...spec, ...given, ...inputs.metals !== undefined && { elements: undefined } });
 }
 const bodyOf = (s: StarSystem, id: string): Body => s.bodies.find(b => b.id.toLowerCase() === id.toLowerCase())
@@ -60,6 +67,7 @@ function ground(words: string[], inputs: Changes) {
   if (land.planet) land.planet = { ...land.planet, ...Object.fromEntries(['water', 'warmth', 'pressure'].flatMap(k => inputs[k] !== undefined ? [[k, inputs[k]]] : [])) };
   tape?.step('surface of the body', { body: body.id }, { land, radiusM: surface.radiusM });
   const R = surface.radiusM;
+  // The slow map is made here, so that its stages are seen; else a kept one would be read.
   if (land.planet && !land.planet.giant) hold(keyOf(land.planet, R), globe(land.planet, R));
   const w = world(land, R);
   tape?.step('world: inside, widest basins, weathering', { seed: land.seed }, { inside: w.inside, basins: w.basins?.length, weathered: w.weathered });
@@ -82,6 +90,7 @@ function ground(words: string[], inputs: Changes) {
   return { heights: s.h };
 }
 
+/** Axes of a grown plant up to an order, seen from the side. */
 function sideLines(P: number[][], up: number[], ord: number[], most: number) {
   return P.flatMap((p, i) => up[i]! >= 0 && ord[i]! <= most ? [P[up[i]!]![0]!, P[up[i]!]![2]!, p[0]!, p[2]!] : []);
 }
@@ -109,8 +118,10 @@ function galaxy(words: string[], inputs: Changes) {
   return { count: made.count };
 }
 
+/** The star that `here` stands for. */
 export const visiting = (spec: Spec | undefined) => { here = spec; };
 
+/** Makes what an address names, with the recorder on. */
 export function make(address: string, change?: string) {
   const [kind, ...rest] = address.split(':'), tail = rest.join(':'), words = tail ? tail.split('/') : [];
   const { inputs, draws } = changesOf(change);
@@ -130,13 +141,15 @@ export function make(address: string, change?: string) {
   };
   const maker = makers[kind!] ?? usage(`${kind} is not in yet. Ask gen things for what can be taken apart`);
   const run = record(maker, draws);
+  // Views of a finished skeleton, order by order: not stages of the maker.
   const { views } = (run.made ?? {}) as { views?: { order: number; lines: number[] }[] };
   if (views) for (const v of views) run.steps.push({ name: 'view: axes up to order ' + v.order, causes: {}, output: { segments: v.lines.length / 4 }, draws: {}, ms: 0, bytes: v.lines.length * 8, picture: { kind: 'lines', ends: v.lines } });
   return run;
 }
 
 const SIDE = 256;
-export function pictureOf(step: Step): { data: Uint8Array; width: number; height: number } | null {
+/** A rough picture of the state a step held: its own, or rings of the orbits where it holds bodies. */
+export function pictureOf(step: Step): Uint8Array | null {
   let picture: StatePicture | undefined = step.picture;
   const output = step.output as { bodies?: Body[]; seeds?: { a: number }[] } | undefined;
   const orbits = output?.bodies?.flatMap(b => b.orbit ? [Math.log10(b.orbit.a) - 8] : []) ?? output?.seeds?.map(s => Math.log10(s.a) + 3);
@@ -149,22 +162,15 @@ export function pictureOf(step: Step): { data: Uint8Array; width: number; height
     picture = { kind: 'lines', ends };
   }
   if (!picture) return null;
-  const width = picture.kind === 'faces' ? SIDE * 3 / 2 : SIDE;
-  const rgba = new Uint8Array(width * SIDE * 4);
+  const rgba = new Uint8Array(SIDE * SIDE * 4);
   for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
-  const set = (x: number, y: number, v: number) => { if (x >= 0 && y >= 0 && x < width && y < SIDE) rgba.fill(v, (y * width + x) * 4, (y * width + x) * 4 + 3); };
+  const set = (x: number, y: number, v: number) => { if (x >= 0 && y >= 0 && x < SIDE && y < SIDE) rgba.fill(v, (y * SIDE + x) * 4, (y * SIDE + x) * 4 + 3); };
   const reach = (values: ArrayLike<number>, from: number, stride: number) => {
     let least = Infinity, most = -Infinity;
     for (let i = from; i < values.length; i += stride) if (Number.isFinite(values[i]!)) { least = Math.min(least, values[i]!); most = Math.max(most, values[i]!); }
     return [least, Math.max(most - least, 1e-9)] as const;
   };
-  if (picture.kind === 'faces') {
-    const [least, span] = reach(picture.values, 0, 1), face = SIDE / 2, n = picture.side;
-    for (let f = 0; f < 6; f++) for (let y = 0; y < face; y++) for (let x = 0; x < face; x++) {
-      const v = picture.values[f * n * n + Math.floor(y * n / face) * n + Math.floor(x * n / face)]!;
-      set((f % 3) * face + x, Math.floor(f / 3) * face + y, Number.isFinite(v) ? Math.round(20 + 235 * (v - least) / span) : 0);
-    }
-  } else if (picture.kind === 'height') {
+  if (picture.kind === 'height') {
     const [least, span] = reach(picture.values, 0, 1);
     for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
       const v = picture.values[Math.floor(y * picture.height / SIDE) * picture.width + Math.floor(x * picture.width / SIDE)]!;
@@ -180,28 +186,31 @@ export function pictureOf(step: Step): { data: Uint8Array; width: number; height
       for (let k = 0; k <= n; k++) set(Math.round(ax + (bx - ax) * k / n), Math.round(ay + (by - ay) * k / n), 255);
     }
   }
-  return { data: rgba, width, height: SIDE };
+  return rgba;
 }
-const pngFor = async (rgba: Uint8Array, width: number, height: number) => ({ png: base64Of(await pngOf(rgba, width, height)), width, height });
-async function beside(a: NonNullable<ReturnType<typeof pictureOf>>, b: NonNullable<ReturnType<typeof pictureOf>>) {
-  const gap = 4, width = a.width + gap + b.width, height = Math.max(a.height, b.height), rgba = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    rgba.set(a.data.subarray(y * a.width * 4, (y + 1) * a.width * 4), y * width * 4);
-    for (let i = 0; i < gap; i++) rgba.set([255, 0, 0, 255], (y * width + a.width + i) * 4);
-    rgba.set(b.data.subarray(y * b.width * 4, (y + 1) * b.width * 4), (y * width + a.width + gap) * 4);
+const pngFor = (rgba: Uint8Array, width: number) => ({ png: base64Of(pngOf(rgba, width, SIDE)), width, height: SIDE });
+/** Two pictures of a step beside each other, with a red line between. */
+function beside(a: Uint8Array, b: Uint8Array) {
+  const gap = 4, width = SIDE * 2 + gap, rgba = new Uint8Array(width * SIDE * 4);
+  for (let y = 0; y < SIDE; y++) {
+    rgba.set(a.subarray(y * SIDE * 4, (y + 1) * SIDE * 4), y * width * 4);
+    for (let i = 0; i < gap; i++) rgba.set([255, 0, 0, 255], (y * width + SIDE + i) * 4);
+    rgba.set(b.subarray(y * SIDE * 4, (y + 1) * SIDE * 4), (y * width + SIDE + gap) * 4);
   }
-  return pngFor(rgba, width, height);
+  return pngFor(rgba, width);
 }
 
 const row = (s: Step, i: number) => ({ index: i, name: s.name, causes: summary(s.causes, 2), draws: s.draws, ms: Math.round(s.ms * 100) / 100, bytes: s.bytes, output: summary(s.output, 2) });
+/** In the list of steps: how many numbers each stream gave; a step by itself says more. */
 const line = (s: Step, i: number) => ({ ...row(s, i), causes: summary(s.causes, 1), output: summary(s.output, 1), draws: Object.fromEntries(Object.entries(s.draws).map(([k, d]) => [k, d.count])) });
-async function compared(a: Step[], b: Step[]) {
+function compared(a: Step[], b: Step[]) {
   const at = firstParting(a, b);
   if (!at) return { same: true, steps: a.length };
   const x = a[at.index] && pictureOf(a[at.index]!), y = b[at.index] && pictureOf(b[at.index]!);
-  return { same: false, parting: at, ...x && y && await beside(x, y) };
+  return { same: false, parting: at, ...x && y && beside(x, y) };
 }
 
+/** Why a plant stands at the middle of a patch and why others do not, by the maker's own reading (makers/flora/sites/why.ts). */
 async function why(address: string, species: string | undefined, change?: string) {
   const [kind, tail = ''] = address.split(':'), [seed, id, face, level, x, y] = tail.split('/');
   if (kind !== 'ground' || y === undefined) usage('Use gen why ground:SEED/BODY/FACE/LEVEL/X/Y [SPECIES]');
@@ -218,7 +227,8 @@ async function why(address: string, species: string | undefined, change?: string
   return { address, species: found.name, ...found, under: all.under };
 }
 
-export async function making([action, ...args]: string[], flags: Record<string, string>) {
+/** The verbs of `gen` that take a making apart. */
+export function making([action, ...args]: string[], flags: Record<string, string>) {
   if (action === 'things') return THINGS;
   const address = args[0] ?? usage('Give an address. Ask gen things for the forms');
   if (action === 'why') return why(address, args.slice(1).join(' ') || undefined, flags.change);
@@ -230,18 +240,19 @@ export async function making([action, ...args]: string[], flags: Record<string, 
     }
     const i = number(args[1], 'the step'), step = steps[i] ?? usage('Choose a step from 0 to ' + (steps.length - 1));
     const rgba = pictureOf(step);
-    return { address, ...row(step, i), output: summary(step.output, 5), causes: summary(step.causes, 5), of: steps.length, ...rgba && await pngFor(rgba.data, rgba.width, rgba.height) };
+    return { address, ...row(step, i), output: summary(step.output, 5), causes: summary(step.causes, 5), of: steps.length, ...rgba && pngFor(rgba, SIDE) };
   }
   if (action === 'again') {
     if (!flags.change) usage('Say what to change with --change name=value or draw:STREAM#N=value');
-    return { address, change: flags.change, ...await compared(make(address).steps, make(address, flags.change).steps) };
+    return { address, change: flags.change, ...compared(make(address).steps, make(address, flags.change).steps) };
   }
-  if (action === 'part') return { a: address, b: args[1], ...await compared(make(address).steps, make(args[1] ?? usage('Give two addresses')).steps) };
+  if (action === 'part') return { a: address, b: args[1], ...compared(make(address).steps, make(args[1] ?? usage('Give two addresses')).steps) };
   if (action === 'twice') {
     const first = make(address).steps;
+    // Another of its sort between the two, so that whatever one making leaves behind reaches the next.
     make(args[1] ?? (address.includes('here') ? 'system:1' : address.replace(/(\d+)(?!.*\d)/, n => String(+n + 1))));
     const second = make(address).steps;
-    return { address, ...await compared(first, second), faults: faultsOf(first), drawnAgain: { count: againOf(first).length, first: againOf(first).slice(0, 4) } };
+    return { address, ...compared(first, second), faults: faultsOf(first), drawnAgain: { count: againOf(first).length, first: againOf(first).slice(0, 4) } };
   }
   usage('Choose things, steps, again, part, twice or why');
 }

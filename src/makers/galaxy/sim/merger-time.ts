@@ -2,7 +2,7 @@
  * A merger's stage from the universe's time. The merger has a moment at which it stood at stage 0; the stage is the time since
  * then, so it is the same however that time was reached. After the last stage it begins again.
  */
-import { MERGER_MAX_MTIME } from './merger-settings';
+import { MERGER_MAX_MTIME } from '../../../engine/config';
 import { steps, window, YEAR_S, type Moment } from '../../../universe/clock';
 import { MERGER_TIME_UNIT_MYR } from './merger-sim';
 

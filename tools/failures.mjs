@@ -1,5 +1,4 @@
 import ts from 'typescript';
-import { treeOf } from './parsed.mjs';
 
 export const FAILURE_SAYS = {
   swallow: 'This failure is dropped. Return failed({ kind, ... }) (src/core/result.ts), put it right using what was caught, or hand it to whoever tells of it (noteFault, heard, Setbacks).',
@@ -94,7 +93,7 @@ function rustPlaces(text, put) {
 export function failurePlaces(files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   const own = [...files].filter(([f]) => /^src\/.*\.(ts|rs)$/.test(f) && !f.endsWith('.d.ts') && f !== HOME && !f.startsWith('src/generated/') && !/\.gen\.ts$/.test(f));
-  const trees = new Map(own.filter(([f]) => f.endsWith('.ts')).map(([f, t]) => [f, treeOf(f, t)])), names = resultNames(trees.values());
+  const trees = new Map(own.filter(([f]) => f.endsWith('.ts')).map(([f, t]) => [f, ts.createSourceFile(f, t, ts.ScriptTarget.Latest, true)])), names = resultNames(trees.values());
   for (const [file, text] of own) {
     const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), tree = trees.get(file);
     if (tree) typescriptPlaces(file, tree, names, (rule, n, what) => at(rule, tree.getLineAndCharacterOfPosition(n.getStart()).line + 1, what));

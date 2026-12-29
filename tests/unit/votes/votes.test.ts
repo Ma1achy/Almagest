@@ -38,12 +38,10 @@ it('is reached from Find by kind, number and place; who leaves meanwhile is not 
   const page = r.m.search!, waiting: (() => Promise<void>)[] = [], port: VotesPort = { onmessage: null, terminate() {}, postMessage(q) { waiting.push(async () => { port.onmessage!({ data: { id: q.id, share: .4 } }); port.onmessage!({ data: { id: q.id, galaxy: await service.answer(q.ask) } }); }); } };
   Object.assign(page, { votes: new VotesClient(() => port, () => 'votes') });
   const settle = async () => { await waiting.shift()!(); await Promise.resolve(); await Promise.resolve(); };
-  // Find marks a galaxy on the map; one goes there by choosing the mark.
-  const go = (from: string) => { expect(r.engine.mapped).toBe(true); expect(r.engine.name()).toBe(from); r.m.goPick(); r.press('journey-now'); };
   r.m.tab(0, r.m.tabs().indexOf('Galaxies')); r.m.rows().find(x => x.name === 'Galaxy Zoo')!.run!(); expect(r.m.rows().map(x => x.name)).toEqual(['Any', 'Spiral', 'Barred', 'Many arms', 'Tight arms', 'Loose arms', 'Edge-on', 'Smooth', 'Ring', 'Irregular', 'Merging']); r.draw();
-  const before = r.engine.name(); r.m.rows()[2]!.run!(); expect(r.m.rows()[2]!.lead).toBe('0 %'); await settle(); expect(r.m.page).toBeNull(); go(before); expect(r.engine.name()).toMatch(/^Galaxy Zoo \d{15,20}$/);
+  const before = r.engine.name(); r.m.rows()[2]!.run!(); expect(r.m.rows()[2]!.lead).toBe('0 %'); await settle(); expect(r.m.page).toBeNull(); expect(r.engine.name()).toMatch(/^Galaxy Zoo \d{15,20}$/);
   r.engine.history.undo(); expect(r.engine.name()).toBe(before);
-  const one = vectors.rows[1]!; r.m.open('find'); r.m.typed(one.objid); r.m.rows().find(x => x.name === 'Galaxy Zoo ' + one.objid)!.run!(); await settle(); go(before); expect(r.engine.name()).toBe('Galaxy Zoo ' + one.objid);
+  const one = vectors.rows[1]!; r.m.open('find'); r.m.typed(one.objid); r.m.rows().find(x => x.name === 'Galaxy Zoo ' + one.objid)!.run!(); await settle(); expect(r.engine.name()).toBe('Galaxy Zoo ' + one.objid);
   // A pair with a direction or a height is a place on the ground, not in the survey.
   r.m.open('find'); r.m.typed('10 n, 20'); expect(r.m.rows().some(x => x.id.startsWith('zoo-'))).toBe(false);
   r.m.typed('10, 20'); r.m.rows().find(x => x.name === 'Galaxy Zoo 10, 20')!.run!(); await settle(); expect(r.m.page).not.toBeNull(); expect(r.engine.name()).toBe('Galaxy Zoo ' + one.objid);

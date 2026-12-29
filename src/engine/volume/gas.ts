@@ -1,4 +1,3 @@
-import { type GasLayerInputs, gasLayerInputs } from './gas-inputs';
 /**
  * Gas maps for the fill (BRICKS.md section 5): one layer per component
  * galaxy, built once per system version by the gas agent's rasteriser
@@ -6,8 +5,8 @@ import { type GasLayerInputs, gasLayerInputs } from './gas-inputs';
  * the maps at its own footprint (vt-fill.wgsl vt_gas_fp). Fill-only.
  */
 import { computePipeline, perDevice } from '../gpu/pipelines';
-import { createGasMapBuilder } from '../../makers/galaxy/physics/dust/gas-compute';
-import { GAS_MAP_R, GAS_PARAM_VEC4 } from '../../makers/galaxy/physics/dust/gas-maps';
+import { createGasMapBuilder, gasInputs } from '../../makers/galaxy/physics/dust/gas-compute';
+import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust } from '../../makers/galaxy/physics/dust/gas-maps';
 import { vtMidplaneRange, vtMidplaneRows } from './midplane';
 export { vtMidplaneRange, vtMidplaneRows };
 import { unevenGasPipe, unevenRows } from './uneven-gpu';
@@ -95,15 +94,19 @@ const BOUNDS_BYTES = 1024 * 32;
 /** `layer`: where its maps go; absent: its place in the list. */
 export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number; inputs?: GasLayerInputs }
 
+export type GasLayerInputs = ReturnType<typeof gasLayerInputs>;
+export function gasLayerInputs(ctx: GalaxyStructureContext, n = GAS_MAP_R, gas = ctx.gas!) {
+  const prep = gasInputs(gas, ctx, n);
+  return { prep, midplane: vtMidplaneRows(gas, ctx, prep.rows, n), hydrogen: hydrogenPerDust(gas, prep.rMin, prep.lnSpan) };
+}
+
 const levelPipes = perDevice(async (device: GPUDevice) => {
   const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
   const [mip, copy, bounds] = await Promise.all([pipe(MIP_WGSL, 'vt gas mip'), pipe(COPY_WGSL, 'vt gas copy'), pipe(BOUNDS_WGSL, 'vt gas bounds')]);
   return { mip, copy, bounds };
 });
 
-import type { GasMaps } from './gas-maps.gpu';
-
-export class VtGasMaps implements GasMaps {
+export class VtGasMaps {
   /** Array layer 2k: face-on columns of layer k; 2k + 1: its aux (vt_gas_direct, vt-fill). */
   maps: GPUTexture;
   params: GPUBuffer;
@@ -111,7 +114,7 @@ export class VtGasMaps implements GasMaps {
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
   /** kept: share of the drawn clouds' gas that the disc could give; lent: what the regions' clouds took over what the map's dense clouds have left, where it goes back from afar. */
-  layers: GasMaps['layers'] = [];
+  layers: { kept: number; lent: number; params: Float32Array; hydrogen: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(private device: GPUDevice, private n: number, cap: number, spanBounds: boolean) {
     // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
     this.maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * cap], format: 'rgba16float', mipLevelCount: Math.log2(n) + 1,
@@ -122,7 +125,7 @@ export class VtGasMaps implements GasMaps {
   }
 
   /** `stays`: maps that are there already, and the layers of them that go over as they are, copied on the card to where they are read next. */
-  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: GasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
+  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: VtGasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
     if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
     const at = comps.map((c, i) => c.layer ?? i), to = (stays?.layers ?? []).map(l => l.to), cap = Math.max(0, ...at, ...to) + 1;
     if (new Set([...at, ...to]).size !== at.length + to.length) throw new RangeError('vt: two galaxies in one layer of the gas maps');
@@ -132,7 +135,7 @@ export class VtGasMaps implements GasMaps {
     return out;
   }
 
-  private bring(from: GasMaps, layers: readonly { from: number; to: number }[]): void {
+  private bring(from: VtGasMaps, layers: readonly { from: number; to: number }[]): void {
     const { device, n } = this, enc = device.createCommandEncoder({ label: 'vt gas stays' });
     for (const { from: old, to } of layers) {
       for (let l = 0; n >> l; l++) enc.copyTextureToTexture({ texture: from.maps, mipLevel: l, origin: [0, 0, 2 * old] }, { texture: this.maps, mipLevel: l, origin: [0, 0, 2 * to] }, [n >> l, n >> l, 2]);

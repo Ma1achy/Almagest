@@ -4,7 +4,7 @@
  */
 import type { AuroraOver } from '../../kinds/aurora/index';
 import type { OrbitWay } from '../way';
-import type { Fell } from '../../core/ejecta';
+import type { Fell } from './fall';
 import type { SenseObs } from '../camera/senses/sense';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
@@ -18,18 +18,18 @@ import { sceneFrame } from '../../universe/scene-frames';
 import { thinAir, type Air } from './air';
 import { radiance } from '../../core/planck';
 import type { V3 } from '../../core/sunlight';
-import type { Lamp } from './lamp';
+import type { Lamp } from './lamps';
 import type { StarLook } from '../../kinds/star/star';
 import type { CompactLook } from '../../kinds/star/neutron';
 import type { ShellLook } from '../../universe/systems/nova';
-import type { FeedingLook } from '../../universe/systems/feeding-look';
-import type { GasStarLook } from '../../universe/systems/gas-star-look';
+import type { FeedingLook } from '../../kinds/star/feeding';
+import type { GasStarLook } from '../../kinds/star/gas-star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../universe/systems/hole-disc';
 import { BELTS, type BeltKind } from '../../universe/systems/belts';
 import { FIELDS, isField, type FieldKind } from '../../universe/systems/field-discs';
 import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../kinds/young-disc/record';
-import type { SystemDust } from './system-dust';
+import type { SystemDust } from './zodiac';
 import type { Bent } from '../light/lens/scene';
 import type { Ring } from '../../universe/systems/record';
 import type { Tilted } from '../../kinds/ring/tilted';
@@ -37,8 +37,8 @@ import { finestLevel } from '../../core/cube';
 import { waitsForPlace } from '../../kinds/planet/land/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../kinds/planet/land/held';
 import { inWorker } from '../../kinds/planet/land/made';
-import { endsOf, groundHeight, unevenOf, world, type Land } from '../../kinds/planet/land/relief';
-import { airOf, landOf, type Planet } from '../../kinds/planet/living/record';
+import { groundHeight, world, type Land } from '../../kinds/planet/land/relief';
+import type { Planet } from '../../kinds/planet/living/record';
 import { waitsForMap } from '../../kinds/planet/living/relief';
 
 export interface Sphere {
@@ -143,10 +143,6 @@ export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
 
 /** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
-export function livingSphere(p: Planet, id: string, position: V3, radiusM: number): Sphere {
-  const land = landOf(p), air = airOf(p);
-  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
-}
 export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
   const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
@@ -186,13 +182,10 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
-  const reachM = s.land && unevenOf(s.land, s.radiusM)
-    ? Math.max(GROUND * s.radiusM, 1.15 * (s.radiusM + endsOf(s.land, s.radiusM).top))
-    : GROUND * s.radiusM;
-  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.spin.axes });
+  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   const turned = [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z];
-  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
 }
 
 /** The same turning ground with its third axis on the pole it turns about: a living planet's climate goes by latitude, and latitude is told from that axis. Without it the ice
@@ -204,15 +197,7 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 
 const heights = new WeakMap<Land, (d: V3) => number>();
 /** Where only a worker can say it, from the pages that came. */
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => {
-  let fn = heights.get(land);
-  if (!fn) {
-    let resolved: ((d: V3) => number) | undefined;
-    fn = d => (resolved ??= inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM)))(d);
-    heights.set(land, fn);
-  }
-  return fn;
-};
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 const drawns = new WeakMap<Land, ReturnType<typeof drawnHeight>>();
 /** The ground as it is drawn now (kinds/planet/land/held.ts), and whether the page itself knows the true height. Null while no page of it is there. */
@@ -225,9 +210,7 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
     const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
-    const uneven = !!s.land && unevenOf(s.land, s.radiusM);
-    const top = uneven ? endsOf(s.land, s.radiusM).top + 0.05 * s.radiusM : undefined;
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...top !== undefined ? { top } : {}, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   const sheets = (scene.small ?? []).flatMap(thing => {
     const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as V3;

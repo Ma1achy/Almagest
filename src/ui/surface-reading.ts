@@ -1,7 +1,6 @@
 import { convertVector } from '../core/frames';
 import type { FlightFrames } from '../core/camera';
-import { lightAtPoint } from '../engine/body/light-at-point';
-import type { BodyFrame } from '../engine/body/body-frame';
+import { lightAtPoint, type BodyFrame } from '../engine/body/frame';
 import { drawnOf, type Sphere } from '../engine/body/scene';
 import { heldSoil } from '../kinds/planet/land/held';
 import { faceOf } from '../core/cube';

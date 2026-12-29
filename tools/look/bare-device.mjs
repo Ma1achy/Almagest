@@ -1,4 +1,5 @@
-export function keepingDevice(vendor = 'twin') {
+// A graphics device that draws nothing and keeps everything: the bytes of each buffer as they were written, and each draw in the order it was asked for.
+export function keepingDevice() {
   const draws = [];
   const texture = (size = [1, 1], label = '') => ({ label, width: size[0], height: size[1], createView: () => ({}), destroy() {} });
   const buffer = ({ size, label, usage }) => {
@@ -11,7 +12,6 @@ export function keepingDevice(vendor = 'twin') {
       beginRenderPass(desc) {
         let pipe = '', rows = null;
         return {
-          setViewport() {}, setScissorRect() {},
           setPipeline(p) { pipe = p.label; },
           setBindGroup(_, group) { rows = group?.entries?.at(-1)?.resource?.buffer?.label ?? null; },
           draw(vertices, instances = 1) { list.push({ pass: desc.label, pipeline: pipe, rows, vertices, instances }); },
@@ -38,8 +38,7 @@ export function keepingDevice(vendor = 'twin') {
       submit(commands) { for (const list of commands) draws.push(...list ?? []); if (draws.length > 256) draws.splice(0, draws.length - 256); },
       writeBuffer(to, at, from, fromAt = 0, size) {
         const array = ArrayBuffer.isView(from), unit = array ? from.BYTES_PER_ELEMENT ?? 1 : 1;
-        const bytes = size === undefined ? from.byteLength - fromAt * unit : size * unit;
-        const source = new Uint8Array(array ? from.buffer : from, (array ? from.byteOffset : 0) + fromAt * unit, bytes);
+        const source = new Uint8Array(array ? from.buffer : from, (array ? from.byteOffset : 0) + fromAt * unit, size === undefined ? undefined : size * unit);
         new Uint8Array(to.data, at, source.byteLength).set(source);
       },
       writeTexture() {}, onSubmittedWorkDone: async () => {},
@@ -47,7 +46,7 @@ export function keepingDevice(vendor = 'twin') {
   };
   const gpu = {
     getPreferredCanvasFormat: () => 'bgra8unorm',
-    requestAdapter: async () => ({ limits, features, info: { vendor, architecture: 'no chip' }, requestDevice: async () => device }),
+    requestAdapter: async () => ({ limits, features, info: { vendor: 'twin', architecture: 'no chip' }, requestDevice: async () => device }),
   };
   return { gpu, device, draws, context: { configure() {}, unconfigure() {}, getCurrentTexture: () => texture() } };
 }

@@ -11,7 +11,7 @@ export function findingsOf(value) {
   const frame=value?.frame?.ground ? value.frame : value;
   const ground=frame?.ground ?? frame?.numbers ?? frame;
   function report(severity,text,value,next) { findings.push({severity,text,value,next}); }
-  if (ground?.late>0) report('warning',ground.coarser===undefined ? ground.late+' things late.' : ground.late+' ground patches late. Worst shortfall is '+ground.coarser+' levels.',ground.late,'lod ground');
+  if (ground?.late>0) report('warning',ground.late+' ground patches late. Worst shortfall is '+ground.coarser+' levels.',ground.late,'lod ground');
   if (ground?.faults?.refused) report('error',ground.faults.refused+' ground pages refused.',ground.faults.refused,'lod ground');
   if (ground?.faults?.taken) report('warning',ground.faults.taken+' visible ground pages displaced.',ground.faults.taken,'lod ground');
   if (frame?.queue?.failed) report('error',frame.queue.failed+' maker jobs failed.',frame.queue.failed,'gen trace');

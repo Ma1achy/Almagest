@@ -2,8 +2,6 @@ import type { FieldSite } from './field-site';
 
 export const scales = ['universe', 'galaxy', 'nebula', 'system', 'star', 'planet', 'ground', 'things'] as const;
 export type Scale = typeof scales[number];
-export const sciences = ['physics', 'chemistry', 'geology', 'climate', 'life', 'generation'] as const;
-export type Science = typeof sciences[number];
 export type Family = 'physics' | 'chemistry' | 'generation';
 export type FieldValue = number | string;
 export type Sample = (site: FieldSite) => FieldValue | null | undefined;
@@ -23,25 +21,17 @@ export interface Field {
   state: 'used' | 'unread' | 'not in yet';
   source: string;
   reads: readonly string[];
-  legend?: readonly string[];
   sample?: Sample;
-  science?: Science;
-  here?: (site: FieldSite) => unknown;
-  kinds?: boolean;
-  mix?: (site: FieldSite) => { names: readonly string[]; share: ArrayLike<number> } | undefined;
-  flow?: (site: FieldSite) => readonly number[] | null | undefined;
 }
 
 export const share = [0, 1] as const;
 export const log = 'powers of ten';
 export function entries(scale: Scale, shape: Shape, finest: string, cost: string, source: string) {
   return (family: Family, key: string, name: string, unit: string, sample: Sample,
-    reads: string[] = [], range: Limits | typeof log | null = null, unread = false,
-    legend?: readonly string[]): Field => ({
+    reads: string[] = [], range: Limits | typeof log | null = null, unread = false): Field => ({
     scale, shape, finest, cost, source, family, id: scale + '.' + key, name, unit, reads, sample,
     range: range && range !== log ? range : 'sample', colour: range === log ? log : 'linear',
     state: unread ? 'unread' : 'used',
-    ...legend && { legend },
   });
 }
 

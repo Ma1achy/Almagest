@@ -4,7 +4,7 @@ import { ACTIONS } from '../../../src/ui/controls/actions';
 import { STEP_MS, type Event, type Said } from '../../../src/ui/controls/hands';
 import { STILL } from '../../../src/ui/controls/pilot';
 import { MODES } from '../../../src/ui/digicam';
-import { LOW_SUN } from '../../../src/kinds/planet/living/shore';
+import { LOW_SUN } from '../../../src/engine/body/ashore';
 import { FADE_MS } from '../../../src/ui/console';
 import { FLY_MAX_UNIT_S, MIN_SPEED_MS } from '../../../src/ui/pace';
 import { add, facing, unit, type V3 } from '../../../src/ui/travel';

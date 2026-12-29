@@ -10,10 +10,10 @@ import type { Jobs } from '../../engine/jobs';
 import type { FieldChoice } from '../../makers/galaxy/types';
 import type { FieldAddress } from '../../search/field-site';
 import type { FieldView } from '../../search/field-page';
-import { catalogueAddress } from '../galaxy-scene';
+import { addressOf } from '../galaxy-scene';
 import type { AskField } from './field-ask';
 import { FieldQueue, type Want } from './field-queue';
-import { FieldScale, say, seenRange } from './field-scale';
+import { FieldScale, say } from './field-scale';
 import { FieldPointer } from './field-pointer';
 import * as draw from './field-draw';
 import type { PatchView } from './ground';
@@ -21,7 +21,7 @@ import type { PatchView } from './ground';
 type Chosen = FieldChoice['list'][number];
 interface Galaxy { kind: 'galaxy'; address: string; at: Frame; radiusPx: number }
 interface Body { kind: 'body'; address: string; body: GroundBody; radiusPx: number }
-interface Ground { kind: 'patch'; address: string; frame: string; scene: number; points: Vec3[]; level: number; face: number; i: number; j: number; widthPx: number; squares: Float64Array }
+interface Ground { kind: 'patch'; address: string; frame: string; scene: number; points: Vec3[]; level: number; face: number; i: number; j: number; widthPx: number }
 type Node = Galaxy | Body | Ground;
 
 // source: a cell of a field stays wide enough to read its colour
@@ -36,10 +36,6 @@ const WEB_HALF_MPC = 100;
 const DISC_HALF_UNITS = 7 * .55;
 const WHOLE_SYSTEM = ['system', 'space', 'belt'];
 const ROW = 16;
-// source: the materials of a made world and the biomes are each no more than this
-const MOST_NAMED = 12;
-
-export interface Entry { text: string; colour?: number; grey?: boolean }
 
 export class FieldViews {
   private readonly queue: FieldQueue;
@@ -48,9 +44,7 @@ export class FieldViews {
   private nodes = new Map<string, Node>();
   private patchNodes: Ground[] = [];
 
-  lines: Entry[][] = [];
-
-  constructor(jobs: () => Pick<Jobs, 'request'>, ask: AskField, wake: () => void, private readonly film = false) {
+  constructor(jobs: () => Pick<Jobs, 'request'>, ask: AskField, wake: () => void) {
     this.queue = new FieldQueue(jobs, ask, wake);
   }
 
@@ -93,12 +87,12 @@ export class FieldViews {
   }
 
   get patches(): PatchView | undefined {
-    if (!this.film && !this.choice?.list.some(f => f.shape === 'ground' && !f.why)) return;
+    if (!this.choice?.list.some(f => f.shape === 'ground' && !f.why)) return;
     return { add: (scene, points, level, _page, squares) => {
       const middle = points[(points.length - 1) / 2]!, { face, u, v } = faceOf(middle.map(x => x / Math.hypot(...middle)) as Vec3);
       const side = 2 ** level, cell = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
       this.patchNodes.push({ kind: 'patch', address: '', frame: '', scene, points, level, face, i: cell(u), j: cell(v),
-        widthPx: Math.sqrt(squares.reduce((a, b) => a + b, 0)), squares });
+        widthPx: Math.sqrt(squares.reduce((a, b) => a + b, 0)) });
     } };
   }
 
@@ -114,14 +108,14 @@ export class FieldViews {
     if (shape === 'sun') return suns;
     if (shape === 'ground') return this.patchNodes;
     const worlds = bodies.filter(n => n.body.sphere.albedo !== undefined);
-    return shape === 'globe' ? worlds.filter(n => n.body.sphere.land || n.body.sphere.planet?.giant) : worlds;
+    return shape === 'globe' ? worlds.filter(n => n.body.sphere.land) : worlds;
   }
 
   private where(node: Node): FieldAddress | string {
     const { data } = this, seed = data!.seed ?? 1, ticks = String(data!.time);
-    const found = catalogueAddress(node.kind === 'galaxy' ? node.address : data!.address);
-    if (!found.ok) return 'not in yet: ' + found.error.kind;
-    const galaxy = found.value;
+    let galaxy;
+    try { galaxy = addressOf(node.kind === 'galaxy' ? node.address : data!.address); }
+    catch { return 'not in yet for a galaxy that is not in the catalogue'; }
     if (node.kind === 'galaxy') return { seed, ticks, galaxy };
     const star = this.system?.of;
     if (!star) return 'not in yet for a system without a star of the galaxy';
@@ -146,7 +140,7 @@ export class FieldViews {
         return this.choice!.layout === 'height' ? [{ part: '', view: plane }] : [{ part: '', view: plane }, { part: 'across', view: { ...plane, edge: true } }];
       }
       case 'space': return [{ part: '', view: { side, halfM: this.reachM(), centre: { systemM: [0, 0, 0] } } }];
-      case 'globe': return [0, 1, 2, 3, 4, 5].map(face => ({ part: 'face' + face, view: { side, face, centre: { depthBar: this.data!.depthBar } } }));
+      case 'globe': return [0, 1, 2, 3, 4, 5].map(face => ({ part: 'face' + face, view: { side, face } }));
       case 'ground': {
         const n = node as Ground, width = 2 / 2 ** n.level;
         return [{ part: '', view: { side, face: n.face, u: -1 + (n.i + .5) * width, v: -1 + (n.j + .5) * width, halfFace: width / 2, centre: { groundLevel: n.level } } }];
@@ -168,25 +162,10 @@ export class FieldViews {
 
   private slot(field: Chosen, node: Node, part: string) {
     const name = node.kind === 'patch' ? [node.frame, node.level, node.face, node.i, node.j].join('/') : node.address;
-    return [field.id, name, part, field.shape === 'globe' ? this.data!.depthBar ?? '' : ''].join('|');
+    return [field.id, name, part].join('|');
   }
 
   draw(out: FlatScene) {
-    this.lines = [];
-    if (this.film) for (const p of this.patchNodes) draw.outline(out, p.scene, p.points);
-    const asked = this.ask(out);
-    if (!asked) {
-      for (const p of this.patchNodes) draw.patch(undefined, out, p.scene, p.points, p.level, undefined, undefined);
-      return;
-    }
-    const { fields, nodes, scales, notes } = asked;
-    this.seen(fields, scales);
-    this.paint(out, fields, nodes, scales);
-    this.legend(scales, notes, fields);
-    if (!this.film) this.write(out);
-  }
-
-  ask(out: FlatScene) {
     const { choice, data } = this;
     if (!choice || !data) return;
     for (const p of this.patchNodes) {
@@ -215,18 +194,8 @@ export class FieldViews {
       }
     }
     this.queue.want(wants);
-    return { fields, nodes, scales, notes };
-  }
-
-  private seen(fields: readonly Chosen[], scales: Map<string, FieldScale>) {
-    for (const field of fields) {
-      if (field.shape !== 'ground') continue;
-      const range = seenRange(this.patchNodes.flatMap(node => {
-        const page = this.queue.page(this.slot(field, node, ''))?.page;
-        return page && !page.labels.length ? [{ squares: node.squares, values: page.values.map((v, i) => page.rgba[4 * i + 3] ? v : NaN) }] : [];
-      }));
-      if (range) scales.get(field.id)!.keep(range);
-    }
+    this.paint(out, fields, nodes, scales);
+    this.legend(out, scales, notes, fields);
   }
 
   private paint(out: FlatScene, fields: readonly Chosen[], nodes: Map<string, Node[]>, scales: Map<string, FieldScale>) {
@@ -282,39 +251,31 @@ export class FieldViews {
     return own ? { frame: out.space(own), centre: [0, 0, 0] } : { frame: out.space(system), centre: [...sphere.position] };
   }
 
-  private legend(scales: Map<string, FieldScale>, notes: Map<string, string>, shown: readonly Chosen[]) {
+  private legend(out: FlatScene, scales: Map<string, FieldScale>, notes: Map<string, string>, shown: readonly Chosen[]) {
     const { list, layout } = this.choice!, seen = new Map<string, number>(), height = layout === 'height';
+    let y = 12, widest = 0;
+    const write = (text: string, colour = 0xffffffff, x = 12) => {
+      out.text(SCREEN, [0, 0, 0], text, colour, x, y);
+      widest = Math.max(widest, x + out.textWidth(text));
+      return x + out.textWidth(text) + 10;
+    };
     for (const field of list) {
-      const scale = scales.get(field.id), at = scale?.depthBar === undefined ? '' : ' at ' + say(scale.depthBar) + ' bar';
-      const title = field.name + (field.unit ? ' (' + field.unit + ')' : '') + at, nth = seen.get(field.shape) ?? 0;
+      const title = field.name + (field.unit ? ' (' + field.unit + ')' : ''), nth = seen.get(field.shape) ?? 0;
       if (!field.why) seen.set(field.shape, nth + 1);
       const ground = field.shape === 'ground';
       const role = field.why ? '' : ground && nth > (height ? 1 : 0) ? 'not drawn: the ground takes one field as colour' + (height ? ' and one as height' : '') :
         height && nth === 1 ? 'height' : '';
-      const line: Entry[] = [{ text: title }], note = field.why ? 'not in yet: ' + field.why : role && role !== 'height' ? role : notes.get(field.id);
-      if (note) line.push({ text: note, grey: true });
-      else if (!scale || scale.empty) line.push({ text: this.queue.waiting && shown.length ? 'coming' : 'no value here', grey: true });
+      let x = write(title);
+      const scale = scales.get(field.id), note = field.why ? 'not in yet: ' + field.why : role && role !== 'height' ? role : notes.get(field.id);
+      if (note) write(note, 0xffa0a0a0, x);
+      else if (!scale || scale.empty) write(this.queue.waiting && shown.length ? 'coming' : 'no value here', 0xffa0a0a0, x);
       else {
-        const ends: [string, number | string][] = scale.labels.length ? scale.labels.slice(0, MOST_NAMED).map(l => [l, l]) : [['low ' + say(scale.low), scale.low], ['high ' + say(scale.high), scale.high]];
-        if (role) line.push({ text: role });
-        for (const [text, value] of ends) line.push({ text, colour: scale.colour(value) });
-      }
-      this.lines.push(line);
-    }
-  }
-
-  private write(out: FlatScene) {
-    let y = 12, widest = 0;
-    for (const line of this.lines) {
-      let x = 12;
-      for (const { text, colour, grey } of line) {
-        if (colour !== undefined) {
-          draw.swatch(out, x + 5, y + 6, colour);
-          x += 14;
+        const ends: [string, number | string][] = scale.labels.length ? scale.labels.slice(0, 6).map(l => [l, l]) : [['low ' + say(scale.low), scale.low], ['high ' + say(scale.high), scale.high]];
+        if (role) x = write(role, 0xffffffff, x);
+        for (const [text, value] of ends) {
+          draw.swatch(out, x + 5, y + 6, scale.colour(value));
+          x = write(text, 0xffffffff, x + 14);
         }
-        out.text(SCREEN, [0, 0, 0], text, grey ? 0xffa0a0a0 : 0xffffffff, x, y);
-        widest = Math.max(widest, x + out.textWidth(text));
-        x += out.textWidth(text) + 10;
       }
       y += ROW;
     }

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { lightTable, readLight, starLight, surfacesOf } from '../../src/kinds/star/star-light';
-import { sunLaws } from '../../src/makers/field/sun-rows';
+import { sunLaws } from '../../src/kinds/star/sun-rows';
 const k = JSON.parse(readFileSync(new URL('./data-star-light.json', import.meta.url), 'utf8')) as { teff: number; logg: number; lum: number; radius: number; period: number; seed: number; um: number[]; T: number[]; mu: number[]; light: number[][][]; surfaces: number[] };
 it('gives the light the study gives, from umbra to faculae and from the middle to the edge', () => {
   const asks = surfacesOf(sunLaws(k), k.logg); asks.forEach((a, i) => expect(Math.abs(a.teff - k.surfaces[i]!)).toBeLessThan(.06));

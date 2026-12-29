@@ -11,14 +11,6 @@ import { WgslParser } from '../node_modules/wgsl_reflect/wgsl_reflect.module.js'
 
 export const TWINS = {
   'src/engine/surface/ball.twin.ts': { from: 'src/engine/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
-  'src/makers/motion/law.twin.ts': {
-    from: 'src/makers/motion/law.wgsl',
-    functions: [
-      'froude_gait', 'leg_phase_lag', 'stance_push', 'swim_wave', 'wing_beat_hz',
-      'hinge_reach', 'hinged_limb', 'oscillator_response', 'tree_sway_hz', 'vogel_wind_push',
-      'pose_limb_joints', 'pose_sway_joint',
-    ],
-  },
   'src/engine/particles/law.twin.ts': { from: 'src/engine/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
 };
 

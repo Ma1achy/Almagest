@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera';
 import { apart, faults, judgeBudget, read, trust, type Budgets } from '../../../src/app/measure/schema';
 import { result as made, run } from './made-up-result';
-import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../src/app/measure/moves';
+import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../src/app/measure/scenes';
 
 describe('result', () => {
   it('goes through JSON, and faults are named by their place', () => {

@@ -1,7 +1,6 @@
 import { type Frame } from '../../core/frames';
 import { mat3ToQuat } from '../../core/camera';
-import { viewAxes } from '../../engine/body/frame';
-import { BALL_FLOATS, BallRows } from '../../engine/body/ball-rows';
+import { BALL_FLOATS, BallRows, viewAxes } from '../../engine/body/frame';
 import { direction, faceOf, finestLevel, texelM } from '../../core/cube';
 import type { PageTable } from '../../kinds/planet/land/table';
 import { drawnOf } from '../../engine/body/scene';
@@ -9,13 +8,12 @@ import { dot, len, mul, sub, type V3 } from '../../engine/solid/vec';
 import { channelBands } from '../../makers/galaxy/spectra';
 import { keyOf } from '../../universe/catalogue';
 import { facing } from '../../ui/travel';
-import { BANDS, BANDS_UM, type ProofEngine } from './proof';
-import { Missing } from './missing';
+import { BANDS, BANDS_UM, Missing, type ProofEngine } from './proof';
 import { counters, hostReadings, passNames } from './proof-counters';
 import { fieldProbe } from './proof-field';
 import { blackBody, clockReading, starlight } from './proof-laws';
 import type { Visit } from './proof-session';
-import type { LoadedPlace } from '../bench/loaded-place';
+import type { LoadedPlace } from '../bench/load-place';
 
 export function residentTexelPx(table: Pick<PageTable, 'find'>, ball: number, radiusM: number, n: V3, distanceM: number, focalPx: number, targetPx: number) {
   if (!(distanceM > 0)) throw Error('Ground distance ' + distanceM + ' m');

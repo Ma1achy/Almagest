@@ -12,11 +12,11 @@ import noiseWgsl from './shaders/noise.wgsl?raw';
 import layerWgsl from './shaders/layer.wgsl?raw';
 import marchWgsl from './shaders/march.wgsl?raw';
 import lookWgsl from './shaders/look.wgsl?raw';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
-import { eyeOf, window } from '../../engine/body/disc-view';
+import type { Bands, BodyFrame } from '../../engine/body/frame';
+import { eyeOf, window } from '../black-hole/layer';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
+import type { PartLayer, TracePart } from '../../engine/body/parts';
+import { radiance } from '../../core/planck';
 import { AU_M, type BodyScene } from '../../engine/body/scene';
 import { boiledCode, boiledNumbers, boiledPoints, BOILED_REACH, BoilRows, BOIL_UNIT, RIM_NMGY } from './boiled';
 import { BELTS } from '../../universe/systems/belts';
@@ -25,11 +25,8 @@ import { beltNumbers, beltReach, BeltRows, beltsCode } from './belts';
 import { FieldRows, FieldTables, fieldCode, fieldReach, fieldRows } from './field';
 import { loadJet, type JetPiece } from './jet';
 import { BirthTables } from './made';
-import { optics, planetLight, sizes, starSpec } from './optics';
-import { at, bodies, type Birth, birthAt } from './record';
-import { JET_2, WIND_2, lineAt } from './outflow';
-import { waves, SAND_UM, bandOf, WIND, LINES, white } from './bands';
-import { pointsOf, shownOf } from './points';
+import { optics, otherStar, planetLight, sizes, starSpec } from './optics';
+import { at, bodies, type Birth } from './record';
 
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 /** Struct March of kinds/young-disc/shaders/march.wgsl. */
@@ -59,7 +56,29 @@ if (view.birth > 0u && birth_row(2u).z > 0.5 && f32(b.id) == birth_row(0u).w) {
 
 /** Widest layer, texels: the kept pictures had 1600. Moving: so many. Passes at rest, of light and of cold sand. */
 export const WIDEST = 1600, MOVING = 640, PASSES = 8, SAND_PASSES = 48;
+/** From here on, um, warm dust gives way to the settled layer of large grains. */
+export const SAND_UM = 100;
+const EYE = 0, STAR_SHOWN = .02;
+/** Which band sees which line: rows are the three channels, columns hydrogen, [S II], [O III]. By the first band, as in light.py. */
+const LINES = [[[1, 1, .10], [.035, .09, 1], [.16, .02, .62]], [[.10, .5, 0], [0, 1.2, 0], [.4, .3, 0]], [[0, .0004, 0], [.001, .003, 0], [0, .0004, 0]]] as const;
+const WIND = [[2.2e-16, 1.6e-17, 4e-17], [6e-14, 1.5e-14, 5e-15], [0, 2e-12, 1e-12]] as const;
+/** Jet and wind that the second pass painted: light by wavelength (um) in the old unit, then their shapes (scenes.py JET, WIND). Between its wavelengths, the nearest within 8 %; else none. */
+const JET_2 = { light: { .66: 2.2e-11, .55: 3e-12, .45: 5e-12, 1.65: 6e-12, 2.0: 5e-12, 12.8: 2e-13 }, shape: [1.4, .012, 24, 600] }, WIND_2 = { light: { 2.2: 3e-14, 2.0: 3e-14, 12.8: 2e-13, 7.7: 1.5e-13 }, shape: [.70, 25, 160, 0] } as const;
+const lineAt = (t: Readonly<Record<string, number>>, um: number) => { const k = Object.keys(t).map(Number).sort((a, b) => Math.abs(Math.log(a / um)) - Math.abs(Math.log(b / um)))[0]!; return Math.abs(Math.log(k / um)) < .08 ? t[k]! : 0; };
 const paintedOf = (b: Birth, um: readonly number[]) => ([[b.second?.jet, JET_2], [b.second?.wind, WIND_2]] as const).flatMap(([on, g]) => [...um.map(u => on ? lineAt(g.light, u) : 0), ...g.shape, 0]);
+const bandOf = (um: number) => um < 1 ? EYE : um < 5 ? 1 : 2;
+/** One wavelength for each channel, at the source: the mean of the channel's. The old code took one each. */
+export const waves = (bands: Bands): number[] => bands.channels.map(c => { const w = c.reduce((a, [, x]) => a + x, 0); return Number(((w ? c.reduce((a, [um, x]) => a + um * x, 0) / w : .55) / (1 + bands.z)).toPrecision(5)); });
+/** Light of the old unit, a body of 5772 K, in each channel, nMgy a steradian. */
+export const white = (bands: Bands): number[] => bands.channels.map(c => c.reduce((a, [um, w]) => a + w * radiance(5772, um, bands.z), 0));
+
+/** The system at a moment: billows go on, the pattern turns with its planets, the tipped inner rim goes round in 16 years (planet-discs-2/clip.py). In steps of its frames, .625 years. */
+export function birthAt(b: Birth, years: number): Birth {
+  const y = Math.round(years / .625) * .625;
+  if (!y) return b;
+  const om = 2 * Math.PI * at(b, 'rmap') ** -1.5;
+  return { ...b, params: { ...b.params, time: at(b, 'time') + 2 * Math.PI * y, rot: at(b, 'rot') + om * y, inner_node: at(b, 'inner_node') + 2 * Math.PI * y / 16 } };
+}
 /** Numbers of the march for one system, eye and set of bands; the pass and the strip are put in later. */
 export function marchNumbers(b: Birth, t: Pick<BirthTables, 'dust' | 'light' | 'flow'>, jet: JetPiece | null, bands: Bands, e: { near: V3; away: number; right: V3; up: V3; fwd: V3; pixel: number; width: number; height: number }): { data: Float32Array<ArrayBuffer>; unit: number[]; sand: boolean } {
   const um = waves(bands), sand = Math.min(...um) >= SAND_UM, o = um.map(optics), star = starSpec(b, um), dust = t.dust, light = t.light, dl = dust ? Math.log(b.rmax / b.r0) / dust.cells.shape[0] : 1, thermal = Math.max(...um) > 2.5 && !sand, k = bandOf(um[0]!), warm = um.map(u => 14387.769 / u / 5772);
@@ -81,6 +100,14 @@ export function marchNumbers(b: Birth, t: Pick<BirthTables, 'dust' | 'light' | '
     painted: paintedOf(b, um),
   }).data;
   return { data: data as Float32Array<ArrayBuffer>, unit, sand };
+}
+/** Light and place of its points: what the star's warm rim adds to the star, its planets, a second star. Flux times au^2 in old units. */
+export const shownOf = (b: Birth, um: readonly number[]) => b.second ? b.second.shown[um[0]! < 1 ? 0 : 1] : STAR_SHOWN;
+export function pointsOf(b: Birth, flow: BirthTables['flow'], um: readonly number[]): { at: V3; flux: number[] }[] {
+  const bare = starSpec({ ...b, rim: 0 }, um), rim = starSpec(b, um).map((x, i) => 4 * Math.PI * (x - bare[i]!) * shownOf(b, um)), all: { at: V3; flux: number[] }[] = [{ at: [0, 0, 0], flux: rim }], young = flow ? bodies(b, flow) : [];
+  if (b.planets) for (const p of young) all.push({ at: p.pos, flux: planetLight(um, !!b.second) });
+  if (b.other && young[0]) all.push({ at: young[0].pos, flux: otherStar(b.other.lum, b.other.teff, um) });
+  return all.slice(0, 6);
 }
 
 type Alone = 'boiled' | 'belts' | 'field';
