@@ -1,13 +1,14 @@
 /** The old pictures of giants with rings (views.py and finals.sh of cloud/ringed-giants and cloud/planet-giants) as scenes and cameras of the engine: for proofs (tools/planetary) and for pictures. */
 import { PC_PER_KM, childFrame } from '../../src/core/frames';
 import type { CameraState } from '../../src/core/camera';
-import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../src/makers/galaxy/milky-way';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/engine/body/scene';
-import type { V3 } from '../../src/core/sunlight';
-import { SATURN, TILTED, WARM } from '../../src/kinds/ring/tilted';
+import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../src/photometric/milky-way';
+import { sceneFrame } from '../../src/photometric/scene/frames';
+import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../src/photometric/body/scene';
+import type { V3 } from '../../src/photometric/body/light';
+import { SATURN, TILTED, WARM } from '../../src/photometric/body/rings/tilted';
+import type { DebrisName } from '../../src/photometric/body/rings/debris';
 import type { Ring } from '../../src/universe/systems/record';
-import { livingSphere } from '../../src/engine/body/scene';
+import { livingSphere } from '../../src/photometric/body/living/scenes';
 import { place } from '../body/poses';
 
 /** The giants that have old pictures at a camera of their own. */
@@ -15,7 +16,7 @@ type KindName = 'jupiter' | 'saturn' | 'neptune' | 'uranus' | 'hot' | 'veiled' |
 type P3 = readonly [number, number, number];
 interface Moon { at: P3; r: number; albedo: number }
 /** Places in equatorial radii on the planet's own axes, directions as latitude and longitude, deg; `fov` across the picture; `roll` turns the camera. */
-interface View { kind: KindName; eye: P3; look: P3; fov: number; sun: readonly [lat: number, lon: number]; roll?: number; up?: P3; rings: boolean; like?: NonNullable<Ring['like']>; tilted?: keyof typeof TILTED; au?: number; moons?: readonly Moon[] }
+interface View { kind: KindName; eye: P3; look: P3; fov: number; sun: readonly [lat: number, lon: number]; roll?: number; up?: P3; rings: boolean; like?: NonNullable<Ring['like']>; tilted?: keyof typeof TILTED; debris?: DebrisName; au?: number; moons?: readonly Moon[] }
 /** `star`: its warmth, K, and its size over the Sun's, where it is no Sun. */
 const FACTS: Record<KindName, { radiusM: number; au: number; gravity: number; day: number; warmth: number; star?: readonly [kelvin: number, suns: number] }> = {
   hot: { radiusM: 7.9e7, au: .035, gravity: 21, day: 190400, warmth: 1500, star: [5700, 1.1] }, puffy: { radiusM: 1.2e8, au: .045, gravity: 3, day: 392700, warmth: 1346, star: [5900, 1.2] }, veiled: { radiusM: 1.6e7, au: .09, gravity: 12, day: 285600, warmth: 343, star: [3300, .38] },
@@ -60,7 +61,8 @@ export const OLD_VIEWS: Record<string, View> = {
   // ringrecord.py of cloud/rings-ice-2.
   'retro-warped': { kind: 'saturn', eye: far([.42, .80, .40], 32), look: [0, 0, .1], fov: 28, sun: toward([Math.sin(-58 * RAD) * Math.cos(48 * RAD), Math.cos(-58 * RAD), -Math.sin(-58 * RAD) * Math.sin(48 * RAD)]), rings: false, tilted: 'retro-warped', au: .15 },
   'two-ways': { kind: 'saturn', eye: far([.60, .60, .36], 17), look: [0, 0, 0], fov: 24, sun: toward([-.20, .85, .42]), rings: false, tilted: 'two-ways' },
-  'dense-cross': { kind: 'saturn', eye: far([.62, .50, .42], 15.5), look: [0, 0, -.05], fov: 27, sun: toward([-.60, .62, .32]), rings: false, tilted: 'dense-cross' },
+  'dense-cross': { kind: 'saturn', eye: far([.62, .50, .42], 15.5), look: [0, 0, -.05], fov: 27, sun: toward([-.60, .62, .32]), rings: false, tilted: 'dense-cross', debris: 'cross' },
+  'young-debris': { kind: 'saturn', eye: far([.62, .50, .42], 15.5), look: [0, 0, -.05], fov: 27, sun: toward([-.60, .62, .32]), rings: false, debris: 'young' },
   'hot-full': whole('hot', 0, 10, 45, 6, [], 1.1), 'veiled-full': whole('veiled', 0, 10, 45, 6, [], 1.1), 'puffy-full': whole('puffy', 0, 10, 45, 6, [], 1.1), 'helium-full': whole('helium', 0, 10, 45, 6, [], 1.1), 'spinner-full': whole('spinner', 0, 10, 45, 6, [], 1.1), 'dwarf-full': whole('dwarf', 0, 10, 45, 6, [], 1.1),
   'jupiter-full': whole('jupiter', -75, -5, 18, 8, [[2.35, -.10, 5.4, .0262, .58], [-.42, .21, 9.3, .0223, .62]]), 'neptune-full': whole('neptune', -20, -22, 18), 'uranus-full': whole('uranus', 0, 40, 14),
 };
@@ -73,7 +75,7 @@ export function oldScene(name: string, width: number, height: number): { scene: 
   const v = OLD_VIEWS[name]; if (!v) throw new Error(`No old view "${name}"`);
   const F = FACTS[v.kind], R = F.radiusM, au = v.au ?? F.au, sun = dir(...v.sun), flip = (p: P3, k = 1): V3 => [p[0] * k, -p[1] * k, p[2] * k], W = flip(sun, -au * AU_M), add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const planet = { seed: 5, gravity: F.gravity, age: 4.5, water: 0, warmth: F.warmth, pressure: 1e5, gases: { h2: .86, he: .136, ch4: .003 }, haze: 0, hazeKind: 'tar' as const, day: F.day, tilt: 0, giant: true, like: v.kind };
-  const ball: Sphere = { ...livingSphere(planet, 'world', W, R), spin: { pole: [0, 0, 1], periodS: F.day }, ...(v.rings ? { ring: { ...scaled(v.kind, R), ...(v.like ? { like: v.like } : {}), ...(v.like === 'wide' ? { inner: 2.1 * R, outer: 1256 * R } : {}) } } : {}), ...(v.tilted ? { tilted: { host: v.tilted === 'retro-warped' ? WARM : SATURN, rings: TILTED[v.tilted] } } : {}) };
+  const ball: Sphere = { ...livingSphere(planet, 'world', W, R), spin: { pole: [0, 0, 1], periodS: F.day }, ...(v.rings ? { ring: { ...scaled(v.kind, R), ...(v.like ? { like: v.like } : {}), ...(v.like === 'wide' ? { inner: 2.1 * R, outer: 1256 * R } : {}) } } : {}), ...(v.tilted || v.debris ? { tilted: { host: v.tilted === 'retro-warped' ? WARM : SATURN, rings: v.tilted ? TILTED[v.tilted] : [], ...(v.debris ? { debris: v.debris } : {}) } } : {}) };
   const k = 3.2 / (1e3 * MILKY_WAY_KPC_PER_UNIT), d = galacticDirection(40, 12), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `old-${name}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + d[i]! * k) as V3, radius: 80 * AU_M });
   const scene: BodyScene = { frame, detailed: 1, time: 0n, spheres: [{ id: 'sun a', position: [0, 0, 0], radiusM: SUN_RADIUS_M * (F.star?.[1] ?? 1), temperatureK: F.star?.[0] ?? 5772 }, ball, ...(v.moons ?? []).map((m, i): Sphere => ({ id: `moon ${i}`, position: add(W, flip(m.at, R)), radiusM: m.r * R, temperatureK: 0, albedo: m.albedo, spin: { pole: [0, 0, 1], periodS: 1e6 } }))] };
   const to = v.look.map((x, i) => x - v.eye[i]!) as unknown as P3, fovY = 2 * Math.atan(Math.tan(v.fov * RAD / 2) * height / width) / RAD, roll = (v.roll ?? 0) * RAD;

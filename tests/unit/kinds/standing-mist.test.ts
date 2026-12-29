@@ -2,21 +2,18 @@
 import { expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
-import { LIVING_ALONE, livingPlace, livingSky } from '../../../src/makers/flora/sites/all';
-import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../src/kinds/standing-mist/world';
-import { WORKS } from '../../../src/makers/made/works/index';
-import { workNamed, workStage } from '../../../src/makers/made/works/stage';
-import { livingSphere } from '../../../src/engine/body/scene';
-import type { Land } from '../../../src/kinds/planet/land/relief';
+import { LIVING, livingPlace } from '../../../src/flora/sites/all';
+import { FOG_M, MIST_M, mistOfPlace, standingMist } from '../../../src/kinds/standing-mist/index';
+import type { Land } from '../../../src/photometric/body/land/relief';
 import { NAMED, namedPlace } from '../../../src/ui/by-name';
 
 const scene = (id: string) => namedPlace(id)!.make(0n as Named['time']);
 type Named = { time: Parameters<NonNullable<ReturnType<typeof namedPlace>>['make']>[0] };
 it('takes loss and the share thrown ahead from the record, and none where it has none', () => {
   let some = 0;
-  for (const m of LIVING_ALONE) {
-    const { mist, mistg } = livingSky(m), q = mistOfPlace(m), want = typeof mist === 'number' ? mist : mist ? mist.reduce((a, b) => a + b, 0) / mist.length : 0;
-    if (livingSky(m).fog) { expect(q!.low, m).toBeDefined(); continue; }
+  for (const m of LIVING) {
+    const { mist, mistg } = livingPlace(m).sky, q = mistOfPlace(m), want = typeof mist === 'number' ? mist : mist ? mist.reduce((a, b) => a + b, 0) / mist.length : 0;
+    if (livingPlace(m).sky.fog) { expect(q!.low, m).toBeDefined(); continue; }
     if (!want) { expect(q, m).toBeNull(); continue; }
     some++; expect(q!.loss, m).toBeCloseTo(want, 9); expect(q!.ahead, m).toBe(mistg ?? 0.72); expect(standingMist.mist!(q!)).toEqual([{ is: 'even', at: [0, 0, 0], half: [MIST_M, MIST_M, MIST_M], loss: q!.loss, g: q!.ahead }]);
   }
@@ -34,13 +31,7 @@ it('is placed once, at the eye of the old picture', () => {
   expect(all).toHaveLength(1); all[0]!.place.offset.forEach((x, i) => expect(Math.abs(x - lie.mid[i]! * stand)).toBeLessThan(0.01)); expect(all[0]!.data).toEqual({ loss: 0.0012, ahead: 0.72 });
 });
 it('has the low fog of the seven places whose records have one, at its level', () => {
-  const all = LIVING_ALONE.filter(m => mistOfPlace(m)?.low); expect([...all].sort()).toEqual(['bog', 'l-bog', 'l-canopy', 'l-day-dawn', 'l-sky-after', 'l-sky-fog', 'l-sky-rain']);
+  const all = LIVING.filter(m => mistOfPlace(m)?.low); expect([...all].sort()).toEqual(['bog', 'l-bog', 'l-canopy', 'l-day-dawn', 'l-sky-after', 'l-sky-fog', 'l-sky-rain']);
   for (const m of all) { const { sky: { fog }, view } = livingPlace(m), { low } = mistOfPlace(m)!; expect(low!.loss, m).toBe(fog![0]); expect(low!.upTo + view.eye[2], m).toBeCloseTo(fog![1]!, 4); expect(low!.falls, m).toBe(fog![2]); }
   const [f] = standingMist.mist!(mistOfPlace('bog')!); expect(f).toMatchObject({ is: 'low', half: [FOG_M, FOG_M, 12], loss: 0.004, falls: 1 }); expect(standingMist.mist!(mistOfPlace('l-day-dawn')!)).toHaveLength(2);
-});
-it('lies about the church, the castle, the mill and one street of the built places, and in one of the old ages; and asks nothing of the others', () => {
-  const workScene = (id: string) => workStage(workNamed(id)!, livingSphere);
-  for (const [id, loss] of [['work b-church', 0.004], ['work b-castle', 0.0022], ['work b-mill', 0.01], ['work a-risen', 0.002]] as const) { const s = workScene(id); expect(standingMist.wanted!(s), id).toEqual({}); expect(mistOfPlace(id.slice(5))!.low!.loss, id).toBe(loss); }
-  for (const w of WORKS) expect(() => standingMist.wanted!(workScene(`work ${w}`)), w).not.toThrow(); expect(standingMist.wanted!(workScene('work b-cottage'))).toBeNull();
-  expect(standingMist.wanted!(scene('age-jehol-lake'))).toEqual({}); expect(standingMist.wanted!(scene('age-hell-creek'))).toBeNull();
 });

@@ -31,5 +31,6 @@
   { "id": "festoons", "old": "festoons" },
   { "id": "jupiter-south-pole", "old": "jupiter-south-pole" },
   { "id": "jupiter-north-pole", "old": "jupiter-north-pole" },
-  { "id": "saturn-hexagon", "old": "saturn-hexagon" }
+  { "id": "saturn-hexagon", "old": "saturn-hexagon" },
+  { "id": "young-debris", "old": "young-debris" }
 ]
