@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { limbs } from '../../../src/makers/fauna/plans/anatomy';
-import { DESIGNS } from '../../../src/makers/fauna/plans/bodies';
-import { strike } from '../../../src/makers/fauna/plans/stance';
-import { filmOf } from '../../../src/makers/fauna/plans/words';
+import { limbs } from '../../../src/fauna/plans/anatomy';
+import { DESIGNS } from '../../../src/fauna/plans/bodies';
+import { strike } from '../../../src/fauna/plans/stance';
+import { filmOf } from '../../../src/fauna/plans/words';
 import old from './alien-films.old.json';
 
 /** Written by the old programs (clip.ts of cloud/aliens-2 and cloud/aliens-vesper): at six moments of each clip the eye, the end of every limb, and a sum over all stations. */

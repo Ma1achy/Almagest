@@ -1,15 +1,14 @@
-/** The moving surface of rivers, lakes and falls in the shader (kinds/planet/living/shaders/stream.wgsl, stream-tiles.wgsl), run by the wgsl_reflect interpreter, against the old program's own (src/makers/ground/rivers/src/stretch.rs, Skin::at) at the same places and moments. */
+/** The moving surface of rivers, lakes and falls in the shader (living/stream.wgsl, stream-tiles.wgsl), run by the wgsl_reflect interpreter, against the old program's own (src/ground/rivers/src/stretch.rs, Skin::at) at the same places and moments. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import mistWgsl from '../../src/engine/body/shaders/mist.wgsl?raw';
-import streamWgsl from '../../src/kinds/planet/living/shaders/stream.wgsl?raw';
-import netWgsl from '../../src/kinds/planet/living/shaders/stream-net.wgsl?raw';
-import tilesWgsl from '../../src/kinds/planet/living/shaders/stream-tiles.wgsl?raw';
-import { STREAMS } from '../../src/makers/ground/streams';
+import mistWgsl from '../../src/shaders/photometric/body/mist.wgsl?raw';
+import streamWgsl from '../../src/shaders/photometric/body/living/stream.wgsl?raw';
+import netWgsl from '../../src/shaders/photometric/body/living/stream-net.wgsl?raw';
+import tilesWgsl from '../../src/shaders/photometric/body/living/stream-tiles.wgsl?raw';
+import { STREAMS } from '../../src/ground/streams';
 import { exact } from './river-wgsl';
-import { aboutPlace, lookOf, netOf, riverMaps, streamOf, type Maker, type Waves } from '../../src/makers/ground/core';
-import { SIDE, WIDE_M, beside, fours, halves, phasesOf, tableOf } from '../../src/kinds/planet/living/stream';
-import { riverOf, type River } from '../../src/kinds/planet/living/river';
+import { aboutPlace, lookOf, netOf, riverMaps, streamOf, type Maker, type Waves } from '../../src/ground/core';
+import { SIDE, WIDE_M, beside, fours, halves, phasesOf, riverOf, tableOf, type River } from '../../src/photometric/body/living/stream';
 
 /** The skin's own text with the noise it shares with falling water. */
 const skin = mistWgsl.slice(mistWgsl.indexOf('fn stream_mul'), mistWgsl.indexOf('// One drop of a fall')) + streamWgsl;

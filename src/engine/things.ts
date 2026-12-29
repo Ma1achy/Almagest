@@ -2,23 +2,12 @@
 import { ItemIndex } from './items';
 import type { AnyKind, Cell, Item } from './kind';
 import { Placer } from './place';
-import type { BodyScene } from './body/scene';
-import type { Draw } from './surface/draw';
-import { remember } from './surface/decisions';
+import type { BodyScene } from '../photometric/body/scene';
 
 export type Chosen = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 const landsOf = (scene: BodyScene): unknown[] => [scene.laid, ...scene.spheres.flatMap(s => [s.land, s.planet, s.air])];
 export class Things {
-  private visible: readonly Draw[] = [];
-  shown(draws: readonly Draw[]) {
-    this.visible = draws;
-    if (draws.length) remember(draws);
-  }
-  get decisions() {
-    return this.visible.map(d => ({ key: d.seen.entry.key, mesh: d.mesh, region: d.region,
-      first: d.first, count: d.count, ...d.decision! }));
-  }
   readonly index = new ItemIndex();
   readonly placer = new Placer(this.index);
   private on: Chosen | null = null; private own: Chosen = {}; private from: readonly unknown[] | null = null;
@@ -29,7 +18,6 @@ export class Things {
 
   /** Which kinds fill the ground by themselves, with their settings: those that the scene wants (`Kind.wanted`), or just those that a tool or a test names here; null: the scene's again. */
   get chosen(): Chosen { return this.on ?? this.own; }
-  get override(): Chosen | null { return this.on; }
   set chosen(c: Chosen | null) { this.on = c; this.changed(); }
   /** Asks each kind whether it belongs into the scene shown now. A scene is a new record every moment, its worlds' land is not. */
   follow(kinds: readonly AnyKind[], scene: BodyScene | null): void {
