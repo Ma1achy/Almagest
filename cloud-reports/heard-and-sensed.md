@@ -15,12 +15,12 @@ Universe seed 12, clock 0, world `10/252/234/254/0>10/-1/0/-1/1547>A1`. Directio
 
 | Place | Real or built | Heard, loudest first | Why |
 |---|---|---|---|
-| Wood, direction (-0.404, -0.774, -0.488) | real | insects as a sum 45 and 39 dB; crowns 38 to 29 dB, near and far; single insects 32 dB | 4.7 m/s of wind in broad and some conifer crowns 52 m high; small animals of the life web. About 48 dB in all |
-| Shore, near (0.753, 0.122, -0.647) | real | surf as two sums 48 and 46 dB; faint animals | 0.8 m waves every 3.6 s, 141 m off. Hail falls and has no sound law. About 73 dB at the ears by the rendered signal |
+| Wood, direction (-0.404, -0.774, -0.488) | real | insects as a sum 45 and 39 dB; crowns 38 to 29 dB, near and far; single insects 32 dB; own steps about -1 dB, as good as silent | 4.7 m/s of wind in broad and some conifer crowns 52 m high; small animals of the life web. About 48 dB in all |
+| Shore, near (0.753, 0.122, -0.647) | real | surf as two sums 48 and 46 dB; wind about rock 43 to 36 dB; faint animals; no steps | 0.8 m waves every 3.6 s, 141 m off; 6.3 m/s of wind. Hail falls and has no sound law. About 52 dB in all |
 | Town | built people, built land | fires 43 dB, walkers 40 to 37 dB, voices 38 dB, the rest of the walkers as a sum | 30 out of 600 in a village |
 | Cave | built stone chamber, earth floor | own steps 50 dB, their echoes 36 to 28 dB | rays find a roof and walls, so bounces and a tail are traced |
 
-The shore and wood figures were taken before the last wording changes. No speed or picture was judged: there is no graphics card.
+At this shore the contact system finds no ground under the walker, so no step is heard; why is not known. No speed or picture was judged: there is no graphics card.
 
 ## One scene by eye, echo, warmth and laser
 
