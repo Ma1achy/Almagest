@@ -1,4 +1,4 @@
-/** A kind's scene put on the built-in dry world (engine/body/scene.ts twoSuns): at a flat place where its first sun stands as high as the scene asks. For the bench and for tests. */
+/** A kind's scene put on the built-in dry world (body/scene.ts twoSuns): at a flat place where its first sun stands as high as the scene asks. For the bench and for tests. */
 import type { AnyKind, Item } from '../../src/engine/kind';
 import type { KindScene } from '../../src/engine/scene';
 import { inFrame, standing } from '../../src/engine/stand';
@@ -6,24 +6,24 @@ import type { Things } from '../../src/engine/things';
 import { mat3ToQuat, type CameraState } from '../../src/core/camera';
 import { convert, convertVector, PC_PER_KM } from '../../src/core/frames';
 import { groundOf } from '../../src/engine/surface/frame';
-import type { Maker } from '../../src/makers/ground/makers';
-import { direction, faceOf, finestLevel } from '../../src/core/cube';
-import { groundHeight, world as worldOf } from '../../src/kinds/planet/land/relief';
-import { wet } from '../../src/kinds/planet/living/record';
-import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
-import { flightFrames } from '../../src/universe/scene-frames';
+import type { Maker } from '../../src/ground/makers';
+import { direction, faceOf, finestLevel } from '../../src/photometric/body/land/cube';
+import { groundHeight, world as worldOf } from '../../src/photometric/body/land/relief';
+import { wet } from '../../src/photometric/body/living/record';
+import { systemFrames, type BodyScene } from '../../src/photometric/body/scene';
+import { flightFrames } from '../../src/photometric/scene/frames';
 import { spotOn, underSun } from '../ground/spots';
-import { onOrbit } from '../../src/makers/made/orbit';
+import { onOrbit } from '../../src/made/orbit';
 import { placeAt } from '../../src/engine/way';
 import { G, type StarSystem } from '../../src/universe/systems/record';
 
 type V3 = [number, number, number];
 const unit = (v: readonly number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
+const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
   a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!, a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!] as unknown as Item<any>['place']['turn'];
 
-/** `airless`: the world loses its air. Returns the camera; the things are put into `things`. `lift`: m above the ground at the site. `s.site`: a place chosen by hand, [face, u, v] of the ground's cube; the sun then stands as the hour has it. `s.underWater`: that place may lie under the sea. `s.maker`: a place made by hand (src/makers/ground) is laid there, turned as the sun asks. `s.moon`: where in the sky the scene's moon is set, at the distance it has; for a night the sun's height is below zero. */
+/** `airless`: the world loses its air. Returns the camera; the things are put into `things`. `lift`: m above the ground at the site. `s.site`: a place chosen by hand, [face, u, v] of the ground's cube; the sun then stands as the hour has it. `s.underWater`: that place may lie under the sea. `s.maker`: a place made by hand (src/ground) is laid there, turned as the sun asks. `s.moon`: where in the sky the scene's moon is set, at the distance it has; for a night the sun's height is below zero. */
 export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene & { site?: [number, number, number]; underWater?: boolean; maker?: Maker; moon?: { heightDeg: number; azimuthDeg: number } }, things: Pick<Things, 'put'>, world = 'world', lift = 0): Partial<CameraState> {
   let solid = systemFrames(scene).solid; const frames = flightFrames(kpcPerUnit, systemFrames(scene)), g0 = solid.find(x => x.ground.id === groundOf(scene, world))!, ball = scene.spheres.find(x => x.id === world)!, sun = scene.spheres[0]!;
   // Heights of the land itself. A frame says none while its planet's map is still on the way from the worker, and an eye put by that stands at the level of the sea.

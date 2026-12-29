@@ -3,7 +3,7 @@
  * Fields and units are those of `World` in the creature generator (tools/objects/creature-generator/src/world.rs), plus a few the land needs,
  * so that the real planet record can take its place. Every draw has its own lane of the world's own name.
  */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { exp, log, pow } from '../../universe/det';
 import type { Sun, World } from '../shapes';
 

@@ -1,8 +1,8 @@
 /**
- * The materials of a world's ground: for each soil its pages can name (kinds/planet/land/relief.ts) one row, from what that place does to rock and sand. The soils
+ * The materials of a world's ground: for each soil its pages can name (body/land/relief.ts) one row, from what that place does to rock and sand. The soils
  * themselves, where each lies and how much, come from the ground's history; here is only how each of them is built.
  */
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../../photometric/body/frame';
 import { matterAt, matterCode } from './compose';
 import { FAMILIES } from './families/index';
 import { KINDS, made } from './kinds';
@@ -10,7 +10,7 @@ import { mr, mh } from './laws';
 import { matterSkin } from './light';
 import { SUBSTANCES } from './substances';
 import { MatterTable } from './table';
-import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../core/matter-types';
+import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from './types';
 
 /** What the ground there has to bear. */
 export interface GroundPlace { seed: number; gravity: number; ageGyr: number; /** Air to carry sand and dust? */ air: boolean; /** Rain, mm a day. */ rainMm: number }

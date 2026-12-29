@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
-import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
-import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/engine/camera/camera-optics';
-import { scenarioState } from './scenario-state';
-import { installIdeal, installLook } from '../../src/engine/camera/graph/observe';
-import { meterWeights } from '../../src/engine/camera/observe/tone';
-import { EYE_BANDS, eyeBands } from '../../src/makers/galaxy/physics/cones';
-import { bandMean, lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
+import shader from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
+import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/photometric/camera-optics';
+import { defaultSessionState } from '../../src/session/renderer-session';
+import { installIdeal, installLook } from '../../src/graph/observe';
+import { meterWeights } from '../../src/photometric/observe/tone';
+import { EYE_BANDS, eyeBands } from '../../src/photometric/physics/cones';
+import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
 
 // Stops taken off white for a frame of blocks, given in log2 surface brightness.
 function patchExcess(stops: number[]) {
@@ -45,7 +45,7 @@ describe('meter of a developed look', () => {
   });
 
   it('meters boosted hydrogen as if it were not boosted', () => {
-    const { obs } = scenarioState(800, 500), dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x*b[i]!, 0);
+    const { obs } = defaultSessionState(800, 500), dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x*b[i]!, 0);
     installIdeal(obs);
     const plain = meterWeights(obs);
     installLook(obs, 'eye'); expect(meterWeights(obs)).toEqual(plain);

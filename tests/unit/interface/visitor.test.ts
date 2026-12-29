@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTIONS } from '../../../src/ui/controls/actions';
+import { ACTIONS } from '../../../src/controls/actions';
 import type { Digicam } from '../../../src/ui/digicam';
 import { png, rig } from './rig';
 
@@ -32,7 +32,7 @@ describe('a visitor who presses anything', () => {
     }
     if (m.hidden) m.wake();
     for (let i = 0; i < 30 && m.awake; i++) { m.esc(); g.run(20); }
-    if (m.outside) expect(m.page?.id).toBe('menu'); else expect(m.awake || !!m.page).toBe(false);
+    expect(m.awake || !!m.page).toBe(false);
   }, 300000);
 });
 
@@ -41,7 +41,7 @@ it('keeps every list clear of the wheel, its signs and the bottom line', () => {
     const g = rig(w, h), { m } = g;
     m.attach(g.engine); m.wake(); g.engine.film.useFilm(g.session, 'portra');
     const clear = (what: string) => {
-      const z = g.draw().zones, fixed = z.filter(x => /^(mode|tool|pad|line)-/.test(x.id)), lists = z.filter(x => /^(row|meter|quick|strip|value|tab|pass|gauge)/.test(x.id));
+      const z = g.draw().zones, fixed = z.filter(x => /^(mode|tool|pad|line)-/.test(x.id)), lists = z.filter(x => /^(row|meter|quick|tab|pass|gauge)/.test(x.id));
       // Keys at their places are no list: the lines at the left end before the bottom line begins.
       if (what.startsWith('keys') && m.lettered(w, h)) {
         expect(lists).toEqual([]); const from = Math.min(...fixed.map(x => x.x)) - 4;
@@ -54,8 +54,8 @@ it('keeps every list clear of the wheel, its signs and the bottom line', () => {
     };
     for (const id of ['edit', 'gear', 'settings', 'colours', 'path', 'keys', 'find', 'places'] as const) { m.open(id, id === 'places' ? { tab: 1 } : {}); clear(id); m.page!.row = m.rows().length - 1; clear(id + ', last'); }
     m.open('devices', { tab: 2 }); clear('films');
-    // Nothing is cut by the edge: only the soft shade of the letters may reach it.
-    expect([...g.dots.data.subarray(0, 2 * w)].every(c => c >>> 24 < 200), `the top row at ${w} by ${h}`).toBe(true);
+    // Nothing is cut by the edge.
+    expect([...g.dots.data.subarray(0, 2 * w)].every(c => c === 0), `the top row at ${w} by ${h}`).toBe(true);
     m.act('light'); clear('light'); m.act('camera'); clear('camera');
   }
 });
@@ -71,7 +71,7 @@ it.runIf(!!process.env.SHEETS)('draws its states', () => {
     for (const [k, to] of [[1, [[500, 560], [900, 380]]], [2, [[500, 300], [720, 520], [980, 420]]], [0, []]] as const) { m.measureBy(k); for (const p of to) m.point([p[0] * w * 2 / 1440, p[1] * h * 2 / 900]); shot('measure-' + k); }
     m.esc(); m.act('make'); m.press('right'); m.press('down'); m.press('right'); shot('changed'); m.tab(0, 1); shot('changes'); m.press('down'); m.press('set'); shot('change-off'); m.tab(0, 2); shot('seeds'); m.act('settings'); m.out.benchmark = { suites: [['quick', 'Quick'], ['full', 'Full']], run() {} }; for (const [i, t] of m.tabs().entries()) { m.tab(0, i); shot('settings-' + t); } m.tab(0, 0); m.press('down'); m.press('right'); shot('settings-Gamepad'); m.press('right'); m.move(2); shot('settings-Touch'); m.act('camera'); m.open('path'); m.move(1); shot('path'); m.erase(); shot('path-past'); m.erase(); m.open('stage', { slot: 'Exposure' }); shot('stage'); m.open('devices', { tab: 2 }); m.move(1); shot('films'); engine.session.obs.drawn = { mode: 'ink' }; m.open('gear'); shot('paper'); engine.session.obs.drawn = undefined; m.act('fly'); m.settings.marks = 2; shot('ball');
     m.act('map'); g.run(20); shot('map-galaxy'); m.act('map'); g.run(20);
-    engine.loadScene('two-suns'); m.mode = 'orbit'; shot('suns'); { const t = engine.targets().find(x => x.at && x.id !== engine.nearest()!.id) ?? engine.targets().find(x => x.at); if (t) { m.wake(); m.pick(t.at!); shot('aim'); m.aim = null; } } m.act('look'); shot('suns-look'); m.esc(); m.act('fly'); shot('near-world'); m.mode = 'orbit'; m.act('look'); m.press('set'); shot('look-more'); m.esc(); m.act('fly'); engine.look(0, -330); g.run(.2, { forward: .2 }); shot('horizon'); engine.halt(); m.act('time'); shot('time'); m.act('time'); m.move(2); m.press('right'); shot('date'); m.closePage(); m.mode = 'time'; m.act('erase'); shot('before'); m.page = null; m.mode = 'orbit'; engine.land(); g.run(20); m.mode = 'fly'; shot('ground');
+    engine.loadScene('two-suns'); m.mode = 'orbit'; shot('suns'); { const t = engine.targets().find(x => x.at && x.id !== engine.nearest()!.id) ?? engine.targets().find(x => x.at); if (t) { m.wake(); m.pick(t.at!); shot('aim'); m.aim = null; } } m.act('look'); shot('suns-look'); m.esc(); m.act('fly'); shot('near-world'); m.mode = 'orbit'; m.act('look'); m.press('set'); shot('look-more'); m.esc(); m.act('fly'); engine.look(0, -330); g.run(.2, { forward: .2 }); shot('horizon'); engine.halt(); m.act('time'); shot('time'); m.act('time'); m.move(2); m.press('right'); shot('date'); m.closePage(); m.mode = 'time'; m.act('erase'); shot('before'); m.page = null; m.mode = 'orbit'; engine.land(); g.run(20); m.mode = 'walk'; shot('ground');
     m.act('map'); g.run(20); shot('map-world'); engine.toStep(1); g.run(20); shot('map-system'); m.press('right'); shot('map-pick'); m.act('map'); g.run(20);
     engine.loadScene('system:1719'); g.run(20); m.mode = 'orbit'; m.wake(); m.act('map'); g.run(20); engine.toStep(1); g.run(20); m.wake(); shot('map-made'); m.press('right'); m.press('right'); shot('map-made-pick'); m.act('map'); g.run(20); m.wake(); { const t = engine.targets().find(x => x.at && x.id !== engine.nearest()!.id) ?? engine.targets().find(x => x.at); if (t) { m.pick(t.at!); shot('aim-made'); m.aim = null; } }
     const view = engine.saved(); m.pictures = Array.from({ length: 11 }, (_, i) => ({ ...view, id: 11 - i, name: ['Spiral', 'Two suns', 'Ice world'][i % 3]!, when: 1.7e12 + i * 2e7, light: Array.from({ length: 24 }, (_, k) => Math.exp(-k / 6)) }));

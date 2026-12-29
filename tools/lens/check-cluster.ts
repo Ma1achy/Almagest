@@ -1,2 +1,2 @@
-/** What the page hands to engine/light/lens/shaders/cluster.wgsl, for tools/lens/check-cluster.mjs. */
-export { clusterRows } from '../../src/engine/light/lens/cluster';
+/** What the page hands to lens/cluster.wgsl, for tools/lens/check-cluster.mjs. */
+export { clusterRows } from '../../src/photometric/lens/cluster';

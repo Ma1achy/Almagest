@@ -1,6 +1,6 @@
-/** What the imagined life of a world has in common (src/makers/alien/kin.ts). */
+/** What the imagined life of a world has in common (src/alien/kin.ts). */
 import { expect, it } from 'vitest';
-import { kinOf } from '../../src/makers/alien/kin';
+import { kinOf } from '../../src/alien/kin';
 
 const many = Array.from({ length: 400 }, (_, i) => kinOf(Math.imul(i + 1, 2654435761) >>> 0, 5200));
 it('is the same for the same seed and star, and another for another seed', () => { expect(kinOf(7, 5000)).toEqual(kinOf(7, 5000)); expect(kinOf(7, 5000)).not.toEqual(kinOf(8, 5000)); });

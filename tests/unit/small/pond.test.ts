@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Things, type LifeId } from '../../../src/kinds/small/life';
-import { POND, pond } from '../../../src/kinds/small/pond';
-import { View, type Picture } from '../../../src/kinds/small/scope';
+import { Things, type LifeId } from '../../../src/small/life';
+import { POND, pond } from '../../../src/small/pond';
+import { View, type Picture } from '../../../src/small/scope';
 import gold from './pond.json';
 
 /** pond.json: the old programs (cloud/inner-zoom, pond.py and small_life.py), run on 25 December 2026. The planes are kept in single precision here, so a count may fall the other way in a pixel. */
