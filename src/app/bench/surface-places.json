@@ -1,4 +1,0 @@
-{
- "ground": {"lat":0,"lon":0,"wants":{"aboveSeaM":20,"sun":0.5}},
- "plants": {"lat":27.6,"lon":-54.17,"wants":{"aboveSeaM":20,"sun":0.5,"trees":20}}
-}

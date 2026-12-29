@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { limbs } from '../../../src/makers/fauna/plans/anatomy';
-import { DESIGNS } from '../../../src/makers/fauna/plans/bodies';
-import { rest, wear } from '../../../src/makers/fauna/plans/cover';
-import { Scene } from '../../../src/makers/fauna/plans/kit';
-import { strike } from '../../../src/makers/fauna/plans/stance';
+import { limbs } from '../../../src/fauna/plans/anatomy';
+import { DESIGNS } from '../../../src/fauna/plans/bodies';
+import { rest, wear } from '../../../src/fauna/plans/cover';
+import { Scene } from '../../../src/fauna/plans/kit';
+import { strike } from '../../../src/fauna/plans/stance';
 import old from './alien-dress.old.json';
 
 /** Written by the old programs (cover.ts of cloud/aliens-2 and cloud/aliens-vesper; for the six settlers dress.ts of cloud/other-peoples f08aa4ddc): bodies grown three times as coarse, each in two poses, with skin, eyes, webs, scales and a twentieth of the hairs. Counts, colours of the materials, and sums over all places, slopes and colours. */

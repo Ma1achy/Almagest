@@ -1,17 +1,20 @@
+import { SAMPLE_WGSL as vtSampleSrc } from '../../src/photometric/volume/sample-wgsl';
+import { VT_CALM } from '../../src/photometric/volume/sample-twin';
+import { CALM } from '../../src/photometric/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { barFront } from '../../src/makers/galaxy/physics/gas/gas-field';
-import shader from '../../src/makers/galaxy/physics/dust/gas-maps.wgsl?raw';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { barFront } from '../../src/photometric/physics/gas/gas-field';
+import { source as shader } from '../../src/photometric/physics/dust/gas-compute';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import {
   COMPLEX_PEAK, COMPLEX_SHARE, COMPLEX_SIZES, COMPLEX_TWIST, armScatter, discStructure, laneWidth, LOG_GAIN, patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS, structureAt, wanderWidth,
-} from '../../src/makers/galaxy/physics/gas/disc-structure';
+} from '../../src/photometric/physics/gas/disc-structure';
 
 const mw = buildGalaxyStructureContext(findScenario('milky_way')!.params);
 describe('kiloparsec structure of the gas disc', () => {
   it('has unit spread, and unit mean as a density', () => {
-    const base = { ...discStructure(mw), sun: 0 }, n = 60;
+    const base = { ...discStructure(mw), sun: 0, calm: false }, n = 60;
     let a = 0, a2 = 0, b2 = 0, gain = 0, count = 0;
     // Many patterns: one disc holds only a few of the longest periods.
     for (let k = 0; k < 24; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -38,7 +41,7 @@ describe('kiloparsec structure of the gas disc', () => {
     expect(structureAt(s, 8.2, Math.PI, 100)).toMatchObject({ shift: 0, log: 0 });
   });
   it('opens holes that keep the gas and cover the measured share of the disc', () => {
-    const base = { ...discStructure(mw), sun: 0 }, setting = { share: HOLE_SUN, reach: 1.5 }, n = 260;
+    const base = { ...discStructure(mw), sun: 0, calm: false }, setting = { share: HOLE_SUN, reach: 1.5 }, n = 260;
     let gas = 0, open = 0, count = 0;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const x = (i + .5) / n * 24 + 3, y = (j + .5) / n * 24 + 3;
@@ -64,6 +67,14 @@ describe('kiloparsec structure of the gas disc', () => {
     vec('LOG_GAIN').forEach((v, i) => expect(v).toBeCloseTo(LOG_GAIN[i]!, 5));
     vec('SHIFT_GAIN').forEach((v, i) => expect(v).toBeCloseTo(SHIFT_GAIN[i]!, 5));
   });
+});
+
+// The one-sum noise was chosen on pictures in which the warm gas takes all of it. Its own turbulence would leave it CALM (.81) calm; the
+// two have not been compared on this noise.
+it('gives the warm gas all of the noise, in the march and its twin', () => {
+  expect(VT_CALM).toBe(0);
+  expect(CALM).toBeCloseTo(.81, 2);
+  expect(vtSampleSrc).toContain(`const VT_CALM: f32 = ${VT_CALM.toFixed(1)};`);
 });
 
 it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclear ring, and none without a bar (winding %i)', winding => {

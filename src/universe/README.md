@@ -1,0 +1,10 @@
+# universe
+
+- `clock.ts`: the one clock. Everything that moves is a function of seed and time.
+- `interface.ts`, `catalogue.ts`: what may be asked of the universe and what comes back. `web.ts`, `field.ts`, `peaks.ts`, `hosts.ts`, `members.ts`, `light.ts` go from the starting noise to galaxies; `pool.ts` and `worker.ts` run it off the main thread.
+- `det.ts`: exp, log, sin and cos with the same bits on every machine.
+- `kernels.wasm.ts` is built by `tools/objects/universe/build-kernels.mjs`; do not edit it.
+
+- `sky.ts`, `store.ts`: the catalogue as rows of the engine's sky, and its tiles kept in the browser ([`docs/ports/port-universe.md`](../../docs/ports/port-universe.md)).
+
+The engine uses the clock always, the catalogue with the switch `universeSky`. Design: [`docs/universe-catalogue.md`](../../docs/universe-catalogue.md).

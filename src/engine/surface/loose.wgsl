@@ -1,5 +1,5 @@
 // Loose things on the wind (cloud/planet-effects, blow.rs): grains, drops, sparks, seeds and pollen. Each picture they are made anew from their seeds and the time, so nothing is remembered:
-// where one is follows from the wind along its way. The words of the place lie in the air's store (src/makers/ground/effects): its ground, its gusts, and a record for each source.
+// where one is follows from the wind along its way. The words of the place lie in the air's store (src/ground/effects): its ground, its gusts, and a record for each source.
 // Follows on body/light, body/air with mist, the sun view and matter.
 struct View { size: vec2f, focal: f32, omega: f32, balls: u32, sources: u32, near: f32, pad: f32 }
 @group(0) @binding(0) var<uniform> view: View;
@@ -120,15 +120,6 @@ fn loose_thrown(s: Blown, i: u32, t: f32) -> Piece {
   return Piece(p, v, normalize(vec3f(sin(a) * 0.8, cos(a) * 0.3, 0.6)), kelvin, size, 0.7 + 0.6 * loose_bit(h, 12u), 0.0, true);
 }
 fn loose_ahead(c: f32) -> f32 { return (1.0 - 0.7225) / pow(1.7225 - 1.7 * c, 1.5); }
-// What a piece sends to the eye along -d of light that comes along `way`.
-fn loose_sent(s: Blown, one: Piece, d: vec3f, n: vec3f, way: vec3f) -> vec3f {
-  if (s.k.flat_ > 0.5) {
-    let nl = dot(n, way);
-    return select(s.k.tran, s.k.c, -nl * dot(n, d) > 0.0) * (one.tone * abs(nl) / 3.14159265) + s.k.gloss * 0.6 * pow(abs(dot(n, normalize(way - d))), 24.0);
-  }
-  let c = dot(d, way);
-  return (s.k.c * (0.25 * (1.0 - c) + 0.12) + s.k.tran * (0.02 * s.k.onward * loose_ahead(c))) * (one.tone / 3.14159265);
-}
 // The light of a piece to the eye. p: m from the eye, on the view's axes; n: its flat side, there too.
 fn loose_light(s: Blown, one: Piece, b: Ball, p: vec3f, n: vec3f) -> vec3f {
   let km = p / 1000.0 - b.dir * b.dist;
@@ -143,15 +134,20 @@ fn loose_light(s: Blown, one: Piece, b: Ball, p: vec3f, n: vec3f) -> vec3f {
     let l = light_at(here, k);
     let rise = dot(up, l.dir);
     let beam = l.light * air_beam(h, rise, b.radius);
-    sky += l.soft * air_sky(h, rise) + b.albedo * beam * max(rise, 0.0);
+    sky += l.whole * air_sky(h, rise) + b.albedo * beam * max(rise, 0.0);
     // Its flash is as bright as a five-hundredth of a candela over its own disc; a white card in the sun above the air has 133,000 lux.
     if (k == 0u && one.glow > 0.0) { sum += l.whole * vec3f(0.0375, 0.0587, 0.00543) * (0.0025 / (0.785 * one.size * one.size) / 1.33e5 * 19.6 * one.glow); }
     if (all(beam <= vec3f(0.0))) { continue; }
     let x = beam * view_share(p, l.dir, k);
-    sum += x * loose_sent(s, one, d, n, l.dir);
+    let c = dot(d, l.dir);
+    if (s.k.flat_ > 0.5) {
+      let nl = dot(n, l.dir);
+      let shine = abs(dot(n, normalize(l.dir - d)));
+      sum += x * (select(s.k.tran, s.k.c, -nl * dot(n, d) > 0.0) * (one.tone * abs(nl) / 3.14159265) + s.k.gloss * 0.6 * pow(shine, 24.0));
+    } else {
+      sum += x * (s.k.c * (0.25 * (1.0 - c) + 0.12) + s.k.tran * (0.02 * s.k.onward * loose_ahead(c))) * (one.tone / 3.14159265);
+    }
   }
-  // Those near the lens stand pale in a flash or a hand lamp.
-  for (var i = 0u; i < min(lamp_count(), 12u); i++) { let l = lamp_at(i, p); if (any(l.light > vec3f(0.0))) { sum += l.light * lamp_share_air(i, p) * loose_sent(s, one, d, n, l.way); } }
   // The mean light about it.
   sum += (s.k.c + s.k.tran) * (sky / 6.2831853) * (0.5 * one.tone);
   if (one.kelvin > 500.0) { sum += planck(log(one.kelvin)); }

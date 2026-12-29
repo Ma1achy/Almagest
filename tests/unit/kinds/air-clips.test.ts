@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { aloftOn } from '../../../src/makers/fauna/aloft/aloft';
-import { CLIPS, inClip } from '../../../src/makers/fauna/aloft/picture';
-import { airClip } from '../../../src/makers/fauna/aloft/scenes';
-import { FPS } from '../../../src/makers/fauna/cast/cast';
+import { aloftOn } from '../../../src/fauna/aloft/aloft';
+import { CLIPS, inClip } from '../../../src/fauna/aloft/picture';
+import { airClip } from '../../../src/fauna/aloft/scenes';
+import { FPS } from '../../../src/fauna/cast/cast';
 
 /** The clips of the life in the clouds: a body carried by its bones lies where its makers put it at that moment, over its length. Most ends of a net's three hundred cords have a bone, for a corner can name 256. */
 const FAR: Readonly<Record<string, number>> = { glimnet: 0.12 };

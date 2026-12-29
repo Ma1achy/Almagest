@@ -1,8 +1,8 @@
-/** Ground of worlds that a seed made (engine/body/grown.ts, kinds/planet/land/inside.ts): each has the law of its causes, laid out by its own seed. */
+/** Ground of worlds that a seed made (body/grown.ts, land/relief.ts `layoutOf`): each has the law of its causes, laid out by its own seed. */
 import { expect, it } from 'vitest';
-import { groundLaw, noon, tide } from '../../../src/engine/body/grown';
-import { FIRST, insideOf } from '../../../src/kinds/planet/land/inside';
-import { world, sheet, BOTTOM_M, TOP_M } from '../../../src/kinds/planet/land/relief';
+import { groundLaw, noon, tide } from '../../../src/photometric/body/grown';
+import { layoutOf, world, sheet, BOTTOM_M, TOP_M } from '../../../src/photometric/body/land/relief';
+import { layoutSeed } from '../../../src/photometric/body/grown';
 import { places, turnOf } from '../../../src/universe/systems/orbit';
 import { makeSystem } from '../../../src/universe/systems/make';
 import type { Body, StarSystem } from '../../../src/universe/systems/record';
@@ -21,8 +21,8 @@ it.each(['ice', 'lava', 'magma', 'io', 'moon'] as const)('%s: other seeds lay it
   for (const a of h) for (const x of a) expect(x > BOTTOM_M && x < TOP_M).toBe(true); expect(h[0]!.some((x, i) => Math.abs(x - h[1]![i]!) > 50)).toBe(true);
 });
 it('lays a dry world out by its seed, and keeps the records that are like Mars as they are', () => {
-  expect(world({ seed: 9, gravity: 3.71, oldestGyr: 3.9 }, 3.39e6).inside).toBe(FIRST); expect(FIRST.shields.length).toBe(5); expect(FIRST.shields[0]!.height).toBe(15500); expect(FIRST.swells[0]!.at[0]).toBeCloseTo(-0.633, 2);
-  const some = Array.from({ length: 40 }, (_, i) => insideOf(i + 1, 3.71)), small = Array.from({ length: 40 }, (_, i) => insideOf(i + 1, 1));
-  expect(new Set(some.map(l => l.low.map(x => x.toFixed(2)).join())).size).toBe(40); expect(new Set(some.map(l => l.shields.length)).size).toBeGreaterThan(4); for (const l of small) { expect(l.swells).toEqual([]); expect(l.shields).toEqual([]); expect(l.rift).toBeNull(); }
-  for (let i = 0; i < 6; i++) { const h = [0, 1, 2, 3, 4, 5].flatMap(f => [...sheet(world({ seed: 9, gravity: 3.71, oldestGyr: 3.9, inside: i + 1 }, 3.39e6), f, 0, 0, 0, 33, 33).h]); expect(Math.min(...h)).toBeGreaterThan(BOTTOM_M); expect(Math.max(...h)).toBeLessThan(TOP_M); }
+  const mars = layoutOf({ gravity: 3.71 }, 3.39e6); expect(mars.shields.length).toBe(5); expect(mars.shields[0]!.height).toBe(15500); expect(mars.bulgeAt[0]).toBeCloseTo(-0.633, 2);
+  const some = Array.from({ length: 40 }, (_, i) => layoutOf({ layout: layoutSeed(i + 1), gravity: 3.71 }, 3.39e6)), small = Array.from({ length: 40 }, (_, i) => layoutOf({ layout: layoutSeed(i + 1), gravity: 1 }, 1e6));
+  expect(new Set(some.map(l => l.bulgeAt.map(x => x.toFixed(2)).join())).size).toBe(40); expect(new Set(some.map(l => l.shields.length)).size).toBeGreaterThan(4); for (const l of small) { expect(l.bulgeM).toBe(0); expect(l.shields.length).toBe(0); }
+  for (let i = 0; i < 6; i++) { const h = [0, 1, 2, 3, 4, 5].flatMap(f => [...sheet(world({ seed: 9, gravity: 3.71, oldestGyr: 3.9, layout: layoutSeed(i + 1) }, 3.39e6), f, 0, 0, 0, 33, 33).h]); expect(Math.min(...h)).toBeGreaterThan(BOTTOM_M); expect(Math.max(...h)).toBeLessThan(TOP_M); }
 });

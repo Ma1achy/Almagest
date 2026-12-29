@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Generator, blur, percentiles } from '../../../src/kinds/small/numpy';
-import { cells, fbm } from '../../../src/kinds/small/noise';
+import { Generator, blur, percentiles } from '../../../src/small/numpy';
+import { cells, fbm } from '../../../src/small/noise';
 import gold from './numpy.json';
 
 // numpy.json: NumPy and cloud/inner-zoom's scope.py and dense.py, run on 25 December 2026.

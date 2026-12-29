@@ -1,11 +1,11 @@
 /** Places of other peoples beside their own programs (cloud/other-peoples f08aa4ddc, cloud/studio-peoples 5d73eeda0, 25 December 2026): the old camera, and of every stuff as many triangles. PEOPLES=all tries the slow ones too. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { animalsOf } from '../../../src/makers/alien/animals';
-import { FOLK_PLACES, PEOPLE_PLACES, alienScene, type AlienId } from '../../../src/makers/alien/places';
-import { ALIEN_SYSTEMS } from '../../../src/makers/alien/systems';
-import { alienWorld } from '../../../src/makers/alien/worlds';
-import type { Scene } from '../../../src/makers/alien/old/living-ground/kit.ts';
+import { animalsOf } from '../../../src/alien/animals';
+import { FOLK_PLACES, PEOPLE_PLACES, alienScene, type AlienId } from '../../../src/alien/places';
+import { ALIEN_SYSTEMS } from '../../../src/alien/systems';
+import { alienWorld } from '../../../src/alien/worlds';
+import type { Scene } from '../../../src/alien/old/living-ground/kit.ts';
 
 const old = JSON.parse(readFileSync(new URL('./peoples.json', import.meta.url), 'utf8')) as Record<string, { eye: number[]; by: Record<string, number> }>;
 function counted(s: Scene): Record<string, number> {
@@ -13,7 +13,7 @@ function counted(s: Scene): Record<string, number> {
   for (const m of s.mesh) for (let i = 0; i < m.nt; i++) { const k = names.get(m.m[i]!)!; by[k] = (by[k] ?? 0) + 1; }
   return by;
 }
-it('knows every drawn place, by name only', () => { expect(FOLK_PLACES.length).toBe(27); expect(PEOPLE_PLACES.length).toBe(18); for (const id of Object.keys(old)) expect(ALIEN_SYSTEMS.some(s => s.view.id === id)).toBe(true); });
+it('knows every drawn place, by name only', () => { expect(FOLK_PLACES.length).toBe(27); expect(PEOPLE_PLACES.length).toBe(12); for (const id of Object.keys(old)) expect(ALIEN_SYSTEMS.some(s => s.view.id === id)).toBe(true); });
 it.each(Object.keys(old).filter(k => process.env.PEOPLES === 'all' || k.startsWith('folk-') || k === 'thrum-city'))('%s', id => {
   const { scene, view } = alienScene({ id: id as AlienId }), by = counted(scene), was = old[id]!;
   was.eye.forEach((x, i) => expect(view.eye[i]).toBeCloseTo(x, 5));

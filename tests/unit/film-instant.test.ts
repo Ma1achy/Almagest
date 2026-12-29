@@ -2,12 +2,12 @@ import {it, expect} from 'vitest';
 import {createHash} from 'node:crypto';
 import instantData from '../../data/parts/instant.json';
 import hardware from '../../data/parts/cameras.json';
-import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/engine/film/device';
-import {catalogue, check, rigId, rigOf} from '../../src/engine/film/rig';
-import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/engine/film/parameters';
+import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/photometric/film/device';
+import {catalogue, check, rigId, rigOf} from '../../src/photometric/film/rig';
+import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import leakShader from '../../src/engine/film/shaders/leak.wgsl?raw';
-import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/engine/film/instant';
+import leakShader from '../../src/shaders/photometric/leak.wgsl?raw';
+import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/photometric/film/instant';
 
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
   fNumber:Math.max(8, filmDevice(id).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});

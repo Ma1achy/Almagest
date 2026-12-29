@@ -1,19 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { bodyTraceCode } from '../../src/engine/body/pass';
-import { BodyTables, LAYER_TEXELS } from '../../src/engine/body/tables';
-import { ringPart } from '../../src/kinds/ring/ring';
-import { COLUMNS, ROWS } from '../../src/kinds/planet/land/heat';
-import { AirBuffer } from '../../src/engine/body/air-buffer';
-import { AIR_BYTES } from '../../src/engine/body/air';
-import { HEAD } from '../../src/engine/body/aurora';
+import { bodyTraceCode } from '../../src/photometric/body/pass';
+import { BodyTables, LAYER_TEXELS } from '../../src/photometric/body/tables';
+import { ringPart } from '../../src/photometric/body/ring';
+import { COLUMNS, ROWS } from '../../src/photometric/body/land/heat';
+import { AirBuffer } from '../../src/photometric/body/air-buffer';
+import { AIR_BYTES } from '../../src/photometric/body/air';
+import { HEAD } from '../../src/photometric/body/aurora';
 import { mixes, parts, whole } from './engine/trace-parts';
 
 afterEach(() => vi.unstubAllGlobals());
-/** What the trace may bind, and who brings it. The portable limit is 16 sampled textures a stage; with every part there is none left. The views from the suns (engine/body/sunview.ts), the small world's pages, the disc in which planets form and the shadows of things (engine/body/thingsun.ts) have one each; the hole and the sky through bent space share one and never stand together. A small table belongs among the shared ones (engine/body/tables.ts), a picture into an array that is there: do not add a line here for one. */
+/** What the trace may bind, and who brings it. The portable limit is 16 sampled textures a stage; with every part there is none left. The views from the suns (body/sunview.ts), the small world's pages, the disc in which planets form and the shadows of things (body/thingsun.ts) have one each; the hole and the sky through bent space share one and never stand together. A small table belongs among the shared ones (body/tables.ts), a picture into an array that is there: do not add a line here for one. */
 const TEXTURES: Record<string, readonly string[]> = {
   trace: ['ball_warm', 'land_height', 'land_share', 'land_state', 'land_cover'],
   living: ['t_weather', 't_cloud', 't_cloud_place', 't_cloud_sun', 't_patch', 't_waves'],
-  sun: [], giant: [], star: [], rings: [], hole: ['hole_seen'], close: [], sunview: ['sun_sheet_view'], towns: [], thingsun: ['sun_depth'], thrown: [], zodiac: [], bent: ['hole_seen'], small: ['small_sheets'], birth: ['birth_seen'], aurora: [], mirage: [], neutron: [], feeding: [], gassy: [], corona: ['hole_seen'], novashell: ['hole_seen'], mist: [], gas: [], tilted: [], ringforms: [],
+  sun: [], giant: [], star: [], rings: [], hole: ['hole_seen'], close: [], sunview: ['sun_sheet_view'], towns: [], thingsun: ['sun_depth'], thrown: [], zodiac: [], bent: ['hole_seen'], small: ['small_sheets'], birth: ['birth_seen'], aurora: [], mirage: [],
 };
 /** Of the portable 8 storage and 12 uniform buffers a stage. With every part none of either is left: the small world has the last storage buffer. What comes next belongs among the shared tables. */
 const MOST = { textures: 16, storage: 7, uniforms: 12, written: 3, samplers: 6 };

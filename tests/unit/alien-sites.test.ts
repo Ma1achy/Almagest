@@ -1,24 +1,24 @@
 /**
  * Where the old places lie on their globes: the alien ones and those of the old ages. Their air is told for the height of the sea, so a place stands on low, even land; one with its own water round it lies in open
- * water, at the sea's level. ALIEN_SITES=1 npx vitest run tests/unit/alien-sites.test.ts looks along the latitude of each that has none and writes them into src/makers/ground/kept.json; ALIEN_SITES=id,id looks for those again.
+ * water, at the sea's level. ALIEN_SITES=1 npx vitest run tests/unit/alien-sites.test.ts looks along the latitude of each that has none and writes them into src/ground/kept.json; ALIEN_SITES=id,id looks for those again.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import '../../src/makers/alien/ossar-code';
+import '../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
-import { alienGlobe, globeLevel } from '../../src/makers/alien/globe';
-import { ALIENS, alienSoon, type AlienId } from '../../src/makers/alien/places';
-import { alienBall, firstSite, planetOf } from '../../src/makers/alien/worlds';
-import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../src/makers/fauna/cast/worlds';
-import { livingPlace, type LivingId } from '../../src/makers/flora/sites/all';
-import { broadAt, deepAt, reachOf, type Maker } from '../../src/makers/ground/makers';
-import { gasScaleM } from '../../src/core/gas-scale';
-import { direction, faceOf, texelM } from '../../src/core/cube';
-import { groundHeight, world, type Land } from '../../src/kinds/planet/land/relief';
-import type { V3 } from '../../src/core/sunlight';
-import type { Sphere } from '../../src/engine/body/scene';
+import { alienGlobe, globeLevel } from '../../src/alien/globe';
+import { ALIENS, alienSoon, type AlienId } from '../../src/alien/places';
+import { alienBall, firstSite, planetOf } from '../../src/alien/worlds';
+import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../src/fauna/cast/worlds';
+import { livingPlace, type LivingId } from '../../src/flora/sites/all';
+import { broadAt, deepAt, reachOf, type Maker } from '../../src/ground/makers';
+import { gasScaleM } from '../../src/photometric/body/air';
+import { direction, faceOf, texelM } from '../../src/photometric/body/land/cube';
+import { groundHeight, world, type Land } from '../../src/photometric/body/land/relief';
+import type { V3 } from '../../src/photometric/body/light';
+import type { Sphere } from '../../src/photometric/body/scene';
 
 type Site = [face: number, u: number, v: number, level: number];
-const FILE = new URL('../../src/makers/ground/kept.json', import.meta.url), ask = process.env.ALIEN_SITES, all = (): Record<string, { at: [number, number, number]; level: number }> => JSON.parse(readFileSync(FILE, 'utf8')), kept = (): Record<string, Site> => { const o = all(); return Object.fromEntries(IDS.filter(id => o[id]).map(id => [id, [...o[id]!.at, o[id]!.level]])); }, short = (x: number, n: number) => Math.round(x * n) / n;
+const FILE = new URL('../../src/ground/kept.json', import.meta.url), ask = process.env.ALIEN_SITES, all = (): Record<string, { at: [number, number, number]; level: number }> => JSON.parse(readFileSync(FILE, 'utf8')), kept = (): Record<string, Site> => { const o = all(); return Object.fromEntries(IDS.filter(id => o[id]).map(id => [id, [...o[id]!.at, o[id]!.level]])); }, short = (x: number, n: number) => Math.round(x * n) / n;
 const AGES = [...AGE_CASTS, ...ELSE_CASTS], isAge = (id: string): boolean => id.startsWith('l-'), IDS: readonly string[] = [...ALIENS, ...AGES.map(c => `l-${c}`)];
 const ballOf = (id: string): Sphere => isAge(id) ? ageWorld(id.slice(2) as AgeCast).spheres.find(s => s.id === 'world')! : alienBall({ id: id as AlienId });
 /** Its own water, m over its zero, where that goes on at its edge on most sides. */
@@ -56,7 +56,7 @@ const seenFrom = (id: string) => { const { view: v, sky } = livingPlace(id as Li
 it.runIf(process.env.ALIEN_SEEN)('writes the cameras alone', () => { const o = all() as Record<string, object>; for (const id of IDS.filter(isAge)) o[id] = { ...seenFrom(id), ...o[id] }; writeFileSync(FILE, `{\n${Object.keys(o).map(k => `${JSON.stringify(k)}:${JSON.stringify(o[k])}`).join(',\n')}\n}\n`); }, 600_000);
 it.runIf(ask)('writes', async () => {
   const had = kept(); await Promise.all(ALIENS.map(id => alienSoon(id)));
-  for (const id of ask === '1' ? IDS.filter(x => !(x in had)) : ask!.split(',')) { const s = look(id); if (!s) continue; const o = { ...all(), [id]: { ...isAge(id) && seenFrom(id), at: s.slice(0, 3), level: s[3] } } as Record<string, unknown>; /* What it did not look for stays, each line where it was. */ writeFileSync(FILE, `{\n${Object.keys(o).map(k => `${JSON.stringify(k)}:${JSON.stringify(o[k])}`).join(',\n')}\n}\n`); }
+  for (const id of ask === '1' ? IDS.filter(x => !(x in had)) : ask!.split(',')) { const s = look(id); if (!s) continue; const o = { ...all(), [id]: { ...isAge(id) && seenFrom(id), at: s.slice(0, 3), level: s[3] } } as Record<string, unknown>, own = new Set(IDS), names = Object.keys(o); writeFileSync(FILE, `{\n${[...names.filter(k => !own.has(k)), ...names.filter(k => own.has(k)).sort()].map(k => `${JSON.stringify(k)}:${JSON.stringify(o[k])}`).join(',\n')}\n}\n`); }
 }, 7_200_000);
 it('each has the air its maker told, to six hundredths of its pressure', () => {
   const had = kept();

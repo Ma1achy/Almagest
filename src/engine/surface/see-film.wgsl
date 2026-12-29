@@ -1,4 +1,4 @@
-// The same for a kind that has films (`posed_film`, makers/craft/laid/laid.wgsl): of a pixel's four samples a film has one, the front and the back of a bubble each another, and the rest see on through
+// The same for a kind that has films (`posed_film`, craft/laid/laid.wgsl): of a pixel's four samples a film has one, the front and the back of a bubble each another, and the rest see on through
 // it. light.wgsl and join.wgsl know it by FILM: its light counts whole, and what is behind it is dimmed by the little that films keep. So up to three lie over each other, without noise.
 const FILM = 32768u;
 @vertex fn see_corner_film(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner {
