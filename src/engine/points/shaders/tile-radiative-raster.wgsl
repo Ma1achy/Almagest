@@ -1,13 +1,13 @@
 // #import ./tile-sort.wgsl
 // #import ../../light/sky/hash.wgsl
 // #import ../../volume/shaders/packed-light.wgsl
-// #import ../../volume/shaders/dust-depths.wgsl
+// #import ../../volume/shaders/dust-knots.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
 // Light and tau_V. One vec2 per pixel on live frames, the light packed; two otherwise.
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec2f>;
-@group(0) @binding(6) var<storage, read_write> fg_overdraw: array<f32>;
+@group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> axis_cache: array<f32>;
 var<workgroup> sh_axes: array<vec2f,64>;
 const CHUNK_SIZE = 64u;
@@ -36,7 +36,7 @@ var<private> dv_inv_hi: vec4f;
 // knots (dv_knot) and the end of its column. Blend depths weighted by column.
 fn dv_setup(px: u32, py: u32) -> vec4f {
   let dims = vec2<i32>(textureDimensions(t_dv_t));
-  let u = march_place(vec2f(f32(px), f32(py)), dims, obs.screen_cfg.y);
+  let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
   let j0 = vec2<i32>(floor(u));
   let fr = u - floor(u);
   var sum = vec4f(0.);
@@ -197,6 +197,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     }
     workgroupBarrier();
   }
+  let trans_rgb = exp(-k_ext * dv_pixel.x);
   accum_rgb += dv_pixel.yzw;
   let accum_tau_v = dv_pixel.x;
   if (inside) {
@@ -207,7 +208,8 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       fg_emission[2u*pix_idx] = accum_rgb.xy;
       fg_emission[2u*pix_idx+1u] = vec2f(accum_rgb.z,accum_tau_v);
     }
-    if (obs.counts_pad.w == 5u) { fg_overdraw[pix_idx] = overdraw; }
+    // The scene derives transmittance from tau_V; only the overdraw view reads this.
+    if (obs.counts_pad.w == 5u) { fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw); }
   }
 }
 
@@ -242,8 +244,7 @@ fn spill_tiles(
 ) {
   let tid = lid.y * 16u + lid.x;
   let tiles_x = u32(obs.tile_cfg.x);
-  let start = tile_offsets[2u * u32(obs.tile_cfg.z) + 1u];
-  let off = start + wid.x * ((arrayLength(&tile_entries) - start) / groups.x);
+  let off = wid.x * (arrayLength(&tile_entries) / groups.x);
   for (var t = wid.x; t < u32(obs.tile_cfg.z); t += groups.x) {
     if (tid == 0u) {
       sh_tile_meta.x = tile_offsets[t];

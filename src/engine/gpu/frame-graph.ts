@@ -9,12 +9,159 @@
  *
  */
 
+import type { TelescopePass } from './telescope';
+import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../camera/observe/stages';
-import { PassGraph, type PassDecl, type ResourceDecl } from './pass-graph';
-import type { FrameContext } from './frame-context';
-export { createFrameContext, type FrameContext, type FrameBindings, type LodDispatch } from './frame-context';
+import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
+import type { DustVolume } from '../volume/dust-volume';
+import type { ItemHost } from '../surface/host';
+import type { BodyPass } from '../body/pass';
+import type { SubmitCut } from './submit-budget';
+import type { PassGuard } from './faults';
 
 export const MAX_LOD_PASSES = 5;
+
+/** GPU objects the passes bind, resolved by the renderer just before each execution. */
+export interface FrameBindings {
+  lodPipe: GPUComputePipeline;
+  lodPassBgs: (GPUBindGroup | null)[];
+  clearTilesPipe: GPUComputePipeline;
+  clearBg: GPUBindGroup;
+  cullCountPipe: GPUComputePipeline;
+  cullBg: GPUBindGroup;
+  dustVolume: DustVolume;
+  body: BodyPass;
+  items: ItemHost;
+  prefixTilesPipe: GPUComputePipeline;
+  prefixBg: GPUBindGroup;
+  scatterTilesPipe: GPUComputePipeline;
+  scatterBg: GPUBindGroup;
+  shortSortPipe: GPUComputePipeline;
+  shortSortBg: GPUBindGroup;
+  sortTilesPipe: GPUComputePipeline;
+  sortBg: GPUBindGroup;
+  rasterTilesPipe: GPUComputePipeline;
+  rasterBg: GPUBindGroup[];
+  spillPipe: GPUComputePipeline;
+  spillBg: GPUBindGroup;
+  spillDispatch: GPUBuffer;
+  autoExpHistPipe: GPUComputePipeline;
+  autoExpHistBg: GPUBindGroup;
+  autoExpAdaptPipe: GPUComputePipeline;
+  autoExpAdaptBg: GPUBindGroup;
+  cells?: {
+    expose: GPUComputePipeline;
+    write: GPUBindGroup;
+    display: GPURenderPipeline;
+    read: GPUBindGroup;
+    x: number;
+    y: number;
+    phases: number;
+  };
+  look?: LookPass;
+  displayBundle?: GPURenderBundle;
+  skyDisplayPipe: GPURenderPipeline;
+  skyDisplayBg: GPUBindGroup;
+  opticsPipe: GPURenderPipeline;
+  opticsBg: GPUBindGroup;
+  sceneTilesPipe: GPUComputePipeline;
+  sceneTilesBg: GPUBindGroup;
+  skyCellsPipe: GPUComputePipeline;
+  skyCellsBg: GPUBindGroup;
+  fieldKnotsPipe: GPUComputePipeline;
+  fieldKnotsBg: GPUBindGroup;
+  fieldTestsPipe: GPUComputePipeline;
+  fieldTestsBg: GPUBindGroup;
+  skyLinearPipe: GPURenderPipeline;
+  skyLinearBg: GPUBindGroup;
+  fgEmissionBuf: GPUBuffer;
+  brightExtractArgs?: {
+    obsBuf: GPUBuffer;
+    projPrimsBuf: GPUBuffer;
+    tileBoundsBuf: GPUBuffer;
+    autoExpStateBuf: GPUBuffer;
+    layerViews: [GPUTextureView, GPUTextureView];
+  };
+}
+
+/** One LOD spawn dispatch: a run of tasks at one child level, with its uniform slot. */
+export interface LodDispatch {
+  passSlot: number;
+  workgroups: number;
+}
+
+/** Per-execution inputs. The renderer keeps one and refreshes it each frame. */
+export interface FrameContext extends TimedContext {
+  b: FrameBindings;
+  timestampWrites: (slot: number, enabled: boolean) => GPUComputePassTimestampWrites | undefined;
+  renderTimestampWrites: (
+    slot: number,
+    enabled: boolean,
+  ) => GPURenderPassTimestampWrites | undefined;
+  tsOn: boolean;
+
+  lodDispatches: readonly LodDispatch[];
+
+  activeSlots: number;
+  tilesX: number;
+  tilesY: number;
+  numTiles: number;
+  halfW: number;
+  halfH: number;
+  width: number;
+  height: number;
+
+  tileField?: boolean;
+  runAutoExposure: boolean;
+
+  telescope?: TelescopePass;
+  filterLayer?: number;
+  filterRaster?: GPUBuffer;
+  /** Canvas view for `displayGraph`. Asked for by the last pass only: a frame given up before it leaves the canvas as it was. */
+  displayTarget: (() => GPUTextureView) | null;
+  /** rgba32float target and its mappable copy for `linearGraph`. */
+  linearTarget: GPUTexture | null;
+  linearReadback: { buffer: GPUBuffer; bytesPerRow: number } | null;
+  /** Mappable copy of the raw emission buffer for `fixtureGraph`. */
+  fixtureReadback: { buffer: GPUBuffer; bytes: number } | null;
+  /** Submit the commands encoded so far and continue in a new encoder (engine/gpu/submit-budget.ts). */
+  cut?: SubmitCut;
+  /** Submits what is encoded so far while the frame's passes each go alone. */
+  between?: () => void;
+  /** The same inside a pass that can be long. Also where the passes go alone for another reason: that does not cut a pass. */
+  within?: () => void;
+  /** The caller encodes the remaining march groups itself, waiting between submits. */
+  deferDust?: boolean;
+  /** Only the display's frames leave passes out; a readback fails as a whole. */
+  guard?: PassGuard;
+}
+
+export function createFrameContext(
+  b: FrameBindings,
+  timestampWrites: FrameContext['timestampWrites'],
+  renderTimestampWrites: FrameContext['renderTimestampWrites'],
+): FrameContext {
+  return {
+    b,
+    timestampWrites,
+    renderTimestampWrites,
+    tsOn: false,
+    lodDispatches: [],
+    activeSlots: 0,
+    tilesX: 0,
+    tilesY: 0,
+    numTiles: 0,
+    halfW: 0,
+    halfH: 0,
+    width: 0,
+    height: 0,
+    runAutoExposure: false,
+    displayTarget: null,
+    linearTarget: null,
+    linearReadback: null,
+    fixtureReadback: null,
+  };
+}
 
 // --------------------------------------------------------------------------- resources
 
@@ -38,6 +185,7 @@ export const FRAME_RESOURCES = {
   obs: upload(),
   skyExtra: upload(),
   fieldTable: upload(),
+  volUniform: upload(),
   camOptics: upload(),
   autoExpUniform: upload(),
   bandLut: upload(),
@@ -52,23 +200,23 @@ export const FRAME_RESOURCES = {
   // Baked once at init.
   turb3d: persistent('texture'),
 
-  tileCounts: persistent(),
-  spillDispatch: persistent(),
-  tileCursors: persistent(),
-  tileOffsets: persistent(),
-  tileEntries: persistent(),
-  tileBounds: persistent(),
-  projPrims: persistent(),
+  tileCounts: pass(),
+  spillDispatch: pass(),
+  tileCursors: pass(),
+  tileOffsets: pass(),
+  tileEntries: pass(),
+  tileBounds: pass(),
+  projPrims: pass(),
   // Dust clipmap levels, per-splat dust emission and the march outputs.
-  dustEmit: persistent(),
-  dustVolume: persistent('texture'),
+  dustEmit: pass(),
+  dustVolume: pass('texture'),
   // A star system in front of the galaxy: written and read only while the scene holds one.
   bodies: upload(),
   layer: persistent('texture'),
   sunView: persistent('texture'),
   layerFront: persistent('texture'),
   fgEmission: pass(),
-  overdraw: pass(),
+  fgTrans: pass(),
   autoExpHist: pass(),
 
   autoExpState: persistent(),
@@ -136,7 +284,6 @@ export const clearTilesPass: FramePass = {
   reads: ['obs'],
   writes: ['tileCounts', 'tileCursors'],
   timestampSlots: [5],
-  enabled: (ctx) => !ctx.reuseTiles,
   encode: (enc, ctx) =>
     compute(
       enc,
@@ -156,9 +303,8 @@ export const cullCountPass: FramePass = {
   reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.cullSlots ?? ctx.activeSlots) > 0,
   encode: (enc, ctx) =>
-    compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.cullSlots ?? ctx.activeSlots)),
+    compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
 };
 
 /** A star system's spheres and suns as one layer, before the march, which skips what they hide (slot 7). */
@@ -168,7 +314,7 @@ export const bodyTracePass: FramePass = {
   reads: ['bodies', 'sunView'],
   writes: ['layer'],
   timestampSlots: [7],
-  enabled: (ctx) => !ctx.reuseLayer && !!ctx.b.body.scene,
+  enabled: (ctx) => !!ctx.b.body.scene,
   encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.within),
 };
 
@@ -178,7 +324,7 @@ export const sunViewPass: FramePass = {
   without: 'less',
   reads: ['bodies'],
   writes: ['sunView'],
-  enabled: (ctx) => !ctx.reuseLayer && !!ctx.b.items?.shades,
+  enabled: (ctx) => !!ctx.b.items?.shades,
   encode: (enc, ctx) => ctx.b.items.encodeSun(enc, ctx.between),
 };
 
@@ -189,7 +335,7 @@ export const itemsPass: FramePass = {
   without: 'less',
   reads: ['bodies', 'sunView', 'layer'],
   writes: ['layer'],
-  enabled: (ctx) => !ctx.reuseLayer && !!ctx.b.items?.on,
+  enabled: (ctx) => !!ctx.b.items?.on,
   encode: (enc, ctx) => ctx.b.items.encode(enc, ctx.between),
 };
 
@@ -200,7 +346,7 @@ export const layerFrontPass: FramePass = {
   reads: ['obs', 'bodies', 'dustEmit', 'turb3d', 'dustVolume'],
   writes: ['layerFront'],
   timestampSlots: [8],
-  enabled: (ctx) => !ctx.reuseFront && !!ctx.b.body.scene,
+  enabled: (ctx) => !!ctx.b.body.scene,
   encode: (enc, ctx) => ctx.b.dustVolume.encodeFront(enc, ctx.b.body.at, ctx.b.body.front, ctx.timestampWrites(8, ctx.tsOn)),
 };
 
@@ -208,16 +354,13 @@ export const layerFrontPass: FramePass = {
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
   without: 'none',
-  reads: ['obs', 'splats', 'lodWeights', 'dustEmit', 'turb3d'],
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'turb3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
     const r = ctx.b.dustVolume.encode(
       enc, ctx.activeSlots, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn),
       true, -1, ctx.cut, ctx.deferDust);
-    ctx.marched = r.marched;
-    ctx.deposited = r.deposited;
-    if (r.deposited) ctx.reuseFront = false;
     // A cached frame reports 0 for the pass it skipped, not the last run's time.
     return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
   },
@@ -262,7 +405,6 @@ export const prefixTilesPass: FramePass = {
   reads: ['obs', 'tileCounts'],
   writes: ['tileOffsets', 'spillDispatch'],
   timestampSlots: [9],
-  enabled: (ctx) => !ctx.reuseTiles,
   encode: (enc, ctx) => compute(enc, ctx, 9, ctx.b.prefixTilesPipe, ctx.b.prefixBg, 1),
 };
 
@@ -271,14 +413,13 @@ export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
   without: 'none',
   needs: ['prefix-tiles'],
-  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts', 'lodWeights'],
+  reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
   writes: ['tileEntries', 'tileCursors', 'tileCounts'],
   timestampSlots: [10],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.scatterSlots ?? ctx.activeSlots) > 0,
   // Stripe long rows across 32 lanes. The divisor must divide the 64-wide
   // workgroup. Sort restores contribution order after atomic scatter.
   encode: (enc, ctx) =>
-    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.scatterSlots ?? ctx.activeSlots), 32, 1),
+    compute(enc, ctx, 10, ctx.b.scatterTilesPipe, ctx.b.scatterBg, blocks(ctx.activeSlots), 32, 1),
 };
 
 // Each band has its own immutable row offset. A queue write between dispatches
@@ -299,7 +440,6 @@ export const sortTilesPass: FramePass = {
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
-  enabled: (ctx) => !ctx.reuseTiles && (ctx.scatterSlots ?? ctx.activeSlots) > 0,
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(11, ctx.tsOn) });
     p.setPipeline(ctx.b.shortSortPipe);
@@ -330,12 +470,14 @@ export const rasterTilesPass: FramePass = {
     'dustVolume',
     'layer',
   ],
-  writes: ['fgEmission', 'overdraw', 'tileCursors', 'tileEntries'],
+  writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(12, ctx.tsOn) });
     p.setPipeline(ctx.b.rasterTilesPipe);
     dispatchBands(p, ctx, ctx.b.rasterBg, 4);
+    // Dispatch boundaries order storage accesses. Only after the first raster
+    // has consumed its lists may spill workers reuse the pool.
     p.setPipeline(ctx.b.spillPipe);
     p.setBindGroup(0, ctx.b.spillBg);
     p.dispatchWorkgroupsIndirect(ctx.b.spillDispatch, 0);
@@ -401,7 +543,7 @@ const COMPOSE_READS: readonly R[] = [
   'skyExtra',
   'fieldTable',
   'fgEmission',
-  'overdraw',
+  'fgTrans',
   'turb3d',
   'camOptics',
   'layer',
@@ -497,18 +639,16 @@ const sceneTilesPass: FramePass = {
   timestampSlots: [19],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(19, ctx.tsOn) });
-    if (!ctx.reuseFields) {
-      p.setPipeline(ctx.b.fieldTestsPipe);
-      p.setBindGroup(0, ctx.b.fieldTestsBg);
-      p.dispatchWorkgroups(Math.ceil(ctx.width / 128), Math.ceil(ctx.height / 128));
-      if (ctx.tileField) {
-        p.setPipeline(ctx.b.fieldKnotsPipe);
-        p.setBindGroup(0, ctx.b.fieldKnotsBg);
-        p.dispatchWorkgroups(256); // the whole table: groups past the last source stop at once
-        p.setPipeline(ctx.b.skyCellsPipe);
-        p.setBindGroup(0, ctx.b.skyCellsBg);
-        p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
-      }
+    p.setPipeline(ctx.b.fieldTestsPipe);
+    p.setBindGroup(0, ctx.b.fieldTestsBg);
+    p.dispatchWorkgroups(Math.ceil(ctx.width / 128), Math.ceil(ctx.height / 128));
+    if (ctx.tileField) {
+      p.setPipeline(ctx.b.fieldKnotsPipe);
+      p.setBindGroup(0, ctx.b.fieldKnotsBg);
+      p.dispatchWorkgroups(256); // the whole table: groups past the last source stop at once
+      p.setPipeline(ctx.b.skyCellsPipe);
+      p.setBindGroup(0, ctx.b.skyCellsBg);
+      p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
     }
     p.setPipeline(ctx.b.sceneTilesPipe);
     p.setBindGroup(0, ctx.b.sceneTilesBg);
@@ -658,6 +798,8 @@ export const lodWarmupGraph = new PassGraph<FrameContext, never>(
   {},
 );
 
+// The spill workers reuse the sorted pool. Rebuild it for each filter,
+// leaving the complete display pass last for metering and diagnostics.
 export const filterGraph = new PassGraph<FrameContext, never>(
   'filter',
   FRAME_RESOURCES,

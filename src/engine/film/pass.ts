@@ -4,6 +4,7 @@ import {HalationPass} from './halation-pass';
 import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context';
 import { filmDevice, grainTexture, type FilmId } from './device';
+import chords from './shaders/chords.wgsl?raw';
 import film from './shaders/film.wgsl?raw';
 import reading from '../camera/shaders/light-reading.wgsl?raw';
 import leakSource from './shaders/leak.wgsl?raw';
@@ -12,7 +13,7 @@ import { filmParameters, type FilmFrame } from './parameters';
 import { instantParameters, instantRows } from './instant';
 
 /** The camera's shader with the meter's law, which digital bodies share. */
-export const source = reading+film;
+export const source = reading+film+chords;
 
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
@@ -176,7 +177,6 @@ export class FilmPass {
   private pending = false;
   private nextPoll = 0;
   reading = '';
-  metered: readonly [f: number, seconds: number, status: number] | null = null;
   /** What automatic exposure came to, by steadySeconds; 0 before the first reading. */
   seconds = 0;
   /** Called when that changes: which stars are seen one by one depends on it. */
@@ -197,7 +197,6 @@ export class FilmPass {
       this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
       this.reading = exposureText(v[0]!,v[1]!,v[3]!,longest);
-      this.metered = [v[0]!,v[1]!,v[3]!];
       const now = steadySeconds(v[1]!,this.seconds);
       if (now !== this.seconds) { this.seconds = now; this.onSeconds?.(); }
     }).catch(() => { this.reading = ''; }).finally(() => {
@@ -366,13 +365,13 @@ export class FilmPass {
       };
       lens(b);
       if (layered) for (const image of this.extra) lens(image);
-      run('prefix_rows',b,this.rows);
       // Stray light joins the exposure before development. Sealed bodies
       // skip both dispatches, leaving the exposure untouched.
       if (print[0]) {
         run('leak_ambient',b,b);
         run('leak',b,b);
       }
+      run('prefix_rows',b,this.rows);
       // Width and height are immutable. Only pitch, exposure seed, radius
       // and the radial weights affect this field, even across stock changes.
       const prev = this.grainParams;

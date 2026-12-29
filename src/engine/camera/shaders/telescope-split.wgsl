@@ -9,7 +9,7 @@
 // `down` shares each pixel's flux between its two nearest cells per axis,
 // 3/4 and 1/4. `up` interpolates with the same weights. At the frame's edge
 // both give the share of a missing neighbour to the pixel's own cell, and the
-// core repeats the edge pixel, so no step loses flux.
+// core reflects the edge, so no step loses flux.
 
 // Seven cells of border-free output need pixels -1..16 per axis.
 var<workgroup> fine: array<vec3f,324>;
@@ -44,10 +44,14 @@ fn down2(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) g: vec
 }
 
 // Binding 5 holds the coarse image as whole vec4 pixels, cfg.tiles per row.
+fn cell_density(q: vec2u, size: vec2u) -> f32 {
+  let span = min(size-2u*q,vec2u(2));
+  return 1./f32(span.x*span.y);
+}
 fn coarsePixel(p: vec2i) -> vec3f {
   let q = vec2u(clamp(p,vec2i(0),vec2i(cfg.reserved)-1));
   let o = 4u*(q.y*cfg.tiles+q.x);
-  return vec3f(sums[o],sums[o+1u],sums[o+2u]);
+  return vec3f(sums[o],sums[o+1u],sums[o+2u])*(4.*cell_density(q,cfg.size));
 }
 
 const NEAR_W = 16u;
@@ -60,11 +64,16 @@ var<workgroup> pixelsIn: array<vec3f,(NEAR_W+6u)*(NEAR_H+6u)>;
 var<workgroup> cells: array<vec3f,NEAR_CELLS>;
 
 // Core plus wing for one group of pixels. Leaves the image in `seen`.
+fn reflect_pixel(p: vec2i, size: vec2i) -> vec2i {
+  let period = 2*size;
+  let q = ((p%period)+period)%period;
+  return min(q,period-1-q);
+}
 fn nearPixels(id: vec2u, at: vec2u, g: vec2u, lane: u32) {
   let corner = vec2i(g*vec2u(NEAR_W,NEAR_H));
   let w = NEAR_W+2u*REACH;
   for (var i=lane; i<w*(NEAR_H+2u*REACH); i+=NEAR_W*NEAR_H) {
-    let p = clamp(corner+vec2i(i32(i%w),i32(i/w))-i32(REACH),vec2i(0),vec2i(cfg.size)-1);
+    let p = reflect_pixel(corner+vec2i(i32(i%w),i32(i/w))-i32(REACH),vec2i(cfg.size));
     pixelsIn[i] = sceneFlux(vec2u(p));
   }
   if (lane<NEAR_CELLS) {

@@ -2,7 +2,7 @@
 // A tile is a small closure page (dust-closure.wgsl): four depth segments along every ray, cut at spheres about its own
 // eye, marched by cl_build. This file is the one layout and the one reader: directions to tiles, and what a tile holds.
 // Whoever reads by direction (the dust planes, a bent ray, a mirror) binds these three and calls fs_read.
-//   fs_map: open table of tiles, x = name, y = slot. fs_eye: a tile's eye less this frame's; w: how much the coarser one under it still shows, 0 for a tile that is whole.
+//   fs_map: open table of tiles, x = name, y = slot. fs_eye: a tile's eye less this frame's.
 const FS_TILE: f32 = 64.0;     // texels across, without the border
 const FS_EDGE: f32 = 2.0;      // border on each side: a cubic reads two past
 const FS_SLOT: f32 = FS_TILE + 2.0 * FS_EDGE;
@@ -76,7 +76,6 @@ fn fs_read(d: vec3f, k: u32, s0: f32, s1: f32, level: FsLevel) -> FsRead {
   let first = fs_place(d);
   var tile = fs_find(first, level);
   if (tile.slot == FS_NONE) { return FsRead(vec3f(0.0), 0.0, 0.5 * (s0 + s1), false); }
-  var at = first;
   var h = first.uv * tile.texels - tile.corner + FS_EDGE - 0.5;
   let near = clamp(vec2i(round(h)), vec2i(0), vec2i(i32(FS_SLOT) - 1));
   let r = textureLoad(fs_dist, vec2i(fs_corner(tile.slot)) + near, k, 0).x;
@@ -87,7 +86,6 @@ fn fs_read(d: vec3f, k: u32, s0: f32, s1: f32, level: FsLevel) -> FsRead {
     let p = fs_eye[tile.slot].xyz + r * fs_ray(tile.face, uv);
     s = clamp(dot(p, d) / dot(d, d), s0, s1);
     let there = fs_place(d * s - fs_eye[tile.slot].xyz);
-    at = there;
     if (there.face == tile.face) { h = there.uv * tile.texels - tile.corner + FS_EDGE - 0.5; }
     // Past this tile's border: the neighbour holds it.
     if (there.face != tile.face || any(h < vec2f(0.5)) || any(h > vec2f(FS_SLOT - 1.5))) {
@@ -95,12 +93,6 @@ fn fs_read(d: vec3f, k: u32, s0: f32, s1: f32, level: FsLevel) -> FsRead {
       if (next.slot != FS_NONE) { tile = next; h = there.uv * tile.texels - tile.corner + FS_EDGE - 0.5; }
     }
   }
-  var v = fs_cubic(fs_corner(tile.slot), h, k);
-  // A tile that has just come passes over from the coarser one it takes the place of.
-  let old = fs_eye[tile.slot].w;
-  if (old > 0.0 && tile.texels > FS_TILE * f32(1u << level.floor)) {
-    let under = fs_find(at, FsLevel(firstTrailingBit(u32(tile.texels / FS_TILE)) - 1u, level.floor));
-    if (under.slot != FS_NONE) { v = mix(v, fs_cubic(fs_corner(under.slot), at.uv * under.texels - under.corner + FS_EDGE - 0.5, k), old); }
-  }
+  let v = fs_cubic(fs_corner(tile.slot), h, k);
   return FsRead(v.xyz, max(v.w, 0.0), s, true);
 }

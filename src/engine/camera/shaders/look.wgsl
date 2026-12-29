@@ -17,10 +17,14 @@
 struct Step { weight: vec4f } // glare, contrast of this level against the next, glare of the next
 @group(0) @binding(8) var<uniform> step_: Step;
 
-// look.m1.w = display peak / paper white (engine/gpu/look.ts), q2.w is the map's limit.
+// This glare is scattered in the eye of who looks at a screen, so a pixel gives no more of it than a screen can send: the brightest a picture can
+// ask for is 10,000 cd/m2 (SMPTE ST 2084), and its white paper is 203 (ITU-R BT.2408). White paper in full sun, 1e5 lx, sends some 29,000, 140 times that
+// white: the same size of number. What the lens scatters of a sun is no part of this and is drawn whole (telescope-wings.wgsl).
+const SCREEN_MOST = 10000./203.;
+// What a pixel gives; its colour stays. A map may ask for another limit.
 fn given(c: vec3f) -> vec3f {
-  let most = select(look.m1.w,look.q2.w,look.q2.w > 0.);
-  return c*min(1.,most/max(max(c.r,max(c.g,c.b)),1e-30));
+  let most = select(SCREEN_MOST,look.q2.w,look.q2.w > 0.);
+  return fit_light(c,min(65504.,most));
 }
 
 fn light(p: vec2i, size: vec2i, unit: f32) -> vec3f {

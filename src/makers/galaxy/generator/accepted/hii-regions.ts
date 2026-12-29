@@ -1,5 +1,3 @@
-import { lineAbundance } from '../../physics/gas/line-abundance';
-import { clusterGas } from '../../physics/cluster-gas';
 /**
  * The regions of the accepted pictures (23 December showcase): the old complexes' own clusters, with smooth birth clouds laid on
  * the disc's gas. Nothing is gathered out of the disc, so its dust stays where the picture has it, and fronts of one complex that
@@ -10,11 +8,12 @@ import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import type { AnalyticDiscGas } from '../../physics/gas/gas-field';
 import { nebularLines, stromgrenLogU } from '../../physics/gas/nebula';
 import { PC_CM } from '../../physics/gas/ionisation';
+import { params as gasParams } from '../../physics/data/params';
 import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer } from '../../physics/nebular/front';
 import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/leaks';
 import { LARSON_KMS } from '../../physics/nebular/stir';
 import type { ObRootDonor } from '../../subsystems/star-clusters';
-import { balanced, BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLOUD_N, CLUSTER_MIN, clusterMass, COMPLEX_SIGMA, giantGas, hardShare, HII_MIN_Q, normal, oldestMass, regionOxygen, SPREAD_MYR, starMass, starTeff, type HiiCluster, type HiiPopulation, type LineMix } from '../../scene/hii-clusters';
+import { balanced, BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLOUD_N, CLUSTER_MIN, clusterMass, COMPLEX_SIGMA, giantGas, hardShare, HII_MIN_Q, normal, oldestMass, SPREAD_MYR, starMass, starTeff, type HiiCluster, type HiiPopulation, type LineMix } from '../../scene/hii-clusters';
 
 type V3 = [number, number, number];
 /** Share of a cluster's own clump that became stars. */
@@ -28,10 +27,9 @@ const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun
 function linesOf(c: HiiCluster): LineMix {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr), n = ionisedDensity(q, R) / Math.sqrt(FILLING);
   const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10));
-  const ownGas = c.elements && lineAbundance(regionOxygen(c.logZ), c.elements);
-  const at = (log10U: number, ageMyr: number, logZ: number | null) => {
-    const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
-    return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
+  const at = (log10U: number, ageMyr: number, logZ: number) => {
+    const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
+    return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha] as const;
   };
   // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
@@ -40,8 +38,8 @@ function linesOf(c: HiiCluster): LineMix {
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let level = u;
   while (level > -4 && at(level, c.ageMyr, c.logZ)[0] > o3) level -= 0.05;
-  const [, n2, s2] = at(level, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, null), low = Math.min(n2 / ref[1], 8);
-  return { high: Math.min(o3 / ref[0], 15), low, rim: c.elements ? s2 / ref[2] : low, edge: -1, mean: 1, meanLow: 1, log10U: u, n, o3, n2, s2: c.elements ? s2 : 0, hot };
+  const n2 = at(level, c.ageMyr, c.logZ)[1], ref = at(stromgrenLogU(1e50, 10), 2, 0), low = Math.min(n2 / ref[1], 8);
+  return { high: Math.min(o3 / ref[0], 15), low, rim: low, edge: -1, mean: 1, meanLow: 1, log10U: u, n, o3, n2, s2: 0, hot };
 }
 
 export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], total?: number): HiiPopulation {
@@ -65,8 +63,7 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
       const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
-      const birth = clusterGas(gas.tables.profiles, Math.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
-      here.push({ ...birth && { elements: birth.elements }, key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: birth ? birth.oh - regionOxygen(0) : d.logZSolar,
+      here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc, eddy: LARSON_KMS,
         nPeak, sigmaPc: Math.cbrt(m / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
@@ -85,7 +82,7 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
     q += drawn + rest;
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q); smooth({ q: rest / n, ageMyr: d.ageMyr }, n); }
   }
-  for (const c of clusters) c.lines = linesOf(c);
+  for (const c of clusters) { c.lines = linesOf(c); c.plain = true; }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0), leaked = clusters.reduce((a, c) => a + leakedPhotons(c), 0);
   const all = { clusters, q, smoothQ, smoothUsed, smoothLeaked, diffuseQ: leaked + smoothLeaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
   return total === undefined ? all : balanced(all, total, leaked);

@@ -1,4 +1,3 @@
-import type { Files } from '../../engine/body/weather-files';
 /**
  * The old weather in the engine's picture: the worker that keeps the climate (desk.ts), the maps and the star depth made on the chip in tiles, and the march, a few tiles a
  * frame, whose planes the body trace reads (kinds/weather/march/picture.wgsl). While the view moves, whole pictures of a quarter the size and a wider angle are made one after another, and the
@@ -11,14 +10,15 @@ import { retire } from '../../engine/gpu/retired';
 import { takeTurn } from '../../engine/gpu/turns';
 import { noteFault, spawn } from '../../core/spawn';
 import { deviceMemoryBudget } from '../../engine/gpu/memory-budget';
-import { MapMaker, pageBytes, ROOM, ROOMS, wordRooms, type Box, type Source } from './columns/maps';
+import { fromMaps, MapMaker, pageBytes, ROOM, ROOMS, wordRooms, type Box, type Source } from './columns/maps';
 import { FINE_WIDE } from './core';
 import { LAND_FINE, type Ask, type Tell, type World } from './desk';
 import { hillsAt, placed, shareFor } from './place';
 import { frameAt, marchWords, MARCH_BYTES, pictureCode, pictureWords, PICTURE_BYTES, PICTURE_LAYERS, skyWords, SKY_BYTES, spanCount, type SheetAt, type V3, type VolAt } from './march/sky';
 import { DomeMaker } from './march/dome-maker';
 import { TowardMaker, volBytes } from './march/toward';
-import { type Eye, carried } from '../../engine/body/weather-view';
+
+export { fromMaps };
 /** Rays a pixel of a view that stands; pixels across a tile, a pass each. A tile of 32 took 113 ms on the chip from a plane at 9 km, where low rays run through whole decks of cloud; no piece may take 100. */
 export const RAYS = 16, ACROSS = 16;
 /** Tiles in a row of the sheet (picture.wgsl SHEET). */
@@ -39,6 +39,8 @@ export const nextTiles = (sent: number, ms: number) => Math.min(Math.max(ms > AI
 /** Bytes of maps at most: a tenth of what the engine allows itself on this machine, in whole buffers. New maps are made beside the old ones, so for a while there are twice as many. */
 export const mapBytes = (budget = deviceMemoryBudget().budgetBytes) => ROOM * Math.min(Math.max(Math.floor(budget / 10 / ROOM), 1), ROOMS);
 type Question = Ask extends infer A ? A extends { id: number } ? Omit<A, 'id'> : never : never;
+export interface Eye { at: V3; altKm: number; /** right, down, back */ axes: readonly [V3, V3, V3]; focalPx: number; width: number; height: number; star: V3; shares: readonly (readonly number[])[] }
+export interface Files { air: () => Promise<ArrayBuffer>; state?: () => Promise<ArrayBuffer> }
 /** Under this height of the eye water mirrors the dome, km: above it the sea is that of the old clouds (old-weather.wgsl OLD_SEA_M). New maps are laid at the same height (place.ts), so the dome comes with them. */
 export const MIRROR_KM = 2;
 /** Pieces of the maps sent before they are waited for: each takes the chip 2 ms at most. */
@@ -53,6 +55,11 @@ const strip = (small: { width: number; height: number }) => ({ rows: Math.ceil(s
 export interface Shown { eye: Eye; texture: GPUTexture; /** The view it is of, where it stood. */ of: string }
 /** The view of a picture made while moving. */
 export const coarseOf = (v: Eye): Eye => { const width = Math.max(Math.ceil(v.width / COARSE), 8), height = Math.max(Math.ceil(v.height / COARSE), 8); return { ...v, width, height, focalPx: v.focalPx * width / v.width / WIDER }; };
+/** Where the picture's eye was, seen from the eye of now: its axes on those of the view, and its place, km. */
+export function carried(was: Eye, now: Eye, radiusKm: number): { axes: V3[]; moved: V3 } {
+  const on = (v: readonly number[]) => now.axes.map(a => a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!) as unknown as V3, place = (e: Eye) => e.at.map(x => x * (radiusKm + e.altKm)), a = place(was), b = place(now);
+  return { axes: was.axes.map(on), moved: on(a.map((x, i) => x - b[i]!)) };
+}
 interface Block { name: string; at: V3; sheets: SheetAt[]; vols: VolAt[]; flow: V3; star: V3; /** Of the first page, over three buffers; and of the second, in one. */ words: GPUBuffer[]; wide: GPUBuffer; spans: GPUBuffer; toward: GPUBuffer; /** The sky over the water under the eye, where it is near enough to mirror it. */ dome: GPUTexture | null }
 
 export class WeatherLayer {

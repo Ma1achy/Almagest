@@ -1,5 +1,6 @@
 import {
   telescopeKernels,
+  commonSupport,
   draftKernels,
   deliveredFwhm,
   type Kernel,
@@ -104,6 +105,7 @@ export function coarseKernel(k: Kernel, d: number): Kernel {
 // WING_EPSILON of its flux, then drop the faintest wide-PSF blocks within
 // the same budget. Each kernel is rescaled to its original sum.
 export function trimWings(kernels: Kernel[]): Kernel[] {
+  kernels = commonSupport(kernels);
   const list = unique(kernels);
   const r = list[0]!.radius;
   let keep = 0;
@@ -145,7 +147,7 @@ export function trimWings(kernels: Kernel[]): Kernel[] {
         for (let x = 0; x < m; x++) if (drop[index[y]! * across + index[x]!]) flux[y * m + x] = 0;
     }
     const kept = total(out);
-    for (let i = 0; i < flux.length; i++) flux[i]! *= sum / kept;
+    if (kept) for (let i = 0; i < flux.length; i++) flux[i]! *= sum / kept;
     map.set(k, out);
   }
   return kernels.map(k => map.get(k)!);
@@ -215,7 +217,7 @@ function cellTransferSize(radius: number, width: number, height: number) {
 
 const unit = (k: Kernel): Kernel => {
   const sum = total(k);
-  return { radius: k.radius, flux: k.flux.map(v => v / sum) };
+  return { radius: k.radius, flux: k.flux.map((v, i) => sum ? v / sum : Number(i === (k.flux.length - 1) / 2)) };
 };
 
 /** What to draw with until the plan is there: Gaussians of the delivered width (true), or kernels made another way (telescope-fade.ts). */
@@ -267,7 +269,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   const first: ReturnType<typeof splitPlan> = grid.bypass ? { kernels: [] }
     : approximate ? splitPlan(grid, width, height, pupils, draft)
     : { kernels: telescopeKernels(grid, Math.max(width, height) - 1, pupils) };
-  const rawKernels = first.kernels;
+  const rawKernels = commonSupport(first.kernels);
   let kernels = rawKernels;
   let split = first.split;
   // The ideal 3x3 transfer is exact and cheap: never approximate it.

@@ -49,5 +49,5 @@ struct Spread { @location(0) light: vec4f, @location(1) cover: vec4f }
   let p = (vec2f(q) + 0.5 - 0.5 * eye.size) / eye.focal;
   let slant = 1.0 + dot(p, p);
   let light = select(s.hazed.rgb, s.bare.rgb * passes, behind) * part * open / (eye.focal * eye.focal * slant * sqrt(slant) * eye.white);
-  return Spread(vec4f(min(light, vec3f(6e4)), 0.0), vec4f(select(part, 0.0, behind) * open, part * open, part * over, part * open * log2(km)));
+  return Spread(vec4f(fit_light(light, 6e4), 0.0), vec4f(select(part, 0.0, behind) * open, part * open, part * over, part * open * log2(km)));
 }

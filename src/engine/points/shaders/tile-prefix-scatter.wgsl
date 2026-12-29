@@ -1,4 +1,3 @@
-// #import ./tile-slot.wgsl
 // #import ./splat-types.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -8,14 +7,12 @@
 @group(0) @binding(4) var<storage, read_write> spill_dispatch: array<u32>;
 @group(0) @binding(5) var<storage, read_write> tile_cursors: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
+@group(0) @binding(7) var<storage, read_write> bright_spikes: array<atomic<u32>>;
 
 @group(0) @binding(8) var<storage, read> projected: array<TileProjectedPrim>;
 
-@group(0) @binding(9) var<storage, read> lod_weights: array<f32>;
-
 var<workgroup> sh_part: array<vec2<u32>, 256>;
 var<workgroup> sh_peak: array<u32, 256>;
-var<workgroup> pool_end: u32;
 var<workgroup> sh_sorts: array<u32, 256>;
 
 // Saturate the prefix once the first batch is full. Even if total demand exceeds
@@ -39,10 +36,6 @@ fn batch_offset(prefix: vec2<u32>, count: u32, pool: u32) -> u32 {
 // with at least two words per slot, even for a single tile larger than the budget.
 fn spill_workers(peak: u32, words: u32, tiles: u32) -> u32 {
   return min(min(tiles, 65535u), words / (2u * max(peak, 1u)));
-}
-
-fn retained_words(pool: u32, words: u32, peak: u32) -> u32 {
-  return min(pool, words - 2u * peak);
 }
 
 @compute @workgroup_size(256)
@@ -93,11 +86,8 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
       groups += n;
     }
     var workers = 0u;
-    pool_end = max_pairs;
     if (total.x + total.y > max_pairs) {
-      let words = arrayLength(&tile_entries);
-      pool_end = retained_words(max_pairs, words, peak);
-      workers = spill_workers(peak, words - pool_end, num_tiles);
+      workers = spill_workers(peak, arrayLength(&tile_entries), num_tiles);
     }
     spill_dispatch[0] = workers;
     spill_dispatch[1] = 1u;
@@ -108,7 +98,6 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
     spill_dispatch[4] = (groups + SORT_GROUPS_X - 1u) / SORT_GROUPS_X;
     spill_dispatch[5] = 1u;
     tile_offsets[2u * num_tiles] = groups;
-    tile_offsets[2u * num_tiles + 1u] = pool_end;
   }
   workgroupBarrier();
 
@@ -116,7 +105,7 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
   var next_sort = num_tiles + sh_sorts[tid];
   for (var t = start_t; t < end_t; t++) {
     let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
-    tile_offsets[t] = batch_offset(prefix, count, pool_end);
+    tile_offsets[t] = batch_offset(prefix, count, max_pairs);
     if (count > SHORT_SORT_LIMIT) {
       tile_offsets[next_sort] = t;
       next_sort++;
@@ -133,7 +122,7 @@ fn scatter_tiles(
   // Adjacent lanes share a splat and stripe its row across the SIMD group.
   // Flatten the extra dispatch dimension so large catalogues still fit.
   let lanes = groups.y;
-  let idx = tile_slot((gid.x + gid.y * groups.x * 64u) / lanes, false);
+  let idx = (gid.x + gid.y * groups.x * 64u) / lanes;
   let lane = gid.x % lanes;
   if (idx >= obs.counts_pad.x) {
     return;
@@ -186,4 +175,21 @@ fn scatter_tiles(
       }
     }
   }
+}
+
+// Each bank's atomicMax already picked the highest local index on a flux tie.
+// Visit banks in ascending order, so equal flux favours the larger full index.
+fn spike_winner(bucket: u32, slots: u32) -> u32 {
+  var best_flux = 0u;
+  var winner = 0xffffffffu;
+  let banks = spike_bank_count(slots);
+  for (var bank = 0u; bank < banks; bank++) {
+    let key = atomicLoad(&bright_spikes[bank * MAX_BRIGHT_SPIKES + bucket]);
+    let flux = key >> TILE_PRIM_INDEX_BITS;
+    if (key != 0u && flux >= best_flux) {
+      best_flux = flux;
+      winner = (bank << TILE_PRIM_INDEX_BITS) | (key & TILE_PRIM_INDEX_MASK);
+    }
+  }
+  return winner;
 }

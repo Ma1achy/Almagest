@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../src/core/camera';
-import { EDGE, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, roomFor, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
-import { faceAxes, placeOf } from '../../src/engine/volume/sky-face';
+import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
 import { sunPose } from '../../src/makers/galaxy/milky-way';
-import { resolveShaderImports } from '../../src/engine/shader-imports';
+import { resolveShaderImports } from '../../src/engine/renderer';
 import { DustVolume } from '../../src/engine/volume/dust-volume';
 import { defaultParams } from '../../src/makers/galaxy/procedural';
 import { renderGrid } from '../../src/makers/galaxy/scene/units';
@@ -46,14 +45,6 @@ describe('the far sky: directions and tiles', () => {
     expect(seen.length + floorTiles.length).toBeLessThan(FAR_SKY.slots / 2);
     expect(round.some(t => seen.includes(t))).toBe(false);
   });
-  it('has room for all that a small picture may ask for, and for a large one all that is allowed', () => {
-    for (const [width, height] of [[400, 250], [250, 400], [480, 300], [560, 350], [640, 400]] as const) for (let k = 0; k < 60; k++) {
-      const q = [0, 1, 2, 3].map(() => random() - .5), c = { ...camera, width, height, flyQuat: unit(q), fovYDeg: 8 * 2 ** (random() * 3.9), sensorShortMm: undefined, focalLength_mm: undefined } as unknown as CameraState, level = levelOf(c);
-      const all = new Set([level, ...level - 2 > 1 ? [level - 2] : []].flatMap(l => { const v = tilesInView(c, l); return [...v.seen, ...v.round]; }).concat(floorTiles));
-      expect(all.size + 64, `${width} x ${height}, level ${level}`).toBeLessThanOrEqual(roomFor(width * height, 1e9));
-    }
-    expect(roomFor(720 * 450, FAR_SKY.slots)).toBe(FAR_SKY.slots); expect(roomFor(400 * 250, FAR_SKY.slots)).toBeLessThan(FAR_SKY.slots);
-  }, 60_000);
   it('covers all directions with the floor', () => {
     expect(floorTiles.length).toBe(24); expect(new Set(floorTiles).size).toBe(24);
     for (const t of floorTiles) { const p = partsOf(t); expect(nameOf(p.level, p.face, p.x, p.y)).toBe(t); expect(p.face).toBeLessThan(6); expect(Math.max(p.x, p.y)).toBeLessThan(2); }
@@ -144,26 +135,6 @@ describe('the far sky: what is marched, and when', () => {
       const omega = grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2; expect(told[0]! * omega / (grid.sourceArea / LIGHT)).toBeCloseTo(1, 5); return told[0]!;
     });
     expect(seen[0]! / seen[1]!).toBeCloseTo(1, 5);
-  });
-  /** The view turned to the side by this many degrees. */
-  const turned = (deg: number): CameraState => { const [x, y, z, s] = camera.flyQuat!, a = deg * Math.PI / 360, k = Math.sin(a), q = Math.cos(a); return { ...camera, flyQuat: [x * q - z * k, y * q + s * k, z * q + x * k, s * q - y * k] }; };
-  it.each([[6, 40, 1, 0], [30, 40, 1, .76], [30, 40, 4, 0], [90, 40, 4, .3], [6, 60, 1, 0], [30, 60, 4, 0], [90, 60, 4, 1]])('turns at %d degrees a second with a lens of %d and %d tiles a frame without a march of the whole view, and is sharp again where it stops', (rate, fov, tiles, soft) => {
-    const seen = (deg: number) => ({ ...turned(deg), fovYDeg: fov }) as CameraState, w = world({ tiles }); while (!w.frame(seen(0)) || w.sky.pending);
-    let most = 0; for (let f = 1; f <= 240; f++) { const before = w.sky.stats.tiles; expect(w.frame(seen(rate * f / 60)), `frame ${f}`).toBe(true); expect(w.sky.stats.tiles - before).toBeLessThanOrEqual(tiles); most = Math.max(most, w.sky.stats.soft); }
-    // Counted, not wished for: past what the tiles of a frame can bring, the view is read softer, up to all of it.
-    expect(most).toBeLessThanOrEqual(soft);
-    const end = seen(rate * 4); let sharp = 0; while (w.sky.pending) { expect(w.frame(end)).toBe(true); if (w.sky.stats.soft) sharp++; }
-    expect(w.sky.stats.soft).toBe(0); const at = w.sky.stats.tiles; w.frame(end); expect(w.sky.stats.tiles).toBe(at);
-  });
-  it('passes over from the coarse tiles to the fine ones that come on a turn, and never at a first view', () => {
-    const w = world({ tiles: 4 }), under: number[] = [], sky = w.sky as unknown as { tiles: Map<number, { came?: number }>; clock: number }; while (!w.frame() || w.sky.pending) expect([...sky.tiles.values()].every(t => t.came === undefined)).toBe(true);
-    for (let f = 1; f <= 30; f++) w.frame(turned(f)); expect([...sky.tiles.values()].some(t => t.came !== undefined)).toBe(true);
-    for (let f = 0; f < 200 && w.sky.pending; f++) { w.frame(turned(30)); under.push([...sky.tiles.values()].filter(t => t.came !== undefined).length); }
-    expect(under.at(-1)).toBe(0); expect(w.sky.pending).toBe(false); w.frame(turned(30)); expect(w.log).toEqual([]);
-  });
-  it('marches after a cut to another direction: nothing soft is shown that would settle', () => {
-    const w = world(); while (!w.frame() || w.sky.pending);
-    expect(w.frame(turned(150))).toBe(false); let n = 0; while (!w.frame(turned(150)) && n++ < 200) expect(w.sky.stats.soft).toBe(0); expect(w.sky.stats.soft).toBe(0);
   });
   it('takes the slot used longest ago when it is full', () => {
     const w = world(); let c = camera;

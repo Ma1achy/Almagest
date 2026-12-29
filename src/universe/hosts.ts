@@ -8,7 +8,7 @@
 // et al. (2010). W and the clustering of each a are averages over the share of space left
 // by the peaks, measured on 64 tiles of level 9 (1.7e7 Mpc^3): tools/objects/universe/cal.ts.
 // It costs a thousandth of finding them as peaks.
-import { child, normal, uniform, type Name } from './census/chance';
+import { child, uniform, type Name } from './census/chance';
 import { LAW, haloPath, type Path } from './census/galaxy';
 import { TILE, type Vec3 } from './interface';
 import { growth2, haloBias, haloCount, massIn, radiusOf } from './cosmology';
@@ -62,7 +62,6 @@ function lawTables(): LawTable[] {
 
 /** Haloes of one tile. `at` is today's place, Mpc from the tile's low corner. */
 export interface HostTile {
-  expected?: number;
   level: number; cell: Vec3; corner: Vec3; count: number;
   name: Uint32Array; at: Float64Array; pull: Float32Array; pull2: Float32Array;
   /** log10 mass today, and speed of growth over the mean. */ logM: Float32Array; speed: Float32Array;
@@ -98,14 +97,7 @@ function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
 
 /** Mean and spread of ln(growth steps per doubling of mass) by step of the ladder, measured: how fast the web says a halo grows. */
 const PACE = [-0.797, -0.595, -0.545], PACE_SPREAD = 0.342;
-export const pathFor = (logM: number, speed: number, causes?: Path['causes']): Path => haloPath(pow(10, logM), 0, speed, causes);
-
-export function sampleHost(n: Name, logM: number, causes?: Path['causes']) {
-  const massSolar = 10 ** logM, spread = LAW.growthSpread;
-  const speed = Math.exp(spread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - spread ** 2 / 2);
-  const keep = Math.min(1, 30 / (0.15 * (massSolar / LEAST[2]!) ** 0.95));
-  return { path: haloPath(massSolar, 0, speed, causes), keep };
-}
+export const pathFor = (logM: number, speed: number): Path => haloPath(pow(10, logM), 0, speed);
 
 /** Radius today of the ball of early matter that a peak has gathered, Mpc. */
 function gathered(p: Knot['peaks'], i: number) {
@@ -222,7 +214,6 @@ function owned(k: Knot) {
 }
 /** The haloes of a level from 10 to 12: the part of its level-9 tile `k` that this tile covers. */
 export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): HostTile {
-  let expected = 0;
   const q = level - LAW_LEVELS[0], law = lawTables()[q]!, mask = owned(k), g = k.ground!, down = 2 ** (level - FINEST), wide = TILE / down, rows: Row[] = [];
   const from = cell.map(c => c * wide) as Vec3, base = k.cell.map(c => c * TILE) as Vec3, fine = down;
   const big = giantsBy(k, from.map((v, a) => v - base[a]! - 0.5) as Vec3, wide);
@@ -230,7 +221,6 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
     const o = ((x - base[0]) * TILE + y - base[1]) * TILE + z - base[2];
     if (mask[o]) continue;
     const d = Math.max(0, Math.min(D_N - 1, Math.round((g.data[0]![o]! * g.scale[0]! - D_LO) / D_STEP))), rate = law.rate[d]!, n = hashCell(seed, 200 + q, x, y, z);
-    expected += rate;
     let u = (n.hi + 0.5) / 4294967296 - (1 - rate + rate * rate / 2);
     if (u <= -rate * rate * rate) continue;
     // Poisson
@@ -252,7 +242,6 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
     }
   }
   const t = gather(level, cell, rows);
-  t.expected = expected;
   if (level < DEEPEST) t.below = reachOf(k, from, wide, 1, true);
   return t;
 }

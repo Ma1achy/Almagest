@@ -1,7 +1,7 @@
-// Tiles in dense dust, of one galaxy without prims (ks_dense1), of several or with clouds or other screens before it (ks_denseN). Part of dust-volume-march.wgsl.
-// Queue 1 (HOT): single-system dense dust tiles that meet no prim but a cavity (intact 16x2 screen tiles).
+// Tiles in dense dust without prims, of one galaxy or several (ks_dense1, ks_denseN). Part of dust-volume-march.wgsl.
+// Queue 1 (HOT): single-system prim-free dense dust tiles (intact 16x2 screen tiles).
 // 100% scalar cursor (zero VtCursor/VtSpan/VtMarchHits/m_cross/knots/u_dust_field/
-// vt_prims_march).
+// vt_cavity/vt_solar_layer/vt_prims_march).
 @compute @workgroup_size(16, 2, 1)
 fn ks_dense1(
   @builtin(workgroup_id) wg_id: vec3<u32>,
@@ -13,9 +13,7 @@ fn ks_dense1(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(1u, wg_id.x);
-  // #part dense1_aim
   let g = ks_ray_geom(gid);
-  // #end dense1_aim
   var found = false;
   var sys = 0u;
   var t_in = 0.0;
@@ -47,9 +45,7 @@ fn ks_dense1(
     var c_node = VT_NONE;
     for (var it = 0u; ; it++) {
       if (t_cur >= t_out || steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
-      // #part dense1_cut
       if (it >= KS_MAX_SPANS) { atomicAdd(&vt_stats.single_cut, 1u); break; }
-      // #end dense1_cut
       if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicMax(&vt_stats.most_single, it + 1u); }
       let tq = t_cur + vt_nudge(t_cur, reach);
       let fp_q = g.fp0 + g.fp_rate * tq;
@@ -66,7 +62,6 @@ fn ks_dense1(
       let s_t1 = max(t_ex, tq);
       t_cur = s_t1;
       if (c_node == VT_NONE) { continue; }
-      // #count dense1_cell
       let page = vt_nodes[c_node];
       if ((page.dust & VT_EMPTY) != 0u && page.prims == 0u) { continue; }
       if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.spans, 1u); }
@@ -78,7 +73,6 @@ fn ks_dense1(
       let kmax = unpack2x16float(page.kappa).y * lw;
       if (owner != VT_NO_SLOT && kmax * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
         steps += 1u;
-        // #count dense1_column
         let c = vt_sheet_column_dense1(sys, c_node, g.eye, g.dir, g.fp0, g.fp_rate, s_t0, s_t1, g.jit_x);
         let light = dv_col_light(g.stars_on);
         if (c > 0.0 || l_any(light)) {
@@ -86,7 +80,7 @@ fn ks_dense1(
             m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(s_t1, m_far), m_tau, g.jit_x);
             m_cursor = min(s_t1, m_far);
           }
-          ks_interval(wg_id.x, li, s_t0, s_t1, c * dust_on, light);
+          ks_interval(wg_id.x, li, s_t0, s_t1, c * dust_on, light, dv_col_t(s_t0));
         }
         continue;
       }
@@ -121,7 +115,6 @@ fn ks_dense1(
         }
         reads -= 1u;
         let dt = select(part, max(t_step - t, 0.0), reads == 0u);
-        // #count dense1_read
         let tm = t + g.jit_x * dt;
         let step_w = dt * g.d_len;
         let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -140,16 +133,14 @@ fn ks_dense1(
         }
         if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
-          ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add);
+          ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
           if (g.k_term * m_tau > g.term_tau) { break; }
         }
         t += dt;
       }
     }
   }
-  // #part dense1_rest
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-  // #end dense1_rest
     m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);
@@ -169,9 +160,7 @@ fn ks_denseN(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(2u, wg_id.x);
-  // #part denseN_aim
   let g = ks_ray_geom(gid);
-  // #end denseN_aim
   let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
@@ -188,17 +177,15 @@ fn ks_denseN(
     let span = vt_walk(&cur, &way);
     if (way.done) { break; }
     m_enter(span.sys[0]);
-    screens_begin(span, ray);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
       m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
     }
     let len = span.t1 - span.t0;
-    if (screen_count == 0u && span.n == 1u && owner != VT_NO_SLOT &&
+    if (span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
-      // #count denseN_column
       let c = vt_sheet_column_dense1(span.sys[0], span.node[0], g.eye, g.dir, g.fp0, g.fp_rate, span.t0, span.t1, g.jit_x);
       let light = dv_col_light(g.stars_on);
       if (c > 0.0 || l_any(light)) {
@@ -206,7 +193,7 @@ fn ks_denseN(
           m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
-        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light);
+        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light, dv_col_t(span.t0));
       }
       continue;
     }
@@ -227,7 +214,6 @@ fn ks_denseN(
       let d = vt_dir_to_local(j, g.dir);
       vert = min(vert, m_sheet_step(j, vt_to_local(j, g.eye) + d * t, d, max(g.fp0 + g.fp_rate * t, 0.0) * vt_local_per_world(j)));
     }
-    var screen = 0u;
     var star = KsStar(l_zero(), t);
     let fade = ks_fade(tile_id);
     var gas = 0.0;
@@ -251,11 +237,6 @@ fn ks_denseN(
       }
       reads -= 1u;
       let dt = select(part, max(t_step - t, 0.0), reads == 0u);
-      // #count denseN_read
-      while (screen < screen_count && screens[screen].t < t + dt) {
-        ks_screen(wg_id.x, li, screens[screen], dust_on, g.stars_on);
-        screen += 1u;
-      }
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
       let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -274,19 +255,13 @@ fn ks_denseN(
       }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
-        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add);
+        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
       }
       t += dt;
     }
-    while (screen < screen_count) {
-      ks_screen(wg_id.x, li, screens[screen], dust_on, g.stars_on);
-      screen += 1u;
-    }
   }
-  // #part denseN_rest
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-  // #end denseN_rest
     m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);

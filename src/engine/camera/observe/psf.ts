@@ -1,8 +1,6 @@
-import { erf } from '../../../core/erf';
-export { erf };
 import { applyEffective, effectiveProfile } from './effective';
 import { bandCamera } from './telescope';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
+import { REGISTERED_BANDS } from '../../config';
 import {
   computeCameraPixelScaleArcsec,
   computeEffectiveCollectingAreaM2,
@@ -82,6 +80,13 @@ function seeing(k: Kernel, fwhm: number) {
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) flux[y * (n + 1) + x] = re[y * n + x]!;
   return { radius: n / 2, flux };
+}
+
+// Abramowitz & Stegun 7.1.26, |error| < 1.5e-7.
+export function erf(x: number) {
+  const t = 1 / (1 + .3275911 * Math.abs(x));
+  const y = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return Math.sign(x) * y;
 }
 
 // Central even-sided window of a fine pupil grid, keeping its cell centres.
@@ -279,10 +284,7 @@ function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, lim
   taper: number, scales: readonly number[], weights: readonly number[]) {
   const radius = Math.ceil(limit);
   const stride = 2 * radius + 1;
-  const flux = new Float64Array(stride ** 2);
-  const size = 2 * k.radius + 1;
-  for (let y = 0; y < size; y++)
-    flux.set(k.flux.subarray(y * size, (y + 1) * size), (radius - k.radius + y) * stride + radius - k.radius);
+  const flux = paddedFlux(k,radius);
   const area = computeEffectiveCollectingAreaM2(camera) / camera.apertureDiameterM ** 2;
   for (const vane of camera.spiderVanes) {
     const b2 = (vane.offsetFrac ?? 0) ** 2;
@@ -722,22 +724,23 @@ export function telescopeKernels(
       return cache.get(key)!;
     }),
   );
-  // The shader addresses every summed-area table with one common stride.
-  // An unresolved channel can take the 3x3 shortcut even when another
-  // channel needs a full FFT (e.g. a GALEX NUV wavelength sweep).
-  const radius = Math.max(...kernels.map(k=>k.radius));
-  const padded = new Map<Kernel,Kernel>();
-  return kernels.map(k=>{
-    if (k.radius===radius) return k;
-    const prior=padded.get(k);
-    if (prior) return prior;
-    const size=2*radius+1, n=2*k.radius+1, pad=radius-k.radius;
-    const flux=new Float64Array(size*size);
-    for (let y=0; y<n; y++)
-      flux.set(k.flux.subarray(y*n,(y+1)*n),(y+pad)*size+pad);
-    const result={radius,flux};
-    padded.set(k,result);
-    return result;
+  return commonSupport(kernels);
+}
+
+function paddedFlux(k: Kernel, radius: number) {
+  const side = 2*radius+1, n = 2*k.radius+1, pad = radius-k.radius;
+  const flux = new Float64Array(side*side);
+  for (let y=0; y<n; y++) flux.set(k.flux.subarray(y*n,(y+1)*n),(y+pad)*side+pad);
+  return flux;
+}
+
+export function commonSupport(kernels: Kernel[]) {
+  const radius = Math.max(...kernels.map(k => k.radius));
+  const padded = new Map<Kernel, Kernel>();
+  return kernels.map(k => {
+    if (k.radius === radius) return k;
+    if (!padded.has(k)) padded.set(k,{ radius, flux: paddedFlux(k,radius) });
+    return padded.get(k)!;
   });
 }
 

@@ -102,6 +102,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
   let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
   dv_froxel_aim(vec2f(xp, yp));
+  dv_ref = g.near;
   occ_k = g.k_term;
   m_eye = g.eye;
   m_dir = g.dir;
@@ -117,6 +118,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   m_finish = 0.0;
   m_tail_m = 0.0;
   m_tail_c = 0.0;
+  dv_mom = vec3f(0.0);
   m_cursor = 1e20;
   m_far = -1e20;
   for (var i = 0u; i < u32(clips[0].cfg.z); i++) {
@@ -128,9 +130,83 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   return g;
 }
 
+// Exact conservative ray-vs-prim test for classification (zero false negatives).
+// Checks cavity cylinder (2*a + shell) and exact ellipsoid qq <= 30 for clouds/clusters.
+fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> bool {
+  let pr = vt_prim_range(node_idx);
+  if (pr.y == 0u) { return false; }
+  for (var i = 0u; i < pr.y; i++) {
+    let q = vt_prims_buf[pr.x + i];
+    let kind = q.kind_flags & 0xFFu;
+    // #flow if (kind == VT_PRIM_FLOW) { if (fl_crosses(u32(q.params.x), t0, t1)) { return true; } continue; }
+    if (kind == VT_PRIM_CAVITY) {
+      let r = 2.0 * q.params.x + max(q.params.w, 0.0);
+      let oc = ol.xy - q.centre.xy;
+      let vv = dot(dl.xy, dl.xy);
+      let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
+      let d = oc + dl.xy * ts;
+      if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_SUM) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      if (dot(near, near) <= 30.0 * (max(q.params.x, q.params.y) + 0.25 * fp * fp)) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_HII) {
+      let row = vt_hii_seat(q).row;
+      if (row == 0u) {
+        let away = ol - q.centre + clamp(-dot(ol - q.centre, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
+        let wide = (fp0 + fp_rate * max(t1, 0.0)) * lw;
+        if (dot(away, away) <= 30.0 * (max(q.params2.x, q.params2.y) + 0.25 * wide * wide)) { return true; }
+        continue;
+      }
+      let g = vt_tables[row];
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      let rl = g.x / q.params.y;
+      let core = VT_YOUNG_PC / q.params.y;
+      let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + HII_MAP].z > 0.0 && rl > 3.0 * fp);
+      // Gas drawn into a cloud is read by the walk that knows the clouds.
+      let lim = select(min(reach, q.params.z), q.params.z, vt_tables[row + HII_GIANT_GAS].x <= 0.0 && vt_tables[row + HII_GIANT_GAS].y > 0.0);
+      if (dot(near, near) <= lim * lim) { return true; }
+      continue;
+    }
+    // #place prim_near
+    if (kind == VT_PRIM_SHELL || kind == VT_PRIM_PN) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      var lim2 = q.params.z * q.params.z + 7.5 * fp * fp;
+      if (kind == VT_PRIM_SHELL) { lim2 = rm_reach2(q, fp); }
+      if (dot(near, near) <= lim2) { return true; }
+      continue;
+    }
+    if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
+    let m = q.rows;
+    let oc = ol - q.centre;
+    let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
+    let v = vec3f(dot(dl, m[0]), dot(dl, m[1]), dot(dl, m[2]));
+    let vv = max(dot(v, v), 1e-30);
+    let ts = -dot(u0, v) / vv;
+    let wq = u0 + ts * v;
+    // A cloud is a screen at closest approach; a cluster shines along its chord.
+    let qq = dot(wq, wq) * select(1.0, vt_glow_soft(m, (fp0 + fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
+    if (qq > 30.0) { continue; }
+    let reach = select(0.0, sqrt(30.0 - qq) / sqrt(vv), kind == VT_PRIM_CLUSTER);
+    if (ts + reach >= t0 && ts - reach < t1) { return true; }
+  }
+  return false;
+}
+
 // Interval accumulator writing m_cross directly to Tile-SoA ks.data (zero m_cross[24] in regs).
-fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light) {
-  // #count interval
+fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm: f32) {
   let k_ext = l_ext();
   if (dtau > 0.0) {
     let step_t = l_attn(k_ext, dtau, 60.0);
@@ -138,12 +214,14 @@ fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light) {
       let phi = l_self(k_ext, dtau, step_t);
       let e = l_mul(l_mul(m_trans, phi), add);
       m_emis += e;
+      dv_moment(e, tm);
     }
     m_trans = l_mul(m_trans, step_t);
   } else {
     if (l_any(add)) {
       let e = l_mul(m_trans, add);
       m_emis += e;
+      dv_moment(e, tm);
     }
     return;
   }
@@ -177,7 +255,6 @@ fn ks_hidden(gid: vec2<u32>) -> bool {
 }
 
 fn ks_write_empty(gid: vec2<u32>) {
-  // #part ray_empty
   var ka = vec4f(0.0);
   var kb = vec4f(0.0);
   var ot = vec4f(0.0);
@@ -193,11 +270,10 @@ fn ks_write_empty(gid: vec2<u32>) {
   textureStore(out_a, vec2<i32>(gid), ka);
   textureStore(out_b, vec2<i32>(gid), kb);
   l_store(vec2<i32>(gid), ot, l_zero());
-  // #end ray_empty
+  textureStore(out_d, vec2<i32>(gid), vec4f(0.0));
 }
 
 fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom) {
-  // #part ray_out
   let deep = 11.0 / max(g.k_term, 1e-12);
   if (g.k_term * m_tau > g.term_tau && m_tau < deep) {
     let k0 = m_k;
@@ -266,7 +342,9 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
   textureStore(out_a, vec2<i32>(gid), ka);
   textureStore(out_b, vec2<i32>(gid), kb);
   l_store(vec2<i32>(gid), ot, m_emis);
-  // #end ray_out
+  let m = dv_mom.yz / max(dv_mom.x, 1e-30);
+  let sd = sqrt(max(m.y - m.x * m.x, 0.0));
+  textureStore(out_d, vec2<i32>(gid), select(vec4f(0.0), vec4f(dv_ref + m.x, sd, dv_mom.x * emis_scale, 0.0), dv_mom.x > 0.0));
 }
 
 fn ks_tile_gid(q: u32, wg_x: u32, lid: vec2<u32>) -> vec2<u32> {

@@ -11,7 +11,6 @@ import { computePipeline } from '../gpu/pipelines';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, mat3ToQuat, type CameraState } from '../../core/camera';
 import { CLOSURE_DEFAULTS, LIGHT, PIECE_SLOT, pieces, U_FLOATS, writeObsCamera, type ClosureHost, type ClosurePipes, type ClosureScene, type Pieces } from './closure';
 import { DV_HII_READS, DV_READS } from './reads';
-import { placeOf, faceAxes } from './sky-face';
 
 export const TILE = 64, EDGE = 2, SLOT = TILE + 2 * EDGE;
 /** DvAcc of dust-volume-march.wgsl. */
@@ -19,8 +18,6 @@ const ACC_BYTES = 96;
 const ACROSS = 16, LAYERS = 4, MAP = 1024, PROBE = 32, NONE = 0xffffffff;
 /** Level of the tiles that cover all directions, for what lies between those in view and for reads from anywhere: 128 texels a face. */
 const FLOOR = 1;
-/** A turn brings directions into view faster than their tiles are made: until then they are read from tiles this many levels coarser, kept a ring ahead. */
-const AHEAD = 2;
 /** Finest level: beyond it 32-bit directions no longer tell texels apart, and the frame is marched. */
 const FINEST = 12;
 /** Radii of the spheres between the layers, scene units, and the ends of a ray. */
@@ -29,8 +26,6 @@ const CUTS = [0.02, 0.2, 1.2] as const, NEAR = 1e-5, FAR = 40;
 const NEAREST = 2.8e-4;
 /** Most tiles kept for directions outside the view. */
 const ASKED = 64;
-/** Frames in which a tile passes over from the coarser one that stood in for it. */
-const PASSES = 16;
 const DRIFT = 0.5;       // texels something at NEAREST may slide before its tile is made again
 /** Something this far, scene units (300 pc), may slide a texel at most: past that the store is not read. */
 const HELD_AT = 0.0635;
@@ -39,14 +34,25 @@ export interface FarSkyOptions {
   on: boolean;
   /** The one setting that bounds the cost: tiles marched a frame. */
   tiles: number;
-  /** Of these, once a view has been whole: what a turn needs next. Until it is there coarser tiles stand in. */
-  turning: number;
   /** Rays a texel. */
   points: number;
-  /** Tiles kept, in rows of 16 (at most 512): those in view, a ring round them, the coarse ones a turn falls back on, and the floor. */
+  /** Tiles kept (at most 256: 16 rows of 16). */
   slots: number;
 }
-export const FAR_SKY: FarSkyOptions = { on: false, tiles: 4, turning: 4, points: 4, slots: 384 };
+export const FAR_SKY: FarSkyOptions = { on: false, tiles: 4, points: 4, slots: 256 };
+
+/** Rows of a face's camera: x, y, and backwards, as cameraRotationMatrix gives them. Face 2a + s looks along axis a, backwards where s = 1. */
+export function faceAxes(face: number): number[] {
+  const a = face >> 1, s = face & 1 ? -1 : 1, m = new Array<number>(9).fill(0);
+  m[(a + 1) % 3] = 1; m[3 + (a + 2) % 3] = -s; m[6 + a] = -s;
+  return m;
+}
+/** Face of a direction, and its place there from 0 to 1 (fs_place). */
+export function placeOf(d: readonly number[]): { face: number; u: number; v: number } {
+  const m = d.map(Math.abs), a = m[1]! > m[0]! && m[1]! >= m[2]! ? 1 : m[2]! > m[0]! ? 2 : 0, s = d[a]! < 0 ? -1 : 1;
+  const half = (x: number) => Math.min(1, Math.max(0, 0.5 * x / Math.max(m[a]!, 1e-300) + 0.5));
+  return { face: 2 * a + (s < 0 ? 1 : 0), u: half(d[(a + 1) % 3]!), v: half(-s * d[(a + 2) % 3]!) };
+}
 /** A tile's name: level, face, row, column. */
 export const nameOf = (level: number, face: number, x: number, y: number) => ((level << 27) | (face << 24) | (y << 12) | x) >>> 0;
 export const partsOf = (name: number) => ({ level: name >>> 27, face: (name >>> 24) & 7, y: (name >>> 12) & 4095, x: name & 4095 });
@@ -77,9 +83,6 @@ export function tilesInView(camera: CameraState, level: number): { seen: number[
 }
 export const floorTiles: readonly number[] = Array.from({ length: 6 * 4 ** FLOOR }, (_, i) => { const n = 2 ** FLOOR, q = i % (n * n); return nameOf(FLOOR, Math.floor(i / n / n), q % n, Math.floor(q / n)); });
 
-/** Tiles a picture needs, whichever way it looks: a tile covers so many of its pixels. Fitted over every lens and direction (tests/unit/far-sky.test.ts), with room for those asked for outside the view. */
-export const roomFor = (pixels: number, most: number): number => Math.min(most, ACROSS * Math.ceil((160 + 9e-4 * pixels) / ACROSS));
-
 const hash = (name: number) => (Math.imul(name, 0x9e3779b1) >>> 16) % MAP;
 /** The table the shader searches: pairs of name and slot. */
 export function tileMap(tiles: ReadonlyMap<number, number>): Uint32Array {
@@ -103,11 +106,11 @@ export function tileObs(obs: Float32Array, camera: CameraState, name: number): {
   return { obs: o, camera: c };
 }
 
-interface Kept { slot: number; eye: readonly number[]; version: number; used: number; /** The frame it came in, where a coarser one was shown in its place till then. */ came?: number }
+interface Kept { slot: number; eye: readonly number[]; version: number; used: number }
 interface Builder { obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer; seg: GPUTexture; dist: GPUTexture; cells: GPUTexture; regions: GPUBindGroup | null; bg: GPUBindGroup | null; group2: GPUBindGroup }
 
-/** What to march next, most needed first: the coarse tiles a turn falls back on (`ahead`), what is seen and missing, the floor, what bent rays and mirrors miss, what is seen and worn or older than the tree, theirs, then the ring. */
-export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>, view: { seen: readonly number[]; round: readonly number[]; asked?: readonly number[]; ahead?: readonly number[] }, eye: readonly number[], version: number): number[] {
+/** What to march next, most needed first: what is seen and missing, the floor, what bent rays and mirrors miss, what is seen and worn or older than the tree, theirs, then the ring. */
+export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>, view: { seen: readonly number[]; round: readonly number[]; asked?: readonly number[] }, eye: readonly number[], version: number): number[] {
   const wear = (name: number) => {
     const t = kept.get(name);
     if (!t) return Infinity;
@@ -115,8 +118,8 @@ export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>,
     return Math.max(slid, t.version === version ? 0 : 1);
   };
   const worn = (list: readonly number[]) => list.map(name => [name, wear(name)] as const).filter(([, w]) => w >= 1).sort((a, b) => a[1] === b[1] ? 0 : b[1] - a[1]);
-  const ahead = worn(view.ahead ?? []), seen = worn(view.seen), asked = worn(view.asked ?? []), floor = worn(floorTiles), missing = (l: typeof seen) => l.filter(([, w]) => w === Infinity), old = (l: typeof seen) => l.filter(([, w]) => w < Infinity);
-  return [...new Set([...missing(ahead), ...missing(seen), ...missing(floor), ...missing(asked), ...old(seen), ...old(asked), ...old(ahead), ...worn(view.round), ...old(floor)].map(([name]) => name))];
+  const seen = worn(view.seen), asked = worn(view.asked ?? []), floor = worn(floorTiles), missing = (l: typeof seen) => l.filter(([, w]) => w === Infinity), old = (l: typeof seen) => l.filter(([, w]) => w < Infinity);
+  return [...new Set([...missing(seen), ...missing(floor), ...missing(asked), ...old(seen), ...old(asked), ...worn(view.round), ...old(floor)].map(([name]) => name))];
 }
 
 export class FarSky {
@@ -124,12 +127,7 @@ export class FarSky {
   readonly dist: GPUTexture;
   readonly map: GPUBuffer;
   readonly eyes: GPUBuffer;
-  readonly stats = { frames: 0, lists: 0, tiles: 0, rays: 0, fromStore: 0, /** Share of the last view read from coarser tiles. */ soft: 0 };
-  private lens = ''; private level = FLOOR;
-  /** This view, or the one it turned from, has been whole. */
-  private begun = false;
-  /** Pixels of the march's picture for one of the picture shown, a side: the light is counted by those that are shown. */
-  scale = 1;
+  readonly stats = { frames: 0, lists: 0, tiles: 0, rays: 0, fromStore: 0 };
   /** Something in view is still to be marched: draw on. */
   pending = false;
   private readonly tiles = new Map<number, Kept>();
@@ -146,8 +144,8 @@ export class FarSky {
   private drawn = '';
 
   constructor(private readonly dev: GPUDevice, private readonly host: ClosureHost, private readonly scene: Pick<ClosureScene, 'clip' | 'sampler' | 'peak' | 'starMap' | 'starLayers' | 'mapSampler' | 'blue'>,
-    private readonly pipes: Pick<ClosurePipes, 'buildL' | 'uL' | 'buildPipe'>, private readonly readPipe: GPUComputePipeline, readonly options: FarSkyOptions, readonly room = options.slots) {
-    const slots = Math.min(2 * ACROSS * ACROSS, room), rows = Math.ceil(slots / ACROSS), U = GPUTextureUsage;
+    private readonly pipes: Pick<ClosurePipes, 'buildL' | 'uL' | 'buildPipe'>, private readonly readPipe: GPUComputePipeline, readonly options: FarSkyOptions) {
+    const slots = Math.min(ACROSS * ACROSS, options.slots), rows = Math.ceil(slots / ACROSS), U = GPUTextureUsage;
     this.free = Array.from({ length: slots }, (_, i) => slots - 1 - i);
     const store = (label: string, format: GPUTextureFormat) => dev.createTexture({ label, format, size: [ACROSS * SLOT, rows * SLOT, LAYERS], usage: U.TEXTURE_BINDING | U.COPY_DST });
     this.light = store('far sky light', 'rgba16float'); this.dist = store('far sky distance', 'r32float');
@@ -205,7 +203,7 @@ export class FarSky {
     return [{ buffer: this.viewU }, this.light.createView(arr), this.dist.createView(arr), { buffer: this.map }, { buffer: this.eyes }];
   }
   /** Nothing kept describes the scene any more. */
-  private clear(): void { for (const t of this.tiles.values()) this.free.push(t.slot); this.tiles.clear(); this.begun = false; }
+  private clear(): void { for (const t of this.tiles.values()) this.free.push(t.slot); this.tiles.clear(); }
 
   /** Inside a galaxy, or on the way out of it: a distant camera has its pages. */
   static fits(camera: CameraState): boolean { const f = cameraFrame(camera); return f.shift !== f.axial && levelOf(camera) <= FINEST; }
@@ -218,32 +216,18 @@ export class FarSky {
     this.clock++; this.stats.frames++;
     if (key !== this.key) { this.clear(); this.key = key; this.versions.clear(); }
     const eye = cameraEye(camera), now = this.versionOf(version);
-    // More in view than two thirds of what may be kept: coarser, so that the cost stays bounded. How many are in view hangs on where the cube's edges
-    // lie, so a level once left stays left for this lens: every change of level is a store that begins anew.
-    const lens = `${cameraFocalPx(camera)},${camera.width},${camera.height}`;
-    if (lens !== this.lens) { this.lens = lens; this.level = levelOf(camera); }
-    let view = tilesInView(camera, this.level);
-    while (this.level > FLOOR && view.seen.length > this.options.slots * 2 / 3) view = tilesInView(camera, --this.level);
-    const level = this.level;
-    const coarse = level - AHEAD > FLOOR ? tilesInView(camera, level - AHEAD) : null, ahead = coarse ? [...coarse.seen, ...coarse.round] : [];
-    // Not before the first view is whole: until then nothing falls back on them.
-    const asked = this.asked(), list = settled ? wanted(this.tiles, { ...view, asked, ahead: this.begun ? ahead : [] }, eye, now) : [],  todo = list.slice(0, this.begun ? Math.min(this.options.turning, this.builders.length) : this.builders.length);
-    for (const name of [...view.seen, ...floorTiles, ...asked, ...ahead, ...view.round]) { const t = this.tiles.get(name); if (t) t.used = this.clock; }
-    // What is in view and not here yet is read from a coarser tile until now.
-    this.stoodIn = new Set(this.begun && draws ? view.seen : []);
+    let level = levelOf(camera), view = tilesInView(camera, level);
+    // More in view than half of what may be kept: coarser, so that the cost stays bounded.
+    while (level > FLOOR && view.seen.length + floorTiles.length > this.options.slots / 2) view = tilesInView(camera, --level);
+    const asked = this.asked(), list = settled ? wanted(this.tiles, { ...view, asked }, eye, now) : [], todo = list.slice(0, this.builders.length);
+    for (const name of [...view.seen, ...floorTiles, ...asked, ...view.round]) { const t = this.tiles.get(name); if (t) t.used = this.clock; }
     this.march(enc, camera, obs, todo, eye, now, vt, by);
     // Readers by direction are drawn before the tiles of a frame: they need one more to show the last of them.
     this.pending = list.length > (draws ? todo.length : 0) || !settled;
-    const slid = (name: number) => { const t = this.tiles.get(name); return !!t && Math.hypot(...eye.map((x, i) => x - t.eye[i]!)) * TILE / 2 * 2 ** level > HELD_AT; };
-    const missing = view.seen.filter(name => !this.tiles.has(name)).length, floor = !floorTiles.some(name => !this.tiles.has(name));
-    // A cut to another direction has no coarse tiles there either, and is marched: softness over a new picture would be seen to settle.
-    const whole = floor && !view.seen.some(slid) && (!missing || this.begun && coarse !== null && !coarse.seen.some(name => !this.tiles.has(name) || slid(name)));
-    if (whole && !missing) this.begun = true;
-    if (!whole) this.begun = false;
-    this.stats.soft = whole ? missing / view.seen.length : 0;
+    const far = (name: number) => { const t = this.tiles.get(name); return !t || Math.hypot(...eye.map((x, i) => x - t.eye[i]!)) * TILE / 2 * 2 ** level > HELD_AT; };
+    const whole = !view.seen.some(far) && !floorTiles.some(name => !this.tiles.has(name));
     this.tell(obs, whole, Math.max(level, ...asked.map(name => partsOf(name).level)));
     this.list(eye);
-    if (this.passing && draws) this.pending = true;
     // Kept for bent rays only: the view itself is marched as ever.
     if (!whole || !draws) return false;
     this.show(enc, camera, obs, eye, level);
@@ -256,26 +240,20 @@ export class FarSky {
    * and 1 / focal^2 steradians (renderGrid): so times both it is per steradian, the same through every lens.
    */
   private tell(obs: Float32Array, whole: boolean, fine: number): void {
-    const u = new Float32Array(12), sr = obs[29]! * (obs[49]! / this.scale) ** 2 / LIGHT, now = `${whole}|${fine}|${sr},${obs[36]},${obs[37]},${obs[38]}`;
+    const u = new Float32Array(12), sr = obs[29]! * obs[49]! ** 2 / LIGHT, now = `${whole}|${fine}|${sr},${obs[36]},${obs[37]},${obs[38]}`;
     if (now === this.told) return;
     this.told = now;
     u.set([...CUTS, FAR, obs[36]!, obs[37]!, obs[38]!, sr]); new Uint32Array(u.buffer).set([fine, FLOOR, +whole, 0], 8);
     this.dev.queue.writeBuffer(this.viewU, 0, u);
   }
   private listed = '';
-  /** A tile passes over from a coarser one: more frames are wanted. */
-  private passing = false; private stoodIn: ReadonlySet<number> = new Set();
   /** Which slot holds which direction, and each tile's eye less this frame's: for every reader, also when the view itself is marched. */
   private list(eye: readonly number[]): void {
-    const under = (t: Kept) => t.came === undefined ? 0 : 1 - (this.clock - t.came) / PASSES;
-    const was = this.passing; this.passing = false; for (const t of this.tiles.values()) if (under(t) > 0) this.passing = true; else t.came = undefined;
-    // Drawn anew while a tile passes over, and once more when it is there.
-    if (was || this.passing) this.drawn = '';
-    const at = `${eye}|${this.stats.tiles}|${this.passing ? this.clock : ''}|${[...this.tiles.keys()].join()}`;
+    const at = `${eye}|${this.stats.tiles}|${[...this.tiles.keys()].join()}`;
     if (at === this.listed) return;
     this.listed = at; this.stats.lists++;
     const eyes = new Float32Array(this.eyes.size / 4);
-    for (const t of this.tiles.values()) eyes.set([...t.eye.map((x, i) => x - eye[i]!), Math.max(0, under(t))], 4 * t.slot);
+    for (const t of this.tiles.values()) eyes.set(t.eye.map((x, i) => x - eye[i]!), 4 * t.slot);
     this.dev.queue.writeBuffer(this.eyes, 0, eyes);
     this.dev.queue.writeBuffer(this.map, 0, tileMap(new Map([...this.tiles].map(([name, t]) => [name, t.slot]))) as Uint32Array<ArrayBuffer>);
   }
@@ -329,28 +307,12 @@ export class FarSky {
       const origin = [slot % ACROSS * SLOT, Math.floor(slot / ACROSS) * SLOT, 0];
       enc.copyTextureToTexture({ texture: b.seg }, { texture: this.light, origin }, [SLOT, SLOT, LAYERS]);
       enc.copyTextureToTexture({ texture: b.dist }, { texture: this.dist, origin }, [SLOT, SLOT, LAYERS]);
-      this.tiles.set(name, { slot, eye: [...eye], version, used: this.clock, ...(this.stoodIn.has(name) && !this.tiles.has(name) ? { came: this.clock } : {}) });
+      this.tiles.set(name, { slot, eye: [...eye], version, used: this.clock });
     }
     this.drawn = '';
   }
   /** Rows [y0, y0 + rows) of one march; `draw` draws any even stretch of them. Wrapped by captures on a shared chip as closure.ts's is (tools/gpu-safe/hook.mjs). */
   private marchRows(pass: GPUComputePassEncoder, _pipe: GPUComputePipeline, y0: number, rows: number, _width: number, draw: (pass: GPUComputePassEncoder, y: number, rows: number) => void): void { draw(pass, y0, rows); }
-
-  sources(camera: CameraState, version: number | string) {
-    const eye = cameraEye(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
-    const current = this.versions.get(version), level = this.level;
-    return (x: number, y: number): import('./ray-reuse').RaySource => {
-      const u = (2 * x + 1 - camera.width / 2) / focal, v = (2 * y + 1 - camera.height / 2) / focal;
-      const dir = [0, 1, 2].map(i => r[i]! * u + r[3 + i]! * v - r[6 + i]!);
-      for (let l = level; l >= FLOOR; l--) {
-        const tile = tileOf(dir, l), found = this.tiles.get(tile);
-        if (!found) continue;
-        const age = Math.hypot(...eye.map((n, i) => n - found.eye[i]!)) * TILE / 2 * 2 ** level / HELD_AT;
-        return { source: l === level ? 4 : 5, tile, age, motionPx: NaN, stale: found.version !== current || age > 1 };
-      }
-      return { source: 6, age: NaN, motionPx: NaN, stale: true };
-    };
-  }
 
   private show(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, eye: readonly number[], level: number): void {
     const r = cameraRotationMatrix(camera), f = cameraFrame(camera), u = new Float32Array(U_FLOATS);

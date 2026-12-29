@@ -4,7 +4,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { mapColumn } from '../../src/makers/galaxy/physics/dust/density';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { shockSite } from '../../src/makers/galaxy/physics/gas/gas-field';
 import { featherPaths } from '../../src/makers/galaxy/physics/gas/feathers';
 import { randF32 } from '../../src/core/rng';
@@ -18,9 +18,12 @@ import { emitGasFieldDust } from '../../src/makers/galaxy/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
 import { nebularFraction, recombination, stromgrenPc } from '../../src/makers/galaxy/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/makers/galaxy/scene/populations';
+import { defaultCamera } from '../../src/core/camera';
+import { makeDefaultObs } from '../../src/session/defaults';
 import { attenuationKLambda, haPerMillionLsunR } from '../../src/makers/galaxy/spectra';
 import { lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
-import { catalogueMetrics } from '../../tools/dust/dust-metrics';
+import { VolumetricLightingCompiler } from '../../src/engine/volume/volumetric-lighting';
+import { catalogueMetrics } from '../../src/makers/galaxy/dust-metrics';
 
 const p = PRESETS.spiral;
 
@@ -52,6 +55,22 @@ function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {
 }
 
 describe('gas-backed catalogue', () => {
+  it('never invents nuclear sources from bar or ring strength', () => {
+    const obs = makeDefaultObs();
+    function lights(nuclearRing: number) {
+      const params = { ...p, nuclearRing };
+      const ctx = build(params);
+      // Without catalogue anchors even an active ring has no young point sources.
+      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs);
+      return Array.from({ length: u[11]! }, (_, i) => {
+        const k = 40 + i * 8;
+        return Math.hypot(u[k]!, u[k + 1]!);
+      }).filter(r => r > 0 && r < .15).length;
+    }
+    expect(lights(0)).toBe(0);
+    expect(lights(.5)).toBe(0);
+  });
+
   it('keeps a declining optical dust profile and closes the energy budget', () => {
     const scene = generateProceduralSplats(p);
     const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;

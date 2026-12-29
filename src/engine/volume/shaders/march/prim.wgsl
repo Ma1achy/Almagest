@@ -17,9 +17,7 @@ fn ks_prim(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(3u, wg_id.x);
-  // #part prim_aim
   let g = ks_ray_geom(gid);
-  // #end prim_aim
   let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
@@ -39,11 +37,10 @@ fn ks_prim(
     m_enter(span.sys[0]);
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
-    m_glow_begin(&mhits);
     // #flow fl_span(span);
     gk_begin(span, ray);
     let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
-    let np = screen_count;
+    let np = mhits.n;
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -52,7 +49,6 @@ fn ks_prim(
     if (np == 0u && nh == 0u && gk_n == 0u && span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
-      // #count prim_column
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
       let c = col.x + col.y + col.z + col.w;
       var glow = l_zero();
@@ -68,9 +64,9 @@ fn ks_prim(
           m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
-        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light + glow);
+        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light + glow, dv_col_t(span.t0));
       } else if (l_any(glow)) {
-        ks_interval(wg_id.x, li, span.t0, span.t1, 0.0, glow);
+        ks_interval(wg_id.x, li, span.t0, span.t1, 0.0, glow, 0.5 * (span.t0 + span.t1));
       }
       continue;
     }
@@ -121,17 +117,15 @@ fn ks_prim(
       }
       reads -= 1u;
       let dt = select(part, max(t_step - t, 0.0), reads == 0u);
-      // #count prim_read
-      while (hi < np && screens[hi].t < t + dt) {
-        ks_screen(wg_id.x, li, screens[hi], dust_on, g.stars_on);
+      while (hi < np && mhits.hit[hi].t < t + dt) {
+        ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
         hi += 1u;
       }
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
       let fpg = max(fp, u_acc.cfg.x * step_w);
       let pt = g.eye + g.dir * tm;
-      // A mapped region keeps the noise that shaped it, on each ray by itself and only inside.
-      vt_noise = select(ks_noise(fade, tm), 1.0, nh > 0u && gap <= 0.0);
+      vt_noise = ks_noise(fade, tm);
       vt_ahead = t + dt - tm;
       let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
       vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
@@ -156,19 +150,17 @@ fn ks_prim(
       // #flow   if (fl_run(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, g, dust_on)) { break; }
       // #flow } else
       if (kd > 0.0 || g.stars_on) {
-        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add);
+        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
       }
       t += dt;
     }
     while (hi < np) {
-      ks_screen(wg_id.x, li, screens[hi], dust_on, g.stars_on);
+      ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
       hi += 1u;
     }
   }
-  // #part prim_rest
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-  // #end prim_rest
     m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);

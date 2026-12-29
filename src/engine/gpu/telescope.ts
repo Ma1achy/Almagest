@@ -1,5 +1,3 @@
-import { UniformWrites } from './uniform-writes';
-import { InputSnapshot } from '../../core/input-snapshot';
 import { heard } from '../../core/spawn';
 import type { Lease } from './context';
 import { logMessage } from '../../core/messages';
@@ -7,18 +5,18 @@ import { computePipeline } from './pipelines';
 import { ghostPupil } from '../camera/observe/artefacts';
 import shader from '../camera/shaders/telescope.wgsl?raw';
 import pyramidShader from '../camera/shaders/telescope-pyramid.wgsl?raw';
-import dustKnots from '../volume/shaders/dust-depths.wgsl?raw';
+import dustKnots from '../volume/shaders/dust-knots.wgsl?raw';
 import brightShader from '../camera/shaders/telescope-bright.wgsl?raw';
 import splatTypes from '../points/shaders/splat-types.wgsl?raw';
 import abiWgsl from '../../generated/shaders/abi.wgsl?raw';
 import constantsWgsl from '../../generated/shaders/constants.wgsl?raw';
 import meterShader from '../camera/shaders/telescope-meter.wgsl?raw';
 import splitShader from '../camera/shaders/telescope-split.wgsl?raw';
-import floatPlanes from '../volume/shaders/light-planes-float.wgsl?raw';
+import floatPlanes from '../volume/shaders/light-planes.wgsl?raw';
 import packedPlanes from '../volume/shaders/light-planes-packed.wgsl?raw';
 import packedLight from '../volume/shaders/packed-light.wgsl?raw';
 import meterBins from '../camera/shaders/meter-bins.wgsl?raw';
-import records from '../shaders/scene-records.wgsl?raw';
+import records from '../shaders/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera/camera-optics';
 import type { OpticalGrid } from '../camera/observe/psf';
@@ -26,8 +24,7 @@ import { TelescopeWings, wingsPipes } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
-import { POINT_SOURCE_BYTES } from './scene-buffers';
-import type { PointSourceBuffer } from '../point-source-buffer.gpu';
+import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
 
 const stages = [
   'pinhole',
@@ -131,17 +128,17 @@ class TelescopePipes {
     this.warm = async ask => { for (const x of this.missing(ask)) await make(x, false); };
     const sources = {
       'engine/camera/shaders/telescope.wgsl': shader,
-      'engine/volume/shaders/light-planes-float.wgsl': floatPlanes,
+      'engine/volume/shaders/light-planes.wgsl': floatPlanes,
       'engine/camera/shaders/telescope-meter.wgsl': meterShader,
       'engine/camera/shaders/telescope-split.wgsl': splitShader,
       'engine/camera/shaders/meter-bins.wgsl': meterBins,
       'engine/points/shaders/splat-types.wgsl': splatTypes,
       'generated/shaders/abi.wgsl': abiWgsl,
       'generated/shaders/constants.wgsl': constantsWgsl,
-      'engine/shaders/scene-records.wgsl': records,
+      'engine/shaders/scene-buffers.wgsl': records,
     };
     // The same shaders over either format of the two planes.
-    const packedSources = { ...sources, 'engine/volume/shaders/light-planes-float.wgsl': packedPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight };
+    const packedSources = { ...sources, 'engine/volume/shaders/light-planes.wgsl': packedPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight };
     const modules = new Map<string, GPUShaderModule>();
     // `size`: WebKit cannot specialise one module with two values of the same override, so each value has a module of its own.
     const moduleFor = (entry: string, packed: boolean, size = 0) => {
@@ -183,10 +180,10 @@ class TelescopePipes {
       code: resolveWgslModule('engine/camera/shaders/telescope-bright.wgsl', {
         'engine/camera/shaders/telescope-bright.wgsl': brightShader,
         'engine/points/shaders/splat-types.wgsl': splatTypes,
-        'engine/volume/shaders/dust-depths.wgsl': dustKnots,
+        'engine/volume/shaders/dust-knots.wgsl': dustKnots,
         'generated/shaders/abi.wgsl': abiWgsl,
         'generated/shaders/constants.wgsl': constantsWgsl,
-        'engine/shaders/scene-records.wgsl': records,
+        'engine/shaders/scene-buffers.wgsl': records,
       }),
     });
     this.brightExtractLayout = device.createBindGroupLayout({
@@ -325,9 +322,6 @@ export class TelescopePass {
   private pool = new Map<string, GPUBuffer>();
   private jobs: Job[] = [];
   private key = '';
-  private readonly brightUniform = new UniformWrites();
-  private readonly planInputs = new InputSnapshot();
-  get planKey() { return this.key; }
   private readonly pupils = new Map<string, Float32Array>();
   private points?: GPUBuffer;
   private pointGroup?: GPUBindGroup;
@@ -496,7 +490,7 @@ export class TelescopePass {
     // Live frames may trim the far wing and coarsen a smooth PSF. Keep
     // the exact plan of a still meanwhile, as for any change of scale.
     const parts = [kernelScale, ...optics, deferred];
-    const key = this.planInputs.json(parts);
+    const key = JSON.stringify(parts);
     if (key === this.key) {
       // A zoom reversal may return to the active scale before the reply.
       this.wanted = undefined;
@@ -1023,7 +1017,7 @@ export class TelescopePass {
     new Uint32Array(raw).set([this.width, this.height, count, this.maxBright,
       pyr.sumsRadius, pyr.sumsStride, pyr.hfRadius, pyr.rEe998]);
     new Float32Array(raw)[8] = this.brightThresh;
-    this.brightUniform.write(this.device.queue, this.brightExtractParams, 0, new Uint32Array(raw));
+    this.device.queue.writeBuffer(this.brightExtractParams, 0, raw);
   }
 
   private depositPoints(pass: GPUComputePassEncoder) {

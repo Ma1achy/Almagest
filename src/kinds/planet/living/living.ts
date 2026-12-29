@@ -1,12 +1,10 @@
 /** What the trace reads of the one living planet in the picture: its record in the bands of the moment, its weather, and the planes of the cloud and wave passes. */
 import { Table } from '../../../engine/table';
 import type { CameraState, FlightFrames } from '../../../core/camera';
-import { noteFault } from '../../../core/spawn';
+import { noteFault, spawn } from '../../../core/spawn';
 import { seconds } from '../../../universe/clock';
-import { gasScaleM } from '../../../core/gas-scale';
-import { viewAxes } from '../../../engine/body/frame';
-import type { Bands } from '../../../core/bands';
-import type { BodyFrame } from '../../../engine/body/body-frame';
+import { gasScaleM } from '../../../engine/body/air';
+import { viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { radiance } from '../../../core/planck';
 import type { BodyScene, Sphere } from '../../../engine/body/scene';
@@ -19,15 +17,12 @@ import { airWarmth, depthAt, drops, soaks, takenAt } from './gas';
 import { seaIn, sentUp, waterOf } from './water';
 import { lapse, type Globe } from './globe';
 import { molar, wet, type Planet } from './record';
-import { work } from '../../../engine/work';
-import { askLife, climateOf, weatherOf } from '../requests';
-import { giveUp, held, keyOf } from './relief';
-import { MAP } from './weather';
+import { giveUp, hold, held, keyOf } from './relief';
+import { MAP, weatherMap } from './weather';
 import { oldSea } from './old-weather';
-import type { LifeJob } from './jobs';
-import type { WavePlane } from './sea';
-import { streamIn } from './river';
-import { passes, mean, three, QUARTZ } from './bands';
+import type { LifeJob } from './worker';
+import type { WavePlane } from './waves';
+import { streamIn } from './stream';
 
 const DAY = 86400n << 32n, HOUR = 3600n << 32n;
 /** Struct Living of kinds/planet/living/shaders/world.wgsl; what each number is stands there. Its tables follow it. */
@@ -40,8 +35,15 @@ export const PLANET_BYTES = 16 * LivingRows.rows, TAB = 64, LIVING_BYTES = PLANE
 /** The old weather's picture as the eye of now has it (kinds/weather/layer.ts `carried`): its axes and place on those of the view; focal length, width and height, px. */
 export interface Carried { axes: readonly (readonly number[])[]; moved: readonly number[]; size: readonly [number, number, number]; /** Share of what is seen that is this view's own. */ same: number; /** Of the sky's dome that its water mirrors: east, north and up. */ over?: readonly (readonly number[])[] }
 export type LivingBall = Sphere & { planet: Planet };
+/** Light sent back by pale sand of beaches and deserts, round numbers (PRIOR). */
+const QUARTZ = [[0.35, 0.08], [0.42, 0.13], [0.48, 0.19], [0.55, 0.27], [0.62, 0.34], [0.68, 0.38], [0.75, 0.41], [0.86, 0.45], [1.03, 0.5], [1.25, 0.54], [1.65, 0.58], [2.2, 0.55], [2.9, 0.08], [3.7, 0.2], [5, 0.09]] as const;
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 export const isAlive = (s: Sphere): s is LivingBall => !!s.planet;
+
+const mean = (b: Bands, c: number, f: (um: number) => number) => { let s = 0, all = 0; for (const [um, w] of b.channels[c]!) { s += w * f(um / (1 + b.z)); all += w; } return all ? s / all : f(b.channels[c]![0]![0]); };
+const three = (b: Bands, f: (um: number) => number) => [0, 1, 2].map(c => mean(b, c, f)) as V3;
+/** What the gases take must be a mean of what passes: a channel with one clear wavelength is not dark. */
+const passes = (b: Bands, f: (um: number) => number, over: number) => three(b, um => Math.exp(-Math.min(f(um) * over, 60))).map(x => -Math.log(Math.max(x, 1e-26)) / over) as V3;
 
 /** The tables of world.wgsl for one planet and one set of bands. */
 export function tableOf(p: Planet, bands: Bands, topM: number): Float32Array<ArrayBuffer> {
@@ -54,6 +56,8 @@ export function tableOf(p: Planet, bands: Bands, topM: number): Float32Array<Arr
   return out;
 }
 
+/** The weather map that came with each slow map from the worker: a tenth of a second of work. */
+const maps = new WeakMap<Globe, Uint8Array<ArrayBuffer>>();
 export class LivingStore {
   readonly uniform: GPUBuffer; readonly suns: GPUBuffer; readonly weather: GPUTexture; readonly wrap: GPUSampler;
   readonly blank: { cloud: GPUTexture; place: GPUTexture; sun: GPUTexture };
@@ -61,9 +65,7 @@ export class LivingStore {
   ball: LivingBall | null = null; globe: Globe | null = null;
   /** Of a ball of gas: its weather and its light. */
   readonly giant: GiantStore; private gas: GiantRows | null = null;
-  private asked = ''; private tabOf = ''; private weatherOf: Globe | Uint8Array | null = null; /** The weather map in place of the globe's own: of the old weather (kinds/weather/surface.ts). */ own: Uint8Array<ArrayBuffer> | null = null;
-  private readonly controller = new AbortController();
-  private climate?: AbortController;
+  private asked = ''; private tabOf = ''; private weatherOf: Globe | Uint8Array | null = null; /** The weather map in place of the globe's own: of the old weather (kinds/weather/surface.ts). */ own: Uint8Array<ArrayBuffer> | null = null; private worker: Worker | null = null; private waits = new Map<number, { done: (d: unknown) => void; lost: (e: Error) => void }>(); private last = 0;
   readonly data = new Float32Array(PLANET_BYTES / 4);
 
   constructor(private readonly device: GPUDevice, private readonly onMap: () => void) {
@@ -75,11 +77,14 @@ export class LivingStore {
     this.wrap = device.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' });
     this.blank = { cloud: device.createTexture({ label: 'clouds, none', size: [1, 1], format: 'rgba16float', usage: T }), place: device.createTexture({ label: 'cloud place, none', size: [1, 1], format: 'r32uint', usage: T }), sun: device.createTexture({ label: 'cloud sun, none', size: [1, 1, 1], dimension: '3d', format: 'rgba8unorm', usage: T }) };
   }
+  /** Asks the worker. When that fails, all that was asked of it is refused, and the next question starts another. */
   ask<T>(job: Omit<LifeJob, 'id'>): Promise<T> {
-    return askLife(work(), job, 'screen', this.controller.signal);
+    if (!this.worker) {
+      this.worker = spawn('living planet', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), why => { const all = [...this.waits.values()]; this.waits.clear(); this.worker?.terminate(); this.worker = null; for (const w of all) w.lost(Error(why)); });
+      this.worker.onmessage = ({ data }: MessageEvent<{ id: number }>) => { const w = this.waits.get(data.id); this.waits.delete(data.id); w?.done(data); };
+    }
+    return new Promise((done, lost) => { const id = ++this.last; this.waits.set(id, { done: done as (d: unknown) => void, lost }); this.worker!.postMessage({ id, ...job }); });
   }
-  get active() { return !!this.ball && new Uint32Array(this.data.buffer)[LivingRows.float('head')] !== 0xffffffff; }
-  get missing() { return this.ball?.planet.giant ? !this.gas && this.giant.waits : this.waiting; }
   get waiting() { return !!this.ball && (this.ball.planet.giant ? this.giant.waits : !this.globe && this.refused !== this.asked); }
   private waterOf = ''; private water: { takes: number; sends: number }[] = [0, 1, 2].map(() => ({ takes: 1, sends: 0 }));
   /** The eye over the mean sea of the living planet, m. */
@@ -91,23 +96,13 @@ export class LivingStore {
     let best = 0, ball: LivingBall | null = null;
     f.order.forEach((s, i) => { const size = s.radiusM / Math.hypot(...f.eyeKm[i]!); if (isAlive(s) && size > best) { best = size; ball = s; } });
     this.ball = ball;
-    if (!ball) { this.climate?.abort(); this.asked = ''; this.globe = null; return; }
+    if (!ball) return;
     const { planet, radiusM } = ball as LivingBall, k = keyOf(planet, radiusM), have = held(planet, radiusM) ?? null;
-    if (this.asked !== k) this.climate?.abort();
-    if (have && weatherOf(have)) { this.globe = have; this.asked = k; return; }
+    if (have) { this.globe = have; this.asked = k; return; }
     if (this.asked === k) return;
-    this.asked = k; this.refused = ''; this.globe = null;
+    this.asked = k; this.globe = null;
     if (planet.giant) return;
-    const { signal } = this.climate = new AbortController();
-    climateOf(work(), planet, radiusM, 'screen', signal).then(({ globe }) => {
-      if (signal.aborted) return;
-      this.globe = globe;
-      this.onMap();
-    }, (e: unknown) => {
-      if (signal.aborted) return;
-      this.refused = k; giveUp(k); this.onMap();
-      noteFault('The living planet has no map; it is drawn without sea and weather.', String(e));
-    });
+    this.ask<{ globe: Globe; weather: Uint8Array<ArrayBuffer> }>({ planet, radiusM }).then(({ globe, weather }) => { maps.set(globe, weather); hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } }).catch((e: unknown) => { this.refused = k; giveUp(k); this.onMap(); noteFault('The living planet has no map; it is drawn without sea and weather.', String(e)); });
   }
 
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: 0 | 1 | 2, waves: WavePlane | null, was?: Carried): void {
@@ -149,7 +144,7 @@ export class LivingStore {
       if (p.giant) { this.tabOf = ''; this.device.queue.writeBuffer(this.uniform, PLANET_BYTES, this.giant.tabs); }
       else if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeBuffer(this.uniform, PLANET_BYTES, tableOf(p, bands, topM)); }
       const from = this.own ?? this.globe;
-      if (from && this.weatherOf !== from) { this.weatherOf = from; this.device.queue.writeTexture({ texture: this.weather }, this.own ?? weatherOf(this.globe!)!, { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }
+      if (from && this.weatherOf !== from) { this.weatherOf = from; this.device.queue.writeTexture({ texture: this.weather }, this.own ?? maps.get(this.globe!) ?? weatherMap(p, this.globe!), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }
     }
     this.device.queue.writeBuffer(this.uniform, 0, u);
   }
@@ -160,8 +155,7 @@ export class LivingStore {
     isleRims(place.isle!).forEach((r, i) => u.set([...r.at, Math.cos(r.yaw), Math.sin(r.yaw), ...r.half, r.bench, r.lip], LivingRows.float('rims') + 8 * i));
   }
   destroy(): void {
-    this.climate?.abort();
-    this.controller.abort();
+    this.worker?.terminate(); this.worker = null; this.waits.clear();
     for (const t of [this.weather, ...Object.values(this.blank)]) t.destroy();
     this.uniform.destroy(); this.suns.destroy(); this.giant.destroy();
   }

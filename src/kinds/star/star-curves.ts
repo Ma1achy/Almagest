@@ -4,7 +4,7 @@
  */
 import type { V3 } from '../../core/sunlight';
 import { starCanopy, starNetwork, type StarField } from './star-noise';
-import type { Draw } from '../../makers/field/sun-groups';
+import type { Draw } from './sun-groups';
 
 export interface Curves { /** points of a curve */ points: number; data: Float32Array }
 export interface CurveEye { /** radii, on the star's axes */ eye: V3; ahead: V3; right: V3; /** half the picture's diagonal, tangent */ half: number }

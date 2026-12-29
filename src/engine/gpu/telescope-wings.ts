@@ -1,6 +1,6 @@
 /** Far wings for light so strong that the live kernels' cut would show: telescope-wings.wgsl, by the laws of engine/camera/observe/wings.ts. */
 import shader from '../camera/shaders/telescope-wings.wgsl?raw';
-import floatPlanes from '../volume/shaders/light-planes-float.wgsl?raw';
+import floatPlanes from '../volume/shaders/light-planes.wgsl?raw';
 import packedPlanes from '../volume/shaders/light-planes-packed.wgsl?raw';
 import packedLight from '../volume/shaders/packed-light.wgsl?raw';
 import splatTypes from '../points/shaders/splat-types.wgsl?raw';
@@ -11,13 +11,13 @@ import { wingShare, wingsOf, type Wings } from '../camera/observe/wings';
 import { computePipeline, perDevice } from './pipelines';
 import { resolveWgslModule } from './wgsl-modules';
 
-const RAYS_MAX = 12, CELL = 16, COARSE = 4, CELLS = 4096, GRID = 4;
+const RAYS_MAX = 12, CELL = 16, COARSE = 4, FINE_MAX = 2048, GRID = 4;
 /** Of white: light whose wings, taken all together, stay under this is not bright. */
 const SHOWS = .02;
 const STAGES = ['list_fine', 'list_coarse', 'spread_wings', 'add_wings'] as const;
 
 export const wingsCode = (packed: boolean) => resolveWgslModule('engine/camera/shaders/telescope-wings.wgsl', { 'engine/camera/shaders/telescope-wings.wgsl': shader,
-  'engine/volume/shaders/light-planes-float.wgsl': packed ? packedPlanes : floatPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/splat-types.wgsl': splatTypes,
+  'engine/volume/shaders/light-planes.wgsl': packed ? packedPlanes : floatPlanes, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/splat-types.wgsl': splatTypes,
   'generated/shaders/abi.wgsl': abiWgsl, 'generated/shaders/constants.wgsl': constantsWgsl });
 
 /** The layout and the four shaders, one set a device and plane format. */
@@ -32,6 +32,11 @@ export const wingsPipes = perDevice((device: GPUDevice) => {
     now(packed: boolean) { let p = made.get(packed); if (!p) made.set(packed, p = plan(packed).map(d => device.createComputePipeline(d))); return p; },
     async make(packed: boolean) { const p = await Promise.all(plan(packed).map(d => computePipeline(device, `telescope wings ${d.compute.entryPoint}`, d, true))); if (!made.has(packed)) made.set(packed, p); } };
 });
+
+export function wingCells(widthPx: number, heightPx: number) {
+  const side = CELL * COARSE;
+  return FINE_MAX + Math.ceil(widthPx/side) * Math.ceil(heightPx/side);
+}
 
 export class TelescopeWings {
   private readonly layout: GPUBindGroupLayout;
@@ -48,7 +53,7 @@ export class TelescopeWings {
     this.shared = wingsPipes(device);
     this.layout = this.shared.layout;
     this.params = device.createBuffer({ label: 'wings', size: 4 * (20 + 12 * RAYS_MAX), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.list = device.createBuffer({ label: 'bright cells', size: 16 + 32 * CELLS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.list = device.createBuffer({ label: 'bright cells', size: 16 + 32 * wingCells(width,height), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.glare = device.createBuffer({ label: 'glare', size: 16 * Math.ceil(width / GRID) * Math.ceil(height / GRID), usage: GPUBufferUsage.STORAGE });
   }
 

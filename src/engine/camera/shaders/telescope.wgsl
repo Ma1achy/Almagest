@@ -1,5 +1,5 @@
-// #import ../../shaders/scene-records.wgsl
-// #import ../../volume/shaders/light-planes-float.wgsl
+// #import ../../shaders/scene-buffers.wgsl
+// #import ../../volume/shaders/light-planes.wgsl
 
 struct Params {
   size: vec2<u32>,
@@ -89,6 +89,15 @@ fn flux(v: f32) -> f32 { return select(0.0, v, finite(v) && v > 0.0); }
 
 fn flux3(v: vec3f) -> vec3f { return vec3f(flux(v.x),flux(v.y),flux(v.z)); }
 
+// source: Q64.32 deposits, largest binary32 below 2^64.
+fn deposit_flux(rgb: vec3f) -> vec3f {
+  let bands = flux3(rgb);
+  let top = max(bands.r,max(bands.g,bands.b));
+  let ceiling = bitcast<f32>(0x5f7fffffu);
+  if (top <= ceiling) { return bands; }
+  return (bands / top) * ceiling;
+}
+
 fn addFlux(pixel: u32, band: u32, amount: f32) {
   // Non-finite or negative flux has no physical value. Drop it; never let one
   // bad sample reach the PSF convolution, which would spread it over a tile.
@@ -123,6 +132,7 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
   if (id.x >= cfg.count) { return; }
   let star = points[id.x];
   if (any(star.positionPx < vec2<f32>(0)) || any(star.positionPx >= vec2<f32>(cfg.size))) { return; }
+  let light = deposit_flux(star.fluxNmgy);
   let p = star.positionPx - 0.5;
   let first = vec2<i32>(floor(p));
   let f = p - floor(p);
@@ -136,7 +146,7 @@ fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
       let pos = vec2<u32>(clamp(first + vec2<i32>(x,y) - 1, vec2<i32>(0), vec2<i32>(cfg.size) - 1));
       let pixel = DEPOSIT_WORDS*(pos.y*cfg.size.x+pos.x);
       for (var b=0u; b<3u; b++) {
-        addFlux(pixel,b,w*star.fluxNmgy[b]);
+        addFlux(pixel,b,w*light[b]);
       }
     }
   }

@@ -26,9 +26,7 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   var dense = false;
   for (var i = 0u; i < rows; i++) { dense = dense || ks.data[(row + i) * gx + id.x] >= 2u; }
   if (!dense) { return; }
-  // #part fade_ray
   let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(2u * row + rows, band.y - 1u)));
-  // #end fade_ray
   let ns = vt_frame.epoch.z;
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
   // Column views and scenes with more systems than the sums below hold keep all noise.
@@ -66,11 +64,29 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
         if (node == VT_NONE) { continue; }
         let nd = vt_nodes[node];
         if (pass_i == 1u) {
-          // The local cavity's own dust layer and walls keep their noise. The builder lists a node's cavities first.
           let pr = vt_prim_range(node);
           for (var k = 0u; k < pr.y; k++) {
             let q = vt_prims_buf[pr.x + k];
-            if ((q.kind_flags & 0xFFu) != VT_PRIM_CAVITY) { break; }
+            let kind = q.kind_flags & 0xFFu;
+            var seat = HiiSeat(0u, 0.0);
+            if (kind == VT_PRIM_HII) { seat = vt_hii_seat(q); }
+            if (seat.share > 0.0 && vt_tables[seat.row + HII_MAP].z > 0.0) {
+              // A mapped region keeps the noise that shaped it.
+              let oc3 = ol - q.centre;
+              let a3 = max(dot(dl, dl), 1e-30);
+              let b3 = dot(oc3, dl);
+              let disc3 = b3 * b3 - a3 * (dot(oc3, oc3) - q.params.z * q.params.z);
+              if (disc3 > 0.0 && b3 < 0.0) {
+                let fp3 = (g.fp0 - g.fp_rate * b3 / a3) * vt_local_per_world(s);
+                if (vt_tables[seat.row].x > 3.0 * fp3 * q.params.y) {
+                  let ex3 = (sqrt(disc3) - b3) / a3;
+                  for (var j = 0u; j < KS_FADE; j++) { sw[j] = max(sw[j], ex3); }
+                }
+              }
+              continue;
+            }
+            if (kind != VT_PRIM_CAVITY) { continue; }
+            // The local cavity's own dust layer and walls belong to ks_prim.
             let r = 1.02 * (2.0 * q.params.x + max(q.params.w, 0.0));
             let oc = ol.xy - q.centre.xy;
             let a = max(dot(dl.xy, dl.xy), 1e-30);

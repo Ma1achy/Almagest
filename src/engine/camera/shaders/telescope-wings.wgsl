@@ -1,5 +1,5 @@
 // #import ../../points/shaders/splat-types.wgsl
-// #import ../../volume/shaders/light-planes-float.wgsl
+// #import ../../volume/shaders/light-planes.wgsl
 
 // The far wings of the point spread that the live kernels leave out, for light so strong that they would show: a sun in the
 // picture, or any other source. The bright pixels are listed cell by cell, so a bitten sun keeps its shape; each point of a
@@ -10,7 +10,6 @@ const RAYS_MAX = 12u;
 const CELL = 16u;         // pixels
 const COARSE = 4u;        // fine cells a coarse one: used where too much of the picture is bright
 const FINE_MAX = 2048u;
-const COARSE_MAX = 2048u;
 const GRID = 4u;          // pixels a point of the glare
 
 struct WingParams {
@@ -38,11 +37,20 @@ fn white() -> f32 {
   return select(auto_exp[2] * 10.0, span, span > 0.0) * obs.flux_cfg.x;
 }
 // The part of a pixel's light whose wings are drawn.
+fn wing_source(requested: vec3f, available: vec3f, share: vec3f) -> vec3f {
+  let debit = share * requested;
+  var fraction = 1.;
+  for (var i=0u; i<3u; i++) {
+    if (debit[i] > 0.) { fraction = min(fraction,0.5*available[i]/debit[i]); }
+  }
+  return requested * fraction;
+}
 fn bright(p: vec2u, limit: f32) -> vec3f {
   let v = max(sceneAt(p.y * wings.stride + p.x).xyz, vec3f(0.0));
   let top = max(v.x, max(v.y, v.z));
   if (!(limit > 0.0) || !(top > limit) || !(top < 1e37)) { return vec3f(0.0); }
-  return v * smoothstep(limit, 4.0 * limit, top);
+  let available = resultAt(p.y*wings.size.x+p.x);
+  return wing_source(v * smoothstep(limit, 4.0 * limit, top),available,wings.share.xyz);
 }
 
 var<workgroup> sum_light: array<vec4f, 64>;    // light; its weight
@@ -57,7 +65,7 @@ fn list_cell(lane: u32, origin: vec2f, slot_base: u32, coarse: bool) {
   workgroupBarrier();
   if (lane != 0u || sum_light[0].w <= 0.0) { return; }
   var slot = 0u;
-  if (coarse) { slot = atomicAdd(&list.coarse, 1u); if (slot >= COARSE_MAX) { return; } }
+  if (coarse) { slot = atomicAdd(&list.coarse, 1u); }
   else { slot = atomicAdd(&list.fine, 1u); if (slot >= FINE_MAX) { return; } }
   let mid = sum_place[0].xy / sum_light[0].w;
   let var2 = max(sum_place[0].zw / sum_light[0].w - mid * mid, vec2f(0.0));
@@ -98,7 +106,7 @@ fn grid_size() -> vec2u { return (wings.size + GRID - 1u) / GRID; }
   if (fine == 0u || any(id.xy >= size)) { return; }
   let few = fine <= FINE_MAX;
   let first = select(FINE_MAX, 0u, few);
-  let count = select(min(atomicLoad(&list.coarse), COARSE_MAX), fine, few);
+  let count = select(atomicLoad(&list.coarse), fine, few);
   let p = (vec2f(id.xy) + 0.5) * f32(GRID);
   var light = vec3f(0.0);
   for (var i = 0u; i < count; i++) {
@@ -140,5 +148,5 @@ fn grid_size() -> vec2u { return (wings.size + GRID - 1u) / GRID; }
   let add = mix(mix(glare[a.y * size.x + a.x], glare[a.y * size.x + b.x], f.x), mix(glare[b.y * size.x + a.x], glare[b.y * size.x + b.x], f.x), f.y).xyz;
   let i = id.y * wings.size.x + id.x;
   let was = resultAt(i);
-  setResult(i, max(was - wings.share.xyz * bright(id.xy, wings.bright * white()), vec3f(0.0)) + add, id.y * wings.stride + id.x);
+  setResult(i, was - wings.share.xyz * bright(id.xy, wings.bright * white()) + add, id.y * wings.stride + id.x);
 }

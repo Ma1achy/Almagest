@@ -1,5 +1,5 @@
 import { fft2dInPlace, realTransfer } from '../camera/camera-optics';
-import type { Kernel } from '../camera/observe/psf';
+import { commonSupport, type Kernel } from '../camera/observe/psf';
 
 /**
  * Multi-resolution anti-aliased cubic B-spline pyramid PSF decomposition for wide kernels.
@@ -419,6 +419,7 @@ export function buildSumsTable(bands: Float64Array[], R: number, stride: number)
 /** Build a complete Stage B/C/D fitted multi-resolution pyramid transfer from 3 exact untrimmed RGB kernels. */
 export function buildPyramidTransfer(kernels: Kernel[]): PyramidTransfer {
   if (kernels.length !== 3) throw new Error(`Expected 3 RGB kernels, got ${kernels.length}`);
+  kernels = commonSupport(kernels);
   const R = kernels[0]!.radius;
   const side = 2 * R + 1;
   const levels = R <= 16 ? 1 : R <= 36 ? 2 : R <= 72 ? 3 : R <= 1250 ? 4 : 5;

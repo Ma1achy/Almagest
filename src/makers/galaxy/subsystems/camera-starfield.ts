@@ -1,9 +1,6 @@
 import { BAR_Q, barPoint, barShape } from '../physics/stellar-bar';
 import { faintCeiling, sampleLocalStar } from '../scene/star-counts';
-import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, encodeCellKey53, hashCellKey, vtCellSize } from '../../../universe/lattice';
-import { visitCells, type FrameWalk, type TreeCell } from '../../../universe/octree';
-import { starCells } from './star-cells';
-export { stellarLevels } from './star-cells';
+import { encodeCellKey53, hashCellKey } from '../../../universe/lattice';
 import { EditCache } from '../scene/edit-cache';
 import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../../../core/dynamics-units';
@@ -15,11 +12,15 @@ import {
   VOL_NPHI,
   VOL_R_MAX,
   VOL_Z,
-} from './volume-grid';
+  CLIPMAP_DEPTH,
+  CLIPMAP_CELL,
+} from '../../../engine/config';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
 import {
-  cameraFrame,
+  cameraFocalPx,
   pixelFootprint,
+  cameraFrame,
+  cameraRotationMatrix,
   cameraViewKey,
   type CameraState,
 } from '../../../core/camera';
@@ -27,8 +28,6 @@ import { pcg4d } from '../../../core/rng';
 import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
 import { buildGalaxyScene, isComposed, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
-import { CORE_CELLS } from '../scene/stellar-focus';
-import { galaxyScale } from '../scene/units';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
@@ -37,8 +36,7 @@ import {
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
-import { regionMembers } from '../scene/region-members';
-import { clusterStarLum } from '../scene/hii-clusters';
+import { clusterStarLum, clusterStars } from '../scene/hii-clusters';
 import {
   barTipRadius,
   boxMullerF32,
@@ -57,7 +55,19 @@ import {
 } from './galaxy-field';
 import { invSoftplusF32, SplatBufferWriter } from './writer';
 import { SUN_POSITION } from '../milky-way';
-import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue, proceduralShare } from '../scene/solar-neighbourhood';
+import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue } from '../scene/solar-neighbourhood';
+
+export interface OctreeCellDebugBox {
+  level: number;
+  minX: number;
+  minY: number;
+  minZ: number;
+  maxX: number;
+  maxY: number;
+  maxZ: number;
+  primCount: number;
+  weight: number;
+}
 
 export interface CameraStarfieldStats {
   baseStarCount: number;
@@ -374,7 +384,66 @@ export function evalLocalGalaxyDensity3D(
   };
 }
 
+/**
+ * 15-level SpaceEngine geometric clipmap covering 1.35x .. 16,384x+ zoom
+ * Cell sizes run from 0.80 to 4.88e-5 scene units. Multiply by kpcPerUnit for kpc.
+ */
+// Intersect the optical axis with the disc in double precision. Near
+// grazing incidence smoothly favour closest approach to the nucleus.
+function stellarFocus(camera:CameraState) {
+  const {eye,axial}=cameraFrame(camera);
+  const z=cameraRotationMatrix(camera)[8]!;
+  const tOrigin=Math.max(0,axial);
+  const plane=Math.max(0,eye[2]/(z || 1));
+  const tRayTarget=tOrigin+smoothstep01(.05,.35,Math.abs(z))*(plane-tOrigin);
+  return {tOrigin,tRayTarget};
+}
+
+// Companions can be 0.03 cells outside their primary's cell. Include
+// that reach in the broad phase while keeping the 1.96 radial taper.
+const binaryLevel = 8;
+const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
+
+const CLIPMAP_LEVELS = Array.from({length:CLIPMAP_DEPTH},(_,i)=>({
+  level:i+1, cellSize:CLIPMAP_CELL*2**-i,
+}));
+
+// Shared by the worker and the synchronous streamer. Each level has a
+// different focus in the transition between local and external views.
+// Reserve slots only for levels whose cells subtend at least 20 pixels.
+export function stellarLevels(focalPx:number, targetDepth:number, distanceToGalaxy:number, near:number) {
+  let count=0;
+  for (const {cellSize:cs} of CLIPMAP_LEVELS) {
+    const focus=smoothstep01(1.15*cs,2.4*cs,distanceToGalaxy)*targetDepth;
+    const footprint=pixelFootprint(Math.max(focus,1.05*cs,near),focalPx);
+    if (cs < 20*footprint || (focus<near && 1.96*cs<=near*.35)) break;
+    count++;
+  }
+  return count;
+}
+
+/** Pre-sorted symmetric 5x5x5 cell offsets (125 entries, zero per-frame allocations!). */
+const SORTED_CELL_OFFSETS_5X5X5: readonly [number, number, number][] = (() => {
+  const arr: [number, number, number, number][] = [];
+  for (let dz = -2; dz <= 2; dz++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        arr.push([dx, dy, dz, dx * dx + dy * dy + dz * dz]);
+      }
+    }
+  }
+  arr.sort((a, b) => a[3] - b[3]);
+  return arr.map(([dx, dy, dz]) => [dx, dy, dz]);
+})();
+
 const EMPTY_CELL_F32 = new Float32Array(0);
+
+/** Procedural point stars the solar-neighbourhood catalogue owns are not written. */
+function catalogueFilter(p: ProceduralGalaxyParams) {
+  if (!p.solarNeighbourhood) return undefined;
+  const kpc = p.kpcPerUnit ?? 1;
+  return (x: number, y: number, z: number, lum: number) => !ownedByCatalogue(x, y, z, lum, kpc);
+}
 
 // Two spectral classes per component for the base catalogue and per
 // hierarchy level for the dynamic disc. No other flags vary within either.
@@ -476,8 +545,6 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-/** Whether star `i` of the list may stand at a place where the gas gives birth, which is known only once the young regions are. */
-export const hangsOnBirths = (i: number) => i % 100 < 44;
 export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
@@ -501,12 +568,13 @@ export function generateBaseStars(
   // makers/galaxy/scene/stellar-partition.ts brings those that are drawn to the light the picture has for them.
   const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
 
-  const catalogue = p.solarNeighbourhood ? catalogueStars(galaxyScale(p)) : [];
+  const catalogue = p.solarNeighbourhood ? catalogueStars(p.kpcPerUnit ?? 1) : [];
   if (nStars <= 0 && !catalogue.length) {
     return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   }
 
   const writer = new SplatBufferWriter(nStars + catalogue.length);
+  const keep = catalogueFilter(p);
   const seed = p.seed >>> 0;
 
   // The spheroid is already fully accounted for in the volume. Resolved
@@ -652,7 +720,7 @@ export function generateBaseStars(
         const cohort = (p.irregularMode ?? 0) < .35 && i % 100 < 64
           ? associationClock(seed, i, time) : null;
         if (cohort) {
-          if (hangsOnBirths(i) && ctx.sfComplexes.length > 0) {
+          if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
@@ -777,6 +845,8 @@ export function generateBaseStars(
       const age = scratch[o + 4] ?? 9.2;
       const w = scratch[o + 3] ?? 0;
       const finalLum = w * scaleNorm;
+      // The catalogue holds this star's light (makers/galaxy/scene/solar-neighbourhood.ts).
+      if (keep && !keep(scratch[o]!, scratch[o + 1]!, scratch[o + 2]!, finalLum)) continue;
       const component = scratch[o + 6]!;
       writePoint(writer, scratch[o]!, scratch[o + 1]!, scratch[o + 2]!,
         finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, 200000 + i);
@@ -816,10 +886,10 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
 
 /** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
-  const hii = ctx.hii, gas = ctx.gas;
+  const seed = ctx.params.seed >>> 0, hii = ctx.hii, gas = ctx.gas;
   if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   // By cluster, not by region: which clusters share a front changes with the disc's height, a star's number may not.
-  const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
+  const pc = 1000 * gas.kpcPerUnit, all = hii.clusters.flatMap(c => clusterStars(c, seed, pc).stars.map(s => ({ c, s }))).sort((a, b) => a.s.key - b.s.key);
   const writer = new SplatBufferWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
       gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SplatComponent.DISC + 1]!, 500000 + writer.count);
@@ -889,7 +959,6 @@ export class CameraStarfieldRefiner {
   private baseStarCount = 0;
 
   private readonly cellCache = new Map<number, CachedCellEntry>();
-  private measured = new WeakMap<Float32Array, Float32Array | null>();
   // A gas column owns all non-stellar cell products. Retain only the
   // admitted star records across a dust edit, never an admission decision.
   private readonly stellarCells = new Map<number, CachedCellEntry>();
@@ -898,10 +967,7 @@ export class CameraStarfieldRefiner {
   private prevCopiedCount = -1;
   private compactWords = new Uint32Array(0);
   private compactCount = 0;
-  readonly cells: TreeCell[] = [];
-  /** Where the records of each cell of the last cut end; the first begins at 0. */
-  readonly spans: { end: number; cell: TreeCell }[] = [];
-  drawn = 0;
+  private lastDebugBoxes: OctreeCellDebugBox[] = [];
   private lastPoseKey = '';
   private lastMemoStats: CameraStarfieldStats | null = null;
   private lastMemoSplatsRef: Float32Array | null = null;
@@ -970,20 +1036,91 @@ export class CameraStarfieldRefiner {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
 
-    for (const camera of poses) {
-      if (out.length >= maxNewCells) break;
-      visitCells(starCells(camera, this.ctx, this.past, true), ({ level, edge }, x, y, z, key53) => {
-        if (((x + y + z) % shards + shards) % shards !== shard) return true;
-        const held = known.delete(key53);
-        known.add(key53);
-        if (held) return true;
-        const { block, sourceAnchors } = this.getOrGenerateOctreeCell(level, x, y, z, edge, key53);
-        const copy = new Float32Array(new ArrayBuffer(block.byteLength));
-        copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
-        out.push({ key53, buffer: copy.buffer,
-          ...(sourceAnchors ? { sourceAnchors: sourceAnchors.slice().buffer } : {}) });
-        return out.length < maxNewCells;
-      });
+    for (let pIdx = 0; pIdx < poses.length && out.length < maxNewCells; pIdx++) {
+      const camera = poses[pIdx]!;
+      const rCam = cameraRotationMatrix(camera);
+      const r20 = rCam[6] ?? 0;
+      const r21 = rCam[7] ?? 0;
+      const r22 = rCam[8] ?? 1;
+
+      const focalPx = cameraFocalPx(camera);
+      const { eye: [eyeX, eyeY, eyeZ], origin: [origX, origY, origZ], shift } = cameraFrame(camera);
+      const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
+      const fwdX = -r20;
+      const fwdY = -r21;
+      const fwdZ = -r22;
+
+      const pCtx = this.ctx.params;
+      const rCylEye = Math.hypot(eyeX, eyeY);
+      const phiEye = Math.atan2(eyeY, eyeX);
+      const zMidEye = evalDiscWarpZ(this.ctx, Math.min(rCylEye, 4.5), phiEye);
+      const hzEnv = Math.max(pCtx.thick * 1.35, 0.085);
+      const dDisc = Math.hypot(Math.max(rCylEye - 3.4, 0.0), Math.max(Math.abs(eyeZ - zMidEye) - hzEnv, 0.0));
+      const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
+      const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
+
+      const {tOrigin,tRayTarget} = stellarFocus(camera);
+
+      const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
+
+      for (let lIdx = 0; lIdx < levels && out.length < maxNewCells; lIdx++) {
+        const lt = CLIPMAP_LEVELS[lIdx]!;
+        const cs = lt.cellSize;
+        // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
+        const tFocus = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye) * tRayTarget;
+        const fx = eyeX + tFocus * fwdX;
+        const fy = eyeY + tFocus * fwdY;
+        const fz = eyeZ + tFocus * fwdZ;
+        const cix = Math.floor(fx / cs);
+        const ciy = Math.floor(fy / cs);
+        const ciz = Math.floor(fz / cs);
+        let hasBulgeLobe = false;
+        if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+          const bOrigin = Math.hypot(eyeX + tOrigin * fwdX, eyeY + tOrigin * fwdY, eyeZ + tOrigin * fwdZ);
+          const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
+          hasBulgeLobe = bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900;
+        }
+        const nLobes = hasBulgeLobe ? 2 : 1;
+        for (let lobe = 0; lobe < nLobes && out.length < maxNewCells; lobe++) {
+          const lFx = lobe === 0 ? fx : 0.0;
+          const lFy = lobe === 0 ? fy : 0.0;
+          const lFz = lobe === 0 ? fz : 0.0;
+          const lCix = lobe === 0 ? cix : 0;
+          const lCiy = lobe === 0 ? ciy : 0;
+          const lCiz = lobe === 0 ? ciz : 0;
+          for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length && out.length < maxNewCells; oIdx++) {
+            const off = SORTED_CELL_OFFSETS_5X5X5[oIdx]!;
+            const ix = lCix + off[0];
+            const iy = lCiy + off[1];
+            const iz = lCiz + off[2];
+            const bx = Math.max(ix * cs - lFx, 0.0, lFx - (ix + 1) * cs);
+            const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
+            const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
+            if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
+            if (((ix + iy + iz) % shards + shards) % shards !== shard) continue;
+            // The frame's own viewport test, a little wider for a bent path.
+            const vx = (ix + .5) * cs - origX, vy = (iy + .5) * cs - origY, vz = (iz + .5) * cs - origZ;
+            const radius = (lt.level >= binaryLevel ? .897 : .867) * cs;
+            const depth = shift - r20 * vx - r21 * vy - r22 * vz;
+            if (depth + radius <= nearClip) continue;
+            if (depth > radius + nearClip) {
+              const pad = 1.5 * radius * focalPx / Math.max(depth - radius, nearClip) + 40, k = focalPx / depth;
+              if (Math.abs(rCam[0]! * vx + rCam[1]! * vy + rCam[2]! * vz) * k > camera.width / 2 + pad ||
+                Math.abs(rCam[3]! * vx + rCam[4]! * vy + rCam[5]! * vz) * k > camera.height / 2 + pad) continue;
+            }
+            const key53 = encodeCellKey53(lt.level, ix, iy, iz);
+            // Move a cell still in view to the young end.
+            const held = known.delete(key53);
+            known.add(key53);
+            if (held) continue;
+            const { block, sourceAnchors } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
+            const copy = new Float32Array(new ArrayBuffer(block.byteLength));
+            copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
+            out.push({ key53, buffer: copy.buffer,
+              ...(sourceAnchors ? { sourceAnchors: sourceAnchors.slice().buffer } : {}) });
+          }
+        }
+      }
     }
     return out;
   }
@@ -1105,7 +1242,7 @@ export class CameraStarfieldRefiner {
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
 
   /** The stars of one cell of level 1 and finer, wherever one looks from. */
-  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
+  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, CLIPMAP_CELL * 2 ** (1 - level)).block : EMPTY_CELL_F32; }
 
   private getOrGenerateOctreeCell(
     level: number,
@@ -1113,8 +1250,8 @@ export class CameraStarfieldRefiner {
     iy: number,
     iz: number,
     cellSize: number,
-    key53 = encodeCellKey53(level, ix, iy, iz),
   ): { block: Float32Array; sourceAnchors?: Int32Array; hit: boolean } {
+    const key53 = encodeCellKey53(level, ix, iy, iz);
     const existing = this.cellCache.get(key53);
     if (existing) {
       this.cellCache.delete(key53);
@@ -1172,6 +1309,7 @@ export class CameraStarfieldRefiner {
 
     const writer = this.cellWriter;
     writer.count = 0;
+    const keep = catalogueFilter(p);
     const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
     const metaOffset = 2 * Math.min(level, 7);
     const localLF = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling;
@@ -1255,22 +1393,28 @@ export class CameraStarfieldRefiner {
       }
 
       const primary = Math.max(lum, 1e-10);
-      writePoint(writer, x, y, z, primary, age, logZ, .00015,
-        dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
+      if (!keep || keep(x, y, z, primary)) {
+        writePoint(writer, x, y, z, primary, age, logZ, .00015,
+          dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
+      }
+      // Count the rank even if the catalogue owned this primary. Its
+      // companion has its own independent catalogue test.
       starsEmitted++;
 
       // Field / OB visual binary companion at parsec zoom (level >= 8)
       if (level >= binaryLevel && u32ToF01(h3 ^ h4) < (age < 7.8 ? 0.55 : 0.34)) {
-        const sepB = cellSize * binarySeparationCells(u32ToF01(h0 ^ h5));
+        const sepB = cellSize * (0.005 + 0.025 * u32ToF01(h0 ^ h5));
         const angB = 2.0 * Math.PI * u32ToF01(h1 ^ h4);
         const qB = 0.28 + 0.62 * u32ToF01(h2 ^ h5);
         const ageB = Math.min(10.05, age + 0.45 * (1.0 - qB));
         const bx = x + sepB * Math.cos(angB);
         const by = y + sepB * Math.sin(angB);
-        const bz = z + sepB * binaryVerticalScale * (uPop - 0.5);
+        const bz = z + sepB * 0.3 * (uPop - 0.5);
         const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
-        writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
-          dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + companionRank + trial);
+        if (!keep || keep(bx, by, bz, companion)) {
+          writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
+            dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + 1500 + trial);
+        }
       }
     }
 
@@ -1278,22 +1422,6 @@ export class CameraStarfieldRefiner {
     const owners = this.trackYoungAnchors ? new Int32Array(writer.count).fill(-1) : undefined;
     this.insertCache(key53, block, owners);
     return { block, sourceAnchors: owners, hit: false };
-  }
-
-  /** Luminosity of the block's stars that the measured catalogue holds, 0 for the others; null where it holds none. */
-  private measuredStars(block: Float32Array, kpcPerUnit: number) {
-    let lums = this.measured.get(block);
-    if (lums !== undefined) return lums;
-    lums = null;
-    for (let i = 0, o = 0; o < block.length; i++, o += RADIATIVE_SPLAT_3D_FLOATS) {
-      const logAmp = block[o + Word.log_amp]!;
-      const lum = logAmp <= -22 ? 0 : Math.log1p(Math.exp(logAmp));
-      if (!ownedByCatalogue(block[o]!, block[o + 1]!, block[o + 2]!, lum, kpcPerUnit)) continue;
-      lums ??= new Float32Array(block.length / RADIATIVE_SPLAT_3D_FLOATS);
-      lums[i] = lum;
-    }
-    this.measured.set(block, lums);
-    return lums;
   }
 
   private insertCache(key53: number, block: Float32Array, sourceAnchors?: Int32Array): void {
@@ -1320,6 +1448,10 @@ export class CameraStarfieldRefiner {
     for (const cell of this.cellCache.values()) if (cell.block.length) yield cell.block;
   }
 
+  getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
+    return this.lastDebugBoxes;
+  }
+
   private curCopiedCells = new Float64Array(1024);
 
   /** Gather the union of the camera and bulge supports on the stellar
@@ -1333,13 +1465,12 @@ export class CameraStarfieldRefiner {
     collectDebug = false,
     outSourceAnchors?: Int32Array,
     projected = 0,
-    walk?: FrameWalk,
   ): CameraStarfieldStats {
     // Ownership is zero-based in outSplats, regardless of weightStartIdx. Only the active prefix is defined.
     if (outSourceAnchors && (!this.trackYoungAnchors || outSourceAnchors.length < maxDynamicSlots)) {
       throw new Error('Young-source ownership requires opt-in and one output slot per dynamic primitive');
     }
-    this.cells.length = 0;
+    this.lastDebugBoxes = [];
     const local = 1 - projected;
     if (
       !this.ctx ||
@@ -1350,10 +1481,8 @@ export class CameraStarfieldRefiner {
       maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
     ) {
       const changed = this.prevCopiedCount !== 0;
-      this.prevCopiedCount = this.drawn = this.spans.length = 0;
-      const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
-      const weightsUnchanged = !changed && key === this.lastPoseKey;
-      this.lastPoseKey = key;
+      this.prevCopiedCount = 0;
+      this.lastPoseKey = '';
       return {
         baseStarCount: this.baseStarCount,
         dynamicPrimCount: 0,
@@ -1362,7 +1491,7 @@ export class CameraStarfieldRefiner {
         cellHits: 0,
         cellMisses: 0,
         splatsChanged: changed,
-        weightsUnchanged,
+        weightsUnchanged: !changed,
       };
     }
 
@@ -1385,9 +1514,58 @@ export class CameraStarfieldRefiner {
         weightsUnchanged: true,
       };
     }
-    const view = starCells(camera, this.ctx, this.past);
-    const { eye: [eyeX, eyeY, eyeZ], nearClip, focalPx } = view;
+    // Publish the complete spatial cut. Prefetch only changes the cost of
+    // generating a cell. A deadline or birth tick here changes both visible
+    // ranks and the normalisation of every other star in the population.
+    const rCam = cameraRotationMatrix(camera);
+    const r00 = rCam[0] ?? 1;
+    const r01 = rCam[1] ?? 0;
+    const r02 = rCam[2] ?? 0;
+    const r10 = rCam[3] ?? 0;
+    const r11 = rCam[4] ?? 1;
+    const r12 = rCam[5] ?? 0;
+    const r20 = rCam[6] ?? 0;
+    const r21 = rCam[7] ?? 0;
+    const r22 = rCam[8] ?? 1;
+
+    const {origin:refOrig,shift} = cameraFrame(camera);
+    const origX = refOrig[0] ?? 0;
+    const origY = refOrig[1] ?? 0;
+    const origZ = refOrig[2] ?? 0;
+
+    const focalPx = cameraFocalPx(camera);
+
+    const scrCx = 0.5 * camera.width;
+    const scrCy = 0.5 * camera.height;
+    const scrW = camera.width;
+    const scrH = camera.height;
+    // Pixels more on each side for stars whose light comes in bent.
+    const more = (half: number) => this.past ? focalPx * Math.tan(Math.min(1.5, Math.atan(half / focalPx) + this.past)) - half : 0;
+    const moreX = more(scrCx), moreY = more(scrCy);
+
+    const [eyeX,eyeY,eyeZ] = cameraFrame(camera).eye;
+    const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
+    const fwdX = -r20;
+    const fwdY = -r21;
+    const fwdZ = -r22;
+
+    // Unified mode-invariant smooth 3D galaxy-volume distance (`0.0000` inside the disc/bulge -> SO(3) eye-centred;
+    // smoothly tracks the damped central ray-galaxy intersection when outside the galaxy in BOTH Orbit and Fly!).
+    const pCtx = this.ctx.params;
+    const rCylEye = Math.hypot(eyeX, eyeY);
+    const phiEye = Math.atan2(eyeY, eyeX);
+    const zMidEye = evalDiscWarpZ(this.ctx, Math.min(rCylEye, 4.5), phiEye);
+    const hzEnv = Math.max(pCtx.thick * 1.35, 0.085);
+    const dDisc = Math.hypot(Math.max(rCylEye - 3.4, 0.0), Math.max(Math.abs(eyeZ - zMidEye) - hzEnv, 0.0));
+    const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
+    const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
+
+    const {tOrigin,tRayTarget} = stellarFocus(camera);
+
+    const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
+
     let written = 0;
+    let activeLvls = 0;
     let hits = 0;
     let misses = 0;
     let copiedCellCount = 0;
@@ -1397,92 +1575,189 @@ export class CameraStarfieldRefiner {
     let records = outSplats;
     let weights = outWeights;
     let owners = outSourceAnchors;
-    const spans = this.spans;
-    spans.length = 0;
     const stride = RADIATIVE_SPLAT_3D_FLOATS;
-    const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
-    const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
-    const kpcPerUnit = this.ctx.params.solarNeighbourhood ? galaxyScale(this.ctx.params) : 0;
-    visitCells(view, (window, ix, iy, iz, key53, owner) => {
-      const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe, coverage } = window;
-      const { block, sourceAnchors, hit } = this.getOrGenerateOctreeCell(level, ix, iy, iz, cs, key53);
-      if (hit) hits++;
-      else misses++;
+    for (let lobe = 0; lobe < 2; lobe++) {
+      const maxLIdx = lobe === 0 ? levels - 1 : 2;
+      if (lobe === 1 && (dGalEye >= 0.45 || tOrigin >= 3.6)) break;
 
-      const nPrims = block.length / RADIATIVE_SPLAT_3D_FLOATS;
-      if (nPrims <= 0) return true;
+      for (let lIdx = 0; lIdx <= maxLIdx; lIdx++) {
+        const lt = CLIPMAP_LEVELS[lIdx]!;
+        const cs = lt.cellSize;
 
-      const end = written + nPrims;
-      if (end > maxDynamicSlots && (records === outSplats || end * stride > records.length)) {
-        const capacity = 2 * end;
-        const grown = new Float32Array(capacity * stride);
-        copySplatRecords(grown, 0, records, written);
-        records = grown;
-        const fades = new Float32Array(weightStartIdx + capacity);
-        fades.set(weights.subarray(weightStartIdx, weightStartIdx + written), weightStartIdx);
-        weights = fades;
-        if (owners) {
-          const ids = new Int32Array(capacity);
-          ids.set(owners.subarray(0, written));
-          owners = ids;
+        // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
+        const tFocus = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye) * tRayTarget;
+        const fx = eyeX + tFocus * fwdX;
+        const fy = eyeY + tFocus * fwdY;
+        const fz = eyeZ + tFocus * fwdZ;
+
+        // Never discard a point source because its parent exceeds the viewport.
+        if (lobe === 0) activeLvls = lt.level;
+
+        const cix = Math.floor(fx / cs);
+        const ciy = Math.floor(fy / cs);
+        const ciz = Math.floor(fz / cs);
+        const cellBoundingRad = (lt.level >= binaryLevel ? .897 : .867) * cs;
+
+        let wBulgeLobe = 0.0;
+        if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+          const bOrigin = Math.hypot(
+            eyeX + tOrigin * fwdX,
+            eyeY + tOrigin * fwdY,
+            eyeZ + tOrigin * fwdZ,
+          );
+          const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
+          if (bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900) {
+            wBulgeLobe =
+              smoothstep01(24, 26, bulgeCellPx) *
+              (1 - smoothstep01(2600, 2900, bulgeCellPx)) *
+              (1 - smoothstep01(3.25, 3.6, tOrigin)) *
+              smoothstep01(1.10 * cs, 1.85 * cs, tOrigin) *
+              (1.0 - smoothstep01(0.65, 1.35, bOrigin)) *
+              (1.0 - smoothstep01(0.15, 0.45, dGalEye));
+          }
+        }
+        if (lobe === 1 && wBulgeLobe <= 0) continue;
+
+        const lFx = lobe === 0 ? fx : 0.0;
+        const lFy = lobe === 0 ? fy : 0.0;
+        const lFz = lobe === 0 ? fz : 0.0;
+        const lCix = lobe === 0 ? cix : 0;
+        const lCiy = lobe === 0 ? ciy : 0;
+        const lCiz = lobe === 0 ? ciz : 0;
+        const lobeScale = lobe === 0 ? 1.0 : wBulgeLobe;
+
+        for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length; oIdx++) {
+          const off = SORTED_CELL_OFFSETS_5X5X5[oIdx]!;
+          const ix = lCix + off[0];
+          const iy = lCiy + off[1];
+          const iz = lCiz + off[2];
+          const cellCx = (ix + 0.5) * cs;
+          const cellCy = (iy + 0.5) * cs;
+          const cellCz = (iz + 0.5) * cs;
+
+          // The two lobes share a lattice. The primary cube also contains
+          // cells rejected by its radial test. Only skip the intersection
+          // of the actual supports, or stars blink at every cube crossing.
+          const bx = Math.max(ix * cs - fx, 0, fx - (ix + 1) * cs);
+          const by = Math.max(iy * cs - fy, 0, fy - (iy + 1) * cs);
+          const bz = Math.max(iz * cs - fz, 0, fz - (iz + 1) * cs);
+          const primary = bx * bx + by * by + bz * bz < (cellReach(lt.level) * cs) ** 2;
+          if (lobe === 0 ? !primary : primary && lIdx < levels) continue;
+          if (lobe === 1) {
+            const dx = Math.max(ix, 0, -ix - 1);
+            const dy = Math.max(iy, 0, -iy - 1);
+            const dz = Math.max(iz, 0, -iz - 1);
+            if (dx * dx + dy * dy + dz * dz >= 1.96 ** 2) continue;
+          }
+
+          // Conservatively reject cells outside the padded viewport.
+          const vdx = cellCx - origX;
+          const vdy = cellCy - origY;
+          const vdz = cellCz - origZ;
+          const zvC = r20 * vdx + r21 * vdy + r22 * vdz;
+          if (shift-zvC + cellBoundingRad <= nearClip) continue;
+
+          const xvC = r00 * vdx + r01 * vdy + r02 * vdz;
+          const yvC = r10 * vdx + r11 * vdy + r12 * vdz;
+          const sCellMax = focalPx / Math.max(shift-zvC-cellBoundingRad,nearClip);
+          const padPx = cellBoundingRad * sCellMax * 1.35 + 24.0;
+
+          if (shift-zvC > cellBoundingRad + nearClip) {
+            const sCellC = focalPx / (shift-zvC);
+            const sxC = scrCx + xvC * sCellC;
+            const syC = scrCy + yvC * sCellC;
+            if (sxC + padPx < -moreX || sxC - padPx > scrW + moreX || syC + padPx < -moreY || syC - padPx > scrH + moreY) {
+              continue;
+            }
+          }
+
+          const key53 = encodeCellKey53(lt.level, ix, iy, iz);
+          const { block, sourceAnchors, hit } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
+          if (hit) hits++;
+          else misses++;
+
+          const nPrims = block.length / RADIATIVE_SPLAT_3D_FLOATS;
+          if (nPrims <= 0) continue;
+
+          const end = written + nPrims;
+          if (end > maxDynamicSlots && (records === outSplats || end * stride > records.length)) {
+            const capacity = 2 * end;
+            const grown = new Float32Array(capacity * stride);
+            copySplatRecords(grown, 0, records, written);
+            records = grown;
+            const fades = new Float32Array(weightStartIdx + capacity);
+            fades.set(weights.subarray(weightStartIdx, weightStartIdx + written), weightStartIdx);
+            weights = fades;
+            if (owners) {
+              const ids = new Int32Array(capacity);
+              ids.set(owners.subarray(0, written));
+              owners = ids;
+            }
+          }
+          if (owners) {
+            if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
+            owners.set(sourceAnchors, written);
+          }
+          // Same typed-array element type copies all raw words, including NaN seed bits.
+          records.set(block, written * stride);
+
+          // Both lobes vanish before the edge of the five-cell stencil.
+          // Scene coordinates are bounded. Avoid scaled hypot in the inner loop.
+          const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
+          const invCs = 1.0 / cs;
+          let maxWInCell = 0.0;
+          for (let pIdx = 0; pIdx < nPrims; pIdx++) {
+            const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
+            const px = block[bo] ?? 0;
+            const py = block[bo + 1] ?? 0;
+            const pz = block[bo + 2] ?? 0;
+            let wRad = (1.0 - smoothstep01(1.16, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
+            if (wBulgeLobe > 0 && lobe === 0) {
+              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px, py, pz) * invCs));
+              if (wBulgePrim > wRad) wRad = wBulgePrim;
+            }
+            if (wRad <= 0.0) {
+              weights[weightStartIdx + written + pIdx] = 0.0;
+              continue;
+            }
+            const dEyePrim = distance(px - eyeX, py - eyeY, pz - eyeZ);
+            // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
+            const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
+            const cellPx = sP * cs;
+            const wProj = smoothstep01(24, 50, cellPx);
+            const wPrim = wRad * wProj * local;
+            weights[weightStartIdx + written + pIdx] = wPrim;
+            if (wPrim > maxWInCell) maxWInCell = wPrim;
+          }
+
+          const signatureIndex = copiedCellCount * 2;
+          if (signatureIndex >= this.curCopiedCells.length) {
+            const next = new Float64Array(this.curCopiedCells.length * 2);
+            next.set(this.curCopiedCells);
+            this.curCopiedCells = next;
+          }
+          // Store the key and count separately so the comparison stays exact at deep levels.
+          this.curCopiedCells[signatureIndex] = key53;
+          this.curCopiedCells[signatureIndex + 1] = nPrims;
+          copiedCellCount++;
+          written += nPrims;
+
+          if (collectDebug && maxWInCell > 1e-4) {
+            this.lastDebugBoxes.push({
+              level: lt.level,
+              minX: ix * cs,
+              minY: iy * cs,
+              minZ: iz * cs,
+              maxX: (ix + 1) * cs,
+              maxY: (iy + 1) * cs,
+              maxZ: (iz + 1) * cs,
+              primCount: nPrims,
+              weight: maxWInCell,
+            });
+          }
         }
       }
-      if (owners) {
-        if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
-        owners.set(sourceAnchors, written);
-      }
-      // Same typed-array element type copies all raw words, including NaN seed bits.
-      records.set(block, written * stride);
-
-      const atEye = lFx === eyeX && lFy === eyeY && lFz === eyeZ;
-      const invCs = 1.0 / cs;
-      const offset = atEye ? 0 : distance(lFx - eyeX, lFy - eyeY, lFz - eyeZ);
-      // source: the radial taper ends before two cell widths from the focus. The projected fade is one throughout if even that far edge fills 50 pixels.
-      const farthest = Math.max(offset + 2 * cs, nearClip);
-      const measured = kpcPerUnit ? this.measuredStars(block, kpcPerUnit) : null;
-      const fullSize = !wBulgeLobe && !measured && coverage(farthest) === 1 && cs / pixelFootprint(farthest, focalPx) > 50;
-      for (let pIdx = 0; pIdx < nPrims; pIdx++) {
-        const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
-        const px = block[bo] ?? 0;
-        const py = block[bo + 1] ?? 0;
-        const pz = block[bo + 2] ?? 0;
-        const fromFocus = distance(px - lFx, py - lFy, pz - lFz);
-        let wRad = taper(fromFocus * invCs) * lobeScale;
-        if (wBulgeLobe > 0 && window.primary) {
-          const wBulgePrim = wBulgeLobe * taper(distance(px, py, pz) * invCs);
-          if (wBulgePrim > wRad) wRad = wBulgePrim;
-        }
-        if (fullSize || wRad <= 0.0) {
-          weights[weightStartIdx + written + pIdx] = wRad > 0 ? wRad * local : 0;
-          continue;
-        }
-        const dEyePrim = atEye ? fromFocus : distance(px - eyeX, py - eyeY, pz - eyeZ);
-        // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
-        const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
-        const cellPx = sP * cs;
-        const wProj = cellPx >= 50 ? 1 : cellPx <= 24 ? 0 : smoothstep01(24, 50, cellPx);
-        let wPrim = wRad * wProj * local * coverage(dEyePrim);
-        if (wPrim && measured?.[pIdx]) {
-          wPrim *= proceduralShare(dEyePrim * kpcPerUnit, (pz - eyeZ) * kpcPerUnit, measured[pIdx]!);
-        }
-        weights[weightStartIdx + written + pIdx] = wPrim;
-      }
-
-      const signatureIndex = copiedCellCount * 2;
-      if (signatureIndex >= this.curCopiedCells.length) {
-        const next = new Float64Array(this.curCopiedCells.length * 2);
-        next.set(this.curCopiedCells);
-        this.curCopiedCells = next;
-      }
-      // Store the key and count separately so the comparison stays exact at deep levels.
-      this.curCopiedCells[signatureIndex] = key53;
-      this.curCopiedCells[signatureIndex + 1] = nPrims;
-      copiedCellCount++;
-      written += nPrims;
-
-      spans.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
-      return true;
-    }, walk);
+    }
 
     // When the pool fills, fade to zero at the first omitted apparent
     // flux. Switching ranks at the threshold therefore swaps zero light.
@@ -1502,12 +1777,7 @@ export class CameraStarfieldRefiner {
       const src = new Uint32Array(records.buffer, records.byteOffset, records.length);
       const dst = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
       let n = 0;
-      let span = 0;
       for (let i = 0; i < written; i++) {
-        if (i === spans[span]!.end) {
-          spans[span]!.end = n;
-          span++;
-        }
         const score = scores[i]!;
         if (score <= floor) continue;
         const fade = floor > 0 ? smoothstep01(1, 2, score / floor) : 1;
@@ -1516,18 +1786,7 @@ export class CameraStarfieldRefiner {
         if (outSourceAnchors) outSourceAnchors[n] = owners![i]!;
         n++;
       }
-      if (spans.length) spans[span]!.end = n;
       written = n;
-    }
-    if (collectDebug) {
-      let first = 0;
-      for (const { end, cell } of spans) {
-        for (let i = first; i < end; i++) if (outWeights[weightStartIdx + i]! > 1e-4) {
-          this.cells.push(cell);
-          break;
-        }
-        first = end;
-      }
     }
 
     // A compacted cut can change inside a cell. Compare actual words
@@ -1566,11 +1825,10 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    this.drawn = written;
     const resultStats: CameraStarfieldStats = {
       baseStarCount: this.baseStarCount,
       dynamicPrimCount: written,
-      activeOctreeLevels: view.windows.reduce((deepest, w) => w.primary ? w.level : deepest, 0),
+      activeOctreeLevels: activeLvls,
       cachedCells: this.cellCache.size,
       cellHits: hits,
       cellMisses: misses,

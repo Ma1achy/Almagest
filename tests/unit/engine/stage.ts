@@ -3,8 +3,7 @@ import { AirBuffer } from '../../../src/engine/body/air-buffer';
 import type { FumeNow } from '../../../src/engine/body/fume';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
 import { convertVector } from '../../../src/core/frames';
-import { bodyFrame } from '../../../src/engine/body/frame';
-import type { Bands } from '../../../src/core/bands';
+import { bodyFrame, type Bands } from '../../../src/engine/body/frame';
 import { systemFrames, twoSuns } from '../../../src/engine/body/scene';
 import { flightFrames } from '../../../src/universe/scene-frames';
 import type { Cell, Item, Made } from '../../../src/engine/kind';
@@ -22,7 +21,7 @@ export const BANDS: Bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z:
 /** Notes what is made and what is recorded. */
 export function device() {
   const log: string[] = [], made: string[] = [], wrote = new Map<string, ArrayBufferView>(), thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
-  const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), dispatchWorkgroupsIndirect: (b: GPUBuffer, at: number) => log.push(`indirect ${b.label} ${at}`), end() {} }; };
+  const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), end() {} }; };
   const make = (d: any) => { made.push(d.label); return { ...thing(d), ...d }; }, late = async (d: any) => make(d);
   const dev = { queue: { writeBuffer(b: { label: string }, _at: number, data: ArrayBufferView) { wrote.set(b.label, data); }, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
   return { dev, log, made, wrote, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };

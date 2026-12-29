@@ -5,13 +5,22 @@
 // may flush or rewrite it as a denormal or NaN.
 const PACKED_BLACK = 0x01000000u;
 
+fn fit_light(value: vec3f, ceiling: f32) -> vec3f {
+  let top = max(value.x,max(value.y,value.z));
+  let light = max(value,vec3f(0));
+  if (top <= ceiling) { return light; }
+  return (light / top) * ceiling;
+}
+
 fn pack_light(rgb: vec3f) -> u32 {
   let top = max(rgb.x,max(rgb.y,rgb.z));
   // Bit tests, so NaN and infinity count as no light under fast maths too.
   let e = i32((bitcast<u32>(top)>>23u)&255u)-126;
   if (!(top>0.) || e < -49 || e==129) { return PACKED_BLACK; }
   let scale = bitcast<f32>(u32(135-clamp(e,-49,76))<<23u);
-  let q = vec3u(min(max(rgb,vec3f(0))*scale*vec3f(1,2,1)+.5,vec3f(255,511,255)));
+  var bands = max(rgb,vec3f(0))*scale;
+  if (e >= 76) { bands = fit_light(bands,255.); }
+  let q = vec3u(min(bands*vec3f(1,2,1)+.5,vec3f(255,511,255)));
   let word = (u32(min(e,76)+50)<<24u)|(q.x<<16u)|((q.y&255u)<<8u)|q.z;
   // The ninth bit of green is the sign.
   return word|((q.y>>8u)<<31u);

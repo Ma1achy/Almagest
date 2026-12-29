@@ -1,14 +1,9 @@
+/** What the camera is aimed at or flying to: the light meter counts it as a stated share of the picture however small it is. */
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../core/camera';
 
 type V3 = readonly [number, number, number];
 /** A ball about something one can aim at: its middle seen from the camera (right, down, back; any unit) and its radius. */
-export interface Thing {
-  at: V3;
-  radius: number;
-  sun?: boolean;
-  chosen?: boolean;
-  byArea?: boolean;
-}
+export interface Thing { at: V3; radius: number; /** Only counts when the camera is locked on it or flies to it: a sun in a landscape is not its subject. */ sun?: boolean; /** The camera is locked on it or flies to it. */ chosen?: boolean }
 /** Middle and radius in pixels, and the weight of each block on it over one beside it. */
 export type Subject = [x: number, y: number, radius: number, weight: number];
 
@@ -30,7 +25,7 @@ export function discArea(x: number, y: number, r: number, width: number, height:
 
 export function meterSubject(things: readonly Thing[], width: number, height: number, focal: number): Subject {
   let best: Subject = [0, 0, 0, 1], first = -1, near = Infinity;
-  for (const { at, radius, sun, chosen, byArea } of things) {
+  for (const { at, radius, sun, chosen } of things) {
     const d = Math.hypot(...at), ahead = -at[2];
     // From inside it, or beside the picture's half of space, there is no disc.
     if ((sun && !chosen) || d <= radius || ahead <= 0) continue;
@@ -43,7 +38,7 @@ export function meterSubject(things: readonly Thing[], width: number, height: nu
     const rank = seen + Number(!!chosen);
     if (rank < first || (rank === first && off >= near)) continue;
     first = rank; near = off;
-    best = [x, y, r, byArea ? 1 : 1 + seen * Math.max(SUBJECT_SHARE * width * height / Math.max(area, 16) - 1, 0)];
+    best = [x, y, r, 1 + seen * Math.max(SUBJECT_SHARE * width * height / Math.max(area, 16) - 1, 0)];
   }
   return best;
 }
@@ -57,7 +52,7 @@ export function thingsSeen(camera: CameraState, balls: readonly { eyeKm: V3; rad
   const goal = chosen && seen(chosen), is = (at: V3, radius: number) => !!goal && Math.hypot(...goal.map((x, i) => x - at[i]!)) <= radius * 1.01 + 1e-9 * Math.hypot(...at);
   return [
     { at: seen([0, 0, 0]), radius: DISC, chosen: is(seen([0, 0, 0]), DISC) && !balls.some(b => is(b.eyeKm.map(x => x / kmPerUnit) as unknown as V3, b.radiusKm / kmPerUnit)) },
-    ...balls.map(b => { const at = b.eyeKm.map(x => x / kmPerUnit) as unknown as V3, radius = b.radiusKm / kmPerUnit; return { at, radius, sun: b.shines, byArea: !b.shines, chosen: is(at, radius) }; }),
+    ...balls.map(b => { const at = b.eyeKm.map(x => x / kmPerUnit) as unknown as V3, radius = b.radiusKm / kmPerUnit; return { at, radius, sun: b.shines, chosen: is(at, radius) }; }),
   ];
 }
 export const subjectOf = (camera: CameraState, balls: Parameters<typeof thingsSeen>[1], kmPerUnit: number): Subject =>

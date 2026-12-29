@@ -5,14 +5,6 @@ fn vt_prim_range(n: u32) -> vec2u {
   return vec2u(w & 0xFFFFFu, w >> 20u);
 }
 
-fn vt_hii_range(n: u32) -> vec2u {
-  let pr = vt_prim_range(n);
-  if (pr.y == 0u) { return pr; }
-  let flags = vt_prims_buf[pr.x].kind_flags;
-  let begin = (flags >> 8u) & 0xfffu;
-  return vec2u(pr.x + begin, ((flags >> 20u) & 0xfffu) - begin);
-}
-
 // Local Bubble cavity (local-ism.ts localCavity): multiplicative factor on every
 // dust and gas channel, and the blend toward wall-scale detail near it.
 // params: xyz centre in .centre; params = (in-plane semi-axis, north, south, shell width);
@@ -76,42 +68,13 @@ fn vt_solar_layer(cav: VtCavity, z: f32, hw: f32) -> vec4f {
   return cav.blend * cav.sol * vec4f(vt_sech2(d, h.x), vt_sech2(d, h.y), vt_sech2(d, h.z), vt_expp(d, max(hw, 1e-6)));
 }
 
-// The node looked at last, how many cavities it has, and the first of them (a scene has one a galaxy).
-var<private> vt_cav_node: u32 = 0xFFFFFFFFu;
-var<private> vt_cav_n: u32 = 0u;
-struct VtCavityRows { centre: vec3f, params: vec4f, inner: vec2f, amp: vec3f, plane: vec2f, heights: vec3f }
-var<private> vt_cav_centre: vec3f;
-var<private> vt_cav_params: vec4f;
-var<private> vt_cav_inner: vec2f;
-var<private> vt_cav_amp: vec3f;
-var<private> vt_cav_plane: vec2f;
-var<private> vt_cav_heights: vec3f;
-fn vt_cavity_rows(i: u32) -> VtCavityRows {
-  let q = vt_prims_buf[i];
-  return VtCavityRows(q.centre, q.params, q.params2.xy, q.rows[0], q.rows[1].xy, q.rows[2]);
-}
-fn vt_cavity_of(n: u32) {
-  if (n == vt_cav_node) { return; }
-  vt_cav_node = n;
-  vt_cav_n = 0u;
-  let pr = vt_prim_range(n);
-  // The builder lists a node's cavities first.
-  for (var i = 0u; i < pr.y; i++) {
-    if ((vt_prims_buf[pr.x + i].kind_flags & 0xFFu) != VT_PRIM_CAVITY) { break; }
-    vt_cav_n += 1u;
-  }
-  if (vt_cav_n > 0u) {
-    let c = vt_cavity_rows(pr.x);
-    vt_cav_centre = c.centre; vt_cav_params = c.params; vt_cav_inner = c.inner;
-    vt_cav_amp = c.amp; vt_cav_plane = c.plane; vt_cav_heights = c.heights;
-  }
-}
 fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
   var r = VtCavity(1.0, 0.0, 1e20, vec4f(0.0), 0.0, vec3f(1.0));
-  vt_cavity_of(n);
-  for (var i = 0u; i < vt_cav_n; i++) {
-    var q = VtCavityRows(vt_cav_centre, vt_cav_params, vt_cav_inner, vt_cav_amp, vt_cav_plane, vt_cav_heights);
-    if (i > 0u) { q = vt_cavity_rows(vt_prim_range(n).x + i); }
+  let pr = vt_prim_range(n);
+  for (var i = 0u; i < pr.y; i++) {
+    let q = vt_prims_buf[pr.x + i];
+    // The builder lists a node's cavities first.
+    if ((q.kind_flags & 0xFFu) != VT_PRIM_CAVITY) { break; }
     let d = pl - q.centre;
     let a = q.params.x;
     var f = 1.0;
@@ -124,11 +87,11 @@ fn vt_cavity(n: u32, pl: vec3f) -> VtCavity {
       }
     } else {
       let s = sqrt(dot(d.xy, d.xy) / (a * a) + d.z * d.z / (q.params.y * q.params.y));
-      f = mix(q.inner.x, 1.0, smoothstep(0.8, 1.2, s));
+      f = mix(q.params2.x, 1.0, smoothstep(0.8, 1.2, s));
     }
     r.f *= f;
     let b = 1.0 - smoothstep(a, 2.0 * a, length(d.xy));
-    if (b > r.blend) { r.blend = b; r.wall = q.inner.y; r.sol = vec4f(q.amp, q.plane.x); r.plane = q.plane.y; r.h = q.heights; }
+    if (b > r.blend) { r.blend = b; r.wall = q.params2.y; r.sol = vec4f(q.rows[0], q.rows[1].x); r.plane = q.rows[1].y; r.h = q.rows[2]; }
   }
   return r;
 }

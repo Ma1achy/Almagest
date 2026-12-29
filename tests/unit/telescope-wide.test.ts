@@ -114,15 +114,3 @@ it('frees every buffer of a pyramid with filter layers and uploads no unread ker
   pass.destroy();
   expect(live.size).toBe(0);
 });
-
-it('uploads bright extraction parameters once for each change in count or optical threshold', () => {
-  const { device: d } = device();
-  const pass = new TelescopePass(d, 64, 64);
-  Object.assign(pass, { activePyramid: {sumsRadius: 1, sumsStride: 1, hfRadius: 1, rEe998: 1} });
-  const writes = vi.spyOn(d.queue, 'writeBuffer');
-  const params = pass as unknown as { writeBrightParams(n: number): void };
-  params.writeBrightParams(10); params.writeBrightParams(10);
-  params.writeBrightParams(11); pass.brightThresh++; params.writeBrightParams(11);
-  expect(writes.mock.calls.map(row => row[2].byteLength)).toEqual([48,48,48]);
-  pass.destroy();
-});

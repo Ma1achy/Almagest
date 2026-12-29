@@ -19,11 +19,11 @@ fn white_balance(c: vec3f) -> vec3f {
 // arm does not turn violet and a fading highlight keeps its warmth.
 fn look_colour(rgb: vec3f, t: f32) -> vec3f {
   let luma = vec3f(.212639,.715169,.072192);
-  var c = rgb/max(dot(rgb,luma),1e-30);
+  let y = max(dot(rgb,luma),1e-30);
   // Spectral lines fall outside the display's triangle. Mix in white until
   // they reach its edge: the dominant wavelength holds, and no channel clips.
-  let low = max(-min(c.r,min(c.g,c.b)),0.);
-  c = (c+low)/(1.+low);
+  let low = max(-min(rgb.r,min(rgb.g,rgb.b)),0.);
+  let c = (rgb+low)/(y+low);
   let lms = pow(mat3x3f(.4122214708,.2119034982,.0883024619,.5363325363,.6806995451,.2817188376,
     .0514459929,.1073969566,.6299787005)*c,vec3f(1./3.));
   var lab = mat3x3f(.2104542553,1.9779984951,.0259040371,.793617785,-2.428592205,.7827717662,
@@ -48,6 +48,7 @@ const OKLAB_FROM = mat3x3f(.4122214708,.2119034982,.0883024619,.5363325363,.6806
 // Film's answer to light: middle grey stays, `film.x` is white, the foot goes to black. The twin of filmTone in src/engine/camera/graph/film-curve.ts.
 fn film_tone(y: f32) -> f32 {
   let x = max(y-look.film.y,0.)*(.18/(.18-look.film.y));
+  if (x >= look.film.x) { return 1.; }
   let q = pow(max(x,1e-9),look.day1.w);
   let w = pow(look.film.x,look.day1.w);
   return clamp(q/(q+look.day2.w)*(w+look.day2.w)/w,0.,1.);
@@ -55,9 +56,9 @@ fn film_tone(y: f32) -> f32 {
 // Colour of unit luminance for a tone t: hue held in Oklab, thinner as the film nears white, as dyes are.
 fn film_colour(rgb: vec3f, t: f32) -> vec3f {
   let luma = vec3f(.212639,.715169,.072192);
-  var c = rgb/max(dot(rgb,luma),1e-30);
-  let low = max(-min(c.r,min(c.g,c.b)),0.);
-  c = (c+low)/(1.+low);
+  let y = max(dot(rgb,luma),1e-30);
+  let low = max(-min(rgb.r,min(rgb.g,rgb.b)),0.);
+  let c = (rgb+low)/(y+low);
   let lms = pow(OKLAB_FROM*c,vec3f(1./3.));
   let ab = vec2f(dot(vec3f(1.9779984951,-2.428592205,.4505937099),lms),dot(vec3f(.0259040371,.7827717662,-.808675766),lms))*(1.-.92*pow(clamp((t-.55)/.45,0.,1.),1.6));
   let l = max(vec3f(1.)+mat2x3f(vec3f(.3963377774,-.1055613458,-.0894841775),vec3f(.2158037573,-.0638541728,-1.291485548))*ab,vec3f(0.));
@@ -84,7 +85,9 @@ fn curved_film(rgb: vec3f, k: LookUniform) -> vec3f {
   var c = film_inside(rgb, vec3f(0.2126, 0.7152, 0.0722));
   if (wide) { c = max(mat3x3f(0.627404, 0.069097, 0.016391, 0.329283, 0.91954, 0.088013, 0.043313, 0.011362, 0.895595) * rgb, vec3f(0.0)); }
   let x = k.curve_.y * vec3f(dot(k.mix0.xyz, c), dot(k.mix1.xyz, c), dot(k.mix2.xyz, c));
-  let y = clamp(x * (k.curve.x * x + k.curve.y) / (x * (k.curve.z * x + k.curve.w) + k.curve_.x), vec3f(0.0), vec3f(1.0));
+  let v = 1.0/max(abs(x),vec3f(1.0));
+  let u = x*v;
+  let y = clamp(u*(k.curve.x*u+k.curve.y*v)/(u*(k.curve.z*u+k.curve.w*v)+k.curve_.x*v*v),vec3f(0),vec3f(1));
   if (!wide) { return y; }
   let shown = mat3x3f(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * y;
   return film_inside(shown, vec3f(0.2126, 0.7152, 0.0722));
@@ -120,6 +123,18 @@ fn look_output(flux: vec3f, p: vec2f) -> vec4f {
   if (world <= 0.) { return seen; }
   return mix(seen,world_output(flux,p),world);
 }
+// source: asinh(z) = log(z + sqrt(z²+1)). Above 2^12 the correction to log(2z) is below 2^-26.
+fn stretch_light(d: f32, e: f32, k: f32, scale: f32) -> f32 {
+  let magnitude = max(max(abs(d),e),1e-30);
+  let v = vec2f(d,e)/magnitude;
+  let toe = 0.5*(v.x+length(v));
+  if (toe <= 0.) { return 0.; }
+  let gain = k*scale*toe;
+  if (magnitude > 4096./max(gain,1e-30)) {
+    return (log(magnitude)+log(2.*gain))/asinh(k);
+  }
+  return asinh(magnitude*gain)/asinh(k);
+}
 fn own_output(flux: vec3f, p: vec2f) -> vec4f {
   let unit = 1./max(auto_exp_ro[6]*obs.flux_cfg.x,1e-30);
   let black = auto_exp_ro[5]/max(auto_exp_ro[6],1e-30);
@@ -137,8 +152,8 @@ fn own_output(flux: vec3f, p: vec2f) -> vec4f {
   // Black at the frame's faint level through a hyperbolic toe.
   let d = max(look_luma(c,look),0.)-black;
   let e = .35*black;
-  let x = .5*(d+sqrt(d*d+e*e))*exp(local)/max(1.-black,1e-3);
-  var t = pow(asinh(k*x)/asinh(k),look.tone.x);
+  let scale = exp(local)/max(1.-black,1e-3);
+  var t = pow(stretch_light(d,e,k,scale),look.tone.x);
   // A display with headroom opens the highlights; its mid tones stay put.
   let peak = look.m1.w;
   let t4 = t*t*t*t;

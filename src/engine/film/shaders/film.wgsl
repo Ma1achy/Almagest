@@ -35,13 +35,17 @@ fn validFlux(value: vec3f) -> bool {
   return all((bitcast<vec3u>(value) & vec3u(0x7fffffffu)) < vec3u(0x7f800000u));
 }
 fn radiance(p: vec2i) -> vec4f {
-  let flux = src[idx(p)].rgb;
-  if (!validFlux(flux)) { return vec4f(0); }
+  let flux = src[idx(p)];
+  if (!validFlux(flux.rgb)) { return vec4f(0); }
   let slope = um(p)/cfg[1].z;
   let sec2 = 1.0+dot(slope,slope);
   let factor = select(1.,sec2*sqrt(sec2),cfg[14].z>0.);
-  let line = select(0.,src[idx(p)].w,cfg[1006].z>0.);
-  return clamp(vec4f(flux,line),vec4f(0),vec4f(1e30/max(1.,cfg[1].x)))*factor;
+  let line = select(0.,flux.w,cfg[1006].z>0.);
+  if (!validFlux(vec3f(line))) { return vec4f(0); }
+  let bands = max(vec4f(flux.rgb,line),vec4f(0));
+  let top = max(max(bands.x,bands.y),max(bands.z,bands.w));
+  let limit = 1e30/max(1.,cfg[1].x)/factor;
+  return bands*(limit/max(limit,top))*factor;
 }
 
 fn meterAperture(stops: f32) -> f32 {
@@ -224,10 +228,27 @@ fn programmed(ev: f32) -> vec3f {
   return vec3f(f,t,status);
 }
 
+// Light of the brightest part of the picture, in stops: the mean from the share `least` to the share `most`, brightest first, so that
+// nothing jumps when something comes in or leaves.
+fn brightest(least: f32, most: f32) -> f32 {
+  var all = 0.;
+  for (var i=0u; i<64u; i++) { all += f32(sh_counts[i]); }
+  var above = 0.;
+  var sum = 0.;
+  for (var k=0u; k<64u; k++) {
+    let i = 63u-k;
+    let c = f32(sh_counts[i]);
+    let share = max(0.,min(above+c,most*all)-max(above,least*all));
+    if (share > 0.) { sum += share*select(METER_FROM,bin_light(i),i>0u); }
+    above += c;
+  }
+  return sum/max((most-least)*all,1e-6);
+}
+
 // The mean of all light in the picture, in stops, as cameras of the film's time weigh it. What fills less than about a thirtieth
 // counts as no more than 3 stops over the rest.
 fn mean_light() -> f32 {
-  let most = brightest(.01,.06,0u,false)+3.;
+  let most = brightest(.01,.06)+3.;
   var light = 0.;
   var all = f32(sh_counts[0]);
   for (var i=1u; i<64u; i++) {
@@ -243,8 +264,8 @@ fn mean_light() -> f32 {
 // 16 cd/m²) the tenth is sky or cloud and the ground would go dark: there the mean stays.
 // Returns the reading, and how far it is the mean's.
 fn subject_light(mean: f32) -> vec2f {
-  let tenth = brightest(.05,.15,0u,false);
-  let sun = sunlight(tenth);
+  let tenth = brightest(.05,.15);
+  let sun = smoothstep(-4.,4.,tenth);
   return vec2f(mix(max(mean,tenth)+cfg[469].w,mean,sun),sun);
 }
 
@@ -301,50 +322,6 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   }
 }
 
-// Row integrals give continuous shutter trails without sparse repeated stars.
-// The second use integrates horizontal chords of the optical pupil.
-fn prefix(gid: vec3u, flux: bool) {
-  let y = i32(gid.x);
-  if (y>=size().y) { return; }
-  var total = vec4f(0);
-  for (var x=0; x<size().x; x++) {
-    let i = idx(vec2i(x,y));
-    if (flux) { total += radiance(vec2i(x,y)); }
-    else { total += src[i]; }
-    dst[i] = total;
-  }
-}
-@compute @workgroup_size(64)
-fn prefix_flux(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,true); }
-@compute @workgroup_size(64)
-fn prefix_rows(@builtin(global_invocation_id) gid: vec3u) { prefix(gid,false); }
-fn integral(x: f32,y: i32) -> vec4f {
-  let u = clamp(x,0.0,cfg[0].x);
-  let i = i32(u);
-  let a = select(vec4f(0),rows[idx(vec2i(i-1,y))],i>0);
-  return mix(a,rows[idx(vec2i(i,y))],fract(u));
-}
-fn chord(x: f32,y: i32,r: f32) -> vec4f {
-  return integral(x+r,y)-integral(x-r,y);
-}
-fn extendedChord(x: f32,y: i32,r: f32) -> vec3f {
-  // Extend the edge samples, matching idx() on the vertical axis.
-  // Renormalising a clipped chord would overweight sources near
-  // the border, particularly in the outer reflection lobes.
-  let width = cfg[0].x;
-  var sum = chord(x,y,r).rgb;
-  if (x<r) {
-    sum += min(2.0*r,r-x)*rows[idx(vec2i(0,y))].rgb;
-  }
-  if (x+r>width) {
-    let last = i32(width)-1;
-    let edge = rows[idx(vec2i(last,y))].rgb;
-    let prev = select(vec3f(0),rows[idx(vec2i(last-1,y))].rgb,last>0);
-    sum += min(2.0*r,x+r-width)*(edge-prev);
-  }
-  return sum;
-}
-
 @compute @workgroup_size(8,8)
 fn project(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
@@ -353,7 +330,8 @@ fn project(@builtin(global_invocation_id) gid: vec3u) {
   var colour = radiance(p);
   if (drift>0.01) {
     let x = f32(p.x)+0.5;
-    colour = chord(x,p.y,0.5*max(1.0,drift))/max(1.0,drift);
+    let r = 0.5*max(1.0,drift);
+    colour = row_sum(x-r,x+r,p.y,true)/(2.0*r);
   }
   let e = (colour*cfg[1].x+cfg[1].y*vec4f(cfg[15].rgb,0))*falloff(um(p),exposure.x);
   dst[idx(p)] = e;
@@ -626,7 +604,7 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
     span = clipRim(span,y,field*(4.731/1.618),9.575/1.618);
     if (span.y>span.x) {
       let edges = centre.x+0.5+radius*span;
-      sum += (integral(edges.y,j)-integral(edges.x,j)).rgb;
+      sum += row_sum(edges.x,edges.y,j,false).rgb;
     }
   }
   // Unclipped area retains vignetting. The Jacobian preserves point flux.

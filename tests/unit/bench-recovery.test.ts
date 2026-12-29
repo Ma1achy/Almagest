@@ -64,7 +64,7 @@ describe('the benchmark on a page', () => {
   let store: Map<string, string>, reload: ReturnType<typeof vi.fn>, ui: any, hears: Record<string, () => void>, page: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   const wait = async (until: () => unknown, ms = 60000) => { for (let t = 0; t < ms && !until(); t += 50) await vi.advanceTimersByTimeAsync(50); expect(until()).toBeTruthy(); };
   const install = async (search = '') => {
-    vi.resetModules(); (globalThis as any).location.search = search; ui = {running: null, fault: null, shown: '', touch() {}, wake() {}, reveal() { ui.shown ||= ui.running?.stage ?? 'nothing'; }, tell(t: string) { ui.told = t; }, console: { errors: [] as string[], error(t: string) { ui.console.errors.push(t); } }}; // eslint-disable-line @typescript-eslint/no-explicit-any
+    vi.resetModules(); (globalThis as any).location.search = search; ui = {running: null, fault: null, shown: '', touch() {}, wake() {}, reveal() { ui.shown ||= ui.running?.stage ?? 'nothing'; }, tell(t: string) { ui.told = t; }}; // eslint-disable-line @typescript-eslint/no-explicit-any
     const {installBenchmark} = await import('../../src/ui/benchmark');
     return installBenchmark({renderer: page, backend: 'webgpu'} as never, {} as never, ui, () => {});
   };
@@ -102,7 +102,6 @@ describe('the benchmark on a page', () => {
     await wait(() => ui.fault);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(ui.fault.text).toBe('Chrome is resting the graphics card. Reload with Chrome\'s own reload button, or wait two minutes. If it comes back, restart Chrome.');
-    expect(ui.console.errors.at(-1)).toBe(ui.fault.text);
     expect(ui.running).toBeNull();
     expect(store.size).toBe(0);
     // The engine's own message does not take its place.

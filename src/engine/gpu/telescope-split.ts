@@ -1,3 +1,4 @@
+import { fitPositive } from './telescope-fit';
 import { fft2dInPlace } from '../camera/camera-optics';
 import type { Kernel } from '../camera/observe/psf';
 
@@ -106,20 +107,14 @@ export function splitSharpKernel(kernel: Kernel, reach = 2): SplitKernel {
   // The wing's spectrum, divided by the remaining norm of up and down.
   const wing = reduced.map((v, i) => (v - core.reduce((s, c, k) => s + c * b.reduced[k]![i]!, 0)) / b.norm[i]!);
   const wingIm = odd.map((v, i) => v / b.norm[i]!);
-  const energy = dot(re, re) + dot(im, im);
-  const residual = energy - dot(reduced, reduced) - dot(odd, odd)
-    - core.reduce((s, c, i) => s + c * (dot(b.taps[i]!, re) - dot(b.reduced[i]!, reduced)), 0);
   fft2dInPlace(wing, wingIm, m, true);
   const radius = Math.min(m / 2 - 1, Math.ceil(r / 2) + 2), w = 2 * radius + 1;
   const flux = new Float64Array(w * w);
   for (let y = -radius; y <= radius; y++)
     for (let x = -radius; x <= radius; x++) flux[(y + radius) * w + x + radius] = wing[((y + m) % m) * m + (x + m) % m]!;
-  // Cropping loses a trace of the wing. Keep the total flux exact.
-  const total = kernel.flux.reduce((a, v) => a + v, 0);
-  const inCore = orbits(reach).reduce((sum, [a, b], i) => sum + (b === 0 ? 1 : a === 0 || a === b ? 4 : 8) * core[i]!, 0);
-  const gain = (total - inCore) / flux.reduce((a, v) => a + v, 0);
-  for (let i = 0; i < flux.length; i++) flux[i]! *= gain;
-  return { core, coarse: { radius, flux }, error: Math.sqrt(Math.max(0, residual) / energy) };
+  const coarse = { radius, flux };
+  const error = fitPositive(kernel, coarse, core, orbits(reach));
+  return { core, coarse, error };
 }
 
 /**
@@ -171,7 +166,8 @@ export function cellKernel({ flux, radius }: Kernel, levels: number): Kernel {
   };
   filter(flux, rows, 1, side);
   filter(rows, out, side, 1);
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, out[i]!);
   const total = flux.reduce((a, v) => a + v, 0), kept = out.reduce((a, v) => a + v, 0);
-  for (let i = 0; i < out.length; i++) out[i]! *= total / kept;
+  for (let i = 0; i < out.length; i++) out[i]! *= kept ? total / kept : 0;
   return { radius, flux: out };
 }

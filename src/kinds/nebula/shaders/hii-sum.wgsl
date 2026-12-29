@@ -105,8 +105,8 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   let here = kd_pc + cloud;
   let y = here / (1.6 * here / max(hii_x, 1e-3) + 4.0 * exp(d.z) + 1e-20);
   let ion = 1.0 / (1.0 + y * y * y * y);
-  let glow = exp(a.y) * edge * ion * hii_clumps(vt_phi, vt_phi_fp * hs_pc, front);
-  o.add = (m_neb_high * b.x + m_neb_h + m_neb_low * b.y) * (glow * ds * per_world * per_world);
+  let glow = exp(a.y) * edge * ion * hii_clumps(vt_phi, vt_phi_fp * hs_pc, front, vt_tables[vt_sys_row + VT_SYS_FIELD_PHASE].w > 0.5);
+  o.add = (l_nebula(0u) * b.x + l_nebula(1u) + l_nebula(2u) * b.y) * (glow * ds * per_world * per_world);
   let inside = clamp(win * ion * edge, 0.0, 1.0);
   let W = max(exp(b.z), soft);
   let x0 = exp(max(min(d0, 0.0) / W, -60.0));
@@ -125,7 +125,7 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   // The stored light is already dimmed in V: the other bands by their difference.
   let k3 = l_ext();
   let dim = l_attn(k3, through, 60.0) * exp(min(d.x, 40.0));
-  let flux = l_mul(l_mul(phase, dim), m_neb_young + m_neb_h * (0.5 * (A.e.y + B.e.y))) * (exp(c.w) * per_world * per_world / 12.566371);
+  let flux = l_mul(l_mul(phase, dim), l_nebula(3u) + l_nebula(1u) * (0.5 * (A.e.y + B.e.y))) * (exp(c.w) * per_world * per_world / 12.566371);
   o.sca = l_mul(flux, l_mul(k3, l_albedo())) * (o.dust + kd_pc * o.keep * ds);
   return o;
 }

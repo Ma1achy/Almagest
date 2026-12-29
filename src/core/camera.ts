@@ -1,8 +1,7 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
-import { CAMERA } from './camera-defaults';
-import { above, onGround } from './ground-contact';
-import { at, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
+import { CAMERA } from '../engine/config';
+import { at, convert, convertVector, move, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from '../engine/camera/camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
@@ -77,7 +76,7 @@ export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
-  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; top?: number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
+  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
   /** Small things with a frame of their own in `known`: the way to them from a place in it, in its units, which the flying speed follows too, and how near an eye comes to their face. */
   near?: readonly { frame: Frame; way: (p: [number, number, number]) => number; least: number }[];
 }
@@ -396,15 +395,6 @@ export function cameraFocalPx(cam: CameraState, legacyDistance = LEGACY_DISTANCE
   return cameraScalePx(cam)*(cam.orbitDistance ?? legacyDistance);
 }
 
-/** The same eye and detail with `share` more of the picture on every side. */
-export function widened(cam: CameraState, share: number): CameraState {
-  const k = 1 + 2 * share, wide = { ...cam, width: cam.width * k, height: cam.height * k };
-  if (cam.sensorShortMm && cam.focalLength_mm) wide.framingCrop = (cam.framingCrop ?? 1) / k;
-  else if (cam.mode === 'fly') wide.fovYDeg = 360 / Math.PI * Math.atan(k * Math.tan((cam.fovYDeg ?? 55) * Math.PI / 360));
-  else wide.zoom = cam.zoom / k;
-  return wide;
-}
-
 function flyFocalPx(cam: CameraState) {
   const fovRad = ((cam.fovYDeg ?? 55) * Math.PI) / 180;
   return (0.5 * cam.height) / Math.tan(0.5 * fovRad);
@@ -479,14 +469,10 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
     return;
   }
   const from = cameraPlace(cam, frames);
-  const to = before(from, onGround(from, step, frames), frames);
+  const to = before(from, onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames), frames);
   const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
-}
-
-function sameAxes(a: Frame | null, b: Frame | null): boolean {
-  return a === b || !!a && !!b && a.rotation.every((x, i) => x === b.rotation[i]) && sameAxes(a.parent, b.parent);
 }
 
 /**
@@ -497,12 +483,10 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
   if (cam.mode !== 'fly' || !cam.place) return;
   const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
   if (!now || now === p.frame) return;
-  if (!sameAxes(p.frame, now)) {
-    const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
-      convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
-    cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
-  }
+  const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
+    convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
   const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
+  cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
 }
@@ -510,6 +494,24 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
 /** Does the camera stand on, or fly just above, ground that turns? Only there do the stars drift past a camera that is not driven. */
 export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && /\/ground(\/|$)/.test(cam.place?.at.frame.id ?? '');
 
+type Solid = NonNullable<FlightFrames['solid']>[number];
+/** Height above the ground of a solid ball, in its units. Higher up than a twentieth of its radius the land no longer counts. */
+function above(s: Solid, p: FramePosition): number {
+  const o = convert(p, s.ground).offset, d = Math.hypot(...o), h = d - s.radius;
+  return s.height && h < 0.05 * s.radius && d > 0 ? h - s.height([o[0]! / d, o[1]! / d, o[2]! / d]) : h;
+}
+/** An eye comes no nearer to the ground than this, m. */
+const EYE_M = 0.005, M_PER_PC = 3.0856775814913673e16;
+/** The place itself, or the one above it on the ground when it lies inside. */
+function onGround(p: FramePosition, frames: FlightFrames): FramePosition {
+  for (const s of frames.solid ?? []) {
+    const up = EYE_M / M_PER_PC / s.ground.unitPc - above(s, p);
+    if (!(up > 0)) continue;
+    const o = convert(p, s.ground).offset, d = Math.hypot(...o) || 1;
+    return move(p, convertVector([o[0]! / d * up, o[1]! / d * up, o[2]! / d * up], s.ground, p.frame));
+  }
+  return p;
+}
 /** An eye before the face of a small thing stays before it: the third axis of its frame points away from the eye. */
 function before(from: FramePosition, to: FramePosition, frames: FlightFrames): FramePosition {
   const n = frames.near?.find(n => sameFrame(n.frame, from.frame) && sameFrame(n.frame, to.frame));
@@ -805,13 +807,6 @@ export function startGoToPoint3D(
   const endQuat = buildLookAtHorizonQuat(startPos, targetPos, 0);
   const durationSec = opts?.durationSec ?? Math.min(Math.max(0.85 + 0.32 * Math.log1p(dist), 0.75), 2.2);
   cam.flyVel = [0, 0, 0];
-  if (durationSec === 0) {
-    cam.flyPos = endPos;
-    cam.flyQuat = endQuat;
-    cam.flyBankRad = 0;
-    cam.goToFlight = null;
-    return;
-  }
   cam.goToFlight = {
     startPos,
     endPos,

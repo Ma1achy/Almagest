@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
-import { HII_MIN_Q } from '../../src/makers/galaxy/scene/hii-clusters';
+import { birthGas, discMean, HII_MIN_Q } from '../../src/makers/galaxy/scene/hii-clusters';
+import { buildFrontMap } from '../../src/makers/galaxy/physics/nebular/front';
 
 const made = (id: string) => generateProceduralSplats(findScenario(id)!.params);
 
@@ -24,6 +25,16 @@ it('draws the regions of the 23 December showcase', () => {
   }
   // Where the showcase has them, in scene units.
   for (const [id, x, y, z] of [['754.0.0', .8646, .0239, -.0035], ['754.0.5', .8827, .0296, -.0226]] as const) by.get(id)!.centre.forEach((v, i) => expect(v).toBeCloseTo([x, y, z][i]!, 4));
+}, 120000);
+
+it('solves their fronts as the showcase did', () => {
+  const ctx = made('milky_way').structureCtx, pc = 1000 * ctx.gas!.kpcPerUnit, field = sceneField(sceneDust(ctx)), mean = discMean(ctx, ctx.gas!);
+  // Mean radius (pc) that the old build gave, at 32 texels a side and 48 steps. Within 5 %: the pattern's mean is normalised 0.14 % better.
+  for (const [id, radius] of [['453.0.0', 83.7], ['754.0.0', 39.6], ['778.0.0', 58.0], ['43.0.0', 25.9]] as const) {
+    const c = ctx.hii!.clusters.find(x => x.id === id)!, rMax = Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30);
+    const m = buildFrontMap({ q: c.q, ageMyr: c.ageMyr, rMax, plain: c.plain }, birthGas(c, pc, field, mean, 1).density, 32, 48);
+    expect(Math.abs(m.meanR / radius - 1), id).toBeLessThan(.05);
+  }
 }, 120000);
 
 it('reads the dust pattern above the galaxy\'s plane, wherever the layer lies', () => {
