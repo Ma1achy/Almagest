@@ -1,10 +1,10 @@
 /** Light slid by the engine's own band tables: nothing at g = 1, the galaxy's own spectra at others, one law on the page and on the chip. */
 import { expect, it } from 'vitest';
-import { slid, slideAt, slideOf, SLIDE_STEPS } from '../../../src/engine/light/lens/slide';
-import { compileBandLut, resolveBandWavelengthsUm } from '../../../src/makers/galaxy/spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../src/makers/galaxy/band-table';
+import { slid, slideAt, slideOf, SLIDE_STEPS } from '../../../src/photometric/lens/slide';
+import { compileBandLut, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE } from '../../../src/photometric/generated/config';
 import { makeDefaultObs } from '../../../src/session/defaults';
-import sed from '../../../src/generated/default_sed_v2.json';
+import sed from '../../../src/photometric/default_sed_v2.json';
 
 const obs = { ...makeDefaultObs(), presentMode: 2 as const, surveyPreset: 'custom_lambda' as const, bandWavelengthsUm: [.65, .55, .45] as [number, number, number] }, s = slideOf(obs), { lut } = compileBandLut(obs);
 const star = (age: number) => [0, 1, 2].map(c => lut[4 * (BAND_LUT_HEADER_VEC4S + 3 * BAND_LUT_N_AGE + age) + c]!);

@@ -1,7 +1,7 @@
-// The lit edge of a cloud (engine/study/edge-gas.ts) against the old program's own picture: 64 pixels wide, two planes, every light in twelve places.
+// The lit edge of a cloud (study/edge-gas.ts) against the old program's own picture: 64 pixels wide, two planes, every light in twelve places.
 import { expect, it } from 'vitest';
-import data from '../../src/engine/study/edge.json';
-import { DEPTH_PC, EDGE_LINES, edgePlane, edgeShape } from '../../src/engine/study/edge-gas';
+import data from '../../src/photometric/study/edge.json';
+import { DEPTH_PC, EDGE_LINES, edgePlane, edgeShape } from '../../src/photometric/study/edge-gas';
 
 it('gives the old light of every band and line, behind the old dust', () => {
   const W = 64, { H } = edgeShape(W), dz = DEPTH_PC / 2, tau = new Float64Array(H * W), I = new Float64Array(H * W * EDGE_LINES), R = new Float64Array(H * W * 6);

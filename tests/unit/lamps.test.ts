@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import lampsWgsl from '../../src/engine/body/shaders/lamps.wgsl?raw';
-import { EACH, lampTable } from '../../src/engine/body/lamps';
-import { burning, gathered, luminance, perLumen, shining, type Shining, type Lamp } from '../../src/engine/body/lamp';
-import type { V3 } from '../../src/core/sunlight';
+import lampsWgsl from '../../src/shaders/photometric/body/lamps.wgsl?raw';
+import { EACH, burning, gathered, lampTable, luminance, perLumen, shining, type Lamp, type Shining } from '../../src/photometric/body/lamps';
+import type { V3 } from '../../src/photometric/body/light';
 
 const bands = { channels: [.61, .547, .462].map(x => [[x, 1] as [number, number]]), z: 0 }, dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 let s = 3; const rnd = () => (s = s * 48271 % 2147483647) / 2147483647;

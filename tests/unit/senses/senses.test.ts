@@ -1,18 +1,18 @@
-// Seeing by echoes and by laser (src/engine/camera/senses): the rock world's laws and key give the numbers they gave there, the shader the same as they do, and unset nothing changes.
+// Seeing by echoes and by laser (src/senses): the rock world's laws and key give the numbers they gave there, the shader the same as they do, and unset nothing changes.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { ATM, air, carries, loss } from '../../../src/engine/camera/senses/air';
-import { STUFF, late, mirror, throws } from '../../../src/engine/camera/senses/sound';
-import { EVERY, KNOCKS, PITCH, SKINS, GROUND, answer, due, keyed, mediumOf, reach, stands, type Medium, type V3 } from '../../../src/engine/camera/senses/sense';
-import { SENSE_BYTES, momentOf, senseRow } from '../../../src/engine/camera/senses/pass';
-import { senseWords } from '../../../src/engine/camera/senses/legend';
-import { thinAir } from '../../../src/engine/body/air';
+import { ATM, air, carries, loss } from '../../../src/senses/air';
+import { STUFF, late, mirror, throws } from '../../../src/senses/sound';
+import { EVERY, KNOCKS, PITCH, SKINS, GROUND, answer, due, keyed, mediumOf, reach, stands, type Medium, type V3 } from '../../../src/senses/sense';
+import { SENSE_BYTES, momentOf, senseRow } from '../../../src/senses/pass';
+import { senseWords } from '../../../src/senses/legend';
+import { thinAir } from '../../../src/photometric/body/air';
 import { SECOND } from '../../../src/universe/clock';
 import { makeDefaultObs } from '../../../src/session/defaults';
 import old from './tone.old.json';
 
-const shader = readFileSync('src/engine/camera/shaders/senses.wgsl', 'utf8');
+const shader = readFileSync('src/shaders/photometric/senses.wgsl', 'utf8');
 const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
 /** The hall of the rock world's tests: an eye 4 m over a floor, a wall some way off, its air. */
 const HALL: Medium = { sound: 382, loss: [1.3e-5, 7.4e-4, 0.033] };

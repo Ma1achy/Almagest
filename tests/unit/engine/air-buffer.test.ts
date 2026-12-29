@@ -1,10 +1,10 @@
-/** The one buffer of the air (src/engine/body/air-buffer.ts) with the cloud over an old place and the smoke of a thing in one scene: each finds its own words, whichever comes, changes or goes first. */
+/** The one buffer of the air (src/photometric/body/air-buffer.ts) with the cloud over an old place and the smoke of a thing in one scene: each finds its own words, whichever comes, changes or goes first. */
 import { expect, it, vi } from 'vitest';
-import { makeCloud } from '../../../src/makers/land/cloud';
-import { AIR_BYTES, AIR_FLOATS } from '../../../src/engine/body/air';
-import { AirBuffer } from '../../../src/engine/body/air-buffer';
-import { FUME_AT, type FumeNow } from '../../../src/engine/body/fume';
-import { freeRetired } from '../../../src/engine/gpu/retired';
+import { makeCloud } from '../../../src/land-makers/cloud';
+import { AIR_BYTES, AIR_FLOATS } from '../../../src/photometric/body/air';
+import { AirBuffer } from '../../../src/photometric/body/air-buffer';
+import { FUME_AT, type FumeNow } from '../../../src/photometric/body/fume';
+import { freeRetired } from '../../../src/photometric/gpu/retired';
 
 vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8 });
 /** A device that keeps what is written. */
@@ -28,5 +28,10 @@ it('has cloud and smoke in one scene', () => {
   // Smoke goes, cloud stays; then the other way round.
   expect(k.air.lay(gas, null)).toBe(false); k.air.mist(null); expect([k.from(), k.store()[n]]).toEqual([n, 0]); expect(k.store().subarray(0, n)).toEqual(cloud.words);
   expect(k.air.lay(gas, b)).toBe(false); k.air.mist(rows); both(b);
+  // Pieces of a ring lie between the two.
+  const ice = { words: Uint32Array.from({ length: 50 }, (_, i) => 90 + i), version: 1 }; expect(k.air.lay(gas, b, null, ice)).toBe(true); k.air.mist(null); expect(k.from()).toBe(n + 50); expect(k.store().subarray(0, n)).toEqual(cloud.words); expect(k.store().subarray(n, n + 50)).toEqual(ice.words); expect(k.store().subarray(n + 50 + FUME_AT, n + 50 + FUME_AT + 300)).toEqual(b.data[0]);
+  expect(k.air.lay(gas, b, null, ice)).toBe(false); expect(k.air.lay(gas, b, null, { ...ice, version: 2 })).toBe(true);
+  // And an aurora behind them.
+  const sky = { words: Uint32Array.from({ length: 30 }, (_, i) => 700 + i), version: 1 }; expect(k.air.lay(gas, b, sky, ice)).toBe(true); k.air.mist(null); expect([k.from(), k.air.sky]).toEqual([n + 80, n + 51]); expect(k.store().subarray(n, n + 50)).toEqual(ice.words); expect(k.store().subarray(n + 50, n + 80)).toEqual(sky.words); expect(k.store().subarray(n + 80 + FUME_AT, n + 80 + FUME_AT + 300)).toEqual(b.data[0]);
   expect(k.air.lay(null, b)).toBe(true); k.air.mist(null); expect(k.from()).toBe(0); expect(k.store().subarray(FUME_AT, FUME_AT + 300)).toEqual(b.data[0]); freeRetired(k.dev);
 });

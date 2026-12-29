@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import OLD from './kiln.json';
 import HIDE from './hide.json';
-import { NET, laidHide, pores, scene, stand } from '../../../src/kinds/small/hide';
-import { u01 } from '../../../src/kinds/small/noise';
-import { chains, glassSkin, leaves, oil, section, silicon, siloxane, sliceLight, SMOKE } from '../../../src/kinds/small/kiln';
+import { NET, laidHide, pores, scene, stand } from '../../../src/small/hide';
+import { u01 } from '../../../src/small/noise';
+import { chains, glassSkin, leaves, oil, section, silicon, siloxane, sliceLight, SMOKE } from '../../../src/small/kiln';
 
 // kiln.json: alien.py of cloud/inner-zoom at 64 by 48, forty places of each picture; the first sixty atoms of its oil.
 const MAKE = { smoke: glassSkin, slice: sliceLight, section, leaves, chains, silicon };

@@ -1,8 +1,8 @@
 /** Old buildings beside their own program: the thatched cottage of its picture has as many triangles as that program said (25 December 2026). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { wavesOf } from '../../../src/makers/made/core';
-import { WORKS, worksMaker, worksOf, type WorkId } from '../../../src/makers/made/works/index';
+import { wavesOf } from '../../../src/made/core';
+import { WORKS, worksMaker, worksOf, type WorkId } from '../../../src/made/works/index';
 
 it('raises the cottage as its maker did', () => {
   const { meshes, materials, copies } = worksMaker.scene({ view: 'b-cottage' });
