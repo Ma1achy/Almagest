@@ -47,7 +47,3 @@ export function fitted(texelPx: number, read: number, room: number): number {
   return Math.max(TEXEL_PX, read < 0.75 * room ? texelPx * Math.max(Math.sqrt(Math.max(read, 1) / (0.85 * room)), 0.9) : texelPx);
 }
 export const texelKm = (radiusKm: number) => (level: number) => texelM(radiusKm, level);
-
-export function onView(v: GroundView, n: readonly number[], radiusKm: number) {
-  return v.axes.map(a => a.reduce((s,x,i) => s + x * (n[i]! * radiusKm - v.eye[i]!), 0));
-}

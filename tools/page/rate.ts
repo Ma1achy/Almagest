@@ -1,7 +1,6 @@
-import type { CpuStageTimingsMs, FrameTelemetry, GpuPassTimingsMs } from '../../src/engine/frame-telemetry';
+import type { CpuStageTimingsMs, FrameTelemetry, GpuPassTimingsMs } from '../../src/engine/renderer';
 import type { RendererSession } from '../../src/session/renderer-session';
-import { Runner, type Driven } from '../../src/app/measure/runner';
-import type { Raw } from '../../src/app/measure/block';
+import { Runner, type Driven, type Raw } from '../../src/app/measure/runner';
 import { spread } from '../../src/app/measure/stats';
 import { drawnResolution, fpsSummary } from '../../src/app/bench/places';
 import { passBuckets } from '../../src/app/bench/stats';

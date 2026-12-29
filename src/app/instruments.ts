@@ -1,4 +1,3 @@
-import type { PageInstruments } from '../ui/page-instruments';
 import { droppedLine } from '../engine/contents';
 /** What the engine can say about itself while it runs: the lines of the overlay, a report to send, a minute written down. */
 import { FrameNumbers } from './measure/frame-numbers';
@@ -15,7 +14,7 @@ import { plain, record } from './record';
 const dash = (n: number | null | undefined, unit = '', digits = 1) => n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toFixed(digits) + unit;
 const STAGES = { grid: 'Gas grid', march: 'Dust march', cullSortRaster: 'Stars', scene: 'Scene', telescope: 'Telescope', detector: 'Detector', film: 'Film', display: 'Display' } as const;
 
-export class Instruments implements PageInstruments {
+export class Instruments {
   readonly numbers: FrameNumbers;
   /** What went wrong on this page, first to last, in ms from its opening. */ readonly wrong: { at: number; text: string }[] = [];
   recording = 0;

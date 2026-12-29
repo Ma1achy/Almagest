@@ -1,7 +1,7 @@
 import { ASTROPHAGE_CELL, PHYSICS, cellMassKg, type CellKind } from './constants';
 import { Lines } from './arc';
 import { clampRange, smoothStep } from './random';
-import type { ArcMagneticField, Vec3 } from './surface-noise';
+import type { ArcMagneticField, V3 } from './surface-noise';
 
 // source: Parker 1958, ApJ 128, 664: interplanetary magnetic spiral angle tan(psi) = Omega (r - r_ss) sin(theta) / v_wind.
 export function parkerSpiralAngleRad(
@@ -70,12 +70,12 @@ export interface WindSpiralAsk {
   readonly planetAngleRad: number;
   readonly planetRadiusM: number;
   readonly planetDipoleTesla: number;
-  readonly startDirection: Vec3;
+  readonly startDirection: V3;
   readonly samples?: number;
 }
 
 export interface WindSpiralStrand {
-  readonly pointsRadii: readonly Vec3[];
+  readonly pointsRadii: readonly V3[];
   readonly openFromStar: boolean;
   readonly reachesWorld: boolean;
   readonly spiralAngleAtPlanetRad: number;
@@ -117,14 +117,14 @@ export function traceWindSpiralStrand(ask: WindSpiralAsk): WindSpiralStrand {
   const releaseR = Math.hypot(releasePt[0], releasePt[1], releasePt[2]);
   const releaseAz = Math.atan2(releasePt[1], releasePt[0]);
   const releaseSinLat = clampRange(releasePt[2] / Math.max(releaseR, 1e-6), -1, 1);
-  const planetPos: Vec3 = [
+  const planetPos: V3 = [
     planetDistRadii * Math.cos(ask.planetAngleRad),
     planetDistRadii * Math.sin(ask.planetAngleRad),
     0,
   ];
   const gustAmp = ask.windGustShare ?? 0.04;
   const outerCount = sampleCount - innerLine.at.length;
-  const pointsRadii: Vec3[] = [...innerLine.at];
+  const pointsRadii: V3[] = [...innerLine.at];
 
   for (let i = 1; i <= outerCount; i++) {
     const progress = i / outerCount;
@@ -137,7 +137,7 @@ export function traceWindSpiralStrand(ask: WindSpiralAsk): WindSpiralStrand {
     const flattenToEcliptic = 1 - smoothStep(0, 0.65, progress);
     const sinLat = releaseSinLat * flattenToEcliptic + 0.025 * gustAmp * Math.sin(23 * progress);
     const cosLat = Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
-    const spiralPt: Vec3 = [
+    const spiralPt: V3 = [
       radiusRadii * cosLat * Math.cos(spiralAz),
       radiusRadii * cosLat * Math.sin(spiralAz),
       radiusRadii * sinLat,

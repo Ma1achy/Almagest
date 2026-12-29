@@ -44,5 +44,5 @@ describe('climate fields', () => {
       const airlessHost = host.source.host({ ...host.address, body: airless.id });
       expect(readField(fieldOf('planet.seasonWarmth'), fieldSite(airlessHost, { dir }))).toBeNull();
     }
-  }, 240000);
+  }, 60000);
 });

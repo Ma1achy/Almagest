@@ -3,7 +3,6 @@ import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../core/frames';
 import { viewAxes } from '../core/view-axes';
 import { DEEPEST } from '../universe/hosts';
 import type { FlatSpace } from './flat-scene';
-import { webMarkAddress } from './web-mark-address';
 import { mpcToMetres, STANDS_SLOT, type WebCell, type WebNode, type WebTree } from './web-tree';
 import type { Cell, Eye, WorldLevel } from './world-level';
 
@@ -293,7 +292,6 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     selection.chosenCells.push(item);
     selection.levels[item.level] = ++this.levelCounts[item.level]!;
 
-    out.beside?.push({ address: item.address, words: built.words, inline: !sent, galaxy: row => webMarkAddress(this.tree, item, row) });
     if (!sent) {
       const dst = out.marks;
       const start = dst.count * dst.stride;

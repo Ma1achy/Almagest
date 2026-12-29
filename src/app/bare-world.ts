@@ -1,10 +1,10 @@
+import { addressOf } from '../session/galaxy-scene';
 import type { BareSession } from '../session/bare/session';
 import type { SavedWorldView } from '../session/world-face';
 import type { PageWorld } from '../ui/page-world';
-import { savesOf } from '../ui/saves-door';
 import { FIRST, fromFile, randomSeed, STARTING, toFile, Universes, type Made } from '../ui/universes';
 import { NONE } from '../universe/common';
-import { failed, succeeded, type Result } from '../core/result';
+import { attempt, failed, succeeded, type Result } from '../core/result';
 import { heard } from '../core/spawn';
 import { validMoment } from '../universe/clock';
 import type { SaveFault } from '../names/save-fault';
@@ -36,8 +36,12 @@ export class BareWorld implements PageWorld {
   madeHere(): Made | undefined {
     return this.shelf.list.find(made => made.id === this.entered && made.seed === this.universe);
   }
-  private address() { return this.session.address || this.query.get('at'); }
-  name() { return this.address() ?? 'Opening'; }
+  private address(): string | null {
+    const eye = this.session.flat?.answer?.reading.eye.address;
+    if (eye && attempt(() => addressOf(eye), () => ({ kind: 'not a galaxy' })).ok) return eye;
+    return this.query.get('at');
+  }
+  name() { return this.session.flat?.answer?.reading.eye.address ?? 'Opening'; }
 
   saved(): SavedWorldView {
     const at = this.address(), eye = this.pending ?? eyeOf(this.session), time = String(this.session.clock.now);
@@ -94,7 +98,7 @@ export class BareWorld implements PageWorld {
     const made = this.shelf.of(id);
     if (!made) return failed({ kind: 'no such save' });
     this.entered = made.id;
-    if (made.last) this.restore(made.last); else heard(this.begin(made.seed), 'The universe could not be opened');
+    if (made.last) this.restore(made.last); else void this.begin(made.seed);
     return succeeded({ reloads: this.leaving });
   }
 
@@ -114,10 +118,4 @@ export class BareWorld implements PageWorld {
     this.session.camera.azDeg += DRIFT_DEG_PER_S * seconds;
     this.session.markDirty();
   }
-}
-
-export function openBareWorld(session: BareSession, query: URLSearchParams, store: Pick<Storage, 'getItem' | 'setItem'> | undefined, go: (query: string) => void) {
-  const world = new BareWorld(session, query, store, go);
-  savesOf.set(session, world);
-  return world;
 }

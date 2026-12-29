@@ -1,5 +1,5 @@
 export type Path = readonly (string | number)[];
-export type RecordKind = 'world' | 'creature' | 'plant' | 'building' | 'people' | 'machine' | 'mover';
+export type RecordKind = 'world' | 'creature' | 'building' | 'people' | 'machine' | 'mover';
 export type Tint = readonly [red: number, green: number, blue: number];
 
 interface Hanging { readonly group?: string; readonly hangs?: number }
@@ -17,7 +17,7 @@ export const CAUSES = { warmth: 'K', pull: 'm/s2', air: 'Pa', light: 'W/m2', wat
 export type Cause = keyof typeof CAUSES;
 export type Span = readonly [least: number, bestFrom: number, bestTo: number, most: number];
 export type Imagined = 'life' | 'peoples';
-export type Where = 'ground' | 'sea' | 'cloud' | 'star' | 'space';
+export type Where = 'ground' | 'cloud' | 'star' | 'space';
 export interface Place { readonly where?: Where; readonly causes: Readonly<Partial<Record<Cause, number>>>; readonly imagined: readonly Imagined[] }
 
 export interface Original {

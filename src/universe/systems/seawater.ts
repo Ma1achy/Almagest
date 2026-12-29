@@ -1,4 +1,3 @@
-import * as det from '../det';
 import { atomicMassU as mass, totalMass, type Inventory } from '../elements';
 import type { Gases } from './sea-air';
 
@@ -27,8 +26,8 @@ export function seawater(water: Inventory, rock: Inventory, deep: Inventory, gas
   const sea = { ...water }, crust = { ...rock }, mantle = { ...deep };
   // source: White & Blum weathering activation energy (land/history/laws), chloride residence ~100 Myr
   // (from memory, leaching timescale prior), halite saturation about 0.36 kg/kg water at 25 C.
-  const rate = det.exp(-60000 / 8.314462618 * (1 / temperatureK - 1 / 283));
-  const exposed = -det.expm1(-ageGyr * rate / .1);
+  const rate = Math.exp(-60000 / 8.314462618 * (1 / temperatureK - 1 / 283));
+  const exposed = -Math.expm1(-ageGyr * rate / .1);
   const salt = Math.min(exposed * crust.Na / mass.Na, exposed * crust.Cl / mass.Cl, .36 * waterKg / (mass.Na + mass.Cl));
   for (const e of ['Na', 'Cl'] as const) {
     sea[e] = Math.min(crust[e], salt * mass[e]);
@@ -39,11 +38,11 @@ export function seawater(water: Inventory, rock: Inventory, deep: Inventory, gas
   // source: Sander Henry constants at 298 K and temperature slopes (from memory), mol/kg/atm.
   // Ideal dilute calcite equilibrium, K1, K2, Kw, Ksp at 25 C (Stumm & Morgan, from memory).
   const atm = pressurePa / 101325, inverse = 1 / temperatureK - 1 / 298.15;
-  const co2 = .034 * det.exp(2400 * inverse) * (gases.co2 ?? 0) * atm;
-  const o2 = .0013 * det.exp(1500 * inverse) * (gases.o2 ?? 0) * atm;
+  const co2 = .034 * Math.exp(2400 * inverse) * (gases.co2 ?? 0) * atm;
+  const o2 = .0013 * Math.exp(1500 * inverse) * (gases.o2 ?? 0) * atm;
   const maxCa = exposed * crust.Ca * 1000 / (mass.Ca * waterKg);
   const ions = (pH: number) => {
-    const h = det.pow(10, -pH), bicarbonate = 4.45e-7 * co2 / h, carbonate = 4.69e-11 * bicarbonate / h;
+    const h = 10 ** -pH, bicarbonate = 4.45e-7 * co2 / h, carbonate = 4.69e-11 * bicarbonate / h;
     const calcium = Math.min(maxCa, 3.3e-9 / carbonate);
     return { calcium, carbonate, carbon: co2 + bicarbonate + carbonate, charge: h + 2 * calcium - bicarbonate - 2 * carbonate - 1e-14 / h };
   };

@@ -7,7 +7,7 @@ const drawn = page => page.evaluate(async () => { await window.almagest.ask(['vi
 export async function barePage({ page, chip, size, url, flags, close, state, lock, browser }, tools) {
   await page.setViewportSize(size);
   if (!chip) await page.addInitScript({ content: await tools.offscreen() });
-  const host = { ...await tools.published(page, url, flags, close), profiled: page };
+  const host = await tools.published(page, url, flags, close);
   if (!chip) return host;
   const costs = () => page.evaluate(async () => { await globalThis.paced.idle(); return globalThis.paced.costs(true); });
   await tools.probe(async scale => {

@@ -2,7 +2,7 @@ import { bodyOf } from '../engine/solid/visitor';
 import { along, aside, cross, sub, unit, type V3 } from '../engine/solid/vec';
 import type { Feet } from '../engine/solid/feet';
 import type { Touch } from '../engine/solid/space';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { Fill } from './flat-canvas';
 import { ink } from './screen';
 import { usage } from './verbs.mjs';
@@ -10,7 +10,7 @@ import { usage } from './verbs.mjs';
 const sweeps = new WeakMap<Feet,{fromM:V3; wayM:V3; touch:Touch|undefined}>();
 
 function standing(e: Engine) {
-  const feet = e.footing, who = feet?.['who'];
+  const feet = e['feet'], who = feet?.['who'];
   if (!feet || !who || !e.walking) usage('Walk on a solid world before inspecting collisions');
   return {feet,who,space:feet['space']};
 }

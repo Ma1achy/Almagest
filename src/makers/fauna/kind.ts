@@ -2,7 +2,7 @@
 import { mat3ToQuat } from '../../core/camera';
 import { stream } from '../../core/stream';
 import { worldKind, type Item, type Kind, type Made, type Quat } from '../../engine/kind';
-import type { RowSpec } from '../../core/row-spec';
+import type { RowSpec } from '../../engine/rows';
 import { materialRow, type MaterialRow } from '../../core/matter-types';
 import { limbs } from './plans/anatomy';
 import { stand } from './beasts/bones';

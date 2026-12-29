@@ -650,7 +650,7 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
   {
     id: 'dead leaf', kind: 'plant', bonding: 'organic', elements: EL_CELLULOSE, elementsSource: SRC_LIVING,
     densityKgM3: 400, grainDensityKgM3: 1400, bodySource: SRC_LIVING, youngPa: 5e8, poisson: 0.35, lossFactor: 0.08, flowResistancePaSM2: 4e4,
-    bed: { bearingPa: 2e4, pieceM: 4e-2, tears: true }, pullPa: 8e6, pushPa: 5e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1600, inertiaJm2Ks05: 300, thermalSource: SRC_LIVING,
+    bed: { bearingPa: 2e4, pieceM: 4e-2 }, pullPa: 8e6, pushPa: 5e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1600, inertiaJm2Ks05: 300, thermalSource: SRC_LIVING,
     wavelengthUm: ROCK_GRID_UM, sent: [0.035, 0.055, 0.115, 0.21, 0.42, 0.52, 0.45, 0.30, 0.05], index: 1.5, opticsSource: SRC_PRIOR,
     grainM: 8e-5, permittivity: 2.4, lossTangent: 0.03, radioSource: SRC_RADIO,
   },

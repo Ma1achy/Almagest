@@ -3,7 +3,6 @@
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
  * Axes are right-handed here, the system's plane square to z; place.ts turns them into the scene's, which are left-handed.
  */
-import * as det from '../det';
 import { byName, childOf } from '../../core/chain';
 import type { Gone } from './remnant';
 import type { Compact } from './compact';
@@ -89,7 +88,7 @@ export function periodOf(s: StarSystem, id: string): number {
 export const kepler3 = (a: number, mass: number) => 2 * Math.PI * Math.sqrt(a * a * a / (G * mass));
 /** The shortest day of a heap held by its own pull alone, s: a round over its equator. Faster, it flies apart: some 2.2 h for rock, 4.7 for light ice. Bodies under 200 m can be one piece and turn faster. */
 export const shortestDay = (mass: number, radius: number) => kepler3(radius, mass);
-export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * det.whole(b.temperature, 4);
+export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * b.temperature ** 4;
 export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
 export const gravity = (b: Pick<Body, 'mass' | 'radius'>) => G * b.mass / (b.radius * b.radius);
 /** Stars under a body or pair. */

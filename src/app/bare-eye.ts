@@ -3,7 +3,7 @@ import { attempt } from '../core/result';
 import type { BareSession } from '../session/bare/session';
 import type { Vec3 } from '../core/frames';
 
-const CAMERA = ['mode', 'azDeg', 'inclDeg', 'paDeg', 'orbitDistance', 'zoom', 'panGal', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed'] as const;
+const CAMERA = ['mode', 'azDeg', 'inclDeg', 'zoom', 'panGal', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed'] as const;
 type Held = Partial<Pick<CameraState, typeof CAMERA[number]>>;
 export interface Eye {
   camera: Held;
@@ -27,7 +27,6 @@ export function readEye(text: string | null): Eye | undefined {
   const camera: Record<string, unknown> = {};
   for (const k of CAMERA) {
     const v: unknown = x.camera[k];
-    if (k === 'orbitDistance' && !(typeof v === 'number' && v > 0)) continue;
     if (k === 'mode' ? v === 'orbit' || v === 'fly' : k === 'panGal' || k === 'flyPos' ? numbers(v, 3) : k === 'flyQuat' ? numbers(v, 4) : Number.isFinite(v)) camera[k] = v;
   }
   if (!x.star) return { camera };
@@ -38,7 +37,6 @@ export function readEye(text: string | null): Eye | undefined {
 
 export function holdEye(session: BareSession, eye: Eye): void {
   if (session.travel && !eye.star) session.leave();
-  if (eye.camera.mode === 'orbit' && eye.camera.zoom !== undefined) session.camera.orbitDistance = eye.camera.orbitDistance;
   Object.assign(session.camera, structuredClone(eye.camera), { place: undefined });
   session.markDirty();
 }

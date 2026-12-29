@@ -1,6 +1,5 @@
-import { BALL_FLOATS, BallRows } from './ball-rows';
-import type { BodyFrame } from './body-frame';
-import type { TracePart } from './trace-part.gpu';
+import { BALL_FLOATS, BallRows, type BodyFrame } from './frame';
+import type { TracePart } from './parts';
 import tables from './shaders/tables.wgsl?raw';
 import { plainWgsl, wgslPart, withWgslPart } from '../gpu/wgsl-modules';
 

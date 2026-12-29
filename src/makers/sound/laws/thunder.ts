@@ -3,7 +3,7 @@ import type { Making } from '../making';
 import { amplitudeLossAt, impedance, type SoundMedium } from '../medium';
 import { heardEvents } from '../schedule';
 import { drawFour, TWO_PI } from '../time';
-import { blast, PULSE_LENGTHS, PUSH_SQUARE } from './crackle';
+import { blast, PULSE_LENGTHS } from './crackle';
 
 export interface Bolt { readonly channelM: number; readonly distanceM: number; readonly energyJPerM: number }
 export interface Clap { readonly delayS: number; readonly pushS: number; readonly riseS: number; readonly loudPa: number }
@@ -11,6 +11,8 @@ export interface Clap { readonly delayS: number; readonly pushS: number; readonl
 const PIECES = 48;
 // source: Holmes, Brook, Krehbiel and McCrory 1971, JGR 76, 2106: 0.18 % of a flash goes into thunder.
 const HEARD_SHARE = 0.0018;
+// source: mean over time of the square of a Friedlander push of length T, for a peak of 1: T / 4.
+const PUSH_SQUARE = 0.25;
 
 // source: Few 1969, JGR 74, 6926: a crooked channel as a string of shocks whose sound is loudest at 0.63 c sqrt(P / E) near by. That the push grows with the way as below is PRIOR, set so that thunder a kilometre off is loudest at 50 to 200 Hz.
 const nearPushS = (bolt: Bolt, medium: SoundMedium) => Math.sqrt(bolt.energyJPerM / medium.pressurePa) / (TWO_PI * 0.63 * medium.soundMps);
@@ -31,7 +33,7 @@ export function clapsOf(bolt: Bolt, medium: SoundMedium, seed: number): Clap[] {
 export function renderThunder(m: Making, kind: SoundEventKind): void {
   const { channelM = 3200, distanceM = 1200, energyJPerM = 4e4 } = m.numbers, farthestM = Math.hypot(distanceM + 0.55 * channelM, 0.55 * channelM, 1.3 * channelM);
   for (const { event, startsAt } of heardEvents(m, kind, farthestM / m.medium.soundMps + 2)) {
-    for (const clap of clapsOf({ channelM, distanceM, energyJPerM: energyJPerM * event.energyOverMean }, m.medium, event.seed)) {
+    for (const clap of clapsOf({ channelM, distanceM, energyJPerM: energyJPerM * event.energy }, m.medium, event.seed)) {
       const at = startsAt + Math.round(clap.delayS * m.sampleRateHz), from = Math.max(0, at), to = Math.min(m.out.length, at + Math.floor(PULSE_LENGTHS * clap.pushS * m.sampleRateHz));
       for (let i = from; i < to; i++) m.out[i]! += clap.loudPa * blast((i - at) / m.sampleRateHz, clap.pushS, clap.riseS);
     }

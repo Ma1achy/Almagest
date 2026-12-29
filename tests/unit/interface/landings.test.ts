@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { LANDINGS } from '../../../src/ui/places';
 import { KINDS } from '../../../src/kinds/index';
-import { heightsOf, world } from '../../../src/kinds/planet/land/relief';
+import { heightsOf } from '../../../src/engine/body/arrive';
+import { world } from '../../../src/kinds/planet/land/relief';
 import { STEEP, growthOf, slopeAt } from '../../../src/makers/flora/sites/grown';
 import { faceOf } from '../../../src/core/cube';
 import { globeOf } from '../../../src/kinds/planet/living/relief';

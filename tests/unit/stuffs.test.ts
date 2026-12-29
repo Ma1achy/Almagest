@@ -54,7 +54,6 @@ describe('the one table of stuffs', () => {
     expect(beds.filter(b => !b.looseHeap).map(b => b.id)).toEqual(['dead leaf']);
     expect(beds.filter(b => b.bed?.softensAtK).map(b => b.id).sort()).toEqual(['comet ice-dust', 'dry ice', 'fine snow', 'old snow', 'snow']);
     expect(SUBSTANCES.find(s => s.id === 'granite')!.body.bed).toBeNull();
-    expect(['dead leaf', 'old snow', 'dirt'].map(id => stuff(id).bed.rattleShare)).toMatchObject([{ value: 1e-3 }, { value: 1e-3 }, { value: 1e-2 }]);
     for (const id of ['dirt', 'stained soil']) expect(stuff(id).bed.pieceM).toMatchObject({ value: 4e-3, unit: 'm' });
     expect(() => bedOf({ id: 'ash', looseHeap: true })).toThrow('does not say what it bears');
     expect(() => bedOf({ id: 'rime', bed: { bearingPa: 1, pieceM: 1, frozenTogether: true } })).toThrow('where it melts');

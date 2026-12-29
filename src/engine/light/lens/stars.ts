@@ -1,6 +1,6 @@
 /** The pass that places single stars, with a hole that bends their light in it (engine/light/lens/shaders/stars.wgsl): each is moved to where it is seen before it is put in a tile, so no tile misses it. */
 import starsWgsl from './shaders/stars.wgsl?raw';
-import { withPart, type MarkedPart } from '../../shader-part';
+import { withPart, type MarkedPart } from '../../volume/marks';
 
 export const STAR_BEND_BINDING = 10, STAR_BEND_BYTES = 560;
 const part: MarkedPart = {

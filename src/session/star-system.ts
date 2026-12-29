@@ -33,7 +33,7 @@ import { isGassy } from '../universe/systems/gassy';
 import { systemMap, type SystemMap } from './system-map';
 import { bodyOf, gravity, type Spec, type StarSystem, type V3 } from '../universe/systems/record';
 import type { StarAt } from '../names/where';
-import type { PageSession as RendererSession } from './page-session';
+import type { RendererSession } from './renderer-session';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from './star';
 export { type HeldStar } from './star';
 import { bentScene, readBent } from '../engine/light/lens/places';
@@ -100,7 +100,7 @@ export class StarSystemHost {
     this.build();
     this.session.renderer.prepareBodies?.();
   }
-  get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
+  get edits(): Edits { return this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.saved) this.build(); } }

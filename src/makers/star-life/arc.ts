@@ -1,11 +1,10 @@
 import { PHYSICS, cellShadowM2, driveLobePerSr, FIRST_PASS_CELL } from './constants';
 import { PcgGenerator, clampRange, linearInterp, smoothStep } from './random';
-import { KEPT, PLACES, POINTS, WAY, type Strand } from './strand';
 import { starFieldPacked } from '../field/star-law';
-import type { ArcMagneticField, Vec3 } from './surface-noise';
+import type { ArcMagneticField, V3 } from './surface-noise';
 import { makeCloths, type Cloths } from './veil';
 
-export type { Vec3 } from './surface-noise';
+export type { V3 } from './surface-noise';
 
 export interface ArcAsk {
   readonly field: ArcMagneticField;
@@ -24,7 +23,10 @@ export interface ArcAsk {
   readonly wide?: number;
 }
 
-// source: cloud/star-life arc.py, three traveling density wave periods in days.
+// source: cloud/star-life arc.py strand discretization (520 samples, decimated by 3 to 174 control points) and three traveling density wave periods in days.
+export const PLACES = 520;
+export const KEPT = 3;
+export const POINTS = (PLACES - 1) / KEPT + 1;
 export const SHADOW = cellShadowM2(FIRST_PASS_CELL);
 export const LUMPS = [[1.9, 0.55], [0.47, 0.45], [0.16, 0.30]] as const;
 export const LUMP_MEAN = -0.3;
@@ -32,28 +34,28 @@ export const LUMP_MEAN = -0.3;
 export interface ArcMade {
   readonly points: Float32Array<ArrayBuffer>;
   readonly strands: Float32Array<ArrayBuffer>;
-  readonly at: Vec3;
+  readonly at: V3;
   readonly shine: Float32Array<ArrayBuffer>;
   readonly paths: Cloths['paths'];
   readonly cloths: Cloths['rows'];
   readonly middle: Cloths['middle'];
 }
 
-const dot3 = (left: Vec3, right: Vec3): number => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
-const length3 = (vec: Vec3): number => Math.sqrt(dot3(vec, vec));
+const dot3 = (left: V3, right: V3): number => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+const length3 = (vec: V3): number => Math.sqrt(dot3(vec, vec));
 
-function unit3(vec: Vec3): Vec3 {
+function unit3(vec: V3): V3 {
   const norm = Math.max(length3(vec), 1e-30);
   return [vec[0] / norm, vec[1] / norm, vec[2] / norm];
 }
 
-const cross3 = (left: Vec3, right: Vec3): Vec3 => [
+const cross3 = (left: V3, right: V3): V3 => [
   left[1] * right[2] - left[2] * right[1],
   left[2] * right[0] - left[0] * right[2],
   left[0] * right[1] - left[1] * right[0],
 ];
 
-const addScaled3 = (base: Vec3, scale: number, dir: Vec3): Vec3 => [
+const addScaled3 = (base: V3, scale: number, dir: V3): V3 => [
   base[0] + scale * dir[0],
   base[1] + scale * dir[1],
   base[2] + scale * dir[2],
@@ -69,16 +71,16 @@ export class Lines {
     this.flatPoles = Float64Array.from(starField.poles.flat());
   }
 
-  at(point: Vec3): Vec3 {
+  at(point: V3): V3 {
     return starFieldPacked(this.starField.m, this.starField.rss, this.flatPoles, point[0], point[1], point[2]);
   }
 
-  private twistPoint(initial: Vec3, sign: 1 | -1): Vec3 {
+  private twistPoint(initial: V3, sign: 1 | -1): V3 {
     let current = initial;
     const twists = this.starField.twists;
     for (let idx = 0; idx < twists.length; idx++) {
       const twist = twists[sign < 0 ? idx : twists.length - 1 - idx]!;
-      const axis: Vec3 = [twist[0]!, twist[1]!, twist[2]!];
+      const axis: V3 = [twist[0]!, twist[1]!, twist[2]!];
       const along = dot3(current, axis);
       if (along <= 0) continue;
       const perpSq = Math.max(dot3(current, current) - along * along, 0);
@@ -99,9 +101,9 @@ export class Lines {
     return current;
   }
 
-  line(seedPoint: Vec3, sampleCount: number): { readonly at: Vec3[]; readonly open: boolean } {
+  line(seedPoint: V3, sampleCount: number): { readonly at: V3[]; readonly open: boolean } {
     const start = this.twistPoint(seedPoint, -1);
-    const branches: [Vec3[], Vec3[]] = [[], []];
+    const branches: [V3[], V3[]] = [[], []];
     const closedEnds: [boolean, boolean] = [false, false];
     for (const dirIndex of [0, 1] as const) {
       let cursor = start;
@@ -127,7 +129,7 @@ export class Lines {
     for (let i = 1; i < combined.length; i++) {
       arcLengths.push(arcLengths[i - 1]! + length3(addScaled3(combined[i]!, -1, combined[i - 1]!)));
     }
-    const resampled: Vec3[] = [];
+    const resampled: V3[] = [];
     const totalLength = arcLengths[arcLengths.length - 1]!;
     for (let i = 0, seg = 0; i < sampleCount; i++) {
       const targetS = totalLength * i / (sampleCount - 1);
@@ -139,6 +141,11 @@ export class Lines {
     return { at: resampled, open: !(closedEnds[0] && closedEnds[1]) };
   }
 }
+
+export const WAY = Float64Array.from({ length: PLACES }, (_, i) => {
+  const u = i === PLACES - 1 ? 1 : i / (PLACES - 1);
+  return u < 0.5 ? 0.5 * (2 * u) ** 3 : 1 - 0.5 * (2 - 2 * u) ** 3;
+});
 
 export const hourAt = (wayFraction: number): number =>
   wayFraction < 0.5 ? 0.5 * Math.sqrt(2 * wayFraction) : 1 - 0.5 * Math.sqrt(2 - 2 * wayFraction);
@@ -170,12 +177,23 @@ function randomWaves(gen: PcgGenerator, count: number, modes: number, falloff = 
   return curves;
 }
 
-const strandTangents = (points: readonly Vec3[]): Vec3[] =>
+const strandTangents = (points: readonly V3[]): V3[] =>
   points.map((_, idx) => {
     const prev = points[Math.max(idx - 1, 0)]!;
     const next = points[Math.min(idx + 1, points.length - 1)]!;
     return unit3(addScaled3(next, -1, prev));
   });
+
+export interface Strand {
+  readonly W: V3[];
+  readonly wide: Float64Array;
+  readonly dens: Float64Array;
+  readonly face: V3[];
+  readonly push: Float64Array;
+  readonly phase: V3;
+  readonly own: number;
+  readonly share: number;
+}
 
 export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   const strandCount = outbound ? ask.strands : Math.floor(ask.strands / 2);
@@ -193,10 +211,10 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   const tuftCount = Math.max(Math.floor(strandCount / 34), 3);
   const tuftOwner = makeList(strandCount, () => gen.integer(tuftCount));
   const tuftSpread = makeList(tuftCount, () => Math.exp(drawNormal(0, 0.5)));
-  let roots: Vec3[] = [];
+  let roots: V3[] = [];
   if (outbound) {
     while (roots.length < tuftCount) {
-      const trials = makeList(300, (): Vec3 => unit3([gen.gauss() * 0.34, gen.gauss() * 0.34, gen.gauss() * 0.05 + 1]));
+      const trials = makeList(300, (): V3 => unit3([gen.gauss() * 0.34, gen.gauss() * 0.34, gen.gauss() * 0.05 + 1]));
       roots.push(...trials.filter(dir => {
         const traced = tracer.line(addScaled3([0, 0, 0], 1.0005, dir), 40);
         return traced.open && length3(traced.at[39]!) > 2;
@@ -205,7 +223,7 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   } else {
     const latitudes = makeList(tuftCount, () => drawNormal(0, 0.40));
     const longitudes = makeList(tuftCount, () => ask.planet + drawNormal(0.1, 0.55));
-    roots = latitudes.map((lat, idx): Vec3 => [
+    roots = latitudes.map((lat, idx): V3 => [
       Math.cos(lat) * Math.cos(longitudes[idx]!),
       Math.cos(lat) * Math.sin(longitudes[idx]!),
       Math.sin(lat),
@@ -213,8 +231,8 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   }
   roots = roots.slice(0, tuftCount);
 
-  const footDirs = tuftOwner.map((owner): Vec3 => {
-    const jitter: Vec3 = [drawNormal(0, 0.034), drawNormal(0, 0.034), drawNormal(0, 0.034)];
+  const footDirs = tuftOwner.map((owner): V3 => {
+    const jitter: V3 = [drawNormal(0, 0.034), drawNormal(0, 0.034), drawNormal(0, 0.034)];
     return unit3(addScaled3(roots[owner]!, tuftSpread[owner]!, jitter));
   });
   const footLines = footDirs.map(foot => {
@@ -225,25 +243,25 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
   });
 
   const sign = outbound ? 1 : -1;
-  const poleAxis: Vec3 = [0, 0, 1];
-  const planetPos: Vec3 = [distRadii * Math.cos(ask.planet), distRadii * Math.sin(ask.planet), 0];
+  const poleAxis: V3 = [0, 0, 1];
+  const planetPos: V3 = [distRadii * Math.cos(ask.planet), distRadii * Math.sin(ask.planet), 0];
   const radialToPlanet = unit3(planetPos);
   const tangentOrbit = cross3(poleAxis, radialToPlanet);
 
-  const guideCurves = footLines.map((startChain): { readonly W: Vec3[]; readonly long: number } => {
+  const guideCurves = footLines.map((startChain): { readonly W: V3[]; readonly long: number } => {
     const offOrbit = gen.gauss() * planetRadii * 0.42;
     const offPole = gen.gauss() * planetRadii * 0.42;
     const endPos = addScaled3(addScaled3(planetPos, offOrbit, tangentOrbit), offPole, poleAxis);
     const leavePos = startChain[39]!;
     const leaveTangent = unit3(addScaled3(startChain[39]!, -1, startChain[38]!)).map(
       c => c * distRadii * (outbound ? 0.32 : 0.22),
-    ) as Vec3;
+    ) as V3;
     const arriveTangent = addScaled3(
       addScaled3(addScaled3([0, 0, 0], distRadii * 0.85, radialToPlanet), -sign * distRadii * 0.16, tangentOrbit),
       -distRadii * (outbound ? 0.10 : 0.02),
       poleAxis,
     );
-    const poly: Vec3[] = [...startChain];
+    const poly: V3[] = [...startChain];
     for (let step = 1; step < 260; step++) {
       const t = step / 259;
       const t2 = t * t;
@@ -266,7 +284,7 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
     const coords = [0, 1, 2].map(axis => Float64Array.from(poly, pt => pt[axis]!));
     return {
       long: totalLen,
-      W: Array.from(WAY, (frac): Vec3 => [
+      W: Array.from(WAY, (frac): V3 => [
         linearInterp(frac * totalLen, cumLen, coords[0]!),
         linearInterp(frac * totalLen, cumLen, coords[1]!),
         linearInterp(frac * totalLen, cumLen, coords[2]!),
@@ -289,7 +307,7 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
 
   return guideCurves.map(({ W: baseCurve, long }, idx): Strand => {
     const baseTan = strandTangents(baseCurve);
-    const displaced = baseCurve.map((pt, step): Vec3 => {
+    const displaced = baseCurve.map((pt, step): V3 => {
       const sideA = unit3(cross3(baseTan[step]!, poleAxis));
       const sideB = cross3(baseTan[step]!, sideA);
       const lateralOffset = (axis: 0 | 1): number =>
@@ -323,7 +341,7 @@ export function strands(ask: ArcAsk, outbound: boolean): Strand[] {
       W: displaced,
       wide,
       dens,
-      face: tangents.map((tan, step): Vec3 => (WAY[step]! < turnPoint[idx]! ? [-tan[0], -tan[1], -tan[2]] : tan)),
+      face: tangents.map((tan, step): V3 => (WAY[step]! < turnPoint[idx]! ? [-tan[0], -tan[1], -tan[2]] : tan)),
       push,
       phase: [lumpPhase1[tuftOwner[idx]!]!, lumpPhase2[tuftOwner[idx]!]! + lumpPhase2Jitter[idx]!, lumpPhase3[idx]!],
       own: tuftOwner[idx]!,
@@ -349,14 +367,14 @@ export function lumpAt(
 }
 
 export function farStars(
-  view: { readonly rows: readonly [Vec3, Vec3, Vec3]; readonly focal: number; readonly width: number; readonly height: number },
+  view: { readonly rows: readonly [V3, V3, V3]; readonly focal: number; readonly width: number; readonly height: number },
   seed = 5,
   count = 1200,
   topBrightness = 0.15,
   leastBrightness = 0.004,
 ): Float32Array<ArrayBuffer> {
   const gen = new PcgGenerator(seed);
-  const candidates = makeList(60 * count, (): Vec3 => unit3([gen.gauss(), gen.gauss(), gen.gauss()]));
+  const candidates = makeList(60 * count, (): V3 => unit3([gen.gauss(), gen.gauss(), gen.gauss()]));
   const [right, up, forward] = view.rows;
   const packed: number[] = [];
   const inFrame = candidates.map(dir => {
@@ -375,7 +393,7 @@ export function farStars(
   return Float32Array.from(packed);
 }
 
-export function lineLight(opticalDepthPerRadius: number, shinePerShadowWm2: number, driveFace: Vec3, toObserver: Vec3): number {
+export function lineLight(opticalDepthPerRadius: number, shinePerShadowWm2: number, driveFace: V3, toObserver: V3): number {
   const driveMag = length3(driveFace);
   return driveMag > 0 ? opticalDepthPerRadius * shinePerShadowWm2 * driveMag * driveLobePerSr(dot3(driveFace, toObserver) / driveMag) : 0;
 }

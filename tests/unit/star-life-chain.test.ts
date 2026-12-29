@@ -5,7 +5,7 @@ import { CRUISE_PUSH_MPS2, legInSystem, rapidityOf, voyage } from '../../src/mak
 import { BOOK, bookRate, bookStart, bookSurvival, chooseQuarry, course, grown, infection, outbreak, OWNERS, reachPc, SOL, type Laws, type RuleStar } from '../../src/makers/star-life/rules';
 import { approvedArc, flownAlong, longerThanStraight, placeAt, straightFlightS } from '../../src/makers/star-life/flown';
 import { strands } from '../../src/makers/star-life/arc';
-import { KEPT_ARC_FIELD, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from '../../src/makers/star-life/surface-noise';
 
 const A = C.ASTROPHAGE_CELL, SUN = C.SOLAR, LY = C.PHYSICS.lightYearM, PC = C.PHYSICS.parsecM / LY, GAS = 0.1;
 const withCell = (change: Partial<C.CellKind>): C.CellKind => ({ ...A, ...change });
@@ -100,16 +100,16 @@ describe('the way: the approved arc, flown', () => {
   });
   it('turns nowhere by more than its bound, and slows for its bends', () => {
     for (const { W } of drawn) for (let i = 2; i < W.length; i++) { const [a, b, c] = [W[i - 2]!, W[i - 1]!, W[i]!], p = b.map((v, k) => v - a[k]!), q = c.map((v, k) => v - b[k]!); expect(p.reduce((sum, v, k) => sum + v * q[k]!, 0) / Math.hypot(...p) / Math.hypot(...q)).toBeGreaterThan(Math.cos(65 * Math.PI / 180)); }
-    const circle = flownAlong(Array.from({ length: 2000 }, (_, i): Vec3 => [100 * Math.cos(i / 1000), 100 * Math.sin(i / 1000), 0]), SUN.radiusM);
+    const circle = flownAlong(Array.from({ length: 2000 }, (_, i): V3 => [100 * Math.cos(i / 1000), 100 * Math.sin(i / 1000), 0]), SUN.radiusM);
     near(Math.max(...circle.speedMps), Math.sqrt(CRUISE_PUSH_MPS2 * 100 * SUN.radiusM), 0.02);
   });
   it('slows ahead of a bend between two straight runs', () => {
     const QUARTER = Math.PI / 2, WIDE = 20, run = Array.from({ length: 400 }, (_, i) => i / 2);
-    const bend = flownAlong([...run.map((x): Vec3 => [x - 200, 0, 0]), ...Array.from({ length: 64 }, (_, i): Vec3 => [WIDE * Math.sin(i / 64 * QUARTER), WIDE * (1 - Math.cos(i / 64 * QUARTER)), 0]), ...run.map((y): Vec3 => [WIDE, WIDE + y, 0])], SUN.radiusM);
+    const bend = flownAlong([...run.map((x): V3 => [x - 200, 0, 0]), ...Array.from({ length: 64 }, (_, i): V3 => [WIDE * Math.sin(i / 64 * QUARTER), WIDE * (1 - Math.cos(i / 64 * QUARTER)), 0]), ...run.map((y): V3 => [WIDE, WIDE + y, 0])], SUN.radiusM);
     near(bend.speedMps[432]!, Math.sqrt(CRUISE_PUSH_MPS2 * WIDE * SUN.radiusM), 0.02);
     expect(Math.max(...bend.speedMps)).toBeGreaterThan(1.5 * bend.speedMps[432]!);
   });
-  it('a straight line takes twice the root of way over push', () => { const line = flownAlong(Array.from({ length: 400 }, (_, i): Vec3 => [i, 0, 0]), SUN.radiusM); near(line.durationS, 2 * Math.sqrt(399 * SUN.radiusM / CRUISE_PUSH_MPS2), 0.002); });
+  it('a straight line takes twice the root of way over push', () => { const line = flownAlong(Array.from({ length: 400 }, (_, i): V3 => [i, 0, 0]), SUN.radiusM); near(line.durationS, 2 * Math.sqrt(399 * SUN.radiusM / CRUISE_PUSH_MPS2), 0.002); });
   it('the round takes its days from those strands', () => { const r = cycleOf(A); expect([r.flight, r.flightBack]).toEqual([longerThanStraight().out, longerThanStraight().back].map(k => k * straightFlightS(0.723 * C.PHYSICS.astronomicalUnitM) / 86400)); expect(r.flight).toBeGreaterThan(r.flightBack); });
 });
 

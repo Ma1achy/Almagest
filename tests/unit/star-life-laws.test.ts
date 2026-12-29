@@ -83,7 +83,7 @@ import {
   starLifeRegisterFields,
 } from '../../src/makers/star-life/debug';
 import { drawStarLifeDebug, starLifeWorldMaps } from '../../src/engine/star-life/debug-draw';
-import { KEPT_ARC_FIELD, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from '../../src/makers/star-life/surface-noise';
 import { course, infection, OWNERS, PORTED, SOL, survive } from '../../src/makers/star-life/rules';
 
 const SUN_HOST: StarHost = {
@@ -207,7 +207,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
     let infectedStars = 0;
     const totalSurveyed = 120;
     for (let i = 0; i < totalSurveyed; i++) {
-      const posPc: Vec3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
+      const posPc: V3 = [(i % 10) * 140 - 600, Math.floor(i / 10) * 140 - 600, (i % 3 - 1) * 90];
       const res = starLifeFaceAt({
         galaxySeed: 17,
         starPositionPc: posPc,
@@ -309,7 +309,7 @@ describe('star-life laws, Part-3 physics, compositional designs and LODs', () =>
   });
 
   it('comes to a star from a star that is there, never from one that is not', () => {
-    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i, worlds: SUN_HOST.worlds.map(w => ({ ...w, n2Share: 0 })) }, positionPc: [(i % 4) * 2, (i >> 2) * 2, 0] as Vec3 }));
+    const stars = Array.from({ length: 24 }, (_, i) => ({ host: { ...SUN_HOST, starSeed: 5000 + i, worlds: SUN_HOST.worlds.map(w => ({ ...w, n2Share: 0 })) }, positionPc: [(i % 4) * 2, (i >> 2) * 2, 0] as V3 }));
     let reached = 0;
     for (let galaxySeed = 0; galaxySeed < 400 && reached < 3; galaxySeed++) for (const [i, one] of stars.entries()) {
       const neighbours = stars.filter((_, k) => k !== i), ask = { galaxySeed, starPositionPc: one.positionPc, host: one.host, neighbours, neighboursWithinPc: NEIGHBOURS_NEEDED_PC, moment: steps(9000 * PHYSICS.julianYearS), how: MOST };

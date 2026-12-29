@@ -358,7 +358,7 @@ export const EXTRA_STUFF_SEEDS: readonly StuffSeed[] = [
   {
     id: 'thatch', kind: 'plant', bonding: 'organic', formula: 'C6 H10 O5', elements: formulaElements('C6 H10 O5'), elementsSource: SRC_BUILT,
     densityKgM3: 240, grainDensityKgM3: 1450, looseHeap: true, bodySource: SRC_BUILT, youngPa: 2e8, poisson: 0.25, lossFactor: 0.18, flowResistancePaSM2: 2e4,
-    bed: { bearingPa: 2e4, pieceM: 4e-2, tears: true }, pullPa: 1.5e6, pushPa: 4e5, strengthSource: SRC_BUILT, heatHeldJKgK: 1600, heatLedWMK: 0.07, thermalSource: SRC_BUILT,
+    bed: { bearingPa: 2e4, pieceM: 4e-2 }, pullPa: 1.5e6, pushPa: 4e5, strengthSource: SRC_BUILT, heatHeldJKgK: 1600, heatLedWMK: 0.07, thermalSource: SRC_BUILT,
     wavelengthUm: ROCK_GRID_UM, sent: [0.06, 0.09, 0.14, 0.185, 0.32, 0.42, 0.38, 0.26, 0.05], index: 1.50, opticsSource: SRC_BUILT,
     grainM: 4e-3, permittivity: 1.45, lossTangent: 0.02, radioSource: SRC_RADIO,
   },

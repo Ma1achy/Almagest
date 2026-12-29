@@ -19,12 +19,17 @@ import { FOAM_ROWS, WIND_ROWS } from './compose';
 import { FOAM_PAGES, foamRows, levelsOf, LivingFoam, type Levels } from './foam';
 import { A, eastOf, readAt, type Globe } from './globe';
 import type { Planet } from './record';
-import { seaPlan, windPage, OLD_WATER, type WavePlane } from './sea';
+import { seaPlan, windPage } from './sea';
 
 const files = { 'sea-common.wgsl': common, 'sea-fft.wgsl': fft, 'sea-mips.wgsl': mips, 'sea-patch.wgsl': patch }, code = (n: keyof typeof files) => resolveWgslModule(n, files);
 const HOUR = 3600n << 32n;
+/** The old pictures' own sea (core/water `SEA`). */
+const OLD_WATER = { chl: 0.12, silt: 0, chalk: 0, cdom: 0 };
 /** Waves are drawn below this height, km: from higher up none is as wide as a pixel. */
 const HIGHEST_KM = 60, STEP_KM = 6;
+
+/** The plane the waves are worked out in: its ways (view axes), the eye's place on it (m), and the wind there: steady and gusty strength (m/s), and its way. */
+export interface WavePlane { east: V3; north: V3; at: [number, number]; wind: [number, number, number, number] }
 
 export class LivingWaves {
   /** Other textures than before: bind again. */

@@ -17,21 +17,21 @@ import { evenly } from './mat';
 import { ASTROPHAGE_PARTICLE, particleCountsOf } from './particles';
 import { crowdAt, crowdDepth, LAND } from './quarry';
 import { spreadToStarAt, type PlacedHost, type SpreadFault, type StarSpreadAsk } from './spread';
-import { KEPT_ARC_FIELD, type Vec3 } from './surface-noise';
+import { KEPT_ARC_FIELD, type V3 } from './surface-noise';
 import { traceWindSpiralStrand } from './wind-spiral';
 import { strands as strandsOf } from './arc';
 import { approvedArc, straightFlightS } from './flown';
 
 export interface DebugCoverMark {
-  readonly positionM: Vec3;
+  readonly positionM: V3;
   readonly coverShare01: number;
   readonly diameterM: number;
   readonly deck: 'upper-hungry' | 'lower-fed';
 }
 
 export interface DebugArcSegment {
-  readonly fromM: Vec3;
-  readonly toM: Vec3;
+  readonly fromM: V3;
+  readonly toM: V3;
   readonly kind: 'outbound' | 'inbound' | 'field-line';
   readonly petrovaPowerW: number;
 }
@@ -40,7 +40,7 @@ export interface StarLifeDebugOverlay {
   readonly stage: Stage;
   readonly coverMarks: readonly DebugCoverMark[];
   readonly arcSegments: readonly DebugArcSegment[];
-  readonly quarryMark: { readonly positionM: Vec3; readonly opticalDepth: number; readonly radiusM: number } | null;
+  readonly quarryMark: { readonly positionM: V3; readonly opticalDepth: number; readonly radiusM: number } | null;
   readonly label: string;
 }
 
@@ -90,8 +90,8 @@ export function buildStarLifeDebugOverlay(options: {
     const quarryWorld = host.worlds[face.sourceWorld.index]!;
     const angle = options.planetAngleRad ?? 0;
     const orbitM = quarryWorld.orbitAu * PHYSICS.astronomicalUnitM;
-    const radii = (points: readonly Vec3[], kind: DebugArcSegment['kind'], petrovaPowerW: number) => {
-      const inM = points.map(([x, y, z]): Vec3 => [x * host.radiusM, y * host.radiusM, z * host.radiusM]);
+    const radii = (points: readonly V3[], kind: DebugArcSegment['kind'], petrovaPowerW: number) => {
+      const inM = points.map(([x, y, z]): V3 => [x * host.radiusM, y * host.radiusM, z * host.radiusM]);
       inM.slice(1).forEach((toM, i) => arcSegments.push({ fromM: inM[i]!, toM, kind, petrovaPowerW }));
     };
     const { arc } = face, yearDays = 2 * Math.PI * Math.sqrt(orbitM ** 3 / (PHYSICS.gravitationM3KgS2 * host.massKg)) / PHYSICS.dayS, straightS = straightFlightS(orbitM);
@@ -244,7 +244,7 @@ export interface StarLifeRegisterField {
   readonly unit: string;
   readonly low: number;
   readonly high: number;
-  read(direction: Vec3): number;
+  read(direction: V3): number;
 }
 
 export function starLifeRegisterFields(
@@ -334,7 +334,7 @@ const ALLOWED_VERB_ACTIONS = ['inspect', 'why', 'timeline', 'particle'] as const
 export function runStarLifeVerb(request: {
   readonly action?: string;
   readonly galaxySeed: number;
-  readonly starPositionPc: Vec3;
+  readonly starPositionPc: V3;
   readonly host: StarHost;
   readonly neighbours?: readonly PlacedHost[];
   readonly neighboursWithinPc?: number;

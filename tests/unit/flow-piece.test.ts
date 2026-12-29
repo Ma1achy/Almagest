@@ -2,8 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../../src/core/camera';
 import { catalogueKey } from '../../src/engine/renderer';
-import { clearance, flowPrim, flowRecord, type FlowPiece } from '../../src/engine/volume/flow';
-import { flowPoint, placeFlow, seededJets, type FlowHead } from '../../src/engine/volume/placed-flow';
+import { clearance, flowPoint, flowPrim, flowRecord, placeFlow, seededJets, type FlowHead, type FlowPiece } from '../../src/engine/volume/flow';
 import { attachPrims } from '../../src/engine/volume/prims';
 import { VtTree } from '../../src/engine/volume/tree';
 import { defaultSessionState } from '../../src/session/renderer-session';

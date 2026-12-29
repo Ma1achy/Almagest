@@ -5,7 +5,6 @@ import { onlyOf, type EventStream } from './events';
 import { lawOf } from './laws';
 import type { Numbers, SoundSolid } from './making';
 import type { SoundMedium } from './medium';
-import { STANDARD_GRAVITY_MS2 } from './power';
 import { causesOf, numbersOf, type NoSuchCause, type OutsideRange, type SoundRecord } from './records/form';
 import { drawFour, sampleAt } from './time';
 
@@ -16,7 +15,6 @@ export interface Asked {
   readonly count: number;
   readonly sampleRateHz: number;
   readonly medium: SoundMedium | null;
-  readonly gravityMs2?: number;
   readonly causes?: Numbers;
   readonly stuffs?: Readonly<Record<string, SoundSolid>>;
   readonly events?: EventStream;
@@ -24,7 +22,7 @@ export interface Asked {
 export interface Heard { readonly pressurePa: Float32Array; readonly atM: number; readonly wayIncluded: boolean }
 
 export function renderRecord(record: SoundRecord, asked: Asked): Result<Heard, NoSuchCause | OutsideRange | NoStuff> {
-  const { seed, start, count, sampleRateHz, medium, gravityMs2 = STANDARD_GRAVITY_MS2, stuffs = {}, events } = asked, given = causesOf(record, asked.causes ?? {});
+  const { seed, start, count, sampleRateHz, medium, stuffs = {}, events } = asked, given = causesOf(record, asked.causes ?? {});
   if (!given.ok) return given;
   const missing = record.parts.flatMap(p => [p.struck, p.striker]).find(slot => slot !== undefined && !stuffs[slot]);
   if (missing) return failed({ kind: 'no-stuff', record: record.id, slot: missing });
@@ -35,7 +33,7 @@ export function renderRecord(record: SoundRecord, asked: Asked): Result<Heard, N
     record.parts.forEach((part, i) => {
       const numbers = numbersOf(part, causes), out = new Float32Array(count);
       lawOf(part.law).render({ out, startSample, sampleRateHz, medium, seed: stream(seed, 'sound.part', i), shape: part.shape ?? 'plate',
-        numbers: { gravityMs2, ...numbers, phase: (numbers.phase ?? 0) + own }, events: events && part.on && onlyOf(part.on, events),
+        numbers: { ...numbers, phase: (numbers.phase ?? 0) + own }, events: events && part.on && onlyOf(part.on, events),
         struck: part.struck === undefined ? undefined : stuffs[part.struck], striker: part.striker === undefined ? undefined : stuffs[part.striker] }, part.on ?? 'strike');
       for (let k = 0; k < count; k++) pressurePa[k]! += out[k]!;
     });

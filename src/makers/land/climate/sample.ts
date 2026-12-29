@@ -167,16 +167,6 @@ function readMonth(arrs: readonly Float32Array[], m0: number, m1: number, frac: 
   return v0 + (v1 - v0) * frac;
 }
 
-function soilMonth(sol: ClimateSolution, m0: number, m1: number, frac: number): number {
-  let land = 0, wet = 0;
-  for (let k = 0; k < 4; k++) {
-    const i = _idx[k]!, w = sol.seaMask[i]! < 1 ? _w[k]! : 0;
-    land += w;
-    wet += w * (sol.soilWet[m0]![i]! * (1 - frac) + sol.soilWet[m1]![i]! * frac);
-  }
-  return land > 1e-6 ? sat(wet / land) : 1;
-}
-
 function finerBy(climate: WorldClimate, elevationM: number, finer: FinerMaps | undefined) {
   const { solution: sol, record } = climate;
   const finerK = finer ? finer.seaLevelKelvin - read4(sol.meanSeaLevelK) : 0;
@@ -247,7 +237,7 @@ function sampleCore(
 
   const gust = sat(readMonth(sol.gust, m0, m1, frac));
   const humidity = Math.max(0, readMonth(sol.humidity, m0, m1, frac));
-  const soilWetness = isSea ? 1 : soilMonth(sol, m0, m1, frac);
+  const soilWetness = sat(readMonth(sol.soilWet, m0, m1, frac));
   const cloud = sat(readMonth(sol.cloud, m0, m1, frac));
   const heaps = sat(readMonth(sol.heaps, m0, m1, frac));
   const decks = sat(readMonth(sol.decks, m0, m1, frac));

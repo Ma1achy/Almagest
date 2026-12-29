@@ -164,7 +164,7 @@ export function unknown<Unit extends string>(
   return { known: false, unit, why, source, measured: false };
 }
 
-export interface BedSeed { readonly bearingPa: number; readonly pieceM: number; readonly frozenTogether?: true; readonly tears?: true }
+export interface BedSeed { readonly bearingPa: number; readonly pieceM: number; readonly frozenTogether?: true }
 
 export interface StuffSeed {
   readonly id: string;
@@ -227,14 +227,13 @@ export function poresOf({ densityKgM3, grainDensityKgM3 = densityKgM3 }: StuffSe
   return { grainKgM3, poresFraction: Math.min(0.995, Math.max(0, 1 - densityKgM3 / grainKgM3)) };
 }
 
-// source: PRIOR: the pressure a bed gives way under, the size of what breaks free of it, and the share of a break's work that sets that swinging, less where the work breaks bonds, in grains frozen together and in leaves and straw that tear. From memory of penetrometer readings of snow (Mellor 1975) and of soil tables; the shares nobody has measured.
-const BED_SOURCE = 'PRIOR: from memory of Mellor 1975 for snow and of soil tables; the share that rattles is a guess of ours', BONDED_RATTLE = 0.001;
-export const LOOSE_RATTLE = 0.01;
+// source: PRIOR: the pressure a bed gives way under, the size of what breaks free of it, and the share of a break's work that sets that swinging, less where grains are frozen together and the work breaks bonds. From memory of penetrometer readings of snow (Mellor 1975) and of soil tables; the shares nobody has measured.
+const BED_SOURCE = 'PRIOR: from memory of Mellor 1975 for snow and of soil tables; the share that rattles is a guess of ours', LOOSE_RATTLE = 0.01, FROZEN_RATTLE = 0.001;
 export function bedOf({ id, bed, looseHeap, meltingK }: Pick<StuffSeed, 'id' | 'bed' | 'looseHeap' | 'meltingK'>): Bed | null {
   if (!bed) return looseHeap ? broken(`'${id}' lies loose and does not say what it bears`) : null;
-  const { bearingPa, pieceM, frozenTogether, tears } = bed;
-  if (!frozenTogether) return { bearingPa, pieceM, rattleShare: tears ? BONDED_RATTLE : LOOSE_RATTLE };
-  return { bearingPa, pieceM, rattleShare: BONDED_RATTLE, softensAtK: meltingK ?? broken(`'${id}' is frozen together and does not say where it melts`) };
+  const { bearingPa, pieceM, frozenTogether } = bed;
+  if (!frozenTogether) return { bearingPa, pieceM, rattleShare: LOOSE_RATTLE };
+  return { bearingPa, pieceM, rattleShare: FROZEN_RATTLE, softensAtK: meltingK ?? broken(`'${id}' is frozen together and does not say where it melts`) };
 }
 function bedNumbers(bed: Bed | null): StuffBed {
   const firm = 'does not yield under a foot';

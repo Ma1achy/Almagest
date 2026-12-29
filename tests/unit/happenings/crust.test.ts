@@ -12,7 +12,7 @@ import { makeSystem } from '../../../src/universe/systems/make';
 
 it('a world that lives quakes along its plates, erupts at its volcanoes and tells both once its crust is made', () => {
   const { system, body, planet } = Array.from({ length: 400 }, (_, seed) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0 })).flatMap(system => system.bodies.map(body => ({ system, body, planet: surfaceOf(system, body).planet }))).find(b => b.planet?.tectonics)!;
-  const travel = { obs: {}, target: body.id, stars: { system, scene: { frame: { id: 'one' } } }, ground: () => undefined }, session = { travel, address: '10/12/-14/-17/0', obs: {}, clock: { now: 0n } } as unknown as BareSession;
+  const travel = { target: body.id, stars: { system, scene: { frame: { id: 'one' } } }, ground: () => undefined }, session = { travel, clock: { now: 0n } } as unknown as BareSession;
   const ask = (...words: string[]) => { const told = happeningsAsked(session, words); if (!told.ok) throw Error(told.error.says); return told.value as Record<string, never>; };
   expect(ask('kinds').missing).toEqual(['quakes and eruptions: the map of its crust is not made yet']);
   const crust = globeOf(planet!, body.radius).crust!, vents = volcanoesOf(crust);

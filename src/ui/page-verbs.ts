@@ -19,31 +19,31 @@ async function keptOf(session: BareSession) {
 
 async function written(session: BareSession) {
   const kept = await keptOf(session), done = await kept.shelf.settled(kept.store);
-  return done.ok ? {} : { notSaved: saysOfSave(done.error) };
+  if (!done.ok) usage(saysOfSave(done.error));
 }
 
 async function history(name: string, ask: PageAsk): Answer {
   const { session, settle } = ask, kept = await keptOf(session);
   const said = await changeVerb({ changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.args]);
-  const saved = await written(session);
+  await written(session);
   await settle();
-  return succeeded({ ...said, ...saved });
+  return succeeded(said);
 }
 
 async function change(ask: PageAsk): Answer {
   const { session, settle } = ask, [path = '', ...words] = ask.args;
   const system = session.travel?.stars.system, [, id = ''] = /^([A-Za-z0-9~#-]+)\./.exec(path) ?? [];
-  if (!system) usage('Visit a star first with go star, then change its bodies, as change A.name Home');
+  if (!system) usage('Visit a star first with go star, then change its bodies, as change A1.name Home');
   const value = values(system, id).find(v => v.path === path);
-  if (!value) usage(id && values(system, id).length ? `Change one of ${values(system, id).map(v => v.path).join(', ')}` : 'Name a body of this system, as A.name. Run near for them');
+  if (!value) usage(id && values(system, id).length ? `Change one of ${values(system, id).map(v => v.path).join(', ')}` : 'Name a body of this system, as A1.name. Run near for them');
   const raw = words.join(' ');
   if (value.range && !(Number(raw) >= value.range[0] && Number(raw) <= value.range[1])) usage(`Use ${value.range[0]} to ${value.range[1]} ${value.unit}`);
   await keptOf(session);
   session.travel!.stars.edit({ [path]: value.range ? Number(raw) * value.scale : raw });
   session.markDirty();
-  const saved = await written(session);
+  await written(session);
   await settle();
-  return succeeded({ path, value: values(session.travel!.stars.system!, id).find(v => v.path === path)?.value, ...saved });
+  return succeeded({ path, value: values(session.travel!.stars.system!, id).find(v => v.path === path)?.value });
 }
 
 async function universes(ask: PageAsk): Answer {

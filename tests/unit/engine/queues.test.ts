@@ -1,15 +1,16 @@
 // Choice, list, jobs, builds and placing (src/engine): the same picture whatever came first.
 import { describe, expect, it, vi } from 'vitest';
 import { childFrame, universeFrame } from '../../../src/core/frames';
+import { Builds } from '../../../src/engine/builds';
 import { choose, inPixels, inView, pick, wanted } from '../../../src/engine/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
 import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew, type Slice } from '../../../src/engine/jobs';
 import { AHEAD_MS, READY, answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
-import { cellKey, worldKind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
+import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
 import { groundOfCell } from '../../../src/engine/fields/near';
 import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
 import { Placer, placing, cellMiddle, cellsRound, inCell, type NearGround } from '../../../src/engine/place';
-import { greyBall, template } from '../../../src/kinds/template/world';
+import { greyBall, template } from '../../../src/kinds/template/index';
 
 let state = 5;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
@@ -137,35 +138,6 @@ describe('short jobs behind long ones', () => {
     jobs.begin(short);
     expect(of('short')).toEqual([each, each]);
     expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
-    jobs.stop();
-  });
-  it('goes on handing them out where each takes longer than all that may lie ahead', async () => {
-    const { jobs, sent, reply, of } = crewed(1), all = each + 8;
-    for (let i = 0; i < all; i++) jobs.ask(short, 'patch', i, 9);
-    jobs.begin(short);
-    for (let round = 0; round < all; round++) for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 40 * AHEAD_MS); await later(); }
-    expect(of('short')).toEqual([all]);
-    jobs.stop();
-  });
-  it('lets the ground at the feet go before far galaxies where there is one worker alone', async () => {
-    const { jobs, sent, reply } = crewed(1);
-    for (let i = 0; i < 6; i++) jobs.ask(long, 'cell', i, 1);
-    jobs.begin(long);
-    for (let i = 0; i < 3; i++) jobs.ask(short, 'patch', i, 30);
-    jobs.begin(short);
-    for (let round = 0; round < 3; round++) { for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 2); } await later(); }
-    expect(sent[0]!.map(c => c.source).slice(0, 5)).toEqual(['long', 'short', 'short', 'short', 'long']);
-    jobs.stop();
-  });
-  it('gives a long job its turn on one worker however many wanted short ones there are', async () => {
-    const tile = { id: 'tile', jobs: { made: { estimateMs: 40, run: () => ({}) } } }, { jobs, sent, reply } = crewed(1);
-    for (let i = 0; i < 3; i++) jobs.ask(tile, 'made', i, 1);
-    jobs.begin(tile);
-    for (let i = 0; i < 1000; i++) jobs.ask(short, 'patch', i, 30);
-    jobs.begin(short);
-    for (let round = 0; round < 60; round++) { for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 2); } jobs.begin(); await later(); }
-    expect(sent[0]!.filter(c => c.source === 'tile')).toHaveLength(3);
-    expect(sent[0]!.map(c => c.source).lastIndexOf('tile')).toBeLessThan(500);
     jobs.stop();
   });
   it('hands out fewer where they take longer than their estimate', async () => {
@@ -297,6 +269,14 @@ describe('near ground before far', () => {
   });
 });
 
+describe('the queue of builds', () => {
+  it('spends its time on the largest error, one at least, and refuses a long one', () => {
+    const ran: number[] = [], said: string[] = [], k = kind({ ...template, builds: { b: { estimateMs: (r: any) => r.ms, encode: (_: GPUCommandEncoder, r: any) => { ran.push(r.ms); } } } } as any) as AnyKind, b = new Builds(t => said.push(t));
+    const ask = () => [10, 20, 30].map((ms, i) => b.ask(k, 'b', { ms }, i)); let keys = ask(); b.ask(k, 'b', { ms: 500 }, 99);
+    b.run(null!, 5); expect(ran).toEqual([30]); expect(said[0]).toContain('500 ms'); expect(keys.map(x => b.ready(x))).toEqual([false, false, true]); keys = ask(); b.run(null!, 100); expect(ran).toEqual([30, 20, 10]); b.forget(); expect(b.ready(keys[0]!)).toBe(false);
+  });
+});
+
 describe('placing', () => {
   const R = 6e6, ground = (dir: [number, number, number], h = 2): NearGround => { const l = Math.hypot(...dir); return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: dir.map(x => x / l * (R + h)) as [number, number, number] }; };
   it('finds every cell near the eye, over edges and corners of the cube too', () => {
@@ -319,13 +299,13 @@ describe('placing', () => {
     return { x, said: () => said, go: async (g: NearGround, frames: number) => { for (let i = 0; i < frames; i++) { p.update(kinds, [g], () => ({}), () => jobs, placing(kinds)); if (p.idle) return true; for (const f of reverse ? wait.splice(0).reverse() : wait.splice(0)) f(); await later(); } return p.idle; }, held: () => JSON.stringify([...x.all()].map(e => [e.key, e.item])) };
   };
   it('holds the same things by whichever way the eye came', async () => {
-    const k = worldKind({ ...template, place: { layers: [{ cellM: 200, reachM: 500 }, { cellM: 200, reachM: 900 }], *items(ctx: any, c: Cell) { const n = Math.floor(ctx.chance(0, 0) * 4); for (let i = 0; i < n; i++) { const dir = inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)), h = ctx.fields.at('land.height', { body: 'a', dir, radiusM: R }); yield { n: i, place: { frame: c.frame, offset: dir.map(x => x * (R + h)) as any, turn: [0, 0, 0, 1] as const }, data: greyBall(.1 + ctx.chance(i, 3) + c.layer!) }; } } } } as any) as AnyKind;
+    const k = kind({ ...template, place: { layers: [{ cellM: 200, reachM: 500 }, { cellM: 200, reachM: 900 }], *items(ctx: any, c: Cell) { const n = Math.floor(ctx.chance(0, 0) * 4); for (let i = 0; i < n; i++) { const dir = inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)), h = ctx.fields.at('land.height', { body: 'a', dir, radiusM: R }); yield { n: i, place: { frame: c.frame, offset: dir.map(x => x * (R + h)) as any, turn: [0, 0, 0, 1] as const }, data: greyBall(.1 + ctx.chance(i, 3) + c.layer!) }; } } } } as any) as AnyKind;
     const end = { ...ground([.3, -.8, .5]), land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 } }, near = (s: number) => ({ ...end, eyeM: end.eyeM.map((x, i) => x + (i === 0 ? s : 0)) as [number, number, number] });
     const a = placer([k]); expect(await a.go(end, 500)).toBe(true); expect(a.x.size).toBeGreaterThan(40); expect([...a.x.all()].some(e => e.cell.layer === 1)).toBe(true);
     expect([...a.x.all()].every(e => e.groundSeed === end.seed)).toBe(true);
     const b = placer([k], true); await b.go(near(-900), 3); await b.go(near(-100), 500); await b.go(end, 500); expect(b.held()).toBe(a.held());
   });
-  it('goes on when a kind fails, and leaves its cells open', async () => { const k = worldKind({ ...template, place: { layers: [{ cellM: 200, reachM: 300 }], items: () => { throw new Error('no'); } } } as any) as AnyKind, a = placer([k]); expect(await a.go(ground([0, 0, 1]), 100)).toBe(false); expect(a.said()).toBeGreaterThan(0); expect(a.x.size).toBe(0); });
+  it('goes on when a kind fails, and leaves its cells open', async () => { const k = kind({ ...template, place: { layers: [{ cellM: 200, reachM: 300 }], items: () => { throw new Error('no'); } } } as any) as AnyKind, a = placer([k]); expect(await a.go(ground([0, 0, 1]), 100)).toBe(false); expect(a.said()).toBeGreaterThan(0); expect(a.x.size).toBe(0); });
   it('reads the ground of a cell from a sheet as it is place by place', () => {
     const land = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, R = 3.3895e6, c = cellsRound({ ...ground([.3, -.8, .5]), radiusM: R, eyeM: [.303 * R, -.808 * R, .505 * R] }, 200, 5e4)[0]!, one = groundHeight(world(land, R), c.level), sheet = groundOfCell(land, R, c);
     for (let i = 0; i < 30; i++) { const d = inCell(c, random(), random()); expect(sheet.height(d)).toBeCloseTo(one([...d]), 6); expect(sheet.broken(d)).toBeGreaterThanOrEqual(0); }

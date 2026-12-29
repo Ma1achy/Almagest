@@ -1,7 +1,3 @@
-import type { PageEngine } from './page-engine';
-import type { Ride, Trip } from './trip';
-import type { Time } from './camera-time';
-import type { Target } from './map-objects';
 import { restorePlace, viewPlace } from './view-place';
 import { lawsAt, nowIn } from '../universe/now';
 import { syncScene, TIMELINE_RATE } from '../session/scene-time';
@@ -28,19 +24,19 @@ export { EYES };
 import type { Put } from '../engine/solid/space';
 import { inWorker } from '../kinds/planet/land/made';
 import { stands } from '../kinds/planet/requests';
-import { beside, lookOf as gazeOf, reliefAbout, type Stand } from '../engine/body/standing';
-import { ashore } from '../kinds/planet/living/shore';
-import { answer } from '../engine/body/arrive-work';
-import type { StandJob } from '../kinds/planet/stand-job';
+import { beside, lookOf as gazeOf, reliefAbout, type Stand } from '../engine/body/arrive';
+import { ashore } from '../engine/body/ashore';
+import { answer, type StandJob } from '../engine/body/arrive-work';
 import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_SCENARIO_ID, SUN_POSITION, galacticDirection } from '../makers/galaxy/milky-way';
 import { findScenario, ALL_SCENARIOS } from '../makers/galaxy/presets';
 import { generateSurpriseGalaxy } from '../makers/galaxy/surprise';
 import { ensureParamDefaults } from '../session/defaults';
 import { mulberry32 } from '../makers/galaxy/from-votes-photometric';
-import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
-import type { ChannelChoice } from '../engine/camera/channel-choice';
+import { NO_FLY_INPUT, type ChannelChoice, type RendererSession } from '../session/renderer-session';
 import { readSystem, type HeldStar, type SavedSystem } from '../session/star-system';
+import type { MapKind } from '../session/system-map';
 import { craftRadius, galaxiesAround, MapStars, pickDistance, pickPoint, rings, targets, type MapPick, type NamedShip } from './map-targets';
+export type { MapPick } from './map-targets';
 import * as mapInput from './map-input';
 import { behind, obscured, globe, groundHides, projection } from './map-geometry';
 import { MapCamera, restoreCamera, savedCamera, type Step } from './map-zoom';
@@ -53,7 +49,7 @@ import { commonIn, setCommon, specIn, type Common } from '../universe/common';
 import { USUAL_UNIVERSE, isUniverse, seedOf, universeOf } from '../names/universe';
 import { FIRST, STARTING, Universes, type Made, fromFile, randomSeed, toFile } from './universes';
 import { saysOfSave } from '../names/save-fault';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 import { bindCamera } from '../engine/camera/camera-state';
 import { UniversePage } from './universe-page';
 import { MenuPage } from './menu-page';
@@ -69,7 +65,7 @@ import { holdingMass } from '../session/galaxy-changes';
 import { SearchPage } from './search-page';
 import type { VotedGalaxy } from '../makers/votes/service';
 import { PicturesPage } from './pictures-page';
-import { toSaved, type PlaceRecord } from '../names/place';
+import { toSaved, type SavedPlace, type PlaceRecord } from '../names/place';
 import { Namer } from '../names/name';
 import { sights, type Sight } from '../names/sights';
 import { galaxyKey, starKey, isAddress, type GalaxyAt, type StarAt, type Where } from '../names/where';
@@ -103,11 +99,7 @@ import { SCENE_RD } from '../core/dynamics-units';
 import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { chart } from './chart';
 import { PlacesNear, type NamedPlace } from './places-near';
-import * as over from './over';
-import * as engineRows from './engine-rows';
-import * as engineDeeds from './engine-deeds';
-import { pageTools } from './commands-inspect';
-import type { Taken } from './page-actions';
+import * as lays from './over';
 import type { Digicam } from './digicam';
 import type { Start } from '../session/universe';
 import * as film from './film-parts';
@@ -120,7 +112,7 @@ import { flatOf } from '../kinds/planet/giants/look';
 import { flatSlices, lay, marks } from '../kinds/planet/maps/flat';
 import { worldPictures } from '../engine/gpu/world-map';
 import { inSlices } from '../makers/galaxy/slices';
-import type { Torch, WhiteTorch } from '../core/torch';
+import type { Torch, WhiteTorch } from '../engine/light/carried-lamps';
 import type { WorldMapObs } from '../makers/galaxy/types';
 import { MapsNear, type Ball } from './maps-near';
 import type { WorldMap } from '../kinds/planet/maps/record';
@@ -142,12 +134,9 @@ import { shellLook } from '../engine/study/shells';
 import { hasCrafted } from '../makers/galaxy/physics/nebular/crafted';
 import { stromgrenPc } from '../makers/galaxy/physics/gas/ionisation';
 import { studyPlace, STUDY_FOV_DEG } from '../engine/study/place';
-import { seededJets } from '../engine/volume/placed-flow';
+import { seededJets } from '../engine/volume/flow';
 import { SYSTEMS, systemOf as worldOf } from '../kinds/planet/living/scenes';
-import { cameraAt, viewOf } from '../kinds/small/scene-view';
-import { sceneOf, GALAXY_TO_ATOM, SMALL_SCENES } from '../kinds/small/scene-list';
-import { smallScene } from '../session/small-world';
-import { frameOf } from '../kinds/small/scene-frame';
+import { GALAXY_TO_ATOM, SMALL_SCENES, cameraAt, frameOf, sceneOf, smallScene, viewOf } from '../kinds/small/scenes';
 import { LADDERS } from '../kinds/small/ladder';
 import { onSheet, sandNamed, type SmallThing } from '../kinds/small/thing';
 import { sandUnder, withSand } from '../kinds/small/ground';
@@ -156,12 +145,10 @@ import { moved, smallNow, told as smallTold, type SmallNow } from './small';
 import { sceneName } from './scene-name';
 import { type Named, namedPlace, stands as standing } from './by-name';
 import { nextFlare } from '../kinds/star/star';
-import { sunLike, sunSpots } from '../kinds/star/sun';
-import { sunNow as groupsNow } from '../kinds/star/sun-spots';
+import { sunLike, sunNow as groupsNow, sunSpots } from '../kinds/star/sun';
 import { DISCS, SHADOW_RG } from '../universe/systems/hole';
-import { add, cross, dot, facing, flight, hand, len, looked, round, steered, turned, unit, upright, type Pose, type Rows, type V3 } from './travel';
+import { add, cross, dot, facing, flight, hand, len, looked, round, steered, turned, unit, upright, type Flight, type Pose, type Rows, type V3 } from './travel';
 
-const lays = { ...over, ...engineRows, ...engineDeeds };
 const M_PER_PC = 3.0856775814913673e16;
 /** So long a way down stays high at most for the chooser's answer, ms. On a busy machine that takes some three seconds, most of which the way down takes anyway. */
 const SEARCH_MS = 8000;
@@ -176,15 +163,23 @@ const LAND_RADII = 10;
 const BARE: readonly Put[] = [];
 /** World seconds a second, while time runs in a star system. */
 export const RATES = [1, 60, 600, 3600, 21600, 86400] as const, PACES = ['Real time', '1 min/s', '10 min/s', '1 h/s', '6 h/s', '1 day/s'] as const;
+
+export interface Target { id: string; name: string; kind: string; mapKind: MapKind; /** A star, or a hole in its place. */ sun: boolean; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
+export interface Taken { file: Blob; view: SavedView; eye: V3 }
 type Quat = [number, number, number, number];
 /** Steps in which the eyes go back to the way. */
 const HOME = 42;
 const mixed = (a: Quat, b: Quat, k: number): Quat => {
   const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = a.map((v, i) => v + (s * b[i]! - v) * k) as Quat, l = Math.hypot(...q); return q.map(v => v / l) as Quat;
 };
-export type SavedView = ReturnType<import('../session/world-face').WorldFace['saved']>;
+export interface SavedView extends SavedPlace { name: string; when: number }
+export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
+
+/** A journey on true orbits: the worlds' clock runs with it. `fast`: how much quicker than its own pace; `until`: hurries to this watched second. */
+export interface Ride { way: Way; fast: number; until?: number }
+interface Trip { ride?: Ride; way: Flight; u: number; frame: Frame; name: string; speed: number; end?: () => void; /** A landing: the height of the ground it was laid for, m. */ stands?: number; /** Height over the sphere it was last put at, m, and how far that is from where it should be by now. */ high?: number; raised?: number; /** Whether the ground below it is drawn as well as it can be. */ fine?: boolean; /** A landing with deep water below it. */ afloat?: boolean; /** How far the ground known now shifts the way it was laid, m. */ shift?: number; /** The chooser is still asked where to land: no farther along than `u`, for `left` s more. */ asks?: { u: number; left: number }; /** Share of its usual pace, which such a wait takes from it and gives back. */ pace?: number }
 
 function carriedChanges(x: { changes?: unknown; system?: unknown } | undefined, at: (own: SavedSystem) => { galaxy: GalaxyAt; star: StarAt }): ChangeRecord[] {
   if (Array.isArray(x?.changes)) return x.changes.filter(soundChange);
@@ -193,6 +188,9 @@ function carriedChanges(x: { changes?: unknown; system?: unknown } | undefined, 
   const { galaxy, star } = at(own);
   return changesOfEdits(galaxy, star, edits);
 }
+
+/** A star on the map. */
+export interface MapStar { star: StarAt; at: V3; /** Under or over it, on the plane of the planets. */ foot: V3; /** m */ far: number; /** '' for the lesser ones. */ name: string }
 /** Times white: on the map a sun has a small round glow, or it would hide the worlds near it. */
 const MAP_GLARE = 300;
 /** The list's one entry that is a flight, and how far off it begins, m: 100,000 light years. */
@@ -203,10 +201,7 @@ const BENCH_M = 0.6;
 const REACH_M = 60, HAND_M = 0.11;
 /** A system of the scene list by its name, those of the small world with it. */
 const opened = (id: unknown): BodyScene | null => worldOf(id) ?? (s => s ? smallScene(s) : null)(sceneOf(id === GALAXY_TO_ATOM ? 'leaf-to-atom' : id));
-export class Engine implements PageEngine {
-  readonly inspection = pageTools(this);
-  get inTransit() { return !!(this.arriving || this.landing || this.onward || this.coming); }
-  get footing() { return this.feet; }
+export class Engine {
   trip: Trip | null = null;
   /** The map offers ways on true orbits, and Land takes one down. */
   travels = true;
@@ -227,7 +222,7 @@ export class Engine implements PageEngine {
   private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void; since?: number } | null = null;
   /** The view a map was opened from: the player, who waits there while the map's own camera flies. */
   private home: { camera: CameraState; walking: boolean; about: { id: string } | null; playing: boolean; timeline: boolean; focal: number | undefined; glide: number; yaw: number; pitch: number; glance: Engine['glance'] } | null = null;
-  private mapView: MapCamera = new MapCamera(this);
+  private mapView = new MapCamera(this);
   mapped = false;
   history!: ViewerHistory;
   controls: Control[] = [];
@@ -1028,11 +1023,11 @@ export class Engine implements PageEngine {
   readonly marked = new PlacesNear(() => this.onChange());
   private readonly mapping = new MapsNear(() => this.onChange());
   /** The ball whose maps are asked for: the one that the info view tells of. */
-  mapBall(): (Sphere & { icy?: boolean }) | null { const b = this.system && !this.smallHere() ? this.nearest() : null; return b && (b.albedo !== undefined || b.star) ? { ...b, icy: !b.land?.made && !!this.record && bodyOf(this.record, b.id)?.make === 'ice' } : null; }
+  private mapBall(): (Sphere & { icy?: boolean }) | null { const b = this.system && !this.smallHere() ? this.nearest() : null; return b && (b.albedo !== undefined || b.star) ? { ...b, icy: !b.land?.made && !!this.record && bodyOf(this.record, b.id)?.make === 'ice' } : null; }
   get hasMaps() { const b = this.mapBall(); return !!b && this.name() === this.called(b.id) && this.mapping.any(this.mapKnown(b)); }
   /** Its maps (kinds/planet/maps); null while they are worked out. */
   worldMaps(): WorldMap[] | null { const b = this.mapBall(); warmBody(this, b?.id, 'sheet'); return b ? this.mapping.of(this.mapKnown(b)) : []; }
-  mapKnown(b: Sphere & { icy?: boolean }): Ball {
+  private mapKnown(b: Sphere & { icy?: boolean }): Ball {
     const solid = this.solid(b.id), own = { land: b.land, planet: b.planet, radiusM: b.radiusM, icy: b.icy }; if (b.star) return { ...own, star: { look: b.star, kelvin: b.temperatureK, time: this.session.clock.now } };
     const body = this.record && bodyOf(this.record, b.id); if (!solid || !this.system) return own;
     // As in standJob: the ground's axes stand still and the suns go round.

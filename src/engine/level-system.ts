@@ -20,13 +20,6 @@ export interface GroundBody extends Cell {
 const LAND_PX = 6;
 const centre: Vec3 = [0, 0, 0];
 export const planetColour = 0xffffac68;
-// source: minimum width requested for the bare system marks
-export const systemMarkPx = 5;
-
-export interface ChartedBodies {
-  spheres: Map<string, Sphere>;
-  resolved: Set<string>;
-}
 
 export function heatColour(temperatureK: number) {
   // source: film's sRGB samples in micrometres, white near 6500 K and display gamma 2.2
@@ -36,9 +29,8 @@ export function heatColour(temperatureK: number) {
 }
 
 /** `leastPx`: width of the mark that stands for a ball smaller than it; without it a ball is one from a pixel's radius on. */
-export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => number, charts?: ReadonlyMap<string, ChartedBodies>): WorldLevel<GroundBody> {
-  const chart = scene && charts?.get(scene.frame.id);
-  const ballPx = (sun: boolean) => chart ? systemMarkPx / 2 : leastPx ? leastPx(sun) / 2 : 1;
+export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => number): WorldLevel<GroundBody> {
+  const ballPx = (sun: boolean) => leastPx ? leastPx(sun) / 2 : 1;
   return {
     steady: true,
     *here(_, eye) {
@@ -54,11 +46,8 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
           widthPx: camera.width, heightPx: camera.height, focalPx } : undefined;
         const address = [eye.address, scene.frame.id, sphere.id].join('/');
         const body = { address, sphere, own, view, system: scene.frame, distanceM, ring: false };
-        const resolved = sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined);
-        chart?.spheres.set(sphere.id, sphere);
-        if (resolved) chart?.resolved.add(sphere.id);
         yield body;
-        if (own && sphere.ring && resolved) yield { ...body, address: address + '/ring', ring: true };
+        if (own && sphere.ring && sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined)) yield { ...body, address: address + '/ring', ring: true };
       }
     },
     size({ sphere, distanceM, ring }) {
@@ -68,10 +57,9 @@ export function systems(scene: BodyScene | null, leastPx?: (sun: boolean) => num
     },
     children: body => body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
     flat({ sphere, system, own, ring: isRing }, _, out, radiusPx) {
-      if (chart && !isRing && !chart.resolved.has(sphere.id)) return;
       const { position, radiusM } = sphere;
       const sun = sphere.albedo === undefined, colour = sun ? heatColour(sphere.temperatureK) : planetColour;
-      if (!chart && !isRing && radiusPx < ballPx(sun)) {
+      if (!isRing && radiusPx < ballPx(sun)) {
         out.mark(out.space(system), ...position, colour, 0, leastPx?.(sun) ?? 3, Shape.disc, 2 * radiusM);
         return;
       }

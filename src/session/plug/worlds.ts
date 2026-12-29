@@ -96,13 +96,6 @@ export class OpenWorlds {
     if (world && view) world.drawView?.(out, view, request);
   }
 
-  about(key: string) {
-    for (const [, world] of this.worlds) {
-      const told = world.about?.(key);
-      if (told) return told;
-    }
-  }
-
   get late() {
     const here = new Set(this.worlds.map(([id]) => id));
     return [...[...this.asked].filter(id => !here.has(id)), ...this.worlds.flatMap(([, world]) => world.late ?? [])];

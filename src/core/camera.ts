@@ -1,6 +1,6 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
-import { CAMERA } from './camera-defaults';
+import { CAMERA } from '../engine/config';
 import { above, onGround } from './ground-contact';
 import { at, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 

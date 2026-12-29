@@ -61,13 +61,13 @@ describe('what meets', () => {
     expect(db(hard!)).toBeGreaterThan(db(soft!) + 3); expect(middleHz(spectrum(hard!))).toBeGreaterThan(1.5 * middleHz(spectrum(soft!)));
   });
   it('ring by the stuff that is struck', () => {
-    const strike = (plate: string) => loudestHz(spectrum(heard({ ...record('stone-knock'), medium: 'earth-air' }, { stuffs: { plate }, events: listed([{ at: 0n, kind: 'strike', energyOverMean: 1, seed: 3 }]) })));
+    const strike = (plate: string) => loudestHz(spectrum(heard({ ...record('stone-knock'), medium: 'earth-air' }, { stuffs: { plate }, events: listed([{ at: 0n, kind: 'strike', energy: 1, seed: 3 }]) })));
     expect(strike('worn steel') / strike('copper')).toBeGreaterThan(1.2);
   });
-  it('sound the heel and the bed at the step the world gives, and nothing before', () => {
-    const samples = heard('footstep', { count: 2 * 48000, events: listed([{ at: steps(0.5), kind: 'step', energyOverMean: 1, seed: 5 }]) });
+  it('sound the heel and the grit at the step the world gives, and nothing before', () => {
+    const samples = heard('footstep', { events: listed([{ at: steps(0.5), kind: 'step', energy: 1, seed: 5 }]) });
     expect(samples.slice(0, 23000).every(x => x === 0)).toBe(true);
     expect(samples.slice(24000, 27000).some(x => Math.abs(x) > 1e-4)).toBe(true);
-    expect(samples.slice(Math.ceil((0.5 + 0.75 * 0.605 + 0.2) * 48000)).every(x => x === 0)).toBe(true);
+    expect(samples.slice(36000).every(x => x === 0)).toBe(true);
   });
 });

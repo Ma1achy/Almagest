@@ -8,7 +8,6 @@ import { renderFriction } from './friction';
 import { renderJet } from './jet';
 import { renderStrike } from './strike';
 import { renderThunder } from './thunder';
-import { renderTread } from './tread';
 import { renderVoice } from './voice';
 
 interface Law { readonly summary: string; readonly needsSolid?: true; render(m: Making, kind: SoundEventKind): void }
@@ -22,7 +21,6 @@ export const LAWS = {
   turbulence: { summary: 'Broken flow without a tone', render: (m, kind) => renderAirflow(m, 'turbulence', kind) },
   bubble: { summary: 'Bubbles closed in by drops and falling water', render: renderBubbles },
   crackle: { summary: 'Small bursts', render: renderCrackle },
-  tread: { summary: 'A foot on ground that yields, in many small breaks', needsSolid: true, render: renderTread },
   thunder: { summary: 'Shocks along a crooked channel, each heard after its own way', render: renderThunder },
   cycle: { summary: 'Engines and wings by their turn', render: renderCycle },
   jet: { summary: 'Exhaust of a rocket', render: renderJet },

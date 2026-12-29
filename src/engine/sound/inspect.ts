@@ -23,7 +23,7 @@ import { gasMedium } from './medium';
 import { hearRoom, type HeardRoom } from './room';
 import { MEDIUM_NAMES, mediumNamed, type NoSuchMedium } from './media';
 
-export interface SoundAsk { readonly action: string; readonly names: readonly string[]; readonly start: Moment; readonly seconds: number; readonly seed: number; readonly causes: Numbers; readonly stuffs: Readonly<Record<string, string>>; readonly wet: number; readonly gravityMs2?: number; readonly medium?: string; readonly many: number }
+export interface SoundAsk { readonly action: string; readonly names: readonly string[]; readonly start: Moment; readonly seconds: number; readonly seed: number; readonly causes: Numbers; readonly stuffs: Readonly<Record<string, string>>; readonly wet: number; readonly medium?: string; readonly many: number }
 export interface NoSuchAction { readonly kind: 'no-such-action'; readonly action: string; readonly has: readonly string[] }
 export interface NoSuchCrowd { readonly kind: 'no-such-crowd'; readonly name: string; readonly has: readonly string[] }
 type Fault = SoundFault | NoSuchMedium | NothingShared | HeardApart | NoSuchAction | NoSuchCrowd;
@@ -42,7 +42,7 @@ function told({ pressurePa, atM, wayIncluded }: Heard, reference: number): Playe
 function play(record: SoundRecord, ask: SoundAsk): Result<Played, Fault> {
   const place = around(ask, record);
   if (!place.ok) return place;
-  const heard = hear(record, { seed: ask.seed, start: ask.start, count: Math.round(ask.seconds * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: ask.causes, stuffs: ask.stuffs }, { ...place.value, ground: { ...AS_IT_LIES, wet: ask.wet }, gravityMs2: ask.gravityMs2 });
+  const heard = hear(record, { seed: ask.seed, start: ask.start, count: Math.round(ask.seconds * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: ask.causes, stuffs: ask.stuffs }, { ...place.value, ground: { ...AS_IT_LIES, wet: ask.wet } });
   return heard.ok ? succeeded({ sound: record.id, medium: record.insideHull ? CABIN : ask.medium ?? record.medium, ...told(heard.value, referencePa(place.value.outside)) }) : heard;
 }
 function explain(record: SoundRecord, ask: SoundAsk): Result<object, Fault> {

@@ -22,7 +22,7 @@ function list(store: UniverseChanges) {
   };
 }
 
-export async function changeVerb(doors: ChangeDoors, name: string, args: string[]): Promise<object> {
+export async function changeVerb(doors: ChangeDoors, name: string, args: string[]): Promise<unknown> {
   const store = doors.changes;
   if (name === 'undo' || name === 'redo') {
     if (!(name === 'undo' ? doors.undo() : doors.redo())) usage(`There is nothing to ${name}`);

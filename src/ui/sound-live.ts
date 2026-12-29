@@ -1,5 +1,4 @@
 import type { SoundScene } from '../engine/sound/faces';
-import { heard } from '../core/spawn';
 import { heardNow } from '../engine/sound/heard-now';
 import { SoundStage } from '../engine/sound/stage';
 import { UniverseClock, type Moment } from '../universe/clock';
@@ -20,8 +19,8 @@ export async function soundLive(scene: SoundScene, start: Moment) {
   await quiet();
   const live: Live = playing.live = { stage: new SoundStage(), scene, stop: new AbortController() }, { signal } = live.stop;
   const press = async () => { const opened = await live.stage.press(); live.says = opened.ok ? undefined : opened.error.says; };
-  for (const kind of PRESSES) addEventListener(kind, () => { heard(press(), 'The sound did not start'); }, { signal });
-  document.addEventListener('visibilitychange', () => { heard(live.stage.hide(document.hidden), 'The sound did not rest or wake with the page'); }, { signal });
+  for (const kind of PRESSES) addEventListener(kind, () => { void press(); }, { signal });
+  document.addEventListener('visibilitychange', () => { void live.stage.hide(document.hidden); }, { signal });
   const clock = new UniverseClock(start);
   let at = performance.now();
   const frame = () => {

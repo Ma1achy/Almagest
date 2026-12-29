@@ -5,7 +5,7 @@ import { nitrogen as nitrogenShare, seaAir } from '../../universe/systems/sea-ai
 import { ASTROPHAGE_CELL, PHYSICS, SOLAR, liftRatio } from './constants';
 import { carbon, chooseQuarry, dose, huntersLive, nitrogen, OWNERS, quarry, survive, type Laws, type RuleStar, type RuleWorld } from './rules';
 import { clampRange, smoothStep } from './random';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export interface QuarryCandidateWorld {
   readonly id: string;
@@ -171,7 +171,7 @@ const ruleWorldOf = (world: QuarryCandidateWorld): RuleWorld => ({
   au: world.orbitAu, mass: world.massKg / EARTH_KG, p: world.surfacePressurePa / PHYSICS.barPa, co2: world.co2Share, ch4: world.ch4Share, n2: world.n2Share,
   mu: world.molarMassGPerMol, g: world.gravityMps2, wet: world.hasLiquidWater, R: world.radiusM,
 });
-export const ruleStarOf = (host: StarHost, [x, y, z]: Vec3 = [0, 0, 0]): RuleStar => ({
+export const ruleStarOf = (host: StarHost, [x, y, z]: V3 = [0, 0, 0]): RuleStar => ({
   id: host.starSeed, x, y, z, L: host.luminosityW / SOLAR.luminosityW, M: host.massKg / SOLAR.massKg, Rs: host.radiusM / SOLAR.radiusM, T: host.temperatureK, worlds: host.worlds.map(ruleWorldOf), ...host.gasPerCm3 !== undefined && { gas: host.gasPerCm3 },
 });
 export const atmosphericCarbonKg = (world: QuarryCandidateWorld): number => world.surfacePressurePa > 0 && world.gravityMps2 > 0 ? carbon(ruleWorldOf(world)) : 0;
