@@ -33,9 +33,9 @@ export async function pastAsked(asked: Asked): Promise<Result<object, AskedFault
   const past = await face.value.of({ address: address.value, moment: asked.moment });
   if (!past.ok) return past;
   const moment = asked.moment + momentFromDeltaGyr(fromNowGyr);
-  const state = await past.value.at(moment);
+  const state = past.value.at(moment);
   if (!state.ok) return { ok: false, error: pastRefusal(state.error, address.value) };
-  const events = await past.value.events(state.value.ageGyr);
+  const events = past.value.events(state.value.ageGyr);
   if (!events.ok) return { ok: false, error: pastRefusal(events.error, address.value) };
   return succeeded({
     address: address.value,

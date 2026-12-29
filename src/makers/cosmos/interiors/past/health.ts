@@ -15,11 +15,11 @@ export async function pastHealth(address: string | null, moment: Moment, take: T
   const [planet, past] = await Promise.all([planets.value.of(asked), faces.value.of(asked)]);
   if (!planet.ok) return planet;
   if (!past.ok) return past;
-  const today = await past.value.at(0n);
+  const today = past.value.at(0n);
   if (!today.ok) return succeeded({ exact: false, says: 'The past of this world has no state for today: ' + today.error.kind });
   const air = planet.value.body.air, gap = Math.abs(today.value.airPa - air);
   const exact = gap <= 1e-9 * Math.max(1, air);
-  const later = await past.value.at(moment);
+  const later = past.value.at(moment);
   return succeeded({
     exact,
     says: (exact ? 'The past ends at the world of today' : `The past ends at ${today.value.airPa} Pa of air, the world has ${air} Pa`)

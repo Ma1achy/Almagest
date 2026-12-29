@@ -20,6 +20,8 @@ export interface Space {
 
 export type SpaceAt = (moment: Moment) => Promise<Result<Space | null, AnswerFault>>;
 
+export type SpaceThen = (ageGyr: number) => Space | null;
+
 export type SeaState = 'none' | 'liquid' | 'ice' | 'vapour';
 
 export interface Totals {
@@ -79,7 +81,7 @@ export type PastFault =
 export interface WorldPast {
   readonly bornAgeGyr: number;
   readonly todayAgeGyr: number;
-  at(moment: Moment): Promise<Result<WorldState, PastFault>>;
-  atAge(ageGyr: number): Promise<Result<WorldState, PastFault>>;
-  events(untilGyr?: number): Promise<Result<readonly PastEvent[], PastFault>>;
+  at(moment: Moment): Result<WorldState, PastFault>;
+  atAge(ageGyr: number): Result<WorldState, PastFault>;
+  events(untilGyr?: number): Result<readonly PastEvent[], PastFault>;
 }

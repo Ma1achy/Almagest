@@ -4,7 +4,7 @@ export default {
   id: 'interiors',
   name: 'Insides and their past',
   ticket: 'one-past',
-  reads: ['planet', 'magnetism', 'interior', 'worldPast'],
+  reads: ['planet', 'magnetism', 'interior', 'worldPast', 'climate'],
   gives: {
     worldPast: { from: ['planet', 'magnetism'], open: async take => (await import('./past/face')).worldPastFrom(take) },
   },
@@ -12,6 +12,14 @@ export default {
     name: 'past', calculates: true, words: '[ADDRESS] [GYR]', inputs: 'address? gyr?:number:Gyr', example: 'past 1/0/0/0/0/b -3',
     help: 'Read the dated life of a planet or moon: heat, radius, air, sea and field at a date in billions of years from now, and the events up to it with their causes. Pa, K, m, kg, W/m², mm a year, T.',
     answer: async ask => (await import('./past/verb')).pastAsked(ask),
+  }, {
+    name: 'places', calculates: true, words: '[ADDRESS] [PLACE]', inputs: 'address? place?', example: 'places 1/0/0/0/0/b metallic',
+    help: 'Read the places inside a world, or one of them by name: depths in m, pressure in Pa, warmth in K, density in kg/m³, flow in m/s, whether it glows and what could hold there.',
+    answer: async ask => (await import('./places/verb')).placesAsked(ask),
+  }, {
+    name: 'locked', calculates: true, words: '[ADDRESS]', inputs: 'address?', example: 'locked 1/0/0/0/0/b',
+    help: 'Read a tidally locked world whole, in bands of degrees from the point under its star: warmth in K, rain in m a year, wind towards that point in m/s, ice, the lid in m, its tidal shape in m and the living strip.',
+    answer: async ask => (await import('./locked/verb')).lockedAsked(ask),
   }],
   doctor: async ({ address, moment }, take) => {
     if (!take) return undefined;

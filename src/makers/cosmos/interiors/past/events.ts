@@ -10,10 +10,10 @@ const celsius = (kelvin: number) => Math.round(kelvin - 273.15);
 const AIR_GONE_PA = 100;
 
 const WATCHES: readonly Watch[] = [
-  { key: s => s.sea, says: (before, after) => ({
+  { key: s => s.sea, says: (_, after) => ({
     what: after.sea === 'liquid' ? 'A sea of liquid water stands' : after.sea === 'ice' ? 'The water freezes'
-      : after.sea === 'vapour' ? 'The sea boils into the air' : 'The surface water is gone',
-    why: `the surface is at ${celsius(after.warmthK)} °C under ${after.airPa.toPrecision(3)} Pa of air, from ${celsius(before.warmthK)} °C`,
+      : after.sea === 'vapour' ? 'The water turns to vapour' : 'The surface water is gone',
+    why: `the surface is at ${celsius(after.warmthK)} °C under ${after.airPa.toPrecision(3)} Pa of air`,
   }) },
   { key: s => s.tectonics, says: (before, after) => ({
     what: `The lid goes from ${before.tectonics} to ${after.tectonics}`,
@@ -45,14 +45,14 @@ const WATCHES: readonly Watch[] = [
 
 const HALVINGS = 16;
 
-export async function eventsBetween(before: WorldState, after: WorldState,
-  atAge: (ageGyr: number) => Promise<Result<WorldState, PastFault>>): Promise<Result<readonly PastEvent[], PastFault>> {
+export function eventsBetween(before: WorldState, after: WorldState,
+  atAge: (ageGyr: number) => Result<WorldState, PastFault>): Result<readonly PastEvent[], PastFault> {
   const out: PastEvent[] = [];
   for (const watch of WATCHES) {
     if (watch.key(before) === watch.key(after)) continue;
     let early = before, late = after;
     for (let halving = 0; halving < HALVINGS; halving++) {
-      const mid = await atAge((early.ageGyr + late.ageGyr) / 2);
+      const mid = atAge((early.ageGyr + late.ageGyr) / 2);
       if (!mid.ok) return mid;
       if (watch.key(mid.value) === watch.key(early)) early = mid.value;
       else late = mid.value;

@@ -20,16 +20,3 @@ export function nodeAtOrBelow(ageGyr: number): number {
   }
   return low;
 }
-
-// source: the faces read a star from its catalogue anew for each date, so the field and the wind are asked at few ages, a factor of four apart while young and 2 Gyr apart later.
-const SPACE_EARLY_GYR = [0.01, 0.04, 0.16, 0.64] as const, SPACE_STEP_GYR = 2;
-
-export function spaceGyr(node: number): number {
-  return node < SPACE_EARLY_GYR.length ? SPACE_EARLY_GYR[node]! : SPACE_STEP_GYR * (node - SPACE_EARLY_GYR.length + 1);
-}
-
-export function spaceNodeAtOrBelow(ageGyr: number): number {
-  let node = 0;
-  while (spaceGyr(node + 1) <= ageGyr) node++;
-  return node;
-}

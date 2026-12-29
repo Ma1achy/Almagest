@@ -23,7 +23,7 @@ describe('the past of a world', () => {
 
   it('ends at the air of today for every world of three systems', async () => {
     for (const world of worldsOf([1, 2, 16])) {
-      const today = valueOf(await valueOf(await worldPast(world, spaceAtOf(world))).atAge(world.system.spec.age));
+      const today = valueOf(valueOf(await worldPast(world, spaceAtOf(world))).atAge(world.system.spec.age));
       expect(today.airPa).toBeCloseTo(world.body.air, 6);
       expect(today.warmthK).toBeCloseTo(world.body.warmth, 6);
       expect(today.surface).toBe(world.body.make);
@@ -35,19 +35,19 @@ describe('the past of a world', () => {
     const ages = [9, 0.05, 4.6, 1, 13];
     const first = valueOf(await worldPast(world!, spaceAtOf(world!))), second = valueOf(await worldPast(world!, spaceAtOf(world!)));
     const forth = [];
-    for (const age of ages) forth.push(valueOf(await first.atAge(age)));
-    const back = await Promise.all([...ages].reverse().map(async age => valueOf(await second.atAge(age))));
+    for (const age of ages) forth.push(valueOf(first.atAge(age)));
+    const back = [...ages].reverse().map(age => valueOf(second.atAge(age)));
     expect(back.reverse()).toEqual(forth);
-    expect(valueOf(await second.events())).toEqual(valueOf(await first.events()));
+    expect(valueOf(second.events())).toEqual(valueOf(first.events()));
   });
 
   it('dates its events in order and refuses a date before the birth', async () => {
     for (const world of worldsOf([1, 16])) {
       const past = valueOf(await worldPast(world, spaceAtOf(world)));
-      const events = valueOf(await past.events());
+      const events = valueOf(past.events());
       expect(events.map(event => event.ageGyr)).toEqual(events.map(event => event.ageGyr).sort((a, b) => a - b));
       for (const event of events) expect(event.ageGyr).toBeLessThanOrEqual(world.system.spec.age);
-      expect(await past.atAge(-1)).toMatchObject({ ok: false, error: { kind: 'before-birth' } });
+      expect(past.atAge(-1)).toMatchObject({ ok: false, error: { kind: 'before-birth' } });
     }
   });
 
@@ -56,7 +56,7 @@ describe('the past of a world', () => {
     expect(giants.length).toBeGreaterThan(0);
     for (const world of giants) {
       const past = valueOf(await worldPast(world, spaceAtOf(world)));
-      const young = valueOf(await past.atAge(0.05)), old = valueOf(await past.atAge(4.6));
+      const young = valueOf(past.atAge(0.05)), old = valueOf(past.atAge(4.6));
       expect(young.radiusM).toBeGreaterThan(old.radiusM);
       expect(young.heatWm2).toBeGreaterThan(old.heatWm2);
     }
