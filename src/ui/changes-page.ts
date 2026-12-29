@@ -2,9 +2,8 @@
 import { DISCS, type DiscState } from '../universe/systems/hole';
 import type { Edits } from '../universe/systems/edit';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { fitsMap } from './chart';
-import { drawLimits } from './map-lines';
 import { dotted, toDots } from './over';
 import { frameOf, type Laid } from './paint';
 import { SeedsPage } from './seeds-page';
@@ -138,15 +137,13 @@ export class ChangesPage {
   /** What the lit value means in the scene: a handle to drag. Then where water would stay water, and the way of the planet that is changed. */
   draw(d: Dots, e: Engine, laid: Laid) {
     const lit = this.m.rows()[this.m.page!.row]; if (lit?.id.endsWith('.tilt') && lit.id.startsWith('value-')) this.axis(d, e, laid, lit.id.slice(6, -5), lit); else if (lit?.id === 'pitchDeg') this.arm(d, e, laid, lit);
-    if (this.strip) this.seeded.draw(d, e, frameOf(d.w, d.h, this.m.hold), laid);
+    if (this.strip) this.seeded.draw(d, e, frameOf(d.w, d.h, this.m.inset), laid);
     if (!e.record) return;
     if (this.m.page!.id === 'edit' && this.m.page!.tab === 1) this.adder.draw(d, e, laid);
     const p = this.m.page!, id = p.id === 'body' ? p.slot! : e.nearest()?.id, z = id && e.mild(id); if (!z) return;
-    drawLimits(d, e, z.edges, GREEN);
-    if (!e.mapped) {
-      const way = z.way.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
-      if (fitsMap(way, d.w)) dotted(d, way, GREY);
-    }
+    // From close by such a way would only be a straight line.
+    const way = (l: [number, number, number][], c: number) => { const w = l.map(q => { const s = e.project(q); return s && toDots(d, e, s); }); if (fitsMap(w, d.w)) dotted(d, w, c); };
+    for (const l of z.edges) way(l, GREEN); way(z.way, GREY);
   }
 
   // ---------------------------------------------------------------- changes
@@ -165,7 +162,7 @@ export class ChangesPage {
       ...[...this.off.values()].map(({ control: c, value }) => line(c, c.read!(), value, false, () => { this.off.delete(c.id); this.m.edits.write(c, value, false); }))].sort((a, b) => e.controls.findIndex(c => 'was-' + c.id === a.id) - e.controls.findIndex(c => 'was-' + c.id === b.id));
     if (!all.length) return [];
     return [...all,
-      ...(on.length ? [{ id: 'undo-all', name: 'Undo all', run: go(() => { e.history.editChange(() => { e.session.galaxy.change(() => { for (const x of on) if (x.control.id !== 'seed') x.control.write!(x.was); e.light0(); }); for (const x of on) if (x.control.id === 'seed') x.control.write!(x.was); }, 'also'); this.off.clear(); e.changed(); this.m.tell('All undone'); }), does: 'Undo', apart: true }] : []),
+      ...(on.length ? [{ id: 'undo-all', name: 'Undo all', run: go(() => { e.history.edit(() => { for (const x of on) x.control.write!(x.was); e.light0(); }); this.off.clear(); e.changed(); this.m.tell('All undone'); }), does: 'Undo', apart: true }] : []),
       { id: 'keep', name: 'Keep', run: () => this.m.heard(this.m.shoot(true), 'Not kept'), does: 'Keep', apart: !on.length },
       { id: 'link', name: 'Copy link', run: () => this.m.heard(this.m.copyLink(), 'Not copied'), does: 'Copy' }];
   }

@@ -6,11 +6,10 @@ import { COMPACTS, type CompactName } from '../universe/systems/compact';
 import { PAIRS, type PairName } from '../universe/systems/feeding';
 import { GASSY, type GassyName } from '../universe/systems/gassy';
 import { SUNS, type SunName } from '../universe/systems/suns';
-import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../makers/galaxy/milky-way';
+import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../photometric/milky-way';
 import { steps, written } from '../universe/clock';
 import type { V3 } from './travel';
-import { LENS_PLACES } from '../engine/light/lens/places';
-import KEPT_WILD from './wild-landings.json';
+import { LENS_PLACES } from '../photometric/lens/places';
 
 /** From where a region of a star is seen, in radii: `far` off; over its horizon, or above it where `tilt` is given; across, `wide` times how far its poles lie apart, or as the place says; `behind`: degrees behind the region where a prominence stands (scenes.py, `limb_ha`). */
 export interface RegionView { pair: number; far: number; wide?: number; side?: number; aim?: number; up?: number; tilt?: number; turn?: number; behind?: number }
@@ -34,16 +33,17 @@ const beside: V3 = [SUN_POSITION[0] + 4e-4, SUN_POSITION[1] - 3e-4, SUN_POSITION
 const over: V3 = [8 / K, 0, 5 / K], hole = (id: string, name: string, above: number, far: number, disc: DiscState = 'thin'): Place => ({ id, name, kind: 'Black hole', above, radii: far / Math.sqrt(27), system: { seed: 1, mass: DISCS[disc].massSun, age: 10, metals: 0, fed: DISCS[disc].eddington, ...(disc === 'thin' ? {} : { disc }), at: over } });
 /** In a galaxy, beside the first of its young stars' jets: how many there are (0 is the switch: none), how far one stands, pc. */
 export const JETS = { id: 'young-star-jets', name: 'Jets of a young star', kind: 'Jets', galaxy: 'spiral', count: 8, farPc: 1.6 } as const;
-/** On the ground of worlds that nobody drew: a seed, a spot and an hour, and nothing else. What stands there follows (src/makers/flora/sites/grown.ts). Not in the page's list before their pictures were judged. */
+/** On the ground of worlds that nobody drew: a seed, a spot and an hour, and nothing else. What stands there follows (src/flora/sites/grown.ts). Not in the page's list before their pictures were judged. */
 const down = (id: string, name: string, seed: number, world: string, lat: number, lon: number, seconds: number, heightM = 1.7): Place => ({ id, name, kind: 'Ground', above: 0, radii: 3, unlisted: true, system: { seed, mass: 1, age: 4.6, metals: 0, at: beside }, ground: { world, lat, lon, heightM, moment: written(steps(seconds)) } });
 export const LANDINGS: readonly Place[] = [
   down('land-dry', 'Dry land', 594, 'E2', 25.83302, -56.57909, 3794), down('land-temperate', 'Mild wood', 594, 'E2', 39.86327, -72.94792, 7511), down('land-cold', 'Cold land', 498, 'A1', 71.79894, -109.89919, 54409),
-  down('land-wet', 'Wet forest', 498, 'A1', -12.40747, -175.76727, 59007), down('land-grown-coast', 'Coast', 594, 'E2', -72.31144, 142.14327, 4723), down('land-mountain', 'High mountain', 498, 'A1', 32.43967, 38.98233, 98480),
+  down('land-wet', 'Wet forest', 498, 'A1', -12.40747, -175.76727, 59007), down('land-coast', 'Coast', 594, 'E2', -72.31144, 142.14327, 4723), down('land-mountain', 'High mountain', 498, 'A1', 32.43967, 38.98233, 88894),
 ];
-/** The same on worlds whose life is imagined (src/makers/alien/wild): their system brings that life with it, whatever the universe's own setting is. The sun is low and sinking; at the lamp trees it has just set, so that they are seen to shine. */
+/** The same on worlds whose life is imagined (src/alien/wild): their system brings that life with it, whatever the universe's own setting is. */
 const wild = (id: string, name: string, seed: number, mass: number, world: string, lat: number, lon: number, seconds: number): Place => { const p = down(id, name, seed, world, lat, lon, seconds); return { ...p, note: 'Its life is imagined', system: { ...p.system, mass, imagined: 1 } }; };
-// source: found by what each must meet, tools/landings/keep-wild-landings.ts.
-export const WILD_LANDINGS: readonly Place[] = KEPT_WILD.map(({ id, name, seed, mass, world, lat, lon, seconds }) => wild(id, name, seed, mass, world, lat, lon, seconds));
+export const WILD_LANDINGS: readonly Place[] = [
+  wild('land-wild-fungi', 'Wood of fungi', 142, 1.03, 'A4', 47.5896, -96.9617, 16663), wild('land-wild-roofs', 'Desert of shade plants', 1013, 1.2, 'A2', -25.9126, 49.2032, 6997), wild('land-wild-lamps', 'Lamp trees', 552, 0.81, 'A6', -0.5157, -30.7729, 71192),
+];
 const RAD = Math.PI / 180;
 /** The eye of the old pictures (Camera.orbit of cloud/planet-discs-3): so many degrees from the pole, round by `az`, `far` au off, `wide` au across. */
 const orbit = (from: number, az: number, far: number, wide: number) => { const i = from * RAD, a = az * RAD; return { eye: [far * Math.sin(i) * Math.cos(a), far * Math.sin(i) * Math.sin(a), far * Math.cos(i)] as V3, look: [0, 0, 0] as V3, up: [-Math.cos(i) * Math.cos(a), -Math.cos(i) * Math.sin(a), Math.sin(i)] as V3, fov: 2 * Math.atan(wide / 2 / far) / RAD }; };
@@ -123,7 +123,7 @@ export const PLACES: readonly Place[] = [
   hole('black-hole-opaque', 'Black hole with an opaque disc', 5, 60, 'opaque'), 
   // From 5 degrees its middle and lower bands are up to 23 % too bright beside the study; unlisted until the cause is found.
   { ...hole('black-hole-thick', 'Black hole with a thick disc', 5, 110, 'thick'), unlisted: true },
-  // Bent light and fast flight: first seen from where the scene itself says (engine/light/lens/places.ts).
+  // Bent light and fast flight: first seen from where the scene itself says (lens/places.ts).
   ...LENS_PLACES.map((p): Place => ({ id: p.id, name: p.name, kind: p.kind, note: p.note, above: 0, radii: 3.2, system: { seed: 1, mass: 1, age: 4.6, metals: 0, stars: 1, ...p.system, at: p.at === 'sun' ? beside : p.at.map(x => x / K) as V3, bent: p.bent } })),
   ...DISC_PLACES,
   ...COMPACT_PLACES, ...SHELL_PLACES, ...PAIR_PLACES, ...GASSY_PLACES, ...SUN_PLACES, ...FALLEN_PLACES,

@@ -1,10 +1,10 @@
 /** Arches and caps of rock pillars: cut from the old makers' own solids, on the pages of the same places. */
 import { expect, it } from 'vitest';
 import { inFrame } from '../../../src/engine/stand';
-import { PAINT_UM } from '../../../src/kinds/planet/land/paint';
-import { onOld } from '../../../src/kinds/planet/land/made';
-import { EAST, NORTH, PLACE } from '../../../src/makers/land/landforms/scene';
-import { siteMaker } from '../../../src/makers/land/site';
+import { PAINT_UM } from '../../../src/photometric/body/land/paint';
+import { onOld } from '../../../src/photometric/body/land/made';
+import { EAST, NORTH, PLACE } from '../../../src/land-makers/landforms/scene';
+import { siteMaker } from '../../../src/land-makers/site';
 import { SIDE, TURN, WORDS, columnAt, columnsIn, mesh, there, type Column } from '../../../src/kinds/hanging-rock/index';
 
 const read = (c: Column, n: number) => { const m = mesh(c, n), f = new Float32Array(m.words.buffer), mid = [(c.i + 0.5) * SIDE, (c.j + 0.5) * SIDE, (c.low + c.high) / 2]; return { m, at: (k: number) => [0, 1, 2].map(a => f[k * WORDS + a]! + mid[a]!) as [number, number, number], count: m.words.length / WORDS }; };

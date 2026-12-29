@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import march from '../../src/kinds/weather/march/march.wgsl?raw';
-import toward from '../../src/kinds/weather/march/toward.wgsl?raw';
-import { FILL_TILE, volBytes } from '../../src/kinds/weather/march/toward';
-import { SETS } from '../../src/kinds/weather/place';
-import { half, whole } from '../../src/kinds/planet/data';
+import march from '../../src/weather/march/march.wgsl?raw';
+import toward from '../../src/weather/march/toward.wgsl?raw';
+import { FILL_TILE, volBytes } from '../../src/weather/march/toward';
+import { SETS } from '../../src/weather/place';
+import { half, whole } from '../../src/photometric/planet/data';
 
 it('keeps the depth toward the star in halves without a visible loss', () => {
   // Rounding adds up from the top level down: each level is the one above, read back, and a little more. The light that is left, exp(-depth), is what a picture shows.

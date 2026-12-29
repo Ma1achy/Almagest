@@ -1,5 +1,7 @@
 /** Numbers and units as people read them. */
 import { browserOf } from '../core/browser';
+
+export const LY_PC = 0.30660139378555;
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
 /** How lengths, heat and numbers are written: km or miles, °C, °F or K, and 1,000.5 or 1.000,5. */
 export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];
@@ -74,4 +76,3 @@ export function gaveUp(agent: string): string {
   return chromium ? `${name} is resting the graphics card. Reload with ${name}'s own reload button, or wait two minutes. If it comes back, restart ${name}.`
     : `${name || 'The browser'} gives this page no graphics card. Reload the page. If it comes back, restart ${name || 'the browser'}.`;
 }
-export const place = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}`;

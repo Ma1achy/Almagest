@@ -1,4 +1,4 @@
-// What stands under water and is seen from above it. The trace of the spheres notes for each pixel of water (kinds/planet/living/shaders/world.wgsl, `mirrored`): x and y what it mirrors; z the light that comes from
+// What stands under water and is seen from above it. The trace of the spheres notes for each pixel of water (body/living/world.wgsl, `mirrored`): x and y what it mirrors; z the light that comes from
 // within it, bed and all, packed; w how far the bed lies behind its surface on this ray (m, a half float), how steeply the ray goes down (8 bits), and what of a thing's light its surface lets up (8 bits).
 // Whoever takes this in declares  var water_mirror: texture_2d<u32>;  one texel of zeros where no water is noted.
 struct Under { within: u32, bed: f32, fall: f32, lets: f32 }

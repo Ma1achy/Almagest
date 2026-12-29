@@ -1,21 +1,21 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { drawnScene, type DrawnScene } from '../../src/engine/drawn/anchors';
-import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/engine/drawn/draw';
-import { Hand, edgeOf, type HandData } from '../../src/engine/drawn/grow';
-import { seats } from '../../src/engine/drawn/ground';
-import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/engine/drawn/oil';
-import { LEAN, clean, keyed, type Picture } from '../../src/engine/drawn/paint';
-import { AROUND, NEAR, keyShader } from '../../src/engine/drawn/key';
-import { seated, type SeatView } from '../../src/engine/drawn/seated';
-import { evenness, evenOrder, faces } from '../../src/engine/drawn/order';
-import { InkPage } from '../../src/engine/drawn/page';
-import { MODES } from '../../src/engine/drawn/paper';
-import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../src/engine/drawn/stage';
-import { unit } from '../../src/engine/drawn/chance';
-import { DOTS, coverOf, dotted } from '../../src/engine/drawn/tone';
+import { drawnScene, type DrawnScene } from '../../src/photometric/drawn/anchors';
+import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/photometric/drawn/draw';
+import { Hand, edgeOf, type HandData } from '../../src/photometric/drawn/grow';
+import { seats } from '../../src/photometric/drawn/ground';
+import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/photometric/drawn/oil';
+import { LEAN, clean, keyed, type Picture } from '../../src/photometric/drawn/paint';
+import { AROUND, NEAR, keyShader } from '../../src/photometric/drawn/key';
+import { seated, type SeatView } from '../../src/photometric/drawn/seated';
+import { evenness, evenOrder, faces } from '../../src/photometric/drawn/order';
+import { InkPage } from '../../src/photometric/drawn/page';
+import { MODES } from '../../src/photometric/drawn/paper';
+import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../src/photometric/drawn/stage';
+import { unit } from '../../src/photometric/drawn/chance';
+import { DOTS, coverOf, dotted } from '../../src/photometric/drawn/tone';
 import { sheet } from '../../tools/drawn/files';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 
 const at = new URL('../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
@@ -80,7 +80,7 @@ describe('the graphics side reads the same numbers', () => {
 
 describe('off', () => {
   it('makes no stage and gives the renderer its canvas as before', () => {
-    const lines = readFileSync(new URL('../../src/engine/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
+    const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
     expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
     for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|\.\.\.obs\.drawn \? \[`drawn: \$\{obs\.drawn\.mode\}`\] : \[\]|byHand \? .* : canvas;|if \(byHand(?: && [^|]+)?\) \{|byHand\?\.|this\.drawn\?\.destroy|private drawn\?|^get drawing\(\) \{ return this\.drawn \?\? null; \}$/); // the last hands the stage out, and makes none
   });

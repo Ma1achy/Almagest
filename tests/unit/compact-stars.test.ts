@@ -1,7 +1,7 @@
 /** Neutron stars and white dwarfs: their numbers against the old program's (cloud/compact-look-4, tests of compact-objects and star3.py), and what every one from a seed must keep to. */
 import { describe, expect, it } from 'vitest';
 import { burstAge, COMPACTS, compactOf, crustHeat, FLARE_S, openCap, plasmaAt, spinOf } from '../../src/universe/systems/compact';
-import { compactness, NeutronRows, neutronRows, patchSize, skinOf, type CompactLook } from '../../src/kinds/star/neutron';
+import { compactness, NeutronRows, neutronRows, patchSize, skinOf, type CompactLook } from '../../src/photometric/body/neutron';
 import { makeSystem } from '../../src/universe/systems/make';
 import { turnOf } from '../../src/universe/systems/orbit';
 import { steps } from '../../src/universe/clock';
