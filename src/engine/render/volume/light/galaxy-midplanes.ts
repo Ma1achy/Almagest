@@ -9,5 +9,8 @@ export function gassy(data: GeneratedSplatBuffers) {
   return all.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
 }
 
-export const midplanesOf = (data: GeneratedSplatBuffers) => gassy(data).map(({ ctx }) =>
-  vtMidplaneRows(ctx.gas!, ctx, prepareGasMaps(ctx.gas!, ctx, GAS_MAP_R, GAS_MAP_PHI, true).rows, GAS_MAP_PHI));
+export interface GasDisc { middle: Float32Array; params: ReturnType<typeof prepareGasMaps>['params']; rMin: number; lnSpan: number }
+export const gasDiscsOf = (data: GeneratedSplatBuffers): GasDisc[] => gassy(data).map(({ ctx }) => {
+  const { rows, params, rMin, lnSpan } = prepareGasMaps(ctx.gas!, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
+  return { middle: vtMidplaneRows(ctx.gas!, ctx, rows, GAS_MAP_PHI), params, rMin, lnSpan };
+});

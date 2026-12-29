@@ -26,6 +26,7 @@ export async function meter(session: BareSession, live: Live) {
   const transfers = observed.value;
   const time = host.time;
   const frame = async (camera: CameraState, advance: () => void) => {
+    await time?.pending;
     const index = host.stats.frame, row = frameRing.frames;
     const start = profileMs();
     Object.assign(session.camera, camera, { place: camera.place, aim: camera.aim, orbitDistance: camera.orbitDistance });

@@ -8,7 +8,7 @@ import { TreeFrame, TreeMotion } from '../../../../../src/engine/render/volume/t
 import { treeBudget } from '../../../../../src/engine/render/volume/tree/budget';
 import { debugTree, treePicture, wholeTree } from '../../../../../src/engine/render/volume/scene/look';
 import { treeUse } from '../../../../../src/engine/render/views/debug/overlay.dev';
-import { midplanesOf } from '../../../../../src/engine/render/volume/light/galaxy-midplanes';
+import { gasDiscsOf } from '../../../../../src/engine/render/volume/light/galaxy-midplanes';
 import { FlatTree } from '../../../../../src/engine/render/volume/tree/content';
 import { placedFrame } from '../../../../../src/engine/render/volume/scene/origin';
 import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
@@ -208,14 +208,14 @@ it('shows placed content and reports the occupied device bytes against the same 
 
 it('gives the bare picture the bricks and stars of the photograph, and a box round all of them', () => {
   const { params } = findScenario('milky_way')!, data = generateProceduralSplats({ ...params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10 });
-  const flat = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data)), stars = new CameraStarfieldRefiner();
+  const flat = new FlatTree(sceneFrame(kpcPerUnit), data, gasDiscsOf(data)), stars = new CameraStarfieldRefiner();
   stars.setWorkerContext('disc', data.structureCtx);
   const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
   stars.updateDynamicOctree(stellarView(inside), records, weights, 0, weights.length, true, undefined, 0, view => flat.gather(view));
   const visited = flat.select(inside, 2 / Math.fround(cameraFocalPx(inside)));
   expect(visited).toBe(flat.tree.count);
   expect(stars.cells.some(c => c.owner >= 0)).toBe(true);
-  const alone = new TreeFrame(), again = new FlatTree(sceneFrame(kpcPerUnit), data, midplanesOf(data));
+  const alone = new TreeFrame(), again = new FlatTree(sceneFrame(kpcPerUnit), data, gasDiscsOf(data));
   alone.fills(again, cameraEye(inside), [0,0,0], 2 / Math.fround(cameraFocalPx(inside)), 1);
   expect(flat.debugTree('dust')).toEqual(again.debugTree('dust'));
   const { nodes, bounds } = flat.wholeTree();

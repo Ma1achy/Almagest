@@ -52,7 +52,7 @@ export class FlatStars {
   private readonly order: Uint32Array;
   private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number };
 
-  constructor(scene: Frame, { data, middles, stars, order }: GalaxyMade) {
+  constructor(scene: Frame, { data, discs, stars, order }: GalaxyMade) {
     const { params } = data.structureCtx;
     this.data = data;
     this.base = this.stars.setModel('', data.structureCtx, data.resolvedStarLum1e6LsunR, stars);
@@ -61,7 +61,7 @@ export class FlatStars {
     const capacity = this.base.baseCount ? tierBudgets(params.qualityTier).octreeDynamicCap : 0;
     this.weights = new Float32Array(capacity);
     this.dynamic = new Float32Array(capacity * stride);
-    this.tree = new FlatTree(scene, data, middles);
+    this.tree = new FlatTree(scene, data, discs);
     this.catalogue = this.rows.length + this.base.baseCount;
     this.order = order;
   }

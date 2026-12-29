@@ -1,7 +1,6 @@
 import { noteFault } from '../../../../core/workers/spawn';
 import { cameraEye, type CameraState } from '../../camera/flight/state';
 import type { Frame } from '../../../../core/physics/frames/coordinates';
-import { GAS_MAP_R, GAS_MAP_PHI, prepareGasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import type { GeneratedSplatBuffers } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
 import { VT_IDENTITY, type VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
 import type { CellView } from '../../../../universe/web/octree';
@@ -10,7 +9,7 @@ import { carriedReach, discReach, together } from './box';
 import { carriedContent } from './bricks';
 import { GAS_OFFSETS, HALO_R, discThick, gasContent, haloHeight, sceneContent } from '../content';
 import { vtMidplaneRange } from '../light/midplane';
-import { gassy } from '../light/galaxy-midplanes';
+import { gassy, type GasDisc } from '../light/galaxy-midplanes';
 import { originIn, placedFrame } from '../scene/origin';
 import { VtSlots } from './slots';
 import { VtResidency, type VtContent } from './residency';
@@ -28,11 +27,10 @@ export class FlatTree implements TreeSource {
   private picture = 0;
   // source: scene-build, maximum level of the brick tree
   readonly res = new VtResidency(this.tree, new VtSlots(VT_BUDGET), 10);
-  constructor(scene: Frame, data: GeneratedSplatBuffers, middles: readonly Float32Array[]) {
+  constructor(scene: Frame, data: GeneratedSplatBuffers, discs: readonly GasDisc[]) {
     const haloZ = haloHeight(data.structureCtx.params.agnStrength ?? 0);
     for (const [i, { ctx, place, carried }] of gassy(data).entries()) {
-      const middle = middles[i]!, gas = ctx.gas!, rMax = gas.tables.maxR / gas.tables.kpcPerUnit;
-      const { params, rMin, lnSpan } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
+      const { middle, params, rMin, lnSpan } = discs[i]!, gas = ctx.gas!, rMax = gas.tables.maxR / gas.tables.kpcPerUnit;
       const range = (a: number, b: number) => vtMidplaneRange(middle, rMin, lnSpan, a, b);
       const { across, up } = together([{ across: Math.max(HALO_R, rMax), up: haloZ },
         carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[GAS_OFFSETS.lifted]!))]);
