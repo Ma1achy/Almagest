@@ -4,7 +4,7 @@ import { elapsedGyr } from '../../../../universe/time/now';
 import { YEAR_S, type Moment } from '../../../../universe/time/clock';
 import { budgetOf, type Budget } from './budget';
 import { eventsBetween } from './events';
-import { ladderGyr, nodeAtOrBelow } from './ladder';
+import { ladderGyr, nodeAtOrBelow, spaceGyr, spaceNodeAtOrBelow } from './ladder';
 import type { PastAsked, PastEvent, PastFault, Rates, Space, SpaceAt, Totals, WorldPast, WorldState } from './record';
 import { reservoirsAt, solveState, type Solved } from './state';
 
@@ -27,18 +27,19 @@ class SpaceRound {
 
   node(index: number): Promise<Result<Space | null, PastFault>> {
     let found = this.held.get(index);
-    if (!found) this.held.set(index, found = this.spaceAt(momentFromDeltaGyr(ladderGyr(index) - this.budget.todayGyr))
+    if (!found) this.held.set(index, found = this.spaceAt(momentFromDeltaGyr(spaceGyr(index) - this.budget.todayGyr))
       .then(answer => answer.ok ? answer : failed({ kind: 'face', fault: answer.error })));
     return found;
   }
 
   async at(ageGyr: number): Promise<Result<Space | null, PastFault>> {
-    const index = ageGyr <= ladderGyr(0) ? 0 : nodeAtOrBelow(ageGyr);
+    const index = ageGyr <= spaceGyr(0) ? 0 : spaceNodeAtOrBelow(ageGyr);
     const low = await this.node(index);
-    if (!low.ok || ageGyr <= ladderGyr(index)) return low;
+    if (!low.ok || ageGyr <= spaceGyr(index)) return low;
     const high = await this.node(index + 1);
-    if (!high.ok || !low.value || !high.value) return high.ok ? low : high;
-    const share = (ageGyr - ladderGyr(index)) / (ladderGyr(index + 1) - ladderGyr(index));
+    if (!high.ok) return high;
+    if (!low.value || !high.value) return succeeded(low.value ?? high.value);
+    const share = (ageGyr - spaceGyr(index)) / (spaceGyr(index + 1) - spaceGyr(index));
     const a = low.value, b = high.value, between = (x: number, y: number) => x + (y - x) * share;
     return succeeded({
       radiusM: between(a.radiusM, b.radiusM), xuvLossKgS: between(a.xuvLossKgS, b.xuvLossKgS),
