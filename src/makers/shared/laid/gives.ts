@@ -1,6 +1,6 @@
 import type { StarSystem } from '../../../universe/systems/record';
 
-export type LaidLayer = 'real-sky' | 'home' | 'kept' | 'find';
+export type LaidLayer = 'real-sky' | 'home' | 'kept';
 
 export interface LaidStar {
   readonly index: number;
@@ -44,6 +44,18 @@ export interface KeptPlaceSummary {
   readonly credit?: string;
 }
 
+export interface LaidHome {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly credit?: string;
+  readonly source: string;
+  readonly author: string;
+  readonly replaces: readonly string[];
+  readonly leavesToSeed: readonly string[];
+  system(): StarSystem;
+}
+
 export interface Laid {
   readonly source: string;
   readonly numbers: Readonly<Record<string, number>>;
@@ -56,7 +68,6 @@ export interface Laid {
   readonly skyBlend?: SkyBlend;
   readonly surveys?: readonly SurveyDifference[];
   readonly kept?: KeptPlaceSummary;
-  readonly hidden?: true;
 }
 
 declare module '../../../universe/address/faces' {

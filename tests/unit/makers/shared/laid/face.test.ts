@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { USUAL_UNIVERSE } from '../../../../../src/core/random/universe';
 import { laidFace } from '../../../../../src/makers/shared/laid/face';
-import { hiddenFindAt } from '../../../../../src/makers/shared/laid/finds';
-import { publicKeptPlaces } from '../../../../../src/makers/shared/laid/kept';
+import { keptPlaces } from '../../../../../src/makers/shared/laid/homes';
 import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY } from '../../../../../src/makers/shared/laid/real-sky';
 import { laidVerb } from '../../../../../src/makers/shared/laid/verb';
 import { plugs } from '../../../../../src/session/plug/cards';
@@ -59,7 +58,7 @@ describe('laid records over addresses', () => {
 
   it('serves kept places including the little system and 4546B deterministically in any order', async () => {
     const face = laidFace({ seed: USUAL_UNIVERSE, how: NONE });
-    const places = publicKeptPlaces();
+    const places = keptPlaces(USUAL_UNIVERSE);
     expect(places.map(p => p.id)).toContain('little-system');
     expect(places.map(p => p.id)).toContain('world-4546b');
     expect(places.length).toBeGreaterThanOrEqual(8);
@@ -81,22 +80,10 @@ describe('laid records over addresses', () => {
     expect(ocean.value.kept?.credit).toContain('Subnautica');
   });
 
-  it('keeps small finds completely hidden from public lists and verbs', async () => {
-    let findAddress: string | undefined;
-    for (let n = 0; n < 30000; n++) {
-      const candidate = `${HOME_GALAXY_KEY}>0/3/0/0/${100 + n}>A1`;
-      if (hiddenFindAt(7, candidate)) { findAddress = candidate; break; }
-    }
-    expect(findAddress).toBeDefined();
-
+  it('answers its verb, and never names a small find', async () => {
     const keptOut = await laidVerb({ args: ['kept'], seed: 7, how: NONE, moment: 0n, address: null });
     expect(keptOut.ok).toBe(true);
-    expect(JSON.stringify(keptOut)).not.toMatch(/find|slow-stones|dry-boat|standing-stone|long-table|fallen-wood|low-wall/i);
-
-    const atFind = await laidVerb({ args: ['at', findAddress!], seed: 7, how: NONE, moment: 0n, address: null });
-    expect(atFind.ok).toBe(true);
-    if (atFind.ok) expect((atFind.value as { layer: string }).layer).toBe('seed');
-
+    expect(JSON.stringify(keptOut)).not.toMatch(/slow-stones|dry-boat|standing-stone|long-table|fallen-wood|low-wall/i);
     const skyOut = await laidVerb({ args: ['sky', '0.05', '1e-6'], seed: USUAL_UNIVERSE, how: NONE, moment: 0n, address: null });
     expect(skyOut.ok).toBe(true);
     const checkOut = await laidVerb({ args: ['check'], seed: USUAL_UNIVERSE, how: NONE, moment: 0n, address: null });

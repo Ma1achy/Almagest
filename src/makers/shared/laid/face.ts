@@ -3,19 +3,23 @@ import { failed, succeeded } from '../../../core/result';
 import type { Answer, Face, PlaceAsked, UniverseAsked } from '../../../universe/address/faces';
 import { holds } from '../../../universe/address/place-key';
 import type { Laid } from './gives';
-import { hiddenFindAt } from './finds';
-import { keptAtAddress } from './kept';
+import { keptAt } from './homes';
 import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY, homeGalaxyNumbers, homeSkyBlend, realNearStars, solarSystemRecord } from './real-sky';
 import { MILKY_WAY_SURVEY_DIFFERENCES } from './surveys';
 
 const flagOn = (universe: UniverseAsked, key: string): boolean => (universe.how.systems?.[key] ?? 1) > 0;
 
+export function realSkyOver({ seed, how }: UniverseAsked): boolean {
+  const set = how.systems?.['laid-records.realSky'] ?? 1;
+  return set >= 2 || set >= 1 && seed === USUAL_UNIVERSE;
+}
+
 export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid> {
-  const realSky = flagOn(universe, 'laid-records.realSky');
+  const realSky = realSkyOver(universe);
   const keptOn = flagOn(universe, 'laid-records.keptPlaces');
   const { address } = asked;
 
-  if (realSky && universe.seed === USUAL_UNIVERSE) {
+  if (realSky) {
     if (address === HOME_GALAXY_KEY) {
       return succeeded({
         source: 'Hipparcos (ESA SP-1200) & Bland-Hawthorn & Gerhard 2016',
@@ -52,23 +56,21 @@ export function laidAt(universe: UniverseAsked, asked: PlaceAsked): Answer<Laid>
   }
 
   if (keptOn) {
-    const kept = keptAtAddress(address);
+    const kept = keptAt(universe.seed, address);
     if (kept) {
+      const { home, summary } = kept, system = home.system();
       return succeeded({
-        source: kept.source,
+        source: home.source,
         layer: 'kept',
-        author: kept.author,
-        replaces: kept.replaces,
-        leavesToSeed: kept.leavesToSeed,
-        numbers: { bodies: kept.system.bodies.length, belts: kept.system.belts.length, seed: kept.system.spec.seed },
-        system: kept.system,
-        kept: kept.summary,
+        author: home.author,
+        replaces: home.replaces,
+        leavesToSeed: home.leavesToSeed,
+        numbers: { bodies: system.bodies.length, belts: system.belts.length, seed: system.spec.seed },
+        system,
+        kept: summary,
       });
     }
   }
-
-  const find = hiddenFindAt(universe.seed, address);
-  if (find) return succeeded(find);
 
   return failed({ kind: 'nothing-there', address, what: 'laid record' });
 }
