@@ -1,0 +1,10 @@
+import sys; f=sys.argv[1]; s=open(f).read()
+def r(a,b,n=1):
+    global s; assert s.count(a)==n,(s.count(a),a); s=s.replace(a,b)
+r("  jit_x: f32,\n  near: f32,","  jit_x: f32,\n  jit_n: f32, // which way this texel rounds a sample count\n  near: f32,")
+r("return KsGeom(eye, dir, d_len, jit.x, near,","return KsGeom(eye, dir, d_len, jit.x, fract(jit.y + jit.z), near,")
+r("fn ks_walk_n(dtau: f32, span: f32) -> f32 {","fn ks_walk_n(dtau: f32, span: f32, r: f32) -> f32 {")
+r("  return exp2(round(log2(clamp(min(n, w.z * span), 1.0, w.x))));","  return exp2(floor(log2(clamp(min(n, w.z * span), 1.0, w.x)) + r));")
+r("// keeps a ray's samples in place and only now and then doubles or halves them.\n","// keeps a ray's samples in place and only now and then doubles or halves them;\n// each texel at its own point (r), so that no edge of finer sampling sweeps the picture.\n")
+r("ks_walk_n(max(a.dust, b.dust) * dt, dt * g.d_len / max(fp, 1e-30))","ks_walk_n(max(a.dust, b.dust) * dt, dt * g.d_len / max(fp, 1e-30), g.jit_n)")
+open(f,'w').write(s)
