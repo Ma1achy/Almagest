@@ -5,10 +5,11 @@ import { extragalacticUvIonisingRatePerS, webBetweenAt, type WebPlaceInput } fro
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
 import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
-import { shapeFromCauses, tidalIndexFromNeighbours, unevenStrengthFromBulge } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
+import { shapeFromCauses, tidalIndexFromNeighbours } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
 import { meetingGridAt } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
 import { starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { unevenOfBulge } from '../../../../../../src/universe/census/galaxy';
 import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
 import { ordinaryMatterShare as OB, matterShare as OM } from '../../../../../../src/core/physics/cosmology/numbers';
 
@@ -23,8 +24,8 @@ describe('shape from causes', () => {
     expect(mean(near)).toBeGreaterThan(mean([]));
   });
   it('leaves discs uneven at the measured strength, and spheroids even', () => {
-    expect(unevenStrengthFromBulge(0.2)).toBe(1);
-    expect(unevenStrengthFromBulge(0.97)).toBe(0);
+    expect(unevenOfBulge(0.2)).toBe(1);
+    expect(unevenOfBulge(0.97)).toBe(0);
   });
 });
 

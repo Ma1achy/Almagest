@@ -6,7 +6,7 @@ import { formation, formationTable } from '../../../../src/universe/census/forma
 import { growthSpeed, galaxy, haloPath } from '../../../../src/universe/census/galaxy';
 import { child } from '../../../../src/universe/census/chance';
 
-const said = (v: unknown) => createHash('sha256').update(JSON.stringify(v, (_, x) => typeof x === 'function' || _ === 'line' ? undefined : ArrayBuffer.isView(x) ? Array.from(x as unknown as number[]) : x)).digest('hex').slice(0, 16);
+const said = (v: unknown) => createHash('sha256').update(JSON.stringify(v, (_, x) => typeof x === 'function' || _ === 'line' || _ === 'uneven' ? undefined : ArrayBuffer.isView(x) ? Array.from(x as unknown as number[]) : x)).digest('hex').slice(0, 16);
 
 it('leaves the galaxies of the usual universe as they were, to the last bit', () => {
   const sample = [0, 1.3, 4].flatMap(z => sampleSpace(z, 40, 7));

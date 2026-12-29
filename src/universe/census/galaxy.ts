@@ -214,8 +214,11 @@ export interface Galaxy {
   byAge: number[];
   birthAv: number;
   kind: Kind;
+  uneven: number;
    line?: { at: number; speed: number };
 }
+// source: physics/gas/flow/uneven.ts, 1 is the unevenness measured in disc galaxies; a spheroid has no disc to be uneven
+export const unevenOfBulge = (bulgeShare: number) => 1 - smooth(0.72, 0.94, bulgeShare);
 export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;
 export type Kind = typeof KINDS[number];
 
@@ -481,7 +484,7 @@ export function galaxy(ask: Ask): Galaxy {
     bar, barLength: bar ? discScale * (0.9 + 0.7 * uniform(n, 22)) : 0,
     ring: settled > 0.6 && uniform(n, 23) < 0.10 + 0.3 * Number(bar > 0) * smooth(9.8, 10.6, logM) ? 0.4 + 0.5 * uniform(n, 26) : 0,
     outerRing: settled > 0.6 && logM > 9.8 && uniform(n, 27) < 0.05 + 0.08 * Number(bar > 0) ? 0.4 + 0.5 * uniform(n, 30) : 0,
-    blackHole, eddington, activeErg: 1.26e38 * blackHole * eddington, last, next, disturbed, major, light, seen, av, byAge, birthAv: birth, kind,
+    blackHole, eddington, activeErg: 1.26e38 * blackHole * eddington, last, next, disturbed, major, light, seen, av, byAge, birthAv: birth, kind, uneven: unevenOfBulge(bt),
   };
 }
 // source: gas.json tauPerSigma / dgSolar (V per Msun/pc^2)

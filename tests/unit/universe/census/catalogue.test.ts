@@ -78,6 +78,12 @@ describe('one galaxy', () => {
       }
     }
   });
+  it('gives every disc its measured unevenness, and a spheroid none', () => {
+    const made = Array.from({ length: 200 }, (_, i) => galaxy({ name: name(i), path: pathOf(name(i), 1e12 * (1 + (i % 7)), 0), t: cosmos.ageGyr(0) }));
+    expect(made.filter(g => g.bulge < 0.72).every(g => g.uneven === 1)).toBe(true);
+    expect(made.filter(g => g.bulge > 0.94).every(g => g.uneven === 0)).toBe(true);
+    expect(made.some(g => g.uneven === 1)).toBe(true);
+  });
   it('takes growth from a table as well as from the closed form', () => {
     const h = haloPath(1e12, 0, 1), times = Array.from(ladderOf().T).slice(1), g = { name: name(4), t: cosmos.ageGyr(0) };
     const a = galaxy({ ...g, path: h }), b = galaxy({ ...g, path: tablePath(times, times.map(t => Math.log10(h.mass(cosmos.redshiftAtAgeGyr(t))))) });

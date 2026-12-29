@@ -1,6 +1,7 @@
 import { bellDraw, draw } from '../../../../../core/random/chain';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { risingRamp, smoothstep01 } from '../../../../../core/math/smooth';
+import { unevenOfBulge } from '../../../../../universe/census/galaxy';
 import type { GalaxyCausesRecord, GalaxyShapeRecord, NeighbourCause } from '../types';
 
 function clamp(value: number, low: number, high: number): number {
@@ -35,11 +36,6 @@ export function meetingDisturbance(causes: GalaxyCausesRecord): number {
     ? shaken(causes.nextMeeting.timeOffsetGyr, causes.nextMeeting.massRatio, 0.45)
     : 0;
   return Math.max(last, next);
-}
-
-// source: physics/gas/uneven.ts: 1 is the unevenness measured in disc galaxies; a spheroid has no disc to be uneven
-export function unevenStrengthFromBulge(bulgeShare: number): number {
-  return 1 - smoothstep01(0.72, 0.94, bulgeShare);
 }
 
 export function shapeFromCauses(
@@ -196,7 +192,7 @@ export function shapeFromCauses(
 
   const unevenStrength = options.unevenOverride !== undefined
     ? clamp(options.unevenOverride, 0, 3)
-    : unevenStrengthFromBulge(bulgeShare);
+    : unevenOfBulge(bulgeShare);
 
   const kind: GalaxyShapeRecord['kind'] =
     disturbed > 0.58 ? 'merger'
