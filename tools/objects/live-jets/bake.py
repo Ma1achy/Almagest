@@ -1,6 +1,7 @@
-"""Solved flows -> one library piece for the engine's stored-flow primitive (src/engine/volume/flow.ts).
+"""Solved flows -> one library piece for the engine's stored-flow primitive (src/photometric/volume/flow.ts).
 
-  python3 bake.py OUT.flow LOBE_A.npz LOBE_B.npz
+  python3 bake.py OUT.flow LOBE_A.npz LOBE_B.npz [NAME]
+  python3 bake.py OUT.flow front SNAPSHOT.npz
 
 File: 'RFLW', u32 header length, header JSON, then a deflate stream: a bit per 8^3 block (has it anything), then the
 filled blocks' codes for level 0, then the same for each coarser level. Four channels: three line strengths and own dust.
@@ -114,9 +115,21 @@ def young_star(a, b, kappa=.06, rim=.3):
     v = np.concatenate([lobes[1][..., ::-1], lobes[0]], -1); return v, (lobes[1].shape[-1], v.shape[2] / 2, v.shape[1] / 2), dx
 
 
+def front(path):
+    """A jet's front alone (jets-2/views.py front): lines with the fine structure hung on the gas, ending softly before the box does. No star and no dust of its own."""
+    import scenes, yso
+    from detail import sharpen
+    z = np.load(path); S = yso.load(path); L = sharpen(scenes.lines(S['light']), [z[k].astype(np.float32) for k in ('l0', 'l1', 'l2')], S['dx'], 1, size=1.1, amp=.9); nz, ny, nx = L.shape[1:]
+    w = np.clip(np.arange(nx) / nx / .13, 0, 1)**2; e = [np.clip(np.minimum(np.arange(m) + .5, m - np.arange(m) - .5) / m / .1, 0, 1)**1.5 for m in (nz, ny)]; L = L * (w * e[0][:, None, None] * e[1][None, :, None]).astype(np.float32)
+    return np.concatenate([L, 0 * L[:1]]), (nx / 2, ny / 2, nz / 2), S['dx']
+
+
 if __name__ == '__main__':
-    out, a, b = sys.argv[1:4]; v, star, dx = young_star(a, b); q = v[:3].sum((1, 2, 3)); print('line shares', (q / q.sum()).round(3))
+    if sys.argv[2] == 'front':
+        v, at, dx = front(sys.argv[3]); q = v[:3].sum((1, 2, 3)); v = lift(v); print('light taken off as haze', (1 - v[:3].sum((1, 2, 3)) / q).round(3)); w, at = crop(v, at)
+        head, size = write(sys.argv[1], w, dict(name='jet-front', spectrum='shock', star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist())); print('box', head['dims'], 'line shares', head['lines'], 'file %.2f MB' % (size / 1e6), 'on the card %.1f MB' % (np.prod(head['dims']) * 4 * 8 / 7 / 1e6)); sys.exit()
+    out, a, b = sys.argv[1:4]; name = sys.argv[4] if len(sys.argv) > 4 else 'young-star'; v, star, dx = young_star(a, b); q = v[:3].sum((1, 2, 3)); print('line shares', (q / q.sum()).round(3))
     v[3] = 0  # the parent cloud's dust is the engine's own; a second copy here would count it twice
     v = lift(v); print('light taken off as haze', (1 - v[:3].sum((1, 2, 3)) / q).round(3))
-    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name='young-star', spectrum='shock', source=dict(lumLsun=.15, logAge=10., logZ=.2), star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
+    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name=name, spectrum='shock', source=dict(lumLsun=.15, logAge=10., logZ=.2), star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
     n = np.prod(head['dims']); print('box', head['dims'], 'star', at, 'lost by the crop', lost.round(5), 'blocks filled %.2f' % (head['filled'][0] / (n / 512)), 'file %.2f MB' % (size / 1e6), 'texture %.1f MB' % (n * 4 * 8 / 7 / 1e6), 'points', len(head['points']))

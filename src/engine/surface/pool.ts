@@ -79,7 +79,5 @@ export class Pool {
   }
   get usedWords(): number { return this.words.length - this.room.left; }
   get mostWords(): number { return this.most; }
-  /** Of all it may ever have. */
-  get freeWords(): number { return this.most - this.usedWords; }
   destroy(): void { this.buffer?.destroy(); this.buffer = null; }
 }

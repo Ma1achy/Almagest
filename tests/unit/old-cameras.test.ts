@@ -3,17 +3,17 @@
  * A few by default; OLD_CAMERAS=1 for every building, street and imagined place, some minutes.
  */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { V3 } from '../../src/core/sunlight';
-import { ALIENS, alienSoon, oldView, type AlienId } from '../../src/makers/alien/places';
-import { deepAt } from '../../src/makers/ground/makers';
-import '../../src/makers/alien/ossar-code';
-import { alienCamera, alienWorld } from '../../src/makers/alien/worlds';
-import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../src/makers/fauna/cast/worlds';
-import { WORKS, type WorkId } from '../../src/makers/made/works/index';
-import { workNamed, workStage } from '../../src/makers/made/works/stage';
-import { finestLevel } from '../../src/core/cube';
-import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { livingSphere, systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import type { V3 } from '../../src/photometric/body/light';
+import { ALIENS, alienSoon, oldView, type AlienId } from '../../src/alien/places';
+import { deepAt } from '../../src/ground/makers';
+import '../../src/alien/ossar-code';
+import { alienCamera, alienWorld } from '../../src/alien/worlds';
+import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../src/fauna/cast/worlds';
+import { WORKS, type WorkId } from '../../src/made/works/index';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import { finestLevel } from '../../src/photometric/body/land/cube';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { systemFrames, type BodyScene } from '../../src/photometric/body/scene';
 import { convertVector } from '../../src/core/frames';
 
 const ALL = !!process.env.OLD_CAMERAS, page = <T>(f: () => T): T => { vi.stubGlobal('Worker', class {}); try { return f(); } finally { vi.unstubAllGlobals(); } };
@@ -25,10 +25,10 @@ function over(scene: BodyScene, at: V3): number {
 }
 it('buildings and streets', () => {
   for (const id of ALL ? WORKS : ['b-cottage', 'b-light', 'a-village'] as WorkId[]) {
-    const scene = page(() => workStage(workNamed(`work ${id}`)!, livingSphere)), ball = scene.spheres.find(s => s.id === 'world')!, g = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!;
+    const scene = page(() => systemOf(`work ${id}`))!, ball = scene.spheres.find(s => s.id === 'world')!, g = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!;
     const h = over(scene, [...convertVector(scene.look!.eye.map((x, i) => x - ball.position[i]!) as V3, scene.frame, g.ground)] as V3);
-    // A shop's camera may stand on a stair or in a boat, none in the air. The towns' old pictures were made from a hill or from the air, the highest from 590 m.
-    expect(h, id).toBeGreaterThan(0.2); expect(h, id).toBeLessThan(id.startsWith('t-') ? 600 : 60);
+    // A shop's camera may stand on a stair or in a boat, none in the air.
+    expect(h, id).toBeGreaterThan(0.2); expect(h, id).toBeLessThan(60);
   }
 }, 1_800_000);
 it('imagined places', async () => {
@@ -36,8 +36,6 @@ it('imagined places', async () => {
     await alienSoon(id);
     const [scene, c] = page(() => { const s = alienWorld({ id }); return [s, alienCamera(s, { id })] as const; });
     const h = over(scene, [...c.place!.at.offset] as V3), [x, y, z] = oldView({ id }).eye, deep = h > 0 ? 0 : deepAt(id, [x, y])?.[0] ?? 0;
-    // Its maker put this eye 0.05 m over the sea where its own land is 0.33 m high. No picture of it was kept.
-    if (id === 'isle-line') { expect(z).toBeCloseTo(0.05, 3); expect(h).toBeCloseTo(-0.284, 2); continue; }
     // Under water where its picture is: over the bed. The land counts water as its surface.
     if (h <= 0) expect(z, id).toBeLessThan(0); expect(h + deep, id).toBeGreaterThan(0);
   }

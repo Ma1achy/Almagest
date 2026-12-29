@@ -1,21 +1,21 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { drawnScene, type DrawnScene } from '../../src/engine/drawn/anchors';
-import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/engine/drawn/draw';
-import { Hand, edgeOf, type HandData } from '../../src/engine/drawn/grow';
-import { seats } from '../../src/engine/drawn/ground';
-import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/engine/drawn/oil';
-import { LEAN, clean, keyed, type Picture } from '../../src/engine/drawn/paint';
-import { AROUND, NEAR, keyShader } from '../../src/engine/drawn/key';
-import { seated, type SeatView } from '../../src/engine/drawn/seated';
-import { evenness, evenOrder, faces } from '../../src/engine/drawn/order';
-import { InkPage } from '../../src/engine/drawn/page';
-import { MODES } from '../../src/engine/drawn/paper';
-import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../src/engine/drawn/stage';
-import { unit } from '../../src/engine/drawn/chance';
-import { DOTS, coverOf, dotted } from '../../src/engine/drawn/tone';
+import { drawnScene, type DrawnScene } from '../../src/photometric/drawn/anchors';
+import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/photometric/drawn/draw';
+import { Hand, edgeOf, type HandData } from '../../src/photometric/drawn/grow';
+import { seats } from '../../src/photometric/drawn/ground';
+import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/photometric/drawn/oil';
+import { LEAN, clean, keyed, type Picture } from '../../src/photometric/drawn/paint';
+import { AROUND, NEAR, keyShader } from '../../src/photometric/drawn/key';
+import { seated, type SeatView } from '../../src/photometric/drawn/seated';
+import { evenness, evenOrder, faces } from '../../src/photometric/drawn/order';
+import { InkPage } from '../../src/photometric/drawn/page';
+import { MODES } from '../../src/photometric/drawn/paper';
+import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../src/photometric/drawn/stage';
+import { unit } from '../../src/photometric/drawn/chance';
+import { DOTS, coverOf, dotted } from '../../src/photometric/drawn/tone';
 import { sheet } from '../../tools/drawn/files';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 
 const at = new URL('../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
@@ -27,8 +27,7 @@ const eye = (turn: number, dist = 14): See => { const c = Math.cos(turn), s = Ma
 /** Light of the page from the anchors themselves, softened: what a picture of these records would show. */
 function picture(see: See, gain = 1) { let a = new Float32Array(W * H); const A = scene.anchors; for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (p && p[0] >= 0 && p[1] >= 0 && p[0] < W && p[1] < H) a[Math.floor(p[1]) * W + Math.floor(p[0])]! += 1; } for (let r = 0; r < 3; r++) for (const s of [1, W]) { const b = new Float32Array(a.length); for (let i = 3 * s; i < a.length - 3 * s; i++) { let v = 0; for (let k = -3; k <= 3; k++) v += a[i + k * s]!; b[i] = v / 7; } a = b; } return a.map(v => Math.min(1, Math.asinh(gain * v * 3) / 3.2)); }
 /** Lines and the scribbled heart are black whatever the light: tone is the dots' work. */
-/** The dots that follow the light: no lines, and no star field, which stands whatever the light. */
-const dotsOnly = (): DrawnScene => ({ ...scene, strands: [], anchors: { ...scene.anchors, stands: undefined } });
+const dotsOnly = (): DrawnScene => ({ ...scene, strands: [] });
 const draw = (see: See, light: Float32Array, dist = 14) => { const page = new InkPage(W, H), r = drawPoints(page, see, dist, scene, light, D, ask); return { page, ...r }; };
 
 describe('marks hang from the scene', () => {
@@ -70,7 +69,7 @@ describe('marks hang from the scene', () => {
 describe('the hand', () => {
   it('grows strokes that keep to their path and vary as the hand does', () => { const path: number[] = []; for (let i = 0; i <= 80; i++) path.push(3 * i, 20 * Math.sin(i / 24)); const a = hand.stroke(path, 3, 5), b = hand.stroke(path, 3, 6); expect(a.y).not.toEqual(b.y); expect(hand.stroke(path, 3, 5)).toEqual(a); let far = 0; for (let i = 0; i < a.n; i++) far = Math.max(far, Math.hypot(a.x[i]! - path[2 * i]!, a.y[i]! - path[2 * i + 1]!)); expect(far).toBeLessThan(3 * 2.2); });
   it('grows a dot that is none of the owner\'s', () => { const b = hand.dot(4, 9); expect(data.dots.some(d => d.waves.flat().every((v, i) => Math.abs(v - b.waves[i]!) < 1e-4))).toBe(false); let r = 0; for (let i = 0; i < 64; i++) r += edgeOf(b, i / 64 * 2 * Math.PI) ** 2 / 64; expect(Math.sqrt(r)).toBeGreaterThan(.85); expect(Math.sqrt(r)).toBeLessThan(1.2); });
-  it('keeps the owner\'s drawings and made marks apart', () => { for (const f of readdirSync(at).filter(f => f.endsWith('.json') && f !== 'hand.json' && f !== 'mergers.json')) { const m = JSON.parse(readFileSync(new URL(f, at), 'utf8')); expect(m.made, f).toBe(false); expect(m.src.length).toBe(m.n); } expect(existsSync(new URL('grown.png', at))).toBe(false); });
+  it('keeps the owner\'s drawings and made marks apart', () => { for (const f of readdirSync(at).filter(f => f.endsWith('.json') && f !== 'hand.json')) { const m = JSON.parse(readFileSync(new URL(f, at), 'utf8')); expect(m.made, f).toBe(false); expect(m.src.length).toBe(m.n); } expect(existsSync(new URL('grown.png', at))).toBe(false); });
 });
 
 describe('the graphics side reads the same numbers', () => {
@@ -80,9 +79,9 @@ describe('the graphics side reads the same numbers', () => {
 
 describe('off', () => {
   it('makes no stage and gives the renderer its canvas as before', () => {
-    const lines = readFileSync(new URL('../../src/engine/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
+    const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
     expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
-    for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|\.\.\.obs\.drawn \? \[`drawn: \$\{obs\.drawn\.mode\}`\] : \[\]|byHand \? .* : canvas;|if \(byHand(?: && [^|]+)?\) \{|byHand\?\.|this\.drawn\?\.destroy|private drawn\?|^get drawing\(\) \{ return this\.drawn \?\? null; \}$/); // the last hands the stage out, and makes none
+    for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|\.\.\.obs\.drawn \? \[`drawn: \$\{obs\.drawn\.mode\}`\] : \[\]|byHand \? .* : canvas;|if \(byHand(?: && [^|]+)?\) \{|byHand\?\.|this\.drawn\?\.destroy|private drawn\?/);
   });
 });
 

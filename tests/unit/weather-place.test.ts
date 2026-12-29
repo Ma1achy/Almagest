@@ -1,16 +1,15 @@
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { hillsAt, onward, placed, setFor, shareFor } from '../../src/kinds/weather/place';
-import { reaches, ROOM, wordRooms } from '../../src/kinds/weather/columns/maps';
-import { towardCode, volBytes } from '../../src/kinds/weather/march/toward';
-import { marchWords, pictureCode, skyWords } from '../../src/kinds/weather/march/sky';
-import oldWeather from '../../src/kinds/planet/living/shaders/old-weather.wgsl?raw';
-import { MIRROR_KM, coarseOf, mapBytes, nextTiles, WIDER } from '../../src/kinds/weather/layer';
-import { carried, type Eye } from '../../src/engine/body/weather-view';
-import { fineAt, surfaceMap, TS, UL } from '../../src/kinds/weather/surface';
-import { MAP } from '../../src/kinds/planet/living/weather';
-import type { V3 } from '../../src/kinds/weather/march/sky';
+import { hillsAt, onward, placed, setFor, shareFor } from '../../src/weather/place';
+import { reaches, ROOM, wordRooms } from '../../src/weather/columns/maps';
+import { towardCode, volBytes } from '../../src/weather/march/toward';
+import { marchWords, pictureCode, skyWords } from '../../src/weather/march/sky';
+import oldWeather from '../../src/shaders/photometric/body/living/old-weather.wgsl?raw';
+import { MIRROR_KM, carried, coarseOf, mapBytes, nextTiles, WIDER, type Eye } from '../../src/weather/layer';
+import { fineAt, surfaceMap, TS, UL } from '../../src/weather/surface';
+import { MAP } from '../../src/photometric/body/living/weather';
+import type { V3 } from '../../src/weather/march/sky';
 
 it('has the pages of the old pictures at their heights', () => { expect([0.03, 9, 380, 25000].map(h => setFor(h).name)).toEqual(['ground-noon', 'plane', 'low-orbit', 'globe-full']); });
 it('lets the hills sink with height, evenly, to none at the old low orbit', () => {
@@ -19,7 +18,7 @@ it('lets the hills sink with height, evenly, to none at the old low orbit', () =
 });
 it('has no step in the light over far hills on a way down', () => {
   // The march itself (ray_to) through the old Earth's air, without cloud, the sun 8 degrees up: toward one place 1.5 km high, from ever lower. Four rays with grains of their own, as a pixel has sixteen.
-  const R = 6371, b = readFileSync(new URL('../../src/kinds/weather/worlds/first-earth-air.bin', import.meta.url)), air = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), code = pictureCode(), Z: V3 = [0, 0, 1];
+  const R = 6371, b = readFileSync(new URL('../../src/weather/worlds/first-earth-air.bin', import.meta.url)), air = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), code = pictureCode(), Z: V3 = [0, 0, 1];
   const main = `${code.slice(0, code.indexOf('@compute'))}`.replace(/@group\(0\) @binding\((8|9|10)\)[^\n]*\n/g, '').replace(/fn hold\([^\n]*\n/, '') + `\n@group(0) @binding(8) var<storage, read_write> told: array<f32>;\n@compute @workgroup_size(1) fn main() {
   let o = vec3f(0.0, 0.0, told[0]); let to = vec3f(told[1], 0.0, told[2]) - o; let d = normalize(to); let far = stops(o, d, 1.5, told[3]); told[7] = far;
   for (var i = 0u; i < 4u; i++) { let r = ray_to(o, d, 1e-3, fract(0.3 + f32(i) * 0.618034), far); told[4] += r.light.a.x / 4.0; told[5] += r.light.b.x / 4.0; told[6] += r.light.c.x / 4.0; } }`;

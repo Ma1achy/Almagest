@@ -1,10 +1,9 @@
 /** What was changed of a galaxy, each with a box to switch it, and what can be done with all of it. It comes with the engine. */
 import { DISCS, type DiscState } from '../universe/systems/hole';
 import type { Edits } from '../universe/systems/edit';
-import type { Digicam, Dir, Duty } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Digicam } from './digicam';
+import type { Engine } from './engine';
 import { fitsMap } from './chart';
-import { drawLimits } from './map-lines';
 import { dotted, toDots } from './over';
 import { frameOf, type Laid } from './paint';
 import { SeedsPage } from './seeds-page';
@@ -42,30 +41,19 @@ export class ChangesPage {
 
   further(more: boolean) { const p = this.m.page!; p.more = more; p.sub = 0; p.top = 0; p.row = 0; this.m.sound('open'); this.m.touch(); }
   private more(): Row { const on = !!this.m.page!.more; return { id: 'more', name: on ? 'Less' : 'More', run: () => this.further(!on), does: on ? 'Less' : 'More', apart: true }; }
-  /** With the list shut, a galaxy's values stand one at a time on the bottom line. A system has none of its own: null. */
-  one(): { text: string; duty: Record<Dir, Duty> } | null {
-    const m = this.m, e = m.engine!; if (e.record || e.system) return null;
-    const rows = this.causes(e).filter(r => r.step && !r.held); if (!rows.length) return null;
-    const at = this.lone % rows.length, r = rows[at]!, next = rows[(at + 1) % rows.length]!, go = (d: number) => () => { this.lone = (at + d + rows.length) % rows.length; m.sound('move'); m.touch(); }, by = (d: number, name: string): Duty => r.share === (d > 0 ? 1 : 0) ? ['', null] : [name, again => r.step!(d, again), 'detent'];
-    return { text: r.name + ' ' + r.text, duty: { left: by(-1, 'Less'), right: by(1, 'More'), up: ['', go(-1)], down: [next.name, go(1)], set: ['New', () => m.act('new')] } };
-  }
-  private lone = 0;
   /** What was changed: of the galaxy, or of the system one is in. */
   count() { const e = this.m.engine; return !e ? 0 : e.record ? this.own(e).length + this.added(e).length : e.changes().length; }
   /** Bodies that were put there, and the changes that belong to none of them. */
   private added(e: Engine) { return Object.keys(e.edits).filter(k => k[0] === '+').map(k => k.slice(1)); }
   private own(e: Engine) { const added = this.added(e); return Object.keys(e.edits).filter(k => !added.some(id => belongs(id, k))); }
-  private causes(e: Engine, f = e.follows()): Row[] {
-    const m = this.m; return CAUSES.flatMap(([id, name]): Row[] => {
-      const c = e.control(id); if (!c || !(c.visibleWhen?.() ?? true)) return [];
-      const r = rowOf(c, m.edits), was = r.was && Number(e.was(c));
-      return [{ ...r, name, text: caused(id, Number(c.read!()), f.now.mass), ...(r.was ? { was: { ...r.was, text: caused(id, was!, f.was.mass) } } : {}) }];
-    });
-  }
   /** The causes, and under them what follows from a change. In a star system: those of the world one is at. */
   values(): Row[] {
     const m = this.m, e = m.engine!; if (e.record) return this.world(e.nearest()!.id);
-    const f = e.follows(), rows = this.causes(e, f), out: Row[] = [];
+    const f = e.follows(), rows = CAUSES.flatMap(([id, name]): Row[] => {
+      const c = e.control(id); if (!c || !(c.visibleWhen?.() ?? true)) return [];
+      const r = rowOf(c, m.edits), was = r.was && Number(e.was(c));
+      return [{ ...r, name, text: caused(id, Number(c.read!()), f.now.mass), ...(r.was ? { was: { ...r.was, text: caused(id, was!, f.was.mass) } } : {}) }];
+    }), out: Row[] = [];
     if (e.changes().length && Math.abs(f.now.births - f.was.births) > .02 * Math.max(f.now.births, f.was.births)) out.push({ id: 'result-births', name: 'New stars', text: say.value(f.now.births) + ' suns a year', was: { text: say.value(f.was.births) }, result: true, apart: true, ...this.cause('gasFraction', 'Gas') });
     return [...rows, ...out, this.more()];
   }
@@ -138,15 +126,13 @@ export class ChangesPage {
   /** What the lit value means in the scene: a handle to drag. Then where water would stay water, and the way of the planet that is changed. */
   draw(d: Dots, e: Engine, laid: Laid) {
     const lit = this.m.rows()[this.m.page!.row]; if (lit?.id.endsWith('.tilt') && lit.id.startsWith('value-')) this.axis(d, e, laid, lit.id.slice(6, -5), lit); else if (lit?.id === 'pitchDeg') this.arm(d, e, laid, lit);
-    if (this.strip) this.seeded.draw(d, e, frameOf(d.w, d.h, this.m.hold), laid);
+    if (this.strip) this.seeded.draw(d, e, frameOf(d.w, d.h), laid);
     if (!e.record) return;
     if (this.m.page!.id === 'edit' && this.m.page!.tab === 1) this.adder.draw(d, e, laid);
     const p = this.m.page!, id = p.id === 'body' ? p.slot! : e.nearest()?.id, z = id && e.mild(id); if (!z) return;
-    drawLimits(d, e, z.edges, GREEN);
-    if (!e.mapped) {
-      const way = z.way.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
-      if (fitsMap(way, d.w)) dotted(d, way, GREY);
-    }
+    // From close by such a way would only be a straight line.
+    const way = (l: [number, number, number][], c: number) => { const w = l.map(q => { const s = e.project(q); return s && toDots(d, e, s); }); if (fitsMap(w, d.w)) dotted(d, w, c); };
+    for (const l of z.edges) way(l, GREEN); way(z.way, GREY);
   }
 
   // ---------------------------------------------------------------- changes
@@ -165,7 +151,7 @@ export class ChangesPage {
       ...[...this.off.values()].map(({ control: c, value }) => line(c, c.read!(), value, false, () => { this.off.delete(c.id); this.m.edits.write(c, value, false); }))].sort((a, b) => e.controls.findIndex(c => 'was-' + c.id === a.id) - e.controls.findIndex(c => 'was-' + c.id === b.id));
     if (!all.length) return [];
     return [...all,
-      ...(on.length ? [{ id: 'undo-all', name: 'Undo all', run: go(() => { e.history.editChange(() => { e.session.galaxy.change(() => { for (const x of on) if (x.control.id !== 'seed') x.control.write!(x.was); e.light0(); }); for (const x of on) if (x.control.id === 'seed') x.control.write!(x.was); }, 'also'); this.off.clear(); e.changed(); this.m.tell('All undone'); }), does: 'Undo', apart: true }] : []),
+      ...(on.length ? [{ id: 'undo-all', name: 'Undo all', run: go(() => { e.history.edit(() => { for (const x of on) x.control.write!(x.was); e.light0(); }); this.off.clear(); e.changed(); this.m.tell('All undone'); }), does: 'Undo', apart: true }] : []),
       { id: 'keep', name: 'Keep', run: () => this.m.heard(this.m.shoot(true), 'Not kept'), does: 'Keep', apart: !on.length },
       { id: 'link', name: 'Copy link', run: () => this.m.heard(this.m.copyLink(), 'Not copied'), does: 'Copy' }];
   }
