@@ -1,0 +1,56 @@
+/**
+ * A piece of land made by hand put into a world: the places of cloud/ground-close (src/ground), each by its own maker, whole. The pages of the ground hold it like all
+ * other ground, so ray, shadow, horizon and levels are the same. Its colours are the maker's own three; they go into the page instead of the shares of soils.
+ */
+import { REACH, baseAt, groundAt, groundHere, GROUND, type Maker } from '../../../ground/core';
+import { inFrame, standing } from '../../../engine/stand';
+import type { V3 } from '../light';
+import { mix, smooth } from './noise';
+
+/** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (engine/stand.ts). */
+export interface PlacedLand { maker: Maker; at: [face: number, u: number, v: number]; heading: number }
+/** Number a page gives as its first substance when its shares are colours: at 610, 550 and 465 nm, square roots, and what the ground is over 8. */
+export const PAINTED = 254;
+/** Pages with wider texels show too little of a place to be painted, m. */
+export const WIDEST_PAINT_M = 400;
+/** The wavelengths of its colours, um. */
+export const PAINT_UM = [0.61, 0.55, 0.465] as const;
+
+/** Where a place lies: its middle, and its axes on the ground's. */
+export interface Lie { mid: V3; x: V3; y: V3; reachM: number }
+export function lieOf(p: PlacedLand, direction: (face: number, u: number, v: number) => V3): Lie {
+  const mid = direction(...p.at), turn = standing(mid, p.heading);
+  return { mid, x: [...inFrame(turn, [1, 0, 0])] as V3, y: [...inFrame(turn, [0, 1, 0])] as V3, reachM: 0.96 * REACH[p.maker] };
+}
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Metres along the place's axes, and how much of the ground is the place's: 1 in it, 0 past its reach. */
+export function onPlace(l: Lie, d: V3, radiusM: number): { x: number; y: number; share: number } {
+  if (dot(d, l.mid) <= 0) return { x: 0, y: 0, share: 0 };
+  const x = dot(d, l.x) * radiusM, y = dot(d, l.y) * radiusM;
+  return { x, y, share: smooth(l.reachM, 0.8 * l.reachM, Math.hypot(x, y)) };
+}
+/** Waits for the maker on the page's own thread; `onHere` when it has come. */
+export const waitsForPlace = (land: { place?: PlacedLand }, onHere?: () => void): boolean => !!land.place && !groundHere(onHere);
+
+/** Raises the broad heights `h` (m) at directions `at` to the place, whose own level is `level` m. */
+export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n: number, at: (i: number) => V3, h: Float64Array): void {
+  const which: number[] = [], share: number[] = [], points: number[] = [];
+  for (let i = 0; i < n; i++) { const q = onPlace(l, at(i), radiusM); if (q.share > 0) { which.push(i); share.push(q.share); points.push(q.x, q.y); } }
+  if (!which.length) return;
+  const z = baseAt(p.maker, points);
+  which.forEach((i, k) => { h[i] = mix(h[i]!, level + z[k]!, share[k]!); });
+}
+/** The place's ground in all its detail: height and three colours at each direction, and how much of it is the place's. */
+export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, texel: number, n: number, at: (i: number) => V3): { share: Float32Array; h: Float64Array; sent: Float32Array; way: Uint8Array } {
+  const out = { share: new Float32Array(n), h: new Float64Array(n), sent: new Float32Array(3 * n), way: new Uint8Array(n) }, which: number[] = [], points: number[] = [];
+  for (let i = 0; i < n; i++) { const q = onPlace(l, at(i), radiusM); if (q.share > 0) { which.push(i); out.share[i] = q.share; points.push(q.x, q.y); } }
+  if (!which.length) return out;
+  const g = groundAt(p.maker, points, texel);
+  which.forEach((i, k) => { const o = GROUND * k; out.h[i] = level + g[o]!; for (let c = 0; c < 3; c++) out.sent[3 * i + c] = g[o + 1 + c]!; out.way[i] = g[o + 5]!; });
+  return out;
+}
+/** How much of the light of each of the three colours a band sees: straight between them, held on beyond. */
+export function paintIn(um: number): [number, number, number] {
+  const [r, g, b] = PAINT_UM, t = um >= g ? Math.min((um - g) / (r - g), 1) : Math.min((g - um) / (g - b), 1);
+  return um >= g ? [t, 1 - t, 0] : [0, 1 - t, t];
+}

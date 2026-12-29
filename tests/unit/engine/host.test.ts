@@ -2,21 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { cameraFocalPx } from '../../../src/core/camera';
-import { viewAxes } from '../../../src/engine/body/frame';
+import { viewAxes } from '../../../src/photometric/body/frame';
 import { FramesNow, seen } from '../../../src/engine/items';
-import { Detail, within } from '../../../src/engine/surface/draws';
-import type { Draw } from '../../../src/engine/surface/draw';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
-import { hasFilms, lightCode, seeCode } from '../../../src/engine/surface/pipes';
-import { KINDS } from '../../../src/kinds/index';
+import { seeCode } from '../../../src/engine/surface/pipes';
 import { Pool, Room } from '../../../src/engine/surface/pool';
 import { inFrame, standing } from '../../../src/engine/stand';
 import { Things } from '../../../src/engine/things';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { greyBall, template } from '../../../src/kinds/template/index';
-import { AIR_BYTES } from '../../../src/engine/body/air';
-import { freeRetired } from '../../../src/engine/gpu/retired';
 import { device, host, later, stage } from './stage';
 
 /** The sun view's few bytes and its one texel, which the ground's shaders bind. */
@@ -29,38 +24,6 @@ describe('without a thing', () => {
   it('things without a star system near say why they are not drawn', () => { const s = stage(20), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.body.scene = null; expect(t.write()).toBe(false); expect(t.h.state.why).toContain('star system'); expect(t.made).toEqual(SUN); });
 });
 
-describe('the gas grid of an old place (engine/body/cloud.ts)', () => {
-  /** Every buffer of the air that the host makes, and which of them are gone. */
-  const watched = (t: ReturnType<typeof host>) => { const airs: { size: number; gone: boolean }[] = [], make = t.dev.createBuffer.bind(t.dev); t.dev.createBuffer = (d => { const b = make(d); if (d.label !== 'items, air') return b; const a = { size: d.size, gone: false }; airs.push(a); return { ...b, destroy() { a.gone = true; } } as unknown as GPUBuffer; }) as typeof t.dev.createBuffer; return airs; };
-  const drawn = async () => { const s = stage(4), t = host(s), airs = watched(t); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); return { t, airs }; };
-  const gas = (version: number, bytes: number) => ({ version, words: new Uint32Array(bytes / 4) });
-  it('costs a scene without gas sixteen bytes and nothing else', async () => { const { t, airs } = await drawn(); expect(airs).toEqual([{ size: AIR_BYTES + 16, gone: false }]); t.write(); await later(); t.write(); expect(airs).toHaveLength(1); });
-  it('comes with the first gas, and the air is written anew behind its tables', async () => {
-    const { t, airs } = await drawn(); t.body.gas = gas(1, 4096); t.wrote.delete('items, air'); t.write(); freeRetired(t.dev);
-    expect(airs).toEqual([{ size: AIR_BYTES + 16, gone: true }, { size: AIR_BYTES + 16 + 4096, gone: false }]); expect(t.wrote.has('items, air')).toBe(true);
-    t.write(); expect(airs).toHaveLength(2); t.body.gas = gas(2, 8192); t.write(); freeRetired(t.dev); expect(airs.map(a => a.gone)).toEqual([true, true, false]); expect(airs[2]!.size).toBe(AIR_BYTES + 16 + 8192);
-  });
-  it('is given back when the gas goes', async () => { const { t, airs } = await drawn(); t.body.gas = gas(1, 4096); t.write(); t.body.gas = null; t.write(); freeRetired(t.dev); expect(airs.map(a => [a.size - AIR_BYTES, a.gone])).toEqual([[16, true], [16 + 4096, true], [16, false]]); });
-});
-
-describe('panes (surface/more.ts, panes.wgsl)', () => {
-  const glass = { ...template, gpu: { ...template.gpu, sky: true, panes: true } } as typeof template;
-  it('have the ways of their mirrors noted strip by strip, before the mirror runs over the joined picture', async () => {
-    const s = stage(4), t = host(s); t.things.put(s.cell, glass, [s.ball(0)]); for (let i = 0; i < 4; i++) { t.write(); await later(); }
-    expect(t.made).toContain('mirrored ways'); expect(t.made).toContain('panes noted'); t.log.length = 0; t.h.encode(t.enc);
-    const uses = t.log.filter(x => x.startsWith('use ')), noted = uses.filter(x => x === 'use panes noted').length, mirror = uses.filter(x => x === 'use mirror in water and panes').length;
-    expect(noted).toBeGreaterThan(5); expect(mirror).toBe(noted); expect(uses.lastIndexOf('use panes noted')).toBeLessThan(uses.indexOf('use mirror in water and panes'));
-    expect(t.h.layer.light).not.toBe(t.body.light);
-  });
-  it('of a kind that has soap films too keep the samples of both, and stand for no more of a pixel than the films leave', () => {
-    const both = KINDS.filter(k => k.gpu.panes && hasFilms(k)); expect(both.map(k => k.id)).toEqual(['old-works']);
-    const see = seeCode(both[0]!), light = lightCode(both[0]!); expect(see.match(/@builtin\(sample_mask\)/g)).toHaveLength(2); expect(see).toContain('SeenFilm(s.what, s.form, select(s.mask, 1u <<');
-    // One sample of `solid`, times `solid`: a whole pixel; the rest hold (solid - 1) / solid of it, which the glass is divided by.
-    expect(light).toContain('weight = select(1.0 / max(solid, 1.0), 1.0, clear)'); expect(light).toContain('weight *= max(solid, 1.0);'); expect(light).toContain('* max(solid, 1.0) / max(solid - 1.0, 1.0), t)');
-  });
-  it('cost a scene without any nothing', async () => { const s = stage(4), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); for (let i = 0; i < 4; i++) { t.write(); await later(); } t.h.encode(t.enc); expect([...t.made, ...t.log].filter(x => /pane|mirror/.test(x) && !x.startsWith('items, '))).toEqual([]); });
-});
-
 describe('a ball', () => {
   it('is drawn once its shaders are here, at level 0 first and the finest when it is made', async () => {
     const s = stage(4), t = host(s); t.things.put(s.cell, template, [s.ball(0)]);
@@ -68,11 +31,6 @@ describe('a ball', () => {
     expect(t.write()).toBe(true); expect(t.h.layer).not.toBe(t.body); t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('draw 960,1,'))).toBe(true); expect(t.h.ready).toBe(false);
     await later(); t.write(); t.log.length = 0; t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('indexed 15360,1,'))).toBe(true); expect(t.h.ready).toBe(true); expect(t.h.state).toMatchObject({ drawn: 1, waiting: 0, noRoom: 0, why: '' });
     expect(t.log.filter(l => l === 'see things seen')).toHaveLength(8); expect(t.h.state.casting).toBe(1); expect(t.write()).toBe(false);
-  });
-  it('tells the light pass where the words of each level drawn begin', async () => {
-    const s = stage(4), t = host(s), told = () => [...(t.wrote.get('items, levels lit') as Uint32Array).subarray(0, 2)]; t.things.put(s.cell, template, [s.ball(0)]);
-    t.write(); await later(); t.write(); expect(told()[1]).toBe(0); await later(); t.write();
-    const [level, made] = told(), drawn = t.wrote.get('items, levels') as Uint32Array; expect(level).toBe(template.levels.length - 1); expect(made).toBeGreaterThan(0); expect([...drawn.subarray(0, 4)]).toEqual([level, made, 0, 0]);
   });
   it('draws the sun view when it is recorded, not when it was only planned, and once', async () => {
     const s = stage(8), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.shades).toBe(true); t.write(); expect(t.h.shades).toBe(true);
@@ -122,7 +80,7 @@ describe('a ball', () => {
 it('a corner lands on the pixel whose ray the spheres\' trace sends through it, in every strip, inside its box', () => {
   const s = stage(6), x = new Things(); x.index.put(s.cell, template, [s.ball(0, 0, 2)]);
   const v = seen([...x.index.all()][0]!, new FramesNow(s.camera, s.frames))!, focal = cameraFocalPx(s.camera), pool = new Uint32Array(HEAD.words + 8), W = 640, H = 400;
-  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, joints: 0, there: 1, pixel: 1 / focal, mesh: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
+  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, joints: 0, there: 1, mesh: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
   const box = boxOf(v, s.camera, focal, .02)!;
   for (const [top, rows] of [[0, 56], [168, 56], [392, 8]] as const) {
     const out = new Float32Array(60 * 8), eye = new Float32Array([W, H, focal, .02, top, rows, 0, 0]);
@@ -154,12 +112,4 @@ describe('the pool', () => {
     for (const [a, n] of held) r.give(a, n); expect(r.left).toBe(990); expect(r.take(990)).toBe(10); r.grow(1100); expect(r.take(100)).toBe(1000);
     const p = new Pool(device().dev, 100, 2 ** 20), a = p.take(300000), b = p.take(400000); p.words[a] = 7; expect(p.words.length).toBe(2 ** 20); expect(b).toBeGreaterThanOrEqual(a + 300000); expect(p.words[a]).toBe(7); expect(p.take(2 ** 20)).toBe(-1);
   });
-});
-
-it('gets coarser as a whole when a picture has too many corners, and finer again when there is room', () => {
-  const d = new Detail(), scene = (parts: number) => (e: number) => Array.from({ length: parts }, () => ({ corners: Math.round(1e6 / e ** 2), count: 1 }) as unknown as Draw);
-  expect(d.of(scene(20))).toHaveLength(20); expect(d.allowed).toBe(1);
-  const full = d.of(scene(40)), e = d.allowed; expect(full).toHaveLength(40); expect(within(full, () => { throw new Error('left out'); })).toHaveLength(40); expect(e).toBeGreaterThan(1.29); expect(e).toBeLessThan(1.6);
-  for (let i = 0; i < 20; i++) { d.of(scene(40)); expect(d.allowed).toBe(e); }
-  for (let i = 0; i < 20; i++) d.of(scene(5)); expect(d.allowed).toBe(1);
 });

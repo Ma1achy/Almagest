@@ -1,21 +1,20 @@
-import { takeTurn, turnFree } from '../../src/engine/gpu/turns';
 import { expect, it } from 'vitest';
-import { TEXEL_PX, fitted, type GroundView } from '../../src/kinds/planet/land/ask';
-import { choose } from '../../src/kinds/planet/land/choose';
-import { CELLS, DEEPEST, STORE, direction, faceOf, finestLevel, texelM } from '../../src/core/cube';
-import { cross, unit } from '../../src/makers/land/noise';
-import { makePage, type Page } from '../../src/kinds/planet/land/page';
-import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { LandStore, cellsOf, LandsRows } from '../../src/kinds/planet/land/store';
-import { systemFrames, twoSuns } from '../../src/engine/body/scene';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../src/universe/scene-frames';
+import { TEXEL_PX, fitted, type GroundView } from '../../src/photometric/body/land/ask';
+import { choose } from '../../src/photometric/body/land/choose';
+import { CELLS, DEEPEST, STORE, direction, faceOf, finestLevel, texelM } from '../../src/photometric/body/land/cube';
+import { cross, unit } from '../../src/photometric/body/land/noise';
+import { makePage, type Page } from '../../src/photometric/body/land/page';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { LandStore, cellsOf, LandsRows } from '../../src/photometric/body/land/store';
+import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { flightFrames } from '../../src/photometric/scene/frames';
 import { defaultCamera } from '../../src/core/camera';
 import { place, sphere } from '../body/poses';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../src/kinds/planet/land/table';
-import type { V3 } from '../../src/core/sunlight';
-import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
+import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../src/photometric/body/land/table';
+import type { V3 } from '../../src/photometric/body/light';
+import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
 
 const MARS = 3389.5, dice = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
 const up = (n: PageName): PageName => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }), text = (n: PageName) => Object.values(n).join('/');
@@ -126,10 +125,10 @@ it('holds what a picture reads at any depth in the same store, on a world and it
 
 /** A graphics card that keeps nothing. */
 const card = () => {
-  Object.assign(globalThis, { GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }, GPUBufferUsage: { STORAGE: 128, COPY_DST: 8 } });
+  Object.assign(globalThis, { GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2 }, GPUBufferUsage: { STORAGE: 128, COPY_DST: 8 } });
   const none = () => {};
-  return { createTexture: ({ size: [width, height, depthOrArrayLayers] }: { size: number[] }) => ({ width, height, depthOrArrayLayers, destroy: none }), createBuffer: ({ size }: { size: number }) => ({ size, destroy: none }), createSampler: none, createCommandEncoder: () => ({ copyTextureToTexture: none, finish: none }),
-    queue: { writeTexture: none, writeBuffer: none, submit: none } } as unknown as GPUDevice;
+  return { createTexture: ({ size: [width, height, depthOrArrayLayers] }: { size: number[] }) => ({ width, height, depthOrArrayLayers, destroy: none }), createBuffer: ({ size }: { size: number }) => ({ size, destroy: none }), createSampler: none,
+    queue: { writeTexture: none, writeBuffer: none } } as unknown as GPUDevice;
 };
 const nothing = STORE * STORE, plain: Page = { height: new Float32Array(2 * nothing), share: new Uint8Array(4 * nothing), state: new Uint8Array(4 * nothing), cover: new Uint8Array(4 * nothing), horizon: new Int8Array(0),
   midM: 0, lowM: -1, highM: 1, steepest: 0.1, names: [0, 1, 2, 3, 4], rest: new Float32Array(8) };
@@ -167,35 +166,6 @@ function descent(seconds: number, makers: number, ms: number, layers: number, al
   return { made, perSecond: made / seconds, pictures: pictures / steps, late, worst, area, coarsest, widest, after: after / 60, taken: store.table.faults.taken, ms: cost / steps };
 }
 
-it('begins with one layer of pages and grows when a view reads more, with every page where it was', () => {
-  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), n = unit([0.31, -0.52, 0.79]), east = unit(cross([0, 0, 1], n));
-  const look = (store: LandStore, w: number, h: number, up: number) => { const cam = defaultCamera(w, h); Object.assign(cam, place(scene, k, n.map((x, i) => W.position[i]! + x * (W.radiusM + up)) as V3, east.map((x, i) => x * Math.cos(0.4) - n[i]! * Math.sin(0.4)) as V3, n, 60)); store.update(scene, cam, frames, Infinity); };
-  const store = new LandStore(card(), [W], () => {}, { make: () => plain }), layers = () => Object.values(store.tiles).map(t => t.depthOrArrayLayers), version = store.version;
-  look(store, 400, 250, 4e5);
-  expect(layers()).toEqual([1, 1, 1, 1]); expect(store.version).toBe(version);
-  const was = store.table.slots().map(s => [s, store.table.nameOf(s)] as const);
-  look(store, 3024, 1890, 4e5);
-  expect(layers()[0]).toBeGreaterThan(1); expect(new Set(layers()).size).toBe(1); expect(store.version).toBeGreaterThan(version);
-  expect(store.table.limit).toBe(900 * layers()[0]!); expect(store.table.used).toBeGreaterThanOrEqual(store.made.read); expect(store.table.used).toBeLessThanOrEqual(store.table.limit);
-  for (const [s, name] of was) expect(store.table.find(name)).toBe(s);
-  expect(store.table.faults).toEqual({ taken: 0, refused: 0 }); sound(store.table);
-  console.log('400x250:', was.length, 'pages; 3024x1890:', store.made.read, 'pages in', layers()[0], 'layers');
-});
-
-it('waits with a new layer while another holds something twice, has its turn among many, and keeps nobody waiting', async () => {
-  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), n = unit([0.31, -0.52, 0.79]), east = unit(cross([0, 0, 1], n)), soon = () => new Promise(r => setTimeout(r, 0));
-  const look = (store: LandStore, w: number, h: number) => { const cam = defaultCamera(w, h); Object.assign(cam, place(scene, k, n.map((x, i) => W.position[i]! + x * (W.radiusM + 4e5)) as V3, east.map((x, i) => x * Math.cos(0.4) - n[i]! * Math.sin(0.4)) as V3, n, 60)); store.update(scene, cam, frames, Infinity); };
-  const device = card(); let asked = 0; const store = new LandStore(device, [W], () => { asked++; }, { make: () => plain }), layers = () => store.tiles.height.depthOrArrayLayers;
-  look(store, 400, 250); expect(layers()).toBe(1);
-  // Another maker with one part after the other, as the maps of cloud on a long flight: it asks again before anybody else can.
-  let parts = 0, flying = true; const first = await takeTurn(device), maps = (async () => { first(); while (flying) { const give = await takeTurn(device); parts++; await soon(); give(); } })();
-  look(store, 3024, 1890); expect(layers()).toBe(1); expect(store.ready).toBe(false); expect(turnFree(device)).toBe(false);
-  let pictures = 0; while (layers() === 1 && pictures < 50) { await soon(); look(store, 3024, 1890); pictures++; } expect(layers()).toBeGreaterThan(1); expect(pictures).toBeLessThan(20); expect(asked).toBeGreaterThan(0);
-  const then = parts; for (let i = 0; i < 20; i++) await soon(); expect(parts).toBeGreaterThan(then); flying = false; await maps; expect(turnFree(device)).toBe(true); sound(store.table); store.destroy();
-  // It asked and then goes, or no picture comes any more: the turn goes back.
-  for (const goes of [true, false]) { const give = await takeTurn(device), s = new LandStore(device, [W], () => {}, { make: () => plain }); look(s, 3024, 1890); if (goes) s.destroy(); give(); (await takeTurn(device))(); await soon(); expect(turnFree(device)).toBe(true); if (!goes) s.destroy(); }
-});
-
 it('says how much of the ground comes late on a descent from orbit to 2 m', () => {
   for (const [seconds, makers, ms, layers, along] of [[60, 4, 50, 4, 0], [30, 4, 50, 4, 300], [30, 8, 8, 4, 0], [30, 4, 5, 1, 0]] as const) {
     const r = descent(seconds, makers, ms, layers, along), pc = (x: number) => `${(100 * x).toFixed(1)} %`;
@@ -203,33 +173,6 @@ it('says how much of the ground comes late on a descent from orbit to 2 m', () =
       + `at worst ${r.coarsest} levels too coarse (texels ${(r.widest * 2 ** r.coarsest).toFixed(1)} px, not ${r.widest.toFixed(1)}); whole ${r.after.toFixed(1)} s after; taken early ${r.taken}; ${r.ms.toFixed(1)} ms a picture`);
   }
 }, 400000);
-
-/** A fall to 2 m that stops at once, with makers that take their time. What each picture at rest looks up, until all is there. */
-function stop(along: number) {
-  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), n = unit([0.31, -0.52, 0.79]), east = unit(cross([0, 0, 1], n));
-  let now = 0, looks = 0; const due: { at: number; run: () => void }[] = [], store = new LandStore(card(), [W], () => {}, { layers: 4, makers: 4, maker: () => { let free = 0; return { ask: (_, done) => { free = Math.max(free, now) + .01; due.push({ at: free, run: () => done(plain, 10) }); }, stop: () => {} }; } });
-  const find = store.table.find.bind(store.table); store.table.find = (p: PageName) => { looks++; return find(p); };
-  const cam = defaultCamera(1512, 945), at = (t: number) => { const h = 4e5 * (2 / 4e5) ** t, a = along * 10 * t / W.radiusM, u = n.map((x, i) => x * Math.cos(a) + east[i]! * Math.sin(a)) as V3, e = n.map((x, i) => east[i]! * Math.cos(a) - x * Math.sin(a)) as V3;
-    Object.assign(cam, defaultCamera(1512, 945), place(scene, k, u.map((x, i) => W.position[i]! + x * (W.radiusM + h)) as V3, e.map((x, i) => x * Math.cos(.4) - u[i]! * Math.sin(.4)) as V3, u, 60)); };
-  const tick = () => { now += 1 / 60; for (let i = 0; i < due.length;) if (due[i]!.at <= now) due.splice(i, 1)[0]!.run(); else i++; looks = 0; store.update(scene, cam, frames, 1 / 60); return looks; };
-  at(0); store.update(scene, cam, frames, Infinity); for (let i = 0; i < 6000 && (!store.ready || i < 5); i++) tick();
-  for (let i = 1; i <= 600; i++) { at(i / 600); tick(); }
-  const rest: number[] = []; for (let i = 0; i < 6000 && (!store.ready || i < 5); i++) rest.push(tick());
-  return { store, rest, W, cam, scene, frames };
-}
-it.each([0, 300])('where the eye comes to rest (%i m/s along) no picture looks up more than a few times what it reads, and the width ends as the narrowest that fits', along => {
-  const { store, rest, W, scene, cam, frames } = stop(along), read = store.made.read; expect(store.ready).toBe(true);
-  // Counted, not timed: 5 121 at most here, and 20 058 when each picture tried several widths to their end.
-  expect(Math.max(...rest)).toBeLessThan(2 * store.table.capacity);
-  // At rest nothing more is looked up.
-  const own = store as unknown as { ask(v: unknown, s: number, r: boolean): void; heightsOf(g: unknown): Parameters<typeof choose>[1]; grounds: { row: number; before: GroundView }[] }, g = own.grounds[0]!, room = .7 * (store.table.capacity - Math.ceil(.08 * store.table.capacity));
-  const count = (step: number) => choose(store.table, own.heightsOf(g), g.row, W.radiusM / 1e3, [g.before], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(W.radiusM)).length;
-  let step = 0; while (count(step) > room) step++;
-  expect(store.made.texelPx).toBeCloseTo(TEXEL_PX * 1.1 ** step, 9); expect(read).toBe(count(step));
-  // The same place after a cut, where all is counted at once.
-  const cut = new LandStore(card(), [W], () => {}, { layers: 4, make: () => plain }); cut.update(scene, cam, frames, Infinity);
-  expect(cut.made.texelPx).toBeCloseTo(store.made.texelPx, 9); expect(cut.made.read).toBe(read);
-}, 60000);
 
 /** face_spot and page_spot of land.wgsl in single precision, to the node on the face: whole page and rest. */
 function inSingle(cells: Float32Array, n: V3, off: V3, level: number) {

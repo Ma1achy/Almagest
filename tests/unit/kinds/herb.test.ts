@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import paints from '../../../src/core/paints.json';
-import { back, slabOf } from '../../../src/makers/stuffs/leaves';
+import paints from '../../../src/engine/matter/paints.json';
+import { back, slabOf } from '../../../src/engine/matter/growing';
 import { fieldsWith } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
-import { PLANTS } from '../../../src/makers/flora/herbs/plants';
-import { slotsOf } from '../../../src/makers/flora/herbs/slots';
-import { RIVER, WANTS } from '../../../src/makers/flora/herbs/wants';
-import { wetness } from '../../../src/makers/flora/wet';
+import { PLANTS } from '../../../src/flora/herbs/plants';
+import { slotsOf } from '../../../src/flora/herbs/slots';
+import { RIVER, WANTS } from '../../../src/flora/herbs/wants';
+import { wetness } from '../../../src/flora/wet';
 import { herb, type Bed, type Herb } from '../../../src/kinds/herb/index';
 import { PLANT, type PlantId } from '../../../src/kinds/herb/plants';
 import type { AnyKind, Item } from '../../../src/engine/kind';
@@ -21,7 +21,7 @@ function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
 }
 
 it('the written list says what the makers make', () => {
-  expect(Object.keys(paints.plants).sort()).toEqual(Object.keys(PLANTS).sort());
+  expect(Object.keys(paints.plants)).toEqual(Object.keys(PLANTS));
   for (const id of Object.keys(RIVER)) expect(slotsOf(id).map(s => s.name)).toEqual(PLANT[id as PlantId].slots.map(s => s.name));
 }, 60000);
 it('no leaf gives more light than it gets, and sends back what its maker said', () => {
