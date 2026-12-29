@@ -1,3 +1,4 @@
+import { tileName } from '../../../universe/rows';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { LatticeCell } from '../../../universe/interface';
 import { octantOf, parentOf, standNumber, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../../../universe/web/stands';
@@ -21,7 +22,6 @@ export interface SeaTile extends LatticeCell {
 
 const WHOLE = 255;
 const MIX = 40503;
-const nameOf = ({ level, cell }: LatticeCell) => `${level}/${cell.join('/')}`;
 // source: hosts.ts STRAY and the pulls of seed 1, no halo lies further than this from its early place, Mpc
 const PULL_MPC = 40;
 
@@ -60,8 +60,8 @@ export class WebSea {
 
   density(level: number) { return this.look(level).number; }
   get shown(): Iterable<SeaTile> { return this.tiles.values(); }
-  has(tile: LatticeCell) { return this.tiles.has(nameOf(tile)); }
-  holdsUp(tile: LatticeCell) { return !!standsSide(tile.level) && !!this.tiles.get(nameOf(tile))?.covered; }
+  has(tile: LatticeCell) { return this.tiles.has(tileName(tile)); }
+  holdsUp(tile: LatticeCell) { return !!standsSide(tile.level) && !!this.tiles.get(tileName(tile))?.covered; }
 
   rebase(originCell: Vec3) {
     this.originCell = [...originCell];
@@ -69,24 +69,24 @@ export class WebSea {
   }
 
   put({ level, cell }: LatticeCell, places?: Float32Array, bornS?: number) {
-    const name = nameOf({ level, cell }), wide = tileMpc(level), parent = this.tiles.get(nameOf(parentOf({ level, cell })));
+    const name = tileName({ level, cell }), wide = tileMpc(level), parent = this.tiles.get(tileName(parentOf({ level, cell })));
     let covered = standsSide(level) ? 0 : WHOLE;
-    for (let octant = 0; octant < 8; octant++) if (this.tiles.has(nameOf({ level: level + 1,
+    for (let octant = 0; octant < 8; octant++) if (this.tiles.has(tileName({ level: level + 1,
       cell: [2 * cell[0] + (octant >> 2), 2 * cell[1] + (octant >> 1 & 1), 2 * cell[2] + (octant & 1)] }))) covered |= 1 << octant;
     this.tiles.set(name, { level, cell, name, wide, corner: cell.map(c => c * wide) as Vec3, places, covered, bornS: parent && bornS, blocks: [] });
     if (parent) parent.covered |= 1 << octantOf({ level, cell });
   }
 
   grow(tile: LatticeCell, bornS: number) {
-    const held = this.tiles.get(nameOf(tile));
+    const held = this.tiles.get(tileName(tile));
     if (!held) return;
     held.bornS = bornS;
     held.blocks = [];
   }
 
   drop(tile: LatticeCell) {
-    this.tiles.delete(nameOf(tile));
-    const parent = this.tiles.get(nameOf(parentOf(tile)));
+    this.tiles.delete(tileName(tile));
+    const parent = this.tiles.get(tileName(parentOf(tile)));
     if (parent) parent.covered &= ~(1 << octantOf(tile));
   }
 
@@ -102,7 +102,7 @@ export class WebSea {
   }
 
   growsFrom(tile: LatticeCell): GrowsFrom {
-    const above = parentOf(tile), parent = this.tiles.get(nameOf(above));
+    const above = parentOf(tile), parent = this.tiles.get(tileName(above));
     return address => {
       if (!parent) return;
       const down = 2 ** (address[0]! - above.level) * 64;
@@ -124,7 +124,7 @@ export class WebSea {
     const had = tile.blocks[octant];
     if (had?.space === space) return had;
     const { level, bornS } = tile, look = this.look(level), count = look.number ? standsPerOctant(level) : 0, volume = (tile.wide / 2) ** 3;
-    const words = new Uint32Array(MARK_STRIDE * count), floats = new Float32Array(words.buffer), parent = bornS === undefined ? undefined : this.tiles.get(nameOf(parentOf(tile)));
+    const words = new Uint32Array(MARK_STRIDE * count), floats = new Float32Array(words.buffer), parent = bornS === undefined ? undefined : this.tiles.get(tileName(parentOf(tile)));
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     const inUnits = (at: Vec3) => at.map((x, a) => (x - this.originCell[a]!) / this.unitMpc) as Vec3;
     for (let n = 0; n < count; n++) {

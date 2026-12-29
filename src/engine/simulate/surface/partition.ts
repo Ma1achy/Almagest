@@ -1,5 +1,5 @@
 import type { Faces } from '../../run/things/solid';
-import { pointGapSquaredM2 } from '../solid/ground';
+import { pointGapSquaredM2 } from '../solid/ground/triangles';
 import type { Vector3 } from '../solid/geometry/vec';
 
 interface Node {

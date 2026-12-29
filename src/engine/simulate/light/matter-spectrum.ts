@@ -1,4 +1,5 @@
-import { normalShare } from '../../../core/physics/light/front.twin';
+import { interpolateAt } from '../../../core/physics/light/emission/bands';
+import { absorbingShare, normalShare } from '../../../core/physics/light/front.twin';
 import { atomicMassG } from '../../../core/physics/constants';
 import { lightSpeedUmS } from '../../../core/physics/constants';
 import type { LightFault } from '../../../core/physics/light/spectrum/fault';
@@ -24,20 +25,6 @@ import {
   type SpectralLine,
   type TakesReading,
 } from '../../../makers/shared/light/index';
-
-function interpLogTable(ums: readonly number[], vals: readonly number[], um: number): number {
-  if (vals.length === 0) return 0;
-  if (ums.length <= 1 || um <= ums[0]!) return vals[0]!;
-  const last = ums.length - 1;
-  if (um >= ums[last]!) return vals[last]!;
-  let i = 0;
-  while (i < last - 1 && um > ums[i + 1]!) i++;
-  const u0 = ums[i]!;
-  const u1 = ums[i + 1]!;
-  if (!(u1 > u0)) return vals[i]!;
-  const f = Math.log(um / u0) / Math.log(u1 / u0);
-  return vals[i]! + (vals[i + 1]! - vals[i]!) * f;
-}
 
 // source: Full gamma-to-radio reflectance & thin-slab transmittance of any engine Substance (core/physics/matter/substances/index.ts + Hagen-Rubens metals + Kramers/Compton X-ray).
 export function substancePartitionAtNu(
@@ -74,16 +61,16 @@ export function substancePartitionAtNu(
   }
 
   if (sub.metal) {
-    const nVal = interpLogTable(sub.um, sub.metal.n, Math.min(um, 10.6));
-    const kVal = interpLogTable(sub.um, sub.metal.k, Math.min(um, 10.6));
-    const baseR = ((nVal - 1) ** 2 + kVal ** 2) / ((nVal + 1) ** 2 + kVal ** 2);
+    const nVal = interpolateAt(sub.um, sub.metal.n, Math.min(um, 10.6));
+    const kVal = interpolateAt(sub.um, sub.metal.k, Math.min(um, 10.6));
+    const baseR = absorbingShare(nVal, kVal);
     const longR = um > 10.6 ? 1 - (1 - baseR) * Math.sqrt(10.6 / um) : baseR;
     const rClamped = Math.min(0.9999, Math.max(0.02, longR));
     return { reflected: rClamped, letThrough: 0, swallowed: 1 - rClamped, spread: 0 };
   }
 
   const maxTableUm = sub.um[sub.um.length - 1] ?? 5;
-  let thickRefl = interpLogTable(sub.um, sub.sent, um);
+  let thickRefl = interpolateAt(sub.um, sub.sent, um);
   if (um < (sub.um[0] ?? 0.35)) {
     thickRefl = Math.max(0.015, thickRefl * Math.max(0.25, um / (sub.um[0] ?? 0.35)));
   } else if (um > maxTableUm) {
@@ -95,7 +82,7 @@ export function substancePartitionAtNu(
   thickRefl = Math.min(0.99, Math.max(0, thickRefl));
 
   if (thicknessM > 0 && (sub.lossPerM || (sub.scatterPerM ?? 0) > 0)) {
-    const kLoss = sub.lossPerM ? interpLogTable(sub.um, sub.lossPerM, um) : 200;
+    const kLoss = sub.lossPerM ? interpolateAt(sub.um, sub.lossPerM, um) : 200;
     const sScat = Math.max(sub.scatterPerM ?? 0, 1e-3);
     const a = 1 + kLoss / sScat;
     const b = Math.max(0.01, Math.sqrt(Math.max(0, a * a - 1)));

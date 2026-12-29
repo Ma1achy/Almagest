@@ -1,5 +1,5 @@
 import * as det from '../../core/math/det';
-import type { Look } from '../catalogue/found';
+import type { Look } from '../catalogue/light/found';
 import type { Stored } from './batch';
 import type { Vec3 } from '../interface';
 

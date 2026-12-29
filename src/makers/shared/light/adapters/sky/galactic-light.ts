@@ -127,19 +127,7 @@ const COMPONENT_META: Readonly<
 
 export function addGalaxyLight(r: WebRegionRecord, band: SpectralBand, parts: EmissionPart[]) {
   const params = synthesizeGalaxyParams(r);
-  const cacheKey = JSON.stringify([
-    params.seed,
-    params.intrinsicLum1e6LsunR,
-    params.bulge,
-    params.dust,
-    params.knots,
-    params.gasFraction ?? -1,
-    params.molecularFraction ?? -1,
-    params.starFormationRate ?? -1,
-    params.agnStrength ?? 0,
-    params.jetStrength ?? 0,
-  ]);
-  const gs = cachedGalaxySpectrum(cacheKey, params);
+  const gs = cachedGalaxySpectrum(JSON.stringify(params), params);
 
   for (const comp of COMPONENTS) {
     const ergS = bandPower(gs, [comp], band.nuLoHz, band.nuHiHz, 'power');

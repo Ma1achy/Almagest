@@ -3,7 +3,7 @@ import { childOf } from '../../../../../src/core/random/chain';
 import { CELLS, direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
-import { above, onGround } from '../../../../../src/engine/simulate/solid/ground-contact';
+import { above, onGround } from '../../../../../src/engine/simulate/solid/ground/contact';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { FlatGround, patchMesh } from '../../../../../src/session/things/ground';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';

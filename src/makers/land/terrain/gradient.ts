@@ -1,11 +1,12 @@
 // source: cloud/planet-land-2 planet-surfaces/core.ts
+import { sin, cos } from '../../../core/math/det';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 const UNIT_VARIANCE = 5.2423;
 const GX = new Float64Array(256), GY = new Float64Array(256), GZ = new Float64Array(256);
 for (let i = 0; i < 256; i++) {
   const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
-  GX[i] = r * Math.cos(a); GY[i] = r * Math.sin(a); GZ[i] = z;
+  GX[i] = r * cos(a); GY[i] = r * sin(a); GZ[i] = z;
 }
 function fade(x: number): number {
   return x * x * x * (x * (x * 6 - 15) + 10);

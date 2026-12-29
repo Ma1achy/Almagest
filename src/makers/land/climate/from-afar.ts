@@ -27,7 +27,8 @@ export function warmthFromAfar(r: ClimateRecord, meanK: number): WarmthFromAfar 
   for (let round = 0; round < ROUNDS; round++) {
     for (let i = 1; i < BANDS; i++) {
       const x = 2 * i / BANDS - 1, across = r.sky.locked ? 0 : x;
-      edge[i] = spreadWm2K(r, across, (kelvin[i - 1]! + kelvin[i]!) / 2) * (1 - x * x) * (BANDS / 2) ** 2;
+      const halfBands = BANDS / 2;
+      edge[i] = spreadWm2K(r, across, (kelvin[i - 1]! + kelvin[i]!) / 2) * (1 - x * x) * halfBands * halfBands;
     }
     let black = 0;
     for (let i = 0; i < BANDS; i++) black += lostWm2(0, kelvin[i]!) / BANDS;

@@ -33,7 +33,7 @@ import {
   type Vec3Kpc,
   type WarmthPlaceState,
 } from './types';
-import { clamp } from './local/inventory';
+import { clamp } from '../../../../core/math/vec';
 import { type GalaxyLaws, buildLocalInventory, circularSpeedAtKpc, patternAt } from './face';
 import { computeStarsAtPlace } from './local/populations';
 import { potentialAtPointKm2S2 } from './local/potential';

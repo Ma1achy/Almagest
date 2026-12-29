@@ -5,7 +5,7 @@ import { STAND } from '../../../../engine/simulate/solid/visitor';
 import { along, len, unit } from '../../../../engine/simulate/solid/geometry/vec';
 import { unusable, type Answer } from '../../../../session/agent-tools/answer';
 import { turnOf } from '../../../../ui/agent/settled.dev';
-import type { PageAsk } from '../../../../ui/page/verbs.dev';
+import type { MeasureAsk } from '../../visit.dev';
 import { downloadBlob } from '../../../../ui/picture/download';
 import { acrossSeam } from './feet.dev';
 import { opening, picture } from './page.dev';
@@ -26,7 +26,7 @@ function seam() {
 
 const failure = (cause: unknown) => ({ kind: 'proof', reason: cause instanceof Error ? cause.message : String(cause) } as const);
 
-export async function proof(ask: PageAsk): Answer {
+export async function proof(ask: MeasureAsk): Answer {
   const { args, flags, live } = ask.request, [which] = args;
   if (which === 'list' && args.length === 1) return succeeded({ names, lines: [names.join(', ')] });
   const chosen = names.filter(name => !which || name.toLowerCase() === which.toLowerCase());

@@ -1,6 +1,9 @@
+import { atan2, cos, exp, hypot, log, log2, pow, sin, two } from '../../../core/math/det';
 import { dot, hash4, len, mix, noise, sat, shown, smooth } from './noise';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { REACH, density, shape, type Crater, type CraterLaw } from './craters-law';
+
+const REACH_INV3 = 1 / (REACH * REACH * REACH);
 
 const bite = (n: number) => {
   const q = Math.sqrt(n * n + 0.03);
@@ -30,7 +33,7 @@ export function stampDetailed(
   for (let i = 0; i < g.cover.length && w > 0; i += 2) if (g.cover[i + 1]! < k.n1) w *= 1 - g.cover[i]!;
   if (w <= 0) return;
   const f = k.left, D = k.depth, H = k.rim, cx = k.complex, I = k.id | 0;
-  const a = craterAngle(k, along, radiusOf), ca = Math.cos(a), sa = Math.sin(a);
+  const a = craterAngle(k, along, radiusOf), ca = cos(a), sa = sin(a);
   const det = shown(k.R * 0.12, texel) * (1 - k.fill), r0 = r;
   const big = smooth(130, 230, k.size), basin = smooth(300, 500, k.size);
   const bend = 0.03 * noise(ca * 1.1, sa * 1.1, k.ph, I)
@@ -58,7 +61,8 @@ export function stampDetailed(
     if (cx > 0.02) {
       const X = r * ca, Y = r * sa, on = cx * shown(k.R * 0.3, texel) * (1 - k.fill);
       const rough = 0.5 + 0.5 * noise(X * 9, Y * 9, k.ph, I + 8) * det;
-      const ring = Math.exp(-(((r - 0.5 - 0.05 * noise(ca * 2, sa * 2, k.ph, I + 9)) / 0.075) ** 2))
+      const ringArg = (r - 0.5 - 0.05 * noise(ca * 2, sa * 2, k.ph, I + 9)) / 0.075;
+      const ring = exp(-(ringArg * ringArg))
         * sat(0.6 + 0.7 * noise(ca * 6, sa * 6, k.ph, I + 10));
       let pk = 0;
       for (let q = 0; q < 5; q++) {
@@ -66,8 +70,9 @@ export function stampDetailed(
         const px = ((h & 255) / 255 - 0.5) * 0.26;
         const py = (((h >>> 8) & 255) / 255 - 0.5) * 0.26;
         const w2 = 0.055 + 0.05 * ((h >>> 16) & 255) / 255;
-        const dist = Math.sqrt((X - px) ** 2 + (Y - py) ** 2) / w2;
-        if (dist < 2.4) pk = Math.max(pk, Math.max(0, 1 - dist / 2.4) ** 1.25 * (q ? 0.45 + 0.4 * (h >>> 24) / 255 : 1));
+        const dxp = X - px, dyp = Y - py;
+        const dist = Math.sqrt(dxp * dxp + dyp * dyp) / w2;
+        if (dist < 2.4) pk = Math.max(pk, pow(1 - dist / 2.4, 1.25) * (q ? 0.45 + 0.4 * (h >>> 24) / 255 : 1));
       }
       z += D * on * (0.42 * (1 - big) * pk * (0.7 + 0.45 * rough) + 0.26 * big * ring * (0.6 + 0.6 * rough));
       const hum = smooth(0.18, 0.6, r + 0.25 * noise(X * 2.2, Y * 2.2, k.ph, I + 11)) * smooth(0.9, 0.7, r);
@@ -79,9 +84,9 @@ export function stampDetailed(
       z += D * det * 0.02 * noise(ca * 7, sa * 7, r * 1.5, I + 14) * smooth(0.2, 0.7, r) * smooth(1, 0.9, r);
     }
   } else {
-    z = H * (r ** -3 - REACH ** -3) / (1 - REACH ** -3);
+    z = H * (1 / (r * r * r) - REACH_INV3) / (1 - REACH_INV3);
     if (det > 0 && r < 2.4) {
-      const l = Math.log2(r);
+      const l = log2(r);
       z += H * det * (1 - smooth(1.6, 2.4, r)) * smooth(1, 1.12, r)
         * (0.12 * noise(ca * 9, sa * 9, l * 5 + k.ph, I + 15) + 0.08 * noise(ca * 21, sa * 21, l * 7, I + 16)) / r;
     }
@@ -101,7 +106,8 @@ export function stampDetailed(
           * sat(0.75 + 0.35 * noise(ca * 4, sa * 4, k.ph + q, I + 32));
         const aOff = far - r;
         const sheet = 0.3 * Hr * smooth(-0.012, 0.03, aOff);
-        const ridge = Hr * (aOff > 0 ? Math.exp(-((aOff / 0.13) ** 2)) * smooth(-0.035, 0.03, aOff) : smooth(-0.035, 0.03, aOff));
+        const ridgeArg = aOff / 0.13;
+        const ridge = Hr * (aOff > 0 ? exp(-(ridgeArg * ridgeArg)) * smooth(-0.035, 0.03, aOff) : smooth(-0.035, 0.03, aOff));
         y = Math.max(y, 0) + sheet + ridge * 0.85;
       }
       z = z * (1 - 0.35 * smooth(1.05, 1.4, r)) + y * smooth(1.02, 1.3, r)
@@ -109,23 +115,24 @@ export function stampDetailed(
         * noise(ca * 24, sa * 24, r * 0.8 + k.ph, I + 33) * shown(k.R * 0.2, texel);
     }
     if (basin > 0) {
+      const basinArg = (r - 1.42 - 0.05 * noise(ca * 2, sa * 2, k.ph, I + 17)) / 0.07;
       z += basin * H * 0.55
-        * Math.exp(-(((r - 1.42 - 0.05 * noise(ca * 2, sa * 2, k.ph, I + 17)) / 0.07) ** 2))
+        * exp(-(basinArg * basinArg))
         * sat(0.6 + 0.5 * noise(ca * 5, sa * 5, k.ph, I + 18));
     }
   }
   if (k.fill > 0) {
-    const level = H - D * (1 - k.fill), q = 0.06 * D;
-    z = 0.5 * (z + level + Math.sqrt((z - level) ** 2 + q * q)) - 0.5 * q;
+    const level = H - D * (1 - k.fill), q = 0.06 * D, dz = z - level;
+    z = 0.5 * (z + level + Math.sqrt(dz * dz + q * q)) - 0.5 * q;
     if (z > 0) {
       z *= 1 - k.fill * sat(
         0.8 + 0.6 * noise(ca * 2.2, sa * 2.2, k.ph, I + 23) + 0.35 * noise(ca * 6, sa * 6, k.ph, I + 24),
       );
     }
   }
-  const s = (r / 0.8) ** 2;
-  const old = -(1 - s) * Math.exp(-s) * D * (1 - 0.35 * k.complex);
   const worn = sat((1 - f) * 1.25);
+  const sr = r / 0.8, s = sr * sr;
+  const old = worn > 0 ? -(1 - s) * exp(-s) * D * (1 - 0.35 * k.complex) : 0;
   g.h += w * f * (z * (1 - worn) + old * worn);
   if (r > 0.8 && g.rubble !== undefined) {
     g.rubble = Math.max(
@@ -144,7 +151,7 @@ export function stampDetailed(
     const ray = r < 1.1 ? 1
       : 0.5 + 0.5 * noise(ca * 6, sa * 6, k.ph + r * 0.25, I) + 0.2 * noise(ca * 17, sa * 17, k.ph + r * 0.6, I + 20);
     g.fresh += w * k.fresh
-      * (r < 1 ? 1 : (r < 1.1 ? 1 : mix(0.25, 1, smooth(0.35, 0.8, ray))) * r ** -2.2 * (1 - smooth(2.2, REACH, r)));
+      * (r < 1 ? 1 : (r < 1.1 ? 1 : mix(0.25, 1, smooth(0.35, 0.8, ray))) * pow(r, -2.2) * (1 - smooth(2.2, REACH, r)));
   }
 }
 
@@ -156,10 +163,10 @@ export function craterAngle(k: Crater, v: Vector3, radiusOf = len): number {
   lastRadiusOf = radiusOf;
   lastK = k; lx = v[0]; ly = v[1]; lz = v[2];
   const n = k.c, rl = radiusOf(n);
-  const e = Math.hypot(n[0], n[1]) || 1;
+  const e = hypot(n[0], n[1]) || 1;
   ax = [-n[1] / e, n[0] / e, 0];
   const ny: Vector3 = [-n[2] * n[0] / (e * rl), -n[2] * n[1] / (e * rl), e / rl];
-  lastA = Math.atan2(dot(v, ny), dot(v, ax));
+  lastA = atan2(dot(v, ny), dot(v, ax));
   return lastA;
 }
 
@@ -171,10 +178,10 @@ export function lostCraterSlope(texel: number, n1: number, l: CraterLaw): number
   if (!memo) slopeMemo.set(l, memo = new Map());
   let row = memo.get(texel);
   if (!row) memo.set(texel, row = new Map());
-  const x = Math.log(n1) / 0.03, i = Math.floor(x);
+  const x = log(n1) / 0.03, i = Math.floor(x);
   const at = (k: number) => {
     let v = row!.get(k);
-    if (v === undefined) row!.set(k, v = lostSlope(texel, Math.exp(k * 0.03), l));
+    if (v === undefined) row!.set(k, v = lostSlope(texel, exp(k * 0.03), l));
     return v;
   };
   return mix(at(i), at(i + 1), x - i);
@@ -182,10 +189,10 @@ export function lostCraterSlope(texel: number, n1: number, l: CraterLaw): number
 
 function lostSlope(texel: number, n1: number, l: CraterLaw): number {
   let s = 0;
-  for (let D = 2 ** Math.floor(Math.log2(texel * 4)); D >= Math.max(l.dmin, 0.02); D /= 2) {
+  for (let D = two(Math.floor(log2(texel * 4))); D >= Math.max(l.dmin, 0.02); D /= 2) {
     const w = shown(1.35 * D, texel), n = density(D, n1, l);
-    const sh = shape(1.35 * D, l), sl = sh.depth / (0.68 * D);
-    s += (1 - w * w) * Math.min(1, n * Math.PI * (0.68 * D) ** 2) * 0.35 * sl * sl;
+    const sh = shape(1.35 * D, l), rd = 0.68 * D, sl = sh.depth / rd;
+    s += (1 - w * w) * Math.min(1, n * Math.PI * rd * rd) * 0.35 * sl * sl;
   }
   return s;
 }

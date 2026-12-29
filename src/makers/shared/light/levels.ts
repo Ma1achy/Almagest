@@ -57,7 +57,7 @@ export function aggregateChildrenGives(
 
     let transmission = 1;
     if (child.screenInFront !== undefined) {
-      const screenTake = takes(child.screenInFront, band, options);
+      const screenTake = takes(child.screenInFront, moment, band, options);
       if (!screenTake.ok) return screenTake;
       transmission = screenTake.value.letThrough;
     }

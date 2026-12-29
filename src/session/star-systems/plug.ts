@@ -4,6 +4,7 @@ export default {
   id: 'star-systems',
   name: 'Star systems',
   ticket: 'system-births',
+  reads: ['ages'],
   fields: {
     open: async () => {
       const [{ systemFields }, { discFields }, { starFields }] = await Promise.all([

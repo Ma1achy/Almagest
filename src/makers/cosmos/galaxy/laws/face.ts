@@ -1,11 +1,12 @@
-import { ISM_OFFSET } from '../../../../core/physics/light/spectrum/abundances';
+import { clamp } from '../../../../core/math/vec';
+import { ISM_OFFSET, SOLAR_OH } from '../../../../core/physics/light/spectrum/abundances';
 import { bellDraw, inSpace } from '../../../../core/random/chain';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/physics/dynamics/units';
 import type { Formation } from '../../../../universe/census/formation';
-import type { Galaxy } from '../../../../universe/census/galaxy';
 import type { Inventory } from '../../../../universe/elements';
 import { alphaFePrior } from '../physics/abundances';
-import { birthGas } from '../physics/birth-gas';
+import { birthGas, inventoryOfSources } from '../physics/birth-gas';
+import { sourcesFrom, type Sources } from '../physics/elements';
 import { galaxyInput } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/light/metallicity';
 import { concentration } from '../physics/halo';
@@ -16,7 +17,6 @@ import type { ProceduralGalaxyParams } from '../types';
 import { openMeetingContext, type MeetingContext, type MeetingParcelGrid } from './structure/meetings';
 import { proceduralParamsFromRecord } from './records';
 import { type GalaxyLawRecord } from './types';
-import { clamp, inventoryFrom } from './local/inventory';
 
 export type GasLevelsMatterVector = readonly [
   atomicKgM3: number,
@@ -42,9 +42,9 @@ export interface GalaxyLaws {
 
 export function openGalaxyLaws(
   record: GalaxyLawRecord,
-  options: { readonly formation?: Formation; readonly censusGalaxy?: Galaxy } = {},
+  options: { readonly formation?: Formation } = {},
 ): GalaxyLaws {
-  const params = proceduralParamsFromRecord(record, options.formation, options.censusGalaxy);
+  const params = proceduralParamsFromRecord(record);
   const structure = buildGalaxyStructureContext(params, true);
   const input = galaxyInput(params, true);
   const potential = structure.gas?.model ?? structure.potential ?? new GalaxyPotential(input);
@@ -88,7 +88,7 @@ export function buildLocalInventory(
   oxygenOh12: number;
   ironDex: number;
   alphaDex: number;
-  sources: { readonly cc: number; readonly ia: number; readonly agb: number; readonly r: number };
+  sources: Readonly<Sources>;
   inventory: Inventory;
 } {
   const profiles = laws.structure.gas?.tables.profiles ?? laws.potential.profiles;
@@ -116,21 +116,21 @@ export function buildLocalInventory(
   if (profiles) {
     const fromHistory = birthGas(profiles, radiusKpc, Math.max(0, -deltaGyr), verticalFall + scatterDex + enrichmentStepDex);
     if (fromHistory) {
-      const cc = 10 ** (fromHistory.oh + ISM_OFFSET - 8.69);
       return {
         oxygenOh12: fromHistory.oh,
         ironDex: fromHistory.ironDex,
         alphaDex: fromHistory.alphaDex,
-        sources: { cc, ia: cc * fromHistory.delayed, agb: cc * fromHistory.winds, r: cc },
+        sources: fromHistory.sources,
         inventory: fromHistory.elements,
       };
     }
   }
 
   const alphaPrior = alphaFePrior(localOh) + 0.04 * Math.min(4, Math.abs(heightAboveWarpKpc));
-  const logOxygenRelSolar = localOh + ISM_OFFSET - 8.69;
-  const built = inventoryFrom(logOxygenRelSolar, alphaPrior);
-  return { oxygenOh12: localOh, ironDex: built.ironDex, alphaDex: logOxygenRelSolar - built.ironDex, sources: built.sources, inventory: built.inventory };
+  const logOxygenRelSolar = localOh + ISM_OFFSET - SOLAR_OH;
+  const sources = sourcesFrom(logOxygenRelSolar, alphaPrior);
+  const { elements, ironDex } = inventoryOfSources(sources);
+  return { oxygenOh12: localOh, ironDex, alphaDex: logOxygenRelSolar - ironDex, sources, inventory: elements };
 }
 
 export function circularSpeedAtKpc(laws: GalaxyLaws, rKpc: number): number {

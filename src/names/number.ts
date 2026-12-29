@@ -11,6 +11,8 @@ export function check(text: string): string {
 }
 const groups = (s: string) => { const n = Math.max(1, Math.ceil(s.length / 4)), out: string[] = []; for (let i = 0, a = 0; i < n; i++) { const b = a + Math.ceil((s.length - a) / (n - i)); out.push(s.slice(a, b)); a = b; } return out.join(' '); };
 const BODY = /^[A-Z]{1,6}(?:[dc]?\d{1,3}[a-p]?)?$/;
+const moonCase = (body: string) => body.toUpperCase().replace(/(?<=\d)[A-P]$/, moon => moon.toLowerCase());
+const minorCase = (body: string) => body.replace(/[DC](?=\d)/, kind => kind.toLowerCase());
 export function numberOf(w: Pick<Where, 'galaxy' | 'body'> & { star?: { in?: StarPlace } }): string | null {
   if (!isAddress(w.galaxy) || w.star && !w.star.in) return null;
   const c = w.star ? 'S' : 'G', parts = [digits(packGalaxy(w.galaxy)), ...w.star ? [digits(packStar(w.star.in!))] : [], ...w.star && w.body ? [w.body.replace('-', '')] : []];
@@ -23,13 +25,16 @@ export const isNumber = (s: string) => /^\s*un\s?[gs][\s:]/i.test(s);
 export function readNumber(text: string): ReadNumber {
   const m = /^\s*un\s?([gs])[\s:]+(.+?)[\s.,;]*$/i.exec(text.slice(0, 200).replace(/[\u2010-\u2015\u2212_]/g, '-')), wrong = (why: string) => ({ wrong: why });
   if (!m) return wrong('Not one of our numbers');
-  const c = m[1]!.toUpperCase(), raw = m[2]!.split('-').map(p => p.replace(/\s+/g, '')), sum = tidy(raw.pop()!), g = tidy(raw[0] ?? ''), s = raw[1] && tidy(raw[1]), b = raw[2];
+  const c = m[1]!.toUpperCase(), raw = m[2]!.split('-').map(p => p.replace(/\s+/g, '')), sum = tidy(raw.pop()!), g = tidy(raw[0] ?? ''), s = raw[1] && tidy(raw[1]);
   if (!g || raw.length > (c === 'S' ? 3 : 1) || (c === 'S') !== !!s || raw.some(p => !p) || g.length > 60 || (s?.length ?? 0) > 20) return wrong('Not a whole number');
-  if (check(c + [g, ...s ? [s] : [], ...b ? [b] : []].join('-')) !== sum) return wrong('The last sign does not fit: a slip in typing');
+  const prefix = c + [g, ...s ? [s] : []].join('-'), body = raw[2] && moonCase(raw[2]);
+  const signs = body ? [body, minorCase(body)] : [''];
+  const b = signs.find(body => (!body || BODY.test(body)) && check(prefix + (body ? '-' + body : '')) === sum);
+  if (b === undefined) return wrong('The last sign does not fit: a slip in typing');
   const packed = number(g);
   if (!packed.ok) return wrong('No such object');
   const galaxy = unpackGalaxy(packed.value);
-  if (!galaxy.ok || digits(packGalaxy(galaxy.value)) !== g || (b && !BODY.test(b))) return wrong('No such object');
+  if (!galaxy.ok || digits(packGalaxy(galaxy.value)) !== g) return wrong('No such object');
   if (!s) return { galaxy: galaxy.value };
   const code = number(s);
   if (!code.ok) return wrong('No such object');

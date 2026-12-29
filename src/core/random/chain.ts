@@ -1,3 +1,4 @@
+import { cos, log } from '../math/det';
 import { stream, streamOf } from '../stream';
 
 export const LAYERS = ['universe', 'group', 'galaxy', 'place', 'system', 'body', 'world', 'land', 'community', 'species', 'stand', 'individual', 'part'] as const;
@@ -13,4 +14,4 @@ export const wideChild = (parent: number, layer: Layer, index = 0): number => (s
 const CELL_I = 0x63656c69, CELL_J = 0x63656c6a, CELL_N = 0x63656c6e, NAME = 0x6e616d65;
 export function byName(parent: number, layer: Layer, name: string): number { let s = childOf(parent, layer, name.length); for (let i = 0; i < name.length; i++) s = streamOf(s, NAME, name.charCodeAt(i)); return s; }
 export const draw = (seed: number, use: string, index = 0): number => stream(seed, use, index) / 4294967296;
-export const bellDraw = (seed: number, use: string, index = 0): number => Math.sqrt(-2 * Math.log(1 - draw(seed, use, 2 * index))) * Math.cos(2 * Math.PI * draw(seed, use, 2 * index + 1));
+export const bellDraw = (seed: number, use: string, index = 0): number => Math.sqrt(-2 * log(1 - draw(seed, use, 2 * index))) * cos(2 * Math.PI * draw(seed, use, 2 * index + 1));

@@ -1,5 +1,6 @@
 import { valueOf } from '../../names/value';
 import { recovery } from '../../../../src/app/recovery';
+import { catalogueTile } from '../../../../src/engine/simulate/web/work';
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, projectPoint3DToScreen } from '../../../../src/engine/render/camera/flight/state';
@@ -70,10 +71,10 @@ function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: 
 async function skyPage() {
   const { opened, sky, root, near } = valueOf(await openAddress(destination));
   const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
-  Object.assign(session, { opening: opened });
+  session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const { camera } = session, steer = new BareSteer(session);
   Object.assign(camera, { width: 1280, height: 800 });
-  const web = new EndlessWeb(async tile => ({ rows: sky.tileRows(tile), places: sky.tileStands(tile) }), undefined, { reach: [0] });
+  const web = new EndlessWeb(async (tile, _, __, now) => catalogueTile(sky, tile, now), undefined, { reach: [0] });
   const galaxies = new OpenGalaxies(sky, root);
   const selection = new BareSelection(undefined, undefined, undefined, new OpenUniverse(web, galaxies));
   const request = (): BareRequest => ({ camera, frames: session.flightFrames(), address: session.address, debug: session.debug,

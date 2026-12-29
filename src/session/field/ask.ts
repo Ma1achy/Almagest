@@ -6,7 +6,7 @@ import type { FieldRequest } from '../../search/field/service';
 
 export type AskField = (request: FieldRequest) => Promise<FieldReply>;
 
-export function fieldAsker(make = () => new Worker(new URL('../../search/find.worker.ts', import.meta.url), { type: 'module' })): AskField {
+export function fieldAsker(make = () => new Worker(new URL('../../search/find/match.worker.ts', import.meta.url), { type: 'module' })): AskField {
   let worker: Worker | undefined, next = 1;
   const waits = new Map<number, (reply: FieldReply) => void>();
   const begin = () => {

@@ -41,10 +41,15 @@ const MOST_NAMED = 12;
 
 export interface Entry { text: string; colour?: number; grey?: boolean }
 
+export function fieldPageName(field: string, node: string, part: string, depthBar: number | undefined, ticks: string, changes: number): string {
+  return [field, node, part, depthBar ?? '', ticks, changes].join('|');
+}
+
 export class FieldViews {
   private readonly queue: FieldQueue;
   private data?: BareRequest;
   private system?: BodyScene | null;
+  private changeCount = 0;
   private nodes = new Map<string, Node>();
   private patchNodes: Ground[] = [];
 
@@ -60,6 +65,7 @@ export class FieldViews {
   begin(data: BareRequest, system: BodyScene | null) {
     this.data = data;
     this.system = system;
+    if (data.changeMarks !== undefined) this.changeCount = data.changeMarks.length;
     this.nodes = new Map();
     this.patchNodes = [];
     if (!data.debug.fields) this.queue.want([]);
@@ -118,14 +124,14 @@ export class FieldViews {
   }
 
   private where(node: Node): FieldAddress | string {
-    const { data } = this, seed = data!.seed ?? 1, ticks = String(data!.time);
+    const { data } = this, seed = data!.seed ?? 1, ticks = String(data!.time), changes = this.changeCount;
     const found = catalogueAddress(node.kind === 'galaxy' ? node.address : data!.address);
     if (!found.ok) return 'not in yet: ' + found.error.kind;
     const galaxy = found.value;
-    if (node.kind === 'galaxy') return { seed, ticks, galaxy };
+    if (node.kind === 'galaxy') return { seed, ticks, changes, galaxy };
     const star = this.system?.of;
     if (!star) return 'not in yet for a system without a star of the galaxy';
-    const at = { seed, ticks, galaxy, star };
+    const at = { seed, ticks, changes, galaxy, star };
     if (node.kind === 'patch') {
       const body = this.bodies().find(b => b.body.own?.id === node.frame);
       return body ? { ...at, body: body.body.sphere.id } : 'not in yet: no body for this ground';
@@ -168,7 +174,7 @@ export class FieldViews {
 
   private slot(field: Chosen, node: Node, part: string) {
     const name = node.kind === 'patch' ? [node.frame, node.level, node.face, node.i, node.j].join('/') : node.address;
-    return [field.id, name, part, field.shape === 'globe' ? this.data!.depthBar ?? '' : ''].join('|');
+    return fieldPageName(field.id, name, part, field.shape === 'globe' ? this.data!.depthBar : undefined, String(this.data!.time), this.changeCount);
   }
 
   draw(out: FlatScene) {
@@ -208,7 +214,7 @@ export class FieldViews {
           if (failure) notes.set(field.id, 'failed: ' + failure);
           if (held) scales.get(field.id)!.add(held.page);
           let step = held ? ladder.indexOf(held.side) : 0;
-          if (held && held.ticks === String(data.time) && step + 1 < ladder.length && 2 * px / (held.side - 1) > CELL_PX) step++;
+          if (held && held.ticks === String(data.time) && held.changes === this.changeCount && step + 1 < ladder.length && 2 * px / (held.side - 1) > CELL_PX) step++;
           const view = this.views(field, node, ladder[step]!).find(v => v.part === part)!.view;
           wants.push({ slot, side: ladder[step]!, errorPx: 2 * px / (ladder[step]! - 1), request: { address, field: field.id, view } });
         }

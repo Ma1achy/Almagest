@@ -1,5 +1,5 @@
 import { MOST_POINTS, pointRecords, shares } from '../../engine/render/points/galaxies';
-import type { Found } from '../../universe/catalogue/found';
+import type { Found } from '../../universe/catalogue/light/found';
 import { listing, type SkyListing } from '../../universe/catalogue/listing';
 import { skyTable, type Seen, type SkyPicture, type View } from '../../universe/sky/index';
 import type { Vec3 } from '../../universe/interface';

@@ -1,0 +1,78 @@
+import { convert } from '../../core/physics/frames/coordinates';
+import type { BareRequest } from '../../engine/render/frame/choice';
+import type { Cell, Eye, WorldLevel } from '../../engine/render/level/world';
+import { systems, type SystemStar, type SystemView } from '../../engine/render/level/system';
+import { stars, type StarHome, type StarSelection } from '../../engine/render/star-life/level';
+import type { BodyScene } from '../../engine/simulate/worlds/scene';
+import type { SystemCharts } from '../map/charts';
+import type { NearbySystems } from './nearby';
+
+type Orbit = ReturnType<SystemCharts['here']> extends Generator<infer T> ? T : never;
+type Field = ReturnType<typeof stars> extends WorldLevel<infer T, StarHome> ? T : never;
+interface ChartStar extends SystemStar { orbit: Orbit; charts: SystemCharts; catalogued: boolean }
+type Star = ChartStar | SystemStar & { scene: BodyScene };
+
+export function starBranches(request: BareRequest, selection: StarSelection, delivered: ReadonlyMap<string, BodyScene>,
+  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, shot: boolean, ground: boolean) {
+  const field = stars(request, selection, shot);
+  const known = charts?.byFrame;
+  function* chartStars(source: SystemCharts, eye: Eye, catalogued: boolean): Generator<ChartStar> {
+    for (const orbit of source.here(eye, eye)) {
+      const { frame, chart } = orbit;
+      const address = [frame.parent!.id, frame.id].join('/');
+      const supplied = delivered.get(frame.id);
+      yield { address, orbit: { ...orbit, address }, chart, charts: source, catalogued,
+        materialize: () => {
+          const made = supplied ? { scene: supplied, frames: eye.frames } : nearby?.place(chart.record, frame, eye);
+          if (made) scenes.set(frame.id, made);
+          return made;
+        } };
+    }
+  }
+  const layer: WorldLevel<Field | Star, Cell> = {
+    steady: true,
+    *here(parent, eye) {
+      if ('galaxy' in parent) {
+        const home = parent as StarHome;
+        let group: Field | undefined;
+        for (const item of field.here(home, eye)) {
+          group = item;
+          yield item;
+        }
+        if (nearby) for (const star of nearby.in(home, eye, known, group?.of.stats?.dynamicPrimCount ?? 0)) yield* chartStars(star.charts, star.eye, true);
+        return;
+      }
+      if (charts) yield* chartStars(charts, eye, false);
+      for (const bodies of delivered.values()) if (!known?.has(bodies.frame.id)) yield {
+        scene: bodies,
+        address: [eye.address, bodies.frame.id].join('/'),
+        materialize: () => {
+          const made = { scene: bodies, frames: eye.frames };
+          scenes.set(bodies.frame.id, made);
+          return made;
+        },
+      };
+    },
+    size(item, eye) {
+      if ('part' in item) return field.size(item, eye);
+      if ('orbit' in item) {
+        const { distanceM, radiusM } = item.charts.size(item.orbit);
+        return { distanceM, radiusM, errorM: radiusM };
+      }
+      const frame = item.scene.frame;
+      return { distanceM: Math.hypot(...convert(eye.at, frame).offset), radiusM: frame.radius, errorM: frame.radius };
+    },
+    children: (item, eye) => 'part' in item ? field.children(item, eye) : 'orbit' in item ? ['systems', 'orbits'] : ['systems'],
+    flat(item, eye, out, radiusPx, errorPx) {
+      if ('part' in item) return field.flat(item, eye, out, radiusPx, errorPx);
+      if ('orbit' in item && !item.catalogued) item.charts.flat(item.orbit, eye, out, radiusPx);
+    },
+  };
+  const orbits: WorldLevel<ChartStar, ChartStar> = {
+    here: parent => [parent],
+    size: item => item.charts.size(item.orbit),
+    children: () => [],
+    flat: (item, eye, out, radiusPx) => item.charts.flat(item.orbit, eye, out, radiusPx),
+  };
+  return { stars: layer, systems: systems(shot ? sun => sun ? 9 : 6 : undefined, ground), ...((known?.size || nearby) && { orbits }) };
+}

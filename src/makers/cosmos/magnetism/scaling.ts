@@ -27,8 +27,19 @@ export function poleCoefficients({ seed, coreT, coreShare, dipoleShare, tilt, lo
   return { g, h, dipoleT };
 }
 
-// source: wind.py, how much denser and stronger a young star's wind is
-export const windYouth = (starAgeGyr: number): number => Math.min((4.6 / Math.max(starAgeGyr, 0.1)) ** 1.5, 60);
+// source: wind.py, how much denser and stronger a young star's wind is.
+const referenceWindAgeGyr = 4.6;
+const saturatedWindYouth = 60;
+const windSaturationGyr = referenceWindAgeGyr / saturatedWindYouth ** (2 / 3);
+export const windYouth = (starAgeGyr: number): number =>
+  starAgeGyr <= windSaturationGyr ? saturatedWindYouth : (referenceWindAgeGyr / starAgeGyr) ** 1.5;
+
+// source: integral of the saturated branch and of (reference age / t)^(3/2).
+export function integratedWindYouthGyr(ageGyr: number): number {
+  const saturatedGyr = Math.min(ageGyr, windSaturationGyr);
+  return saturatedWindYouth * saturatedGyr
+    + 2 * (saturatedGyr * windYouth(saturatedGyr) - ageGyr * windYouth(ageGyr));
+}
 // source: wind.py, Parker's wind at a distance; a fifth either way by chance
 export const windSpeedKmS = (distanceAu: number, chance: number): number => 430 * Math.sqrt(Math.max(Math.log(Math.max(215 * distanceAu, 3) / 2), 0.3) / Math.log(107)) * (1 + 0.2 * (2 * chance - 1));
 // source: wind.py, 6.5 protons per cm³ at 1 au from the Sun at 430 km/s

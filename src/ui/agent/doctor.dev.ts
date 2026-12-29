@@ -1,15 +1,16 @@
 import { workerFaults } from '../../core/workers/spawn';
 import { seconds } from '../../universe/time/clock';
-import { commonIn } from '../../universe/common';
+import { USUAL_UNIVERSE } from '../../core/random/universe';
+import { commonIn, type Common } from '../../universe/common';
 import type { BareSession } from '../../session/index';
-import { plugs } from '../../session/plug/cards';
+import { plugs, type DoctorLine } from '../../session/plug/cards';
 import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
 import { lateness } from './settled.dev';
 
-type State = 'healthy' | 'late' | 'fails';
-export interface Line { readonly of: string; readonly state: State; readonly says: string; readonly next?: string }
+type Line = DoctorLine;
+type State = Line['state'];
 
 const line = (of: string, state: State, says: string, next?: string): Line => ({ of, state, says, ...next && { next } });
 const some = (list: readonly string[], most = 3) => list.slice(0, most).join('; ') + (list.length > most ? ` and ${list.length - most} more` : '');
@@ -36,7 +37,8 @@ function waiting(s: BareSession): Line {
   return late.length ? line('what is wanted', 'late', `${late.length} late: ${some(late)}`, 'lod') : line('what is wanted', 'healthy', 'all of it is here');
 }
 function faults({ flat }: BareSession): Line {
-  const all = [...flat?.numbers.error ? flat.numbers.error.split('\n') : [], ...(flat?.answer?.reading.faults ?? []).map(String), ...workerFaults.map(f => f.split('\n')[0]!)];
+  const frame = new Set([...flat?.numbers.error ? flat.numbers.error.split('\n') : [], ...(flat?.answer?.reading.faults ?? [])]);
+  const all = [...frame, ...workerFaults.map(f => f.split('\n')[0]!)];
   return all.length ? line('errors', 'fails', `${all.length}: ${some(all)}`, 'frame') : line('errors', 'healthy', 'none in the page or its workers');
 }
 function choices({ flat }: BareSession): Line {
@@ -58,15 +60,22 @@ function memory({ flat }: BareSession): Line {
   const bytes = flat?.host.bytes ?? 0, rows = flat?.answer?.reading.allocatedRowBytes ?? 0;
   return line('memory', 'healthy', `${(bytes / MB).toFixed(1)} MB on the graphics side, ${(rows / MB).toFixed(1)} MB of rows made for the last frame`);
 }
-function systems(s: BareSession): Line {
-  const how = commonIn(s.travel?.obs ?? s.obs), wrong = plugFaults(plugs), listed = listPlugs(how), off = plugs.filter(p => !isOn(p, how)).map(p => p.name);
+function systems(how: Common): Line {
+  const wrong = plugFaults(plugs), listed = listPlugs(how), off = plugs.filter(p => !isOn(p, how)).map(p => p.name);
   const waits = listed.flatMap(p => p.reads.filter(r => r.from === 'not in yet').map(r => `${p.name} waits for ${r.face}`));
   if (wrong.length) return line('systems', 'fails', some(wrong), 'plugs');
   return line('systems', waits.length ? 'late' : 'healthy', [`${plugs.length} on the plug`, ...off.length ? [`off here: ${off.join(', ')}`] : [], ...waits].join('; '), waits.length ? 'plugs' : undefined);
 }
 
 export function doctor(s: BareSession) {
-  const lines = [graphics, frames, waiting, faults, choices, eye, clock, bodies, memory, systems].map(look => look(s)), of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
+  const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);
+  const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: s.flat?.answer?.reading.eye?.address ?? null };
+  const checks = plugs.flatMap(plug => {
+    const own = isOn(plug, how) && plug.doctor?.(asked);
+    return own ? [own] : [];
+  });
+  const lines = [...[graphics, frames, waiting, faults, choices, eye, clock, bodies, memory].map(look => look(s)), systems(how), ...checks];
+  const of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
   return {
     lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines,
     findings: lines.filter(l => l.state !== 'healthy').map(l => ({ severity: l.state === 'fails' ? 'error' : 'warning', text: `${l.of}: ${l.says}`, value: 1, next: l.next ?? 'frame' })),

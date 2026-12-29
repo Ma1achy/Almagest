@@ -41,6 +41,7 @@ export interface EnergyBalanceReading {
 }
 
 export interface EnergyBalanceOptions extends ResolveOptions {
+  readonly moment: import('../../../universe/time/clock').Moment;
   readonly radiatingAreaM2?: number;
   readonly internalWatts?: number;
   readonly outputBands?: readonly SpectralBand[];
@@ -50,7 +51,7 @@ export interface EnergyBalanceOptions extends ResolveOptions {
 export function keepEnergy(
   address: LightAddress,
   incident: readonly IncidentBandPower[],
-  options: EnergyBalanceOptions = {},
+  options: EnergyBalanceOptions,
 ): Result<EnergyBalanceReading, LightFault> {
   const areaM2 = options.radiatingAreaM2 ?? 1.0;
   const internalWatts = options.internalWatts ?? 0;
@@ -77,7 +78,7 @@ export function keepEnergy(
     const key = `${b.nuLoHz}:${b.nuHiHz}`;
     const hit = takesCache.get(key);
     if (hit) return succeeded(hit);
-    const res = takes(address, b, options);
+    const res = takes(address, options.moment, b, options);
     if (res.ok) takesCache.set(key, res.value);
     return res;
   };

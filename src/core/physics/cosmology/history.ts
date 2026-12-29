@@ -1,9 +1,10 @@
-import { log, log2, two } from '../../math/det';
+import { log, log2, two, whole } from '../../math/det';
 import type { Expansion } from './expansion';
 import { initialGrowth, integrateGrowth } from './growth';
 
 // source: cubic Hermite in 1+z. At 256 intervals per octave the maximum distance error is below the camera's 0.00005 Mpc tolerance.
-const divisions = 256, future = 12, past = 36;
+// source: the recipe with H0 = 100 km/s/Mpc and Ωm = 0.1 reaches 98 Gyr at a = 4096. The next octave includes 100 Gyr.
+const divisions = 256, future = 13, past = 36;
 const present = future * divisions, last = (future + past) * divisions;
 const factor = 1 << future, limit = two(past);
 
@@ -69,8 +70,9 @@ export function historyOf(law: Expansion) {
   const top = scale[last]!;
   let end = law.background(top), d = initialGrowth(law, top);
   // source: Hogg 1999, eqs. 15 and 30 in ln a. Radiation era tails η ∝ a, t ∝ a².
-  let timeGyr = law.hubbleGyr / (2 * end.expansion);
-  let lightMpc = law.hubbleMpc * top / end.expansion;
+  const firstAgeGyr = law.hubbleGyr / (2 * end.expansion);
+  const firstEtaMpc = law.hubbleMpc * top / end.expansion;
+  let timeGyr = firstAgeGyr, lightMpc = firstEtaMpc;
   for (let i = last; i >= 0; i--) {
     const u = scale[i]!;
     if (i < last) {
@@ -93,10 +95,14 @@ export function historyOf(law: Expansion) {
   linear.finish(norm);
   second.finish(norm * norm);
   const etaNowMpc = eta.value(present);
-  const ageGyr = (z: number) => age.at(coordinate(1 + z));
-  const etaMpc = (z: number) => eta.at(coordinate(1 + z));
+  const earlyShare = (z: number) => top / (1 + z);
+  const ageGyr = (z: number) => z > top - 1 ? firstAgeGyr * whole(earlyShare(z), 2) : age.at(coordinate(1 + z));
+  const etaMpc = (z: number) => z > top - 1 ? firstEtaMpc * earlyShare(z) : eta.at(coordinate(1 + z));
+  const fromEarlyShare = (share: number) => top / share - 1;
+  const redshiftAtAgeGyr = (gyr: number) => gyr < firstAgeGyr ? fromEarlyShare(Math.sqrt(Math.max(0, gyr) / firstAgeGyr)) : age.inverse(gyr);
+  const redshiftAtEtaMpc = (mpc: number) => mpc < firstEtaMpc ? fromEarlyShare(Math.max(0, mpc) / firstEtaMpc) : eta.inverse(mpc);
   const comovingMpc = (z: number) => etaNowMpc - etaMpc(z);
-  const redshiftAtComovingMpc = (distanceMpc: number) => eta.inverse(etaNowMpc - distanceMpc);
+  const redshiftAtComovingMpc = (distanceMpc: number) => redshiftAtEtaMpc(etaNowMpc - distanceMpc);
   const growth = (z: number) => linear.at(coordinate(1 + z));
   const growth2 = (z: number) => second.at(coordinate(1 + z));
   // source: dD/d ln a = −(1+z) dD/dz for each order of Lagrangian displacement.
@@ -104,6 +110,6 @@ export function historyOf(law: Expansion) {
   const growth2Slope = (z: number) => -(1 + z) * second.slope(coordinate(1 + z));
   const growthRate = (z: number) => growthSlope(z) / growth(z);
   return { etaNowMpc, ageGyr, etaMpc, comovingMpc, growth, growth2, growthRate, growthSlope, growth2Slope, redshiftAtComovingMpc,
-    redshiftAtAgeGyr: age.inverse, redshiftAtEtaMpc: eta.inverse, redshiftAtGrowth: linear.inverse,
+    redshiftAtAgeGyr, redshiftAtEtaMpc, redshiftAtGrowth: linear.inverse,
     earliestRedshift: top - 1, latestRedshift: scale[0]! - 1 };
 }

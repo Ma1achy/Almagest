@@ -1,7 +1,8 @@
 import { expm1, log, log1p } from '../../math/det.ts';
 import { boltzmannJK, lightSpeedMS, lightSpeedUmS, planckJs } from '../constants.ts';
 
-const W_M2_HZ_PER_NMGY = 3.631e-32;
+// source: AB magnitude zero is 3631 Jy, one nanomaggy is 1e-9 of that flux density.
+export const W_M2_HZ_PER_NMGY = 3.631e-32;
 export const planckKelvinS = planckJs / boltzmannJK;
 export const radiationUmK = planckKelvinS * lightSpeedUmS;
 export const perHz = 2 * planckJs / (lightSpeedMS * lightSpeedMS);

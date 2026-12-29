@@ -6,6 +6,7 @@ import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
 import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type GalaxyTime, type Inquiry, type Opening } from './choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import { SystemRecords } from '../../run/worlds/records';
+import type { LayerChoice } from '../debug-picture/draws';
 import { FlatScene } from '../debug-picture/scene';
 import { BareQuestions } from './questions';
 import type { FlatHost } from '../debug-picture/pass.gpu';
@@ -20,7 +21,7 @@ import type { FrameTelemetry } from './telemetry';
 
 export interface Visit {
   camera: CameraState;
-  debug: DebugOverlayConfig;
+  debug: DebugOverlayConfig & LayerChoice;
   address: string;
   clock: { now: Moment };
   obs?: { universeSeed?: number };
@@ -232,7 +233,7 @@ export class BareRenderer {
     if (jobTimes.log) request.profile = true;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
-    if (look) request.look = true;
+    if (look || this.host.picture.needs('reading')) request.look = true;
     if (this.questions.next) request.inquire = this.questions.next;
     if (!this.begun) request.font = this.parts.font;
     if (this.bodies !== bodies) request.bodies = bodies;
@@ -254,6 +255,7 @@ export class BareRenderer {
     const start = profileMs(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
+    this.host.layers = visit.debug.layers;
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
       this.host.view.nowS = this.nowS;
@@ -282,7 +284,7 @@ export class BareRenderer {
   }
 
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number, reading?: FrameReading, whole = !this.numbers.late, behind = false) {
-    if (!showFrame(this.hosts, { scene, camera, frames, force }, reading)) return;
+    if (!showFrame(this.hosts, { scene, camera, frames, force, reading: reading ?? this.answer?.reading }, reading)) return;
     this.rate(start);
     if (this.numbers.firstMs === null) {
       this.numbers.firstMs = profileMs() - this.started;

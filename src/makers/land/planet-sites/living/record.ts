@@ -2,7 +2,7 @@ import type { ClimateSky } from '../../climate';
 import { nitrogen, seaAir, type Gases } from '../../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../../universe/systems/record';
-import { whole } from '../../../../core/math/det';
+import { exp, hypot, log10, whole } from '../../../../core/math/det';
 import { childOf, draw } from '../../../../core/random/chain';
 import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 import type { Water } from './water';
@@ -45,7 +45,7 @@ export interface Planet {
   rivers?: boolean;
 }
 
-export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * Math.log10(p.pressure / 101325);
+export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * log10(p.pressure / 101325);
 
 export function molar(g: Gases): number {
   const n2 = nitrogen(g);
@@ -57,7 +57,7 @@ export function rayleigh(g: Gases): number {
   return 1e-31 * (4.55 * n2 + 11.5 * (g.co2 ?? 0) + 3.9 * (g.o2 ?? 0) + 10 * (g.ch4 ?? 0) + 0.9 * (g.h2 ?? 0) + 0.066 * (g.he ?? 0) + 25 * (g.so2 ?? 0));
 }
 /** The old makers of alien places gave a grain its middle radius, um, and its spread as a log-normal has them (studio-worlds/airs.py `MIE`): here as effective radius and variance (Hansen and Travis 1974). */
-const spread = (um: number, wide: number, index: number, absorbs: readonly (readonly [number, number])[] | number): Omit<Air['dust'], 'depth'> => ({ radiusUm: um * Math.exp(2.5 * wide * wide), variance: Math.exp(wide * wide) - 1, index, absorbs: typeof absorbs === 'number' ? [[0.3, absorbs], [3, absorbs]] : absorbs });
+const spread = (um: number, wide: number, index: number, absorbs: readonly (readonly [number, number])[] | number): Omit<Air['dust'], 'depth'> => ({ radiusUm: um * exp(2.5 * wide * wide), variance: exp(wide * wide) - 1, index, absorbs: typeof absorbs === 'number' ? [[0.3, absorbs], [3, absorbs]] : absorbs });
 // source: ESTIMATE, typical salt/dust/tar/ice aerosol indices
 const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
   salt: { radiusUm: 0.35, variance: 0.25, index: 1.42, absorbs: [[0.3, 0.002], [0.55, 0.001], [1, 0.002], [2.5, 0.01], [3, 0.15], [3.5, 0.02], [6, 0.06], [9, 0.25], [12, 0.1], [20, 0.2]] },
@@ -98,6 +98,6 @@ export const WORLDS = {
 export type WorldName = keyof typeof WORLDS;
 
 export function sunsOf(job: Pick<StandJob<unknown>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {
-  return t => job.ways.map((w, k) => { const x = Math.min(Math.max(t / job.dayS, 0), 1) * (w.length - 1) || 0, i = Math.min(Math.floor(x), Math.max(w.length - 2, 0)), a = w[i]!, b = w[Math.min(i + 1, w.length - 1)]!, v = [0, 1, 2].map(c => a[c]! + (b[c]! - a[c]!) * (x - i)), l = Math.hypot(...v); return { way: v.map(c => c / l) as Vector3, light: job.lights[k]! }; });
+  return t => job.ways.map((w, k) => { const x = Math.min(Math.max(t / job.dayS, 0), 1) * (w.length - 1) || 0, i = Math.min(Math.floor(x), Math.max(w.length - 2, 0)), a = w[i]!, b = w[Math.min(i + 1, w.length - 1)]!, v = [0, 1, 2].map(c => a[c]! + (b[c]! - a[c]!) * (x - i)), l = hypot(v[0]!, v[1]!, v[2]!); return { way: v.map(c => c / l) as Vector3, light: job.lights[k]! }; });
 }
 export const dry = (land: { planet?: Planet }, height: Ground['height']): Ground['height'] => land.planet && wet(land.planet) ? (d, cellM) => Math.max(0, height(d, cellM)) : height;

@@ -6,7 +6,7 @@ import { readyToRecord } from './screen-record.mjs';
 import { verbVisit } from './verb-visit.mjs';
 import { effects } from './verb-effects.mjs';
 
-const first = 'mcp help open state where seed time speed debug fps turn lens tp orbit set read check frame lod views view what pixel shader plugs doctor why-late spikes until dump hunt sheet stop passes step buffer texture run look profile watch stats diff compare';
+const first = 'mcp help open state where seed time speed debug fps turn lens tp set orbit read check frame lod views view what pixel shader plugs doctor why-late spikes until dump hunt sheet stop passes step buffer texture run look profile watch stats diff compare';
 const last = 'go near happenings belts water weather climate minerals life change changes undo redo walk goto page see hand faults stamp film record export copy clear close';
 const overrides = {
   time: 'time step 1', view: 'view patches', what: 'what 160 120', pixel: 'pixel 160 120 --why', until: 'until late>=0 --within 1',

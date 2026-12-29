@@ -20,6 +20,9 @@ const COUNT = 2u;
 const TILES = 3u;
 const ITEM = 4u;
 const SEAM = 5u;
+const SHAPE = 6u;
+const MATTER = 7u;
+const SURFACE_LEVEL = 8u;
 
 fn itemOf(id: vec2u) -> i32 {
   if id.x == 0u || id.x > 4u { return -1; }
@@ -73,15 +76,19 @@ fn tiltAt(px: vec2i) -> f32 {
   if all(n == vec3f(0)) { return UNKNOWN; }
   return degrees(acos(clamp(-dot(n, normalize(rayAt(px))), 0.0, 1.0)));
 }
+fn surfaceLevel(px: vec2i) -> f32 {
+  if textureLoad(rowsAt, px, 0).x != 1u { return UNKNOWN; }
+  return itemValue(px);
+}
 fn seamAt(px: vec2i) -> f32 {
-  let here = itemValue(px);
+  let here = surfaceLevel(px);
   if here < 0.0 { return UNKNOWN; }
   var beside = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
   var most = 0.0;
   for (var k = 0; k < 4; k++) {
     let near = px + beside[k];
     if !inside(near) { continue; }
-    let there = itemValue(near);
+    let there = surfaceLevel(near);
     if there >= 0.0 { most = max(most, abs(there - here)); }
   }
   return most;
@@ -93,6 +100,8 @@ fn valueAt(px: vec2i) -> f32 {
     case COUNT: { return dot(textureLoad(counts, px, 0), params.channel); }
     case TILES: { return dot(textureLoad(counts, vec2i(vec2f(px) / params.tilePx), 0), params.channel); }
     case ITEM: { return itemValue(px); }
+    case SURFACE_LEVEL: { return surfaceLevel(px); }
+    case SHAPE, MATTER: { return textureLoad(counts, px, 0).w; }
     default: { return seamAt(px); }
   }
 }
@@ -120,6 +129,11 @@ fn colourOf(value: f32) -> vec3f {
   if params.fadeM > 0.0 {
     let away = metresAt(px);
     if away > params.fadeM { light = params.fadeM / away; }
+  }
+  if params.what == SHAPE || params.what == MATTER {
+    let reading = textureLoad(counts, px, 0);
+    if reading.w < 0.0 { return vec4f(0.0, 0.0, 0.0, params.strength); }
+    if reading.x >= 0.0 { return vec4f(reading.xyz * light * light, params.strength); }
   }
   return vec4f(colourOf(valueAt(px)) * light * light, params.strength);
 }

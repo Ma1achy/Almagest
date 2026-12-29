@@ -1,3 +1,4 @@
+import { asin, atan2, cos, exp, pow10, sin } from '../../../core/math/det';
 import { carbonMonoxideIce, sublimation, waterIce } from '../../../core/physics/matter/sublimation';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { boltzmannJK, lightSpeedMS } from '../../../core/physics/constants';
@@ -14,9 +15,10 @@ const PER_GAS = 2;
 const SPEED_MS = 80;
 const DUST_DENSITY = 800;
 const C_LIGHT = lightSpeedMS;
-// source: typical quiet solar wind speed, m s^-1, and H2O photodissociation lifetime at 1 AU, s (Huebner et al. 1992)
+// source: typical quiet solar wind speed, m s^-1, and H2O and CO photodissociation lifetimes at 1 AU, s (Huebner et al. 1992)
 const SOLAR_WIND_MS = 4e5;
-const ION_LIFETIME_1AU_S = 8.6e4;
+const WATER_LIFETIME_1AU_S = 8.6e4;
+const CO_LIFETIME_1AU_S = 1.5e6;
 
 export const THIN = 3 / (4 * DUST_DENSITY * Math.sqrt(0.5e-6 * 1e-3));
 export function iceGives(watts: number): { kg: number; kelvin: number } {
@@ -26,23 +28,30 @@ export function iceGives(watts: number): { kg: number; kelvin: number } {
 
 // source: comet volatile budget, 5% CO ice area.
 export function coGives(watts: number): number {
-  return 0.05 * sublimation(carbonMonoxideIce, watts, 0.95).kgM2S;
+  return coFlow(watts).kgM2S;
 }
+
+function coFlow(watts: number) {
+  const { kgM2S, temperatureK } = sublimation(carbonMonoxideIce, watts, 0.95);
+  return { kgM2S: 0.05 * kgM2S, temperatureK };
+}
+
+const totalFlow = (watts: number) => iceGives(watts).kg + coGives(watts);
 
 export const depthOver = (kg: number, radiusM: number) => PER_GAS * kg / SPEED_MS * THIN * radiusM;
 
 export const WIDE = 96;
 export const TALL = 48;
 
-export const openIce = (seed: number) => Math.min(0.4, Math.max(0.03, 0.1 * 10 ** (0.33 * bellDraw(seed, 'small.ice'))));
+export const openIce = (seed: number) => Math.min(0.4, Math.max(0.03, 0.1 * pow10(0.33 * bellDraw(seed, 'small.ice'))));
 
 export const turnsBack = (watts: number, radiusM: number) =>
-  SPEED_MS ** 2 * C_LIGHT / (2 * THIN * watts) / radiusM;
+  SPEED_MS * SPEED_MS * C_LIGHT / (2 * THIN * watts) / radiusM;
 
 const tilt = (j: number) => Math.PI * ((j + 0.5) / TALL - 0.5);
 const at = (i: number, j: number): Vector3 => {
-  const la = tilt(j), lo = 2 * Math.PI * (i + 0.5) / WIDE;
-  return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
+  const la = tilt(j), lo = 2 * Math.PI * (i + 0.5) / WIDE, cla = cos(la);
+  return [cla * cos(lo), cla * sin(lo), sin(la)];
 };
 
 function spread(m: Float64Array, wide: number): Float64Array {
@@ -51,10 +60,10 @@ function spread(m: Float64Array, wide: number): Float64Array {
   const step = Math.PI / TALL;
   const bell = (s: number, most: number) => {
     const n = Math.min(most, Math.ceil(2.5 * s));
-    return Array.from({ length: 2 * n + 1 }, (_, k) => Math.exp(-0.5 * ((k - n) / s) ** 2));
+    return Array.from({ length: 2 * n + 1 }, (_, k) => { const z = (k - n) / s; return exp(-0.5 * z * z); });
   };
   for (let j = 0; j < TALL; j++) {
-    const w = bell(wide / Math.max(Math.cos(tilt(j)), 0.05) / step, WIDE / 2);
+    const w = bell(wide / Math.max(cos(tilt(j)), 0.05) / step, WIDE / 2);
     const n = w.length >> 1;
     const all = w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < WIDE; i++) {
@@ -71,7 +80,7 @@ function spread(m: Float64Array, wide: number): Float64Array {
     for (let k = -n; k <= n; k++) {
       const over = j + k < 0 || j + k >= TALL;
       const y = j + k < 0 ? -1 - j - k : j + k >= TALL ? 2 * TALL - 1 - j - k : j + k;
-      const q = w[k + n]! * Math.cos(tilt(y));
+      const q = w[k + n]! * cos(tilt(y));
       from.push([y * WIDE, over ? WIDE / 2 : 0, q]);
       all += q;
     }
@@ -93,7 +102,7 @@ export function patches(g: { seed: number; share: number }): TwoMaps {
   const n = WIDE * TALL;
   const h = Float64Array.from({ length: n }, (_, k) =>
     fbm(at(k % WIDE, Math.floor(k / WIDE)), 0.75, 1, 0.7, 0.05, g.seed % 65536 + 300, 0.1));
-  const area = Float64Array.from({ length: n }, (_, k) => Math.cos(tilt(Math.floor(k / WIDE))));
+  const area = Float64Array.from({ length: n }, (_, k) => cos(tilt(Math.floor(k / WIDE))));
   const all = [...h.keys()].sort((a, b) => h[b]! - h[a]!);
   const whole = area.reduce((a, b) => a + b, 0);
   let sum = 0, over = 0;
@@ -147,8 +156,8 @@ function coarse(form: Form): Coarse {
 
 export function sunlit(g: { form: Form; watts: number }, sun: Vector3): TwoMaps {
   const { far, p, up } = coarse(g.form);
-  const most = iceGives(0.96 * g.watts).kg;
-  const law = Array.from({ length: 33 }, (_, i) => most > 0 ? iceGives(0.96 * g.watts * i / 32).kg / most : 0);
+  const most = totalFlow(0.96 * g.watts);
+  const law = Array.from({ length: 33 }, (_, i) => most > 0 ? totalFlow(0.96 * g.watts * i / 32) / most : 0);
   const m = new Float64Array(WIDE * TALL);
   for (let i = 0; i < m.length; i++) {
     const a = p[i]!, n = up[i]!;
@@ -163,14 +172,14 @@ export function sunlit(g: { form: Form; watts: number }, sun: Vector3): TwoMaps 
       if (l < far(scale(q, 1 / l))) lit = 0;
     }
     const x = lit * 32, z = Math.min(31, Math.floor(x));
-    m[i] = Math.max(0.02, law[z]! + (x - z) * (law[z + 1]! - law[z]!)) * dot(a, a);
+    m[i] = (law[z]! + (x - z) * (law[z + 1]! - law[z]!)) * dot(a, a);
   }
   return { near: spread(m, NEAR), far: spread(m, FAR) };
 }
 
 export function sampleEquirect(map: Float64Array, d: Vector3): number {
-  const lat = Math.asin(Math.max(-1, Math.min(1, d[2])));
-  const lon = Math.atan2(d[1], d[0]);
+  const lat = asin(Math.max(-1, Math.min(1, d[2])));
+  const lon = atan2(d[1], d[0]);
   const fx = ((lon / (2 * Math.PI) + 1) % 1) * WIDE - 0.5;
   const fy = (lat / Math.PI + 0.5) * TALL - 0.5;
   const x0 = Math.floor(fx), y0 = Math.floor(fy);
@@ -207,7 +216,7 @@ export interface CometState {
   starKg: number;
   fromStarM: Vector3;
   velocityMs: Vector3;
-  sunOnBody: Vector3;
+  bodyAxes: readonly [Vector3, Vector3, Vector3];
 }
 
 export interface CometActivity {
@@ -235,27 +244,37 @@ function tailsOf({ fromStarM, velocityMs, radiusM }: CometState, watts: number):
   // source: Biermann 1951, ions go with the stellar wind, so the tail leans by the comet's speed across it
   return {
     antiSun, ionAxis: unit(add(scale(antiSun, SOLAR_WIND_MS), scale(across, -1))),
-    ionAberrationRad: Math.atan2(len(across), SOLAR_WIND_MS), standoffM: turnsBack(watts, radiusM) * radiusM,
+    ionAberrationRad: atan2(len(across), SOLAR_WIND_MS), standoffM: turnsBack(watts, radiusM) * radiusM,
   };
 }
 
 // source: Finson & Probstein 1968, grains let go an age ago, to third order in the angle gone round since: a t^2 / 2 outward, w a t^3 / 3 behind
 function dustTail({ fromStarM, velocityMs, starWatts, starKg }: CometState, grainM: number, ageS: number): Vector3 {
   const distanceM = len(fromStarM), out = scale(fromStarM, 1 / distanceM), across = add(velocityMs, scale(out, -dot(velocityMs, out)));
-  const push = dustBeta(starWatts, starKg, grainM) * G * starKg / distanceM ** 2;
-  return add(scale(out, push * ageS ** 2 / 2), scale(across, -push * ageS ** 3 / (3 * distanceM)));
+  const push = dustBeta(starWatts, starKg, grainM) * G * starKg / (distanceM * distanceM);
+  const age2 = ageS * ageS;
+  return add(scale(out, push * age2 / 2), scale(across, -push * age2 * ageS / (3 * distanceM)));
 }
 
 const SPREAD_DIRS = waysRound(600);
 
 export function cometActivity(state: CometState): CometActivity {
-  const { address, seed, form, radiusM, dayS, way, starWatts, fromStarM } = state, sun = unit(state.sunOnBody);
+  const { address, seed, form, radiusM, dayS, way, starWatts, fromStarM, bodyAxes: [x, y, z] } = state;
+  const onBody = (v: Vector3): Vector3 => [dot(x, v), dot(y, v), dot(z, v)];
+  const systemSun = scale(unit(fromStarM), -1), sun = onBody(systemSun);
   const distanceM = len(fromStarM), watts = irradianceWm2(starWatts, distanceM), share = openIce(seed);
-  const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), areaM2 = Math.PI * radiusM ** 2 * share;
-  const waterKgS = waterKgM2S * areaM2, coKgS = coGives(0.96 * watts) * areaM2, gasKgS = waterKgS + coKgS, dustKgS = PER_GAS * gasKgS;
+  const { kg: waterKgM2S, kelvin: iceK } = iceGives(0.96 * watts), areaM2 = Math.PI * radiusM * radiusM * share;
+  const co = coFlow(0.96 * watts), gasKgM2S = waterKgM2S + co.kgM2S;
+  const gasKgS = gasKgM2S * areaM2, dustKgS = PER_GAS * gasKgS;
+  const composition = { h2o: gasKgM2S > 0 ? waterKgM2S / gasKgM2S : 0, co: gasKgM2S > 0 ? co.kgM2S / gasKgM2S : 0 };
   // source: mean speed of a gas let out into nothing, sqrt(8 k T / (pi m))
-  const gasMs = Math.sqrt(8 * boltzmannJK * iceK / (Math.PI * waterIce.moleculeKg));
-  const gasLivesM = gasMs * ION_LIFETIME_1AU_S * (distanceM / AU) ** 2, tails = tailsOf(state, watts);
+  const gasSpeedMs = (temperatureK: number, moleculeKg: number) => Math.sqrt(8 * boltzmannJK * temperatureK / (Math.PI * moleculeKg));
+  const waterSpeedMs = composition.h2o * gasSpeedMs(iceK, waterIce.moleculeKg);
+  const coSpeedMs = composition.co * gasSpeedMs(co.temperatureK, carbonMonoxideIce.moleculeKg);
+  const gasMs = waterSpeedMs + coSpeedMs;
+  const distAu = distanceM / AU;
+  const gasLivesM = (waterSpeedMs * WATER_LIFETIME_1AU_S + coSpeedMs * CO_LIFETIME_1AU_S) * distAu * distAu;
+  const tails = tailsOf(state, watts);
   const turn = way * 2 * Math.PI * radiusM / (Math.abs(dayS) * SPEED_MS);
 
   let given: ((d: Vector3, radii: number) => number) | undefined;
@@ -274,21 +293,21 @@ export function cometActivity(state: CometState): CometActivity {
   const densityAt = (offsetM: Vector3, kgS: number, speedMs: number, livesM: number) => {
     const r = len(offsetM);
     if (!(kgS > 0) || r < 0.05 * radiusM) return 0;
-    const d = scale(offsetM, 1 / r), groundM = radiusM * reach(form, d);
+    const d = onBody(scale(offsetM, 1 / r)), groundM = radiusM * reach(form, d);
     if (r < groundM) return 0;
     const windsUp = turn * SPEED_MS / speedMs;
-    const back = windsUp * (r / radiusM - 1), c = Math.cos(back), s = Math.sin(back);
+    const back = windsUp * (r / radiusM - 1), c = cos(back), s = sin(back);
     const left: Vector3 = [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]];
-    return kgS / (4 * Math.PI * speedMs * r * r) * Math.exp(-(r - groundM) / livesM) * givenTo()(left, r / radiusM);
+    return kgS / (4 * Math.PI * speedMs * r * r) * exp(-(r - groundM) / livesM) * givenTo()(left, r / radiusM);
   };
 
   return {
     address, distanceAu: distanceM / AU, wattsWm2: watts, iceK, openIceShare: share, waterKgM2S, gasKgS, dustKgS,
-    composition: { h2o: gasKgS > 0 ? waterKgS / gasKgS : 0, co: gasKgS > 0 ? coKgS / gasKgS : 0 },
-    gasMs, dustMs: SPEED_MS, gasLivesM, opticalDepth: depthOver(waterKgM2S, radiusM), tails,
+    composition, gasMs, dustMs: SPEED_MS, gasLivesM, opticalDepth: depthOver(gasKgM2S, radiusM), tails,
     gasDensityAt: offsetM => densityAt(offsetM, gasKgS, gasMs, gasLivesM),
     dustDensityAt: offsetM => {
-      const sunward = dot(offsetM, sun), beside = dot(offsetM, offsetM) - sunward ** 2, turned = tails.standoffM;
+      if (!(dustKgS > 0)) return 0;
+      const sunward = dot(offsetM, systemSun), beside = dot(offsetM, offsetM) - sunward * sunward, turned = tails.standoffM;
       // source: Eddington 1910, grains thrown at one speed against an even push fill a paraboloid
       return sunward > turned - beside / (4 * turned) ? 0 : densityAt(offsetM, dustKgS, SPEED_MS, Infinity);
     },

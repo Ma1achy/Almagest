@@ -1,8 +1,11 @@
 import { sunFluxWm2 } from '../../../engine/simulate/worlds/grown';
+import { succeeded, type Result } from '../../../core/result';
+import type { AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
 import { birthDiscGrainMix, systemAt } from '../../../universe/births/face';
+import type { SystemAtMoment } from '../../../universe/births/gives';
 import { AU, periodOf, massOf } from '../../../universe/systems/record';
 import { room } from '../../../universe/systems/orbits/stable';
-import { entries, log, share } from '../../field.ts';
+import { entries, log, share, type Field, type FieldValue, type Sample } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const system = entries('system', 'system', 'one system', 'one record', 'formSystem → orbits and search');
@@ -31,6 +34,21 @@ const birthSnapshotAtSite = (s: FieldSite) => {
   const res = systemAt({ kind: 'spec', spec: sys.spec, how: s.address.how }, s.time);
   return res.ok ? res.value : undefined;
 };
+function birthField(key: string, name: string, unit: string, valueOf: (snapshot: SystemAtMoment) => FieldValue, reads: string[]): Field {
+  const field = system('generation', key, name, unit, site => {
+    const snapshot = birthSnapshotAtSite(site);
+    return snapshot && valueOf(snapshot);
+  }, reads);
+  return {
+    ...field,
+    async from(asked: PlaceAsked, take: Take): Promise<Result<Sample, AnswerFault>> {
+      const births = await take('births');
+      if (!births.ok) return births;
+      const found = await births.value.of(asked);
+      return found.ok ? succeeded(() => valueOf(found.value)) : found;
+    },
+  };
+}
 export const systemFields = [
   system('physics', 'age', 'System age', 'Gyr', s => s.system()!.spec.age),
   system('chemistry', 'metals', 'Metals used to form planets', 'dex', s => s.system()!.spec.metals, ['star.metals']),
@@ -41,11 +59,10 @@ export const systemFields = [
       s => s.system()!.bodies.filter(b => b.kind === kind).length)),
   system('generation', 'rings', 'Ring systems', 'count', s => s.system()!.bodies.filter(b => b.ring).length),
   system('generation', 'belts', 'Belts', 'count', s => s.system()!.belts.length),
-  system('generation', 'birthStage', 'Formation stage at clock moment', 'kind', s => birthSnapshotAtSite(s)?.stage, ['system.age']),
-  system('generation', 'ejected', 'Worlds thrown out during settling', 'count',
-    s => birthSnapshotAtSite(s)?.thrownOut.filter(w => w.stateAtMoment === 'ejected').length ?? 0, ['system.age']),
-  system('generation', 'trojans', 'Co-orbital Trojan companions', 'count',
-    s => birthSnapshotAtSite(s)?.company.trojans.length ?? 0, ['system.planet']),
+  birthField('birthStage', 'Formation stage at clock moment', 'kind', snapshot => snapshot.stage, ['system.age']),
+  birthField('ejected', 'Worlds thrown out during settling', 'count',
+    snapshot => snapshot.thrownOut.filter(w => w.stateAtMoment === 'ejected').length, ['system.age']),
+  birthField('trojans', 'Co-orbital Trojan companions', 'count', snapshot => snapshot.company.trojans.length, ['system.planet']),
   belt('chemistry', 'ice', 'Ice in the belt', 'share', s => band(s)?.ice, [], share),
   belt('physics', 'beltMass', 'Belt mass', 'kg', s => band(s)?.mass, [], log),
   light('physics', 'distance', 'Distance from selected sun', 'm', distanceM, [], log),

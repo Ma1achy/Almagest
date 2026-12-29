@@ -90,6 +90,9 @@ impl Struct {
             self.cracks = ice::cracks(&rc, [0.0, 0.0, 1.0], 9.0, true);
             self.cracks.sort_by(|a, b| a.when.total_cmp(&b.when))
         }
+        if rc.interior.is_some_and(|inside| inside.volcanic_flux_km3_yr == 0.0) {
+            self.vents.clear();
+        }
         let turn = if self.lid.lava > 0.0 { (400.0 / self.lid.lava * 1e-3).min(rc.age) } else { rc.age };
         for i in 0..c {
             let d = self.dir[i];

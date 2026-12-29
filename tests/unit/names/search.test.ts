@@ -5,12 +5,14 @@ import { steps, YEAR_S } from '../../../src/universe/time/clock';
 import { NONE } from '../../../src/universe/common';
 import { defaultCosmology } from '../../../src/core/physics/cosmology';
 import { nowIn } from '../../../src/universe/time/now';
+import { EARTH_KG, EARTH_M, SUN_KG } from '../../../src/universe/systems/record';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { ALL_SCENARIOS } from '../../../src/makers/cosmos/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import { read } from '../../../src/search/ask';
-import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';
+import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find/match';
 import { SearchClient, type Port } from '../../../src/search/client';
+import { UniverseChanges } from '../../../src/names/change/updates';
 import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
 import { worldKind, type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Vec3 } from '../../../src/universe/interface';
@@ -29,10 +31,24 @@ describe('reading a question', () => {
     expect(read('ocean worlds with two suns').question).toEqual({ aim: { of: 'world', kinds: ['ocean world'] }, order: 'near', range: { suns: [2, 2] } });
     expect(read('the biggest galaxy').question).toMatchObject({ aim: { of: 'galaxy' }, order: 'big' }); expect(read('barred spiral galaxies').question).toMatchObject({ aim: { of: 'galaxy', kinds: ['barred spiral'] } });
     expect(read('nearest red dwarfs within 10 light years').question).toMatchObject({ aim: { of: 'star', kinds: ['red dwarf'] }, range: { distance: [-Infinity, expect.closeTo(3.06601, 6)] } });
-    expect(read('planet between -20 and 40 celsius').question!.range.kelvin![0]).toBeCloseTo(253.15); expect(read('moon heavier than 0.1 earths').question).toMatchObject({ aim: { of: 'world', moon: true }, range: { mass: [.1, Infinity] } });
+    expect(read('planet between -20 and 40 celsius').question!.range.kelvin![0]).toBeCloseTo(253.15); expect(read('moon heavier than 0.1 earths').question).toMatchObject({ aim: { of: 'world', moon: true }, range: { massKg: [.1 * EARTH_KG, Infinity] } });
     expect(read('Loronot, Kepea')).toMatchObject({ question: null, rest: 'loronot kepea' });
   });
   it('takes any text', () => { for (const t of ['', ' ', '((((', 'a'.repeat(5000), '\u0000☃', 'planet planet planet']) expect(() => read(t)).not.toThrow(); });
+});
+
+it('uses the named mass and radius units even for a different kind of body', () => {
+  const finder = new Finder(null), system = makeSystem(specOf(stars[0]!));
+  const planet = { ...system.bodies[0]!, kind: 'planet' as const, mass: EARTH_KG, radius: EARTH_M };
+  const dwarf = { ...system.bodies[0]!, kind: 'star' as const, gone: { kind: 'white dwarf' as const, born: 1, since: 1 }, radius: 3 * EARTH_M };
+  const heavy = read('planets heavier than 0.01 suns').question!;
+  expect(heavy.range).toEqual({ massKg: [0.01 * SUN_KG, Infinity] });
+  expect(finder.fits(heavy, planet, system)).toBeNull();
+  expect(finder.fits(heavy, { ...planet, mass: 0.02 * SUN_KG }, system)).toBe(0);
+  const small = read('white dwarfs smaller than 2 earths').question!;
+  expect(small.range).toEqual({ radiusM: [-Infinity, 2 * EARTH_M] });
+  expect(finder.fits(small, dwarf, system)).toBeNull();
+  expect(finder.fits(small, { ...dwarf, radius: EARTH_M }, system)).toBe(0);
 });
 
 describe('finding', () => {
@@ -58,6 +74,22 @@ describe('finding', () => {
     expect((await all(f, galaxy.full)).hits.map(h => h.number)).toContain(galaxy.number);
     expect((await all(f, world.full)).hits.map(h => h.number)).toContain(world.number);
     expect((await all(f, 'andromeda')).hits[0]!.name).toBe('Andromeda Galaxy'); expect((await all(f, 'Milky Way')).hits[0]!.where).toMatchObject({ galaxy: { scene: 'milky_way' } });
+  });
+  it('looks up saved galaxy and world names and reads the latest edited radius', async () => {
+    const changes = new UniverseChanges({ seed: 1 });
+    const finder = new Finder(sky, 1, undefined, undefined, changes);
+    finder.move(look);
+    const { where } = (await all(finder, 'planet', { max: 1 })).hits[0]!;
+    const at = { galaxy: HOME, star: where.star!, body: where.body! };
+    changes.set({ galaxy: HOME }, 'name', 'Veiled shore');
+    changes.set(at, 'name', 'Glass well');
+    changes.set(at, 'radius', 2 * EARTH_M);
+    expect((await all(finder, 'Veiled shore')).hits[0]).toMatchObject({ name: 'Veiled shore' });
+    expect((await all(finder, 'Glass well')).hits[0]).toMatchObject({ name: 'Glass well', earths: 2, where });
+    changes.set(at, 'radius', 3 * EARTH_M);
+    expect(finder.about(where)).toMatchObject({ earths: 3 });
+    changes.unset(at, 'name');
+    expect((await all(finder, 'Glass well')).hits).toEqual([]);
   });
   it('counts kinds as a look at each finds them, and stops for a question', async () => {
     const bodies = stars.flatMap(s => makeSystem(specOf(s)).bodies), n = (await f.count(['ocean world', 'moon', 'ringed planet']))!;
@@ -91,6 +123,17 @@ describe('finding', () => {
     const c = new SearchClient(port); c.move(look); const first = c.ask('planet'); expect(isHit((await first.next()).value as Hit)).toBe(true);
     const got: (Hit | Told)[] = []; for await (const h of c.ask('comet', { max: 2 })) got.push(h); expect(got.filter(isHit).map(h => h.kind)).toEqual(['comet', 'comet']);
     let left = 0; for await (const _ of first) left++; expect(left).toBeLessThan(LIMITS.results); expect((await c.about({ galaxy: HOME }))!.number).toMatch(/^UnG/); expect(await c.about({ galaxy: { ...HOME, path: [63] } })).toBeNull();
+  });
+  it('opens and refreshes a search worker with the visit’s saved names', async () => {
+    const changes = new UniverseChanges({ seed: 1 });
+    changes.set({ galaxy: HOME }, 'name', 'Glass shore');
+    const answer = serveSearch(data => port.onmessage?.({ data: structuredClone(data) }));
+    const port: Port = { onmessage: null, postMessage: message => { void answer(structuredClone(message) as ToSearch); } };
+    const client = new SearchClient(port, 1, changes);
+    expect(await client.about({ galaxy: HOME })).toMatchObject({ name: 'Glass shore' });
+    changes.set({ galaxy: HOME }, 'name', 'Veiled shore');
+    expect(await client.about({ galaxy: HOME })).toMatchObject({ name: 'Veiled shore' });
+    client.close();
   });
   it('search uses the visited time and resolves equal distances independently of arrival order', () => {
     const a: StarAt = { seed: 5, at: [1, 0, 0], in: [1, 0, 0, 0, 1], light: 1, age: 2, metals: 0 };

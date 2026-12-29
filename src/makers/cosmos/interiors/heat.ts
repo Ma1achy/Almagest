@@ -20,9 +20,9 @@ export function radiogenicDecayFactor(ageGyr: number): number {
 }
 
 export function surfaceHeat(input: InsideBodyInput) {
-  const ironShare = Math.min(0.95, Math.max(0, input.ironShare));
-  const waterShare = Math.min(0.95 - ironShare, Math.max(0, input.waterShare));
-  const silicateShare = Math.max(0.01, 1 - ironShare - waterShare);
+  const ironShare = Math.min(1, Math.max(0, input.ironShare));
+  const waterShare = Math.min(1 - ironShare, Math.max(0, input.waterShare));
+  const silicateShare = 1 - ironShare - waterShare;
   const massEarth = input.massKg / EARTH_KG;
   const meanRadiusM = input.radiusM ?? solid(massEarth, ironShare, waterShare) * EARTH_M;
   const areaM2 = 4 * Math.PI * meanRadiusM * meanRadiusM;

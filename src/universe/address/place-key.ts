@@ -1,0 +1,46 @@
+import { failed, succeeded, type Result } from '../../core/result';
+import { isPlace, type StarPlace } from './index';
+
+export interface TileAt { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
+export interface PlaceParts {
+  readonly galaxy: string;
+  readonly star?: StarPlace;
+  readonly body?: string;
+  readonly ground?: TileAt;
+  readonly thing?: string;
+}
+export type PlaceKeyFault = { readonly kind: 'not-a-place'; readonly key: string };
+
+export type PlaceKey = string;
+export const WITHIN = '>', WHOLE_UNIVERSE = '';
+const GROUND = 'ground ', THING = 'thing ';
+export const starPart = (star: StarPlace) => star.join('/');
+export const groundPart = ({ face, level, i, j }: TileAt) => `${GROUND}${face}/${level}/${i}/${j}`;
+export const thingPart = (thing: string) => THING + thing;
+
+export function placeKey({ galaxy, star, body, ground, thing }: PlaceParts): PlaceKey {
+  return [galaxy, ...star ? [starPart(star)] : [], ...body ? [body] : [], ...ground ? [groundPart(ground)] : [], ...thing ? [thingPart(thing)] : []].join(WITHIN);
+}
+
+export function placeParts(key: string): Result<PlaceParts, PlaceKeyFault> {
+  const [galaxy, starText, body, ...rest] = key.split(WITHIN), refused = failed({ kind: 'not-a-place', key } as const);
+  if (!galaxy) return refused;
+  if (starText === undefined) return succeeded({ galaxy });
+  const star = starText.split('/').map(Number);
+  if (!isPlace(star)) return refused;
+  if (body === undefined) return succeeded({ galaxy, star });
+  if (!body || body.startsWith(GROUND) || body.startsWith(THING)) return refused;
+  let ground: TileAt | undefined, thing: string | undefined;
+  for (const part of rest) {
+    if (part.startsWith(THING) && !thing) thing = part.slice(THING.length);
+    else if (part.startsWith(GROUND) && !ground && !thing) {
+      const [face, level, i, j, more] = part.slice(GROUND.length).split('/').map(Number);
+      if (more !== undefined || ![face, level, i, j].every(Number.isSafeInteger)) return refused;
+      ground = { face: face!, level: level!, i: i!, j: j! };
+    } else return refused;
+  }
+  return succeeded({ galaxy, star, body, ...ground && { ground }, ...thing && { thing } });
+}
+
+export const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(outer + WITHIN);
+export const touches = (moved: readonly string[], asked: string) => moved.some(place => holds(place, asked) || holds(asked, place));

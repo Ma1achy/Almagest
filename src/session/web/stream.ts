@@ -9,7 +9,7 @@ import { WebTree } from '../../engine/render/web/tree';
 import { GROW_S } from '../../engine/run/level/growth';
 import { classifyFrustum, webFrustum, type Box } from '../../engine/render/level/web';
 import { WebSea } from '../../engine/render/web/sea';
-import { webTileJobs, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
+import { webTileJobs, type TileAnswer, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
 import type { GalaxyCauses } from '../../universe/census/causes';
 import { TODAY, type Now } from '../../universe/time/now';
 import { COARSEST } from '../../universe/address/field';
@@ -18,10 +18,10 @@ import type { LatticeCell, Vec3 } from '../../universe/interface';
 import { parentOf, STANDS_FROM, standsErrorMpc, stoodFor, type Stood } from '../../universe/web/stands';
 import { awayMpc, REACH, reachMpc, SEA_REACH, tileName, tilesRound, widthMpc, type Wanted } from '../web/reach';
 
-export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number, now: Now) => Promise<WebTile>;
+export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number, now: Now) => Promise<TileAnswer>;
 
 export const workedTiles = (jobs: Jobs, seed: number, causes?: GalaxyCauses): WebTiles => ({ level, cell }, signal, urgency, now) =>
-  jobs.request<WebTile>(webTileJobs, 'tile', { seed, level, cell, now, causes } satisfies WebTileAsk, 'going', signal, urgency);
+  jobs.request<TileAnswer>(webTileJobs, 'tile', { seed, level, cell, now, causes } satisfies WebTileAsk, 'going', signal, urgency);
 
 export interface WebRule {
   population?: (epoch: Now) => readonly Stood[] | undefined;
@@ -84,6 +84,7 @@ export class EndlessWeb {
   private finer = FINER;
   readonly sea: WebSea;
   growsUntilS?: number;
+  private readonly refused = new Map<string, string>();
   private readonly setbacks = new Setbacks();
   private places: Vec3[] = [];
   private stopped = false;
@@ -107,7 +108,7 @@ export class EndlessWeb {
   get tilesHeld(): Iterable<LatticeCell> { return this.had.values(); }
   hasTile(tile: LatticeCell, eta: number) { return this.had.get(tileName(tile))?.eta === eta; }
   get tilesAsked() { return this.asked.size; }
-  get faults() { return this.setbacks.told.map(why => `web tile ${why}`); }
+  get faults() { return [...this.refused.values(), ...this.setbacks.told.map(why => `web tile ${why}`)]; }
 
   prime(tile: LatticeCell, { rows, places }: WebTile, now: Now) {
     this.epoch = now;
@@ -194,9 +195,16 @@ export class EndlessWeb {
       this.names.add(name);
       this.wanted.push({ level: tile.level, cell: tile.cell, name });
     }
-    this.rated = new Map(this.wanted.filter(t => this.lacks(t.name)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
+    for (const name of this.refused.keys()) if (!this.names.has(name)) this.refused.delete(name);
+    this.rated = new Map(this.wanted.filter(t => this.lacks(t.name) && !this.blocked(t)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
     for (const [name, abort] of this.asked) if (!this.names.has(name)) { abort.abort(); this.asked.delete(name); }
     this.came = this.came.filter(c => this.names.has(c.tile.name));
+  }
+
+  private blocked(tile: LatticeCell) {
+    if (!this.refused.size) return false;
+    for (let at = tile; at.level >= COARSEST; at = parentOf(at)) if (this.refused.has(tileName(at))) return true;
+    return false;
   }
 
   private lacks(name: string) {
@@ -329,12 +337,21 @@ export class EndlessWeb {
       }
       const abort = new AbortController();
       this.asked.set(name, abort);
-      this.tiles({ level, cell }, abort.signal, () => this.urgency(name), this.epoch).then(made => {
+      this.tiles({ level, cell }, abort.signal, () => this.urgency(name), this.epoch).then(answer => {
         if (abort.signal.aborted || this.stopped) return;
         this.asked.delete(name);
         this.setbacks.over(name);
-        this.came.push({ tile, made });
-        this.tell(name);
+        if (answer.ok) this.came.push({ tile, made: answer.value });
+        else {
+          this.refused.set(name, `web tile ${name}: ${answer.error.message} (${answer.error.index})`);
+          for (const [key, one] of this.rated) if (this.blocked(one.tile)) {
+            this.rated.delete(key);
+            this.asked.get(key)?.abort();
+            this.asked.delete(key);
+          }
+          this.came = this.came.filter(c => this.rated.has(c.tile.name));
+        }
+        this.wake(!one.late);
       }, (why: unknown) => {
         if (abort.signal.aborted || this.stopped) return;
         this.asked.delete(name);

@@ -1,3 +1,6 @@
+import { succeeded, type Result } from '../../../core/result';
+import { spacing } from '../../../universe/address/field';
+import { checkTile, tileName, type CellFault } from '../../../universe/rows';
 import { catalogueKey, openCatalogue, type Sky } from '../../../universe/catalogue';
 import type { FarEntries, LatticeCell, Vec3 } from '../../../universe/interface';
 import type { GalaxyCauses } from '../../../universe/census/causes';
@@ -14,10 +17,18 @@ let held: Sky | undefined;
 
 export interface WebTile { rows: FarEntries; places: Float32Array<ArrayBuffer> }
 
-export function webTile({ seed, level, cell, now = TODAY, causes }: WebTileAsk): WebTile {
+export type TileAnswer = Result<WebTile, CellFault>;
+
+export function catalogueTile(sky: Sky, tile: LatticeCell, now: Now): TileAnswer {
+  const checked = checkTile(tile.cell, spacing(tile.level));
+  if (!checked.ok) return checked;
+  return succeeded({ rows: sky.tileRows(tile, now), places: sky.tileStands(tile, now) });
+}
+
+export function webTile({ seed, level, cell, now = TODAY, causes }: WebTileAsk): TileAnswer {
   const key = catalogueKey(seed, causes);
   if (held?.key !== key) held = openCatalogue({ seed, causes, fieldRoom: FIELD_ROOM });
-  return { rows: held.tileRows({ level, cell }, now), places: held.tileStands({ level, cell }, now) };
+  return catalogueTile(held, { level, cell }, now);
 }
 
 export function webRegion({ level, cell }: LatticeCell) {
@@ -25,7 +36,7 @@ export function webRegion({ level, cell }: LatticeCell) {
   return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
 }
 
-export const webTileName = ({ seed, level, cell, now = TODAY, causes }: WebTileAsk) => `${catalogueKey(seed, causes)}${now.eta === TODAY.eta ? '' : '@' + now.eta}/${level}/${cell.join('/')}`;
+export const webTileName = ({ seed, level, cell, now = TODAY, causes }: WebTileAsk) => `${catalogueKey(seed, causes)}${now.eta === TODAY.eta ? '' : '@' + now.eta}/${tileName({ level, cell })}`;
 
 // source: 93 tiles in 3.3 s on an M3 under load, once their fields have room
 export const webTileJobs = { id: 'web tiles', jobs: {

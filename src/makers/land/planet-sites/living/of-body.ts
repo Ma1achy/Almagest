@@ -2,6 +2,7 @@ import { skyOf } from '../../climate';
 import { LEAF_OXYGEN } from '../../../../universe/systems/air/oxygen';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
+import type { InsideProfile } from '../../../cosmos/interiors/records';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../../universe/systems/record';
 import { crustCause } from './crust';
 import { level, levelAt } from './globe';
@@ -27,11 +28,16 @@ export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
     woods: wood < .01 ? false : p.still ? top > 14 && warmLand(8) >= SURE_WARM_LAND || 'may' : wood > .6 || 'may',
   };
 }
-export const drawnLiving = (b: Body, p: Planet): boolean => !!p.giant || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;
-export function livingPlanet(s: StarSystem, b: Body): Planet {
+export const drawnLiving = (b: Body, p: Planet): boolean => !!p.giant || !!p.tectonics || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;
+export interface PlanetFromBody extends Planet {
+  readonly radiusM?: number;
+  readonly internalFluxWm2?: number;
+}
+export function livingPlanet(s: StarSystem, b: Body, inside?: InsideProfile): PlanetFromBody {
   const sky = skyOf(s, b), made = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landSeed(s, b), s.spec.age, pastOf(s, b));
-  const base: Planet = made.giant || !sky ? made : { ...made, sky };
-  const p: Planet = b.make === 'sea' && wet(base) && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base) } : base;
+  const base: PlanetFromBody = { ...made, radiusM: b.radius, ...sky && { sky }, ...inside && { internalFluxWm2: inside.heat.surfaceFluxWm2 } };
+  const crust = !base.giant && (inside ? inside.bodyClass === 'rocky' || inside.bodyClass === 'icy' : b.make === 'sea' && wet(base));
+  const p = crust && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base, inside) } : base;
   const imagined = b.carries?.imagined;
   if (imagined === undefined) return p;
   const suns = b.orbit ? sunsOf(s, b) : 1;
@@ -44,4 +50,4 @@ function pastOf(s: StarSystem, b: Body): Past {
 }
 const gas = (b: Body) => b.make === 'giant' || b.make === 'neptune';
 export const mayShine = (b: Body): boolean => gas(b) || b.air >= 500;
-export const magnetOf = (s: StarSystem, b: Body, watts: number, au: number): Magnet => ({ seed: landSeed(s, b), massKg: b.mass, radiusM: b.radius, daySeconds: Math.abs(b.day), ageGyr: s.spec.age, make: gas(b) ? b.make === 'giant' ? 'gas' : 'thin' : 'rock', star: { watts, au, ageGyr: s.spec.age }, air: gas(b) ? 'hydrogen' : b.make === 'sea' ? 'air' : 'carbon dioxide' });
+export const magnetOf = (system: StarSystem, body: Body, _watts: number, _au: number): Magnet => ({ system, body });

@@ -1,7 +1,7 @@
 import { commonIn, KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
 import type { AnswerFault, FaceName } from '../../universe/address/faces';
 import { unhandled } from '../../core/result';
-import { plugs } from './cards';
+import { plugs, type ToolPlug } from './cards';
 import type { Cause, Plug } from './contract';
 
 export interface ListedCause extends Cause { readonly id: string; readonly system?: string }
@@ -85,10 +85,10 @@ export function verbNamed(name: string, list: readonly Plug[] = plugs) {
   for (const plug of list) for (const card of plug.verbs ?? []) if (card.name === name) return { plug, card };
 }
 
-export function listPlugs(how: Common, list: readonly Plug[] = plugs) {
+export function listPlugs(how: Common, list: readonly ToolPlug[] = plugs) {
   return list.map(plug => ({
     id: plug.id, name: plug.name, ticket: plug.ticket, on: isOn(plug, how), ...plug.onlyWith && { onlyWith: plug.onlyWith },
-    has: (['world', 'jobs', 'fields', 'views', 'verbs', 'gives'] as const).filter(part => plug[part]),
+    has: (['world', 'jobs', 'fields', 'views', 'verbs', 'gives', 'doctor'] as const).filter(part => plug[part]),
     causes: causesIn([plug]).filter(c => c.system).map(c => ({ ...c, value: valueOf(plug, c.id.slice(plug.id.length + 1), how) })),
     reads: (plug.reads ?? []).map(face => ({ face, from: giverOf(list, face)?.id ?? 'not in yet' })),
     changes: Object.entries(plug.changes ?? {}).map(([key, change]) => ({ key, ...change, state: 'not in yet: the store of changes' })),

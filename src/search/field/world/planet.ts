@@ -1,16 +1,15 @@
 import { columnAt } from '../../../makers/land/planet-sites/living/column';
-import { sub3 } from '../../../session/star-systems/scene';
-import { sunOver, tide } from '../../../engine/simulate/worlds/grown';
-import { coreHeatWm2, fieldOf, windAt } from '../../../kinds/cosmos/aurora/magnetism';
+import { tide } from '../../../engine/simulate/worlds/grown';
+import { solveBodyEnvironment } from '../../../makers/cosmos/magnetism/face';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../../kinds/land/planet/giants/profile';
 import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../../../makers/land/planet-sites/living/crust';
 import { CLIMATE_SIDE, GLOBE_SIDE, LAKE, REACH, readAt } from '../../../makers/land/planet-sites/living/globe';
 import { broadGroundM, mountainsAt } from '../../../kinds/land/planet/living/ground/broad';
-import { magnetOf, hasPlants } from '../../../makers/land/planet-sites/living/of-body';
+import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../../../makers/land/planet-sites/living/record';
 import { waterOf } from '../../../makers/land/planet-sites/living/water';
 import { worldKind } from '../../../names/place/where';
-import { AU, gravity, luminosity } from '../../../universe/systems/record';
+import { gravity } from '../../../universe/systems/record';
 import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
@@ -24,7 +23,7 @@ const above = (s: FieldSite) => {
   const p = s.planet();
   return p && columnAt(p, s.point.altitudeM ?? 0);
 };
-const magnetic = entries('planet', 'body', 'one body', 'one dynamo', 'magnetOf → aurora');
+const magnetic = entries('planet', 'body', 'one body', 'one dynamo', 'solveBodyEnvironment → dynamo and stellar wind');
 const globe = entries('planet', 'globe', GLOBE_SIDE + ' cells per face', 'one terrain sample', 'large and broad → globe');
 const tectonic = entries('planet', 'globe', CELLS_ACROSS + ' cells per face', 'one crust node', 'crustOf → plates and history');
 const gasLayer = entries('planet', 'globe', 'selectable pressure depth', 'one atmospheric profile', 'gasAt → bands, wind, warmth and clouds');
@@ -50,10 +49,14 @@ const water = (s: FieldSite) => {
   const p = s.planet();
   return p && wet(p) ? waterOf(p) : undefined;
 };
-function magnet(s: FieldSite) {
-  const suns = s.suns()!, watts = suns.reduce((sum, b) => sum + luminosity(b), 0);
-  const to = sub3(id => s.where()!.get(id)!, s.body()!, suns)!;
-  return magnetOf(s.system()!, s.body()!, watts, Math.hypot(...to) / AU);
+const environments = new WeakMap<FieldSite, ReturnType<typeof solveBodyEnvironment>>();
+function environmentAt(site: FieldSite) {
+  const system = site.system();
+  const body = site.body();
+  if (!system || !body) return;
+  const environment = environments.get(site) ?? solveBodyEnvironment(system, body.id, site.time);
+  environments.set(site, environment);
+  return environment.ok && environment.value.kind === 'world' ? environment.value : undefined;
 }
 const climateRows = [
   ['warmth', 'Sea level temperature', 'K'], ['east', 'East wind', 'm/s'], ['north', 'North wind', 'm/s'],
@@ -68,18 +71,17 @@ export const planetFields = withScience([
   body('physics', 'gravity', 'Surface gravity', 'm/s²', s => gravity(s.body()!), ['planet.mass', 'planet.radius'], log),
   body('physics', 'mean', 'Mean warmth', 'K', s => s.body()!.warmth, ['system.axis', 'system.eccentricity']),
   body('physics', 'pressure', 'Surface pressure in the system record', 'Pa', s => s.body()!.air, ['planet.gravity', 'planet.mean'], log),
-  body('physics', 'light', 'Brightest sun at mean distance', 'W/m²', s => sunOver(s.system()!, s.body()!).flux, [], log),
+  magnetic('physics', 'light', 'Starlight at the planet', 'W/m²', s => environmentAt(s)?.insolationWm2 ?? null, ['system.axis'], log),
   body('physics', 'tide', 'Tidal heating of a moon', 'W/m²', s => s.body()!.kind === 'moon' ? tide(s.system()!, s.body()!) : null,
     ['system.period', 'system.eccentricity', 'system.axis', 'system.host', 'planet.radius'], log),
-  magnetic('physics', 'heat', 'Rocky core heat after losses', 'W/m²', s => {
-    const w = magnet(s);
-    return w.make === 'rock' ? coreHeatWm2(w) : null;
-  }, ['planet.mass', 'system.age']),
-  magnetic('physics', 'field', 'Dipole strength', 'T', s => fieldOf(magnet(s))?.surfaceT, ['planet.mass', 'planet.day', 'system.age'], log),
-  magnetic('physics', 'wind', 'Stellar wind at planet', 'km/s', s => windAt(magnet(s)).speedKmS),
-  magnetic('physics', 'windDensity', 'Wind protons', 'per cm³', s => windAt(magnet(s)).densityCm3, ['planet.wind', 'system.age'], log),
-  magnetic('physics', 'windField', 'Magnetic field in the wind', 'nT', s => windAt(magnet(s)).fieldNt, ['planet.wind'], log),
-  magnetic('physics', 'windPressure', 'Wind pressure', 'Pa', s => windAt(magnet(s)).pressurePa, ['planet.wind', 'planet.windDensity'], log),
+  magnetic('physics', 'heat', 'Core buoyancy heat flux', 'W/m²',
+    s => environmentAt(s)?.inside.heat.coreBuoyancyFluxWm2 ?? null, ['planet.mass', 'system.age']),
+  magnetic('physics', 'field', 'Dipole strength', 'T', s => environmentAt(s)?.field.surfaceEquatorialDipoleT ?? null,
+    ['planet.mass', 'planet.day', 'system.age'], log),
+  magnetic('physics', 'wind', 'Stellar wind at planet', 'km/s', s => environmentAt(s)?.wind.speedKmS ?? null),
+  magnetic('physics', 'windDensity', 'Wind protons', 'per cm³', s => environmentAt(s)?.wind.protonDensityCm3 ?? null, ['planet.wind', 'system.age'], log),
+  magnetic('physics', 'windField', 'Magnetic field in the wind', 'nT', s => environmentAt(s)?.wind.fieldMagnitudeNt ?? null, ['planet.wind'], log),
+  magnetic('physics', 'windPressure', 'Wind pressure', 'Pa', s => environmentAt(s)?.wind.dynamicPressurePa ?? null, ['planet.wind', 'planet.windDensity'], log),
   birth('generation', 'family', 'Formation family', 'kind', s => s.mix()?.sort),
   birth('chemistry', 'iron', 'Iron in the solid part', 'solid mass share', s => s.mix()?.iron, ['planet.formed', 'system.solidFe', 'planet.delivery'], share),
   birth('chemistry', 'water', 'Water in the solid part', 'solid mass share', s => s.mix()?.water, ['planet.formed', 'system.waterLine', 'planet.delivery', 'system.solidO'], share),

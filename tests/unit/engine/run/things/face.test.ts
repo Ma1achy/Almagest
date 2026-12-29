@@ -1,0 +1,54 @@
+import { expect, it } from 'vitest';
+import { succeeded } from '../../../../../src/core/result';
+import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
+import { template } from '../../../../../src/kinds/shared/template/world';
+import type { Face, Take } from '../../../../../src/universe/address/faces';
+import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
+import { openThings } from '../../../../../src/session/things/face';
+import type { ThingGround } from '../../../../../src/engine/run/things/gives';
+import { inCell } from '../../../../../src/engine/run/things/place';
+import type { AnyKind } from '../../../../../src/engine/run/things/kind';
+import { NONE } from '../../../../../src/universe/common';
+import plug from '../../../../../src/session/things/plug';
+
+const radiusM = 100, moment = 1n;
+const place = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as [number, number, number, number, number], body: 'A1' };
+const address = placeKey(place);
+const kind: AnyKind = {
+  ...template,
+  id: 'test-trunk', wanted: () => ({}), reachM: () => 2, heightM: () => 3,
+  levels: [{ error: () => ({ lengthM: 2, light: 0 }), bytes: () => 0, corners: 3 }, { error: () => ({ lengthM: 0, light: 0 }), bytes: () => 0, corners: 3 }],
+  place: { layers: [{ cellM: 20, reachM: 30 }], *items(ctx, cell) {
+    const direction = inCell(cell, 0.5, 0.5);
+    yield { n: 0, data: { seed: ctx.seed }, place: { frame: cell.frame,
+      offset: [direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], turn: [0, 0, 0, 1] } };
+  } },
+  solid: { estimateMs: 1, faces: () => ({ p: new Float32Array(), f: new Uint32Array(), cones: Float32Array.of(0, 0, 0, 0, 0, 3, 0.5, 0.5) }) },
+};
+
+it('uses the seeded placement maker for the same thing and shape at different picture scales', async () => {
+  const ground: Ground & ThingGround = { radiusM, at: spot => succeeded({ heightM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }),
+    thingGround: { ground: { body: 'A1', frame: 'ground', gravity: 10, seed: 9, radiusM }, scene: { time: moment, spheres: [] }, metresPerUnit: 1 },
+  };
+  const groundFace: Face<Ground> = { of: async () => succeeded(ground) };
+  const take = (async (name: string) => succeeded(name === 'ground' ? groundFace : {
+    of: async () => succeeded({ records: [], version: 0, value: () => undefined, tile: () => undefined }),
+  })) as Take;
+  const face = await openThings(take, [kind]);
+  const things = await face.of({ address, moment });
+  if (!things.ok) expect.fail(JSON.stringify(things.error));
+  const direction = [...inCell({ frame: 'ground', level: 3, at: [0, 4, 4] }, 0.5, 0.5)] as [number, number, number];
+  const close = things.value.near({ direction, cellM: 1 }, 4, 2), wide = things.value.near({ direction, cellM: 3 }, 4, 2);
+  if (!close.ok || !wide.ok) expect.fail('The planted maker should answer at both scales');
+  expect(close.value).toHaveLength(1);
+  expect(close.value[0]).toMatchObject({ kind: kind.id, heightM: 3, level: 1, item: wide.value[0]!.item });
+  expect(wide.value[0]).toMatchObject({ address: close.value[0]!.address, level: 0 });
+  expect(placeParts(close.value[0]!.address)).toMatchObject({ ok: true, value: { body: 'A1', ground: { face: 0, level: 3, i: 4, j: 4 } } });
+  expect(things.value.solids([direction[0] * radiusM, direction[1] * radiusM, direction[2] * radiusM], 4))
+    .toMatchObject({ ok: true, value: [{ what: kind.id, name: close.value[0]!.address }] });
+  const toolTake = (async () => succeeded(face)) as Take;
+  await expect(plug.verbs[0]!.answer({
+    args: [address, ...direction.map(String), '4', '1', '2'], flags: {},
+    seed: 9, how: NONE, moment, address: null, take: toolTake,
+  })).resolves.toEqual(close);
+});

@@ -39,7 +39,7 @@ vi.mock(import('../../../../../src/universe/systems/air/layers'), async load => 
 
 it.runIf(process.env.ELEMENT_TIMING === '1')('measures the element chain inside catalogue system generation', async () => {
   const { catalogueSample } = await import('../../../search/field/catalogue');
-  const { specOf } = await import('../../../../../src/search/find');
+  const { specOf } = await import('../../../../../src/search/find/match');
   const { makeSystem } = await import('../../../../../src/universe/systems/make');
   const specs = catalogueSample().stars.slice(0, 200).map(specOf);
   const batches = [], repeats = 3, builds = specs.length * repeats;

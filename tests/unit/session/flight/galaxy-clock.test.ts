@@ -23,9 +23,9 @@ vi.mock('../../../../src/session/web/reach', async original => ({
 }));
 
 vi.mock('../../../../src/session/workers/crew', async original => {
-  const { pageCrew } = await original<typeof import('../../../../src/session/workers/crew')>();
+  const actual = await original<typeof import('../../../../src/session/workers/crew')>(), { pageCrew } = actual;
   const { FlatBodies } = await import('../../../../src/session/bodies');
-  return { pageCrew: (wake: Parameters<typeof pageCrew>[0]) => ({
+  return { ...actual, pageCrew: (wake: Parameters<typeof pageCrew>[0]) => ({
     ...pageCrew(wake), ground: new FlatBodies(() => {}, () => ({ ask() {}, stop() {} })),
   }) };
 });
@@ -41,6 +41,7 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   const destination = { at: null, seed: 1 };
   const faults: unknown[] = [];
   vi.stubGlobal('reportError', (cause: unknown) => { faults.push(cause); });
+  await import('../../../../src/session/workers/crew');
   const { session, turn } = await visit(destination);
   const flat = session.flat!;
   const until = async (ready: () => boolean) => {

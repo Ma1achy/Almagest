@@ -2,7 +2,7 @@ import { atmosphere } from './atmosphere';
 import { seawater } from './seawater';
 import { elements, emptyInventory } from '../../elements';
 import { waterHydrogen } from '../orbits/condensation';
-import type { Body } from '../record';
+import type { Body, Make } from '../record';
 import { seaAir } from './sea';
 import type { retain } from '../discs/ingredients';
 
@@ -29,3 +29,15 @@ export function differentiate(body: Body, retained: ReturnType<typeof retain>, a
   return { ...mix, layers, gases, climate, pressurePa, solution: ocean?.solution };
 }
 export type PlanetMix = ReturnType<typeof differentiate>;
+
+export function setLayers(body: Body, retained: ReturnType<typeof retain>, ageGyr: number, past: { world: number; light: number },
+  surfaceAt: (pressurePa: number) => Make, warmthAt: (surface: Make) => number): Body {
+  for (;;) {
+    body.mix = differentiate(body, retained, ageGyr, past);
+    body.air = body.mix.pressurePa;
+    const surface = surfaceAt(body.air);
+    if (surface === body.make) return body;
+    body.make = surface;
+    body.warmth = warmthAt(surface);
+  }
+}

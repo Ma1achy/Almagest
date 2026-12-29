@@ -188,14 +188,14 @@ export const TWELVE_BANDS: readonly (SpectralBand & { readonly id: BandId12 })[]
   mustBand(NU_MIN, EDGE_RADIO_MICROWAVE_HZ, 'radio', 'Radio'),
 ];
 
-export const FULL_SPECTRUM_BAND: SpectralBand = mustBand(NU_MIN, NU_MAX, 'gamma', 'Full spectrum');
+export const FULL_SPECTRUM_BAND: SpectralBand = mustBand(NU_MIN, NU_MAX, 'full-spectrum', 'Full spectrum');
 
 const BY_NAME = new Map<string, SpectralBand>(TWELVE_BANDS.map(b => [b.id, b]));
 
 export function bandByName(name: string): Result<SpectralBand, LightFault> {
   const key = name.trim().toLowerCase();
-  if (key === 'all' || key === 'full' || key === 'bolometric') {
-    return bandFromHz(NU_MIN, NU_MAX, 'full-spectrum', 'Full spectrum');
+  if (key === FULL_SPECTRUM_BAND.id || key === 'all' || key === 'full' || key === 'bolometric') {
+    return succeeded(FULL_SPECTRUM_BAND);
   }
   const hit = BY_NAME.get(key);
   if (hit) return succeeded(hit);

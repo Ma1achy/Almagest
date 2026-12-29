@@ -105,5 +105,5 @@ export interface Opening {
   catalogueMs: { record: number };
 }
 export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
-export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void;
+export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

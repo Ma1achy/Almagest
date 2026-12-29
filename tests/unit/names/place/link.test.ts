@@ -1,7 +1,8 @@
 import { valueOf } from '../value';
 import { expect, it } from 'vitest';
 import { encodeStateToHash } from '../../../../src/engine/render/frame/export';
-import { fromSaved, placeHash, readHash, toText } from '../../../../src/names/place/index';
+import { placeHash, readHash, toText, writePlace } from '../../../../src/names/place/index';
+import { fromSaved } from '../../../../src/names/place/photograph';
 import { linkBytes, linkText } from '../../../../src/names/place/link';
 import { readSystem } from '../../../../src/session/star-systems/system';
 import { PLACES } from '../../../../src/ui/place/index';
@@ -19,6 +20,17 @@ it('saves a longer repeat one byte past a short match without losing the prefix'
   const text = linkText(bytes, undefined);
   // source: 5 header bytes, 1 literal tag, 30 literals and one 3-byte match in base64url.
   expect(text.length).toBeLessThanOrEqual(52);
+  expect(linkBytes('#at=' + text)).toEqual(bytes);
+});
+
+it('encodes a saved place from a byte range within a larger buffer', () => {
+  const hash = encodeStateToHash({ version: 'galaxy-jepa-s0-v5', ...scenarioState(720, 450, 'spiral') }, true);
+  const record = fromSaved({ hash, moment: '0' }, 'spiral')!;
+  const bytes = valueOf(writePlace(record, 'whole'));
+  const buffer = new Uint8Array(bytes.length + 16);
+  buffer.set(bytes, 7);
+  const text = linkText(buffer.subarray(7, 7 + bytes.length), record.state);
+  expect(text).toBe(linkText(bytes, record.state));
   expect(linkBytes('#at=' + text)).toEqual(bytes);
 });
 

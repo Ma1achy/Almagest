@@ -2,7 +2,7 @@ import { astronomicalUnitM } from '../../../core/physics/constants';
 import { positionAt, type Frame } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
-import type { Relief } from '../../simulate/solid/ground';
+import type { Relief } from '../../simulate/solid/ground/triangles';
 import { group, Space } from '../../simulate/solid/space';
 import type { Box } from '../../simulate/solid/geometry/shapes';
 import type { Turn, Vector3 } from '../../simulate/solid/geometry/vec';

@@ -8,7 +8,7 @@ import type { Address } from '../universe/interface';
 import { lifeOn } from './catalogue/lives';
 import { EARTH_M } from '../universe/systems/record';
 import { groupOf, measureOf, openIn, tagOf, TAGS, tagsOf, thingsIn, type ThingKind, type Tag, type Thing } from './catalogue/tags';
-import type { Finder, Look } from './find';
+import type { Finder, Look } from './find/match';
 import { vtCellSize } from '../universe/web/lattice';
 
 type Bounds = readonly [least: number, most: number];
@@ -74,10 +74,11 @@ export function sortsFor(q: Asked): ReadonlySet<ThingKind> {
 
 const many = (w: string) => w === 'galaxy' || w.endsWith(' galaxy') ? `${w.slice(0, -1)}(?:y|ies)` : w.endsWith('dwarf') ? `${w.slice(0, -1)}(?:f|fs|ves)` : w.endsWith('s') ? w : `${w}s?`;
 const said: readonly (readonly [RegExp, string])[] = TAGS.flatMap(t => [t.word.toLowerCase(), ...t.also ?? []].map(w => [w.replace(/-/g, ' '), t.id] as const)).sort((a, b) => b[0].length - a[0].length).map(([w, id]) => [new RegExp(` (not |no |without )?${many(w)} `), id]);
+const places: readonly (readonly [RegExp, string])[] = ['ground', 'town', 'species', 'people', 'sea', 'storm'].map(word => [new RegExp(` (not |no |without )?${many(word)} `), word]);
 export const TAG_WORDS: ReadonlySet<string> = new Set(TAGS.flatMap(t => [t.word, ...t.also ?? []]).flatMap(w => w.toLowerCase().split(/[ -]/)));
-export function readTags(text: string): { tags: { id: string; not?: true }[]; rest: string } {
+export function readTags(text: string, local = false): { tags: { id: string; not?: true }[]; rest: string } {
   let t = ` ${text.slice(0, 200).toLowerCase().replace(/[°,;?!-]/g, ' ').replace(/\s+/g, ' ')} `; const found: { id: string; not?: true; at: number }[] = [];
-  for (const [r, id] of said) { const m = r.exec(t); if (!m || found.some(f => f.id === id)) continue; found.push({ id, ...m[1] && { not: true as const }, at: m.index }); t = `${t.slice(0, m.index)} ${' '.repeat(Math.max(0, m[0].length - 2))} ${t.slice(m.index + m[0].length)}`; }
+  for (const [r, id] of local ? [...places, ...said] : said) { const m = r.exec(t); if (!m || found.some(f => f.id === id)) continue; found.push({ id, ...m[1] && { not: true as const }, at: m.index }); t = `${t.slice(0, m.index)} ${' '.repeat(Math.max(0, m[0].length - 2))} ${t.slice(m.index + m[0].length)}`; }
   t = t.replace(/\s+/g, ' '); if (found.length) for (let i = 0; i < 8; i++) { const was = t; t = t.replace(/ (?:the|a|an|find|show|me|any|all|with|to|my|of|here|in|is|are|and|that|which|has|have) /, ' '); if (was === t) break; }
   return { tags: found.sort((a, b) => a.at - b.at).map(({ id, not }) => ({ id, ...not && { not } })), rest: t.trim() };
 }

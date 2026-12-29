@@ -11,8 +11,8 @@ export function sessionFor(seed: number, camera: CameraState, opening?: Pick<Ope
   const session = new BareSession(canvas, { seed, at: null }, {}, message => broken(message), {
     store: null, tab: null, unixMs: () => 0, nowMs: () => 0,
   });
+  if (opening) session.orbitIn({ params: opening.params, frame: { ...flightFrames(1).scene, id: opening.address } }, false);
   Object.assign(session.camera, camera);
   session.kept = new BareChanges(session, seed);
-  if (opening) session['opening'] = { ...opening, frames: flightFrames(1), catalogueMs: { record: 0 } };
   return session;
 }

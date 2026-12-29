@@ -2,14 +2,18 @@ import { succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
+import type { BareEnds } from '../debug-picture/draws';
+import type { PicturePass } from '../debug-picture/passes.gpu';
+import type { FrameReading } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
-export interface FlatFrame {
+export interface FlatFrame extends Partial<PicturePass> {
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
   force: boolean;
+  readonly reading?: FrameReading & BareEnds;
 }
 
 type Need<F> = F extends unknown ? keyof F : never;
@@ -20,24 +24,26 @@ export interface Host<F> {
   prepare(frame: F): boolean;
   draw(frame: F): boolean;
   destroy(): void;
+  readonly drawnRows?: number;
   readonly bytes: number;
   readonly chipMs: number | null;
 }
 
-type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
+export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
 export interface Guest<F> {
   name: HostName;
+  attached?(): void;
   load(): Promise<Result<Host<F>, HostFault>>;
 }
 
 export class Hosts<F> {
   private readonly active: { host: Host<F>; ready: boolean }[] = [];
-  readonly readings: { name: HostName; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
+  readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
   private generation = 0;
 
   add(host: Host<F>) {
     this.active.push({ host, ready: false });
-    this.readings.push({ name: host.name, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
+    this.readings.push({ name: host.name, drawn: false, prepareMs: 0, drawMs: 0, bytes: 0, chipMs: null });
   }
 
   async open(guests: readonly Guest<F>[], enabled: ReadonlySet<HostName>): Promise<Result<void, HostFault>> {
@@ -51,6 +57,7 @@ export class Hosts<F> {
         if (!loaded.ok) return loaded;
         if (generation !== this.generation) { loaded.value.destroy(); return succeeded(undefined); }
         this.add(loaded.value);
+        guest.attached?.();
       }
       opened = true;
       return succeeded(undefined);
@@ -67,11 +74,21 @@ export class Hosts<F> {
     }
   }
 
-  draw(frame: F) {
+  get ready() { return this.active.some(part => part.ready); }
+
+  needs(field: Need<F>) { return this.active.some(part => part.host.needs.includes(field)); }
+
+  draw(frame: F, upTo = Infinity, told?: (host: Host<F>) => void) {
     let drawn = false;
     for (let i = 0; i < this.active.length; i++) {
       const { host, ready } = this.active[i]!, reading = this.readings[i]!, start = profileMs();
-      if (ready && host.draw(frame)) drawn = true;
+      if (upTo <= 0) break;
+      reading.drawn = ready && host.draw(frame);
+      if (reading.drawn) {
+        drawn = true;
+        upTo--;
+        told?.(host);
+      }
       reading.drawMs = ready ? profileMs() - start : 0;
       reading.bytes = host.bytes;
       reading.chipMs = host.chipMs;

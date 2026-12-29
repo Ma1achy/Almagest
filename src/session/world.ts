@@ -11,6 +11,7 @@ import type { WebSea } from '../engine/render/web/sea';
 import type { WebTree } from '../engine/render/web/tree';
 import type { OpenGalaxies } from './galaxy/galaxies';
 import type { Address, LatticeCell } from '../universe/interface';
+import type { NearbySystems } from './worlds/nearby';
 import type { SystemCharts } from './map/charts';
 
 export interface Web { readonly tree: WebTree; readonly sea?: WebSea; readonly space: FlatSpace; readonly sent?: Set<number>; readonly late?: number; readonly coming?: number; readonly growsUntilS?: number; readonly faults?: readonly string[]; hasTile?(tile: LatticeCell, eta: number): boolean }
@@ -18,6 +19,7 @@ export interface Web { readonly tree: WebTree; readonly sea?: WebSea; readonly s
 export class OpenUniverse {
   get roots() { return ['web', ...this.web.sea ? ['sea'] : [], ...this.web.hasTile ? ['galaxies'] : []]; }
   deliveries?: number;
+  nearby?: NearbySystems;
   constructor(private readonly web: Web, private readonly galaxies: OpenGalaxies, public charts?: SystemCharts) {}
 
   get epoch() { return this.galaxies.epoch; }
@@ -26,6 +28,7 @@ export class OpenUniverse {
   axes(address: string) { return this.galaxies.axes(address); }
   begin(data: BareRequest) {
     this.galaxies.begin(data.address);
+    this.nearby?.begin(data);
     if (data.systemRecords?.size && !this.charts) broken('Load SystemCharts before selecting orbits');
     this.charts?.begin(data);
   }
@@ -40,5 +43,5 @@ export class OpenUniverse {
   get late() { return [...this.web.late ? [`web, tiles ${this.web.late}`] : [], ...this.galaxies.waiting ? ['galaxies'] : []]; }
   get coming() { return this.web.coming; }
   get faults() { return [...this.web.faults ?? [], ...this.galaxies.faults]; }
-  get held() { return [this.web, this.galaxies, this.charts]; }
+  get held() { return [this.web, this.galaxies, this.charts, this.nearby]; }
 }

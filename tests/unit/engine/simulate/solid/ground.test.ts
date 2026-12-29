@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nodeAt, direction } from '../../../../../src/core/math/geometry/cube';
 import { fromKeys, Hands } from '../../../../../tools/measure/solid/controls';
-import { Ground, type Matter, type Relief } from '../../../../../src/engine/simulate/solid/ground';
+import { Ground, type Matter, type Relief } from '../../../../../src/engine/simulate/solid/ground/triangles';
 import { gap, gapLine, out, upright, type Shape } from '../../../../../src/engine/simulate/solid/geometry/shapes';
 import { Space, group, type Contents, type Mover } from '../../../../../src/engine/simulate/solid/space';
 import { CROUCH, STAND, STILL, advance, between, bodyOf, gait, nearLimit, step, stepOf, viewOf, visitor, type Visitor, type Wish, type World } from '../../../../../src/engine/simulate/solid/visitor';

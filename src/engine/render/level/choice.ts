@@ -218,10 +218,14 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
       const parentId = pool.pendingBuf[p]!;
       const item = pool.items[parentId]!;
       const level = pool.levels[parentId]!;
-      if (pool.errorPx[parentId]! > errorLimit) {
+      const source = world.levels[level]!;
+      const refine = pool.errorPx[parentId]! > errorLimit;
+      const attach = source.attached && pool.radiusPx[parentId]! > errorLimit;
+      if (refine || attach) {
         try {
-          const branches = world.levels[level]!.children(item, reading.eye);
-          if (branches.length) {
+          const branches = refine && source.children(item, reading.eye);
+          const attached = attach && source.attached!(item, reading.eye);
+          if (branches && branches.length || attached && attached.length) {
             const slot = (item as SlottedCell).slot;
             let repeated: boolean;
             if (slot !== undefined && slot >= 0) {
@@ -233,23 +237,34 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
               repeated = set.has(item.address);
               set.add(item.address);
             }
-            const childStart = pool.count;
+            let childStart = pool.count;
             if (repeated) fault(reading, level, item, 'A child returned to its parent');
-            else askInto(pool, world, reading, item, branches);
-            const childCount = pool.count - childStart;
-            if (childCount && childCount <= room + 1) {
-              room -= childCount - 1;
-              for (let id = childStart; id < pool.count; id++) {
-                if (pool.errorPx[id]! > errorLimit) {
-                  pool.nextBuf[nextLen++] = id;
-                } else {
-                  pool.chosenMask[id] = 1;
-                  pool.chosenBuf[chosenLen++] = id;
-                }
-              }
-              continue;
+            else if (branches) askInto(pool, world, reading, item, branches);
+            const native = pool.count - childStart;
+            const replace = native > 0 && native <= room + 1;
+            if (!replace) {
+              reading.over += native;
+              childStart = pool.count;
+            } else room -= native - 1;
+            let childEnd = pool.count;
+            if (!repeated && attached) {
+              const start = pool.count;
+              askInto(pool, world, reading, item, attached);
+              const count = pool.count - start;
+              if (count <= room) {
+                childEnd = pool.count;
+                room -= count;
+              } else reading.over += count;
             }
-            reading.over += childCount;
+            for (let id = childStart; id < childEnd; id++) {
+              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && pool.radiusPx[id]! > errorLimit) {
+                pool.nextBuf[nextLen++] = id;
+              } else {
+                pool.chosenMask[id] = 1;
+                pool.chosenBuf[chosenLen++] = id;
+              }
+            }
+            if (replace) continue;
           }
         } catch (error) { fault(reading, level, item, error); }
       }

@@ -4,6 +4,7 @@ import type { Moment } from '../../time/clock';
 import * as det from '../../../core/math/det';
 import { clamp } from '../../systems/chance';
 import { equator, places } from '../../systems/orbits/orbit';
+import { laplaceRadiusM, laplaceTiltRad } from '../../systems/orbits/laplace';
 import { AU, SUN_KG, massOf, starsUnder, type Body, type StarSystem } from '../../systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import type { RingCause, RingOriginRecord, RingResonanceFeature } from '../types';
@@ -133,25 +134,20 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
     const equinoxFactor = Math.max(0, 1 - Math.abs(sunElevationRad) / 0.28);
     const spokesStrength = hasMagnetosphere && syncInRing && ring.depth >= 0.05 ? clamp(equinoxFactor * 0.85, 0, 1) : 0;
 
-    // source: Tremaine, Touma & Namouni 2009, AJ 137, 3706 (matched to src/kinds/cosmos/ring/tilted.ts laplaceRadius)
     const qRot = (omegaSpin * omegaSpin * det.whole(planet.radius, 3)) / (G * Math.max(planet.mass, 1));
     const j2 = Math.max(1e-5, (planet.make === 'giant' || planet.make === 'neptune' ? 0.34 : 0.16) * qRot);
     const hostStarKg = planet.about ? (massOf(system, planet.about) || SUN_KG) : SUN_KG;
     const starDistM = planet.orbit?.a ?? AU;
-    const laplaceRadiusM = planet.radius * det.pow(j2 * det.whole(starDistM / planet.radius, 3) * (planet.mass / hostStarKg), 0.2);
+    const balanceRadiusM = laplaceRadiusM(planet.radius, j2, starDistM, planet.mass / hostStarKg);
     const freeCaptured = cause === 'caught-comet' && ageMyr < 400 && draw(rSeed, 'ring.free') < 0.38;
     const plane: RingOriginRecord['tilt']['plane'] = freeCaptured
       ? 'free'
-      : ring.outer > 0.35 * laplaceRadiusM && planet.tilt > 0.05
+      : ring.outer > 0.35 * balanceRadiusM && planet.tilt > 0.05
         ? 'laplace'
         : 'equator';
     let inclinationDeg = 0;
     if (plane === 'free') inclinationDeg = 12 + 52 * draw(rSeed, 'ring.inc');
-    if (plane === 'laplace') {
-      const tilt = det.turn(planet.tilt / Math.PI);
-      const ratio = 0.5 * det.whole(ring.outer / Math.max(laplaceRadiusM, 1), 5);
-      inclinationDeg = 0.5 * det.atan2(ratio * tilt.s, 1 + ratio * tilt.c) * RAD_DEG;
-    }
+    if (plane === 'laplace') inclinationDeg = laplaceTiltRad(ring.outer, balanceRadiusM, planet.tilt) * RAD_DEG;
     const nodeDeg = plane === 'free' ? 360 * draw(rSeed, 'ring.node') : 0;
     const way: 1 | -1 = freeCaptured && draw(rSeed, 'ring.retro') < 0.45 ? -1 : 1;
 
@@ -178,7 +174,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
       },
       tilt: {
         plane,
-        laplaceRadiusM,
+        laplaceRadiusM: balanceRadiusM,
         inclinationDeg,
         nodeDeg,
         way,

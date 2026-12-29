@@ -3,16 +3,17 @@ import { resolve } from 'node:path';
 import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
-import { bundle, workerBundle } from './bundle.mjs';
+import { bundle, maps, URL_KEPT, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 
 const workers = [
-  ['/search/find.worker.ts', 'src/search/find.worker.ts'],
+  ['/search/find/match.worker.ts', 'src/search/find/match.worker.ts'],
   ['/grid/field.worker.ts', 'src/ui/field/grid/field.worker.ts'],
   ['/apart.worker.ts', 'src/ui/agent/apart.worker.ts'],
   ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
   ['/address.worker.ts', 'src/session/workers/address.worker.ts'], ['/crew.worker.ts', 'src/session/workers/crew.worker.ts'],
+  ['/sound/mix/strips.worker.ts', 'src/engine/sound/mix/strips.worker.ts'],
 ];
 
 // Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.
@@ -24,10 +25,11 @@ function keptHere() {
   return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); }, clear: () => kept.clear(), key: i => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
 }
 
-export async function bareTwin(flags, define, graphics = keepingDevice()) {
+export async function bareTwin(flags, define, graphics = keepingDevice(), showTitle = false) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
-  const due = new Map(), faults = [], scopes = [], live = new Set();
+  const due = new Map(), faults = [], scopes = [], live = new Set(), timers = new Set();
+  let closed = false;
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
   const aside = f => setTimeout(f, 20).unref();
@@ -67,25 +69,46 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
     }
     terminate() { live.delete(this); }
   }
-  const window = { addEventListener() {}, removeEventListener() {} };
+  const window = new EventTarget();
+  window.setTimeout = (call, ms, ...args) => {
+    if (closed) return;
+    const timer = setTimeout(() => { timers.delete(timer); call(...args); }, ms);
+    timers.add(timer);
+    return timer.unref();
+  };
+  window.clearTimeout = timer => { timers.delete(timer); clearTimeout(timer); };
   set('localStorage', keptHere());
-  set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
+  set('addEventListener', window.addEventListener.bind(window)); set('removeEventListener', window.removeEventListener.bind(window));
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
   set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
-  set('location', { search: bareQuery(flags), hash: '', href: 'twin:/index.html' });
+  const query = bareQuery(flags);
+  set('location', { search: showTitle && !flags.scene && query === '?menu=0' ? '' : query, hash: '', href: 'twin:/index.html' });
+  set('innerWidth', width); set('innerHeight', height);
+  set('visualViewport', undefined);
+  set('matchMedia', () => ({ matches: false }));
+  set('getComputedStyle', node => node.style);
+  set('HTMLInputElement', page.HTMLInputElement);
+  set('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   let nextFrame = 0;
-  const schedule = call => { const key = ++nextFrame; due.set(key, call); return key; };
-  set('MessageChannel', class { port1 = { onmessage: null }; port2 = { postMessage: () => { schedule(() => this.port1.onmessage?.()); } }; });
-  set('requestAnimationFrame', schedule);
-  set('cancelAnimationFrame', key => { due.delete(key); });
-  set('Option', function Option(text, value) { return { textContent: text, value }; });
+  const schedule = call => {
+    const key = ++nextFrame;
+    if (!closed) due.set(key, call);
+    return key;
+  };
+  window.MessageChannel = class { port1 = { onmessage: null }; port2 = { postMessage: () => { schedule(() => this.port1.onmessage?.()); } }; };
+  window.requestAnimationFrame = schedule;
+  window.cancelAnimationFrame = key => { due.delete(key); };
+  for (const name of ['MessageChannel', 'requestAnimationFrame', 'cancelAnimationFrame']) set(name, window[name]);
+  set('Option', function Option(text, value) { return Object.assign(page.element('option'), { textContent: text, value }); });
   set('GPUBufferUsage', { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, UNIFORM: 64, STORAGE: 128, QUERY_RESOLVE: 512 });
   set('GPUTextureUsage', { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
   set('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }); set('GPUMapMode', { READ: 1, WRITE: 2 });
   set('__bareDraws', graphics.draws);
+  for (const name of ['almagestPlace', 'almagestWords']) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   async function turn() {
     await new Promise(r => setImmediate(r));
+    if (closed) return;
     const now = [...due.keys()];
     for (const key of now) {
       const call = due.get(key);
@@ -94,31 +117,47 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
     }
     if (!now.length && !flying) await new Promise(r => setTimeout(r, 5));
   }
-  const say = console.error, short = x => String(x?.stack ?? x).replace(/data:text\/javascript;base64,[A-Za-z0-9+\/=]+/g, 'bundle');
+  const say = console.error;
+  const short = value => String(value?.stack ?? value).replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g,
+    url => 'almagest-twin:' + (maps.get(url.slice(0, URL_KEPT))?.name ?? 'bundle'));
+  const reported = error => {
+    if (error instanceof Error) error.stack = short(error);
+    return error;
+  };
   console.error = (...words) => say(...words.map(short));
   const close = () => {
+    if (closed) return;
+    closed = true;
+    due.clear();
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
     console.error = say;
     live.clear();
     for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
-    globalThis.requestAnimationFrame ??= () => 0;
-    globalThis.cancelAnimationFrame ??= () => {};
   };
   try {
-    // The page's own naps and waits do not hold a command that has its answer.
-    await bundle(`import './src/app/main.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew(), 'page');
+    const scope = `
+const { window, document, navigator, location, localStorage, innerWidth, innerHeight, devicePixelRatio,
+  addEventListener, removeEventListener, matchMedia, visualViewport, getComputedStyle, HTMLInputElement, ImageData,
+  ResizeObserver, Worker, Option } = globalThis;
+const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, MessageChannel } = window;
+`;
+    await bundle(`import './src/app/main.ts';`, define, scope + anew(), 'page');
     const until = performance.now() + 60_000;
     while (!window.almagest?.ready && !faults.length && performance.now() < until) await turn();
     if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));
     const host = await pageHost({
       close,
       async call(ask) {
-        const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
-        return window.almagest.ask(pageWords(ask), undefined, { turn, measureHeap: heap?.measureHeap });
+        try {
+          const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
+          return await window.almagest.ask(pageWords(ask), undefined, { turn, measureHeap: heap?.measureHeap });
+        } catch (error) { throw reported(error); }
       },
     }, { graphics: false, engine: 'bare' });
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
     return { ...host, faults, turn, wheel, directory: resolve('.') };
-  } catch (error) { close(); throw error; }
+  } catch (error) { close(); throw reported(error); }
 }

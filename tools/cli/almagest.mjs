@@ -15,7 +15,6 @@ let wrote = false;
 function answer(reply) {
   wrote = true;
   const { status, ...body } = reply;
-  if (!argv.includes('--json') && body.data?.lines && ['bench', 'proof', 'watch'].includes(body.what)) console.error(body.data.lines.join('\n'));
   process.stdout.write(encode(body) + '\n');
   if (!argv.includes('--json') && Array.isArray(body.data?.lines)) console.error(body.data.lines.join('\n'));
   if (!body.ok) { console.error(body.error); process.exitCode = status; }

@@ -9,7 +9,8 @@ import type { SavedSystem } from '../../../../src/session/star-systems/system';
 import { BORN } from '../../../../src/universe/systems/stars/remnant';
 import { starPlace, starSeed } from '../../../../src/universe/address/index';
 import { HOME } from '../../../../src/session/universe';
-import { fromLayers, fromSaved, fromText, layersOf, placeHash, readHash, readPlace, sceneKeys, toSaved, toText, WORLD, writePlace, type PlaceRecord, type SavedPlace } from '../../../../src/names/place/index';
+import { fromLayers, fromText, layersOf, placeHash, readHash, readPlace, sceneKeys, toText, WORLD, writePlace, type PlaceRecord, type SavedPlace } from '../../../../src/names/place/index';
+import { fromSaved, toSaved } from '../../../../src/names/place/photograph';
 import { ROOM } from '../../../../src/names/picture/tile';
 import type { Vector3 } from '../../../../src/names/place/where';
 

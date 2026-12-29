@@ -1,5 +1,5 @@
 import * as det from '../../core/math/det';
-import { atLimit } from './found';
+import { atLimit } from './light/found';
 import { coloursOf, dimming, project, type Seen, type View } from '../sky/index';
 import { magnitudeOfNmgy } from '../units';
 

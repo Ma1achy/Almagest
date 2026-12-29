@@ -13,7 +13,7 @@ import { steps, UniverseClock, YEAR_S } from '../../../../src/universe/time/cloc
 import { NONE } from '../../../../src/universe/common';
 import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import type { FirstSky } from '../../../../src/universe/sky/opening';
-import { FADE_IN_MS } from '../../../../src/universe/catalogue/found';
+import { FADE_IN_MS } from '../../../../src/universe/catalogue/light/found';
 import { KNOTS, type Address, type Cone } from '../../../../src/universe/interface';
 import { nowIn, TODAY } from '../../../../src/universe/time/now';
 import type { Call, Post } from '../../../../src/universe/web/pool';

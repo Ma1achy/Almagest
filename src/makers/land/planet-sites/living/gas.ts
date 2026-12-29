@@ -1,3 +1,4 @@
+import { cos, exp, log, positivePower, sin } from '../../../../core/math/det';
 import { vapourKgM2, vapourScaleM } from './column';
 // source: ESTIMATE, standard gas absorption spectra
 import type { Planet } from './record';
@@ -14,22 +15,22 @@ export function depthAt(t: Table, um: number): number {
   if (um <= t[0]![0]) return t[0]![1];
   const i = t.findIndex(p => p[0] >= um);
   if (i < 0) return t[t.length - 1]![1];
-  const [a, b] = [t[i - 1]!, t[i]!], x = Math.log(um / a[0]) / Math.log(b[0] / a[0]);
-  return Math.exp(Math.log(a[1]) + x * Math.log(b[1] / a[1]));
+  const [a, b] = [t[i - 1]!, t[i]!], x = log(um / a[0]) / log(b[0] / a[0]);
+  return exp(log(a[1]) + x * log(b[1] / a[1]));
 }
-const grown = (depth: number, column: number) => depth * (depth > 0.5 ? column ** 0.6 : column ** (1 - 0.4 * Math.min(depth / 0.5, 1)));
+const grown = (depth: number, column: number) => depth * (depth > 0.5 ? positivePower(column, 0.6) : positivePower(column, 1 - 0.4 * Math.min(depth / 0.5, 1)));
 
 export const airWarmth = (p: Planet, lapse: number, hM: number) => Math.max(p.warmth - lapse * Math.max(hM, 0), 0.74 * p.warmth);
 export function takenAt(p: Planet, scaleM: number, hM: number, um: number): number {
-  const column = p.pressure / p.gravity, share = (g: number, molar: number) => column * g * molar / 28.97, thin = Math.exp(-hM / scaleM);
+  const column = p.pressure / p.gravity, share = (g: number, molar: number) => column * g * molar / 28.97, thin = exp(-hM / scaleM);
   let k = 0;
-  if (wet(p)) { const v = vapourKgM2(p) / 20, H = vapourScaleM(scaleM); k += grown(depthAt(VAPOUR, um), v) * Math.exp(-hM / H) / H; }
-  const pressed = thin ** 1.5 * 1.5 / scaleM;
+  if (wet(p)) { const v = vapourKgM2(p) / 20, H = vapourScaleM(scaleM); k += grown(depthAt(VAPOUR, um), v) * exp(-hM / H) / H; }
+  const pressed = thin * Math.sqrt(thin) * 1.5 / scaleM;
   if (p.gases.co2) k += grown(depthAt(CARBON, um), share(p.gases.co2, 44) / 6) * pressed;
   if (p.gases.ch4) k += grown(depthAt(METHANE, um), share(p.gases.ch4, 16)) * pressed;
   if (p.gases.o2) {
-    const much = p.gases.o2 / 0.21 * column / 10300;
-    k += grown(depthAt(OXYGEN, um), much) * pressed + depthAt(OZONE, um) * Math.min(much, 1) ** 0.4 * Math.exp(-(((hM - 2.8 * scaleM) / (0.75 * scaleM)) ** 2)) / (0.75 * scaleM * 1.7725);
+    const much = p.gases.o2 / 0.21 * column / 10300, ozoneZ = (hM - 2.8 * scaleM) / (0.75 * scaleM);
+    k += grown(depthAt(OXYGEN, um), much) * pressed + depthAt(OZONE, um) * positivePower(Math.min(much, 1), 0.4) * exp(-(ozoneZ * ozoneZ)) / (0.75 * scaleM * 1.7725);
   }
   return k;
 }
@@ -41,7 +42,8 @@ export const soaks = (um: number) => 4 * Math.PI * dropK(um) / (um * 1e-6);
 // source: van de Hulst 1957 (anomalous diffraction)
 export function drops(um: number, radiusUm = 9): { depth: number; keeps: number } {
   const x = 2 * Math.PI * radiusUm / um, k = dropK(um), r = 2 * x * 0.33, u = 4 * x * k;
-  const ext = r < 0.05 ? r * r / 2 : 2 - 4 / r * Math.sin(r) + 4 / (r * r) * (1 - Math.cos(r)), abs = u < 0.02 ? 2 * u / 3 : 1 + 2 * Math.exp(-u) / u + 2 * (Math.exp(-u) - 1) / (u * u), sca = Math.max(Math.min(ext, 2.4) - abs, 1e-9), all = sca + abs;
-  const lose = abs / all, g = x > 3 ? 0.85 : 0.85 * Math.min(1, (x / 3) ** 2), s = Math.sqrt(lose / Math.max(1 - (1 - lose) * g, 1e-6));
+  const emu = u < 0.02 ? 0 : exp(-u);
+  const ext = r < 0.05 ? r * r / 2 : 2 - 4 / r * sin(r) + 4 / (r * r) * (1 - cos(r)), abs = u < 0.02 ? 2 * u / 3 : 1 + 2 * emu / u + 2 * (emu - 1) / (u * u), sca = Math.max(Math.min(ext, 2.4) - abs, 1e-9), all = sca + abs;
+  const x3 = x / 3, lose = abs / all, g = x > 3 ? 0.85 : 0.85 * Math.min(1, x3 * x3), s = Math.sqrt(lose / Math.max(1 - (1 - lose) * g, 1e-6));
   return { depth: all / 2, keeps: (1 - s) / (1 + 1.4 * s) };
 }

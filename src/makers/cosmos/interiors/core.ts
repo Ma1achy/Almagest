@@ -22,7 +22,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
   const { coreInv, grid, coreRadiusM, rockTopM } = layers;
   const coreCenterP = grid.pressurePa[0]!;
   // source: Stähler et al. 2021 Science 373, 443 (InSight Mars ~17% S/O/H) vs reduced inner iron-rich Mercury (~3% S) and Earth/Venus (~5-6% light elements)
-  const coreSulfurShare = input.layerInventories
+  const coreSulfurShare = ironShare === 1 ? 0 : input.layerInventories
     ? coreInv.S
     : ironShare > 0.5
       ? 0.03
@@ -46,7 +46,8 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
     const cmbIndex = Math.max(1, Math.round(rCoreShare * (grid.count - 1)));
     const cmbP = grid.pressurePa[cmbIndex]!;
     // source: Fei et al. 1997 Science 275, 1621 Fe-FeS eutectic melting curve T_eut(P) ~ 1260 K + 8.5 K/GPa in sulfur-enriched residual outer core
-    const cmbLiquidusK = Math.min(pureIronMeltingK(cmbP) - 300, 1260 + 8.5 * (cmbP / 1e9));
+    const ironLiquidusK = pureIronMeltingK(cmbP);
+    const cmbLiquidusK = ironShare === 1 ? ironLiquidusK : Math.min(ironLiquidusK - 300, 1260 + 8.5 * (cmbP / 1e9));
     const cmbWarmthK = centerWarmthK * 0.82;
     outerCoreLiquid = cmbWarmthK >= cmbLiquidusK;
     if (outerCoreLiquid && centerWarmthK < centerLiquidusK) {
@@ -68,7 +69,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
   let iceShellThicknessM = 0;
   let oceanBottomRadiusM = rockTopM;
   let hasOcean = false;
-  let hasHighPressureIce = false;
+  let highPressureIceTopM = rockTopM;
   if (waterShare > 0.001 && meanRadiusM > rockTopM + 10) {
     const totalWaterDepthM = meanRadiusM - rockTopM;
     if (input.surfaceWarmthK < 273.15) {
@@ -76,16 +77,15 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
       iceShellThicknessM = Math.min(totalWaterDepthM, Math.max(100, condIceM));
     }
     const oceanTopR = meanRadiusM - iceShellThicknessM;
-    if (oceanTopR > rockTopM + 50) {
-      hasOcean = true;
-      for (let i = 0; i < grid.count; i++) {
-        const r = grid.radiusM[i]!;
-        if (r >= rockTopM && r <= oceanTopR && grid.pressurePa[i]! >= HIGH_PRESSURE_ICE_PA) {
-          oceanBottomRadiusM = r;
-          hasHighPressureIce = r > rockTopM + 200;
-        }
+    hasOcean = oceanTopR > rockTopM + 50;
+    const pressureLimitM = hasOcean ? oceanTopR : meanRadiusM;
+    for (let i = 0; i < grid.count; i++) {
+      const r = grid.radiusM[i]!;
+      if (r <= pressureLimitM && r > highPressureIceTopM && grid.pressurePa[i]! >= HIGH_PRESSURE_ICE_PA) {
+        highPressureIceTopM = r;
       }
     }
+    if (hasOcean) oceanBottomRadiusM = highPressureIceTopM;
   }
 
   const coreAreaM2 = 4 * Math.PI * coreRadiusM * coreRadiusM;
@@ -117,7 +117,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
     && innerCoreRadiusM > 0.05 * coreRadiusM
     && innerCoreRadiusM < 0.85 * coreRadiusM
     && coreRadiusM > 5.5e5;
-  const compositionalEquivalentW = activelyFreezingInnerCore
+  const compositionalEquivalentW = activelyFreezingInnerCore && ironShare < 1
     ? 0.38 * coreOutflowW * (rCoreShare > 0.65 ? 0.18 : 1)
     : 0;
   const convectiveCoreW = thermalConvectiveW + compositionalEquivalentW;
@@ -128,7 +128,7 @@ export function coreState(input: InsideBodyInput, surface: ReturnType<typeof sur
   const ancientActive = coreRadiusM > 3e5 && earlyCoreOutflowW > 1.15 * coreAdiabaticW;
   return {
     centerWarmthK, innerCoreRadiusM, perovskiteRadiusM, iceShellThicknessM,
-    oceanBottomRadiusM, hasOcean, hasHighPressureIce, coreAdiabaticW, coreOutflowW,
+    oceanBottomRadiusM, hasOcean, highPressureIceTopM, coreAdiabaticW, coreOutflowW,
     convectiveCoreW, coreBuoyancyFluxWm2, ancientActive
   };
 }

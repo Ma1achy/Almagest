@@ -1,4 +1,4 @@
-import { exp, log } from '../../math/det.ts';
+import { cbrt, exp, log } from '../../math/det.ts';
 
 export interface VapourRecord {
   readonly name: string;
@@ -102,9 +102,11 @@ export function waterTemperatureK(pressurePa: number) {
 export const saturatedWaterKgM3 = (temperatureK: number, ice = false) =>
   waterPressurePa(temperatureK, ice) / (WATER_VAPOUR.gasConstantJKgK * temperatureK);
 
+const EPS_CBRT = cbrt(Number.EPSILON);
+
 // source: Centred derivative, step proportional to the cube root of machine epsilon.
 export function pressureSlopePaK(temperatureK: number) {
-  const stepK = temperatureK * Math.cbrt(Number.EPSILON);
+  const stepK = temperatureK * EPS_CBRT;
   return (waterPressurePa(temperatureK + stepK) - waterPressurePa(temperatureK - stepK)) / (2 * stepK);
 }
 

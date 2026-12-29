@@ -38,7 +38,7 @@ function handler(fn) {
   return dealsWith(fn.body, p?.text) ? null : 'swallow';
 }
 
-const saysResult = type => !!type && /\bResult</.test(type.getText());
+const saysResult = type => !!type && /\b(?:Result|Answer)</.test(type.getText());
 const nameOf = n => n.name && (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)) ? n.name.text : ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name) ? n.parent.name.text : ts.isPropertyDeclaration(n.parent) ? n.parent.name.getText() : '';
 function resultNames(trees) {
   const yes = new Set(), no = new Set();

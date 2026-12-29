@@ -48,7 +48,7 @@ async function starByNumber(s: BareSession, steer: BareSteer, text: string) {
   if (keyOf(read.galaxy) !== s.address) usage('Another galaxy: going there by number is not in yet on the bare engine. Open a visit at its address');
   if (!read.star) usage('That number names a galaxy. Give a star number (UnS)');
   const travel = await s.visit();
-  const [{ numberedStar }, { specOf }] = await Promise.all([import('../../session/galaxy/numbered-star'), import('../../search/find')]);
+  const [{ numberedStar }, { specOf }] = await Promise.all([import('../../session/galaxy/numbered-star'), import('../../search/find/match')]);
   const galaxy = galaxySeed(s.obs.universeSeed!, galaxyOf({ obs: { universeAt: s.address }, params: s.params, activeScenario: { id: s.address } }) as ReturnType<typeof addressOf>);
   const found = await numberedStar({ params: s.params, galaxySeed: galaxy, star: read.star });
   if (!found.ok) usage(found.error.kind === 'no-star' ? 'No star of this galaxy at that number' : 'The star could not be looked up: ' + found.error.why);

@@ -1,4 +1,5 @@
 import { heard } from '../../core/workers/spawn';
+import { wordsOf } from '../../ui/verbs.mjs';
 
 let panel: HTMLElement | undefined;
 
@@ -16,7 +17,7 @@ export function toggleInspect() {
   const ask = (words: string) => { heard(answer(words), 'The panel got no answer'); };
   const answer = async (words: string) => {
     try {
-      const { value } = await window.almagest!.ask(words.trim().split(/\s+/)) as { value: { png?: string; lines?: string[] } };
+      const { value } = await window.almagest!.ask(wordsOf(words)) as { value: { png?: string; lines?: string[] } };
       const { png, ...rest } = value ?? {};
       picture.hidden = !png;
       if (png) picture.src = 'data:image/png;base64,' + png;

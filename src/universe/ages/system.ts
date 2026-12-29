@@ -1,6 +1,6 @@
 import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
 import { failed, succeeded, type Result } from '../../core/result';
-import { systemAt } from '../births/face';
+import type { SystemAtMoment } from '../births/types';
 import { phase, rate, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { elapsedGyr } from '../time/now';
@@ -15,6 +15,7 @@ import { leavings } from '../systems/stars/remnant';
 import { lobe } from '../../core/physics/orbits/roche';
 import { momentFromDeltaGyr, STELLAR_LAW_END_GYR } from './cosmic-time';
 import { chanceLeft, starBodyAtAge, stageEdgesGyr, SUN_WATTS, type StellarPoint } from './stellar-track';
+import { SystemFormation } from './formation';
 
 const YOUNGEST_GYR = .01;
 // source: PRIOR, orbits stand still between dates; a new date each time a host has lost, or a moon has moved, a fiftieth.
@@ -36,6 +37,7 @@ export interface WaterZone { readonly innerAu: number; readonly outerAu: number 
 export interface SystemAgeState {
   readonly ageGyr: number; readonly moment: Moment; readonly system: StarSystem;
   readonly tracks: ReadonlyMap<string, StellarPoint>; readonly water: WaterZone; readonly gone: ReadonlyMap<string, SystemChange>;
+  readonly formation?: SystemAtMoment;
 }
 
 interface Weight { readonly from: Moment; readonly fromGyr: number; readonly massKg: number; readonly sudden: boolean }
@@ -61,6 +63,7 @@ function kicked(o: Orbit, before: number, after: number, done: number): { orbit:
 
 export class SystemLife {
   readonly today: StarSystem;
+  readonly formation: SystemFormation;
   readonly changes: readonly SystemChange[];
   readonly knownFromGyr: number;
   private readonly knownToGyr: number;
@@ -71,6 +74,7 @@ export class SystemLife {
   private readonly ends = new Map<string, SystemChange>();
 
   constructor(readonly spec: Spec) {
+    this.formation = new SystemFormation(spec);
     const s = this.today = makeSystem(spec), sources = stars(s), dead = sources.filter(b => b.gone), changes: SystemChange[] = [];
     const change = (kind: SystemChangeKind, ageGyr: number, body: string, why: string) => { if (ageGyr <= STELLAR_LAW_END_GYR) changes.push({ kind, ageGyr, moment: this.momentOf(ageGyr), body, why }); };
     if (spec.fed || spec.birth || spec.compact || sources.some(b => b.feeds)) {
@@ -118,13 +122,6 @@ export class SystemLife {
     const ageGyr = this.spec.age + elapsedGyr(moment), { deathGyr } = this.track(star, this.spec.age).dates, over = deathGyr <= STELLAR_LAW_END_GYR && moment >= this.momentOf(deathGyr);
     return this.track(star, moment === 0n ? ageGyr : over ? Math.max(ageGyr, deathGyr + 1e-12) : Math.min(ageGyr, deathGyr));
   }
-
-  private settled?: number;
-  private settledGyr(): number {
-    if (this.settled === undefined) { const now = systemAt(this.spec, 0n); this.settled = now.ok ? Math.min(now.value.settledAgeMyr / 1000, this.changes[0]?.ageGyr ?? Infinity) : 0; }
-    return this.settled;
-  }
-  private born(moment: Moment): StarSystem | null { const young = systemAt(this.spec, moment); return young.ok ? young.value.system : null; }
 
   private weighed(star: Body): Weight[] {
     const now = this.spec.age, at = (gyr: number) => this.track(star, gyr).massSuns * SUN_KG, { dates, initialMassSuns } = this.track(star, now), out: Omit<Weight, 'from'>[] = [], timed = (all: typeof out) => all.filter(w => w.fromGyr <= STELLAR_LAW_END_GYR).map(w => ({ ...w, from: this.momentOf(w.fromGyr) }));
@@ -217,12 +214,17 @@ export class SystemLife {
       if (ageGyr >= this.knownToGyr && this.knownToGyr < STELLAR_LAW_END_GYR) return failed({ kind: 'not-in-yet', what: this.whyNot.after });
       if (ageGyr >= 0 && ageGyr < this.knownFromGyr) return failed({ kind: 'not-in-yet', what: this.whyNot.before });
     }
-    if (ageGyr < 0) return succeeded({ ageGyr, moment, system: { ...s, bodies: [], pairs: [], belts: [] }, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map() });
+    const young = moment === 0n || this.knownFromGyr > 0
+      ? succeeded(null) : this.formation.at(moment, ageGyr, this.changes[0]?.ageGyr ?? Infinity);
+    if (!young.ok) return young;
+    const formation = young.value;
+    const early = formation ? { formation } : {};
+    if (ageGyr < 0) return succeeded({ ageGyr, moment, system: formation?.system ?? { ...s, bodies: [], pairs: [], belts: [] }, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map(), ...early });
     const tracks = new Map(stars(s).map(b => [b.id, this.trackAt(b, moment)])), gone = new Map([...this.ends].filter(([, c]) => c.moment <= moment));
-    const system = moment === 0n ? s : (ageGyr < this.settledGyr() ? this.born(moment) : null) ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
+    const system = moment === 0n ? s : formation?.system ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
     // source: BARE warmth between which water stays liquid, systems/planet.ts.
     const edge = (kelvin: number) => det.whole(278.3 / kelvin, 2) * Math.sqrt(suns);
-    return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone });
+    return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone, ...early });
   }
 
   private moved(moment: Moment, ageGyr: number, tracks: ReadonlyMap<string, StellarPoint>, gone: ReadonlyMap<string, SystemChange>): StarSystem {

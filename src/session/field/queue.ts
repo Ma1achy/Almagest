@@ -5,7 +5,7 @@ import type { FieldRequest } from '../../search/field/service';
 import type { AskField } from './ask';
 
 export interface Want { slot: string; side: number; errorPx: number; request: FieldRequest }
-export interface Held { side: number; ticks: string; page: FieldPage }
+export interface Held { side: number; ticks: string; changes: number; page: FieldPage }
 // source: one page under way and the next behind it, as each hand of the crew has (engine/run/jobs/crew.ts)
 const AT_ONCE = 2;
 
@@ -34,7 +34,8 @@ export class FieldQueue {
 
   private lacks({ slot, side, request }: Want) {
     const had = this.held.get(slot);
-    return !this.failed.has(slot) && !this.asked.has(slot) && (!had || had.side < side || had.ticks !== request.address.ticks);
+    const changes = request.address.changes ?? 0;
+    return !this.failed.has(slot) && !this.asked.has(slot) && (!had || had.side < side || had.ticks !== request.address.ticks || had.changes !== changes);
   }
 
   private fill() {
@@ -46,7 +47,7 @@ export class FieldQueue {
       const mine = () => { if (this.asked.get(slot) !== stop) return false; this.asked.delete(slot); return true; };
       void this.jobs().request<FieldReply>(this.plan, 'page', request, 'screen', stop.signal, () => this.wants.get(slot)?.errorPx ?? errorPx).then(reply => {
         if (!mine()) return;
-        if (reply.ok) this.held.set(slot, { side, ticks: request.address.ticks, page: reply.value });
+        if (reply.ok) this.held.set(slot, { side, ticks: request.address.ticks, changes: request.address.changes ?? 0, page: reply.value });
         else this.failed.set(slot, reply.error.message);
         this.fill();
         this.wake();

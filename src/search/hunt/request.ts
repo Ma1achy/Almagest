@@ -5,7 +5,7 @@ import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { COARSEST, TIDE } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
 import { read, type Question } from '../ask';
-import { LIMITS, SEARCH_BATCH } from '../find';
+import { LIMITS, SEARCH_BATCH } from '../find/match';
 
 export type Target = { kind: 'hole' } | { kind: 'brightness' } | { kind: 'edge' } | { kind: 'disc' } | { kind: 'system'; question: Question; host?: Question };
 export type HuntRequest = Pick<VerbAsk, 'how' | 'moment'> & {

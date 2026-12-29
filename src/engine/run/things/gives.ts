@@ -1,8 +1,25 @@
 import type { Item } from '../../../makers/shared/records/things';
 import type { Answer, Spot } from '../../../universe/address/faces';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import type { SolidItemAt } from './solid';
+import type { NearGround } from './place';
+import type { WorldSites } from '../worlds/sites';
 
-export interface ThingHere { readonly address: string; readonly kind: string; readonly heightM: number; readonly item: Item<object, object> }
-export interface Things { near(spot: Spot, radiusM: number, most: number): Answer<readonly ThingHere[]> }
+export interface ThingGround {
+  readonly thingGround: {
+    readonly ground: Omit<NearGround, 'eyeM' | 'highM'>;
+    readonly metresPerUnit: number;
+    readonly scene: WorldSites;
+  };
+}
+export interface ThingHere {
+  readonly address: string; readonly kind: string; readonly heightM: number; readonly item: Item<object, object>;
+  readonly level?: number; readonly heightBound?: true;
+}
+export interface Things {
+  near(spot: Spot, radiusM: number, most: number): Answer<readonly ThingHere[]>;
+  solids(atM: Vec3, radiusM: number): Answer<readonly SolidItemAt[]>;
+}
 
 declare module '../../../universe/address/faces' {
   interface Faces { readonly things: Face<Things> }

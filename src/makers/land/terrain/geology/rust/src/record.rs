@@ -22,6 +22,14 @@ pub struct Rec {
     pub rust: f32,
     pub impacts: f32,
     pub climate: Option<std::sync::Arc<Clim>>,
+    pub interior: Option<InteriorLid>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct InteriorLid {
+    pub plate_speed_mm_yr: f32,
+    pub volcanic_flux_km3_yr: f32,
+    pub heat_pipe: bool,
 }
 
 #[derive(Debug)]
@@ -52,16 +60,22 @@ impl Rec {
         } else {
             (3.2, (1550.0 - self.temp).max(5.0))
         }; // source: ESTIMATE, k W/m/K & softening T K
-        let pipe = smooth(0.6, 1.6, self.heat) * (1.0 - self.ice);
+        let pipe = self.interior.map_or_else(
+            || smooth(0.6, 1.6, self.heat) * (1.0 - self.ice),
+            |inside| if inside.heat_pipe && self.ice <= 0.5 { 1.0 } else { 0.0 },
+        );
         let conducted = (self.heat * (1.0 - 0.9 * pipe)).max(1e-3);
         let thick = (k * dt / conducted * 1e-3).min(400.0);
         let wet = smooth(0.02, 0.2, self.sea) * (1.0 - self.ice);
         let warm = smooth(0.03, 0.06, self.heat) * (1.0 - pipe) * smooth(1100.0, 700.0, self.temp);
-        let move_ = wet * warm;
+        let mobile = self.interior.map_or(wet * warm > 0.3, |inside| inside.plate_speed_mm_yr > 0.0);
         // count: large plates follow the depth of the mantle, about 14 with area over 1 % on an Earth (Bird 2003 has 52 in all, areas a power law; SEARCH)
         let plates =
-            if move_ > 0.3 { (14.0 * (self.radius / 6.371e6) as f32).round().max(5.0) as usize } else { 1 };
-        let lava = pipe * self.heat / (3000.0 * (4.0e5 + 1200.0 * dt)) * 3.156e13; // source: ESTIMATE, Io ~1 cm/yr at 2.4 W/m2
+            if mobile { (14.0 * (self.radius / 6.371e6) as f32).round().max(5.0) as usize } else { 1 };
+        let lava = self.interior.map_or_else(
+            || pipe * self.heat / (3000.0 * (4.0e5 + 1200.0 * dt)) * 3.156e13,
+            |inside| (inside.volcanic_flux_km3_yr as f64 * 1e12 / (4.0 * std::f64::consts::PI * self.radius * self.radius)) as f32,
+        );
                                                                                    // source: Olympus 21.9 km (search); 1/g ESTIMATE
         let roof = 8.8e4 / self.g * if self.ice > 0.5 { 0.03 } else { 1.0 };
         Lid {
@@ -69,6 +83,8 @@ impl Rec {
             thick,
             speed: if plates < 2 {
                 0.0
+            } else if let Some(inside) = self.interior {
+                inside.plate_speed_mm_yr
             } else if self.pull > 0.0 {
                 let q = self.heat / 0.092;
                 (self.pull * q * q * (self.radius / 6.371e6) as f32).min(160.0)
@@ -130,6 +146,7 @@ pub fn world(name: &str) -> Option<Rec> {
         rust: 0.12,
         impacts: 1.0,
         climate: None,
+        interior: None,
     };
     Some(match name {
         "terra" => e,

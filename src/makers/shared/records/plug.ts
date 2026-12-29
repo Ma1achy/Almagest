@@ -4,6 +4,11 @@ export default {
   id: 'design-records',
   name: 'Design records',
   ticket: 'design-records',
+  gives: {
+    records: {
+      open: async () => (await import('./design/face')).recordsFace(),
+    },
+  },
   verbs: [{
     order: 60, name: 'records', words: 'list|show|fits|vary|lend|blend|draw|sheet [design] [more...]', inputs: 'action design? more?',
     actions: { list: [0, 1], show: [1, 1], fits: [1, 1], vary: [1, 3], lend: [3, 4], blend: [2, 4], draw: [1, 2], sheet: [1, 3] },

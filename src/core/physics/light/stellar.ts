@@ -1,6 +1,9 @@
 import { whole } from '../../math/det';
 import { solarTemperatureK, stefanWm2K4 } from '../constants';
 
+// source: Eddington luminosity for ionised hydrogen per solar mass, universe/systems/stars/hole.ts LIMIT_W.
+export const EDDINGTON_W_PER_MSUN = 1.257e31;
+
 // source: Stefan–Boltzmann L = 4πσR²T⁴. Stellar tracks use ratios to a 5772 K solar photosphere (IAU B3).
 function sphericalPower(radius: number, temperature: number, coefficient: number): number {
   return coefficient * radius * radius * whole(temperature, 4);

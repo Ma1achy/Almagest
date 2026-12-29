@@ -1,6 +1,11 @@
-import { gravityM3KgS2 } from '../../../core/physics/constants';
+import { broken, succeeded } from '../../../core/result';
+import { airColumn, bodyLight } from '../../../makers/shared/light/adapters/system';
 import { galaxyRecordOf } from '../../../makers/shared/light/resolve';
-import { AU, SUN_K, SUN_M } from '../../../universe/systems/record';
+import { placeKey, placeParts } from '../../../universe/address/place-key';
+import { elapsedGyr } from '../../../universe/time/now';
+import { places } from '../../../universe/systems/orbits/orbit';
+import type { Body } from '../../../universe/systems/record';
+import { sayFault } from '../../../session/plug/register';
 import {
   TWELVE_BANDS,
   type BandId12,
@@ -13,8 +18,7 @@ import {
 } from '../../../makers/shared/light/index';
 import { entries, log, share as unit, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
-import { broken } from '../../../core/result';
-import type { Moment } from '../../../universe/time/clock';
+import { skyLight } from '../../../makers/shared/light/sources/open';
 
 const universeEntry = entries('universe', 'epoch', 'whole sky', 'one Planck integral', 'makers/shared/light/adapters/sky/first-light.ts');
 const galaxyEntry = entries('galaxy', 'halo', 'one galaxy', 'one cached spectrum', 'makers/shared/light/adapters/sky/web.ts');
@@ -24,17 +28,29 @@ const groundEntry = entries('ground', 'ground', 'local column', 'one atmospheric
 
 const bandOf = (id: BandId12) => TWELVE_BANDS.find(b => b.id === id) ?? broken(`no band ${id}`);
 
-function watts(record: PhysicalLightRecord | null, moment: Moment, band: SpectralBand, direction?: DirectionClass): number | null {
-  if (!record) return null;
-  const res = gives(record, moment, band);
-  if (!res.ok) return broken(sayLightFault(res.error));
-  return direction ? res.value.byDirection[direction] : res.value.totalWatts;
+function power(entry: ReturnType<typeof entries>, key: string, name: string, band: SpectralBand,
+  record: (site: FieldSite) => PhysicalLightRecord | string | null, direction?: DirectionClass, reads: string[] = [], unit = 'W'): Field {
+  const field = entry('physics', key, name, unit, site => {
+    const target = record(site);
+    if (!target || typeof target === 'string') return target;
+    const reading = gives(target, site.time, band);
+    if (!reading.ok) return sayLightFault(reading.error);
+    return direction ? reading.value.byDirection[direction] : reading.value.totalWatts;
+  }, reads, log);
+  return { ...field, from: powerFrom(band, direction) };
 }
 
-function share(record: PhysicalLightRecord | null, band: SpectralBand): number | null {
-  if (!record) return null;
-  const res = takes(record, band);
-  return res.ok ? res.value.letThrough : broken(sayLightFault(res.error));
+function powerFrom(band: SpectralBand, direction?: DirectionClass): NonNullable<Field['from']> {
+  return async (asked, take) => {
+    const face = await take('light');
+    if (!face.ok) return face;
+    const light = await face.value.of(asked);
+    if (!light.ok) return light;
+    const reading = light.value.gives(band);
+    if (!reading.ok) return reading;
+    const value = direction ? reading.value.byDirection[direction] : reading.value.totalWatts;
+    return succeeded(() => value);
+  };
 }
 
 function galaxyRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
@@ -42,73 +58,69 @@ function galaxyRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
   return rec ? galaxyRecordOf('site:galaxy', rec) : null;
 }
 
-function starRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
-  const sun = s.sun();
-  const sys = s.system();
-  if (!sun || !sys) return null;
-  return {
-    kind: 'stars-and-corona',
-    address: `site:star:${sun.id}`,
-    seed: sun.seed ?? sys.spec.seed,
-    massKg: sun.mass,
-    radiusM: sun.radius,
-    temperatureK: sun.temperature,
-    rotationDayS: Math.max(3600, Math.abs(sun.day)),
-    ageGyr: sys.spec.age,
-    metalsDex: sys.spec.metals,
-  };
+function bodyRecord(s: FieldSite, body?: Body) {
+  const system = s.system();
+  if (!body || !system) return null;
+  const ageGyr = system.spec.age + elapsedGyr(s.time);
+  const record = bodyLight(body.id, body, system, ageGyr, places(system, s.time));
+  return record.ok ? record.value : sayFault(record.error);
 }
 
-function worldRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
-  const b = s.body();
-  const sun = s.sun();
-  const sys = s.system();
-  if (!b || !sys) return null;
-  const make = b.make === 'star' || b.make === 'hole' ? 'rock' : b.make;
-  const distM = b.orbit?.a ?? AU;
-  return {
-    kind: 'worlds-day-night',
-    address: `site:world:${b.id}`,
-    seed: b.seed ?? sys.spec.seed,
-    worldMake: make,
-    massKg: b.mass,
-    radiusM: b.radius,
-    warmthK: Math.max(15, b.warmth),
-    pressurePa: b.air,
-    rotationDayS: Math.max(600, Math.abs(b.day)),
-    ageGyr: sys.spec.age,
-    starTemperatureK: sun?.temperature ?? SUN_K,
-    starRadiusM: sun?.radius ?? SUN_M,
-    starDistanceM: distM,
-    starAgeGyr: sys.spec.age,
-    tidalHeatWm2: b.tide,
-  };
+function windowField(key: string, name: string, band: SpectralBand): Field {
+  const field = groundEntry('physics', key, name, 'share', site => {
+    const body = site.body(), planet = site.planet();
+    if (!body || !planet) return null;
+    const air = airColumn(body.id, body, planet.gases, site.point.altitudeM ?? 0, 1);
+    const result = takes(air, site.time, band);
+    return result.ok ? result.value.letThrough : sayLightFault(result.error);
+  }, [], unit);
+  return { ...field, async from(asked, take) {
+    const face = await take('light');
+    if (!face.ok) return face;
+    const parsed = placeParts(asked.address);
+    if (!parsed.ok) return { ok: false, error: { kind: 'nothing-there', address: asked.address, what: 'world' } };
+    const { galaxy, star, body } = parsed.value;
+    const light = await face.value.of({ ...asked, address: placeKey({ galaxy, star, body }) });
+    if (!light.ok) return light;
+    return succeeded(site => {
+      if (!site.point.dir) return null;
+      const column = light.value.at({ direction: site.point.dir, heightM: site.point.altitudeM, cellM: 1 });
+      if (!column.ok) return sayFault(column.error);
+      const reading = column.value.takes(band);
+      return reading.ok ? reading.value.letThrough : sayFault(reading.error);
+    });
+  } };
 }
 
-function airRecordFromSite(s: FieldSite): PhysicalLightRecord | null {
-  const b = s.body(), planet = s.planet();
-  if (!b || !planet) return null;
-  const grav = (gravityM3KgS2 * b.mass) / (b.radius * b.radius);
-  return {
-    kind: 'air-windows',
-    address: `site:air:${b.id}`,
-    areaM2: 1.0,
-    surfacePressurePa: b.air,
-    observerAltitudeM: s.point.altitudeM ?? 0,
-    gravityMS2: grav,
-    temperatureK: Math.max(30, b.warmth),
-    gases: planet.gases,
-    wetSurface: b.make === 'sea',
-  };
-}
+const star = (s: FieldSite) => bodyRecord(s, s.sun());
+const world = (s: FieldSite) => bodyRecord(s, s.body());
 
 export const lightFields: readonly Field[] = [
-  universeEntry('physics', 'firstLightMicrowave', 'First-light microwave sky power', 'W/m²', s => watts({ kind: 'first-light', address: 'site:cmb', areaM2: 1 }, s.time, bandOf('microwave')), [], log),
-  ...TWELVE_BANDS.map(band => galaxyEntry('physics', `power.${band.id}`, `Galaxy power (${band.label})`, 'W', s => watts(galaxyRecordFromSite(s), s.time, band), ['galaxy.stars', 'galaxy.rate'], log)),
-  starEntry('physics', 'coronaSoftXray', 'Stellar soft X-ray power', 'W', s => watts(starRecordFromSite(s), s.time, bandOf('soft-xray')), [], log),
-  planetEntry('physics', 'daysideVisible', 'World dayside visible power', 'W', s => watts(worldRecordFromSite(s), s.time, bandOf('visible'), 'dayside'), [], log),
-  planetEntry('physics', 'nightsideMidIr', 'World nightside mid-infrared power', 'W', s => watts(worldRecordFromSite(s), s.time, bandOf('mid-ir'), 'nightside'), [], log),
-  planetEntry('physics', 'auroraRadio', 'World magnetospheric radio power', 'W', s => watts(worldRecordFromSite(s), s.time, bandOf('radio'), 'beamed'), [], log),
-  groundEntry('physics', 'windowVisible', 'Air lets through, visible', 'share', s => share(airRecordFromSite(s), bandOf('visible')), [], unit),
-  groundEntry('physics', 'windowSoftXray', 'Air lets through, soft X-ray', 'share', s => share(airRecordFromSite(s), bandOf('soft-xray')), [], unit),
+  power(universeEntry, 'firstLightMicrowave', 'First-light microwave sky power', bandOf('microwave'),
+    site => {
+      const record = skyLight(site.time, site.source.how);
+      return record.ok ? record.value : sayFault(record.error);
+    }, undefined, [], 'W/m²'),
+  ...TWELVE_BANDS.map(band => power(galaxyEntry, `power.${band.id}`, `Galaxy power (${band.label})`, band, galaxyRecordFromSite,
+    undefined, ['galaxy.stars', 'galaxy.rate'])),
+  power(starEntry, 'coronaSoftXray', 'Stellar soft X-ray power', bandOf('soft-xray'), star),
+  power(planetEntry, 'daysideVisible', 'World dayside visible power', bandOf('visible'), world, 'dayside'),
+  power(planetEntry, 'nightsideMidIr', 'World nightside mid-infrared power', bandOf('mid-ir'), world, 'nightside'),
+  power(planetEntry, 'auroraRadio', 'World magnetospheric radio power', bandOf('radio'), world, 'beamed'),
+  windowField('windowVisible', 'Air lets through, visible', bandOf('visible')),
+  windowField('windowSoftXray', 'Air lets through, soft X-ray', bandOf('soft-xray')),
 ];
+
+export const spectrumFields: readonly Field[] = TWELVE_BANDS.flatMap(band => {
+  const key = 'power.' + band.id;
+  const system: Field = {
+    id: 'system.' + key, name: 'System power (' + band.label + ')', unit: 'W', scale: 'system', shape: 'system', family: 'physics',
+    finest: 'one system', cost: 'sum of body spectra', state: 'used', range: 'sample', colour: log, reads: [],
+    source: 'makers/shared/light/sources/system.ts', from: powerFrom(band),
+  };
+  return [
+    system,
+    power(starEntry, key, 'Star power (' + band.label + ')', band, star),
+    power(planetEntry, key, 'World power (' + band.label + ')', band, world),
+  ];
+});

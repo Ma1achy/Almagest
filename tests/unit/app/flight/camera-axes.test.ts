@@ -16,13 +16,12 @@ const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000,
 
 function page() {
   const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
-  const host = { view: { nowS: 0 }, webMarks: { count: 0 } } as unknown as FlatHost;
+  const host = { view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false } } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
   const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },
     { prepare, draw: () => false, readings: [] });
-  const frames = { scene: first, known: [first] };
-  Object.assign(session, { opening: { address: first.id, params: PRESETS.spiral, frames } });
+  session.orbitIn({ frame: first, params: PRESETS.spiral }, false);
   const render = () => flat.render(session, false, 0);
   const answer = (extras: Partial<BareAnswer>) => {
     const eye = requests.at(-1)!;
@@ -84,4 +83,15 @@ it('reports the failed inquiry if the picture closes with a galaxy click in flig
   const pointed = flat.inquire({ of: 'galaxy', at: [3, 4] });
   flat.destroy();
   expect(await pointed).toEqual({ ok: false, error: { kind: 'picture failed', say: 'Picture closed' } });
+});
+
+it('keeps each galaxy frame known when the eye orbits another and returns', () => {
+  const { session } = page();
+  session.orbitIn({ frame: second, params: PRESETS.barred }, false);
+  expect(session.flightFrames().known).toContain(first);
+  expect(session.params).toBe(PRESETS.barred);
+  session.orbitIn({ frame: first, params: PRESETS.spiral }, false);
+  expect(session.flightFrames().known).toContain(second);
+  expect(session.flightFrames().known.filter(f => f.id === first.id)).toHaveLength(1);
+  expect(session.params).toBe(PRESETS.spiral);
 });

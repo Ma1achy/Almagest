@@ -22,6 +22,7 @@ export interface WorldLevel<T extends Cell, Parent extends Cell = Cell> {
   readonly steady?: true;
   here(cell: Parent, eye: Eye): Iterable<T>;
   size(item: T, eye: Eye): Extent;
+  attached?(item: T, eye: Eye): readonly string[];
   children(item: T, eye: Eye): readonly string[];
   flat(item: T, eye: Eye, scene: FlatScene, radiusPx: number, errorPx: number): void | readonly string[];
 }

@@ -6,6 +6,7 @@ import { addOffset } from './basis';
 // source: ABGR 32-bit packed flat colours (0xAABBGGRR) per physical interior substance
 export const MATTER_FLAT_COLOUR: Readonly<Record<MatterKind, number>> = {
   'iron-nickel': 0xffb8d4e8,
+  iron: 0xffb8d4e8,
   'iron-alloy': 0xff5ca0f0,
   'silicate-perovskite': 0xff3658c4,
   'silicate-rock': 0xff447a9e,

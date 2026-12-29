@@ -1,6 +1,6 @@
 import { stellarML } from '../../physics/galaxy-model';
 import { type StarsPlaceState, type StellarAgeBandState } from '../types';
-import { clamp } from './inventory';
+import { clamp } from '../../../../../core/math/vec';
 import { type GalaxyLaws } from '../face';
 
 export function computeStarsAtPlace(

@@ -15,6 +15,7 @@ import type {
   WorldMineralsDoseHandoff,
 } from './records';
 import { fieldOnGround } from './sample';
+import { integratedWindYouthGyr, windYouth } from './scaling';
 
 const PROTON_KG = protonKg;
 
@@ -30,6 +31,7 @@ export function airLossToWind(
   worldField: FieldModel,
   wind: StellarWindSample,
   bubble: WorldBubble,
+  currentInsolationWm2 = bodyInput.insolationWm2,
 ): AtmosphericWindLoss {
   const rP = worldField.radiusM;
   const massKg = bodyInput.massKg;
@@ -49,12 +51,12 @@ export function airLossToWind(
     };
   }
 
-  const fluxEarth = Math.max(1e-5, bodyInput.insolationWm2 / 1361);
-  const ageGyr = Math.max(1e-3, bodyInput.ageGyr);
+  const fluxEarth = bodyInput.insolationWm2 / 1361;
+  const ageGyr = bodyInput.ageGyr;
   const xuvFractionNow = 1e-3 * (ageGyr <= 0.1 ? 1 : (ageGyr / 0.1) ** -1.23);
   // source: Tian et al. 2008 JGR 113, E05008 CO2/NO IR cooling suppresses hydrodynamic XUV escape in N2/O2/CO2 secondary airs by ~8e-4 vs H2 envelopes
   const secondaryCoolingFactor = bodyInput.gasShare > 1e-3 ? 1 : 8e-4;
-  const xuvFluxWm2 = 0.1 * 1361 * fluxEarth * xuvFractionNow * secondaryCoolingFactor;
+  const xuvFluxWm2 = 0.1 * currentInsolationWm2 * xuvFractionNow * secondaryCoolingFactor;
   const xuvLossKgS = (Math.PI * (rP ** 3) * xuvFluxWm2) / (G * massKg);
 
   const exobaseR = rP * 1.35;
@@ -78,8 +80,9 @@ export function airLossToWind(
   const magneticProtectionFactor = unshieldedTotal > 0 ? unshieldedTotal / Math.max(1e-12, totalLossKgS) : 1;
 
   const cumulativeShare = escapedShare(massKg / EARTH_KG, rP / EARTH_M, fluxEarth, ageGyr);
-  const windIntegratedKg = (windSputteringKgS + polarOutflowKgS) * ageGyr * 1e9 * YEAR_S * 2.2;
-  const xuvIntegratedKg = Math.min(0.25 * massKg, cumulativeShare * massKg * 1e-4);
+  const windExposureS = integratedWindYouthGyr(ageGyr) / windYouth(ageGyr) * 1e9 * YEAR_S;
+  const windIntegratedKg = (windSputteringKgS + polarOutflowKgS) * windExposureS;
+  const xuvIntegratedKg = cumulativeShare * massKg * secondaryCoolingFactor;
   const cumulativeLostKg = xuvIntegratedKg + windIntegratedKg;
   const cumulativeLostPa = (cumulativeLostKg * surfaceG) / (4 * Math.PI * rP * rP);
 

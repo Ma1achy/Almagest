@@ -43,7 +43,8 @@ it('turns the view behind the title and puts it back', () => {
 it('makes a universe of the typed seed, keeps it in the list and goes there', () => {
   const p = page();
   p.m.menu!.begin(); p.m.open('universe', {}, true); p.draw();
-  expect(p.row('start-in')).toMatchObject({ text: 'Not in yet', held: true });
+  expect(p.row('start-in')).toMatchObject({ text: 'Spiral galaxy' });
+  expect(p.row('start-in').held).toBeFalsy();
   p.row('universe-seed').type!('20713'); p.m.touch(); p.row('create').run!();
   expect(p.world.shelf.list.map(u => [u.seed, u.name])).toEqual([[20713, 'Universe 20713']]);
   expect(p.gone).toEqual([`seed=20713&save=${p.world.shelf.list[0]!.id}`]);

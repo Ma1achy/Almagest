@@ -11,7 +11,6 @@ export function validateDiagnostics(name,args,flags,usage) {
     if (key in flags && (!/^\d+$/.test(flags[key]) || +flags[key]<min || +flags[key]>max))
       usage('Use --'+key+' from '+min+' to '+max);
   }
-  if (name==='read' && (flags.file && args.length || !flags.file && (flags.offset || flags.count))) usage('Use read --file FILE [--offset BYTE --count BYTES]');
   if (flags.fields && (flags.fields.split(',').some(x=>name==='watch' ? !x.trim() : !/^[\w.-]+$/.test(x)) || new Set(flags.fields.split(',')).size!==flags.fields.split(',').length))
     usage('Use --fields with distinct names separated by commas');
   if (flags.seeds && !/^\d{1,15}:\d{1,15}$/.test(flags.seeds)) usage('Use --seeds FIRST:LAST inclusive');

@@ -1,19 +1,22 @@
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import { succeeded, type Result } from '../../../../core/result';
-import { steps } from '../../../../universe/time/clock';
-import { LIGHT_SPEED_M_S, bandWidthHz } from '../../../../core/physics/light/spectrum/bands';
-import { directionalIntensityWPerSr, gives, takes, type GivesReading } from '../face';
+import { restBandOf } from '../../../../core/physics/light/spectrum/shift';
+import { bandWidthHz } from '../../../../core/physics/light/spectrum/bands';
+import { directionalIntensityWPerSr, gives, takes, type SpectralBand } from '../face';
 import type { AirWindowsRecord, Vec3 } from '../records';
-import { type OccluderSphere, type ContactOcclusionAnswer, defaultContactOcclusion } from '../sources';
+import { phaseHg } from '../../../../core/physics/light/phase.twin';
+import { diffusePerSr } from '../reading';
+import { pathsTo } from './paths';
+import { type ContactOcclusionAnswer, defaultContactOcclusion } from '../sources';
 import {
-  type CandidateLightSource,
+  type CandidateLightSource, type EchoReflector,
   type ResolvedLightSource,
   type DirectionalLightSum,
   type PlaceSourcesReading,
   type PlaceSourcesQuery,
 } from './records';
-import { subVec, normVec, dotVec } from './vector';
-import { datedShare, solveRetardedDirect } from './travel';
+import { dotVec } from './vector';
+import { datedShare, solveRetardedDirect, type LightLeg } from './travel';
 
 export function sourcesForPlace(
   query: PlaceSourcesQuery,
@@ -23,18 +26,9 @@ export function sourcesForPlace(
   const minStrongShare = Math.max(0, query.minStrongShare ?? 0);
   const widthHz = bandWidthHz(query.band);
 
-  const directStates = query.candidates.map(cand => ({
-    cand,
-    retarded: solveRetardedDirect(query.observerPositionM, query.moment, cand.positionAt),
-  }));
-
-  const occluders: OccluderSphere[] = directStates
-    .filter(s => (s.cand.radiusM ?? 0) > 0)
-    .map(s => ({
-      id: s.cand.id,
-      positionM: s.retarded.sourcePosM,
-      radiusM: s.cand.radiusM!,
-    }));
+  const direct = pathsTo(query.candidates, query.observerPositionM, query.moment, query.observerVelocityMS, query.observerId);
+  if (!direct.ok) return direct;
+  const { legs, occluders } = direct.value;
 
   const evalAirTransmittance = (
     incomingDir: Vec3,
@@ -43,7 +37,7 @@ export function sourcesForPlace(
     const up = query.observerNormal ?? [0, 0, 1];
     const zenithCosine = Math.max(0.03, dotVec(incomingDir, up));
     const slantAir: AirWindowsRecord = { ...query.airAbove, zenithCosine };
-    const airRes = takes(slantAir, query.band, query);
+    const airRes = takes(slantAir, query.moment, query.band, query);
     if (!airRes.ok) return airRes;
     return succeeded({ trans: airRes.value.letThrough, scatterShare: airRes.value.spread });
   };
@@ -61,148 +55,94 @@ export function sourcesForPlace(
       moment: query.moment,
     });
 
-  const intensityToward = (reading: GivesReading, dir: Vec3, cand: CandidateLightSource): number =>
-    directionalIntensityWPerSr(reading, dir, cand);
-
   const visibleList: ResolvedLightSource[] = [];
   const hiddenList: ResolvedLightSource[] = [];
   let skyScatteredFromAirWm2 = Math.max(0, query.diffuseBackgroundWm2 ?? 0);
 
-  for (const { cand, retarded } of directStates) {
-    const env = datedShare(retarded.emittedMoment, cand.dated);
-    if (!(env > 0)) continue;
-
-    const giveRes = gives(cand.address, retarded.emittedMoment, query.band, query);
-    if (!giveRes.ok) return giveRes;
-    const g = giveRes.value;
-    if (!(g.totalWatts > 0)) continue;
-
-    const occ = askVisibility(cand.id, retarded.sourcePosM, cand.radiusM ?? 0);
-    const toObserver = normVec(subVec(query.observerPositionM, retarded.sourcePosM)).dir;
-    const intensityWPerSr = env * intensityToward(g, toObserver, cand);
-
-    const dist2 = Math.max(1e-6, retarded.distanceM * retarded.distanceM);
-    const unattenuatedWm2 = intensityWPerSr / dist2;
+  function receive(cand: CandidateLightSource, direct: LightLeg, leg: LightLeg, band: SpectralBand,
+    bounce?: { via: EchoReflector; outgoing: LightLeg; incident: ContactOcclusionAnswer; share: number; perSr: number }): Result<void, LightFault> {
+    const env = datedShare(leg.emittedMoment, cand.dated);
+    if (!env || !leg.distanceM) return succeeded(undefined);
+    const rest = restBandOf(band, 1 / leg.frequencyRatio);
+    if (!rest.ok) return rest;
+    const emitted = gives(cand.address, leg.emittedMoment, rest.value, query);
+    if (!emitted.ok) return emitted;
+    const g = emitted.value;
+    if (!g.totalWatts) return succeeded(undefined);
+    const last = bounce?.outgoing ?? leg;
+    const via = bounce?.via;
+    const radiusM = via ? Math.sqrt(via.crossSectionAreaM2 / Math.PI) : cand.radiusM ?? 0;
+    const occ = askVisibility(via?.id ?? cand.id, last.sourcePosM, radiusM);
+    const intensity = directionalIntensityWPerSr(g, leg.direction, cand);
+    const incidentWm2 = env * intensity * leg.fluxFactor / leg.distanceM ** 2;
+    const unattenuatedWm2 = bounce
+      ? incidentWm2 * bounce.via.crossSectionAreaM2 * bounce.perSr * last.fluxFactor / last.distanceM ** 2
+      : incidentWm2;
     let air = { trans: 0, scatterShare: 0 };
     if (occ.visibleShare > 0) {
       const airRes = evalAirTransmittance(occ.effectiveDirection);
       if (!airRes.ok) return airRes;
       air = airRes.value;
     }
-    skyScatteredFromAirWm2 += unattenuatedWm2 * occ.visibleShare * air.scatterShare;
-
-    const arrivingWm2 = unattenuatedWm2 * occ.visibleShare * air.trans;
+    const visibleShare = occ.visibleShare * (bounce?.incident.visibleShare ?? 1);
+    const hiddenBehind = bounce?.incident.hiddenBehind ?? occ.hiddenBehind;
+    const visibleWm2 = unattenuatedWm2 * visibleShare;
+    skyScatteredFromAirWm2 += visibleWm2 * air.scatterShare;
+    const irradianceWm2 = visibleWm2 * air.trans;
+    const lightDelayS = leg.delayS + (bounce?.outgoing.delayS ?? 0);
     const entry: ResolvedLightSource = {
-      id: cand.id,
-      address: g.address,
-      family: g.family,
-      isEcho: false,
-      direction: occ.effectiveDirection,
-      distanceM: retarded.distanceM,
-      angularHalfWidthRad: occ.angularHalfWidthRad,
-      emittedMoment: retarded.emittedMoment,
-      lightDelayS: retarded.delayS,
-      extraEchoDelayS: 0,
-      visibleShare: occ.visibleShare,
-      airTransmittance: air.trans,
-      ...(occ.hiddenBehind ? { hiddenBehind: occ.hiddenBehind } : occ.visibleShare > 0 && air.trans <= 1e-8 ? { hiddenBehind: query.airAbove?.address ?? 'atmosphere' } : {}),
-      irradianceWm2: arrivingWm2,
-      spectralFluxWm2Hz: widthHz > 0 ? arrivingWm2 / widthHz : 0,
-      parts: g.parts.map(p => ({ ...p, watts: p.watts * env })),
+      id: via ? `${cand.id}->${via.id}` : cand.id,
+      address: g.address, family: g.family, isEcho: !!via,
+      ...via && { echoOf: cand.id, viaReflector: via.id },
+      direction: occ.effectiveDirection, distanceM: last.distanceM, angularHalfWidthRad: occ.angularHalfWidthRad,
+      emittedMoment: leg.emittedMoment, lightDelayS, extraEchoDelayS: Math.max(0, lightDelayS - direct.delayS),
+      frequencyRatio: leg.frequencyRatio * (bounce?.outgoing.frequencyRatio ?? 1),
+      visibleShare, airTransmittance: air.trans,
+      ...hiddenBehind ? { hiddenBehind }
+        : occ.visibleShare > 0 && !air.trans ? { hiddenBehind: query.airAbove?.address ?? 'atmosphere' } : {},
+      irradianceWm2, spectralFluxWm2Hz: widthHz > 0 ? irradianceWm2 / widthHz : 0,
+      parts: g.parts.map(p => ({
+        ...p, name: via ? `Echo of ${p.name} via ${via.id}` : p.name, watts: p.watts * env * (bounce?.share ?? 1),
+      })),
     };
-
-    if (arrivingWm2 > 0) {
-      visibleList.push(entry);
-    } else {
-      hiddenList.push(entry);
-    }
+    (irradianceWm2 > 0 ? visibleList : hiddenList).push(entry);
+    return succeeded(undefined);
   }
 
-  for (const refl of query.reflectors ?? []) {
-    const reflPos0 = typeof refl.positionAt === 'function' ? refl.positionAt(query.moment) : refl.positionAt;
-    const legObsVec = subVec(reflPos0, query.observerPositionM);
-    const legObs = normVec(legObsVec);
-    if (!(legObs.length > 0)) continue;
-    const reflectMoment = query.moment - steps(legObs.length / LIGHT_SPEED_M_S);
-    const reflPosM = typeof refl.positionAt === 'function' ? refl.positionAt(reflectMoment) : refl.positionAt;
-    const obsToRefl = normVec(subVec(reflPosM, query.observerPositionM));
-
-    const reflTakesRes = takes(refl.address, query.band, query);
-    if (!reflTakesRes.ok) return reflTakesRes;
-    const rt = reflTakesRes.value;
-    const mode = refl.mode ?? 'both';
-    const bounceShare =
-      mode === 'reflect' ? rt.reflected : mode === 'scatter' ? rt.spread : rt.reflected + rt.spread;
-    if (!(bounceShare > 0)) continue;
-
-    for (const { cand, retarded: directRet } of directStates) {
-      if (cand.id === refl.id) continue;
-      // source: Two-leg echo retarded time t_emit_way = t_reflect - |p_refl - p_src(t_emit_way)| / c.
-      const legSrc = solveRetardedDirect(reflPosM, reflectMoment, cand.positionAt);
-      if (!(legSrc.distanceM > 0)) continue;
-
-      const envWay = datedShare(legSrc.emittedMoment, cand.dated);
-      if (!(envWay > 0)) continue;
-
-      const giveWayRes = gives(cand.address, legSrc.emittedMoment, query.band, query);
-      if (!giveWayRes.ok) return giveWayRes;
-      const gWay = giveWayRes.value;
-      if (!(gWay.totalWatts > 0)) continue;
-
-      const srcToReflDir = normVec(subVec(reflPosM, legSrc.sourcePosM)).dir;
-      const intensityToRefl = envWay * intensityToward(gWay, srcToReflDir, cand);
-
-      const powerInterceptedAtReflW =
-        (intensityToRefl / Math.max(1e-6, legSrc.distanceM * legSrc.distanceM)) *
-        Math.max(0, refl.crossSectionAreaM2);
-      const scatteredW = powerInterceptedAtReflW * bounceShare;
-      const solidDiv = mode === 'reflect' ? 2 * Math.PI : 4 * Math.PI;
-      const echoUnattenuatedWm2 =
-        scatteredW / (solidDiv * Math.max(1e-6, obsToRefl.length * obsToRefl.length));
-
-      const occEcho = askVisibility(
-        `${cand.id}@echo:${refl.id}`,
-        reflPosM,
-        Math.sqrt(Math.max(0, refl.crossSectionAreaM2) / Math.PI),
-      );
-
-      let airEcho = { trans: 0, scatterShare: 0 };
-      if (occEcho.visibleShare > 0) {
-        const airEchoRes = evalAirTransmittance(occEcho.effectiveDirection);
-        if (!airEchoRes.ok) return airEchoRes;
-        airEcho = airEchoRes.value;
-      }
-      const echoArrivingWm2 = echoUnattenuatedWm2 * occEcho.visibleShare * airEcho.trans;
-      const totalWayDelayS = (legSrc.distanceM + obsToRefl.length) / LIGHT_SPEED_M_S;
-      const extraEchoDelayS = Math.max(0, totalWayDelayS - directRet.delayS);
-
-      const echoEntry: ResolvedLightSource = {
-        id: `${cand.id}->${refl.id}`,
-        address: gWay.address,
-        family: gWay.family,
-        isEcho: true,
-        echoOf: cand.id,
-        viaReflector: refl.id,
-        direction: occEcho.effectiveDirection,
-        distanceM: obsToRefl.length,
-        angularHalfWidthRad: occEcho.angularHalfWidthRad,
-        emittedMoment: legSrc.emittedMoment,
-        lightDelayS: totalWayDelayS,
-        extraEchoDelayS,
-        visibleShare: occEcho.visibleShare,
-        airTransmittance: airEcho.trans,
-        ...(occEcho.hiddenBehind ? { hiddenBehind: occEcho.hiddenBehind } : {}),
-        irradianceWm2: echoArrivingWm2,
-        spectralFluxWm2Hz: widthHz > 0 ? echoArrivingWm2 / widthHz : 0,
-        parts: gWay.parts.map(p => ({
-          ...p,
-          name: `Echo of ${p.name} via ${refl.id}`,
-          watts: p.watts * envWay * bounceShare,
-        })),
-      };
-
-      if (echoArrivingWm2 > 0) visibleList.push(echoEntry);
-      else hiddenList.push(echoEntry);
+  for (const cand of query.candidates) {
+    if (cand.id === query.observerId) continue;
+    const retarded = legs.get(cand.id)!;
+    const received = receive(cand, retarded, retarded, query.band);
+    if (!received.ok) return received;
+  }
+  for (const via of query.reflectors ?? []) {
+    const leg = solveRetardedDirect(query.observerPositionM, query.moment, via.positionAt, query.observerVelocityMS);
+    if (!leg.ok) return leg;
+    const outgoing = leg.value;
+    if (!outgoing.distanceM || !(via.crossSectionAreaM2 > 0)) continue;
+    const band = restBandOf(query.band, 1 / outgoing.frequencyRatio);
+    if (!band.ok) return band;
+    const partition = takes(via.address, outgoing.emittedMoment, band.value, query);
+    if (!partition.ok) return partition;
+    const reflected = via.mode === 'scatter' ? 0 : partition.value.reflected;
+    const spread = via.mode === 'reflect' ? 0 : partition.value.spread;
+    const share = reflected + spread;
+    if (!share) continue;
+    const paths = pathsTo(query.candidates, outgoing.sourcePosM, outgoing.emittedMoment, outgoing.velocityMS, via.id);
+    if (!paths.ok) return paths;
+    for (const cand of query.candidates) {
+      if (cand.id === via.id) continue;
+      const incoming = paths.value.legs.get(cand.id)!;
+      const incident = contact.visibility({
+        observerPositionM: outgoing.sourcePosM, moment: outgoing.emittedMoment, sourceId: cand.id,
+        sourcePositionM: incoming.sourcePosM, sourceRadiusM: cand.radiusM ?? 0, occluders: paths.value.occluders,
+      });
+      const cosine = dotVec(incoming.direction, outgoing.direction);
+      const normal = via.surfaceNormal ?? incident.effectiveDirection;
+      const illuminated = Math.max(0, dotVec(normal, incident.effectiveDirection));
+      const perSr = reflected * illuminated * diffusePerSr(dotVec(normal, outgoing.direction)) + spread * phaseHg(cosine, partition.value.asymmetryG ?? 0);
+      const received = receive(cand, legs.get(cand.id)!, incoming, band.value, { via, outgoing, incident, share, perSr });
+      if (!received.ok) return received;
     }
   }
 

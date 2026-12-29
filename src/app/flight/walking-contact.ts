@@ -1,0 +1,60 @@
+import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
+import { SAME_EYE_M, wishOfSteps, type Steps } from '../../engine/simulate/solid/feet';
+import type { Contact } from '../../engine/simulate/solid/gives';
+import { viewOf, visitor, type Visitor } from '../../engine/simulate/solid/visitor';
+import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
+import { EYES } from '../../ui/flight/walk';
+
+interface WalkingAsk extends PlaceAsked {
+  readonly ahead: Vector3;
+  readonly right: Vector3;
+  readonly move: Steps;
+  readonly gravityMS2: number;
+}
+export interface WalkingFrame { readonly eyeM: Vector3; readonly floating: boolean; readonly speedMS: number }
+type ReadContact = (asked: PlaceAsked) => Promise<Result<Pick<Contact, 'step'>, AnswerFault>>;
+
+export class FlightContact {
+  private line = Promise.resolve();
+  private visit = 0;
+  private walker?: { readonly address: string; readonly who: Visitor };
+  speedMS = 0;
+
+  constructor(private readonly read: ReadContact) {}
+
+  clear(): void {
+    this.visit++;
+    this.line = Promise.resolve();
+    this.walker = undefined;
+    this.speedMS = 0;
+  }
+
+  enqueue(ask: WalkingAsk, eye: () => Vector3 | undefined, publish: (frame: Result<WalkingFrame, AnswerFault>) => void): Promise<void> {
+    const visit = this.visit;
+    return this.line = this.line.then(async () => {
+      if (visit !== this.visit || !eye()) return;
+      const opened = await attemptAsync(() => this.read(ask), why => ({ kind: 'not-loaded', face: 'contact', why: String(why) } as const));
+      const eyeM = eye();
+      if (visit !== this.visit || !eyeM) return;
+      const result = !opened.ok ? opened : opened.value;
+      if (!result.ok) { publish(result); return; }
+      publish(this.move(result.value, eyeM, ask));
+    });
+  }
+
+  private move(contact: Pick<Contact, 'step'>, eyeM: Vector3, { address, ahead, right, move, gravityMS2 }: WalkingAsk): Result<WalkingFrame, AnswerFault> {
+    const had = this.walker;
+    const who = had?.address === address && len(sub(viewOf(had.who).eye, eyeM)) <= SAME_EYE_M
+      ? { ...had.who } : { ...visitor(eyeM, ahead), high: EYES };
+    who.ahead = unit(ahead);
+    const top = unit(cross(right, who.ahead));
+    who.top = dot(top, eyeM) < 0 ? scale(top, -1) : top;
+    const hand = dot(cross(who.ahead, who.top), right) < 0 ? -1 : 1;
+    const moved = contact.step(who, wishOfSteps(move, hand), gravityMS2, EYES);
+    if (!moved.ok) return failed(moved.error);
+    this.walker = { address, who: moved.value };
+    this.speedMS = len(moved.value.v);
+    return succeeded({ eyeM: viewOf(moved.value).eye, floating: moved.value.swims, speedMS: this.speedMS });
+  }
+}

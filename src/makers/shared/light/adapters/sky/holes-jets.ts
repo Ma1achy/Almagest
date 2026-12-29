@@ -1,4 +1,6 @@
-import { boltzmannJK, gravityM3KgS2, lightSpeedMS } from '../../../../../core/physics/constants';
+import { TAU } from '../../../../../core/math/vec';
+import { EDDINGTON_W_PER_MSUN } from '../../../../../core/physics/light/stellar';
+import { planckJs, boltzmannJK, gravityM3KgS2, lightSpeedMS } from '../../../../../core/physics/constants';
 import type { Result } from '../../../../../core/result';
 import { EV, H, KB, evOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../../../universe/time/clock';
@@ -6,7 +8,7 @@ import { DISC_RG, SHADOW_RG, gravityRadius } from '../../../../../universe/syste
 import { SUN_KG } from '../../../../../universe/systems/record';
 import { RADIO } from '../../../../cosmos/galaxy/physics/gas/flow/spectra';
 import {
-  STEFAN_BOLTZMANN_W_M2_K4,
+  FULL_SPECTRUM_BAND, STEFAN_BOLTZMANN_W_M2_K4,
   blackBodySurfaceWatts,
   integrateBandWatts,
   planckRadianceSiWPerM2SrHz,
@@ -16,12 +18,11 @@ import type { LightFault } from '../../../../../core/physics/light/spectrum/faul
 import { buildGivesReading, buildTakesReading, type EmissionPart, type GivesReading, type TakesReading } from '../../reading';
 import type { HoleJetRecord } from '../../records';
 
-const HBAR_J_S = 1.054571817e-34;
+// source: Reduced Planck constant h-bar = h / (2 pi).
+const HBAR_J_S = planckJs / TAU;
 const C_M_S = lightSpeedMS;
 const G_SI = gravityM3KgS2;
 const KB_J_K = boltzmannJK;
-// source: Eddington luminosity per solar mass, W (universe/systems/stars/hole.ts LIMIT_W = 1.257e31 W/Msun).
-const EDDINGTON_W_PER_MSUN = 1.257e31;
 
 // source: Hawking 1975, CMP 43, 199: T_H = hbar * c^3 / (8 * pi * G * M * k_B).
 export function hawkingTemperatureK(massKg: number): number {
@@ -66,7 +67,7 @@ export function holeJetGives(
   const shadowRadiusM = SHADOW_RG * rgM;
   const horizonAreaM2 = 4 * Math.PI * shadowRadiusM * shadowRadiusM;
 
-  if (!(r.eddington > 0) && !((r.jetStrength ?? 0) > 0)) {
+  if (!(r.eddington > 0) && !((r.jetPowerW ?? r.jetStrength ?? 0) > 0)) {
     const tHawking = hawkingTemperatureK(massKg);
     const hawking = blackBodySurfaceWatts(band, tHawking, 4 * Math.PI * (2 * rgM) ** 2);
     const parts: EmissionPart[] =
@@ -162,15 +163,14 @@ export function holeJetGives(
   }
 
   const jetStrength = Math.max(0, r.jetStrength ?? 0);
-  if (jetStrength > 0) {
+  if ((r.jetPowerW ?? jetStrength) > 0) {
     // source: Relativistic synchrotron + inverse-Compton jet (Blandford & Konigl 1979; flow-spectra.ts RADIO.slope = 0.65; Ghisellini et al. 2017 blazar sequence).
-    const jetBaseW =
-      totalBolometricW > 0
+    const jetBaseW = r.jetPowerW ?? (totalBolometricW > 0
         ? 0.12 * jetStrength * totalBolometricW
-        : jetStrength * 1e-4 * EDDINGTON_W_PER_MSUN * r.massSun;
+        : jetStrength * 1e-4 * EDDINGTON_W_PER_MSUN * r.massSun);
     const nuSsaHz = 8e7;
     const nuSyncCutHz = (1e4 * EV) / H;
-    const jet = integrateBandWatts(band, nuHz => {
+    const jetShape = (nuHz: number) => {
       const eV = evOfNu(nuHz);
       if (eV > 1e13) return 0;
       let sync = 0;
@@ -183,15 +183,17 @@ export function holeJetGives(
         const mev = eV / 1e6;
         ssc = 0.08 * Math.pow(Math.max(mev, 1e-3), -0.75) * Math.exp(-eV / 2e11);
       }
-      return (jetBaseW / (8.5 * nuSsaHz)) * sync + (0.25 * jetBaseW * ssc * (H / (1e6 * EV))) / 18;
-    });
-    if (jet.watts > 0) {
+      return sync / (8.5 * nuSsaHz) + (0.25 * ssc * (H / (1e6 * EV))) / 18;
+    };
+    const normalization = integrateBandWatts(FULL_SPECTRUM_BAND, jetShape).watts;
+    const jetWatts = jetBaseW * (integrateBandWatts(band, jetShape).watts / normalization);
+    if (jetWatts > 0) {
       parts.push({
         name: 'Relativistic synchrotron and IC jet',
         family: 'holes-and-jets',
         mechanism: 'Twin collimated relativistic jets (synchrotron radio-to-X-ray + inverse-Compton gamma)',
         direction: 'beamed',
-        watts: jet.watts,
+        watts: jetWatts,
         axis: r.jetAxis ?? [0, 0, 1],
         halfAngleRad: r.jetHalfAngleRad ?? 0.12,
         bipolar: true,

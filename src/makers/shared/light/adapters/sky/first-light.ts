@@ -1,5 +1,6 @@
+import { dopplerFactor } from '../../../../../core/physics/light/spectrum/shift';
 import { lightSpeedKmS, planckErgS } from '../../../../../core/physics/constants';
-import type { Result } from '../../../../../core/result';
+import { failed, type Result } from '../../../../../core/result';
 import { KB, T_CMB } from '../../../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../../../universe/time/clock';
 import {
@@ -22,11 +23,6 @@ import type { FirstLightRecord } from '../../records';
 // source: Planck 2018 I & VI (A&A 641, A1/A6): T_0 = 2.7255 K, solar dipole beta = 369.82 km/s / c, reionisation Thomson depth tau = 0.054.
 const SOLAR_DIPOLE_BETA = 369.82 / lightSpeedKmS;
 
-function dopplerFactor(beta: number, cosine: number): number {
-  const b = Math.min(0.9999, Math.max(0, beta));
-  return Math.sqrt(1 - b * b) / (1 - b * Math.min(1, Math.max(-1, cosine)));
-}
-
 function sunyaevZeldovichDeltaTOverT(nuHz: number, tempK: number): number {
   const x = (planckErgS * nuHz) / (KB * tempK);
   if (x < 1e-4) return -2;
@@ -40,9 +36,13 @@ export function firstLightGives(
   band: SpectralBand,
 ): Result<GivesReading, LightFault> {
   const areaM2 = Math.max(0, r.areaM2);
-  const z = Math.max(0, r.redshiftZ ?? 0);
+  const z = r.redshiftZ ?? 0;
   const beta = r.observerBeta ?? SOLAR_DIPOLE_BETA;
   const cosine = r.dipoleCosine ?? 0;
+  if (!(beta >= 0 && beta < 1 && Math.abs(cosine) <= 1 && z > -1 && Number.isFinite(z))) {
+    return failed({ kind: 'unphysical-parameter', parameter: 'first light shift', value: dopplerFactor(beta, cosine) * (1 + z),
+      expected: 'speed below light speed, a direction cosine in [-1,1] and redshift above -1' });
+  }
   const baseTempK = T_CMB * (1 + z) * dopplerFactor(beta, cosine);
   const comptonY = r.clusterComptonY ?? 0;
 

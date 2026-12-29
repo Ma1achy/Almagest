@@ -1,3 +1,4 @@
+import { succeeded } from '../../../../../src/core/result';
 import { expect, it } from 'vitest';
 import { universeFrame, type FramePosition, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
@@ -57,7 +58,7 @@ it('lets the marks and galaxies of a finer tile come out of the mark that stood 
 it('has at every place the marks of one level, whatever tiles have come: number and volume are whole at every step', async () => {
   const held: (() => void)[] = [], sky = openCatalogue({ seed: 1 });
   const web = new EndlessWeb(
-    tile => new Promise(done => { held.push(() => { done({ rows: testRows(tile), places: sky.tileStands(tile).fill(0) }); }); }),
+    tile => new Promise(done => { held.push(() => { done(succeeded({ rows: testRows(tile), places: sky.tileStands(tile).fill(0) })); }); }),
     () => {},
     { reach: [0, 0, 0, 0, 0, 0, 0], hands: 4 }
   );

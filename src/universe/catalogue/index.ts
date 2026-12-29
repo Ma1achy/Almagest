@@ -490,7 +490,7 @@ export class Sky implements Catalogue {
     if (mine.length) best = all.find(q => q.slots.join() === key);
     else for (const q of all) if (q.slots.length === 1 && q.from!.ratio > 0.05 && (!best || q.from!.merges < best.from!.merges)) { best = q; other = q.slots; }
     if (!best?.from) return null;
-    const a = best.from, span = Math.min(a.merges) - m.t, orbitNow = new Float32Array(96);
+    const a = best.from, span = Math.min(a.merges, FURTHEST_GYR) - m.t, orbitNow = new Float32Array(96);
     for (let i = 0; i < 32; i++) { const t = m.t + span * i / 31, z = cosmos.redshiftAtAgeGyr(t); orbitNow.set(orbit(a, best.into!, { ...momentAt(z), t }), 3 * i); }
     return { other: { ...at, path: [at.path[0]!, ...other] }, ratio: a.ratio, etaMerge: a.merges > FURTHEST_GYR ? Infinity : cosmos.etaMpc(cosmos.redshiftAtAgeGyr(a.merges)), orbit: orbitNow };
   }

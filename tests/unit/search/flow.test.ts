@@ -13,7 +13,7 @@ import type { FlatCatalogue } from '../../../src/universe/catalogue/rows';
 import { TODAY } from '../../../src/universe/time/now';
 import { KNOTS, type Cone, type FarEntries, type GalaxyRecord } from '../../../src/universe/interface';
 import { type Call, type Post, join } from '../../../src/universe/web/pool';
-import { type Found, goalDepth } from '../../../src/universe/catalogue/found';
+import { type Found, goalDepth } from '../../../src/universe/catalogue/light/found';
 import { SKY_ROOM, sceneSizes, type View } from '../../../src/universe/sky/index';
 import { LIST_BYTES } from '../../../src/universe/sky/budget';
 import { prepareSky } from '../../../src/universe/sky/batch';

@@ -15,7 +15,8 @@ export function pageUrl(name) {
 export function pageRequest(words) {
   if (!Array.isArray(words) || !words.length || words.some(w=>typeof w!=='string' || w.length>65536)) usage('Give a verb and string arguments');
   const ask=parse(words), {name,args,flags}=ask;
-  if (!verbs.find(v=>v.name===name).bare || ['file','out','session','with','page','scene','previous','on','schema','size','band','march'].some(k=>k in flags) ||
+  const verb = verbs.find(v => v.name === name);
+  if (!verb.bare || ['file','out','session','with','page','scene','previous','on','schema','size','band','march'].some(k => k in flags && !(k === 'band' && name !== 'look' && verb.options && k in verb.options)) ||
       name==='stats' && args.length || name==='gen' && args[0]==='diff' && args.slice(1).some(x=>!/^\d+$/.test(x)))
     usage('Choose an engine verb without file, device or page options');
   return ask;

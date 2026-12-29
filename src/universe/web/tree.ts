@@ -1,3 +1,4 @@
+import { tileName } from '../rows';
 import { profileMs } from '../../core/tape/profile';
 import { TILE, type Vec3 } from '../interface';
 import { above, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
@@ -14,7 +15,6 @@ export interface Knot {
     calm: Packed;
   bytes: number;
 }
-const key = (level: number, c: Vec3) => `${level}/${c[0]}/${c[1]}/${c[2]}`;
 const sizeOf = (p: Packed) => p.data.reduce((s, d) => s + d.byteLength, 0);
 
 export class Web {
@@ -23,9 +23,9 @@ export class Web {
   constructor(readonly seed: number, public room = 30e6) {}
 
   knot(level: number, cell: Vec3): Knot {
-    const k = key(level, cell), old = this.held.get(k);
+    const k = tileName({ level, cell }), old = this.held.get(k);
     if (old) {
-      for (let l = level, c = cell; l >= COARSEST; l--, c = c.map(v => Math.floor(v / 2)) as Vec3) { const q = key(l, c), v = this.held.get(q); if (v) { this.held.delete(q); this.held.set(q, v); } }
+      for (let l = level, c = cell; l >= COARSEST; l--, c = c.map(v => Math.floor(v / 2)) as Vec3) { const q = tileName({ level: l, cell: c }), v = this.held.get(q); if (v) { this.held.delete(q); this.held.set(q, v); } }
       return old;
     }
     const parent = level > COARSEST ? this.knot(level - 1, cell.map(c => Math.floor(c / 2)) as Vec3) : undefined;

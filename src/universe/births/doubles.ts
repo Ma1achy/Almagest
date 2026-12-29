@@ -3,10 +3,10 @@ import { solarLuminosityW } from '../../core/physics/constants';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/physics/frames/coordinates';
 import type { Moment } from '../time/clock';
 import * as det from '../../core/math/det';
+import { add, len, scale, sub, unit } from '../../core/math/vec';
 import { balance } from '../systems/bodies';
 import { clamp } from '../systems/chance';
-import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
-import { orbitAxes, phaseOf, places } from '../systems/orbits/orbit';
+import { places } from '../systems/orbits/orbit';
 import { AU, EARTH_KG, SUN_KG, luminosity, massOf, starsUnder, type StarSystem, type Vector3 } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { roundBoth, roundOne } from '../../core/physics/orbits/stability';
@@ -176,37 +176,13 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     const primary = system.bodies.find(b => b.id === twin.about);
     if (!primary || !primary.orbit || !primary.about) continue;
 
-    const hostCenterM = where.get(primary.about) ?? [0, 0, 0];
-    const baryAxes = orbitAxes(system, primary.about, primary.orbit);
-    const baryTurn = phaseOf(system, primary.id, primary.orbit, moment);
-    const baryRel = along(primary.orbit, eccentricAnomaly(baryTurn, primary.orbit.e), baryAxes);
-    const barycentrePositionM: Vector3 = [
-      hostCenterM[0] + baryRel[0],
-      hostCenterM[1] + baryRel[1],
-      hostCenterM[2] + baryRel[2],
-    ];
-
-    // source: exact two-body barycentric displacement r_1 = -m_2/(m_1+m_2) r_rel, r_2 = +m_1/(m_1+m_2) r_rel on rails at any 96-bit Moment
-    const relAxes = orbitAxes(system, primary.id, twin.orbit);
-    const relTurn = phaseOf(system, twin.id, twin.orbit, moment);
-    const relVec = along(twin.orbit, eccentricAnomaly(relTurn, twin.orbit.e), relAxes);
-    const totalMass = primary.mass + twin.mass;
-    const s1 = -twin.mass / totalMass;
-    const s2 = primary.mass / totalMass;
-    const primaryOffsetFromBarycentreM: Vector3 = [relVec[0] * s1, relVec[1] * s1, relVec[2] * s1];
-    const secondaryOffsetFromBarycentreM: Vector3 = [relVec[0] * s2, relVec[1] * s2, relVec[2] * s2];
-    const primaryPositionM: Vector3 = [
-      barycentrePositionM[0] + primaryOffsetFromBarycentreM[0],
-      barycentrePositionM[1] + primaryOffsetFromBarycentreM[1],
-      barycentrePositionM[2] + primaryOffsetFromBarycentreM[2],
-    ];
-    const secondaryPositionM: Vector3 = [
-      barycentrePositionM[0] + secondaryOffsetFromBarycentreM[0],
-      barycentrePositionM[1] + secondaryOffsetFromBarycentreM[1],
-      barycentrePositionM[2] + secondaryOffsetFromBarycentreM[2],
-    ];
-    const dist = Math.max(det.hypot(relVec[0], relVec[1], relVec[2]), 1);
-    const primaryToSecondaryUnit: Vector3 = [relVec[0] / dist, relVec[1] / dist, relVec[2] / dist];
+    const primaryPositionM = where.get(primary.id)!;
+    const secondaryPositionM = where.get(twin.id)!;
+    const relativeM = sub(secondaryPositionM, primaryPositionM);
+    const barycentrePositionM = add(primaryPositionM, relativeM, twin.mass / (primary.mass + twin.mass));
+    const primaryOffsetFromBarycentreM = sub(primaryPositionM, barycentrePositionM);
+    const secondaryOffsetFromBarycentreM = sub(secondaryPositionM, barycentrePositionM);
+    const primaryToSecondaryUnit = unit(relativeM, len(relativeM));
 
     const hostStars = starsUnder(system, primary.about);
     const watts = hostStars.reduce((s, st) => s + luminosity(st), 0);
@@ -270,6 +246,7 @@ export function nestedWorldPairFrames(
   system: StarSystem,
   systemFrame: Frame,
   moment: Moment,
+  toFrameAxes: (v: readonly number[]) => Vector3,
 ): readonly NestedWorldPairFrames[] {
   const pairs = worldPairsAt(system, moment);
   const unitPc = PC_PER_KM / 1e3;
@@ -278,10 +255,10 @@ export function nestedWorldPairFrames(
       id: `${systemFrame.id}/pair:${pair.pairId}`,
       kind: 'body',
       unitPc,
-      offset: [...pair.barycentrePositionM],
+      offset: scale(toFrameAxes(pair.barycentrePositionM), unitPc / systemFrame.unitPc),
       radius: Math.max(pair.evaluation.separationM * 2.5, 0.25 * pair.evaluation.hillRadiusM),
     });
-    const u = pair.primaryToSecondaryUnit;
+    const u = toFrameAxes(pair.primaryToSecondaryUnit);
     const ref: Vector3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
     const yRaw: Vector3 = [
       ref[1] * u[2] - ref[2] * u[1],
@@ -302,7 +279,7 @@ export function nestedWorldPairFrames(
       id: `${barycentreFrame.id}/${pair.primaryId}`,
       kind: 'body',
       unitPc,
-      offset: [...pair.primaryOffsetFromBarycentreM],
+      offset: toFrameAxes(pair.primaryOffsetFromBarycentreM),
       rotation: primaryRot,
       radius: halfSep,
     });
@@ -310,7 +287,7 @@ export function nestedWorldPairFrames(
       id: `${barycentreFrame.id}/${pair.secondaryId}`,
       kind: 'body',
       unitPc,
-      offset: [...pair.secondaryOffsetFromBarycentreM],
+      offset: toFrameAxes(pair.secondaryOffsetFromBarycentreM),
       rotation: secondaryRot,
       radius: halfSep,
     });

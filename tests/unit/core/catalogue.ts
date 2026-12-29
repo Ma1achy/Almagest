@@ -5,7 +5,7 @@ import { sights } from '../../../src/names/place/sights';
 import { type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
 import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { Finder, type Look } from '../../../src/search/find';
+import { Finder, type Look } from '../../../src/search/find/match';
 import { Tagged, type Asked, type Found, type Reach } from '../../../src/search/tagged';
 import { galaxyScene } from '../../../src/session/galaxy/scene';
 import { HOME } from '../../../src/session/universe';

@@ -1,11 +1,12 @@
-import { failed, succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Fault, type Result } from '../../../../core/result';
+import { sub, unit } from '../../../../core/math/vec';
 import type { Moment } from '../../../../universe/time/clock';
 import { evaluateWayStep, minimumCostPerMetreS, type WayMode } from './cost';
 import {
   chordDistanceM,
   greatCircleDistanceM,
   type GroundSample,
-  type WayGroundSource,
+  type WayReading,
   type WayLayer,
 } from '../ground-sample';
 import type { WayBodyRecord } from '../record';
@@ -14,7 +15,7 @@ import {
   stepCubeCell,
   wayCellWidthM,
   type WayCellCoord,
-  type WayCells,
+  type ReadWayCells,
 } from '../tiles';
 
 const STEP_DIRS_16: readonly (readonly [dx: number, dy: number])[] = [
@@ -168,10 +169,10 @@ function intermediateCoords(from: WayCellCoord, dx: number, dy: number): WayCell
   ];
 }
 
-export function solveAtLevel(
+export function solveAtLevel<E extends Fault>(
   who: WayBodyRecord,
-  source: WayGroundSource,
-  store: WayCells,
+  source: WayReading<E>,
+  store: ReadWayCells<E>,
   when: Moment,
   start: GraphState,
   goal: GraphState,
@@ -179,24 +180,27 @@ export function solveAtLevel(
   allowedCells: Set<string> | null,
   maxExpansions: number,
   weight: number
-): Result<Solved, Stuck> {
+): Result<Result<Solved, Stuck>, E> {
   const goalDir = cellToDirection(goal.coord.face, goal.coord.level, goal.coord.gx, goal.coord.gy);
-  const startCellRecord = store.cell(start.coord, source, when, weight);
-  const goalCellRecord = store.cell(goal.coord, source, when, weight);
+  const startCell = store.cell(start.coord, source, when, weight);
+  if (!startCell.ok) return startCell;
+  const goalCell = store.cell(goal.coord, source, when, weight);
+  if (!goalCell.ok) return goalCell;
+  const startCellRecord = startCell.value, goalCellRecord = goalCell.value;
 
   const startSelf = evaluateWayStep(
     who, startCellRecord.sample, startCellRecord.sample,
     start.layer, start.layer, start.offsetM, start.offsetM, 0.5
   );
-  if (startSelf.blocked) return stuck(`start ${startSelf.why}`, 0, 1);
+  if (startSelf.blocked) return succeeded(stuck(`start ${startSelf.why}`, 0, 1));
   const goalSelf = evaluateWayStep(
     who, goalCellRecord.sample, goalCellRecord.sample,
     goal.layer, goal.layer, goal.offsetM, goal.offsetM, 0.5
   );
-  if (goalSelf.blocked) return stuck(`destination ${goalSelf.why}`, 0, 2);
-  if (start.key === goal.key) return succeeded({ states: [start], legs: [], expanded: 1, edgesTested: 2 });
+  if (goalSelf.blocked) return succeeded(stuck(`destination ${goalSelf.why}`, 0, 2));
+  if (start.key === goal.key) return succeeded(succeeded({ states: [start], legs: [], expanded: 1, edgesTested: 2 }));
 
-  const minCostPerM = minimumCostPerMetreS(who);
+  const minCostPerM = source.drift && (who.parts.air.enabled || who.parts.water.canSwim) ? 0 : minimumCostPerMetreS(who);
   const heuristic = (coord: WayCellCoord): number => {
     const d = cellToDirection(coord.face, coord.level, coord.gx, coord.gy);
     return chordDistanceM(d, goalDir, source.radiusM) * minCostPerM;
@@ -223,10 +227,12 @@ export function solveAtLevel(
     if (current.key === goal.key) {
       const states: GraphState[] = [current.state], legs: Leg[] = [];
       for (let edge = parent.get(current.key); edge; edge = parent.get(edge.prev.key)) { states.push(edge.prev); legs.push(edge); }
-      return succeeded({ states: states.reverse(), legs: legs.reverse(), expanded, edgesTested });
+      return succeeded(succeeded({ states: states.reverse(), legs: legs.reverse(), expanded, edgesTested }));
     }
 
-    const fromRec = store.cell(current.state.coord, source, when, weight);
+    const fromCell = store.cell(current.state.coord, source, when, weight);
+    if (!fromCell.ok) return fromCell;
+    const fromRec = fromCell.value;
 
     for (const nextLayer of layers) {
       if (nextLayer === current.state.layer) continue;
@@ -261,7 +267,9 @@ export function solveAtLevel(
       if (allowedCells && !allowedCells.has(cellKey2d(nextCoord))) continue;
 
       let nextLayer = current.state.layer;
-      const toRec = store.cell(nextCoord, source, when, weight);
+      const toCell = store.cell(nextCoord, source, when, weight);
+      if (!toCell.ok) return toCell;
+      const toRec = toCell.value;
       if (nextLayer === 'ground' && toRec.sample.building?.indoor && who.parts.inside.canEnterBuildings) {
         if (goal.coord.face === nextCoord.face && goal.coord.gx === nextCoord.gx && goal.coord.gy === nextCoord.gy) {
           nextLayer = goal.layer;
@@ -278,13 +286,16 @@ export function solveAtLevel(
           flankBlocked = true;
           break;
         }
-        const flankRec = store.cell(flankCoord, source, when, weight);
+        const flankCell = store.cell(flankCoord, source, when, weight);
+        if (!flankCell.ok) return flankCell;
+        const flankRec = flankCell.value;
         const flankOffset = defaultOffsetForLayer(who, flankRec.sample, nextLayer);
         edgesTested++;
         const flankCheck = evaluateWayStep(
           who, fromRec.sample, flankRec.sample,
           current.state.layer, nextLayer, current.state.offsetM, flankOffset,
-          Math.max(0.25, wayCellWidthM(source.radiusM, nextCoord.level))
+          Math.max(0.25, wayCellWidthM(source.radiusM, nextCoord.level)),
+          source.drift ? unit(sub(flankRec.dir, fromRec.dir)) : undefined
         );
         if (flankCheck.blocked) {
           flankBlocked = true;
@@ -299,7 +310,8 @@ export function solveAtLevel(
       edgesTested++;
       const verdict = evaluateWayStep(
         who, fromRec.sample, toRec.sample,
-        current.state.layer, nextLayer, current.state.offsetM, nextOffset, horizontalM
+        current.state.layer, nextLayer, current.state.offsetM, nextOffset, horizontalM,
+        source.drift ? unit(sub(toRec.dir, fromRec.dir)) : undefined
       );
       if (verdict.blocked) {
         lastBlockReason = verdict.why;
@@ -326,5 +338,7 @@ export function solveAtLevel(
     }
   }
 
-  return expanded >= maxExpansions ? stuck(`search budget ${maxExpansions} exhausted (${lastBlockReason})`, expanded, edgesTested, true) : stuck(lastBlockReason, expanded, edgesTested);
+  return succeeded(expanded >= maxExpansions
+    ? stuck(`search budget ${maxExpansions} exhausted (${lastBlockReason})`, expanded, edgesTested, true)
+    : stuck(lastBlockReason, expanded, edgesTested));
 }

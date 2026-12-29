@@ -1,6 +1,6 @@
 import { mark } from '../../core/tape/start';
 import type { Shelf } from '../../engine/run/memory/shelf';
-import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../../universe/catalogue/found';
+import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../../universe/catalogue/light/found';
 import type { FirstSky } from '../../universe/sky/opening';
 import type { Cone, FarEntries, Place, Vec3 } from '../../universe/interface';
 import { TODAY, type Now } from '../../universe/time/now';
@@ -12,7 +12,7 @@ import { coneArcsec2, magnitudeOfNmgy } from '../../universe/units';
 import { SKY_MAP_R, searchDepthR } from '../../universe/address/field-survey';
 import { SkyFlow } from './flow';
 import { publish } from './answer';
-import { UnfoundLight } from '../../universe/catalogue/unfound';
+import { UnfoundLight } from '../../universe/catalogue/light/unfound';
 
 // source: docs/universe-catalogue.md, 55 per square degree at r=17.77, Euclidean bright counts, first request for about 20.
 export const firstDepth = (half: number) => Math.max(LEAST_DEPTH, Math.min(20, Math.round(17.77 + Math.log10(20 / (55 * 20626.5 * (1 - Math.cos(half)))) / .6)));

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { NOW, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { atLimit, FADE_IN_MS, Found, goalDepth, LEAST_DEPTH, MOST_DEPTH } from '../../../../src/universe/catalogue/found';
+import { atLimit, FADE_IN_MS, Found, goalDepth, LEAST_DEPTH, MOST_DEPTH } from '../../../../src/universe/catalogue/light/found';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../../../../src/universe/interface';
 
 const FROM: Place = { cell: [0, 0, 0], offset: [0, 0, 0] };

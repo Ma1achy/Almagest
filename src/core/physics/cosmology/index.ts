@@ -6,6 +6,7 @@ import { today, type CosmicNumbers } from './numbers';
 import { ripplesOf } from './ripples';
 
 export { today, type CosmicNumbers };
+export { firstLightRedshift } from './numbers';
 
 export function cosmologyOf(input: CosmicNumbers) {
   const numbers = Object.freeze({ ...input });

@@ -1,7 +1,8 @@
 import { direction, faceOf, onFace } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import { succeeded, unhandled, type Fault, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
-import type { BuildingSample, GroundSample, WayGroundSource } from './ground-sample';
+import { knownGround, type BuildingSample, type GroundSample, type WayGroundSource, type WayReading } from './ground-sample';
 
 export const WAY_TILE_SIDE = 16;
 export const WAY_MAX_LEVEL = 22;
@@ -174,6 +175,9 @@ export function combineFourCellRecords(dir: Vec3, records: readonly [WayCellReco
     : null;
   const heightM = corridorMean(s => s.heightM);
   const waterDepthM = waterSurfaceM === null ? 0 : Math.max(0, waterSurfaceM - heightM);
+  const wind = pool.every(s => s.windMS !== undefined)
+    ? [meanOf(s => s.windMS![0]), meanOf(s => s.windMS![1]), meanOf(s => s.windMS![2])] as Vec3
+    : undefined;
   const { building, blockedWallShare: localWall } = combineBuilding(samples);
   const blockedWallShare = Math.max(
     localWall,
@@ -192,6 +196,7 @@ export function combineFourCellRecords(dir: Vec3, records: readonly [WayCellReco
       waterSurfaceM,
       waterDepthM,
       waterFlowMps: [meanOf(s => s.waterFlowMps[0]), meanOf(s => s.waterFlowMps[1]), meanOf(s => s.waterFlowMps[2])],
+      windMS: wind,
       grip: Math.max(...corridorPool.map(s => s.grip)),
       loose: Math.max(...corridorPool.map(s => s.loose)),
       kelvin: corridorMean(s => s.kelvin),
@@ -206,13 +211,13 @@ export function combineFourCellRecords(dir: Vec3, records: readonly [WayCellReco
   };
 }
 
-export function makeWayTile(
+function readWayTile<E extends Fault>(
   address: WayTileAddress,
-  source: WayGroundSource,
+  source: WayReading<E>,
   when: Moment,
   stratifiedSubSamples = false,
   counter?: { samplesRead: number }
-): WayTile {
+): Result<WayTile, E> {
   const { face, level, tx, ty } = address;
   const cellWidthM = wayCellWidthM(source.radiusM, level);
   const cells: WayCellRecord[] = new Array(WAY_TILE_SIDE * WAY_TILE_SIDE);
@@ -233,16 +238,20 @@ export function makeWayTile(
         for (let sy = 0; sy < 2; sy++) {
           for (let sx = 0; sx < 2; sx++) {
             const sDir = cellToDirection(face, level + 1, gx * 2 + sx, gy * 2 + sy);
-            const s = source.sample(sDir, subWidthM, when);
+            const read = source.sample(sDir, subWidthM, when);
             if (counter) counter.samplesRead++;
+            if (!read.ok) return read;
+            const s = read.value;
             const wall = s.building?.blockedWall && s.building.doorWidthM === 0 ? 1 : 0;
             sub.push({ dir: sDir, sample: s, blockedWallShare: wall, meanHeightM: s.heightM });
           }
         }
         record = combineFourCellRecords(dir, sub as [WayCellRecord, WayCellRecord, WayCellRecord, WayCellRecord]);
       } else {
-        const sample = source.sample(dir, cellWidthM, when);
+        const read = source.sample(dir, cellWidthM, when);
         if (counter) counter.samplesRead++;
+        if (!read.ok) return read;
+        const sample = read.value;
         const blockedWallShare = sample.building?.blockedWall && sample.building.doorWidthM === 0 ? 1 : 0;
         record = { dir, sample, blockedWallShare, meanHeightM: sample.heightM };
       }
@@ -252,7 +261,7 @@ export function makeWayTile(
     }
   }
 
-  return {
+  return succeeded({
     address,
     key: wayTileKey(address, source.stateKey),
     when,
@@ -260,7 +269,12 @@ export function makeWayTile(
     cells,
     meanHeightM: sumHeight / (WAY_TILE_SIDE * WAY_TILE_SIDE),
     maxRoadUse,
-  };
+  });
+}
+
+export function makeWayTile(address: WayTileAddress, source: WayGroundSource, when: Moment, stratifiedSubSamples = false): WayTile {
+  const made = readWayTile(address, knownGround(source), when, stratifiedSubSamples);
+  return made.ok ? made.value : unhandled(made.error);
 }
 
 export function coarsenFourWayTiles(
@@ -318,6 +332,7 @@ export interface WayTileStoreStats {
 }
 
 export interface WayCells { cell(coord: WayCellCoord, source: WayGroundSource, when: Moment, weight?: number): WayCellRecord }
+export interface ReadWayCells<E extends Fault> { cell(coord: WayCellCoord, source: WayReading<E>, when: Moment, weight?: number): Result<WayCellRecord, E> }
 
 export class WayTileStore {
   private readonly entries = new Map<string, ResidentTile>();
@@ -342,18 +357,24 @@ export class WayTileStore {
   }
 
   tile(address: WayTileAddress, source: WayGroundSource, when: Moment, weight = 1, finestLevel = WAY_MAX_LEVEL): WayTile {
+    const tile = this.readTile(address, knownGround(source), when, weight, finestLevel);
+    return tile.ok ? tile.value : unhandled(tile.error);
+  }
+
+  private readTile<E extends Fault>(address: WayTileAddress, source: WayReading<E>, when: Moment, weight: number, finestLevel: number): Result<WayTile, E> {
     const stratify = this.stratifiedCoarse && address.level < finestLevel;
     const cacheKey = `${wayTileKey(address, source.stateKey)}@${when.toString()}${stratify ? '/four' : ''}`;
     const existing = this.entries.get(cacheKey);
     if (existing) {
       this.stats.hits++;
       if (weight > existing.weight) existing.weight = weight;
-      return existing.tile;
+      return succeeded(existing.tile);
     }
     this.stats.misses++;
-    const tile = makeWayTile(address, source, when, stratify, this.stats);
+    const tile = readWayTile(address, source, when, stratify, this.stats);
+    if (!tile.ok) return tile;
     this.stats.made++;
-    this.insert(cacheKey, tile, weight);
+    this.insert(cacheKey, tile.value, weight);
     return tile;
   }
 
@@ -365,6 +386,14 @@ export class WayTileStore {
 
   downTo(finestLevel: number): WayCells {
     return { cell: (coord, source, when, weight) => this.cell(coord, source, when, weight, finestLevel) };
+  }
+
+  readDownTo<E extends Fault>(finestLevel: number): ReadWayCells<E> {
+    return { cell: (coord, source, when, weight = 1) => {
+      const { tile: address, cx, cy } = tileAddressOfCell(source.worldAddress, coord);
+      const tile = this.readTile(address, source, when, weight, finestLevel);
+      return tile.ok ? succeeded(tile.value.cells[cy * WAY_TILE_SIDE + cx]!) : tile;
+    } };
   }
 
   private insert(cacheKey: string, tile: WayTile, weight: number): void {

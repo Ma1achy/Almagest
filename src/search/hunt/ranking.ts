@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../core/result';
 import { places } from './places';
-import { SEARCH_BATCH } from '../find';
+import { SEARCH_BATCH } from '../find/match';
 import type { HuntRequest, Progress } from './request';
 
 export function* scan(request: HuntRequest): Generator<Progress, Result<Progress, { kind: 'catalogue'; say: string }>> {

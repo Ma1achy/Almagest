@@ -1,3 +1,4 @@
+import { acos, cos, exp, log, positivePower, pow } from '../../../../core/math/det';
 import { fresnel as mirror } from '../../../../core/physics/light/fresnel.twin';
 /**
  * Light in the water of a living planet: what the water is made of, how it takes and turns light by wavelength, and the light that has been turned more than once, solved as
@@ -30,26 +31,26 @@ export function pure(nm: number): number {
 }
 export function pigment(nm: number, chl: number): number {
   if (chl <= 0 || nm > 740) return 0;
-  const u = Math.min(Math.max((nm - 400) / 20, 0), 14.999), i = Math.floor(u), f = (k: number) => PIGMENT[k]![1]! * chl ** (1 - PIGMENT[k]![2]!), v = mix(f(i), f(i + 1), u - i);
+  const u = Math.min(Math.max((nm - 400) / 20, 0), 14.999), i = Math.floor(u), f = (k: number) => PIGMENT[k]![1]! * pow(chl, 1 - PIGMENT[k]![2]!), v = mix(f(i), f(i + 1), u - i);
   return nm > 700 ? v * smooth(740, 700, nm) : v;
 }
 export function optics(w: Water, um: number): { takes: number; molecules: number; grains: number } {
-  const nm = um * 1000, brown = Math.min(Math.exp(-0.014 * (nm - 440)), 20);
+  const nm = um * 1000, brown = Math.min(exp(-0.014 * (nm - 440)), 20);
   return {
-    takes: pure(nm) + pigment(nm, w.chl) + (0.012 * w.chl ** 0.65 + w.cdom) * brown + w.silt * 0.036 * Math.min(Math.exp(-0.0115 * (nm - 440)), 20) + (w.dyes ?? []).reduce((s, [at, half, k]) => s + k * Math.exp(-(((nm - at) / half) ** 2)), 0),
-    molecules: 1.93e-3 * (550 / nm) ** 4.32, grains: um > 20 ? 0 : (w.chl > 0 ? 0.30 * w.chl ** 0.62 * 550 / nm : 0) + 0.5 * w.silt * (550 / nm) ** 0.3 + w.chalk,
+    takes: pure(nm) + pigment(nm, w.chl) + (0.012 * positivePower(w.chl, 0.65) + w.cdom) * brown + w.silt * 0.036 * Math.min(exp(-0.0115 * (nm - 440)), 20) + (w.dyes ?? []).reduce((s, [at, half, k]) => { const d = (nm - at) / half; return s + k * exp(-(d * d)); }, 0),
+    molecules: 1.93e-3 * pow(550 / nm, 4.32), grains: um > 20 ? 0 : (w.chl > 0 ? 0.30 * pow(w.chl, 0.62) * 550 / nm : 0) + 0.5 * w.silt * pow(550 / nm, 0.3) + w.chalk,
   };
 }
 export const CUT = 7;
 function between(deg: number, k: 1 | 2): number {
   const d = Math.max(deg, 0.1), i = TURNED.findIndex(p => d <= p[0]);
   if (i < 1) return i ? TURNED[TURNED.length - 1]![k] : TURNED[0]![k];
-  const [a, b] = [TURNED[i - 1]!, TURNED[i]!], t = Math.log(d / a[0]) / Math.log(b[0] / a[0]);
-  return k === 1 ? Math.exp(mix(Math.log(a[1]), Math.log(b[1]), t)) : mix(a[2], b[2], t);
+  const [a, b] = [TURNED[i - 1]!, TURNED[i]!], t = log(d / a[0]) / log(b[0] / a[0]);
+  return k === 1 ? exp(mix(log(a[1]), log(b[1]), t)) : mix(a[2], b[2], t);
 }
-export const KEPT = between(CUT, 2) - between(CUT, 1) * 2 * Math.PI * (1 - Math.cos(CUT * Math.PI / 180));
+export const KEPT = between(CUT, 2) - between(CUT, 1) * 2 * Math.PI * (1 - cos(CUT * Math.PI / 180));
 /** Per steradian by the cosine of the turn: grains without that peak (their whole is 1 - KEPT), and molecules (Morel 1974). */
-export const byGrains = (c: number): number => between(Math.max(CUT, Math.acos(Math.min(1, Math.max(-1, c))) * 180 / Math.PI), 1), byMolecules = (c: number): number => 0.06225 * (1 + 0.835 * c * c);
+export const byGrains = (c: number): number => between(Math.max(CUT, acos(Math.min(1, Math.max(-1, c))) * 180 / Math.PI), 1), byMolecules = (c: number): number => 0.06225 * (1 + 0.835 * c * c);
 
 export { mirror };
 
@@ -59,29 +60,29 @@ export function waterOf(p: Planet): Water {
   return { chl: 0.12 * alive * cool + 0.01, cdom: 0.003 * alive * cool, silt: haze, chalk: 0, ...p.sea };
 }
 export const byShore = (w: Water, deepM: number, river: number): Water => {
-  const near = Math.exp(-deepM / 25), alive = w.chl > 0.02 ? 1 : 0;
+  const near = exp(-deepM / 25), alive = w.chl > 0.02 ? 1 : 0;
   return {
     chl: w.chl * (1 + 5 * near) + 1.2 * river * alive,
     cdom: w.cdom + (0.03 * near + 0.4 * river) * alive,
-    silt: w.silt + 0.15 * near ** 2 + 5 * river,
+    silt: w.silt + 0.15 * near * near + 5 * river,
     chalk: w.chalk,
   };
 };
 
 export const DEPTHS = 16, UPS = 16;
-export const depthAt = (k: number, deepest: number): number => deepest * (k / (DEPTHS - 1)) ** 2;
+export const depthAt = (k: number, deepest: number): number => { const q = k / (DEPTHS - 1); return deepest * q * q; };
 const cosAt = (o: number) => -1 + 2 * (o + 0.5) / UPS;
 const ROUND = (() => {
   const N = 48, of = (f: (c: number) => number, whole: number) => Array.from({ length: UPS }, (_, b) => {
-    const row = Array.from({ length: UPS }, (_, a) => { let s = 0; for (const e of [-0.3, 0, 0.3]) { const u = cosAt(a) + e * 2 / UPS, v = cosAt(b), r = Math.sqrt((1 - u * u) * (1 - v * v)); for (let i = 0; i < N; i++) s += f(u * v + r * Math.cos(2 * Math.PI * (i + 0.5) / N)); } return s; }), all = row.reduce((x, y) => x + y, 0);
+    const row = Array.from({ length: UPS }, (_, a) => { let s = 0; for (const e of [-0.3, 0, 0.3]) { const u = cosAt(a) + e * 2 / UPS, v = cosAt(b), r = Math.sqrt((1 - u * u) * (1 - v * v)); for (let i = 0; i < N; i++) s += f(u * v + r * cos(2 * Math.PI * (i + 0.5) / N)); } return s; }), all = row.reduce((x, y) => x + y, 0);
     return row.map(x => x / all * whole);
   });
   return { molecules: of(byMolecules, 1), grains: of(byGrains, 1 - KEPT) };
 })();
 export interface Lit {   along: Float64Array;   turned: Float64Array; rounds: number }
 export function solve(o: { takes: number; molecules: number; grains: number }, sun: number, sky: (cosDown: number) => number, deepest: number, floor: number, index = 1.34): Lit {
-  const K = DEPTHS, D = UPS, om = 4 * Math.PI / D, k_ = o.takes + o.molecules + o.grains * (1 - KEPT), z = Array.from({ length: K }, (_, k) => depthAt(k, deepest)), beam = (d: number) => sun > 0 ? Math.exp(-k_ * d / sun) : 0;
-  const own = (f: (c: number) => number, whole: number) => { const row = Array.from({ length: D }, (_, a) => { let s = 0; const u = cosAt(a), r = Math.sqrt((1 - u * u) * Math.max(0, 1 - sun * sun)); for (let i = 0; i < 64; i++) s += f(-u * sun + r * Math.cos(2 * Math.PI * (i + 0.5) / 64)); return s; }), all = row.reduce((x, y) => x + y, 0) || 1; return row.map(x => x / all * whole / om); };
+  const K = DEPTHS, D = UPS, om = 4 * Math.PI / D, k_ = o.takes + o.molecules + o.grains * (1 - KEPT), z = Array.from({ length: K }, (_, k) => depthAt(k, deepest)), beam = (d: number) => sun > 0 ? exp(-k_ * d / sun) : 0;
+  const own = (f: (c: number) => number, whole: number) => { const row = Array.from({ length: D }, (_, a) => { let s = 0; const u = cosAt(a), r = Math.sqrt((1 - u * u) * Math.max(0, 1 - sun * sun)); for (let i = 0; i < 64; i++) s += f(-u * sun + r * cos(2 * Math.PI * (i + 0.5) / 64)); return s; }), all = row.reduce((x, y) => x + y, 0) || 1; return row.map(x => x / all * whole / om); };
   const fm = own(byMolecules, 1), fg = own(byGrains, 1 - KEPT), first = new Float64Array(K * D), along = new Float64Array(K * D), j = new Float64Array(K * D);
   for (let k = 0; k < K; k++) for (let a = 0; a < D; a++) first[k * D + a] = (o.molecules * fm[a]! + o.grains * fg[a]!) * beam(z[k]!);
   j.set(first);
@@ -89,7 +90,7 @@ export function solve(o: { takes: number; molecules: number; grains: number }, s
   for (; rounds < 200; rounds++) {
     const old = along.slice();
     for (let a = 0; a < D; a++) {
-      const mu = cosAt(a), step = (v: number, k0: number, k1: number) => { const s = Math.abs(z[k1]! - z[k0]!) / Math.abs(mu), t = Math.exp(-k_ * s), q = k_ * s;
+      const mu = cosAt(a), step = (v: number, k0: number, k1: number) => { const s = Math.abs(z[k1]! - z[k0]!) / Math.abs(mu), t = exp(-k_ * s), q = k_ * s;
         const [x, y] = [j[k0 * D + a]!, j[k1 * D + a]!], w1 = q > 1e-3 ? 1 - (1 - t) / q : q / 2, w0 = q > 1e-3 ? (1 - t) - w1 : q / 2; return v * t + (x * w0 + y * w1) / k_; };
       if (mu < 0) { along[a] = sky(-mu) + old[D - 1 - a]! * mirror(-mu, 1 / index); for (let k = 1; k < K; k++) along[k * D + a] = step(along[(k - 1) * D + a]!, k - 1, k); }
       else { let e = beam(z[K - 1]!) * Math.max(sun, 0); for (let b = 0; b < D; b++) if (cosAt(b) < 0) e -= cosAt(b) * om * old[(K - 1) * D + b]!; along[(K - 1) * D + a] = e * floor / Math.PI; for (let k = K - 2; k >= 0; k--) along[k * D + a] = step(along[(k + 1) * D + a]!, k + 1, k); }
@@ -102,12 +103,12 @@ export function solve(o: { takes: number; molecules: number; grains: number }, s
 }
 export const onLevel = (l: Lit, k: number, up: boolean): number => { let e = 0; for (let a = 0; a < UPS; a++) { const c = cosAt(a); if (up ? c < 0 : c > 0) e += Math.abs(c) * 4 * Math.PI / UPS * l.along[k * UPS + a]!; } return e; };
 
-export const HEIGHTS = 6, SOURCES = HEIGHTS + 1, INDEX = 1.34, STEEPEST = Math.sqrt(1 - 1 / INDEX ** 2);
+export const HEIGHTS = 6, SOURCES = HEIGHTS + 1, INDEX = 1.34, STEEPEST = Math.sqrt(1 - 1 / (INDEX * INDEX));
 export const TURNS = 64;
 export const WATER_ROWS = 4 + TURNS / 4 + 2 * SOURCES * DEPTHS * UPS + 2 * SOURCES * DEPTHS;
 export const deepestOf = (k: readonly number[]): number => Math.min(400, Math.max(20, 9 / Math.min(...k)));
 export type Band = (c: number, f: (um: number) => number) => number;
-export const seaIn = (w: Water, band: Band) => [0, 1, 2].map(c => ({ takes: Math.min(-Math.log(Math.max(band(c, um => Math.exp(-Math.min(4 * optics(w, um).takes, 60))), 1e-26)) / 4, 1e4), molecules: band(c, um => optics(w, um).molecules), grains: band(c, um => optics(w, um).grains) }));
+export const seaIn = (w: Water, band: Band) => [0, 1, 2].map(c => ({ takes: Math.min(-log(Math.max(band(c, um => exp(-Math.min(4 * optics(w, um).takes, 60))), 1e-26)) / 4, 1e4), molecules: band(c, um => optics(w, um).molecules), grains: band(c, um => optics(w, um).grains) }));
 export function sentUp(o: { takes: number; molecules: number; grains: number }): number {
   const sun = 0.85, k = o.takes + o.molecules + o.grains * (1 - KEPT);
   return k > 50 ? 0 : Math.PI * solve(o, sun, () => 0, Math.min(400, 9 / k), 0, INDEX).along[UPS - 1]! / sun;
@@ -117,9 +118,9 @@ export function* waterSteps(w: Water, band: Band, floor: readonly number[]): Gen
   const deepest = deepestOf(o.map(x => x.takes + x.molecules + x.grains * (1 - KEPT))), base = 4 * (4 + TURNS / 4), size = 4 * DEPTHS * UPS;
   o.forEach((x, c) => { out[c] = x.takes; out[4 + c] = x.molecules; out[8 + c] = x.grains; });
   out[3] = 1; out[7] = deepest; out[11] = KEPT;
-  for (let i = 0; i < TURNS; i++) out[16 + i] = byGrains(Math.cos(Math.PI * (i / (TURNS - 1)) ** 2));
+  for (let i = 0; i < TURNS; i++) { const q = i / (TURNS - 1); out[16 + i] = byGrains(cos(Math.PI * q * q)); }
   for (let s = 0; s < SOURCES; s++) for (let c = 0; c < 3; c++) {
-    const l = solve(o[c]!, s < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s / (HEIGHTS - 1) : 0, s < HEIGHTS ? () => 0 : cos => (1 - mirror(cos, 1 / INDEX)) * INDEX ** 2, deepest, floor[c]!, INDEX);
+    const l = solve(o[c]!, s < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s / (HEIGHTS - 1) : 0, s < HEIGHTS ? () => 0 : cos => (1 - mirror(cos, 1 / INDEX)) * INDEX * INDEX, deepest, floor[c]!, INDEX);
     for (let i = 0; i < DEPTHS * UPS; i++) { out[base + s * size + 4 * i + c] = l.along[i]!; out[base + (SOURCES + s) * size + 4 * i + c] = l.turned[i]!; }
     for (let k = 0; k < DEPTHS; k++) { const at = base + 2 * SOURCES * size + 8 * (s * DEPTHS + k) + c; out[at] = onLevel(l, k, true); out[at + 4] = onLevel(l, k, false); }
     yield;

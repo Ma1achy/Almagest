@@ -13,6 +13,46 @@ import { fieldOf, readField } from '../../../../../src/search/fields';
 import { fieldList } from '../../../../../src/search/field/list.dev';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
 import { HOME } from '../../../../../src/universe/address/home';
+import { add, len, sub } from '../../../../../src/core/math/vec';
+import { formOf } from '../../../../../src/makers/cosmos/small-bodies/form';
+import { roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
+import { ringNear, ringPiece } from '../../../../../src/makers/cosmos/small-bodies/population';
+
+it('follows one seeded disc to settled planets and resolves an icy ring piece at close range', () => {
+  const spec = { seed: 17, mass: 1, age: 4.6, metals: 0.05 };
+  const settled = systemAt(spec, 0n);
+  if (!settled.ok) throw Error(settled.error.kind);
+  const today = settled.value;
+  const early = systemAt(spec, momentAtAgeMyr(today.birthMoment, 1));
+  if (!early.ok) throw Error(early.error.kind);
+  const young = early.value;
+  expect(young.stage).toBe('disc');
+  const ring = today.rings.find(ring => ring.hostBodyId === 'A3')!;
+  expect(ring.matter.waterIceShare).toBeGreaterThan(0.5);
+  const host = today.system.bodies.find(body => body.id === ring.hostBodyId)!;
+  expect(young.discs.some(disc => disc.alive)).toBe(true);
+  expect(today.stage).toBe('finished');
+  expect(today.system.bodies.some(body => body.kind === 'planet')).toBe(true);
+  expect(today.discs.some(disc => disc.alive)).toBe(false);
+  const frame = systemFrame(today.system, universeFrame(), [0, 0, 0]);
+  expect(drawSystemBirth(new FlatScene(GLYPHS), frame, young).linesAdded).toBeGreaterThan(20);
+  expect(drawSystemBirth(new FlatScene(GLYPHS), frame, today).linesAdded).toBeGreaterThan(20);
+
+  const found = ringPiece(today.system, host, 5000);
+  if (!found.ok) throw Error(found.error.kind);
+  const piece = found.value;
+  expect(piece.small.icy).toBe(true);
+  const form = formOf(piece.small);
+  expect(form.eggs.length).toBeGreaterThan(0);
+  const positionM = roundHost(today.system, host.id, today.moment)(piece.orbit, 0).posM;
+  const eyeM = add(positionM, [0, 0, 2 * piece.small.radiusM]);
+  const near = ringNear(today.system, host, eyeM, today.moment, 1);
+  if (!near.ok) throw Error(near.error.kind);
+  expect(near.value.members[0]?.index).toBe(piece.index);
+  const angularDiameterRad = 2 * Math.asin(piece.small.radiusM / len(sub(positionM, eyeM)));
+  expect(angularDiameterRad * 180 / Math.PI).toBeCloseTo(60, 5);
+  console.log('Disc to ice', today.system.spec.seed, host.id, piece.index, piece.small.radiusM, young.moment.toString(), eyeM);
+});
 
 describe('systemAt closed-form lifecycle and today bit-exactness', () => {
   it('progresses from cloud to falling gas, disc, belts, and equals makeSystem to the last bit today', () => {

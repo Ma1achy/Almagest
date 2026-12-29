@@ -1,6 +1,7 @@
 import { boltzmannErgK, lightSpeedKmS, parsecM, solarMassG } from '../../../../../core/physics/constants';
 import type { Result } from '../../../../../core/result';
-import { EV, H, KPC, PC, evOfNu, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
+import { EDDINGTON_W_PER_MSUN } from '../../../../../core/physics/light/stellar';
+import { EV, H, KPC, PC, TAU_V_PER_H, evOfNu, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../../../universe/time/clock';
 import { hydrogen } from '../../../../../universe/time/light';
 import { slabEscape } from '../../../../cosmos/galaxy/physics/spectrum/galaxy';
@@ -200,15 +201,15 @@ export function webGives(
   const agnStrength = Math.max(0, params.agnStrength ?? 0);
   const jetStrength = Math.max(0, r.jetStrength ?? params.jetStrength ?? 0);
   const activeErgS = Math.max(0, r.activeNucleusErgS ?? 0);
-  if (agnStrength > 0 || jetStrength > 0 || activeErgS > 0) {
+  if (r.nucleus || agnStrength > 0 || jetStrength > 0 || activeErgS > 0) {
     // source: M_BH ~ 2e-3 M_bulge (Kormendy & Ho 2013 ARA&A 51, 511); Eddington ratio from activeErgS or agnStrength.
     const bulgeMassGuess = Math.max(1e8, (r.stellarMassMsun ?? 5e10) * Math.max(0.1, params.bulge));
     const bhMassSun = Math.max(1e6, 2e-3 * bulgeMassGuess);
-    const eddFromErg = activeErgS > 0 ? activeErgS / (1.257e38 * bhMassSun) : 0;
+    const eddFromErg = activeErgS > 0 ? activeErgS * WATTS_PER_ERG_S / (EDDINGTON_W_PER_MSUN * bhMassSun) : 0;
     const eddFromParam = agnStrength > 0 ? 0.02 * Math.pow(10, 1.5 * agnStrength) : jetStrength > 0 ? 3e-4 : 0;
     const eddington = Math.min(2, Math.max(eddFromErg, eddFromParam));
     const agnRes = holeJetGives(
-      {
+      r.nucleus ?? {
         kind: 'holes-and-jets',
         address: `${r.address}/nucleus`,
         seed: params.seed,
@@ -220,7 +221,8 @@ export function webGives(
       moment,
       band,
     );
-    if (agnRes.ok && agnRes.value.totalWatts > 0) {
+    if (!agnRes.ok) return agnRes;
+    if (agnRes.value.totalWatts > 0) {
       for (const p of agnRes.value.parts) {
         parts.push({
           ...p,
@@ -250,7 +252,7 @@ export function webTakes(
   const z = Math.max(0, r.redshiftZ ?? 0);
   const pathCm = (r.target === 'galaxy' ? 10 * KPC : 2000 * KPC);
   const tauV = r.target === 'galaxy' ? (r.galaxyParams?.dust ?? 0.5) * 0.45 : 1e-4;
-  const nHCol = r.target === 'galaxy' ? tauV / 4.88e-22 : 1e19;
+  const nHCol = r.target === 'galaxy' ? tauV / TAU_V_PER_H : 1e19;
 
   const meanTau = integrateBandMean(band, nuHz => {
     const d = dustOptics(nuHz);

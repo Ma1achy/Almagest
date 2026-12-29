@@ -1,3 +1,5 @@
+import type { AnswerFault, Take } from '../../../universe/address/faces';
+import { askSpectrum } from './inspect/spectrum';
 import type { LightFault } from '../../../core/physics/light/spectrum/fault';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
@@ -10,6 +12,9 @@ import { twelveBandRow, showcaseTwelveBands, familyTwelveBandMatrix } from './in
 
 export type VerbAnswerFault = { readonly kind: 'usage'; readonly say: string };
 
+export type SpectrumFault = AnswerFault | VerbAnswerFault;
+export type SpectrumAsk = LightVerbAsk & { readonly take: Take };
+
 export interface LightVerbAsk {
   readonly args: readonly string[];
   readonly flags: Readonly<Record<string, string>>;
@@ -19,9 +24,19 @@ export interface LightVerbAsk {
   readonly address: string | null;
 }
 
-function parseBandFlag(flagText: string | undefined): Result< readonly SpectralBand[], LightFault> {
+export function parseBandFlag(flagText: string | undefined): Result< readonly SpectralBand[], LightFault> {
   if (!flagText || !flagText.trim()) return succeeded(TWELVE_BANDS);
-  const spec = flagText.trim();
+  const spec = flagText.trim().toLowerCase();
+  if (spec.includes(',')) {
+    const bands = [];
+    for (const item of spec.split(',')) {
+      if (!item.trim()) return failed({ kind: 'invalid-address', address: spec, why: 'choose a band after each comma' });
+      const selected = parseBandFlag(item);
+      if (!selected.ok) return selected;
+      bands.push(...selected.value);
+    }
+    return succeeded(bands);
+  }
   if (spec.endsWith('um')) {
     const nums = spec.slice(0, -2).split('..').map(Number);
     if (nums.length === 2) {
@@ -49,9 +64,12 @@ function parseBandFlag(flagText: string | undefined): Result< readonly SpectralB
   return byName.ok ? succeeded([byName.value]) : byName;
 }
 
-export async function askLightVerb(
-  ask: LightVerbAsk,
-): Promise<Result<unknown, VerbAnswerFault>> {
+export async function askLightVerb(ask: LightVerbAsk | SpectrumAsk): Promise<Result<unknown, SpectrumFault>> {
+  if ('take' in ask) {
+    const bands = parseBandFlag(ask.flags.band);
+    if (!bands.ok) return failed({ kind: 'usage', say: sayLightFault(bands.error) });
+    return askSpectrum(ask, bands.value);
+  }
   const [action = 'showcase', targetArg] = ask.args;
   const target = targetArg ?? ask.address ?? 'sample:galaxy:milky_way';
   const opts: ResolveOptions = { seed: ask.seed, how: ask.how };
@@ -77,7 +95,7 @@ export async function askLightVerb(
     if (!bands.ok) return failed({ kind: 'usage', say: sayLightFault(bands.error) });
     const list = [];
     for (const b of bands.value) {
-      const t = takes(target, b, opts);
+      const t = takes(target, ask.moment, b, opts);
       if (!t.ok) return failed({ kind: 'usage', say: sayLightFault(t.error) });
       list.push(t.value);
     }
@@ -86,7 +104,7 @@ export async function askLightVerb(
 
   if (action === 'balance') {
     const inc = TWELVE_BANDS.map(b => ({ band: b, incidentWatts: b.id === 'visible' ? 1000 : 0 }));
-    const bal = keepEnergy(target, inc, opts);
+    const bal = keepEnergy(target, inc, { ...opts, moment: ask.moment });
     return bal.ok ? succeeded(bal.value) : failed({ kind: 'usage', say: sayLightFault(bal.error) });
   }
 

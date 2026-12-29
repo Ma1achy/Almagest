@@ -4,9 +4,15 @@ export default {
   id: 'ages',
   name: 'Ages',
   ticket: 'ages',
+  reads: ['ages'],
+  gives: {
+    ages: { open: async (_take, universe) => (await import('./catalogue')).catalogueAges(universe) },
+  },
   verbs: [{
-    name: 'ages', calculates: true, words: '[now [body]|at GYR [body]|galaxy [GYR]|seen GALAXY]', inputs: 'action', actions: { now: [0, 1], at: [1, 2], galaxy: [0, 1], seen: [1, 1] }, example: 'ages galaxy',
-    help: 'How old the visited star, one of its worlds or this galaxy is, how it stands so many billion years from now, the dates of its life, and another galaxy as its light shows it here',
+    name: 'ages', calculates: true, words: '[now [BODY]|at GYR [BODY]|place ADDRESS|universe|galaxy [GYR]|seen GALAXY]',
+    inputs: 'action', actions: { now: [0, 1], at: [1, 2], place: [1, 1], universe: [0, 0], galaxy: [0, 1], seen: [1, 1] }, example: 'ages place 9/-7/7/-12/1',
+    flags: { moment: 'universe clock ticks for place or universe', mode: 'everywhere, light-running or light-stopped for seen', stopped: 'universe clock ticks where light stopped' },
+    help: 'Read the age of a star, world or galaxy at the clock or some billion years from now. Read another galaxy by the light that reaches here.',
     answer: async ask => (await import('./verb')).agesAsked(ask),
   }],
 } satisfies Plug;

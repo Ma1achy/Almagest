@@ -75,6 +75,13 @@ export const TAGS: readonly Tag[] = [
 const BY_ID = new Map(TAGS.map(t => [t.id, t]));
 export const tagOf = (id: string): Tag | undefined => BY_ID.get(id);
 export function tagsOf(x: Thing): { id: string; may?: true }[] { return TAGS.flatMap(t => { const a = t.test(x); return a ? [{ id: t.id, ...a === 'may' && { may: true as const } }] : []; }); }
+
+const structuralFeatures = new Set(['rings', 'bright-rings', 'moons', 'many-moons', 'planets']);
+export function bodyTags(body: Body, system: StarSystem, how: Common): readonly string[] {
+  const of = body.kind === 'star' || body.kind === 'comet' ? body.kind : 'world';
+  return TAGS.filter(tag => (tag.family === 'kind' || tag.family === 'form' || tag.family === 'star' || tag.family === 'conditions' || structuralFeatures.has(tag.id))
+    && tag.test({ of, body, system, how }) === true).map(tag => tag.id);
+}
 const SAME: Readonly<Record<string, string>> = { hot: 'warmth', mild: 'warmth', cold: 'warmth', airless: 'air', 'thick-air': 'air', 'light-pull': 'pull', 'heavy-pull': 'pull', 'two-suns': 'suns', 'many-suns': 'suns' };
 const ALONE = new Set(['forests', 'many-arms', 'ring-galaxy', 'dwarf-galaxy', 'double-planet', 'fed', 'dead-sun', 'locked', 'short-day']);
 export const groupOf = (t: Tag): string => SAME[t.id] ?? (t.family === 'has' || t.family === 'peoples' || ALONE.has(t.id) ? t.id : t.family);

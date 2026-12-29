@@ -4,7 +4,7 @@ import { publish } from '../../../src/session/sky/answer';
 import { SkySearch } from '../../../src/session/sky/search';
 import { pickRows } from '../../../src/universe/catalogue/entries';
 import { FlatCatalogue, type FlatChange } from '../../../src/universe/catalogue/rows';
-import { Found } from '../../../src/universe/catalogue/found';
+import { Found } from '../../../src/universe/catalogue/light/found';
 import { HOME } from '../../../src/universe/address/home';
 import { ENTRY_BYTES, type FarEntries, type Vec3 } from '../../../src/universe/interface';
 import { TODAY } from '../../../src/universe/time/now';

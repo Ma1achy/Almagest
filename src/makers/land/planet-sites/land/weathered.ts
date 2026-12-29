@@ -1,3 +1,4 @@
+import { exp } from '../../../../core/math/det';
 import { crustOf } from '../../terrain/history/crust';
 import { SPOT } from '../../terrain/history/conditions.ts';
 import { historyOf, live } from '../../terrain/history/index.ts';
@@ -24,7 +25,7 @@ export function weathered(w: Climate, years = 1e8): Weathered {
     const rock = crust ? { ...STONES[name], iron: crust.shares.Fe } : STONES[name];
     const past = historyOf(w, rock, years), colours = palette(w, rock);
     for (const z of HEIGHT) for (const sand of SAND) for (const slope of SLOPE) {
-      const s = live(w, rock, { ...SPOT, z, sand, slope, gx: 0, gy: 0 }, past, colours), loose = 1 - Math.exp(-get(s, 'cover') / 0.03), moving = loose * get(s, 'ripH'), dust = (1 - moving) * get(s, 'dust');
+      const s = live(w, rock, { ...SPOT, z, sand, slope, gx: 0, gy: 0 }, past, colours), loose = 1 - exp(-get(s, 'cover') / 0.03), moving = loose * get(s, 'ripH'), dust = (1 - moving) * get(s, 'dust');
       out[i++] = (1 - loose) * (1 - dust); out[i++] = dust; out[i++] = moving; out[i++] = get(s, 'stones');
     }
   }

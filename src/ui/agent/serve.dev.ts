@@ -2,18 +2,20 @@ import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
 import { selectedView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
 import { attemptAsync } from '../../core/result';
-import { seconds } from '../../universe/time/clock';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { plugs } from '../../session/plug/cards';
-import type { Live, VerbAsk } from '../../session/plug/contract';
+import type { Live } from '../../session/plug/contract';
+import type { AgentRequest } from '../../session/agent-tools/visit';
+import type { MeasureRequest } from '../../session/profile/measure';
 import { facesFor } from '../../session/plug/faces';
 import { isOn, sayFault, verbNamed, viewNamed } from '../../session/plug/register';
 import type { BareSteer } from '../../app/flight/steer';
 import * as moves from '../flight/moves.dev';
 import { settled, settledOrFail, turnOf, type Waits } from './settled.dev';
-import { keep } from '../page/actions-verbs.dev';
+import { keep } from './history.dev';
+import { agentVisit } from './tools.dev';
 import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
 import { askApart } from './apart.dev';
@@ -30,7 +32,7 @@ export function placeOf(session: BareSession) {
 
 function state(session: BareSession) {
   const { camera, debug, travel } = session;
-  return { view: selectedView(session), seconds: seconds(session.clock.now), uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, debug,
+  return { view: selectedView(session), seconds: session.clock.seconds, uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, debug,
     camera: { widthPx: camera.width, heightPx: camera.height, ...moves.poseOf(session) },
     system: travel ? { body: travel.target || null, bodies: travel.targets.map(b => b.id) } : null };
 }
@@ -94,7 +96,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
       const { numbers, host: { stats }, answer } = flat;
       const chosen = Object.entries(answer?.reading.chosen ?? {}).map(([level, count]) => [`chosen.${level}`, count] as const);
       return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
-        frame: stats.frame, seconds: seconds(session.clock.now), ...Object.fromEntries(chosen) };
+        frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
     failure: () => flat.numbers.error,
     ms: () => flat.seenMs,
@@ -103,7 +105,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
   };
 }
 
-const pageHost = { state, frameCounts, placeOf, showView, withinS, lateMs };
+const pageHost = { frameCounts, placeOf, showView, withinS, lateMs };
 
 async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, steer: Steers) {
   const { name, args, flags } = ask;
@@ -111,8 +113,10 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = obs ? commonIn(obs) : NONE, { plug, card } = found;
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
-  const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: VerbAsk = { args, flags, how, seed, moment: session.clock.now, address: placeOf(session).address,
+  const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: placeOf(session).address,
     live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, { seed, how })(plug),
+    get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
+    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
   const told = await (card.calculates && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));

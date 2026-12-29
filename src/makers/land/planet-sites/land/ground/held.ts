@@ -1,3 +1,4 @@
+import { hypot, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
@@ -24,13 +25,14 @@ const grounds = new BoundedMap<string, Map<number, Held>>(12), samples = new Wea
 export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
 export let heldCount = 0;
 const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
-const place = (p: At) => ((p.face * 32 + p.level) * 2 ** 21 + p.i) * 2 ** 21 + p.j;
+const POW21 = two(21), POW42 = two(42);
+const place = (p: At) => ((p.face * 32 + p.level) * POW21 + p.i) * POW21 + p.j;
 const SOILS = CELLS / 4 + 1;
-const isFace = (k: number) => k % (32 * 2 ** 42) === 0;
-const placed = (name: number): At => ({ face: Math.floor(name / (32 * 2 ** 42)), level: Math.floor(name / 2 ** 42) % 32, i: Math.floor(name / 2 ** 21) % 2 ** 21, j: name % 2 ** 21 });
+const isFace = (k: number) => k % (32 * POW42) === 0;
+const placed = (name: number): At => ({ face: Math.floor(name / (32 * POW42)), level: Math.floor(name / POW42) % 32, i: Math.floor(name / POW21) % POW21, j: name % POW21 });
 function widthsAway(name: number, from: Vector3) {
   const { face, level, i, j } = placed(name), middle = direction(face, nodeAt(level, (i + .5) * CELLS), nodeAt(level, (j + .5) * CELLS));
-  return Math.hypot(...middle.map((x, k) => x - from[k]!)) * 2 ** level;
+  return hypot(middle[0] - from[0], middle[1] - from[1], middle[2] - from[2]) * two(level);
 }
 function makeRoom(all: Map<number, Held>, much: number) {
   const from = feet.get(all), names = [...all.keys()].filter(k => !isFace(k));
@@ -91,7 +93,7 @@ function finest(key: string, d: Vector3): { found: Held; x: number; y: number } 
   feet.set(all, d);
   let found: Held | undefined, x = 0, y = 0;
   for (let level = 0; level <= DEEP; level++) {
-    const n = 2 ** level, X = (u + 1) / 2 * n, Y = (v + 1) / 2 * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), at = place({ face, level, i, j }), p = all.get(at);
+    const n = two(level), X = (u + 1) / 2 * n, Y = (v + 1) / 2 * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), at = place({ face, level, i, j }), p = all.get(at);
     if (p) { found = p; x = (X - i) * p.cells + p.edge; y = (Y - j) * p.cells + p.edge; }
   }
   return found ? { found, x, y } : null;
@@ -108,8 +110,9 @@ export function soilOf(
   list: ReturnType<typeof listOf>,
 ): Soil {
   if (names[0] === PAINTED) {
+    const r = share[0]! / 255, g = share[1]! / 255, b = share[2]! / 255;
     return {
-      sent: [(share[0]! / 255) ** 2, (share[1]! / 255) ** 2, (share[2]! / 255) ** 2],
+      sent: [r * r, g * g, b * b],
       water: water / 255,
     };
   }

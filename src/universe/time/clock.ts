@@ -25,6 +25,7 @@ const shifted = (m: bigint, by: number) => by >= 0 ? m << BigInt(by) : m >> BigI
 const floorDiv = (a: bigint, b: bigint) => { const q = a / b; return a < 0n && q * b !== a ? q - 1n : q; };
 
 export function steps(seconds: number): bigint { const [m, e] = whole(seconds); return shifted(m, e + PART); }
+export const nearestSteps = (lengthS: number): bigint => rounded(scaled(lengthS, 1));
 export const seconds = (length: bigint) => Number(length) / det.two(PART);
 
 export const fromUnixMs = (ms: number): Moment => moment(floorDiv(steps(ms - ZERO_UNIX_MS), 1000n));
@@ -71,6 +72,7 @@ export function validMoment(text: unknown): text is string {
 }
 
 export class UniverseClock {
+  get seconds() { return seconds(this.now); }
   private current: Moment;
   private pace = 0;
   private elapsed = 0;

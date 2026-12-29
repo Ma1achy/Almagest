@@ -3,7 +3,7 @@ import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mat3ToQuat, quatSlerp, quatToRowMajorCam } from '../../../../core/physics/frames/rotation';
 import { broken } from '../../../../core/result';
 import { CAMERA } from './defaults';
-import { above, onGround } from '../../../simulate/solid/ground-contact';
+import { above, onGround } from '../../../simulate/solid/ground/contact';
 import { positionAt, convert, sameFrame, separationPc, settle, type FramePosition } from '../../../../core/physics/frames/coordinates';
 
 export const CAMERA_RESPONSE_SEC = 0.085;

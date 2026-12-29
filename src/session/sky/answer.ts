@@ -1,4 +1,4 @@
-import type { Found, Held, Look } from '../../universe/catalogue/found';
+import type { Found, Held, Look } from '../../universe/catalogue/light/found';
 import type { FarEntries, Vec3 } from '../../universe/interface';
 import type { Seen } from '../../universe/sky/index';
 

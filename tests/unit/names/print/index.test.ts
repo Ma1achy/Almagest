@@ -4,7 +4,7 @@ import { dress, read, readFile, readPrint } from '../../../../src/names/picture/
 import { encodePng, decodePng, type Picture } from '../../../../src/names/picture/png';
 import { fromLayers, layersOf, placeHash, WORLD, type PlaceRecord } from '../../../../src/names/place/index';
 import { drawable } from '../../../../src/names/print/font';
-import { OFFERED, print, type Design } from '../../../../src/names/print/index';
+import { OFFERED, print, printLabel, type Design } from '../../../../src/names/print/index';
 import { encodeQr, type Matrix } from '../../../../src/names/print/qr';
 import { readQr } from '../../../../src/names/print/qr-read';
 import { grey, type Grey } from '../../../../src/names/print/see';
@@ -65,5 +65,14 @@ describe('codes that can be seen', () => {
     expect(await readPng(out)).toEqual({ from: 'text', record: r, missing: [] });
     expect(await readPng(valueOf(await encodePng(q)))).toEqual({ from: 'transparency', record: r, missing: [] });
     expect(valueOf(await dress(new Uint8Array(100), { record: r, hidden: true }))).toBeNull();
+  });
+  it('prints QR codes without needing a dot-strip core and formats labels with date and changes', () => {
+    const p = ground(640, 400);
+    const link = BASE + valueOf(placeHash(places[0]!));
+    const printedQr = valueOf(print({ w: p.width, h: p.height, data: p.data }, { design: 'qr', name: printLabel('Lantern Reach', '2026-12-29', 2), link }));
+    const lum = valueOf(grey(printedQr.data, printedQr.w, printedQr.h));
+    expect(readQr(lum)).toBe(link);
+    expect(printLabel('Lantern Reach', '2026-12-29', 2)).toBe('Lantern Reach - 2026-12-29 - 2 CHANGES');
+    expect(print({ w: p.width, h: p.height, data: p.data }, { design: 'edge', name: 'No Core' })).toMatchObject({ ok: false, error: { kind: 'strip' } });
   });
 });

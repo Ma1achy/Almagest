@@ -8,7 +8,7 @@ import { HOME, STARTS } from '../../../../src/session/universe';
 import scenes from '../../../../src/universe/scenes.json';
 import type { Address, Wish } from '../../../../src/universe/interface';
 import { StarField } from '../../../../src/search/distance/far';
-import { Finder, specOf } from '../../../../src/search/find';
+import { Finder, specOf } from '../../../../src/search/find/match';
 import { numberOf } from '../../../../src/names/number';
 import { packStar, unpackStar } from '../../../../src/names/saving/pack';
 import { drawnSeed, galaxySeed, placeOf, starPlace, starSeed, wordOf, type StarPlace } from '../../../../src/universe/address/index';

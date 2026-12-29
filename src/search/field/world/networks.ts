@@ -14,9 +14,9 @@ import { evaluateSystemSpaceWorks } from '../../../makers/built/space-works';
 import { broken } from '../../../core/result';
 import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
 import { entries, log, share, type Field } from '../../field.ts';
-import type { FieldSite } from '../site';
+import type { FieldHost, FieldSite } from '../site';
 
-const cachedByHost = new WeakMap<object, WorldInfrastructure | null>();
+const cachedByHost = new WeakMap<FieldHost, WorldInfrastructure | null>();
 
 function infrastructureForSite(site: FieldSite): WorldInfrastructure | null {
   const body = site.body();
@@ -26,14 +26,14 @@ function infrastructureForSite(site: FieldSite): WorldInfrastructure | null {
   const rarity = site.source.how.peoples;
   if (rarity <= 0) return null;
 
-  const cached = cachedByHost.get(body);
+  const cached = cachedByHost.get(site.host);
   if (cached !== undefined) return cached;
 
   const land = site.land();
   const planet = site.planet();
   const living = site.living();
   if (!land || !planet || planet.giant || !living) {
-    cachedByHost.set(body, null);
+    cachedByHost.set(site.host, null);
     return null;
   }
 
@@ -46,7 +46,7 @@ function infrastructureForSite(site: FieldSite): WorldInfrastructure | null {
     woods: hasPlants(planet),
   });
   if (!causes) {
-    cachedByHost.set(body, null);
+    cachedByHost.set(site.host, null);
     return null;
   }
 
@@ -79,7 +79,7 @@ function infrastructureForSite(site: FieldSite): WorldInfrastructure | null {
   } : {});
   if (!built.ok && built.error.kind !== 'absent-on-world') return broken(`infrastructure of ${body.id}: ${built.error.kind}`);
   const infra = built.ok ? built.value : null;
-  cachedByHost.set(body, infra);
+  cachedByHost.set(site.host, infra);
   return infra;
 }
 

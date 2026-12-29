@@ -23,6 +23,12 @@ export interface WindStarInput {
   readonly flareActivity?: number;
 }
 
+export const noStellarWind: StellarWindSample = {
+  distanceM: 0, distanceAu: 0, speedKmS: 0, radialVelocityMs: [0, 0, 0], protonDensityCm3: 0,
+  fieldVectorNt: [0, 0, 0], fieldMagnitudeNt: 0, dynamicPressurePa: 0,
+  temperatureK: 0, gustFactor: 0, cmeActive: false, stormDrive: 0,
+};
+
 // source: Parker 1958 ApJ 128, 664 & Wood et al. 2005 ApJL 628, L143 young-star wind scaling + src/kinds/cosmos/aurora/magnetism.ts windAt
 export function stellarWindAt(
   star: WindStarInput,

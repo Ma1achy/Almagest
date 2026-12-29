@@ -10,10 +10,11 @@ import type { BareSession } from '../../session/index';
 export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
   const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
   const fields = query.get('field');
-  if (fields) void import('../../search/field/list.dev').then(({ chooseFields }) => {
-    const result = chooseFields(fields);
+  let choseView = false;
+  if (fields) void import('../../ui/commands/fields.dev').then(({ showFields }) => {
+    if (choseView) return;
+    const result = showFields(session, fields);
     if (!result.ok) { message.textContent = result.error.message; return; }
-    debug.fields = result.value;
     session.markDirty();
   })
     .catch((error: unknown) => { message.textContent = String(error); });
@@ -78,12 +79,13 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     };
     options = viewOptions(viewsOn(session.obs));
     fill();
-    if (wanted && !known) show(wanted);
+    if (wanted && !known && !choseView) show(wanted);
   }), 'The views of the systems could not be loaded');
   debug.fillCells = query.get('fill') === '1';
-  list.onchange = () => { show(list.value); };
+  const chooseView = (name: string) => { choseView = true; show(name); };
+  list.onchange = () => { chooseView(list.value); };
   search.oninput = fill;
-  search.onkeydown = event => { if (event.key === 'Enter' && list.options[0] && !list.options[0].disabled) { show(list.options[0].value); fill(); } };
+  search.onkeydown = event => { if (event.key === 'Enter' && list.options[0] && !list.options[0].disabled) { chooseView(list.options[0].value); fill(); } };
   beside.onchange = () => { split.hidden = !beside.value; session.markDirty(); };
   split.hidden = true;
   bar.append(search, list, strength, beside, split);

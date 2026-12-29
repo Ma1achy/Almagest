@@ -14,7 +14,7 @@ import { nowIn, TODAY } from '../../../../src/universe/time/now';
 import type { Call, Post } from '../../../../src/universe/web/pool';
 import { keyOf } from '../../../../src/universe/rows';
 import { pickRows } from '../../../../src/universe/catalogue/entries';
-import { FADE_IN_MS, goalDepth, stillDeep } from '../../../../src/universe/catalogue/found';
+import { FADE_IN_MS, goalDepth, stillDeep } from '../../../../src/universe/catalogue/light/found';
 import { magnitudeR, searchDepthR } from '../../../../src/universe/address/field-survey';
 import { nmgyOfMagnitude } from '../../../../src/universe/units';
 import { LIST_BYTES } from '../../../../src/universe/sky/budget';

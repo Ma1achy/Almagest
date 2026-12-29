@@ -1,6 +1,6 @@
 import { axes } from '../../../core/physics/orbits/conic';
 import { along, eccentricAnomaly } from '../../../core/physics/orbits/ellipse';
-import { add, cross, dot, len, TAU, unit } from '../../../core/math/vec';
+import { add, cross, dot, len, scale, TAU, unit } from '../../../core/math/vec';
 import { broken } from '../../../core/result';
 import { phase, rate, type Moment, type Rate } from '../../time/clock';
 import { turn } from '../../../core/math/det';
@@ -18,8 +18,27 @@ export function rateOf(s: StarSystem, id: string): Rate {
 }
 export const phaseOf = (s: StarSystem, id: string, o: Orbit, t: Moment) => share(phase(t, rateOf(s, id)) + o.phase);
 
+function relativePlace(s: StarSystem, id: string, about: string, orbit: Orbit, t: Moment): Vector3 {
+  return along(orbit, eccentricAnomaly(phaseOf(s, id, orbit, t), orbit.e), orbitAxes(s, about, orbit));
+}
+
+function worldReflex(s: StarSystem, t: Moment): Map<string, Vector3> {
+  const groups = new Map<string, { momentKgM: Vector3; massKg: number }>();
+  for (const twin of s.bodies) {
+    if (!twin.twin || !twin.about || !twin.orbit) continue;
+    const primary = bodyOf(s, twin.about);
+    if (!primary?.about || !primary.orbit) continue;
+    const relativeM = relativePlace(s, twin.id, primary.id, twin.orbit, t);
+    const group = groups.get(primary.id) ?? { momentKgM: [0, 0, 0], massKg: primary.mass };
+    groups.set(primary.id, { momentKgM: add(group.momentKgM, relativeM, twin.mass), massKg: group.massKg + twin.mass });
+  }
+  // source: the centre of mass is the mass-weighted average of the positions
+  return new Map(Array.from(groups, ([id, group]) => [id, scale(group.momentKgM, -1 / group.massKg)]));
+}
+
 export function places(s: StarSystem, t: Moment): Map<string, Vector3> {
   const out = new Map<string, Vector3>(), inPair = new Map(s.pairs.flatMap(p => p.members.map(m => [m, p] as const)));
+  const reflex = worldReflex(s, t);
   const find = (id: string, deep = 0): Vector3 => {
     const had = out.get(id);
     if (had) return had;
@@ -31,8 +50,10 @@ export function places(s: StarSystem, t: Moment): Map<string, Vector3> {
       at = add(find(of.id, deep + 1), way, id === a ? -mb / (ma + mb) : ma / (ma + mb));
     } else {
       const about = own?.about ?? pair?.about, o = own?.orbit;
-      if (about) at = o ? add(find(about, deep + 1), along(o, eccentricAnomaly(phaseOf(s, id, o, t), o.e), orbitAxes(s, about, o))) : find(about, deep + 1);
+      if (about) at = o ? add(find(about, deep + 1), relativePlace(s, id, about, o, t)) : find(about, deep + 1);
     }
+    const shift = reflex.get(id);
+    if (shift) at = add(at, shift);
     out.set(id, at);
     return at;
   };

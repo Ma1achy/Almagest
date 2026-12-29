@@ -10,7 +10,7 @@ import { cellOf, packGalaxy, shellOf, SIGNS, unpackGalaxy } from '../../../src/n
 import { REAL } from '../../../src/names/saving/real';
 import { why } from '../../../src/names/saving/refuse';
 import { worldKind, type StarAt } from '../../../src/names/place/where';
-import { specOf } from '../../../src/search/find';
+import { specOf } from '../../../src/search/find/match';
 import { SCENARIO_BY_ID } from '../../../src/makers/cosmos/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import type { Address, Vec3 } from '../../../src/universe/interface';
@@ -36,6 +36,15 @@ describe('numbers', () => {
   it('a star\'s number holds its place in the galaxy and a body', () => {
     for (const at of [[0, 0, 0, 0, 0], [0, 0, 0, 0, 47999], [3, -2, 0, 1, 12], [15, -104857, 98000, -20000, 5000]] as const) for (const body of [undefined, 'A', 'A2', 'A2-c', 'AB12', 'Ad3', 'Bc1']) {
       expect(readNumber(numberOf({ galaxy: HOME, star: star(1, { in: at }), ...body ? { body } : {} })!)).toEqual({ galaxy: HOME, star: at, ...body ? { body } : {} });
+    }
+  });
+  it('reads the same body number in any case, including dwarf, comet and moon letters', () => {
+    const at = [3, -2, 0, 1, 12] as const;
+    for (const body of ['AIL', 'AB12', 'Ad3', 'AD3', 'Bc1', 'BC1', 'A2-c']) {
+      const number = numberOf({ galaxy: HOME, star: star(1, { in: at }), body })!;
+      for (const spelling of [number.toLowerCase(), number.toUpperCase()]) {
+        expect(readNumber(spelling), spelling).toEqual({ galaxy: HOME, star: at, body });
+      }
     }
   });
   it('catches every wrong sign and every swap of neighbours', () => {

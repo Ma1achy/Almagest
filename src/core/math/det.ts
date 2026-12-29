@@ -4,6 +4,7 @@ const LN2_A = 0.693147180369123816490, LN2_B = 1.90821492927058770002e-10;
 const LOG2_E = 1.4426950408889634;
 
 export function two(k: number): number {
+  if (Number.isNaN(k)) return NaN;
   if (k < -1022) return k < -1074 ? 0 : two(k + 54) * 5.551115123125783e-17;
   if (k > 1023) return Infinity;
   u32[HI] = (k + 1023) << 20;
@@ -30,6 +31,14 @@ export function exp(x: number) {
   if (x > 709.782712893384) return Infinity;
   const k = Math.round(x * LOG2_E);
   return scaleExp((x - k * LN2_A) - k * LN2_B, k);
+}
+export function pow2(x: number) {
+  if (x < -1075) return 0;
+  if (x >= 1024) return Infinity;
+  const k = Math.round(x);
+  if (x === k) return two(k);
+  const f = x - k;
+  return scaleExp(f * LN2_A + f * LN2_B, k);
 }
 // source: x log(10) = k log(2) + (x - k log10(2)) log(10), log10(2) split after 34 binary places.
 export function pow10(x: number) {
@@ -74,7 +83,17 @@ export function log1p(x: number) {
   const lost = x > 1 ? 1 - (sum - x) : x - (sum - 1);
   return log(sum) + lost / sum;
 }
-export const pow = (x: number, y: number): number => x === 0 ? 0 : exp(y * log(x));
+export function pow(x: number, y: number): number {
+  if (y === 0) return 1;
+  if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+  if (x === 0) return y < 0 ? Infinity : 0;
+  if (x < 0) {
+    if (!Number.isInteger(y)) return NaN;
+    const magnitude = exp(y * log(-x));
+    return Math.abs(y) % 2 === 1 ? -magnitude : magnitude;
+  }
+  return exp(y * log(x));
+}
 export const positivePower = (x: number, y: number) => x <= 0 ? 0 : pow(x, y);
 // source: linear interpolation of the base-two exponent, Halley's method twice, then Newton's method.
 export function cbrt(x: number): number {

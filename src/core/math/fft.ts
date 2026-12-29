@@ -6,7 +6,7 @@ type Plan = { swaps: number[]; cos: Float64Array; sin: Float64Array };
 const plans = new Map<number, Plan>();
 
 export function radixTwoLength(n: number) {
-  return Number.isSafeInteger(n) && n >= 1 && n <= 2 ** 31 && (n & (n - 1)) === 0;
+  return Number.isSafeInteger(n) && n >= 1 && n <= 0x80000000 && (n & (n - 1)) === 0;
 }
 
 function plan(n: number): Plan {

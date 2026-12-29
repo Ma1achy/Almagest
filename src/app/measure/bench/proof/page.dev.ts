@@ -1,9 +1,9 @@
 import { broken } from '../../../../core/result';
-import type { PageAsk } from '../../../../ui/page/verbs.dev';
+import { type MeasureAsk } from '../../visit.dev';
 import { frameCounts } from '../../../../ui/agent/serve.dev';
 import { settled } from '../../../../ui/agent/settled.dev';
 
-export async function opening(ask: PageAsk) {
+export async function opening(ask: MeasureAsk) {
   const { session, waits, request } = ask;
   if (!session.held) {
     const ready = await settled(session, waits, Number(request.flags.within ?? 60) * 1000);
@@ -16,7 +16,7 @@ export async function opening(ask: PageAsk) {
   return evidence;
 }
 
-export async function picture({ session, waits, request }: PageAsk) {
+export async function picture({ session, waits, request }: MeasureAsk) {
   const { look, resume, stop } = await import('../../../../ui/agent/frames/data.gpu');
   const already = session.held;
   try {

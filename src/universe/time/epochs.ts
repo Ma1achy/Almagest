@@ -1,4 +1,4 @@
-import { defaultCosmology } from '../../core/physics/cosmology';
+import { defaultCosmology, firstLightRedshift } from '../../core/physics/cosmology';
 import type { Cosmology } from '../interface';
 import { FURTHEST_GYR } from './limit';
 
@@ -12,5 +12,5 @@ export const COSMOLOGY: Cosmology = {
   a: etaMpc => 1 / (1 + cosmos.redshiftAtEtaMpc(etaMpc)),
   age: scale => cosmos.ageGyr(1 / scale - 1),
   growth: scale => cosmos.growth(1 / scale - 1),
-  etaNow: todayMpc, chiMax: cosmos.comovingMpc(1090),
+  etaNow: todayMpc, chiMax: cosmos.comovingMpc(firstLightRedshift),
 };

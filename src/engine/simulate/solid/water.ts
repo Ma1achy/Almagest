@@ -1,4 +1,4 @@
-import type { Ground } from './ground';
+import type { Ground } from './ground/triangles';
 import { along, dot, len, mul, type Vector3 } from './geometry/vec';
 
 export interface WaterFace { distanceM: number; at: Vector3; normal: Vector3; fromBelow: boolean }

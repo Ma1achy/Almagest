@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { LEAST_DEPTH } from '../../../../src/universe/catalogue/found';
+import { LEAST_DEPTH } from '../../../../src/universe/catalogue/light/found';
 import { KNOTS } from '../../../../src/universe/interface';
-import { UnfoundLight, type SearchProgress } from '../../../../src/universe/catalogue/unfound';
+import { UnfoundLight, type SearchProgress } from '../../../../src/universe/catalogue/light/unfound';
 
 const WAVES = [.65, .55, .45], AREA = 1e6;
 const made = () => { const asked: number[] = []; return { asked, sky: new UnfoundLight(m => { asked.push(m); return Promise.resolve(new Float32Array(8 * KNOTS.length).fill(1e7 * 10 ** (-.1 * (m - 11)))); }, () => {}) }; };

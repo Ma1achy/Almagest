@@ -31,7 +31,6 @@ export function birthRecordFromHostDisc(disc: HostDiscState): Birth {
   return {
     kind,
     params: { ...BASE, ...disc.youngDiscParams },
-    ...(kind === 'main' ? { flow: 'trio' as const, blur: 4.5 } : kind === 'giants' ? { flow: 'giants' as const } : disc.infall.active ? { flow: 'fed' as const } : {}),
     streams,
     planets: disc.gaps.length > 0,
     lum,

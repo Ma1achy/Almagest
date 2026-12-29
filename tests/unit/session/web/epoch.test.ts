@@ -19,7 +19,7 @@ it('opens and streams the same epoch and galaxy causes', async () => {
   const today = { seed, ...opened.near.key }, there = { ...today, now, causes: galaxiesOf(how) };
   expect(webTileName(there)).not.toBe(webTileName(today));
   expect(webTileName(there)).not.toBe(webTileName({ ...there, causes: undefined }));
-  expect(webTile(there).rows).toEqual(opened.near.rows);
+  expect(valueOf(webTile(there)).rows).toEqual(opened.near.rows);
 });
 
 it('gets coarse populations from the same epoch and galaxy causes', () => {

@@ -1,6 +1,6 @@
 import { lightSpeedUmS } from '../../../../../core/physics/constants';
 import type { Result } from '../../../../../core/result';
-import { nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
+import { TAU_V_PER_H, nuOfUm, umOfNu } from '../../../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../../../universe/time/clock';
 import dustIr from '../../../../cosmos/galaxy/physics/data/light/dust-ir.json';
 import { DUST_BETA, dustOptics } from '../../../../../core/physics/light/spectrum/opacity';
@@ -23,7 +23,7 @@ import {
 import type { DustCloudRecord } from '../../records';
 
 // source: Draine & Li 2007 absorbed power per H at U = 1 (4.47e-24 erg/s) over tau_V per H (4.88e-22 cm^2), matching spectrum/passband.ts P1_PER_TAU.
-const P1_PER_TAU_ERG_S_CM2 = 4.47e-24 / 4.88e-22;
+const P1_PER_TAU_ERG_S_CM2 = 4.47e-24 / TAU_V_PER_H;
 const LAMBDA_LN = dustIr.lambdaUm.map(Math.log);
 const Q_PAH_DEFAULT = Math.max(0, dustIr.qPAH.indexOf(0.025));
 

@@ -1,9 +1,18 @@
 import { attempt, attemptAsync, failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { PlaceRecord } from '../place';
+import type { UniverseSave } from '../saving/write';
+import { markDoor, readDoor, type DoorReading } from './doors/codec';
+import type { PrintDoor } from './gives';
 import { dress, markFile, type Dress, MOST_PIXELS, readFile, type Answer, type Picture } from './index';
 
-export type Ask = { id: number } & ({ do: 'mark'; picture: Picture; record: PlaceRecord | null } | { do: 'dress'; file: ArrayBuffer; how: Dress } | { do: 'read'; file: ArrayBuffer; effort?: 0 | 1 });
-export type Reply = { id: number } & ({ progress: number } | { file: ArrayBuffer | null } | { answer: Answer | null } | { error: string });
+export type Ask = { id: number } & (
+  | { do: 'mark'; picture: Picture; record: PlaceRecord | null }
+  | { do: 'dress'; file: ArrayBuffer; how: Dress }
+  | { do: 'read'; file: ArrayBuffer; effort?: 0 | 1 }
+  | { do: 'mark-door'; file: ArrayBuffer; save: UniverseSave; hidden?: boolean; print?: PrintDoor }
+  | { do: 'read-door'; file: ArrayBuffer; effort?: 0 | 1 }
+);
+export type Reply = { id: number } & ({ progress: number } | { file: ArrayBuffer | null } | { answer: Answer | null } | { door: DoorReading | null } | { error: string });
 type Scope = { WorkerGlobalScope?: unknown; postMessage(m: Reply, t: Transferable[]): void; onmessage: ((e: MessageEvent<Ask>) => void) | null };
 
 type DecodeFault = { kind: 'bitmap' | 'pixels'; cause: unknown } | { kind: 'canvas' | 'oversize' };
@@ -28,24 +37,41 @@ async function decode(file: Uint8Array): Promise<Result<Picture, DecodeFault>> {
   } finally { b.close(); }
 }
 
+function decodeErrorMessage(kind: DecodeFault['kind']): string {
+  switch (kind) {
+    case 'oversize': return 'The picture is too large';
+    case 'bitmap': return 'The picture could not be opened';
+    case 'canvas': case 'pixels': return 'The browser could not read the picture';
+    default: return unhandled(kind);
+  }
+}
+
 export async function answer(q: Ask, post: (m: Reply, t?: Transferable[]) => void): Promise<void> {
   const id = q.id;
-  if (q.do === 'read') {
+  if (q.do === 'read' || q.do === 'read-door') {
     let error: string | undefined;
-    const answer = await readFile(new Uint8Array(q.file), async file => {
-      const result = await decode(file);
-      if (result.ok) return result.value;
-      const kind = result.error.kind;
-      switch (kind) {
-        case 'oversize': error = 'The picture is too large'; break;
-        case 'bitmap': error = 'The picture could not be opened'; break;
-        case 'canvas': case 'pixels': error = 'The browser could not read the picture'; break;
-        default: return unhandled(kind);
-      }
+    const decoder = async (file: Uint8Array) => {
+      const decoded = await decode(file);
+      if (decoded.ok) return decoded.value;
+      error = decodeErrorMessage(decoded.error.kind);
       return null;
-    }, { effort: q.effort ?? 0, progress: progress => post({ id, progress }) });
-    post(error ? { id, error } : { id, answer });
-    return;
+    };
+    const options = { effort: q.effort ?? 0, progress: (progress: number) => post({ id, progress }) };
+    if (q.do === 'read') {
+      const found = await readFile(new Uint8Array(q.file), decoder, options);
+      post(error ? { id, error } : { id, answer: found });
+      return;
+    }
+    const result = await readDoor(new Uint8Array(q.file), decoder, options);
+    if (error) return post({ id, error });
+    if (!result.ok) return post(result.error.kind === 'no-door' ? { id, door: null } : { id, error: result.error.message });
+    return post({ id, door: result.value });
+  }
+  if (q.do === 'mark-door') {
+    const result = await markDoor(new Uint8Array(q.file), q.save, { hidden: q.hidden, print: q.print });
+    if (!result.ok) return post({ id, error: result.error.message });
+    const file = result.value.slice().buffer;
+    return post({ id, file }, [file]);
   }
   const result = q.do === 'mark' ? await markFile(q.picture, q.record) : await dress(new Uint8Array(q.file), q.how);
   if (!result.ok) return post({ id, error: result.error.message });

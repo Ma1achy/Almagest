@@ -6,7 +6,7 @@ import type { GasPlace } from '../../../../../src/engine/sound/medium/index';
 import { standingFrame } from '../../../../../src/engine/sound/room/index';
 import type { Surface } from '../../../../../src/engine/sound/room/surface';
 import { worldFromSpace, type SoundWorld, type SpaceSoundOptions } from '../../../../../src/engine/sound/world';
-import type { Relief } from '../../../../../src/engine/simulate/solid/ground';
+import type { Relief } from '../../../../../src/engine/simulate/solid/ground/triangles';
 import type { Box } from '../../../../../src/engine/simulate/solid/geometry/shapes';
 import { Space, group, type Contents } from '../../../../../src/engine/simulate/solid/space';
 import type { Vector3 } from '../../../../../src/engine/simulate/solid/geometry/vec';

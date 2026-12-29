@@ -1,3 +1,4 @@
+import { cos, hypot, log2, sin, two } from '../../../../../core/math/det';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { add, cross, len, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
@@ -88,32 +89,41 @@ export function steep(w: World, face: number, level: number, s: Sheet, x: number
   return add(scale(along, (p - c * q) / (a * (1 - c * c))), scale(across, (q - c * p) / (b * (1 - c * c))));
 }
 
+const COMPASS_DIRS: readonly [number, number][] = Array.from({ length: DIRECTIONS }, (_, k) => {
+  const a = k * Math.PI / 4;
+  return [cos(a), sin(a)];
+});
+
 export function compass(d: Vector3): Vector3[] {
   const e = unit(Math.abs(d[2]) < 0.999999 ? cross([0, 0, 1], d) : [0, 1, 0]), n = cross(d, e);
-  return Array.from({ length: DIRECTIONS }, (_, k) => { const a = k * Math.PI / 4; return add(scale(e, Math.cos(a)), scale(n, Math.sin(a))); });
+  return COMPASS_DIRS.map(([c, s]) => add(scale(e, c), scale(n, s)));
 }
 
 function horizons(w: World, face: number, level: number, i: number, j: number, own: Sheet): Int8Array {
   const R = w.radiusM, texel = texelM(R, level), rings = [own], out = new Int8Array(HALF * HALF * DIRECTIONS), far = Math.min(Math.sqrt(2 * R * 2.5e4), 0.35 * R);
   for (let k = 1; k <= Math.min(RINGS, level); k++) {
-    const a = 2 ** k, x0 = Math.floor(i * CELLS / a) - REACH_CELLS, y0 = Math.floor(j * CELLS / a) - REACH_CELLS;
+    const a = two(k), x0 = Math.floor(i * CELLS / a) - REACH_CELLS, y0 = Math.floor(j * CELLS / a) - REACH_CELLS;
     rings.push(sheet(w, face, level - k, x0, y0, Math.floor((i + 1) * CELLS / a) + REACH_CELLS + 3 - x0, Math.floor((j + 1) * CELLS / a) + REACH_CELLS + 3 - y0));
   }
-  const last = rings.length - 1, half = CELLS / 2 * 2 ** level;
+  const last = rings.length - 1, half = CELLS / 2 * two(level);
+  const steps: { cd: number; sd: number; r: Sheet; a: number }[] = [];
+  for (let D = 2 * texel; D < far; D *= 1.4) {
+    const k = Math.min(Math.max(Math.round(log2(D / texel / 3)), 0) + 1, last);
+    steps.push({ cd: cos(D / R), sd: sin(D / R), r: rings[k]!, a: two(k) });
+  }
   for (let y = 0; y < HALF; y++) for (let x = 0; x < HALF; x++) {
     const X = i * CELLS + 2 * (x - 1), Y = j * CELLS + 2 * (y - 1), a = X - own.x0, b = Y - own.y0;
     if (a < 0 || b < 0 || a >= own.nx || b >= own.ny) continue;
     const d = direction(face, nodeAt(level, X), nodeAt(level, Y)), h0 = own.h[b * own.nx + a]!, ways = compass(d);
     for (let q = 0; q < DIRECTIONS; q++) {
       let top = -1;
-      for (let D = 2 * texel; D < far; D *= 1.4) {
-        const p = add(scale(d, Math.cos(D / R)), scale(ways[q]!, Math.sin(D / R))), f = face >> 1, front = p[f]! * (face & 1 ? -1 : 1);
+      for (const { cd, sd, r, a: scaleA } of steps) {
+        const p = add(scale(d, cd), scale(ways[q]!, sd)), f = face >> 1, front = p[f]! * (face & 1 ? -1 : 1);
         if (front < 0.2) break;
-        const k = Math.min(Math.max(Math.round(Math.log2(D / texel / 3)), 0) + 1, last), r = rings[k]!, a = 2 ** k;
-        const u = clampTo((p[(f + 1) % 3]! / front + 1) * half / a - r.x0, r.nx), v = clampTo((p[(f + 2) % 3]! / front + 1) * half / a - r.y0, r.ny), iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, o = iv * r.nx + iu;
+        const u = clampTo((p[(f + 1) % 3]! / front + 1) * half / scaleA - r.x0, r.nx), v = clampTo((p[(f + 2) % 3]! / front + 1) * half / scaleA - r.y0, r.ny), iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, o = iv * r.nx + iu;
         const h = (r.h[o]! * (1 - fu) + r.h[o + 1]! * fu) * (1 - fv) + (r.h[o + r.nx]! * (1 - fu) + r.h[o + r.nx + 1]! * fu) * fv;
-        const up = (R + h) * Math.cos(D / R) - (R + h0);
-        top = Math.max(top, up / Math.hypot(up, (R + h) * Math.sin(D / R)));
+        const up = (R + h) * cd - (R + h0);
+        top = Math.max(top, up / hypot(up, (R + h) * sd));
       }
       out[(y * HALF + x) * DIRECTIONS + q] = Math.round(127 * Math.sign(top) * Math.sqrt(Math.abs(top)));
     }

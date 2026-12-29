@@ -6,6 +6,7 @@ import { byName, childOf, draw } from '../../core/random/chain';
 import { SECOND, YEAR_S, moment as checkMoment, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { balance, solid } from '../systems/bodies';
+import { beltGrindingTimescaleMyr } from '../systems/discs/grinding';
 import { clamp, smooth } from '../systems/chance';
 import { AU, EARTH_KG, EARTH_M, SUN_KG, luminosity, periodOf, starsUnder, type Belt, type Body, type Orbit, type StarSystem } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
@@ -208,8 +209,7 @@ export function evolvedBeltsAt(
     if (ageMyr < dispersalMyr) continue;
     const midAu = 0.5 * (belt.inner + belt.outer) / AU;
     const icy = belt.ice > 0.3;
-    // source: Wyatt 2008, ARA&A 46, 339 & Sibthorpe et al. 2018 (arXiv:1803.00072), collisional grinding t_c scales with r^3.5, M(t) = M_0 / (1 + dt / t_c)
-    const grindingTimescaleMyr = clamp(12 * det.pow(Math.max(midAu / 10, 0.2), 1.8), 2.5, 450);
+    const grindingTimescaleMyr = beltGrindingTimescaleMyr(midAu);
     const todayDt = Math.max(0, todayMyr - dispersalMyr);
     const initialMassKg = belt.mass * (1 + todayDt / grindingTimescaleMyr);
     const dt = Math.max(0, ageMyr - dispersalMyr);

@@ -20,6 +20,7 @@ import type {
 } from './records';
 import { solveRockyIcyInside } from './planets/rocky-icy';
 import { solveStarInside } from './stars';
+import { surfaceRadiusAlong } from './surface-radius';
 
 // source: Chabrier & Baraffe 2000 ARA&A 38, 337 hydrogen-burning minimum mass ~0.075 M_sun (1.49e29 kg)
 const HYDROGEN_BURNING_MIN_KG = 1.49e29;
@@ -47,6 +48,7 @@ function validateInput(input: InsideBodyInput): Result<InsideBodyInput, InsideFa
   }
   if (input.massKg <= 0) return failed({ kind: 'non-positive-mass', massKg: input.massKg });
   if (input.ageGyr < 0) return failed({ kind: 'negative-age', ageGyr: input.ageGyr });
+  if (input.insolationWm2 < 0) return failed({ kind: 'negative-insolation', insolationWm2: input.insolationWm2 });
   return succeeded(input);
 }
 
@@ -60,36 +62,44 @@ export function solveInside(input: InsideBodyInput): Result<InsideProfile, Insid
   if (clean.gasShare >= 0.005) {
     return succeeded(solveGiantInside(clean));
   }
+  const mantle = clean.layerInventories?.mantle ?? clean.elements;
+  if (mantle && mantle.C > totalMass(mantle) - mantle.C) {
+    return failed({ kind: 'material-not-in-yet', material: 'carbon' });
+  }
   return succeeded(solveRockyIcyInside(clean));
 }
 
 export function insideAtDepth(
   profile: InsideProfile,
   depthM: number,
-  _place?: DepthQueryOptions,
+  place?: DepthQueryOptions,
 ): Result<DepthReading, InsideFault> {
   if (!Number.isFinite(depthM)) {
     return failed({ kind: 'non-finite-input', parameter: 'depthM', value: depthM });
   }
   const outerR = profile.shape.meanRadiusM;
-  if (depthM < -1e-6 || depthM > outerR + 1e-6) {
-    return failed({ kind: 'depth-outside-body', depthM, radiusM: outerR });
+  const local = place?.datum === 'local-surface' ? surfaceRadiusAlong(profile.shape, place.direction) : succeeded(outerR);
+  if (!local.ok) return local;
+  const localRadiusM = local.value;
+  if (depthM < -1e-6 || depthM > localRadiusM + 1e-6) {
+    return failed({ kind: 'depth-outside-body', depthM, radiusM: localRadiusM });
   }
-  const clampedDepthM = Math.min(outerR, Math.max(0, depthM));
-  const radiusFromCenterM = outerR - clampedDepthM;
+  const clampedDepthM = Math.min(localRadiusM, Math.max(0, depthM));
+  const radiusFromCenterM = localRadiusM - clampedDepthM;
+  const shellRadiusM = localRadiusM === outerR ? radiusFromCenterM : outerR * (radiusFromCenterM / localRadiusM);
   const { grid, zones } = profile;
-  const u = outerR > 0 ? (radiusFromCenterM / outerR) * (grid.count - 1) : 0;
+  const u = outerR > 0 ? (shellRadiusM / outerR) * (grid.count - 1) : 0;
   const i0 = Math.min(grid.count - 2, Math.max(0, Math.floor(u)));
   const frac = Math.min(1, Math.max(0, u - i0));
   const lerp = (arr: Float64Array) => arr[i0]! + (arr[i0 + 1]! - arr[i0]!) * frac;
 
-  let zone = zones.find(z => radiusFromCenterM >= z.innerRadiusM && radiusFromCenterM <= z.outerRadiusM + 1e-3);
-  if (!zone) zone = radiusFromCenterM <= zones[0]!.innerRadiusM ? zones[0]! : zones[zones.length - 1]!;
+  let zone = zones.find(z => shellRadiusM >= z.innerRadiusM && shellRadiusM <= z.outerRadiusM + 1e-3);
+  if (!zone) zone = shellRadiusM <= zones[0]!.innerRadiusM ? zones[0]! : zones[zones.length - 1]!;
 
   let elements = zone.elements;
   if (profile.bodyClass === 'main-sequence' && zones.length >= 2 && zone === zones[0] && zones[0]!.burning !== 'none') {
     const outerInv = zones[zones.length - 1]!.elements;
-    const coreU = zone.outerRadiusM > 0 ? Math.min(1, radiusFromCenterM / zone.outerRadiusM) : 0;
+    const coreU = zone.outerRadiusM > 0 ? Math.min(1, shellRadiusM / zone.outerRadiusM) : 0;
     const weightCore = Math.exp(-2.2 * coreU * coreU);
     const raw = inventory(e => zone!.elements[e] * weightCore + outerInv[e] * (1 - weightCore));
     const s = totalMass(raw);
@@ -110,7 +120,7 @@ export function insideAtDepth(
     densityKgM3: lerp(grid.densityKgM3),
     pullMs2: lerp(grid.gravityMs2),
     flowMs,
-    sameAllRound: true,
+    sameAllRound: place?.datum !== 'local-surface' || profile.shape.flattening === 0,
     elements,
     burning: zone.burning,
     nuclearPowerWKg: lerp(grid.nuclearPowerWKg),

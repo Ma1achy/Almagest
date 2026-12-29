@@ -4,6 +4,10 @@ export default {
   id: 'cosmos',
   name: 'Cosmic web and epoch',
   ticket: 'cosmos-plug',
+  gives: {
+    clock: { open: (_, universe) => import('../../session/web/clock').then(m => m.clockFace(universe)) },
+    web: { open: (_, universe) => import('../../session/web/around').then(m => m.webFace(universe)) },
+  },
   fields: { open: () => import('../../search/field/space/universe').then(m => m.universeFields) },
   verbs: [
     { order: 3, name: 'time', words: '[set s|step s|run|pause|date]', inputs: 'action? seconds?:number:s', help: 'Read or set the clock in seconds or UTC', example: 'time step 1', options: ['within'],

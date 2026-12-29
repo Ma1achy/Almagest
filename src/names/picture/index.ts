@@ -10,6 +10,8 @@ import { print, type PrintFault, type Design } from '../print/index';
 import { readQr } from '../print/qr-read';
 import { grey, MAX_PIXELS } from '../print/see';
 import { readStrip } from '../print/strip';
+import { readSaveHash } from '../saving/archive';
+import { placeFromSave } from './doors/save-place';
 
 export type { Picture, ReadOptions };
 export interface Answer extends ReadPlace { from: 'text' | 'transparency' | 'colours' | 'print' }
@@ -51,7 +53,11 @@ export function readPrint(p: Picture): Answer | null {
   if (!g.ok) return null;
   const core = readStrip(g.value), dots = core && fromLayers({ core });
   if (dots) return { ...dots, from: 'print' };
-  const text = readQr(g.value), got = text === null ? null : readHash(text);
+  const text = readQr(g.value);
+  if (text === null) return null;
+  const saved = readSaveHash(text), record = saved && placeFromSave(saved);
+  if (record) return { record, missing: [], from: 'print' };
+  const got = readHash(text);
   return got && { ...got, from: 'print' };
 }
 export interface Dress { record: PlaceRecord;   hidden: boolean; print?: { design: Design; name: string;   base: string } }

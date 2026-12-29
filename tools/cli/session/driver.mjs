@@ -34,7 +34,7 @@ export async function start(ask, connected) {
     return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
-    : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags,settings.define)
+    : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags, settings.define, undefined, !!flags.title)
     : await (await import('./page.mjs')).startPage(on, flags, settings)); }
   const rest = on === 'soft' && !connected ? restingBrowser() : undefined;
   const during = work => rest ? rest.during(work) : work();

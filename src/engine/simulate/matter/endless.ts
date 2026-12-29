@@ -1,4 +1,4 @@
-import { broken } from '../../../core/result';
+import { broken, failed, succeeded, type Result } from '../../../core/result';
 import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { materialRandom, materialHash } from './laws';
@@ -7,13 +7,27 @@ import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from
 
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');
 
-export function material(seed: number, place: PlaceFacts): MaterialRow {
+export type GroundMaterialFault =
+  | { readonly kind: 'unknown-ground-substance'; readonly row: number }
+  | { readonly kind: 'no-rock-substances'; readonly rows: readonly number[] };
+
+export function material(seed: number, place: PlaceFacts): Result<MaterialRow, GroundMaterialFault> {
+  const ground: number[] = [];
+  for (const row of place.ground) {
+    const entry = SUBSTANCES[row];
+    if (!entry) return failed({ kind: 'unknown-ground-substance', row });
+    if (!entry.metal && !isWater(row)) ground.push(row);
+  }
+  if (ground.length === 0) return failed({ kind: 'no-rock-substances', rows: place.ground });
+  return succeeded(shapeMaterial(seed, place, ground));
+}
+
+function shapeMaterial(seed: number, place: PlaceFacts, ground: readonly number[]): MaterialRow {
   const here = place.ground.reduce((h, g) => materialHash(h, g, 0, 900), materialHash(Math.round(place.kelvin), Math.round(20 * place.rainMm), Math.round(10 * place.gravity), 900));
   const id = materialHash(seed | 0, seed / 4294967296 | 0, here, 901);
   let k = 0;
   const u = () => materialRandom(id, k++), from = (a: number, b: number) => a * (b / a) ** u(), some = (a: number, b: number) => a + (b - a) * u();
   const wet = Math.min(place.rainMm / 3, 1), frozen = place.kelvin < 271, low = Math.min(Math.max(9.81 / Math.max(place.gravity, 0.1), 0.4), 6) ** 0.3;
-  const rocks = place.ground.filter(s => s < SUBSTANCES.length && !SUBSTANCES[s]!.metal && !isWater(s)), ground = rocks.length ? rocks : [substance('basalt')];
   const pick = () => ground[Math.min(Math.floor(u() ** 1.6 * ground.length), ground.length - 1)]!;
   const mix = (n: number): { sub: number[]; share: number[] } => { const sub = [pick()]; for (let i = 0; i < 4 * n && sub.length < Math.min(n, ground.length); i++) { const s = pick(); if (!sub.includes(s)) sub.push(s); } return { sub, share: sub.map((_, i) => some(0.4, 1) / (1 + 0.5 * i)) }; };
   const life = !frozen && place.kelvin < 315 && wet > 0.1 && u() < 0.7, film = life ? (['grey lichen', 'orange lichen', 'moss coat'] as const)[Math.floor(u() * (wet > 0.6 ? 3 : 2))]! : 'dirt';

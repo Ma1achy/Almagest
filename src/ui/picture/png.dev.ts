@@ -1,25 +1,10 @@
-import { crc32 } from '../../core/math/crc32';
+import { broken } from '../../core/result';
+import { encodePng } from '../../names/picture/png';
 
 export async function pngOf(rgba: ArrayLike<number>, width: number, height: number): Promise<Uint8Array> {
-  const raw = new Uint8Array((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++) for (let i = 0; i < width * 4; i++) raw[y * (width * 4 + 1) + 1 + i] = rgba[y * width * 4 + i]!;
-  const stream = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-  const head = new Uint8Array(13), sizes = new DataView(head.buffer);
-  sizes.setUint32(0, width); sizes.setUint32(4, height); head.set([8, 6], 8);
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', stream), chunk('IEND', new Uint8Array(0))];
-  const file = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let end = 0;
-  for (const p of parts) { file.set(p, end); end += p.length; }
-  return file;
-}
-
-function chunk(type: string, data: Uint8Array) {
-  const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
+  const data = rgba instanceof Uint8ClampedArray ? rgba : Uint8ClampedArray.from(rgba);
+  const encoded = await encodePng({ width, height, data }, [], false);
+  return encoded.ok ? encoded.value : broken(encoded.error.message);
 }
 
 export function base64Of(bytes: Uint8Array) {

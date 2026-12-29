@@ -2,6 +2,7 @@ import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
+import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { FlatScene } from '../engine/render/debug-picture/scene';
 import { FlatStars } from '../engine/render/debug-picture/stars';
@@ -25,28 +26,37 @@ export class BareSelection {
   overlay?: typeof import('../engine/render/views/debug/overlay.dev').debugGeometry;
   out = new FlatScene();
   private selection = new StarSelection();
-  private bodies: BodyScene | null = null;
+  readonly scenes = new Map<string, SystemView>();
+  private readonly supplied = new Map<string, BodyScene>();
+  private focus?: string;
   private changeMarks: readonly ChangeMark[] = [];
   private previous?: BareAnswer;
   private told?: FlatStars;
 
   constructor(public ground: FlatBodies | undefined, public worlds: OpenWorlds | undefined, public views: FieldViews | undefined, readonly around: OpenUniverse) {}
 
-  get scene() { return this.bodies; }
+  get scene(): BodyScene | null { return this.focus ? this.supplied.get(this.focus) ?? null : null; }
   about(key: string) { return this.worlds?.about(key); }
   get starCount() { return this.selection.marks; }
 
   memory(crew?: unknown) {
-    const { out, around, bodies, ground, worlds, previous } = this;
-    return ownerBytes({ workerRows: out, universe: around.held, bodies, workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
+    const { out, around, scenes, ground, worlds, previous } = this;
+    return ownerBytes({ workerRows: out, universe: around.held, bodies: [scenes, this.supplied], workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
   }
 
   select(data: BareRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
     const { camera, debug, frames, address, time } = data;
     if (data.font) this.out = new FlatScene(data.font);
-    if (data.bodies !== undefined) this.bodies = data.bodies;
+    this.scenes.clear();
+    for (const [id, scene] of this.supplied) {
+      if (scene.time !== time || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
+    }
+    if (data.bodies !== undefined) {
+      this.focus = data.bodies?.frame.id;
+      if (data.bodies) this.supplied.set(data.bodies.frame.id, data.bodies);
+    }
     if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
-    const { out, around, bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
+    const { out, around, scene: bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
     if (timeFault) {
       this.told = undefined;
       const reading = makeFrame(UNLIT, data, LIMITS, out);
@@ -60,8 +70,8 @@ export class BareSelection {
     this.worlds?.begin(data);
     around.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
-    views?.begin(data, this.bodies);
-    const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
+    views?.begin(data, bodies);
+    const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
     ground?.begin(data.ahead);
     const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look || debug.items);

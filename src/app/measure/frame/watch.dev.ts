@@ -4,7 +4,7 @@ import { chipTimes } from '../../../engine/render/debug-picture/time.gpu';
 import { COLUMNS, frameRing } from '../../../engine/run/profile/frame-ring.dev';
 import { spanLog } from '../../../engine/run/profile/span-log.dev';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
-import type { PageAsk } from '../../../ui/page/verbs.dev';
+import type { MeasureAsk } from '../visit.dev';
 import { arrivals } from './arrivals.dev';
 import { measureHeap } from './memory/heap.dev';
 import { frameReports } from './late.dev';
@@ -12,7 +12,7 @@ import { observations, type Observation } from './observations.dev';
 import { round } from './stats.dev';
 import { observeTransfers } from './memory/transfers.gpu';
 
-export async function watch({ session, request: { live, flags } }: PageAsk): Answer {
+export async function watch({ session, request: { live, flags } }: MeasureAsk): Answer {
   const { flat, gpu: { lease } } = session;
   if (!live || !flat || !lease || session.held || !session.ready) return unusable('Start the picture with run before watching');
   if (frameReports.observed) return unusable('Finish the current watch before starting another');

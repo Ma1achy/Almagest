@@ -4,20 +4,26 @@ import {
   orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint,
 } from '../../engine/render/camera/flight/state';
 import { convert, convertVector, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
+import { parsecM } from '../../core/physics/constants';
+import { scale } from '../../core/math/vec';
 import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet } from '../../engine/simulate/solid/feet';
-import { NOT_MADE } from '../../engine/simulate/solid/ground';
+import { NOT_MADE } from '../../engine/simulate/solid/ground/triangles';
 import { heldCount } from '../../makers/land/planet-sites/land/ground/held';
 import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
+import { sayFault } from '../../session/plug/register';
+import { galaxyKey } from '../../names/place/where';
+import { placeKey } from '../../universe/address/place-key';
 import { STEPS, type Said } from '../../ui/controls/hands';
 import { moveOf, type Move } from '../../ui/controls/pilot';
 import { Pace } from '../../ui/flight/pace';
 import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type Pose, type Rows, type Vector3 } from '../../ui/flight/travel';
-import { EYES, footing, walked } from '../../ui/flight/walk';
+import { EYES, walked } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
+import { contactForFlight } from './ground-face';
 import { nextTurn } from '../../core/workers/turn';
 
 const NEAR_GROUND = .2;
@@ -46,9 +52,11 @@ export class BareSteer {
   private yaw = 0;
   private pitch = 0;
   private feet?: Feet;
+  private readonly contact;
   readonly pace: Pace;
 
   constructor(private readonly session: BareSession) {
+    this.contact = contactForFlight(session);
     this.pace = new Pace({
       camera: () => session.camera, frames: () => session.flightFrames(), walking: () => this.walking, inSystem: () => !!this.travel?.stars.system,
       unitM: () => galaxyScale(session.params) * 1000 * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
@@ -64,7 +72,7 @@ export class BareSteer {
     return this.camera.mode ?? 'orbit';
   }
   get flying() { return !!this.trip; }
-  get moving() { return !!this.trip || this.descending || !!this.glide || this.walking && !!this.feet?.speed || Math.hypot(...this.camera.flyVel ?? [0, 0, 0]) > 0; }
+  get moving() { return !!this.trip || this.descending || !!this.glide || this.walking && !!(this.feet?.speed || this.contact?.speedMS) || Math.hypot(...this.camera.flyVel ?? [0, 0, 0]) > 0; }
 
   private rows() { return rowsOf(cameraRotationMatrix(this.camera)); }
   private pose(frame?: Frame): Pose { const p = this.travel!.place(frame); return { at: p.at, rows: rowsOf(p.rows) }; }
@@ -173,20 +181,46 @@ export class BareSteer {
 
   private walkOn(dt: number, v: Move) {
     const under = this.under(), travel = this.travel;
-    if (!under || !travel) { this.walking = false; return; }
+    if (!under || !travel) { this.walking = false; this.contact?.clear(); return; }
     const { sphere, ground } = under, solid = this.session.flightFrames().solid?.find(s => s.frame.id.endsWith('/' + sphere.id));
     if (solid?.waits) return;
+    if (this.walkThroughContact(travel, under, v)) return;
+    if (!this.message || this.message === 'Ground') this.message = 'Placed contact and water not in yet';
     const land = () => travel.sphere(sphere.id)?.land;
     const drawn = (way: Vector3) => { const now = land(); return now && drawnOf(now, sphere.radiusM, way); };
+    const gravity = sphere.gravity, eye = travel.place(ground).at;
+    if (gravity === undefined) { this.message = 'Walking gravity not in yet'; return; }
+    if (!drawn(unit(eye)) && !solid?.height) { this.message = 'Waiting for ground'; return; }
     if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, {
-      ...footing(sphere, way => drawn(way)?.high ?? solid?.height?.(way) ?? 0, () => 0, () => heldCount),
+      radiusM: sphere.radiusM, gravity, version: () => heldCount,
+      height: way => drawn(way)?.high ?? solid?.height?.(way) ?? 0,
       uncertainM: way => land() ? drawn(way)?.slack ?? NOT_MADE : 0,
     }, EYES);
     const to = walked(
-      this.feet, travel.stars.frame!, ground, travel.place(ground).at, this.rows(),
+      this.feet, travel.stars.frame!, ground, eye, this.rows(),
       { ...v, pace: this.pace.walkingMs }, [], dt * STEPS,
     );
     if (to) this.put(to, ground);
+  }
+
+  private walkThroughContact(travel: BareTravel, { ground, sphere }: Under, move: Move): boolean {
+    const { contact } = this, here = travel.stars.address, stage = travel.stars.frame;
+    if (!contact || !here?.star.in || !stage || sphere.gravity === undefined) return false;
+    const address = placeKey({ galaxy: galaxyKey(here.galaxy), star: here.star.in, body: sphere.id });
+    const at = () => this.walking && this.travel === travel && this.under()?.ground.id === ground.id ? travel.ground(sphere.id) : undefined;
+    const metres = ground.unitPc * parsecM, rows = this.rows();
+    const ahead = unit(convertVector(scale(rows[2], -1), stage, ground)), right = unit(convertVector(rows[0], stage, ground));
+    const eye = () => { const frame = at(); return frame ? scale(travel.place(frame).at, metres) : undefined; };
+    heard(contact.enqueue({ address, moment: this.session.clock.now, ahead, right, move: { ...move, pace: this.pace.walkingMs }, gravityMS2: sphere.gravity }, eye, result => {
+      if (!result.ok) { this.message = sayFault(result.error); this.session.markDirty(); return; }
+      const frame = at();
+      if (!frame) return;
+      const offset = scale(result.value.eyeM, 1 / metres);
+      const up = unit(convertVector(offset, frame, travel.stars.frame ?? stage));
+      this.message = result.value.floating ? 'Floating' : 'Ground';
+      this.put({ at: offset, rows: upright(this.rows(), up, 1) }, frame);
+    }), 'Walking contact');
+    return true;
   }
 
   private fly(to: Pose, centre: Vector3, radius: number, end?: () => void) {
@@ -201,7 +235,7 @@ export class BareSteer {
     if (this.camera.flyVel) this.camera.flyVel = [0, 0, 0];
   }
 
-  private still() { this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; }
+  private still() { this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; this.contact?.clear(); }
 
   go(id: string, from?: Vector3) {
     const travel = this.travel!;
@@ -253,6 +287,7 @@ export class BareSteer {
     if (this.walking) {
       this.walking = false;
       this.feet = undefined;
+      this.contact?.clear();
       this.camera.flyVel = [0, 0, 0];
       this.pace.fromFeet();
     } else if (this.under() && this.mode === 'fly') {

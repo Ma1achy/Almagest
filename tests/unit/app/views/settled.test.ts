@@ -44,7 +44,8 @@ it('names what is late when the crew never ends', async () => {
 it('gives one answer for every view on the page and to the tool', async () => {
   vi.stubGlobal('__ALMAGEST_VERSION__', '0');
   const listed = (await ask(quiet(), 'views')).value.map((v: { id: string }) => v.id);
-  expect(listed).toEqual(views.filter(drawsOnBare).map(v => v.id));
+  const plugged = plugs.flatMap(plug => (plug.views ?? []).filter(view => view.order === undefined).map(view => plug.id + '/' + view.id));
+  expect(listed).toEqual([...views.filter(drawsOnBare).map(v => v.id), ...plugged]);
   for (const { id, drawn } of viewOptions()) {
     expect(!!valueOf(bareView(id)), id).toBe(drawn);
     const answer = await ask(quiet(), 'view ' + id).then(() => true, () => false);

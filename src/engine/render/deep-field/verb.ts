@@ -30,6 +30,7 @@ import {
   type InsideBodyInput,
   type InsideFault,
 } from '../../../makers/cosmos/interiors/face';
+import type { DepthQueryOptions } from '../../../makers/cosmos/interiors/records';
 
 export type DeepFieldVerbFault =
   | { readonly kind: 'unknown-action'; readonly action: string; readonly allowed: readonly string[] }
@@ -54,6 +55,12 @@ export function describeInsideFault(fault: InsideFault): string {
       return `Radius must be positive (got ${fault.radiusM} m)`;
     case 'negative-age':
       return `Age must be non-negative (got ${fault.ageGyr} Gyr)`;
+    case 'negative-insolation':
+      return `Insolation must be non-negative (got ${fault.insolationWm2} W/m²)`;
+    case 'invalid-direction':
+      return 'Choose a finite, nonzero direction';
+    case 'material-not-in-yet':
+      return `The interior of a ${fault.material}-dominated solid is not in yet`;
     case 'depth-outside-body':
       return `Depth ${fault.depthM} m lies outside radius ${fault.radiusM} m`;
     case 'non-finite-input':
@@ -65,6 +72,8 @@ export function describeInsideFault(fault: InsideFault): string {
 
 export function describeFieldFault(fault: FieldFault): string {
   switch (fault.kind) {
+    case 'unknown-body':
+      return `No body ${fault.bodyId} here`;
     case 'inside-fault':
       return describeInsideFault(fault.fault);
     case 'point-inside-core':
@@ -82,6 +91,12 @@ function parseFinite(text: string | undefined, fallback: number, name: string): 
   if (text === undefined) return succeeded(fallback);
   const v = Number(text);
   return Number.isFinite(v) ? succeeded(v) : failed({ kind: 'bad-number', name, text });
+}
+
+function directionAt(latitudeDeg: number, longitudeDeg: number): Vector3 {
+  const latRad = latitudeDeg * Math.PI / 180;
+  const lonRad = longitudeDeg * Math.PI / 180;
+  return [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 }
 
 function resolveTargetInput(
@@ -176,7 +191,15 @@ export function askDeepField(
   if (action === 'depth') {
     const depthKm = parseFinite(args[2], 0, 'depthKm');
     if (!depthKm.ok) return depthKm;
-    const reading = insideAtDepth(profile, depthKm.value * 1e3, { moment: atMoment.value });
+    let at: DepthQueryOptions = { moment: atMoment.value };
+    if (args[3] !== undefined) {
+      const lat = parseFinite(args[3], 0, 'latitudeDeg');
+      if (!lat.ok) return lat;
+      const lon = parseFinite(args[4], 0, 'longitudeDeg');
+      if (!lon.ok) return lon;
+      at = { ...at, datum: 'local-surface', direction: directionAt(lat.value, lon.value) };
+    }
+    const reading = insideAtDepth(profile, depthKm.value * 1e3, at);
     if (!reading.ok) {
       return failed({
         kind: 'inside-error',
@@ -268,6 +291,7 @@ export function askDeepField(
       return succeeded({
         id: profile.id,
         kind: 'world',
+        insolationWm2: env.value.insolationWm2,
         wind: env.value.wind,
         bubble: {
           shieldKind: env.value.bubble.shieldKind,
@@ -358,9 +382,7 @@ export function askDeepField(
   const lonDeg = parseFinite(args[3], 0, 'lonDeg');
   if (!lonDeg.ok) return lonDeg;
 
-  const latRad = (latDeg.value * Math.PI) / 180;
-  const lonRad = (lonDeg.value * Math.PI) / 180;
-  const dir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
+  const dir = directionAt(latDeg.value, lonDeg.value);
   const field = buildFieldModel(profile, atMoment.value);
   const activity = starActivityAt(profile, atMoment.value, field);
   const surface = starSurfaceAt(profile, dir, atMoment.value, { field, activity });

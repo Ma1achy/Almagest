@@ -1,3 +1,5 @@
+import { BoundedMap } from '../core/memory/cache';
+import { cosmologyOf, defaultCosmology, today, type CosmicNumbers } from '../core/physics/cosmology';
 import { enrich } from './elements';
 import { byName, draw } from '../core/random/chain';
 import { FIRST_STARS_GYR } from './time/limit';
@@ -7,6 +9,19 @@ export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];
 export interface Law { name: string; unit: string; usual: number; least: number; most: number; step: number; none(v: number): string | null }
 export type LawKey = 'planets' | 'wet' | 'metals' | 'began' | 'mergers' | 'gas' | 'cooling' | 'giants' | 'multiples';
+export const COSMIC_KEYS = ['hubbleOver100', 'matterShare', 'ordinaryMatterShare', 'rippleStrength', 'rippleTilt'] as const;
+export type CosmicKey = (typeof COSMIC_KEYS)[number];
+export const cosmicSystemKey = (key: CosmicKey) => `cosmos.${key}`;
+export const COSMIC_LAWS: Readonly<Record<CosmicKey, Law>> = {
+  hubbleOver100: { name: 'Expansion rate', unit: '× 100 km/s/Mpc', usual: today.hubbleOver100, least: 0.4, most: 1, step: 0.01, none: () => null },
+  matterShare: { name: 'Matter share', unit: 'share', usual: today.matterShare, least: 0.1, most: 0.9, step: 0.01, none: () => null },
+  ordinaryMatterShare: { name: 'Ordinary matter', unit: 'share', usual: today.ordinaryMatterShare, least: 0.01, most: 0.09, step: 0.005, none: () => null },
+  rippleStrength: { name: 'Ripple strength', unit: 'σ₈', usual: today.rippleStrength, least: 0.4, most: 1.4, step: 0.02, none: () => null },
+  rippleTilt: { name: 'Ripple tilt', unit: 'index', usual: today.rippleTilt, least: 0.85, most: 1.1, step: 0.01, none: () => null },
+};
+const cosmicByKey = new Map<string, Law>(COSMIC_KEYS.map(key => [cosmicSystemKey(key), COSMIC_LAWS[key]]));
+export type Cosmology = ReturnType<typeof cosmologyOf>;
+const cosmologies = new BoundedMap<string, Cosmology>(8);
 export interface OrderedLaw extends Law { readonly order: number }
 export interface UniverseSettings { readonly system: string; readonly laws: Readonly<Partial<Record<LawKey, OrderedLaw>>> }
 export const universeSettings: readonly UniverseSettings[] = Object.values(
@@ -22,11 +37,46 @@ export type Settings = { -readonly [K in Kind | LawKey]?: number } & { systems?:
 export const lawful = (k: LawKey, x: unknown): number => onStep(LAWS[k], x);
 export function onStep(l: Pick<Law, 'usual' | 'least' | 'most' | 'step'>, x: unknown): number { return typeof x === 'number' && Number.isFinite(x) ? Number((l.least + l.step * Math.round((Math.min(l.most, Math.max(l.least, x)) - l.least) / l.step)).toFixed(4)) : l.usual; }
 export function lawsOf(how: Common): { [K in LawKey]?: number } { const out: { [K in LawKey]?: number } = {}; for (const k of LAW_KEYS) if (how[k] !== undefined) out[k] = how[k]; return out; }
-export const sameSky = (a: Common, b: Common) => a.began === b.began && a.mergers === b.mergers && a.gas === b.gas && a.cooling === b.cooling;
+export const sameCosmology = (a: Common, b: Common) => COSMIC_KEYS.every(key => a.systems?.[cosmicSystemKey(key)] === b.systems?.[cosmicSystemKey(key)]);
+export const sameSky = (a: Common, b: Common) => a.began === b.began && a.mergers === b.mergers && a.gas === b.gas && a.cooling === b.cooling && sameCosmology(a, b);
 export const sameLaws = (a: Common, b: Common) => LAW_KEYS.every(k => a[k] === b[k]) && JSON.stringify(a.systems) === JSON.stringify(b.systems);
 function ofSystems(given: unknown): Readonly<Record<string, number>> | undefined {
-  const held = Object.entries(given ?? {}).filter((e): e is [string, number] => Number.isFinite(e[1])).sort(([a], [b]) => a < b ? -1 : 1);
+  const held: [string, number][] = [];
+  for (const [key, raw] of Object.entries(given ?? {})) {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    const cosmic = cosmicByKey.get(key);
+    if (cosmic) {
+      const clamped = Number(Math.min(cosmic.most, Math.max(cosmic.least, raw)).toFixed(4));
+      if (Math.abs(clamped - cosmic.usual) < 1e-9) continue;
+      held.push([key, clamped]);
+    } else held.push([key, raw]);
+  }
+  held.sort(([a], [b]) => a < b ? -1 : 1);
   return held.length ? Object.fromEntries(held) : undefined;
+}
+export function cosmicNumbersOf(how: Common): CosmicNumbers {
+  const systems = how.systems;
+  if (!systems) return today;
+  let changed = false;
+  const numbers = { ...today };
+  for (const key of COSMIC_KEYS) {
+    const value = systems[cosmicSystemKey(key)];
+    if (value === undefined) continue;
+    const law = COSMIC_LAWS[key];
+    const clamped = Math.min(law.most, Math.max(law.least, value));
+    if (clamped !== today[key]) { numbers[key] = clamped; changed = true; }
+  }
+  if (numbers.ordinaryMatterShare >= numbers.matterShare) {
+    numbers.ordinaryMatterShare = numbers.matterShare * 0.5;
+    changed = true;
+  }
+  return changed ? Object.freeze(numbers) : today;
+}
+export function cosmologyIn(how: Common): Cosmology {
+  const numbers = cosmicNumbersOf(how);
+  if (numbers === today) return defaultCosmology();
+  const key = COSMIC_KEYS.map(k => numbers[k]).join(',');
+  return cosmologies.getOrMake(key, () => cosmologyOf(numbers));
 }
 export const barren = (how: Common): string[] => LAW_KEYS.flatMap(k => { const t = (LAWS[k] as Law).none(how[k] ?? LAWS[k].usual); return t ? [t] : []; });
 export const oldestStar = (how: Common) => how.began === undefined ? Infinity : how.began - FIRST_STARS_GYR;

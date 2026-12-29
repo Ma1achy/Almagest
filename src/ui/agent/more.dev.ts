@@ -9,8 +9,6 @@ import { goToPlace, poseOf, until } from '../flight/moves.dev';
 import type { Waits } from './settled.dev';
 import { nearest, usage } from '../verbs.mjs';
 
-export interface Said { readonly asked: string; readonly went: string }
-
 export function lod(s: BareSession, level: string | undefined) {
   const reading = s.flat?.answer?.reading, chosen: Record<string, number> = { ...reading?.chosen }, late = reading?.late ?? [];
   if (level !== undefined && !(level in chosen)) usage(`Nothing of ${level} is chosen here. There are ${Object.keys(chosen).join(', ')}`);
@@ -75,12 +73,18 @@ export async function walk(s: BareSession, steer: BareSteer, waits: Waits, withi
   return { walking: steer.walking, changed: true, body: s.travel?.target };
 }
 
-interface Setting { readonly unit: string; readonly range?: readonly [number, number]; read(s: BareSession): number | boolean; write(s: BareSession, value: number | boolean): void }
+interface Setting {
+  readonly unit: string;
+  readonly range?: readonly [number, number];
+  readonly mode?: BareSession['camera']['mode'];
+  read(s: BareSession): number | boolean;
+  write(s: BareSession, value: number | boolean): void;
+}
 const flag = (read: Setting['read'], write: (s: BareSession, on: boolean) => void): Setting => ({ unit: 'true or false', read, write: (s, v) => { write(s, v === true); } });
 const SETTINGS: Readonly<Record<string, Setting>> = {
   // source: engine/render/camera/flight/state.ts, a picture as narrow as a telescope's to one as wide as a fish's eye
-  'camera.fovYDeg': { unit: 'degrees', range: [0.001, 170], read: s => s.camera.fovYDeg ?? 55, write: (s, v) => { s.camera.fovYDeg = Number(v); } },
-  'camera.zoom': { unit: 'times', range: [1e-6, 1e12], read: s => s.camera.zoom, write: (s, v) => { s.camera.zoom = Number(v); } },
+  'camera.fovYDeg': { unit: 'degrees', mode: 'fly', range: [0.001, 170], read: s => s.camera.fovYDeg ?? 55, write: (s, v) => { s.camera.fovYDeg = Number(v); } },
+  'camera.zoom': { unit: 'times', mode: 'orbit', range: [1e-6, 1e12], read: s => s.camera.zoom, write: (s, v) => { s.camera.zoom = Number(v); } },
   uncapped: flag(s => s.uncapped, (s, on) => { s.uncapped = on; }),
   axes: flag(s => s.debug.showAxesAndDustBox, (s, on) => { s.debug.showAxesAndDustBox = on; }),
   allFar: flag(s => s.debug.allFar ?? false, (s, on) => { s.debug.allFar = on; }),
@@ -93,6 +97,8 @@ export function set(s: BareSession, steer: BareSteer, path: string, text: string
   const setting = SETTINGS[path] ?? usage(`Unknown setting ${path}. Try ${nearest(path, Object.keys(SETTINGS))}: there are ${Object.keys(SETTINGS).join(', ')}. The clock is set with time, the view with view`);
   const before = setting.read(s), value = typeof before === 'boolean' ? text === 'true' ? true : text === 'false' ? false : usage('Give true or false') : text.trim() && Number.isFinite(Number(text)) ? Number(text) : usage(`Give a number of ${setting.unit}`);
   if (setting.range && (Number(value) < setting.range[0] || Number(value) > setting.range[1])) usage(`Use ${setting.range.join(' to ')} ${setting.unit}`);
+  if (setting.mode && setting.mode !== s.camera.mode) usage(`Use ${path} in ${setting.mode} mode, or use lens to change the view here`);
+  if (setting.mode && s.camera.sensorShortMm && s.camera.focalLength_mm) usage('Use lens to change the view when a lens is fitted');
   steer.halt();
   setting.write(s, value);
   s.markDirty();
@@ -102,12 +108,3 @@ export function set(s: BareSession, steer: BareSteer, path: string, text: string
 
 export const read = (s: BareSession, root: object, path: string | undefined) => path === undefined ? { fields: Object.keys(root), settings: settingsNow(s) } : field(root, path);
 export const check = (root: object, condition: string) => testCondition(root, condition);
-
-
-const textOf = (said: readonly Said[]) => said.map(({ asked, went }) => `${asked}\n  ${went}`).join('\n');
-export const exported = (said: readonly Said[]) => ({ lines: said.length, text: textOf(said) });
-export async function copy(said: readonly Said[]) {
-  if (typeof navigator === 'undefined' || !('clipboard' in navigator)) usage('No clipboard here. Use export, which gives the text');
-  await navigator.clipboard.writeText(textOf(said)).catch((error: unknown) => usage(`The clipboard refused: ${String(error)}`));
-  return { copied: said.length };
-}

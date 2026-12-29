@@ -1,3 +1,4 @@
+import { cos, exp, log, sin } from '../../../core/math/det';
 import { tape } from '../../../core/tape/record';
 import type { Vector3 } from '../../../core/math/vec';
 
@@ -15,11 +16,11 @@ export class Rand {
     return tape ? tape.draw('rand', String(this.s), v) : v;
   }
   skip(times: number): void { for (let k = 0; k < times; k++) this.advance(); }
-  n(): number { return Math.sqrt(-2 * Math.log(1 - this.u())) * Math.cos(2 * Math.PI * this.u()); }
-  dir(): Vector3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
+  n(): number { return Math.sqrt(-2 * log(1 - this.u())) * cos(2 * Math.PI * this.u()); }
+  dir(): Vector3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * cos(a), r * sin(a), z]; }
   poisson(m: number): number {
     if (m > 60) return Math.max(0, Math.round(m + Math.sqrt(m) * this.n()));
-    const l = Math.exp(-m);
+    const l = exp(-m);
     let k = 0;
     for (let p = this.u(); p > l; p *= this.u()) k++;
     return k;

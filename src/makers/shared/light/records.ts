@@ -40,6 +40,7 @@ export interface HoleJetRecord {
   readonly eddington: number;
   readonly spin?: number;
   readonly outerRg?: number;
+  readonly jetPowerW?: number;
   readonly jetStrength?: number;
   readonly jetAxis?: Vec3;
   readonly jetHalfAngleRad?: number;
@@ -74,7 +75,13 @@ export interface DustCloudRecord {
   readonly uvIlluminated?: boolean;
 }
 
-export interface WorldDayNightRecord {
+export interface Illuminant {
+  readonly starTemperatureK: number;
+  readonly starRadiusM: number;
+  readonly starDistanceM: number;
+}
+
+export interface WorldDayNightRecord extends Illuminant {
   readonly kind: 'worlds-day-night';
   readonly address: string;
   readonly seed: number;
@@ -85,9 +92,8 @@ export interface WorldDayNightRecord {
   readonly pressurePa: number;
   readonly rotationDayS: number;
   readonly ageGyr: number;
-  readonly starTemperatureK: number;
-  readonly starRadiusM: number;
-  readonly starDistanceM: number;
+  readonly traceReflections?: boolean;
+  readonly otherSuns?: readonly Illuminant[];
   readonly starAgeGyr?: number;
   readonly tidalHeatWm2?: number;
   readonly gases?: Gases;
@@ -223,6 +229,7 @@ export interface WebRegionRecord {
   readonly haloMassMsun?: number;
   readonly sfrMsunYr?: number;
   readonly activeNucleusErgS?: number;
+  readonly nucleus?: HoleJetRecord;
   readonly jetStrength?: number;
   readonly redshiftZ?: number;
   readonly volumeMpc3?: number;

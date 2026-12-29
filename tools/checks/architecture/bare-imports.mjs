@@ -6,7 +6,7 @@ const entry = 'src/app/main.ts';
 const base = ['index.html', entry, 'src/engine/render/frame/world.ts', 'src/engine/render/frame/render.gpu.ts', 'src/session/selection.ts', 'src/engine/render/debug-picture/pass.gpu.ts'];
 
 function photographic(file) {
-  if (file.endsWith('.wgsl')) return !/^(?:src\/engine\/render\/debug-picture\/pass\.wgsl|src\/engine\/render\/views\/rows\.wgsl|src\/engine\/render\/views\/paint\.wgsl|src\/engine\/render\/views\/census\.wgsl)$/.test(file);
+  if (file.endsWith('.wgsl')) return !/^src\/(?:core\/|engine\/render\/(?:debug-picture|views|matter)\/|engine\/render\/shaders\/srgb\.wgsl$)/.test(file);
   return /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/cosmos\/galaxy\/spectrum\/film-device/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);

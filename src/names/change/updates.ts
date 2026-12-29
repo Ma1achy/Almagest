@@ -1,9 +1,10 @@
 import { commonIn, setCommon, type Common, type Settings } from '../../universe/common';
 import {
-  addedId, addressKey, addressScope, cloneAddress, type ChangeAddress, type ChangeScope, type GroundTileId,
+  addedId, addressKey, addressScope, bodyAddrKey, cloneAddress, groundTileKey, type ChangeAddress, type ChangeScope, type GroundTileId,
 } from './address';
-import { changeTargetKey, cloneChange, isTile, sameValue, type ChangeItem, type ChangeRecord, type ChangeValue, type UnplacedChange } from './record';
+import { changeTargetKey, cloneChange, isTile, registeredField, sameValue, type ChangeItem, type ChangeRecord, type ChangeValue, type UnplacedChange } from './record';
 import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './index';
+import { ChangeNotices } from './notice';
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
 import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
@@ -40,8 +41,9 @@ export class UniverseChanges {
   private readonly recipeSettings: Settings = {};
   log?: ChangeLog;
   lane: number;
-  private readonly own = new ChangeIndex();
-  private readonly over = new ChangeIndex();
+  private readonly notices = new ChangeNotices(key => this.item(key), sameItem);
+  private readonly own = new ChangeIndex(key => this.notices.changing(key));
+  private readonly over = new ChangeIndex(key => this.notices.changing(key));
   private lookedName: string | null = null;
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
@@ -95,6 +97,21 @@ export class UniverseChanges {
 
 
   private item(key: string): ChangeItem | undefined { return this.over.get(key) ?? this.own.get(key); }
+  moved(hear: (addresses: readonly string[]) => void): () => void { return this.notices.moved(hear); }
+  atAddress(address: string) {
+    const keys = new Set(this.own.exact(address));
+    for (const key of this.over.exact(address) ?? []) keys.add(key);
+    const records: ChangeRecord[] = [], tiles = this.tilesAt(address);
+    for (const key of [...keys].sort()) {
+      const item = this.item(key)!;
+      if (isTile(item)) tiles.set(groundTileKey(item.address.ground), item);
+      else records.push(cloneChange(item));
+    }
+    return { records, tile: (ground: GroundTileId) => {
+      const tile = tiles.get(groundTileKey(ground));
+      return tile && cloneGroundTile(tile);
+    } };
+  }
   galaxyEdits(galaxy: GalaxyAt): Record<string, ChangeValue> | undefined {
     if (!this.own.galaxy(galaxy) && !this.over.galaxy(galaxy)) return undefined;
     const out = this.over.galaxyValues(galaxy, this.own.galaxyValues(galaxy));
@@ -124,9 +141,12 @@ export class UniverseChanges {
     return this.over.tile(galaxy, star, body, at) ?? this.own.tile(galaxy, star, body, at);
   }
   groundTilesForBody(galaxy: GalaxyAt, star: StarKeyed, body: string): GroundTileDiff[] {
-    const m = new Map(this.own.tilesOf(galaxy, star, body));
-    for (const [k, v] of this.over.tilesOf(galaxy, star, body) ?? []) m.set(k, v);
-    return [...m.values()];
+    return [...this.tilesAt(bodyAddrKey(galaxy, star, body)).values()];
+  }
+  private tilesAt(address: string) {
+    const tiles = new Map(this.own.tilesAt(address));
+    for (const [key, tile] of this.over.tilesAt(address) ?? []) tiles.set(key, tile);
+    return tiles;
   }
   thingChanges(galaxy: GalaxyAt, star: StarKeyed, body: string, ground: GroundTileId): ChangeRecord[] | undefined {
     const keys = new Set(this.own.cell(galaxy, star, body, ground));
@@ -149,12 +169,14 @@ export class UniverseChanges {
 
   transaction<T>(fn: () => T, drag = false): T {
     if (this.pending) return fn();
-    const ops: KeyedChange[] = [];
-    this.pending = ops;
-    try { return fn(); } finally {
-      this.pending = null;
-      if (ops.length) this.commit(ops, drag);
-    }
+    return this.notices.batch(() => {
+      const ops: KeyedChange[] = [];
+      this.pending = ops;
+      try { return fn(); } finally {
+        this.pending = null;
+        if (ops.length) this.commit(ops, drag);
+      }
+    });
   }
   private commit(ops: KeyedChange[], drag: boolean) {
     const top = this.undoSteps.at(-1);
@@ -181,19 +203,27 @@ export class UniverseChanges {
     return { ...x, since: since ?? String(this.clock()), order: this.lane ? n * 64 + this.lane : n };
   }
   private write(key: string, after: ChangeItem | undefined) {
-    const before = this.own.get(key);
-    if (!before && !after) { if (this.over.get(key)) { this.over.put(key, undefined); this.revision++; } return; }
-    this.apply(key, after);
-    this.over.put(key, undefined);
-    const op: KeyedChange = { key, ...before ? { before } : {}, ...after ? { after: this.own.get(key)! } : {} };
-    if (this.pending) this.pending.push(op); else this.commit([op], false);
+    this.notices.batch(() => {
+      const before = this.own.get(key);
+      if (before || after) this.apply(key, after);
+      if (this.over.get(key)) {
+        this.over.put(key, undefined);
+        if (!before && !after) this.revision++;
+      }
+      if (!before && !after) return;
+      const op: KeyedChange = { key, ...before ? { before } : {}, ...after ? { after: this.own.get(key)! } : {} };
+      if (this.pending) this.pending.push(op); else this.commit([op], false);
+    });
   }
 
   set(address: ChangeAddress, field: string, value: ChangeValue, seedValue?: ChangeValue): void {
     const key = changeTargetKey(address, field);
     if (seedValue !== undefined && sameValue(value, seedValue)) { this.write(key, undefined); return; }
     const was = this.own.get(key) as ChangeRecord | undefined;
-    if (was?.op === 'set' && was.value === value) { this.over.put(key, undefined); return; }
+    if (was?.op === 'set' && was.value === value) {
+      this.notices.batch(() => { if (this.over.get(key)) { this.over.put(key, undefined); this.revision++; } });
+      return;
+    }
     this.write(key, this.stamped({ op: 'set' as const, address: cloneAddress(address), field, value }, undefined));
   }
   unset(address: ChangeAddress, field: string): void { this.write(changeTargetKey(address, field), undefined); }
@@ -242,28 +272,32 @@ export class UniverseChanges {
   private move(from: Step[], to: Step[], back: boolean): boolean {
     const step = from.pop();
     if (!step) return false;
-    const moved = this.turn(step, back);
-    to.push(step);
-    this.dragged = null;
-    this.log?.append({ k: back ? 'undo' : 'redo', id: step.id, step: { id: step.id, ops: moved } });
-    return true;
+    return this.notices.batch(() => {
+      const moved = this.turn(step, back);
+      to.push(step);
+      this.dragged = null;
+      this.log?.append({ k: back ? 'undo' : 'redo', id: step.id, step: { id: step.id, ops: moved } });
+      return true;
+    });
   }
 
 
   get looking(): string | null { return this.lookedName; }
   look(name: string, changes: readonly ChangeRecord[], tiles: readonly GroundTileDiff[] = []): void {
-    this.over.clear();
-    for (const x of [...changes, ...tiles]) {
-      const key = slotOf(x), mine = this.own.get(key);
-      this.seen(x);
-      if (!mine || !sameItem(mine, x)) this.over.put(key, cloneItem(x as ChangeItem));
-    }
-    this.lookedName = this.over.size ? name : null;
-    this.revision++;
+    this.notices.batch(() => {
+      this.over.clear();
+      for (const x of [...changes, ...tiles]) {
+        const key = slotOf(x), mine = this.own.get(key);
+        this.seen(x);
+        if (!mine || !sameItem(mine, x)) this.over.put(key, cloneItem(x as ChangeItem));
+      }
+      this.lookedName = this.over.size ? name : null;
+      this.revision++;
+    });
   }
   unlook(): void {
     if (!this.lookedName && !this.over.size) return;
-    this.over.clear(); this.lookedName = null; this.revision++;
+    this.notices.batch(() => { this.over.clear(); this.lookedName = null; this.revision++; });
   }
   clashes(): Clash[] { return [...this.over.all].flatMap(([key, theirs]) => this.own.get(key) ? [{ key, own: this.own.get(key), theirs }] : []); }
   keep(theirs: readonly string[] = []): number {
@@ -290,15 +324,17 @@ export class UniverseChanges {
   }
   snapshot(): Snapshot { return { v: 1, world: this.world, items: [...this.own.all.values()], undo: this.undoSteps.slice(), redo: this.redoSteps.slice() }; }
   hydrate(snapshot: Snapshot | undefined, entries: readonly LogEntry[]): void {
-    this.own.clear(); this.unplacedMap.clear(); this.undoSteps = []; this.redoSteps = []; this.dragged = null;
-    if (snapshot) {
-      this.world = snapshot.world;
-      for (const x of snapshot.items) this.apply(slotOf(x), x);
-      this.undoSteps = snapshot.undo.slice(); this.redoSteps = snapshot.redo.slice();
-      for (const s of [...this.undoSteps, ...this.redoSteps]) this.numbered(s);
-    }
-    for (const e of entries) this.replay(e);
-    this.revision++;
+    this.notices.batch(() => {
+      this.own.clear(); this.unplacedMap.clear(); this.undoSteps = []; this.redoSteps = []; this.dragged = null;
+      if (snapshot) {
+        this.world = snapshot.world;
+        for (const x of snapshot.items) this.apply(slotOf(x), x);
+        this.undoSteps = snapshot.undo.slice(); this.redoSteps = snapshot.redo.slice();
+        for (const s of [...this.undoSteps, ...this.redoSteps]) this.numbered(s);
+      }
+      for (const e of entries) this.replay(e);
+      this.revision++;
+    });
   }
   private numbered(step: Step) {
     const [lane, n] = step.id.split('.').map(Number);
@@ -321,11 +357,13 @@ export class UniverseChanges {
   rebase(snapshot: Snapshot | undefined, entries: readonly LogEntry[]): void {
     const all = new UniverseChanges({ seed: this.seed, recipe: this.recipeSettings });
     all.hydrate(snapshot, entries);
-    for (const key of new Set([...this.own.all.keys(), ...all.own.all.keys()])) {
-      const to = all.own.get(key);
-      if (!sameItem(this.own.get(key), to)) this.apply(key, to);
-    }
-    this.world = all.world;
+    this.notices.batch(() => {
+      for (const key of new Set([...this.own.all.keys(), ...all.own.all.keys()])) {
+        const to = all.own.get(key);
+        if (!sameItem(this.own.get(key), to)) this.apply(key, to);
+      }
+      this.world = all.world;
+    });
   }
 
   recordUnplaced(items: readonly UnplacedChange[]): void {
@@ -340,7 +378,7 @@ export const OLD_ADDED = 900_000_000;
 
 export function systemPath(x: ChangeRecord): string | null {
   const { body, ground, thing } = x.address;
-  if (!body || ground || thing) return null;
+  if (!body || ground || thing || registeredField(x.field)) return null;
   return x.op === 'add' ? '+' + body : x.op === 'remove' ? '-' + body : `${body}.${x.field}`;
 }
 function merge(step: Step, ops: readonly KeyedChange[]) {

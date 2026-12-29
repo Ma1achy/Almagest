@@ -1,3 +1,4 @@
+import { exp } from '../../../core/math/det';
 import { draw } from '../../../core/random/chain';
 import { densityOf } from '../../../core/physics/matter/substances/face';
 import type { SmallBody } from './form';
@@ -67,7 +68,7 @@ export function stuffOf(o: SmallBody, kelvin: number, dark = false): Stuff {
   if (dark) return 'C';
   if (rare < 0.09) return rare < 0.05 ? 'X' : rare < 0.07 ? 'V' : rare < 0.08 ? 'A' : 'E';
   // source: exp/small-bodies main-belt S-to-C heliocentric transition around 172 K
-  return a < 1 / (1 + Math.exp((kelvin - 172) / 9)) ? 'C' : 'S';
+  return a < 1 / (1 + exp((kelvin - 172) / 9)) ? 'C' : 'S';
 }
 
 export const reflectsOf = (stuff: Stuff) => STUFF[stuff].reflects;

@@ -2,7 +2,7 @@ import { assert } from 'vitest';
 import { USUAL_UNIVERSE } from '../../../../src/core/random/universe';
 import { numberOf } from '../../../../src/names/number';
 import { FieldSource } from '../../../../src/search/field/site';
-import { Finder } from '../../../../src/search/find';
+import { Finder } from '../../../../src/search/find/match';
 import { bodyAsked } from '../../../../src/search/place-asked';
 import { HOME } from '../../../../src/universe/address/home';
 import { NONE } from '../../../../src/universe/common';

@@ -1,10 +1,12 @@
-import { gravityM3KgS2, solarLuminosityW, solarRadiusM } from '../../../core/physics/constants';
+import { gravityM3KgS2 } from '../../../core/physics/constants';
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
+import { len, scale, sub, unit } from '../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { places } from '../../../universe/systems/orbits/orbit';
+import { auroralAirOf } from './air';
 import {
-  AU,
   bodyOf,
   luminosity,
   stars,
@@ -37,7 +39,7 @@ import type {
 import { fieldAtPoint, fieldOnGround } from './sample';
 import { starActivityAt } from './star/surface';
 import { traceFieldLine } from './trace';
-import { stellarWindAt, worldBubbleOf, type WindStarInput } from './wind';
+import { noStellarWind, stellarWindAt, worldBubbleOf, type WindStarInput } from './wind';
 
 export function solveField(
   input: InsideBodyInput,
@@ -80,35 +82,33 @@ export function fieldSystemContextOf(
   readonly windStar: WindStarInput | null;
   readonly vectorFromStarM: Vector3;
   readonly starDirectionFromBody: Vector3;
+  readonly insolationWm2: number;
   readonly moons: readonly MoonCouplingInput[];
 } {
   const insideInput = insideInputFromBody(system, body);
   const where = places(system, moment);
-  const bodyPos: Vector3 = where.get(body.id) ?? [AU, 0, 0];
-  const systemSuns = stars(system).filter(s => s.temperature > 0);
-  const leadSun = systemSuns.length > 0
-    ? systemSuns.reduce((a, b) => (luminosity(b) > luminosity(a) ? b : a))
-    : null;
-  const sunPos: Vector3 = leadSun ? (where.get(leadSun.id) ?? [0, 0, 0]) : [0, 0, 0];
-
-  const dx = bodyPos[0] - sunPos[0];
-  const dy = bodyPos[1] - sunPos[1];
-  const dz = bodyPos[2] - sunPos[2];
-  const dist = Math.hypot(dx, dy, dz);
-  const vectorFromStarM: Vector3 = dist > 1 ? [dx, dy, dz] : [AU, 0, 0];
-  const starDirectionFromBody: Vector3 = dist > 1 ? [-dx / dist, -dy / dist, -dz / dist] : [-1, 0, 0];
+  const bodyPos = where.get(body.id)!;
+  const lit = stars(system).filter(star => star.id !== body.id && star.temperature > 0).map(star => {
+    const offsetM = sub(bodyPos, where.get(star.id)!);
+    const powerW = luminosity(star);
+    const fluxWm2 = irradianceWm2(powerW, Math.max(star.radius, len(offsetM)));
+    return { star, offsetM, powerW, fluxWm2 };
+  });
+  const insolationWm2 = lit.reduce((sum, star) => sum + star.fluxWm2, 0);
+  const lead = lit.reduce<(typeof lit)[number] | undefined>(
+    (strongest, star) => !strongest || star.fluxWm2 > strongest.fluxWm2 ? star : strongest, undefined,
+  );
+  const vectorFromStarM: Vector3 = lead?.offsetM ?? [0, 0, 0];
+  const starDirectionFromBody = scale(unit(vectorFromStarM), -1);
 
   let windStar: WindStarInput | null = null;
-  if (leadSun && body.id !== leadSun.id) {
-    const sunInside = solveInside(insideInputFromBody(system, leadSun));
-    const flareActivity = sunInside.ok ? starActivityAt(sunInside.value, moment).flareActivity : 1;
+  if (lead) {
+    const sunInput = insideInputFromBody(system, lead.star);
+    const sunInside = solveInside(sunInput);
     windStar = {
-      seed: system.spec.seed,
-      luminosityW: systemSuns.reduce((sum, s) => sum + luminosity(s), 0),
-      ageGyr: system.spec.age,
-      rotationPeriodS: Math.abs(leadSun.day) || 25.4 * 86400,
-      radiusM: leadSun.radius,
-      flareActivity,
+      seed: sunInput.seed, luminosityW: lead.powerW, ageGyr: sunInput.ageGyr,
+      rotationPeriodS: sunInput.spinPeriodS, radiusM: lead.star.radius,
+      ...sunInside.ok && { flareActivity: starActivityAt(sunInside.value, moment).flareActivity },
     };
   }
 
@@ -134,7 +134,7 @@ export function fieldSystemContextOf(
     };
   });
 
-  return { insideInput, windStar, vectorFromStarM, starDirectionFromBody, moons };
+  return { insideInput, windStar, vectorFromStarM, starDirectionFromBody, insolationWm2, moons };
 }
 
 export type BodyEnvironment =
@@ -149,6 +149,7 @@ export type BodyEnvironment =
       readonly inside: InsideProfile;
       readonly field: FieldModel;
       readonly wind: StellarWindSample;
+      readonly insolationWm2: number;
       readonly bubble: WorldBubble;
       readonly oval: AuroralOval;
       readonly belts: RadiationBeltModel;
@@ -156,18 +157,22 @@ export type BodyEnvironment =
       readonly footprints: readonly MoonFootprint[];
     };
 
+export function windInContext(
+  context: Pick<ReturnType<typeof fieldSystemContextOf>, 'windStar' | 'vectorFromStarM'>,
+  moment: Moment,
+): StellarWindSample {
+  return context.windStar
+    ? stellarWindAt(context.windStar, context.vectorFromStarM, moment)
+    : noStellarWind;
+}
+
 export function solveBodyEnvironment(
   system: StarSystem,
   bodyId: string,
   moment: Moment = 0n,
 ): Result<BodyEnvironment, FieldFault> {
   const body = bodyOf(system, bodyId);
-  if (!body) {
-    return failed({
-      kind: 'inside-fault',
-      fault: { kind: 'non-positive-mass', massKg: 0 },
-    });
-  }
+  if (!body) return failed({ kind: 'unknown-body', bodyId });
   const ctx = fieldSystemContextOf(system, body, moment);
   const inside = solveInside(ctx.insideInput);
   if (!inside.ok) return failed({ kind: 'inside-fault', fault: inside.error });
@@ -187,13 +192,7 @@ export function solveBodyEnvironment(
     starDirection: ctx.starDirectionFromBody,
     moons: ctx.moons,
   });
-  const wind = ctx.windStar
-    ? stellarWindAt(ctx.windStar, ctx.vectorFromStarM, moment)
-    : stellarWindAt(
-        { seed: system.spec.seed, luminosityW: solarLuminosityW, ageGyr: system.spec.age, rotationPeriodS: 25.4 * 86400, radiusM: solarRadiusM },
-        [AU, 0, 0],
-        moment,
-      );
+  const wind = windInContext(ctx, moment);
   const prelimBubble = worldBubbleOf(prelimField, wind, body.air);
   const field = prelimBubble.shieldKind === 'magnetosphere'
     ? buildFieldModel(inside.value, moment, {
@@ -204,20 +203,16 @@ export function solveBodyEnvironment(
     : prelimField;
   const bubble = worldBubbleOf(field, wind, body.air);
   const footprints = computeMoonFootprints(field, bubble, ctx.moons);
-  const airSpecies = body.make === 'giant' || body.make === 'neptune'
-    ? 'hydrogen'
-    : body.make === 'sea'
-      ? 'air'
-      : 'carbon dioxide';
-  const oval = auroralOvalOf(field, wind, bubble, airSpecies, footprints);
+  const oval = auroralOvalOf(field, wind, bubble, auroralAirOf(body), footprints);
   const belts = radiationBeltsOf(field, bubble, footprints);
-  const loss = airLossToWind(ctx.insideInput, field, wind, bubble);
+  const loss = airLossToWind(ctx.insideInput, field, wind, bubble, ctx.insolationWm2);
 
   return succeeded({
     kind: 'world',
     inside: inside.value,
     field,
     wind,
+    insolationWm2: ctx.insolationWm2,
     bubble,
     oval,
     belts,

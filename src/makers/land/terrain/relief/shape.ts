@@ -1,5 +1,5 @@
 import { type Vector3, hash4, noise, sat, smooth, clamp } from '../../surfaces/core.ts';
-import { dexp, dpow } from './det.ts';
+import { exp as dexp, positivePower as dpow } from '../../../../core/math/det';
 import type { Solver } from './solve.ts';
 
 /** min over cells q of z(q) + a |x - q|^2, exact and linear in the number of cells (Felzenszwalb and Huttenlocher 2012). */

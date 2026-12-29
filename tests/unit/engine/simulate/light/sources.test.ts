@@ -169,7 +169,7 @@ describe('bands, face contract and 16-family x 12-band audit', () => {
       expect(hole.value.totalWatts).toBe(0);
       expect(hole.value.darkBecause).toMatch(/^Dark, because .*Hawking/);
     }
-    const holeTake = takes('sample:hole:quiet', vis.value);
+    const holeTake = takes('sample:hole:quiet', 0n, vis.value);
     expect(holeTake.ok && holeTake.value.swallowed).toBe(1);
 
     const emptyTown = gives({ kind: 'towns', address: 'town:ghost', areaM2: 1e5, population: 0, ambientTemperatureK: 250 }, 0n, vis.value);

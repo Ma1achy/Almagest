@@ -4,6 +4,7 @@ import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { Placer, placing, type NearGround, type PlaceAsk } from '../../../../../src/engine/run/things/place';
 import { template } from '../../../../../src/kinds/shared/template';
+import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 
 const ground: NearGround = { body: 'w', frame: 'f', radiusM: 10000, gravity: 10, seed: 1, eyeM: [10001, 0, 0] };
 function field(id: string, cellM: number, fromM: number, applies = true) {
@@ -79,4 +80,25 @@ it('compares size and distance across kinds and skips inactive layers', async ()
   expect(started).toEqual(['near', 'large', 'small']);
   expect(p.idle).toBe(true);
   jobs.stop();
+});
+
+it('keeps simultaneous worlds in one placement budget with their own recipes', async () => {
+  const kind = field('trunks', 500, 0), asks: PlaceAsk[] = [];
+  const jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => {
+    asks.push(data as PlaceAsk);
+    return { items: [] };
+  } });
+  const source = placing([kind]), p = new Placer(new ItemIndex());
+  const a = { ...ground, body: 'a', frame: 'a/ground', radiusM: 25, eyeM: [26, 0, 0] as NearGround['eyeM'] };
+  const b = { ...a, body: 'b', frame: 'b/ground' };
+  try {
+    const settings = (_kind: AnyKind, world?: NearGround) => ({ sorts: world?.body === 'a' ? 'oak' : 'river' });
+    const update = () => p.update([kind], [a, b], settings, () => jobs, source);
+    update();
+    await Promise.resolve();
+    update();
+    expect(asks.map(ask => [ask.ground.body, ask.settings.sorts])).toEqual([['a', 'oak'], ['b', 'river']]);
+    expect(p.filled(kind, 0, a.frame)).toHaveLength(1);
+    expect(p.filled(kind, 0, b.frame)).toHaveLength(1);
+  } finally { jobs.stop(); }
 });

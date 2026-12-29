@@ -4,7 +4,19 @@ export default {
   id: 'things',
   name: 'Plants and stones',
   ticket: 'thing-levels',
-  world: { open: host => import('./crew').then(m => m.pageThings(host.wake)) },
+  reads: ['things', 'ground', 'changes'],
+  gives: { things: { from: ['ground', 'changes'], open: async take => {
+    const [{ openThings }, { WORLD_KINDS }] = await Promise.all([import('./face'), import('../../kinds/shared/registry/world')]);
+    return openThings(take, WORLD_KINDS);
+  } } },
+  world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host.wake)) },
+  verbs: [{
+    order: 41, name: 'things', words: 'ADDRESS X Y Z RADIUS_M METRES_PER_PIXEL COUNT',
+    inputs: 'address:string x:number y:number z:number radius:number:m size:number:m-per-px count:number',
+    help: 'Read placed things at a direction and picture scale',
+    example: 'things 10/273/448/247/0>8/12/3/0/17>A1 1 0 0 10 0.1 8',
+    answer: ask => import('./nearby-verb').then(m => m.nearbyVerb(ask)),
+  }],
   fields: { open: () => import('../../search/field/world/things').then(m => m.thingFields) },
   jobs: {
     fallback: true,

@@ -237,7 +237,7 @@ function drifterSnapshotAt(target: ResolvedDrifterTarget, moment: Moment): Resul
 export function systemAt(
   address: SystemBirthAddress,
   moment: Moment,
-  options: { readonly radiusPx?: number; readonly how?: Common } = {},
+  options: { readonly radiusPx?: number; readonly how?: Common; readonly datedSystem?: StarSystem } = {},
 ): Result<SystemAtMoment, SystemBirthFault> {
   const resolved = resolveAddress(address);
   if (!resolved.ok) return resolved;
@@ -320,11 +320,9 @@ export function systemAt(
     stage = 'finished';
   }
 
-  const system = stage === 'finished' && moment === 0n
-    ? matureSystem
-    : stage === 'finished' && ageMyr >= settledAgeMyr
-      ? { ...matureSystem, belts: debrisBelts.map(eb => ({ ...eb.belt, mass: eb.currentMassKg })) }
-      : systemBodiesAtEarlyAge(matureSystem, preliminaryDiscs, allEmbryos, thrownOut, events, ageMyr, settledAgeMyr, moment);
+  const system = stage === 'finished'
+    ? options.datedSystem ?? (moment === 0n ? matureSystem : { ...matureSystem, belts: debrisBelts.map(eb => ({ ...eb.belt, mass: eb.currentMassKg })) })
+    : systemBodiesAtEarlyAge(matureSystem, preliminaryDiscs, allEmbryos, thrownOut, events, ageMyr, settledAgeMyr, moment);
 
   const rings = ageMyr < 0 ? [] : causalRingsOf(system, moment, Math.max(ageMyr, 0), matureSystem);
   const worldPairs = ageMyr < 0 ? [] : worldPairsAt(system, moment);

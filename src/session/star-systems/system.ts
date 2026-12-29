@@ -12,7 +12,8 @@ import { seedOf as universeSeed } from '../../core/random/universe';
 import { compareStars, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
-import { MOST, MOST_EVER, outward, placed, systemFrame } from './scene';
+import { MOST, MOST_EVER, outward, placed } from './scene';
+import { SystemScenes } from './dated';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../makers/cosmos/galaxy/types';
@@ -95,7 +96,7 @@ export class StarSystemHost {
   private made: StarSystem | null = null;
   private shown = false; private key = '';
   private openAddress: { galaxy: ReturnType<typeof galaxyOf>; star: StarAt } | null = null;
-  constructor(private readonly session: Visit) {}
+  constructor(private readonly session: Visit, readonly scenes = new SystemScenes()) {}
 
   addressOf(saved: SavedSystem): { galaxy: ReturnType<typeof galaxyOf>; star: StarAt } {
     const place = saved.in ?? (saved.star ? placeOf(this.galaxy, saved.seed, saved.at) : null);
@@ -136,7 +137,7 @@ export class StarSystemHost {
     this.all.balls = [];
     const at = this.openAddress!, next = this.plain ? this.made! : applySystem(this.session.changes, at.galaxy, at.star, this.made!).system;
     this.system = withLife(next, this.how);
-    this.frame = systemFrame(this.system, this.session.flightFrames().scene, this.saved!.at);
+    this.frame = this.scenes.frame(this.system, this.session.flightFrames().scene, this.saved!.at);
     this.built = this.session.changes.key + this.session.changes.version;
     this.key = ''; this.update();
   }

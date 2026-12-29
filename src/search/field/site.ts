@@ -14,23 +14,26 @@ import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
 import { read, type Moment } from '../../universe/time/clock';
-import { NONE, specIn, withLife, type Common } from '../../universe/common';
-import { defaultCosmology } from '../../core/physics/cosmology';
+import { cosmologyIn, NONE, sameCosmology, specIn, withLife, type Common, type Cosmology } from '../../universe/common';
+import { galaxiesOf } from '../../universe/census/causes';
 import { TIDE, type Packed } from '../../universe/address/field';
 import type { StarPlace } from '../../universe/address/index';
 import type { Address, Vec3 } from '../../universe/interface';
-import { lawsAt, nowIn } from '../../universe/time/now';
+import { elapsedGyr, lawsAt, nowIn } from '../../universe/time/now';
 import { formSystem } from '../../universe/systems/make';
 import { SystemBirth } from '../../universe/systems/discs/ingredients';
 import { bodyOf, stars } from '../../universe/systems/record';
 import { places } from '../../universe/systems/orbits/orbit';
+import { applySystem } from '../../names/change/system';
+import type { UniverseChanges } from '../../names/change/updates';
 import { FarStars } from '../distance/far';
-import { specOf } from '../find';
+import { specOf } from '../find/match';
 
 export interface FieldAddress {
   seed: number;
   how?: Common;
   ticks: string;
+  changes?: number;
   galaxy?: Address;
   star?: StarPlace;
   sun?: string;
@@ -70,22 +73,33 @@ export class FieldSource {
   // source: a slice near a corner can touch two cells along each of three axes
   private readonly tiles = new BoundedMap<string, Packed>(2 ** 3);
   readonly pullTile = (cell: Vec3) => this.tiles.getOrMake(cell.join('/'), () => this.sky.web.knot(TIDE, cell).total);
-  readonly etaMpc;
-  readonly growth;
+  readonly cosmos: Cosmology;
+  readonly etaMpc: number;
+  readonly growth: number;
   readonly how: Common;
-  constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial)) {
-    this.sky = openCatalogue({ seed });
+  constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial), private readonly moment: Moment = 0n,
+    private readonly changes?: UniverseChanges) {
+    this.cosmos = cosmologyIn(initial);
+    this.sky = openCatalogue({ seed, causes: galaxiesOf(initial) });
     this.how = lawsAt(initial, now);
     this.far = new FarStars(this.sky, seed, initial, now);
-    this.etaMpc = now.eta;
-    this.growth = defaultCosmology().growth(defaultCosmology().redshiftAtEtaMpc(this.etaMpc));
+    if (sameCosmology(initial, NONE)) {
+      this.etaMpc = now.eta;
+      this.growth = this.cosmos.growth(this.cosmos.redshiftAtEtaMpc(this.etaMpc));
+    } else {
+      const ageGyr = Math.max(this.cosmos.ageGyr(40), (initial.began ?? this.cosmos.ageGyr(0)) + elapsedGyr(moment));
+      const redshift = this.cosmos.redshiftAtAgeGyr(ageGyr);
+      this.etaMpc = this.cosmos.etaMpc(redshift);
+      this.growth = this.cosmos.growth(redshift);
+    }
   }
 
   host(at: Omit<FieldAddress, 'seed' | 'how'>) {
     const checked = read(at.ticks);
     if (!checked.ok) broken('Field addresses have checked times');
     const time = checked.value, now = nowIn(this.initial, time);
-    const source = now === this.now ? this : new FieldSource(this.seed, this.initial, now);
+    const sameEpoch = sameCosmology(this.initial, NONE) ? now === this.now : time === this.moment;
+    const source = sameEpoch ? this : new FieldSource(this.seed, this.initial, now, time, this.changes);
     return source.atMoment(at, time);
   }
 
@@ -108,7 +122,12 @@ export class FieldSource {
       if (!entry) return;
       return formSystem(specIn(specOf(entry), this.how), birth);
     });
-    const system = once(() => made() && withLife(made()!, this.how));
+    const system = once(() => {
+      const base = made(), entry = star();
+      if (!base || !entry) return;
+      const living = withLife(base, this.how);
+      return this.changes && at.galaxy ? applySystem(this.changes, at.galaxy, entry, living).system : living;
+    });
     const where = once(() => system() && places(system()!, time));
     const suns = once(() => system() && stars(system()!));
     const sun = once(() => at.sun ? suns()?.find(b => b.id === at.sun) : suns()?.[0]);
@@ -165,6 +184,6 @@ export function fieldSite(host: FieldHost, point: FieldPoint) {
     return { plants, face, x, y, here: plants.causes.at(face, x, y) };
   });
   const region = () => host.address.region ? host.regions().get(host.address.region) : undefined;
-  return { ...host, point, radiusKpc, scene, forest, region };
+  return { ...host, host, point, radiusKpc, scene, forest, region };
 }
 export type FieldSite = ReturnType<typeof fieldSite>;

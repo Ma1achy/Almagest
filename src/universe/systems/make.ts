@@ -1,17 +1,19 @@
 import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
-import { tidalFluxWm2 } from '../../core/physics/orbits/tides';
 import { solarLuminosityW } from '../../core/physics/constants';
 // source: cloud/planet-discs-3 (system.py) and cloud/many-suns (orbit.rs)
 import { enrich } from '../elements';
 import { solar } from '../time/solar';
-import { birthDisc } from './orbits/birth-disc';
-import { BACK, ground, planet } from './air/planet';
+import { birthDisc, type BirthDisc } from './orbits/birth-disc';
+import { planet } from './air/planet';
+import { madeMoon } from './air/moon';
 import { feedSeeds, type Seedling } from './orbits/seeds';
 import * as det from '../../core/math/det';
 import { tape } from '../../core/tape/record';
 import { childOf } from '../../core/random/chain';
-import { balance, dwarf, redLight, solid, starOf } from './bodies';
+import { balance, dwarf, redLight, starOf } from './bodies';
 import { planetChances, satelliteChances, type SystemBirth } from './discs/ingredients';
+import { annulusSolids, canSupplyWaterIce } from './discs/annulus';
+import { beltGrindingTimescaleMyr } from './discs/grinding';
 import { variableSystem } from './frequency';
 import { KEPT } from './kept';
 import { fedHeat, feeding, leavings, spunUp, widowed } from './stars/remnant';
@@ -24,7 +26,7 @@ import { isPair, pairSystem } from './stars/feeding';
 import { gassySystem, isGassy } from './air/gassy';
 import { crowded, hill, threeStars } from '../../core/physics/orbits/stability';
 import { room } from './orbits/stable';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
+import { AU, DAY, EARTH_KG, SUN_KG, SUN_M, luminosity, massOf, shortestDay, starsUnder, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 
 const TAU = 2 * Math.PI, SUN_W = solarLuminosityW, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;
@@ -158,30 +160,16 @@ function settle<T extends { mass: number; orbit: Orbit }>(all: T[], host: number
 
 const roundTo = (x: number, digits = 6) => Number(x.toPrecision(digits));
 
-function company(c: Chance, p: Body, j: number, host: number, watts: number, spec: Spec, birth?: SystemBirth): Body[] {
-  const sub = c.child(STREAM_IDS.moon, j), hold = p.orbit!.a * hillFraction(p.mass / host, p.orbit!.e), out: Body[] = [], chances = satelliteChances(p), au = p.orbit!.a / AU, flux = watts / SUN_W / (au * au), sun = balance(watts / SUN_W, au, 0, p.orbit!.e);
+function company(c: Chance, p: Body, j: number, host: number, watts: number, disc: BirthDisc, spec: Spec, birth?: SystemBirth): Body[] {
+  const parent = { ...p, orbit: p.orbit! };
+  const sub = c.child(STREAM_IDS.moon, j), hold = parent.orbit.a * hillFraction(p.mass / host, parent.orbit.e), out: Body[] = [], chances = satelliteChances(p);
   const add = (mass: number, a: number, e: number, inc: number, stuff: 'rock' | 'ice' | 'soot', k: number) => {
     const rho = stuff === 'rock' ? 3300 : 1900;
     if (!(a * (1 + e) < .42 * hold && a > rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid')) || !(mass > 1e13)) return;
-    const orbit = { a: roundTo(a), e: roundTo(e), inc: roundTo(inc), node: roundTo(TAU * sub.u(2, k, 2)), peri: roundTo(TAU * sub.u(2, k, 3)), phase: roundTo(sub.u(2, k, 4)) }, m = mass / EARTH_KG;
+    const orbit = { a: roundTo(a), e: roundTo(e), inc: roundTo(inc), node: roundTo(TAU * sub.u(2, k, 2)), peri: roundTo(TAU * sub.u(2, k, 3)), phase: roundTo(sub.u(2, k, 4)) };
     const base = { id: '', name: '', kind: 'moon' as const, about: p.id, orbit, mass: roundTo(mass), temperature: 0, day: kepler3(orbit.a, p.mass + mass), tilt: 0, lean: 0, turn: 0, locked: true, seed: childOf(p.seed!, 'body', k) };
     if (stuff === 'soot' || mass < 5e18) { out.push({ ...base, make: stuff, radius: roundTo(pow(3 * mass / (4 * Math.PI * 1600), 1 / 3)), warmth: p.warmth, air: 0 }); return; }
-    let water = stuff === 'ice' ? .45 : .0003 * ten(.8 * sub.n(STREAM_IDS.planet, k, 1)) * (spec.wet ?? 1);
-    const iron = stuff === 'ice' ? .1 : .15;
-    const size = solid(m, iron, water);
-    const heat = (radiusM: number) => tidalFluxWm2({
-      massKg: base.mass, radiusM, ironShare: iron, waterShare: water, surfaceWarmthK: sun,
-    }, { hostMassKg: p.mass, semiMajorAxisM: orbit.a, eccentricity: orbit.e });
-    let radius = roundTo(size * EARTH_M), tide = heat(radius);
-    const warm = (T: number) => pow(T * T * T * T + tide / STEFAN, .25), bare = warm(sun);
-    let w = ground(sub.n(STREAM_IDS.air, k, 1), m, size, water, flux, bare, host / SUN_KG, stuff === 'ice');
-    if (w.air < 2e4 && bare > 200 && water > .05) {
-      water = 0;
-      radius = roundTo(solid(m, iron, water) * EARTH_M);
-      tide = heat(radius);
-      w = { air: 0, make: 'rock' };
-    }
-    out.push({ ...base, make: w.make, radius, warmth: roundTo(warm(sun * pow(1 - BACK[w.make], .25)), 4), air: roundTo(w.air, 3), tide });
+    out.push(madeMoon(base, parent, disc, spec, childOf(base.seed, 'world'), host, watts, stuff === 'ice', sub.n(STREAM_IDS.air, k, 1)));
   };
   birth?.satellites.set(p.id, chances);
   if (chances.disc) {
@@ -197,7 +185,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
     add(mass, pow(pow(3.5 * p.radius, 6.5) + grow, 1 / 6.5), rayleigh(sub.u(2, 0, 0), .03), rayleigh(sub.u(2, 0, 1), .06), 'rock', 0);
   } else if (sub.u(1, 0, 7) < chances.capture) for (let k = 0; k < 2; k++) add(ten(16 + .6 * sub.n(1, 40 + k, 0)), p.radius * (2.8 + 5 * sub.u(1, 40 + k, 1)), rayleigh(sub.u(2, k, 0), .008), rayleigh(sub.u(2, k, 1), .02), 'soot', k);
   if (chances.rings) {
-    const icy = p.warmth < 150, rho = icy ? 540 : 1500, outer = Math.min(rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid'), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
+    const icy = p.warmth < 150 && canSupplyWaterIce(disc), rho = icy ? 540 : 1500, outer = Math.min(rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid'), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
     if (outer > 1.1 * inner) p.ring = { inner: roundTo(inner), outer: roundTo(outer), depth: roundTo(ten(bright ? -.1 + .3 * sub.n(1, 0, 9) : -4.5 + 1.8 * sub.u(1, 0, 10)), 3), ice: icy ? bright ? .95 : .25 : 0, seed: Math.floor(sub.u(1, 0, 12) * 65536) };
   }
   out.sort((a, b) => a.orbit!.a - b.orbit!.a);
@@ -246,10 +234,10 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
       if (bodies.length > 60) break;
       Object.assign(b, { id: `${id}${++count}`, name: `Planet ${count}`, day: b.locked ? kepler3(b.orbit!.a, host + b.mass) : b.day });
       if (twin) bodies.push(b, Object.assign(twin, { id: `${b.id}-a`, name: `Twin of planet ${count}`, about: b.id }));
-      else bodies.push(b, ...company(sub, b, p.own, host, watts, spec, birth));
+      else bodies.push(b, ...company(sub, b, p.own, host, watts, disc, spec, birth));
     }
     tape?.step('planets of ' + id, { inner: lo / AU, outer: hi / AU, watts }, { bodies });
-    s.belts.push(...belts(sub, s, id, letter, suns, watts, made, hi));
+    s.belts.push(...belts(sub, s, id, letter, suns, watts, made, hi, disc, drift));
     if (h === 0) guests(sub, s, id, letter, watts, Math.min(hi, 60 * AU));
     tape?.step('belts and comets of ' + id, { suns, watts }, { bodies: s.bodies, belts: s.belts });
   }
@@ -263,21 +251,31 @@ function pair(c: Chance, p: Body, q: Body, j: number, host: number): boolean {
   q.orbit = { a: roundTo(a), e: 0, inc: 0, node: roundTo(TAU * c.u(STREAM_IDS.twin, j, 3)), peri: 0, phase: roundTo(c.u(STREAM_IDS.twin, j, 4)) }; p.day = roundTo(q.day = kepler3(q.orbit.a, p.mass + q.mass)); return true;
 }
 
-function belts(c: Chance, s: StarSystem, about: string, letter: number, suns: number, watts: number, made: Body[], hi: number): Belt[] {
-  const out: Belt[] = [], put = (k: number, r: number, wide: number, ice: number, name: string, mass: number, inc: number, node: number) => {
+function belts(c: Chance, s: StarSystem, about: string, letter: number, suns: number, watts: number, made: Body[], hi: number, disc: BirthDisc, drift: number): Belt[] {
+  const out: Belt[] = [], put = (k: number, r: number, wide: number, expectedMassKg: number, inc: number, node: number) => {
     if (r * (1 + wide / 2) > hi) return;
+    const inner = roundTo(r * (1 - wide / 2));
+    const outer = Math.min(roundTo(r * (1 + wide / 2)), disc.settlingAu * AU * drift);
+    if (!(outer > inner)) return;
+    const available = annulusSolids(disc, inner / (AU * drift), outer / (AU * drift));
+    if (!(available.massKg > 0)) return;
+    const ice = available.iceKg / available.massKg, name = ice > 0.3 ? 'Ice belt' : 'Rock belt';
+    const ageing = 1 + s.spec.age * 1000 / beltGrindingTimescaleMyr((inner + outer) / (2 * AU));
+    const mass = Math.min(roundTo(expectedMassKg), available.massKg / ageing);
     const id = `${about}~${k}`;
-    out.push({ id, name, about, inner: roundTo(r * (1 - wide / 2)), outer: roundTo(r * (1 + wide / 2)), thick: .05 + .1 * c.u(STREAM_IDS.belt, k, 0), inc, node, mass: roundTo(mass), ice });
+    out.push({ id, name, about, inner, outer, thick: .05 + .1 * c.u(STREAM_IDS.belt, k, 0), inc, node, mass, ice });
     for (let i = 0; i < 1 + poisson(c.u(STREAM_IDS.belt, k, 1), .8, 2); i++) {
-      const m = mass * .25 * power(c.u(STREAM_IDS.belt, 20 * k + i, 0), .02, 1, -.5), a = r * (1 + wide * (c.u(STREAM_IDS.belt, 20 * k + i, 1) - .5)), orbit = { a: roundTo(a), e: roundTo(rayleigh(c.u(STREAM_IDS.belt, 20 * k + i, 2), .07)), inc: roundTo(rayleigh(c.u(STREAM_IDS.belt, 20 * k + i, 3), .12)), node: roundTo(TAU * c.u(STREAM_IDS.belt, 20 * k + i, 4)), peri: roundTo(TAU * c.u(STREAM_IDS.belt, 20 * k + i, 5)), phase: roundTo(c.u(STREAM_IDS.belt, 20 * k + i, 6)) };
+      const m = mass * .25 * power(c.u(STREAM_IDS.belt, 20 * k + i, 0), .02, 1, -.5);
+      const a = clamp(roundTo(inner + (outer - inner) * c.u(STREAM_IDS.belt, 20 * k + i, 1)), inner, outer);
+      const orbit = { a, e: roundTo(rayleigh(c.u(STREAM_IDS.belt, 20 * k + i, 2), .07)), inc: roundTo(rayleigh(c.u(STREAM_IDS.belt, 20 * k + i, 3), .12)), node: roundTo(TAU * c.u(STREAM_IDS.belt, 20 * k + i, 4)), peri: roundTo(TAU * c.u(STREAM_IDS.belt, 20 * k + i, 5)), phase: roundTo(c.u(STREAM_IDS.belt, 20 * k + i, 6)) };
       const dwarfs = s.bodies.filter(b => b.kind === 'dwarf').length + 1;
       s.bodies.push({ seed: childOf(s.spec.seed, 'body', SMALL + 128 * letter + 20 * k + i), id: `${about}d${dwarfs}`, name: `Small world ${dwarfs}`, kind: 'dwarf', make: ice > .3 ? 'ice' : 'rock', about, orbit, mass: roundTo(m), radius: roundTo(pow(3 * m / (4 * Math.PI * (ice > .3 ? 1850 : 2300)), 1 / 3)), temperature: 0, day: roundTo(Math.max(DAY * ten(-.4 + .3 * c.n(STREAM_IDS.belt, 20 * k + i, 7)), shortestDay(m, pow(3 * m / (4 * Math.PI * (ice > .3 ? 1850 : 2300)), 1 / 3)))), tilt: roundTo(acos(1 - 2 * c.u(STREAM_IDS.belt, 20 * k + i, 8))), lean: roundTo(TAU * c.u(STREAM_IDS.belt, 20 * k + i, 9)), turn: 0, locked: false, warmth: roundTo(balance(watts / SUN_W, a / AU, ice > .3 ? .4 : .1, 0), 4), air: 0 });
     }
   };
   const big = made.find(p => (p.make === 'giant' || p.make === 'neptune') && p.orbit!.a > 1.5 * AU), last = made[made.length - 1];
-  if (big) { const r = .53 * big.orbit!.a * (1 - big.orbit!.e), within = Math.max(...made.filter(p => p.orbit!.a < big.orbit!.a).map(p => p.orbit!.a * (1 + p.orbit!.e)), 0); if (r > 1.25 * within) put(1, r, .28, .05, 'Rock belt', 3e21 * ten(c.n(STREAM_IDS.belt, 1, 5)), big.orbit!.inc, big.orbit!.node); }
+  if (big) { const r = .53 * big.orbit!.a * (1 - big.orbit!.e), within = Math.max(...made.filter(p => p.orbit!.a < big.orbit!.a).map(p => p.orbit!.a * (1 + p.orbit!.e)), 0); if (r > 1.25 * within) put(1, r, .28, 3e21 * ten(c.n(STREAM_IDS.belt, 1, 5)), big.orbit!.inc, big.orbit!.node); }
   const r = Math.max(last ? 1.45 * last.orbit!.a * (1 + last.orbit!.e) : 0, 28 * AU * pow(suns, .3) * ten(.2 * c.n(STREAM_IDS.belt, 2, 5)));
-  put(2, r, .3 + .3 * c.u(STREAM_IDS.belt, 2, 6), .5, 'Ice belt', 1.5e23 * ten(.8 * c.n(STREAM_IDS.belt, 2, 7)), last?.orbit!.inc ?? 0, last?.orbit!.node ?? 0);
+  put(2, r, .3 + .3 * c.u(STREAM_IDS.belt, 2, 6), 1.5e23 * ten(.8 * c.n(STREAM_IDS.belt, 2, 7)), last?.orbit!.inc ?? 0, last?.orbit!.node ?? 0);
   return out;
 }
 function guests(c: Chance, s: StarSystem, about: string, letter: number, watts: number, far: number): void {

@@ -1,3 +1,4 @@
+import { log2, two } from '../det';
 import { len, type Vector3 } from '../vec';
 
 export const CELLS = 64, STORE = CELLS + 4;
@@ -20,7 +21,7 @@ export function faceOf(d: Vector3): { face: number; u: number; v: number } {
   const m = d.map(Math.abs), a = m[0]! >= m[1]! && m[0]! >= m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2;
   return { face: 2 * a + Number(d[a]! < 0), u: d[(a + 1) % 3]! / m[a]!, v: d[(a + 2) % 3]! / m[a]! };
 }
-export const nodeAt = (level: number, n: number) => n / (CELLS / 2 * 2 ** level) - 1;
-export const texelM = (radiusM: number, level: number) => radiusM / (CELLS / 2 * 2 ** level);
+export const nodeAt = (level: number, n: number) => n / (CELLS / 2 * two(level)) - 1;
+export const texelM = (radiusM: number, level: number) => radiusM / (CELLS / 2 * two(level));
 export const FINEST_TEXEL_M = 0.004, DEEPEST = 25;
-export const finestLevel = (radiusM: number) => Math.min(DEEPEST, Math.max(0, Math.ceil(Math.log2(texelM(radiusM, 0) / FINEST_TEXEL_M))));
+export const finestLevel = (radiusM: number) => Math.min(DEEPEST, Math.max(0, Math.ceil(log2(texelM(radiusM, 0) / FINEST_TEXEL_M))));

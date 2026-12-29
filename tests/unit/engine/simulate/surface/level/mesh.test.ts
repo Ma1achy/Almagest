@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { facesOf } from '../../../../../../src/engine/simulate/solid/geometry/bodies';
 import type { Faces } from '../../../../../../src/engine/run/things/solid';
-import { gapTriangle } from '../../../../../../src/engine/simulate/solid/ground';
+import { gapTriangle } from '../../../../../../src/engine/simulate/solid/ground/triangles';
 import { ballMesh } from '../../../../../../src/engine/simulate/surface/ball';
 import { measure, measuredM } from '../../../../../../src/engine/simulate/surface/measure';
 import { clusters, reduce, thin, triangleTarget } from '../../../../../../src/engine/simulate/surface/reduce';

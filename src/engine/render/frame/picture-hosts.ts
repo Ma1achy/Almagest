@@ -5,6 +5,7 @@ import type { BareParts } from './choice';
 import type { GpuContext, Lease } from '../gpu/context.gpu';
 import { Hosts, type FlatFrame, type Host } from './hosts';
 import type { PhotographFrame } from './photograph';
+import { openPictures } from './guests';
 import { showFrame } from './world';
 
 export class PictureHosts {
@@ -13,18 +14,24 @@ export class PictureHosts {
   constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {}
 
   open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Host<FlatFrame | PhotographFrame>>) {
+    this.flat?.destroy();
+    this.flat = undefined;
+    let flat: FlatHost;
     return this.list.open([
       { name: 'flat', load: async () => {
         const opened = await FlatHost.create(lease.device, canvas);
         if (!opened.ok || !lease.active) return opened;
-        const host = opened.value;
-        let attached = false;
-        try {
-          const { Renderer = BareRenderer } = this.parts!;
-          this.flat = new Renderer(host, gpu, this.parts!, this.list);
-          attached = true;
-          return opened;
-        } finally { if (!attached) host.destroy(); }
+        flat = opened.value;
+        const joined = await openPictures(flat.picture, lease, this.parts?.pictures);
+        const ready = joined.ok && flat.picture.readings.length ? await attemptAsync(() => import('../matter/surface/binding.gpu'),
+          cause => ({ kind: 'setup', message: 'Could not load the table of matter', cause } as const)) : joined;
+        if (!ready.ok) { flat.destroy(); return ready; }
+        if (ready.value) flat.matter = new ready.value.PictureMatter(lease.device);
+        return opened;
+      }, attached: () => {
+        if (!lease.active) return;
+        const { Renderer = BareRenderer } = this.parts!;
+        this.flat = new Renderer(flat, gpu, this.parts!, this.list);
       } },
       ...load ? [{ name: 'photograph' as const, load: () => attemptAsync(load,
         cause => ({ kind: 'setup', message: 'Could not open the photograph', cause } as const)) }] : [],

@@ -3,7 +3,7 @@ import { succeeded, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
 import { TWELVE_BANDS, type BandId12 } from '../../../../core/physics/light/spectrum/bands';
 import { FAMILY_IDS, gives, takes, type FamilyId, type LightAddress, type ResolveOptions } from '../face';
-import { inspectPointerSpectrum } from './pointer';
+import { dominantPart, inspectPointerSpectrum } from './pointer';
 import { representativeRecordForFamily } from './families';
 
 export interface TwelveBandRow {
@@ -40,12 +40,7 @@ export function twelveBandRow(
   for (const slot of rep.value.bands) {
     const id = slot.bandId as BandId12;
     bandsWatts[id] = slot.totalWatts;
-    if (slot.parts.length > 0) {
-      const top = [...slot.parts].sort((a, b) => b.watts - a.watts)[0]!;
-      dominantPartByBand[id] = top.name;
-    } else {
-      dominantPartByBand[id] = slot.darkBecause ?? 'Dark, because no source emits here';
-    }
+    dominantPartByBand[id] = dominantPart(slot);
   }
 
   return succeeded({
@@ -87,7 +82,7 @@ export function familyTwelveBandMatrix(
     for (const band of TWELVE_BANDS) {
       const g = gives(rec, moment, band, { seed });
       if (!g.ok) return g;
-      const t = takes(rec, band, { seed });
+      const t = takes(rec, moment, band, { seed });
       if (!t.ok) return t;
       const explanation =
         g.value.status === 'shining'

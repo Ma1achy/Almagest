@@ -1,12 +1,13 @@
 import { type Recovery } from '../engine/render/gpu/recovery/restore';
 import { profileMs } from '../core/tape/profile';
 import { Reframed, samePlacement } from '../core/physics/frames/reframe';
+import type { FlightFrames } from '../core/physics/frames/flight';
 import { GalaxyRide } from '../engine/render/camera/flight/follow';
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
 import { BareRenderer } from '../engine/render/frame/render.gpu';
-import type { ChangeMark, GalaxyAxes, Opening } from '../engine/render/frame/choice';
+import type { ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
 import { DEBUG } from '../engine/run/config/debug-overlay';
 import type { ViewHost } from '../engine/render/views/view-choice.dev';
 import type { BitmapFont } from '../engine/render/debug-picture/scene';
@@ -35,7 +36,8 @@ export class BareSession {
   readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
-  private opening?: Opening;
+  private readonly axes = new Map<string, GalaxyAxes>();
+  private eye?: FlightFrames;
   private readonly galaxyRide = new GalaxyRide();
   private workerOpened = false;
   private readonly opens: (() => void)[] = [];
@@ -45,32 +47,38 @@ export class BareSession {
     held = false;
   onWake?: () => void;
   get start() { return this.destination.start ?? 'spiral'; }
-  get params() { return this.opening!.params; }
-  get address() { return this.opening?.address ?? ''; }
+  get params() { return this.axes.get(this.address)!.params; }
+  get address() { return this.eye?.scene.id ?? ''; }
   get structure() { return this.flat?.starFrame === this.address ? this.flat.structure : undefined; }
   travel?: BareTravel;
   look?: BareLook;
   readonly viewing = freshViewing();
-  flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
+  flightFrames() { return this.travel?.flightFrames() ?? this.eye!; }
 
   orbitIn({ frame, params }: GalaxyAxes, fromHere = true) {
     if (fromHere) {
       Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), frame));
       enterOrbitFromFly(this.camera);
     } else Object.assign(this.camera, bareCamera(this.camera.width, this.camera.height), { place: undefined });
-    this.opening = { ...this.opening!, address: frame.id, params, frames: { scene: frame, known: [frame] } };
+    this.remember({ frame, params });
     this.markDirty();
   }
 
-  private followGalaxy({ frame, params }: GalaxyAxes) {
-    const opening = this.opening!;
-    if (samePlacement(opening.frames.scene, frame)) {
-      this.opening = { ...opening, params };
+  private remember(axes: GalaxyAxes) {
+    this.axes.set(axes.frame.id, axes);
+    const known = [...this.axes.values()].map(a => a.frame).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    this.eye = { scene: axes.frame, known };
+  }
+
+  private followGalaxy(axes: GalaxyAxes) {
+    const { frame } = axes;
+    if (samePlacement(this.eye!.scene, frame)) {
+      this.axes.set(frame.id, axes);
       return;
     }
     const moved = new Reframed(frame);
     Object.assign(this.camera, this.galaxyRide.move(this.camera, this.flightFrames(), moved));
-    this.opening = { ...opening, params, frames: moved.flight(opening.frames) };
+    this.remember(axes);
     this.travel?.followGalaxy(moved);
   }
 
@@ -93,12 +101,12 @@ export class BareSession {
 
   async survey() {
     const { BareTravel } = await import('./flight/travel');
-    const travel = new BareTravel(this, this.destination.seed);
+    const travel = new BareTravel(this, this.destination.seed, this.eye);
     Object.assign(travel.obs, this.destination.how);
     return travel;
   }
 
-  private async begun() { if (!this.opening) await new Promise<void>(done => { this.opens.push(done); }); }
+  private async begun() { if (!this.eye) await new Promise<void>(done => { this.opens.push(done); }); }
 
   async visit(found?: BareTravel) {
     await this.keeping();
@@ -142,9 +150,13 @@ export class BareSession {
     Object.assign(this.obs, destination.how);
     this.hosts = new PictureHosts({
       font,
+      pictures: async () => {
+        const [{ plugs }, { picturesOf }] = await Promise.all([import('./plug/cards'), import('./plug/pictures')]);
+        return picturesOf(plugs, { seed: destination.seed, how: destination.how });
+      },
       worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
-        worker.postMessage({ ...destination, at: this.opening?.address ?? destination.at, time: this.clock.now });
+        worker.postMessage({ ...destination, at: this.eye?.scene.id ?? destination.at, time: this.clock.now });
         return worker;
       },
       learn: news => { this.travel?.learn(news); },
@@ -159,7 +171,7 @@ export class BareSession {
       if (lease.active && this.flat) {
         this.flat.openedAt(start);
         this.flat.onOpen = data => {
-          this.opening ??= data;
+          if (!this.eye) this.remember({ frame: data.frames.scene, params: data.params });
           this.workerOpened = true;
           for (const done of this.opens.splice(0)) done();
         };
