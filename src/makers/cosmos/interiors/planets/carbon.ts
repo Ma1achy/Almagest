@@ -19,6 +19,8 @@ const CONDUCTS_WMK = { silicate: ROCK_CONDUCTIVITY_WMK, carbide: 50, free: 150 }
 const MELTS_AS_SILICATE = 1;
 // source: ESTIMATE, a core stirred by under a hundredth of the heat its adiabat carries holds no dynamo.
 const LEAST_STIR = 0.01;
+// source: Bundy et al. 1996 Carbon 34, 141, graphite, diamond and liquid carbon meet near 4500 K; a mantle hotter than that runs and carries its heat by stirring, so conduction cannot heat it further.
+const MELTS_K = 4500;
 
 function carbonVolumes(input: InsideBodyInput, mantle: Inventory) {
   const iron = Math.min(1, Math.max(0, input.ironShare));
@@ -121,10 +123,10 @@ export function solveCarbonInside(input: InsideBodyInput, mantle: Inventory): In
   const conducted = surfaceFluxWm2 / (2 * meanRadiusM * layers.conductsWmK);
   for (let i = 0; i < grid.count; i++) {
     const r = grid.radiusM[i]!;
-    const mantleBaseK = input.surfaceWarmthK + conducted * (meanRadiusM * meanRadiusM - coreRadiusM * coreRadiusM);
+    const mantleBaseK = Math.min(MELTS_K, input.surfaceWarmthK + conducted * (meanRadiusM * meanRadiusM - coreRadiusM * coreRadiusM));
     grid.warmthK[i] = r <= coreRadiusM
       ? Math.max(core.centerWarmthK, mantleBaseK) - (Math.max(core.centerWarmthK, mantleBaseK) - mantleBaseK) * det.whole(r / Math.max(1, coreRadiusM), 2)
-      : input.surfaceWarmthK + conducted * (meanRadiusM * meanRadiusM - r * r);
+      : Math.min(MELTS_K, input.surfaceWarmthK + conducted * (meanRadiusM * meanRadiusM - r * r));
     grid.flowMs[i] = r <= coreRadiusM && r >= innerM && core.convectiveCoreW > 0 ? convectiveVelocityMs : 0;
   }
 

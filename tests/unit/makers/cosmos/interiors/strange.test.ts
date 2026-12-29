@@ -54,3 +54,11 @@ describe('ices under pressure', () => {
     expect(ices.reduce((sum, zone) => sum + zone.massShare, 0)).toBeGreaterThan(0.2);
   });
 });
+
+describe('the warmth of a young carbon world', () => {
+  it('stays below what would run, however fast the heat comes out', () => {
+    const inside = valueOf(solveInside({ ...carbonWorld(1), ageGyr: 0.1 }));
+    expect(inside.heat.surfaceFluxWm2).toBeGreaterThan(0.5);
+    expect(Math.max(...inside.grid.warmthK)).toBeLessThan(12000);
+  });
+});
