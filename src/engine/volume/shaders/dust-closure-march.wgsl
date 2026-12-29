@@ -19,7 +19,7 @@ fn cl_point(g: vec2u, p: u32) -> vec3f {
 
 // `origin` is the page's ray origin less that of this uniform's camera. part 0: the whole ray, split at the joins;
 // 1: what a page inside a galaxy stores; 2: what it leaves to each frame.
-fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
+fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) -> u32 {
   let xp = vec2f(gid) * 2.0 + 2.0 * jit.yz;
   m_aim(xp, jit.x);
   sg_reset();
@@ -32,7 +32,7 @@ fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
   if (part == 1u) { r0 = max(near, rim); }
   if (part == 2u) { r1 = max(near, rim); }
   for (var j = 0u; j < CL_K; j++) { sg_end[j] = select(max(r0, cl_cut(o, m_dir, j + 1u)), 1e30, part == 2u || j == CL_K - 1u); }
-  _ = m_march(xp, r0, r1);
+  return m_march(xp, r0, r1);
 }
 
 var<private> cl_od: array<f32, 4>;
@@ -45,8 +45,12 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
   var T: array<f32, 4>;
   var M: array<vec2f, 4>;
   for (var j = 0u; j < CL_K; j++) { cl_E[j] = vec3f(0.0); }
+  cl_texel_begin(gid, n);
+  // #part cl_mean_begin
+  // #end cl_mean_begin
+  var cl_steps = 0u;
   for (var p = 0u; p < n; p++) {
-    cl_ray_march(gid, cl_point(gid, first + p), origin, part);
+    cl_steps += cl_ray_march(gid, cl_point(gid, first + p), origin, part);
     var behind = 0.0;
     for (var q = CL_K; q > 0u; q--) {
       let j = q - 1u;
@@ -60,6 +64,9 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
       behind = dv_lum(sg_E[j]) + tr * behind;
     }
   }
+  // #part cl_mean_end
+  // #end cl_mean_end
+  cl_texel_end();
   for (var j = 0u; j < CL_K; j++) {
     cl_od[j] = select(max(0.0, -log(max(T[j], 1e-30)) / kv), T[j], cl.size.w > 0.5);
     cl_dist[j] = select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0);

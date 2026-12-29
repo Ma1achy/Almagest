@@ -19,10 +19,8 @@ export class SkyEpoch {
 
   constructor(readonly now: Now, private readonly pool: Pool, settings: SkySettings, flow: SkyFlow,
     change: ((s: Seen) => Seen) | undefined, private readonly dirty: () => void,
-    private readonly fail: (why: string) => void, private readonly requested: () => Now,
-    private readonly kept: <T extends object>(key: unknown, make: () => Promise<T>) => Promise<T> = (_, make) => make(),
-    mean?: (magnitude: number) => Promise<Float32Array>) {
-    this.survey = new SkySearch(pool, settings, now, change, dirty, fail, () => this.current, flow, mean);
+    private readonly fail: (why: string) => void, private readonly requested: () => Now) {
+    this.survey = new SkySearch(pool, settings, now, change, dirty, fail, () => this.current, flow);
   }
   private get current() { return !this.closed && this.now === this.requested(); }
   private failed = (error: unknown) => {
@@ -48,7 +46,7 @@ export class SkyEpoch {
   companions(place: Place) {
     const cone: Cone = { etaNow: this.now.eta, s: 1, origin: place, apex: place, axis: [0, 0, 1], cosHalf: -1,
       chi: [0, NEAR_MPC / this.now.a], cut: { magnitude: Infinity } };
-    this.kept(['companions', this.now.eta, cone], () => this.pool.look(cone)).then(entries => {
+    this.pool.look(cone).then(entries => {
       if (!this.current) return;
       this.survey.neighbours(this.store, entries, between(this.store.from, place), () => { this.nearby = true; });
     }).catch(this.failed);

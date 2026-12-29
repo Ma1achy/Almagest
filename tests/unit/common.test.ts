@@ -1,23 +1,15 @@
 // How common imagined life and peoples are (universe/common.ts): which worlds have any, and that the settings travel.
 import { describe, expect, it } from 'vitest';
-import { defaultCamera } from '../../src/core/camera';
 import { childOf } from '../../src/core/chain';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
-import { UniverseChanges } from '../../src/names/changes';
 import { fromLayers, fromSaved, layersOf, readHash, placeHash, readPlace, toSaved, writePlace, WORLD, type PlaceRecord } from '../../src/names/place';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export';
 import type { PersistentGalaxyState } from '../../src/makers/galaxy/types';
-import type { BareSession } from '../../src/session/bare/session';
-import { BareTravel } from '../../src/session/bare/travel';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { HOME } from '../../src/session/universe';
 import { fromFile, readMade, toFile } from '../../src/ui/universes';
-import { keyOf } from '../../src/universe/catalogue';
-import { UniverseClock } from '../../src/universe/clock';
 import { barren, carried, carriedBy, commonIn, KINDS, lawful, LAWS, LAW_KEYS, sameLaws, specIn, MOST, NONE, setCommon, share, withLife } from '../../src/universe/common';
-import { flightFrames } from '../../src/universe/scene-frames';
 import { makeSystem } from '../../src/universe/systems/make';
 import type { Spec } from '../../src/universe/systems/record';
+import { rig } from './interface/rig';
 
 const worlds = Array.from({ length: 20000 }, (_, i) => childOf(i, 'world')), steps = [0, .01, .1, .35, .5, .8, 1], both = (x: number) => ({ imagined: x, peoples: x });
 const state = (more: object = {}): PersistentGalaxyState => { const s = defaultSessionState(800, 600, 'spiral'); return { version: 'galaxy-jepa-s0-v5', params: s.params, obs: { ...s.obs, ...more }, camera: s.camera }; };
@@ -62,18 +54,9 @@ describe('the settings belong to the universe', () => {
     const u = readMade({ id: 3, name: 'Two', seed: 9, start: 'spiral', imagined: .4, peoples: 5 })!; expect(u).toMatchObject({ imagined: .4, peoples: 1 }); expect(fromFile(toFile(u))).toMatchObject({ seed: 9, imagined: .4, peoples: 1 }); expect(readMade({ name: 'One', seed: 9, start: 'spiral' })).not.toHaveProperty('imagined');
   });
   it('raised in the engine, the system one is in follows, and undone it is what it was', () => {
-    const session = {
-      camera: { ...defaultCamera(320, 240), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 1] },
-      clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(HOME),
-      changes: new UniverseChanges({ seed: 1 }), flightFrames: () => flightFrames(1),
-      gpu: { bodies: null }, flat: { heldStars: () => [] }, markDirty() {},
-    };
-    const travel = new BareTravel(session as unknown as BareSession, 1), frame = () => travel.stars.update();
-    travel.stars.open({ seed: 7, at: [0, 0, 0], light: 1, age: 4.6, metals: 0, mass: 1, star: true });
-    const was = travel.stars.system!, plain = JSON.stringify(was); expect(plain).not.toContain('carries');
-    setCommon(travel.obs, { imagined: 1 }); frame(); expect(travel.stars.system!.bodies.every(b => b.carries?.imagined !== undefined && b.carries.peoples === undefined)).toBe(true); expect(commonIn(travel.obs)).toEqual({ imagined: 1, peoples: 0 });
-    setCommon(travel.obs, { imagined: 0 }); frame(); expect(JSON.stringify(travel.stars.system)).toBe(plain);
-    travel.leave();
+    const { engine, session } = rig(), frame = () => session.starSystem.update(); engine.loadScene('system:7'); const was = engine.record!, plain = JSON.stringify(was); expect(plain).not.toContain('carries');
+    engine.setCommon({ imagined: 1 }); frame(); expect(engine.record!.bodies.every(b => b.carries?.imagined !== undefined && b.carries.peoples === undefined)).toBe(true); expect(engine.common).toEqual({ imagined: 1, peoples: 0 });
+    engine.setCommon({ imagined: 0 }); frame(); expect(JSON.stringify(engine.record)).toBe(plain);
   });
 });
 describe('causes that are not ours', () => {

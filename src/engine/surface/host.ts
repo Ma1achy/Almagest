@@ -9,25 +9,23 @@ import { AirBuffer } from '../body/air-buffer';
 import type { FumeNow } from '../body/fume';
 import { fumesNow } from './fume';
 import { type Group, lampRows, lampsOf, viewed } from './lamps';
-import { carriedLamps } from '../light/carried-lamps';
-import type { Torch } from '../../core/torch';
+import { type Torch, carriedLamps } from '../light/carried-lamps';
 import { inLamp, lampTexel, type LampView } from '../light/lamp-view';
 import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../body/body-frame';
+import type { Bands, BodyFrame } from '../body/frame';
 import { airFor } from '../body/air-for';
 import type { BodyPass } from '../body/pass';
 import type { BodyScene } from '../body/scene';
 import { carriedGround, nearGrounds } from './near-grounds';
 import { retire } from '../gpu/retired';
 import { Builds } from '../builds';
-import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange, asPoint } from '../choose';
+import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange } from '../choose';
 import type { Fields } from '../fields/index';
 import { LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
 import type { JobSource, Jobs } from '../jobs';
-import type { AnyKind } from '../kind';
+import type { AnyKind, Made } from '../kind';
 import { MatterTable } from '../matter/table';
 import { placing, settingsOf } from '../place';
 import type { Things } from '../things';
@@ -35,17 +33,15 @@ import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
 import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
-import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, pictureCorners, sizeOf } from './draws';
-import type { Draw } from './draw';
+import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, sizeOf, type Draw } from './draws';
 import { around, boxOf, cut, headOf, worldOf, type Box, type SoilAt } from './frame';
 import { HEAD } from './head';
 import { POOL_MOST_WORDS } from './pool';
 import { Visible, packLevels } from './visible';
 import { LEVEL_ROWS, Pipes } from './pipes';
 import { Planes, type Layer } from './planes';
-import { Points, whiteOf, type Far } from './points';
-import { Residents } from './residents';
-import type { Resident } from './resident';
+import { Points, asPoint, whiteOf, type Far } from './points';
+import { Residents, type Resident } from './residents';
 
 /** Most that made meshes may bring to the graphics card in one frame, bytes; for builds, ms. */
 const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
@@ -121,7 +117,6 @@ export class ItemHost {
     if (this.body.life) this.body.life.mirrors = wants;
     this.mirrors = false;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
-    this.things.shown(this.draws);
     this.holding ||= wants && !!this.body.scene && this.pipes?.idle === false;
     if (!this.on) { this.sun.off(); this.sun.carry(null); }
     this.body.shade();
@@ -164,8 +159,7 @@ export class ItemHost {
     // Until its shaders are here a thing stays a mesh as long as that is large enough.
     const points = far.length && pipes.points && pipes.shared ? far : [], fade = new Map(points.map(x => [x.of, 1 - asPoint(x.of, focal)]));
     this.points.loose.count = this.body.loose && pipes.points && pipes.shared && pipes.loose ? this.body.loose : 0;
-    const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom);
-    chooser.takeWork([...picked.items, ...beside], this.asked, this.told, TAKE_BYTES);
+    this.takeWork(R, [...picked.items, ...beside]);
 
     const soilAt: SoilAt = (id, way) => this.body.land.colourAt(id, [way[0], way[1], way[2]], bands);
     const bandsKey = JSON.stringify(bands), sorts = new Map(this.o.kinds.map((k, i) => [k.id, i])), row = (s: Seen) => worldOf(s, scene, f);
@@ -182,11 +176,11 @@ export class ItemHost {
       R.pool.touch(at, HEAD.words);
       return resident;
     };
-    const served = new Map<Seen, Resident>(), limit = this.visible.limit(focal, () => { this.state.cut++; });
-    for (const s of [...picked.items, ...beside]) { chooser.prepare(s); const r = serve(s); if (r) served.set(s, r); }
-    this.draws = limit(this.detail.of(e => picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX * e), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box), undefined, pictureCorners(camera)));
-    this.state.errorPx = ERROR_PX * this.detail.used;
-    for (const s of served.keys()) { const { kind, item: { data } } = s.entry; if (kind.detailScale) continue; for (const j of soon(kind, data, Math.max(s.distM, NEAR_M), this.closing.of(s.entry, s.distM, this.clock), d => inPixels(d, focal, this.state.errorPx))) chooser.early(kind, data, j); }
+    const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), limit = this.visible.limit(focal, () => { this.state.cut++; });
+    for (const s of [...picked.items, ...beside]) { const r = serve(s); if (r) served.set(s, r); }
+    this.draws = limit(this.detail.of(e => picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX * e), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box)));
+    this.state.errorPx = ERROR_PX * this.detail.allowed;
+    for (const s of served.keys()) { const { kind, item: { data } } = s.entry; for (const j of soon(kind, data, Math.max(s.distM, NEAR_M), this.closing.of(s.entry, s.distM, this.clock), d => inPixels(d, focal, this.state.errorPx))) chooser.early(kind, data, j); }
     // Of a thing only the groups that reach the square: a crown over the eye is not drawn whole for the 32 m about it.
     // In the sun view a thing need be no better than a texel shows, however near it is.
     this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? limit([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), p => reaches(inLight(p, sun, k), p.entry.reachM, w) ? HERE : null) : []).filter(d => d.box)) : []);
@@ -204,11 +198,11 @@ export class ItemHost {
     if (!points.length && !this.points.loose.count && !this.draws.length && this.casters.every(c => !c.length)) { S.off(); return false; }
     // Until the trace with that part is there (engine/body/thingsun.ts), the join darkens the ground; it can do that only without air, and where light is sent back (join.wgsl).
     const ground = sun && f.order[sun.world]!, bare = !this.body.shaded && !!ground?.land && !ground.air && Math.max(...bands.channels.flat().map(([um]) => um / (1 + bands.z))) < 3.5;
-    const stamp = (d: Draw) => (d.resident.serial * 16 + d.level) * 65537 + (d.region ?? d.first) + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S)));
+    const stamp = (d: Draw) => (d.resident.serial * 16 + d.level) * 65537 + d.first + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S)));
     if (sun || lamps.length) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time || d.seen.entry.kind.joints || d.seen.entry.item.place.way)) ? String(scene.time) : '', bare, lamps);
 
     this.touching = !!sun && this.casters.some(c => c.length) ? pipes.touch : null;
-    const panes = this.draws.some(x => x.seen.entry.kind.gpu!.panes || x.seen.entry.kind.gpu!.gloss);
+    const panes = this.draws.some(x => x.seen.entry.kind.gpu.panes || x.seen.entry.kind.gpu.gloss);
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height || panes && !this.planes.panes) {
       if (this.planes) retire(this.device, ...this.planes.all());
       this.planes = new Planes(this.device, this.body.light.width, this.body.light.height, panes);
@@ -226,6 +220,13 @@ export class ItemHost {
     this.white = far.length || this.points.loose.count ? whiteOf([...far, ...this.points.loose.count ? [{ seen: { at: [0, 0, 0] as [number, number, number] } }] : []], f, solidAngle) : 0;
   }
 
+  /** Finished work goes into the pool, a capped amount a kind. */
+  private takeWork(R: Residents, wanted: readonly Seen[]): void {
+    for (const k of new Set(wanted.map(x => x.entry.kind))) if (k.jobs) for (const m of this.jobs.take<Made>(k, TAKE_BYTES)) {
+      const size = this.asked.get(m.key) ?? 0; if (R.take(m.key, m.made, size)) continue;
+      this.noRoom.add(m.key, size, m.made.words.length + m.made.index.length); if (!this.told.has(m.key)) { this.told.add(m.key); console.error(`No room for ${m.key.slice(0, 80)}; it stays at a coarser level while it is small.`); }
+    }
+  }
   private waiting = 0; private lacking = 0; private readonly told = new Set<string>();
 
   private *around(now: FramesNow): Iterable<Seen> { for (const e of this.things.index.all()) { const s = seen(e, now); if (s) yield s; } }
@@ -488,7 +489,6 @@ export class ItemHost {
   /** A frame was refused: what it was to leave behind on the graphics card is made again. */
   forget(): void { this.builds.forget(); this.sun.forget(); }
   destroy(): void {
-    this.things.shown([]);
     this.deaf?.(); this.sun.destroy(); this.points.destroy(); this.residents?.pool.destroy();
     for (const x of [...this.planes?.all() ?? [], ...this.eyes, ...this.bodies, this.view, this.air, this.matter, this.parts, this.levelBuffer, this.toldBuffer, this.rayList, ...this.stills]) x?.destroy();
   }

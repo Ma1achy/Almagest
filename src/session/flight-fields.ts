@@ -2,10 +2,9 @@ import { convert } from '../core/frames';
 import { evalLocalGalaxyDensity3D } from '../makers/galaxy/subsystems/camera-starfield';
 import { mpcOf, type Sky } from '../universe/catalogue';
 import type { FlightStep } from './flight-frame';
-import type { RouteStars } from './universe-flight';
 import { systemMap } from './system-map';
 
-export function flightField(sky: Sky, stars: RouteStars, step: FlightStep) {
+export function flightField(sky: Sky, step: FlightStep) {
   const { view, galaxy, visit, eye, moment } = step;
   if (view === 'galaxy forms' && galaxy) {
     const { kind, bulge, discScale, bulgeRadius } = galaxy.record.galaxy;
@@ -17,7 +16,7 @@ export function flightField(sky: Sky, stars: RouteStars, step: FlightStep) {
   }
   if (galaxy && (view === 'density' || view === 'dust' || view === 'gas')) {
     const point = convert(eye, galaxy.frame).offset;
-    const { ctx } = stars.get(galaxy.frame.id)!;
+    const { ctx } = galaxy.field;
     if (view === 'density') return { pointScene: point, ...evalLocalGalaxyDensity3D(ctx, ...point) };
     const { gas } = ctx;
     if (!gas) return;

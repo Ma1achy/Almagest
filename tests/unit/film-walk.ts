@@ -3,14 +3,14 @@ import { expect } from 'vitest';
 import { cameraPlace } from '../../src/core/camera';
 import { viewAxes } from '../../src/engine/body/frame';
 import { flightFrame } from '../../src/session/flight-frame';
-import type { Route } from '../../src/session/universe-flight';
+import type { Destination } from '../../src/session/universe-flight';
 import { numberOf, readNumber } from '../../src/names/number';
 import { separationPc } from '../../src/core/frames';
 import { angle, cross, dot, len, sub } from '../../src/journey/vec';
 import type { FlightCourse } from '../../src/session/flight-course';
 import { filmMoment } from '../../src/universe/clock';
 
-export async function walk(path: FlightCourse, goal: Route) {
+export async function walk(path: FlightCourse, goal: Destination) {
   let prev = path.step(0), maxStep = 0, maxTurn = 0, maxRoll = 0, maxSpeedChange = 0;
   let speedPcS = 0;
   const frames = new Set<string>(), views = new Set<string>();

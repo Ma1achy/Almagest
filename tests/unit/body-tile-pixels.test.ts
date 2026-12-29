@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
-import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
+import { BALL_FLOATS } from '../../src/engine/body/frame';
 import { shortTrace } from '../../src/engine/body/tile-code';
 import { tileRow } from '../body/loops';
 

@@ -4,18 +4,28 @@ import curvesWgsl from './shaders/curves.wgsl?raw';
 import shellWgsl from './shaders/nova-shell.wgsl?raw';
 import keepWgsl from './shaders/threads-keep.wgsl?raw';
 import threadsWgsl from './shaders/threads.wgsl?raw';
+import { steps, window, words, YEAR_S, type Moment } from '../../universe/clock';
+import { draw } from '../../core/chain';
 import { computePipeline, renderPipeline } from '../../engine/gpu/pipelines';
 import { retire } from '../../engine/gpu/retired';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import type { Bands, BodyFrame } from '../../engine/body/frame';
 import type { V3 } from '../../core/sunlight';
-import { lineShare, NEBULA_RED, OXYGEN } from '../../core/line-light';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
+import { lineShare, NEBULA_RED, OXYGEN } from '../../engine/body/line-light';
+import type { PartLayer, TracePart } from '../../engine/body/parts';
 import type { BodyScene } from '../../engine/body/scene';
 import { ALONG, shellJobs, SIX, type ShellMade } from './shell-points';
 import { PIECES_A_PASS, ThreadRows } from './thread-rows';
-import { shellRadius } from '../../universe/systems/nova';
 
+/** Years since it was thrown off, m s-1, W in its lines, its seed and its axes as rows on the scene's. */
+export interface ShellLook { years: number; speed: number; power: number; seed: number; axes: number[] }
+export const shellRadius = (s: ShellLook) => s.years * YEAR_S * s.speed;
+/** Light of its lines, W: as the shells of well watched novae a century old have [M, from memory: 1e31 to 1e33 erg/s], falling with the square of its age, as gas that thins cools. */
+export const shellPower = (years: number) => 1e25 * Math.min(1, (100 / Math.max(years, 20)) ** 2);
+/** The shell round a white dwarf fed so fast, kg/s: it throws one off each time 3e-5 suns have fallen on it; seen for 400 years [A]. */
+export function novaShell(rate: number, seed: number, axes: number[], t: Moment): ShellLook | null {
+  const every = 3e-5 * 1.98847e30 / rate; if (!(every < 1e6 * YEAR_S)) return null; const w = window(t, steps(every)), [n] = words(w.number), years = ((w.share - draw(seed, 'nova.at', n) + 1) % 1) * every / YEAR_S; if (years < 15 || years > 400) return null;
+  return { years, speed: 6e5 * 5 ** draw(seed, 'nova.speed', n), power: shellPower(years), seed: n % 65536, axes };
+}
 export const shellPart: TracePart = { id: 'novashell', module: shellWgsl, at: { end: 'light += through * nv_light(id.xy);' } };
 export class NovaShellLayer implements PartLayer {
   readonly part = shellPart; readonly brief = true as const; waits = false; jobs: (() => Jobs) | null = null;

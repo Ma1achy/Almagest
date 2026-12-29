@@ -312,6 +312,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     vt_phi_wide = 1.0;
     vt_lag = 0.0;
     var fine = fpl;
+    // #part march_gamer
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       fine = max(fpl, hii_fine);
       // Large eddies are read where the gas came from, small ones where it is now, over one midplane.
@@ -326,6 +327,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
       vt_phi_fp = fine * mix(1.0, gk.stretch, select(1.0, gamer_resolve(gk.inner * GK_INNER / fine), gk.inner > 0.0));
     }
+    // #end march_gamer
     let s0 = vt_sech2(d, h.x);
     let w_map = gk.dense * phi.x * (1.0 - cav.blend);
     let own = vt_phase_phi(phi, gd.calm) * (gk.dense * (1.0 - cav.blend));

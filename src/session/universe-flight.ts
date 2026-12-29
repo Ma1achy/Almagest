@@ -2,9 +2,8 @@ import { SCENE_RD } from '../core/dynamics-units';
 import { at, convert, move, UNIVERSE_CELL_PC, type Frame } from '../core/frames';
 import { across, add, len, scale, sub, unit, type V3 } from '../journey/vec';
 import { mpcOf, placeOf, type Sky } from '../universe/catalogue';
-import { directionIn, type Point } from '../journey/flight-path';
-import { FlightCourse } from './flight-course';
-import { flightGalaxies, starsOf } from './flight-galaxies';
+import { directionIn, FlightCourse, type Point } from './flight-course';
+import { flightGalaxies } from './flight-galaxies';
 import { visitSystem } from './flight-planets';
 import { flightSystems } from './flight-systems';
 import { virialMpc, webCentreMpc, webRadiusMpc, webRoute } from './flight-web';
@@ -13,17 +12,14 @@ export async function destination(sky: Sky, made: (part: string) => void | Promi
   const web = webRoute(sky);
   await made('Web route');
   const galaxies = flightGalaxies(sky, web.group.galaxy.place);
-  const stars = new Map([galaxies.first, galaxies.disc].map(galaxy => [galaxy.frame.id, starsOf(sky, galaxy)]));
   await made('Galaxies and stars');
-  const systems = flightSystems(galaxies.disc, stars.get(galaxies.disc.frame.id)!);
+  const systems = flightSystems(galaxies.disc);
   await made('Systems and landing sites');
-  return { route: { seed: sky.web.seed, web, ...galaxies, systems }, stars };
+  return { seed: sky.web.seed, web, ...galaxies, systems };
 }
-/** Plain records: whoever has them can work out the eye of any moment. */
-export type Route = Awaited<ReturnType<typeof destination>>['route'];
-export type RouteStars = Awaited<ReturnType<typeof destination>>['stars'];
+export type Destination = Awaited<ReturnType<typeof destination>>;
 
-function webFlight(goal: Route, fps: number) {
+function webFlight(goal: Destination, fps: number) {
   const { filament, cluster, through, voidPath, group } = goal.web;
   const point = (p: V3, ahead: V3, nearMpc: number): Point => ({
     eye: { frame: goal.root, ...placeOf(p) }, back: scale(unit(ahead), -1), nearPc: nearMpc * UNIVERSE_CELL_PC,
@@ -52,7 +48,7 @@ function webFlight(goal: Route, fps: number) {
   return course;
 }
 
-export function universeFlight(goal: Route, fps = 30) {
+export function universeFlight(goal: Destination, fps = 30) {
   const course = webFlight(goal, fps);
   const point = (frame: Frame, v: V3, back: V3, near: number) =>
     ({ eye: at(frame, v), back: directionIn(back, frame, goal.root), nearPc: near * frame.unitPc });

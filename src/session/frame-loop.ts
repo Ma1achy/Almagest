@@ -1,16 +1,14 @@
-import type { PageSession as RendererSession } from './page-session';
+import type { RendererSession } from './renderer-session';
 import { RETRY_MS } from '../engine/gpu/faults';
 
-type FrameLoop = Pick<RendererSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'scriptedRafActive' | 'timelinePlaying' | 'uncapped'> & {
-  renderer: Pick<RendererSession['renderer'], 'gpu' | 'ready' | 'flat'>;
-};
+export { missingLight } from './missing-light';
 
 /** The loop runs on this long after the last frame or input, then looks only every NAP_MS. */
 const AWAKE_MS = 1000, NAP_MS = 1000;
 
 // Keep the UI live while the drawable is unavailable. A restored page may
 // have the same CSS size but a different display scale or an empty swapchain.
-export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw: FrameRequestCallback, /** Most frames a second, 0: as many as the screen shows. */ most: () => number = () => 0) {
+export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement, draw: FrameRequestCallback, /** Most frames a second, 0: as many as the screen shows. */ most: () => number = () => 0) {
   const {renderer} = session;
   const {gpu} = renderer;
   let hidden = false;

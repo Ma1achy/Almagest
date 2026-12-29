@@ -1,6 +1,6 @@
 /** The date of a star system's clock, part by part, and the times and places one jumped from. It comes with the engine. */
 import type { Digicam } from './digicam';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
 import { calendarsOf, read, write, type Calendar, type Home } from '../universe/calendar';

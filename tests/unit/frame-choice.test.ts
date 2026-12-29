@@ -6,7 +6,7 @@ import { SunviewLayer } from '../../src/engine/body/sunview';
 import { lampsOf } from '../../src/engine/surface/lamps';
 import { mistsOf } from '../../src/engine/surface/mist';
 import { ItemIndex, type Seen } from '../../src/engine/items';
-import { Jobs, jobKey } from '../../src/engine/jobs';
+import { Jobs } from '../../src/engine/jobs';
 import { Placer, placing, type NearGround } from '../../src/engine/place';
 import type { AnyKind } from '../../src/engine/kind';
 import { NearGroups } from '../../src/makers/galaxy/subsystems/near-groups';
@@ -20,8 +20,7 @@ import type { Globe } from '../../src/kinds/planet/living/globe';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BodyStart } from '../../src/engine/body/start';
 import { BodyTraces } from '../../src/engine/body/traces';
-import { readyFor } from '../../src/engine/body/parts';
-import type { PartLayer, TracePart } from '../../src/engine/body/trace-part.gpu';
+import { readyFor, type PartLayer, type TracePart } from '../../src/engine/body/parts';
 import { BodyPass } from '../../src/engine/body/pass';
 import { AU_M, fedHole, twoSuns, type BodyScene } from '../../src/engine/body/scene';
 import { droppedLine, holdFrame } from '../../src/engine/contents';
@@ -29,8 +28,7 @@ import { placed, systemFrame } from '../../src/engine/body/system';
 import { pick } from '../../src/engine/choose';
 import { Visible } from '../../src/engine/surface/visible';
 import { mapSizes, Places } from '../../src/engine/visible';
-import { PART_CORNERS, MOST_CORNERS } from '../../src/engine/surface/draws';
-import type { Draw } from '../../src/engine/surface/draw';
+import { PART_CORNERS, MOST_CORNERS, type Draw } from '../../src/engine/surface/draws';
 import { bookOf, showBook, type RingBook } from '../../src/kinds/ring/book';
 import { halves, ringLevels, LOOK } from '../../src/kinds/ring/table';
 import { template } from '../../src/kinds/template';
@@ -72,13 +70,9 @@ it('holds first placements until the cells answer, including a refusal, with no 
 it('keeps the larger ground cells under pressure and lets a near tie change places only after zooming in', () => {
   const index = new ItemIndex(), p = new Placer(index), kind = placedKind(1501);
   const jobs = new Jobs({ size: 1, stop() {}, async run() { throw new Error('unexpected job'); } });
-  // Every cell that is asked for has come by the next look.
-  const asked = new Set<string>();
-  vi.spyOn(jobs, 'ask').mockImplementation((source, job, data) => { const key = jobKey(source, job, data); asked.add(key); return key; });
-  vi.spyOn(jobs, 'take').mockImplementation(() => asked.size ? [...asked].map(key => { asked.delete(key); return { key, made: { items: [] } as never }; }) : []);
-  const update = (aM: number, bM: number, focalPx: number) => {
-    for (let look = 0; look < 2; look++) p.update([kind], [ground('a', aM), ground('b', bM)], () => ({}), () => jobs, placing([kind]), 12, focalPx);
-  };
+  vi.spyOn(jobs, 'hopeless').mockReturnValue(true);
+  const update = (aM: number, bM: number, focalPx: number) =>
+    p.update([kind], [ground('a', aM), ground('b', bM)], () => ({}), () => jobs, placing([kind]), 12, focalPx);
   const full = (frame: string) => kind.place!.layers.every((_, layer) => p.filled(kind, layer, frame).length === 1);
   update(5000, 1001, 400);
   expect(p.omitted).toBe(2);
@@ -194,19 +188,26 @@ it('uses angular radius for a crowded system and reports the dropped balls', () 
   expect(droppedLine({ parts: [], counts: {}, dropped: { balls: limited.omittedBalls! }, radiusPx: {} })).toContain('balls ' + limited.omittedBalls);
 });
 
-it('gives every world its ground and its air, however many are as near', () => {
+it('keeps the two ground maps and the atmosphere at a near tie and reports the overflow', () => {
   const system = makeSystem({ seed: 5, mass: 1, age: 4.6, metals: 0 });
   const rock = system.bodies.find(b => b.kind !== 'star' && b.orbit)!;
   const suns = system.bodies.filter(b => b.kind === 'star');
   const frame = systemFrame(system, sceneFrame(1), [0, 0, 0]);
   const centre = placed(system, frame, 0n, null, 32).spheres.find(b => b.id === rock.id)!.position;
   const eye: [number, number, number] = [centre[0] + 1e8, centre[1], centre[2]];
-  const rocks = [10, 9.9, 9].map((size, i) => ({ ...rock, make: 'rock' as const, id: 'rock' + i, air: 1000, radius: size * 1e5, ring: undefined }));
-  const scene = placed({ ...system, bodies: [...suns, ...rocks] }, frame, 0n, eye, 16, undefined, { focalPx: 1000, before: [] });
-  expect(scene).toMatchObject({ omittedGrounds: 0, omittedAir: 0 });
-  for (const field of ['air', 'land'] as const) {
-    expect(scene.spheres.filter(s => s[field]).map(s => s.id).sort()).toEqual(['rock0', 'rock1', 'rock2']);
+  function view(radiusPx: number, before: BodyScene['spheres'] = []) {
+    const rocks = [10, 9.9, radiusPx].map((size, i) => ({
+      ...rock, make: 'rock' as const, id: 'rock' + i, air: 1000, radius: size * 1e5, ring: undefined,
+    }));
+    return placed({ ...system, bodies: [...suns, ...rocks] }, frame, 0n, eye, 16, undefined, { focalPx: 1000, before });
   }
+  const first = view(9), tied = view(10.2, first.spheres), changed = view(11, tied.spheres);
+  expect(tied).toMatchObject({ omittedGrounds: 1, omittedAir: 2 });
+  const ids = (scene: BodyScene, field: 'air' | 'land') => scene.spheres.filter(s => s[field]).map(s => s.id).sort();
+  expect(ids(tied, 'land')).toEqual(['rock0', 'rock1']);
+  expect(ids(tied, 'air')).toEqual(['rock0']);
+  expect(ids(changed, 'land')).toEqual(['rock0', 'rock2']);
+  expect(ids(changed, 'air')).toEqual(['rock2']);
 });
 
 it('shares one level budget across shadows and meshes and keeps incumbents within half a pixel', () => {

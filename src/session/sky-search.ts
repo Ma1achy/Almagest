@@ -1,5 +1,3 @@
-import { mark } from '../core/start';
-import type { Shelf } from '../engine/shelf';
 import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../universe/found';
 import type { FirstSky } from '../universe/first-sky';
 import type { Cone, FarEntries, Place, Vec3 } from '../universe/interface';
@@ -67,9 +65,8 @@ export class SkySearch {
 
   constructor(private readonly pool: Pool, private readonly settings: SkySettings, private readonly now: Now,
     private readonly change: ((s: Seen) => Seen) | undefined, private readonly dirty: () => void, private readonly fail: (message: string) => void,
-    private readonly current: () => boolean = () => true, readonly flow = new SkyFlow(dirty),
-    mean: (magnitude: number) => Promise<Float32Array> = magnitude => pool.to(0).mean({ magnitude })) {
-    this.unfound = new UnfoundLight(mean, () => {
+    private readonly current: () => boolean = () => true, readonly flow = new SkyFlow(dirty)) {
+    this.unfound = new UnfoundLight(magnitude => pool.to(0).mean({ magnitude }), () => {
       if (this.closed || !this.current()) return;
       if (this.unfound.trouble) this.fail(this.unfound.trouble);
       this.dirty();
@@ -187,32 +184,6 @@ export class SkySearch {
     this.cancel();
     this.dirty();
   }
-  private first?: { shelf: Shelf; build: string; seed: number };
-  keepFirst(shelf: Shelf, build: string, seed: number) { this.first = { shelf, build, seed }; }
-  private async stream(cone: Cone, each: (e: FarEntries) => void, signal: AbortSignal,
-    report: ((parts: Survey[]) => void) | undefined, from: Place) {
-    const first = this.first;
-    this.first = undefined;
-    if (!first || report) return this.pool.stream(cone, each, signal, report, from);
-    const name = JSON.stringify([first.build, first.seed, this.now.eta, 'stream', cone, from]);
-    const kept = await first.shelf.take(name) as FarEntries[] | undefined;
-    if (signal.aborted) return;
-    if (kept) {
-      for (const e of kept) {
-        if (signal.aborted) return;
-        each(e);
-      }
-      return;
-    }
-    const parts: FarEntries[] = [], limit = this.limits.bytes;
-    let bytes = 0;
-    await this.pool.stream(cone, e => {
-      each(e);
-      bytes += e.count * LIST_BYTES;
-      if (e.count && bytes <= limit) parts.push(e);
-    }, signal, undefined, from);
-    if (!signal.aborted && bytes <= limit && this.current() && !this.watch) first.shelf.give(name, parts);
-  }
   private ask(store: Found, look: Look, at: Place, key: string, keep: () => void, view: Look) {
     const { axis, half, magnitude, eye } = look, stop = new AbortController();
     const mine = this.question = { look, stop, key, startedMs: this.startedMs };
@@ -221,8 +192,7 @@ export class SkySearch {
     const parts: FarEntries[] = [], { watch } = this;
     const active = () => this.question === mine && this.current();
     let surveys: Survey[] | undefined;
-    mark('request galaxy list');
-    this.stream(cone, e => {
+    this.pool.stream(cone, e => {
       if (!active()) return;
       if (time() >= this.limits.ms) { this.stop(key, 'time'); return; }
       if (e.count) parts.push(e);
@@ -235,7 +205,6 @@ export class SkySearch {
         this.again = false;
         const reached = cut === undefined ? look : { ...view, magnitude: Math.min(magnitude, cut) };
         store.answered(reached);
-        mark('galaxy list');
         this.completeTo = store.depth(view.eye, view.axis, view.half);
         this.question = undefined;
         this.last = { seconds: time() / 1000, magnitude: reached.magnitude, count: store.size };

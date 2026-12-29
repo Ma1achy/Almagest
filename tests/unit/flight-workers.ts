@@ -1,37 +1,37 @@
 import { vi } from 'vitest';
-import { answer, type CrewCall, type CrewNews } from '../../src/engine/crew';
-import { GROUND_MAP } from '../../src/engine/fields/near';
-import { galaxyJobs } from '../../src/engine/galaxy-work';
+import { answer, type CrewCall } from '../../src/engine/crew';
 import { placing } from '../../src/engine/place';
-import { webTileJobs } from '../../src/engine/web-work';
-import { growing } from '../../src/engine/skeleton';
 import type { KINDS } from '../../src/kinds';
-import { takeMap, type MapNote } from '../../src/kinds/planet/living/relief';
-import { planetJobs } from '../../src/kinds/planet/living/work';
+import { samplePatch } from '../../src/kinds/planet/land/patch';
+import { world } from '../../src/kinds/planet/land/relief';
+import type { PageJob } from '../../src/kinds/planet/land/worker';
 
 export function localWorkers(kinds: typeof KINDS) {
   let started!: () => void;
   const placingStarted = new Promise<void>(resolve => { started = resolve; });
-  const run = answer([placing(kinds), growing(kinds), galaxyJobs, webTileJobs, planetJobs]);
-  const placements = new Map<string, ReturnType<typeof run>['reply']>();
-  const patches = new Map<string, ReturnType<typeof run>['reply']>();
-  // One maker: all of them would share this thread, and each wait for the others' work.
-  vi.stubGlobal('navigator', { hardwareConcurrency: 1 });
+  const place = answer([placing(kinds)]);
+  const placements = new Map<string, ReturnType<typeof place>['reply']>();
+  const patches = new Map<string, ReturnType<typeof samplePatch>>();
+  const worlds = new Map<string, ReturnType<typeof world>>();
   vi.stubGlobal('Worker', class {
     onmessage!: (result: { data: unknown }) => void;
     terminate() {}
-    postMessage(message: CrewCall | CrewNews) {
-      if ('topic' in message) {
-        if (message.topic === GROUND_MAP) takeMap(message.value as MapNote);
-        return;
-      }
-      if (message.source === 'place') started();
-      // Before any clock can say that no answer came: the work is done on the thread that waits.
-      queueMicrotask(() => {
-        const cache = message.source === 'place' ? placements : patches;
-        const key = `${message.job}|${JSON.stringify(message.data)}`;
-        if (!cache.has(key)) cache.set(key, run(message).reply);
-        this.onmessage({ data: { ...cache.get(key)!, id: message.id } });
+    postMessage(message: CrewCall | { id: number; job: PageJob; side: number }) {
+      if (!('id' in message)) return;
+      if ('source' in message) started();
+      setImmediate(() => {
+        if ('source' in message) {
+          const key = JSON.stringify(message.data);
+          if (!placements.has(key)) placements.set(key, place(message).reply);
+          return this.onmessage({ data: { ...placements.get(key), id: message.id } });
+        }
+        const { id, job, side } = message, key = JSON.stringify(job);
+        if (!patches.has(key)) {
+          const name = JSON.stringify([job.land, job.radiusM]);
+          if (!worlds.has(name)) worlds.set(name, world(job.land, job.radiusM));
+          patches.set(key, samplePatch(worlds.get(name)!, job, side));
+        }
+        this.onmessage({ data: { id, page: patches.get(key), ms: 0 } });
       });
     }
   });

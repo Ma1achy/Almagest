@@ -1,4 +1,3 @@
-import type { CpuStageTimingsMs, GpuPassTimingsMs, FrameTelemetry } from './frame-telemetry';
 import { opticalView, repeatOptics } from './gpu/optical-frame';
 import { freeRetired, retire } from './gpu/retired';
 import { computePipeline, renderPipeline } from './gpu/pipelines';
@@ -7,10 +6,7 @@ import { NEAR_CAP, NearGroups, pictureLimit } from '../makers/galaxy/subsystems/
 import { PopulationWeights } from '../makers/galaxy/scene/stellar-partition';
 import { FIELD_CAP, StellarField, projectedFraction } from '../makers/galaxy/scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './camera/observe/exposure';
-import { orderedFields, catalogueKey, quickGalaxy } from '../makers/galaxy/catalogue-key';
-export { catalogueKey } from '../makers/galaxy/catalogue-key';
-import { catalogueWorker } from './catalogues';
-import type { PreparedScene } from '../makers/galaxy/catalogue-work';
+import type { PreparedScene } from '../makers/galaxy/catalogue-worker';
 import { takeTides } from '../makers/galaxy/scene/galaxy-spec';
 import { EditCache } from '../makers/galaxy/scene/edit-cache';
 import sceneTiles from './points/shaders/scene-tiles.wgsl?raw';
@@ -22,7 +18,7 @@ import { filmCamera } from './film/camera';
 import { filmSceneKey } from './film/scene-key';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
 import { tellProgress } from '../app/progress';
-import { heard } from '../core/spawn';
+import { heard, spawn } from '../core/spawn';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from '../makers/galaxy/scene/units';
 import { MAX_SYSTEMS } from './volume/host';
 import { treeBudget } from './volume/tree-budget';
@@ -47,8 +43,10 @@ import { FilmPass, type FilmTimestamps } from './film/pass';
 import { DrawnStage } from './drawn/stage';
 import { pageAsk, settled } from './drawn/first/page';
 import { TelescopePass, warmLater } from './gpu/telescope';
-import type { PointSourceBuffer } from './point-source-buffer.gpu';
-import { TURB_3D_RES } from './gpu/limits';
+import type { PointSourceBuffer } from './gpu/scene-buffers';
+import {
+  TURB_3D_RES,
+} from './config';
 import {
   Word,
   ABI_DIGEST,
@@ -68,8 +66,7 @@ import { scenePrograms } from './gpu/scene-programs';
 import { summariseTiles } from './gpu/tile-diagnostics';
 import { skyGlow } from './film/night';
 import autoExposureHistWgsl from './camera/shaders/auto-exposure-hist.wgsl?raw';
-import { mark } from './gpu/first';
-import { bakePipe } from './gpu/bake';
+import bakeTurbulence3dWgsl from './volume/shaders/bake-turbulence-3d.wgsl?raw';
 import stellarSpectraWgsl from './volume/shaders/stellar-spectra.wgsl?raw';
 import stellarSourceWgsl from './volume/shaders/stellar-source.wgsl?raw';
 import dustVolumeSpatialWgsl from './volume/shaders/dust-volume-spatial.wgsl?raw';
@@ -80,22 +77,22 @@ import { COPIES, withSecond } from './light/lens/second-images';
 import { pointRows, starSky } from './light/lens/points';
 import { readsSky } from './light/lens/scene';
 import { slideOf } from './light/lens/slide';
-import type { SkyReader } from './light/lens/sky-reader';
+import type { SkyReader } from '../kinds/black-hole/layer';
 import { markedShader, resolveShaderImports } from './shader-imports';
 import { MarchView } from './march-view';
-import { FAR_SKY, type FarSky } from './volume/far-sky';
-import { faceAxes, placeOf } from './volume/sky-face';
+import { FAR_SKY, faceAxes, placeOf, type FarSky } from './volume/far-sky';
 import farSkyLightWgsl from './volume/shaders/far-sky-light.wgsl?raw';
 import farSkyReadWgsl from './volume/shaders/far-sky-read.wgsl?raw';
 import layerFrontWgsl from './body/shaders/front.wgsl?raw';
 import { BodyStart } from './body/start';
-import { displayed, holdFrame, unrefinedCounts } from './contents';
+import { displayed, holdFrame, unrefinedCounts, type Contents } from './contents';
 import { BodyPass } from './body/pass';
-import { work, stopWork, supplyWorkers } from './work';
+import { browserShelf } from './shelf';
 import type { Cell } from './kind';
 import { tree } from '../kinds/tree/index';
 import { branchCell } from '../kinds/small/branch';
-import type { Jobs } from './jobs';
+import { workerCrew } from './crew';
+import { Jobs } from './jobs';
 import { ItemHost } from './surface/host';
 import { Near } from './solid/near';
 import { KINDS } from '../kinds/index';
@@ -106,9 +103,7 @@ import { STUDY_HOST_WGSL } from './study/study-wgsl';
 import { isStudy, studyBuild } from './study/index';
 import { isShellStudy, shellStudy } from './study/shells';
 import carriedWgsl from './volume/shaders/carried.wgsl?raw';
-import { FLOW_SLOTS } from './volume/flow';
-import { seededJets } from './volume/placed-flow';
-import type { FlowSpec } from '../makers/galaxy/flow-spec';
+import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
 import { bentStars, STAR_BEND_BINDING, STAR_BEND_BYTES } from './light/lens/stars';
 import { DustVolume } from './volume/dust-volume';
@@ -168,8 +163,10 @@ import {
   type LodDispatch,
 } from './gpu/frame-graph';
 import { compileLensAndSkyUniforms } from './light/lens/lensing';
-import { FourArySplatHierarchy } from './points/lod-cache';
-import type { HierarchyStats } from './frame-telemetry';
+import {
+  FourArySplatHierarchy,
+  type HierarchyStats,
+} from './points/lod-cache';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from '../makers/galaxy/procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
@@ -252,6 +249,49 @@ const TIMESTAMP_FRAME_BYTES = TIMESTAMP_QUERY_COUNT * 8; // 496 B <= 512 B strid
 const TIMESTAMP_STRIDE_BYTES = 512; // 256-byte aligned multi-frame resolve stride
 const TIMESTAMP_RING_SIZE = 3;
 
+export interface CpuStageTimingsMs {
+  hierarchyMs: number;
+  starfieldMs: number;
+  uniformUploadMs: number;
+  lodSpawnCpuMs: number;
+  totalMs: number;
+}
+
+export interface GpuSubpassTimingsMs {
+  lodSpawnMs: number;
+  clearMs: number;
+  cullCountMs: number;
+  extSplatMs: number;
+  extResolveMs: number;
+  dustVolumeMs?: number;
+  dustDepositMs?: number;
+  prefixMs: number;
+  scatterMs: number;
+  sortMs: number;
+  rasterTilesMs: number;
+  filterRasterMs: number;
+  filterSceneMs: number;
+  filterTelescopeMs: number;
+  fieldTilesMs?: number;
+  sceneMs: number;
+  telescopeMs: number;
+  autoExposureMs?: number;
+  lookMs?: number;
+  composeSkyMs: number;
+  /** Film camera chain: first film compute pass to the scan draw (slot 14). */
+  filmMs?: number;
+}
+
+export interface GpuPassTimingsMs {
+  splatsCullSortMs: number;
+  rasterMs: number;
+  volumetricsMs: number;
+  composeMs: number;
+  totalPassesMs: number;
+  gpuSpanMs: number;
+  subpasses: GpuSubpassTimingsMs;
+}
+
 export interface BenchmarkFrameSample {
   frameIndex: number;
   pacedFrameMs: number;
@@ -283,6 +323,39 @@ export interface BenchmarkSequenceResult {
   numFrames: number;
   frames: BenchmarkFrameSample[];
   continuity: ContinuityMetrics | null;
+}
+
+export interface FrameTelemetry {
+  contents?: Contents;
+  exposure?: { readonly settled: boolean };
+  backend: 'webgpu' | 'canvas2d-fallback';
+  baseSplatCount: number;
+  activeSplatCount: number;
+  hierarchy: HierarchyStats;
+  starfield: CameraStarfieldStats;
+  modelRebuilds: number;
+  cpuMs: number;
+  frameMs: number;
+  hasFloat32Blendable: boolean;
+  hasTimestampQuery?: boolean;
+  cpuStages?: CpuStageTimingsMs;
+  gpuPasses?: GpuPassTimingsMs | null;
+  /** The dust march is still adding frames to its running mean. */
+  /** Nothing was drawn: shaders are being made, and the picture before stays. */
+  held?: boolean;
+  /** The whole scene is on the screen, dust and all, however much it still refines. */
+  stands?: boolean;
+  /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
+  waiting?: boolean;
+  /** Part of a star system is still being made, by a worker or as a shader. It calls for a frame when it comes; until then this picture is not the finished one. */
+  unfinished?: boolean;
+  /** A shader of the star system is being compiled: the page's waiting line says so. */
+  preparing?: boolean;
+  dustAccumulating?: boolean;
+  /** The picture has the temporary optics; the exact ones are being computed. */
+  opticsPending?: boolean;
+  /** The frame reused the previous optical samples and redrew only detector and display. */
+  detectorOnly?: boolean;
 }
 
 export interface ParityFixtureInput {
@@ -318,7 +391,7 @@ export interface ParityFixtureInput {
  * `tauV` stops accumulating once the clearest channel transmits 1.5e-3
  * (tau_V near 7.7). Each packet's optical depth is still clamped at 18.
  */
-import type { SessionLinearTap as LinearSceneStage } from './camera/observe/stages';
+export type LinearSceneStage = LinearTapName | 'tauV' | 'tauVColumn' | 'emissionNoDust' | 'lineHa' | 'lineHaObserved';
 const isTauStage = (stage: LinearSceneStage) => stage === 'tauV' || stage === 'tauVColumn';
 
 // Taps derived from the raster by obs and LUT changes, not by new passes.
@@ -336,10 +409,26 @@ export class PhotometricGalaxyRenderer extends RendererOwner {
   }
 }
 
+// History restores the same fields in export order. A film or lens
+// edit must not invalidate the stellar trees just because the property
+// insertion order changed. Preserve nested data and ordered arrays.
+function orderedFields<T extends object>(params: T) {
+  const keys = Object.keys(params).sort() as (keyof T)[];
+  return Object.fromEntries(keys.map(key => [key, params[key]]));
+}
+
 /** Room for the sources in the cone of view before any was projected. */
 const CONE_FIRST = 256 << 10;
 /** A worker that has not answered for so long hangs. */
 const BUILDER_PATIENCE_MS = 60_000;
+/** catalogue-worker.ts: this one has no helper of its own. */
+const SKETCH_WORKER = 'sketch';
+export function catalogueKey(params: ProceduralGalaxyParams) {
+  // Stored flows are placed over the finished galaxy.
+  const { flows: _flows, jets: _jets, study: _study, ...galaxy } = params;
+  return JSON.stringify(orderedFields(galaxy));
+}
+
 export class RenderResources {
   private canvas: HTMLCanvasElement;
   private device: GPUDevice | null = null;
@@ -398,7 +487,6 @@ export class RenderResources {
 
   private film?: FilmPass;
   get filmReading() { return this.film?.reading; }
-  get filmMetered() { return this.film?.metered ?? null; }
   telescope?: TelescopePass;
   private opticsPipe?: GPURenderPipeline;
   private opticsBg: GPUBindGroup | null = null;
@@ -553,6 +641,8 @@ export class RenderResources {
   readonly dustVolume = new DustVolume();
   body!: BodyPass;
   items!: ItemHost;
+  private jobsMade?: Jobs;
+  /** The one queue of work for the engine's workers (engine/jobs.ts); its workers start with the first job. */
   private get firstLights(): FirstLight { return this.firstLight ??= this.lease!.scope('First light', () => new FirstLight(this.device!, () => { this.invalidateBindGroups(); this.dustVolume.onReady?.(); })); }
   /** The first light in this frame's bands: made, or given back when none shows it (kinds/early/settings.ts). */
   private followFirstLight(obs: ObsState, camera: CameraState, waves: number[], r: ArrayLike<number>, focal: number, position: ArrayLike<number>, fixture: boolean, scale: number): void {
@@ -575,7 +665,7 @@ export class RenderResources {
   private solidsMade?: Near;
   /** What stands about somebody on foot, as something that stops a body. */
   get solids(): Near { return this.solidsMade ??= new Near(this.owner.things.index, () => this.jobs); }
-  private get jobs(): Jobs { return work(); }
+  private get jobs(): Jobs { return this.jobsMade ??= new Jobs(workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' })), undefined, browserShelf()); }
   private drawn?: DrawnStage;
   /** The stage of the drawn looks, once one has been drawn: its files are made from it (engine/drawn/export.ts). */
   get drawing() { return this.drawn ?? null; }
@@ -728,7 +818,6 @@ export class RenderResources {
     private readonly owner: GpuContext,
     private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number},
     private readonly lease?: Lease, private readonly keep?: LastPicture) {
-    supplyWorkers(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' }));
     this.canvas = canvas;
     this.hierarchy = hierarchy;
     this.starfield = new CameraStarfieldRefiner(false, owner.short ? 1024 : HELD_CELLS);
@@ -828,7 +917,7 @@ export class RenderResources {
     this.telescope?.destroy();
     this.dustVolume.destroy();
     this.items?.destroy();
-    stopWork();
+    this.jobsMade?.stop();
     this.body?.destroy();
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
@@ -871,17 +960,23 @@ export class RenderResources {
   }
 
   async build(lease: Lease) {
-    const tables = Promise.all([
+    const [srgb, p3] = await Promise.all([
       loadDisplayLut(lease.device, 'srgb', lease, false),
       loadDisplayLut(lease.device, 'display-p3', lease, false),
-    ]).then(([srgb, p3]) => { this.displayLuts = { srgb, 'display-p3': p3 }; });
-    const made = lease.scope('Graphics initialisation', () => this.buildResources(lease));
-    await Promise.all([tables, ...made]);
+    ]);
+    let made: Promise<unknown>[] = [];
+    lease.scope('Graphics initialisation', () => {
+      this.displayLuts = {srgb, 'display-p3': p3};
+      made = this.buildResources(lease);
+    });
+    // What every picture needs, a few at a time. The rest is made when something asks for it.
+    await Promise.all(made);
     lease.check();
   }
 
   private buildResources(lease: Lease): Promise<unknown>[] {
     const {device} = lease, made: Promise<unknown>[] = [];
+    const compute = (name: string, d: GPUComputePipelineDescriptor, set: (p: GPUComputePipeline) => void) => { made.push(computePipeline(device, name, d).then(p => { if (lease.active) set(p); })); };
     this.device = device;
     this.hasFloat32Blendable = device.features.has('float32-blendable');
     this.hasTimestampQuery = device.features.has('timestamp-query');
@@ -935,14 +1030,14 @@ export class RenderResources {
     this.owner.things.onChange = this.renew;
     this.body.without = id => id === 'living' ? this.owner.leftOut.has('living planet') : id === 'hole' && this.owner.leftOut.has('black hole');
     this.showBodies(this.owner.bodies);
-    made.push(bakePipe(device).then(pipe => { if (lease.active) lease.scope('Bake turbulence', () => {
+    compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
       pass.setPipeline(pipe);
       pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.turb3dView! }] }));
       pass.dispatchWorkgroups(n, n, n);
       pass.end();
       device.queue.submit([enc.finish()]);
-    }); }));
+    }));
 
     made.push(...scenePrograms(device, this.format, this.owner.compactSort, sceneSources(), (key, value) => {
       if (!lease.active) return;
@@ -1631,7 +1726,7 @@ export class RenderResources {
       const r = cameraRotationMatrix(camera), co = this.camOpticsF32;
       this.nearGroups.copies = readsSky(this.body.scene?.bent);
       // In a star system the stars near the eye are listed all round, so that a turn asks for no other list and the kept sky stays.
-      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: this.nearGroups.copies || this.body.overhead.within ? Math.PI : Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)) + (this.body.starBend?.past ?? 0),
+      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: this.nearGroups.copies || this.body.overhead.within || !!obs.farSky ? Math.PI : Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)) + (this.body.starBend?.past ?? 0),
         limit: pictureLimit(grid.solidAngleArcsec2, detectionLimit(co, Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2))) }, !this.deferOptics);
     }
     else this.nearGroups.pending = false;
@@ -1639,6 +1734,7 @@ export class RenderResources {
     this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
     if (this.dustVolume.nearReach) this.dustVolume.nearDrawn = this.nearGroups.drawn(this.bandTables, this.cachedLut!.kExt, lutKey);
     this.dustVolume.nearKey = this.nearGroups.key;
+    this.dustVolume.nearHolding = points && this.nearGroups.holding;
     if (fixture) {
       // Fixture coordinates are literal. Never inherit the active galaxy's
       // spiral, local ISM, or population reduction.
@@ -1811,7 +1907,7 @@ export class RenderResources {
     this.owner.sanitise(f32.subarray(64));
     const marched = this.march.of(this.obsF32, effCamera);
     // In a star system the eye stands in one place of the galaxy: the sky is kept by direction, and a turn or a step marches nothing again.
-    Object.assign(this.dustVolume.farSky, { on: !!obs.farSky || this.body.overhead.within, turning: obs.farSky ? FAR_SKY.tiles : 1 });
+    Object.assign(this.dustVolume.farSky, { on: !!obs.farSky || this.body.overhead.within || (this.dustVolume.converge && this.dustVolume.farSky.on), turning: obs.farSky ? FAR_SKY.tiles : 1 });
     if (this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position, marched, this.march.values, this.march.scale)) this.invalidateBindGroups();
     return activeSlots;
   }
@@ -2163,7 +2259,7 @@ export class RenderResources {
   /** Whether a scene can be made in the background at all. */
   get canPrepare() { return !!this.builder && navigator.hardwareConcurrency >= 4; }
 
-  private builder?: ReturnType<typeof catalogueWorker>;
+  private builder?: Worker;
   private speculativeKey?: string;
   prefetchScenario(params: ProceduralGalaxyParams) {
     if (!this.builder || this.pendingSince || this.prepared || navigator.hardwareConcurrency < 4) return;
@@ -2186,11 +2282,9 @@ export class RenderResources {
   private tellMade(done: number) { if (this.awaited) tellProgress({ step: 'make', done, of: 1 }); if (done >= 1) this.awaited = false; }
   private startBuilder() {
     try {
-      this.builder = catalogueWorker(false, () => this.stopBuilder());
+      this.builder = spawn('catalogue', () => new Worker(new URL('../makers/galaxy/catalogue-worker.ts', import.meta.url), {type:'module'}), () => this.stopBuilder());
       this.builder.onmessage = (event: MessageEvent<PreparedScene | { share: number }>) => {
         if ('share' in event.data) { if (this.awaited) this.tellMade(event.data.share); return; }
-        this.sketcher?.terminate();
-        this.sketcher = undefined;
         this.pendingSince = 0;
         this.tellMade(1);
         takeTides(event.data.tides);
@@ -2207,16 +2301,15 @@ export class RenderResources {
   private fresh = false;
   /** A new scene without its star-forming regions and old remnants, which take two thirds of the time to place. */
   private sketch?: PreparedScene & { of: string; shown?: boolean };
-  private sketcher?: ReturnType<typeof catalogueWorker>;
+  private sketcher?: Worker;
   private startSketch(params: ProceduralGalaxyParams, of: string) {
     this.sketcher?.terminate();
     this.sketch = this.sketcher = undefined;
     if ((navigator.hardwareConcurrency ?? 4) < 4 || !params.enableHiiNebulae && params.enableHiiNebulae !== undefined) return;
-    const quick = quickGalaxy(params);
+    const quick = { ...params, enableHiiNebulae: false, smallNebulae: false };
     try {
-      const worker = this.sketcher = catalogueWorker(true, () => worker.terminate());
-      worker.onmessage = event => {
-        if ('share' in event.data) return;
+      const worker = this.sketcher = spawn('quick catalogue', () => new Worker(new URL('../makers/galaxy/catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER }), () => worker.terminate());
+      worker.onmessage = (event: MessageEvent<PreparedScene>) => {
         worker.terminate();
         if (this.sketcher !== worker) return;
         this.sketcher = undefined;
@@ -2249,11 +2342,10 @@ export class RenderResources {
       if (this.speculativeKey !== key && this.pendingSince) this.restartBuilder();
       this.speculativeKey = undefined;
     }
-    if (this.prepared?.key === key) { this.fresh = false; return params; }
+    if (this.prepared?.key === key) return params;
     if (this.pendingSince) {
       // A galaxy takes several seconds: the picture before stays, the page stays alive. Never make it here as well.
       if (this.pendingKey === key || moving) {
-        if (this.fresh && !moving) { this.fresh = false; this.startSketch(params, key); }
         if (performance.now() - this.pendingSince < BUILDER_PATIENCE_MS) return this.quickScene(key);
         this.stopBuilder();
         return params;
@@ -3246,7 +3338,7 @@ export class RenderResources {
     this.pieces = null;
     this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
-    if (this.modelRebuilds === 1) mark('stars and gas made');
+    if (this.modelRebuilds === 1 && !this.opticalFrame) { try { performance.mark('engine: stars and gas made'); } catch { /* No timeline here. */ } }
     const data = this.currentData!;
 
     if (
@@ -3420,11 +3512,9 @@ export class RenderResources {
     this.owner.sent = { kind: 'frame', passes: pieces?.sent ?? [idle ? 'detector' : 'dark matter'], joined: !pieces || !clock.splitRest };
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
-    if (march.pixels) mark('first march');
-    const coarse = presenting && !!this.sketch && this.sketch.key === this.lastModelKey;
-    if (coarse) this.sketch!.shown = true;
-    const stands = presenting && !coarse && !this.dustVolume.making;
-    this.owner.submitted(done, presenting, stands);
+    if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
+    const stands = !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making;
+    this.owner.submitted(done, presenting, stands && !this.lack.none);
     this.owner.shown = { scene: this.body.scene ? 'star system' : params.mergerActive ? 'merger' : 'galaxy', width: w, height: h,
       parts: [...this.body.shows('living') ? ['living planet'] as const : [], ...this.body.shows('hole') ? ['black hole'] as const : [], ...scan ? ['film'] as const : [], ...dark ? ['dark matter'] as const : []] };
     if (this.lack.none) this.owner.noPicture(this.lack.none);
@@ -3471,7 +3561,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !onlyDark || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.sense && (obs.sense === 'night' ? this.nightPass : this.sensePass)?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
-      stands, coarse,
+      stands,
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
       unfinished: !!this.body.scene && this.body.partsWaited, preparing: this.starting.holding || !!this.body.scene && this.body.tracing,

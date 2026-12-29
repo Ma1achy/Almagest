@@ -1,4 +1,5 @@
 import { largest } from './visible';
+/** Which level of a thing is drawn. It follows from place, size and what is ready, and from nothing before: no memory, so no path can be seen in the picture. */
 import type { CameraState } from '../core/camera';
 import type { AnyKind, Level } from './kind';
 import type { Seen } from './items';
@@ -14,25 +15,17 @@ export const POINT_PX = { point: 3, mesh: 1.5 } as const;
 export const MOST_ITEMS = 4096;
 
 /** How far a level may be off here: a length, m, and a share of its light. */
-export interface LevelChoice { lengthM: number; light: number; pxPerM?: number }
+export interface LevelChoice { lengthM: number; light: number }
 /** An error of `e` pixels at this distance. */
-export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e, pxPerM: focalPx / distM });
-export const DETAIL_STEP = 1.19;
+export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e });
 /** The coarsest level that is off by less; the finest if none is. */
-export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelChoice,
-  errorAt: (i: number) => LevelChoice = i => levels[i]!.error(data), previous = -1): number {
-  const i = levels.findIndex((_, index) => {
-    const x = errorAt(index);
-    const margin = index < previous ? DETAIL_STEP : 1;
-    return x.lengthM * margin < off.lengthM && x.light * margin <= off.light;
-  });
+export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelChoice): number {
+  const i = levels.findIndex(l => { const x = l.error(data); return x.lengthM < off.lengthM && x.light <= off.light; });
   return i < 0 ? levels.length - 1 : i;
 }
 /** That level, or the finest ready one below it. Level 0 is always ready. */
-export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean,
-  errorAt?: (i: number) => LevelChoice, previous?: number): { want: number; draw: number } {
-  const preview = import.meta.env.DEV ? kind.previewLevel?.(data) : undefined;
-  const want = preview ?? wanted(kind.levels, data, off, errorAt, previous);
+export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean): { want: number; draw: number } {
+  const want = (import.meta.env.DEV ? kind.previewLevel?.(data) : undefined) ?? wanted(kind.levels, data, off);
   let draw = want;
   while (draw > 0 && !ready(draw)) draw--;
   return { want, draw };
@@ -72,11 +65,4 @@ export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'h
     for (const { s } of selected) kept.push(s);
   }
   return { items: kept.sort(near), small, over };
-}
-
-export const unit = (x: number) => Math.min(Math.max(x, 0), 1);
-export function asPoint(s: Seen, focalPx: number): number {
-  if (!s.entry.kind.point) return 0;
-  const x = unit((POINT_PX.point - s.entry.reachM * focalPx / Math.max(s.originM, 1e-9)) / (POINT_PX.point - POINT_PX.mesh));
-  return x * x * (3 - 2 * x);
 }

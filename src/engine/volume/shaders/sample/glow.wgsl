@@ -211,8 +211,10 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).glows = 0u;
   (*hits).nebs = 0u;
   // #place prims_begin
+  // #part prim_lists
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
+  // #end prim_lists
     if (pr.y == 0u) { continue; }
     let sys = s.sys[k];
     vt_load(sys);
@@ -220,8 +222,11 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     let ol = vt_to_local(sys, ray.o);
     let dl = vt_dir_to_local(sys, ray.d);
     for (var i = 0u; i < pr.y; i++) {
+      // #part prim_load
       let q = vt_prims_buf[pr.x + i];
+      // #part prim_kind
       let kind = q.kind_flags & 0xFFu;
+      // #end prim_kind
       // #count prim_met
       if (kind == VT_PRIM_HII) {
         vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
@@ -231,6 +236,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
+      // #end prim_load
       // #place prim_glow
       if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
       if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }

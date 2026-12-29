@@ -1,4 +1,4 @@
-import type { Reading } from '../engine/reading';
+import type { Reading } from '../engine/inspect-view';
 
 export function showInspection(canvas: HTMLCanvasElement, reading: Reading) {
   const { width, height, data, scale, view } = reading.image;

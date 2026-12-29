@@ -3,7 +3,6 @@
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
  * Axes are right-handed here, the system's plane square to z; place.ts turns them into the scene's, which are left-handed.
  */
-import * as det from '../det';
 import { byName, childOf } from '../../core/chain';
 import type { Gone } from './remnant';
 import type { Compact } from './compact';
@@ -56,7 +55,7 @@ export interface Body {
 export interface Pair { id: string; members: [string, string]; about: string | null; orbit: Orbit }
 export interface Belt { id: string; name: string; about: string; inner: number; outer: number; thick: number; inc: number; node: number; mass: number; ice: number }
 export interface Spec { elements?: import('../elements').Inventory; seed: number; /** of the main star, suns */ mass: number; /** Gyr */ age: number; /** log10 of metals over the Sun's */ metals: number; stars?: number;
-  /** Causes that are not ours in its universe (universe/common.ts, LAWS); left out for ours. */ planets?: number; wet?: number; giants?: number; multiples?: number;
+  /** Causes that are not ours in its universe (universe/common.ts, LAWS); left out for ours. */ planets?: number; wet?: number;
   /** The main star is dead: the mass it was born with, suns, a step of remnant.ts `BORN`. `mass` then says nothing. */ dead?: number;
   /** How crowded the place is: quarters of a decade over .001 stars a cubic parsec (makers/galaxy/scene/crowd.ts); as near the Sun when left out. */ crowd?: number;
   /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;
@@ -69,7 +68,6 @@ export const G = 6.6743e-11, AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.9
 /** A body's own seed on the chain; by its name where the record has none. */
 export const ownSeed = (s: StarSystem, b: Body): number => b.seed ?? byName(s.spec.seed, 'body', b.id);
 /** Seed of a body as a world: land, species and all that stands on it go on from here. */
-export const faceSeed = (s: StarSystem, b: Body): number => (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0;
 export const worldSeed = (s: StarSystem, b: Body): number => childOf(ownSeed(s, b), 'world');
 export const bodyOf = (s: StarSystem, id: string) => s.bodies.find(b => b.id === id);
 export const pairOf = (s: StarSystem, id: string) => s.pairs.find(p => p.id === id);
@@ -89,11 +87,8 @@ export function periodOf(s: StarSystem, id: string): number {
 export const kepler3 = (a: number, mass: number) => 2 * Math.PI * Math.sqrt(a * a * a / (G * mass));
 /** The shortest day of a heap held by its own pull alone, s: a round over its equator. Faster, it flies apart: some 2.2 h for rock, 4.7 for light ice. Bodies under 200 m can be one piece and turn faster. */
 export const shortestDay = (mass: number, radius: number) => kepler3(radius, mass);
-export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * det.whole(b.temperature, 4);
+export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * b.temperature ** 4;
 export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
 export const gravity = (b: Pick<Body, 'mass' | 'radius'>) => G * b.mass / (b.radius * b.radius);
 /** Stars under a body or pair. */
 export const starsUnder = (s: StarSystem, id: string): Body[] => { const b = bodyOf(s, id); return b ? b.kind === 'star' ? [b] : [] : pairOf(s, id)?.members.flatMap(m => starsUnder(s, m)) ?? []; };
-// source: OURS, rock and ice in belts and in bodies under 1e22 kg, a tenth of our moon, may be taken apart
-const SMALL_BODY_KG = 1e22;
-export const looseMassKg = (s: StarSystem, home?: Body): number => s.belts.reduce((sum, b) => sum + b.mass, 0) + s.bodies.reduce((sum, b) => sum + (b !== home && (b.kind === 'planet' || b.kind === 'moon' || b.kind === 'dwarf') && b.mass < SMALL_BODY_KG ? b.mass : 0), 0);

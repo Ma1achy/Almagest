@@ -47,19 +47,23 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
         m_glow_begin(&mhits);
         gk_begin(span, ray);
         // #flow fl_span(span);
+        // #part march_nh
         let nh = select(0u, hii_begin(span, ray), stars_on || dust_on > 0.0);
+        // #end march_nh
         let np = screen_count;
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
         if (m_lvl < 0 && owner != VT_NO_SLOT) {
           m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
         }
+        // #part span_fast
         if (np == 0u && nh == 0u && gk_n == 0u && span.n == 1u && owner != VT_NO_SLOT &&
             span.kappa_max * len * d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
           var ta = span.t0;
           loop {
             let tb = min(span.t1, sg_next(ta));
             steps += 1u;
+            // #count whole_column
             let col = vt_sheet_column(span, ray, ta, tb);
             let c = col.x + col.y + col.z + col.w;
             var glow = l_zero();
@@ -79,6 +83,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           }
           continue;
         }
+        // #end span_fast
         if (m_cursor < min(span.t0, m_far)) {
           m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, m_jit);
         }
@@ -128,6 +133,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           }
           reads -= 1u;
           let dt = select(part, max(t_step - t, 0.0), reads == 0u);
+          // #count whole_read
           while (hi < np && screens[hi].t < t + dt) {
             m_interval(screens[hi].t, screens[hi].t, screens[hi].val * dust_on, dv_hit_light(screens[hi], stars_on), screens[hi].t, true, 1.0);
             hi += 1u;
@@ -176,7 +182,9 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
         }
       }
     }
+    // #part whole_rest
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
+    // #end whole_rest
       m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, m_jit);
     }
     // Radiance ended early. Splats behind still need the column that the
@@ -200,7 +208,9 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
       }
       m_tau = deep;
     }
+    // #part march_end
     return steps;
+    // #end march_end
 }
 
 // A shallow group keeps rays at similar disc latitudes together.
@@ -217,9 +227,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   if (clips[0].cfg.y > 0.5 && n > 0u) {
     let jit = dv_jitter(gid.xy);
     let xp = vec2f(f32(gid.x) * 2.0 + 2.0 * jit.y, f32(gid.y) * 2.0 + 2.0 * jit.z);
+    // #part whole_aim
     m_aim(xp, jit.x);
+    // #end whole_aim
     let near = obs.reserved0.z - obs.screen_cfg.z;
     let steps = m_march(xp, near, 1e20);
+    // #part whole_out
     if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); atomicAdd(&vt_stats.steps, steps); }
     // The deposit and the light rows are per unit source area.
@@ -274,6 +287,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   textureStore(out_a, vec2<i32>(gid.xy), ka);
   textureStore(out_b, vec2<i32>(gid.xy), kb);
   l_store(vec2<i32>(gid.xy), ot, m_emis);
+  // #end whole_out
 }
 
 fn dv_tree_level_color(l: i32) -> vec3<f32> {

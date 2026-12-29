@@ -1,9 +1,5 @@
 /** What a ball of a star system sends back of its sun's light, by wavelength: seen from afar it has this one colour all over. */
 import type { Body } from '../../universe/systems/record';
-import type { Sphere } from './scene';
-import type { Bands } from '../../core/bands';
-import type { V3 } from '../../core/sunlight';
-import { each } from '../../core/components';
 
 /** Share sent back at a wavelength, um, by a table of a sphere. */
 export function sentAt(table: Table, um: number): number {
@@ -36,8 +32,3 @@ export const colour = (b: Body): Table => REFLECT[b.make === 'giant' ? b.warmth 
 export const bond = (t: Table) => { const w = [[.35, .1], [.45, .18], [.55, .18], [.65, .15], [.8, .18], [1.1, .12], [1.6, .06], [2.2, .03]] as const; return w.reduce((a, [um, k]) => a + k * sentAt(t, um), 0); };
 /** Of white light at 610, 550 and 465 nm. */
 export const whiteOf = (b: Body): readonly [number, number, number] => { const t = colour(b); return [sentAt(t, .61), sentAt(t, .55), sentAt(t, .465)]; };
-
-export const sentIn = (table: NonNullable<Sphere['reflects']>, bands: Bands): V3 => each(c => {
-  const all = bands.channels[c]!.reduce((a, [, w]) => a + w, 0);
-  return all ? bands.channels[c]!.reduce((a, [um, w]) => a + w * sentAt(table, um / (1 + bands.z)), 0) / all : 0;
-});

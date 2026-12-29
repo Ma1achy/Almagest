@@ -1,12 +1,11 @@
-import { WebTree } from '../../src/engine/web-tree';
 import { scheduler } from 'node:timers/promises';
 import { beforeAll, describe, it, expect } from 'vitest';
 import { flightFrames as film } from '../../src/app/flight-frames';
 import { flightOverlay } from '../../src/session/flight-label';
 import { walk } from './film-walk';
-import { destination, universeFlight, type Route, type RouteStars } from '../../src/session/universe-flight';
+import { destination, universeFlight, type Destination } from '../../src/session/universe-flight';
 import { dot, len, sub } from '../../src/journey/vec';
-import { directionIn } from '../../src/journey/flight-path';
+import { directionIn } from '../../src/session/flight-course';
 import { STAND } from '../../src/engine/solid/visitor';
 import { flightFrame } from '../../src/session/flight-frame';
 import { webCentreMpc, virialMpc } from '../../src/session/flight-web';
@@ -38,13 +37,13 @@ import { fake, openHome } from './universe-fake';
 
 const view = { width: 800, height: 500 };
 const sky = openCatalogue(), parts: string[] = [];
-let goal: Route, stars: RouteStars, path: ReturnType<typeof universeFlight>;
+let goal: Destination, path: ReturnType<typeof universeFlight>;
 beforeAll(async () => {
   await scheduler.yield();
-  ({ route: goal, stars } = await destination(sky, part => {
+  goal = await destination(sky, part => {
     parts.push(part);
     return scheduler.yield();
-  }));
+  });
   path = universeFlight(goal);
 }, 300000);
 
@@ -88,7 +87,7 @@ describe('the web to a world', () => {
   it('reopens each address and finds the same origins, bodies and ground', () => {
     const { first, disc, systems } = goal;
     expect(first.record.galaxy.kind).not.toBe(disc.record.galaxy.kind);
-    expect(stars.get(first.frame.id)!.ring([0, 0, 0], 0).length).toBeGreaterThan(1);
+    expect(first.field.ring([0, 0, 0], 0).length).toBeGreaterThan(1);
     for (const { record, frame } of [first, disc]) {
       const reopened = sky.recordNow(record.address, ETA_NOW);
       expect(frame.id).toBe(keyOf(record.address));
@@ -97,7 +96,7 @@ describe('the web to a world', () => {
     }
     expect(new Set(systems.map(v => starKind(v.sun))).size).toBe(3);
     for (const visit of systems) {
-      const star = stars.get(disc.frame.id)!.star(visit.star.in!)!;
+      const star = disc.field.star(visit.star.in!)!;
       expect(star.at).toEqual(visit.frame.offset);
       const again = makeSystem(specOf(star));
       const planet = again.bodies.find(b => b.id === visit.planet.id)!;
@@ -121,8 +120,8 @@ describe('the web to a world', () => {
   it('prepares flat views, cell counts, names and measurements for the requested frame only', () => {
     const cells = [1, 2, 3].map(i => ({ worker: 'Crew', level: 10, cell: [i, 0, 0] as [number, number, number],
       galaxies: 1, total: i, elapsedMs: 4 * i, madeMs: 4 }));
-    const frames = film(sky, goal, stars, view.width, view.height, path.fps, cells,
-      parts.map(part => ({ part, worker: 'Crew', madeMs: 3 })), new WebTree());
+    const frames = film(sky, goal, view.width, view.height, path.fps, cells,
+      parts.map(part => ({ part, worker: 'Crew', madeMs: 3 })));
     expect(parts).toEqual(['Web route', 'Galaxies and stars', 'Systems and landing sites']);
     expect(frames.frame(0).row.made?.part).toBe(parts[0]);
     expect(frames.last).toBe(path.totalFrames);

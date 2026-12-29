@@ -47,7 +47,7 @@ export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, ga
 const SAMPLER = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, starlightViewSrc, sampleSrc, ...small].map(joined).join('\n');
 export const VT_SAMPLER_WGSL = plainWgsl(SAMPLER);
 /** ... and the regions' own march. It counts in the march's Light and l_ functions, so only the march takes it. The names of the sampler's parts stand in it still. */
-export const VT_MARCH_WGSL = `${SAMPLER}\n${[frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n')}`;
+export const VT_MARCH_WGSL = `${SAMPLER}\n${[frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(joined).join('\n')}`;
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

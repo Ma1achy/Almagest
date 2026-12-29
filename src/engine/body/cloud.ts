@@ -2,9 +2,9 @@
  * The cloud over an old place (makers/land/cloud.ts) in the march of the air: one body of mist among the others (engine/body/shaders/mist.wgsl, sort 4), whose grid lies behind the air's
  * tables and the list of mist, in the same buffer, so that the spheres' march and the light of things both have it without a binding of their own.
  */
-import { GLOW_STEPS, hasCloud, type CloudMade } from '../../makers/land/cloud';
+import { GLOW_STEPS, hasCloud, makeCloud, type CloudMade } from '../../makers/land/cloud';
 import { LAWS, OVER } from '../../makers/ground/effects/index';
-import type { EffectMade } from '../../makers/ground/effects/grid';
+import { makeEffect, type EffectMade } from '../../makers/ground/effects/grid';
 import { keptOf } from '../../makers/ground/kept';
 import { lieOf } from '../../kinds/planet/land/placed';
 import { direction } from '../../core/cube';
@@ -13,25 +13,25 @@ import { EAST, NORTH, PLACE } from '../../makers/land/landforms/scene';
 import { Places } from '../visible';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { PC_PER_KM, convert } from '../../core/frames';
-import { noteFault } from '../../core/spawn';
-import { work } from '../work';
-import { cloudJobs } from './cloud-work';
+import { noteFault, spawn } from '../../core/spawn';
 import { AIR_BYTES, AIR_FLOATS, MIST_BODY, MOST_MIST, WATER_AT } from './air';
 import { viewAxes } from './frame';
 import { onOld, siteOf } from '../../kinds/planet/land/made';
 import type { V3 } from '../../core/sunlight';
 import type { BodyScene, Sphere } from './scene';
-import type { Bands } from '../../core/bands';
+import type { Bands } from './frame';
 import { radiance } from '../../core/planck';
-import { unit, level } from './cloud-axes';
 
-const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** The axes of a place's plane laid where it is asked, on the world's old axes: up, and east and north level there. */
+function level(x: number, y: number): { up: V3; east: V3; north: V3 } { const up: V3 = [0, 1, 2].map(i => PLACE[i]! * Math.sqrt(1 - x * x - y * y) + EAST[i]! * x + NORTH[i]! * y) as unknown as V3, east = unit(cross(cross(up, EAST as V3), up)); return { up, east, north: cross(up, east) }; }
 /** The old place whose gas, or `effect …` the picture whose air (src/makers/ground/effects) hangs over this ball. */
 export const cloudOf = (s: Sphere): string | null => { if (s.land?.place?.effect) return `effect ${s.land.place.effect}`; const m = s.land?.made && siteOf(s.land.made); return !m ? null : m.site in OVER ? `effect ${m.site}` : hasCloud(m.site) ? m.site : null; };
 
 export class SiteCloud {
   readonly mist = new Places();
-  private site = ''; private made: CloudMade | EffectMade | null = null; private request?: AbortController;
+  private site = ''; private made: CloudMade | EffectMade | null = null; private worker: Worker | undefined;
   /** Changes with the grid: whoever keeps a buffer of the air makes a new one, of `bytes`, and writes `words` behind AIR_BYTES. */
   version = 0;
   constructor(private readonly onMade: () => void, private readonly here?: boolean) {}
@@ -41,12 +41,12 @@ export class SiteCloud {
   /** How many loose things may fly about (engine/surface/loose.ts). */
   get loose(): number { return this.made && 'loose' in this.made ? this.made.loose : 0; }
   /** Something is still being made. */
-  get waits(): boolean { return !!this.site && !this.made && !!this.request; }
+  get waits(): boolean { return !!this.site && !this.made && !!this.worker; }
   scene(scene: BodyScene): void {
     const s = scene.spheres.find(cloudOf), site = s ? cloudOf(s)! : '';
     const key = s ? JSON.stringify([scene.frame.id, s.id, site]) : '';
     if (this.site === key) return;
-    this.request?.abort(); this.request = undefined; this.site = key;
+    this.worker?.terminate(); this.worker = undefined; this.site = key;
     if (this.made) { this.made = null; this.version++; }
     if (!s) return;
     const star = scene.spheres.find(x => x.albedo === undefined && x.temperatureK > 0)!;
@@ -54,18 +54,26 @@ export class SiteCloud {
     const { up, east, north } = level(0, 0), old = onOld(to);
     const ask = { site, sun: [dot(old, east), dot(old, north), dot(old, up)] as const };
     const done = (made: CloudMade | EffectMade) => { this.made = made; this.version++; this.onMade(); };
-    if (this.here) { done(cloudJobs.jobs.grid.run(ask)); return; }
-    const request = this.request = new AbortController();
-    work().request<CloudMade | EffectMade>(cloudJobs, 'grid', ask, 'screen', request.signal).then(made => {
-      if (request.signal.aborted) return;
-      this.request = undefined;
-      done(made);
-    }, error => {
-      if (request.signal.aborted) return;
-      this.request = undefined;
-      noteFault('cloud', String(error));
+    if (this.here) { done(site.startsWith('effect ') ? makeEffect(site.slice(7)) : makeCloud(ask)); return; }
+    const finish = (w: Worker) => {
+      if (this.worker !== w) return false;
+      w.terminate(); this.worker = undefined;
+      return true;
+    };
+    try {
+      const w: Worker = this.worker = spawn('cloud', () => new Worker(new URL('./cloud-worker.ts', import.meta.url), { type: 'module' }),
+        () => { if (finish(w)) this.onMade(); });
+      w.onmessage = ({ data }: MessageEvent<{ made: CloudMade | EffectMade } | { error: string }>) => {
+        if (!finish(w)) return;
+        if ('error' in data) { noteFault('cloud', data.error); this.onMade(); }
+        else done(data.made);
+      };
+      w.postMessage(ask);
+    } catch (error) {
+      this.destroy();
+      noteFault('Cannot start the cloud worker.', String(error));
       this.onMade();
-    });
+    }
   }
   /** Melt that lights it does so in the bands of the picture. */
   colour(bands: Bands): void {
@@ -114,5 +122,5 @@ export class SiteCloud {
     });
     return this.merge(out, extra, camera);
   }
-  destroy(): void { this.request?.abort(); this.request = undefined; }
+  destroy(): void { this.worker?.terminate(); this.worker = undefined; }
 }

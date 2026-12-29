@@ -2,13 +2,12 @@ import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '
 import { convert } from '../core/frames';
 import { systemFrames } from '../engine/body/scene';
 import { placed } from '../engine/body/system';
-import { directionIn } from '../journey/flight-path';
-import type { FlightCourse } from './flight-course';
-import type { Route } from './universe-flight';
+import { directionIn, type FlightCourse } from './flight-course';
+import type { Destination } from './universe-flight';
 
 export type FlightStep = ReturnType<FlightCourse['step']>;
 
-export function flightFrame(goal: Route, step: FlightStep, width: number, height: number) {
+export function flightFrame(goal: Destination, step: FlightStep, width: number, height: number) {
   const { eye, rows, visit, moment, galaxy } = step;
   const scene = (galaxy ?? goal.first).frame;
   const flyPos = convert(eye, scene).offset;
@@ -18,7 +17,6 @@ export function flightFrame(goal: Route, step: FlightStep, width: number, height
     flyQuat: mat3ToQuat(rows.flatMap(row => directionIn(row, goal.root, scene))),
   };
   const bodies = visit && placed(visit.system, visit.frame, moment, convert(eye, visit.frame).offset, undefined, visit.planet.id);
-  if (bodies) bodies.of = visit.star.in;
   const system = bodies && systemFrames(bodies);
   const frames: FlightFrames = { scene, ...system, known: [scene, ...system?.known ?? []] };
   return { camera, frames, bodies, galaxy: galaxy?.params, starCells: step.view === 'star cells',

@@ -1,8 +1,6 @@
-import { erf } from '../../../core/erf';
-export { erf };
 import { applyEffective, effectiveProfile } from './effective';
 import { bandCamera } from './telescope';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
+import { REGISTERED_BANDS } from '../../config';
 import {
   computeCameraPixelScaleArcsec,
   computeEffectiveCollectingAreaM2,
@@ -82,6 +80,13 @@ function seeing(k: Kernel, fwhm: number) {
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) flux[y * (n + 1) + x] = re[y * n + x]!;
   return { radius: n / 2, flux };
+}
+
+// Abramowitz & Stegun 7.1.26, |error| < 1.5e-7.
+export function erf(x: number) {
+  const t = 1 / (1 + .3275911 * Math.abs(x));
+  const y = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return Math.sign(x) * y;
 }
 
 // Central even-sided window of a fine pupil grid, keeping its cell centres.

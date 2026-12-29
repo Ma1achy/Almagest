@@ -4,13 +4,11 @@ import { systemFrame } from '../engine/body/system';
 import { livingPlanet, plantsOn } from '../kinds/planet/living/of-body';
 import { numberOf } from '../names/number';
 import { starKind, type StarAt } from '../names/where';
-import type { StarField } from '../search/far';
 import { specOf } from '../search/find';
 import { makeSystem } from '../universe/systems/make';
 import { worldSeed, type Body, type StarSystem } from '../universe/systems/record';
 import type { FlightGalaxy } from './flight-galaxies';
-import { landing } from '../journey/landing';
-import { overPlanet } from './flight-landing';
+import { landing, overPlanet } from './flight-landing';
 
 export interface FlightSystem {
   star: StarAt;
@@ -22,9 +20,9 @@ export interface FlightSystem {
   site?: ReturnType<typeof landing>;
 }
 
-export function flightSystems(disc: FlightGalaxy, stars: StarField) {
+export function flightSystems(disc: FlightGalaxy) {
   let bright: FlightSystem | undefined, red: FlightSystem | undefined, mild: FlightSystem | undefined;
-  for (let k = 0; k <= 1; k++) for (const star of stars.ring([SCENE_RD, 0, 0], k)) {
+  for (let k = 0; k <= 1; k++) for (const star of disc.field.ring([SCENE_RD, 0, 0], k)) {
     if (!star.in || star.dead) continue;
     const system = makeSystem(specOf(star)), suns = system.bodies.filter(b => b.kind === 'star');
     if (suns.length !== 1) continue;

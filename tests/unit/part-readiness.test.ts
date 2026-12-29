@@ -16,11 +16,9 @@ import { BodyPass, bodyTraceCode } from '../../src/engine/body/pass';
 import { BodyTraces } from '../../src/engine/body/traces';
 import { birthScene, fedHole } from '../../src/engine/body/scene';
 import { Jobs } from '../../src/engine/jobs';
-import type { CrewCall, CrewStep } from '../../src/engine/crew';
-import { stopWork, supplyWorkers } from '../../src/engine/work';
 import { HoleLayer } from '../../src/kinds/black-hole/layer';
 import { useCore } from '../../src/kinds/black-hole/index';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { RingBook } from '../../src/kinds/ring/book';
 import { RingLayer, RingsRows, ringPart } from '../../src/kinds/ring/ring';
 import { CoronaLayer } from '../../src/kinds/star/corona';
@@ -279,19 +277,16 @@ it('holds a jet until its answer and retries a refused jet on a changed request'
   await later(); expect(layer.holding).toBe(false); layer.destroy();
 });
 
-it('keeps the first site cloud in the frame decision and ignores superseded answers', async () => {
+it('keeps the first site cloud in the frame decision and ignores superseded answers', () => {
   const s = stage(4), ready = vi.fn(), pass = new BodyPass(device().dev, ready);
-  const asked: { id: number; answer: (data: object) => Promise<void> }[] = [];
-  stopWork();
-  vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
-  vi.stubGlobal('Worker', class {});
-  supplyWorkers(() => {
-    const hand = { onmessage(_: unknown) {}, terminate() {}, postMessage(call: CrewCall | CrewStep) {
-      const { id } = call;
-      if ('job' in call && call.job === 'grid') asked.push({ id, answer: async data => { hand.onmessage({ data: { id, ...data } }); await new Promise(done => setImmediate(done)); } });
-    } };
-    return hand as unknown as Worker;
-  });
+  const workers: Stand[] = [];
+  class Stand {
+    onmessage!: (e: { data: unknown }) => void;
+    constructor() { workers.push(this); }
+    postMessage() {}
+    terminate() {}
+  }
+  vi.stubGlobal('Worker', Stand);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const world = s.scene.spheres[2]!;
   world.land!.made = { site: 'water-falls', radiusM: world.radiusM, gravity: 9.8 };
@@ -299,16 +294,13 @@ it('keeps the first site cloud in the frame decision and ignores superseded answ
   pass.cloud.scene(s.scene);
   expect(pass.holding).toBe(true);
   s.scene.frame = { ...s.scene.frame, id: 'second' };
-  // Under another sun: the same grid would be one job for both.
-  const star = s.scene.spheres.find(b => b.albedo === undefined && b.temperatureK > 0)!, [east, north, up] = star.position;
-  star.position = [north, up, east];
   pass.cloud.scene(s.scene);
-  await asked[0]!.answer({ made: {} });
+  workers[0]!.onmessage({ data: { made: {} } });
   expect(pass.holding).toBe(true);
-  await asked[1]!.answer({ error: 'no cells' });
+  workers[1]!.onmessage({ data: { error: 'no cells' } });
   expect(pass.holding).toBe(false); expect(ready).toHaveBeenCalledOnce();
-  pass.cloud.scene(s.scene); expect(asked).toHaveLength(2);
-  pass.cloud.destroy(); stopWork();
+  pass.cloud.scene(s.scene); expect(workers).toHaveLength(2);
+  pass.cloud.destroy();
 });
 
 it('fits the site cloud into a full list without overwriting the large last patch', () => {

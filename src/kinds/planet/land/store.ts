@@ -2,39 +2,33 @@
 import { Table } from '../../../engine/table';
 import { retire } from '../../../engine/gpu/retired';
 import { takeTurn, turnFree } from '../../../engine/gpu/turns';
-import { heard, noteFault } from '../../../core/spawn';
+import { heard, noteFault, spawn } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
-import { viewAxes } from '../../../engine/body/frame';
-import { SOURCE_FLOATS, SourceRows } from '../../../engine/body/ball-rows';
-import type { Bands } from '../../../core/bands';
-import type { BodyFrame } from '../../../engine/body/body-frame';
+import { SOURCE_FLOATS, SourceRows, viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
 import { radiance } from '../../../core/planck';
 import { AU_M, type BodyScene, type Sphere } from '../../../engine/body/scene';
 import type { V3 } from '../../../core/sunlight';
-import { glowMap, COLUMNS, LOOSE, ROCK, ROWS, STEFAN } from './heat';
-import { shadeS } from '../../../engine/body/day';
-import type { Day } from '../../../engine/body/body-frame';
+import { glowMap, shadeS, type Day } from '../../../engine/body/warm';
 import { TEXEL_PX, fitted, patchOf, type GroundView } from './ask';
 import { boundsKm, choose, onward, type Heights, type Read } from './choose';
 import { DEEPEST, STORE, faceOf, finestLevel, texelM } from '../../../core/cube';
+import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeatSteps, sendsOf, type Soil } from './heat';
 import { Kept } from '../../../engine/body/kept';
 import { unit } from '../../../makers/land/noise';
 import { shareOf, type Page } from './page';
-import { work } from '../../../engine/work';
-import { waitsForMap } from '../living/relief';
+import { livingHeat } from '../living/heat';
+import { mapNote, waitsForMap } from '../living/relief';
 import { PAINTED, PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
-import { brightOf, lawOf } from './made';
+import { brightOf, geologyOf, lawOf, siteOf } from './made';
 import { holdPage } from './held';
 import { SUBSTANCES, groundSent, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
-import { pageMaker, type PageMaker } from './page-maker';
-import type { PageJob } from './work';
-import { SOILS, mixOf } from './soil-mix';
-import { inBand } from './band';
-import { warmAs, heatOf } from './soil-heat';
+import type { Patch } from './patch';
+export type { Patch };
+import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer, and the most layers: 66 MB each. It begins with one and grows when the views at hand want more pages than fit. */
 const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 4000;
@@ -49,7 +43,7 @@ const PACE = 1.5, LATE = 0.01, SLOWEST = 16, WIDER = 3;
 /** Times a page is asked for that fails. After that the coarser one stands for good. */
 const TRIES = 3;
 const TURN_MS = 1000;
-const SUNS = 8;
+const SUNS = 8, SOILS = 8;
 /** Struct Soil of kinds/planet/land/shaders/land.wgsl. */
 export const SoilRows = new Table('SOIL', { sent: ['r', 'g', 'b', 'inertia'], takes: SUNS / 4 } as const);
 /** Struct Lands: what all grounds share; a LandBody for each follows on it. */
@@ -63,10 +57,36 @@ export const LandBodyRows = new Table('LAND', {
 export const HeadRows = new Table('HEAD', { page: ['mid', 'names:u32', 'high', 'steep'], rest: 2, name: ['name:u32', 'i:u32', 'j:u32', 'since'] } as const);
 const SHARED = 4 * LandsRows.rows, HEAT_AT = LandBodyRows.float('heat'), GLOW_AT = LandBodyRows.float('glow'), BODY = 4 * LandBodyRows.rows, HEAD_FLOATS = 4 * HeadRows.rows;
 const HIGH = HeadRows.float('page', 'high'), STEEP = HeadRows.float('page', 'steep'), SINCE = HeadRows.float('name', 'since');
+/** The shade that dims a made world's soils (made.ts) is no substance of its own: it warms as the ground it lies in. */
+const warmAs = (name: Substance, list: readonly Substance[]): Substance => name === 'shade' ? list[0]! : name;
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
+/** Makes a page away from the frame and says so when it is done. */
+export interface PageMaker<P = Page> { ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void): void; stop(): void }
+export function workerMaker(): PageMaker;
+export function workerMaker(side: number): PageMaker<Patch>;
+export function workerMaker<P extends Page | Patch>(side?: number): PageMaker<P> {
+  const waits = new Map<number, { done: (page: P, ms: number) => void; failed: (why: string) => void }>();
+  let last = 0, worker: Worker | undefined, told: string[] = [];
+  // One that is gone gives back all it was asked for; the next asking starts another.
+  const lose = (why: string) => { worker?.terminate(); worker = undefined; told = []; const all = [...waits.values()]; waits.clear(); for (const w of all) w.failed(why); };
+  const start = () => {
+    const w = spawn('ground', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), lose);
+    w.onmessage = ({ data }: MessageEvent<{ id: number; page: P; ms: number } | { id: number; error: string }>) => {
+      const wait = waits.get(data.id); waits.delete(data.id);
+      if ('error' in data) wait?.failed(data.error); else wait?.done(data.page, data.ms);
+    };
+    return w;
+  };
+  return { ask: (job, done, failed) => { waits.set(++last, { done, failed }); try {
+    const w = worker ??= start(), note = mapNote(job.land, job.radiusM);
+    // A living planet's map was made once, by its own worker. One of ground keeps the last two, as here.
+    if (note && note.map !== told.at(-1)) { if (!told.includes(note.map)) w.postMessage(note); told = [...told.filter(x => x !== note.map), note.map].slice(-2); }
+    w.postMessage({ id: last, job, side });
+  } catch (e) { lose(String(e)); } }, stop: () => worker?.terminate() };
+}
 export interface LandOptions {
   /** Layers of the store, 900 pages and 66 MB each. With fewer, texels are wider where a picture reads more than fits. */
   layers?: number;
@@ -79,6 +99,17 @@ export interface LandOptions {
 /** One sphere's ground. `row` names it in the table and among the shader's bodies for as long as it is in the scene. */
 /** Texels of the page that says what colour the ground about a thing has, m. */
 const ABOUT_TEXEL_M = 0.8;
+/** Shares of the soils on a page, from 64 of its texels. */
+function mixOf(page: Page): Float32Array {
+  const o = new Float32Array(SOILS), n = STORE / 8;
+  for (let a = 0; a < 64; a++) {
+    const k = Math.floor((a >> 3) * n + n / 2) * STORE + Math.floor((a & 7) * n + n / 2);
+    if (page.names[0] === PAINTED) { for (let c = 0; c < 3; c++) o[c]! += (page.share[4 * k + c]! / 255) ** 2 / 64; continue; }
+    let rest = 1; page.names.forEach((q, c) => { const v = shareOf(page, k, c); o[q]! += v / 64; rest -= v; });
+    page.rest.forEach((v, q) => { o[q]! += Math.max(rest, 0) * v / 64; });
+  }
+  return o;
+}
 interface Ground {
   sphere: Sphere; key: string; row: number; faces: number; sum: Float64Array;
   /** Of level ground, K: a value for every place and soil. */
@@ -107,10 +138,6 @@ export function cellsOf(n: V3, into: Float32Array): void {
 }
 
 export class LandStore {
-  get pageWork() {
-    const { picture, queue, asked, failed, texelPx, moving, fits, hurry } = this;
-    return { picture, queue, asked, failed, texelPx, moving, fits, hurry };
-  }
   /** Pages made, their milliseconds in a worker, the longest wait from asking to showing, ms; pages read by the last picture, and at which width of texels. */
   readonly made = { pages: 0, workMs: 0, longestMs: 0, read: 0, held: 0, deepest: 0, texelPx: TEXEL_PX,
     /** Of the last picture: pages it read that were not all there, and by how many levels the ground was too coarse at worst. */
@@ -137,7 +164,6 @@ export class LandStore {
   private readonly head: Float32Array<ArrayBuffer>; private readonly bits: Uint32Array;
   private readonly makers: { maker: PageMaker; given: number }[] = [];
   private queue: PageName[] = [];
-  private soon = new Set<string>();
   /** Asked for: when. Made and not yet in the store. */
   private readonly asked = new Set<string>(); private given = 0;
   /** How often a page failed. */
@@ -204,29 +230,22 @@ export class LandStore {
   scene(spheres: readonly Sphere[]): void {
     if (spheres.length > BALLS) throw new RangeError(`At most ${BALLS} spheres with ground`);
     const keys = spheres.map(s => JSON.stringify([s.id, s.radiusM, s.land]));
-    let same = Boolean(this.data) && keys.length === this.grounds.length, removed = false;
+    let same = this.data && keys.length === this.grounds.length;
     this.grounds = this.grounds.filter(g => {
       if (keys.includes(g.key)) return true;
-      same = false; removed = true; this.table.dropBall(g.row);
+      same = false; this.table.dropBall(g.row);
       return false;
     });
     spheres.forEach((sphere, n) => {
       const old = this.grounds.find(g => g.key === keys[n]);
       if (old) { old.sphere = sphere; return; }
-      same = false;
       let row = 0;
       while (this.byRow(row)) row++;
       this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(listOf(sphere.land!).length), heat: null, heatKey: '', glowKey: '', f32: new Float32Array(BODY), before: null });
     });
     if (same) return;
     // Asked for by a sphere that is gone, whose row another may have now.
-    if (removed) {
-      if (!this.options.maker) {
-        for (const w of this.makers.splice(0)) w.maker.stop();
-        this.given = 0;
-      }
-      this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
-    }
+    this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
     const rows = Math.max(1, ...this.grounds.map(g => g.row + 1)), size = 4 * (SHARED + rows * BODY);
     if (this.data?.size !== size) {
       retire(this.device, this.data);
@@ -346,7 +365,6 @@ export class LandStore {
     const wanted = new Set(missing.map(r => text(r.name))), early = new Set(this.early.map(e => text(e.name)));
     this.early = this.early.filter(e => wanted.has(text(e.name)));
     // What this picture lacks first, then what is seen soonest; coarse pages before finer ones.
-    this.soon = new Set(missing.filter(r => r.when > 0).map(r => text(r.name)));
     this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
   }
   /** What says which pages of a ground are read, besides the view: the same for the picture and for the width at rest. */
@@ -383,10 +401,15 @@ export class LandStore {
   }
   private next(): void {
     if (this.options.make) return;
-    const count = this.options.makers ?? work().hands;
+    // A landform solves its own ground first, once in each worker. A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
+    const heavy = this.grounds.some(({ sphere }) => {
+      const { made } = sphere.land!;
+      return made && (geologyOf(made) || siteOf(made));
+    });
+    const count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
     while (this.queue.length) {
       let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
-      if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? pageMaker)(), given: 0 });
+      if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
       if (!w) return;
       const name = this.queue.shift()!, to = w, key = this.byRow(name.ball)!.key, clock = this.table.now, since = performance.now();
       to.given++; this.given++;
@@ -412,7 +435,7 @@ export class LandStore {
           if (n >= TRIES) noteFault(`The page of ground ${pageKey} failed ${n} times; ${name.level ? 'the coarser one stands' : 'the ball is drawn without ground'}.`, why);
         }
         this.onPage();
-      }, this.soon.has(text(name)) ? 'going' : name.level === 0 ? 'standing' : 'screen');
+      });
     }
   }
 
@@ -579,10 +602,29 @@ function glowOf(name: Substance, bands: Bands, colours: string): Float32Array {
 }
 
 // The heat of every soil under these suns: the same for all dry grounds that have them, and one for each living planet, whose air decides.
-const HEATS = new Kept<Float32Array>();
+const HEATS = new Kept<Float32Array>(), SENDS = new Map<string, Float64Array>();
 const heatKey = (day: Day, suns: readonly Sphere[], { planet, made }: Pick<Land, 'planet' | 'made'>) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK), ...planet ? [planet] : [], ...made ? [made] : []]);
+function* heatOf(day: Day, suns: readonly Sphere[], { planet, made }: Pick<Land, 'planet' | 'made'>): Generator<void, Float32Array> {
+  const soils: Soil[] = [];
+  const list = listOf({ planet, made });
+  for (const name of list.map(n => warmAs(n, list))) {
+    const emits = (T: number) => 1 - sentBack(name, T);
+    let sends = SENDS.get(name);
+    if (!sends) { SENDS.set(name, sends = sendsOf(emits)); yield; }
+    soils.push({ inertia: SUBSTANCES[name].rock ? ROCK : LOOSE, takes: suns.map(x => 1 - sentBack(name, x.temperatureK)), emits, sends });
+  }
+  if (planet) return livingHeat(planet, day.spin, soils);
+  return yield* groundHeatSteps(day.suns, day.spin, soils);
+}
 /** Ahead of the first picture of a ground, in slices. */
 export const heatSoon = (day: Day, suns: readonly Sphere[], land: Pick<Land, 'planet' | 'made'>) => HEATS.soon(heatKey(day, suns, land), () => heatOf(day, suns, land));
+
+/** Mean over a channel's wavelengths, where the ground is: before the shift to the red. */
+const inBand = (b: Bands, c: number, f: (um: number) => number) => {
+  let sum = 0, all = 0;
+  for (const [um, w] of b.channels[c]!) { sum += w * f(um / (1 + b.z)); all += w; }
+  return all ? sum / all : f(b.channels[c]![0]![0] / (1 + b.z));
+};
 
 const F = new Float32Array(1), U = new Uint32Array(F.buffer);
 function halves(v: Float32Array): Uint16Array {

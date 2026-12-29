@@ -98,6 +98,9 @@ fn heat_interval(a: f32, b: f32, dtau: f32, add: Light) {
 }
 
 fn heat_begin(gid: vec2u, g: KsGeom) {
+  heat = HeatCounts(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0u, 0u, 0u, g.near);
+  heat_active = false;
+  heat_span = 0u;
   heat_picked = gid.x == vt_stats.heat[0] && gid.y == vt_stats.heat[1];
   heat_shift = obs.screen_cfg.z;
   heat_scale = obs.flux_cfg.y / (g.d_len * g.d_len * g.d_len);

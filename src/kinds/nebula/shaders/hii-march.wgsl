@@ -60,14 +60,19 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
   hs_on = false;
   hs_t = vec2f(1e30, -1e30);
   for (var k = 0u; k < s.n; k++) {
+    // #part front_list
     let pr = vt_hii_range(s.node[k]);
+    // #end front_list
     if (pr.y == 0u) { continue; }
     let sys = s.sys[k];
     let ol = vt_to_local(sys, ray.o);
     let dl = vt_dir_to_local(sys, ray.d);
     let lw = vt_local_per_world(sys);
     for (var i = 0u; i < pr.y; i++) {
+      // #part front_load
       let q = vt_prims_buf[pr.x + i];
+      // #end front_load
+      // #count front_met
       if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
       let seat = vt_hii_seat(q);
       if (seat.share <= 0.0) { continue; }

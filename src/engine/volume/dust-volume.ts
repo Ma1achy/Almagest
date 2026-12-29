@@ -21,7 +21,7 @@ import { digest, gamerFormula } from '../../makers/galaxy/physics/dust/gamer-lut
 import { atOnce, inSlices } from '../../makers/galaxy/slices';
 import { youngFaceSteps, youngSources, type YoungFace } from '../../makers/galaxy/scene/young-map';
 import { LAYER_MAP, starLayerFace } from '../../makers/galaxy/physics/stellar-layers';
-import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from '../../makers/galaxy/subsystems/stellar-pattern';
+import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
 import { GpuClock, SUBMIT_BUDGET_MS, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from '../gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_NEBULA_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
@@ -32,6 +32,7 @@ import { MAX_SYSTEMS, PN_SMOOTH_ROWS } from './scene';
 import { deviceMemoryBudget } from '../gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './flow';
 import { plainWgsl } from '../gpu/wgsl-modules';
+import { closureMarch } from './closure-wgsl';
 import { withFlow } from './flow-wgsl';
 import { withCarried } from './carried-wgsl';
 import { withStudy } from '../study/study-wgsl';
@@ -153,6 +154,7 @@ export class DustVolume {
   /** The star map of uneven discs (engine/volume/uneven-gpu.ts): made when a scene first holds one. */
   private unevenPipe: GPUComputePipeline | null = null;
   private unevenBuild: Promise<void> | null = null;
+  private unevenFailed = false;
   private unevenBuf: GPUBuffer | null = null;
   private sourceCode = '';
   private get unevenDiscs() {
@@ -161,10 +163,10 @@ export class DustVolume {
   }
   /** False while an uneven disc's star map waits for its shader: the even one is not shown in its place. */
   private unevenReady(): boolean {
-    if (!this.unevenDiscs || this.unevenPipe) return true;
+    if (!this.unevenDiscs || this.unevenPipe || this.unevenFailed) return true;
     const dev = this.device!;
     this.unevenBuild ??= computePipeline(dev, 'uneven star_map', { layout: 'auto', compute: { module: dev.createShaderModule({ code: withUneven(this.sourceCode), label: 'uneven stellar source' }), entryPoint: 'star_map' } })
-      .then(p => { this.unevenPipe = p; this.markInputsChanged(); this.onReady?.(); }, (e: unknown) => console.error('The star map of uneven discs did not compile.', e));
+      .then(p => { this.unevenPipe = p; this.markInputsChanged(); this.onReady?.(); }, (e: unknown) => { this.unevenFailed = true; console.error('The star map of uneven discs did not compile.', e); this.markInputsChanged(); this.onReady?.(); });
     return false;
   }
   private sourceBgs: { map: (uneven?: GPUComputePipeline) => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
@@ -176,6 +178,7 @@ export class DustVolume {
   private blue: GPUBuffer | null = null;
   /** The field is flat (unit) until the worker's bake arrives. */
   private tileReady = false;
+  private tileSettled = true;
   /** Exact per-band-prefix GAMER LUT upper bounds [all4, 1band, 2bands, 3bands]. */
   private gamerBounds: [number, number, number, number] | null = null;
   /** Band SEDs of the eight populations (peak[8..31]). */
@@ -365,6 +368,7 @@ export class DustVolume {
   frameSeconds = Infinity;
   /** Angle from the middle of the frame to its corners, for `pix` between two march pixels. */
   private corner(pix: number) { return Math.atan(0.5 * pix * Math.hypot(this.halfW, this.halfH)); }
+  private viewHalf(pix: number) { return (this.farSky.on || this.bentRays) && !!this.camera && FarSky.fits(this.camera) ? Math.PI : this.corner(pix); }
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
@@ -378,6 +382,7 @@ export class DustVolume {
   /** What the near stars over 100 Myr take from the glow, for the display's table and each filter layer's; and what they were made for. */
   nearDrawn: Float32Array[] = [];
   nearKey = '';
+  nearHolding = false;
   private drawnBuf?: GPUBuffer;
   private spectraPipe?: GPUComputePipeline;
   enabled = false;
@@ -550,7 +555,7 @@ export class DustVolume {
     this.studyCode = shaders.study;
     this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
     this.skyCode = shaders.farSky;
-    this.closureCode = { march: `${this.marchCode}\n${shaders.closureMarch}`, read: shaders.closureRead };
+    this.closureCode = { march: closureMarch(shaders.march, shaders.closureMarch), read: shaders.closureRead };
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ label: 'dust jitter', size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
@@ -574,6 +579,7 @@ export class DustVolume {
     // Baked at build time (tools/gamer-lut.ts), 128 KiB. Until it arrives the
     // field is flat (unit mean), which is the right image for that moment.
     if (gamerLutMeta.formula !== gamerFormula()) throw Error('gamer-lut.r16f was baked from another formula than gamer.ts holds: run tools/gamer-lut.ts');
+    this.tileSettled = false;
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
       if (this.gone) return;
       if (gamerLutMeta.table !== digest(new Uint8Array(buf))) throw Error('gamer-lut.r16f is not the table gamer-lut.json describes: run tools/gamer-lut.ts');
@@ -597,11 +603,16 @@ export class DustVolume {
       this.gamerBounds = [p4, p1, p2, p3];
       this.vt?.setGamerBounds(this.gamerBounds);
       this.tileReady = true;
+      this.tileSettled = true;
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
       globalThis.dispatchEvent?.(new Event('almagest:dust-field-ready'));
       this.onReady?.();
-    }).catch(e => console.error('Dust noise table not loaded, dust stays flat:', e));
+    }).catch(e => {
+      console.error('Dust noise table not loaded, dust stays flat:', e);
+      this.tileSettled = true;
+      this.onReady?.();
+    });
     return made;
   }
 
@@ -646,7 +657,7 @@ export class DustVolume {
     await this.vt?.whenBuilt();
     if (front) await this.compileFront();
     const pix = 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6);
-    await this.vt?.whenMapped(this.motion.eye, this.motion.ahead, this.corner(pix), pix);
+    await this.vt?.whenMapped(this.motion.eye, this.motion.ahead, this.viewHalf(pix), pix);
   }
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */
@@ -810,7 +821,7 @@ export class DustVolume {
   get accumulating(): boolean {
     return this.enabled && (this.awaitsCarried || (!!this.vt?.studied && !this.studyKernels) || this.shafts?.pending || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
       || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !this.vt?.studied && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey))
-      || (this.usesSky() && !this.outshone && !!this.sky?.pending));
+      || (this.usesSky() && (!this.outshone || this.bentRays) && !!this.sky?.pending));
   }
 
   /** Each galaxy's stars in a box of its own: a scene of several, or of one that was carried off its place. */
@@ -1234,7 +1245,7 @@ export class DustVolume {
       const P = this.sourcePipes!, B = this.sourceBgs!;
       if (this.mapDirty && this.unevenReady() && this.facesReady()) {
         this.mapDirty = false;
-        const uneven = this.unevenDiscs ? this.unevenPipe! : undefined;
+        const uneven = this.unevenDiscs && this.unevenPipe ? this.unevenPipe : undefined;
         d.setPipeline(uneven ?? P.map);
         d.setBindGroup(0, B.map(uneven));
         d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8,this.starCount);
@@ -1261,7 +1272,7 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
-      this.vt.encode(enc, this.motion.eye, this.motion.ahead, this.corner(pix), this.motion.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
+      this.vt.encode(enc, this.motion.eye, this.motion.ahead, this.viewHalf(pix), this.motion.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
       // After the scene's tables and places are on their way to the card, which vt.encode sends.
       if (this.shafts && this.vt.active && this.enabled)
         this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.motion.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
@@ -1281,6 +1292,7 @@ export class DustVolume {
     const steps = (i: number) => youngFaceSteps(young[i] ?? new Float32Array(0), SS_MAP, half, youngStand[i]), all = Array.from({ length: starCount }, (_, i) => i);
     if (this.converge) { this.faces = { of, young, list: all.map(i => atOnce(steps(i))) }; return true; }
     if (same(this.facesAsked)) return false;
+    this.facesFailed = 0;
     const mine = this.facesAsked = { of, young };
     (async () => {
       const list: YoungFace[] = [];
@@ -1291,7 +1303,11 @@ export class DustVolume {
     })().catch((error: unknown) => {
       noteFault(`The light of the young stars could not be laid out: ${error instanceof Error ? error.message : String(error)}`, error instanceof Error ? error.stack : '');
       // Asked for again a few times, then only for other stars: the map before stays.
-      if (this.facesAsked === mine && ++this.facesFailed < 3) { this.facesAsked = null; this.onReady?.(); }
+      if (this.facesAsked === mine) {
+        if (++this.facesFailed < 3) this.facesAsked = null;
+        else this.mapDirty = false;
+        this.onReady?.();
+      }
     });
     return false;
   }
@@ -1426,7 +1442,8 @@ export class DustVolume {
       return { deposited: false, marched: false };
     }
     const keyed = cacheable || layer >= 0;
-    const deposit = !keyed || depKey !== this.lastDeposit;
+    const wantMap = this.mapDirty && this.unevenReady() && this.facesReady();
+    const deposit = !keyed || depKey !== this.lastDeposit || wantMap;
     const march = deposit || shared || marchKey !== this.lastMarch;
     this.lastDeposit = keyed ? depKey : '';
     this.lastMarch = cacheable ? marchKey : '';
@@ -1513,7 +1530,8 @@ export class DustVolume {
     const bound = [vt.eyeLight, this.half[0]!.texture, this.dustEmit];
     if (bound.some((x, i) => x !== this.skyBound[i])) { this.sky.bind(vt.eyeLight, this.dustEmit!, this.half.map(p => p.view)); this.skyBound = bound; }
     this.sky.scale = this.marchScale;
-    if (!this.sky.frame(enc, this.camera!, this.obsNow, key, vt.version, vt.settled, vt.bindGroup()!, this.pagePieces(cut), this.farSky.on)) return false;
+    const settled = vt.settled && this.tileSettled && !this.mapDirty && !this.nearHolding;
+    if (!this.sky.frame(enc, this.camera!, this.obsNow, key, vt.version, settled, vt.bindGroup()!, this.pagePieces(cut), this.farSky.on)) return false;
     this.skyShown = true;
     this.publish(enc);
     // Nothing is left to average; a frame that marches again begins anew.
@@ -1726,7 +1744,7 @@ export class DustVolume {
   /** What a page depends on besides the camera and the tree's refinement. */
   private dustKey(): string {
     const o = this.obsNow!, counts = new Uint32Array(o.buffer, o.byteOffset + 240, 4);
-    return [String(this.lutKey), this.pendingScene?.key, this.vt?.sceneKey, this.tileReady, this.nearKey, this.shafts?.key,
+    return [String(this.lutKey), this.pendingScene?.key, this.vt?.sceneKey, this.tileReady, !this.mapDirty, this.nearKey, this.shafts?.key,
       o[27], o[31], o[36], o[37], o[38], o[39], counts[2], counts[3], this.halfW, this.halfH].join('|');
   }
 }

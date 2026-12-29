@@ -30,6 +30,7 @@ var<private> m_jit: f32;
 // Transparent intervals integrate stars as a gap up to their back face.
 // Dense spans handle the leading gap once and carry stars in each step.
 fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool, detail: f32) {
+  // #count whole_interval
   let k_ext = l_ext();
   if (!stars_inline && m_cursor < min(b, m_far)) {
     m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(b, m_far), m_tau, m_jit);

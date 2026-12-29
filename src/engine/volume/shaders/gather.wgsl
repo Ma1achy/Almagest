@@ -74,14 +74,19 @@ fn gk_add(c: GkCloud) {
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
   gk_n = 0u;
+  // #part gather_list
   let pr = vt_hii_range(s.node[0]);
+  // #end gather_list
   if (pr.y == 0u) { return; }
   let sys = s.sys[0];
   let ol = vt_to_local(sys, ray.o);
   let dl = vt_dir_to_local(sys, ray.d);
   let dd = max(dot(dl, dl), 1e-30);
   for (var i = 0u; i < pr.y; i++) {
+    // #part gather_load
     let q = vt_prims_buf[pr.x + i];
+    // #end gather_load
+    // #count gather_met
     if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
     let seat = vt_hii_seat(q);
     if (seat.share <= 0.0) { continue; }

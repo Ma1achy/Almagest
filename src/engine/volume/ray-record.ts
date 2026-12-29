@@ -8,7 +8,7 @@ export const RAY = {
 export const RAY_WORDS = RAY.light + 3;
 export const HEADER_WORDS = 10;
 export const EVENT_WORDS = 12;
-export const KERNEL = ['Skipped', 'ks_light', 'ks_dense1', 'ks_denseN', 'ks_prim'];
+export const KERNEL = ['Skipped', 'ks_light', 'ks_dense1', 'ks_denseN', 'ks_prim', 'main', 'cl_build'];
 export const STOP = ['No ray', 'Left the volume', 'Opaque', 'Step limit', 'Span limit', 'No progress', 'Hidden', 'Disabled'];
 export const PRIM = Object.fromEntries(Object.entries(VtPrimKind).map(([name, id]) => [id, name]));
 

@@ -1,7 +1,6 @@
 import { views } from './engine/debug-views';
 import { barePanel, pictureMode } from './app/bare-picture';
-import { missingLight } from './session/missing-light';
-import { runFrameLoop } from './session/frame-loop';
+import { missingLight, runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -11,9 +10,17 @@ import { runFrameLoop } from './session/frame-loop';
 import type { CameraControlMode, CameraState } from './core/camera';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './makers/galaxy/types';
 import type { BodyScene } from './engine/body/scene';
-import { INITIAL_SCENARIO } from './engine/config/initial-scenario';
-import { NO_FLY_INPUT, RendererSession, defaultSessionState, encodeReadback, type BackendKind, type EncodedReadback, type SessionState } from './session/renderer-session';
-import type { LinearReadbackOptions } from './engine/camera/readback';
+import { INITIAL_SCENARIO } from './engine/config';
+import {
+  NO_FLY_INPUT,
+  RendererSession,
+  defaultSessionState,
+  encodeReadback,
+  type BackendKind,
+  type EncodedReadback,
+  type LinearReadbackOptions,
+  type SessionState,
+} from './session/renderer-session';
 
 export interface HeadlessSessionApi {
   backend: BackendKind;

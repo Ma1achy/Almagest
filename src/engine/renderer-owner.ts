@@ -1,7 +1,6 @@
-import type { PageRenderer } from './page-renderer';
+import { BareRenderer } from './bare';
+import { FlatHost } from './flat';
 import type { BareParts } from './bare-choice';
-import { PictureHosts } from './picture-hosts';
-import { Things } from './things';
 import { heard } from '../core/spawn';
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
@@ -38,54 +37,49 @@ function partsOf(obs: ObsState, bodies: BodyScene | null): Map<Part, string> {
   return out;
 }
 
-export class RendererOwner implements PageRenderer {
+export class RendererOwner {
   // Frozen detector noise belongs to the observation, across device generations.
   private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
   private resources?: RenderResources;
   private tree?: ReturnType<typeof RenderResources.createHierarchy>;
   private get hierarchy() { return this.tree ??= this.Resources.createHierarchy(); }
-  readonly hosts: PictureHosts;
-  get flat() { return this.hosts.flat; }
-  get bare() { return this.hosts.primary === 'flat'; }
+  flat?: BareRenderer;
+  get bare() { return this.showBare; }
   setBare(on: boolean) {
-    if (this.bare === on || !this.device || !this.ready || on && !this.parts) return;
-    this.hosts.primary = on ? 'flat' : 'photograph';
+    if (this.showBare === on || !this.device || !this.ready || !this.parts) return;
+    this.showBare = on;
     this.gpu.changePicture();
   }
   readonly gpu: GpuContext;
   /** Stands in while nothing new can be shown. */
   readonly picture: LastPicture;
   private fallback = false;
-  private Resources!: typeof RenderResources;
-  private readonly load: () => Promise<typeof RenderResources>;
-  /** `photograph`: the renderer of the photograph, or how to fetch it when it is first asked for. */
-  constructor(private readonly canvas: HTMLCanvasElement, photograph: typeof RenderResources | (() => Promise<typeof RenderResources>),
-    bare = false, private readonly parts?: BareParts) {
-    this.hosts = new PictureHosts(parts, bare ? 'flat' : 'photograph');
-    this.load = 'createHierarchy' in photograph ? async () => photograph : photograph;
-    this.gpu = new GpuContext(lease => this.hosts.open(lease, this.gpu, canvas, async () => {
-      const [Resources, { Photograph }] = await Promise.all([this.load(), import('./photograph')]);
-      lease.check();
-      this.Resources = Resources;
-      const resources = this.resources = new Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
-      const host = new Photograph(resources, this.gpu);
-      try {
-        resources.profiling = this.profiling;
-        // Its stars and gas take longest of all: begun while the shaders are made.
-        if (this.first && this.bounded(this.first) === this.first) resources.prepareEdit(this.first, 1, false);
-        await resources.build(lease);
-        return host;
-      } catch (error) { host.destroy(); throw error; }
-    }), () => {
-      this.hosts.destroy();
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly Resources: typeof RenderResources,
+    private showBare = false, private readonly parts?: BareParts) {
+    this.gpu = new GpuContext(async lease => {
+      if (this.showBare) {
+        const host = await FlatHost.create(lease.device, canvas);
+        if (!lease.active) { host.destroy(); return; }
+        this.flat = new BareRenderer(host, this.gpu, this.parts!);
+        return;
+      }
+      this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
+      this.resources.profiling = this.profiling;
+      // Its stars and gas take longest of all: begun while the shaders are made.
+      if (this.first && this.bounded(this.first) === this.first) this.resources.prepareEdit(this.first, 1, false);
+      return this.resources.build(lease);
+    }, () => {
+      this.flat?.destroy();
+      this.flat = undefined;
+      this.resources?.dispose();
       this.resources = undefined;
       this.picture.forget();
-    }, () => { /* The interface hears the event. */ }, message => logMessage(message, 'warning'), undefined, new Things());
+    }, () => { /* The interface hears the event. */ }, message => logMessage(message, 'warning'));
     const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
     this.gpu.buildId = [typeof __ALMAGEST_VERSION__ === 'string' ? __ALMAGEST_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
     this.gpu.picture = this.picture = new LastPicture(canvas);
     // The page before this one left it, if it reloaded to get its device back.
-    if (!this.bare) this.picture.restore();
+    if (!this.showBare) this.picture.restore();
     this.gpu.onPressure = () => this.resources?.shed() ?? null;
     this.gpu.onForget = () => this.resources?.forget();
     this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
@@ -96,14 +90,11 @@ export class RendererOwner implements PageRenderer {
 
   /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
   private shownView = ''; private whole = false; private standsFor = '';
-  /** The size of the last picture shown, which the device may have made smaller than the camera's. */
-  drawnSize?: Pick<CameraState, 'width' | 'height'>;
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
     if (!navigator.gpu) {
-      if (this.bare) throw new Error('Bare needs WebGPU');
+      if (this.showBare) throw new Error('Bare needs WebGPU');
       this.fallback = true;
-      this.Resources = await this.load();
       this.resources = new this.Resources(this.canvas, this.hierarchy, this.gpu, this.catalogue);
       return 'canvas2d-fallback';
     }
@@ -124,16 +115,13 @@ export class RendererOwner implements PageRenderer {
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
   get generation() { return this.gpu.generation; }
   get device() { return this.gpu.lease?.device; }
-  get groundPages() { return this.resources?.body?.land; }
-  get poolStats() { return this.resources?.dustVolume?.vt?.poolStats(); }
   get inspection() {
-    const { body, items, opticalCamera } = this.current;
-    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: this.poolStats };
+    const { body, items, dustVolume, opticalCamera } = this.current;
+    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: dustVolume.vt?.poolStats() };
   }
   /** The stage of the drawn looks, once one has been drawn. */
   get drawing() { return this.resources?.drawing ?? null; }
   get filmReading() { return this.resources?.filmReading; }
-  get filmMetered() { return this.resources?.filmMetered ?? null; }
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
@@ -338,8 +326,7 @@ export class RendererOwner implements PageRenderer {
     const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies, gpu.things.edits], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v);
     if (faults.changed(scene)) resources.forget();
     try {
-      const telemetry = lease.scope('Display frame', () => this.hosts.photograph(args));
-      if (!telemetry.held) this.drawnSize = size;
+      const telemetry = lease.scope('Display frame', () => resources.render(...args));
       if (this.picture.shown) {
         this.shownView = cameraViewKey(args[1]);
         this.standsFor ||= this.shownView;

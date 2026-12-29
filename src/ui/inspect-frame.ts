@@ -1,15 +1,15 @@
-import { existingWork } from '../engine/work';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { CommandEnv } from './commands';
 import { usage } from './verbs.mjs';
 
-export const landOf = (e: Engine) => e.inspection.land;
+export const landOf = (e: Engine) => e.session.renderer['resources']?.['body']?.land;
 export function frameInfo(e: Engine, env: CommandEnv) {
   const s = e.session, renderer = s.renderer, land = landOf(e);
-  const queue = existingWork()?.status();
+  const jobs=renderer['resources']?.['jobsMade'];
+  const queue=jobs && {waiting:jobs['list'].length, running:jobs['running'].size, requested:jobs['asked'].size, ...jobs.count};
   const ground = { settled: !!land && !!e.system?.spheres.some(b => b.land) && land.ready && !land.made.late && !e.trip && !s.dirty,
     ...land?.made, byLevel: land && Array.from(land.table.byLevel), faults: land?.table.faults, bytes: land?.bytes };
-  return { telemetry: s.telemetry, queue, ground, bricks: e.inspection.poolStats, memory: renderer.gpu.memory?.snapshot(), performance: s.perfMonitor.getSnapshot(),
+  return { telemetry: s.telemetry, queue, ground, bricks: renderer['resources']?.['dustVolume']?.vt?.poolStats(), memory: renderer.gpu.memory?.snapshot(), performance: s.perfMonitor.getSnapshot(),
     counts: { bodies: e.ids().length, activeSplats: s.telemetry?.activeSplatCount, starfield: s.telemetry?.starfield },
     errors: env.console.entries.filter(x => x.kind === 'error').map(x => x.text) };
 }
@@ -41,12 +41,11 @@ export function levels(e: Engine, channel: string) {
   const land = landOf(e), table = land?.table;
   const saved = snapshots.get(e)?.get(channel), cells = saved?.current ?? cellsOf(e,channel as Channel);
   if (!cells) return { channel, available: false, bodies: e.ids().length };
-  const work = land?.pageWork;
-  const pages = work && channel === 'ground' && land && table ? {
-    requested:table.slots().filter(slot=>table.wanted[slot]===work.picture).map(slot=>table.nameOf(slot)),
-    pinned:land.keep, queued:work.queue, inProgress:[...work.asked], failed:[...work.failed],
-    slots:table.limit, used:table.used, capacity:table.capacity, targetTexelPx:work.texelPx, moving:work.moving,
-    budgetTexelPx:work.fits, lateMultiplier:work.hurry, ready:land.ready,
+  const pages = channel === 'ground' && land && table ? {
+    requested:table.slots().filter(slot=>table.wanted[slot]===land['picture']).map(slot=>table.nameOf(slot)),
+    pinned:land.keep, queued:land['queue'], inProgress:[...land['asked']], failed:[...land['failed']],
+    slots:table.limit, used:table.used, capacity:table.capacity, targetTexelPx:land['texelPx'], moving:land['moving'],
+    budgetTexelPx:land['fits'], lateMultiplier:land['hurry'], ready:land.ready,
   } : undefined;
   const changes = saved?.previous && cellChanges(saved.previous,cells);
   return { channel, available:true, pages, since:changes && 'previous frame', cells, count:cells.length, ...changes,
