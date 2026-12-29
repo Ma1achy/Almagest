@@ -5,8 +5,8 @@ import { growing } from '../../src/engine/skeleton';
 import { tree } from '../../src/kinds/tree';
 import { farWood } from '../../src/kinds/far-wood';
 import { herb } from '../../src/kinds/herb';
-import { formOf, grownOf, type FormKey } from '../../src/kinds/tree/form';
-import { skeletonOf } from '../../src/makers/flora/axes';
+import { formOf, type FormKey } from '../../src/kinds/tree/form';
+import { skeletonOf } from '../../src/kinds/tree/skeleton';
 import { skeletonOf as outlineOf } from '../../src/kinds/herb/skeleton';
 import { Skeletons, WOOD, type Plant } from '../../src/session/bare/skeletons';
 
@@ -15,7 +15,7 @@ const plant = (pxPerM: number, from: object = birch): Plant => ({ kind: tree, fr
 const later = () => new Promise(done => setImmediate(done));
 
 it('has every piece of living wood of the very tree at its finest, and hangs together at each level', () => {
-  const { K, reachM } = formOf(birch), { levels, leaves } = skeletonOf(grownOf(birch)), wood = K.r.filter((r, i) => i && K.up[i]! >= 0 && r > 0).length + K.roots.reduce((n, { p }) => n + p.length - 1, 0);
+  const { K, reachM } = formOf(birch), { levels, leaves } = skeletonOf(birch), wood = K.r.filter((r, i) => i && K.up[i]! >= 0 && r > 0).length + K.roots.reduce((n, { p }) => n + p.length - 1, 0);
   expect(levels.at(-1)!.radiiM.length).toBe(wood);
   expect(leaves.length).toBe(1200);
   for (const [n, { ends, radiiM, errorM }] of levels.entries()) {

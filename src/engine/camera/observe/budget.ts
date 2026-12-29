@@ -1,5 +1,4 @@
-import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
+import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../../config';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../../../core/camera';
 import type {ObsState} from '../../../makers/galaxy/types';
 import {bandCamera} from './telescope';

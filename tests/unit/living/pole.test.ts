@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { convertVector } from '../../../src/core/frames';
 import type { V3 } from '../../../src/core/sunlight';
-import { livingScene } from '../../../src/kinds/planet/living/example';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
 import { systemFrames, twoSuns } from '../../../src/engine/body/scene';
 import { steps } from '../../../src/universe/clock';
 

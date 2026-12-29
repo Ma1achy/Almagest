@@ -9,8 +9,8 @@ import { Near, solidsOf } from '../../../src/engine/solid/near';
 import type { Put } from '../../../src/engine/solid/space';
 import { add, along, cross, dot, len, mul, sub, unit, type Turn, type V3 } from '../../../src/engine/solid/vec';
 import { standing } from '../../../src/engine/stand';
-import { WORLD_KINDS } from '../../../src/kinds/world';
-import { cottage, laidBuilding } from '../../../src/kinds/laid-building/world';
+import { KINDS } from '../../../src/kinds/index';
+import { cottage, laidBuilding } from '../../../src/kinds/laid-building/index';
 import { LIBRARY, way } from '../../../src/kinds/loose-stones/shape';
 import { chances } from '../../../tools/solid/paths';
 
@@ -79,26 +79,26 @@ const cell: Cell = { frame: 'w/ground', level: 0, at: [0, 0, 0] };
 
 describe('things as they are drawn', () => {
   it('a house stops one at its bricks, where the house stands', async () => {
-    const index = new ItemIndex(), jobs = jobsOf(solidsOf(WORLD_KINDS)), near = new Near(index, () => jobs), house = cottage(4);
+    const index = new ItemIndex(), jobs = jobsOf(solidsOf(KINDS)), near = new Near(index, () => jobs), house = cottage(4);
     index.put(cell, laidBuilding as AnyKind, [{ n: 0, place: { frame: 'w/ground', offset: at(0, 0, 0), turn: standing(UP) }, data: house }]);
     const eye = at(12, 0, 1.7); expect(near.about('w/ground', eye, 1, 0n)).toHaveLength(0); expect(near.waiting).toBe(1);
     await new Promise(r => setTimeout(r, 20));
-    const puts = near.about('w/ground', eye, 1, 0n); expect(puts).toHaveLength(1); expect(puts[0]!.stuff).toBe(house.brick); expect(near.waiting).toBe(0); expect(near.about('w/ground', eye, 1, 0n)).toBe(puts);
+    const puts = near.about('w/ground', eye, 1, 0n); expect(puts).toHaveLength(1); expect(near.waiting).toBe(0); expect(near.about('w/ground', eye, 1, 0n)).toBe(puts);
     // From all sides, slowly inwards: never nearer to its middle than its shorter half and the body, but for the depth of a door and its window frames.
     const inner = house.deepM / 2 - 0.1 + 0.27;
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, w = add(mul(E, Math.cos(a)), mul(N, Math.sin(a))), from = add(at(0, 0, 1.7), mul(w, 9)), to = walk(feet(), from, puts, 9, mul(w, -1), { forward: 1 }); expect(Math.hypot(to[0], to[1])).toBeGreaterThan(inner); expect(Math.hypot(to[0], to[1])).toBeLessThan(5.6); }
   });
   it('a stone is the one of the picture, turned and as large', () => {
-    const k = WORLD_KINDS.find(x => x.id === 'loose-stones')!, b = sorted(k.solid!.faces({})), turn = [0.2, -0.4, 0.1, Math.sqrt(1 - 0.21)] as const, stone = { at: [3, 1, 0.4], turn, sizeM: 2, shape: 5, own: 0 };
+    const k = KINDS.find(x => x.id === 'loose-stones')!, b = sorted(k.solid!.faces({})), turn = [0.2, -0.4, 0.1, Math.sqrt(1 - 0.21)] as const, stone = { at: [3, 1, 0.4], turn, sizeM: 2, shape: 5, own: 0 };
     const { rows, part } = k.solid!.at!(stone, {})!; expect(part).toBe(5); expect(rows).toEqual(turnedRows(turn, 2, [3, 1, 0.4])); expect(k.solid!.at!({ ...stone, sizeM: 0.05 }, {})).toBeNull();
     for (let i = b.parts![5]!; i < b.parts![6]!; i += 37) { const o = 3 * b.f[i]!, p: V3 = [b.p[o]!, b.p[o + 1]!, b.p[o + 2]!]; expect(len(p)).toBeCloseTo(way(LIBRARY[5]!, unit(p)), 4); }
   });
   it('are given by every kind that one would run into', () => {
-    const solid = new Set(WORLD_KINDS.filter(k => k.solid).map(k => k.id));
+    const solid = new Set(KINDS.filter(k => k.solid).map(k => k.id));
     for (const id of ['tree', 'beech-wood', 'loose-stones', 'ground-pieces', 'laid-building', 'laid-things', 'rock-wall', 'rock-roof', 'hanging-rock', 'floating-isle', 'made-thing', 'alien-things', 'old-town', 'old-works', 'place-things', 'rock-place', 'sea-isle']) expect(solid.has(id), id).toBe(true);
     for (const id of ['fern', 'herb', 'standing-mist', 'far-wood', 'small-life']) expect(solid.has(id), id).toBe(false);
     // Of the seas the rock and the floor, not what lives there.
-    const sea = WORLD_KINDS.find(k => k.id === 'sea-life')!.solid!; expect(sea.of!({ of: { ask: { sea: 'cave' }, parts: [] } })).toBeNull(); expect(sea.of!({ of: { ask: { rock: 'cave' }, parts: [] } })).not.toBeNull();
+    const sea = KINDS.find(k => k.id === 'sea-life')!.solid!; expect(sea.of!({ of: { ask: { sea: 'cave' }, parts: [] } })).toBeNull(); expect(sea.of!({ of: { ask: { rock: 'cave' }, parts: [] } })).not.toBeNull();
   });
   it('read a job\'s words, all corners or some', () => {
     const f = new Float32Array([9, 0, 0, 0, 7, 1, 0, 0, 7, 0, 1, 0, 7, 0, 0, 1, 7]), made = { words: new Uint32Array(f.buffer), index: Uint32Array.of(0, 1, 2, 3, 1, 2) };

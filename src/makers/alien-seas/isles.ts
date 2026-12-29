@@ -4,7 +4,7 @@
  */
 import { asked, type Sea } from '../alien/old/life-core/sea.ts';
 import type { LaidMaker, LaidMaterial, LaidScene, V3 } from '../craft/laid/scene';
-import type { Lamp } from '../../core/lamp';
+import type { Lamp } from '../../engine/surface/lamps';
 import { type Reader, SUN, dressed, livesOf, put, reader, seasCore, type SeaLife } from './seas';
 
 export const ISLES = ['air', 'shore', 'below', 'group', 'storm', 'cave', 'night', 'close-quill', 'close-root', 'sinking', 'raft', 'bog', 'old', 'leaning', 'old-below', 'line', 'side', 'split', 'cross', 'swell'] as const;

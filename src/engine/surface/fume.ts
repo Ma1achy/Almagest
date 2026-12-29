@@ -1,16 +1,19 @@
-import type { Fume } from '../../core/fume';
 /** Fire and smoke that belong to a thing: a kind says where its own are (`Kind.fume`), in the makers' words (engine/body/shaders/fume.wgsl reads them); the march of the air takes them in, before the ground, the sky and things alike. */
 import { FUME, FUME_AT, MOST_FUME, type FumeNow } from '../body/fume';
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../body/frame';
 import { radiance } from '../../core/planck';
 import { mean3, planckFloats } from '../matter/table';
 import type { V3 } from '../../core/matter-types';
 import type { Seen } from '../items';
-import { SUN_SR } from './sunlight';
 
-const ids = new WeakMap<Uint32Array, number>(); let next = 1;
+/** On the thing's own axes, m: a ball that holds all of it, and what it is: 4 jet, 5 net of smoke, 6 fall into air, 7 torch, then its numbers. */
+export interface Fume { mid: V3; reachM: number; words: Uint32Array<ArrayBuffer> }
+
+const SUN_SR = Math.PI * (6.957e8 / 1.495978707e11) ** 2, ids = new WeakMap<Uint32Array, number>(); let next = 1;
 const idOf = (w: Uint32Array<ArrayBuffer>) => ids.get(w) ?? (ids.set(w, next), next++);
 const colours = new WeakMap<Bands, Float32Array<ArrayBuffer>>();
+/** Sunlight at 1 au on a facing square metre, in the bands. */
+export const sunIn = (bands: Bands): number[] => mean3(bands, x => radiance(5772, x, bands.z)).map(x => x * SUN_SR);
 /** The bands' part of the head, from the first word on. */
 function bandWords(bands: Bands): Float32Array<ArrayBuffer> {
   let f = colours.get(bands);

@@ -1,5 +1,5 @@
 /** A small plant as its outline: the free edges of its maker's own mesh, with as few parts as it draws it from afar. */
-import type { Skeleton } from '../../makers/skeleton';
+import type { Skeleton } from '../../engine/skeleton';
 import { FAR, made } from '../../makers/flora/herbs/slots';
 import type { PlantId } from './plants';
 

@@ -6,11 +6,11 @@ type Result = { reply: CrewReply | Paused; move: Transferable[] };
 /** `prepared`: what was made before the release, in place of the work. */
 export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1]) {
   const run = answerJobs(sources, prepared);
-  const waiting = new Map<number, Generator<void | object, object>>();
+  const waiting = new Map<number, Generator<void, object>>();
   return async (call: CrewCall | CrewStep): Promise<Result | undefined> => {
     const { id } = call;
     try {
-      let work: Generator<void | object, object> | undefined;
+      let work: Generator<void, object> | undefined;
       if ('step' in call) {
         work = waiting.get(id);
         if (!work) throw Error('There is no paused job to resume');
@@ -23,7 +23,7 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
       const next = work.next();
       if (next.done) return { reply: { id, made: next.value }, move: arraysOf(next.value) };
       waiting.set(id, work);
-      return { reply: { id, paused: true, ...next.value && { part: next.value } }, move: [] };
+      return { reply: { id, paused: true }, move: [] };
     } catch (error) {
       return { reply: { id, error: String(error) }, move: [] };
     }

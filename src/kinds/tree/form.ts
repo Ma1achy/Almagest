@@ -26,8 +26,6 @@ const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts` four numbers: how open it lies, and the clearest way out. */ sky: Float64Array }
-/** The tree itself, grown anew: `formOf` lets its shoots go once they lie in bunches. */
-export const grownOf = (k: FormKey): Skel => grow(speciesOf(k.species), placeOf(k));
 export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
 const variants = new WeakMap<Species, Shoot[]>();
 const held = new Map<string, Form>();
@@ -142,8 +140,8 @@ function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
   const at = (x: number, y: number, z: number) => { const i = Math.floor(x / c + n / 2), j = Math.floor(y / c + n / 2), l = Math.floor(z / c); return i < 0 || j < 0 || l < 0 || i >= n || j >= n || l >= m ? -1 : (l * n + j) * n + i; };
   for (const p of f.puts) if (p) { const q = at(...p.at); if (q >= 0) dens[q]! += 0.5 * area * p.size ** 2 / c ** 3; }
   const ways = Array.from({ length: 26 }, (_, i): V3 => { const z = 1 - (2 * i + 1) / 26 * 0.85, a = GOLD * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
-  // The middle of each cell's length along a way, m: as long as the longest way through the grid. A log has no crown and no grid.
-  const far = c > 0 ? Math.ceil(Math.hypot(n, n, m)) + 1 : 0, along = ways.map(w => w.map(x => Float64Array.from({ length: far }, (_, s) => x * (s + 0.5) * c))), half = n / 2;
+  // The middle of each cell's length along a way, m: as long as the longest way through the grid.
+  const far = Math.ceil(Math.hypot(n, n, m)) + 1, along = ways.map(w => w.map(x => Float64Array.from({ length: far }, (_, s) => x * (s + 0.5) * c))), half = n / 2;
   const seen = new Float64Array(4 * f.puts.length);
   f.puts.forEach((p, i) => {
     const out: V3 = [0, 0, 1e-6];

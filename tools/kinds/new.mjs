@@ -6,20 +6,16 @@ export function newKind(root, name) {
   if (!name || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw Error('Use small letters and digits joined with hyphens. Start with a letter.');
   const kinds = join(root, 'src/kinds'), from = file => readFileSync(join(kinds, 'template', file), 'utf8');
   const folder = join(kinds, name), shader = name.replaceAll('-', '_');
-  const renamed = text => text.replace(/^\/\*\*.*?\*\/\n/, '')
+  const kind = from('index.ts').replace(/^\/\*\*.*?\*\/\n/, '')
     .replace('./template.wgsl', './' + name + '.wgsl')
-    .replace('const template = ', 'const example = ')
-    .replace('{ template as world }', '{ example as world }')
+    .replace('const template = kind(', 'const example = kind(')
     .replace("id: 'template'", "id: '" + name + "'");
-  const world = renamed(from('world.ts')), drawing = renamed(from('index.ts'));
   const files = {
-    'world.ts': world,
-    'index.ts': drawing,
+    'index.ts': kind,
     'record.ts': from('record.ts'),
     'maker.ts': from('maker.ts'),
     [name + '.wgsl']: from('template.wgsl').replaceAll('template_', shader + '_'),
     'register.ts': "export { example as default } from './index';\n",
-    'register-world.ts': "export { example as default } from './world';\n",
     'examples.ts': from('scenes.ts'),
     'example.test.ts': `import { expect, it } from 'vitest';
 import example from './register';
@@ -33,7 +29,7 @@ it('draws ${name} from its own record', () => {
 });
 `,
   };
-  if (!world.includes('const example = worldKind(') || !world.includes(`id: '${name}'`) || !drawing.includes('const example = drawnKind(')) throw Error('Update the generator to match the kind template');
+  if (!kind.includes('const example = kind(') || !kind.includes(`id: '${name}'`)) throw Error('Update the generator to match the kind template');
   mkdirSync(folder);
   for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text, { flag: 'wx' });
   return folder;

@@ -1,7 +1,6 @@
 import { perMicron, radiance } from '../../core/planck';
 import { integrate } from '../../core/quadrature';
-import { lightAtPoint } from '../../engine/body/light-at-point';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import { lightAtPoint, type BodyFrame } from '../../engine/body/frame';
 import { gasScaleM } from '../../core/gas-scale';
 import { outward } from '../../engine/body/system';
 import type { BodyScene } from '../../engine/body/scene';
@@ -9,8 +8,7 @@ import { dot, len, sub, unit } from '../../engine/solid/vec';
 import { orbitAxes, phaseOf } from '../../universe/systems/orbit';
 import { STEFAN, type StarSystem } from '../../universe/systems/record';
 import type { UniverseClock } from '../../universe/clock';
-import { MILLENNIUM, type Readings } from './proof';
-import { Missing } from './missing';
+import { MILLENNIUM, Missing, type Readings } from './proof';
 
 export function blackBody(temperatureK: number) {
   // source: Planck's law, exitance = pi times radiance. Integrate in log wavelength around Wien's peak (um K).

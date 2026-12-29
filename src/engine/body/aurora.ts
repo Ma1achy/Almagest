@@ -1,18 +1,18 @@
 /** The light of an aurora in the trace, as an optional part, and on the ground (src/kinds/aurora explains where it comes from; aurora.wgsl how a ray gathers it). */
 import auroraWgsl from './shaders/aurora.wgsl?raw';
-import { auroraHere, auroraSource, auroraTables, axesAt, CURTAINS, LAMP, LAMP_WAYS, NET, nines, ROWS, SORTS, type AuroraMap, type Curtains, type CurtainsOver, BEAMS, globeNamed, globeTables, type OwnGlobe, type Globe, type GlobeMap, type GlobeName, mapAxes } from '../../kinds/aurora/index';
+import { auroraHere, auroraSource, auroraTables, axesAt, CURTAINS, LAMP, LAMP_WAYS, NET, nines, ROWS, SORTS, type AuroraMap, type Curtains, type CurtainsOver, BEAMS, globeNamed, globeTables, type OwnGlobe, type Globe, type GlobeMap, type GlobeName } from '../../kinds/aurora/index';
 import type { Jobs } from '../jobs';
 import { jobKey } from '../jobs';
+import { inFrame, standing } from '../stand';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert, PC_PER_KM } from '../../core/frames';
 import type { SkyNow } from './air-buffer';
 import { AIR_FLOATS, AirRows, MOST_LAMPS, WATER_AT } from './air';
-import { viewAxes } from './frame';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from './body-frame';
+import { viewAxes, type Bands, type BodyFrame } from './frame';
+import { direction } from '../../core/cube';
 import type { V3 } from '../../core/sunlight';
-import type { AirNow, PartLayer, TracePart } from './trace-part.gpu';
-import type { BodyScene } from './scene';
+import type { AirNow, PartLayer, TracePart } from './parts';
+import type { BodyScene, Sphere } from './scene';
 
 /** Words before the maps (aurora.wgsl). */
 export const HEAD = 64;
@@ -23,6 +23,12 @@ export const auroraPart: TracePart = { id: 'aurora', module: auroraWgsl, at: {
   end: 'if (view.aurora > 0u && aurora_w(19) == 0u && any(through > vec3f(0.0))) { light += through * aurora_on(d, pixel); }',
 } };
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+/** The map's axes on those of the ball's ground. */
+export function mapAxes(a: NonNullable<Sphere['aurora']>): V3[] {
+  if ('globe' in a) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const turn = standing(direction(...a.place), a.east), M = axesAt(CURTAINS[a.show].at), here = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(v => inFrame(turn, v));
+  return M.map(m => [0, 1, 2].map(k => m[0]! * here[0]![k]! + m[1]! * here[1]![k]! + m[2]! * here[2]![k]!) as unknown as V3);
+}
 /** All words of a picture's aurora but those of its head that change with the eye. */
 export function auroraWords(maps: readonly [fine: AuroraMap, coarse: AuroraMap, soft: AuroraMap], tables: { rows: Float32Array; sums: Float32Array }, cloudKm = 0): Uint32Array<ArrayBuffer> {
   const sizes = maps.map(m => m.words.length - 5), at = [HEAD, HEAD + sizes[0]!, HEAD + sizes[0]! + sizes[1]!], tablesAt = at[2]! + sizes[2]!, netAt = tablesAt + SORTS * ROWS, net = maps[1].below.length ? NET.nx * NET.ny : 0, out = new Uint32Array(netAt + net), f = new Float32Array(out.buffer);

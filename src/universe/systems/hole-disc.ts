@@ -1,4 +1,3 @@
-import * as det from '../det';
 import { DISCS, gravityRadius, type DiscState } from './hole';
 import { SUN_KG } from './record';
 export { SHADOW_RG } from './hole';
@@ -15,6 +14,6 @@ export const discOf = (state: DiscState, massSun: number, eddington: number, see
   if (state === 'opaque') return { ...thin, depth: 1500, height: 0.03, stress: 0.008, cells: 14, calm: 0.2, torn: 1.4, state };
   if (state === 'thick') return { ...thin, depth: 300, height: 0.2, stress: 0.008, cells: 14, calm: 0.3, torn: 0.7, state };
   if (state === 'torn') return { ...thin, depth: 700, height: .2, stress: .008, cells: 6, calm: .12, torn: 1.1, state };
-  if (state === 'hot') return { ...thin, depth: 1500, height: .095 * det.pow(10, .3), stress: .008, cells: 10, calm: .12, torn: 1.05, state };
+  if (state === 'hot') return { ...thin, depth: 1500, height: .095 * 10 ** .3, stress: .008, cells: 10, calm: .12, torn: 1.05, state };
   return thin;
 };

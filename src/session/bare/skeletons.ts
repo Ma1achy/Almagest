@@ -2,17 +2,16 @@ import { turnBy } from '../../engine/stand';
 import type { FlatScene } from '../../engine/flat-scene';
 import type { Jobs } from '../../engine/jobs';
 import type { AnyKind, Quat } from '../../engine/kind';
-import { growAsk, growing, growKey, type GrowAsk } from '../../engine/skeleton';
-import type { Lines, Skeleton } from '../../makers/skeleton';
+import { growAsk, growing, growKey, type GrowAsk, type Lines, type Skeleton } from '../../engine/skeleton';
 import type { Vec3 } from '../../core/frames';
 
 /** A plant in the picture whose own form is wanted. `at`: its place on the axes `axes` of a frame, from `offset`, in units of `metres`. */
-export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number; /** Pixels a metre at its distance. */ pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
+export interface Plant { kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number; /** Pixels a metre at its distance. */ pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 
 /** Lower than this a plant stays its mark, px; and how far its lines may be off, or how long wood be that is left out, px. */
 export const MARK_PX = 24, MISSED_PX = 3;
 /** Most lines in a picture; over it all plants lose their finest alike, and the smallest are marks again. Plants asked for at a time, the largest in the picture first; numbers that the grown ones may hold. */
-const LINES = 24_000, PAST = 1 + 1e-9, ASKED = 24, HELD = 6_000_000;
+const LINES = 24_000, ASKED = 24, HELD = 6_000_000;
 /** By half the wood's width, m. */
 export const WOOD = [{ fromM: .15, label: 'Wood over 30 cm', colour: 0xff2f5fa8 }, { fromM: .025, label: '5 to 30 cm', colour: 0xff5b93d8 }, { fromM: 0, label: 'Under 5 cm', colour: 0xffa9cdf0 }] as const;
 export const LEAF = { label: 'Shoots', colour: 0xff62c46a }, CROWN = { label: 'Reach of the crown', colour: 0xff8a8a8a };
@@ -48,21 +47,12 @@ export class Skeletons {
     const level = ({ plant, skeleton }: (typeof ready)[number]) => plant.heightM * plant.pxPerM < missedPx * MARK_PX / MISSED_PX ? undefined : levelFor(skeleton, missedPx / (plant.size * plant.pxPerM));
     const all = () => ready.reduce((sum, one) => sum + (level(one)?.radiiM.length ?? 0), 0);
     let count = all();
-    if (count > LINES) {
-      const steps = ready.flatMap(({ plant, skeleton }) => [plant.heightM * plant.pxPerM * MISSED_PX / MARK_PX, ...skeleton.levels.map(l => l.errorM * plant.size * plant.pxPerM)])
-        .filter(px => px >= MISSED_PX).sort((a, b) => a - b);
-      let low = 0, high = steps.length - 1;
-      while (low < high) { const mid = low + high >> 1; missedPx = steps[mid]! * PAST; if (all() > LINES) low = mid + 1; else high = mid; }
-      missedPx = steps[low]! * PAST;
-      count = all();
-    }
+    while (count > LINES) { missedPx *= 1.25; count = all(); }
     this.drawn = 0; this.lines = count;
     for (const one of ready) {
       const lines = level(one);
-      out.by = one.plant.by ?? '';
       if (lines) { this.one(out, one.plant, one.skeleton, lines, missedPx); this.drawn++; } else later.push(one.plant);
     }
-    out.by = '';
     for (const [name, skeleton] of held) {
       if (this.weight <= HELD) break;
       held.delete(name);

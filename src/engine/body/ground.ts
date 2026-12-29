@@ -5,7 +5,7 @@
  */
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert } from '../../core/frames';
-import { viewAxes } from '../../core/view-axes';
+import { viewAxes } from './frame';
 import type { V3 } from '../../core/sunlight';
 
 export interface Ground {

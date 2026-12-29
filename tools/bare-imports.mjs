@@ -1,12 +1,11 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
-import { treeOf } from './parsed.mjs';
 
 const entry = 'src/app/bare.ts';
-const base = ['index.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
+const base = ['bare.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
 
 function photographic(file) {
-  if (file.endsWith('.wgsl')) return !/^src\/engine\/shaders\/(flat|look-rows|look-paint|look-census)\.wgsl$/.test(file);
+  if (file.endsWith('.wgsl')) return file !== 'src/engine/shaders/flat.wgsl';
   return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
@@ -21,12 +20,8 @@ function onlyTypes(node) {
   return imports?.elements?.length && imports.elements.every(item => item.isTypeOnly);
 }
 
-/** The plain files of the kinds: what the world knows of them. */
-export const worldFiles = files => [...files.keys()].filter(file => /^src\/kinds\/(([\w-]+\/)?(register-)?world|thing-jobs)\.ts$/.test(file));
-export const drawing = file => file.endsWith('.wgsl') || file.endsWith('.gpu.ts') || photographic(file);
-
-export function bareImports(files, imports, resolved, from = base, forbidden = photographic, rule = 'bare') {
-  const pending = from.filter(file => files.has(file)), seen = new Set(), violations = [];
+export function bareImports(files, imports, resolved) {
+  const pending = base.filter(file => files.has(file)), seen = new Set(), violations = [];
   let bytes = 0;
   for (const file of pending) {
     if (seen.has(file)) continue;
@@ -38,9 +33,9 @@ export function bareImports(files, imports, resolved, from = base, forbidden = p
       const local = path.startsWith('@engine/') ? path.replace('@engine/', 'src/') :
         path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path);
       const to = resolved(files, file, './' + posix.relative(posix.dirname(file), local));
-      if (forbidden(to ?? local)) {
+      if (photographic(to ?? local)) {
         const what = 'loads ' + (to ?? local);
-        violations.push({ rule, file, line, what, key: file + ': ' + what });
+        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
       } else if (to) pending.push(to);
     };
     if (file.endsWith('.html')) {
@@ -55,14 +50,13 @@ export function bareImports(files, imports, resolved, from = base, forbidden = p
       });
     }
     if (!file.endsWith('.ts')) continue;
-    if (/import\.meta\.glob(<\w+>)?\(\s*'[^']*plug\.ts'/.test(text)) pending.push(...[...files.keys()].filter(path => path.endsWith('/plug.ts')));
-    const tree = treeOf(file, text);
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     for (const [spec, node] of imports(tree, true)) {
       if (onlyTypes(node)) continue;
       const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       if (spec === null) {
         const what = 'uses a computed import. Name a module directly so its dependencies can be checked';
-        violations.push({ rule, file, line, what, key: file + ': ' + what });
+        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
       } else follow(spec, line);
     }
   }

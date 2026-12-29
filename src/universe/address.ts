@@ -8,7 +8,7 @@ import { byName, childOf, inSpace, wideChild } from '../core/chain';
 import type { Address } from './interface';
 import type { GalaxyAt } from '../names/where';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from './lattice';
-import { CLIPMAP_DEPTH } from './clipmap';
+import { CLIPMAP_DEPTH } from '../engine/config';
 
 /** Where a star stands in its galaxy: level of the lattice, cell, rank there. At level 0 are the stars a galaxy has one by one: x says which list (LISTS), y which galaxy of a scene of several. */
 export type StarPlace = readonly [level: number, x: number, y: number, z: number, n: number];
