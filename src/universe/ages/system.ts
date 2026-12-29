@@ -1,5 +1,6 @@
-import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
-import { failed, succeeded, type Result } from '../../core/result';
+import { cohesiveLimitM, hillFraction } from '../../core/physics/orbits/roche';
+import { stuffById } from '../../core/physics/matter/substances/face';
+import { broken, failed, succeeded, type Result } from '../../core/result';
 import type { SystemAtMoment } from '../births/types';
 import { phase, rate, type Moment } from '../time/clock';
 import * as det from '../../core/math/det';
@@ -179,7 +180,7 @@ export class SystemLife {
     if (inOrbit) {
       const gas = planet.make === 'giant' || planet.make === 'neptune', inward = planet.locked || o.inc > Math.PI / 2 || planet.day > kepler3(o.a, planet.mass + m.mass);
       const law = 19.5 * (gas ? GIVES.gas : GIVES.ground) * m.mass * Math.sqrt(G / planet.mass) * det.whole(planet.radius, 5) * SECONDS_A_GYR;
-      const grains = 3 * m.mass / (4 * Math.PI * det.whole(m.radius, 3)), tears = rocheLimitM(planet.radius, 3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 'fluid'), p65 = (x: number) => det.pow(x, 6.5);
+      const tears = tornAtM(planet, m), p65 = (x: number) => det.pow(x, 6.5);
       const widest = (gyr: number) => { const r = this.railAt(planet.id, this.momentOf(gyr)); return WIDEST_MOON * r.orbit.a * hillFraction(planet.mass / r.hostKg, r.orbit.e) / (1 + o.e); };
       // source: a moon of one great impact began at 3.5 radii (systems/make.ts); the others no nearer than they hold together, no wider than they are held.
       const impact = !gas && !inward && m.make !== 'soot', began = impact ? p65(3.5 * planet.radius) : inward ? p65(widest(now)) : p65(tears), most = Math.max(0, (inward ? began - still.a65 : still.a65 - began) / Math.max(now, YOUNGEST_GYR));
@@ -242,7 +243,7 @@ export class SystemLife {
       const next: Body = { ...b, orbit }, was = round.orbit, is = was && round.about ? this.railAt(round.id, moment).orbit : null;
       if (was && is && round.about) warmed(next, light(s, round.about), was, light(system, round.about), is);
       if (b.locked && orbit) next.day = kepler3(orbit.a, moon ? round.mass + b.mass : this.railAt(b.id, moment).hostKg + b.mass);
-      for (const [id, c] of gone) if (c.kind === 'moon torn apart' && c.by === b.id && !next.ring) next.ring = ringOf(b, bodyOf(s, id)!);
+      for (const [id, c] of gone) if (c.kind === 'moon torn apart' && c.by === b.id && !next.ring) { const ring = ringOf(b, bodyOf(s, id)!); if (ring) next.ring = ring; }
       system.bodies.push(next);
     }
     for (const belt of s.belts) {
@@ -262,9 +263,18 @@ function warmed(b: Body, before: number, was: Orbit, after: number, is: Orbit): 
   const sunlit = Math.max(0, det.whole(b.warmth, 4) - kneaded) * det.whole(now / then, 4) * (1 - (BACK[b.make] ?? 0)) / (1 - back);
   b.warmth = det.pow(sunlit + kneaded, .25);
 }
-// source: grains of a torn moon lie inside the distance that tore it; a layer of 100 kg on a square metre hides what is behind it, PRIOR.
+const bulkKgM3 = (b: Body) => 3 * b.mass / (4 * Math.PI * det.whole(b.radius, 3));
+// source: the shared substance table's pull strength of what a moon of each make is chiefly made
+const MOON_STUFF: Partial<Record<Body['make'], string>> = { ice: 'clear ice', soot: 'carbonaceous chondrite' };
+function tornAtM(planet: Body, moon: Body): number {
+  const stuff = stuffById(MOON_STUFF[moon.make] ?? 'ordinary chondrite');
+  if (!stuff.ok) return broken(`the shared table holds the stuff of a ${moon.make} moon`);
+  return cohesiveLimitM(planet.radius, bulkKgM3(planet), bulkKgM3(moon), moon.radius, stuff.value.strength.pullPa.value);
+}
+// source: what is left of a torn moon lies inside the distance that tore it; a layer of 100 kg on a square metre hides what is behind it, PRIOR.
 function ringOf(planet: Body, moon: Body): Body['ring'] {
-  const grains = 3 * moon.mass / (4 * Math.PI * det.whole(moon.radius, 3)), outer = Math.min(rocheLimitM(planet.radius, 3 * planet.mass / (4 * Math.PI * det.whole(planet.radius, 3)) / grains, 'fluid'), 2.4 * planet.radius), inner = 1.15 * planet.radius;
+  const outer = tornAtM(planet, moon), inner = 1.15 * planet.radius;
+  if (!(outer > 1.1 * inner)) return undefined;
   return { inner, outer, depth: Math.min(3, moon.mass / (Math.PI * (outer * outer - inner * inner)) / 100), ice: moon.make === 'ice' ? .9 : .05, seed: (moon.seed ?? 0) & 65535 };
 }
 
