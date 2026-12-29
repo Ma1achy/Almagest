@@ -89,7 +89,7 @@ export function fallSampleAt(falling: Falling, direction: Vector3, bar: number, 
 }
 
 function eastNorth(direction: Vector3, wind: Vector3): [number, number] {
-  const across = Math.hypot(direction[0], direction[1]);
+  const across = det.hypot(direction[0], direction[1]);
   if (across < 1e-9) return [wind[0], wind[1]];
   const east: Vector3 = [-direction[1] / across, direction[0] / across, 0];
   const north: Vector3 = [-direction[2] * east[1], direction[2] * east[0], across];
