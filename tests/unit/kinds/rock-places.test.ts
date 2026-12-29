@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ROCK_PLACES, rockScene, type RockPlace } from '../../../src/makers/alien/rock-world';
+import { ROCK_PLACES, rockScene, type RockPlace } from '../../../src/alien/rock-world';
 import old from './rock-places.old.json';
 
 /** Written by the old program (cloud/rock-world, rock-draw at 1600 by 1000, asked for its scene instead of a picture): shapes, their triangles, things, triangles standing, patches of shining melt; sums over all corners; over all things their place times their triangles; places and half sides of the patches; eye and width of the view. */

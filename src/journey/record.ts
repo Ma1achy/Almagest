@@ -110,19 +110,18 @@ mover<Ground>('ground', (p, t, sys) => {
 });
 
 /** The piece that holds t. Ends: the first or the last. */
-interface Flown<P extends Piece = Piece> { readonly pieces: readonly P[] }
-export function pieceAt<P extends Piece>(j: Flown<P>, t: number): P {
+export function pieceAt(j: Pick<Journey, 'pieces'>, t: number): AnyPiece {
   let a = 0, b = j.pieces.length - 1;
   while (a < b) { const m = (a + b) >> 1; if (t < j.pieces[m]!.t1) b = m; else a = m + 1; }
   return j.pieces[a]!;
 }
 /** Where the traveller is at t: in the frame of its piece. */
-export function stateAt(j: Flown, t: number, sys: System) { const p = pieceAt(j, t); return { frame: p.frame, ...along(p, t, sys) }; }
+export function stateAt(j: Pick<Journey, 'pieces'>, t: number, sys: System) { const p = pieceAt(j, t); return { frame: p.frame, ...along(p, t, sys) }; }
 /** The same, seen from the middle of any world. */
-export function seenFrom(j: Flown, world: string, t: number, sys: System): State {
+export function seenFrom(j: Pick<Journey, 'pieces'>, world: string, t: number, sys: System): State {
   const s = stateAt(j, t, sys), o = sys.from(world, s.frame, t); return { r: add(o.r, s.r), v: add(o.v, s.v) };
 }
-export const span = (j: Flown): [number, number] => [j.pieces[0]!.t0, j.pieces[j.pieces.length - 1]!.t1];
+export const span = (j: Pick<Journey, 'pieces'>): [number, number] => [j.pieces[0]!.t0, j.pieces[j.pieces.length - 1]!.t1];
 /** Largest jumps in place (m) and speed (m/s) where pieces join, and where. */
 export function seams(j: Pick<Journey, 'pieces'>, sys: System) {
   let place = 0, speed = 0, worst = 0;

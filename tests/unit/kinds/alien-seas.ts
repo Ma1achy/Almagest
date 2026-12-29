@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from 'vitest';
-import { SEAS, type SeaLife, type SeaPlace, seaLife } from '../../../src/makers/alien-seas/seas';
+import { SEAS, type SeaLife, type SeaPlace, seaLife } from '../../../src/alien-seas/seas';
 import old from './alien-seas.old.json';
 import { sameLife, type Told } from './sea-told';
 
-/** Written by the old program (cloud/alien-seas-2, `planet-ocean alien …` at its full size; `climb-dusk` and `climb-midnight` are its `climb --hour 17.6` and `--hour 0`: at dusk the layer that climbs is still too deep to be seen from there). A sea takes from a quarter of a minute to a whole one: they are dealt out over four files. */
+/** Written by the old program (cloud/alien-seas-2, `planet-ocean alien …` at its full size). A sea takes from a quarter of a minute to a whole one: they are dealt out over four files. */
 /**
  * In the two views at the surface the bodies stand where they stood, but not on the old waves, which were 0.13 m high at most. In the purple sea 77 of 42158 bodies are not where the old program put them, most a few decimetres off, and one is
  * missing; a seat there is found by trying, and a last digit may decide. That is a guess: the cause was not traced. It is not what an earlier sea leaves in the core.
