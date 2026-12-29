@@ -1,4 +1,3 @@
-import { type GasLayerInputs, gasLayerInputs } from './gas-inputs';
 /**
  * Gas maps for the fill (BRICKS.md section 5): one layer per component
  * galaxy, built once per system version by the gas agent's rasteriser
@@ -7,9 +6,9 @@ import { type GasLayerInputs, gasLayerInputs } from './gas-inputs';
  */
 import { computePipeline, perDevice } from '../gpu/pipelines';
 import { createGasMapBuilder } from '../../makers/galaxy/physics/dust/gas-compute';
-import { GAS_MAP_R, GAS_PARAM_VEC4 } from '../../makers/galaxy/physics/dust/gas-maps';
-import { vtMidplaneRange, vtMidplaneRows } from './midplane';
-export { vtMidplaneRange, vtMidplaneRows };
+import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust, prepareGasMaps } from '../../makers/galaxy/physics/dust/gas-maps';
+import { evalYoungMidplaneZ } from '../../makers/galaxy/subsystems/galaxy-field';
+import { unevenBounds } from '../../makers/galaxy/physics/gas/uneven';
 import { unevenGasPipe, unevenRows } from './uneven-gpu';
 import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
@@ -93,7 +92,7 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
 const BOUNDS_BYTES = 1024 * 32;
 
 /** `layer`: where its maps go; absent: its place in the list. */
-export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number; inputs?: GasLayerInputs }
+export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number }
 
 const levelPipes = perDevice(async (device: GPUDevice) => {
   const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
@@ -101,9 +100,7 @@ const levelPipes = perDevice(async (device: GPUDevice) => {
   return { mip, copy, bounds };
 });
 
-import type { GasMaps } from './gas-maps.gpu';
-
-export class VtGasMaps implements GasMaps {
+export class VtGasMaps {
   /** Array layer 2k: face-on columns of layer k; 2k + 1: its aux (vt_gas_direct, vt-fill). */
   maps: GPUTexture;
   params: GPUBuffer;
@@ -111,7 +108,7 @@ export class VtGasMaps implements GasMaps {
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
   /** kept: share of the drawn clouds' gas that the disc could give; lent: what the regions' clouds took over what the map's dense clouds have left, where it goes back from afar. */
-  layers: GasMaps['layers'] = [];
+  layers: { kept: number; lent: number; params: Float32Array; hydrogen: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(private device: GPUDevice, private n: number, cap: number, spanBounds: boolean) {
     // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
     this.maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * cap], format: 'rgba16float', mipLevelCount: Math.log2(n) + 1,
@@ -122,7 +119,7 @@ export class VtGasMaps implements GasMaps {
   }
 
   /** `stays`: maps that are there already, and the layers of them that go over as they are, copied on the card to where they are read next. */
-  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: GasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
+  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: VtGasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
     if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
     const at = comps.map((c, i) => c.layer ?? i), to = (stays?.layers ?? []).map(l => l.to), cap = Math.max(0, ...at, ...to) + 1;
     if (new Set([...at, ...to]).size !== at.length + to.length) throw new RangeError('vt: two galaxies in one layer of the gas maps');
@@ -132,7 +129,7 @@ export class VtGasMaps implements GasMaps {
     return out;
   }
 
-  private bring(from: GasMaps, layers: readonly { from: number; to: number }[]): void {
+  private bring(from: VtGasMaps, layers: readonly { from: number; to: number }[]): void {
     const { device, n } = this, enc = device.createCommandEncoder({ label: 'vt gas stays' });
     for (const { from: old, to } of layers) {
       for (let l = 0; n >> l; l++) enc.copyTextureToTexture({ texture: from.maps, mipLevel: l, origin: [0, 0, 2 * old] }, { texture: this.maps, mipLevel: l, origin: [0, 0, 2 * to] }, [n >> l, n >> l, 2]);
@@ -149,12 +146,13 @@ export class VtGasMaps implements GasMaps {
   /** Make one galaxy's maps, whole, in its own layers. No word of another layer is written. */
   async put(layer: number, c: VtGasComponent): Promise<void> {
     const { device, n, maps, params } = this, levels = Math.log2(n) + 1;
-    const [build, { mip, copy, bounds }] = await Promise.all([createGasMapBuilder(device), levelPipes(device)]);
+    const build = await createGasMapBuilder(device), { mip, copy, bounds } = await levelPipes(device);
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
-    const { prep, midplane, hydrogen } = c.inputs ?? gasLayerInputs(c.ctx, n, c.gas);
-    this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
+    const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
+    const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
+    this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
     device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
-    const g = build(c.gas, c.ctx, n, prep);
+    const g = build(c.gas, c.ctx, n);
     const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
       const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(b, 0, data);
@@ -208,4 +206,29 @@ export class VtGasMaps implements GasMaps {
   }
 
   destroy() { this.maps.destroy(); this.params.destroy(); this.bounds?.destroy(); }
+}
+
+/** The maps' aux.x (young mid-plane: warp and corrugation) bounded per radial row over azimuth (min, max; local units). */
+export function vtMidplaneRows(gas: { tables: { kpcPerUnit: number } }, ctx: Parameters<typeof evalYoungMidplaneZ>[0],
+  rows: readonly { r: number; offset: number }[], nPhi: number): Float32Array {
+  const out = new Float32Array(2 * rows.length);
+  for (const [i, row] of rows.entries()) {
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < nPhi; j++) {
+      const z = evalYoungMidplaneZ(ctx, row.r / gas.tables.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + row.offset);
+      lo = Math.min(lo, z); hi = Math.max(hi, z);
+    }
+    if (ctx.uneven) { const r = row.r / gas.tables.kpcPerUnit, [a, b] = unevenBounds(ctx.uneven, r, r); lo += a; hi += b; }
+    out[2 * i] = lo; out[2 * i + 1] = hi;
+  }
+  return out;
+}
+
+/** Mid-plane range over radii [r0, r1] from vtMidplaneRows (rows on the maps' log-radius grid). */
+export function vtMidplaneRange(rows: Float32Array, rMin: number, lnSpan: number, r0: number, r1: number): [number, number] {
+  const nR = rows.length / 2;
+  const at = (r: number) => Math.min(nR - 1, Math.max(0, Math.floor(Math.log(Math.max(r, 1e-9) / rMin) / lnSpan * nR)));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = at(r0); i <= at(r1); i++) { lo = Math.min(lo, rows[2 * i]!); hi = Math.max(hi, rows[2 * i + 1]!); }
+  return [lo, hi];
 }

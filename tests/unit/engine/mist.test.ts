@@ -6,8 +6,7 @@ import mistWgsl from '../../../src/engine/body/shaders/mist.wgsl?raw';
 import { bodyTraceCode } from '../../../src/engine/body/pass';
 import { mistAt, mistNext, mistPart } from '../../../src/engine/body/mist-part';
 import { livingPart } from '../../../src/kinds/planet/living/compose';
-import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf } from '../../../src/engine/surface/mist';
-import type { Mist } from '../../../src/core/mist';
+import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
 import type { Seen } from '../../../src/engine/items';
 import { HOLM, isles } from '../../../src/makers/ground/isles/isles';
 import { fallsOf, puffsOf } from '../../../src/makers/ground/isles/growth';
@@ -74,8 +73,8 @@ it('a world without mist pays comparisons only: every use of the list stands beh
 it('a scene that has seen no mist compiles none of its forms, and is walked by all the same', () => {
   const t = bodyTraceCode([livingPart]), m = bodyTraceCode([livingPart, mistPart]);
   expect(t).toContain('-> MistHit { return MistHit(vec3f(0.0), 1.0, 0.0); }'); expect(t).toMatch(/fn mist_depth\([^{]*\{ return 0\.0; \}/); expect(m).not.toContain('{ return MistHit(vec3f(0.0), 1.0, 0.0); }');
-  // Without mist the list is not even gathered; with it, an empty walk leaves a body out: nothing of the light or the share changes.
-  expect(t).toMatch(/fn mist_gather\([^{]*\{\s*mist_hits = 0u;\s*\}/); expect(m).toContain('if (one.left >= 0.9999 && all(one.light <= vec3f(0.0))) { continue; }');
+  // An empty walk leaves a body out of the list: nothing of the light or the share changes.
+  expect(t).toContain('if (one.left >= 0.9999 && all(one.light <= vec3f(0.0))) { continue; }');
   expect(inlined(t, 'body_trace').calls.has('mist_look')).toBe(false); expect(inlined(m, 'body_trace').calls.get('mist_look')).toBeGreaterThan(0);
 });
 it('low fog takes from a ray what the old plant maker took: full below its level, thinning over it', () => {

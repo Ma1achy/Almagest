@@ -1,16 +1,15 @@
-// source: cloud/living-places adea8756b, photoreal/tools/objects/living-ground/place.ts
+// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/place.ts): only where it imports from is changed, and what fills the picture of one camera (`draw`, `ground`, `water`), which fill the picture of one camera, are left out, `wood` can leave out the young trees (`large`), and what cloud/alien-lands added to `wood` and `log` is in (`least`, `seen`, `shelves`). Do not edit; ask it from outside.
 // Where things grow. Every place answers from the maps and a seed alone: candidates on a jittered lattice, the fitter and larger one keeps the ground, small ones live in what is left.
 // Clearings of every size come from `stand` of ../terrain/forest.ts, so near and far woods have the same outline.
-import { GOLD, Rand, TAU, UNIT, type V3, basis, cross, dot, hash4, mix, noise, sat, smooth, unit, Mesh, Scene, type Affine, along } from './kit';
+import { GOLD, Rand, TAU, UNIT, type V3, basis, cross, dot, hash4, mix, noise, sat, smooth, unit, Mesh, Scene, type Affine, mul, spin, along } from './kit';
 import { stand } from './forest';
-import { type Place, type Skel, type Species, growing } from './grow';
-import { atOnce } from '../../galaxy/slices';
+import { type Place, type Skel, type Species, grow } from './grow';
 import { BUSHES, SPECIES } from './species';
 import { type Look, ready } from './tree';
 import type { WindAt } from './sway';
 import { type Make, PLANTS, litter, plant, stone } from '../herbs/plants';
 import { HERB_WANTS } from '../herbs/herbs';
-import { keeping, spell } from './keep';
+import { keep, spell } from './keep';
 
 export interface Spot { z: number; gx: number; gy: number; /** Year's mean, C. */ T: number; /** 0 dry .. 1 standing water */ wet: number; /** Depth of soil, 0 bare rock .. 1 deep. */ soil: number }
 export interface Site { at(x: number, y: number): Spot; /** How much wood the climate can bear, 0..1. */ cover: number; /** Broad pattern of wood and open land, 0..1. */ land?: (x: number, y: number) => number; seed: number; /** Level of open water, if any. */ water?: number; /** Share of larger trees that stand dead; browse line, m. */ snags?: number; browse?: number }
@@ -33,15 +32,10 @@ export function wood(site: Site, kinds: string[], x0: number, y0: number, x1: nu
 }
 const memo = new Map<string, Skel>();
 /** Grown once, kept: moving pictures ask again and again. */
-export const grown = (S: Species, E: Place): Skel => atOnce(growingKept(S, E));
-export function* growingKept(S: Species, E: Place): Generator<undefined, Skel> { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = yield* keeping('skel2' + spell(S) + spell(E), function* () { const G = yield* growing(S, E); return { ...G, n: G.n } as Skel; /* counts are read off a class; a stored copy must carry them itself */ }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
+export function grown(S: Species, E: Place): Skel { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = keep('skel2' + spell(S) + spell(E), () => { const G = grow(S, E); return { ...G, n: G.n } as Skel; /* counts are read off a class; a stored copy must carry them itself */ }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
 export interface Draw { eye: V3; /** Metres at which each level starts: whole, few-sided, quarter of the leaves, cells. */ near?: [number, number, number, number?]; look?: Look; looks?: (s: Stem) => Look; place?: Partial<Place>; fine?: number; /** Trees at every distance come from the shared set, and two levels blend over a range of distance: for moving cameras. */ blend?: boolean; /** Height eaten clean by animals, m. */ browse?: number; /** Moves everything to time t. */ wind?: { at: WindAt; t: number } }
 /** The shared tree that stands for a stem, its age class and where it goes. The same at every level when `blend` is set. */
-export function sharedForm(s: Pick<Stem, 'S' | 'bush' | 'id' | 'age' | 'crowd' | 'T' | 'wet' | 'snag'>, L: number, o: Pick<Draw, 'browse' | 'blend' | 'place'>) {
-  const ag = s.bush ? 1 : Math.min(3, Math.floor(s.age * 3.2)), cr = s.crowd > 0.45 ? 1 : 0, dead = !!life(s, o.browse).snag, v = s.id % (s.bush ? 2 : L >= 3 || o.blend ? 4 : 3), mid = s.bush ? 0.8 : [0.12, 0.45, 0.8, 1.05][ag]!, E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(dead ? { snag: true } : ag > 1 && !s.bush ? life({ S: s.S, id: Math.imul(v * 7 + ag, 0x9E3779B1) >>> 0, age: mid, T: s.T, wet: Math.round(s.wet * 5) / 5, bush: false }, o.browse) : {}), ...(o.place ?? {}) }, f = Math.max(0.8, Math.min(1.25, (s.age / mid) ** 0.4));
-  const far = dead ? 24 + ag : s.bush ? v : ag * 6 + cr * 3 + v;
-  return { ag, cr, dead, v, E, f, far };
-}
+export function shared(s: Stem, L: number, o: Draw): { ag: number; cr: number; dead: boolean; v: number; E: Place; f: number; m: Affine } { const ag = s.bush ? 1 : Math.min(3, Math.floor(s.age * 3.2)), cr = s.crowd > 0.45 ? 1 : 0, dead = !!life(s, o.browse).snag, v = s.id % (s.bush ? 2 : L >= 3 || o.blend ? 4 : 3), mid = s.bush ? 0.8 : [0.12, 0.45, 0.8, 1.05][ag]!, E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(dead ? { snag: true } : ag > 1 && !s.bush ? life({ S: s.S, id: Math.imul(v * 7 + ag, 0x9E3779B1) >>> 0, age: mid, T: s.T, wet: Math.round(s.wet * 5) / 5, bush: false }, o.browse) : {}), ...(o.place ?? {}) }, f = Math.max(0.8, Math.min(1.25, (s.age / mid) ** 0.4)), m = mul([f, 0, 0, s.x, 0, f, 0, s.y, 0, 0, f, s.z - 0.05], spin(s.yaw)); void mid; return { ag, cr, dead, v, E, f, m }; }
 /** The ground plants' wants: how many a square metre where they thrive; wetness and light liked, with half widths; warmth; size of patches, m; far thinning allowed. */
 export const WANTS: Record<string, { n: number; wet: [number, number]; light: [number, number]; T: [number, number]; patch: number; s?: number }> = {
   lawn: { n: 26, wet: [0.5, 0.22], light: [1, 0.35], T: [11, 7], patch: 3, s: 1.2 }, fescue: { n: 20, wet: [0.36, 0.17], light: [1, 0.45], T: [10, 8], patch: 2.5 }, meadow: { n: 22, wet: [0.52, 0.18], light: [1, 0.35], T: [12, 7], patch: 5 }, tussock: { n: 1.4, wet: [0.72, 0.2], light: [0.9, 0.4], T: [8, 7], patch: 4 }, feathergrass: { n: 7, wet: [0.2, 0.09], light: [1, 0.3], T: [21, 9], patch: 5, s: 1.25 }, sedge: { n: 3, wet: [0.84, 0.10], light: [0.8, 0.45], T: [12, 9], patch: 4 },

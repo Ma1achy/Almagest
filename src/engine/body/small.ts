@@ -11,6 +11,7 @@ import type { Part, Tree } from '../../kinds/tree/index';
 import { stood, type Branch } from '../../kinds/small/branch';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert } from '../../core/frames';
+import { CONES, EYE_WAVELENGTHS_UM } from '../../makers/galaxy/physics/cones';
 import zWgsl from '../../kinds/small/z.wgsl?raw';
 import cellWgsl from '../../kinds/small/cell.wgsl?raw';
 import sandWgsl from '../../kinds/small/sand.wgsl?raw';
@@ -19,19 +20,16 @@ import filmWgsl from '../../kinds/small/film.wgsl?raw';
 import { NET } from '../../kinds/small/hide';
 import smallWgsl from './shaders/small.wgsl?raw';
 import { isRoom, type Pool, type RoomName } from '../../kinds/small/swarm';
-import { LADDERS, ROD, STEP, beamsAt, ladderOf, keyPage, restPage, stepOf, weights, type Ladder, type Look, type Page, type SheetView, sheetView } from '../../kinds/small/ladder';
+import { LADDERS, ROD, STEP, beamsAt, ladderOf, keyPage, restPage, stepOf, weights, type Ladder, type Look, type Page } from '../../kinds/small/ladder';
 import { bedFor, smallWork, type Laid, type MadePage } from '../../kinds/small/pages';
 import { OLD_BED, sight, type Bed } from '../../kinds/small/sand';
 import { onSheet, smallFrameId, type SmallThing } from '../../kinds/small/thing';
 import { Live, type LiveKind } from './small-live';
 import { SwarmLayer } from './small-swarm';
-import { viewAxes } from './frame';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from './body-frame';
+import { viewAxes, type Bands, type BodyFrame } from './frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import type { BodyScene } from './scene';
-import { pageBands } from './page-bands';
 
 /** Struct Small and struct SmallPage of small.wgsl; struct Crowd of cell.wgsl; struct Sand of sand.wgsl; struct Hide of hide.wgsl. */
 export const SmallRows = new Table('SMALL', { plane: ['x', 'y', 'z', 'count'], move: ['ax', 'ay', 'bx', 'by'], middle: ['x', 'y', 'halfX', 'halfY'], from: ['x', 'y', 'height', 'near'], red: ['r', 'g', 'b', 'cell'], green: ['r', 'g', 'b', 'width'], blue: ['r', 'g', 'b', 'height'], open: ['cover', 'life', 'lift'] } as const);
@@ -64,6 +62,53 @@ if (small_one.cover > 0.0) {
   dist = small_one.far * len;
 }` } };
 
+/** What the picture covers of a thing's sheet, from the camera in double precision. */
+export interface SheetView {
+  look: Look; /** Height along the ray that stands for the middle, and its change along the picture's x and y. */ plane: V3; /** Change of place along the picture, times that height, in widths of the view. */ move: readonly [number, number, number, number];
+  /** On the image plane, the ray that stands for the middle. */ from: readonly [number, number]; heightM: number; eye: V3; axes: readonly [V3, V3, V3];
+}
+/** `eye`, `axes` (right, down, back): on the sheet's axes. `a`, `b`: tangents of half the picture. Null where the sheet is not before the eye. */
+export function sheetView(eye: V3, axes: readonly [V3, V3, V3], a: number, b: number, { half, middle }: Pick<Ladder, 'half' | 'middle'>): SheetView | null {
+  const [R, D, B] = axes, h = eye[2], ray = (x: number, y: number): V3 => [R[0] * x + D[0] * y - B[0], R[1] * x + D[1] * y - B[1], R[2] * x + D[2] * y - B[2]], hits = (r: V3) => h * r[2] < 0;
+  if (!h) return null;
+  let from: [number, number] = [0, 0], m = ray(0, 0); const at = (r: V3) => [eye[0] - h * r[0] / r[2], eye[1] - h * r[1] / r[2]] as const, inside = (p: readonly [number, number]) => Math.abs(p[0] - middle[0]) < 1.5 * half[0] && Math.abs(p[1] - middle[1]) < 1.5 * half[1];
+  if (!hits(m) || !inside(at(m))) {
+    // The middle of the picture misses it: the ray to the sheet's own middle stands in.
+    const v = [0, 1, 2].map(i => -(axes[i]![0] * (eye[0] - middle[0]) + axes[i]![1] * (eye[1] - middle[1]) + axes[i]![2] * eye[2]));
+    if (!(v[2]! < 0)) return null;
+    from = [-v[0]! / v[2]!, -v[1]! / v[2]!]; m = ray(...from);
+    if (!hits(m)) return null;
+  }
+  const [x, y] = at(m), step = (q: V3) => [-h * (q[0] * m[2] - m[0] * q[2]) / m[2], -h * (q[1] * m[2] - m[1] * q[2]) / m[2]] as const, u = step(R), v = step(D), place = (px: number, py: number): [number, number] | null => { const p = px - from[0], q = py - from[1], z = m[2] + R[2] * p + D[2] * q; return z * m[2] > 1e-6 * m[2] * m[2] ? [(u[0] * p + v[0] * q) / z, (u[1] * p + v[1] * q) / z] : null; };
+  // Past the sheet's edge nothing is asked of a page.
+  const reach = 1.05 * Math.hypot(half[0], half[1]) + Math.hypot(x - middle[0], y - middle[1]), corners = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => { const c = place(p!, q!), l = c ? Math.hypot(...c) : Infinity; if (c && l <= reach) return c; const r = ray(p!, q!), flat = Math.hypot(r[0], r[1]) || 1; return c ? [c[0] * reach / l, c[1] * reach / l] as [number, number] : [r[0] / flat * reach, r[1] / flat * reach] as [number, number]; });
+  const field = 2 * a * Math.hypot(...step(R)) / Math.abs(m[2]), S = field;
+  return { look: { x, y, corners, field }, plane: [m[2], R[2], D[2]], move: [u[0] / S, u[1] / S, v[0] / S, v[1] / S], from, heightM: Math.abs(h), eye, axes };
+}
+
+/** The lights a screen makes its colours of, by their dominant wavelengths, um: the pages were made to be looked at on one. */
+/** A screen's red, green and blue as CIE XYZ (IEC 61966-2-1). */
+const XYZ = [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]] as const;
+const SCREEN = [0.6114, 0.5491, 0.4643] as const, LAM = [0.61, 0.55, 0.465] as const;
+/**
+ * What each band gets from a page's red, green and blue, white giving 1. Bands may overlap, as the eye's cones do: a page is then three lines of light, each as strong as makes the three
+ * together white to every band, so that the camera finds the page's own colour again. Where the lines cannot do that (infrared, radio, one narrow band) a band goes by the nearest of the makers' three wavelengths.
+ */
+export function pageBands(bands: Bands): number[][] {
+  // The eye's cones come to the body pass as one wavelength each. What a cone gets of a screen's red, green and blue is known, and nothing of the page's colour is lost.
+  if (bands.channels.every((c, i) => c.length === 1 && Math.abs(c[0]![0] - EYE_WAVELENGTHS_UM[i]!) < 1e-4)) return CONES.map(r => { const v = [0, 1, 2].map(p => r[0]! * XYZ[0]![p]! + r[1]! * XYZ[1]![p]! + r[2]! * XYZ[2]![p]!), all = v[0]! + v[1]! + v[2]!; return v.map(x => x / all); });
+  const near = bands.channels.map(c => { const all = c.reduce((a, [, x]) => a + x, 0) || 1; return c.reduce((a, [um, x]) => {
+    const l = um / (1 + bands.z), [r, g, b] = LAM, q = l >= r ? [1, 0, 0] : l <= b ? [0, 0, 1] : l > g ? [(l - g) / (r - g), (r - l) / (r - g), 0] : [0, (l - b) / (g - b), (g - l) / (g - b)];
+    return a.map((v, i) => v + x / all * q[i]!);
+  }, [0, 0, 0]); });
+  // How much of a line a band takes: its weights as a curve over wavelength.
+  const curve = bands.channels.map(c => { const all = c.reduce((a, [, x]) => a + x, 0) || 1, wide = Math.max(0.02, ...c.slice(1).map(([um], i) => Math.abs(um - c[i]![0]) / (1 + bands.z))); return SCREEN.map(l => c.reduce((a, [um, x]) => a + x / all * Math.max(0, 1 - Math.abs(um / (1 + bands.z) - l) / wide), 0)); });
+  const det = (m: readonly (readonly number[])[]) => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!), D = det(curve), top = Math.max(...curve.flat());
+  if (!(Math.abs(D) > 1e-4 * top ** 3)) return near;
+  const power = [0, 1, 2].map(p => det(curve.map(r => r.map((v, i) => i === p ? 1 : v))) / D);
+  return power.every(x => x > 0) ? curve.map(r => r.map((v, p) => v * power[p]!)) : near;
+}
+
 interface Held { page: Page; tone: Float32Array; slot: number; came: number; used: number }
 /** What the shader is told of the pages of one picture, and what is lacking for it. */
 export interface Shown { page: Page; kind: 0 | 1 | 2; share: number; first: boolean; on: number; gain: V3; shift: V3 }
@@ -82,7 +127,7 @@ export class SmallLayer implements PartLayer {
   /** The pages of their own that the present view asks for, by stage. */
   private readonly own = new Map<string, Page>();
   private readonly rests: (Held | null)[] = [null, null];
-  private clock = 0; private still = 0; private lastLook = ''; private frame = 0; private lacking = false; private timing = false; private deaf?: () => void; private queue: Jobs | null = null;
+  private clock = 0; private still = 0; private lastLook = ''; private frame = 0; private lacking = false; private timing = false; private told = true; private deaf?: () => void; private queue: Jobs | null = null;
   private crowd: Live | null = null; private room: Float32Array | null = null;
   private swarm: SwarmLayer | null = null;
   private hide: Live | null = null; private lies: Float32Array | null = null;
@@ -96,14 +141,12 @@ export class SmallLayer implements PartLayer {
   static wanted(scene: BodyScene) { return !!scene.small?.length; }
   wanted(scene: BodyScene) { return SmallLayer.wanted(scene); }
   /** Pages or paths of light are still to come. */
-  count = 0;
   get waits() { return this.lacking; }
-  get holding() { return !this.count && this.lacking && this.queue?.idle(smallWork) === false; }
   entries(): GPUBindGroupEntry[] { return [{ binding: 29, resource: { buffer: this.data } }, { binding: 30, resource: this.sheets.createView({ dimension: '2d-array' }) }]; }
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }): void {
     const cut = !Number.isFinite(from.seconds ?? 0), dt = Math.min(Math.max(from.seconds ?? 0, 0), 0.1), now = this.clock += dt; this.frame++;
-    this.count = 0; this.lacking = this.timing = false; this.crowd?.rest(); this.sand?.rest(); this.hide?.rest(); this.swarm?.rest();
+    this.lacking = this.timing = false; this.crowd?.rest(); this.sand?.rest(); this.hide?.rest(); this.swarm?.rest();
     const best = this.nearest(scene, from, f), out = new Float32Array(this.data.size / 4);
     if (best) {
       const { thing, view } = best, l = ladderOf(thing), w = this.weightsOf(l, view), look = view.look, sign = [look.x, look.y, look.field, ...look.corners.flat()].map(x => (x / look.field).toFixed(4)).join() + look.field.toPrecision(5) + f.width;
@@ -127,15 +170,14 @@ export class SmallLayer implements PartLayer {
       });
       const lights = this.white(f, bands, l, w, best, look.field), wide = look.field;
       // While pages are few their shares are raised to fill the picture; the first one still comes in softly.
-      this.count = total > 0 ? parts.length : 0;
-      SmallRows.writeSome({ plane: { ...xyz(view.plane), count: this.count }, move: { ax: view.move[0], ay: view.move[1], bx: view.move[2], by: view.move[3] }, middle: { x: (look.x - l.middle[0]) / wide, y: (look.y - l.middle[1]) / wide, halfX: l.half[0] / wide, halfY: l.half[1] / wide },
+      SmallRows.writeSome({ plane: { ...xyz(view.plane), count: total > 0 ? parts.length : 0 }, move: { ax: view.move[0], ay: view.move[1], bx: view.move[2], by: view.move[3] }, middle: { x: (look.x - l.middle[0]) / wide, y: (look.y - l.middle[1]) / wide, halfX: l.half[0] / wide, halfY: l.half[1] / wide },
         from: { x: view.from[0], y: view.from[1], height: -view.eye[2] / 1e3, near: Math.min(1, Math.max(0, (0.32 - wide) / 0.18)) }, red: { ...rgb(lights[0]!), cell: size && walked?.any ? cw / Math.max(total, 1e-6) : 0 }, green: { ...rgb(lights[1]!), width: layer4 ? layer4[0] / SHEET.width : 1 }, blue: { ...rgb(lights[2]!), height: layer4 ? layer4[1] / SHEET.height : 1 }, open: { cover: open, life: Number(!!this.swarm?.any), lift: swim?.lift ?? 1 } }, out);
       // Work under way tells of itself when it is done; only a view that has not stood still long enough must be looked at again.
       if (this.timing) this.ready();
     }
     this.device.queue.writeBuffer(this.data, 0, out);
     this.queue?.begin(smallWork);
-    Object.assign(globalThis, { __smallReady: !this.lacking });
+    if (this.told !== !this.lacking) Object.assign(globalThis, { __smallReady: this.told = !this.lacking });
   }
 
   private branch: Branch | null = null; private oak: { at: string; item: Item<Tree, Part> } | null = null;
@@ -164,8 +206,11 @@ export class SmallLayer implements PartLayer {
     return best;
   }
 
-  private asks() { if (!this.queue) { this.queue = this.jobs(); this.deaf = this.queue.onDone(this.ready); } return this.queue; }
-  private take(now: number, cut: boolean) {
+  private asks(): Jobs { if (!this.queue) { this.queue = this.jobs(); this.deaf = this.queue.onDone(this.ready); } return this.queue; }
+  private ask(p: Page, priority: number): void {
+    this.asks().ask(smallWork, 'page', p, priority);
+  }
+  private take(now: number, cut: boolean): void {
     for (const { key, made } of this.queue?.take<MadePage | object>(smallWork, 2 ** 25) ?? []) {
       if (key.startsWith('small|tree|')) { this.branch = made as Branch; continue; }
       if (key.startsWith('small|seats|')) { const m = made as ReturnType<typeof smallWork.jobs.seats.run>; this.room = m.shape; this.crowd?.fill('1', [m.people, m.balls, m.grid]); continue; }
@@ -187,7 +232,7 @@ export class SmallLayer implements PartLayer {
 
   /** The pages of this picture, from what is there; asks for the rest, the most wanted first. */
   private plan(l: Ladder, w: readonly number[], look: Look, f: BodyFrame, now: number): Shown[] {
-    const out: Shown[] = [], key = (s: number, k: number) => { const p = keyPage(l, l.stages[s]!, k, look); return { p, had: this.held.get(nameOf(p)) }; }, want = (p: Page, priority: number) => { this.keys.add(nameOf(p)); this.asks().ask(smallWork, 'page', p, priority); };
+    const out: Shown[] = [], key = (s: number, k: number) => { const p = keyPage(l, l.stages[s]!, k, look); return { p, had: this.held.get(nameOf(p)) }; }, want = (p: Page, priority: number) => { this.keys.add(nameOf(p)); this.ask(p, priority); };
     l.stages.forEach((s, i) => {
       if (s.live || w[i]! < 0.004) return;
       const { k, on } = stepOf(l, s, look), deepest = Math.log(l.widest / l.least) / Math.log(STEP);
@@ -208,7 +253,7 @@ export class SmallLayer implements PartLayer {
       if (this.keys.has(nameOf(rest))) return;
       const own = this.rests.find(r => r && nameOf(r.page) === nameOf(rest));
       if (own) out.push({ page: rest, kind: 2, share: w[i]!, first: !outer.had, on: 0, gain: ONE, shift: NONE });
-      else if (rest.w > 1 && rest.h > 1) { this.lacking = true; if (this.still >= REST_S) this.asks().ask(smallWork, 'page', rest, 10 * w[i]!); else this.timing = true; }
+      else if (rest.w > 1 && rest.h > 1) { this.lacking = true; if (this.still >= REST_S) this.ask(rest, 10 * w[i]!); else this.timing = true; }
     });
     // The road ahead: the next steps inward, for whoever goes on.
     for (let n = 1; n <= 5; n++) {
@@ -243,7 +288,7 @@ export class SmallLayer implements PartLayer {
     const swarm = this.swarm ??= new SwarmLayer(this.device, this.sheets, SHEET.live, this.ready, { pond: ROD });
     const seen = swarm.see(scene.time, rooms, { field: look.field * 1e6, reach: 1e6 * Math.min(Math.max(...look.corners.map(c => Math.hypot(...c))), 3 * Math.hypot(...l.half)), a: f.width / 2 / f.focal, b: f.height / 2 / f.focal, eye: [(eye[0] - look.x) / look.field, (eye[1] - look.y) / look.field, eye[2] / look.field], axes: view.axes },
       f, [SHEET.width, SHEET.height], now, cut ? 0 : COME_S, (room, px) => this.asks().ask(smallWork, 'swarm', { room, px }, 60));
-    this.lacking ||= seen.waits;
+    if (seen.waits) this.lacking = true;
     return seen;
   }
   private cell(view: SheetView, w: number, f: BodyFrame): [number, number] {
@@ -254,11 +299,11 @@ export class SmallLayer implements PartLayer {
     const eye = nm(view.eye, 1e9), axes = view.axes.map(a => nm(a, 1)) as unknown as [V3, V3, V3], back = axes[2], sharp = back[2] > 0.05 ? Math.max(4, Math.min(400, (eye[2] + 8) / back[2])) : 60;
     const size = crowd.see(JSON.stringify([eye.map(x => x.toPrecision(7)), axes.map(a => a.map(x => x.toFixed(6))), f.focal / f.width]), f, SHEET.height, ({ size, pass, block, first }) => { const focal = f.focal * size[0] / f.width; return CrowdRows.write({ eye: { ...xyz(eye), px: sharp / focal }, right: { ...xyz(axes[0]), focal }, down: { ...xyz(axes[1]), lens: 0.016 * 130 * sharp / 264.8 }, back: { ...xyz(back), sharp },
       size: { width: size[0], height: size[1], pass, block }, lo: { x: shape![0]!, y: shape![1]!, z: shape![2]!, cell: shape![3]! }, n: { x: shape![4]!, y: shape![5]!, z: shape![6]!, first }, sun: { x: -0.6335, y: 0.562, z: 0.5313, field: 130 } }); });
-    this.lacking ||= crowd.waits;
+    if (crowd.waits) this.lacking = true;
     return size;
   }
   /** The bed that is laid, or none; asks for what this view lacks. */
-  private bedUnder(bed: Bed, um: number, priority: number) {
+  private bedUnder(bed: Bed, um: number, priority: number): typeof this.laid {
     const need = bedFor(um), had = this.laid?.bed === JSON.stringify(bed) ? this.laid : null;
     if (!had || had.field < need) { this.lacking = true; this.asks().ask(smallWork, 'bed', { bed, field: need }, priority); }
     return had;
@@ -273,7 +318,7 @@ export class SmallLayer implements PartLayer {
     const size = sand.see(JSON.stringify([eye.map(x => x.toPrecision(7)), axes.map(a => a.map(x => x.toFixed(6))), f.focal / f.width]), f, SHEET.height, ({ size, pass, block, first }) => { const focal = f.focal * size[0] / f.width; return SandRows.write({ eye: { ...xyz(eye), px: sharp / focal }, right: { ...xyz(axes[0]), focal }, down: { ...xyz(axes[1]), lens: 0.02 * um * wide }, back: { ...xyz(axes[2]), sharp },
       size: { width: size[0], height: size[1], pass, block }, lo: { x: s[0]!, y: s[1]!, z: s[2]!, cell: s[3]! }, n: { x: s[4]!, y: s[5]!, z: s[6]!, first }, sun: { ...xyz(g.sun), field: um }, axis: { ...xyz(axis), beams: beamsAt(view.look.field) }, light: { ...rgb(g.sunCol), cos: g.sunCos },
       share: { quartz: sum[0]!, feldspar: sum[1]!, scraps: sum[2]!, shell: sum[3]! }, rest: { dark: sum[4]!, list: s[7]! } }); });
-    this.lacking ||= sand.waits;
+    if (sand.waits) this.lacking = true;
     return size;
   }
   /** The hide about a pore. Its light, its film and the opening of its lens are those of the old stills (alien.py, stages). */
@@ -283,7 +328,7 @@ export class SmallLayer implements PartLayer {
     const far = view.axes[2][2], sharp = far > 0.05 ? view.eye[2] * 1e3 / far : view.heightM * 1e3, wide = Math.min(1, Math.max(0, Math.log(mm / 15) / Math.log(110 / 15)));
     const size = hide.see(JSON.stringify([eye.map(x => x.toPrecision(7)), axes.map(a => a.map(x => x.toFixed(6))), f.focal / f.width]), f, SHEET.height, ({ size, pass, block, first }) => { const focal = f.focal * size[0] / f.width; return HideRows.write({ eye: { ...xyz(eye), px: Math.max(sharp / focal * 0.9, 1e-4) }, right: { ...xyz(axes[0]), focal }, down: { ...xyz(axes[1]), lens: mm * (0.0107 - 0.0062 * wide) }, back: { ...xyz(axes[2]), sharp },
       size: { width: size[0], height: size[1], pass, block }, lo: { x: NET.lo, y: NET.lo, z: 0, cell: NET.cell }, n: { x: NET.n, y: NET.n, z: 0, first }, sun: { x: -0.7604, y: 0.6286, z: 0.1622, field: mm }, film: { key: 0.15 - 0.04 * wide } }); });
-    this.lacking ||= hide.waits;
+    if (hide.waits) this.lacking = true;
     return size;
   }
   encode(enc: GPUCommandEncoder, between?: () => void): void { this.crowd?.encode(enc, between); this.sand?.encode(enc, between); this.hide?.encode(enc, between); this.swarm?.encode(enc); }

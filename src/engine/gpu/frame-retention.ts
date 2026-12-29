@@ -2,7 +2,7 @@ import { InputSnapshot } from '../../core/input-snapshot';
 import { displayGraph, type FrameContext } from './frame-graph';
 
 class Inputs {
-  last?: readonly unknown[];
+  private last?: readonly unknown[];
 
   match(keep: boolean, ...values: unknown[]) {
     const before = this.last;
@@ -12,10 +12,10 @@ class Inputs {
 }
 
 export interface FrameInputs {
-  meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: Float32Array | null; clips: number;
+  meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: number; clips: number;
   splats: number; fieldStars: number; near: string; nearList?: Float32Array; membersAt: number;
   lut: string; lines: string; bend: Float32Array | null;
-  field: string; cone: string; mean: string;
+  field: string; local: string; cone: string; mean: string;
   edits: number; index: number; placed: boolean; view: readonly unknown[];
 }
 
@@ -27,18 +27,11 @@ export class FrameRetention {
   private picture = new Inputs();
   private camera = new InputSnapshot();
   private meter = new InputSnapshot();
-  private volumeInputs = new InputSnapshot<Float32Array | null>();
   private volume?: string;
   private rows?: number;
   private canHold = false;
   private lastVolume?: string;
   private lastRows?: number;
-
-  inspect(ctx: FrameContext) {
-    return { marched: ctx.marched, deposited: ctx.deposited, lod: ctx.lodDispatches.length,
-      tiles: ctx.reuseTiles, fields: ctx.reuseFields, layer: ctx.reuseLayer, front: ctx.reuseFront,
-      inputs: { tiles: this.tiles.last, fields: this.fields.last, layer: this.layer.last, front: this.front.last } };
-  }
 
   reset(ctx: FrameContext) {
     this.tiles.match(false);
@@ -55,7 +48,7 @@ export class FrameRetention {
       x.membersAt, x.near, x.nearList, dust.flows.version, x.lut, x.lines, x.bend, telescope?.activePyramid, telescope?.cannot, telescope?.layerCount,
       ctx.activeSlots, b.clearBg, b.cullCountPipe, b.cullBg, b.prefixBg, b.scatterBg, b.shortSortBg, b.sortBg,
       dust.dustEmit) && !ctx.lodDispatches.length;
-    ctx.reuseFields = this.fields.match(true, x.obs, x.sky, x.field, x.cone, x.mean, ctx.tileField,
+    ctx.reuseFields = this.fields.match(true, x.obs, x.sky, x.field, x.local, x.cone, x.mean, ctx.tileField,
       b.fieldTestsBg, b.fieldKnotsBg, b.skyCellsBg);
     const hasLayer = !!body.scene || items.on;
     const f = body.frame;
@@ -68,14 +61,14 @@ export class FrameRetention {
     const vt = dust.vt;
     this.volume = vt?.version;
     this.rows = vt?.rowVersion;
-    const sameVolume = !this.volumeInputs.changed(x.volume) && this.volume === this.lastVolume && this.rows === this.lastRows;
+    const sameVolume = this.volume === this.lastVolume && this.rows === this.lastRows;
     const stable = simple && !dust.making && !dust.bentRays && !dust.farSky.on && !dust.flows.active &&
       (!vt || vt.settled && !vt.carries && !vt.studied);
-    ctx.reuseFront = this.front.match(stable, x.obs, x.march, x.clips, body.front,
+    ctx.reuseFront = this.front.match(stable, x.obs, x.march, x.volume, x.clips, body.front,
       dust.dustEmit, b.rasterBg) && sameVolume && ctx.reuseLayer && ctx.reuseTiles;
     const sameMeter = !this.meter.changed([x.meter.subarray(0, 4), x.meter.subarray(5)]);
     this.canHold = this.picture.match(stable && !telescope?.pending && !telescope?.activePyramid && !telescope?.hasWings,
-      x.march, x.clips, telescope?.planKey, telescope?.result, b.look?.version, b.skyDisplayBg,
+      x.march, x.volume, x.clips, telescope?.planKey, telescope?.result, b.look?.version, b.skyDisplayBg,
       b.sceneTilesBg, b.rasterBg) && sameMeter && sameVolume && refine && ctx.reuseTiles && ctx.reuseFields &&
       (!hasLayer || ctx.reuseLayer && ctx.reuseFront);
   }

@@ -109,7 +109,7 @@ it('waits for a march or a prepared body, then sizes preview gas maps to the ray
   expect(readyForPicture(engine,{...telemetry,stands:true})).toBe(true);
   const stars = {...telemetry,activeSplatCount:1};
   expect(readyForPicture(engine,stars)).toBe(true);
-  session.obs.shaderDebugMode = 1;
+  session.obs.shaderDebugMode = 7;
   expect(readyForPicture(engine,stars)).toBe(false);
   session.obs.shaderDebugMode = 0;
   expect(parse(['look','--march','whole']).flags.on).toBe('soft');
@@ -118,6 +118,8 @@ it('waits for a march or a prepared body, then sizes preview gas maps to the ray
   expect(readyForPicture(engine,telemetry)).toBe(true);
   expect(readyForPicture(engine,{...telemetry,preparing:true})).toBe(false);
   expect(readyForPicture({...engine,arriving:{}},telemetry)).toBe(false);
+  session.obs.shaderDebugMode = 7;
+  expect(readyForPicture(engine,telemetry)).toBe(false);
   expect(preview(session,{width:96,height:64},512,'whole')).toEqual({gasMapPx:64,march:'whole',landLayers:1,quality:'laptop_32k'});
   expect(dustVolume.kernelSplit).toBe('whole');
   dustVolume.setScene({key:'a',vol:[73]});
@@ -181,11 +183,11 @@ it('returns a browser CPU profile and uses its samples when comparing two builds
   } finally { if (existsSync(out)) unlinkSync(out); }
 });
 
-import { levelCounts } from '../../src/app/look';
+import { levelCounts } from '../../tools/look/preview.mjs';
 it('returns the numbers behind each level of the octree overlay',()=>{
   expect(levelCounts([{level:1,missing:true},{level:1,missing:false},{level:2,missing:true}]))
     .toEqual({cells:3,levels:{1:{count:2,missing:1},2:{count:1,missing:1}}});
-  expect(levelCounts([{level:4},{level:4}])).toEqual({cells:2,levels:{4:{count:2,missing:0}}});
+  expect(levelCounts([{level:4,weight:.3},{level:4,weight:.4}])).toEqual({cells:2,levels:{4:{count:2,weight:.7}}});
 });
 
 import { permitted } from '../../tools/look/guard.mjs';
@@ -242,6 +244,35 @@ it('keeps all ground substances distinguishable from each other and from a missi
   const names = [...Object.keys(SUBSTANCES),'water','painted','missing'];
   expect(new Set(names.map(k=>materialColour(k).join(','))).size).toBe(names.length);
   expect(materialColour('missing')).toEqual([255,255,255]);
+});
+
+import { bodyPlanes } from '../../src/engine/body/planes';
+import { distancesKm, readMarch } from '../../src/engine/view-pixels';
+it('copies distance and march planes across padded rows without dispatching a shader',async()=>{
+  vi.stubGlobal('GPUTextureUsage',{STORAGE_BINDING:8,TEXTURE_BINDING:4,COPY_SRC:1});
+  vi.stubGlobal('GPUBufferUsage',{MAP_READ:1,COPY_DST:8});
+  vi.stubGlobal('GPUMapMode',{READ:1});
+  let destroyed = 0;
+  const bytes = new Float32Array(128);
+  const device = {
+    createTexture:t=>({...t,width:t.size[0],height:t.size[1]}),
+    createBuffer:({size})=>{
+      expect(size).toBe(512);
+      return {mapAsync:async()=>{},getMappedRange:()=>bytes.buffer,destroy(){destroyed++;}};
+    },
+    createCommandEncoder:()=>({copyTextureToBuffer:(_,{bytesPerRow})=>expect(bytesPerRow).toBe(256),finish(){}}),
+    queue:{submit(){}},
+  };
+  try {
+    const planes = bodyPlanes(device,2,2);
+    expect(planes.dist).toMatchObject({format:'r32float',usage:13});
+    expect(planes.light.usage).toBe(12);
+    bytes.set([7,8]);bytes.set([11,12],64);
+    expect([...await distancesKm(device,planes.dist)]).toEqual([7,8,11,12]);
+    bytes[3]=1; bytes[7]=2; bytes[67]=3; bytes[71]=4;
+    expect((await readMarch(device,{width:2,height:2},false)).numbers).toEqual({rays:4,steps:10,maxSteps:4});
+    expect(destroyed).toBe(2);
+  } finally { vi.unstubAllGlobals(); }
 });
 
 import { waitForEngine } from '../../tools/look/preview.mjs';

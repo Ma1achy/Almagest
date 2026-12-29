@@ -4,7 +4,7 @@ import { convert, convertVector, type Frame } from '../core/frames';
 import type { BodyScene } from '../engine/body/scene';
 import { EYES } from '../kinds/small/eyes';
 import { ladderOf, aimAt, words, type Ladder } from '../kinds/small/ladder';
-import { frameOf } from '../kinds/small/scene-frame';
+import { frameOf } from '../kinds/small/scenes';
 import { onSheet, type SmallThing } from '../kinds/small/thing';
 import { wayOff, type SheetPose } from '../kinds/small/way';
 import { turned, unit, type Rows, type V3 } from './travel';
@@ -33,3 +33,4 @@ export function moved(n: SmallNow, yaw: number, pitch: number, zoom: number, rig
   const off = [0, 1].map(i => (n.at[i]! - (i ? a.y : a.x)) / n.field + right * rows[0][i]! + down * rows[1][i]!), far = wayOff(field, n.half);
   return { at: [b.x + off[0]! * field + rows[2][0] * far, b.y + off[1]! * field + rows[2][1] * far, rows[2][2] * far], rows };
 }
+export const rowsIn = (p: SheetPose, frame: Frame, frames: FlightFrames): Rows => p.rows.map(r => unit([...convertVector(onSheet(r), frame, frames.scene)] as V3)) as Rows;

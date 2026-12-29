@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { COMMANDS, environmentOf, execute, runCommand } from '../../src/ui/commands';
 import { parse, verbs } from '../../src/ui/verbs.mjs';
-import { testCondition } from '../../src/ui/conditions';
+import { testCondition } from '../../src/ui/inspect';
 import { residentLevel } from '../../src/ui/view-picture';
 import { PageTable } from '../../src/kinds/planet/land/table';
 import { lightPixels } from '../../src/engine/view-pixels';
@@ -27,21 +27,24 @@ it('shares words, typed arguments, device lists and examples between shell and c
   expect(()=>parse(['buffer','read','a','--rows','3:2'])).toThrow('START:END');
   expect(()=>parse(['profile','cpu','--seconds','Infinity'])).toThrow('seconds');
 });
-it('uses the same visit for console and shell queries', async () => {
+it('uses the same visit for console and shell queries', () => {
   const {env,run,engine} = stand();
   expect(run('go','two-suns')).toMatchObject({mode:'orbit'});
   expect(run('where')).toMatchObject({frame:expect.any(String)});
-  expect(JSON.parse(await runCommand('/read counts.bodies',env))).toBe(4);
+  expect(JSON.parse(runCommand('/read counts.bodies',env))).toBe(4);
   expect(run('state')).toMatchObject({where:{address:expect.stringContaining('#state=')}});
   expect(run('frame')).toMatchObject({counts:{bodies:4},telemetry:null});
   expect(run('near','moon')).toHaveLength(1);
   expect(run('near','--distance','0')).toHaveLength(0);
   expect(run('turn','2')).toMatchObject({width:1440});
   expect(run('lens','1.1')).toBe(engine.session.camera);
-  expect(run('pixel','720','450')).toHaveProperty('thing');
-  expect(()=>run('pixel','720')).toThrow('Try pixel');
+  expect(run('pixel','720','450','--why')).toHaveProperty('ray');
   expect(run('lod','ground')).toMatchObject({available:false});
-  expect(run('views')).toContainEqual(expect.objectContaining({id:'patches',live:true}));
+  expect(run('views')).toContainEqual(expect.objectContaining({name:'patches',available:true}));
+  expect(run('view','steps')).toContain('March steps');
+  expect(engine.session.obs.shaderDebugMode).toBe(7);
+  expect(run('view','kernels')).toContain('Tile kernels');
+  expect(engine.session.obs.shaderDebugMode).toBe(8);
   expect(run('view','overdraw')).toContain('Overdraw');
   expect(engine.session.obs.shaderDebugMode).toBe(5);
   expect(run('view','stars')).toContain('Star cells');
@@ -87,10 +90,18 @@ it('captures a resource on the same encoder either side of a pass', () => {
   expect(order).toEqual(['before light','draw','after light']);
 });
 
+import { marchPixels } from '../../src/engine/view-pixels';
 import { materialOf, surfaceNormal } from '../../src/ui/surface-reading';
 import { targetAt } from '../../src/ui/target-at';
 
-it('reads the normal of a surface and its largest substance', () => {
+it('shows the march counts and classifications separately from raster overdraw', () => {
+  const counts = marchPixels(Float32Array.of(0,4,8),false);
+  expect(counts.numbers).toEqual({rays:3,steps:12,maxSteps:8});
+  expect(counts.data[0]).toBe(0);
+  expect(counts.data[8]).toBe(255);
+  const kernels = marchPixels(Float32Array.of(0,1,1,2,3,4,5),true);
+  expect(kernels.numbers.raysByKernel).toEqual({skipped:1,light:2,dense1:1,denseN:1,prim:1,whole:1});
+  expect(()=>marchPixels(Float32Array.of(6),true)).toThrow('kernel');
   expect(surfaceNormal(i=>[i%2,i>>1,-2],0,2)).toEqual([0,0,1]);
   expect(materialOf({water:0,of:[['dust',.1],['sandstone',.9]]})).toBe('sandstone');
   expect(materialOf({water:1})).toBe('water');
@@ -114,7 +125,7 @@ import { Feet } from '../../src/engine/solid/feet';
 import { visitor } from '../../src/engine/solid/visitor';
 
 it('identifies resident cells by location when the availability of a brick changes',()=>{
-  const a = {level:2,lo:[0,0,0] as [number,number,number],edge:1,owner:0,missing:true};
+  const a = {level:2,lo:[0,0,0] as [number,number,number],edge:1,missing:true};
   const b = {...a,level:3};
   expect(cellChanges([a,b],[{...a,missing:false}])).toEqual({added:[],dropped:[b]});
 });

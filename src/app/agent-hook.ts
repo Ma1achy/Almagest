@@ -2,7 +2,8 @@ import { pageRequest } from '../ui/agent-verbs.mjs';
 import { execute, environmentOf, jsonValue } from '../ui/commands';
 import { answerPlace } from '../ui/answer-place';
 import type { Digicam } from '../ui/digicam';
-import { layView } from './look';
+import { findView, selectedView } from '../engine/views';
+import { paintView } from '../ui/view-picture';
 import { agentFrame } from '../ui/agent-frame';
 import { frameInfo } from '../ui/inspect-frame';
 import { pixels } from './measure/subject';
@@ -22,19 +23,22 @@ export async function askEngine(m: Digicam, words:string[],signal?:AbortSignal) 
     }
     value=rows;
   } else if (ask.name==='look') {
-    if (ask.args.length) await run(['go',...ask.args]);
-    if (ask.flags.view) await run(['view',ask.flags.view]);
+    if (ask.args.length) run(['go',...ask.args]);
+    if (ask.flags.view) run(['view',ask.flags.view]);
     const s=e.session;
     const source=document.getElementById('galaxy-canvas') as HTMLCanvasElement;
+    const overlay=document.getElementById('debug-overlay') as HTMLCanvasElement;
     const capture=agentFrame(e,untilMs,!!ask.flags.settled,()=>pixels(source),signal);
     const {data,width,height}=await capture;
+    const view=findView(String(selectedView(s)))!;
+    const numbers=await paintView(e,overlay) ?? (view.name==='photometric' ? {bandWavelengthsUm:s.obs.bandWavelengthsUm} : undefined);
     const canvas=document.createElement('canvas');
     canvas.width=width; canvas.height=height;
     const ctx=canvas.getContext('2d')!;
     ctx.putImageData(new ImageData(new Uint8ClampedArray(data),width,height),0,0);
-    const seen=await layView(m,ctx);
+    ctx.drawImage(overlay,0,0,width,height);
     const regions=ask.flags.describe ? (await import('../ui/picture-regions')).pictureRegions(e) : undefined;
-    value={width,height,regions,...seen,frame:s.telemetry,png:canvas.toDataURL().split(',')[1]};
+    value={width,height,regions,view:view.name,colours:view.colours,numbers,frame:s.telemetry,png:canvas.toDataURL().split(',')[1]};
   } else value=await run(words);
   return JSON.parse(JSON.stringify({at:answerPlace(e),value:value ?? null},jsonValue));
 }

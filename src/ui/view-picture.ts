@@ -1,17 +1,14 @@
-import { collisionLines, collisions } from './inspect-collisions';
+import { drawCollisions } from './inspect-collisions';
 import { cameraPlace } from '../core/camera';
 import { convert } from '../core/frames';
 import { heldSoil } from '../kinds/planet/land/held';
 import { SUBSTANCES } from '../kinds/planet/land/spectra';
 import { viewAxes } from '../engine/body/frame';
-import { distancesKm } from '../engine/gpu/layer-distance';
-import { lightPixels } from '../engine/view-pixels';
-import { liveView } from '../engine/view-choice';
-import { showChosen } from './level-view';
+import { distancesKm, lightPixels, readMarch } from '../engine/view-pixels';
+import { overlayOf } from '../engine/views';
 import { illumination, materialOf, residentLevel, surfaceNormal } from './surface-reading';
 import { add, unit, type V3 } from './travel';
 import type { Engine } from './engine';
-import type { Fill } from './flat-canvas';
 
 export { residentLevel };
 const palette = [[255,0,0],[255,255,0],[0,255,0],[0,255,255],[0,0,255],[255,0,255]];
@@ -48,7 +45,7 @@ async function surface(e: Engine, name: string) {
   const byLevel: Record<number,number> = {}, materials: Record<string,{pixels:number;rgb:number[]}> = {};
   const hidden = [0,0,0];
   let litPixels = 0;
-  const flux = name === 'direct-light' ? new Float32Array(depth.length*3) : null;
+  const flux = name === 'light' ? new Float32Array(depth.length*3) : null;
   let peak = 0;
   for (let i=0; i<depth.length; i++) {
     data[4*i+3] = 255;
@@ -100,38 +97,36 @@ async function surface(e: Engine, name: string) {
 }
 async function picture(e: Engine, name: string) {
   const s = e.session;
+  if (name === 'steps' || name === 'kernels') {
+    const volume = s.renderer['resources']?.['dustVolume'];
+    if (!s.renderer.device || !volume?.depth || !volume.enabled) throw Error('Choose a scene with an active volume march');
+    return readMarch(s.renderer.device,volume.depth,name === 'kernels');
+  }
   if (['invalid','stops','exposure'].includes(name)) {
     const {width,height,planar,fluxUnit} = await s.readback({stage:name === 'exposure' ? 'calibrated' : 'scene'});
     const {data,numbers} = lightPixels(planar,name === 'invalid');
-    const [seconds,fNumber,luminance,iso,count,black,white,stretch] = await s.renderer.readExposurePlan();
+    const [seconds,fNumber,,iso,count] = await s.renderer.readExposurePlan();
     // source: photographic exposure, proportional to t / N².
     const stops = Math.log2(seconds / fNumber ** 2);
-    return {width,height,data,numbers:{...numbers,fluxUnit,seconds,fNumber,luminance,iso,count,black,white,stretch,stops}};
+    return {width,height,data,numbers:{...numbers,fluxUnit,seconds,fNumber,iso,count,stops}};
   }
   return surface(e,name);
 }
 
 const measured = new WeakMap<Engine,{key:string; numbers:unknown}>();
 const pending = new WeakMap<Engine,Promise<unknown>>();
-/** A view of its own light goes on `canvas`; one of lines is given to `lay`, which puts it over the picture. */
-export function paintView(e: Engine, canvas: HTMLCanvasElement, lay: (fill: Fill) => Promise<void>): Promise<unknown> | undefined {
-  const s = e.session, view = liveView(s);
-  if (!view) return;
-  const { id: name, levels } = view;
-  if (name === 'collisions') return lay(collisionLines(e)).then(()=>collisions(e));
+export function paintView(e: Engine, canvas: HTMLCanvasElement): Promise<unknown> | undefined {
+  const s = e.session, name = overlayOf(s);
+  if (!name) return;
+  if (name === 'collisions') return Promise.resolve(drawCollisions(e,canvas));
   const reading = ['invalid','stops','exposure'].includes(name);
   const key = JSON.stringify([name,s.camera,s.obs,s.paramsEpoch,String(s.clock.now),s.renderer.bodies?.frame.id]);
   const last = measured.get(e);
   if (reading && last?.key === key) return Promise.resolve(last.numbers);
   const underway = pending.get(e);
   if (underway) return underway;
-  if (levels) {
-    const shown = showChosen(s,levels,lay).finally(()=>pending.delete(e));
-    pending.set(e,shown);
-    return shown;
-  }
   const work = picture(e,name).then(({width,height,data,numbers})=>{
-    if (liveView(s) !== view) return;
+    if (overlayOf(s) !== name) return;
     canvas.width = width; canvas.height = height;
     canvas.getContext('2d')!.putImageData(new ImageData(data,width,height),0,0);
     measured.set(e,{key,numbers});

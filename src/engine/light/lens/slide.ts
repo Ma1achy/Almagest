@@ -4,7 +4,7 @@
  * at the redshift 1 / g - 1. Exact for a galaxy that is such a mix. The old study marched each ray in the wavelengths that slide into the eye; the store cannot. Not in it: the dust's own glow, which comes in past g = 6 or so.
  */
 import { attenuationKLambda, compileBandLut, resolveBandWavelengthsUm, bandRedshift } from '../../../makers/galaxy/spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_FLUX } from '../../../makers/galaxy/band-table';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_FLUX } from '../../config';
 import type { ObsState } from '../../../makers/galaxy/types';
 
 export const SLIDE_COLOURS = 64, SLIDE_STEPS = 49, SLIDE_MOST = 6;
