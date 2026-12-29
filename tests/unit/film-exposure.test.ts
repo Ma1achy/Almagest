@@ -1,17 +1,20 @@
 /**
  * Cameras and films before six kinds of scene, on the shader's own functions: reading, exposure, density, scan. No light spreads, no grain.
- * Prints that are looked at by reflection, instant film among them, are made by other shaders (instant.wgsl): these functions say nothing of them.
+ * Instant prints, which are looked at by reflection, go on through the functions of instant.wgsl and the light that reaches them as they leave the camera (leak.wgsl), as an even sheet without faults.
  */
-import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { exposureText, source, steadySeconds } from '../../src/engine/film/pass';
-import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../src/engine/film/device';
-import { filmParameters, steep } from '../../src/engine/film/parameters';
-import { skyGlow, underAir } from '../../src/engine/film/night';
-import { filmCamera } from '../../src/engine/film/camera';
-import { renderGrid } from '../../src/makers/galaxy/scene/units';
-import { compile, graph } from '../../src/engine/camera/graph/observe';
+import instant from '../../src/shaders/photometric/instant.wgsl?raw';
+import leak from '../../src/shaders/photometric/leak.wgsl?raw';
+import { instantParameters } from '../../src/photometric/film/instant';
+import { exposureText, source, steadySeconds } from '../../src/photometric/film/pass';
+import { filmDevice, presetDocuments, automaticSeconds, type FilmId } from '../../src/photometric/film/device';
+import aims from '../../src/photometric/film/aims.json';
+import { aimOf, filmParameters, steep, type FilmFrame } from '../../src/photometric/film/parameters';
+import { skyGlow, underAir } from '../../src/photometric/film/night';
+import { filmCamera } from '../../src/photometric/film/camera';
+import { renderGrid } from '../../src/photometric/scene/units';
+import { compile, graph } from '../../src/graph/observe';
 import { fakeSession } from './interface/rig';
 
 const mag = (m: number) => 108864 * 10 ** (-.4 * m);
@@ -34,6 +37,7 @@ function program() {
     @group(0) @binding(0) var<storage,read> cfg: array<vec4f>;
     @group(0) @binding(1) var<storage,read> lights: array<vec4f>;
     @group(0) @binding(2) var<storage,read_write> result: array<vec4f>;
+    @group(0) @binding(3) var<storage,read> ip: array<vec4f>;
     var<private> exposure: vec4f;
     var<private> sh_counts: array<u32,128>;
     ${part('fn reading_at', '// A common layout')}
@@ -44,6 +48,16 @@ function program() {
     ${part('fn doseIndex', '// Grain coordinates')}
     ${part('fn transmission', 'fn transport')}
     ${part('fn printRatio', 'fn encodeRGB')}
+    ${instant.slice(instant.indexOf('fn transferred'), instant.indexOf('// Opacifier veil'))}
+    ${instant.slice(instant.indexOf('fn veiled'), instant.indexOf('@compute', instant.indexOf('fn veiled')))}
+    ${leak.slice(leak.indexOf('fn leak_seconds'), leak.indexOf('@compute', leak.indexOf('fn leak_seconds')))}
+    // instant.wgsl spread() and finish() for a sheet without faults.
+    fn seen_back(density: vec3f) -> vec3f {
+      let f = transferred(1.); let least = ip[17].rgb;
+      var net = max(density*cfg[13].rgb-least,vec3f(0));
+      net = max(vec3f(0),vec3f(dot(ip[5].xyz,net),dot(ip[6].xyz,net),dot(ip[7].xyz,net)))*f*ip[8].rgb*ip[12].rgb;
+      return clamp((ip[14].rgb*ip[13].rgb*pow(vec3f(10.),-(least*f+net+ip[8].w))*pow(vec3f(10.),-veiled(1.))+ip[14].w)*ip[16].rgb,vec3f(0),vec3f(1));
+    }
     fn scanned(d: vec3f) -> vec3f { ${scan} return clamp(rgb,vec3f(0),vec3f(1)); }
     @compute @workgroup_size(1) fn main() {
       for (var k=0u; k<${N}u; k++) {
@@ -55,27 +69,32 @@ function program() {
       let ev = log_+log2(100./cfg[4].w);
       let said = programmed(ev);
       exposure = vec4f(said.x,said.y,ev,said.z);
+      if (lights[${N}u].x>0.) { exposure = vec4f(lights[${N}u].y,lights[${N}u].x,ev,0.); }
       result[0] = exposure;
       let t = exposure.y; let f = exposure.x;
       let u = clamp(2.*(log2(t)+10.),0.,58.); let i = min(57u,u32(u));
       let response = mix(cfg[471u+i],cfg[472u+i],u-f32(i));
       let stops = response.w+log2(0.78539816*cfg[1].w/(f*f))-filter_stops();
       for (var k=0u; k<${N}u; k++) {
-        let x = doseIndex(vec3f(lights[k].y),response.rgb,stops);
+        // The second in which an instant print leaves the camera, by its middle (leak.wgsl geometry, family 6).
+        var fog = vec3f(0);
+        if (ip[0].x>0. && ip[2].x==6.) { var all = 0.; for (var j=0u; j<${N}u; j++) { all += lights[j].x*lights[j].y; } fog = ip[3].rgb*3.14159265*all*ip[2].y*leak_seconds(6,ip[2].z,min(t,exp2(response.w)))*.35*exp2(-stops); }
+        let x = doseIndex(vec3f(lights[k].y)+fog,response.rgb,stops);
         var d = vec3f(0);
         for (var c=0; c<3; c++) { let m = min(255,i32(x[c])); d[c] = mix(cfg[16+m][c],cfg[17+m][c],x[c]-f32(m)); }
         if (cfg[10].y>0.) { d = d.rrr; }
-        result[1u+k] = vec4f(scanned(d),1.);
+        result[1u+k] = vec4f(select(scanned(d),seen_back(d),cfg[10].x>0.),1.);
       }
     }`);
 }
 const code = program();
+/** `openS`: seconds the shutter is open and the f-number, whatever the meter says. */
 export function take(id: FilmId, scene: [number, number][], more: object = {}) {
   const { lens } = filmDevice(id);
   // Bodies for motion pictures start on spot, which reads the middle of a frame: scenes without places say nothing of that.
-  const cfg = filmParameters({ id, cdPerUnit: 1, skyCd: 0, seconds: automaticSeconds(id), fNumber: lens.fRange![0]!, automatic: true, program: 'Auto', tracking: true, metering: 'centre', crop: 1, frame: 1, ...more }, 300, 200);
-  const lights = new Float32Array(4 * N), result = new Float32Array(4 * (N + 1)); scene.forEach(([w, l], i) => lights.set([w, l], 4 * i));
-  new WgslExec(code).dispatchWorkgroups('main', 1, { 0: [cfg, lights, result] });
+  const { openS, ...rest } = more as { openS?: readonly [number, number] }, frame = { id, cdPerUnit: 1, skyCd: 0, seconds: automaticSeconds(id), fNumber: lens.fRange![0]!, automatic: true, program: 'Auto', tracking: true, metering: 'centre', crop: 1, frame: 1, ...rest } as FilmFrame, cfg = filmParameters(frame, 300, 200);
+  const lights = new Float32Array(4 * (N + 1)), result = new Float32Array(4 * (N + 1)); scene.forEach(([w, l], i) => lights.set([w, l], 4 * i)); if (openS) lights.set(openS, 4 * N);
+  new WgslExec(code).dispatchWorkgroups('main', 1, { 0: [cfg, lights, result, filmDevice(id).stock.instant ? instantParameters(frame) : new Float32Array(144)] });
   const encode = (x: number) => 255 * (x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055);
   const levels = scene.map((_, i) => [4, 5, 6].map(c => encode(result[4 * i + c]!))), light = levels.map(([r, g, b]) => .21 * r! + .72 * g! + .07 * b!);
   const lit = scene.map(([, l]) => l > scene.reduce((a, [w, x]) => a + w * x, 0) * 2 ** -8);
@@ -117,9 +136,27 @@ describe('automatic exposure', () => {
       }
       rows.push(`| ${id} | ${cells.join(' | ')} |`);
     }
-    if (process.env.FILM_TABLE) writeFileSync(process.env.FILM_TABLE, `| film | ${Object.keys(SCENES).join(' | ')} |\n|---|${'---|'.repeat(6)}\n${rows.join('\n')}\n`);
+    if (process.env.FILM_TABLE) console.log(`FILM TABLE\n| film | ${Object.keys(SCENES).join(' | ')} |\n|---|${'---|'.repeat(6)}\n${rows.join('\n')}\nEND`);
     expect(bad).toEqual([]);
   }, 600000);
+  /**
+   * The spiral of the film pictures, as [share, cd/m²], worked back through Portra's curve from three of them (40, 150 and 2400 s): what is printed, and the
+   * same light weighted as the centre meter weights it (film.wgsl meter_tiles).
+   */
+  const SPIRAL: [number, number][] = [[.01, .00177], [.03, .0007], [.06, .000336], [.1, .000173], [.2, 6.11e-5], [.6, 1.06e-5]], READ: [number, number][] = [[.02, .0015], [.03, .00074], [.1, .000358], [.2, .00014], [.3, 3.54e-5], [.35, 1e-6]];
+  /** The spiral as a film prints it with the camera on automatic, `aim` stops under middle grey if given. */
+  const spiral = (id: FilmId, aim?: number) => { const { stock } = filmDevice(id), read = take(id, READ, aim === undefined ? {} : { index: stock.params.iso * 2 ** (aim - aimOf(stock)) }); return { ...take(id, SPIRAL, { openS: [read.t, read.f] }), t: read.t }; };
+  it('prints the spiral on every film as light as the accepted prints have it', () => {
+    // Brightest tenths of the pictures of 12 December: Portra, CineStill and Ektar 110, Tri-X 120, SX-70 116; Velvia 50 59, Provia 64.
+    for (const id of ['portra', 'cinestill', 'ektar', 'trix', 'instant'] as FilmId[]) { const p = spiral(id); expect(Math.abs(p.tenth - 113), `${id} ${p.tenth}`).toBeLessThan(10); expect(p.white, id).toBe(0); }
+    for (const id of ['velvia_50', 'provia_100f'] as FilmId[]) { const p = spiral(id); expect(Math.abs(p.tenth - 62), `${id} ${p.tenth}`).toBeLessThan(10); }
+    // The patches are of even light, the same in each layer, so nothing is said here of a film's colour. The SX-70 keeps its sky dark over hours.
+    expect(spiral('instant').light.at(-1)!).toBeLessThan(50);
+  });
+  it('has the aim of every stock worked out from its own curve', () => {
+    for (const id of ['portra', 'cinestill', 'instant', 'velvia_50'] as FilmId[]) { const { stock } = filmDevice(id), want = stock.impl === 'photochemical_reversal' ? 62 : 112, aim = (aims as Record<string, number>)[stock.id]!;
+      expect(spiral(id, aim - .15).tenth, id).toBeGreaterThan(want); expect(spiral(id, aim + .15).tenth, id).toBeLessThan(want); }
+  });
   it('calls a black print dark and a burnt one burnt', () => {
     const scene = SCENES['spiral outside']!, by = (stops: number) => take('portra', scene, { index: 400 * 2 ** -stops });
     expect(fault(by(0))).toBe(''); expect(fault(by(-6))).toBe('dark'); expect(fault(by(6))).toMatch(/bright|burnt/);

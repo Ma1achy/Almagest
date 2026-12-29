@@ -2,27 +2,28 @@ import {it, expect} from 'vitest';
 import {createHash} from 'node:crypto';
 import instantData from '../../data/parts/instant.json';
 import hardware from '../../data/parts/cameras.json';
-import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/engine/film/device';
-import {catalogue, check, rigId, rigOf} from '../../src/engine/film/rig';
-import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/engine/film/parameters';
+import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/photometric/film/device';
+import {catalogue, check, rigId, rigOf} from '../../src/photometric/film/rig';
+import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import leakShader from '../../src/engine/film/shaders/leak.wgsl?raw';
-import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/engine/film/instant';
+import leakShader from '../../src/shaders/photometric/leak.wgsl?raw';
+import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/photometric/film/instant';
 
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
   fNumber:Math.max(8, filmDevice(id).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});
 
 it('keeps sealed roll-film bodies bit-identical to the audited parameters', () => {
-  // SHA-1 of filmParameters. Last renewed when row 469 got the aim of the brightest tenth in its last place; no other cell changed.
+  // SHA-1 of filmParameters, renewed when Portra got an aim of its own in the last place of row 469. With the .6 it had before, it is the one of before: no other cell changed.
   const d = filmParameters({...frame('portra'),program:'Av',automatic:true} as FilmFrame,640,480);
   expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe(BASE_PORTRA);
+  d[4*469+3] = .6; expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe('c76d692c8716');
   for (const id of ['portra','trix','cinestill','ektar','velvia_50'] as FilmId[]) {
     // The leak flag gates both dispatches in FilmPass.encode.
     expect(instantParameters(frame(id))[0], id).toBe(0);
     expect(instantParameters(frame(id))[7], id).toBe(0);
   }
 });
-const BASE_PORTRA = 'c76d692c8716';
+const BASE_PORTRA = '0129ee18a6c1';
 
 it('leaves roll-film parameters untouched by the instant and leak controls', () => {
   // Invariant behind the pinned hash above (re-pin it if portra's data changes).

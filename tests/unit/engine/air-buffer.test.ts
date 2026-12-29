@@ -1,10 +1,10 @@
-/** The one buffer of the air (src/engine/body/air-buffer.ts) with the cloud over an old place and the smoke of a thing in one scene: each finds its own words, whichever comes, changes or goes first. */
+/** The one buffer of the air (src/photometric/body/air-buffer.ts) with the cloud over an old place and the smoke of a thing in one scene: each finds its own words, whichever comes, changes or goes first. */
 import { expect, it, vi } from 'vitest';
-import { makeCloud } from '../../../src/makers/land/cloud';
-import { AIR_BYTES, AIR_FLOATS } from '../../../src/engine/body/air';
-import { AirBuffer } from '../../../src/engine/body/air-buffer';
-import { FUME_AT, type FumeNow } from '../../../src/engine/body/fume';
-import { freeRetired } from '../../../src/engine/gpu/retired';
+import { makeCloud } from '../../../src/land-makers/cloud';
+import { AIR_BYTES, AIR_FLOATS } from '../../../src/photometric/body/air';
+import { AirBuffer } from '../../../src/photometric/body/air-buffer';
+import { FUME_AT, type FumeNow } from '../../../src/photometric/body/fume';
+import { freeRetired } from '../../../src/photometric/gpu/retired';
 
 vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8 });
 /** A device that keeps what is written. */

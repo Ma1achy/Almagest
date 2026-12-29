@@ -11,7 +11,7 @@ import { zip } from '../../../src/ui/zip';
 import { Dots } from '../../../src/ui/screen';
 import { readPlace } from '../../../src/ui/album';
 import { clean } from '../../../src/ui/clean';
-import { embedViewportMetadata } from '../../../src/engine/export';
+import { embedViewportMetadata } from '../../../src/photometric/export';
 import { readHash } from '../../../src/names/place';
 import type { Ask } from '../../../src/names/picture/worker';
 import type { Reader } from '../../../src/ui/pictures-page';

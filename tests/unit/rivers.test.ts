@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { STREAMS } from '../../src/makers/ground/streams';
-import { BED, MAKERS, REACH, aboutPlace, baseAt, bedAt, groundAt, isRiver, levelAt, piecesIn, streamOf } from '../../src/makers/ground/core';
+import { STREAMS } from '../../src/ground/streams';
+import { BED, MAKERS, REACH, aboutPlace, baseAt, bedAt, groundAt, isRiver, levelAt, piecesIn, streamOf } from '../../src/ground/core';
 
-/** Rivers, falls and lakes of cloud/rivers-lakes (src/makers/ground/rivers). That their stones and their current are the old program's to the last bit is a test of the core itself: `RIVERS_OLD=folder cargo test`, src/door.rs. */
+/** Rivers, falls and lakes of cloud/rivers-lakes (src/ground/rivers). That their stones and their current are the old program's to the last bit is a test of the core itself: `RIVERS_OLD=folder cargo test`, src/door.rs. */
 const RIVERS = MAKERS.filter(isRiver);
 it('makes every one of them, with an eye over its ground and finite numbers', () => {
   expect(RIVERS.length).toBe(31);

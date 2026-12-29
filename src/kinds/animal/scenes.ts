@@ -1,9 +1,9 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { CASTS } from '../../makers/fauna/cast/casts';
-import { seaPlaces, type OfSea } from '../../makers/fauna/cast/cast';
-import { castScene } from '../../makers/fauna/cast/scenes';
-import { animalAt, sizeTurn, type Animal, type Part } from '../../makers/fauna/kind';
-import { REEF } from '../../makers/fauna/reef/reef';
+import { CASTS } from '../../fauna/cast/casts';
+import { seaPlaces, type OfSea } from '../../fauna/cast/cast';
+import { castScene } from '../../fauna/cast/scenes';
+import { animalAt, sizeTurn, type Animal, type Part } from '../../fauna/kind';
+import { REEF } from '../../fauna/reef/reef';
 
 /** The finished pictures and clips of cloud/dinosaurs. */
 const LIKE: Readonly<Record<string, string>> = Object.fromEntries([...['hell-creek', 'jurassic-plain', 'jehol-lake', 'fern-coast', 'flier', 'inland-sea', 'nest', 'last-day', 'old-rock', 'scale'].map(n => [n, `dinosaurs-images/finished/${n}`]), ...['run', 'glide', 'walk', 'herd'].map(n => [n, `dinosaurs-images/finished/${n}.mp4`]), ['nest-film', 'dinosaurs-images/finished/nest.mp4']]);

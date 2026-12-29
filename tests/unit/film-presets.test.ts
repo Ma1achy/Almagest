@@ -3,10 +3,10 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
 import {imaxDocuments} from '../../data/devices/imax';
-import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../src/engine/film/device';
-import {filmParameters} from '../../src/engine/film/parameters';
-import {filmCamera} from '../../src/engine/film/camera';
-import {compileBandLut} from '../../src/makers/galaxy/spectra';
+import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../src/photometric/film/device';
+import {aimOf, filmParameters} from '../../src/photometric/film/parameters';
+import {filmCamera} from '../../src/photometric/film/camera';
+import {compileBandLut} from '../../src/photometric/spectra';
 import {makeDefaultObs} from '../../src/session/defaults';
 import {defaultCamera} from '../../src/core/camera';
 
@@ -15,6 +15,7 @@ import {defaultCamera} from '../../src/core/camera';
 const golden = new URL('./film-presets.golden.json', import.meta.url);
 const ids = [...documents.map(d => d.id), ...imaxDocuments.map(d => d.id), 'cinestill_print',
   ...Object.values(stockOptions)] as FilmId[];
+const AIM = 4 * 469 + 3;
 const hash = (a: ArrayBufferView) =>
   createHash('sha256').update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).digest('hex').slice(0, 16);
 
@@ -23,7 +24,13 @@ function fingerprint(id: FilmId) {
   const frames = [
     {automatic: true, program: 'Auto' as const, tracking: true, seconds: trackedSeconds(id), fNumber: lens.fRange![0]!},
     {automatic: false, tracking: false, seconds: 1/60, fNumber: lens.fRange![1]!, temperatureC: 30, developmentMin: 4},
-  ].map(f => hash(filmParameters({id, cdPerUnit: 2e-4, skyCd: 3e-3, crop: 1, frame: 7, stackCount: 1, ...f}, 320, 200)));
+  ].map(f => {
+    const p = filmParameters({id, cdPerUnit: 2e-4, skyCd: 3e-3, crop: 1, frame: 7, stackCount: 1, ...f}, 320, 200);
+    // Each stock's own aim (film/aims.json) came after the freeze. With the one for all of that time in its place, everything else is as it was.
+    expect(p[AIM], id).toBe(Math.fround(aimOf(stock)));
+    p[AIM] = stock.impl === 'photochemical_reversal' ? 1.6 : .6;
+    return hash(p);
+  });
   const camera = filmCamera({...defaultCamera(), width: 320, height: 200}, id, 1);
   const lut = compileBandLut({...makeDefaultObs(), filmDevice: id}, false).lut;
   return {stock: stock.id, focal: lens.focalMm, format: body.formatMm, frames, tracked: trackedSeconds(id),
@@ -39,7 +46,7 @@ it('renders every named film device exactly as before', () => {
 });
 
 it('selects the nearest available aperture by exposure difference', async () => {
-  const {filmStop} = await import('../../src/engine/film/device');
+  const {filmStop} = await import('../../src/photometric/film/device');
   const go = filmDevice('polaroid_go_color' as FilmId).lens;
   expect(go.stops).toEqual([12,52]);
   expect(filmStop(go,24)).toBe(12);

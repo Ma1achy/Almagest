@@ -1,17 +1,17 @@
-import { computeCameraPixelScaleArcsec, PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
-import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
-import { detectorUniforms } from '../../src/engine/camera/observe/detector';
-import { bandKernel } from '../../src/engine/camera/observe/psf';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { renderGrid } from '../../src/makers/galaxy/scene/units';
+import { computeCameraPixelScaleArcsec, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
+import { compileLensAndSkyUniforms } from '../../src/photometric/lensing';
+import { detectorUniforms } from '../../src/photometric/observe/detector';
+import { bandKernel } from '../../src/photometric/observe/psf';
+import { findScenario } from '../../src/photometric/presets';
+import { renderGrid } from '../../src/photometric/scene/units';
 import { cameraFocalPx, cameraRotationMatrix, cameraScalePx } from '../../src/core/camera';
-import { bindCamera } from '../../src/engine/camera/camera-state';
-import { scenarioState } from './scenario-state';
+import { bindCamera } from '../../src/core/camera-state';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { expect, it } from 'vitest';
 
 it.each([['hst_acs', .0496], ['sdss_2p5m', .396]] as const)(
   'uses the %s native pitch once per axis on the render grid', (id, expected) => {
-    const {camera, params, obs} = scenarioState(512,512,'spiral');
+    const {camera, params, obs} = defaultSessionState(512,512,'spiral');
     obs.cameraPreset = id;
     bindCamera(camera,params,obs);
     const device = PHYSICAL_CAMERA_PRESETS[id];
@@ -29,7 +29,7 @@ it.each([['hst_acs', .0496], ['sdss_2p5m', .396]] as const)(
   });
 
 it('projects the locked source through the same panned pinhole and conserves its radiance', () => {
-  const {camera, params, obs} = scenarioState(512,512,'spiral');
+  const {camera, params, obs} = defaultSessionState(512,512,'spiral');
   Object.assign(obs,{enableLensing:true,lensLock:true,sourceOffsetX:.05,sourceOffsetY:-.02,
     sourceScale:.14,sourceRedshiftZ:1.85});
   camera.panGal = [.15,-.09,.02];
@@ -50,7 +50,7 @@ it('projects the locked source through the same panned pinhole and conserves its
 });
 
 it('keeps Mode B SDSS r seeing in arcseconds on the spiral render grid', () => {
-  const {camera, obs} = scenarioState(512,512,'spiral');
+  const {camera, obs} = defaultSessionState(512,512,'spiral');
   const params = findScenario('spiral').params;
   Object.assign(obs,{surveyPreset:'sdss_opt', viewSurveyMode:'sdss'});
   Object.assign(camera,{zoom:1.05,baseScale256:75.9375});

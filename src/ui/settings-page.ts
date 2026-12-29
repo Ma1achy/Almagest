@@ -13,12 +13,9 @@ export function settingRows(m: Digicam, tab: string, sub: number): Row[] {
   // The times count only while the whole fades.
   const hides = (k: number): Row => ({ ...pick('hiding-' + k, HIDING[k]![0], HIDING[k]![1], s.hiding[k]!, i => { m.change({ hiding: s.hiding.map((v, j) => j === k ? i : v) }); m.stirred(); }), ...(k && k < 4 && s.hiding[0] !== 1 ? { held: true } : {}) });
   if (tab === 'Controls') return handRows(m, (['keys', 'pad', 'touch'] as const)[sub]!, head);
-  const drawn = m.out.drawn?.() ?? null;
   if (tab === 'Video') return [
     head('Picture'),
-    { ...pick('resolution', 'Resolution', RESOLUTIONS.map(r => r[0]), Math.max(0, RESOLUTIONS.findIndex(r => r[1] === s.dots)), i => { m.change({ dots: RESOLUTIONS[i]![1] }); m.out.resized?.(); }),
-      text: [(RESOLUTIONS.find(r => r[1] === s.dots) ?? RESOLUTIONS[0])[0], ...drawn ? [drawn.size.join(' × ')] : []].join(', ') },
-    ...drawn?.less ? [{ id: 'full-again', name: 'Smaller after a graphics fault', text: 'Try full size', run: () => m.out.again?.(), does: 'Try' }] : [],
+    pick('resolution', 'Resolution', RESOLUTIONS.map(r => r[0]), Math.max(0, RESOLUTIONS.findIndex(r => r[1] === s.resolution)), i => { m.change({ resolution: RESOLUTIONS[i]![1] }); m.out.resized?.(); }),
     pick('frames', 'Most frames a second', RATES.map(r => r[0]), Math.max(0, RATES.findIndex(r => r[1] === s.frames)), i => m.change({ frames: RATES[i]![1] })),
     ...m.from(['qualityTier', 'preferHdrDisplay', 'displayGamut', 'exposureGlide', 'systemBodies']),
     head('Interface'),
