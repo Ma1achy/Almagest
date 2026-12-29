@@ -1,4 +1,4 @@
-import { airOf } from '../../src/engine/body/system';
+import { airOf } from '../../src/engine/body/system-air';
 import { molar, rayleigh } from '../../src/kinds/planet/living/record';
 import { atmosphere } from '../../src/universe/systems/atmosphere';
 import { expect, it } from 'vitest';

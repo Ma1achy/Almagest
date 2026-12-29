@@ -17,30 +17,28 @@ import { BORN } from '../universe/systems/remnant';
 import { galaxyOf } from './galaxy-scene';
 import { MOST, MOST_EVER, outward, placed, systemFrame } from '../engine/body/system';
 import type { BodyScene, Sphere } from '../engine/body/scene';
+import { sceneFrame } from '../universe/scene-frames';
 import { galaxyScale } from '../makers/galaxy/scene/units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../makers/galaxy/types';
-import type { Edits } from '../universe/systems/edit';
-import { applySystem, editSystem } from '../names/system-changes';
-import type { UniverseChanges } from '../names/changes';
-import { systemOf } from '../engine/body/system-work';
+import { edited, readEdits, type Edits } from '../universe/systems/edit';
+import { makeSystem } from '../universe/systems/make';
 import type { Moment } from '../universe/clock';
-import { places } from '../universe/systems/orbit';
+import { path, places } from '../universe/systems/orbit';
 import { YOUNG_DISCS } from '../universe/systems/young';
 import { isSun } from '../universe/systems/suns';
 import { isCompact } from '../universe/systems/compact';
 import { isPair } from '../universe/systems/feeding';
 import { isGassy } from '../universe/systems/gassy';
-import { systemMap, type SystemMap } from './system-map';
-import { bodyOf, gravity, type Spec, type StarSystem, type V3 } from '../universe/systems/record';
+import { bodyOf, gravity, massOf, periodOf, type Spec, type StarSystem, type V3 } from '../universe/systems/record';
 import type { StarAt } from '../names/where';
-import type { PageSession as RendererSession } from './page-session';
+import type { RendererSession } from './renderer-session';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from './star';
 export { type HeldStar } from './star';
 import { bentScene, readBent } from '../engine/light/lens/places';
 import type { Bent } from '../engine/light/lens/scene';
 
 /** What a link keeps of a system: the seed's numbers, where it stands (scene units), and what was changed. */
-export interface SavedSystem extends Spec { at: V3; in?: StarPlace; /** Most bodies in a picture of it, where a person chose. */ most?: number; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean; /** What bends its light or how one flies through it (engine/light/lens/scene.ts). */ bent?: Bent; /** A bookmark of a world with imagined life has it, 0 to 1, whatever the universe's own setting is; that stays as it was. */ imagined?: number }
+export interface SavedSystem extends Spec { at: V3; in?: StarPlace; edits?: Edits; /** Most bodies in a picture of it, where a person chose. */ most?: number; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean; /** What bends its light or how one flies through it (engine/light/lens/scene.ts). */ bent?: Bent; /** A bookmark of a world with imagined life has it, 0 to 1, whatever the universe's own setting is; that stays as it was. */ imagined?: number }
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
@@ -54,21 +52,9 @@ export function readSystem(x: unknown): SavedSystem | null {
   const bent = s.bent === undefined ? undefined : readBent(s.bent);
   if (bent === null) return null;
   if (s.in !== undefined && !isPlace(s.in)) return null;
-  return { ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
+  return { ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
 }
-export const seedSystem = (saved: SavedSystem, how: Common) => systemOf(saved.star ? specIn(saved, how) : saved);
-/** What a star system needs of whoever visits it: the whole session, or the bare page's own travel. */
-export type Visit = Pick<RendererSession, 'params' | 'camera' | 'clock' | 'obs' | 'setBodies' | 'showSystem' | 'flightFrames'> & {
-  activeScenario: { id: string };
-  changes: UniverseChanges;
-  renderer: Pick<RendererSession['renderer'], 'getStructureAnchors' | 'structure' | 'heldStars'> &
-    Partial<Pick<RendererSession['renderer'], 'prepareBodies'>>;
-};
-
-export const starAtOf = (s: SavedSystem): StarAt => ({
-  seed: s.seed, at: [s.at[0], s.at[1], s.at[2]], light: s.light ?? 1, age: s.age, metals: s.metals,
-  ...(s.crowd !== undefined ? { crowd: s.crowd } : {}), ...(s.dead ? { dead: s.dead } : {}), ...(s.in ? { in: s.in } : {}),
-});
+export const seedSystem = (saved: SavedSystem, how: Common) => makeSystem(saved.star ? specIn(saved,how) : saved);
 
 export class StarSystemHost {
   saved: SavedSystem | null = null;
@@ -78,35 +64,21 @@ export class StarSystemHost {
   most = MOST;
   private made: StarSystem | null = null;
   private shown = false; private key = '';
-  private openAddress: { galaxy: ReturnType<typeof galaxyOf>; star: StarAt } | null = null;
-  constructor(private readonly session: Visit) {}
+  constructor(private readonly session: RendererSession) {}
 
-  addressOf(saved: SavedSystem): { galaxy: ReturnType<typeof galaxyOf>; star: StarAt } {
-    const place = saved.in ?? (saved.star ? placeOf(this.galaxy, saved.seed, saved.at) : null);
-    return { galaxy: galaxyOf(this.session), star: starAtOf(place ? { ...saved, in: place } : saved) };
-  }
-
-  withElements(saved: SavedSystem): SavedSystem {
-    if (!saved.star || saved.elements) return saved;
-    const place = saved.in ?? placeOf(this.galaxy, saved.seed, saved.at);
-    const elements = place && starElements(this.galaxy, this.ctx, place, saved.at, saved.age);
-    return elements ? { ...saved, elements } : saved;
-  }
   open(saved: SavedSystem): void {
-    saved = this.withElements(saved);
-    this.make(saved); this.most = saved.most ?? MOST;
-    this.openAddress = this.addressOf(saved);
-    this.saved = saved; this.key = ''; this.all.balls = [];
+    if (saved.star && !saved.elements) {
+      const place = placeOf(this.galaxy, saved.seed, saved.at);
+      const elements = place && starElements(this.galaxy, this.ctx, place, saved.at, saved.age);
+      if (elements) saved = { ...saved, elements };
+    }
+    this.make(saved); this.most = saved.most ?? MOST; this.saved = { ...saved, edits: { ...saved.edits } }; this.key = ''; this.all.balls = [];
     this.build();
     this.session.renderer.prepareBodies?.();
   }
-  get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
-  get address() { return this.openAddress; }
-  private plain = false;
-  asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.saved) this.build(); } }
   close(): void {
     if (!this.saved) return;
-    this.saved = this.system = this.made = this.frame = this.scene = this.openAddress = null; this.shown = false; this.plain = false; this.key = '';
+    this.saved = this.system = this.made = this.frame = this.scene = null; this.shown = false; this.key = '';
     this.session.setBodies(null);
   }
   private how: Common = NONE;
@@ -114,19 +86,16 @@ export class StarSystemHost {
   private make(saved: SavedSystem): void { this.how = this.common; this.made = seedSystem(saved, this.how); }
   private get common(): Common { const base = commonIn(this.session.obs), how = lawsAt(base, nowIn(base, this.session.clock.now)), own = share(this.saved?.imagined); return own > how.imagined ? { ...how, imagined: own } : how; }
   private build(): void {
-    this.all.balls = []; this.how = this.common;
-    const at = this.openAddress!, next = this.plain ? this.made! : applySystem(this.session.changes, at.galaxy, at.star, this.made!).system;
-    this.system = withLife(next, this.how);
-    this.frame = systemFrame(this.system, this.session.flightFrames().scene, this.saved!.at);
-    this.built = this.session.changes.key + this.session.changes.version;
+    this.all.balls = []; this.how = this.common; this.system = withLife(edited(this.made!, this.saved!.edits ?? {}), this.how);
+    this.frame = systemFrame(this.system, sceneFrame(galaxyScale(this.session.params)), this.saved!.at);
     this.key = ''; this.update();
   }
-  private built = '';
-  refresh(): void { if (this.saved) this.build(); }
-  edit(changes: Record<string, number | string | undefined>, drag = false): void {
-    if (!this.openAddress) return;
-    this.plain = false;
-    editSystem(this.session.changes, this.openAddress.galaxy, this.openAddress.star, changes, this.made!, drag);
+  /** Changes values of the record, or puts them back as the seed has them (undefined). The system is made again from the seed and all changes. */
+  edit(changes: Record<string, number | string | undefined>): void {
+    if (!this.saved) return;
+    const edits: Edits = { ...this.saved.edits };
+    for (const [k, v] of Object.entries(changes)) if (v === undefined) delete edits[k]; else edits[k] = v;
+    this.saved = { ...this.saved, edits };
     this.build();
   }
   /** A body the next pictures must hold, faint or not: the camera is about to be put beside it. */
@@ -138,22 +107,17 @@ export class StarSystemHost {
   update(): void {
     if (!this.system || !this.frame) return;
     const how = this.common, other = !sameLaws(how, this.how); if (other || KINDS.some(k => how[k] !== this.how[k])) { if (other) this.make(this.saved!); this.build(); return; }
-    if (this.built !== this.session.changes.key + this.session.changes.version) { this.build(); return; }
-    const { camera, clock } = this.session, eye = this.eye(), key = JSON.stringify([String(clock.now), eye, this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
+    const { camera, clock } = this.session, eye = this.eye(), key = JSON.stringify([String(clock.now), eye, this.most, camera.flyQuat, camera.mode]);
     if (key === this.key) return;
     this.key = key;
-    const scene = this.sceneAt(clock.now, eye), near = this.near(eye);
+    const scene = this.sceneAt(clock.now,eye), near = this.near(eye);
     this.scene = scene; this.shown = near;
     this.session.showSystem(scene, near);
     // The camera rode along with the ball it is at: that is no change to answer.
-    this.key = JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
+    this.key = JSON.stringify([String(clock.now), this.eye(), this.most, camera.flyQuat, camera.mode]);
   }
   sceneAt(time: Moment, eye = this.eye()) {
-    const plain = placed(this.system!, this.frame!, time, eye, this.most, this.kept, {
-      focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
-    });
-    const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
-    if (this.saved?.star) scene.of = this.saved.in;
+    const plain = placed(this.system!, this.frame!, time, eye, this.most, this.kept), scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
     // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;
@@ -172,10 +136,10 @@ export class StarSystemHost {
 
   private all: { key: string; balls: Sphere[] } = { key: '', balls: [] };
   /** Every body of the record as a plain ball at this moment, also those too faint for the picture. */
-  balls(now = this.session.clock.now): Sphere[] | undefined {
+  balls(): Sphere[] | undefined {
     if (!this.system) return undefined;
-    const key = `${now}/${this.built}`;
-    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
+    const key = `${this.session.clock.now}/${JSON.stringify(this.saved!.edits)}`;
+    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, this.session.clock.now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
     return this.all.balls;
   }
   ball(id: string): Sphere | undefined { return this.balls()?.find(b => b.id === id); }
@@ -243,11 +207,17 @@ export class StarSystemHost {
     return { at: outward(s)(places(s, this.session.clock.now).get(up)!), reach };
   }
   /** For the map: orbits as places in m on the system's axes, with names, and the belts as pairs of circles. Data only; the interface draws. */
-  private chart?: { system: StarSystem; now: bigint; data: SystemMap };
-  /** `now`: the moment drawn, which may be behind the clock while a picture is made. */
-  map(s = this.system, now = this.session.clock.now): SystemMap | null {
+  map(s = this.system): SystemMap | null {
     if (!s) return null;
-    if (s !== this.chart?.system || now !== this.chart.now) this.chart = { system: s, now, data: systemMap(s, now) };
-    return this.chart.data;
+    const flip = outward(s), where = places(s, this.session.clock.now), at = (id: string) => flip(where.get(id)!), from = (id: string | null, p: V3[]) => { const c = id ? at(id) : [0, 0, 0]; return p.map(q => { const v = flip(q); return [v[0] + c[0]!, v[1] + c[1]!, v[2] + c[2]!] as V3; }); };
+    const orbits: OrbitLine[] = s.bodies.filter(b => b.orbit).map(b => ({ id: b.id, name: b.name, kind: b.kind, about: b.about!, points: from(b.about, path(s, b.about, b.orbit!, b.orbit!.e > .7 ? 192 : 96)), days: periodOf(s, b.id) / 86400 }));
+    for (const p of s.pairs) for (const [k, m] of p.members.entries()) {
+      const whole = p.members.map(x => massOf(s, x)), part = (k ? whole[0]! : -whole[1]!) / (whole[0]! + whole[1]!);
+      orbits.push({ id: m, name: bodyOf(s, m)?.name ?? `Stars ${[...m].join(' and ')}`, kind: 'star', about: p.id, points: from(p.id, path(s, null, p.orbit).map(v => [v[0] * part, v[1] * part, v[2] * part])), days: periodOf(s, p.id) / 86400 });
+    }
+    const belts = s.belts.map(b => ({ id: b.id, name: b.name, edges: [b.inner, b.outer].map(a => from(b.about, path(s, b.about, { a, e: 0, inc: b.inc, node: b.node, peri: 0, phase: 0 }))) as [V3[], V3[]] }));
+    return { orbits, belts, bodies: s.bodies.map(b => ({ id: b.id, name: b.name, kind: b.kind, make: b.make, at: at(b.id), radius: b.radius, about: b.about })) };
   }
 }
+export interface OrbitLine { id: string; name: string; kind: string; about: string; points: V3[]; days: number }
+export interface SystemMap { orbits: OrbitLine[]; belts: { id: string; name: string; edges: [V3[], V3[]] }[]; bodies: { id: string; name: string; kind: string; make: string; at: V3; radius: number; about: string | null }[] }

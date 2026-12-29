@@ -9,18 +9,18 @@ import { STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL } from '../../src/engine/volum
 import { KINDS } from '../../src/kinds';
 import * as host from '../../src/engine/surface/pipes';
 import { partsKey } from '../../src/engine/body/parts';
-import { markedTrace } from '../../src/engine/body/pass';
+import { bodyTraceCode } from '../../src/engine/body/pass';
 import { groundTrace, listedTrace } from '../../src/engine/body/tile-code';
 import { sets as visited } from '../../tests/unit/engine/trace-sets';
 import { mixes, parts, smoky, tileKernels } from '../../tests/unit/engine/trace-parts';
 import { withFume, fumePart } from '../../src/engine/body/fume';
 
 const files = import.meta.glob<string>(['../../src/engine/camera/shaders/telescope*.wgsl', '../../src/engine/camera/shaders/meter-bins.wgsl',
-  '../../src/engine/volume/shaders/light-planes*.wgsl', '../../src/engine/volume/shaders/dust-depths.wgsl', '../../src/engine/shaders/scene-records.wgsl'],
+  '../../src/engine/volume/shaders/light-planes*.wgsl', '../../src/engine/volume/shaders/dust-knots.wgsl', '../../src/engine/shaders/scene-buffers.wgsl'],
 { eager: true, query: '?raw', import: 'default' });
 const sources = { ...SKY_AND_LENSING_SOURCES, ...Object.fromEntries(Object.entries(files).map(([path, code]) => [path.slice('../../src/'.length), code])) };
 const telescope = (name: string, packed = false) => resolveWgslModule('engine/camera/shaders/telescope' + name + '.wgsl', packed ?
-  { ...sources, 'engine/volume/shaders/light-planes-float.wgsl': sources['engine/volume/shaders/light-planes-packed.wgsl']! } : sources);
+  { ...sources, 'engine/volume/shaders/light-planes.wgsl': sources['engine/volume/shaders/light-planes-packed.wgsl']! } : sources);
 
 export function traceParts(key: string) {
   return key === 'bare' ? [] : key.split('+').map(id => {
@@ -37,9 +37,9 @@ export function* frameKernels(all = false, sets: string[] = [], combinations = f
   for (const key of keys) {
     const on = traceParts(key);
     keys.add(partsKey(groundTrace(on)) || 'bare');
-    yield ['body-' + key, listedTrace(markedTrace(on))];
+    yield ['body-' + key, listedTrace(bodyTraceCode(on))];
   }
-  if (combinations) for (const group of [mixes, smoky]) for (const [key, code] of Object.entries(group(markedTrace))) yield [key, listedTrace(code)];
+  if (combinations) for (const group of [mixes, smoky]) for (const [key, code] of Object.entries(group())) yield [key, listedTrace(code)];
   yield ['march', resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl')];
   yield ['prep', KS_PREP_WGSL];
   yield ['starlight-fill', STARLIGHT_FILL_WGSL];

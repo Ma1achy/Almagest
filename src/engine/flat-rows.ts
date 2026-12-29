@@ -4,16 +4,11 @@ export interface FlatEdits {
   data: Uint32Array<ArrayBuffer>;
 }
 
-const WITH_ROOM = 1.25;
-
 export class FlatRows {
   words = new Uint32Array(0);
   floats = new Float32Array(0);
   count = 0;
-  pass = 0;
-  allocatedBytes = 0;
   private sent = 0;
-  private known = 0;
   private spans = new Uint32Array(16);
   private end = 0;
   constructor(readonly stride: number, capacity = 0) { this.reserve(capacity); }
@@ -21,20 +16,15 @@ export class FlatRows {
   reserve(rows: number) {
     const need = rows * this.stride;
     if (need <= this.words.length) return;
-    const words = new Uint32Array(this.stride * Math.max(Math.ceil(rows * WITH_ROOM), 2 * this.words.length / this.stride, 16));
-    this.allocatedBytes += words.byteLength;
+    const words = new Uint32Array(Math.max(need, 2 * this.words.length, this.stride * 16));
     words.set(this.words);
     this.words = words;
     this.floats = new Float32Array(words.buffer);
   }
 
-  get changed() {
-    if (this.sent !== this.count) return true;
-    for (let i = 0; i < this.end; i += 2) if (this.spans[i]! < this.count * this.stride) return true;
-    return false;
-  }
+  get changed() { return !!this.end || this.sent !== this.count; }
   get bytes() { return this.count * this.stride * 4; }
-  clear() { this.count = 0; this.pass++; }
+  clear() { this.count = 0; }
   next() {
     const at = this.count++ * this.stride;
     if (at >= this.words.length) this.reserve(this.count);
@@ -50,12 +40,6 @@ export class FlatRows {
     }
     this.spans[this.end++] = at;
     this.spans[this.end++] = limit;
-  }
-
-  /** Takes back the last rows of this pass. What was written in them stays, and stays owed: the next rows there are compared with it. */
-  discardAfter(count: number) {
-    this.pass++;
-    this.count = count;
   }
 
   private clean() { this.sent = this.count; this.end = 0; }
@@ -77,14 +61,13 @@ export class FlatRows {
 
   apply({ count, spans, data }: FlatEdits) {
     this.count = count;
-    this.known = spans.reduce((most, at) => Math.max(most, at), this.known);
     if (!this.words.length && spans.length === 2 && spans[0] === 0 && data.byteLength === this.bytes) {
       this.words = data;
       this.floats = new Float32Array(data.buffer);
       this.dirty(0, data.length);
       return;
     }
-    this.reserve(Math.max(count, Math.ceil(this.known / this.stride)));
+    this.reserve(count);
     for (let i = 0, offset = 0; i < spans.length; i += 2) {
       const a = spans[i]!, b = spans[i + 1]!;
       if (spans.length === 2) this.words.set(data, a);
@@ -93,27 +76,18 @@ export class FlatRows {
     }
   }
 
-  /** Rows past the count stay owed: the maker counts them as sent, and asks for them again only by a larger count. */
   upload(queue: GPUQueue, buffer: GPUBuffer, fresh: boolean) {
-    const limit = this.count * this.stride;
-    if (fresh) {
-      this.end = 0;
-      this.dirty(0, Math.max(limit, this.known));
+    let bytes = 0;
+    if (fresh && this.count) {
+      queue.writeBuffer(buffer, 0, this.words.buffer, 0, this.bytes);
+      bytes = this.bytes;
+    } else for (let i = 0; i < this.end; i += 2) {
+      const a = 4 * this.spans[i]!, b = Math.min(this.bytes, 4 * this.spans[i + 1]!);
+      if (b <= a) continue;
+      queue.writeBuffer(buffer, a, this.words.buffer, a, b - a);
+      bytes += b - a;
     }
-    let bytes = 0, owed = 0;
-    for (let i = 0; i < this.end; i += 2) {
-      const a = this.spans[i]!, b = this.spans[i + 1]!, end = Math.min(b, limit);
-      if (end > a) {
-        queue.writeBuffer(buffer, 4 * a, this.words.buffer, 4 * a, 4 * (end - a));
-        bytes += 4 * (end - a);
-      }
-      if (b > limit) {
-        this.spans[owed++] = Math.max(a, limit);
-        this.spans[owed++] = b;
-      }
-    }
-    this.sent = this.count;
-    this.end = owed;
+    this.clean();
     return bytes;
   }
 }

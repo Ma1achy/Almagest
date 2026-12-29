@@ -189,6 +189,7 @@ export function fromVotesPhotometricFull(
     dust: 0.65 * (1.0 - 0.55 * red),
     knots: 0.12 + 0.72 * (1.0 - red),
     intrinsicLum1e6LsunR,
+    photometricLit: true,
     scaffoldOnly: false,
     unrestricted: false,
     qualityTier,
@@ -396,4 +397,4 @@ export interface Gz2ArchetypeRecord {
   votesRaw: Record<string, number>;
 }
 
-export { GZ2_PEAK_VOTE_ARCHETYPES } from './vote-archetypes';
+export { GZ2_PEAK_VOTE_ARCHETYPES } from '../../engine/config';

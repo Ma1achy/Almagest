@@ -53,9 +53,9 @@ export { keyOf } from './rows';
 export const between = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => b.cell[i]! - a.cell[i]! + (b.offset[i]! - a.offset[i]!) / MPC_PC) as Vec3;
 
 /** Reads the 64 bytes and the light of each entry. */
-export function readEntries(e: FarEntries, from: Place, most = Infinity, start = 0): Seen[] {
+export function readEntries(e: FarEntries, from: Place, most = Infinity): Seen[] {
   const v = new DataView(e.gpu), out: Seen[] = [], from0 = from.offset.map(x => x / MPC_PC);
-  for (let i = start; i < Math.min(e.count, most); i++) {
+  for (let i = 0; i < Math.min(e.count, most); i++) {
     const o = i * ENTRY_BYTES, flags = v.getUint16(o + 18, true), L = (w: number) => readFlux(v, o, w);
     const at = [0, 1, 2].map(a => v.getInt32(o + 4 * a, true) - from.cell[a]! + (e.offset[3 * i + a]! - from0[a]!)) as Vec3;
     const light = e.light.slice(8 * i, 8 * i + 8);
@@ -132,6 +132,9 @@ export interface View {
   /** Rows of the scene's axes in universe axes. */ axes: readonly [Vec3, Vec3, Vec3];
 }
 export interface Spot { seen: Seen; x: number; y: number; /** Half-light radius, px. */ size: number; /** Mpc. */ distance: number; /** nMgy in the middle band. */ flux: number }
+export interface Listing { from: Place; galaxies: Seen[] }
+/** Counts of the last list made, for the cost table. */
+export interface Counts { galaxies: number; rows: number; listed: number; sharp: number; most: number; bytes: number }
 
 /**
  * How much larger on the sky a galaxy stands than its size over its distance of today: it was nearer when the light left, by 1 + z. Its light is the same on a face (1 + z)^2 as large, so per frequency it is (1 + z)^3 fainter for its area.
@@ -328,7 +331,7 @@ export interface SkyPicture { key: string; mean: number[]; data: Float32Array<Ar
 export interface SkySource {
   detect?(limitNmgy: number): void;
   companions?(): readonly import('./companions').Neighbour[];
-  flatRows?(): import('./flat-catalogue').FlatCatalogue;
+  flatCatalogue?(): Float64Array;
   /** Nothing of the scene is drawn: the eye is between galaxies, or the next one is still being made. */ readonly empty: boolean;
   /** Where the eye stands from home, Mpc in the universe's axes, and the scene's axes there: for the first light. */
   stands?(position: ArrayLike<number>, unitKpc: number): { at: Vec3; /** The same from the universe's own zero. */ place: Vec3; axes: readonly [Vec3, Vec3, Vec3] } | null;

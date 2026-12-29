@@ -1,13 +1,9 @@
-import type { PageEngine as Engine } from './page-engine';
-import { commonIn, setCommon } from '../universe/common';
 import { validMoment } from '../universe/clock';
 import { MOST_STATE } from '../names/place-text';
 import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../engine/export';
 import type { PersistentGalaxyState } from '../makers/galaxy/types';
-import type { UniverseChanges } from '../names/changes';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { MERGER_DEFAULT_MTIME } from '../makers/galaxy/sim/merger-sim';
-import { fillOld } from '../engine/link-fields';
 import type { Control, Value } from './schema';
 
 type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };
@@ -45,7 +41,6 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
     return null;
   }
   const {params} = state;
-  if (!fillOld(state)) notice?.('Some values were not kept');
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
   state.extra = extra;
   return state;
@@ -54,9 +49,9 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
 export type ViewerHistory = ReturnType<typeof createHistory>;
 
 export function createHistory(session: RendererSession, schema: Control[], refresh: () => void, link: Link | null,
-  engine: Engine) {
+  more: { save(): unknown; load(extra: unknown): void } = { save: () => undefined, load: () => {} }) {
   const {params, camera, obs, debug} = session;
-  const undo: Entry[] = [], redo: Entry[] = [];
+  const undo: Link[] = [], redo: Link[] = [];
   const bindings = schema.filter(c => c.scope);
   const extras = schema.filter(c => c.scope === 'debug' || c.restore);
   function snapshot(): Link {
@@ -86,39 +81,15 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
-  type WithPlayer = <T>(run: () => T) => T;
-  let withPlayer: WithPlayer = run => run();
-  const held = () => withPlayer(() => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() }));
-  type Step = ReturnType<typeof held>;
-  type Entry = { kind: 'view'; step: Step } | { kind: 'change'; store: UniverseChanges; id: string; step?: Step };
-  function move(from: Entry[], to: Entry[], forward: boolean): boolean {
-    const entry = from.pop();
-    if (!entry) return false;
-    if (entry.kind === 'change') {
-      const { store, id } = entry;
-      if ((forward ? store.redoId : store.undoId) !== id) return move(from, to, forward);
-      const now = entry.step && held(), step = entry.step;
-      if (step) withPlayer(() => show(step));
-      if (forward) store.redo(); else store.undo();
-      to.push({ ...entry, ...now ? { step: now } : {} });
-      session.changesMoved();
-      refresh();
-      return true;
-    }
-    to.push({ kind: 'view', step: held() });
-    const step = entry.step;
-    withPlayer(() => show(step));
+  const held = () => ({...snapshot(), extra: more.save()});
+  function move(from: Link[], to: Link[]) {
+    const state = from.pop();
+    if (!state) return false;
+    to.push(held());
+    put(state);
+    more.load(state.extra);
     refresh();
     return true;
-  }
-  function show(state: Step) {
-    put(state);
-    const saved = state.universe;
-    if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
-      engine.entered = saved.id;
-      setCommon(obs, commonIn(saved));
-    } else engine.entered = 0;
-    engine.putExtra(state.extra);
   }
   function put(state: Link) {
     session.timelinePlaying = false;
@@ -138,42 +109,33 @@ export function createHistory(session: RendererSession, schema: Control[], refre
   }
   return {
     snapshot,
-    withPlayer(fn: WithPlayer) { withPlayer = fn; },
     edit(change: () => void) {
-      undo.push({ kind: 'view', step: held() });
+      undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       change();
-    },
-    editChange(change: () => void, view?: 'else' | 'also') {
-      const store = session.changes, before = store.undoId, was = view ? held() : undefined;
-      change();
-      const id = store.undoId;
-      if (!id || id === before) { if (was) { undo.push({ kind: 'view', step: was }); redo.length = 0; } return; }
-      undo.push({ kind: 'change', store, id, ...view === 'also' ? { step: was } : {} });
-      if (undo.length > 50) undo.shift();
-      redo.length = 0;
     },
     /** The last step is none that somebody took. */
     forget() { undo.pop(); },
-    undo: () => move(undo, redo, false),
-    redo: () => move(redo, undo, true),
-    /** Open a link as one step that can be undone. `notice` hears what could not be brought back. */
-    open(hash: string, restore?: { before(): void; after(): void }, notice?: (message: string) => void): boolean {
-      const state = readLink(hash, notice);
+    undo: () => move(undo, redo),
+    redo: () => move(redo, undo),
+    /** Open a link as one step that can be undone. */
+    open(hash: string, restore?: { before(): void; after(): void }): boolean {
+      const state = readLink(hash);
       if (!state) return false;
       restore?.before();
-      undo.push({ kind: 'view', step: held() });
+      undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       put(state);
-      if (restore) restore.after(); else engine.putExtra(state.extra as ReturnType<Engine['extra']>);
+      if (restore) restore.after(); else more.load(state.extra);
       refresh();
       return true;
     },
     get steps() { return undo.length; },
     hash: () => {
-      const scene = encodeStateToHash(snapshot(), true), extra = engine.carried();
+      const scene = encodeStateToHash(snapshot(), true), extra = more.save();
+      if (!extra || typeof extra !== 'object' || !('system' in extra || 'moment' in extra)) return scene;
       const json = JSON.stringify(extra).replace(/[\u0080-\uffff]/g, x => '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0'));
       return scene + AT + btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },

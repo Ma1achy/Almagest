@@ -1,11 +1,10 @@
 import { keyZoom } from '../engine/camera/observe/key';
-import { behind, type LevelMark, type Point, type Stroke } from '../engine/level';
+import type { LevelMark, Point, Stroke } from '../engine/level';
+import { behind } from '../engine/level-depth';
 import type { CataloguePicture } from '../session/catalogue-view';
 import { GALAXY_FORMS } from '../universe/listing';
 import type { LevelFrame } from '../session/level-views';
-import type { FlatScene } from '../engine/flat-scene';
-import { FlatPen } from './flat-pen';
-import { BLACK, DIM, GREY, WHITE, fit, ink, measure, type Box } from './screen';
+import { BLACK, Dots, DIM, GREY, WHITE, fit, ink, measure, type Box } from './screen';
 
 const palette = ['#75baff', '#51e1cd', '#abec77', '#ffe080', '#ff956b', '#e889d8', '#af99ff',
   '#66d7ff', '#82eeaa', '#d2f379', '#ffbc70', '#ff8196', '#d89af7'].map(c => ink(c));
@@ -46,7 +45,7 @@ export function levelRows(marks: readonly LevelMark[]) {
   return [...rows.values()].sort((a,b) => a.level - b.level);
 }
 
-function table(d: FlatPen, headings: string[], rows: { colour: number; values: string[] }[]) {
+function table(d: Dots, headings: string[], rows: { colour: number; values: string[] }[]) {
   const widths = headings.map((h,i) => 7 + Math.max(measure(h), ...rows.map(r => measure(r.values[i]!))));
   const w = widths.reduce((n,x) => n+x, 14), x = Math.max(4, d.w-w-4), h = 15+11*rows.length;
   const box = { x, y: 4, w, h };
@@ -63,7 +62,7 @@ function table(d: FlatPen, headings: string[], rows: { colour: number; values: s
   return box;
 }
 
-function skyKey(d: FlatPen, c: CataloguePicture, marks: LevelMark[]) {
+function skyKey(d: Dots, c: CataloguePicture, marks: LevelMark[]) {
   const info = table(d, ['L','Cells','Haloes','Galaxies','Bytes','Asked','Made','Late'], c.levels.map(r => ({
     colour: levelInk(r.level), values: [r.level,r.cells,r.haloes,r.galaxies,r.bytes,r.asked,r.made,r.late].map(short) })));
   const w = 176, y = info.x > w + 8 ? 4 : info.y + info.h;
@@ -89,11 +88,10 @@ function skyKey(d: FlatPen, c: CataloguePicture, marks: LevelMark[]) {
   return [info, { x:4, y, w, h }];
 }
 
-/** `widthPx`: of the picture it lies on, which may have another size than the one that was read. */
-export function paintLevels(out: FlatScene, frame: LevelFrame, widthPx = frame.width) {
+export function paintLevels(frame: LevelFrame) {
   const { name, catalogue: sky } = frame;
-  const zoom = keyZoom(frame.height), d = new FlatPen(out, Math.ceil(frame.width / zoom), Math.ceil(frame.height / zoom), zoom * widthPx / frame.width);
-  d.ground(BLACK);
+  const zoom = keyZoom(frame.height), d = new Dots(Math.ceil(frame.width / zoom), Math.ceil(frame.height / zoom));
+  d.data.fill(BLACK);
   const draw = (lines: Stroke[], colour: number) => {
     for (const [a,b] of lines) d.line(a.x/zoom, a.y/zoom, b.x/zoom, b.y/zoom, colour);
   };
@@ -176,4 +174,5 @@ export function paintLevels(out: FlatScene, frame: LevelFrame, widthPx = frame.w
     if (!clear(b) || hidden(note.at) || hidden(note.at, { x:b.x*zoom, y:b.y*zoom, w:b.w*zoom, h:b.h*zoom })) continue;
     put(b,note.text,note.colour);
   }
+  return { dots:d, zoom };
 }

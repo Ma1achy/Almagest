@@ -5,7 +5,7 @@
 import { Chance } from '../../universe/systems/chance';
 import { gradient, innerPoint, potential, type V3 } from '../../universe/systems/roche';
 import { starNoise } from './star-noise';
-import { spotSet, type Draw } from '../../makers/field/sun-groups';
+import { spotSet, type Draw } from './sun-groups';
 
 export const SKIN = { rows: 512, cells: 1024 } as const, WARM = { rows: 128, cells: 256 } as const;
 /** The disc as the shader's fd_shape needs it. */

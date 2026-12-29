@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import trace from '../../src/kinds/planet/living/shaders/old-weather.wgsl?raw';
 import { freeRetired } from '../../src/engine/gpu/retired';
-import { COMES_MS, coarseOf, RAYS, WeatherLayer } from '../../src/kinds/weather/layer';
-import type { Eye } from '../../src/engine/body/weather-view';
+import { COMES_MS, coarseOf, RAYS, WeatherLayer, type Eye } from '../../src/kinds/weather/layer';
 
 interface Plate { size: number[]; gone: boolean; /** Rays copied to each tile. */ rays: Map<string, number>; destroy(): void }
 let clock = 0; const G = globalThis as Record<string, unknown>, kept = { B: G.GPUBufferUsage, T: G.GPUTextureUsage };

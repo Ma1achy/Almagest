@@ -1,34 +1,35 @@
-import { largest } from '../visible';
-import { recordSystem } from './system-records';
+/**
+ * A star system's record (universe/systems) as spheres for the body pass, at one moment and for one eye. The record may hold sixty bodies; the picture
+ * takes the suns and those that send most light to the eye, `most` in all. Land and air go to the worlds near enough to show them.
+ */
 import { childFrame, PC_PER_KM, type Frame } from '../../core/frames';
 import { phase, rate, seconds, type Moment } from '../../universe/clock';
 import { feedsOf } from '../../universe/systems/feeding';
 import { gassyOf } from '../../universe/systems/gassy';
 import { beat } from '../../universe/systems/pulse';
 import { orbitAxes, places, turnOf } from '../../universe/systems/orbit';
-import { gravity, luminosity, periodOf, faceSeed, ownSeed, SUN_KG, worldSeed, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
+import { gravity, luminosity, periodOf, ownSeed, SUN_KG, worldSeed, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
 import { acos, Chance } from '../../universe/systems/chance';
-import { thinAir, type Air } from './air';
+import { airOf } from './system-air';
+import type { Air } from './air';
 import { EJECTION } from '../../kinds/star/white-corona';
-import { novaShell, shellPower } from '../../universe/systems/nova';
+import { novaShell, shellPower } from '../../kinds/star/nova-shell';
 import type { Land } from '../../kinds/planet/land/relief';
-import { airOf as livingAir, landOf as livingLand, molar, rayleigh, wet, type Planet } from '../../kinds/planet/living/record';
+import { airOf as livingAir, landOf as livingLand, wet, type Planet } from '../../kinds/planet/living/record';
 import { drawnLiving, hasPlants, landSeed, livingPlanet, magnetOf, mayShine } from '../../kinds/planet/living/of-body';
 import { bond, colour } from './reflect';
 import { groundLaw } from './grown';
 import { ovalOf } from '../../kinds/aurora/field';
 import type { OwnGlobe } from '../../kinds/aurora/index';
 import { AU_M, holeSphere, isDisc, youngDisc, type BodyScene, type Sphere } from './scene';
-import { discOf } from '../../universe/systems/hole-disc';
+import { discOf } from '../../kinds/black-hole/index';
 import { laidOn, lonely, nodOn } from '../../guide/nods/stand';
 import { roundsLaid } from '../../makers/craft/round';
-import { isSmallBody, smallBodyOf } from '../../makers/small-bodies/population';
-import { STUFF } from '../../makers/small-bodies/stuff';
 
 /** Bodies drawn at once: the one setting that bounds what a star system costs a picture. */
 export const MOST = 16, MOST_EVER = 32;
-/** Seen from nearer than this many radii a world shows its orbiting craft. */
-const LAND_RADII = 700;
+/** Seen from nearer than this many radii a rocky world gets its land, and one world its air. */
+const LAND_RADII = 700, LANDS = 2;
 
 /**
  * From the record's axes to the scene's, which the system's frame shares: the scene's are left-handed, so one axis turns about, and orbits and turning
@@ -48,49 +49,10 @@ const lands = new WeakMap<Body, Land>();
 export function landOf(s: StarSystem, b: Body): Land {
   let l = lands.get(b);
   if (l) return l;
-  if (isSmallBody(b)) {
-    const { small, stuff } = smallBodyOf(s, b);
-    lands.set(b, l = { seed: small.seed % 1e6 | 0, gravity: Number(gravity(b).toPrecision(4)), oldestGyr: small.ageGyr, small: { body: small, stuff } });
-    return l;
-  }
   const seed = landSeed(s, b), oldestGyr = Math.min(3.9, Math.max(.1, .9 * s.spec.age)), made = groundLaw(s, b, oldestGyr);
   lands.set(b, l = { ...b.mix && { crust: b.mix.layers.crust }, seed, gravity: Number(gravity(b).toPrecision(4)), oldestGyr, ...made ? { made } : { inside: worldSeed(s, b) }, ...STREWN_LANDINGS ? { strewn: b.air > AIRLESS_PA ? 'mars' as const : 'moon' as const } : made ? {} : { close: true } });
   return l;
 }
-const airs = new WeakMap<Body, Air>();
-
-export function airOf(system: StarSystem, body: Body): Air | undefined {
-  const saved = airs.get(body);
-  if (saved) return saved;
-  const { air, warmth, make, mix } = body;
-  let result: Air;
-  if (make === 'cloud') {
-    // source: body pass cloud deck, tables valid below two bars
-    result = { ...thinAir, pressurePa: 1.9e5, temperatureK: Math.max(300, warmth), molarKg: .044,
-      dust: { ...thinAir.dust, depth: 3, radiusUm: 1 } };
-  } else {
-    if (!(air > 50 && air < 2e5) || make !== 'rock' && make !== 'sea' && make !== 'ice') return;
-    if (make === 'ice' && warmth < 150) {
-      // source: body pass haze column relative to Titan
-      const cold = livingAir(livingPlanet(system, body))!;
-      const depth = Number((3 * Math.min(1.5, air / gravity(body) / (1.467e5 / 1.352))).toPrecision(3));
-      result = { ...cold, dust: { ...cold.dust, depth } };
-    } else {
-      // source: body pass dust law and optical constants of preset worlds
-      result = air < 5000
-        ? { ...thinAir, pressurePa: air, temperatureK: Math.max(120, warmth), dust: { ...thinAir.dust, depth: .4 * Math.min(1, air / 700) } }
-        : { ...thinAir, pressurePa: air, temperatureK: Math.max(120, warmth), molarKg: .029, rayleighM2: 4.6e-31,
-          dust: { ...thinAir.dust, depth: .06, radiusUm: .5 } };
-    }
-  }
-  if (mix) {
-    result.molarKg = molar(mix.gases);
-    result.rayleighM2 = rayleigh(mix.gases);
-  }
-  airs.set(body, result);
-  return result;
-}
-
 /** What lies and grows on a planet's ground close by follows from its record: life where its air has the oxygen that leaves made (kinds/planet/living/relief.ts paints them by the same), the old dry ground where nothing grows. */
 const history = (land: Land, p: Planet): Land => hasPlants(p) ? { ...land, grown: true, close: true } : STREWN_LANDINGS && !wet(p) ? { ...land, strewn: 'mars' } : land;
 /** The ball one is at as a living planet (kinds/planet/living/record.ts): seas that are liquid, ground under thick air, and balls of gas. Others stay as they are. */
@@ -104,15 +66,8 @@ export function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; ai
   return p;
 }
 
-const hasSolidLand = (b: Body) => b.make === 'rock' || b.make === 'ice' || b.make === 'cloud' || b.make === 'sea' || b.make === 'soot' || isSmallBody(b);
-
-export function surfaceOf(s: StarSystem, b: Body): Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'> {
-  const life = lives(s, b);
-  if (life) return { radiusM: b.radius, planet: life.planet, ...life.land ? { land: life.land } : {}, ...life.air ? { air: life.air } : {} };
-  const air = airOf(s, b);
-  return { radiusM: b.radius, ...hasSolidLand(b) ? { land: landOf(s, b) } : {}, ...air ? { air } : {} };
-}
-
+/** Below the tops of a cloud that covers all of a world, so far up, m: from there on one is in it and its ground comes; over them it is the ball of its cloud. */
+const DECK_M = 6e4, under = (x: { b: Body; d: number }) => x.b.make === 'cloud' && x.d < x.b.radius + DECK_M;
 /** Its oval, where it has a field and air to shine: laid out anew when it has turned by a twenty-fourth. */
 const ovals = new WeakMap<Body, { key: string; made: OwnGlobe | null }>();
 function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly number[] | null, [x, y, z]: readonly [V3, V3, V3]): Partial<Sphere> {
@@ -125,7 +80,7 @@ function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly numb
 export function sub3(pos: (id: string) => V3, b: Body, suns: readonly Body[]): V3 | null { const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0]; if (!k) return null; const p = pos(b.id), q = pos(k.id); return [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; }
 /** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
-  return recordSystem(childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) }), s);
+  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) });
 }
 
 /** One record for as long as the body's own is: the picture's tables go by it. */
@@ -133,7 +88,7 @@ const discs = new WeakMap<Body, ReturnType<typeof youngDisc>>();
 function youngOf(b: Body) { let d = discs.get(b); if (!d && isDisc(b.birth)) discs.set(b, d = youngDisc(b.birth)); return d!; }
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
 /** What is in the picture at `time` for an eye at `eye` (m on the system's axes; none: by their own light alone). */
-export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null, most = MOST, kept?: string, view?: { focalPx: number; before: readonly Sphere[] }): BodyScene {
+export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null, most = MOST, kept?: string): BodyScene {
   const flip = outward(s), where = places(s, time), suns = s.bodies.filter(b => b.kind === 'star'), pos = (id: string) => flip(where.get(id)!);
   const far = (b: Body) => { const p = pos(b.id); return eye ? len([p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]]) : AU_M; };
   const all = s.bodies.filter(b => b.kind !== 'star').map(b => {
@@ -141,21 +96,9 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     return { b, d, size: b.radius / d, light: lit * (b.radius / d) ** 2 };
   }).sort((x, y) => Number(y.size > .01) - Number(x.size > .01) || y.light - x.light || (x.b.id < y.b.id ? -1 : 1));
   // The ball that is nearest by its own size is never left out: the camera may stand in its frame.
-  const near = [...all].sort((x, y) => y.size - x.size);
-  const limit = Math.max(1, Math.min(most, MOST_EVER) - suns.length);
-  const first = near.filter((x, i) => !i || x.b.id === kept).slice(0, limit);
-  const others = all.filter(x => !first.includes(x));
-  if (eye && all.length > limit) {
-    const candidates = others.map(({ b, d }) => ({
-      key: b.id, radiusPx: (view?.focalPx ?? 1) * Math.max(b.radius, b.ring?.depth ? b.ring.outer : 0) / d,
-    }));
-    const picked = largest(candidates, limit - first.length, new Set(view?.before.map(s => s.id)));
-    const ids = new Set(picked.map(x => x.key));
-    first.push(...others.filter(x => ids.has(x.b.id)));
-  } else first.push(...others.slice(0, limit - first.length));
-  const rest = first, close = near.filter(x => rest.includes(x));
-  const at = close[0], life = at ? lives(s, at.b) : null;
-  const omittedGrounds = 0, omittedAir = 0;
+  const near = [...all].sort((x, y) => y.size - x.size), first = near.filter((x, i) => !i || x.b.id === kept), rest = [...first, ...all.filter(x => !first.includes(x))].slice(0, Math.max(1, Math.min(most, MOST_EVER) - suns.length)), landed = new Set(near.filter(x => rest.includes(x))
+    .filter(x => (x.b.make === 'rock' || x.b.make === 'ice' || under(x)) && x.b.radius > 2.5e5 && x.d < LAND_RADII * x.b.radius).slice(0, LANDS).map(x => x.b)), airy = near.find(x => rest.includes(x) && x.d < 3 * LAND_RADII * x.b.radius && (x.b.make !== 'cloud' || under(x)) && airOf(s, x.b))?.b;
+  const at = near.find(x => rest.includes(x)), life = at && at.d < LAND_RADII * at.b.radius ? lives(s, at.b) : null;
   // A black hole that nothing falls into sends no light: the record has it, the picture has nothing to show until it bends what is behind.
   const spheres: Sphere[] = suns.filter(b => b.fed || b.gone?.kind !== 'black hole' || suns.some(x => x.feeds?.to === b.id)).map(b => {
     const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3];
@@ -174,7 +117,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     if (gas) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, gassy: { gas, seed: b.pattern?.seed ?? own, axes: [...x, ...y, ...z], mass: b.mass, day: Math.abs(b.day), t: b.pattern?.t ?? 0, since: s.spec.since ? BigInt(s.spec.since) : 0n } };
     const now = beat(b, own, time);
     return { id: b.id, position: pos(b.id), radiusM: b.radius * now.wide, temperatureK: b.temperature * now.heat,
-      star: { ...s.spec.elements && { elements: s.spec.elements }, seed: faceSeed(s, b), gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
+      star: { ...s.spec.elements && { elements: s.spec.elements }, seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
   });
   // A star that fills its lobe, and what it feeds.
   for (const b of suns) {
@@ -185,24 +128,16 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
   }
   for (const { b } of rest) {
     // The ground's rows: x and the pole as they are, and the middle one turned about, so that a proper turn leads from the system's axes to them.
-    const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3];
-    const small = isSmallBody(b) ? smallBodyOf(s, b) : null;
-    const table = small ? small.reflects : colour(b);
-    const lies = pos(b.id);
-    if (small) {
-      const rows = [x, [-y[0], -y[1], -y[2]] as V3, z];
-      small.form.mass.forEach((m, k) => { for (let q = 0; q < 3; q++) lies[q]! -= m * b.radius * rows[k]![q]!; });
-    }
-    const { land, air, planet } = surfaceOf(s, b);
-    spheres.push({ id: b.id, moon: b.kind === 'moon', position: lies, radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
+    const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3], table = colour(b);
+    spheres.push({ id: b.id, moon: b.kind === 'moon', position: pos(b.id), radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
       spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], way: b.day < 0 ? 1 : -1 },
-      ...(small ? { inertia: STUFF[small.stuff].inertia } : b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
-      ...(b.ring && b.ring.depth > 0 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),
-      ...(land ? { land } : {}), ...(air ? { air } : {}), ...(planet ? { planet } : {}), ...(at?.b === b && at.d < 30 * b.radius ? aurora(s, b, suns, sub3(pos, b, suns), [x, y, z]) : {}) });
+      ...(b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
+      ...(b.ring && b.ring.depth > 1e-5 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),
+      ...(landed.has(b) ? { land: landOf(s, b) } : {}), ...(airy === b ? { air: airOf(s, b)! } : {}), ...(life && at!.b === b ? life : {}), ...(at?.b === b && at.d < 30 * b.radius ? aurora(s, b, suns, sub3(pos, b, suns), [x, y, z]) : {}) });
   }
   // What goes round the world one is at.
   const craft = at && at.d < LAND_RADII * at.b.radius ? roundsLaid(s, at.b, flip) : [];
   // The small find of the world one is at, where it has one.
   const own = at && spheres.find(x => x.id === at.b.id)?.land ? nodOn(s, at.b, life?.planet ?? null) : null, laid = [...craft, ...own ? [laidOn(s, at!.b, own)] : [], ...at ? lonely(s, at.b.id, flip) : []];
-  return { frame, time, spheres, omittedBalls: all.length - rest.length, omittedGrounds, omittedAir, detailed: 2, calm: .04, ...laid.length && { laid } };
+  return { frame, time, spheres, detailed: 2, calm: .04, ...laid.length && { laid } };
 }

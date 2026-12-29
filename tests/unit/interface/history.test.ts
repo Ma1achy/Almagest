@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import { migrateCameraV1, restoreCamera } from '../../../src/engine/camera/camera-state';
 import { cameraFields } from '../../../src/engine/export';
 import { fromSaved, placeHash, readHash } from '../../../src/names/place';
-import { readLink } from '../../../src/ui/history';
 import { readMade } from '../../../src/ui/universes';
 import { rig } from './rig';
 
@@ -105,36 +104,4 @@ it('reads a system link from before cells and string orbit targets', () => {
   expect(history.open(hash.split('&at=')[0] + '&at=' + btoa(JSON.stringify(legacy)))).toBe(true);
   expect(engine.about?.id).toBe(about);
   expect(engine.extra().place).toEqual(place);
-});
-
-it('undo and redo follow the settings of the visited copy without putting its shelf number in the link', () => {
-  const { engine, history, session } = rig();
-  const seed = 42;
-  const original = engine.shelf.add({ name: 'A', seed, start: 'spiral', imagined: .3 });
-  const copy = engine.shelf.add({ name: 'B', seed, start: 'spiral', imagined: .8 });
-  session.obs.universeSeed = seed;
-  engine.entered = original.id;
-  engine.setCommon({ imagined: .3 });
-  engine.setMoment(137n);
-  history.edit(() => {
-    engine.entered = copy.id;
-    engine.setCommon({ imagined: .8 });
-    engine.setMoment(-233n);
-  });
-  original.imagined = .5;
-  expect(history.undo()).toBe(true);
-  expect(engine.madeHere()).toBe(original);
-  expect(engine.common.imagined).toBe(.5);
-  expect(session.clock.now).toBe(137n);
-  copy.imagined = .6;
-  expect(history.redo()).toBe(true);
-  expect(engine.madeHere()).toBe(copy);
-  expect(engine.common.imagined).toBe(.6);
-  expect(session.clock.now).toBe(-233n);
-  const link = history.hash();
-  expect(readLink(link)?.extra).toEqual(engine.extra());
-  const other = rig();
-  expect(other.history.open(link)).toBe(true);
-  expect(other.engine.common).toEqual(engine.common);
-  expect(other.session.clock.now).toBe(session.clock.now);
 });

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { computeMonochromaticFourierPsf } from '../../src/engine/camera/camera-optics';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config/physical-cameras.gen';
+import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config';
 import { bandKernel, integralImage, telescopeKernels } from '../../src/engine/camera/observe/psf';
 import { measure, transfer, sample, crossing } from '../psf/measure';
 

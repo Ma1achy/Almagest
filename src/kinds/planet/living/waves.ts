@@ -1,5 +1,4 @@
 /** The wave passes of kinds/planet/sea.ts in the engine: one sea state a planet, turned to the wind of the place below the eye, on a plane that touches the sea there. */
-import { seaOf } from '../requests';
 import fft from '../shaders/sea-fft.wgsl?raw';
 import mips from '../shaders/sea-mips.wgsl?raw';
 import patch from '../shaders/sea-patch.wgsl?raw';
@@ -19,12 +18,17 @@ import { FOAM_ROWS, WIND_ROWS } from './compose';
 import { FOAM_PAGES, foamRows, levelsOf, LivingFoam, type Levels } from './foam';
 import { A, eastOf, readAt, type Globe } from './globe';
 import type { Planet } from './record';
-import { seaPlan, windPage, OLD_WATER, type WavePlane } from './sea';
+import { seaPlan, windPage } from './sea';
 
 const files = { 'sea-common.wgsl': common, 'sea-fft.wgsl': fft, 'sea-mips.wgsl': mips, 'sea-patch.wgsl': patch }, code = (n: keyof typeof files) => resolveWgslModule(n, files);
 const HOUR = 3600n << 32n;
+/** The old pictures' own sea (core/water `SEA`). */
+const OLD_WATER = { chl: 0.12, silt: 0, chalk: 0, cdom: 0 };
 /** Waves are drawn below this height, km: from higher up none is as wide as a pixel. */
 const HIGHEST_KM = 60, STEP_KM = 6;
+
+/** The plane the waves are worked out in: its ways (view axes), the eye's place on it (m), and the wind there: steady and gusty strength (m/s), and its way. */
+export interface WavePlane { east: V3; north: V3; at: [number, number]; wind: [number, number, number, number] }
 
 export class LivingWaves {
   /** Other textures than before: bind again. */
@@ -78,7 +82,7 @@ export class LivingWaves {
       const none = new Uint16Array(8), radiusM = ball.radiusM;
       const sky: SeaSky = { dome: { w: 1, h: 1, mips: [none.slice(0, 4)] }, haze: { w: 1, h: 1, data: none, reach: 1 }, share: { n: 1, data: none.slice(0, 4), mean: 1 }, sun: [0, 0, 0], sky: [0, 0, 0], radius: 0, star: [0, 0, 1] };
       // Open sea under a steady 9 m/s for two days; other winds go by its table.
-      this.store.ask<{ made: Made }>({ planet: p, radiusM, sea: seaOf(p) }).then(({ made }) => {
+      this.store.ask<{ made: Made }>({ planet: p, radiusM, sea: { gravity: p.gravity, wind: 9, fetchM: 5e5, hours: 48, depthM: 1e9, seed: p.seed } }).then(({ made }) => {
         const plan = seaPlan(made, p.gravity, 7.4e-5, radiusM), rows = new Float32Array(WIND_ROWS * 4);
         if (this.key === key && !this.gone) { rows.set(plan.table); const long = made.bands.slice(0, plan.foamBands); this.made = { table: made.table, tall: made.tall, sg: Math.sqrt(long.reduce((s, b) => s + b.up + b.side, 0)) }; this.device.queue.writeBuffer(this.table, 0, rows); }
         return SeaRender.create(this.device, { 'sea-fft': code('sea-fft.wgsl'), 'sea-mips': code('sea-mips.wgsl'), 'sea-patch': code('sea-patch.wgsl'), 'sea-foam': '', 'sea-mesh': '', 'sea-light': '' }, plan, sky, 1, 1, 3, true, p.weather ? 4 * FOAM_PAGES + SHEET_SQUARES : 0);

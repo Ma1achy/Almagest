@@ -1,4 +1,3 @@
-import type { LoadedPlace } from './loaded-place';
 // Loads any benchmark place from the one universe using the engine's own
 // functions (openCatalogue, galaxyScene, drawnSeed, StarSystemHost, flightFrames,
 // world/groundHeight, Growth.causes) and builds its deterministic camera path.
@@ -27,7 +26,6 @@ import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types
 import { axesOf } from '../../universe/sky';
 import { facing, type Rows, type V3 } from '../../ui/travel';
 import type { UniversePlace } from './places';
-import { resolveStar } from './resolve-star';
 
 /** Minimal session interface required to load a benchmark place (satisfied by RendererSession and unit-test hosts). */
 export interface PlaceSession {
@@ -52,6 +50,16 @@ export interface PlaceSession {
   markModelDirty(): void;
   markDirty(): void;
   flightFrames(): FlightFrames;
+}
+
+export interface LoadedPlace {
+  place: UniversePlace;
+  record: GalaxyRecord;
+  start: CameraState;
+  to: CameraState;
+  cut: CameraState;
+  /** Deterministic camera at progress t in [0, 1] along the place's flight path. */
+  at(t: number): CameraState;
 }
 
 const catalogues = new Map<number, Sky>();
@@ -157,8 +165,6 @@ export async function loadUniversePlace(
 
   const galaxyParams = galaxyScene(record.galaxy as Galaxy, drawnSeed(place.seed, record.address), session.qualityTier, record.eta);
   const { width, height } = session.camera;
-  const star = place.where.star && resolveStar(place, sky ?? sharedCatalogue(place.seed), commonIn(session.obs));
-  if (place.where.star && !star) throw new Error('No star at ' + place.number);
 
   // Clear previous system and switch the session to this real universe galaxy.
   session.starSystem.close();
@@ -232,6 +238,7 @@ export async function loadUniversePlace(
   }
 
   // Star-system, planet, ground, and plants places: open the real star system.
+  const star = place.where.star;
   if (!star) throw new Error(`Benchmark place '${place.id}' requires a star address`);
   session.starSystem.open({ ...specOf(star), at: star.at, in: star.in, star: true });
   if (place.where.body) session.starSystem.keep(place.where.body);
@@ -261,7 +268,7 @@ export async function loadUniversePlace(
     const cut = flyPose(width, height, view.fov, sysFrame, cutOffset, facing(sub(sun.position, cutOffset), [0, 0, 1]), frames, true);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // Planet, ground, and plants: move the camera near the target body FIRST so
@@ -301,7 +308,7 @@ export async function loadUniversePlace(
     const cut = flyPose(width, height, view.fov, sysFrame, cutOffset, facing(sub(ball.position, cutOffset), normal), frames, true);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // Surface places (ground & plants): operate in the body's rotating ground frame.
@@ -357,7 +364,7 @@ export async function loadUniversePlace(
     const cut = poseOnGround(cutDir, view.altitudeM * 1.4, cutLook, view.fov);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // view.kind === 'plants': standing at eye height among real trees and herbs.
@@ -373,7 +380,7 @@ export async function loadUniversePlace(
   const cut = poseOnGround(baseDir, view.eyeHeightM, north, view.fov);
   session.setCamera(structuredClone(start));
   session.starSystem.update();
-  return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
+  return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
 }
 
 /** Flight, hold, and reverse counts at 60 Hz for the in-page benchmark runner. */

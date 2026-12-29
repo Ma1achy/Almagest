@@ -15,7 +15,7 @@ import {
   VOL_NPHI,
   VOL_R_MAX,
   VOL_Z,
-} from './volume-grid';
+} from '../../../engine/config';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
 import {
   cameraFrame,
@@ -476,8 +476,6 @@ interface CachedCellEntry {
  * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
  * of the star count, so composing specs never multiplies the star budget.
  */
-/** Whether star `i` of the list may stand at a place where the gas gives birth, which is known only once the young regions are. */
-export const hangsOnBirths = (i: number) => i % 100 < 44;
 export function generateBaseStars(
   ctx: GalaxyStructureContext,
   resolvedStarLum1e6LsunR: number,
@@ -652,7 +650,7 @@ export function generateBaseStars(
         const cohort = (p.irregularMode ?? 0) < .35 && i % 100 < 64
           ? associationClock(seed, i, time) : null;
         if (cohort) {
-          if (hangsOnBirths(i) && ctx.sfComplexes.length > 0) {
+          if (i % 100 < 44 && ctx.sfComplexes.length > 0) {
             // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
@@ -899,8 +897,6 @@ export class CameraStarfieldRefiner {
   private compactWords = new Uint32Array(0);
   private compactCount = 0;
   readonly cells: TreeCell[] = [];
-  /** Where the records of each cell of the last cut end; the first begins at 0. */
-  readonly spans: { end: number; cell: TreeCell }[] = [];
   drawn = 0;
   private lastPoseKey = '';
   private lastMemoStats: CameraStarfieldStats | null = null;
@@ -1350,7 +1346,7 @@ export class CameraStarfieldRefiner {
       maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
     ) {
       const changed = this.prevCopiedCount !== 0;
-      this.prevCopiedCount = this.drawn = this.spans.length = 0;
+      this.prevCopiedCount = this.drawn = 0;
       const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
       const weightsUnchanged = !changed && key === this.lastPoseKey;
       this.lastPoseKey = key;
@@ -1397,8 +1393,7 @@ export class CameraStarfieldRefiner {
     let records = outSplats;
     let weights = outWeights;
     let owners = outSourceAnchors;
-    const spans = this.spans;
-    spans.length = 0;
+    const spans: { end: number; cell: TreeCell }[] | undefined = collectDebug ? [] : undefined;
     const stride = RADIATIVE_SPLAT_3D_FLOATS;
     const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
     const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
@@ -1480,7 +1475,7 @@ export class CameraStarfieldRefiner {
       copiedCellCount++;
       written += nPrims;
 
-      spans.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
+      spans?.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
       return true;
     }, walk);
 
@@ -1504,7 +1499,7 @@ export class CameraStarfieldRefiner {
       let n = 0;
       let span = 0;
       for (let i = 0; i < written; i++) {
-        if (i === spans[span]!.end) {
+        if (spans && i === spans[span]!.end) {
           spans[span]!.end = n;
           span++;
         }
@@ -1516,10 +1511,10 @@ export class CameraStarfieldRefiner {
         if (outSourceAnchors) outSourceAnchors[n] = owners![i]!;
         n++;
       }
-      if (spans.length) spans[span]!.end = n;
+      if (spans?.length) spans[span]!.end = n;
       written = n;
     }
-    if (collectDebug) {
+    if (spans) {
       let first = 0;
       for (const { end, cell } of spans) {
         for (let i = first; i < end; i++) if (outWeights[weightStartIdx + i]! > 1e-4) {

@@ -1,7 +1,6 @@
-import { commonIn, KINDS, LAW_KEYS, setCommon } from '../universe/common';
+import { commonIn, setCommon } from '../universe/common';
 import { defects } from './film/parameters';
 import { graphLink, restoreGraph } from './camera/graph/link';
-import { markWhole } from './link-fields';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from './camera/camera-state';
 import { luminosityDistanceMpc } from '../universe/scene-cosmology';
@@ -23,12 +22,12 @@ export function serializeGalaxyState(state: PersistentGalaxyState): string {
 const sceneFields = [
   'kpcPerUnit', 'seed', 'nStellar', 'nDustEmit', 'nFgStars', 'bulge', 'bulgeSize', 'bulgeFlat', 'sersicN', 'thick',
   'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barWidth', 'barFraction', 'discBreak', 'discBreakRadius', 'stellarMixing', 'barAngleDeg', 'ring',
-  'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'scaffoldOnly',
+  'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae', 'smallNebulae', 'softHaloEdge', 'craftedGas', 'gatheredClouds', 'liveEddies', 'regionHistory', 'jets', 'study',
   'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'placeThick', 'placeWarp', 'placeWarpAngle', 'lopsidedM1', 'uneven', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
   'quenchRadius', 'agnStrength', 'agnConeDeg', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
-  'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'isophoteTwistDeg', 'coreBreak',
+  'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'boxyA4', 'isophoteTwistDeg', 'coreBreak',
   'jetStrength', 'jetTiltDeg', 'shellTime', 'shellAxisDeg', 'streamCount', 'outerTail',
   'haloModel', 'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
@@ -44,24 +43,24 @@ void none;
 
 const observationFields = [
   'surveyPreset', 'bandPalette', 'bandIds', 'bandWavelengthsUm', 'bandWidths', 'bandWhiteK', 'bandTint', 'bandLabels', 'distanceMpc', 'redshiftZ',
-  'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
-  'provenanceFilter', 'dustShafts', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
+  'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
+  'provenanceFilter', 'dustStepsPerSlab', 'dustShafts', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
   'darkMatter', 'darkMatterMix', 'darkMatterRange', 'darkMatterQuantity', 'darkMatterPlace', 'darkMatterClumps', 'darkMatterGas', 'darkMatterLegend', 'darkMatterExposure',
   'numbers', 'numbersElement', 'numbersPhase', 'numbersForm', 'numbersMix', 'numbersRamp', 'numbersLow', 'numbersHigh', 'numbersLight', 'numbersLegend', 'numbersDetail',
   'sense', 'senseAt', 'senseCold', 'senseWarm', 'senseLegend', 'night',
-  'enableDeepField','skyBudgetBytes','skyBudgetMs', 'universeSeed', ...KINDS, ...LAW_KEYS, 'universeAt', 'farSky',
+  'enableDeepField','skyBudgetBytes','skyBudgetMs', 'universeSeed', 'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'universeAt', 'farSky',
   'firstLight', 'firstLightGain', 'firstLightToGo', 'firstLightMatched', 'firstLightSheet', 'firstLightLimit', 'firstLightPolarised', 'firstLightCluster', 'firstLightPatch', 'firstLightSeed', 'firstLightMotion', 'firstLightQuality', 'web', 'webRedshift', 'webGone', 'webMoment', 'webAge', 'webGrow', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensedDrawing', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing',
   'pressShoulder', 'pressDetail', 'pressSaturation',
-  'volumetricScattering', 'multiScatterBoost',
+  'volumetricScattering', 'godRayStrength', 'multiScatterBoost',
   'directRadiance', 'exposureProgram', 'flash', 'torch', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmHandHeld', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
   'filmDoseMRPerYear', 'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber',
   'cameraPreset', 'unlockOptics', 'zoomLens', 'rotatorDeg', 'pulseFuv', 'pulseNuv', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',
-  'enableSaturationBleed', 'look', 'lookChosen', 'ownCamera', 'whiteBalance', 'whiteKelvin', 'drawn', 'overlays', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'hazeShadows', 'litExposure', 'litFilm',
+  'enableSaturationBleed', 'look', 'lookChosen', 'whiteBalance', 'whiteKelvin', 'drawn', 'overlays', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'hazeShadows', 'litExposure', 'litFilm', 'adaptationTimeSec',
   'displayGamut', 'displayHeadroom', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
 
@@ -82,7 +81,7 @@ const flightFields = [
 ] as const satisfies readonly (keyof GoToFlightState)[];
 
 const overlayFields = [
-  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'fillCells', 'octreeChannel', 'hideGalaxies',
+  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'fillCells', 'octreeChannel', 'hideGalaxies', 'showFlyReticle',
   'showCriticalCaustics',
 ] as const satisfies readonly (keyof DebugOverlayConfig)[];
 
@@ -138,7 +137,6 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
   return {
     scene: {
       version: state.version,
-      ...markWhole(state.params),
       params: captureFields(state.params, sceneFields),
       camera: migrateCameraV1(camera, state.params, state.obs),
       obs,
@@ -186,7 +184,7 @@ export function encodeStateToHash(state: PersistentGalaxyState, graph = false): 
     const { deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg } = state.camera;
     saved.camera.scene = { ...saved.camera.scene, deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg };
   }
-  const bytes = new TextEncoder().encode(JSON.stringify({...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)}));
+  const bytes = new TextEncoder().encode(JSON.stringify(graph ? {...graphLink(state), camera:saved.camera} : saved));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);
@@ -198,7 +196,7 @@ export function encodeStateToHash(state: PersistentGalaxyState, graph = false): 
 export function parseGalaxyState(json: string): PersistentGalaxyState {
   const state = JSON.parse(json) as PersistentGalaxyState;
   if (state?.obs) restoreGraph(state);
-  if (state?.obs) for (const key of ['enableMilkyWayStars', 'godRayStrength', 'exposureScale', 'dustStepsPerSlab', 'adaptationTimeSec']) Reflect.deleteProperty(state.obs, key);
+  if (state?.obs) Reflect.deleteProperty(state.obs, 'enableMilkyWayStars');
   if (state?.obs?.drawn !== undefined) { const d = drawnOf(state.obs.drawn); if (d) state.obs.drawn = d; else delete state.obs.drawn; }
   if (state?.obs?.night !== undefined) { const n = nightOf(state.obs.night); if (n) state.obs.night = n; else delete state.obs.night; }
   if (state?.obs?.torch !== undefined) { const t = torchOf(state.obs.torch); if (t) state.obs.torch = t; else delete state.obs.torch; }
@@ -208,7 +206,7 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
     if (USE_GALAXY_POTENTIAL && p.pitchOffsetDeg === undefined && Number.isFinite(p.pitchDeg)) {
       p.pitchOffsetDeg = absolutePitchOffset(p);
     }
-    for (const key of ['ovStar', 'ovStarDist', 'ovStarAngleDeg', 'photometricLit', 'boxyA4']) {
+    for (const key of ['ovStar', 'ovStarDist', 'ovStarAngleDeg']) {
       Reflect.deleteProperty(state.params, key);
     }
   }

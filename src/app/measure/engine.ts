@@ -1,18 +1,20 @@
 // The engine as a subject. `@engine` is the checkout that is measured, which may be another one than this file's.
 // Every benchmark scene is a real place in the one universe (app/bench/load-place.ts).
-import type { Instrument, MeasuredSession } from './instrument.gpu';
-import type { LoadedPlace } from '../bench/loaded-place';
+import { readTexture } from './offscreen';
+import { pictureMode } from '../bare-picture';
+import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '@engine/session/renderer-session';
+import { loadUniversePlace, type LoadedPlace } from '@engine/app/bench/load-place';
 import { drawnResolution, stillLoading } from '@engine/app/bench/places';
 import type { CameraState } from '@engine/core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '@engine/makers/galaxy/types';
-import { RATE, cameraAt, editAt, type Move, type Scene } from './moves';
-import type { Drawn, Subject, Switch } from './measured.gpu';
+import { RATE, cameraAt, editAt, type Move, type Scene } from './scenes';
+import { pixels, type Drawn, type Subject, type Switch } from './subject';
 
 type Patch = { obs?: Partial<ObsState>; params?: Partial<ProceduralGalaxyParams>; bodies?: false };
 /** Modules and terms that a setting can take away. Once kinds carry their own settings, the list comes from them. */
 const SWITCHES: Record<string, { what: string; off: Patch }> = {
   dust: { what: 'All dust', off: { obs: { enableDust: false } } },
-  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0 } } },
+  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0, godRayStrength: 0 } } },
   'deep field': { what: 'Background galaxies', off: { obs: { enableDeepField: false } } },
   'foreground stars': { what: 'Foreground stars', off: { obs: { enableForegroundStars: false } } },
   cirrus: { what: 'Cirrus', off: { obs: { cirrusStrength: 0 } } },
@@ -33,16 +35,17 @@ export class Engine implements Subject {
   private base: { obs: ObsState; params: ProceduralGalaxyParams } | null = null;
   private patch: Record<string, unknown> = {}; private readonly off = new Set<string>();
   private edited = false; private posed = '';
-  private savedSystem: MeasuredSession['starSystem']['saved'] = null;
-  private constructor(private readonly session: MeasuredSession, readonly canvas: HTMLCanvasElement, private readonly instrument: Instrument) {}
+  private savedSystem: ReturnType<RendererSession['starSystem']['saved'] extends infer T ? () => T : never> = null;
+  private constructor(private readonly session: RendererSession, readonly canvas: HTMLCanvasElement) {}
 
-  static async open(session: MeasuredSession, canvas: HTMLCanvasElement, instrument: Instrument): Promise<Engine> {
+  static async open(canvas: HTMLCanvasElement, width: number, height: number): Promise<Engine> {
+    const session = await RendererSession.create(canvas, () => defaultSessionState(width, height), undefined, pictureMode(new URLSearchParams(location.search)));
     if (session.backend !== 'webgpu' || !session.renderer.device) throw Error(`no graphics device: ${session.renderer.gpu.lastError || session.backend}`);
     if (session.renderer.flat) {
       session.renderer.flat.host.externalTiming = true;
       session.renderer.flat.host.offscreen = true;
     }
-    session.scriptedRafActive = true; session.continuousRender = false; return new Engine(session, canvas, instrument);
+    session.scriptedRafActive = true; session.continuousRender = false; return new Engine(session, canvas);
   }
   get device() { const d = this.session.renderer.device; if (!d) throw Error(`the graphics device is gone: ${this.session.renderer.gpu.lastLoss}`); return d; }
 
@@ -58,12 +61,12 @@ export class Engine implements Subject {
     const s = this.session, { width, height } = s.camera;
     this.scene = scene; this.off.clear(); this.edited = false; this.posed = '';
     try {
-      this.loaded = await this.instrument.load(scene);
+      this.loaded = await loadUniversePlace(s, scene);
     } catch (e) { return (e as Error).message; }
     s.scriptedRafActive = true;
     s.setObs(FIXED);
     s.setCamera({ width, height });
-    s.advance(0, this.instrument.still, true);
+    s.advance(0, NO_FLY_INPUT, true);
     this.savedSystem = s.starSystem.saved ? structuredClone(s.starSystem.saved) : null;
     this.from = structuredClone(this.loaded.start);
     this.to = structuredClone(this.loaded.to);
@@ -97,13 +100,13 @@ export class Engine implements Subject {
   draw(): Drawn {
     const s = this.session;
     if (!s.renderer.ready) throw Error(`the renderer stopped: ${s.renderer.gpu.lastError}`);
-    s.advance(1 / RATE, this.instrument.still, true);
+    s.advance(1 / RATE, NO_FLY_INPUT, true);
     const wanted = s.wantsFrame(this.time());
     return s.frame(this.time()) ? 'drawn' : wanted ? 'busy' : 'nothing to draw';
   }
   picture() {
     const frame = this.session.renderer.flat?.host.latest;
-    return frame ? this.instrument.readTexture(this.device, frame) : this.instrument.pixels(this.canvas);
+    return frame ? readTexture(this.device, frame) : pixels(this.canvas);
   }
   async settle(maxMs: number): Promise<number | null> {
     const s = this.session, real = Date.now(), ready = () => stillLoading(s).length === 0 && !s.wantsFrame(this.time());
@@ -168,8 +171,7 @@ export class Engine implements Subject {
   }
   async heat() {
     if (await this.settle(120000) === null) return null;
-    const { marchWork } = await import('../../engine/volume/march-work');
-    const { marchPicture } = await this.instrument.marchView();
+    const { marchPicture, marchWork } = await import('../../engine/volume/march-view');
     try {
       const data = await this.session.renderer.inspectMarch({ timing: true });
       const work = marchWork(data), steps = marchPicture(data, 'steps', work);

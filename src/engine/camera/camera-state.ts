@@ -3,7 +3,7 @@ import { finite3 } from '../../core/finite3';
 import type { FilmId } from '../film/device';
 import { makeDefaultObs } from '../../session/defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, TOO_SHORT, type CameraState } from '../../core/camera';
-import { PHYSICAL_CAMERA_PRESETS } from '../config/physical-cameras.gen';
+import { PHYSICAL_CAMERA_PRESETS } from '../config';
 import { resolveCameraPresetForState } from './camera-optics';
 import { eyeNearby, galaxyScale } from '../../makers/galaxy/scene/units';
 import { luminosityDistanceMpc } from '../../universe/scene-cosmology';
@@ -108,7 +108,6 @@ export function restoreCamera(v: CameraStateV2): CameraState {
     Math.hypot(...v.position_kpc.map((x,i) => x/k-panGal[i]!));
   if (!(orbitDistance > 0 && Number.isFinite(orbitDistance))) throw new RangeError('Invalid orbit distance');
   return {...c,mode:'orbit',panGal,orbitDistance:exact?.orbitDistance ?? orbitDistance,
-    flyPos:exact?.flyPos ?? c.flyPos, fovYDeg:exact?.fovYDeg ?? c.fovYDeg,
     sensorShortMm:exact?.sensorShortMm ?? c.sensorShortMm,digitalZoom:exact?.digitalZoom ?? c.digitalZoom,
     zoom:exact?.zoom ?? fpx/(orbitDistance*c.baseScale256*Math.min(pxW,pxH)/256)};
 }

@@ -3,14 +3,13 @@
  * here is read off that scene which plant went where. Each comes back as a small plant, to be drawn like those of the ground.
  */
 import { mat3ToQuat } from '../../../core/camera';
-import { atOnce } from '../../galaxy/slices';
 import type { Quat } from '../../../engine/kind';
 import { type Affine, Scene, type V3, at, mul } from '../kit';
 import { plant } from '../herbs/plants';
 import type { Place, Species } from '../old/grow';
-import { grown, growingKept, log, lying } from '../old/place';
-import { hangers } from '../old/tree';
-import { stonePositions } from '../old/between';
+import { grown, log, lying } from '../old/place';
+import { ready, tree } from '../old/tree';
+import { stones as fromRock } from '../old/between';
 import { pegs } from '../old/more';
 import type { Country } from './causes/land';
 import type { Site } from './site';
@@ -36,15 +35,12 @@ export function onTree(S: Species, E: Place): Borne[] {
   if (!bears(E)) return [];
   const k = S.name + JSON.stringify(E), had = kept.get(k);
   if (had) return had;
-  const out: Borne[] = [];
-  hangers(E, grown(S, E), (name, variant, m) => out.push(placed(name, variant % FORMS, m)));
+  // Without leaves: only who lives on it is wanted. At level 1, as the old maker draws all but the nearest.
+  const sc = new Scene(), known = names(sc, 2), made = tree(ready(sc, S, { bare: 0.999 }), E, 1, 0, 4, grown(S, E));
+  const out = sc.obj[made.obj]!.flatMap(p => { const q = known.get(p.mesh!); return q ? [placed(q.plant, q.form, p.m)] : []; });
   if (kept.size > 200) kept.clear();
   kept.set(k, out);
   return out;
-}
-export function* readyOnTree(S: Species, E: Place): Generator<undefined, void> {
-  if (bears(E)) yield* growingKept(S, E);
-  onTree(S, E);
 }
 /** The same for trees that stand: on the place's axes. */
 export function* onTrees(all: Iterable<{ x: number; y: number; z: number; turn: number; size: number; E: Place; stem: { S: Species } }>): Iterable<Borne> {
@@ -75,14 +71,12 @@ export function stones(site: Site, much: number, x0: number, y0: number, x1: num
   return [...out.values()];
 }
 /** Stones by what freed them (makers/flora/old/between.ts `stones`), asked from two places, since the maker keeps a circle about its eye free. */
-export const freed = (land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] => atOnce(freeing(land, o, x0, y0, x1, y1));
-export function* freeing(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Generator<undefined, Borne[]> {
+export function freed(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] {
   const out = new Map<string, Borne>();
   for (const off of [-2, 2]) {
-    stonePositions(land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o },
-      (obj, m) => out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)),
-      [x0, y0, x1, y1]);
-    yield;
+    const sc = new Scene();
+    fromRock(sc, land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o });
+    sc.instances((obj, m) => { if (m[3]! >= x0 && m[3]! < x1 && m[7]! >= y0 && m[7]! < y1) out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)); });
   }
   return [...out.values()];
 }

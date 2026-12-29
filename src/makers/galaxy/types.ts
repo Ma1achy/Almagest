@@ -1,4 +1,3 @@
-import type { Settings as UniverseSettings } from '../../universe/common';
 import type { FirstLightObs } from '../../kinds/early/settings';
 import type { WebObs } from '../../kinds/early/web-view';
 import type { CameraState } from '../../core/camera';
@@ -39,9 +38,8 @@ export function packSplatFlags(opts: {
   return withFrame(m, opts.frameId ?? 0) >>> SHIFT_FLAGS;
 }
 
-import type { SurveyPresetId } from './instrument-ids.gen';
-import type { QualityTierId } from './quality-tiers';
-export type { SurveyPresetId, QualityTierId };
+import type { SurveyPresetId, QualityTierId } from '../../engine/config';
+export type { SurveyPresetId, QualityTierId } from '../../engine/config';
 
 export type DiffractionSpikeMode =
   | 'jwst_6plus2'
@@ -74,7 +72,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId = import('./instrument-ids.gen').PhysicalCameraPresetId;
+export type CameraPresetSelectionId = import('../../engine/config').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
@@ -90,18 +88,7 @@ export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
 
-/** Fields of the register shown by the bare picture, at most six. */
-export interface FieldChoice {
-  /** Side by side, or the first as colour and the second as height. */
-  layout: 'side' | 'height';
-  list: readonly { id: string; name: string; unit: string; shape: string; why?: string }[];
-  /** Picture pixel whose value is asked. */
-  pointer?: [number, number];
-}
 export interface DebugOverlayConfig {
-  fields?: FieldChoice;
-  system?: string;
-  items?: boolean;
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
   showOctree: boolean;
@@ -109,7 +96,8 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   /** The bare engine leaves the catalogue's galaxies out. */
   hideGalaxies?: boolean;
-  allFar?: boolean;
+  /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
+  showFlyReticle: boolean;
   showCriticalCaustics?: boolean;
 }
 
@@ -124,7 +112,7 @@ export interface ProceduralGalaxyParams {
    */
   localIsm?: number;
   /** Stored flows placed in the scene (engine/volume/flow.ts). They do not change the galaxy's catalogue. */
-  flows?: import('./flow-spec').FlowSpec[];
+  flows?: import('../../engine/volume/flow').FlowSpec[];
   /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
   jets?: number;
   /** One studied nebula beside the galaxy (engine/study/index.ts), by its name. */
@@ -188,6 +176,7 @@ export interface ProceduralGalaxyParams {
   knots: number;
   /** Intrinsic rest-frame SDSS r-band luminosity in units of 10^6 L_{sun,r}. */
   intrinsicLum1e6LsunR: number;
+  photometricLit: boolean;
   scaffoldOnly: boolean;
   unrestricted: boolean;
 
@@ -292,6 +281,8 @@ export interface ProceduralGalaxyParams {
   vary?: number;
   /** Prolate 3D spheroid flag for E6/E7 cigar ellipticals (two short axes = bulgeFlat, one long axis). */
   prolate?: boolean;
+  /** Generalized-ellipse boxy (< 0) / discy (> 0) isophote parameter a4/a in [-0.06, +0.08]. */
+  boxyA4?: number;
   /** Radial isophotal twist amplitude (deg) across 3D MGE elliptical shells. */
   isophoteTwistDeg?: number;
   /** Core-Sérsic break suppression in [0, 0.8] for core-scoured cD ellipticals. */
@@ -358,7 +349,7 @@ export interface ProceduralGalaxyParams {
 
 /** A map of the world one is at, laid on it (body/maps). `over`: maps whose lines lie on it too; `at`: which step of one that has several. */
 export interface WorldMapObs { id: string; over?: string[]; at?: number }
-export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
+export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
   worldMap?: WorldMapObs;
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
@@ -375,6 +366,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Luminosity distance D_L in Mpc (converts intrinsic L_r -> observed nMgy). */
   distanceMpc: number;
   redshiftZ: number;
+  exposureScale: number;
   enableDust: boolean;
   /** 0 = canonical linear fg splat output; 1 = HDR display tonemap; 2 = linear full-scene Mode A readback. */
   presentMode: 0 | 1 | 2;
@@ -383,6 +375,8 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Optional Mode A idealised space-telescope screen-pixel PSF + spider spikes ('off' = perfect 0-PSF optics). */
   telescopeOptics?: ModeATelescopeOpticsId;
   provenanceFilter: -1 | 0 | 1 | 2;
+  /** Legacy compatibility field. */
+  dustStepsPerSlab?: number;
   /** Shadows of the dust in the light of this many of the brightest star-forming regions (engine/gpu/dust-shafts.ts); unset or 0: none. */
   dustShafts?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
@@ -392,7 +386,6 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Three changes to every picture, each on unless set to false, so that before and after can be compared one at a time: exposure and
    *  display levels follow the light over time; the meter goes by area, so small bright things count less; wide wings round light far above white. */
   /** The visitor chose the camera or look in use: no scene changes it. */ lookChosen?: boolean;
-  ownCamera?: string;
   exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
   /** Three changes to pictures of worlds that a sun lights, each off unless set, to be judged one at a time (docs/ports/port-engine-light.md): the shadows of land and
    *  clouds in the haze; exposure for the lit subject, with the sun's glare left out and the sky counted for less; the film curve in place of the look's. */
@@ -406,6 +399,9 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   enableDeepField?: boolean; skyBudgetBytes?: number; skyBudgetMs?: number;
   /** Seed of that universe (names/universe.ts); absent for the usual one. */
   universeSeed?: number;
+  /** How common imagined life and peoples are in it, 0 to 1; absent for none (universe/common.ts). */
+  imagined?: number; peoples?: number;
+  /** Causes that are not ours in it (universe/common.ts, LAWS). */ planets?: number; wet?: number; metals?: number; began?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
   /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (engine/volume/far-sky.ts). */
@@ -454,6 +450,8 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   // --- Stage S0 v5 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Rays ---
   /** Tier-A 3D dust/PDR forward Mie + reflection-nebula in-scattering strength in [0, 2.5] (default 1.0). */
   volumetricScattering?: number;
+  /** Extraplanar dust and ionization cone scattering gain in [0, 2.5] (default 0.85). */
+  godRayStrength?: number;
   /** Wrenninge 3-octave multiple-scattering internal cloud glow multiplier in [0.2, 1.6] (default 1.0). */
   multiScatterBoost?: number;
 
@@ -467,7 +465,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Fires with a photo, never in the live picture; absent: off. Slow: the shutter stays open as long as without it. */
   flash?: 'auto' | 'on' | 'slow';
   /** A flashlight in the hand; absent: off. `degrees`: the whole width of its bright middle. */
-  torch?: import('../../core/torch').Torch;
+  torch?: { lumens: number; degrees: number; kelvin: number } | { watts: number; um: number; degrees: number };
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
@@ -572,6 +570,8 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   autoExposure?: boolean;
   /** Metering pattern for every automatic exposure, film bodies included. */
   meteringMode?: 'matrix' | 'centre' | 'spot' | 'highlight';
+  /** Legacy saved observation field. The telescope meters each image directly. */
+  adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;
   /** Optional host measurement of peak / reference white. Unity forces SDR. */
@@ -581,7 +581,6 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
 }
 
 export interface PersistentGalaxyState {
-  whole?: 1;
   version:
     | 'galaxy-jepa-s0-v2'
     | 'galaxy-jepa-s0-v3'
