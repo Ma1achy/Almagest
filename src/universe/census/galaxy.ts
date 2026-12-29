@@ -32,7 +32,10 @@ export interface Path {
 }
 
 export function haloPath(m: number, z: number, speed = 1, causes?: GalaxyCauses): Path {
-  const { PULL, pace } = ladderOf(causes), at = det.pow(m / 1e12, -0.1) - speed * PULL * reach(z);
+  return lawPath(det.pow(m / 1e12, -0.1) - speed * ladderOf(causes).PULL * reach(z), speed, causes);
+}
+export function lawPath(at: number, speed: number, causes?: GalaxyCauses): Path {
+  const { PULL, pace } = ladderOf(causes);
   const root = (x: number) => 1 / Math.max(0.35, at + speed * PULL * reach(x));
   return { ...causes && { causes }, law: { at, pull: speed * PULL, speed }, mass: x => 1e12 * tenPower(root(x)), slope: x => { const y = root(x); return speed * 46.1 * tenPower(y) * y * pace(x); } };
 }
@@ -211,6 +214,7 @@ export interface Galaxy {
   byAge: number[];
   birthAv: number;
   kind: Kind;
+   line?: { at: number; speed: number };
 }
 export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;
 export type Kind = typeof KINDS[number];
@@ -464,7 +468,7 @@ export function galaxy(ask: Ask): Galaxy {
     : dead > 0.5 ? (settled > 0.35 ? 'lenticular' : 'elliptical') : arms === 0 ? (clumpy > 0.33 ? 'clumpy' : logM > 9.4 && settled > 0.5 ? 'disc' : 'irregular')
       : bar ? 'barred spiral' : 'spiral';
   return {
-    ...path.causes && { causes: path.causes }, name: n, z, t: now, halo: haloNow, growth: fallen ? 0 : path.slope(z), host: ask.host ?? haloNow, satellite: fallen, infall: fallen ? infall : 0,
+    ...path.causes && { causes: path.causes }, ...path.law && { line: { at: path.law.at, speed: path.law.speed } }, name: n, z, t: now, halo: haloNow, growth: fallen ? 0 : path.slope(z), host: ask.host ?? haloNow, satellite: fallen, infall: fallen ? infall : 0,
     stars, sfr, smoothSfr, quietSince: Math.max(0, now - quietAt), offset, hi, h2, dust, oxygen: oh, metals: ironSum / Math.max(1, mass),
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,

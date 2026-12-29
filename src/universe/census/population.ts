@@ -2,15 +2,18 @@ import { succeeded, failed, type Result } from '../../core/result';
 import * as det from '../../core/math/det';
 import { cosmologyOfCauses } from './ladder';
 import { child, uniform, type Name } from './chance';
-import { arrivals, galaxy, growthSpeed, haloPath, type Galaxy, type Path } from './galaxy';
+import { arrivals, galaxy, growthSpeed, haloPath, type Arrival, type Galaxy, type Path } from './galaxy';
 
 export const pathOf = (n: Name, m: number, z: number, causes?: Path['causes']): Path => haloPath(m, z, growthSpeed(n), causes);
 
-export function satellites(host: Name, path: Path, tGyr: number, least: number, keep = 1): Galaxy[] {
+export const companions = (host: Name, path: Path, tGyr: number, least: number, keep = 1, untilGyr = tGyr): Arrival[] =>
+  arrivals(host, path, Math.min(tGyr, untilGyr), { bins: 15, least, keep }).filter(a => a.merges > tGyr);
+export function companion(a: Arrival, path: Path, tGyr: number): Galaxy {
   const now = path.mass(cosmologyOfCauses(path.causes).redshiftAtAgeGyr(tGyr));
-  return arrivals(host, path, tGyr, { bins: 15, least, keep, alive: true })
-    .map(a => galaxy({ name: a.name, path: pathOf(a.name, a.halo, a.z, path.causes), t: tGyr, infall: a.t, host: now }));
+  return galaxy({ name: a.name, path: pathOf(a.name, a.halo, a.z, path.causes), t: tGyr, infall: a.t, host: now });
 }
+export const satellites = (host: Name, path: Path, tGyr: number, least: number, keep = 1): Galaxy[] =>
+  companions(host, path, tGyr, least, keep).map(a => companion(a, path, tGyr));
 
 export interface Weighed { galaxy: Galaxy; /** Galaxies like this per comoving Mpc^3. */ weight: number }
 export function sampleSpace(z: number, hosts: number, seed = 1, low = 9.5, high = 15.2, withSatellites = true, causes?: Path['causes']): Weighed[] {

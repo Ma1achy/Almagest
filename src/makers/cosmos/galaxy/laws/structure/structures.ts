@@ -1,4 +1,12 @@
 import { bellDraw, byName, childOf, draw } from '../../../../../core/random/chain';
+import { child } from '../../../../../universe/census/chance';
+import { growthSpeed, haloPath, lawPath } from '../../../../../universe/census/galaxy';
+import { cosmologyOfCauses } from '../../../../../universe/census/ladder';
+import { companion, companions } from '../../../../../universe/census/population';
+import { LEAST } from '../../../../../universe/catalogue/hosts';
+import { momentAt, orbit } from '../../../../../universe/catalogue/members';
+import { axesOf } from '../../../../../universe/sky/index';
+import { axisOf, turnOf } from '../../../../../universe/time/light';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/units';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../../../universe/time/clock';
@@ -57,24 +65,30 @@ function globulars(laws: GalaxyLaws, myr: number): GalaxyStructureChild[] {
   });
 }
 
-// source: Carlsten et al. 2021 ApJ 908 109: hosts like the Milky Way keep a few companions above some 1e7 Msun of stars
-const SATELLITES_OVER_1E7 = 3, SATELLITE_SLOPE = 0.35;
+// source: a record with no catalogue galaxy behind it is given a census name of its own from its seed
+const RECORD_NAME = 1;
+const MOST_SATELLITES = 200;
+
+function censusHost(laws: GalaxyLaws, myr: number) {
+  const { causes, seed } = laws.record, g = laws.formation?.galaxy;
+  const name = g?.name ?? child({ hi: 0, lo: seed >>> 0 }, RECORD_NAME);
+  const path = g?.line ? lawPath(g.line.at, g.line.speed, g.causes) : haloPath(g?.halo ?? causes.haloMassMsun, g?.z ?? causes.redshiftZ, growthSpeed(name), g?.causes);
+  return { name, path, tGyr: (g?.t ?? causes.cosmicTimeGyr) + myr / 1000, untilGyr: g?.satellite ? g.infall : Infinity };
+}
 
 function satellites(laws: GalaxyLaws, myr: number): GalaxyStructureChild[] {
-  const { causes, address, seed } = laws.record;
-  const floor = 1e6, expected = SATELLITES_OVER_1E7 * (causes.haloMassMsun / 1.2e12) * (floor / 1e7) ** -SATELLITE_SLOPE;
-  const most = 0.25 * causes.stellarMassMsun, r200 = laws.contractedHalo.r200;
-  return Array.from({ length: Math.min(200, Math.round(expected)) }, (_, i) => {
-    const s = childOf(byName(seed, 'place', 'satellite'), 'part', i);
-    const mass = Math.min(most, floor * Math.max(1e-6, draw(s, 'structure.mass')) ** (-1 / SATELLITE_SLOPE));
-    // source: McConnachie 2012 AJ 144 4: half-light radii of some 0.3 kpc at 1e6 Msun, rising slowly with mass
-    const half = 300 * (mass / 1e6) ** 0.23;
+  const { address, seed } = laws.record, host = censusHost(laws, myr);
+  if (!(host.tGyr > 0)) return [];
+  const law = cosmologyOfCauses(host.path.causes), moment = momentAt(law.redshiftAtAgeGyr(host.tGyr), law);
+  const [x, y, z] = axesOf(axisOf(host.name), turnOf(host.name));
+  const found = companions(host.name, host.path, host.tGyr, LEAST[2], 1, host.untilGyr).sort((a, b) => b.halo - a.halo || a.slot - b.slot).slice(0, MOST_SATELLITES);
+  return found.map(a => {
+    const g = companion(a, host.path, host.tGyr), at = orbit(a, host.path, moment, law);
+    const kpc = (axis: V3) => (at[0] * axis[0] + at[1] * axis[1] + at[2] * axis[2]) * 1000 * moment.a;
     return {
-      address: `${address}/satellite/${i}`, kind: 'satellite', seed: s,
-      centreKpc: onCircle(laws, s, r200 * (0.12 + 0.88 * draw(s, 'structure.radius')), myr),
-      radiusKpc: (4 * half) / 1000, halfLightPc: half, stellarMassMsun: mass, lightLsunR: mass / 1.6,
-      // source: Kirby et al. 2013 ApJ 779 102: stellar mass and metals of dwarfs
-      ageGyr: Math.min(causes.cosmicTimeGyr - 0.5, 9 + bellDraw(s, 'structure.age')), ironDex: -1.69 + 0.3 * Math.log10(mass / 1e6) + 0.15 * bellDraw(s, 'structure.iron'), alphaDex: 0.2,
+      address: `${address}/satellite/${a.slot}`, kind: 'satellite', seed: childOf(byName(seed, 'place', 'satellite'), 'part', a.slot),
+      centreKpc: [kpc(x), kpc(y), kpc(z)], radiusKpc: 4 * g.radius, halfLightPc: 1000 * g.radius, stellarMassMsun: g.stars,
+      lightLsunR: g.light.r, ageGyr: g.age, ironDex: g.metals, alphaDex: 0.2,
     };
   });
 }
