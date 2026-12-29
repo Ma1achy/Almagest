@@ -4,26 +4,26 @@
  * The last `first`: opened as a drawing: the first engine's own page of the scene, at its framing.
  * `plain`: the light of the picture as it is, without the key the paints work from. `light`: the picture is the keyed light itself.
  */
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { drawPoints, keyedLight, penOf, type Drawings } from '../../src/engine/drawn/draw';
-import { FirstSky, type FirstSheets } from '../../src/engine/drawn/first/scene';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { openedAs, pageAsk, pageFraming, settled } from '../../src/engine/drawn/first/page';
-import { pageCamera } from '../../src/engine/drawn/first/page-camera';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
-import type { ObsState } from '../../src/makers/galaxy/types';
-import { eyeOf } from '../../src/engine/drawn/first/sky-marks';
-import { Hand } from '../../src/engine/drawn/grow';
-import { setHand } from '../../src/engine/drawn/hand';
-import { InkPage } from '../../src/engine/drawn/page';
-import { keyed } from '../../src/engine/drawn/paint';
-import { MODES, compose, toothOf, type ModeId } from '../../src/engine/drawn/paper';
-import { DRAWN, drawnUniform } from '../../src/engine/drawn/stage';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { drawnScene } from '../../src/photometric/drawn/anchors';
+import { drawPoints, keyedLight, penOf, type Drawings } from '../../src/photometric/drawn/draw';
+import { FirstSky, type FirstSheets } from '../../src/photometric/drawn/first/scene';
+import { firstDots } from '../../src/photometric/drawn/first/dots';
+import { openedAs, pageAsk, pageFraming, settled } from '../../src/photometric/drawn/first/page';
+import { pageCamera } from '../../src/photometric/drawn/first/page-camera';
+import { PagePicture } from '../../src/photometric/drawn/first/page-picture';
+import type { ObsState } from '../../src/photometric/types';
+import { eyeOf } from '../../src/photometric/drawn/first/sky-marks';
+import { Hand } from '../../src/photometric/drawn/grow';
+import { setHand } from '../../src/photometric/drawn/hand';
+import { InkPage } from '../../src/photometric/drawn/page';
+import { keyed } from '../../src/photometric/drawn/paint';
+import { MODES, compose, toothOf, type ModeId } from '../../src/photometric/drawn/paper';
+import { DRAWN, drawnUniform } from '../../src/photometric/drawn/stage';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera';
-import { findScenario } from '../../src/makers/galaxy/presets';
+import { findScenario } from '../../src/photometric/presets';
 import { ensureParamDefaults } from '../../src/session/defaults';
-import { recalled } from '../../src/engine/drawn/first/whole/kept';
+import { recalled } from '../../src/photometric/drawn/first/whole/kept';
 import { existsSync, readFileSync } from 'node:fs';
 import { readPng, sheet, writePng } from './files';
 

@@ -1,9 +1,9 @@
-// Foam and lace of the old sea in the trace (old-foam.wgsl) beside the core they were written from (sea-maker/core, foam.rs and makers/sea/core/water/src/foam.rs).
+// Foam and lace of the old sea in the trace (old-foam.wgsl) beside the core they were written from (sea-maker/core, foam.rs and water/src/foam.rs).
 // The interpreter loses the top bit of whole numbers: the hash is worked out here in halves of 16 bits, and held to the shader's own text by its numbers.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import text from '../../../src/kinds/planet/living/shaders/old-foam.wgsl?raw';
-import { answer, seaCore } from '../../../src/makers/sea/core';
+import text from '../../../src/shaders/photometric/body/living/old-foam.wgsl?raw';
+import { answer, seaCore } from '../../../src/sea-maker/core';
 
 const words = (h: number) => `vec2u(${h & 65535}u, ${h >>> 16}u)`;
 const halves = `fn hh_mul(ma: vec2u, mb: vec2u) -> vec2u { let lo = ma.x * mb.x; let hi = (lo >> 16u) + ((ma.y * mb.x) & 65535u) + ((ma.x * mb.y) & 65535u); return vec2u(lo & 65535u, hi & 65535u); }

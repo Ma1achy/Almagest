@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { OLD, room, side, walk, type V } from '../../../src/kinds/small/cell';
+import { OLD, room, side, walk, type V } from '../../../src/small/cell';
 import gold from './cell.json';
 
 // cell.json: the old program (cloud/inner-zoom, draw/crowd.cpp, F 130, seed 1) without fast arithmetic, run on 25 December 2026: every 397th seat, and 300 rays from the old eye.

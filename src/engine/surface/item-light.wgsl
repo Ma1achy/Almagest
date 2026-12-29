@@ -20,7 +20,7 @@ fn seen_rise(mu: f32, dip: f32) -> f32 {
   return (middle + wide) * (middle + wide) / (4.0 * wide);
 }
 
-// Light just under the surface of the sea over a place, as the trace has it (kinds/planet/living/shaders/water.wgsl), but for the clouds, which things do not know of.
+// Light just under the surface of the sea over a place, as the trace has it (living/water.wgsl), but for the clouds, which things do not know of.
 fn item_deep(body: u32, up: vec3f) -> DeepLight {
   var o: DeepLight;
   let b = balls[body];
@@ -84,7 +84,9 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   var skin = matter_skin(m);
   skin.n = normalize(it.x * m.n.x + it.y * m.n.y + it.z * m.n.z);
   let out = -d;
-  skin.n = select(skin.n, -skin.n, dot(skin.n, out) < 0.0);
+  // A thin leaf is seen from both sides; a smooth normal that has turned a little past the edge is bent back.
+  let turned = dot(skin.n, out);
+  if (turned < -0.3) { skin.n = -skin.n; } else if (turned < 0.0) { skin.n = normalize(skin.n - 1.01 * turned * out); }
   if (tissue.front > 0.0) { skin.front = tissue.front; }
   if (any(tissue.soft > vec3f(0.0))) { let q = normalize(it.x * tissue.plain.x + it.y * tissue.plain.y + it.z * tissue.plain.z); tissue.plain = select(q, -q, dot(q, out) < 0.0); }
   if (any(tissue.strand != vec3f(0.0))) { tissue.strand = normalize(it.x * tissue.strand.x + it.y * tissue.strand.y + it.z * tissue.strand.z); }

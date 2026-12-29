@@ -22,7 +22,7 @@ inline float atan2(float y, float x) { return ::atan2f(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
 #define ONE(f, e) static inline float f(float x) { return e; } EACH static inline V f(V v) { V o; for (int i = 0; i < n; i++) { float x = v[i]; o[i] = e; } return o; }
-ONE(floor, std::floor(x)) ONE(rint, std::nearbyint(x)) ONE(exp, std::exp(x)) ONE(log, std::log(x)) ONE(sqrt, std::sqrt(x)) ONE(tan, std::tan(x)) ONE(exp2, std::exp2(x)) ONE(cos, std::cos(x)) ONE(sin, std::sin(x)) ONE(acos, std::acos(x)) ONE(fract, x - std::floor(x)) ONE(tanh, std::tanh(x))
+ONE(floor, std::floor(x)) ONE(rint, std::nearbyint(x)) ONE(exp, std::exp(x)) ONE(log, std::log(x)) ONE(log2, std::log2(x)) ONE(round, std::nearbyint(x)) ONE(sqrt, std::sqrt(x)) ONE(tan, std::tan(x)) ONE(exp2, std::exp2(x)) ONE(cos, std::cos(x)) ONE(sin, std::sin(x)) ONE(acos, std::acos(x)) ONE(fract, x - std::floor(x)) ONE(tanh, std::tanh(x))
 ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asinh, std::asinh(x)) ONE(sign, float((x > 0) - (x < 0)))
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }
 #define TWO(f, e) static inline float f(float a, float b) { return e; } static inline uint f(uint a, uint b) { return e; } static inline int f(int a, int b) { return e; } EACH static inline V f(V u, V v) { V o; for (int i = 0; i < n; i++) { auto a = u[i], b = v[i]; o[i] = e; } return o; }
@@ -50,6 +50,8 @@ static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }
 template <class T, class U> static inline T as_type(U u) { static_assert(sizeof(T) == sizeof(U)); T t; memcpy(&t, &u, sizeof t); return t; }
-struct half2 { float x, y; operator float2() const { return float2{x, y}; } };
+struct half2 { float x, y; half2(float a, float b) : x(a), y(b) {} explicit half2(float2 v) : x(v.x), y(v.y) {} operator float2() const { return float2{x, y}; } };
 template <> inline half2 as_type<half2, uint>(uint w) { return {metal::half_of(w & 0xffff), metal::half_of(w >> 16)}; }
+static inline uint to_half(float v) { uint s = v < 0 ? 0x8000 : 0; v = std::fabs(v); if (v < 6.103515625e-5f) return s | (uint)std::nearbyint(v * 16777216.0f); int e; float m = std::frexp(v, &e); uint q = (uint)std::nearbyint((m * 2 - 1) * 1024); return s | (((uint)(e + 14) << 10) + q); }
+template <> inline uint as_type<uint, half2>(half2 h) { return to_half(h.x) | to_half(h.y) << 16; }
 static std::vector<uint32_t> words(const char* p) { FILE* f = fopen(p, "rb"); fseek(f, 0, SEEK_END); std::vector<uint32_t> b(ftell(f) / 4); rewind(f); fread(b.data(), 4, b.size(), f); fclose(f); return b; }

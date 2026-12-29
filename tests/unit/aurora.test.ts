@@ -1,11 +1,11 @@
-/** The light of an aurora along a ray (src/kinds/aurora, engine/body/shaders/aurora.wgsl), run by the wgsl_reflect interpreter, against rays of the old program's own march (cloud/planet-aurora, render.py `sky`). */
+/** The light of an aurora along a ray (src/aurora, body/aurora.wgsl), run by the wgsl_reflect interpreter, against rays of the old program's own march (cloud/planet-aurora, render.py `sky`). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../src/engine/body/shaders/aurora.wgsl?raw';
-import { auroraSource, auroraTables, axesAt, CURTAINS, LAMP, LAMP_WAYS, SORTS, GLOBES, globeTables, type CurtainName, type Globe, type GlobeName } from '../../src/kinds/aurora/index';
-import { auroraWords, globeWords } from '../../src/engine/body/aurora';
-import type { V3 } from '../../src/core/sunlight';
+import shader from '../../src/shaders/photometric/body/aurora.wgsl?raw';
+import { auroraSource, auroraTables, axesAt, CURTAINS, LAMP, LAMP_WAYS, SORTS, GLOBES, globeTables, type CurtainName, type Globe, type GlobeName } from '../../src/aurora/index';
+import { auroraWords, globeWords } from '../../src/photometric/body/aurora';
+import type { V3 } from '../../src/photometric/body/light';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/aurora-rays.json', import.meta.url), 'utf8')) as { lines: Record<string, V3> } & Record<CurtainName, { alt: number; dirs: [number, number][]; light: V3[] }>;
 /** The interpreter multiplies whole numbers in doubles, which loses low bits. */

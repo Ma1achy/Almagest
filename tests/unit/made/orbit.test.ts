@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { onOrbit } from '../../../src/makers/made/orbit';
+import { onOrbit } from '../../../src/made/orbit';
 import { placeAt } from '../../../src/engine/way';
-import { madeThing } from '../../../src/kinds/made-thing/world';
-import { madeScene } from '../../../src/makers/made/scenes';
-import { outward } from '../../../src/engine/body/system';
-import { twoSuns } from '../../../src/engine/body/scene';
+import { madeThing } from '../../../src/kinds/made-thing/index';
+import { madeScene } from '../../../src/made/scenes';
+import { outward } from '../../../src/photometric/body/system';
+import { twoSuns } from '../../../src/photometric/body/scene';
 import { steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { onRound } from '../../../tools/kinds/site';
