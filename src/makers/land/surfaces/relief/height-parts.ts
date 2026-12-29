@@ -2,7 +2,6 @@ import { ridges as ridgeNoise } from '../../terrain/noise';
 import { type Vector3, Rand, cell, cells, cross, dot, fbm, len, lost, mad, mix, noise, sat, scale, shown, smooth, sub, unit } from '../core.ts';
 import { Rivers, toSegment, type Node } from '../network.ts';
 import { exposure, type Crater, type CraterLaw } from '../../terrain/craters-law.ts';
-import type { CraterGround } from '../../terrain/craters-stamp.ts';
 import { WORLD_FIELDS, FIELDS, type World } from '../worlds.ts';
 
 export function collectPatchCraters(
@@ -10,7 +9,7 @@ export function collectPatchCraters(
   c: Vector3,
   rad: number,
   texel: number,
-  big: Map<World, Crater[]>,
+  big: WeakMap<World, Crater[]>,
   basinsFn: (R: number, n1: number, l: CraterLaw, seed: number) => Crater[],
   gatherFn: (c: Vector3, rad: number, R: number, n1: number, l: CraterLaw, seed: number, dmin: number, out: Crater[]) => void,
   out: Crater[],
@@ -31,24 +30,6 @@ export function collectPatchCraters(
   out.sort((x, y) => y.R - x.R);
 }
 
-export function stampPatchCraters(
-  craters: Crater[],
-  p: Vector3,
-  texel: number,
-  g: CraterGround,
-  base: number,
-  stampFn: (k: Crater, d: number, along: Vector3, texel: number, g: CraterGround, base: number) => void,
-  from = -1,
-  to = 1e30,
-): void {
-  for (const k of craters) {
-    if (k.n1 <= from || k.n1 > to) continue;
-    const dx = p[0] - k.c[0], dy = p[1] - k.c[1], dz = p[2] - k.c[2];
-    const q = dx * dx + dy * dy + dz * dz;
-    if (q < 9 * k.R * k.R) stampFn(k, Math.sqrt(q), [dx, dy, dz], texel, g, base);
-  }
-}
-
 export interface Arc { c: Vector3; pole: Vector3; e: Vector3; half: number; w: number; H: number; age: number; tint: number }
 export interface Bump { p: Vector3; r: number; h: number; id: number }
 
@@ -61,7 +42,7 @@ export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: num
 }
 
 export function makeRiverCache(macroFn: (w: World, d: Vector3, o: Float64Array) => void): (w: World) => Rivers {
-  const map = new Map<World, Rivers>();
+  const map = new WeakMap<World, Rivers>();
   return (w: World) => {
     let r = map.get(w);
     if (!r) {

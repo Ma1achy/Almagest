@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/geometry/cube';
 import { filmMoment, steps, YEAR_S } from '../../../../../src/universe/time/clock';
-import { worldLife, type Dir3, type WorldLife } from '../../../../../src/makers/life/biospheres';
+import { isTall, worldLife, type Dir3, type WorldLife } from '../../../../../src/makers/life/biospheres';
 import { lightUnder, UPPER_M } from '../../../../../src/makers/life/biospheres/habitat/conditions';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/waters-of';
@@ -11,6 +11,7 @@ import { branchGrown } from '../../../../../src/makers/life/biospheres/grown';
 import { alike, livesIn, MEDIA, shares, skillOf, usedMedia, type MediaUse } from '../../../../../src/makers/life/biospheres/habitat/media';
 import { evaluateNeeds } from '../../../../../src/makers/life/biospheres/habitat/niche';
 import type { SpeciesRecord } from '../../../../../src/makers/life/biospheres/record';
+import { oxygenAtAge } from '../../../../../src/makers/life/biospheres/habitat/world';
 import { swingsOf } from '../../../../../src/makers/life/biospheres/habitat/swings';
 import { solvePlaceWeb, type PlaceWeb } from '../../../../../src/makers/life/biospheres/web';
 import { broadGroundM } from '../../../../../src/kinds/land/planet/living/ground/broad';
@@ -18,6 +19,17 @@ import { globe } from '../../../../../src/makers/land/planet-sites/living/globe'
 import { lifeOnGlobe, lifeWorldOf } from '../../../../../src/kinds/land/planet/living/life-of-body';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { standsInCell } from '../../../../../src/engine/simulate/life';
+import { UniverseChanges } from '../../../../../src/names/change/updates';
+import { changesFace } from '../../../../../src/names/change/face';
+import { addressKey, type ChangeAddress } from '../../../../../src/names/change/address';
+import { lifeAtAddress } from '../../../../../src/session/life-web/at';
+import lifePlug from '../../../../../src/session/life-web/plug';
+import { facesFor } from '../../../../../src/session/plug/faces';
+import { savingFor } from '../../../../../src/session/saving/registry';
+import type { Plug, Visit } from '../../../../../src/session/plug/contract';
+import { NONE } from '../../../../../src/universe/common';
+import { failed, succeeded } from '../../../../../src/core/result';
+import { EXTINCTION, lifeEdits } from '../../../../../src/session/life-web/edits';
 import { coastPlace, doorOf, EARTH, value } from './kit';
 
 const R = 6.371e6, planet = WORLDS.wet, map = globe(planet, R), spots = Array.from({ length: 30 }, (_, i) => direction(i % 6, 0.9 * Math.sin(i * 2.4), 0.9 * Math.cos(i * 1.7)));
@@ -261,4 +273,102 @@ describe('ordinary and imagined life', () => {
     }
     expect(stood).toBeGreaterThan(20);
   });
+});
+
+it('reads saved removals in a generated wood and reef and follows the other species over years', async () => {
+  const shore = Array.from({ length: 960 }, (_, index): Dir3 => {
+    const longitude = 2 * Math.PI * index / 160, latitude = (Math.floor(index / 160) - 2.5) * Math.PI / 30;
+    return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
+  }).filter(dir => {
+    const highM = broadGroundM(planet, map, [...dir]);
+    return highM < 0 && highM > -60;
+  });
+  const stamp = steps(100 * YEAR_S);
+  const where: ChangeAddress = { galaxy: { level: 10, cell: [273, 448, 247], path: [0] }, star: { seed: 11, at: [0, 0, 0], age: 4.5, metals: 0, light: 1, in: [8, 12, 3, 0, 17] }, body: 'A1' };
+  const address = addressKey(where);
+  for (const [label, dirs, matches] of [
+    ['wood', spots, (web: PlaceWeb) => web.species.some(species => isTall(species.record))],
+    ['reef', shore, (web: PlaceWeb) => web.species.some(species => species.record.coat.tags.includes('reef-builder'))],
+  ] as const) {
+    const dir = dirs.find(direction => matches(value(wetWorld.webAt(direction, stamp))));
+    expect(dir, label).toBeDefined();
+    if (!dir) continue;
+    const before = value(wetWorld.webAt(dir, stamp));
+    const removed = before.species.find(species => label === 'wood' ? isTall(species.record) : species.record.coat.tags.includes('reef-builder'))!;
+    const id = removed.record.id, store = new UniverseChanges({ seed: 11 });
+    store.clock = () => stamp;
+    const missing = () => failed({ kind: 'part-not-in-yet', what: 'sample' });
+    const given: Plug = { ...lifePlug, gives: { life: { open: async () => ({
+      of: async () => succeeded({ web: () => succeeded(before), numbers: missing, fuels: missing }),
+    }) } } };
+    const saving = savingFor(store, [given, { id: 'saving', name: 'Saving', ticket: 'saving' }]);
+    const take = facesFor([given, saving.plug], { seed: 11, how: NONE })(given);
+    const change: Visit['change'] = async (target, key, value) => {
+      expect(target).toBe(address);
+      expect(key).toBe(EXTINCTION);
+      return saving.change(where, key, value);
+    };
+    const [x, y, z] = dir;
+    const latitude = String(Math.asin(z) * 180 / Math.PI), longitude = String(Math.atan2(y, x) * 180 / Math.PI);
+    const remove = await lifeAtAddress({
+      args: ['remove', id, latitude, longitude], address, flags: {}, seed: 11, how: NONE, moment: stamp, take,
+      visit: { change, camera: () => { throw Error('unused'); }, look: () => {}, setMoment: () => {}, go: async () => succeeded(undefined) },
+    });
+    expect(remove.ok).toBe(true);
+    const edits = value(lifeEdits(value(await changesFace(store).of({ address, moment: stamp }))));
+    expect(edits).toEqual([{ kind: 'extinct', speciesId: id, sinceMoment: stamp }]);
+    const after = lifeOnGlobe(planet, map, { ...wetWorld.world, changes: edits });
+    expect(value(after.webAt(dir, stamp - 1n))).toEqual(value(wetWorld.webAt(dir, stamp - 1n)));
+    expect(value(after.webAt(dir, stamp)).species.some(species => species.record.id === id)).toBe(false);
+    const later = stamp + steps(50 * YEAR_S);
+    const early = value(after.webAt(dir, stamp)), late = value(after.webAt(dir, later));
+    expect(late.species.some(species => {
+      const start = early.species.find(one => one.record.id === species.record.id);
+      return !!start && Math.abs(start.densityPerKm2 - species.densityPerKm2) > 1e-6;
+    }), label).toBe(true);
+    expect(store.undo()).toBe(true);
+    expect(value(lifeEdits(value(await changesFace(store).of({ address, moment: later }))))).toEqual([]);
+  }
+});
+
+it('lists a lineage only once it has diverged, regardless of which date was asked first', () => {
+  const dates = Array.from({ length: 24 }, (_, index) => -steps(YEAR_S) * BigInt(index * 150_000_000));
+  const when = (dir: Dir3, date: bigint, sea: boolean) => wetWorld.regionLife(dir, date, sea);
+  const describe = (date: bigint) => spots.slice(0, 8).flatMap(dir => [false, true].flatMap(sea => {
+    const region = when(dir, date, sea);
+    return region ? region.kinds.map(({ species }) => ({ id: species.id, bornGyr: species.divergedGyr, ageGyr: region.ageGyr })) : [];
+  }));
+  const before = dates.map(describe);
+  expect(before.flat().length).toBeGreaterThan(30);
+  expect(before.flat().find(read => read.bornGyr > read.ageGyr)).toBeUndefined();
+  expect([...dates].reverse().map(describe).reverse()).toEqual(before);
+});
+
+it('admits only the imagined designs selected for a suitable planetary habitat', () => {
+  const methaneWorld = {
+    ...planet, warmth: 90, pressure: 150000, gravity: 1.35, gases: { ch4: 0.05 },
+    past: { world: 12, star: 5772, light: 0.01 }, imagined: 7,
+  };
+  const over = (p: typeof methaneWorld, imagined: number) => {
+    const world = lifeWorldOf(p, R, 'methane globe', imagined);
+    const life = worldLife(world, doorOf(world, () => 80));
+    return life.regionLife([1, 0, 0], 0n)!.kinds.filter(({ species }) => species.baseDesign.source === 'alien-wild')
+      .map(({ species }) => species.baseDesign.originalName);
+  };
+  expect(over(methaneWorld, 1)).toEqual(['mere']);
+  expect(over(methaneWorld, 0)).toEqual([]);
+  expect(over({ ...methaneWorld, gases: { ch4: 0 } }, 1)).toEqual([]);
+});
+
+it('keeps dated atmospheric measurements at the ages they describe', () => {
+  const measured = { ...EARTH, oxygenShare: 0.013, oxygenAgeGyr: 2.4 };
+  expect(oxygenAtAge(measured, 2.4)).toBe(0.013);
+  expect(oxygenAtAge(measured, 4.5)).not.toBe(0.013);
+});
+
+it('keeps a low basin on a dry world in the land regions', () => {
+  const world = { ...EARTH, liquidSea: false };
+  const life = worldLife(world, doorOf(world, () => -500), 4);
+  expect(life.barriers.seaRegions).toHaveLength(0);
+  expect(life.barriers.regionAt([1, 0, 0], false)?.meanElevationM).toBe(-500);
 });

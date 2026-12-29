@@ -46,6 +46,20 @@ async function planted(cards: Plug[], run: () => Promise<void>) {
   try { await run(); } finally { planned = []; }
 }
 
+it('clears a resolved surface error on the held reading without another worker message', async () => {
+  const { open, pictures, reading, drawFrame } = visit();
+  await planted([plug('surface', [], () => {})], async () => {
+    expect((await open()).ok).toBe(true);
+    reading.faults.push('Surface recipe not in yet');
+    await drawFrame();
+    expect(pictures.flat!.numbers.error).toBe('Surface recipe not in yet');
+    reading.faults.pop();
+    await drawFrame();
+    expect(pictures.flat!.numbers.error).toBe('');
+    pictures.destroy();
+  });
+});
+
 it('opens picture plugs in depth order and draws the overlays last in the same pass', async () => {
   const { open, pictures, drawFrame, reading, encoder, submit, draw } = visit();
   const log: string[] = [];
@@ -129,6 +143,10 @@ it('retains the worker selection for a host that needs it without asking again f
     deliver(structuredClone(result, { transfer }));
     render();
     expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
+    expect(sent[0]!.picture).toBe(true);
+    expect(sent[0]!.look).toBeUndefined();
+    state.debug.items = true;
+    render();
     expect(sent).toHaveLength(1);
     pictures.destroy();
   });

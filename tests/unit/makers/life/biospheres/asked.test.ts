@@ -13,9 +13,9 @@ const systems = Array.from({ length: 40 }, (_, i) => makeSystem({ seed: i + 1, m
 const system = systems.find(s => s.bodies.some(b => b.make === 'sea' && wet(livingPlanet(s, b)) && (livingPlanet(s, b).gases.o2 ?? 0) > 0.1))!;
 const ask = (...args: string[]): VerbAsk => ({ args, flags: {}, seed: 1, how: NONE, moment: 0n, address: null, system, bodies: system.bodies, take: async () => ({ ok: false, error: { kind: 'not-in-yet', face: 'climate' } }) as never });
 
-it('one place answers for climate, weather, minerals and life with one warmth and one ground', () => {
+it('one place answers for climate, weather, minerals and life with one warmth and one ground', async () => {
   for (const at of [['10', '20'], ['-35', '100'], ['50', '-60']]) {
-    const climate = value(climateAsked(ask(...at), 0n)), weather = value(weatherAsked(ask(...at), 0n)), minerals = value(mineralsAsked(ask(...at), 0n));
+    const climate = value(await climateAsked(ask(...at), 0n)), weather = value(await weatherAsked(ask(...at), 0n)), minerals = value(await mineralsAsked(ask(...at), 0n));
     expect(climate.kelvin).toBeGreaterThan(150);
     expect(weather.body).toBe(climate.body);
     expect(Object.values(minerals.elements).reduce((a, x) => a + x, 0)).toBeCloseTo(1, 6);
@@ -27,10 +27,10 @@ it('one place answers for climate, weather, minerals and life with one warmth an
   }
 });
 
-it('says what it lacks', () => {
+it('says what it lacks', async () => {
   expect(lifeAsked({ ...ask('web', '1', '2'), system: undefined })).toEqual({ ok: false, error: { kind: 'usage', say: 'Visit a star first with go star' } });
-  expect(climateAsked(ask('91', '0'), 0n)).toEqual({ ok: false, error: { kind: 'usage', say: 'Give latitude and longitude in degrees' } });
-  expect(climateAsked({ ...ask('1', '0'), flags: { kind: 'Z9' } }, 0n).ok).toBe(false);
+  expect(await climateAsked(ask('91', '0'), 0n)).toEqual({ ok: false, error: { kind: 'usage', say: 'Give latitude and longitude in degrees' } });
+  expect((await climateAsked({ ...ask('1', '0'), flags: { kind: 'Z9' } }, 0n)).ok).toBe(false);
   expect(beltsAsked(ask()).ok).toBe(true);
   expect(beltsAsked(ask('nothing')).ok).toBe(false);
 });

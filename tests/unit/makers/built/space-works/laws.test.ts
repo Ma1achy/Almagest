@@ -1,8 +1,9 @@
 import { assert, describe, expect, it } from 'vitest';
 import {
-  airDensityAtAltitudeKgM3, ASTRONOMICAL_UNIT_M, auditSpaceBase, availableDrivesFor, checkRigidDysonShellLaw, driveForSpeed, evaluateWorkLifecycleAt, findDriveSpec, findMaterialById, LIGHT_SPEED_MS, listAllSpaceBases, makersAt, momentAfterYears,
+  airDensityAtAltitudeKgM3, ASTRONOMICAL_UNIT_M, auditSpaceBase, availableDrivesFor, availableMaterialsFor, evaluateSystemSpaceWorks, checkRigidDysonShellLaw, driveForSpeed, evaluateWorkLifecycleAt, findDriveSpec, findMaterialById, LIGHT_SPEED_MS, listAllSpaceBases, makersAt, momentAfterYears,
   orbitalDecayLifetimeYears, solveOrbitalLift, solveRadiatorBalance, solveRingWorld, solveRocketBudget, solveShadeOrMirror, solveSpinHabitatLaw, solveStarEngine, solveWorldRing, synchronousOrbitRadiusM, type PeopleSmallFace, type RocketTaskAsk, type SpaceWorkRecord,
 } from '../../../../../src/makers/built/space-works';
+import { emptyInventory } from '../../../../../src/universe/elements';
 import { SUN_KG, type Body } from '../../../../../src/universe/systems/record';
 import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import { peopleOf, sunlikeSystem } from './home';
@@ -20,6 +21,10 @@ describe('rockets', () => {
     const { startMassKg, dryMassKg, exhaustVelocityMs, propellantMassKg, deliveredMomentumNs } = solved('methane-lox', {});
     expect(startMassKg / dryMassKg).toBeCloseTo(Math.exp(3600 / exhaustVelocityMs), 4);
     expect(deliveredMomentumNs).toBeCloseTo(propellantMassKg * exhaustVelocityMs, 2);
+  });
+  it('requires a positive engine burn duration', () => {
+    const result = solveRocketBudget(findDriveSpec('methane-lox'), ask({ burnDurationS: 0 }), false);
+    expect(result).toEqual({ ok: false, error: { kind: 'invalid-parameter', name: 'burnDurationS', value: 0 } });
   });
   it('near light speed ask for more than the slow rule, and never reach it', () => {
     const { startMassKg, dryMassKg, exhaustVelocityMs } = solved('interstellar-fusion', { deltaVMs: 0.05 * LIGHT_SPEED_MS, burnDurationS: 3e8, stages: 1 });
@@ -136,4 +141,17 @@ it('leaves an unlit station at the temperature of its surroundings', () => {
   const thermal = { ...station.value.thermal, starFluxWm2: 0, sinkTempK: 80 };
   const state = evaluateWorkLifecycleAt({ ...station.value, thermal }, station.value.foundedMoment);
   expect(state.passiveEquilibriumTempK).toBe(80);
+});
+
+it('refuses to build when the system inventory cannot supply hulls or fuel', () => {
+  const elements = emptyInventory();
+  expect(availableMaterialsFor(1, elements, false)).toEqual([]);
+  expect(availableDrivesFor(1, elements, false, false)).toEqual([]);
+  const systemWithoutStock = { ...system, spec: { ...system.spec, elements } };
+  const at = momentAfterYears(record.originMoment, plan.steps.swarm.firstReachedYears! + 100);
+  const built = evaluateSystemSpaceWorks(systemWithoutStock, '10/273/448/247/0>8/12/3/0/17', at, [{ body: home, record }], false);
+  expect(built.stations).toEqual([]);
+  expect(built.greatWorks).toEqual([]);
+  expect(built.groundSlots).toEqual([]);
+  expect(built.refusals.some(row => row.fault.kind === 'work-material-unavailable')).toBe(true);
 });

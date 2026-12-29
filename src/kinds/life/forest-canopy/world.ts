@@ -1,6 +1,7 @@
 import { unrested, worldKind, type Cell, type PlaceContext, type Share } from '../../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../../makers/shared/records/things';
 import type { MaterialRow, Vector3 } from '../../../core/physics/matter/types';
+import { beforeLandPlants } from '../../../engine/simulate/life/plant-ground';
 import { grownCell, madeCell } from '../../../engine/run/things/made-land';
 import { standTileM } from '../../../makers/life/flora/sites/grown';
 import { partsOfBox, type Box } from '../../../makers/life/flora/sites/box';
@@ -71,7 +72,7 @@ const leafy = (t: Standing) => TREES[t.set.species]!.lai * (TREES[t.set.species]
 const TEMPORARY = -(2 ** 30);
 function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Wood, FarTree> | Share<Item<Wood, FarTree>> | undefined> {
   const body = ctx.body, layer = cell.layer ?? 0;
-  if (!body || layer === 3 && !body.land?.place?.alien) return;
+  if (!body || beforeLandPlants(body.land) || layer === 3 && !body.land?.place?.alien) return;
   const middle = cellMiddle(cell, body.radiusM).dir, turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, base = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir: middle, radiusM: body.radiusM }), origin: Vector3 = [middle[0] * base, middle[1] * base, middle[2] * base];
   const own = (v: Vector3): Vector3 => {
     const dx = v[0] - origin[0], dy = v[1] - origin[1], dz = v[2] - origin[2];

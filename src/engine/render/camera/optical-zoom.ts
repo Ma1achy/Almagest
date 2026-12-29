@@ -2,7 +2,7 @@ import type { Millimetres } from '../../../core/units';
 import { broken } from '../../../core/result';
 import { filmDevice } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
-import { cameraFocalPx, type CameraState } from './flight/state';
+import { cameraFovYDeg, type CameraState } from './flight/state';
 import { instrumentFor } from './state';
 
 export type LensRange = readonly [minMm: number, maxMm: number];
@@ -42,5 +42,5 @@ export function setFocalLength(c: CameraState, o: ObsState, requested: Millimetr
   c.zoom *= f / lens.focal;
   c.focalLength_mm = f*lens.relay;
   o.focalLengthM = f / 1000;
-  c.fovYDeg = 360/Math.PI * Math.atan(c.height/(2*cameraFocalPx(c)));
+  c.fovYDeg = cameraFovYDeg(c);
 }

@@ -27,7 +27,7 @@ export async function findPlaces(ask: VerbAsk): Promise<Result<FindPage, VerbFau
   if (!address.ok) return address;
   const tags = (ask.flags.tags ?? '').split(',').map(normal).filter(Boolean);
   const query = normal(words);
-  if (!query && !tags.length) return failed({ kind: 'usage', say: 'Give a name or a tag to find' });
+  if (!query && !tags.length && !ask.flags.nearby) return failed({ kind: 'usage', say: 'Give a name or a tag to find' });
   const { 'within-mpc': mpc, 'within-pc': pc } = ask.flags;
   if ((mpc !== undefined && pc !== undefined) || (exact && (mpc !== undefined || pc !== undefined))) {
     return failed({ kind: 'usage', say: 'Give one search radius or a catalogue number' });
@@ -49,6 +49,7 @@ export async function findPlaces(ask: VerbAsk): Promise<Result<FindPage, VerbFau
   const unique = new Map(found.value.previews.map(preview => [preview.address, preview]));
   const matches = [...unique.values()].filter(preview => {
     if (exact) return true;
+    if (ask.flags.nearby && preview.address === at.address) return false;
     const kinds = preview.tags.map(normal);
     if (!tags.every(tag => kinds.includes(tag))) return false;
     const name = normal(preview.name.name);

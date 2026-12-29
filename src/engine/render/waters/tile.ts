@@ -1,0 +1,44 @@
+import { CELLS, texelM } from '../../../core/math/geometry/cube';
+import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
+import { succeeded } from '../../../core/result';
+import type { Waters } from '../../../makers/land/waters/gives';
+import type { WaterLight, WaterLightAt } from '../../../makers/land/waters/light/incident';
+import type { WaterReading } from '../../../makers/land/waters/face';
+import type { Answer } from '../../../universe/address/faces';
+import { GROUND_SIDE } from '../debug-picture/sphere';
+import type { GroundSamples } from '../matter/gives';
+
+interface WaterCorner {
+  readonly reading: WaterReading;
+  readonly clearanceM: number;
+  readonly light?: WaterLight;
+}
+
+export interface WaterTile {
+  readonly groundM: readonly Vector3[];
+  readonly pointsM: Vector3[];
+  readonly corners: readonly WaterCorner[];
+}
+
+export function waterTile(page: GroundSamples, waters: Waters, lightAt?: WaterLightAt): Answer<WaterTile> {
+  const cellM = texelM(page.radiusM, page.tile.level) * CELLS / GROUND_SIDE;
+  const corners: WaterCorner[] = [];
+  const pointsM: Vector3[] = [];
+  for (const groundM of page.pointsM) {
+    const direction = unit(groundM);
+    const spot = { direction, cellM };
+    const found = waters.at(spot);
+    if (!found.ok) return found;
+    const water = found.value;
+    const groundRadiusM = len(groundM);
+    const surfaceRadiusM = page.radiusM + water.surfaceLevelM;
+    const clearanceM = water.surfacePresent
+      ? surfaceRadiusM - groundRadiusM
+      : Math.min(0, page.radiusM + water.stillLevelM - Math.max(groundRadiusM, page.radiusM + water.bedHeightM));
+    const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
+    if (!light.ok) return light;
+    corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });
+    pointsM.push(water.surfacePresent ? scale(direction, surfaceRadiusM) : groundM);
+  }
+  return succeeded({ groundM: page.pointsM, pointsM, corners });
+}

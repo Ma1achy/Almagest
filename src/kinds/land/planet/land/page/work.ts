@@ -1,3 +1,4 @@
+import { cragPatch, cragSite } from './crag';
 import { profileMs } from '../../../../../core/tape/profile';
 import '../../../../../makers/life/alien/ossar/code';
 import { sampleGasPatch, samplePatch } from '../ground/patch';
@@ -13,6 +14,11 @@ export function pageOf(job: PageJob) {
   if (job.side && job.land.planet?.giant) {
     const t = profileMs();
     return { page: sampleGasPatch(job.land.planet, job.radiusM, job, job.side, job.depthBar), ms: profileMs() - t };
+  }
+  const site = cragSite(job.land.made);
+  if (site && job.side) {
+    const t = profileMs();
+    return { page: cragPatch(site, job.radiusM, job, job.side), ms: profileMs() - t };
   }
   const w = worldFor(job.land, job.radiusM);
   const t = profileMs();

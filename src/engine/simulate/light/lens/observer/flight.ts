@@ -3,10 +3,11 @@ import type { Vector3 } from '../path';
 export interface Switches { aberration: number; colour: number; beaming: number; delay: number }
 export const ALL: Switches = { aberration: 1, colour: 1, beaming: 1, delay: 1 };
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-export function toStars(d: readonly number[], beta: readonly number[]): { dir: Vector3; g: number } {
-  const v = Math.sqrt(dot(beta, beta)); if (v < 1e-300) return { dir: [...d] as Vector3, g: 1 };
-  const ga = 1 / Math.sqrt((1 - v) * (1 + v)), ax = beta.map(b => b / v), mu = dot(d, ax), h = ((d[0]! - ax[0]!) ** 2 + (d[1]! - ax[1]!) ** 2 + (d[2]! - ax[2]!) ** 2) / 2, g = 1 / (ga * (1 - v + v * h)), k = (ga - 1) * mu - ga * v;
-  return { dir: [0, 1, 2].map(i => (d[i]! + k * ax[i]!) * g) as Vector3, g };
+export function toStars(d: readonly number[], beta: readonly number[]): { dir: Vector3; g: number; properSecondsPerRestSecond: number } {
+  const v = Math.sqrt(dot(beta, beta)); if (v < 1e-300) return { dir: [...d] as Vector3, g: 1, properSecondsPerRestSecond: 1 };
+  const properSecondsPerRestSecond = Math.sqrt((1 - v) * (1 + v));
+  const ga = 1 / properSecondsPerRestSecond, ax = beta.map(b => b / v), mu = dot(d, ax), h = ((d[0]! - ax[0]!) ** 2 + (d[1]! - ax[1]!) ** 2 + (d[2]! - ax[2]!) ** 2) / 2, g = 1 / (ga * (1 - v + v * h)), k = (ga - 1) * mu - ga * v;
+  return { dir: [0, 1, 2].map(i => (d[i]! + k * ax[i]!) * g) as Vector3, g, properSecondsPerRestSecond };
 }
 export function toShip(n: readonly number[], beta: readonly number[]): { dir: Vector3; g: number } { const { dir, g } = toStars(n, beta.map(b => -b)); return { dir, g: 1 / g }; }
 export function observerRows(beta: readonly number[], s: Switches = ALL, left?: number): number[] {

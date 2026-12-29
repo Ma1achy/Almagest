@@ -5,6 +5,8 @@ import { Hands } from '../controls/hands';
 import { Layout, hintFor, words } from '../controls/names';
 import type { Family } from '../controls/pads';
 import { PLACE, Profile } from '../controls/profile';
+import type { searchRows } from '../search/rows';
+import type { PicturesPage } from '../picture/page';
 import type { MenuPage } from '../page/menu';
 import type { UniversePage } from '../universe/page';
 import type { PageWorld } from '../page/world';
@@ -15,7 +17,7 @@ import { Console } from '../commands/console';
 import * as say from '../signs/say';
 
 type Dir = 'left' | 'right' | 'up' | 'down' | 'set';
-export type PageId = 'menu' | 'universe' | 'causes' | 'universes' | 'made';
+export type PageId = 'menu' | 'find' | 'pictures' | 'universe' | 'causes' | 'universes' | 'made';
 export interface Page { id: PageId; tab: number; row: number; top: number; seen?: number; slot?: string }
 interface Settings { size: number; effect: 0 | 1 | 2; hand: 0 | 1; units: say.Units }
 interface Outside {
@@ -40,6 +42,8 @@ export class Digicam {
   hold: Hold = BARE;
   sure = '';
   menu: MenuPage | null = null;
+  pictures?: PicturesPage;
+  find?: ReturnType<typeof searchRows>;
   universe: UniversePage | null = null;
   onTouch?: () => void;
   private lastWarn = '';
@@ -122,10 +126,18 @@ export class Digicam {
     if (id === 'back') { this.esc(); return; }
     this.sound('no');
   }
-  title() { return this.page?.id === 'menu' ? 'Main menu' : this.universe!.title(); }
+  title() {
+    if (this.page?.id === 'menu') return 'Main menu';
+    if (this.page?.id === 'find') return 'Find';
+    if (this.page?.id === 'pictures' && this.pictures) return this.pictures.title(this.page.slot);
+    return this.universe!.title();
+  }
   rows(): Row[] {
     if (!this.page) return [];
-    return this.page.id === 'menu' ? this.menu!.rows() : this.universe!.rows();
+    if (this.page.id === 'menu') return this.menu!.rows();
+    if (this.page.id === 'find') return this.find?.rows() ?? [];
+    if (this.page.id === 'pictures' && this.pictures) return this.pictures.rows(this.page.slot);
+    return this.universe!.rows();
   }
   move(by: number) {
     if (!this.page) return;

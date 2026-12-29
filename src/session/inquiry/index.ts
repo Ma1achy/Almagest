@@ -1,5 +1,6 @@
 import type { BareAnswer, BareRequest, Inquiry } from '../../engine/render/frame/choice';
 import { existingWork } from '../../engine/run/jobs/index';
+import { markPixels, type MarkInquiry } from './mark-pixels';
 import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
 import { catalogueAddress } from '../galaxy/scene';
@@ -17,6 +18,7 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
   return async (result: BareAnswer) => {
     const told = ask.of === 'pixel' ? pixelCandidates(selection.out, result.reading, request, ask.at) :
       ask.of === 'galaxy' ? ask.at ? galaxyAt(selection, request, result.reading, ask.at) : widestGalaxy(selection, request, result.reading) :
+      'marks' in ask ? markPixels(selection, request, result.reading, (ask as MarkInquiry).marks) :
       await picked(selection, request, result.reading, ask);
     out.owners = undefined;
     out.beside = undefined;

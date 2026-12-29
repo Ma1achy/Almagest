@@ -4,12 +4,16 @@ export default {
   id: 'things',
   name: 'Plants and stones',
   ticket: 'thing-levels',
-  reads: ['things', 'ground', 'changes'],
+  reads: ['things', 'ground', 'changes', 'minds'],
   gives: { things: { from: ['ground', 'changes'], open: async take => {
     const [{ openThings }, { WORLD_KINDS }] = await Promise.all([import('./face'), import('../../kinds/shared/registry/world')]);
     return openThings(take, WORLD_KINDS);
   } } },
-  world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host.wake)) },
+  world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
+  views: [{
+    id: 'things/census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',
+    scale: 'Each label gives the number of animals represented by its tile.', flat: true,
+  }],
   verbs: [{
     order: 41, name: 'things', words: 'ADDRESS X Y Z RADIUS_M METRES_PER_PIXEL COUNT',
     inputs: 'address:string x:number y:number z:number radius:number:m size:number:m-per-px count:number',

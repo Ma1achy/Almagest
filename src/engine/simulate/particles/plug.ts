@@ -4,6 +4,9 @@ export default {
   id: 'world-particles',
   name: 'Particles',
   ticket: 'particles',
+  reads: ['weather', 'waters', 'contact', 'small-bodies', 'crust', 'particles'],
+  gives: { particles: { from: ['weather', 'waters', 'small-bodies', 'crust'],
+    open: async (take, universe) => (await import('./face')).particlesFrom(take, universe.seed) } },
   verbs: [{
     order: 41, name: 'particles', words: '[inspect design [number]|levels design [metres]]', inputs: 'action? design? number?:number:count-or-m',
     actions: { inspect: [1, 2], levels: [1, 2] },

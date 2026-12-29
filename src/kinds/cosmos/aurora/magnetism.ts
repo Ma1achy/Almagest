@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
-import { fieldSystemContextOf, solveBodyEnvironment, windInContext, type Magnet } from '../../../makers/cosmos/magnetism/face';
+import { fieldSystemContextOf, solveBodyEnvironment, windInContext, type BodyEnvironment, type Magnet } from '../../../makers/cosmos/magnetism/face';
 import type { OwnGlobe } from '../../../makers/cosmos/aurora/curtains';
 import type { Moment } from '../../../universe/time/clock';
 
@@ -20,7 +20,11 @@ export function windAt({ system, body }: Magnet, moment: Moment = 0n) {
 
 export function ovalOf(world: Magnet, star: Vector3, moment: Moment = 0n): OwnGlobe | null {
   const environment = worldEnvironment(world, moment);
-  if (environment?.oval.kind !== 'global-oval') return null;
+  return environment ? ovalFromEnvironment(environment, star) : null;
+}
+
+export function ovalFromEnvironment(environment: BodyEnvironment, star: Vector3): OwnGlobe | null {
+  if (environment.kind !== 'world' || environment.oval.kind !== 'global-oval') return null;
   const { field, oval } = environment;
   const hydrogen = oval.airSpecies === 'hydrogen';
   return {

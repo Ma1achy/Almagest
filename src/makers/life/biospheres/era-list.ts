@@ -127,9 +127,12 @@ function cladesOf(stage: LifeStage, timeline: EraTimeline): CladeNode[] {
   return clades;
 }
 
+const existsAt = (species: SpeciesRecord, ageGyr: number): boolean =>
+  species.divergedGyr <= ageGyr && (species.extinctGyr === null || ageGyr <= species.extinctGyr);
+
 function listedAt(world: LifeWorld, barriers: BarrierGraph, stage: LifeStage, ageGyr: number): SpeciesRecord[] {
   const imagined = world.imagined > 0, similar = earthLikeness(world), earthOn = world.earthLike ?? (!imagined || similar > 0.35), rank = ERA_ORDER[stage];
-  const alive = (sp: SpeciesRecord) => ERA_ORDER[sp.minEra] <= rank && (sp.extinctGyr === null || ageGyr <= sp.extinctGyr) && ageGyr > 0;
+  const alive = (sp: SpeciesRecord) => ERA_ORDER[sp.minEra] <= rank && existsAt(sp, ageGyr);
   const settled = (sp: SpeciesRecord): SpeciesRecord[] => {
     const home = homeFor(sp, homeRealm(sp) === 'wet' ? barriers.seaRegions : barriers.landRegions);
     return home ? [{ ...sp, regionHome: home.id }] : [];
@@ -153,7 +156,10 @@ function listedAt(world: LifeWorld, barriers: BarrierGraph, stage: LifeStage, ag
       cause: `An Earth line under ${world.gravityMS2.toFixed(1)} m/s2 and ${(world.meanWarmthK - 273.15).toFixed(1)} C`,
     });
   });
-  const strange = imagined ? imaginedBases(world.worldSeed, world.gravityMS2, world.pressurePa, world.starTempK).filter(sp => alive(sp) && draw(sp.seed, 'imagined.present') < world.imagined) : [];
+  const strange = imagined && world.imaginedLand
+    ? imaginedBases(world.worldSeed, world.gravityMS2, world.pressurePa, world.starTempK, world.imaginedLand)
+      .filter(sp => alive(sp) && draw(sp.seed, 'imagined.present') < world.imagined)
+    : [];
   return [...known, ...strange].flatMap(settled).sort((a, b) => a.id < b.id ? -1 : 1);
 }
 
@@ -191,7 +197,7 @@ export function kindsListedByEra(world: LifeWorld, barriers: BarrierGraph, condi
       tables.natives.set(region.id, had);
       return had;
     };
-    const ofRegion = (region: RegionInfo): readonly RegionKind[] => {
+    const reached = (region: RegionInfo): readonly RegionKind[] => {
       const had = tables.regions.get(region.id);
       if (had) return had;
       const listedIds = new Set(tables.listed.map(sp => sp.id)), all = [...tables.listed, ...(region.isSea ? barriers.seaRegions : barriers.landRegions).flatMap(nativesHere)];
@@ -208,8 +214,9 @@ export function kindsListedByEra(world: LifeWorld, barriers: BarrierGraph, condi
       return made;
     };
     return {
-      ageGyr, stage, stageWhy, timeline, earthSimilarity, listed: tables.listed, clades: stage === 'lifeless' ? [] : cladesOf(stage, timeline), ofRegion,
-      find: id => tables.listed.find(sp => sp.id === id) ?? barriers.regions.filter(r => id.includes(`:${r.address}:`)).flatMap(nativesHere).find(sp => sp.id === id),
+      ageGyr, stage, stageWhy, timeline, earthSimilarity, listed: tables.listed, clades: stage === 'lifeless' ? [] : cladesOf(stage, timeline).filter(clade => clade.divergedGyr <= ageGyr),
+      ofRegion: region => reached(region).filter(kind => existsAt(kind.species, ageGyr)),
+      find: id => tables.listed.find(sp => sp.id === id) ?? barriers.regions.filter(r => id.includes(`:${r.address}:`)).flatMap(nativesHere).find(sp => sp.id === id && existsAt(sp, ageGyr)),
     };
   };
   return date => {

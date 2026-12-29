@@ -109,8 +109,8 @@ export class OpenWorlds {
   get held() { return Object.fromEntries(this.worlds.map(([id, world]) => [id, world.held ?? world])); }
 }
 
-export function openPlugs(list: readonly Plug[], universe: WebRequest, wake: () => void) {
-  const { how } = universe, take = facesFor(list, universe);
+export function openPlugs(list: readonly Plug[], universe: WebRequest, wake: () => void, shared?: ReturnType<typeof facesFor>) {
+  const { how } = universe, take = shared ?? facesFor(list, universe);
   return new OpenWorlds({}, { plugs: list.filter(plug => plug.world && isOn(plug, how)),
     host: plug => ({ ...universe, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) });
 }

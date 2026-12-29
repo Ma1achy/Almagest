@@ -30,4 +30,4 @@ function made(r: Ring, radiusM: number, origin?: RingOriginRecord, n = 8192): Ri
   }
   return { name: 'made', km: radiusM / 1e3, sheets: [{ r0: a0, dr, tau, w, dust: new Float64Array(n).fill(thin ? .6 : .04), thick: 0, wDust: tint([.7, .8, .88, .94, 1, 1.02]) }], kind: 0, par: [0, 0, 0, 0], power: bright ? 3.09 : 2.6, surge: .5 };
 }
-export const ringsOf = (r: Ring, radiusM: number, origin?: RingOriginRecord): Rings => r.like ? KNOWN[r.like]() : made(r, radiusM, origin);
+export const ringsOf = (r: Ring & { readonly origin?: RingOriginRecord }, radiusM: number, origin = r.origin): Rings => r.like ? KNOWN[r.like]() : made(r, radiusM, origin);

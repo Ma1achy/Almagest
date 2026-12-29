@@ -4,7 +4,7 @@ import { succeeded, type Result } from '../../../core/result';
 import type { WeatherError } from './faults';
 import { giantWeatherAt } from './giants';
 import { clamp01, dewPointK, saturationMixingRatio } from './math';
-import type { ClimateMean, GiantRecord, WeatherWorld } from './records';
+import type { GiantRecord, WeatherWorld } from './records';
 import type { WeatherOptions, WeatherSample } from './sky/column';
 import { stormVelocityAt } from './sky/fronts';
 import { activeStormsAt } from './sky/storms';
@@ -13,7 +13,6 @@ import { windAt } from './sky/wind';
 export function giantColumnWeatherAt(
   giantRecord: GiantRecord,
   world: WeatherWorld,
-  climate: ClimateMean,
   d: Vector3,
   altitudeM: number,
   moment: Moment,
@@ -21,9 +20,9 @@ export function giantColumnWeatherAt(
   options: WeatherOptions,
 ): Result<WeatherSample, WeatherError> {
   const giant = giantWeatherAt(giantRecord, world, d, altitudeM, moment);
-  const windRes = windAt(world, climate, d, altitudeM, moment, options);
+  const windRes = windAt(world, undefined, d, altitudeM, moment, options);
   if (!windRes.ok) return windRes;
-  const stormsRes = options.storms ? succeeded([...options.storms]) : activeStormsAt(world, climate, moment);
+  const stormsRes = options.storms ? succeeded([...options.storms]) : activeStormsAt(world, undefined, moment);
   if (!stormsRes.ok) return stormsRes;
   const stormOut = stormVelocityAt(world, stormsRes.value, d);
   const qs = saturationMixingRatio(world, giant.temperatureK, giant.pressurePa);
@@ -37,6 +36,7 @@ export function giantColumnWeatherAt(
   if (stormOut.nearestStorm) reasons.push(`Near vortex ${stormOut.nearestStorm.name}`);
 
   return succeeded({
+    vapour: world.vapour, radiusM: world.radiusM, giant: true,
     moment,
     altitudeM,
     pressurePa: giant.pressurePa,
@@ -50,6 +50,7 @@ export function giantColumnWeatherAt(
     wind: windRes.value,
     sky: {
       sheets: giant.cloudDecks.map(deck => ({
+        condensate: deck.condensate,
         baseM: deck.cloudBaseAltitudeM,
         topM: deck.cloudBaseAltitudeM + 8000,
         cover: deck.cover,

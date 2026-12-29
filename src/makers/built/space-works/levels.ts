@@ -178,7 +178,7 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
   let leftKg = availableSystemMassKg, peoplesPowerW = 0;
 
   for (const { body, record } of here) {
-    const now = makersAt(record, at), made = buildStationsForPeople(system, body, record, systemAddress, allowImagined), kept: SpaceWorkRecord[] = [];
+    const now = makersAt(record, at, system.spec.elements), made = buildStationsForPeople(system, body, record, systemAddress, allowImagined), kept: SpaceWorkRecord[] = [];
     if (now) { peoples.push(now); peoplesPowerW += now.totalPowerW; }
     briefs.push(...made.briefs);
     refusals.push(...made.refusals.map(r => ({ item: r.briefId, fault: r.fault })));
@@ -201,7 +201,9 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
         swarmShells.push({ swarmId: work.id, shellIndex: i, addressPrefix: shell.addressPrefix, radiusM: shell.radiusM, inclinationRad: shell.inclinationRad, capacityCollectors: shell.capacityCollectors, builtCollectors: built, activeMassKg: built * shell.singleCollectorMassKg, activePowerW: powerW, activeHeatOutW: powerW, temperatureK: shell.equilibriumTempK });
       }
     }
-    groundSlots.push(...planSystemGroundSlots(system, body, record, kept, great.works, systemAddress, at));
+    const slots = planSystemGroundSlots(system, body, record, kept, great.works, systemAddress, at);
+    if (slots.ok) groundSlots.push(...slots.value);
+    else refusals.push({ item: body.id + ' ground works', fault: slots.error });
   }
 
   const sum = <T>(items: readonly T[], of: (item: T) => number) => items.reduce((n, item) => n + of(item), 0);

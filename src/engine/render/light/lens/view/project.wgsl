@@ -38,7 +38,10 @@ fn slid(l: vec3f, gc: f32) -> vec3f {
 // #sky       for (var s = star_cell[c]; s < star_cell[c + 1u]; s++) {
 // #sky         let S = star_list[s * 2u]; let d = S.xyz - q; let p = dot(d, A); let r = dot(d, B); let u = vec2f(p * bb - r * ab, r * aa - p * ab) / det; let e = dot(u, u);
 // #sky         if (e > 5.0) { continue; }
-// #sky         o += slid(star_list[s * 2u + 1u].xyz * mix(vec3f(1.0), far_veil(S.xyz, S.w), star_list[s * 2u + 1u].w), gc) * exp(-1.6 * e) * (1.6 / 3.14159265);
+// #sky         let foreground = far_light(S.xyz);
+// #sky         if (foreground.whole) {
+// #sky           o += slid(star_list[s * 2u + 1u].xyz * mix(vec3f(1.0), far_veil(S.xyz, S.w), star_list[s * 2u + 1u].w), gc) * exp(-1.6 * e) * (1.6 / 3.14159265);
+// #sky         }
 // #sky       }
 // #sky     }
 // #sky   }

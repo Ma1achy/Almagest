@@ -1,6 +1,7 @@
 import { irradianceWm2 } from '../../../../core/physics/light/stellar';
 import { hoopForceNPerM, inertiaRatio as shellRatio, openLengthM, ringLimitM, ringStressPa, spinRadS } from '../../../../core/physics/dynamics/shell';
-import { collectorAreaM2, faceFluxWm2, radiatorAreaM2 } from '../../../../core/physics/light/panels';
+export { solvePowerSupply, solveRadiatorBalance } from '../../kit/panels';
+export { solvePressureHullWallM } from '../../kit/strain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Inventory } from '../../../../universe/elements';
 import type { SpaceWorkFault } from '../faults';
@@ -12,12 +13,10 @@ import {
 import type { SpinState } from './parts';
 import {
   clampRange,
-  type Kelvin,
   type Kilograms,
   type Metres,
   type Pascals,
   type Ratio,
-  type SquareMetres,
   type Watts,
 } from '../units';
 
@@ -25,75 +24,6 @@ import {
 export function starFluxAtDistanceWm2(starLuminosityW: Watts, distanceM: Metres): number {
   const safeDistM = Math.max(1e6, distanceM);
   return irradianceWm2(starLuminosityW, safeDistM);
-}
-
-// source: src/makers/built/made/rust/src/base/budget.rs two-sided Stefan-Boltzmann radiator flux 2 * eps * sigma * (Trad^4 - Tsink^4)
-export function solveRadiatorBalance(
-  totalHeatInW: Watts,
-  preferredRadiatorK: Kelvin,
-  sinkTempK: Kelvin,
-): Result<{ readonly areaM2: SquareMetres; readonly radiatorTempK: Kelvin; readonly heatOutW: Watts }, SpaceWorkFault> {
-  if (totalHeatInW < 0 || !Number.isFinite(totalHeatInW)) {
-    return failed({ kind: 'invalid-parameter', name: 'totalHeatInW', value: totalHeatInW });
-  }
-  const radiatorTempK = Math.max(preferredRadiatorK, sinkTempK + 28);
-  const twoSidedFluxWm2 = 2 * faceFluxWm2(radiatorTempK, sinkTempK);
-  if (twoSidedFluxWm2 <= 0) {
-    return failed({ kind: 'sink-too-warm', radiatorK: radiatorTempK, sinkK: sinkTempK });
-  }
-  const areaM2 = radiatorAreaM2(totalHeatInW, radiatorTempK, sinkTempK);
-  const heatOutW = areaM2 * twoSidedFluxWm2;
-  return succeeded({ areaM2, radiatorTempK, heatOutW });
-}
-
-// source: src/makers/built/made/rust/src/base/budget.rs solar cell sizing with 0.85 eclipse battery efficiency and 0.88 ageing factor
-export function solvePowerSupply(
-  electricalLoadW: Watts,
-  starFluxWm2: number,
-  eclipseShare: Ratio,
-  cellEfficiency: Ratio,
-): {
-  readonly useNuclearReactor: boolean;
-  readonly collectorAreaM2: SquareMetres;
-  readonly powerOutW: Watts;
-  readonly reactorMassKg: Kilograms;
-  readonly reactorThermalWasteW: Watts;
-} {
-  const shade = clampRange(eclipseShare, 0, 1);
-  const efficiency = clampRange(cellEfficiency, 0.08, 0.6);
-  const effectiveCellFluxWm2 = shade === 1 || starFluxWm2 <= 0 ? 0 : 1 / collectorAreaM2(1, starFluxWm2, shade, efficiency);
-  if (effectiveCellFluxWm2 < 22) {
-    const reactorThermalW = electricalLoadW * 3.0;
-    const reactorWasteW = reactorThermalW - electricalLoadW;
-    const reactorMassKg = Math.max(180, electricalLoadW / 420);
-    return {
-      useNuclearReactor: true,
-      collectorAreaM2: 0,
-      powerOutW: electricalLoadW,
-      reactorMassKg,
-      reactorThermalWasteW: reactorWasteW,
-    };
-  }
-  const areaM2 = collectorAreaM2(electricalLoadW, starFluxWm2, shade, efficiency);
-  return {
-    useNuclearReactor: false,
-    collectorAreaM2: areaM2,
-    powerOutW: electricalLoadW,
-    reactorMassKg: 0,
-    reactorThermalWasteW: 0,
-  };
-}
-
-// source: thin-walled cylinder / sphere hoop stress sigma = P * r / t (sphere P * r / (2 t)), minimum gauge 2.5 mm for micrometeoroid puncture
-export function solvePressureHullWallM(
-  pressurePa: Pascals,
-  radiusM: Metres,
-  spherical: boolean,
-  material: StructuralMaterial,
-): Metres {
-  const tensionNPerM = hoopForceNPerM(Math.max(0, pressurePa), Math.max(0.5, radiusM), spherical ? 2 : 1);
-  const stressWallM = tensionNPerM / material.workingStressPa;
-  return Math.max(0.0025, stressWallM);
 }
 
 // source: Johnson & Holbrow 1977, NASA SP-413: 4500 kg/m2 keeps a town as safe as Earth for life; the shares for shorter stays are OURS
@@ -160,7 +90,7 @@ export function solveSpinHabitatLaw(
       elements,
       allowImagined,
     ) ?? bestMaterialForTension(techLevel, elements, allowImagined);
-    if (stronger.id !== material.id && stronger.workingStressPa > material.workingStressPa) {
+    if (stronger && stronger.id !== material.id && stronger.workingStressPa > material.workingStressPa) {
       mended.push(`upgraded spin-ring material from ${material.id} to ${stronger.id} for hoop stress`);
       material = stronger;
       ownWeightStressPa = ringStressPa(material.densityKgM3, targetGravityMs2, radiusM);

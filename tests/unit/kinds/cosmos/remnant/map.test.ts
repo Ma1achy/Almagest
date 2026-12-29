@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { slopPlaces } from '../../../../../tools/checks/slop/index.mjs';
-import { octDecode } from '../../../../../src/makers/cosmos/galaxy/physics/nebular/octa';
+import { octDecode } from '../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { packShell, walkShell } from '../../../../../src/kinds/cosmos/remnant/reference';
 
 it('holds the handwritten shell reference to the checks for ordinary source', () => {

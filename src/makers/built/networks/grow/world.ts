@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
+import { placeKey, placeParts } from '../../../../universe/address/place-key';
 import { clampUnit } from '../../settlements/units';
 import type { WorldCivilisation } from '../../settlements/world';
 import { choosePeopleNetSuite, type PeopleNetChoice } from '../choice';
@@ -91,8 +92,11 @@ export function buildWorldInfrastructure(
     options.cutIds,
   );
 
-  const parentPrefix = worldCiv.causes.bodyAddress.split('/').slice(0, -1).join('/');
-  const systemAddress = options.space?.works.systemAddress ?? (parentPrefix || `${worldCiv.causes.bodyAddress}/system`);
+  const { bodyAddress } = worldCiv.causes;
+  const parts = placeParts(bodyAddress);
+  const parentPrefix = bodyAddress.split('/').slice(0, -1).join('/');
+  const starAddress = parts.ok && parts.value.star ? placeKey({ galaxy: parts.value.galaxy, star: parts.value.star }) : undefined;
+  const systemAddress = options.space?.works.systemAddress ?? starAddress ?? (parentPrefix || `${bodyAddress}/system`);
 
   const system = buildSystemInfrastructure(
     systemAddress,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepChanges } from '../../../../src/app/change-db';
+import { keepChanges } from '../../../../src/app/storage/changes';
 import type { ChangeDb, Kept } from '../../../../src/names/change/keeper';
 import { ChangeShelf } from '../../../../src/names/change/shelf';
 import { packSave, unpackSave, buildSave } from '../../../../src/names/saving/write';

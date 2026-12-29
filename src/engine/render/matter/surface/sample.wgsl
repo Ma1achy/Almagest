@@ -22,22 +22,40 @@ struct SurfaceSample {
   shine: vec3f,
   scattered: vec3f,
   incident: Incident,
+  moreGrey: vec3f,
 }
 
+var<private> worldAcrossM: vec3f;
+var<private> worldDownM: vec3f;
+fn orientPixel(basis: mat3x3f) {
+  pixelAcrossM = inBasis(basis, worldAcrossM);
+  pixelDownM = inBasis(basis, worldDownM);
+}
+fn inBasis(basis: mat3x3f, direction: vec3f) -> vec3f {
+  return vec3f(dot(direction, basis[0]), dot(direction, basis[1]), dot(direction, basis[2]));
+}
 fn surfaceSample(row: u32, pointM: vec3f, shape: vec3f, eye: vec3f, footprintM: f32, cause: Cause, placement: f32, light: Incident) -> SurfaceSample {
-  let recipe = unpack_material(row);
+  let basis = mat3x3f(vec3f(1,0,0), vec3f(0,1,0), vec3f(0,0,1));
+  return surfaceIn(unpack_material(row), pointM, shape, eye, footprintM, cause, placement, light, basis);
+}
+fn surfaceIn(recipe: MaterialRow, pointM: vec3f, shape: vec3f, eye: vec3f, footprintM: f32, cause: Cause, placement: f32, light: Incident, basis: mat3x3f) -> SurfaceSample {
   reliefSlope2 = 0.0;
-  let young = mat_young(recipe, pointM, shape, footprintM, cause);
+  let young = mat_young(recipe, pointM, inBasis(basis, shape), footprintM, cause);
   let lost = reliefSlope2;
-  let matter = mat_aged(recipe, young, pointM, footprintM, cause);
-  let skin = matter_skin(matter);
+  let aged = mat_aged(recipe, young, pointM, footprintM, cause);
+  var matter = surfaceMaterial(recipe, pointM, inBasis(basis, shape), footprintM, aged);
+  matter.n = basis * matter.n;
+  return lightMatter(recipe, matter, matter_skin(matter), shape, eye, footprintM, cause, placement, light, lost);
+}
+
+fn lightMatter(recipe: MaterialRow, matter: Matter, skin: Skin, shape: vec3f, eye: vec3f, footprintM: f32, cause: Cause, placement: f32, light: Incident, lost: f32) -> SurfaceSample {
   let glow = matter_warm(skin, matter.kelvin) + matter_lamp(matter);
   let beam = light.direct * (1.0 - light.shadow);
   reflectedSun = vec3f(0.0);
   let direct = beam * matter_sun(skin, light.sun, light.angularRadiusRad, eye);
   let shine = beam * reflectedSun;
   let scattered = matter_sky(skin, light.sky, eye);
-  return SurfaceSample(recipe, matter, skin, shape, eye, cause, placement, footprintM, lost, glow, direct, shine, scattered, light);
+  return SurfaceSample(recipe, matter, skin, shape, eye, cause, placement, footprintM, lost, glow, direct, shine, scattered, light, vec3f(0.0));
 }
 
 fn exposed(s: SurfaceSample, light: vec3f) -> vec3f {
@@ -49,6 +67,16 @@ fn layerReading(row: u32) -> vec4f {
   if row == NO_ROW { return numberReading(-1.0); }
   let part = substance_row(row);
   return colourReading(part.sent + part.mirror);
+}
+fn greyCard(shape: vec3f) -> Skin {
+  // source: photographic 18 percent grey card, ideal matte reflector
+  var grey: Skin;
+  grey.n = shape;
+  grey.sent = vec3f(0.18);
+  grey.clear = 1.0;
+  grey.rough = 1.0;
+  grey.open = 1.0;
+  return grey;
 }
 fn materialReading(s: SurfaceSample, channel: u32) -> vec4f {
   let r = s.recipe;
@@ -90,18 +118,12 @@ fn materialReading(s: SurfaceSample, channel: u32) -> vec4f {
     case GREY_LIGHT: {
       let grey = vec3f(rec709_luma(light.direct));
       let sun = matter_sun(skin, light.sun, light.angularRadiusRad, s.eye);
-      return lightReading(s, grey * (1.0 - light.shadow) * sun + matter_sky(skin, vec3f(rec709_luma(light.sky)), s.eye) + s.glow);
+      return lightReading(s, s.moreGrey + grey * (1.0 - light.shadow) * sun + matter_sky(skin, vec3f(rec709_luma(light.sky)), s.eye) + s.glow);
     }
     case GREY_MATERIAL: {
-      // source: photographic 18 percent grey card, ideal matte reflector
-      var grey: Skin;
-      grey.n = s.shape;
-      grey.sent = vec3f(0.18);
-      grey.clear = 1.0;
-      grey.rough = 1.0;
-      grey.open = 1.0;
+      let grey = greyCard(s.shape);
       let sun = matter_sun(grey, light.sun, light.angularRadiusRad, s.eye);
-      return lightReading(s, light.direct * (1.0 - light.shadow) * sun + matter_sky(grey, light.sky, s.eye));
+      return lightReading(s, s.moreGrey + light.direct * (1.0 - light.shadow) * sun + matter_sky(grey, light.sky, s.eye));
     }
     default: { return numberReading(-1.0); }
   }

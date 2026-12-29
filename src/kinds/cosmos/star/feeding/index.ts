@@ -1,6 +1,6 @@
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
-import type { FeedingLook } from '../../../../universe/systems/stars/feeding-look';
+import type { FeedingLook } from '../../../../universe/systems/stars/feeding/look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
 import { Table } from '../../../../core/memory/table';
 import type { Jobs, JobSource } from '../../../../engine/run/jobs/queue';

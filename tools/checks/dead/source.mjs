@@ -161,6 +161,10 @@ export function source(file, text, files) {
           && !ts.isDeleteExpression(parent)) reads.add(key);
     }
     if (ts.isObjectBindingPattern(n)) for (const key of members(n)) reads.add(key);
+    if (ts.isTemplateExpression(n)) {
+      const whole = n.head.text + n.templateSpans.map(s => ' ' + s.literal.text).join('');
+      if (whole.includes('(')) strings.add(whole);
+    }
     if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
       if (n.text.length < 300 || n.text.includes('(')) strings.add(n.text);
       if (!file.startsWith('src/') && !n.text.includes('*') && /\.(?:wgsl|wasm|bin|json|ts)$/.test(n.text)) add(n.text, [], 'read');

@@ -1,4 +1,7 @@
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
+import type { ForecastRequest } from '../engine/run/level/forecast';
+import type { WorkPort } from '../engine/run/memory/port';
+import { connectShelf, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
@@ -31,6 +34,7 @@ export class BareSelection {
   private focus?: string;
   private changeMarks: readonly ChangeMark[] = [];
   private previous?: BareAnswer;
+  private selectionId = 0;
   private told?: FlatStars;
 
   constructor(public ground: FlatBodies | undefined, public worlds: OpenWorlds | undefined, public views: FieldViews | undefined, readonly around: OpenUniverse) {}
@@ -44,9 +48,16 @@ export class BareSelection {
     return ownerBytes({ workerRows: out, universe: around.held, bodies: [scenes, this.supplied], workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
   }
 
-  select(data: BareRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
+  select(data: BareRequest & ForecastRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
     const { camera, debug, frames, address, time } = data;
-    if (data.font) this.out = new FlatScene(data.font);
+    if (data.font) {
+      this.out = new FlatScene(data.font);
+      this.told = undefined;
+      if (this.previous) for (const held of this.around.held) {
+        if (held && 'sent' in held && held.sent && 'tree' in held) held.tree.noteSent(held.sent, 0, 0, true);
+      }
+    }
+    this.out.litStars = !!data.litStars;
     this.scenes.clear();
     for (const [id, scene] of this.supplied) {
       if (scene.time !== time || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
@@ -54,6 +65,10 @@ export class BareSelection {
     if (data.bodies !== undefined) {
       this.focus = data.bodies?.frame.id;
       if (data.bodies) this.supplied.set(data.bodies.frame.id, data.bodies);
+    }
+    if (data.ahead && this.supplied.size) {
+      data = { ...data, ahead: data.ahead.flatMap(view => view.bodies ? [view] :
+        Array.from(this.supplied.values(), bodies => ({ ...view, bodies }))) };
     }
     if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
     const { out, around, scene: bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
@@ -73,9 +88,9 @@ export class BareSelection {
     views?.begin(data, bodies);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead);
-    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look || debug.items);
-    ground?.end();
+    ground?.begin(data.ahead, data.nowS);
+    const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items);
+    ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search);
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
     const { widest, visited } = selection, { tree, stats } = widest ?? {};
@@ -90,7 +105,7 @@ export class BareSelection {
       const space = out.space(frames.scene);
       this.overlay?.(out, space, debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
       web.finish?.();
-      reading.bytes = out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
+      reading.bytes = out.soil.bytes + out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
     };
     return { reading, tree, stats, visited, open: selection.open, late: reading.late.length, groundLate: ground?.late ?? 0, error: reading.faults.join('\n'),
       count: worlds?.count ?? 0, patches: ground?.patches ?? 0, galaxies: web.drawnMarks, standsFor: web.standsFor, web,
@@ -98,11 +113,12 @@ export class BareSelection {
   }
 
   private stands(data: BareRequest, last: BareAnswer) {
-    return !(last.coarse || last.error || last.late || data.font || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
+    return !(last.coarse || data.picture && !last.reading.made || last.error || last.late || data.font || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
       data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
-  answer(data: BareRequest, coarse = false, timeFault?: DarkTime) {
+  answer(data: BareRequest & WorkPort, coarse = false, timeFault?: DarkTime) {
+    if (data.shelfPort) connectShelf(data.shelfPort, !!data.savedWork, data.workState);
     const start = profileMs(), last = this.previous;
     if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
@@ -110,12 +126,15 @@ export class BareSelection {
     }
     const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
     finish();
+    const workMs = existingWork()?.shown();
     const transfer: ArrayBuffer[] = [], { out } = this;
     const addressed = open.find(g => g.galaxy.address === data.address);
     const stars = addressed?.stars instanceof FlatStars ? addressed.stars : undefined;
     const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
+    reading.selectionId = ++this.selectionId;
     const edits = out.take(transfer);
+    if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const starStats = addressed?.stats;
     const dynamic = stars && (fresh || starStats?.splatsChanged) ?
@@ -127,7 +146,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: profileMs() - start };

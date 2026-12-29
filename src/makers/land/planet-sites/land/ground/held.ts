@@ -1,14 +1,14 @@
 import { hypot, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { CELLS, DEEPEST, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import type { Page } from '../pack';
 export interface GroundPatch { heightM: Float64Array; shares: Float32Array; waters: Float32Array }
 import { PAINTED } from '../paint';
 import { listOf, type Land } from './relief';
 import type { Soil } from '../../../../../core/physics/matter/substances/land-light';
 
-const MOST = 600 * STORE * STORE, ROOMY = .9 * MOST, DEEP = 21;
+const MOST = 600 * STORE * STORE, ROOMY = .9 * MOST;
 interface Held {
   mid: number;
   h: Float32Array;
@@ -25,11 +25,17 @@ const grounds = new BoundedMap<string, Map<number, Held>>(12), samples = new Wea
 export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
 export let heldCount = 0;
 const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
-const POW21 = two(21), POW42 = two(42);
-const place = (p: At) => ((p.face * 32 + p.level) * POW21 + p.i) * POW21 + p.j;
+// source: six faces times the geometric sum of 4^k for k below the level, ending below 2^53 at level 25
+const first = (level: number) => 2 * (two(2 * level) - 1);
+const place = ({ face, level, i, j }: At) => first(level) + (face * two(level) + i) * two(level) + j;
 const SOILS = CELLS / 4 + 1;
-const isFace = (k: number) => k % (32 * POW42) === 0;
-const placed = (name: number): At => ({ face: Math.floor(name / (32 * POW42)), level: Math.floor(name / POW42) % 32, i: Math.floor(name / POW21) % POW21, j: name % POW21 });
+const isFace = (key: number) => key < first(1);
+function placed(name: number): At {
+  let level = DEEPEST;
+  while (level > 0 && first(level) > name) level--;
+  const local = name - first(level), side = two(level);
+  return { face: Math.floor(local / (side * side)), level, i: Math.floor(local / side) % side, j: local % side };
+}
 function widthsAway(name: number, from: Vector3) {
   const { face, level, i, j } = placed(name), middle = direction(face, nodeAt(level, (i + .5) * CELLS), nodeAt(level, (j + .5) * CELLS));
   return hypot(middle[0] - from[0], middle[1] - from[1], middle[2] - from[2]) * two(level);
@@ -49,7 +55,7 @@ function makeRoom(all: Map<number, Held>, much: number) {
 }
 
 export function holdPage(land: Land, radiusM: number, at: At, page: Page | GroundPatch): void {
-  if (at.level > DEEP) return;
+  if (at.level > DEEPEST) return;
   const key = keyOf(land, radiusM), name = place(at), one = 'heightM' in page ? ofPatch(land, radiusM, at, page) : ofPage(land, radiusM, at, page);
   const all = grounds.getOrMake(key, () => new Map());
   const had = all.get(name);
@@ -92,7 +98,7 @@ function finest(key: string, d: Vector3): { found: Held; x: number; y: number } 
   const all = grounds.get(key), { face, u, v } = faceOf(d); if (!all) return null;
   feet.set(all, d);
   let found: Held | undefined, x = 0, y = 0;
-  for (let level = 0; level <= DEEP; level++) {
+  for (let level = 0; level <= DEEPEST; level++) {
     const n = two(level), X = (u + 1) / 2 * n, Y = (v + 1) / 2 * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), at = place({ face, level, i, j }), p = all.get(at);
     if (p) { found = p; x = (X - i) * p.cells + p.edge; y = (Y - j) * p.cells + p.edge; }
   }

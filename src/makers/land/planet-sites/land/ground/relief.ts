@@ -1,16 +1,25 @@
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
-import { acos, asin, atan2, exp, hypot, log2, positivePower, pow, pow2, tanh, two } from '../../../../../core/math/det';
+import { exp, hypot, log2, pow, pow2, tanh, two } from '../../../../../core/math/det';
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from '../craters';
-import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
+import { add, clamp, cross, dot, fbm, hash4, len, lost, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import type { Substance } from '../spectra';
 import { climateOf, lies, weathered, type Weathered } from '../weathered';
 import { globeLevel } from '../../../../life/alien/sites/globe';
-import { broaden, lieOf, type PlacedLand } from '../../made/placed';
+import { lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';
-import { showsStrewn, strew, type Strewn } from '../../made/strewn';
+import { stampPatchCraters } from '../../../terrain/craters-stamp';
+import { impactTrace } from '../../../terrain/landforms/impact';
+import { FIELDS, RELIEF_FIELDS, plateRelief } from '../../../terrain/landforms/plate-relief';
+import { heightForms } from '../../../terrain/landforms/causes';
+import type { HeightForm } from '../../../terrain/landforms/gives';
+import type { Skin, Surface } from './skin';
+import { compose } from './compose';
+import type { PlacedPassage } from '../../../terrain/landforms/water/channels/passage';
+import type { Edits } from './edits';
+import type { Strewn } from '../../made/strewn';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
 import { madeHeights } from '../../made/page';
@@ -21,9 +30,11 @@ import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/stuff';
 
 export interface SmallLand { body: SmallBody; stuff: Stuff }
 
-export interface Land { crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
+export interface Land { skins?: readonly Skin[]; passages?: readonly PlacedPassage[]; edits?: Edits; crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
 export interface SmallWorldState { body: SmallBody; stuff: Stuff; form: Form; far: (d: Vector3) => number; fastFar: (d: Vector3) => number; topM: number; bottomM: number }
 export interface World extends Omit<Land, 'made' | 'inside' | 'small'> {
+  traces?: import('./traces').Traces;
+  changeM?: (direction: Vector3) => number;
   inside: Inside;
   made?: MadeWorld;
   placed?: { lie: Lie; level: number };
@@ -106,49 +117,10 @@ function settled(w: World): World {
   return w;
 }
 
-const RELIEF_FIELDS = { h: 0, relief: 1, age: 2, sand: 3, rift: 4, low: 5 }, FIELDS = 6;
-const SHIELD_CAP = pow(0.86, 0.85), TWO32 = two(32);
-
-const warp = (d: Vector3, f: number, a: number, s: number): Vector3 => {
-  const q = scale(d, f), o: Vector3 = [0, 0, 0];
-  for (let i = 0, k = 1; i < 3; i++, k *= 2) {
-    o[0] += noise(q[0] * k, q[1] * k, q[2] * k, s + i) / k;
-    o[1] += noise(q[0] * k + 31, q[1] * k, q[2] * k, s + 7 + i) / k;
-    o[2] += noise(q[0] * k, q[1] * k + 17, q[2] * k, s + 13 + i) / k;
-  }
-  return unit(add(d, scale(o, a)));
-};
-
-function macro(w: World, d: Vector3, o: Float64Array, i: number): void {
-  const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
-  const small = Math.min(1, w.radiusM / 2.5e5);
-  const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);
-  let h = (mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01)) * small;
-  let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
-  let bulge = 0;
-  for (const v of w.inside.swells) { const sw = acos(clamp(dot(d, v.at), -1, 1)) / v.wide, b = exp(-(sw * sw)); h += v.high * b * small; bulge = Math.max(bulge, b); }
-  age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
-  for (const v of w.inside.shields) {
-    const t = acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
-    if (t > 1.25) continue;
-    const oneMinusT = 1 - t, up = 0.5 * (oneMinusT + Math.sqrt(oneMinusT * oneMinusT + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * positivePower(up, 0.85), pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
-    h += (Math.min(cone, v.height * SHIELD_CAP) - pit) * small; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
-  }
-  let cut = 0; const r = w.inside.rift;
-  if (r) {
-    const along = atan2(dot(d, r.ahead), dot(d, r.from)), off = asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
-    const half = r.wide * smooth(r.begins, r.begins + 0.25, along) * smooth(r.ends, r.closes, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
-    cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
-    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along) * small; age = mix(age, exposure(0.7), cut);
-    relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
-  }
-  o[i] = h; o[i + RELIEF_FIELDS.relief] = relief; o[i + RELIEF_FIELDS.age] = age; o[i + RELIEF_FIELDS.rift] = cut; o[i + RELIEF_FIELDS.low] = low;
-  o[i + RELIEF_FIELDS.sand] = 0.9 * smooth(0.75, 1.9, 0.6 * n(9, 59) + 0.6 * n(34, 60) + 0.4 * n(110, 61) + 0.28 * n(330, 62) + 1.2 * cut);
-}
-
-const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+const TWO32 = two(32);
 
 export interface Sheet {
+  skin?: Surface;
   x0: number; y0: number; nx: number; ny: number;
   h: Float64Array;
   lost: Float32Array; age: Float32Array; fresh: Float32Array; m: Float64Array;
@@ -176,7 +148,7 @@ function drawn(p: Vector3, to: Vector3, l0: number, H: number, texel: number, se
 }
 const WAKE = 9, WAKES = 8000;
 
-const BLOCK = 9, COARSE = 8;
+const BLOCK = 9;
 interface Round { texel: number; c: Vector3; r: number; craters: Crater[]; behind: Crater[] }
 const near = (k: Crater, c: Vector3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
 function cratersRound(w: World, texel: number, c: Vector3, r: number): Round {
@@ -202,42 +174,57 @@ function cratersOf(w: World, texel: number, c: Vector3, r: number): Pick<Round, 
   return { craters: round.craters.filter(touches), behind: round.behind.filter(k => k.within === undefined || touches(k)) };
 }
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  const s = wild(w, face, level, x0, y0, nx, ny);
-  if (w.strewn && showsStrewn(w.radiusM, level)) strew(w.strewn, w.seed, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h);
-  if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h, (s as Partial<LivingSheet>).water);
-  return s;
+  const trace = w.traces && { index: w.traces.index, forms: [] as HeightForm[], impact: impactTrace(stamp) };
+  const out = compose(w, face, level, wild(w, face, level, x0, y0, nx, ny, trace));
+  if (w.traces && trace) w.traces.forms.push(...heightForms([...trace.impact.forms(), ...trace.forms]));
+  return out;
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
-  if (!w.living || w.made || w.strewn || w.placed || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
+  if (!w.living || w.made || w.strewn || w.placed || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
   const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
   return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
 }
-function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  if (w.small) return smallSheet(w, w.small, face, level, x0, y0, nx, ny);
+function onShape(w: World, s: SmallWorldState, texel: number, at: (x: number, y: number) => Vector3,
+  { x0, y0, nx, ny }: Sheet) {
+  const R = w.radiusM;
+  const surfAt = (x: number, y: number) => { const d = at(x, y); return scale(d, s.far(d)); };
+  const mid = surfAt(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2);
+  let rad = texel;
+  for (const [dx, dy] of [[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]]) {
+    rad = Math.max(rad, len(add(surfAt(x0 + dx!, y0 + dy!), scale(mid, -1))));
+  }
+  const oldest = exposure(Math.min(4.1, s.body.ageGyr));
+  const craters: Crater[] = [];
+  const maxD = 0.25 * R;
+  if (2 * texel < maxD) {
+    gather(mid, rad * 1.15, R, oldest, w.law, w.seed + 901, Math.max(2 * texel, 0.05), craters, REACH, s.fastFar);
+    for (let i = craters.length - 1; i >= 0; i--) if (2 * craters[i]!.R > maxD) craters.splice(i, 1);
+    craters.sort((a, b) => b.R - a.R || a.id - b.id);
+  }
+  const roughScale = Math.min(R * 0.015, Math.max(0.25, R * 0.008 * (0.4 + s.form.blocks)));
+  return { craters, oldest, roughScale, shape: s };
+}
+
+interface GroundTrace {
+  readonly index: number;
+  readonly forms: HeightForm[];
+  readonly impact: ReturnType<typeof impactTrace<Ground>>;
+}
+
+function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number, trace?: GroundTrace): Sheet {
   if (w.made) return madeHeights(w.made, face, level, x0, y0, nx, ny);
   if (w.living) return livingSheet(w.living, face, level, x0, y0, nx, ny);
   const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
-  if (texel * CELLS > R / 160) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) macro(w, at(x0 + x, y0 + y), out.m, (y * nx + x) * FIELDS);
-  else {
-    const gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, kx = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, ky = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy, g = new Float64Array(kx * ky * FIELDS);
-    for (let y = 0; y < ky; y++) for (let x = 0; x < kx; x++) macro(w, at((gx + x) * COARSE, (gy + y) * COARSE), g, (y * kx + x) * FIELDS);
-    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-      const X = (x0 + x) / COARSE, Y = (y0 + y) / COARSE, a = Math.floor(X), b = Math.floor(Y), wx = cubic(X - a), wy = cubic(Y - b), o = (y * nx + x) * FIELDS;
-      for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) {
-        const z = wx[p]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + p - 1) * FIELDS;
-        for (let k = 0; k < FIELDS; k++) out.m[o + k]! += z * g[i + k]!;
-      }
-      for (const k of [RELIEF_FIELDS.relief, RELIEF_FIELDS.age, RELIEF_FIELDS.sand, RELIEF_FIELDS.rift]) out.m[o + k] = Math.max(out.m[o + k]!, 0);
-    }
-  }
+  const body = w.small && onShape(w, w.small, texel, at, out);
+  if (!body) plateRelief(w, out, texel, at, trace);
   const reach = (x: number, y: number, wx: number, wy: number) => {
     const c = scale(at(x + wx / 2, y + wy / 2), R);
     let r = 0;
     for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
     return { c, r: 1.02 * r };
   };
-  const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = cratersOf(w, texel, all.c, all.r);
+  const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = body ? { craters: body.craters, behind: [] } : cratersOf(w, texel, all.c, all.r);
   const tails: { k: Crater; to: Vector3; side: Vector3; long: number }[] = [];
   for (const k of behind) if (k.left > 0.2 && len(add(k.c, scale(all.c, -1))) < all.r + WAKE * k.R) {
     const c = unit(k.c), blows = wind(c, w.seed), to = unit(blows), u = hash4(k.id | 0, 1, 1, w.seed) / TWO32;
@@ -246,20 +233,28 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
   const broadly = tape && new Float64Array(n), cratered = tape && new Float64Array(n);
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
-    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
+    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = body ? craters : craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
-      const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y), p = scale(d, R), age = out.m[o + RELIEF_FIELDS.age]!, rough = out.m[o + RELIEF_FIELDS.relief]!;
+      const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y);
+      const radiusM = body ? body.shape.far(d) : R;
+      if (body) {
+        out.m[o] = radiusM - R;
+        out.m[o + RELIEF_FIELDS.relief] = 0.4 + body.shape.form.blocks;
+        out.m[o + RELIEF_FIELDS.age] = body.oldest;
+      }
+      const p = scale(d, radiusM), age = out.m[o + RELIEF_FIELDS.age]!, rough = out.m[o + RELIEF_FIELDS.relief]!;
       lost.v = 0;
       const g: Ground = { h: 0, n1: age, fresh: 0, rubble: 0, cover: [] };
-      for (const k of some) {
-        const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
-        if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, age);
-      }
+      stampPatchCraters(some, p, texel, g, age, trace?.index === i ? trace.impact.stamp : stamp);
       if (broadly) { broadly[i] = out.m[o]!; cratered![i] = out.m[o]! + g.h; }
-      const small = Math.min(1, R / 2.5e5);
-      out.h[i] = out.m[o]! + g.h + (ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01)) * small;
+      const fine = body
+        ? fbm(p, Math.max(R * 0.08, 2), body.roughScale, 0.78, texel, w.seed + 130, 0.01)
+        : (ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40)
+          + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01)) * Math.min(1, R / 2.5e5);
+      const heightM = out.m[o]! + g.h + fine;
+      out.h[i] = body ? Math.max(heightM, -0.95 * R) : heightM;
       out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
-      out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = g.rubble;
+      out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = body ? sat(Math.max(g.rubble, body.shape.form.blocks)) : g.rubble;
       let clear = 1, dry = 1;
       for (const { k, to, side, long } of blown) {
         const q = scale(add(p, scale(k.c, -1)), 1 / k.R), s = dot(q, to), t = dot(q, side), r = hypot(s, t);
@@ -273,9 +268,9 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   }
   if (tape) {
     const rough = (values: Float64Array) => ({ kind: 'height' as const, width: nx, height: ny, values });
-    tape.step('plates: highlands, swells, rift', { inside: w.inside }, { height: broadly }, rough(broadly!));
+    tape.step(body ? 'shape' : 'plates: highlands, swells, rift', body ? body.shape.form : { inside: w.inside }, { height: broadly }, rough(broadly!));
     tape.step('craters', { gathered: craters.length, oldestGyr: w.oldestGyr, law: w.law }, { height: cratered }, rough(cratered!));
-    tape.step('wear: ridges, fine relief and wind', { tails: tails.length }, { height: out.h, sand: out.held, wake: out.wake }, rough(out.h.slice()));
+    tape.step(body ? 'wear: fine relief' : 'wear: ridges, fine relief and wind', { tails: tails.length }, { height: out.h, sand: out.held, wake: out.wake }, rough(out.h.slice()));
   }
   return out;
 }
@@ -301,47 +296,6 @@ export interface Matter {
 }
 const LIES = new Float64Array(4);
 const below = (x: number) => 1 / (1 + exp(-1.7 * x));
-
-function smallSheet(w: World, s: SmallWorldState, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  const n = nx * ny, R = w.radiusM, texel = texelM(R, level);
-  const out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
-  const at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
-  const surfAt = (x: number, y: number) => { const d = at(x, y); return scale(d, s.far(d)); };
-  const mid = surfAt(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2);
-  let rad = texel;
-  for (const [dx, dy] of [[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]]) {
-    rad = Math.max(rad, len(add(surfAt(x0 + dx!, y0 + dy!), scale(mid, -1))));
-  }
-  const oldest = exposure(Math.min(4.1, s.body.ageGyr));
-  const craters: Crater[] = [];
-  const maxD = 0.25 * R;
-  if (2 * texel < maxD) {
-    gather(mid, rad * 1.15, R, oldest, w.law, w.seed + 901, Math.max(2 * texel, 0.05), craters, REACH, s.fastFar);
-    for (let i = craters.length - 1; i >= 0; i--) if (2 * craters[i]!.R > maxD) craters.splice(i, 1);
-    craters.sort((a, b) => b.R - a.R || a.id - b.id);
-  }
-  const roughScale = Math.min(R * 0.015, Math.max(0.25, R * 0.008 * (0.4 + s.form.blocks)));
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y), r0 = s.far(d), p = scale(d, r0);
-    lost.v = 0;
-    const g: Ground = { h: 0, n1: oldest, fresh: 0, rubble: 0, cover: [] };
-    for (const k of craters) {
-      const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
-      if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, oldest);
-    }
-    const fine = fbm(p, Math.max(R * 0.08, 2), roughScale, 0.78, texel, w.seed + 130, 0.01);
-    const baseH = r0 - R;
-    out.m[o] = baseH;
-    out.m[o + RELIEF_FIELDS.relief] = 0.4 + s.form.blocks;
-    out.m[o + RELIEF_FIELDS.age] = oldest;
-    out.h[i] = Math.max(baseH + g.h + fine, -0.95 * R);
-    out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
-    out.age[i] = g.n1;
-    out.fresh[i] = sat(g.fresh);
-    out.rubble[i] = sat(Math.max(g.rubble, s.form.blocks));
-  }
-  return out;
-}
 
 export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3, texel: number, out: Matter): void {
   if (w.living) return livingMatter(w.living, d, s as LivingSheet, i, rise, texel, out);

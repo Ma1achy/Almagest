@@ -7,6 +7,7 @@ import { infection } from './spread/infection';
 import type { Phase, Stage } from './rules';
 import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './growth/spread';
 import type { Vec3 } from './growth/surface-noise';
+import type { Origin } from '../../../universe/web/origins';
 
 export interface StarLifeOriginInfo { readonly originSeed: number; readonly fromStarSeed: number | null; readonly stepsFromOrigin: number; readonly isHomeBalance: boolean }
 export interface StarLifeSourceWorldInfo { readonly index: number; readonly id: string; readonly orbitAu: number; readonly atmosphericCarbonKg: number }
@@ -80,8 +81,8 @@ export function assembleStarLifeFace({ host, suitability, arrival, moment, letha
   };
 }
 
-export function starLifeFaceAt(ask: StarSpreadAsk): Result<StarLifeFace, SpreadFault> {
-  const lethalNitrogenBar = ask.lethalNitrogenBar ?? DEFAULT_HUNTER_LETHAL_N2_BAR, arrival = spreadToStarAt({ ...ask, lethalNitrogenBar });
+export function starLifeFaceAt(ask: StarSpreadAsk, origins?: readonly Origin[]): Result<StarLifeFace, SpreadFault> {
+  const lethalNitrogenBar = ask.lethalNitrogenBar ?? DEFAULT_HUNTER_LETHAL_N2_BAR, arrival = spreadToStarAt({ ...ask, lethalNitrogenBar }, origins);
   if (!arrival.ok) return arrival;
   return succeeded(assembleStarLifeFace({ host: ask.host, suitability: evaluateHostSuitability(ask.host, ask.how, lethalNitrogenBar), arrival: arrival.value, moment: ask.moment, lethalNitrogenBar }));
 }

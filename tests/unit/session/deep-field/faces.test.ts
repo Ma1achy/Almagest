@@ -47,9 +47,19 @@ it('reads an aged planet and its interior and magnetic field through the same bi
   const solid = at.value.system.bodies.find(body => body.kind === 'planet' && body.make === 'rock');
   expect(solid).toBeDefined();
   if (!solid) return;
-  const ground = await crust.value.of({ address: placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: solid.id }), moment });
+  const solidAddress = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: solid.id });
+  const [ground, tileCrust] = await Promise.all([
+    crust.value.of({ address: solidAddress, moment }),
+    crust.value.of({ address: solidAddress + '>ground 0/0/0/0', moment }),
+  ]);
+  expect(tileCrust).toBe(ground);
   expect(ground.ok).toBe(true);
   if (!ground.ok) return;
+  expect(ground.value.surface).toMatchObject({
+    radiusM: solid.radius,
+    land: { seed: expect.any(Number) },
+    weathering: { p: solid.air, T: solid.warmth, age: 5.6e9, heat: expect.any(Number) },
+  });
   expect(ground.value.at({ direction: [1, 0, 0], cellM: 1000 })).toMatchObject({ ok: true, value: { heatWm2: expect.any(Number) } });
   expect(ground.value.at({ direction: [0, 0, 0], cellM: 1000 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });

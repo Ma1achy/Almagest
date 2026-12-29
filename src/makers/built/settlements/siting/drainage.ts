@@ -91,7 +91,7 @@ export function boxBlur(input: Float32Array, size: number, radius: number): Floa
 }
 
 export function multiSourceDistance(seedCells: readonly number[], size: number, stepM: Metres): Float32Array {
-  const dist = new Float32Array(size * size).fill(1e9);
+  const dist = new Float32Array(size * size).fill(Infinity);
   const heap = new MinHeap(Math.max(256, seedCells.length * 2));
   for (const idx of seedCells) {
     dist[idx] = 0;

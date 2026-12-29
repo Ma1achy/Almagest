@@ -3,13 +3,21 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { FlatScene } from './scene';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
 
-export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number | ((at: number) => number)) {
+export const GROUND_SIDE = 4;
+
+export function gridFaces(side: number, triangle: (a: number, b: number, c: number, square: number) => void) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const a = y * (side + 1) + x, b = a + side + 1;
-    const ink = typeof colour === 'number' ? colour : colour(a);
-    out.triangle(frame, points[a]!, points[a + 1]!, points[b]!, ink);
-    out.triangle(frame, points[b]!, points[a + 1]!, points[b + 1]!, ink);
+    triangle(a, a + 1, b, a);
+    triangle(b, a + 1, b + 1, a);
   }
+}
+
+export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number | ((at: number) => number)) {
+  gridFaces(side, (a, b, c, square) => {
+    const ink = typeof colour === 'number' ? colour : colour(square);
+    out.triangle(frame, points[a]!, points[b]!, points[c]!, ink);
+  });
 }
 
 export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number) {

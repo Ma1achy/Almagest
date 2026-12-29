@@ -1,14 +1,15 @@
+import { stampPatchCraters } from '../craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mad, mix, noise, sat, scale, shown, smooth, unit } from '../../surfaces/core.ts';
 import { type Crater, type Ground, basins, gather, lostCraterSlope, stamp } from './craters.ts';
 import { type Node } from '../../surfaces/network.ts';
-import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, stampPatchCraters, warpLinks } from '../../surfaces/relief/height-parts.ts';
+import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from '../../surfaces/relief/height-parts.ts';
 import { WORLD_FIELDS, FIELDS, type World, macro, prepare, relief } from './worlds.ts';
 
 export const HEIGHT_CHANNELS = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5 } as const;
 export const CHANNELS = 6;
 export interface Out { h: number; c: Float64Array }
 
-const big = new Map<World, Crater[]>();
+const big = new WeakMap<World, Crater[]>();
 const riverOf = makeRiverCache(macro);
 
 function dunes(p: Vector3, wind: Vector3, l: number, texel: number, seed: number, lee = 0.62): number {

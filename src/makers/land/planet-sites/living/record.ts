@@ -1,8 +1,9 @@
+import { liftOf, wet } from '../wet';
 import type { ClimateSky } from '../../climate';
 import { nitrogen, seaAir, type Gases } from '../../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../../universe/systems/record';
-import { exp, hypot, log10, whole } from '../../../../core/math/det';
+import { exp, hypot, whole } from '../../../../core/math/det';
 import { childOf, draw } from '../../../../core/random/chain';
 import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 import type { Water } from './water';
@@ -45,7 +46,7 @@ export interface Planet {
   rivers?: boolean;
 }
 
-export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * log10(p.pressure / 101325);
+export { wet, liftOf };
 
 export function molar(g: Gases): number {
   const n2 = nitrogen(g);
@@ -72,7 +73,7 @@ export function airOf(p: Planet): Air | undefined {
 }
 export const DROWNED_KM = -0.06;
 export const wetGround = (l: { planet?: Planet }) => !!l.planet && wet(l.planet);
-export const landOf = (p: Planet) => p.giant ? undefined : { ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
+export const landOf = (p: Planet, field = 0) => p.giant ? undefined : { ...liftOf(p, field), ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
 export interface BodyLike { mix?: import('../../../../universe/systems/air/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number;   still?: boolean }
 export interface Past { world: number; star: number; light: number }

@@ -1,3 +1,4 @@
+import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
@@ -68,7 +69,12 @@ export class FlatHost implements Host<FlatFrame> {
   readonly name = 'flat';
   readonly picture = new Hosts<FlatFrame>();
   matter?: PictureMatter;
+  readonly light = new FrameLight();
+  onPicture?: () => void;
   private prepared?: FlatFrame;
+  private revision = -1;
+  private refresh = false;
+  private readonly wake = () => { this.refresh = true; this.redraw(); this.onPicture?.(); };
   private readonly visible = new BareLayers();
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
   readonly needs = ['scene', 'camera', 'frames', 'force'] as const;
@@ -145,15 +151,17 @@ export class FlatHost implements Host<FlatFrame> {
     this.view.update(camera, frames, scene.spaces);
     if (this.look) this.seen = { camera, frames };
     const views = this.view.rows;
-    let changed = this.visible.update(frame.reading) || this.webMarks.revision !== this.seenWebRevision || this.webMarks.count + scene.marks.count !== stats.marks
-      || force || resize || this.redirected || views.changed;
+    const overlay = this.visible.update(frame.reading) || this.webMarks.revision !== this.seenWebRevision || this.webMarks.count + scene.marks.count !== stats.marks
+      || force || resize || this.redirected;
+    let changed = views.changed || this.refresh;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
-    if (this.picture.readings.length) {
-      const previous = this.picture.ready;
-      this.picture.prepare({ ...frame, material: this.matter?.begin() });
-      changed ||= previous || this.picture.ready;
-    }
-    if (!changed) { stats.written = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    changed ||= scene.spectra.changed;
+    const guests = this.picture.readings.length > 0;
+    const previousReading = this.prepared?.reading;
+    const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&
+      this.prepared?.scene === scene && previousReading?.selectionId === frame.reading.selectionId);
+    if (guests && (frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
+    if (!changed && !overlay) { stats.written = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
     for (let i = 0; i < kinds.length; i++) if (scene.groups[i]!.bytes > limit) {
@@ -183,7 +191,18 @@ export class FlatHost implements Host<FlatFrame> {
         ],
       });
     }
-    this.prepared = frame;
+    if (guests && changed) {
+      this.revision = this.light.revision;
+      this.refresh = false;
+      const vertices = this.groups[0]!.buffer;
+      const surface = frame.surface ?? (scene.patches.count && vertices && this.picture.needs('surface')
+        ? this.light.pass(vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
+      const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
+      frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
+      this.picture.prepare(frame);
+      this.prepared = frame;
+    }
+    scene.spectra.clean();
     this.seenWebRevision = this.webMarks.revision;
     stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
@@ -228,6 +247,8 @@ export class FlatHost implements Host<FlatFrame> {
     const passes = this.visible.catalogue ? Math.max(1, this.webMarks.passCount) : 1;
     time?.begin(passes);
     let pass = attach.begin(encoder, 0, passes, time), n = 0;
+    this.visible.covered = [];
+    this.visible.points = [];
     if (this.picture.readings.length) {
       this.picture.draw({ ...this.prepared!, pass, views: this.camera.buffer, bindMatter: this.matter?.forPass(pass) }, upTo, host => {
         n++;
@@ -244,17 +265,17 @@ export class FlatHost implements Host<FlatFrame> {
         n++;
         told?.({ name: 'Catalogue marks ' + p, rows });
       }
-      const first = this.visible.first(i), count = scene.groups[i]!.count - first;
-      if (count <= 0 || n >= upTo) continue;
-      pass.setPipeline(this.pipes[i]!);
-      pass.setBindGroup(0, this.groups[i]!.group!);
-      if (kinds[i]![1] === 'triangle-strip') {
-        if (first) pass.draw(4, count, 0, first);
-        else pass.draw(4, count);
-      } else if (first) pass.draw(count, 1, first);
-      else pass.draw(count);
-      n++;
-      told?.({ name: kinds[i]![0], rows: count });
+      if (n >= upTo) continue;
+      const rows = this.visible.uncovered(i, scene.groups[i]!.count, (count, first) => {
+        pass.setPipeline(this.pipes[i]!);
+        pass.setBindGroup(0, this.groups[i]!.group!);
+        if (kinds[i]![1] === 'triangle-strip') {
+          if (first) pass.draw(4, count, 0, first);
+          else pass.draw(4, count);
+        } else if (first) pass.draw(count, 1, first);
+        else pass.draw(count);
+      });
+      if (rows) { n++; told?.({ name: kinds[i]![0], rows }); }
     }
     pass.end();
   }
@@ -266,7 +287,7 @@ export class FlatHost implements Host<FlatFrame> {
     const encoder = this.device.createCommandEncoder(), draws: Draw[] = [];
     this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
     const all = this.picture.readings.filter(row => row.drawn).length + (this.visible.catalogue ? this.webMarks.passCount : 0)
-      + scene.groups.filter((rows, i) => rows.count > this.visible.first(i)).length;
+      + scene.groups.filter((rows, i) => this.visible.uncovered(i, rows.count, () => undefined) > 0).length;
     if (upTo >= all && this.seen) this.look?.encode(encoder, colour, scene, this.canvas.width, this.canvas.height, this.seen.camera, this.seen.frames, false);
     this.device.queue.submit([encoder.finish()]);
     return draws;

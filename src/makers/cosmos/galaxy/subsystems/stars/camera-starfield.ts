@@ -9,7 +9,7 @@ import { galaxyScale } from '../../scene/units';
 import { smoothstep01 } from '../galaxy-field';
 import { proceduralShare } from '../../scene/stellar/solar-neighbourhood';
 import { compactStars } from './starfield/points';
-import { StarfieldCells } from './starfield/cells';
+import { ProjectedCells } from './starfield/tree/projection';
 import type { CameraStarfieldStats } from './starfield/stats';
 
 export type { CameraStarfieldStats } from './starfield/stats';
@@ -18,7 +18,7 @@ export { hangsOnBirths } from './starfield/draws';
 export * from './starfield/catalogue';
 export { stellarLevels } from './star-cells';
 
-export class CameraStarfieldRefiner extends StarfieldCells {
+export class CameraStarfieldRefiner extends ProjectedCells {
 
   updateDynamicOctree(
     sight: StellarView,
@@ -98,7 +98,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
     const kpcPerUnit = this.ctx.params.solarNeighbourhood ? galaxyScale(this.ctx.params) : 0;
     visitCells(view, (window, ix, iy, iz, key53, owner) => {
       const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe, coverage } = window;
-      const { block, sourceAnchors, hit } = this.getOrGenerateOctreeCell(level, ix, iy, iz, cs, key53);
+      const { block, sourceAnchors, hit } = this.visibleCell(level, ix, iy, iz, cs, key53);
       if (hit) hits++;
       else misses++;
 

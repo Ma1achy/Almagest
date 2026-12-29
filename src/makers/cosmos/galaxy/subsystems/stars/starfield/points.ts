@@ -4,6 +4,9 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word, packHalf2x16AsU32 } from '../../../typ
 import { smoothstep01 } from '../../galaxy-field';
 import { invSoftplusF32, SplatBufferWriter } from '../../writer';
 
+export const splatLum1e6LsunR = (logAmp: number) => logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+export const lightOf = (logAmp: number) => logAmp <= -22 ? 0 : splatLum1e6LsunR(logAmp);
+
 export const EMPTY_CELL_F32 = new Float32Array(0);
 
 export function stellarAgeLogYears(ageLogYears: number, elapsedMyr: number): number | undefined {
@@ -37,10 +40,9 @@ export function compactStars(
   const scores = new Float64Array(written);
   for (let i = 0; i < written; i++) {
     const o = i * stride;
-    const a = records[o + Word.log_amp]!;
-    if (a <= -22) continue;
+    const lum = lightOf(records[o + Word.log_amp]!);
+    if (!lum) continue;
     const dx = records[o]! - eyeX, dy = records[o+1]! - eyeY, dz = records[o+2]! - eyeZ;
-    const lum = a > 20 ? a : Math.log1p(Math.exp(a));
     scores[i] = weights[weightStartIdx+i]! * lum / Math.max(nearClip*nearClip, dx*dx + dy*dy + dz*dz);
   }
   const floor = scores.slice().sort()[written - maxDynamicSlots - 1]!;

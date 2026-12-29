@@ -16,7 +16,7 @@ export function galaxyPicture(galaxies: OpenGalaxies, request: BareRequest, bodi
   const resolves = radiusPx > OPEN_PX;
   const axes = galaxies.prepare(address, resolves ? radiusPx : undefined);
   if (!axes.ok) return { request, time: axes };
-  const { frame, params, epoch } = resolves ? galaxies.shown(address)! : { ...axes.value, epoch: galaxies.epoch };
+  const { frame, params, epoch } = resolves ? galaxies.shown(address)! : axes.value;
   const time: GalaxyTime = succeeded({ frame, params, epoch });
   const ahead = bound && frame !== axes.value.frame ? positionAt(axes.value.frame, [0, 0, 0]) : undefined;
   if (samePlacement(frames.scene, frame)) return { request, time, ahead };

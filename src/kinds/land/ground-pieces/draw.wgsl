@@ -38,16 +38,23 @@ fn ground_pieces_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let one = ground_pieces_piece_read(it.pieces + h.part * PIECE_WORDS);
   let n = normalize(h.n);
   let p = turned(h.p - one.at, vec4f(-one.turn.xyz, one.turn.w));
+  // source: cloud/rivers-lakes draw.rs (path)
+  let damp = select(0.95 * (1.0 - smoothstep(0.02, 0.16, one.over + dot(h.p - one.at, it.up) - 0.05 * wave3(h.p * 3.0, 55u).w)), -one.over / 1e5, one.over < -1000.0);
+  if (all.keyed != 0u) {
+    let local = normalize(turned(n, vec4f(-one.turn.xyz, one.turn.w)));
+    var m = mat_at(all.mat, p, local, fp, Cause(h.edge, h.own, dot(n, it.up), 0.0));
+    m.n = turned(m.n, one.turn);
+    m.wet = max(m.wet, damp);
+    return m;
+  }
   let tone = 2.0 * h.own - 1.0;
   var c = vec3f(h.uv, h.edge);
   c *= c;
   let lies = clamp(all.dust.w * 1.3 * smoothstep(0.35, 0.95, dot(n, it.up) + 0.25 * wave3(p * 7.0, one.shape).w), 0.0, 1.0) * 0.95;
   c = mix(c, all.dust.rgb, lies) * (1.0 + 0.13 * tone) * vec3f(1.0 + 0.035 * tone, 1.0, 1.0 - 0.05 * tone);
-  // source: cloud/rivers-lakes draw.rs (path)
-  let damp = select(0.95 * (1.0 - smoothstep(0.02, 0.16, one.over + dot(h.p - one.at, it.up) - 0.05 * wave3(h.p * 3.0, 55u).w)), -one.over / 1e5, one.over < -1000.0);
   let all_three = c.r + c.g + c.b;
   let most = max(all_three, 1.0);
   let g = bumps(p, 0.05 * (1.0 - lies), 0.04 * one.size, fp, one.shape & 0x7fffu);
   let back = turned(g.xyz, one.turn);
-  return Matter(MAKER_COLOURS, vec4f(c, max(1.0 - all_three, 0.0)) / most, bend(n, back), min(sqrt(0.09 + g.w) / (1.0 - 0.7 * damp), 1.0), 0.0, most, 1.0, damp, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
+  return Matter(unpack_material(all.mat).sub, vec4f(c, max(1.0 - all_three, 0.0)) / most, bend(n, back), min(sqrt(0.09 + g.w) / (1.0 - 0.7 * damp), 1.0), 0.0, most, 1.0, damp, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
 }

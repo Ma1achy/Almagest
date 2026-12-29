@@ -1,7 +1,13 @@
 import type { ClimateSample } from './sample';
+import type { ClimateSky } from './sky';
+import type { ClimateMean } from '../weather/records';
 import type { Answer, Spot } from '../../../universe/address/faces';
 
-export interface Climate { at(spot: Spot): Answer<ClimateSample> }
+export interface Climate {
+  readonly sky: ClimateSky;
+  readonly forcing: ClimateMean;
+  at(spot: Spot): Answer<ClimateSample>;
+}
 
 declare module '../../../universe/address/faces' {
   interface Faces { readonly climate: Face<Climate> }

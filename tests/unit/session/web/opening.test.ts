@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import { FlatView } from '../../../../src/engine/render/debug-picture/view';

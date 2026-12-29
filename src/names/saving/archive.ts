@@ -19,6 +19,7 @@ export const MAX_PACKED_SAVE_BYTES = 16 * 1024 * 1024;
 const STARTS = ['spiral', 'barred', 'elliptical', 'cluster', 'void'] as const;
 const COMMON_KEYS = [...KINDS, ...LAW_KEYS] as const;
 const UNKNOWN_WORLD = 255;
+const SYSTEM_SETTINGS = 1 << 6;
 const OPS: readonly ChangeOp[] = ['set', 'add', 'remove'];
 
 export function packSave(save: UniverseSave): Uint8Array {
@@ -34,7 +35,8 @@ export function packSave(save: UniverseSave): Uint8Array {
     if (k === 'imagined' || k === 'peoples') return v ? [[idx, v] as const] : [];
     return v !== undefined ? [[idx, v] as const] : [];
   });
-  const flags = (save.start ? 1 : 0) | (save.name ? 2 : 0) | (commonEntries.length ? 4 : 0)
+  const systems = Object.entries(how.systems ?? {});
+  const flags = (systems.length ? SYSTEM_SETTINGS : 0) | (save.start ? 1 : 0) | (save.name ? 2 : 0) | (commonEntries.length ? 4 : 0)
     | (save.view ? 8 : 0) | (save.changes.length ? 16 : 0) | (save.tiles.length ? 32 : 0);
   w.u8(flags);
   w.u32(save.seed);
@@ -44,6 +46,10 @@ export function packSave(save: UniverseSave): Uint8Array {
   if (commonEntries.length) {
     w.u8(commonEntries.length);
     for (const [idx, v] of commonEntries) { w.u8(idx); w.f64(v); }
+  }
+  if (systems.length) {
+    w.varint(systems.length);
+    for (const [key, value] of systems) { w.str(key); w.f64(value); }
   }
   if (save.view) w.str(JSON.stringify(save.view));
 
@@ -166,6 +172,16 @@ function unpackBody(bytes: Uint8Array): UniverseSave | null {
       raw[key] = r.f64();
     }
     setCommon(common, commonIn(raw));
+  }
+  if (flags & SYSTEM_SETTINGS) {
+    const count = r.varint(), entries = new Map<string, number>();
+    if (count > r.left) return null;
+    for (let i = 0; i < count; i++) {
+      const key = r.str(r.left), value = r.f64();
+      if (!Number.isFinite(value) || entries.has(key)) return null;
+      entries.set(key, value);
+    }
+    setCommon(common, commonIn({ ...common, systems: Object.fromEntries(entries) }));
   }
   let saveView: SaveView | undefined;
   if (flags & 8) {

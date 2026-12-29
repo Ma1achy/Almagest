@@ -68,13 +68,24 @@ describe('short jobs behind long ones', () => {
     expect(of('short')[0]! - each).toBe(AHEAD_MS / 10);
     jobs.stop();
   });
+  it('leaves no unsliced guesses queued and runs the same work on visible demand', () => {
+    const { jobs, of } = crewed(4);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(long);
+    expect(jobs.active).toBe(0);
+    jobs.ask(long, 'cell', 1, 5);
+    jobs.begin(long);
+    expect(of('long')).toEqual([1]);
+    jobs.stop();
+  });
   it('leaves makers empty for the long jobs that are due, however much ground waits', async () => {
     const { jobs, of, sent, reply } = crewed(4);
     for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 9);
     jobs.begin(short);
     expect(of('short').every(n => n === each)).toBe(true);
-    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
-    jobs.begin(long);
+    const sliced = { id: long.id, jobs: { cell: { ...long.jobs.cell, *steps() { yield; return {}; } } } };
+    for (let i = 0; i < 8; i++) jobs.ask(sliced, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(sliced);
     for (let round = 0; round < 3 * each; round++) {
       sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } });
       await later();

@@ -39,7 +39,7 @@ export function causalRingsOf(system: StarSystem, moment: Moment, currentAgeMyr:
     const moons = system.bodies
       .filter(m => m.kind === 'moon' && m.about === planet.id && m.orbit && !m.twin)
       .sort((a, b) => a.orbit!.a - b.orbit!.a);
-    const final = whole.bodies.find(b => b.id === planet.id) ?? planet;
+    const final = whole.bodies.find(b => b.id === planet.id && b.ring) ?? planet;
     const { cause } = ringOrigin(whole, final);
     const formedMyr = ringFormedMyr(whole, final);
     if (currentAgeMyr < formedMyr) continue;

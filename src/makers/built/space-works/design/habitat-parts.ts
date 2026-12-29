@@ -1,3 +1,5 @@
+import { installationYears } from './parts';
+import { jointRating, shellStressPa } from '../../kit/strain';
 import { succeeded, type Result } from '../../../../core/result';
 import type { SpaceWorkFault } from '../faults';
 import type { SpaceDesignBase } from './bases';
@@ -59,7 +61,6 @@ export function buildHabitatParts(
 
   const parts: WorkPart[] = [];
   let order = 0;
-  const stepYears = (idx: number, total: number) => (buildDurationYears * idx) / Math.max(1, total);
 
   const spinRadiusRaw =
     (readBodyPath(base.body, 'need.radius') as number | undefined) ??
@@ -72,7 +73,7 @@ export function buildHabitatParts(
 
   let spinState: SpinState | undefined;
   const roomVolumeM3 = Math.max(
-    base.family === 'instrument' ? 6 : 24,
+    base.provisions.minimumRoomM3,
     crew * people.roomPerPersonM3 * (designLifeYears > 5 ? 1.8 : 1.0) + farmAreaM2 * 2.6,
   );
 
@@ -130,17 +131,14 @@ export function buildHabitatParts(
       workingStressPa: spinState.hoopStressPa,
       strengthLimitPa: spinState.materialLimitPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(2, 8),
+      addedAtYears: installationYears(buildDurationYears, 2),
       joints: [
         {
           id: 'joint-spin-truss',
           toPartId: 'truss-0',
           style: people.joinStyle,
-          loadN: spinSolved.value.shellMassKg * 0.02 * spinState.rimGravityMs2 + 5000,
-          capacityN: Math.max(
-            spinSolved.value.material.workingStressPa * 0.04,
-            (spinSolved.value.shellMassKg * 0.02 * spinState.rimGravityMs2 + 5000) * 1.8,
-          ),
+          ...jointRating(spinSolved.value.shellMassKg * 0.02 * spinState.rimGravityMs2 + 5000,
+            spinSolved.value.material.workingStressPa, 0.04),
         },
       ],
     });
@@ -167,7 +165,7 @@ export function buildHabitatParts(
           ? roomVolumeM3 * 1000
           : (roomVolumeM3 * pressurePa) / (287.05 * 293)
         : 0;
-    const workingStressPa = ((spherical ? 0.5 : 1) * pressurePa * modRadiusM) / wallM;
+    const workingStressPa = shellStressPa(pressurePa, modRadiusM, spherical, wallM);
 
     parts.push({
       id: 'hull-0',
@@ -193,14 +191,13 @@ export function buildHabitatParts(
       workingStressPa,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(1, 8),
+      addedAtYears: installationYears(buildDurationYears, 1),
       joints: [
         {
           id: 'joint-hull-truss',
           toPartId: 'truss-0',
           style: people.joinStyle,
-          loadN: Math.max(1200, dryHullKg * 0.05),
-          capacityN: Math.max(hullMaterial.workingStressPa * 0.02, Math.max(1200, dryHullKg * 0.05) * 1.8),
+          ...jointRating(Math.max(1200, dryHullKg * 0.05), hullMaterial.workingStressPa, 0.02),
         },
       ],
     });
@@ -230,7 +227,7 @@ export function buildHabitatParts(
       areaM2: farmAreaM2,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(4, 8),
+      addedAtYears: installationYears(buildDurationYears, 4),
       joints: [
         {
           id: 'joint-farm-truss',
@@ -279,7 +276,7 @@ export function buildHabitatParts(
         areaM2: refugeAreaM2,
         strengthLimitPa: shieldMaterial.workingStressPa,
         installedOrder: ++order,
-        addedAtYears: stepYears(3, 8),
+        addedAtYears: installationYears(buildDurationYears, 3),
         joints: [],
       });
     }

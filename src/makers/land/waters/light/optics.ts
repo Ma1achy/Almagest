@@ -51,6 +51,9 @@ export function bandWavelengthNm(index: number): number {
 
 export { fresnelMirrorShare };
 
+export const liquidLightShare = (cosine: number, index: number, iceTransmission: number): number =>
+  (1 - fresnelMirrorShare(cosine, index)) * iceTransmission;
+
 export { blackbodyLuminanceCdM2 };
 
 // source: open-sea and coastal bio-optical constituents, src/makers/land/planet-sites/living/water.ts waterOf & byShore
@@ -163,7 +166,7 @@ export function opticsAtDepth(
   const z = Math.max(0, depthM);
   const cosAir = clamp(starCosineZenith, 0, 1);
   const surfaceTransmit = cosAir > 0
-    ? (1 - fresnelMirrorShare(cosAir, liquid.refractiveIndex)) * iceLightTransmissionShare
+    ? liquidLightShare(cosAir, liquid.refractiveIndex, iceLightTransmissionShare)
     : 0.04 * iceLightTransmissionShare;
   const sinInWaterSq = (1 - cosAir * cosAir) / (liquid.refractiveIndex * liquid.refractiveIndex);
   const cosInWater = Math.sqrt(Math.max(0.18, 1 - sinInWaterSq));

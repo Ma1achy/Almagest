@@ -1,19 +1,21 @@
 import { solarLuminosityW } from '../core/physics/constants';
+import { failed, succeeded } from '../core/result';
+import type { Answer } from '../universe/address/faces';
 import { rootOf, systemOf } from '../journey/worlds/bodies';
 import type { System } from '../journey/worlds/system';
 import { add, angle, dot, len, scale, sub, unit, type Vector3 } from '../core/math/vec';
 import type { Moment } from '../universe/time/clock';
 import { AU, bodyOf, luminosity, type StarSystem } from '../universe/systems/record';
-import { airMass, usualHaze, usualSeeing } from './sky/air';
+import { airMass, usualSeeing } from './sky/air';
 import { seesStar } from './eye';
 import type { Gear } from './gear';
 import { SUNLIGHT, blackBody, clamp, dex, log10, ofMagnitude, surfaceMagnitude, type Spectrum } from './light';
 import { starSignal, type Exposure } from './measure';
-import { night, type Night } from './sky/night';
+import type { Night } from './sky/night';
 import type { Horizontal } from './sky/ephemeris';
+import { worldNight, type SkyModel } from './sky/world';
 
-const DEG = Math.PI / 180, SUN_W = solarLuminosityW, SUN_V = -26.74, MOON_V = -12.74;
-const BEHIND = [60, 45] as const;
+const DEG = Math.PI / 180, SUN_W = solarLuminosityW, SUN_V = -26.74;
 export const lambert = (a: number) => (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
 type Degrees = number;
 type Radians = number;
@@ -33,7 +35,7 @@ export interface Spot { world: string; lat: Radians; lon: Radians; heightM: numb
 
 export class Sky {
   readonly sys: System;
-  constructor(private readonly s: StarSystem, now: Moment, readonly spot: Spot, private readonly albedo: (id: string) => number = () => .2) { this.sys = systemOf(s, now); }
+  constructor(private readonly s: StarSystem, now: Moment, readonly spot: Spot, private readonly albedo: (id: string) => number = () => .2, private readonly model?: SkyModel) { this.sys = systemOf(s, now); }
   private stand(t: number) { const { world, lat, lon, heightM } = this.spot, r = this.sys.spot(world, lat, lon, heightM, t).r, up = unit(r), z = this.sys.ground(world, t).z, flat = add(z, up, -dot(z, up)), north = len(flat) > 1e-9 ? unit(flat) : unit(add([1, 0, 0], up, -up[0])); return { r, up, north, east: [north[1] * up[2] - north[2] * up[1], north[2] * up[0] - north[0] * up[2], north[0] * up[1] - north[1] * up[0]] as Vector3 }; }
   lamps(t: number): Lamp[] {
     const e = this.stand(t), root = rootOf(this.sys), here = this.sys.from(root, this.spot.world, t).r, eye = add(here, e.r), suns = this.s.bodies.filter(b => b.kind === 'star').map(b => ({ at: this.sys.from(root, b.id, t).r, light: luminosity(b) / SUN_W }));
@@ -46,12 +48,9 @@ export class Sky {
     });
   }
   get air(): Share { return clamp((bodyOf(this.s, this.spot.world)?.air ?? 0) / 101325, 0, 1); }
-  at(t: number, haze = 1): { night: Night; lamps: Lamp[] } {
-    const lamps = this.lamps(t), suns = lamps.filter(l => l.sun), sun = suns.reduce((a, b) => b.v - Math.max(-9, b.altDeg) * .5 < a.v - Math.max(-9, a.altDeg) * .5 ? b : a), up = lamps.filter(l => !l.sun && l.altDeg > -.8).sort((a, b) => a.v - b.v)[0], air = this.air;
-    const same = air > 1e-6 ? -7996 * Math.log((bodyOf(this.s, this.spot.world)!.air || 1) / 101325) : 1.2e5, lit = up ? (1 + Math.cos(up.phaseDeg * DEG)) / 2 : 0;
-    const full = up ? up.v + 2.5 * log10(Math.max(1e-6, lambert(up.phaseDeg * DEG))) : 99, pole = sun;
-    return { lamps, night: night({ place: { latDeg: 0, lonDeg: 0, heightM: same }, jd: 2461400, air: { heightM: same, haze: air > .001 ? usualHaze(Math.max(0, this.spot.heightM)) * haze : 0 }, ours: { sun, moon: up ? { altDeg: up.altDeg, azDeg: up.azDeg, phaseDeg: up.phaseDeg, lit } : null, moonGain: up ? dex(-.4 * (full - MOON_V)) : 0, air, stars: BEHIND,
-      from: h => { const away = apart(h, pole); return { sunDeg: away, planeDeg: 0 }; } } }) };
+  at(t: number, haze = 1): { night: Answer<Night>; lamps: Lamp[] } {
+    const lamps = this.lamps(t), pressurePa = bodyOf(this.s, this.spot.world)?.air ?? 0;
+    return { lamps, night: worldNight(lamps, pressurePa, this.spot.heightM, haze, this.model) };
   }
 }
 export function apart(a: Horizontal, b: Horizontal): Degrees {
@@ -63,13 +62,21 @@ export const skyV = (n: Night, l: Lamp) => surfaceMagnitude(n.toward({ altDeg: M
 const dimmed = (n: Night, l: Lamp) => l.v + 1.0857 * n.depths.all[23]! * airMass(Math.max(.5, l.altDeg));
 export type Seen = 'Below the horizon' | 'Too faint' | 'Faint' | 'Seen';
 export function byEye(n: Night, l: Lamp): Seen { if (l.altDeg < -l.wide / 2) return 'Below the horizon'; const { sight } = seesStar(skyV(n, l), dimmed(n, l)); return sight === 'plain' ? 'Seen' : sight === 'faint' ? 'Faint' : 'Too faint'; }
-export function byCamera(sky: Sky, t: number, id: string, g: Gear, e: Exposure): [number, number] | null {
-  const of = (haze: number, worse: number) => {
-    const { night: n, lamps } = sky.at(t, haze), l = lamps.find(x => x.id === id)!; if (l.altDeg < 0) return 0;
+export function byCamera(sky: Sky, t: number, id: string, g: Gear, e: Exposure): Answer<[number, number] | null> {
+  const of = (haze: number, worse: number): Answer<number> => {
+    const { night, lamps } = sky.at(t, haze);
+    if (!night.ok) return night;
+    const n = night.value, l = lamps.find(x => x.id === id);
+    if (!l) return failed({ kind: 'nothing-there', address: id, what: 'lamp' });
+    if (l.altDeg < 0) return succeeded(0);
     const light: Spectrum = ofMagnitude(l.sun ? blackBody(l.kelvin) : SUNLIGHT, dimmed(n, l)), pixel = g.sensor.pixelUm * 1e-6 / g.optics.focalM / DEG * 3600, blur = Math.max(1.4, (sky.air > .001 ? usualSeeing(Math.max(0, sky.spot.heightM)) * worse : 0) / pixel, l.wide * 3600 / pixel);
-    return starSignal(g, light, 2.266 * blur * blur, { sky: n.toward({ altDeg: Math.max(.5, l.altDeg), azDeg: l.azDeg }).all }, e).ratio;
+    return succeeded(starSignal(g, light, 2.266 * blur * blur, { sky: n.toward({ altDeg: Math.max(.5, l.altDeg), azDeg: l.azDeg }).all }, e).ratio);
   };
-  const a = of(2, 1.6), b = of(.6, .8); return b > 0 ? [Math.min(a, b), Math.max(a, b)] : null;
+  const a = of(2, 1.6);
+  if (!a.ok) return a;
+  const b = of(.6, .8);
+  if (!b.ok) return b;
+  return succeeded(b.value > 0 ? [Math.min(a.value, b.value), Math.max(a.value, b.value)] : null);
 }
 export interface Hour { t: number; sunAlt: number; moonAlt: number; alt: number;   worth: number }
 export interface NightPlan {
@@ -80,17 +87,21 @@ export interface NightPlan {
   moonrise?: Seconds;
   best?: Seconds;
 }
-export function plan(sky: Sky, id: string | null, points = 72): NightPlan | null {
-  const day = Math.abs(sky.sys.get(sky.spot.world).day ?? 0); if (!day || !Number.isFinite(day)) return null;
+export function plan(sky: Sky, id: string | null, points = 72): Answer<NightPlan | null> {
+  if (!Number.isSafeInteger(points) || points < 2) return failed({ kind: 'outside-law', law: 'night plan', says: 'Choose at least two sample times.' });
+  const day = Math.abs(sky.sys.get(sky.spot.world).day ?? 0); if (!day || !Number.isFinite(day)) return succeeded(null);
   const sunAlt = (t: number) => Math.max(...sky.lamps(t).filter(l => l.sun).map(l => l.altDeg)), n = 96, step = day / n; let from: number | undefined, to: number | undefined;
   if (sunAlt(0) < 0) for (let i = 1; i <= 2 * n; i++) if (sunAlt(-i * step) >= 0) { from = -i * step; break; }
   for (let i = from === undefined ? 0 : 1; i <= 3 * n; i++) { const a = sunAlt(i * step); if (from === undefined ? a < 0 : a >= 0) { if (from === undefined) from = i * step; else { to = i * step; break; } } }
-  if (from === undefined || to === undefined) return null;
-  const hours = Array.from({ length: points }, (_, i): Hour => {
-    const t = from + (to - from) * i / (points - 1), { night: q, lamps } = sky.at(t), l = lamps.find(x => x.id === id), moon = lamps.filter(x => !x.sun && x.id !== id && x.v < -4).sort((a, b) => a.v - b.v)[0];
-    return { t, sunAlt: q.sunAlt, moonAlt: moon?.altDeg ?? -90, alt: l?.altDeg ?? -90, worth: l && l.altDeg > 5 ? dex(-.4 * (dimmed(q, l) - skyV(q, l) / 2)) : 0 };
-  });
+  if (from === undefined || to === undefined) return succeeded(null);
+  const hours: Hour[] = [];
+  for (let i = 0; i < points; i++) {
+    const t = from + (to - from) * i / (points - 1), { night, lamps } = sky.at(t);
+    if (!night.ok) return night;
+    const q = night.value, l = lamps.find(x => x.id === id), moon = lamps.filter(x => !x.sun && x.id !== id && x.v < -4).sort((a, b) => a.v - b.v)[0];
+    hours.push({ t, sunAlt: q.sunAlt, moonAlt: moon?.altDeg ?? -90, alt: l?.altDeg ?? -90, worth: l && l.altDeg > 5 ? dex(-.4 * (dimmed(q, l) - skyV(q, l) / 2)) : 0 });
+  }
   const cross = (f: (h: Hour) => number, up: boolean) => { for (let i = 1; i < hours.length; i++) if (up ? f(hours[i - 1]!) < 0 && f(hours[i]!) >= 0 : f(hours[i - 1]!) >= 0 && f(hours[i]!) < 0) return hours[i]!.t; return undefined; };
   const best = hours.reduce((a, b) => b.worth > a.worth ? b : a), depth = sky.air > .001 ? 18 : 0;
-  return { hours, dark: depth ? cross(h => h.sunAlt + depth, false) : hours[0]!.t, dawn: depth ? cross(h => h.sunAlt + depth, true) : hours.at(-1)!.t, moonset: cross(h => h.moonAlt, false), moonrise: cross(h => h.moonAlt, true), ...(best.worth > 0 ? { best: best.t } : {}) };
+  return succeeded({ hours, dark: depth ? cross(h => h.sunAlt + depth, false) : hours[0]!.t, dawn: depth ? cross(h => h.sunAlt + depth, true) : hours.at(-1)!.t, moonset: cross(h => h.moonAlt, false), moonrise: cross(h => h.moonAlt, true), ...(best.worth > 0 ? { best: best.t } : {}) });
 }

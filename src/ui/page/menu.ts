@@ -42,7 +42,8 @@ export class MenuPage {
       { id: 'go-on', name: this.was ? 'Continue' : 'Start', ...(this.was ? { text: `${U.name()}, ${e.name()}` } : {}), run: () => this.goOn(), held },
       { id: 'universe', name: 'New universe', run: open('universe') },
       { id: 'universes', name: 'Universes', run: open('universes') },
-      { id: 'pictures', name: 'Pictures', ...lacking },
+      { id: 'pictures', name: 'Pictures', ...m.pictures ? { run: open('pictures') } : lacking },
+      ...m.find ? [{ id: 'find', name: 'Find', run: open('find') }] : [],
       { id: 'settings', name: 'Settings', ...lacking },
       { id: 'about', name: 'About', ...lacking },
     ];

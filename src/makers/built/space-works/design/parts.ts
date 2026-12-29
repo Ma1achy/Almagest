@@ -214,3 +214,6 @@ export function sumWorkParts(parts: readonly WorkPart[]): {
   const maxSpanM = Math.max(boxM[0], boxM[1], boxM[2]);
   return { massKg, powerInW, powerOutW, heatInW, heatOutW, volumeM3, maxSpanM, boxM };
 }
+
+// source: the eight assembly stages in habitat, service and drive records.
+export const installationYears = (buildYears: number, stage: number) => buildYears * stage / 8;

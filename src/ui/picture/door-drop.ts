@@ -19,7 +19,7 @@ export interface DroppedFileInput {
 export type OpenedDoorFile =
   | { readonly kind: 'picture'; readonly save: UniverseSave; readonly from: DoorSource; readonly missing: readonly Missing[] }
   | { readonly kind: 'link'; readonly save: UniverseSave; readonly from: 'save-link' | 'place-link'; readonly missing: readonly Missing[] }
-  | { readonly kind: 'save'; readonly save: UniverseSave; readonly from: 'json'; readonly missing: readonly Missing[] };
+  | { readonly kind: 'save'; readonly save: UniverseSave; readonly text: string; readonly from: 'json'; readonly missing: readonly Missing[] };
 
 export type DoorDropFault =
   | { readonly kind: 'read-failed'; readonly message: string }
@@ -52,7 +52,7 @@ export async function openDroppedFile(
   }
 
   const jsonSave = saveFromJson(text);
-  if (jsonSave) return succeeded({ kind: 'save', save: jsonSave, from: 'json', missing: [] });
+  if (jsonSave) return succeeded({ kind: 'save', save: jsonSave, text, from: 'json', missing: [] });
 
   const fallback = await readDoor(bytes, decode);
   if (fallback.ok) return succeeded({ kind: 'picture', save: fallback.value.save, from: fallback.value.from, missing: fallback.value.missing });
@@ -117,7 +117,7 @@ export async function applyDoorSave(save: UniverseSave, visit: Visit): Promise<R
   let appliedChanges = 0, refusedChanges = 0;
   for (const record of save.changes) {
     if (record.op !== 'set' || record.value === undefined) continue;
-    const changed = visit.change(place, record.field, record.value);
+    const changed = await visit.change(place, record.field, record.value);
     if (changed.ok) appliedChanges++; else refusedChanges++;
   }
   return succeeded({

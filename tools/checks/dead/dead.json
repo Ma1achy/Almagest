@@ -489,7 +489,6 @@
       "export src/guide/atlas/check.ts#hash",
       "export src/guide/atlas/laws.ts#sin",
       "export src/guide/atlas/short.ts#world",
-      "export src/guide/layers/life.ts#strideS",
       "export src/guide/layers/universe.ts#FAMILY_KIND",
       "export src/engine/simulate/nods/rule.ts#page",
       "export src/engine/simulate/nods/rule.ts#relative",
@@ -508,17 +507,13 @@
       "export src/observe/sky/air.ts#refracted",
       "export src/observe/develop.ts#numbers",
       "export src/observe/sky/ephemeris.ts#MOON_KM",
-      "export src/observe/sky/ephemeris.ts#PLANET_NAMES",
       "export src/observe/sky/ephemeris.ts#SUN_KM",
       "export src/observe/sky/ephemeris.ts#crossing",
-      "export src/observe/sky/ephemeris.ts#planet",
-      "export src/observe/sky/ephemeris.ts#planetMagnitude",
       "export src/observe/eye.ts#ARCSEC",
       "export src/observe/eye.ts#ARCSEC2_PER_SR",
       "export src/observe/eye.ts#eyeLimitCrumey",
       "export src/observe/eye.ts#seesPatch",
       "export src/observe/gear.ts#fNumber",
-      "export src/observe/gear.ts#fieldDeg",
       "export src/observe/measure.ts#skyLimited",
       "export src/observe/sky/night.ts#BORTLE",
       "export src/observe/sky/stars.ts#log10",
@@ -526,8 +521,7 @@
       "export src/observe/sky/targets.ts#ARCSEC2_PER_SR",
       "export src/observe/sky/targets.ts#findTarget",
       "export src/observe/sky/targets.ts#glowOf",
-      "export src/observe/sky/targets.ts#surfaceOf",
-      "type src/observe/gear.ts#GearName"
+      "export src/observe/sky/targets.ts#surfaceOf"
     ]
   },
   {
@@ -555,7 +549,7 @@
     "items": [
       "export src/universe/systems/edit.ts#weight",
       "export src/universe/systems/edit.ts#yearOf",
-      "export src/universe/systems/stars/feeding.ts#fills"
+      "export src/universe/systems/stars/feeding/record.ts#fills"
     ]
   },
   {
@@ -772,7 +766,7 @@
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#massOf",
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#starKelvin",
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#windStage",
-      "export src/makers/cosmos/galaxy/physics/nebular/stir.ts#clumpSigma"
+      "export src/makers/cosmos/galaxy/physics/nebular/regions/stir.ts#clumpSigma"
     ]
   },
   {
@@ -877,8 +871,6 @@
       "export src/makers/land/terrain/history/ground/page.ts#coverAt",
       "export src/makers/land/terrain/history/ground/page.ts#heightAt",
       "export src/makers/land/terrain/history/state.ts#scale",
-      "export src/makers/land/terrain/patterns/biomes.ts#biomeAt",
-      "export src/makers/land/terrain/patterns/biomes.ts#farAt",
       "export src/makers/land/terrain/patterns/lands/springs.ts#snag",
       "export src/makers/land/terrain/patterns/light.ts#sky",
       "export src/makers/land/terrain/patterns/light.ts#skyAt",
@@ -1080,7 +1072,6 @@
       "export src/engine/simulate/light/lens/micro/single.ts#brighterSoft",
       "export src/engine/simulate/light/lens/micro/single.ts#centroid",
       "export src/engine/simulate/light/lens/micro/single.ts#images",
-      "export src/engine/simulate/light/lens/micro/single.ts#passing",
       "function src/engine/render/light/lens/view/observer.wgsl#delay_circle",
       "function src/engine/render/light/lens/view/observer.wgsl#delay_steady",
       "type src/engine/simulate/light/lens/scene.ts#BentPlace",
@@ -1227,7 +1218,6 @@
   {
     "reason": "Camera, detector and sensory laws await the shared observation passes.",
     "items": [
-      "binding src/engine/render/camera/meter/auto-exposure-hist.wgsl#auto_exp_state",
       "binding src/engine/render/camera/meter/auto-exposure-hist.wgsl#hist_bins",
       "binding src/engine/render/camera/meter/auto-exposure-hist.wgsl#optical_flux",
       "binding src/engine/render/camera/observe/numbers/tone.wgsl#legend",
@@ -1479,9 +1469,8 @@
       "binding src/kinds/cosmos/black-hole/fill.wgsl#made",
       "binding src/kinds/cosmos/black-hole/look.wgsl#hole",
       "binding src/kinds/cosmos/black-hole/look.wgsl#hole_seen",
-      "export src/kinds/cosmos/black-hole/far.ts#farAt",
-      "export src/kinds/cosmos/black-hole/feed.ts#feedRows",
-      "export src/kinds/cosmos/black-hole/feed.ts#feedTime",
+      "export src/kinds/cosmos/black-hole/disc/feed.ts#feedRows",
+      "export src/kinds/cosmos/black-hole/disc/feed.ts#feedTime",
       "export src/kinds/cosmos/black-hole/index.ts#SHADOW_RG",
       "export src/kinds/cosmos/black-hole/index.ts#gravityM",
       "export src/kinds/cosmos/black-hole/index.ts#reachRg",
@@ -1699,7 +1688,6 @@
       "export src/kinds/land/planet/living/stream/river.ts#riverOf",
       "export src/kinds/land/planet/living/stream/river.ts#streamIn",
       "export src/kinds/land/planet/living/sea/index.ts#OLD_WATER",
-      "export src/kinds/land/planet/living/sea/index.ts#windPage",
       "export src/kinds/land/planet/maps/projection.ts#marks",
       "file src/kinds/land/planet/giants/jobs/index.ts",
       "file src/kinds/land/planet/land/band.ts",
@@ -2079,7 +2067,6 @@
   {
     "reason": "Shared camera, distance, light and motion calculations await their views in the seamless renderer.",
     "items": [
-      "export src/engine/render/camera/flight/state.ts#cameraAhead",
       "export src/core/messages/log.ts#connectConsole",
       "export src/core/messages/log.ts#installErrorReporting",
       "export src/makers/shared/records/air/mist.ts#ahead",
@@ -2215,7 +2202,6 @@
       "export src/journey/telling/flight-path.ts#directionIn",
       "export src/journey/telling/flight-path.ts#upright",
       "export src/journey/arrival/landing.ts#landing",
-      "export src/journey/ship/record.ts#momentAt",
       "file src/journey/telling/flight-path.ts",
       "file src/journey/arrival/landing.ts",
       "type src/journey/telling/flight-path.ts#Point",
@@ -2402,7 +2388,6 @@
   {
     "reason": "src/makers/life/biospheres. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "export src/makers/life/biospheres/index.ts#PATCH_M",
       "type src/makers/life/biospheres/index.ts#CellSums",
       "type src/makers/life/biospheres/index.ts#ConditionsDoor",
       "type src/makers/life/biospheres/index.ts#EcologicalRelation",
@@ -2421,7 +2406,6 @@
     "reason": "src/makers/shared/light. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
       "export src/core/physics/light/spectrum/bands.ts#kevOfNu",
-      "export src/core/physics/light/spectrum/bands.ts#photonEnergyErg",
       "export src/core/physics/light/spectrum/bands.ts#planckCgsAt",
       "export src/makers/shared/light/face.ts#BAND_IDS_12",
       "export src/makers/shared/light/material-law.ts#photonEnergyEv",
@@ -2544,10 +2528,8 @@
       "type src/makers/land/weather/index.ts#SkyDiagnosis",
       "type src/makers/land/weather/index.ts#StormCloud",
       "type src/makers/land/weather/index.ts#StormKind",
-      "type src/makers/land/weather/index.ts#StormTrackPoint",
       "type src/makers/land/weather/index.ts#ThunderTiming",
       "type src/makers/land/weather/index.ts#UpperClouds",
-      "type src/makers/land/weather/index.ts#WaveWindView",
       "type src/makers/land/weather/index.ts#WeatherExplanation",
       "type src/makers/land/weather/index.ts#WeatherLevel",
       "type src/makers/land/weather/index.ts#WeatherOptions",

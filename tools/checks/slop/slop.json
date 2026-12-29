@@ -99,6 +99,12 @@
  "faults/work.rs": {
   "comment-unsure": 3
  },
+ "feeding/hole-disc.ts": {
+  "comment-unsure": 1
+ },
+ "feeding/record.ts": {
+  "comment-unsure": 7
+ },
  "flesh/skin.rs": {
   "comment-unsure": 1
  },
@@ -164,12 +170,6 @@
  },
  "stars/compact.ts": {
   "comment-unsure": 12
- },
- "stars/feeding.ts": {
-  "comment-unsure": 7
- },
- "stars/hole-disc.ts": {
-  "comment-unsure": 1
  },
  "stars/hole.ts": {
   "comment-unsure": 1

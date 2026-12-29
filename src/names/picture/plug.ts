@@ -1,10 +1,11 @@
-import type { Plug } from '../../session/plug/contract';
+import type { ToolPlug as Plug } from '../../session/plug/cards';
 
 export default {
   id: 'doors',
   name: 'Pictures and doors',
   ticket: 'doors',
-  reads: ['changes', 'facts'],
+  reads: ['changes', 'facts', 'doors'],
+  doctor: async ask => (await import('./doors/face')).doorsDoctor(ask),
   gives: {
     doors: {
       from: ['changes'],

@@ -86,3 +86,56 @@ it('reads the saved copy when asked again while that name is being written', asy
   const next = await shelf.through('tile', async () => { throw Error('made the same tile twice'); });
   expect(next).toEqual(made(1));
 });
+
+it('shares a page store with separate frame queues, scoped to the build', async () => {
+  const { shareShelf, workerShelf } = await import('../../../../../src/engine/run/memory/port');
+  const store = new Shelf(room()), run = vi.fn(async () => made(7));
+  const source = { id: 'land', jobs: { globe: { estimateMs: 1000, keep: 'map' } } };
+  for (const build of ['first', 'first', 'next']) {
+    const { port1, port2 } = new MessageChannel();
+    shareShelf(port1, store, build);
+    const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, workerShelf(port2));
+    try {
+      const result = await jobs.request<ReturnType<typeof made>>(source, 'globe', { seed: 42 }, 'screen');
+      const data = made(7);
+      expect(result).toEqual(data);
+      result.words.fill(3);
+    } finally {
+      jobs.stop();
+      port1.close();
+      port2.close();
+    }
+  }
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('reads the latest use from both tabs while holding the write lock', async () => {
+  const storage = room();
+  const a = new Shelf(storage), b = new Shelf(storage);
+  const lock = vi.fn((write: () => Promise<void>) => write());
+  a.exclusive = b.exclusive = lock;
+  for (const [key, shelf] of [['a', a], ['b', b], ['c', a]] as const) {
+    shelf.give(key, made(1));
+    await shelf.settled();
+  }
+  expect(lock).toHaveBeenCalledTimes(3);
+  expect((await storage.notes()).map(note => note.used)).toEqual([1, 2, 3]);
+});
+
+it('retains a costly old result on disk over a cheap new one of the same size', async () => {
+  const storage = room();
+  const shelf = new Shelf(storage, 4096);
+  for (const [name, ms] of [['globe', 1000], ['a', 20], ['b', 20], ['c', 20], ['d', 1]] as const) {
+    shelf.give(name, made(7), { ms });
+    await shelf.settled();
+  }
+  expect([...storage.all.keys()]).toEqual(['globe', 'a', 'b', 'c']);
+});
+
+it('uses the same estimate for a plain record on disk and in the queue', async () => {
+  const r = room(), shelf = new Shelf(r);
+  const record = { seed: 1, bodies: [{ radiusM: 100 }] };
+  shelf.give('place', record);
+  await shelf.settled();
+  expect(r.all.get('place')?.note.bytes).toBe(JSON.stringify(record).length * 2);
+});

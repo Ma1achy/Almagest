@@ -13,7 +13,12 @@ import { compareStars, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
 import { MOST, MOST_EVER, outward, placed } from './scene';
-import { SystemScenes } from './dated';
+import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births/dated';
+import { systemAddress } from './births/address';
+import { systemAnchor } from './placement';
+import { SystemReading } from './births/reading';
+import { DatedOvals, type magnetismAt } from './ovals';
+import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../makers/cosmos/galaxy/types';
@@ -26,7 +31,7 @@ import { places } from '../../universe/systems/orbits/orbit';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
 import { isSun } from '../../universe/systems/stars/suns';
 import { isCompact } from '../../universe/systems/stars/compact';
-import { isPair } from '../../universe/systems/stars/feeding';
+import { isPair } from '../../universe/systems/stars/feeding/record';
 import { isGassy } from '../../universe/systems/air/gassy';
 import { systemMap, type SystemMap } from '../map/system';
 import { bodyOf, gravity, type Spec, type StarSystem, type Vector3 } from '../../universe/systems/record';
@@ -75,6 +80,9 @@ export interface Visit {
   flightFrames(): FlightFrames;
   setBodies(scene: BodyScene | null): void;
   showSystem(scene: BodyScene, shown: boolean): void;
+  readDate(asked: PlaceAsked): Promise<Answer<SystemDate>>;
+  readMagnetism(asked: PlaceAsked): ReturnType<typeof magnetismAt>;
+  dateFault(fault: AnswerFault): void;
   activeScenario: { id: string };
   changes: UniverseChanges;
   readonly renderer: {
@@ -94,6 +102,13 @@ export class StarSystemHost {
   system: StarSystem | null = null; frame: Frame | null = null; scene: BodyScene | null = null;
   most = MOST;
   private made: StarSystem | null = null;
+  private readonly readings = new SystemReading();
+  private readonly ovals = new DatedOvals(asked => this.session.readMagnetism(asked), answer => {
+    if (!answer.ok && answer.error.kind !== 'nothing-there') this.session.dateFault(answer.error);
+    this.key = '';
+    this.update();
+  });
+  private date?: SystemDate;
   private shown = false; private key = '';
   private openAddress: { galaxy: ReturnType<typeof galaxyOf>; star: StarAt } | null = null;
   constructor(private readonly session: Visit, readonly scenes = new SystemScenes()) {}
@@ -111,18 +126,25 @@ export class StarSystemHost {
   }
   open(saved: SavedSystem): void {
     this.openAddress = null;
+    this.readings.clear();
+    this.ovals.clear();
+    this.date = undefined;
     const now = this.session.clock.now;
     this.saved = saved.observedAt !== undefined || now === 0n ? saved : { ...saved, observedAt: String(now) };
     this.most = saved.most ?? MOST;
-    this.made = null; this.key = ''; this.all.balls = [];
+    this.made = this.frame = this.system = this.scene = null; this.shown = false; this.key = ''; this.all.balls = [];
     this.update();
   }
   get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
+  get ready() { return this.readings.ready; }
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.system) this.build(); } }
   close(): void {
     if (!this.saved) return;
+    this.readings.clear();
+    this.ovals.clear();
+    this.date = undefined;
     this.saved = this.system = this.made = this.frame = this.scene = this.openAddress = null; this.shown = false; this.plain = false; this.key = '';
     this.session.setBodies(null);
   }
@@ -137,14 +159,15 @@ export class StarSystemHost {
     this.all.balls = [];
     const at = this.openAddress!, next = this.plain ? this.made! : applySystem(this.session.changes, at.galaxy, at.star, this.made!).system;
     this.system = withLife(next, this.how);
-    this.frame = this.scenes.frame(this.system, this.session.flightFrames().scene, this.saved!.at);
+    const address = systemAddress(this.session.activeScenario.id, this.saved!.star ? at.star.in : undefined);
+    this.frame = this.scenes.frame(this.system, this.session.flightFrames().scene, this.saved!.at, address, this.date && datedReachM(this.date, this.system));
     this.built = this.session.changes.key + this.session.changes.version;
     this.key = ''; this.update();
   }
   private built = '';
   refresh(): void { if (this.system) this.build(); }
   edit(changes: Record<string, number | string | undefined>, drag = false): void {
-    if (!this.openAddress) return;
+    if (!this.openAddress || !this.made) return;
     this.plain = false;
     editSystem(this.session.changes, this.openAddress.galaxy, this.openAddress.star, changes, this.made!, drag);
     this.build();
@@ -155,17 +178,47 @@ export class StarSystemHost {
 
   update(): void {
     if (!this.saved) return;
+    this.openAddress ??= this.addressOf(this.saved);
+    const address = systemAddress(this.session.activeScenario.id, this.saved.star ? this.openAddress.star.in : undefined);
     const common = this.common();
     const time = this.session.clock.now, observed = BigInt(this.saved.observedAt ?? '0');
-    if (!common.ok || this.saved.age + elapsedGyr(time - observed) <= 0) {
+    if (!common.ok || !address && this.saved.age + elapsedGyr(time - observed) <= 0) {
       const shown = !!this.frame;
+      this.readings.clear();
+      this.ovals.clear();
+      this.date = undefined;
       this.system = this.made = this.frame = this.scene = this.openAddress = null;
       this.shown = false;
       if (shown) this.session.setBodies(null);
       return;
     }
     const how = common.value, other = !sameLaws(how, this.how);
-    if (!this.made || other || KINDS.some(k => how[k] !== this.how[k])) {
+    if (address) {
+      if (!this.frame) {
+        this.frame = systemAnchor(this.session.flightFrames().scene, this.saved.at, address);
+        this.session.setBodies(null);
+      }
+      const answer = this.readings.at(time, () => this.session.readDate({ address, moment: time }), answer => {
+        if (!answer.ok) this.session.dateFault(answer.error);
+        else if (answer.value.rings && !answer.value.rings.ok) this.session.dateFault(answer.value.rings.error);
+        this.update();
+      });
+      if (!answer) return;
+      if (!answer.ok) {
+        this.date = undefined;
+        this.made = this.system = this.scene = null;
+        this.shown = false;
+        this.session.setBodies(null);
+        return;
+      }
+      if (this.date !== answer.value || !this.made || other || KINDS.some(k => how[k] !== this.how[k])) {
+        this.date = answer.value;
+        this.made = this.date.system;
+        this.how = how;
+        this.build();
+        return;
+      }
+    } else if (!this.made || other || KINDS.some(k => how[k] !== this.how[k])) {
       if (!this.made) {
         this.saved = this.withElements(this.saved);
         this.openAddress = this.addressOf(this.saved);
@@ -185,7 +238,8 @@ export class StarSystemHost {
     this.key = JSON.stringify([String(clock.now), this.eye(), this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
   }
   sceneAt(time: Moment, eye = this.eye()) {
-    const plain = placed(this.system!, this.frame!, time, eye, this.most, this.kept, {
+    const plain = this.date ? datedScene(this.date, this.frame!, eye, cameraFocalPx(this.session.camera), this.system!,
+      this.ovals.in(this.frame!.id, this.date.moment)) : placed(this.system!, this.frame!, time, eye, this.most, this.kept, {
       focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;

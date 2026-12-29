@@ -22,7 +22,7 @@ import { holeSystem } from './stars/hole';
 import { youngSystem } from './stars/young';
 import { compactSystem } from './stars/compact';
 import { isSun, sunSystem } from './stars/suns';
-import { isPair, pairSystem } from './stars/feeding';
+import { isPair, pairSystem } from './stars/feeding/record';
 import { gassySystem, isGassy } from './air/gassy';
 import { crowded, hill, threeStars } from '../../core/physics/orbits/stability';
 import { room } from './orbits/stable';
@@ -185,7 +185,12 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, dis
     add(mass, pow(pow(3.5 * p.radius, 6.5) + grow, 1 / 6.5), rayleigh(sub.u(2, 0, 0), .03), rayleigh(sub.u(2, 0, 1), .06), 'rock', 0);
   } else if (sub.u(1, 0, 7) < chances.capture) for (let k = 0; k < 2; k++) add(ten(16 + .6 * sub.n(1, 40 + k, 0)), p.radius * (2.8 + 5 * sub.u(1, 40 + k, 1)), rayleigh(sub.u(2, k, 0), .008), rayleigh(sub.u(2, k, 1), .02), 'soot', k);
   if (chances.rings) {
-    const icy = p.warmth < 150 && canSupplyWaterIce(disc), rho = icy ? 540 : 1500, outer = Math.min(rocheLimitM(p.radius, 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3)) / rho, 'fluid'), 2.4 * p.radius), inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
+    const icy = p.warmth < 150 && canSupplyWaterIce(disc);
+    // source: bulk densities for porous ice and rock ring material in this maker
+    const particleDensityKgM3 = icy ? 540 : 1500;
+    const densityKgM3 = 3 * p.mass / (4 * Math.PI * det.whole(p.radius, 3));
+    const outer = rocheLimitM(p.radius, densityKgM3 / particleDensityKgM3, 'fluid');
+    const inner = p.radius * (1.15 + .3 * sub.u(1, 0, 11)), bright = sub.u(1, 0, 8) < chances.bright;
     if (outer > 1.1 * inner) p.ring = { inner: roundTo(inner), outer: roundTo(outer), depth: roundTo(ten(bright ? -.1 + .3 * sub.n(1, 0, 9) : -4.5 + 1.8 * sub.u(1, 0, 10)), 3), ice: icy ? bright ? .95 : .25 : 0, seed: Math.floor(sub.u(1, 0, 12) * 65536) };
   }
   out.sort((a, b) => a.orbit!.a - b.orbit!.a);

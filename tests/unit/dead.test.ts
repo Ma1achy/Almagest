@@ -191,3 +191,13 @@ it('resolves a Rust path inside its inline module without reaching a namesake at
     'file src/kind/src/craft/lift/bag.rs',
   ]);
 });
+
+it('follows camelCase WGSL calls inside an interpolated template shader and still catches unused ones', () => {
+  const rows = run({
+    'src/main.ts': "import { code } from './sheet'; code(8);",
+    'src/compose.ts': "import helpers from './helpers.wgsl?raw'; export const base = () => helpers;",
+    'src/sheet.ts': "import { base } from './compose'; export const code = (n: number) => `${base()}\n@compute @workgroup_size(1) fn main() { if (n >= ${n}u) { return; } let x = usedHelper(); }`;",
+    'src/helpers.wgsl': 'fn usedHelper() -> f32 { return innerPart(); }\nfn innerPart() -> f32 { return 1.0; }\nfn unusedHelper() -> f32 { return 0.0; }',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.id)).toEqual(['function src/helpers.wgsl#unusedHelper']);
+});

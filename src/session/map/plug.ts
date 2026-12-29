@@ -1,0 +1,19 @@
+import type { ToolPlug as Plug } from '../plug/cards';
+import type {} from './gives';
+
+export default {
+  id: 'map',
+  name: 'Map',
+  ticket: '202',
+  reads: ['map', 'births', 'works', 'journeys'],
+  gives: { map: { from: ['births', 'works', 'journeys'], open: async take => (await import('./face')).mapFace(take) } },
+  doctor: () => ({ of: 'map view', state: 'late', says: 'The map camera on the page is not in yet' }),
+  verbs: [{
+    name: 'map', words: 'view [ADDRESS]|pick ADDRESS X Y|course FROM TO', inputs: 'action address? x-or-destination? y?',
+    actions: { view: [0, 1], pick: [3, 3], course: [2, 2] },
+    flags: { width: 'viewport width in pixels', height: 'viewport height in pixels', most: 'mark or course point budget', land: 'flag' },
+    help: 'Read map marks, pick a mark in pixels or plan a course between two addresses',
+    example: 'map view 10/273/448/247/0>8/12/3/0/17',
+    answer: ask => import('./verb').then(({ mapVerb }) => mapVerb(ask)),
+  }],
+} satisfies Plug;

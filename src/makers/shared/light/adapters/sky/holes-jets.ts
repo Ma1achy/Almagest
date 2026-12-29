@@ -29,7 +29,7 @@ export function hawkingTemperatureK(massKg: number): number {
   return (HBAR_J_S * C_M_S ** 3) / (8 * Math.PI * G_SI * massKg * KB_J_K);
 }
 
-// source: Shakura & Sunyaev 1973, A&A 24, 337 thin accretion disc radial temperature profile, matching kinds/cosmos/black-hole/far.ts lnStar.
+// source: Shakura & Sunyaev 1973, A&A 24, 337 thin accretion disc radial temperature profile, matching kinds/cosmos/black-hole/disc/far.ts lnStar.
 function discSpectralPowerWPerHz(nuHz: number, r: HoleJetRecord): number {
   if (!(r.eddington > 0) || !(r.massSun > 0)) return 0;
   const rgM = gravityRadius(r.massSun * SUN_KG);
@@ -110,7 +110,7 @@ export function holeJetGives(
         watts: disc.watts,
         axis: r.jetAxis ?? [0, 0, 1],
         basis: 'theory',
-        source: 'Shakura & Sunyaev 1973 + kinds/cosmos/black-hole/far.ts',
+        source: 'Shakura & Sunyaev 1973 + kinds/cosmos/black-hole/disc/far.ts',
       });
     }
 

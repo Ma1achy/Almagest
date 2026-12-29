@@ -1,7 +1,8 @@
+import { steep } from '../../../../../makers/land/planet-sites/land/ground/tangent';
 import { cos, hypot, log2, sin, two } from '../../../../../core/math/det';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { add, cross, len, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
+import { add, cross, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { PAINTED, PAINT_UM, paint, paints } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
 import { LIVE, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
@@ -18,10 +19,10 @@ const RINGS = 8, REACH_CELLS = 5;
 export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k + c]! : p.state[4 * k + 3]!) / 255;
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
-  if (w.made && !w.placed) return madePage(w.made, face, level, i, j);
+  if (w.made && !w.placed) return madePage(w.made, face, level, i, j, w);
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
   const at = (k: number) => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)));
-  const by = w.placed && paints(w.place!, texel) ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at) ?? grownOn(w, texel, s, face, level);
+  const by = w.placed && paints(w.place!, texel) ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at) ?? grownOn(w, texel, s, face, level) ?? s.skin;
   if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
     horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3, 4], rest: new Float32Array(listOf(w).length) };
@@ -74,6 +75,10 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
     page.share[4 * k + 3] = by.way[o]! * 16;
     page.state[4 * k] = 255;
     if (w.living) { page.state[4 * k + 1] = Math.round(255 * (one.wet ?? 0)); page.state[4 * k + 2] = Math.round(255 * (by.water[o]! + (one.water ?? 0) * (1 - p))); }
+    if (s.skin && by === s.skin) {
+      page.state[4 * k + 1] = Math.round(255 * mix(one.wet ?? 0, s.skin.wet[o]!, p));
+      if (w.living) page.state[4 * k + 2] = Math.round(255 * one.water!);
+    }
     if (by.hidden) page.state[4 * k + 3] = Math.round(255 * by.hidden[o]! * p);
     one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (w.living?.grown ? 1 : 1 - p))); });
   }
@@ -82,12 +87,7 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
 // source: core/src/draw.rs (Oren-Nayar 0.22, doubled for shader)
 const ROUGH = 0.44;
 
-export function steep(w: World, face: number, level: number, s: Sheet, x: number, y: number): Vector3 {
-  const at = (a: number, b: number) => scale(direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b)), w.radiusM), h = (a: number, b: number) => s.h[b * s.nx + a]!;
-  const along = add(at(x + 1, y), scale(at(x - 1, y), -1)), across = add(at(x, y + 1), scale(at(x, y - 1), -1)), a = len(along), b = len(across);
-  const p = (h(x + 1, y) - h(x - 1, y)) / a, q = (h(x, y + 1) - h(x, y - 1)) / b, c = (along[0] * across[0] + along[1] * across[1] + along[2] * across[2]) / (a * b);
-  return add(scale(along, (p - c * q) / (a * (1 - c * c))), scale(across, (q - c * p) / (b * (1 - c * c))));
-}
+export { steep };
 
 const COMPASS_DIRS: readonly [number, number][] = Array.from({ length: DIRECTIONS }, (_, k) => {
   const a = k * Math.PI / 4;

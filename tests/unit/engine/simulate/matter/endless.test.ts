@@ -40,10 +40,11 @@ describe('endless materials', () => {
       expect(m.share.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5); expect(Math.hypot(...m.n)).toBeCloseTo(1, 5); for (const x of [m.rough, m.open, m.shade]) expect(x > 0 && x < 1.8).toBe(true);
     }
   });
-  it('follow causes: water makes beds and round stones, frost makes ice, drought grows nothing', () => {
+  it('follow causes: water makes beds and round stones, an ice layer covers rock, drought grows nothing', () => {
     const share = (p: PlaceFacts, f: (r: MaterialRow) => boolean) => { let n = 0; for (let s = 0; s < 600; s++) n += +f(material(s, p)) / 600; return n; }, is = (id: string) => (r: MaterialRow) => FAMILIES[r.family]!.id === id;
     expect(share(place({ rainMm: 3 }), is('layered'))).toBeGreaterThan(2 * share(place({ rainMm: .05 }), is('layered')));
-    expect(share(place(), is('ice'))).toBe(0); expect(share(place({ kelvin: 250 }), is('ice'))).toBeGreaterThan(.15); expect(share(place({ rainMm: 0 }), r => r.answers.life > 0)).toBe(0);
+    expect(share(place(), is('ice'))).toBe(0); expect(share(place({ kelvin: 250 }), is('ice'))).toBe(0);
+    expect(share(place({ kelvin: 250, iceThicknessM: 1 }), is('ice'))).toBeCloseTo(1); expect(share(place({ rainMm: 0 }), r => r.answers.life > 0)).toBe(0);
   });
   it('have a way from one to another without a jump in its numbers', () => {
     const a = KINDS.shingle(1), b = KINDS.scree(1), c = KINDS.soil(1);

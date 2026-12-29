@@ -1,30 +1,46 @@
+import { crackShare } from './cracks';
+import joints from './joints.wgsl?raw';
 import { each } from '../../../../core/math/geometry/components';
-import { add, bend, bumps, cells3, dot, ease, lineOf, lose, matterOf, mix, mix4, mixRough, materialHash, materialRandom, mul, oneOf, own, patchesOf, seen, slot, wave3 } from '../laws';
+import { add, bend, bumps, cells3, dot, ease, lose, matterOf, mix, mix4, mixRough, materialHash, materialRandom, mul, oneOf, own, patchesOf, seen, slot, wave3 } from '../laws';
 import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 const mhBed = (k: number, what: number, seed: number) => materialHash(k, what, 0, seed);
 
 export const crystal: Family = {
   id: 'crystal',
-  numbers: ['share of large crystals', 'size of large crystals m', 'tilt of faces', 'spread of shade', 'longest bump m'],
+  numbers: ['share of large crystals', 'size of large crystals m', 'tilt of faces', 'spread of shade', 'longest bump m', 'fold amplitude at one metre', 'share of cortex remaining before wear'],
   wgsl: /* wgsl */`
 fn mat_crystal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
   let s = max(r.piece.x, 1e-4);
-  let f = shows(s, fp);
+  let f = select(shows(s, fp), grainVisible(s, fp), r.layers > 0u);
+  let facet = shows(s, fp);
   let big = max(r.own[1], s);
-  let fb = shows(big, fp);
+  let fb = select(shows(big, fp), grainVisible(big, fp), r.layers > 0u);
   let large = clamp(r.own[0], 0.0, 1.0);
   var share = one_of(r.share, 4u, 0.0, 0.0);
   var tilt = vec3f(0.0);
+  var offsetM = vec3f(0.0);
   var grey = 1.0;
   if (f > 0.0) {
     // Crystals grow until they meet: their borders wander.
-    let k = cells3(p / s + 0.13 * wave3(p * (1.7 / s), r.seed + 2u).xyz, r.seed);
-      let id = k.id;
+    let warp = 0.13 * wave3(p * (1.7 / s), r.seed + 2u).xyz;
+    let k = cells3(p / s + warp, r.seed);
+    let id = k.id;
+    offsetM = -s * (upright(k.to) + warp);
     share = one_of(r.share, 4u, mr(id, 0), f);
-    tilt = (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * f;
-    grey += r.own[3] * (2.0 * mr(id, 4) - 1.0) * f;
+    tilt = (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * facet;
+    if (r.layers > 0u) {
+      let neighbour = one_of(r.share, 4u, mr(k.id2, 0), f);
+      let edge = upright(k.to2 - k.to);
+      let acrossM = pixelSpanM(edge / max(length(edge), 1e-6), fp);
+      let near = past_line(k.edge * s, acrossM);
+      share = mix(neighbour, share, near);
+      let other = (vec3f(mr(k.id2, 1), mr(k.id2, 2), mr(k.id2, 3)) - 0.5) * facet;
+      tilt = mix(other, tilt, near);
+    }
+    let pieces = repeatLayer(r, 0u);
+    grey += select(r.own[3], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 4) - 1.0) * f;
   }
   var held = large;
   if (fb > 0.0 && large > 0.0) {
@@ -32,14 +48,17 @@ fn mat_crystal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
       let id = k.id;
     let here = select(0.0, 1.0, mr(id, 0) < large);
     held = mix(large, here, fb);
-    tilt = mix(tilt, (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * fb, here * fb);
+    offsetM = mix(offsetM, -big * upright(k.to), here * fb);
+    tilt = mix(tilt, (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * shows(big, fp), here * fb);
   }
   m.share = mix(share, slot(r, 1u), held);
   let b = bumps(p, r.relief, max(r.own[4], 1e-3), fp, r.seed + 9u);
+  heightM += dot(offsetM, tilt) * (2.0 * r.own[2]);
   m.n = bend(n, b.xyz + tilt * (2.0 * r.own[2]));
-  m.rough = lose(r.rough, b.w + (1.0 - f * f) * 0.667 * r.own[2] * r.own[2]);
+  let resolved = select(f * f, mix(facet * facet, pow(shows(big, fp), 2.0), large), r.layers > 0u);
+  m.rough = lose(r.rough, b.w + (1.0 - resolved) * 0.667 * r.own[2] * r.own[2]);
   m.shade = grey;
-  return m;
+  return inclusions(r, p, fp, m, 1.0);
 }
 `,
   twin(r, p, n, fp) {
@@ -71,14 +90,18 @@ export const layered: Family = {
   id: 'layered',
   numbers: ['dip, rise over run', 'way of the dip', 'fine layer m', 'spread of shade', 'waves of the beds m', 'pit m', 'share of pits', 'longest bump m', 'how far beds differ'],
   wgsl: /* wgsl */`
+${joints}
 fn mat_layered(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
+  let pieces = repeatLayer(r, 0u);
+  let varied = pieces.spacingM > 0.0;
+  let shade = select(r.own[3], pieces.colourSpread, varied);
   let thick = max(r.piece.y, 1e-3);
   let up = vec3f(r.own[0] * cos(r.own[1]), r.own[0] * sin(r.own[1]), 1.0);
   var z = dot(p, up);
-  if (r.own[4] > 0.0) { z += r.own[4] * wave3(p / (6.0 * thick), r.seed + 3u).w; }
+  if (r.own[4] > 0.0) { z += (1.0 - pieces.regularity) * r.own[4] * wave3(p / (6.0 * thick), r.seed + 3u).w; }
   // How much height a pixel takes in: little on a level top.
-  let tall = fp * max(length(up - n * dot(up, n)), 0.02);
+  let tall = max(pixelSpanM(up - n * dot(up, n), fp), fp * 0.02);
   let f = shows(thick, tall);
   let mean = one_of(r.share, 4u, 0.0, 0.0);
   m.share = mean;
@@ -89,27 +112,35 @@ fn mat_layered(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
     let t = z / thick;
     let i = floor(t + 0.5);
     let k = i32(i);
-    let border = i + 0.7 * (mr(mh(k, 1, 0, r.seed), 0) - 0.5);
+    let spread = select(0.7, pieces.sizeSpread * (1.0 - pieces.regularity), varied);
+    let border = i + spread * (mr(mh(k, 1, 0, r.seed), 0) - 0.5);
     let bed = mh(select(k, k - 1, t < border), 2, 0, r.seed);
     let d = (t - border) * thick;
     m.share = mix(mean, one_of(r.share, 4u, mr(bed, 0), 1.0), clamp(r.own[8], 0.0, 1.0) * f);
-    grey += r.own[3] * (2.0 * mr(bed, 1) - 1.0) * f;
+    grey += shade * (2.0 * mr(bed, 1) - 1.0) * f;
     let part = 0.03 * thick + 0.5 * tall;
+    // source: integral of the bevel slope over distance from the bed boundary
+    let distance = abs(d) / part;
+    let edge = select((distance + 1.0) * exp(-distance) - exp(-1.0), exp(-distance), distance >= 1.0);
+    heightM -= 0.9 * f * part * edge;
+    heightM -= f * jointDepthM(r, p, up, thick, fp);
     free = mix(free, 1.0 - 0.65 * (0.03 * thick / part) * exp(-abs(d) / part), f);
     g = up * (clamp(d / part, -1.0, 1.0) * exp(-abs(d) / part) * f * 0.9);
   }
   let fine = max(r.own[2], 0.0);
   let ff = select(0.0, shows(fine, tall), fine > 0.0);
-  if (ff > 0.0) { grey += 0.8 * r.own[3] * ff * wave3(vec3f(p.xy * (0.04 / fine), z / fine), r.seed + 5u).w; }
+  if (ff > 0.0) { grey += 0.8 * shade * ff * wave3(vec3f(p.xy * (0.04 / fine), z / fine), r.seed + 5u).w; }
   let hole = patches_of(p, max(r.own[5], 1e-3), r.own[6], 0.12, fp, r.seed + 6u);
   let pit = hole.w;
+  // source: patches_of rim slope over its transition in units of patch width
+  heightM -= pit * 1.5 * 0.03 * r.own[5];
   g -= hole.xyz * 1.5;
   let b = bumps(p, r.relief, max(r.own[7], 1e-3), fp, r.seed + 9u);
   m.n = bend(n, b.xyz + g);
   m.rough = lose(r.rough, b.w + 0.05 * (1.0 - f * f));
   m.shade = grey * (1.0 - 0.15 * pit);
   m.open = free * (1.0 - 0.5 * pit);
-  return m;
+  return inclusions(r, p, fp, m, 1.0);
 }
 `,
   twin(r, p, n, fp) {
@@ -153,20 +184,16 @@ fn mat_ice(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let snow = drift.w;
   let far = max(r.own[2], 1e-3);
   let wide = min(max(r.own[3], 0.0), 0.2 * far);
-  let f = shows(far, fp);
-  var crack = min(1.0, 2.8 * wide / far);
-  if (f > 0.0 && wide > 0.0) {
-    let k = cells3(p / far + 0.05 * wave3(p * (2.0 / far), r.seed + 8u).xyz, r.seed + 7u);
-    crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f);
-  }
+  let crack = crackShare(r, p, fp, far, wide);
   let clear = mix(slot(r, 0u), slot(r, 1u), cloud);
   let white = 1.0 - (1.0 - snow) * (1.0 - 0.8 * crack);
   m.share = mix(clear, slot(r, 2u), white);
   let b = bumps(p, r.relief, max(r.own[6], 1e-3), fp, r.seed + 9u);
+  heightM = heightM * (1.0 - 0.6 * snow) + snow * r.relief - crack * wide;
   m.n = bend(n, b.xyz * (1.0 - 0.6 * snow) + drift.xyz * 0.8);
   m.rough = lose(mix_rough(r.rough, 0.8, white), b.w);
   m.thick_m = r.own[7] * (1.0 - white);
-  return m;
+  return inclusions(r, p, fp, m, cloud * (1.0 - white));
 }
 `,
   twin(r, p, n, fp, c) {
@@ -177,12 +204,7 @@ fn mat_ice(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       snow = drift[3],
       far = size(2),
       wide = Math.min(Math.max(own(r, 3), 0), 0.2 * far),
-      f = seen(far, fp);
-    let crack = Math.min(1, 2.8 * wide / far);
-    if (f > 0 && wide > 0) {
-      const w = wave3(mul(p, 2 / far), r.seed + 8), k = cells3(each(i => p[i]! / far + 0.05 * w[i]!), r.seed + 7);
-      crack = mix(crack, lineOf(k.edge * far, wide * 2 * materialRandom(k.id, 1), fp), f);
-    }
+      crack = crackShare(r, p, fp, far, wide);
     const white = 1 - (1 - snow) * (1 - 0.8 * crack), b = bumps(p, r.reliefM, size(6), fp, r.seed + 9);
     return {
       ...m,

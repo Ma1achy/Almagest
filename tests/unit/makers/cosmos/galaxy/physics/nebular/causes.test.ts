@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/gather';
-import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, PAST_LIGHT, type FrontPast, type GasDensity } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/front';
-import { octDecode } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/octa';
+import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, PAST_LIGHT, type FrontPast, type GasDensity } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
+import { octDecode } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { ALPHA_B, PC_CM } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { discMean, regionPast } from '../../../../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { fastField } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
@@ -9,7 +9,7 @@ import { sceneDust, sceneField } from '../../../../../../../src/makers/cosmos/ga
 import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { withGenerator } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { scenarioState } from '../../../../../engine/run/config/scenario-state';
-import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
 
 const even = () => 5;
 describe('clouds gathered from the disc', () => {

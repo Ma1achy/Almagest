@@ -1,0 +1,83 @@
+import { drawFor, type StellarDraw } from './draw';
+import { visitRing } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/branches';
+import { PC_PER_KPC } from '../../core/physics/frames/coordinates';
+import type { GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { CameraStarfieldRefiner } from '../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, type ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
+import { compareStars, type StarAt, type Vector3 } from '../../names/place/where';
+import { deadBeside, held, SINGLE_STAR_LEVEL, starOf } from '../../session/galaxy/star';
+import { wordOf, type StarPlace } from '../../universe/address';
+import { vtCellSize, VT_LEVEL_MAX } from '../../universe/web/lattice';
+
+export type LocatedStar = StarAt & { in: StarPlace; massSun: number; atPc?: Vector3 };
+
+export class StarField {
+  readonly refiner = new CameraStarfieldRefiner();
+  private readonly draw;
+  readonly ctx: GalaxyStructureContext;
+  readonly unitPc: number;
+
+  constructor(params: ProceduralGalaxyParams, protected readonly galaxy: number, private readonly oldest = Infinity,
+    allRanks = false, prepared?: StellarDraw) {
+    this.draw = drawFor(this.refiner, params, galaxy, oldest, allRanks, prepared);
+    this.ctx = this.draw.ctx;
+    this.unitPc = this.ctx.units.kpcPerUnit * PC_PER_KPC;
+  }
+
+  get bright() { return this.draw.bright; }
+
+  stellarDraw(): StellarDraw {
+    const { ctx, light, bright } = this.draw;
+    return { ctx, light, bright };
+  }
+
+  private words(block: Float32Array) {
+    return new Uint32Array(block.buffer, block.byteOffset, block.length);
+  }
+
+  block(level: number, x: number, y: number, z: number): readonly LocatedStar[] {
+    return this.candidates(level, x, y, z);
+  }
+
+  candidates(level: number, x: number, y: number, z: number): readonly LocatedStar[] {
+    const block = level ? this.refiner.candidates(level, x, y, z) : this.bright;
+    const cached = this.draw.decoded.get(block);
+    if (cached) return cached;
+    const words = this.words(block), stars: LocatedStar[] = [];
+    for (let i = 0; i < block.length; i += stride) {
+      const star = starOf(this.galaxy, this.ctx, held(block, words, i));
+      if (star.light > 0) stars.push(star);
+      const dead = deadBeside(this.galaxy, star, this.oldest, this.ctx);
+      if (dead) stars.push(dead);
+    }
+    this.draw.decoded.set(block, stars);
+    return stars;
+  }
+
+  ring(at: Vector3, k: number): LocatedStar[] {
+    const hits: { star: LocatedStar; distance: number }[] = [];
+    for (let level = SINGLE_STAR_LEVEL; level <= VT_LEVEL_MAX; level++) {
+      const wide = vtCellSize(level), centre = at.map(v => Math.floor(v / wide)) as Vector3;
+      visitRing(centre, k, (x, y, z) => {
+        for (const star of this.block(level, x, y, z)) {
+          if (star.light > 0) hits.push({ star, distance: Math.hypot(star.at[0] - at[0], star.at[1] - at[1], star.at[2] - at[2]) });
+        }
+      });
+    }
+    return hits.sort((p, q) => p.distance - q.distance || p.star.seed - q.star.seed || compareStars(p.star, q.star)).map(hit => hit.star);
+  }
+
+  star(place: StarPlace): StarAt | null {
+    return this.drawn(place);
+  }
+
+  drawn(place: StarPlace): LocatedStar | null {
+    const [level, x, y, z] = place;
+    const matches = (star: LocatedStar) => star.in.every((v, i) => v === place[i]);
+    if (level) return this.block(level, x, y, z).find(matches) ?? null;
+    const offset = this.draw.offsets.get(wordOf(place));
+    if (offset === undefined) return null;
+    const star = starOf(this.galaxy, this.ctx, held(this.bright, this.words(this.bright), offset));
+    return star.light > 0 && matches(star) ? star : null;
+  }
+}

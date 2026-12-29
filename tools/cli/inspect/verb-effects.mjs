@@ -36,6 +36,17 @@ export const effects = {
   'why-late': d => d.jobs.every(j => finite(j.waitedS) && j.waitedS >= 0) && d.jobs.length + ' waits in seconds',
   spikes: d => positive(d.overMs) && count(d.frames) && d.frames + ' frames checked against ' + d.overMs + ' ms',
   what: d => same(d.at,[160,120]) && d.hit?.address && positive(d.hit.depthM) && d.hit.depthM + ' m deep',
+  facts: d => !!d.address && !!d.name?.full && d.numbers.some(n => finite(n.value) && n.unit) && 'dated facts and units',
+  why: d => d.steps.length > 0 && d.steps.every(step => step.address && typeof step.moment === 'string') && d.steps.length + ' dated causes',
+  find: (d, c) => d.matches.length > 0 && same(c.from, c.to) &&
+    d.matches.every((item, index) => item.address === d.marks[index]?.address && item.name.name === d.marks[index].label) && d.marks.length + ' marks without travel',
+  picture: d => d.link.includes('#save=') && d.chars === d.link.length && count(d.changesCount) && d.chars + ' characters carrying a place',
+  history: d => d.dates.length > 0 && d.dates.every(date => finite(date.fromNowGyr)) && d.dates.length + ' dated events',
+  'first-light': d => positive(d.radiusMpc) && positive(d.observedTemperatureK) && d.radiusMpc + ' Mpc to first light',
+  recipe: d => d.seed === 1 && d.rows.some(row => row.system && row.unit && finite(row.value)) && d.rows.length + ' recipe settings',
+  spectrum: d => d.bands.length === 1 && d.bands[0].bandId === 'microwave' && positive(d.bands[0].totalWatts) && d.bands[0].totalWatts + ' W',
+  surface: d => d.some(view => view.id === 'base-colour' && view.sentence) && d.length + ' surface views',
+  things: d => list(d) && d.length <= 8 && d.every(thing => thing.address && thing.kind && finite(thing.heightM)) && d.length + ' placed things',
   until: d => d.holds && finite(d.seconds) && d.trail.length && d.seconds + ' s to hold',
   dump: (d, c) => c.units.density === 'ratio' && d.rows.length === 9 && d.rows.every(r => r.length === 1 && finite(r[0])) && '9 density ratios',
   hunt: (d, c) => d.state === 'done' && d.checked === 1 && d.matches[0]?.address && positive(d.matches[0].facts.worstRatio) &&

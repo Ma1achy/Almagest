@@ -1,14 +1,20 @@
-import { each } from '../../../../core/math/geometry/components';
-import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, mixRough, materialRandom, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
+import finish from './finish.wgsl?raw';
+import { crackShare } from './cracks';
+import { add, bend, bumps, cells2, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, mixRough, materialRandom, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
 import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 const sat = (x: number) => Math.min(Math.max(x, 0), 1);
+
+export const finishForms = { split: 2, woven: 3, strands: 4 } as const;
 
 export const coat: Family = {
   id: 'coat',
   numbers: ['share lost at the end', 'flake m', 'longest stroke m', 'distance of cracks m', 'width of cracks m', 'spread of shade of plates', 'tilt of plates', 'distance of rivets m', 'rivet m'],
   wgsl: /* wgsl */`
+${Object.entries(finishForms).map(([name, form]) => 'const ' + name.toUpperCase() + ' = ' + form + 'u;').join('\n')}
+${finish}
 fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
+  if (r.form == SPLIT || r.form == WOVEN || r.form == STRANDS) { return mat_finish(r, p, n, fp); }
   var m = matter_of(r, n);
   let at = flat_of(p, n);
   let age = clamp(c.age, 0.0, 1.0);
@@ -42,6 +48,7 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
         let u = (along - floor(along) - 0.5) * r.own[7];
         let v = min(dx, dy) - 1.6 * r.own[8];
         let d = length(vec2f(u, v)) / (0.5 * r.own[8]);
+        heightM += 0.225 * r.own[8] * max(0.0, 1.0 - d * d) * fr;
         if (d < 1.0) { let e = select(vec2f(u, v * sign(0.5 * h - y)), vec2f(v * sign(0.5 - x + i), u), dx < dy) / (0.5 * r.own[8]); g -= (at.u * e.x + at.v * e.y) * (0.9 * fr); }
       }
     }
@@ -61,11 +68,10 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var crack = 0.0;
   if (far > 0.0 && age > 0.0) {
     let wide = r.own[4] * sqrt(age);
-    let f = shows(far, fp);
-    crack = min(1.0, 2.8 * wide / far);
-    if (f > 0.0) { let k = cells3(p / far + 0.05 * wave3(p * (2.0 / far), r.seed + 8u).xyz, r.seed + 7u); crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f); }
+    crack = crackShare(r, p, fp, far, wide);
   }
   let b = bumps(p, r.relief, max(r.own[2], 1e-3), fp, r.seed + 9u);
+  heightM -= gap * r.piece.z + off * r.relief + crack * r.own[4];
   m.n = bend(n, b.xyz + g * (1.0 - gap));
   m.rough = lose(mix_rough(r.rough, 0.75, off), b.w + lost);
   m.shade = grey;
@@ -110,11 +116,7 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       bare = Math.min(patches(p, flake, 0.88 * gone, fp, r.seed), off),
       far = own(r, 3);
     if (far > 0 && age > 0) {
-      const wide = own(r, 4) * Math.sqrt(age), f = seen(far, fp); crack = Math.min(1, 2.8 * wide / far);
-      if (f > 0) {
-        const w = wave3(mul(p, 2 / far), r.seed + 8), k = cells3(each(i => p[i]! / far + 0.05 * w[i]!), r.seed + 7);
-        crack = mix(crack, lineOf(k.edge * far, wide * 2 * materialRandom(k.id, 1), fp), f);
-      }
+      crack = crackShare(r, p, fp, far, own(r, 4) * Math.sqrt(age));
     }
     const b = bumps(p, r.reliefM, Math.max(own(r, 2), 1e-3), fp, r.seed + 9);
     return {
@@ -137,32 +139,35 @@ fn mat_metal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let at = flat_of(p, n);
   let scale = patches(p, max(r.own[5], 1e-3), r.own[4], fp, r.seed);
   m.share = mix(slot(r, 0u), slot(r, 1u), scale);
-  var g = vec3f(0.0);
-  var lost = 0.0;
-  // Use puts scratches on: none when new.
   let used = clamp(0.15 + c.age * r.ages.x, 0.0, 1.0);
-  var s = max(r.own[0], 1e-3);
-  let steep = r.own[2];
-  for (var i = 0u; i < 2u; i++) {
-    let wide = min(r.own[1], 0.1 * s);
-    let f = shows(s, fp);
-    let part = 0.75 * wide / s * used;
-    if (f > 0.0 && steep > 0.0) {
-      let k = cells2(at.q / s + f32(i) * 3.3, r.seed + 11u + i);
-      let a = 6.2831853 * mr(k.id, 0);
-      let t = vec2f(cos(a), sin(a));
-      let d = dot(k.to.xy, vec2f(-t.y, t.x));
-      let there = select(0.0, 1.0, mr(k.id, 1) < used) * line_of(abs(d) * s, wide, fp) * (1.0 - smoothstep(0.3, 0.45, abs(dot(k.to.xy, t))));
-      let e = vec2f(-t.y, t.x) * (steep * (2.0 * mr(k.id, 2) - 1.0) * there * f);
-      g += at.u * e.x + at.v * e.y;
-    }
-    lost += (1.0 - shows(wide, fp) * f) * part * 0.333 * steep * steep;
-    s *= 0.37;
-  }
+  let marks = scratchCuts(at, fp, r.seed, max(r.own[0], 1e-3), r.own[1], r.own[2], used);
+  var g = marks.xyz;
+  var lost = marks.w;
   let hair = max(r.own[7], 1e-5);
   let fh = shows(hair, fp);
-  if (fh > 0.0 && r.own[6] > 0.0) { g += at.v * (wave3(vec3f(at.q.x / (150.0 * hair), at.q.y / hair, 0.0), r.seed + 15u).y * r.own[6] * fh); }
-  lost += (1.0 - fh * fh) * 0.59 * r.own[6] * r.own[6];
+  if (fh > 0.0 && r.own[6] > 0.0) {
+    let brush = wave3(vec3f(at.q.x / (150.0 * hair), at.q.y / hair, 0.0), r.seed + 15u);
+    heightM += brush.w * hair * r.own[6] * fh;
+    g += at.v * (brush.y * r.own[6] * fh);
+  }
+  brushVariance = (1.0 - fh * fh) * 0.59 * r.own[6] * r.own[6];
+  lost += brushVariance;
+  if ((r.flags & BRUSHED) != 0u && brushVariance > 0.0) {
+    // source: variance of the average of N independent grooves falls as 1/N. Each octave resolves the difference.
+    for (var j = 1u; j <= 5u; j++) {
+      let count = f32(1u << j);
+      let widthM = count * hair;
+      let weight = shows(widthM, fp);
+      if (weight > 0.0) {
+        let cut = wave3(vec3f(at.q.x / r.own[0], at.q.y / widthM, 0.0), r.seed + 15u + j);
+        let variance = brushVariance * weight * weight / count;
+        let riseM = widthM * sqrt(variance);
+        heightM += riseM * cut.w;
+        let slope = riseM * (at.u * (cut.x / r.own[0]) + at.v * (cut.y / widthM));
+        bundleSlope += vec4f(slope, variance);
+      }
+    }
+  }
   let b = bumps(p, r.relief, max(r.own[3], 1e-3), fp, r.seed + 9u);
   m.n = bend(n, g + b.xyz);
   m.rough = lose(mix_rough(r.rough, 0.6, scale), lost + b.w);
@@ -220,13 +225,29 @@ fn mat_leaf(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   if (f > 0.0) {
     vein = mix(vein, line_of(d, side, fp), f);
     let between = d / (0.4 * far);
+    heightM += d * (1.0 - 0.5 * between) * r.own[2] * f;
     g = (at.u * 0.8 - at.v * (0.6 * sign(at.q.y))) * (r.own[2] * (1.0 - between) * sign(t - floor(t) - 0.5) * f);
   }
   vein = max(vein, line_of(y, rib * clamp(1.0 - at.q.x / l, 0.15, 1.0), fp));
   let field = max(r.own[3], 1e-5);
   let ff = shows(field, fp);
   var net = 0.23;
-  if (ff > 0.0) { let k = cells2(at.q / field, r.seed); net = mix(net, 1.0 - smoothstep(0.0, 0.12, k.edge), ff); g += (at.u * k.to.x + at.v * k.to.y) * (r.own[2] * ff); }
+  if (ff > 0.0) {
+    let k = cells2(at.q / field, r.seed);
+    net = mix(net, 1.0 - smoothstep(0.0, 0.12, k.edge), ff);
+    g += (at.u * k.to.x + at.v * k.to.y) * (r.own[2] * ff);
+    if (r.layers > 0u) {
+      heightM -= 0.5 * field * dot(k.to.xy, k.to.xy) * r.own[2] * ff;
+    }
+  }
+  if (r.layers > 0u && rib > 0.0) {
+    // source: triangular section of the tapering midrib. Secondary veins turn with the derivative of their centre line.
+    let halfM = 0.5 * rib * clamp(1.0 - at.q.x / l, 0.15, 1.0);
+    let rise = shows(2.0 * halfM, pixelSpanM(at.v, fp));
+    heightM += max(0.0, halfM - y) * rise;
+    if (y < halfM) { g -= at.v * sign(at.q.y) * rise; }
+    g -= at.v * (2.4 * at.q.y / l * r.own[2] * (1.0 - d / (0.4 * far)) * sign(fract(t) - 0.5) * f);
+  }
   let dead = patches(p, 3.0 * far, clamp(r.own[5] * c.age * (0.5 + c.own), 0.0, 1.0), fp, r.seed + 1u) * (1.0 - vein);
   m.share = mix(mix(slot(r, 0u), slot(r, 1u), clamp(vein + 0.35 * net * (1.0 - vein), 0.0, 1.0)), slot(r, 2u), dead);
   let b = bumps(p, r.relief, 2.0 * far, fp, r.seed + 9u);

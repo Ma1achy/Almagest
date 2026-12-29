@@ -1,3 +1,4 @@
+import { flowingSky } from './flow';
 import {
   clamp01,
   clampValue,
@@ -51,6 +52,12 @@ function vapourLoadRelative(world: WeatherWorld, col: ColumnProfileInput, altitu
   return ((qs * rho) / 0.0094) * Math.min(WATER_VAPOUR.liquidDensityKgM3 / world.vapour.liquidDensityKgM3, 3);
 }
 
+const MICROMETRES_TO_PER_KM = 1e9;
+export function extinctionPerKm(massKgM3: number, radiusUm: number, densityKgM3: number): number {
+  // source: large-particle limit, extinction efficiency 2: 3 LWC / (2 density radius)
+  return 1.5 * massKgM3 * MICROMETRES_TO_PER_KM / (radiusUm * densityKgM3);
+}
+
 function liquidExtinctionPerKm(
   world: WeatherWorld,
   col: ColumnProfileInput,
@@ -65,15 +72,14 @@ function liquidExtinctionPerKm(
   const dqDz = (gammaDiff * world.heatCapacityJKgK) / world.vapour.latentHeatJKg;
   const rho = p / (specificGasConstant(world) * Math.max(t, 25));
   const lwcKgM3 = 0.66 * dqDz * thicknessM * rho;
-  const extPerKm = (1.5 * lwcKgM3 * 1e6) / (dropRadiusUm * world.vapour.liquidDensityKgM3);
-  return clampValue(extPerKm, 0, 90);
+  return clampValue(extinctionPerKm(lwcKgM3, dropRadiusUm, world.vapour.liquidDensityKgM3), 0, 90);
 }
 
 function iceExtinctionPerKm(world: WeatherWorld, temperatureK: number, pressurePa: number): number {
   const qs = saturationMixingRatio(world, temperatureK, pressurePa);
   const rho = pressurePa / (specificGasConstant(world) * Math.max(temperatureK, 25));
   // source: cirrus crystal effective radius ~40 um (whole-weather kinds.rs)
-  return clampValue((1.5 * 0.05 * qs * rho * 1e6) / (40 * 1000), 0.02, 6);
+  return clampValue(extinctionPerKm(0.05 * qs * rho, 40, 1000), 0.02, 6);
 }
 
 function buildMoistureLayer(
@@ -183,12 +189,14 @@ export function diagnoseSky(
     );
     const plain = smoothRange(420 * depthScale, 140 * depthScale, sheetBaseM)
       * smoothRange(550 * depthScale, 200 * depthScale, thickM);
+    const radiusUm = 9;
     const deckPartial: Omit<CloudLayer, 'kindName'> = {
+      radiusUm,
       baseM: sheetBaseM,
       topM: sheetBaseM + thickM,
       cover: deckCover,
       extinctionPerKm: Math.max(
-        liquidExtinctionPerKm(world, col, sheetBaseM, 0.6 * thickM, 9),
+        liquidExtinctionPerKm(world, col, sheetBaseM, 0.6 * thickM, radiusUm),
         8 * smoothRange(0.004, 0.05, vapourLoadRelative(world, col, sheetBaseM)),
       ),
       iceShare: 0,
@@ -381,5 +389,5 @@ export function diagnoseSky(
     }
   }
 
-  return finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, sheets, heaps, storm);
+  return flowingSky(world, col, finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, sheets, heaps, storm));
 }

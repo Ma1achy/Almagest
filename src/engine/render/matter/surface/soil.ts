@@ -1,0 +1,52 @@
+import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/vec';
+import { broken } from '../../../../core/result';
+import { GROUND_SIDE, gridFaces } from '../../debug-picture/sphere';
+import type { GroundSamples } from '../gives';
+import { groundLocation } from './ground';
+
+export { GROUND_SIDE };
+export const FACETS = 2 * GROUND_SIDE ** 2;
+export const BORDER = GROUND_SIDE / 2;
+export const ACROSS = GROUND_SIDE + 2 * BORDER;
+// source: SoilPage in soil.wgsl, in 32-bit words
+export const HEADER = 8 + ACROSS ** 2;
+const FACET_WORDS = 12, NODE_WORDS = 12;
+export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
+export const SOIL_WORDS = HEADER + FACET_WORDS * FACETS + (NODE_WORDS + DEPOSIT_WORDS) * SOIL_NODES;
+
+export function soilRows({ pointsM, names, shares, radiusM }: GroundSamples, fields: Float32Array) {
+  if (names.length > 8 || pointsM.length !== (GROUND_SIDE + 1) ** 2) broken('Fit eight soils and the corners of a ground page');
+  const words = new Uint32Array(SOIL_WORDS - HEADER), data = new Float32Array(words.buffer);
+  let at = 0;
+  gridFaces(GROUND_SIDE, (a, b, c) => {
+    const p = pointsM[a]!, q = pointsM[b]!, r = pointsM[c]!;
+    const centre = scale(add(add(p, q), r), 1 / 3);
+    const normal = unit(cross(sub(q, p), sub(r, p)));
+    const { restM, cell } = groundLocation(centre);
+    data.set(restM, at);
+    data[at + 3] = len(centre) - radiusM;
+    words.set(cell, at + 4);
+    words[at + 7] = a | b << 8 | c << 16;
+    data.set(dot(normal, centre) < 0 ? scale(normal, -1) : normal, at + 8);
+    data[at + 11] = len(sub(q, p));
+    at += FACET_WORDS;
+  });
+  for (let i = 0; i < pointsM.length; i++, at += NODE_WORDS) {
+    data.set(shares.subarray(i * names.length, (i + 1) * names.length), at);
+    data.set(fields.subarray(4 * i, 4 * i + 4), at + 8);
+  }
+  for (let i = 0; i < pointsM.length; i++) data[at + DEPOSIT_WORDS * i + 7] = len(pointsM[i]!) - radiusM;
+  return words;
+}
+
+export function nodeFields(rows: Uint32Array, index: number) {
+  const start = rows.byteOffset + 4 * (FACETS * FACET_WORDS + NODE_WORDS * index + 8);
+  return new Float32Array(rows.buffer, start, 4);
+}
+
+export function soilFields(rows: Uint32Array, corners: number[], weights: number[], shares: Record<string, number>) {
+  const nodes = corners.map(index => nodeFields(rows, index));
+  const field = (channel: number) => nodes.reduce((sum, node, i) => sum + weights[i]! * node[channel]!, 0);
+  const kelvin = field(1);
+  return { shares, wet: field(0), ...kelvin > 0 && { kelvin }, pebbles: field(2), water: field(3) };
+}

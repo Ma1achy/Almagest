@@ -1,3 +1,5 @@
+import { SOIL_WORDS } from '../matter/surface/soil';
+import { Spectra } from './spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import { FlatRows, type FlatEdits } from './rows.gpu';
@@ -39,6 +41,10 @@ export class FlatScene {
   by = '';
   owners?: Map<FlatRows, string[]>;
   beside?: { slot: number; level: 'web' | 'sea'; address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
+  litStars = false;
+  readonly soil = new FlatRows(SOIL_WORDS);
+  readonly soilSlots = new Map<Uint32Array, number>();
+  readonly spectra = new Spectra();
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -51,7 +57,8 @@ export class FlatScene {
   }
 
   take(transfer: ArrayBuffer[]) {
-    return this.groups.map(rows => {
+    const groups = this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
+    return groups.map(rows => {
       const edit = rows.take();
       if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
       return edit;
@@ -63,11 +70,13 @@ export class FlatScene {
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) this.groups[i]!.apply(edit);
+      if (edit) (i === this.groups.length + 1 ? this.soil : i === this.groups.length ? this.spectra : this.groups[i]!).apply(edit);
     }
   }
 
   clear() {
+    this.soil.clear();
+    this.spectra.clear();
     this.spaces.length = 0;
     for (let i = 0; i < this.groups.length; i++) this.groups[i]!.clear();
   }

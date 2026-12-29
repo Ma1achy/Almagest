@@ -4,8 +4,7 @@ import { spacing, TIDE } from '../../universe/address/field';
 import { seenAt } from '../../universe/ages/seen';
 import { addressRow, mpcOf, placeOf } from '../../universe/catalogue';
 import type { Vec3 } from '../../universe/interface';
-import { COSMOLOGY } from '../../universe/time/epochs';
-import { nowAt } from '../../universe/time/now';
+import { recipeNow } from './recipe';
 import type { WebAround, WebRequest } from '../../universe/web/gives';
 import { observation, outsideTime } from './observation';
 
@@ -22,9 +21,9 @@ export function webFace(request: WebRequest): Face<WebAround> {
           if (cellMpc !== spacing(TIDE)) return failed({ kind: 'part-not-in-yet', what: 'Matter density away from the tide scale' });
           const seen = seenAt(placeOf(atMpc), eye);
           if (!seen.ok) return outsideTime(seen.error);
-          const epoch = nowAt(request.how, seen.value);
+          const epoch = recipeNow(request.how, seen.value, false);
           if (!epoch.ok) return outsideTime(epoch.error);
-          return succeeded(sky.densityAt(atMpc, COSMOLOGY.growth(epoch.value.a)) - 1);
+          return succeeded(sky.densityAt(atMpc, sky.cosmology.growth(epoch.value.a)) - 1);
         },
         flowKmS: (): Answer<Vec3> => failed({ kind: 'part-not-in-yet', what: 'Velocity of matter between galaxies' }),
         galaxies(middleMpc: Vec3, radiusMpc: number, most: number) {

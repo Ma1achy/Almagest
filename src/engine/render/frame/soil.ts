@@ -1,0 +1,125 @@
+import { faceOf, onFace } from '../../../core/math/geometry/cube';
+import { NONE } from '../../../core/physics/matter/types';
+import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
+import type { GroundSamples } from '../matter/gives';
+import { ACROSS, BORDER, GROUND_SIDE as SIDE, HEADER } from '../matter/surface/soil';
+import type { FlatScene } from '../debug-picture/scene';
+import type { FrameReading } from '../level/world';
+
+export interface SoilBatch {
+  address: string;
+  names: readonly string[];
+  missing?: string;
+  ranges: { first: number; count: number }[];
+  firstPage: number;
+  pages: number;
+  vertices: number;
+  frame: number;
+}
+interface Block { page: GroundSamples; first: number; count: number }
+type Slots = Map<number, Map<number, number>>;
+
+function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
+  let { face, level } = tile;
+  const width = SIDE * 2 ** level;
+  let a = tile.i * SIDE + x, b = tile.j * SIDE + y;
+  if (a < 0 || b < 0 || a >= width || b >= width) {
+    const next = faceOf(onFace(face, (2 * a + 1) / width - 1, (2 * b + 1) / width - 1));
+    face = next.face;
+    a = Math.min(width - 1, Math.floor((next.u + 1) * width / 2));
+    b = Math.min(width - 1, Math.floor((next.v + 1) * width / 2));
+  }
+  let centreX = a + .5, centreY = b + .5;
+  while (slots.get((level + 1) * 6 + face)?.has(Math.floor(2 * centreX / SIDE) + Math.floor(2 * centreY / SIDE) * 2 ** (level + 1))) {
+    centreX *= 2;
+    centreY *= 2;
+    level++;
+  }
+  a = Math.floor(centreX);
+  b = Math.floor(centreY);
+  for (; level >= 0; level--, a = Math.floor(a / 2), b = Math.floor(b / 2)) {
+    const index = slots.get(level * 6 + face)?.get(Math.floor(a / SIDE) + Math.floor(b / SIDE) * 2 ** level);
+    if (index !== undefined) return (index * SIDE + b % SIDE) * SIDE + a % SIDE;
+  }
+  return NONE;
+}
+
+function retainSlots(blocks: Block[], first: number, previous: Map<Uint32Array, number>) {
+  const ordered: Block[] = new Array(blocks.length);
+  const newPages: Block[] = [];
+  for (const block of blocks) {
+    const slot = previous.get(block.page.rows!);
+    if (slot === undefined || slot < first || slot >= first + blocks.length || ordered[slot - first]) newPages.push(block);
+    else ordered[slot - first] = block;
+  }
+  let at = 0;
+  for (let i = 0; i < ordered.length; i++) ordered[i] ??= newPages[at++]!;
+  return ordered;
+}
+
+export function gatherSoil(reading: FrameReading, scene: FlatScene) {
+  const groups = new Map<string, { batch: SoilBatch; blocks: Block[] }>();
+  let first = 0, other = false;
+  for (const item of reading.made!) {
+    const start = first;
+    first = item.ends[0]!;
+    const count = first - start;
+    if (!count || item.level !== 'ground' || item.pendingGround) continue;
+    const { page } = item;
+    if (!page?.rows) { other = true; continue; }
+    const parts = placeParts(item.address);
+    if (!parts.ok || !parts.value.body) { reading.faults.push('Supply a body key for ' + item.address); continue; }
+    const address = placeKey({ ...parts.value, ground: undefined });
+    const frame = scene.patches.words[start * scene.patches.stride + 7]!;
+    const key = address + ':' + page.names.join('/');
+    let group = groups.get(key);
+    if (!group) {
+      group = { batch: { address, names: page.names, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
+      groups.set(key, group);
+    }
+    const { batch, blocks } = group;
+    if (page.missing) batch.missing = page.missing;
+    blocks.push({ page, first: start, count });
+    batch.vertices = Math.max(batch.vertices, count);
+    const last = batch.ranges.at(-1);
+    if (last && last.first + last.count === start) last.count += count;
+    else batch.ranges.push({ first: start, count });
+    item.packed = true;
+  }
+  const { soil, soilSlots } = scene;
+  if (!groups.size) { soilSlots.clear(); return; }
+  const previous = new Map(soilSlots);
+  soilSlots.clear();
+  const batches: SoilBatch[] = [];
+  const header = new Uint32Array(HEADER);
+  for (const { batch, blocks: requested } of groups.values()) {
+    const blocks = retainSlots(requested, soil.count, previous);
+    batch.firstPage = soil.count;
+    batch.pages = blocks.length;
+    const slots: Slots = new Map();
+    for (const [index, { page: { tile } }] of blocks.entries()) {
+      const key = tile.level * 6 + tile.face;
+      let level = slots.get(key);
+      if (!level) slots.set(key, level = new Map());
+      level.set(tile.i + tile.j * 2 ** tile.level, batch.firstPage + index);
+    }
+    for (const { page, first, count } of blocks) {
+      const at = soil.next(), slot = soil.count - 1, { tile } = page;
+      header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
+      for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
+        header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
+      soilSlots.set(page.rows!, slot);
+      if (previous.get(page.rows!) !== slot) {
+        soil.words.set(header, at);
+        soil.words.set(page.rows!, at + HEADER);
+        soil.dirty(at);
+      } else if (header.some((word, i) => soil.words[at + i] !== word)) {
+        soil.words.set(header, at);
+        soil.dirty(at, at + HEADER);
+      }
+    }
+    batches.push(batch);
+  }
+  reading.soil = { batches, other };
+  reading.bytes += soil.bytes;
+}

@@ -2,9 +2,10 @@ import { lightSpeedMS, stefanWm2K4 } from '../../../core/physics/constants';
 // source: cloud/compact-look-4 (neutron.py, pulsar.py, population.py)
 import { bellDraw, draw } from '../../../core/random/chain';
 import * as det from '../../../core/math/det';
-import { steps, window, words, YEAR_S, type Moment } from '../../time/clock';
+import { seconds, steps, window, YEAR_S, type Moment } from '../../time/clock';
 import { acos, clamp, ten } from '../chance';
-import { SUN_KG, type Body, type Spec, type StarSystem } from '../record';
+import { DAY, SUN_KG, type Body, type Spec, type StarSystem } from '../record';
+import { eventDraw, lastWindowEvent } from './event-window';
 
 /** A round spot; with `cut`, what is left of it when a second circle is taken away, a crescent. Directions: colatitude and longitude on the star's own axes, radians, as all angles here. */
 export interface Cap { at: [number, number]; radius: number; kelvin: number; edge?: number;   rim?: number; cut?: { at: [number, number]; radius: number } }
@@ -67,7 +68,9 @@ export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: numbe
 export const slipHeat = (days: number) => days <= 0 ? 0 : .55 * (1 - det.exp(-days / 5)) * det.exp(-days / 90) / ((1 - det.exp(-2)) * det.exp(-1 / 9));
 export function slipAt(c: Compact, seed: number, day: number, t: Moment): number {
   if (!c.buried || day > 1 || day < .02) return 0;
-  const every = YEAR_S * (2 + 6 * draw(seed, 'compact.slips')), w = window(t, steps(every)), [n] = words(w.number); return slipHeat((w.share - draw(seed, 'compact.slipped', n)) * every / 86400);
+  const span = steps(YEAR_S * (2 + 6 * draw(seed, 'compact.slips')));
+  const last = lastWindowEvent(seed, 'compact.slipped', span, t);
+  return slipHeat(seconds(t - last.at) / DAY);
 }
 
 // source: star3.py (`fire`), 8 s after flare
@@ -81,8 +84,10 @@ export function plasmaAt(p: Plasma, ageS: number): Plasma | null {
 }
 export function flareAt(c: Compact, seed: number, t: Moment): Plasma | null {
   if (c.kind !== 'neutron star' || c.field < 1e14) return null;
-  const long = steps(80 * YEAR_S), w = window(t, long), [n] = words(w.number), age = (w.share - draw(seed, 'compact.flare', n)) * 80 * YEAR_S;
-  return plasmaAt({ ...FLARE, size: 1.8 + 1.4 * draw(seed, 'compact.flare-size', n), span: .45 + .4 * draw(seed, 'compact.flare-span', n), age: 8 }, age);
+  const { number, at } = lastWindowEvent(seed, 'compact.flare', steps(80 * YEAR_S), t);
+  const ageS = seconds(t - at);
+  if (ageS >= FLARE_S) return null;
+  return plasmaAt({ ...FLARE, size: 1.8 + 1.4 * eventDraw(seed, 'compact.flare-size', number), span: .45 + .4 * eventDraw(seed, 'compact.flare-span', number) }, ageS);
 }
 
 export interface Burst {   burnt: number;   heat: number; /** radius of the atmosphere that its light holds up, radii of the star; 0: none */ swell: number;   swellHeat: number;   push: number }
@@ -94,7 +99,10 @@ export function burstAge(age: number, strong: boolean): Burst | null {
   return { burnt: .12 + 1.25 * age, heat: 2.35e7 * det.pow(1 + Math.max(0, age - 2.4) / 2.4, -.32), swell: up > .02 ? 1 + 4.5 * up : 0, swellHeat: 8e6 * det.pow(Math.max(up, .02), -.2), push: 1 + 2.9 * up };
 }
 export function burstAt(seed: number, t: Moment): Burst | null {
-  const every = 3600 * (3 + 5 * draw(seed, 'compact.bursts')), w = window(t, steps(every)), [n] = words(w.number); return burstAge((w.share - .9 * draw(seed, 'compact.burst', n)) * every, draw(seed, 'compact.strong', n) < .2);
+  const every = 3600 * (3 + 5 * draw(seed, 'compact.bursts'));
+  const { number, share } = window(t, steps(every));
+  const ageS = (share - .9 * eventDraw(seed, 'compact.burst', number)) * every;
+  return burstAge(ageS, eventDraw(seed, 'compact.strong', number) < .2);
 }
 export interface KeptCompact { name: string; mass: number; radius: number; /** K, of its light as a whole */ temperature: number; /** seconds a turn; place in the turn at the record's moment */ day: number; turn: number; since: number; compact: Compact; shell?: Body['shell'] }
 const star = (x: Partial<Compact>): Compact => ({ kind: 'neutron star', field: 1e12, lean: .6, leanAt: 0, pole: 8.5e5, belt: 4.5e5, caps: [], ...x });

@@ -127,7 +127,7 @@ describe('civilisation infrastructure', () => {
 
     const farEye = makeTestEye(bodyFrame, [0, 0, causes.radiusM * 240], targetMoment);
     const { reading: farReading, scene: farScene } = sampleLevels(worldTree, farEye, 500);
-    expect(farReading.chosen['infrastructure-system']).toBe(1);
+    expect(farReading.chosen['infrastructure/system']).toBe(1);
     expect(farScene.lines.count + farScene.marks.count).toBeGreaterThan(0);
 
     const firstReg = jumped.regions[0]!;
@@ -140,7 +140,7 @@ describe('civilisation infrastructure', () => {
     infraLevels.resetCost();
     const { reading: nearReading } = sampleLevels(worldTree, nearEye, 1400);
     expect(nearReading.faults).toEqual([]);
-    expect((nearReading.chosen['infrastructure-street'] ?? 0) + (nearReading.chosen['infrastructure-town'] ?? 0)).toBeGreaterThan(0);
+    expect((nearReading.chosen['infrastructure/street'] ?? 0) + (nearReading.chosen['infrastructure/town'] ?? 0)).toBeGreaterThan(0);
     const cost = infraLevels.costReport();
     expect(cost.totalItems).toBeGreaterThan(0);
     expect(cost.estimatedBytesPerItem).toBeGreaterThan(0);

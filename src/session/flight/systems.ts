@@ -2,11 +2,12 @@ import type { FlightFrames } from '../../core/physics/frames/flight';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { systemFrames } from '../../engine/simulate/worlds/scene';
+import { systemAddress } from '../star-systems/births/address';
 import { StarSystemHost, type SavedSystem, type Visit } from '../star-systems/system';
 
 export class FlightSystems {
-  private readonly hosts = new Map<number, StarSystemHost>();
-  private target?: number;
+  private readonly hosts = new Map<string | number, StarSystemHost>();
+  private target?: string | number;
   private readonly search: StarSystemHost;
 
   constructor(private readonly visit: Visit) {
@@ -14,9 +15,11 @@ export class FlightSystems {
   }
 
   open(saved: SavedSystem) {
-    const host = new StarSystemHost(this.visit);
-    this.target = saved.seed;
-    this.hosts.set(saved.seed, host);
+    const place = saved.star ? this.search.addressOf(saved).star.in : undefined;
+    const key = systemAddress(this.visit.activeScenario.id, place) ?? saved.seed;
+    const host = this.hosts.get(key) ?? new StarSystemHost(this.visit);
+    this.target = key;
+    this.hosts.set(key, host);
     host.open(saved);
   }
 
@@ -31,6 +34,7 @@ export class FlightSystems {
   get inPicture() { return this.focus.inPicture; }
   get address() { return this.focus.address; }
   get star() { return this.focus.star; }
+  get ready() { return this.focus.ready; }
 
   asSeeded(...args: Parameters<StarSystemHost['asSeeded']>) { return this.focus.asSeeded(...args); }
   edit(...args: Parameters<StarSystemHost['edit']>) { return this.focus.edit(...args); }
@@ -43,17 +47,19 @@ export class FlightSystems {
   withElements(...args: Parameters<StarSystemHost['withElements']>) { return this.focus.withElements(...args); }
 
   frames(outside: FlightFrames): FlightFrames {
-    const all = [...this.hosts.keys()].sort((a, b) => a - b).flatMap(seed => {
-      const { scene } = this.hosts.get(seed)!;
-      return scene ? [systemFrames(scene)] : [];
-    });
+    const all = [...this.hosts.values()].filter(host => host.frame)
+      .sort((a, b) => a.frame!.id < b.frame!.id ? -1 : a.frame!.id > b.frame!.id ? 1 : 0)
+      .map(({ scene, frame }) => scene ? systemFrames(scene) : { known: [frame!], solid: [], near: [] });
     return { scene: outside.scene, known: [...outside.known, ...all.flatMap(local => local.known)],
       solid: all.flatMap(local => local.solid), near: all.flatMap(local => local.near ?? []) };
   }
 
   follow(moved: Reframed) {
     for (const host of this.hosts.values()) {
-      if (host.frame && host.system) host.frame = recordSystem(moved.frame(host.frame), host.system);
+      if (host.frame) {
+        host.frame = moved.frame(host.frame);
+        if (host.system) recordSystem(host.frame, host.system);
+      }
       if (host.scene) host.scene = { ...host.scene, frame: moved.frame(host.scene.frame) };
     }
   }
@@ -63,9 +69,9 @@ export class FlightSystems {
   refresh() { for (const host of this.hosts.values()) host.refresh(); }
 
   close() {
-    const focus = this.focus;
+    const hosts = [...this.hosts.values()];
     this.hosts.clear();
     this.target = undefined;
-    focus.close();
+    for (const host of hosts) host.close();
   }
 }

@@ -1,6 +1,5 @@
 import { viewCards } from '../../app/views/cards.dev';
 import type { BareSteer } from '../../app/flight/steer';
-import { selectedView } from '../../engine/render/views/view-choice.dev';
 import type { BareSession } from '../../session/index';
 import { plugs } from '../../session/plug/cards';
 import { viewsIn } from '../../session/plug/register';
@@ -10,26 +9,17 @@ import { settledOrFail, type Waits } from '../agent/settled.dev';
 import * as moves from '../flight/moves.dev';
 import { usage, type Request } from '../verbs.mjs';
 
-const apart = () => import('../agent/frames/data.gpu');
-
 export type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
 
 export interface PageHost {
   frameCounts(s: BareSession): object;
   placeOf(s: BareSession): { address: string | null; frame: number | null; moment: string; build: string; settings: object };
-  showView(s: BareSession, waits: Waits, name: string, mostMs?: number): Promise<unknown>;
   withinS(ask: Request): number;
   lateMs(ask: Request): number | undefined;
 }
 
-export function pageVerbs({ frameCounts, placeOf, showView, withinS, lateMs }: PageHost): Readonly<Record<string, Verb>> {
+export function pageVerbs({ frameCounts, placeOf, withinS, lateMs }: PageHost): Readonly<Record<string, Verb>> {
   return {
-    stop: async (s, ask, waits) => (await apart()).stop(s, waits, Number(ask.flags.within ?? 0)),
-    step: async (s, { args: [unit, ...name] }, waits) => (await apart()).step(s, waits, unit, name.join(' ') || undefined),
-    run: async s => (await apart()).resume(s),
-    passes: async s => (await apart()).passes(s),
-    buffer: async (s, { args: [action = 'list', ...name], flags }) => (await apart()).buffer(s, action, name.join(' '), flags),
-    texture: async (s, { args: [action = 'list', ...name], flags }) => (await apart()).texture(s, action, name.join(' ') || undefined, flags),
     async gen(s, { args, flags }) {
       const { making, visiting } = await import('../universe/making.dev');
       visiting(s.travel?.stars.system?.spec);
@@ -52,7 +42,6 @@ export function pageVerbs({ frameCounts, placeOf, showView, withinS, lateMs }: P
     where: s => ({ address: placeOf(s).address, body: s.travel?.target || null, star: moves.starAt(s), seconds: seconds(s.clock.now), ...moves.poseOf(s) }),
     frame: frameCounts,
     views: () => viewCards(viewsIn(plugs)),
-    view: (s, ask, waits) => ask.args.length ? showView(s, waits, ask.args.join(' '), lateMs(ask)) : { view: selectedView(s) },
     async time(s, ask, waits) {
       const [action, value] = ask.args;
       const before = s.clock.now;
@@ -65,24 +54,13 @@ export function pageVerbs({ frameCounts, placeOf, showView, withinS, lateMs }: P
       if (s.clock.now === before) usage('The clock did not move');
       return { before: seconds(before), after: seconds(s.clock.now) };
     },
-    go: async (s, ask, waits, steer) => moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive),
     turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
     lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),
-    async look(s, ask, waits, steer) {
-      if (s.held && (ask.args.length || ask.flags.view)) usage('A frame is held. Use look alone for its picture, or run first');
-      if (ask.args.length) await moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive);
-      if (ask.flags.view) await showView(s, waits, ask.flags.view, lateMs(ask));
-      return (await apart()).look(s, waits, withinS(ask) * 1000);
-    },
-    lod: (s, { args: [level] }) => more.lod(s, level),
-    goto: async (s, ask, waits, steer) => moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask)),
     tp: async (s, { args }, _, steer) => more.teleport(s, await steer(), args.map(Number)),
     speed: async (_s, { args: [value] }, _waits, steer) => more.speed(await steer(), value),
     seed: (s, { args: [value] }) => more.seed(s, value),
-    debug: (s, { args: [on] }) => more.debug(s, on),
     orbit: async (s, ask, waits, steer) => more.orbit(s, await steer(), waits, ask.args.join(' '), withinS(ask)),
     walk: async (s, ask, waits, steer) => more.walk(s, await steer(), waits, withinS(ask)),
     survey: async (_, ask) => (await import('../survey/systems.dev')).surveySystems(ask),
-    doctor: async s => (await import('../agent/doctor.dev')).doctor(s),
   };
 }

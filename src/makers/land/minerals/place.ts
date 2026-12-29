@@ -2,6 +2,7 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import { inventory, type Inventory } from '../../../universe/elements';
 import { nitrogen } from '../../../universe/systems/air/sea';
 import { clamp, fbm, smooth } from '../terrain/noise';
+import type { CrustPlace, PlateEdge } from '../planet-sites/living/gives';
 import {
   blendMixes,
   christiansenUmOfMix,
@@ -36,13 +37,19 @@ import {
   type SoilFood,
 } from './soil-ores';
 import { crustColumn, excavatedShares } from './strata';
+import { crustActivity, enrichCrustOres } from './metallogeny';
 import { rawProvinceWeights } from './profile/provinces';
 import type { BodyRegime, GroundCauses, LithologyUnit, WorldMineralProfile } from './world-profile';
 
 export type PlaceError =
   | { readonly kind: 'non-unit-direction'; readonly length: number }
   | { readonly kind: 'non-finite-coordinate'; readonly value: number }
-  | { readonly kind: 'invalid-depth-share'; readonly depthShare: number };
+  | { readonly kind: 'invalid-depth-share'; readonly depthShare: number }
+  | { readonly kind: 'invalid-cell-size'; readonly cellM: number };
+
+// source: warmth of airless ground in balance with the mean sun of its latitude, no air to redistribute heat
+export const radiativeWarmthK = (warmthK: number, dir: readonly [number, number, number]): number =>
+  warmthK * (4 / Math.PI * Math.sqrt(Math.max(1 - dir[2] * dir[2], 1e-4))) ** 0.25;
 
 export interface PlaceQuery {
   readonly dir: readonly [number, number, number];
@@ -50,6 +57,8 @@ export interface PlaceQuery {
   readonly rainMYr: number;
   readonly runoffMYr: number;
   readonly ground?: GroundCauses;
+  readonly crust?: CrustPlace;
+  readonly cellM?: number;
   readonly elevationM?: number;
   readonly slope?: number;
   readonly crustAgeGyr?: number;
@@ -60,7 +69,9 @@ export interface PlaceQuery {
   readonly excavatedDepthM?: number;
   readonly depthShare?: number;
   readonly dipoleSurfaceT?: number;
+  readonly magneticLatRad?: number;
   readonly windDensityCm3?: number;
+  readonly hostBeltDoseSvYr?: number;
 }
 
 export interface PlaceFormation {
@@ -73,6 +84,9 @@ export interface PlaceFormation {
   readonly oxidation: number;
   readonly spaceWeathering: number;
   readonly iceCover: number;
+  readonly plateEdge?: PlateEdge;
+  readonly nearVent?: boolean;
+  readonly cellM?: number;
 }
 
 export interface PlaceProperties {
@@ -156,11 +170,14 @@ export function placeMatter(
   if (!Number.isFinite(depthShare) || depthShare < 0 || depthShare > 1) {
     return failed({ kind: 'invalid-depth-share', depthShare });
   }
+  if (query.cellM !== undefined && !(Number.isFinite(query.cellM) && query.cellM > 0)) {
+    return failed({ kind: 'invalid-cell-size', cellM: query.cellM });
+  }
 
   const elevationM = query.elevationM ?? 0;
   const slope = Math.max(0, query.slope ?? 0.04);
   const { temperatureK, rainMYr, runoffMYr } = query;
-  const weights = rawProvinceWeights(profile.regime, profile.seed, profile.heatAxis, dir, depthShare, query.ground);
+  const weights = rawProvinceWeights(profile.regime, profile.seed, profile.heatAxis, dir, depthShare, query.ground, query.crust);
 
   const excavatedDepthM = Math.max(0, query.excavatedDepthM ?? 0);
   const effectiveWeights = weights.slice();
@@ -245,15 +262,38 @@ export function placeMatter(
   }
 
   minerals = normalizeMix(minerals);
+  let traces = traceElementsOfMix(minerals);
+  const activity = query.crust ? crustActivity(query.crust, query.cellM) : undefined;
+  let metallogenyCauses: readonly string[] = [];
+  if (query.crust && activity) {
+    const enriched = enrichCrustOres(minerals, elementsInv, {
+      crust: query.crust,
+      activity,
+      crustInventory: profile.crust,
+      seaSulphur: profile.airSea.sea?.inventory.S ?? 0,
+      traces,
+      regime: profile.regime,
+      seed: profile.seed,
+      dir,
+      radiusM: profile.radiusM,
+      cellM: query.cellM,
+      liquidWater,
+      oxidized: oxidation > 0.25,
+    });
+    minerals = normalizeMix(enriched.minerals);
+    elementsInv = enriched.elements;
+    traces = traceElementsOfMix(minerals);
+    metallogenyCauses = enriched.causes;
+  }
   const rawElements = elementsOfMix(minerals);
-  const traces = traceElementsOfMix(minerals);
 
-  const volcanicWeight = clamp(query.volcanicWeight ?? (primaryUnit.stratum === 'lava' ? 0.6 : 0.1), 0, 1);
-  const tectonicStrain = clamp(query.tectonicStrain ?? 0.2, 0, 1);
+  const volcanicWeight = clamp(query.volcanicWeight ?? activity?.volcanicWeight ?? (primaryUnit.stratum === 'lava' ? 0.6 : 0.1), 0, 1);
+  const tectonicStrain = clamp(query.tectonicStrain ?? activity?.tectonicStrain ?? 0.2, 0, 1);
   const ores = evaluateOres(minerals, traces, {
     volcanic: volcanicWeight,
     hydrothermal: volcanicWeight * tectonicStrain * (liquidWater ? 1 : 0.2),
     oxidized: oxidation > 0.25,
+    ...query.crust && { plateEdge: query.crust.edge, nearVent: query.crust.nearVent, crustAgeMyr: query.crust.crustMyr },
   });
 
   const soil = evaluateSoil(minerals, elementsInv, traces, {
@@ -266,7 +306,7 @@ export function placeMatter(
     iceShare: ices.totalShare,
   });
 
-  const magneticLatRad = Math.asin(clamp(dir[2], -1, 1));
+  const magneticLatRad = query.magneticLatRad ?? Math.asin(clamp(dir[2], -1, 1));
   const radiation = radiationAtPlace({
     pressurePa: profile.pressurePa,
     gravityMs2: profile.gravityMs2,
@@ -279,6 +319,9 @@ export function placeMatter(
     starAgeGyr: profile.ageGyr,
     hostGiantDipoleT: profile.hostGiantDipoleT,
     hostOrbitRadii: profile.hostOrbitRadii,
+    ...((query.hostBeltDoseSvYr ?? profile.hostBeltDoseSvYr) !== undefined && {
+      hostBeltDoseSvYr: query.hostBeltDoseSvYr ?? profile.hostBeltDoseSvYr,
+    }),
     rockKShare: traces.K,
     rockThPpm: traces.Th * 1e6,
     rockUPpm: traces.U * 1e6,
@@ -319,8 +362,8 @@ export function placeMatter(
     nirVisRatio: albedo750 > 0 ? albedo950 / albedo750 : 0,
   };
 
-  const crustAgeGyr = query.crustAgeGyr ?? (primaryUnit.stratum === 'lava' ? profile.ageGyr * 0.55 : profile.ageGyr * 0.9);
-  const reasons: string[] = [primaryUnit.why];
+  const crustAgeGyr = query.crustAgeGyr ?? (query.crust ? query.crust.crustMyr / 1000 : primaryUnit.stratum === 'lava' ? profile.ageGyr * 0.55 : profile.ageGyr * 0.9);
+  const reasons: string[] = [primaryUnit.why, ...metallogenyCauses];
   if (excavatedDepthM > 50) reasons.push(`impact-excavated to ${Math.round(excavatedDepthM)} m`);
   if (weathering > 0.25) reasons.push('chemically weathered by liquid water');
   if (oxidation > 0.35 && isSolid) reasons.push('surface iron oxidised by air');
@@ -351,6 +394,8 @@ export function placeMatter(
       oxidation,
       spaceWeathering,
       iceCover: ices.totalShare,
+      ...query.crust && { plateEdge: query.crust.edge, nearVent: query.crust.nearVent },
+      ...query.cellM !== undefined && { cellM: query.cellM },
     },
     minerals,
     rockElements,

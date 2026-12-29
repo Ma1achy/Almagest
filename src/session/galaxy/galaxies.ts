@@ -9,7 +9,7 @@ import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { WebTree } from '../../engine/render/web/tree';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { addressRow, keyOf, webTileOf, type Sky } from '../../universe/catalogue';
-import type { Address, LatticeCell, RecordFault } from '../../universe/interface';
+import type { Address, LatticeCell, Place, RecordFault } from '../../universe/interface';
 import { TODAY, type Now } from '../../universe/time/now';
 import { galaxyIn } from '../galaxy/frame';
 import { addressOf } from '../galaxy/scene';
@@ -19,7 +19,7 @@ const KEPT = 16, KEPT_FIRST = 600;
 const WHOLE_PX = 100;
 const LEFT = 30;
 
-interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; asked?: AbortController }
+interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; asked?: AbortController }
 
 export class OpenGalaxies implements Galaxies {
   private readonly held = new Map<string, Held>();
@@ -29,11 +29,19 @@ export class OpenGalaxies implements Galaxies {
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
   private readonly setbacks = new Setbacks();
+  private observer?: Place;
+  private observation = '';
   constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}, private readonly nowMs = profileMs, private now: Now = TODAY) {}
 
   get epoch() { return this.now.eta; }
 
-  useEpoch(now: Now) {
+  useEpoch(now: Now, observer?: Place) {
+    const key = observer ? JSON.stringify([observer.cell, observer.offset]) : '';
+    if (key !== this.observation) {
+      this.observer = observer;
+      this.observation = key;
+      this.missing.clear();
+    }
     if (this.epoch === now.eta) return;
     this.cancelWork();
     this.now = now;
@@ -63,20 +71,26 @@ export class OpenGalaxies implements Galaxies {
 
   private load(address: Address): Result<Held, RecordFault> {
     const key = keyOf(address), held = this.held.get(key);
-    if (held) return succeeded(held);
+    if (held?.observation === this.observation) return succeeded(held);
     const fault = this.missing.get(key);
     if (fault) return failed(fault);
-    const found = galaxyIn(this.sky, this.root, address, this.now);
+    const found = galaxyIn(this.sky, this.root, address, this.now, this.observer);
     if (!found.ok) { this.rememberFault(key, found.error); return found; }
     const { frame, params, record } = found.value;
-    return succeeded(this.hold(frame, params, 0, webTileOf(record.address, record.galaxy.halo)));
+    if (held?.epoch === record.eta) { held.observation = this.observation; return succeeded(held); }
+    if (held) {
+      held.asked?.abort();
+      const shown = this.shown(key);
+      if (shown?.first || shown?.stars) this.before.set(key, shown);
+    }
+    return succeeded(this.hold(frame, params, 0, webTileOf(record.address, record.galaxy.halo), record.eta));
   }
 
   axesAt(address: Address) {
     const found = this.load(address);
     if (!found.ok) return found;
     const { frame, params } = found.value;
-    return succeeded({ frame, params });
+    return succeeded({ frame, params, epoch: found.value.epoch });
   }
 
   axes(key: string) {
@@ -110,8 +124,8 @@ export class OpenGalaxies implements Galaxies {
     const address = addressRow({ address: row }, 0), key = keyOf(address), one = this.held.get(key);
     const shown = this.shown(key);
     if (shown) shown.seen = this.picture;
-    if (!one) { if (!this.missing.has(key)) this.wanted.set(key, { address, radiusPx }); }
-    else { one.seen = this.picture; one.radiusPx = radiusPx; }
+    if (one) { one.seen = this.picture; one.radiusPx = radiusPx; }
+    if (one?.observation !== this.observation && !this.missing.has(key)) this.wanted.set(key, { address, radiusPx });
     if (shown === one) this.before.delete(key);
     return shown;
   }
@@ -121,12 +135,14 @@ export class OpenGalaxies implements Galaxies {
   get faults() { return [...this.setbacks.told, ...[...this.missing].filter(([key, fault]) => key !== this.own && fault.kind !== 'merged').map(([, fault]) => fault.message)]; }
   private rememberFault(key: string, error: RecordFault) {
     this.before.delete(key);
+    this.held.get(key)?.asked?.abort();
+    this.held.delete(key);
     this.missing.set(key, error);
   }
 
-  hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell) {
+  hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell, etaMpc = this.epoch) {
     const address = frame.id, radiusM = STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM;
-    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: this.epoch };
+    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc: this.epoch, observation: this.observation };
     this.held.set(address, galaxy);
     return galaxy;
   }
@@ -165,7 +181,7 @@ export class OpenGalaxies implements Galaxies {
     if (g.asked) return;
     const asked = g.asked = new AbortController();
     const reason = this.before.get(g.address)?.seen === this.picture ? 'screen' : 'going';
-    jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, { address: g.address, params: g.params, epoch: this.sky.key + '@' + this.now.eta } satisfies GalaxyAsk, reason, asked.signal, () => g.radiusPx).then(made => {
+    jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch } satisfies GalaxyAsk, reason, asked.signal, () => g.radiusPx).then(made => {
       if (asked.signal.aborted) return;
       if ('places' in made) g.came = made; else g.made = made;
       g.asked = undefined; this.setbacks.over(g.address); this.wake();

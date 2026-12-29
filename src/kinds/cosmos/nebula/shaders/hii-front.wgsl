@@ -61,7 +61,7 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
   }
   return HiiSmooth(o, length(rise / (hi - lo)) * n / 3.5449077);
 }
-// source: makers/cosmos/galaxy/physics/nebular/stir.ts (Larson); p, px in pc
+// source: makers/cosmos/galaxy/physics/nebular/regions/stir.ts (Larson); p, px in pc
 fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * vt_stir(u, 1.0).xyz; }
 fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + HII_OWN].x * vt_tables[row + HII_PLACE].xyz); }
 fn hii_ease(r: f32, R: f32) -> f32 { return r / (r + 0.15 * R); }

@@ -1,0 +1,112 @@
+import { globeSoon } from '../deep-field/globe';
+import { failed, succeeded } from '../../core/result';
+import { watersWorldOf } from '../../kinds/land/planet/living/sea/waters-of';
+import { openWaters, type WaterReading, type WatersFace, type WatersFault } from '../../makers/land/waters/face';
+import type { RainForRunoff } from '../../makers/land/waters/rivers/runoff';
+import { sayWatersFault } from '../../makers/land/waters/verb';
+import { swellTracks } from './storms';
+import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../universe/address/faces';
+import { YEAR_S } from '../../universe/time/clock';
+import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { wet } from '../../makers/land/planet-sites/wet';
+import { waterAccess, waterSupply, type WaterSupply } from './supply';
+
+const watersFault = (fault: WatersFault): AnswerFault => fault.kind === 'surface-forcing' ? fault.cause
+  : { kind: 'outside-law', law: 'waters', says: sayWatersFault(fault) };
+
+const rainMmHToMetresPerYear = (rainMmH: number): number => rainMmH * YEAR_S / (3600 * 1000);
+
+interface DatedWaters extends WatersFace {
+  readonly hasRainCycle: boolean;
+}
+
+export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answer<DatedWaters>> {
+  const planets = await take('planet');
+  if (!planets.ok) return planets;
+  const found = await planets.value.of(asked);
+  if (!found.ok) return found;
+  const { system, body, airPa } = found.value;
+  const planet = livingPlanet(system, body);
+  if (planet.giant) return failed({ kind: 'nothing-there', address: asked.address, what: 'surface on which water can collect' });
+  const climates = await take('climate');
+  if (!climates.ok) return climates;
+  const climate = await climates.value.of(asked);
+  if (!climate.ok) return climate;
+  const weather = airPa > 0 ? await weatherAtDate(take, asked) : succeeded(undefined);
+  if (!weather.ok) return weather;
+  const air = weather.value;
+  const held = await globeSoon(planet, body.radius);
+  if (!held.ok) return held;
+  const globe = held.value;
+  const world = watersWorldOf({ planet, globe, radiusM: body.radius, system, bodyId: body.id });
+  const rainAt = air?.rainAt;
+  const opened = openWaters({
+    ...world,
+    stormTracks: () => swellTracks(air, asked.moment),
+    ...(rainAt && {
+      rainForRunoff: (cellM): RainForRunoff => (direction, moment): Answer<{ readonly rainToNormal: number }> => {
+        const rain = rainAt({ direction, cellM }, moment);
+        if (!rain.ok) return rain;
+        const normalRainMYr = world.climateAt(direction).rainMYr;
+        if (!(normalRainMYr > 0)) return failed({ kind: 'part-not-in-yet', what: 'a rainfall budget for this runoff source' });
+        return succeeded({ rainToNormal: rainMmHToMetresPerYear(rain.value) / normalRainMYr });
+      },
+    }),
+    surfaceAt(direction, cellM) {
+      const spot = { direction, cellM, heightM: 10 };
+      const season = climate.value.at(spot);
+      if (!season.ok) return season;
+      const presentAir = air?.at(spot, 'sustained');
+      if (presentAir && !presentAir.ok) return presentAir;
+      const wind = presentAir?.value.wind;
+      return succeeded({
+        warmthK: season.value.seaLevelKelvin,
+        rainMYr: season.value.rainMYr,
+        riverSwell: season.value.riverSwell,
+        currentWarmingK: season.value.currentWarmingK,
+        inlandShare: world.climateAt(direction).inlandShare,
+        windEastMS: wind?.eastMS ?? 0,
+        windNorthMS: wind?.northMS ?? 0,
+        pressureAnomalyPa: presentAir?.value.pressureAnomalyPa ?? 0,
+      });
+    },
+  });
+  return opened.ok ? succeeded({ ...opened.value, hasRainCycle: wet(planet) }) : failed(watersFault(opened.error));
+}
+
+async function weatherAtDate(take: Take, asked: PlaceAsked) {
+  const weather = await take('weather');
+  return weather.ok ? weather.value.of(asked) : weather;
+}
+
+export function watersFrom(take: Take): Faces['waters'] {
+  return { of: async asked => {
+    const waters = await watersAtDate(take, asked);
+    if (!waters.ok) return waters;
+    const at = ({ direction, cellM, heightM = 0 }: Spot): Answer<WaterReading> => {
+      const sample = waters.value.at({ dir: direction, footprintM: cellM, subSurfaceDepthM: Math.max(0, -heightM) }, asked.moment);
+      return sample.ok ? sample : failed(watersFault(sample.error));
+    };
+    return succeeded({
+      at,
+      accessAt(spot) {
+        const sample = at(spot);
+        return sample.ok ? succeeded(waterAccess(sample.value, asked.moment)) : sample;
+      },
+      async supply(): Promise<Answer<WaterSupply>> {
+        if (!waters.value.hasRainCycle) {
+          return failed({ kind: 'nothing-there', address: asked.address, what: 'freshwater runoff in this sterile water cycle' });
+        }
+        return waterSupply(asked, waters.value.world.radiusM, waters.value.world.riverRouting?.(), take);
+      },
+      floatAt(body, { direction, cellM }) {
+        const floating = waters.value.float(body, { dir: direction, footprintM: cellM }, asked.moment);
+        return floating.ok ? floating : failed(watersFault(floating.error));
+      },
+      runoffAt({ direction, cellM }) {
+        const sample = waters.value.runoff({ dir: direction, footprintM: cellM }, asked.moment);
+        return sample.ok ? sample : failed(watersFault(sample.error));
+      },
+    });
+  } };
+}

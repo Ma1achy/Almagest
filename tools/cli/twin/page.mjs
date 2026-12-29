@@ -1,5 +1,6 @@
 // The bare page in node: its own script, controls and workers, on a graphics device that keeps what it is given and draws nothing.
 import { resolve } from 'node:path';
+import { fetchWithFiles } from './files.mjs';
 import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
@@ -89,6 +90,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('getComputedStyle', node => node.style);
   set('HTMLInputElement', page.HTMLInputElement);
   set('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
+  set('fetch', fetchWithFiles(globalThis.fetch));
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   let nextFrame = 0;
   const schedule = call => {

@@ -19,6 +19,7 @@ export interface FlowSolveContext {
   readonly tidePeriodS?: number;
   readonly people?: PeopleBaseRecord;
   readonly cutIds?: ReadonlySet<string>;
+  readonly fixedDemand?: true;
   readonly availablePowerByNodeW?: Readonly<Record<string, Watts>>;
   readonly scopePowerPoolW?: Watts;
   readonly availableFuelByNodeKW?: Readonly<Record<string, number>>;
@@ -100,7 +101,7 @@ export function solveNetFlow(net: Net, context: FlowSolveContext): SolvedNet {
     }
 
     if (node.role === 'user' || (node.demandBase > 0 && node.role === 'change')) {
-      const demand = Math.max(0, node.demandBase * clockLoad.demandMultiplier);
+      const demand = Math.max(0, node.demandBase * (context.fixedDemand ? 1 : clockLoad.demandMultiplier));
       requestedDemand[i] = demand;
       remainingDemand[i] = demand;
     }

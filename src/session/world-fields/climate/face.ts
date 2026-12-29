@@ -1,0 +1,84 @@
+import { globeSoon } from '../../deep-field/globe';
+import { failed, succeeded } from '../../../core/result';
+import { len, unit } from '../../../core/math/vec';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import { worldFor } from '../../../engine/run/fields/near';
+import { climateFromGlobe, climateOverDryGround } from '../../../kinds/land/planet/living/air/weather-climate';
+import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
+import { MONTHS, sampleClimateAt, sampleClimateMonth, type ClimateSample, type WorldClimate } from '../../../makers/land/climate';
+import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
+import { finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
+import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
+import type { Climate } from '../../../makers/land/climate/gives';
+import type { ClimateMean } from '../../../makers/land/weather';
+import { climateOver } from '../../../search/field/site';
+import type { Answer, Face, Spot, Take } from '../../../universe/address/faces';
+import type { Moment } from '../../../universe/time/clock';
+import { landOf, surfaceOf } from '../../star-systems/scene';
+
+const forcings = new WeakMap<WorldClimate, ClimateMean>();
+
+export interface SeasonalClimate extends Climate {
+  yearAt(spot: Spot): Answer<readonly ClimateSample[]>;
+}
+
+function forcingOf(climate: WorldClimate, build: () => ClimateMean): ClimateMean {
+  const found = forcings.get(climate);
+  if (found) return found;
+  const forcing = build();
+  forcings.set(climate, forcing);
+  return forcing;
+}
+
+export function climateFrom(take: Take): Face<SeasonalClimate> {
+  return { of: async (asked): Promise<Answer<SeasonalClimate>> => {
+    const planets = await take('planet');
+    if (!planets.ok) return planets;
+    const found = await planets.value.of(asked);
+    if (!found.ok) return found;
+    const { system, body } = found.value;
+    const model = surfaceOf(system, body).planet;
+    if (model?.giant) return failed({ kind: 'part-not-in-yet', what: 'seasonal climate of a gas giant' });
+    if (model) {
+      const held = await globeSoon(model, body.radius);
+      if (!held.ok) return held;
+      const globe = held.value;
+      const heightM = (direction: Vec3) => broadGroundM(model, globe, direction);
+      const forcing = forcingOf(globe.seasonal, () => climateFromGlobe(model, globe));
+      return succeeded(climateAtDate(globe.seasonal, forcing, heightM, asked.moment, globe));
+    }
+    const planet = livingPlanet(system, body);
+    const land = worldFor(landOf(system, body), body.radius);
+    const climate = climateOver(land, planet);
+    const heightM = groundHeight(land, 0);
+    const forcing = forcingOf(climate, () => climateOverDryGround(climate, heightM));
+    return succeeded(climateAtDate(climate, forcing, heightM, asked.moment));
+  } };
+}
+
+export function climateAtDate(climate: WorldClimate, forcing: ClimateMean, groundM: (direction: Vec3) => number, moment: Moment, globe?: Globe): SeasonalClimate {
+  function atSpot<T>({ direction, cellM }: Spot, sample: (direction: Vec3) => T): Answer<T> {
+    const length = len(direction);
+    if (!(length > 0 && Number.isFinite(length) && cellM > 0 && Number.isFinite(cellM))) {
+      return failed({ kind: 'outside-law', law: 'climate', says: 'Give a non-zero direction and a positive cell size in metres' });
+    }
+    return succeeded(sample(unit(direction, length)));
+  }
+  return {
+    sky: climate.record.sky,
+    forcing,
+    at(spot) {
+      return atSpot(spot, direction => sampleClimateAt(climate, direction, groundM(direction), moment, globe && finerClimate(globe, direction)));
+    },
+    yearAt(spot): Answer<readonly ClimateSample[]> {
+      if (spot.heightM !== undefined && !Number.isFinite(spot.heightM)) {
+        return failed({ kind: 'outside-law', law: 'climate', says: 'Give a finite height in metres' });
+      }
+      return atSpot(spot, direction => {
+        const finer = globe && finerClimate(globe, direction);
+        const heightM = spot.heightM ?? groundM(direction);
+        return Array.from({ length: MONTHS }, (_, month) => sampleClimateMonth(climate, direction, heightM, month, finer));
+      });
+    },
+  };
+}

@@ -132,7 +132,7 @@ export function toUnifiedPinholeCamera(
     orbitDistance: undefined,
     flyPos: eye,
     flyQuat,
-    fovYDeg: 360/Math.PI*Math.atan(cam.height/(2*cameraFocalPx(cam))),
+    fovYDeg: cameraFovYDeg(cam),
   };
   unified.nearClip = computeAdaptiveNearClipHr(unified, anchors);
   return unified;
@@ -233,6 +233,10 @@ export function cameraFocalPx(cam: CameraState, legacyDistance = LEGACY_DISTANCE
   }
   if (cam.mode === 'fly') return flyFocalPx(cam);
   return cameraScalePx(cam)*(cam.orbitDistance ?? legacyDistance);
+}
+
+export function cameraFovYDeg(cam: CameraState): number {
+  return 360 / Math.PI * Math.atan(cam.height / (2 * cameraFocalPx(cam)));
 }
 
 export function widened(cam: CameraState, share: number): CameraState {
@@ -348,8 +352,7 @@ export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).orig
 
 export function enterFlyFromOrbit(cam: CameraState): void {
   const rOrbit = orbitRotationMatrix({ ...cam, winding: 1 });
-  const focalPx = cameraFocalPx(cam);
-  cam.fovYDeg = 360/Math.PI*Math.atan(cam.height/(2*focalPx));
+  cam.fovYDeg = cameraFovYDeg(cam);
   const eye = cameraEye(cam);
   const backX = rOrbit[6] ?? 0;
   const backY = rOrbit[7] ?? 0;

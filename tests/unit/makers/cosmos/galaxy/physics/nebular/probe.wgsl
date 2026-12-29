@@ -1,4 +1,4 @@
-// #import ./fields.wgsl
+// #import ./regions/fields.wgsl
 
 struct NebFrame {
   units: vec4f,

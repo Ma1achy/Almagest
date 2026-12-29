@@ -1,3 +1,5 @@
+import { succeeded, unhandled, type Fault, type Result } from '../../../core/result';
+import { settlementPart } from './address';
 import { childOf, draw } from '../../../core/random/chain';
 import { buildOrbitalNets, type OrbitalCivilisationNets } from './orbit-nets';
 import {
@@ -8,9 +10,10 @@ import {
   type WorldCauses,
   type WorldPeopleRecord,
 } from './people';
-import { evaluateCivilisationAt } from './people/evaluate';
+import { beforeFall, evaluateCivilisationAt } from './people/evaluate';
 import { buildRegionRoutes, type RouteNetwork, type WayFinder } from './routes';
 import { planRegionSettlements, type RegionSettlements, type SettlementSite } from './siting/sites';
+import { surveyRegions, type RegionCentre, type RegionReading } from './siting/survey';
 import { buildRegionGrid, type RegionGrid, type SurfaceQuery } from './siting/terrain';
 import { buildTownAt, type TownPlan } from './town';
 import {
@@ -30,6 +33,8 @@ export interface WorldRegionPatch {
   readonly centreDir: UnitDir3;
   readonly angularRadiusRad: number;
   readonly grid: RegionGrid;
+  readonly maxSites: number;
+  readonly populationShare: Ratio;
   readonly settlements: RegionSettlements;
   readonly routes: RouteNetwork;
   readonly nightLightPowerW: Watts;
@@ -50,6 +55,7 @@ export interface WorldCivilisation {
 
 export interface WorldBuildOptions {
   readonly regionCount?: number;
+  readonly survey?: true;
   readonly gridSize?: number;
   readonly halfExtentM?: Metres;
   readonly maxSitesPerRegion?: number;
@@ -67,6 +73,15 @@ function fibonacciSphereDir(index: number, count: number, seed: number): UnitDir
   return [r * Math.cos(theta), r * Math.sin(theta), clampedZ];
 }
 
+function latticeRegions(peopleSeed: number, count: number): readonly RegionCentre[] {
+  return Array.from({ length: count }, (_, cell) => {
+    const seed = childOf(peopleSeed, 'land', cell), direction = fibonacciSphereDir(cell, count, peopleSeed);
+    const latitude = Math.max(0.25, 1 - Math.abs(direction[2]) * 0.65);
+    const weight = latitude * (0.65 + 0.7 * draw(seed, 'world.region.weight'));
+    return { cell, seed, direction, weight };
+  });
+}
+
 export function buildWorldCivilisation(
   causes: WorldCauses,
   config: PeoplePresenceConfig,
@@ -77,26 +92,44 @@ export function buildWorldCivilisation(
   const record = deriveWorldPeople(causes, config, overrides);
   if (!record) return null;
 
+  return buildCivilisationFromRecord(record, currentMoment, overrides, options);
+}
+
+export function buildCivilisationFromRecord(
+  record: WorldPeopleRecord,
+  currentMoment: Moment,
+  overrides: PeopleWorldOverrides | undefined,
+  options: WorldBuildOptions,
+): WorldCivilisation {
+  const built = readWorldCivilisation<never>(record, currentMoment, overrides, options,
+    (seed, direction, size, halfExtentM) =>
+      succeeded(buildRegionGrid(options.surfaceFactory(seed, direction, record.causes), seed, { size, halfExtentM })));
+  return built.ok ? built.value : unhandled(built.error);
+}
+
+export function readWorldCivilisation<E extends Fault>(
+  record: WorldPeopleRecord,
+  currentMoment: Moment,
+  overrides: PeopleWorldOverrides | undefined,
+  options: Omit<WorldBuildOptions, 'surfaceFactory'>,
+  readGrid: RegionReading<E>,
+): Result<WorldCivilisation, E> {
+  const { causes } = record;
   const snapshot = evaluateCivilisationAt(record, currentMoment, overrides);
+  const beforeAbandonment = snapshot.elapsedYears >= record.fall.years
+    ? beforeFall(record, overrides)
+    : undefined;
   const regionCount = Math.max(1, options.regionCount ?? 6);
   const gridSize = options.gridSize ?? 64;
   const halfExtentM = options.halfExtentM ?? 9600;
   const maxSitesPerRegion = options.maxSitesPerRegion ?? 10;
 
-  const regionWeights: number[] = [];
-  const regionDirs: UnitDir3[] = [];
-  const regionSeeds: number[] = [];
-
-  for (let i = 0; i < regionCount; i++) {
-    const regionSeed = childOf(record.peopleSeed, 'land', i);
-    const dir = fibonacciSphereDir(i, regionCount, record.peopleSeed);
-    const latFactor = Math.max(0.25, 1 - Math.abs(dir[2]) * 0.65);
-    const weight = latFactor * (0.65 + 0.7 * draw(regionSeed, 'world.region.weight'));
-    regionSeeds.push(regionSeed);
-    regionDirs.push(dir);
-    regionWeights.push(weight);
-  }
-  const weightSum = regionWeights.reduce((acc, w) => acc + w, 0) || 1;
+  const picked = options.survey
+    ? surveyRegions(record, regionCount, gridSize, halfExtentM, readGrid)
+    : succeeded(latticeRegions(record.peopleSeed, regionCount));
+  if (!picked.ok) return picked;
+  const centres = picked.value;
+  const weightSum = centres.reduce((total, centre) => total + centre.weight, 0);
 
   const regions: WorldRegionPatch[] = [];
   let totalWorldPopulationCount = 0;
@@ -107,16 +140,19 @@ export function buildWorldCivilisation(
   const rawSettlements: RegionSettlements[] = [];
   const rawRoutes: RouteNetwork[] = [];
 
-  for (let i = 0; i < regionCount; i++) {
-    const regionSeed = regionSeeds[i]!;
-    const dir = regionDirs[i]!;
-    const regionAddress = `${causes.bodyAddress}/region/${i}`;
-    const surface = options.surfaceFactory(regionSeed, dir, causes);
-    const grid = buildRegionGrid(surface, regionSeed, { size: gridSize, halfExtentM });
-    const targetRegionPopulation = Math.round((snapshot.populationCount * regionWeights[i]!) / weightSum);
+  for (const centre of centres) {
+    const { seed: regionSeed, direction: dir, cell } = centre;
+    const regionAddress = settlementPart(causes.bodyAddress, `region/${cell}`);
+    const read = readGrid(regionSeed, dir, gridSize, halfExtentM);
+    if (!read.ok) return read;
+    const grid = read.value;
+    const populationShare = centre.weight / weightSum;
+    const targetRegionPopulation = Math.round((snapshot.populationCount * centre.weight) / weightSum);
     const settlements = planRegionSettlements(grid, record, snapshot, regionAddress, regionSeed, {
       maxSites: maxSitesPerRegion,
       targetRegionPopulation,
+      populationShare,
+      beforeAbandonment,
     });
     const routes = buildRegionRoutes(grid, settlements, snapshot, options.waysFactory?.(dir, causes.radiusM));
     rawGrids.push(grid);
@@ -131,7 +167,7 @@ export function buildWorldCivilisation(
   let totalNightLightPowerW = 0;
   let totalSmokeFluxKgS = 0;
 
-  for (let i = 0; i < regionCount; i++) {
+  for (let i = 0; i < centres.length; i++) {
     const settlements = rawSettlements[i]!;
     const urbanShareOfWorld = settlements.totalUrbanPopulationCount / totalUrbanWorld;
     const popShareOfWorld = settlements.totalPopulationCount / totalPopDenom;
@@ -144,9 +180,11 @@ export function buildWorldCivilisation(
       index: i,
       regionAddress: settlements.regionAddress,
       regionSeed: settlements.regionSeed,
-      centreDir: regionDirs[i]!,
-      angularRadiusRad: Math.min(0.45, Math.max(0.08, (halfExtentM * 2.5) / Math.max(1e5, causes.radiusM))),
+      centreDir: centres[i]!.direction,
+      angularRadiusRad: Math.atan2(Math.SQRT2 * halfExtentM, causes.radiusM),
       grid: rawGrids[i]!,
+      maxSites: maxSitesPerRegion,
+      populationShare: centres[i]!.weight / weightSum,
       settlements,
       routes: rawRoutes[i]!,
       nightLightPowerW,
@@ -154,7 +192,7 @@ export function buildWorldCivilisation(
     });
   }
 
-  return {
+  return succeeded({
     causes,
     record,
     snapshot,
@@ -164,7 +202,7 @@ export function buildWorldCivilisation(
     totalWorldFoodCapacityHeads,
     totalNightLightPowerW,
     totalSmokeFluxKgS,
-  };
+  });
 }
 
 export function findSettlementByAddress(
@@ -207,8 +245,8 @@ export function localToSphereDir(
   eastM: Metres,
   northM: Metres,
   radiusM: Metres,
+  { east, north } = tangentBasisAt(centreDir),
 ): UnitDir3 {
-  const { east, north } = tangentBasisAt(centreDir);
   const scale = 1 / Math.max(1e4, radiusM);
   const x = centreDir[0] + (east[0] * eastM + north[0] * northM) * scale;
   const y = centreDir[1] + (east[1] * eastM + north[1] * northM) * scale;

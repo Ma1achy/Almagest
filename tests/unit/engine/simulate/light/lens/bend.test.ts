@@ -6,6 +6,7 @@ import { sis } from '../../../../../../src/engine/simulate/light/lens/mass/field
 import { paths } from '../../../../../../src/engine/simulate/light/lens/path/paths';
 import { local, sisEinstein } from '../../../../../../src/engine/simulate/light/lens/mass/planes';
 import { RayTable } from '../../../../../../src/engine/simulate/light/lens/mass/table';
+import { gravityRadius as bodyGravityRadius } from '../../../../../../src/universe/systems/stars/hole';
 
 const SUN = 1.98847e30,
   KPC = 3.0856775814913673e19,
@@ -14,6 +15,9 @@ const SUN = 1.98847e30,
   off = (a: Vector3, b: Vector3) => Math.hypot(...a.map((v, i) => v / Math.hypot(...a) - b[i]! / Math.hypot(...b)));
 const point = (kg: number, far: number, kind: 'none' | 'hole' = 'none'): Mass => ({ id: 'm', at: [0, 0, -far], kg, metric: { kind } });
 describe('one lensing', () => {
+  it('uses the same gravitational radius as the compact body itself', () => {
+    expect(gravityRadius).toBe(bodyGravityRadius);
+  });
   it('leaves everything as it was where nothing has mass', () => {
     const none = valueOf(Lenses.create([], PIXEL)), d: Vector3 = [.1, .2, -1];
     expect(valueOf(none.bend(d))).toEqual({ to: d, gain: 1, by: 'straight' });

@@ -1,7 +1,7 @@
 import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import { gatherEffect, clumpColumn, type Gather } from '../../physics/gas/gather';
 import { random } from '../../physics/gas/clouds';
-import { T_ASSEMBLE } from '../../physics/nebular/front';
+import { T_ASSEMBLE } from '../../physics/nebular/regions/front';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import type { Vec3 as V3 } from '../../../../../core/physics/frames/coordinates';
 import { CLUMP_EFFICIENCY } from './birth';

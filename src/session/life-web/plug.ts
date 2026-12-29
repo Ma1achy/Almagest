@@ -1,14 +1,24 @@
-import type { Plug } from '../plug/contract';
+import type { ToolPlug as Plug } from '../plug/cards';
 
 export default {
   id: 'life-web',
   name: 'Web of life',
   ticket: 'life-web',
-  fields: { open: () => import('../../search/field/world/life').then(m => m.lifeFields) },
+  reads: ['life', 'ages', 'changes', 'ground', 'climate', 'waters', 'minerals'],
+  gives: { life: {
+    from: ['ages', 'changes', 'ground', 'climate', 'waters', 'minerals'],
+    open: async (take, universe) => (await import('./face')).openLife(take, universe),
+  } },
+  changes: { extinct: { of: 'body', name: 'Removed species', unit: 'species ID' } },
+  doctor: (asked, take) => import('./reserve-tools').then(m => m.fuelDoctor(asked, take)),
+  fields: { open: async () => [...(await import('../../search/field/world/life')).lifeFields, (await import('./reserve-tools')).fuelReserveField] },
   verbs: [{
-    name: 'life', calculates: true, words: 'web|kinds|numbers|fuels|why|gone [KIND] LAT LON', inputs: 'action first:string second:string third?:string', actions: { web: [2, 2], kinds: [2, 2], numbers: [2, 2], fuels: [2, 2], why: [3, 3], gone: [3, 3] },
-    help: 'Who lives at a place on the clock\'s date, who eats whom, how many, what is laid down, why a kind is there, and what follows when it is gone. --kind names the body',
+    name: 'life', calculates: true, words: 'web|kinds|numbers|fuels|why|gone|remove [KIND] LAT LON|evolution|reserves', inputs: 'action first?:string second?:string third?:string', actions: { web: [2, 2], kinds: [2, 2], numbers: [2, 2], fuels: [2, 2], why: [3, 3], gone: [3, 3], remove: [3, 3], evolution: [0, 0], reserves: [0, 0] },
+    help: 'Read who lives here and the stage of life at this date. Fuel reserves give kilograms of buried carbon by region. Use --address to choose a body.',
     example: 'life web 10 20', needs: 'a visited star (go star)', options: ['kind'],
-    answer: ask => import('./ask').then(m => m.lifeAsked(ask)),
+    flags: { address: 'body address for an addressed life sample or saved species removal', cell: 'footprint in metres' },
+    answer: ask => ask.flags.address || ['remove', 'evolution', 'reserves', 'fuels'].includes(ask.args[0] ?? '')
+      ? import('./at').then(m => m.lifeAtAddress(ask))
+      : import('./ask').then(m => m.lifeAsked(ask)),
   }],
 } satisfies Plug;

@@ -1,3 +1,5 @@
+import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
+import type { WorkState } from '../engine/run/memory/port';
 import { type Recovery } from '../engine/render/gpu/recovery/restore';
 import { profileMs } from '../core/tape/profile';
 import { Reframed, samePlacement } from '../core/physics/frames/reframe';
@@ -8,6 +10,7 @@ import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
 import { BareRenderer } from '../engine/render/frame/render.gpu';
 import type { ChangeMark, GalaxyAxes } from '../engine/render/frame/choice';
+import { fieldWire, type FieldDebug } from './field/wire';
 import { DEBUG } from '../engine/run/config/debug-overlay';
 import type { ViewHost } from '../engine/render/views/view-choice.dev';
 import type { BitmapFont } from '../engine/render/debug-picture/scene';
@@ -21,7 +24,9 @@ import type { RecordFault } from '../universe/interface';
 import { timeLimitWords } from '../universe/time/now';
 import { heard } from '../core/workers/spawn';
 import type { BareChanges } from './saving/kept-changes';
-import type { Settings } from '../universe/common';
+import { commonIn, type Settings } from '../universe/common';
+import { seedOf } from '../core/random/universe';
+import type { visitFaces } from './plug/visit-faces';
 import type { BareLook } from './views/index.dev';
 import { freshViewing } from './views/words';
 import type { BareTravel } from './flight/travel';
@@ -32,7 +37,8 @@ const NO_MARKS: ChangeMark[] = [];
 export class BareSession {
   readonly clock: UniverseClock;
   readonly camera = bareCamera();
-  readonly debug = { ...DEBUG };
+  readonly debug: FieldDebug = { ...DEBUG };
+  private readonly fieldWire = fieldWire(this.debug);
   readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
@@ -44,6 +50,22 @@ export class BareSession {
   private dirty = true;
   private later = false;
   uncapped = false;
+  private detached?: ReturnType<BareRenderer['detach']>;
+  private plan?: TravelPlan<BareSession['camera']>;
+  get forecast() { return this.plan; }
+  anticipate(plan?: TravelPlan<BareSession['camera']>) {
+    this.plan = plan;
+    this.markDirty();
+  }
+  flightStepS(stepS: number, halfDistanceS: number) {
+    return plannedStepS(stepS, halfDistanceS, this.flat?.workMs);
+  }
+  private state?: WorkState;
+  get workState() { return this.state; }
+  control(state: WorkState) {
+    if (state !== 'pressure') this.state = state;
+    (this.flat ?? this.detached)?.control(state);
+  }
     held = false;
   onWake?: () => void;
   get start() { return this.destination.start ?? 'spiral'; }
@@ -106,11 +128,11 @@ export class BareSession {
     return travel;
   }
 
-  private async begun() { if (!this.eye) await new Promise<void>(done => { this.opens.push(done); }); }
+  async whenOpened() { if (!this.eye) await new Promise<void>(done => { this.opens.push(done); }); }
 
   async visit(found?: BareTravel) {
     await this.keeping();
-    await this.begun();
+    await this.whenOpened();
     if (!this.travel) {
       const travel = found ?? await this.survey();
       this.travel ??= travel;
@@ -137,6 +159,14 @@ export class BareSession {
     });
   }
   get changes(): UniverseChanges { return this.kept!.store; }
+  private faceSet?: Promise<ReturnType<typeof visitFaces>>;
+  async faces() {
+    const opening = this.faceSet ??= import('./plug/visit-faces').then(module => module.visitFaces());
+    const kept = await this.keeping(), store = kept.store;
+    await kept.shelf.read(store);
+    const obs = this.travel?.obs ?? this.obs;
+    return (await opening)({ seed: seedOf(obs), how: commonIn(obs) }, store);
+  }
   changeMarks(): ChangeMark[] { return this.kept?.marks() ?? NO_MARKS; }
   changesMoved(): void { this.travel?.stars.refresh(); this.markDirty(); }
 
@@ -151,8 +181,8 @@ export class BareSession {
     this.hosts = new PictureHosts({
       font,
       pictures: async () => {
-        const [{ plugs }, { picturesOf }] = await Promise.all([import('./plug/cards'), import('./plug/pictures')]);
-        return picturesOf(plugs, { seed: destination.seed, how: destination.how });
+        const [{ cards, take }, { picturesOf }] = await Promise.all([this.faces(), import('./plug/pictures')]);
+        return picturesOf(cards, { seed: destination.seed, how: destination.how }, take);
       },
       worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
@@ -178,10 +208,18 @@ export class BareSession {
         this.flat.onGalaxyTime = (address, time) => {
           if (time.ok && address === this.address) this.followGalaxy(time.value);
         };
-        this.flat.start();
+        if (this.detached) {
+          this.flat.resume(this.detached);
+          this.detached = undefined;
+          this.markDirty();
+        } else this.flat.start();
       }
     }, () => {
-      this.workerOpened = false;
+      if (this.gpu.phase === 'closed') {
+        this.detached?.close();
+        this.detached = undefined;
+      } else if (this.workerOpened && this.flat) this.detached = this.flat.detach();
+      this.workerOpened = !!this.detached;
       this.hosts.destroy();
     }, notice, notice, recovery);
     this.gpu.onOpticsReady = behind => {
@@ -208,7 +246,9 @@ export class BareSession {
     this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;
+    if (this.debug.fields || this.fieldWire.active) this.fieldWire.prepare(flat, this.kept?.store, commonIn(this.obs));
     const drawn = flat.render(this, this.uncapped, began, behind);
+    this.fieldWire.sent();
     if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
     return drawn;
   }

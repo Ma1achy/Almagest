@@ -1,4 +1,4 @@
-import { type FrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/front';
+import { type FrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front';
 
 export const HiiChannel = { lnR: 0, spread2: 1, K: 2, absorbed: 3, w: 4, lnSwept: 5, wall: 6, closed: 7 } as const;
 export const HII_CHANNELS = 8;

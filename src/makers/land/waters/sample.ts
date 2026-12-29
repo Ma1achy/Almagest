@@ -1,6 +1,8 @@
 import { eastNorthAt } from './compass';
-import { succeeded, type Result } from '../../../core/result';
+import { airDensityKgM3 } from './air';
+import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
+import type { Answer } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { add, clamp, sat, scale, smooth, unit } from '../terrain/noise';
 import { currentAt, measureStrait } from './sea/currents';
@@ -8,7 +10,7 @@ import { depthColumnAt } from './depth';
 import { dryWaterReading, groundFlowAt, STILL_CURRENT } from './dry';
 import { illuminationAt } from './light/daylight';
 import { fetchM as fetchOf } from './sea/fetch';
-import { NO_INLAND, inlandWaterAt } from './sea/inland';
+import { NO_INLAND, inlandWaterAt } from './rivers/inland';
 import {
   harbourAt,
   particlesWaterAt,
@@ -26,7 +28,8 @@ import {
 } from './liquids';
 import { openWaterMatter } from './light/optics';
 import type { GasOverLiquid } from './light/spectrum';
-import { swellsAt, type WindBelt } from './sea/swell';
+import { readSwell, type StormSwellTrack } from './sea/storm-swell';
+import type { WindBelt } from './sea/swell';
 import { tideScheduleAt } from './sea/tides';
 import { waterWavesAt } from './sea/waves';
 import type {
@@ -51,6 +54,7 @@ export function sampleWaterPlace(
   windBeltsOfWorld: () => readonly WindBelt[],
   resolved: ResolvedWaterQuery,
   momentNow: Moment,
+  stormTracks?: () => Answer<readonly StormSwellTrack[]>,
 ): Result<WaterReading, WatersFault> {
   const bedFn = world.bedHeightM;
   const climateFn = world.climateAt;
@@ -61,8 +65,12 @@ export function sampleWaterPlace(
 
   const [east, north] = eastNorthAt(dir);
   const bedHereM = bedFn(dir);
-  const atSeaLevel = climateFn(dir);
-  const climate = { ...atSeaLevel, warmthK: atSeaLevel.warmthK - (world.lapseKPerM ?? 0) * Math.max(0, bedHereM) };
+  const forcing = world.surfaceAt?.(dir, footprintM);
+  if (forcing && !forcing.ok) return failed({ kind: 'surface-forcing', cause: forcing.error });
+  const atSeaLevel = forcing?.value ?? climateFn(dir);
+  const warmthK = atSeaLevel.warmthK - (world.lapseKPerM ?? 0) * Math.max(0, bedHereM);
+  const airDensity = airDensityKgM3(world, Math.max(warmthK, 60));
+  const climate = { ...atSeaLevel, warmthK, airDensityKgM3: airDensity };
   const crust = world.crustAt?.(dir);
   const geothermalWm2 = crust?.heatWm2 ?? world.crustHeatWm2 ?? earthHeatWm2;
 
@@ -92,7 +100,7 @@ export function sampleWaterPlace(
   const shoreNormalNorth = gradMag > 1e-6 ? bedGradNorth / gradMag : 0;
 
   const { hit: inland, riverInfluenceShare } = worldLiquid && worldLiquid.kind !== 'lava'
-    ? inlandWaterAt(world, dir, east, north, bedFn, footprintM)
+    ? inlandWaterAt(world, dir, east, north, bedFn, footprintM, climate.riverSwell)
     : { hit: NO_INLAND, riverInfluenceShare: 0 };
 
   const refLiquid = worldLiquid ?? LIQUID_RECORDS.water;
@@ -133,14 +141,11 @@ export function sampleWaterPlace(
     ? tidePoolAt(bedFn, lvl.seaStillLevelM, lvl.tide, dir, east, north, world.radiusM)
     : { hasPool: false, poolLevelM: lvl.stillLevelM, poolDepthM: 0 };
 
-  const effectiveStillM = pool.hasPool
-    ? pool.poolLevelM
-    : inland.kind !== 'none' && inland.baseLevelM + lvl.floodOffsetM > lvl.seaStillLevelM
-      ? inland.baseLevelM + lvl.floodOffsetM
-      : lvl.seaStillLevelM;
+  const effectiveStillM = pool.hasPool ? pool.poolLevelM : lvl.stillLevelM;
+  const inlandSurface = lvl.stillLevelM > lvl.seaStillLevelM;
 
   const effectiveBedM = (inland.kind === 'river' || inland.kind === 'lake') && inland.baseDepthM > 0
-    ? Math.min(bedHereM, effectiveStillM - Math.max(0, inland.baseDepthM + lvl.floodOffsetM * smooth(0, 0.35, inland.baseDepthM)))
+    ? Math.min(bedHereM, inland.baseLevelM - inland.baseDepthM)
     : bedHereM;
 
   const preWaveDepthM = Math.max(0, effectiveStillM - effectiveBedM);
@@ -151,12 +156,9 @@ export function sampleWaterPlace(
     windSpeedMS, preWaveDepthM, world.pressurePa, world.seed, footprintM,
   );
 
-  const airDensityKgM3 = world.pressurePa > 10
-    ? clamp(world.pressurePa / (287 * Math.max(climate.warmthK, 60)), 0, 80)
-    : 0;
   const gas: GasOverLiquid = {
-    densityKgM3: airDensityKgM3,
-    kinematicViscosityM2S: airDensityKgM3 > 1e-4 ? clamp(1.8e-5 / airDensityKgM3, 5e-7, 1e-2) : 1.5e-5,
+    densityKgM3: airDensity,
+    kinematicViscosityM2S: airDensity > 1e-4 ? clamp(1.8e-5 / airDensity, 5e-7, 1e-2) : 1.5e-5,
   };
 
   const fetchM = fetchOf(
@@ -165,9 +167,12 @@ export function sampleWaterPlace(
     pool.hasPool ? 'pool' : inland.kind,
     pool.hasPool ? 4 : inland.distanceToEdgeM,
   );
-  const swells = inland.kind === 'none' && !pool.hasPool
-    ? swellsAt(dir, windBeltsOfWorld(), world.waterShare, climate.inlandShare, world.gravityMS2, airDensityKgM3, worldLiquid)
-    : [];
+  const swell = readSwell({
+    dir, moment: momentNow, radiusM: world.radiusM, levelM: effectiveStillM, waterShare: world.waterShare,
+    inlandShare: climate.inlandShare, gravityMS2: world.gravityMS2, airDensityKgM3: airDensity, liquid: worldLiquid,
+    bedHeightM: bedFn,
+  }, inland.kind !== 'none' || pool.hasPool, windBeltsOfWorld, stormTracks);
+  if (!swell.ok) return failed({ kind: 'surface-forcing', cause: swell.error });
 
   const wave = waterWavesAt(dir, {
     seed: world.seed,
@@ -184,7 +189,7 @@ export function sampleWaterPlace(
     bedHeightM: effectiveBedM,
     bedGradEast,
     bedGradNorth,
-    swells,
+    swells: swell.value.trains,
     iceCalmShare: ice.shortWaveCalmShare,
     iceCoverShare: ice.coverShare,
     footprintM,
@@ -201,8 +206,8 @@ export function sampleWaterPlace(
   let bodyKind: WaterBodyKind = 'none';
   if (surfacePresent) {
     if (pool.hasPool) bodyKind = 'pool';
-    else if (inland.kind === 'river' && inland.baseLevelM + lvl.floodOffsetM > lvl.seaStillLevelM) bodyKind = 'river';
-    else if ((inland.kind === 'lake' || inland.kind === 'closed-sea') && inland.baseLevelM + lvl.floodOffsetM > lvl.seaStillLevelM) bodyKind = 'lake';
+    else if (inland.kind === 'river' && inlandSurface) bodyKind = 'river';
+    else if ((inland.kind === 'lake' || inland.kind === 'closed-sea') && inlandSurface) bodyKind = 'lake';
     else bodyKind = 'sea';
   } else if (resolved.includeGroundWater && worldLiquid.kind !== 'lava' && world.waterShare > 0 && climate.rainMYr > 0.03) {
     bodyKind = 'ground-water';
@@ -278,7 +283,7 @@ export function sampleWaterPlace(
         radiusM: world.radiusM,
         gravityMS2: world.gravityMS2,
         dayS: world.dayS,
-        airDensityKgM3,
+        airDensityKgM3: airDensity,
         liquid: localLiquidRecord,
         liquidDensityKgM3: column.densityKgM3,
         totalDepthM: surfaceDepthM,
@@ -344,6 +349,7 @@ export function sampleWaterPlace(
     stillLevelM: effectiveStillM,
     surfaceLevelM: actualSurfaceM,
     depthM: effectiveDepthM,
+    ...(bodyKind === 'sea' && swell.value.source && { swellSource: swell.value.source }),
     waterTableM: lvl.waterTableM,
     aquiferDepthM,
     flowEastMS: current.eastMS,
@@ -351,6 +357,7 @@ export function sampleWaterPlace(
     flowUpMS: current.upMS,
     flowSpeedMS: current.speedMS,
     flowVectorBodyMS: current.vectorBodyMS,
+    ...(inland.kind === 'river' && { riverPlace: inland.riverPlace, riverDischargeM3S: inland.dischargeM3S }),
     warmthK: surfacePresent ? column.warmthK : climate.warmthK,
     saltGKg: finalSalt,
     clearnessM: surfacePresent ? column.optics.clearnessM : 0,

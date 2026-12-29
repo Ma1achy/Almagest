@@ -1,7 +1,7 @@
 import { keepWork } from '../engine/run/jobs/index';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
-import { workStore } from './work-store';
-import { recovery } from './recovery';
+import { workStore } from './storage/work';
+import { recovery } from './storage/recovery';
 import { visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
 import { BareSession } from '../session/index';
@@ -9,10 +9,10 @@ import { runFrameLoop } from '../session/flight/frame-loop';
 import { read, type Moment } from '../universe/time/clock';
 import { litNowAt, timeLimitWords } from '../universe/time/now';
 import { NONE } from '../universe/common';
-import { attempt } from '../core/result';
+import { attempt, succeeded } from '../core/result';
 import { holdEye, readEye } from './flight/eye';
 import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
-import { pictureMode } from './picture-mode';
+import { pictureMode } from './picture/mode';
 import { barePlace } from './place-reading';
 
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
@@ -20,37 +20,52 @@ const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', caus
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
 const cache = workStore(globalThis);
-if (cache.ok) keepWork(cache.value);
+if (cache.ok) {
+  if (cache.value && navigator.locks) cache.value.exclusive = write => navigator.locks.request('almagest-made', write);
+  keepWork(cache.value);
+}
 else noteFault('This browser cannot keep finished work for another visit', String(cache.error.cause));
-const startsOutside = !location.search;
+const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
+const door = linked?.ok ? linked.value.save : undefined;
+const startsOutside = !location.search && !door;
 const { shelf, fault } = openingSaves(location.search, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
 const query = worldQuery(location.search, shelf);
 const { font, uncapped } = pictureMode(query);
-const destination = worldDestination(query, shelf), time = read(query.get('time') ?? '0');
+const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
+const time = read(door ? String(door.moment) : query.get('time') ?? '0');
 if (!destination.ok) status.value = destination.error.why;
 else if (!time.ok) status.value = time.error.message;
 else launch(destination.value, time.value);
 
 function launch(place: import('../session/workers/address').Destination, time: Moment) {
   const session = new BareSession(canvas, { ...place, time }, font, text => { status.value = text; }, recovery(store));
+  const visibility = (hidden: boolean) => {
+    session.control(hidden ? 'hidden' : 'visible');
+  };
+  document.addEventListener('visibilitychange', () => visibility(document.hidden));
+  window.addEventListener('pagehide', () => visibility(true));
+  window.addEventListener('pageshow', () => visibility(document.hidden));
+  window.addEventListener('memorypressure', () => session.control('pressure'));
+  visibility(document.hidden);
   session.uncapped = uncapped;
   const slot = saveFor(query, shelf)?.id ?? 0;
   session.saveOf = () => slot;
   const eye = readEye(query.get('eye'));
   if (eye) holdEye(session, eye);
-  let kept = '';
+  let kept = linked && !linked.ok ? linked.error.message : '';
   session.onStores = shelf => {
-    const database = import('./change-db').then(({ keepChanges }) => keepChanges(shelf, words => { kept = words; session.markDirty(); }, () => session.changesMoved()));
+    const database = import('./storage/changes').then(({ keepChanges }) => keepChanges(shelf, words => { kept = words; session.markDirty(); }, () => session.changesMoved()));
     shelf.waitFor(database);
     heard(database, 'Changes are not being saved');
   };
   Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
   let title: ReturnType<typeof import('./title').bareTitle> | undefined;
   let saved: Promise<void> | undefined;
-  const loadTitle = () => saved ??= Promise.all([import('./title'), import('./world')]).then(([{ bareTitle }, { openBareWorld }]) => {
-    const world = openBareWorld(session, query, store, next => { location.assign('?' + next); }, eye);
-    title = bareTitle(canvas, store, world);
+  const loadTitle = () => saved ??= Promise.all([import('./title'), import('./world'), import('./picture/door')]).then(([{ bareTitle }, { openBareWorld }, { connectPictures }]) => {
+    const go = (next: string) => { location.assign('?' + next); };
+    const world = openBareWorld(session, query, store, go, eye);
+    title = bareTitle(canvas, store, world, connectPictures(session, go, store), session);
     if (startsOutside) title.open();
   });
   const showTitle = () => { if (!saved) heard(loadTitle(), 'The title screen could not be loaded'); };
@@ -85,6 +100,12 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
     await session.gpu.connect();
+    if (door) {
+      await session.whenOpened();
+      const restored = await (await import('./picture/door')).restorePicture(session, door);
+      if (!restored.ok) session.notice(restored.error.message);
+      else if (linked?.ok && linked.value.missing.length) session.notice('Opened with missing parts: ' + linked.value.missing.join(', '));
+    }
   }
   window.almagest = {
     get ready() { return !!session.flat?.answer; },

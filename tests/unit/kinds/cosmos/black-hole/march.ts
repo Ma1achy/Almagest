@@ -5,7 +5,7 @@ import bentHost from '../../../../../src/kinds/cosmos/black-hole/bent-host.wgsl?
 import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core';
 import discWgsl from '../../../../../src/kinds/cosmos/black-hole/disc.wgsl?raw';
 import kindWgsl from '../../../../../src/kinds/cosmos/black-hole/kind.wgsl?raw';
-import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/rows';
+import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/disc/rows';
 import { runNative } from '../../../helpers/native';
 
 const SECOND = 1n << 32n;

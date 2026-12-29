@@ -55,3 +55,23 @@ fn mesh_at(k: usize, share: f32) -> Result<(), MeshFault> {
     give(m); Ok(()) }
 /// The old picture's ray from its camera, u and v from -1 to 1 across and up: the rock it meets, how far (-1: none), and the place.
 #[no_mangle] pub extern "C" fn ray(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, wide: f32) { let p = here(); let (o, d) = (V(ox, oy, oz), V(dx, dy, dz)); let mut t = 0f32; while t < 12000.0 { let fp = (t * wide).max(1e-3); let a = p.all.at(o + d * t, fp); if a.v > 0.0 { let q = o + d * t; return hold(vec![t, q.0, q.1, q.2, fp]) } t += a.safe.max(0.5 * fp) } hold(vec![-1.0; 5]) }
+
+#[no_mangle]
+pub extern "C" fn cover(x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32, fp: f32) {
+    let place = here();
+    let point = V(x, y, z);
+    if z <= open(place, x, y, fp).0 {
+        let spot = place.lake.as_ref().map(|lake| lake.at(x, y, fp))
+            .or_else(|| place.valley.as_ref().map(|valley| valley.at(x, y, fp)));
+        if let Some(ground) = spot {
+            return hold(vec![ground.rub, ground.snow, ground.turf]);
+        }
+        return hold(vec![floor(x, y, fp, place.kind).2, 0.0, 0.0]);
+    }
+    let cover = match place.all.at_mass(point).what(point, V(nx, ny, nz), fp) {
+        What::Rock => 0.0,
+        What::Snow => -1.0,
+        What::Rubble => 1.0,
+    };
+    hold(vec![cover]);
+}

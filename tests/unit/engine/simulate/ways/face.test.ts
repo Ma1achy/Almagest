@@ -72,3 +72,14 @@ it('routes through sampled terrain and returns the missing-water fault from a ti
   missingWater = true;
   expect(await opened.value.between(ends)).toEqual(failed(waterFault));
 });
+
+it('lists movers in a bare invocation and names the older actions that still need a page', async () => {
+  const take = (async name => failed({ kind: 'not-in-yet', face: name, asker: wayPlug.id })) as Take;
+  const ctx = { flags: {}, seed: 9, how: NONE, moment: asked.moment, address: null, take };
+  await expect(wayPlug.verbs[0]!.answer({ ...ctx, args: ['bases'] })).resolves.toMatchObject({
+    ok: true, value: { bases: expect.arrayContaining([expect.objectContaining({ id: 'wheeled' })]) },
+  });
+  await expect(wayPlug.verbs[0]!.answer({ ...ctx, args: ['ship', 'A1', 'A2'] })).resolves.toMatchObject({
+    ok: false, error: { kind: 'part-not-in-yet', what: 'the addressed way ship tool' },
+  });
+});

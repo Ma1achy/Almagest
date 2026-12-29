@@ -6,7 +6,7 @@ export type Fill =
   | 'door' | 'panel' | 'cart' | 'loading' | 'screen' | 'void' | 'iron';
 export interface Opening extends Hole {
   fill: Fill; grid?: [number, number]; frame?: string; leaf?: string; dress?: string;
-  glass?: string; ajar?: number; curtain?: number; back?: number; broken?: number; room?: boolean;
+  glass?: string; ajar?: number; curtain?: number; back?: number; broken?: number; room?: boolean; entrance?: true;
 }
 const bar = (H: Hands, f: Face, a: [number, number], b: [number, number], w: number, dp: number, d: number, m: string, k?: { soft?: number }): void => {
   const p = f.at(a[0], a[1], d - dp / 2), q = f.at(b[0], b[1], d - dp / 2);

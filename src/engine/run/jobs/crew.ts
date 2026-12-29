@@ -1,3 +1,4 @@
+import { makerMs } from './measure';
 import { noteFault, spawn } from '../../../core/workers/spawn';
 import { attempt } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
@@ -124,6 +125,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       } else if ('made' in r) {
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
+        if (r.ms !== undefined) makerMs.set(r.made, r.ms);
         c.yes(r.made);
       }
       else c.no(new Error('error' in r ? r.error : 'Unexpected pause'));

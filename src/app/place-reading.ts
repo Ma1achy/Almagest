@@ -2,6 +2,7 @@ import { cameraPlace, cameraRotationMatrix, type CameraState } from '../engine/r
 import { type FlightFrames } from '../core/physics/frames/flight';
 import { convert } from '../core/physics/frames/coordinates';
 import type { BareSession } from '../session/index';
+import { pointerReading } from './views/point-reading';
 import { seconds } from '../universe/time/clock';
 
 export function placeReading(camera: CameraState, frames: FlightFrames) {
@@ -17,5 +18,6 @@ export function barePlace(session: BareSession) {
   const stars = travel?.stars, eye = stars?.frame && convert(cameraPlace(session.camera, frames), stars.frame).offset;
   const near = eye && stars!.balls()!.map(b => ({ name: travel!.targets.find(t => t.id === b.id)?.name ?? b.id,
     distanceM: Math.hypot(b.position[0] - eye[0], b.position[1] - eye[1], b.position[2] - eye[2]) })).sort((a, b) => a.distanceM - b.distanceM).slice(0, 8);
-  return { busy, ...here, clockS: seconds(session.clock.now), address: flat.answer.reading.eye.address, body: travel?.target || undefined, near };
+  const under = pointerReading.get(session);
+  return { busy, ...here, ...under && { under: { address: under.address, moment: String(under.moment), name: under.name, tags: under.tags, numbers: under.numbers } }, clockS: seconds(session.clock.now), address: flat.answer.reading.eye.address, body: travel?.target || undefined, near };
 }

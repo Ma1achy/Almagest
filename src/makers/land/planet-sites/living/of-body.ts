@@ -1,5 +1,5 @@
 import { skyOf } from '../../climate';
-import { LEAF_OXYGEN } from '../../../../universe/systems/air/oxygen';
+import { hasPlants } from '../wet';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
 import type { InsideProfile } from '../../../cosmos/interiors/records';
@@ -12,7 +12,7 @@ import { grows } from './ground/relief';
 export const OLD_LANDS: ReadonlySet<string> = new Set(['594 E2', '498 A1']);
 
 export const landSeed = (s: StarSystem, b: Body): number => b.land ?? 1 + Math.floor(draw(worldSeed(s, b), 'world.land') * 65535);
-export const hasPlants = (p: Planet): boolean => wet(p) && (p.gases.o2 ?? 0) > LEAF_OXYGEN;
+export { hasPlants };
 export type Stands = boolean | 'may';
 // source: 144 generated locked worlds grown out: two below 0.07 had no forest or one grove, all above had forests
 const SURE_WARM_LAND = 0.08;

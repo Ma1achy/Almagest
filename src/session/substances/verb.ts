@@ -12,7 +12,7 @@ function shown(stuff: Stuff) {
   const { id, row, kind, formula, elements, optics } = stuff;
   return { id, row, kind, formula, massShares: Object.fromEntries((Object.entries(elements) as [StuffElement, number][]).filter(([, share]) => share > 0)),
     numbers: Object.fromEntries(stuffNumbers(stuff).map(({ name, entry }) => [name, told(entry)])),
-    light: { wavelengthUm: optics.wavelengthUm, sent: optics.metal ? undefined : optics.sent, metal: optics.metal, source: optics.source, measured: optics.measured } };
+    light: { wavelengthUm: optics.wavelengthUm, lossPerM: optics.lossPerM, scatterPerM: optics.scatterPerM?.value, sent: optics.metal ? undefined : optics.sent, metal: optics.metal, source: optics.source, measured: optics.measured } };
 }
 
 function listed(text: string) {

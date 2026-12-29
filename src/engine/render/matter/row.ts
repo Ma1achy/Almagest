@@ -1,17 +1,21 @@
 import { broken } from '../../../core/result';
-import { f32ToF16Bits } from '../../../makers/cosmos/galaxy/types';
+import { packHalf2, toHalf } from '../drawn/sheets/marks/f16';
 import { NONE, NONE16, type Answers, type MaterialRow } from '../../../core/physics/matter/types';
 
 export const MATERIAL_WORDS = 16;
 export const OWN_NUMBERS = 10;
 const ANSWERS: (keyof Answers)[] = ['heat', 'water', 'wind', 'life', 'touch', 'time', 'radiation'];
 
-// source: logarithmic thickness, codes 1–255 span 1 µm to 0.1 m
-const THIN = { from: 1e-6, to: 0.1 } as const, THIN_LN = Math.log(THIN.to / THIN.from);
-const thinByte = (m: number) => m > 0 ? 1 + Math.round(254 * Math.min(Math.max(Math.log(m / THIN.from) / THIN_LN, 0), 1)) : 0;
-const two16 = (a: number, b: number) => ((b & 0xffff) << 16 | (a & 0xffff)) >>> 0;
-const halves = (a: number, b: number) => two16(f32ToF16Bits(a), f32ToF16Bits(b));
-const row16 = (x: number) => {
+// source: matter/base.wgsl. Codes 1–255 span 1 µm to 0.1 m. The high bit in the family byte extends the logarithmic scale to code 511.
+export const DEPTH_BIT = 128, MIN_LAYER_M = 1e-6, LAYER_LOG_RANGE = 11.512925;
+function depthCode(depthM: number) {
+  if (depthM === 0) return 0;
+  const code = 1 + Math.round(254 * Math.log(Math.max(depthM, MIN_LAYER_M) / MIN_LAYER_M) / LAYER_LOG_RANGE);
+  if (!(depthM > 0 && code <= 511)) broken('Give a non-negative optical depth that fits nine bits in metres', RangeError);
+  return code;
+}
+export const two16 = (a: number, b: number) => ((b & 0xffff) << 16 | (a & 0xffff)) >>> 0;
+export const row16 = (x: number) => {
   if (x === NONE) return NONE16;
   if (!(Number.isInteger(x) && x >= 0 && x < NONE16)) broken(`Substance row ${x} does not fit 16 bits`, RangeError);
   return x;
@@ -30,12 +34,14 @@ export function packMaterial(r: MaterialRow, out = new Uint32Array(MATERIAL_WORD
   if (r.own.length > OWN_NUMBERS) broken(`A family has ${OWN_NUMBERS} numbers of its own, not ${r.own.length}`, RangeError);
   r.sub.forEach((s, i) => { if (s === NONE && r.share[i]! > 0) broken('A share without a substance', RangeError); });
   const own = (i: number) => r.own[i] ?? 0, p = r.piece;
+  if (!(r.family >= 0 && r.family < DEPTH_BIT)) broken('Fit the family index in seven bits', RangeError);
+  const depth = depthCode(r.thickM);
   out.set([
-    (r.family & 255 | (r.form & 255) << 8 | (r.flags & 0xffff) << 16) >>> 0, r.seed >>> 0,
+    (r.family | (depth >> 8) * DEPTH_BIT | (r.form & 255) << 8 | (r.flags & 0xffff) << 16) >>> 0, r.seed >>> 0,
     two16(row16(r.sub[0]), row16(r.sub[1])), two16(row16(r.sub[2]), row16(r.sub[3])), shareBytes(r.share),
-    two16(row16(r.film), f32ToF16Bits(r.filmUm)), halves(r.rough, r.reliefM), halves(p.length, p.height), halves(p.depth, p.joint),
-    unorm4(ANSWERS.slice(0, 4).map(k => r.answers[k])), unorm4([...ANSWERS.slice(4).map(k => r.answers[k]), thinByte(r.thickM) / 255]),
-    ...[0, 2, 4, 6, 8].map(i => halves(own(i), own(i + 1))),
+    two16(row16(r.film), toHalf(r.filmUm)), packHalf2(r.rough, r.reliefM), packHalf2(p.length, p.height), packHalf2(p.depth, p.joint),
+    unorm4(ANSWERS.slice(0, 4).map(k => r.answers[k])), unorm4([...ANSWERS.slice(4).map(k => r.answers[k]), (depth & 255) / 255]),
+    ...[0, 2, 4, 6, 8].map(i => packHalf2(own(i), own(i + 1))),
   ], at);
   return out;
 }

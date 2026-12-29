@@ -1,3 +1,4 @@
+import { succeeded, type Fault, type Result } from '../../../core/result';
 import { TAU, clamp, datan, dcos, dsin, mix, qEulerZyx, qMul, qTurn, smoothStep, vAdd, vLen, vSub, vUnit, type Vec3 } from '../../../makers/shared/motion/det';
 import { comSwayAtPhase, gaitForSpeed, type GaitState } from '../../../makers/shared/motion/gait';
 import type { CompiledBody, CompiledLeg, WheelChainRecord } from '../../../makers/shared/motion/record';
@@ -31,20 +32,24 @@ function maxReachWithinLimits(body: CompiledBody, leg: CompiledLeg): number {
   return 0.96 * leg.totalReachM;
 }
 
-function wheelsAt(sample: WaySample, body: CompiledBody, ground: Ground): WheelContactState[] {
+function wheelsAt<E extends Fault>(sample: WaySample, body: CompiledBody, ground: Ground<E>): Result<WheelContactState[], E> {
   const cy = dcos(sample.yawRad), sy = dsin(sample.yawRad);
-  return body.record.chains.filter((c): c is WheelChainRecord => c.role === 'wheel').map(wheel => {
+  const contact: WheelContactState[] = [];
+  for (const wheel of body.record.chains.filter((c): c is WheelChainRecord => c.role === 'wheel')) {
     const axle = body.joints[body.indexById.get(wheel.axleJoint)!]!.restWorldM;
     const xM = sample.posM[0] + cy * axle[0] - sy * axle[1], yM = sample.posM[1] + sy * axle[0] + cy * axle[1];
-    return {
+    const under = ground(xM, yM);
+    if (!under.ok) return under;
+    contact.push({
       chainId: wheel.id,
-      worldContactM: [xM, yM, ground(xM, yM)],
+      worldContactM: [xM, yM, under.value],
       spinAngleRad: TAU * rolledTurns(sample.travelled, TAU * wheel.radiusM),
       steerAngleRad: wheel.steerJoint
         ? clamp((sample.yawRateRadPerS * Math.max(0.4, body.trunkHalfLengthM * 2)) / Math.max(0.5, sample.speedMps), -0.55, 0.55)
         : 0,
-    };
-  });
+    });
+  }
+  return succeeded(contact);
 }
 
 interface Lie { heightM: number; pitchRad: number; rollRad: number }
@@ -92,16 +97,25 @@ function withinReach(
   return at;
 }
 
-export function placeTrunk(stepping: Stepping, sample: WaySample, wholeBody: boolean): TrunkPlacement {
+export function placeTrunk<E extends Fault>(stepping: Stepping<E>, sample: WaySample, wholeBody: boolean): Result<TrunkPlacement, E> {
   const { body, ground, gravityMps2 } = stepping;
   const gait = gaitForSpeed(body, footSpeedMps(body, sample.speedMps, sample.yawRateRadPerS), gravityMps2);
-  const feet = wholeBody ? body.legs.map((_, i) => footAt(stepping, sample, gait, i)) : [];
-  const wheels = wholeBody ? wheelsAt(sample, body, ground) : [];
-  const groundZM = ground(sample.posM[0], sample.posM[1]), rootRestZM = body.joints[0]!.restWorldM[2];
+  const feet: FootContactState[] = [];
+  if (wholeBody) for (let i = 0; i < body.legs.length; i++) {
+    const touch = footAt(stepping, sample, gait, i);
+    if (!touch.ok) return touch;
+    feet.push(touch.value);
+  }
+  const wheelContacts = wholeBody ? wheelsAt(sample, body, ground) : succeeded([]);
+  if (!wheelContacts.ok) return wheelContacts;
+  const wheels = wheelContacts.value;
+  const under = ground(...sample.posM);
+  if (!under.ok) return under;
+  const groundZM = under.value, rootRestZM = body.joints[0]!.restWorldM[2];
   const yawRot = qEulerZyx(sample.yawRad, 0, 0);
 
   if (body.record.grounded) {
-    return {
+    return succeeded({
       worldPosM: [sample.posM[0], sample.posM[1], groundZM + rootRestZM + sample.altitudeOffsetM],
       worldRot: yawRot,
       slopePitchRad: 0,
@@ -110,7 +124,7 @@ export function placeTrunk(stepping: Stepping, sample: WaySample, wholeBody: boo
       gait,
       feet,
       wheels,
-    };
+    });
   }
 
   const bearing = contactShare(sample);
@@ -149,5 +163,5 @@ export function placeTrunk(stepping: Stepping, sample: WaySample, wholeBody: boo
     wantedZM,
   ], worldRot);
 
-  return { worldPosM, worldRot, slopePitchRad, slopeRollRad, crouchM: crouchWalkM + wantedZM - worldPosM[2], gait, feet, wheels };
+  return succeeded({ worldPosM, worldRot, slopePitchRad, slopeRollRad, crouchM: crouchWalkM + wantedZM - worldPosM[2], gait, feet, wheels });
 }

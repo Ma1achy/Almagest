@@ -7,6 +7,7 @@ import { grownAt } from '../../../makers/life/flora/sites/all';
 import { hasBank } from '../../../makers/life/flora/sites/bank';
 import { grownFor, type Stem, type Turn } from '../../../makers/life/flora/sites/wood';
 import { isLiving } from '../../../makers/land/local-ground/makers';
+import { beforeLandPlants, plantGround } from '../../../engine/simulate/life/plant-ground';
 import { grows } from '../../../makers/land/planet-sites/site-place';
 import { treeLevels } from './levels';
 import { formOf, grownOf, type FormKey, speciesOf } from '../../../engine/simulate/life/tree/form';
@@ -41,7 +42,7 @@ function firm(key: FormKey) {
 const UPRIGHT = [0, 0, 0, 1] as const;
 function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Tree, Part> | undefined> {
   const body = ctx.body, band = BANDS[cell.layer ?? 0]!;
-  if (!body) return;
+  if (!body || beforeLandPlants(body.land)) return;
   const known = (id: string) => {
     const tree = speciesOf(id);
     if (!tree.ok) noteFault(`No tree '${tree.error.id}'. Leaving it out.`);
@@ -62,7 +63,7 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
 export const tree = worldKind({
   id: 'tree',
   under: ['body'],
-  wanted: s => s.spheres.some(x => grows(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
+  wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {
     layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to) })),

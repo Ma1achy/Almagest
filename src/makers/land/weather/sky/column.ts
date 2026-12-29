@@ -1,5 +1,6 @@
+import { activeStrokes, type ActiveStroke } from './storms/strokes';
 import { rainShareAt } from './rain-share';
-import { sunElevationRad, summerAt } from '../sun';
+import { sinDeclinationAt, sunElevationRad, summerAt } from '../sun';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
 import { giantColumnWeatherAt } from '../giant-column';
@@ -25,7 +26,7 @@ import {
   type WeatherWorld,
   starFluxWm2,
 } from '../records';
-import { succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { WeatherError } from '../faults';
 import type { ColumnProfileInput, ParcelLift, SkyDiagnosis } from './cloud-kinds';
 import { diagnoseSky } from './clouds';
@@ -44,6 +45,10 @@ export interface WeatherOptions {
 }
 
 export interface WeatherSample {
+  readonly strokes?: readonly ActiveStroke[];
+  readonly vapour: WeatherWorld['vapour'];
+  readonly radiusM: number;
+  readonly giant: boolean;
   readonly moment: Moment;
   readonly altitudeM: number;
   readonly pressurePa: number;
@@ -71,12 +76,23 @@ function solarGeometryAt(world: WeatherWorld, dir: Vector3, moment: Moment) {
     elevationDeg: sunElevationRad(world, dir, moment) * degrees,
     prevElevationDeg: sunElevationRad(world, dir, moment, Math.PI / 12) * degrees,
     seasonSummer: summerAt(world, moment) * (dir[2] < 0 ? -1 : 1),
+    hemisphereSinDeclination: sinDeclinationAt(world, moment) * (dir[2] < 0 ? -1 : 1),
   };
 }
 
-export function weatherAt(
+export function weatherAt(world: WeatherWorld, climate: ClimateMean | undefined, dir: Vector3, altitudeM: number,
+  moment: Moment, options: WeatherOptions = {}): Result<WeatherSample, WeatherError> {
+  const sample = columnAt(world, climate, dir, altitudeM, moment, options);
+  if (!sample.ok || !sample.value.sky.storm.flashRatePerKm2H) return sample;
+  const { coreHalfWidthM, anvilReachM } = sample.value.sky.storm;
+  const strokes = activeStrokes(world, dir, moment, Math.max(coreHalfWidthM, anvilReachM),
+    at => columnAt(world, climate, dir, 0, at, { detailM: options.detailM, includeGusts: false }));
+  return strokes.ok ? succeeded({ ...sample.value, strokes: strokes.value }) : strokes;
+}
+
+function columnAt(
   world: WeatherWorld,
-  climate: ClimateMean,
+  climate: ClimateMean | undefined,
   dir: Vector3,
   altitudeM: number,
   moment: Moment,
@@ -88,8 +104,9 @@ export function weatherAt(
   const solar = solarGeometryAt(world, d, moment);
 
   if (world.giant) {
-    return giantColumnWeatherAt(world.giant, world, climate, d, altitudeM, moment, solar.elevationDeg, options);
+    return giantColumnWeatherAt(world.giant, world, d, altitudeM, moment, solar.elevationDeg, options);
   }
+  if (!climate) return failed({ kind: 'climate-not-in-yet' });
 
   const climateSample = options.climateSample ?? climate.sampleAt(d, moment);
   const active = options.storms ? succeeded(options.storms) : activeStormsAt(world, climate, moment);
@@ -187,7 +204,7 @@ export function weatherAt(
     depthScale,
     sinLat,
     absLatDeg,
-    seasonSummer: solar.seasonSummer,
+    hemisphereSinDeclination: solar.hemisphereSinDeclination,
     surfacePressurePa,
     surfaceTemperatureK,
     surfaceRh,
@@ -270,7 +287,9 @@ export function weatherAt(
     absLatDeg,
   };
 
-  const sky = diagnoseSky(world, colInput, climateSample, options.rainShare ?? rainShareAt(world, climate, sinLat, weatherAt));
+  const rain = options.rainShare === undefined ? rainShareAt(world, climate, sinLat, columnAt) : succeeded(options.rainShare);
+  if (!rain.ok) return rain;
+  const sky = diagnoseSky(world, colInput, climateSample, rain.value);
   const altTempK = readProfile(arrays.heightsM, arrays.temperatureK, altitudeM);
   const altPressurePa = readProfile(arrays.heightsM, arrays.pressurePa, altitudeM);
   const altQ = readProfile(arrays.heightsM, arrays.mixingRatio, altitudeM);
@@ -292,6 +311,7 @@ export function weatherAt(
   if (sky.precipitation.kind !== 'none') reasons.push(`${sky.precipitation.kind} at ${sky.precipitation.groundRateMmH.toFixed(1)} mm/h`);
 
   return succeeded({
+    vapour: world.vapour, radiusM: world.radiusM, giant: false,
     moment,
     altitudeM,
     pressurePa: altPressurePa,

@@ -5,6 +5,14 @@ const literal = node => node && ts.isStringLiteralLike(node);
 const plus = node => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
 const callOf = (node, names) => ts.isCallExpression(node) && names.test(node.expression.getText());
 
+function shadowed(call, name, outer) {
+  for (let p = call.parent; p && p !== outer; p = p.parent) {
+    if (ts.isFunctionLike(p) && p.parameters.some(param => ts.isIdentifier(param.name) && param.name.text === name)) return true;
+    if (ts.isBlock(p) && p.statements.some(s => ts.isVariableStatement(s) && s.declarationList.declarations.some(d => ts.isIdentifier(d.name) && d.name.text === name))) return true;
+  }
+  return false;
+}
+
 function parts(node) {
   if (literal(node)) return [node];
   if (ts.isTemplateExpression(node)) return [node.head, ...node.templateSpans.flatMap(s => [s.expression, s.literal])];
@@ -147,6 +155,7 @@ export function pathBuilders(tree, { file, files, folders, moves, dirs, record, 
       else record(arg.getStart() + 1, arg.end - 1, value.slice(0, value.length - tail.length));
     };
     for (const call of uses) {
+      if (shadowed(call, helper, fn.parent)) continue;
       const arg = call.arguments[index];
       for (const value of argumentsOf(call, arg) ?? [arg]) rewrite(call, value);
     }

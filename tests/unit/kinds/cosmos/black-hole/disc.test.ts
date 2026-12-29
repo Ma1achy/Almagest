@@ -9,11 +9,11 @@ import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core
 import { paths } from '../../../../../src/engine/simulate/light/lens/path/paths';
 import { bentTo } from '../../../../../src/engine/simulate/light/lens/bend';
 import { RayTable } from '../../../../../src/engine/simulate/light/lens/mass/table';
-import { tableDistance, turned } from '../../../../../src/kinds/cosmos/black-hole/distance';
+import { tableDistance, turned } from '../../../../../src/kinds/cosmos/black-hole/disc/distance';
 import { planckRows } from '../../../../../src/engine/render/light/lens/sky/planck-rows';
 import { compute } from '../../../engine/render/shaders/compute';
 import disc from '../../../../../src/kinds/cosmos/black-hole/disc.wgsl?raw';
-import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/rows';
+import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/disc/rows';
 import { marchDisc } from './march';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { unit } from '../../../../body/poses';
@@ -49,6 +49,19 @@ it('reads the circular orbit of gas from the disc rows', () => {
 });
 
 describe('a black hole with a disc', () => {
+  it('reads the thermal peak from the spin-dependent near disc rows', async () => {
+    const disc = { ...hole.disc, massSun: 10, eddington: 0.1, stress: 0 };
+    const peak = async (spin: number) => {
+      const tables = valueOf(await makeTables({ ...disc, spin }));
+      try { return hottest(tables.rows()); }
+      finally { tables.free(); }
+    };
+    const retrograde = await peak(-0.95), still = await peak(0), prograde = await peak(0.95);
+    expect(retrograde).toBeLessThan(still);
+    expect(still).toBeLessThan(prograde);
+    expect(retrograde).toBeGreaterThan(0);
+    expect(Number.isFinite(prograde)).toBe(true);
+  });
   it('uses one table of paths over a step of distance, with the way it looks changed by the rest', () => {
     for (const r of [8, 61.3, 900]) expect(Math.abs(tableDistance(r) / r - 1)).toBeLessThan(.0101);
     const eye: Vector3 = [0, 60, 5], fwd = unit([.1, -1, 0]), to = unit(eye.map(x => -x) as Vector3); expect(Math.acos(dot(turned(fwd, eye, 1.01), to)) * 1.01).toBeCloseTo(Math.acos(dot(fwd, to)), 9); expect(turned(fwd, eye, 1).every((x, i) => Math.abs(x - fwd[i]!) < 1e-12)).toBe(true);
@@ -66,7 +79,7 @@ describe('a black hole with a disc', () => {
     const year = 31_557_600n * SECOND;
     for (const t of [0n, 13_787_000_000n * year]) { const first = made.clocks(t); made.clocks(t - 977n * SECOND); expect(made.clocks(t)).toEqual(first); }
     expect(made.clocks(3n * year)).not.toEqual(made.clocks(4n * year));
-    const o = made.rows(); expect(o).toHaveLength(4 * ROW.clocks); expect(o[HEAD.indexOf('ri')]).toBeCloseTo(6, 5); expect(o.every(Number.isFinite)).toBe(true); expect(hottest(hole.disc)).toBeGreaterThan(1000);
+    const o = made.rows(); expect(o).toHaveLength(4 * ROW.clocks); expect(o[HEAD.indexOf('ri')]).toBeCloseTo(6, 5); expect(o.every(Number.isFinite)).toBe(true); expect(hottest(o)).toBeGreaterThan(1000);
   });
   it('says where a bent ray comes from: straight on far from the hole, 4 GM/c^2 over the distance aside nearer, and nothing for one that falls in', () => {
     const r = 1000, all = new RayTable(Float32Array.from(paths(r, 256, 128).all), r); expect(all.round(.001)).toBeNull();

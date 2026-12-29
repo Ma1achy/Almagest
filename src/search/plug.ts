@@ -6,7 +6,7 @@ export default {
   verbs: [{
     order: 60, name: 'find', words: '[NAME] [ADDRESS]', inputs: 'name? address?', example: 'find galaxy 10/273/448/247/0',
     help: 'Find places and things by name, tag or catalogue number. Use a galaxy address and a radius to search the web in Mpc or stars in pc. Return marks and previews.',
-    options: ['n'], flags: { tags: 'comma-separated tags', 'within-mpc': 'Mpc from the galaxy', 'within-pc': 'pc from the galaxy centre' },
+    options: ['n'], flags: { nearby: 'flag', tags: 'comma-separated tags', 'within-mpc': 'Mpc from the galaxy', 'within-pc': 'pc from the galaxy centre' },
     answer: async ask => (await import('./find/verb')).findPlaces(ask),
   }, {
     order: 61, name: 'hunt', words: 'WHAT | progress | stop', inputs: 'what', example: 'hunt edge --seeds 1:2 --n 2',

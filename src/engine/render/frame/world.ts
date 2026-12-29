@@ -1,3 +1,4 @@
+import { gatherSoil } from './soil';
 import { profileMs } from '../../../core/tape/profile';
 import { cameraFocalPx, cameraPlace } from '../camera/flight/state';
 import { convert } from '../../../core/physics/frames/coordinates';
@@ -8,7 +9,7 @@ import type { BareEnds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
 import type { Hosts } from './hosts';
 
-const rowBytes = (scene: FlatScene) => scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
+const rowBytes = (scene: FlatScene) => scene.soil.allocatedBytes + scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
 
 export function makeFrame(world: World, view: View, limits: Limits, scene: FlatScene, look = false): FrameReading & BareEnds {
   const begin = profileMs();
@@ -16,7 +17,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const clock = profileMs();
   const { address, camera, frames } = view;
   const at = cameraPlace(camera, frames);
-  const eye = { address, camera, frames, time, at, sceneOffset: convert(at, frames.scene).offset, focalPx: cameraFocalPx(camera) };
+  const eye = { seed: view.seed, address, camera, frames, time, at, sceneOffset: convert(at, frames.scene).offset, focalPx: cameraFocalPx(camera) };
   const seen = profileMs();
   const ms = { clock: clock - begin, eye: seen - clock, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
   const bareEnds: number[] = [];
@@ -28,6 +29,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const chosen = choose(world, reading, here, limits);
   const selected = profileMs();
   make(world, reading, chosen, scene);
+  if (reading.made) gatherSoil(reading, scene);
   ms.ask = asked - seen;
   ms.choose = selected - asked;
   ms.make = profileMs() - selected;

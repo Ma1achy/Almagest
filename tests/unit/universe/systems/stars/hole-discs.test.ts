@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { discOf, makeTables, useCore } from '../../../../../src/kinds/cosmos/black-hole/index';
-import { HEAD, ROW } from '../../../../../src/kinds/cosmos/black-hole/rows';
+import { HEAD, ROW } from '../../../../../src/kinds/cosmos/black-hole/disc/rows';
 import { DISCS, holeSystem, type DiscState } from '../../../../../src/universe/systems/stars/hole';
 import { allowed, edited, values } from '../../../../../src/universe/systems/edit';
 import { PLACES } from '../../../../../src/ui/place/index';

@@ -1,14 +1,39 @@
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { Answer } from '../../../../../universe/address/faces';
 
+import type { NebulaChildKind } from '../../laws/types';
+import type { StarNear } from '../../subsystems/stars/gives';
+
 export type NebulaKind = 'cloud' | 'ionised' | 'planetary' | 'remnant' | 'reflection' | 'dark';
-export interface NebulaNear { readonly address: string; readonly kind: NebulaKind; readonly atPc: Vec3; readonly radiusPc: number }
-export interface GasPlace { readonly atomicCm3: number; readonly molecularCm3: number; readonly ionisedCm3: number; readonly temperatureK: number; readonly dustPerGas: number; readonly flowKmS: Vec3 }
-export interface Nebulae {
-  near(middlePc: Vec3, radiusPc: number, most: number): readonly NebulaNear[];
+export interface NebulaNear { readonly address: string; readonly kind: NebulaKind; readonly atPc: Vec3; readonly radiusPc: number;
+  readonly form: NebulaChildKind;
+  readonly source?: StarNear;
+  readonly ageMyr?: number;
+  readonly hAlphaErgPerS?: number;
+  readonly ionisingPhotonsPerS?: number;
+  readonly progenitorMassMsun?: number;
+}
+export interface GasPlace {
+  readonly gasMsunPc3: number;
+  readonly atomicCm3: number; readonly molecularCm3: number; readonly ionisedCm3: number; readonly temperatureK: number; readonly dustPerGas: number; readonly flowKmS: Vec3;
+  readonly verySmallDustMsunPc3: number;
+  readonly smallDustMsunPc3: number;
+  readonly largeDustMsunPc3: number;
+  readonly darkMsunPc3: number;
+  readonly starsPerPc3: number;
+  readonly lightLsunPc3: number;
+  readonly magneticMicroG: number;
+  readonly cosmicEvCm3: number;
+}
+export interface GasLevels {
   gas(atPc: Vec3, cellPc: number): Answer<GasPlace>;
 }
 
+export interface Nebulae extends GasLevels {
+  readonly children: readonly NebulaNear[];
+  near(middlePc: Vec3, radiusPc: number, most: number): readonly NebulaNear[];
+}
+
 declare module '../../../../../universe/address/faces' {
-  interface Faces { readonly nebulae: Face<Nebulae> }
+  interface Faces { readonly nebulae: Face<Nebulae>; readonly 'gas-levels': Face<GasLevels> }
 }

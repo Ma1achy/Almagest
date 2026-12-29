@@ -13,6 +13,7 @@ export interface RadiationInput {
   readonly starAgeGyr: number;
   readonly hostGiantDipoleT?: number;
   readonly hostOrbitRadii?: number;
+  readonly hostBeltDoseSvYr?: number;
   readonly rockKShare: number;
   readonly rockThPpm: number;
   readonly rockUPpm: number;
@@ -72,9 +73,11 @@ export function radiationAtPlace(input: RadiationInput): RadiationEnvironment {
 
   const hostB = Math.max(0, input.hostGiantDipoleT ?? 0);
   const hostR = input.hostOrbitRadii ?? 0;
-  const beltSvYr = hostB > 0 && hostR > 0
-    ? 1970 * (hostB / 4.2e-4) * (9.4 / Math.max(hostR, 1.5)) ** 4 * Math.exp(-columnGCm2 / 15) * gcrMagneticShield
-    : 0;
+  const beltSvYr = input.hostBeltDoseSvYr !== undefined
+    ? Math.max(0, input.hostBeltDoseSvYr) * Math.exp(-columnGCm2 / 15) * gcrMagneticShield
+    : hostB > 0 && hostR > 0
+      ? 1970 * (hostB / 4.2e-4) * (9.4 / Math.max(hostR, 1.5)) ** 4 * Math.exp(-columnGCm2 / 15) * gcrMagneticShield
+      : 0;
   const particleSvYr = sepSvYr + beltSvYr;
 
   // source: UNSCEAR (2000) Table 5 absorbed dose rates: 13.2 nGy/h per %K, 5.48 per ppm Th, 12.6 per ppm U;

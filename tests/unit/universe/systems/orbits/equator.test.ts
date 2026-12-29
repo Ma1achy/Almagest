@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cross, dot, len, sub } from '../../../../../src/core/math/vec';
 import { applyEdits } from '../../../../../src/universe/systems/edit';
-import { pairSystem } from '../../../../../src/universe/systems/stars/feeding';
+import { pairSystem } from '../../../../../src/universe/systems/stars/feeding/record';
 import { equator, places } from '../../../../../src/universe/systems/orbits/orbit';
 import { bodyOf } from '../../../../../src/universe/systems/record';
 

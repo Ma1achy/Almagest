@@ -153,7 +153,7 @@ export function flashesInInterval(
   startMoment: Moment,
   endMoment: Moment,
   searchRadiusM: number,
-  contextAt: (moment: Moment) => LightningStormContext,
+  contextAt: (moment: Moment) => LightningStormContext | Result<LightningStormContext, WeatherError>,
 ): Result<LightningFlash[], WeatherError> {
   const checkedWorld = withAir(world);
   if (!checkedWorld.ok) return checkedWorld;
@@ -177,7 +177,9 @@ export function flashesInInterval(
     const minuteBucket = slot >= 0n ? slot / 30n : (slot - 29n) / 30n;
     if (cachedCtx === null || minuteBucket !== cachedMinute) {
       const minuteMoment = minuteBucket * 30n * slotTicks;
-      cachedCtx = contextAt(minuteMoment);
+      const reading = contextAt(minuteMoment);
+      if ('ok' in reading && !reading.ok) return reading;
+      cachedCtx = 'ok' in reading ? reading.value : reading;
       const cellsRes = convectiveCellsAt(
         world,
         checkedDir.value,
@@ -231,10 +233,13 @@ export function flashesInInterval(
   return succeeded(flashes);
 }
 
+// source: whole-weather stroke train envelope used by flashLightAt.
+export const FLASH_DURATION_S = 1.2;
+
 export function flashLightAt(flash: LightningFlash, moment: Moment): number {
   if (moment < flash.moment) return 0;
   const elapsedS = seconds(moment - flash.moment);
-  if (elapsedS < 0 || elapsedS > 1.2) return 0;
+  if (elapsedS < 0 || elapsedS > FLASH_DURATION_S) return 0;
   let light = 0;
   let strokeAtS = 0;
   for (let k = 0; k < flash.strokeCount; k++) {

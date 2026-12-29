@@ -1,5 +1,5 @@
 import { gathered, type Gather } from '../../physics/gas/gather';
-import { spitzer } from '../../physics/nebular/front';
+import { spitzer } from '../../physics/nebular/regions/front';
 import { CLOUD_N } from './birth';
 import type { HiiCluster } from './population';
 

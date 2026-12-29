@@ -10,6 +10,9 @@ import { livingPlace } from '../../../makers/life/flora/sites/all';
 import { NICHE_MAKER, nicheOf, solved, type LandName } from '../../../makers/land/local-ground/niches';
 import { noise } from '../../../makers/life/flora/kit';
 
+import { passageMesh, roofs, type PassageTile } from './passage';
+
+type Roof = Tile | PassageTile;
 export interface Tile { land: LandName; i: number; j: number; mid: Vector3; reachM: number; cellM: number }
 const ROOF_TILE_CELLS = 64, STEPS = [8, 2, 1] as const, WORDS = 5, OVER_M = 9;
 const byLand = new Map<LandName, readonly Tile[]>();
@@ -23,7 +26,8 @@ export function tilesOf(land: LandName): readonly Tile[] {
   }
   byLand.set(land, all = out); return all;
 }
-export function mesh(t: Tile, step: number): Made {
+export function mesh(t: Roof, step: number): Made {
+  if ('passage' in t) return passageMesh(t, step);
   const { levels, roof } = solved(t.land), l = levels[levels.length - 1]!, n = l.n, [ex, ey] = livingPlace(`n-${t.land}`).foot!, words: number[] = [], index: number[] = [], had = new Map<number, number>(), f = new Float32Array(1), u = new Uint32Array(f.buffer), bits = (x: number) => { f[0] = x; return u[0]!; }, byte = (x: number) => Math.round(255 * Math.sqrt(x));
   const Z = (i: number, j: number): number => roof[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))]!, g = (a: number, b: number) => Number.isNaN(a) || Number.isNaN(b) ? 0 : (a - b) / (2 * l.dx);
   const sky = around((x, y, z) => { const i = Math.round((x - l.x0) / l.dx - 0.5), j = Math.round((y - l.y0) / l.dx - 0.5); if (i < 0 || j < 0 || i >= n || j >= n) return 1e9; const r = roof[j * n + i]!, low = z < l.h[j * n + i]!; return Number.isNaN(r) ? low ? 1e9 : 0.5 : low || z > r - 0.1 && z < r + OVER_M ? 0 : 0.5; }, 0.5, 40, true);
@@ -42,21 +46,22 @@ export function mesh(t: Tile, step: number): Made {
 export const rockRoof = worldKind({
   id: 'rock-roof',
   under: ['body'],
-  wanted: s => s.spheres.some(x => x.land?.place?.maker === 'n-cave') ? {} : null,
+  wanted: s => s.spheres.some(x => x.land?.place?.maker === 'n-cave' || x.land?.passages?.length) ? {} : null,
   place: {
     layers: [{ cellM: 32, reachM: 400 }],
-    *items(ctx, cell): Iterable<Item<Tile>> {
+    *items(ctx, cell): Iterable<Item<Roof>> {
+      if (ctx.body?.land?.passages) yield* roofs(ctx.body.land, ctx.body.radiusM, cell);
       const made = ctx.body && madeCell(ctx.body, cell), land = made && nicheOf(made.maker);
       if (made && land) for (const [n, t] of tilesOf(land).entries()) { const p = made.there(...t.mid); if (made.uv(p)) yield { n, place: { frame: cell.frame, offset: [...p], turn: made.turn }, data: t }; }
     },
   },
   reachM: i => i.data.reachM,
   levels: [
-    { error: (t: Tile) => ({ lengthM: t.reachM, light: 0.2 }), corners: 3, bytes: () => 0 },
-    ...STEPS.map((s, i) => ({ error: (t: Tile) => ({ lengthM: 0.3 * s * t.cellM, light: 0.01 }), needs: { job: `roof${i}` }, bytes: () => 44 * (ROOF_TILE_CELLS / s) ** 2 })),
+    { error: (t: Roof) => ({ lengthM: t.reachM, light: 0.2 }), corners: 3, bytes: () => 0 },
+    ...STEPS.map((s, i) => ({ error: (t: Roof) => ({ lengthM: 0.3 * s * t.cellM, light: 0.01 }), needs: { job: `roof${i}` }, bytes: () => 44 * (ROOF_TILE_CELLS / s) ** 2 })),
   ],
   row: { fixed: { side: 'f32' } },
-  fixed: (t: Tile) => ({ side: t.cellM }),
-  solid: { estimateMs: 30, keep: NICHE_MAKER, faces: (t: Tile) => facesOf(mesh(t, 1), WORDS) },
-  jobs: Object.fromEntries(STEPS.map((s, i) => [`roof${i}`, { estimateMs: 30, keep: `${NICHE_MAKER}|${s}`, run: (t: Tile) => mesh(t, s) }])),
+  fixed: (t: Roof) => ({ side: t.cellM }),
+  solid: { estimateMs: 30, keep: NICHE_MAKER, faces: (t: Roof) => facesOf(mesh(t, 1), WORDS) },
+  jobs: Object.fromEntries(STEPS.map((s, i) => [`roof${i}`, { estimateMs: 30, keep: `${NICHE_MAKER}|${s}`, run: (t: Roof) => mesh(t, s) }])),
 });

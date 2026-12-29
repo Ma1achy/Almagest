@@ -1,3 +1,4 @@
+import { overDesign } from './design';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, Face, Take, UniverseAsked } from '../../../../universe/address/faces';
 import { catalogueAddress } from '../../../../universe/catalogue/address';
@@ -26,7 +27,7 @@ export function openLight(take: Take, { how }: UniverseAsked): Face<LightOf> {
     const { address, moment } = asked;
     if (address === WHOLE_UNIVERSE) {
       const record = skyLight(moment, how);
-      return record.ok ? succeeded(recordLight(record.value, asked)) : record;
+      return record.ok ? succeeded({ ...recordLight(record.value, asked), overDesign }) : record;
     }
     const parsed = placeParts(address);
     if (!parsed.ok) return failed({ kind: 'nothing-there', address, what: 'place' });

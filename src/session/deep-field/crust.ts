@@ -1,20 +1,24 @@
 import { across, add, cross, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
+import { isSmallBody } from '../../makers/cosmos/small-bodies/population';
 import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { geologySoon } from '../../makers/land/terrain/geology';
-import type { AnswerFault, Faces, Take } from '../../universe/address/faces';
-import type { PlaceKey } from '../../universe/address/place-key';
+import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
+import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { YEAR_S } from '../../universe/time/clock';
 import { bodyAsked } from './body';
+import { crustSurface } from './surface';
 
 export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
     return failed({ kind: 'nothing-there', address, what: 'solid crust' });
   }
+  if (isSmallBody(body)) return failed({ kind: 'nothing-there', address, what: 'a planetary crust on this small body' });
   const planet = livingPlanet(system, body, inside);
   if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
   const ready = await geologySoon();
@@ -61,14 +65,38 @@ function crustSampler(crust: CrustGrid, radiusM: number): Crust {
 }
 
 export function crustFrom(take: Take): Faces['crust'] {
-  return { of: async asked => {
+  // source: globeOf keeps two world maps in makers/land/planet-sites/living/ground/relief.ts
+  const kept = new BoundedMap<string, Promise<Answer<Crust>>>(2);
+  function of(asked: PlaceAsked) {
+    const parts = placeParts(asked.address);
+    if (!parts.ok || !parts.value.star || !parts.value.body) {
+      return Promise.resolve(failed({ kind: 'nothing-there', address: asked.address, what: 'body with a crust' }));
+    }
+    const { galaxy, star, body } = parts.value;
+    const address = placeKey({ galaxy, star, body });
+    const key = `${address}@${asked.moment}`;
+    const pending = kept.getOrMake(key, () => open({ ...asked, address }).then(answer => {
+      if (!answer.ok && kept.peek(key) === pending) kept.delete(key);
+      return answer;
+    }));
+    return pending;
+  }
+  async function open(asked: PlaceAsked): Promise<Answer<Crust>> {
     const at = await bodyAsked(take, asked);
     if (!at.ok) return at;
+    const { system, body } = at.value;
     const interior = await take('interior');
     if (!interior.ok) return interior;
     const inside = await interior.value.of(asked);
     if (!inside.ok) return inside;
-    const crust = await groundFromInterior(asked.address, at.value.system, at.value.body, inside.value);
-    return crust.ok ? succeeded(crustSampler(crust.value, inside.value.shape.meanRadiusM)) : crust;
-  } };
+    const surface = crustSurface(system, body, inside.value);
+    if (isSmallBody(body)) {
+      const absent = failed({ kind: 'nothing-there', address: asked.address, what: 'a planetary crust on this small body' });
+      return succeeded({ surface, at: () => absent });
+    }
+    const crust = await groundFromInterior(asked.address, system, body, inside.value);
+    if (!crust.ok) return crust;
+    return succeeded({ ...crustSampler(crust.value, inside.value.shape.meanRadiusM), surface });
+  }
+  return { of };
 }

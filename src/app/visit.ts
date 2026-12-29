@@ -6,6 +6,7 @@ import type { bareControls } from './views/controls.dev';
 export function visitControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, outside: () => boolean, menu: () => void) {
   let controls: ReturnType<typeof bareControls> | undefined, hands: BareHands | undefined;
   let panel: (() => void) | undefined, legend: (() => void) | undefined;
+  let readCauses: (() => void) | undefined;
   let noteFrame: ((made: boolean) => void) | undefined;
   let loading: Promise<void> | undefined, fetching: Promise<void> | undefined;
   async function load() {
@@ -21,6 +22,11 @@ export function visitControls(session: BareSession, canvas: HTMLCanvasElement, q
     const asked = name ? (await import('../session/views/view-words.dev')).viewWords(name) : undefined;
     controls = bareControls(session, canvas, query, asked);
     controls.button('Menu', menu);
+    const { causesAtPointer } = await import('./views/facts.dev');
+    const pointer = causesAtPointer(session, canvas);
+    readCauses = pointer.frame;
+    const causes = controls.button('Causes', () => { causes.setAttribute('aria-pressed', String(pointer.toggle())); });
+    causes.setAttribute('aria-pressed', 'false');
     session.markDirty();
   }
   const enter = () => loading ??= load();
@@ -37,6 +43,7 @@ export function visitControls(session: BareSession, canvas: HTMLCanvasElement, q
     async steer() { fetchHands(); await fetching; return hands?.steer; },
     frame(now: number) {
       hands?.frame(now);
+      if (!outside()) readCauses?.();
       legend?.();
       controls?.steerLook();
     },

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import type { BareMessage, BareRequest } from '../../../../src/engine/render/frame/choice';
 import { BareSession } from '../../../../src/session/index';
 import { openAddress, type Destination } from '../../../../src/session/workers/address';
@@ -12,7 +12,7 @@ import { valueOf } from '../../names/value';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-it('keeps a visit in a different galaxy and sends its system to the replacement worker after device loss', async () => {
+it('keeps a visit in a different galaxy and sends its system to the same worker after device loss', async () => {
   vi.useFakeTimers();
   simulateFrames();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -30,6 +30,7 @@ it('keeps a visit in a different galaxy and sends its system to the replacement 
   const { opened } = valueOf(await openAddress({ ...destination, at: address }));
   const session = new BareSession(canvas, destination, {}, () => {}, recovery(undefined));
   await session.gpu.connect();
+  const original = worker.latest()!;
   worker.deliver({ opened: initial.opened });
   session.orbitIn({ frame: opened.frames.scene, params: opened.params });
   const travel = await session.visit();
@@ -51,13 +52,15 @@ it('keeps a visit in a different galaxy and sends its system to the replacement 
   expect(session.flightFrames()).toBe(frames);
   expect(session.camera).toEqual(camera);
 
-  expect(worker.sent.at(-1)).toEqual({ ...destination, at: address, time });
+  expect(worker.latest()).toBe(original);
+  expect(original.terminate).not.toHaveBeenCalled();
+  expect(worker.sent).toEqual([{ ...destination, time: 0n }]);
   session.frame(camera.width, camera.height);
   expect(worker.sent).toHaveLength(2);
-  worker.deliver({ opened });
-  session.frame(camera.width, camera.height);
+
   expect(worker.sent.at(-1)).toMatchObject({
-    address, time, frames: { scene: frames.scene, known: frames.known }, systemRecords: new Map([[travel.stars.frame!.id, system]]),
+    address, time, font: {}, viewChanged: true, frames: { scene: frames.scene, known: frames.known }, systemRecords: new Map([[travel.stars.frame!.id, system]]),
   });
   session.gpu.close();
+  expect(original.terminate).toHaveBeenCalledOnce();
 });

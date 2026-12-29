@@ -1,20 +1,58 @@
+import { cracks } from '../../simulate/matter/families/cracks';
+import scratches from '../../simulate/matter/families/scratches.wgsl?raw';
+import inclusions from '../../simulate/matter/families/inclusions.wgsl?raw';
+import section from '../../simulate/matter/families/section.wgsl?raw';
+import fracture from '../../simulate/matter/families/fracture.wgsl?raw';
+import ripples from '../../simulate/matter/families/ripples.wgsl?raw';
+import { LAYER_WORDS } from './layers';
+import pattern from '../../simulate/matter/families/pattern.wgsl?raw';
+import { exposureForms } from '../../simulate/matter/mixture';
+import sorting from '../../simulate/matter/families/sorting.wgsl?raw';
+import { DEPTH_BIT, MIN_LAYER_M, LAYER_LOG_RANGE } from './row';
 import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import matterWgsl from './base.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
 import airlessWgsl from './airless-law.wgsl?raw';
 import { ageWgsl, aged } from '../../simulate/matter/age';
 import { lawsWgsl } from '../../simulate/matter/laws';
-import { FAMILIES } from '../../simulate/matter/families/index';
+import contact from './contact.wgsl?raw';
+import relief from './relief.wgsl?raw';
+import surroundings from './light/surroundings.wgsl?raw';
+import { FAMILIES, family } from '../../simulate/matter/families/index';
 import { type Cause, type Family, type Matter, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export function matterCode(families: readonly Family[] = FAMILIES, only?: ReadonlySet<string>): string {
   const takes = (f: Family, i: number) => !i || !only || only.has(f.id);
-  return `${matterWgsl}
+  return `const DEPTH_BIT = ${DEPTH_BIT}u;
+const LAYER_COUNT = ${LAYER_WORDS / 4}u;
+const MIN_LAYER_M = ${MIN_LAYER_M};
+const LAYER_LOG_RANGE = ${LAYER_LOG_RANGE};
+${matterWgsl}
 ${latticeWgsl}
 ${lawsWgsl}
+${pattern}
+${ripples}
+const LOOSE_BED = ${family('grains')}u;
+const BEDDED_ROCK = ${family('layered')}u;
+${scratches}
+${section}
+${inclusions}
+${fracture}
+${cracks}
 ${families.filter(takes).map(f => f.wgsl.trim()).join('\n')}
 ${ageWgsl}
-fn mat_young(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
+var<private> rippleSorting: f32;
+fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
+  let r = arranged(source, pointM, fp);
+  let p = piecePosition(repeatLayer(source, 0u), pointM, fp, r.seed + 40u);
+  let cause = wornCause(source, weather, pointM, fp);
+  heightM = 0.0;
+  rippleSorting = 0.0;
+  grainRank = -1.0;
+  grainGap = 1.0;
+  grainSizeM = 0.0;
+  brushVariance = 0.0;
+  bundleSlope = vec4f(0.0);
   switch r.family {
 ${families.map((f, i) => i && takes(f, i) ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, cause); }` : '').filter(Boolean).join('\n')}
     default: { return mat_${families[0]!.id}(r, p, n, fp, cause); }
@@ -25,21 +63,12 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   let r = unpack_material(row);
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
-// Up to four materials at one point, each by its weight: 0 or more, any sum. A row of NO_ROW counts for nothing.
-fn mat_mixed(rows: vec4u, weights: vec4f, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
-  var all = 0.0;
-  var m: Matter;
-  for (var i = 0u; i < 4u; i++) {
-    let w = max(weights[i], 0.0);
-    if (rows[i] == NO_ROW || w < 1e-3) { continue; }
-    let one = mat_at(rows[i], p, n, fp, cause);
-    all += w;
-    if (all == w) { m = one; } else { m = matter_over(m, one, w / all); }
-  }
-  if (all == 0.0) { m = mat_at(rows.x, p, n, fp, cause); }
-  return m;
-}
-${airlessWgsl}${lightWgsl}`;
+${contact}
+${airlessWgsl}${lightWgsl}
+${surroundings}
+${relief}
+${Object.entries(exposureForms).map(([name, flag]) => 'const ' + name.toUpperCase() + ' = ' + flag + 'u;').join('\n')}
+${sorting}`;
 }
 
 export const matterAt = (r: MaterialRow, p: Vector3, n: Vector3, fp: number, c: Cause, families: readonly Family[] = FAMILIES): Matter =>

@@ -54,7 +54,15 @@ export function sceneFromAddress(address: string | null | undefined): PlaceRecor
 
 export function addressFromSave(save: UniverseSave): string {
   const state = save.view?.state;
-  if (state && placeParts(state).ok) return state;
+  if (state) {
+    const direct = placeParts(state);
+    if (direct.ok && parseGalaxyAddress(direct.value.galaxy)) return state;
+    const saved = attempt(() => (JSON.parse(state) as { address?: unknown } | null)?.address, () => ({ kind: 'damaged camera state' }));
+    if (saved.ok && typeof saved.value === 'string') {
+      const place = placeParts(saved.value);
+      if (place.ok && parseGalaxyAddress(place.value.galaxy)) return saved.value;
+    }
+  }
   const scene = save.view?.scene;
   if (scene && 'galaxy' in scene) {
     const galaxy = galaxyKey(scene.galaxy);

@@ -1,9 +1,12 @@
+import { addressed } from '../../names';
+import { usage } from '../verbs.mjs';
 import { workerFaults } from '../../core/workers/spawn';
 import { seconds } from '../../universe/time/clock';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { commonIn, type Common } from '../../universe/common';
 import type { BareSession } from '../../session/index';
-import { plugs, type DoctorLine } from '../../session/plug/cards';
+import type { DoctorLine, ToolPlug } from '../../session/plug/cards';
+import { addressOfVisit } from '../../session/inquiry/visit-address';
 import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
@@ -60,21 +63,21 @@ function memory({ flat }: BareSession): Line {
   const bytes = flat?.host.bytes ?? 0, rows = flat?.answer?.reading.allocatedRowBytes ?? 0;
   return line('memory', 'healthy', `${(bytes / MB).toFixed(1)} MB on the graphics side, ${(rows / MB).toFixed(1)} MB of rows made for the last frame`);
 }
-function systems(how: Common): Line {
+function systems(how: Common, plugs: readonly ToolPlug[]): Line {
   const wrong = plugFaults(plugs), listed = listPlugs(how), off = plugs.filter(p => !isOn(p, how)).map(p => p.name);
   const waits = listed.flatMap(p => p.reads.filter(r => r.from === 'not in yet').map(r => `${p.name} waits for ${r.face}`));
   if (wrong.length) return line('systems', 'fails', some(wrong), 'plugs');
   return line('systems', waits.length ? 'late' : 'healthy', [`${plugs.length} on the plug`, ...off.length ? [`off here: ${off.join(', ')}`] : [], ...waits].join('; '), waits.length ? 'plugs' : undefined);
 }
 
-export function doctor(s: BareSession) {
+export async function doctor(s: BareSession, where?: string) {
   const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);
-  const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: s.flat?.answer?.reading.eye?.address ?? null };
-  const checks = plugs.flatMap(plug => {
-    const own = isOn(plug, how) && plug.doctor?.(asked);
-    return own ? [own] : [];
-  });
-  const lines = [...[graphics, frames, waiting, faults, choices, eye, clock, bodies, memory].map(look => look(s)), systems(how), ...checks];
+  const place = where === undefined ? undefined : addressed(where);
+  if (place && !place.ok) usage(place.error.say);
+  const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: place?.value ?? addressOfVisit(s) };
+  const { cards, take } = await s.faces();
+  const checks = await Promise.all(cards.filter(plug => isOn(plug, how) && plug.doctor).map(plug => plug.doctor?.(asked, take(plug))));
+  const lines = [...[graphics, frames, waiting, faults, choices, eye, clock, bodies, memory].map(look => look(s)), systems(how, cards), ...checks.filter(own => own !== undefined)];
   const of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
   return {
     lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines,

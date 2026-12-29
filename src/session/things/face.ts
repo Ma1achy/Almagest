@@ -2,6 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import { atPlace } from '../../engine/run/fields/addressed';
 import type { ThingGround, Things } from '../../engine/run/things/gives';
 import type { AnyKind } from '../../engine/run/things/kind';
+import type { GroundMeasurements } from '../../kinds/land/planet/land/ground/face';
 import { addressKey } from '../../names/change/address';
 import type { AnswerFault, Face, Take } from '../../universe/address/faces';
 import { holds, placeKey, placeParts } from '../../universe/address/place-key';
@@ -19,6 +20,9 @@ export async function openThings(take: Take, kinds: readonly AnyKind[]): Promise
     const land = await atPlace(take, 'ground', place);
     if (!land.ok) return land;
     if (!hasThingGround(land.value)) return failed({ kind: 'part-not-in-yet', what: 'ground recipes for placed things' });
+    if (!('heightAt' in land.value) || typeof land.value.heightAt !== 'function') {
+      return failed({ kind: 'part-not-in-yet', what: 'measured terrain height for placing things' });
+    }
     const changes = await atPlace(take, 'changes', place);
     if (!changes.ok) return changes;
     const removed = new Set<string>();
@@ -29,9 +33,7 @@ export async function openThings(take: Take, kinds: readonly AnyKind[]): Promise
       if (change.op !== 'remove') return failed({ kind: 'part-not-in-yet', what: `placement edit at ${target}` });
       removed.add(target);
     }
-    return succeeded(placedThings(land.value.thingGround, kinds, parts.value, asked.moment, removed, spot => {
-      const height = land.value.at(spot);
-      return height.ok ? succeeded(height.value.heightM) : height;
-    }));
+    const ground = land.value as ThingGround & Pick<GroundMeasurements, 'heightAt'>;
+    return succeeded(placedThings(ground.thingGround, kinds, parts.value, asked.moment, removed, spot => ground.heightAt(spot)));
   } };
 }

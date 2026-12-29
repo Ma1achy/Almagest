@@ -9,11 +9,11 @@ import { drawnOf, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { surfaceOf } from '../star-systems/scene';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
-import { systemOfFrame } from '../../engine/run/worlds/records';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { cross, dot, len, spin, unit } from '../../core/math/vec';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
+import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
 import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
 import { FlightSystems } from './systems';
@@ -21,6 +21,10 @@ import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
 import { nextTurn } from '../../core/workers/turn';
+import { sayFault } from '../plug/register';
+import { systemFaces } from '../star-systems/births/reader';
+import { systemDate } from '../star-systems/births/dated';
+import { magnetismAt } from '../star-systems/ovals';
 import type { BareSession } from '../index';
 
 type BodyFault = { kind: 'body'; id: string; message: string };
@@ -66,11 +70,21 @@ export class BareTravel {
     return causeChainAt(system, body, [rotation[6]!, rotation[7]!, rotation[8]!], { depthBar });
   }
 
-  constructor(private readonly session: BareSession, seed: number, outside = session.flightFrames()) {
+  constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
     this.obs.universeSeed = seed;
     this.obs.universeAt = session.address;
     this.frames = this.outside = outside;
   }
+
+  private reader?: { key: string; take: ReturnType<typeof systemFaces> };
+  private faces() {
+    const how = commonIn(this.obs), key = JSON.stringify(how);
+    if (this.reader?.key !== key) this.reader = { key, take: systemFaces({ seed: this.seed, how }) };
+    return this.reader.take;
+  }
+  readDate(asked: PlaceAsked) { return systemDate(this.faces(), asked); }
+  readMagnetism(asked: PlaceAsked) { return magnetismAt(this.faces(), asked); }
+  dateFault(fault: AnswerFault) { this.session.notice(sayFault(fault)); }
 
   learn(news: unknown) { groundHeld.learn(news); }
   buffers() { return groundHeld.buffers(); }
@@ -110,7 +124,7 @@ export class BareTravel {
   visitSaved(saved: unknown): boolean {
     const star = readSystem(saved);
     if (star) this.stars.open(star);
-    return !!star && !!this.stars.system;
+    return !!star && !!this.stars.frame;
   }
 
   find(xPx: number, yPx: number) {
@@ -173,7 +187,7 @@ export class BareTravel {
   berth(id: string, from?: readonly number[]): Result<Place, BodyFault> {
     const sphere = id ? this.stars.ball(id) : undefined;
     if (id && !sphere) return missingBody(id);
-    const reachM = sphere ? sphere.radiusM : systemReachM(systemOfFrame(this.place().frame));
+    const reachM = sphere ? sphere.radiusM : this.stars.system?.bodies.length ? systemReachM(this.stars.system) : this.stars.frame!.radius;
     const { camera } = this, rotation = orbitRotationMatrix(camera);
     // source: tangent cone of a sphere fitted to the short side of the canvas
     const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx({ ...camera, mode: 'fly' })));

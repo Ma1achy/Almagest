@@ -1,3 +1,5 @@
+import { seasonalJetFactor } from '../sun';
+
 import {
   clampValue,
   dryLapseRateKM,
@@ -92,7 +94,7 @@ export interface VerticalColumnSpec {
   readonly depthScale: number;
   readonly sinLat: number;
   readonly absLatDeg: number;
-  readonly seasonSummer: number;
+  readonly hemisphereSinDeclination: number;
   readonly surfacePressurePa: number;
   readonly surfaceTemperatureK: number;
   readonly surfaceRh: number;
@@ -135,7 +137,7 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
   const dryGamma = dryLapseRateKM(world);
   const belt = smoothRange(22, 34, absLatDeg) * smoothRange(78, 62, absLatDeg);
   const peakJetMS = 38 * clampValue((starFluxWm2(world) / 1361) ** 0.25, 0.3, 2.5);
-  const jetZonal = lerpValue(-6, peakJetMS, belt) * (1 - 0.22 * spec.seasonSummer) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+  const jetZonal = lerpValue(-6, peakJetMS, belt) * seasonalJetFactor(spec.hemisphereSinDeclination) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
 
   let pRun = spec.surfacePressurePa;
   let envTemp = spec.surfaceTemperatureK - dryGamma * mixedDepthM;

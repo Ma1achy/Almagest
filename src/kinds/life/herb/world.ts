@@ -15,6 +15,7 @@ import { BANDS, type Sprout } from '../../../makers/life/flora/sites/wood/floor'
 import { herbTally } from './tally';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
+import { beforeLandPlants, plantGround } from '../../../engine/simulate/life/plant-ground';
 import { grownCell, madeCell, madeShare } from '../../../engine/run/things/made-land';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { inFrame, standing, turnTo } from '../../../core/physics/frames/stand';
@@ -70,7 +71,7 @@ const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sor
 
 function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb> | undefined> {
   const body = ctx.body;
-  if (!body || ctx.settings.amount <= 0) return;
+  if (!body || beforeLandPlants(body.land) || ctx.settings.amount <= 0) return;
   if (cell.layer! === HUNG) {
     const over = islesOver(ctx, cell);
     if (over) { let n = 0; for (const i of over.isles) for (const h of hanging(i)) { const item = bed(n++, h.plant as PlantId, { frame: cell.frame, offset: over.put(h.mid), turn: over.turn }, [h.all], h.seenM); if (item) yield item; } }
@@ -136,7 +137,9 @@ function runs(all: readonly Herb[]): Herb[][] {
   return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
 }
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb> | undefined> {
-  const body = ctx.body!, made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
+  const body = ctx.body!;
+  if (beforeLandPlants(body.land)) return;
+  const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (!made) return;
   const maker = made.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
   if (made.grown) yield* made.grown.ready(made.box, { shade: true, padM: 25, borne: band === 2 });
@@ -182,7 +185,7 @@ const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plan
 export const herb = worldKind({
   id: 'herb',
   under: ['body'],
-  wanted: s => s.spheres.some(x => grows(x.land) || x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
+  wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
@@ -195,7 +198,7 @@ export const herb = worldKind({
     counts: item => item.pieces!.length,
     tally: function* (ctx, cell) {
       const band = (cell.layer ?? 0) - MADE, body = ctx.body;
-      if (!body || band < 0 || band >= BANDS.length) return null;
+      if (!body || beforeLandPlants(body.land) || band < 0 || band >= BANDS.length) return null;
       const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
       return made?.grown ? yield* herbTally(made.grown, made.box, band, ctx.settings.amount) : null;
     } },

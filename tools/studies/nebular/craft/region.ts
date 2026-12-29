@@ -6,13 +6,13 @@ import { scenarioState } from '../../../../tests/unit/engine/run/config/scenario
 import { sceneDust } from '../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { HA_PER_PHOTON } from '../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
-import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/front';
+import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
-import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/front';
-import { youngBodies, type YoungBodies } from '../../../../src/makers/cosmos/galaxy/physics/nebular/young';
+import { youngBodies, type YoungBodies } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/young';
 import { drawnGas } from '../../../../src/makers/cosmos/galaxy/physics/gas/gather';
 import { fastField } from '../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
 

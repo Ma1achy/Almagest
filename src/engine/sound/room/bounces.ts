@@ -1,7 +1,7 @@
 import type { Metres, Source, Ears, UnitVec3 as Vec3 } from './faces';
 import type { SoundWorld } from '../world';
 import { type TracedPath, metresIn, dopplerShift } from './straight';
-import { len, sub, along, dot, type Vector3, mul } from '../../simulate/solid/geometry/vec';
+import { len, sub, add as along, dot, type Vector3, scale as mul } from '../../../core/math/vec';
 import { cellSeed, cellOf } from './cells';
 import { cellRayDirections } from './rays';
 import { asV3, discoverPlanesAndProbes, validateAndRefineSingleBounce, type PlaneCandidate, validateMultiBounce } from './reflections';

@@ -1,5 +1,7 @@
+import type { LitGround } from './sunlight';
+import type { GroundSamples } from '../gives';
 import { add, scale, unit } from '../../../../core/math/vec';
-import { positionAt, separationPc } from '../../../../core/physics/frames/coordinates';
+import { PC_PER_KM, positionAt, separationPc } from '../../../../core/physics/frames/coordinates';
 import { heard } from '../../../../core/workers/spawn';
 import { attemptAsync, failed, succeeded } from '../../../../core/result';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
@@ -14,17 +16,19 @@ interface Ready extends SurfaceRange { points: SurfacePoint[] }
 type Opened = Awaited<ReturnType<typeof atPlace>>;
 interface Entry { moment: PlaceAsked['moment']; opened?: Opened }
 
-function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands: Bands, sample: Extract<Opened, { ok: true }>['value']): Answer<Ready> {
+function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands: Bands, sample: Extract<Opened, { ok: true }>['value']['sample'], page?: GroundSamples): Answer<Ready> {
   const { floats, words, stride } = frame.scene.patches;
   const point = (i: number) => vertexAt(floats, i * stride);
   const points: SurfacePoint[] = [];
   for (let i = range.first; i < range.first + range.count; i += 3) {
-    const space = frame.scene.spaces[words[i * stride + 7]!];
+    const index = words[i * stride + 7]!, space = frame.scene.spaces[index];
     if (!space) return failed({ kind: 'part-not-in-yet', what: 'surface coordinate frame' });
     const centre = scale(add(add(point(i), point(i + 1)), point(i + 2)), 1 / 3);
     const origin = positionAt(space.frame, [0, 0, 0]);
     const centrePc = separationPc(origin, positionAt(space.frame, centre, space.cell));
-    const answer = sample({ direction: unit(centrePc), cellM }, bands);
+    const eye = page && frame.surface?.view?.eye(index);
+    const eyeM = eye && scale(separationPc(origin, positionAt(space.frame, eye, space.cell)), 1000 / PC_PER_KM);
+    const answer = sample({ direction: unit(centrePc), cellM }, bands, page, eyeM);
     if (!answer.ok) return answer;
     points.push(answer.value);
   }
@@ -32,11 +36,14 @@ function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands
 }
 
 export class SurfacePatches {
+  readonly soil: LitGround[] = [];
+  waiting = false;
+  covered: SurfaceRange[] = [];
   private readonly places = new Map<string, Entry>();
   private readonly stops: (() => void)[] = [];
   constructor(private readonly faces: SurfaceFaces, private readonly wake: () => void) {
-    for (const face of Object.values(faces)) {
-      const stop = face.moved?.(moved => {
+    for (const face of [faces.picture, faces.light, faces.substances]) {
+      const stop = face?.moved?.(moved => {
         let changed = false;
         for (const address of this.places.keys()) if (touches(moved, address)) {
           this.places.delete(address);
@@ -65,27 +72,65 @@ export class SurfacePatches {
   }
 
   collect(frame: FlatFrame, bands: Bands, tell: (address: string, error: AnswerFault) => void) {
+    this.waiting = false;
     const reading = frame.reading, wanted = new Set<string>(), ready: Ready[] = [];
+    const above = new Map<string, string>(), lit = new Set<string>();
+    const grounds: { address: string; range: SurfaceRange }[] = [];
     let first = 0;
-    if (reading) for (const [i, item] of (reading.made ?? []).entries()) {
+    this.soil.length = 0;
+    this.covered = [];
+    if (reading?.soil) for (const [index, batch] of reading.soil.batches.entries()) {
+      const { address } = batch;
+      wanted.add(address);
+      const opened = this.ask({ address, moment: reading.eye.time });
+      if (!opened) { this.waiting = true; continue; }
+      if (!opened.ok) { tell(address, opened.error); continue; }
+      const { daylight, palette } = opened.value;
+      if (!daylight || !palette || !batch.names.length) {
+        tell(address, { kind: 'part-not-in-yet', what: !daylight ? 'daylight' : 'keyed ground materials' });
+        continue;
+      }
+      if (batch.missing) tell(address, { kind: 'part-not-in-yet', what: batch.missing });
+      const sky = daylight(bands);
+      if (!sky.ok) { tell(address, sky.error); continue; }
+      const recipes = palette(batch.names);
+      if (!recipes.ok) { tell(address, recipes.error); continue; }
+      const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM);
+      if (deposits && !deposits.ok) { tell(address, deposits.error); continue; }
+      this.soil.push({ index, batch, sky: sky.value, ...recipes.value });
+      this.covered.push(...batch.ranges);
+    }
+    if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {
       const end = item.ends[0]!, range = { first, count: end - first };
       first = end;
-      if (!range.count) continue;
+      if (!range.count || item.level !== 'ground' || item.pendingGround || item.packed) continue;
       const parts = placeParts(item.address);
       if (!parts.ok || !parts.value.body) {
         if (item.level === 'ground') tell(item.address, { kind: 'part-not-in-yet', what: 'ground place key' });
         continue;
       }
-      const address = placeKey(parts.value);
+      grounds.push({ address: item.address, range });
+      const parent = item.page?.above;
+      if (parent && parts.value.ground && parent.level < parts.value.ground.level)
+        above.set(item.address, placeKey({ ...parts.value, ground: parent }));
+      const address = placeKey(item.page ? { ...parts.value, ground: undefined } : parts.value);
       wanted.add(address);
       const opened = this.ask({ address, moment: reading.eye.time });
-      if (!opened) continue;
+      if (!opened) { this.waiting = true; continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const cellM = reading.choices[i]!.distanceM / reading.eye.focalPx;
-      const patch = patchPoints(frame, range, cellM, bands, opened.value);
-      if (patch.ok) ready.push(patch.value);
-      else tell(address, patch.error);
+      const patch = patchPoints(frame, range, cellM, bands, opened.value.sample, item.page);
+      if (patch.ok) {
+        ready.push(patch.value);
+        lit.add(item.address);
+      } else tell(item.address, patch.error);
     }
+    for (const { address, range } of grounds) {
+      let key: string | undefined = address;
+      while (key && !lit.has(key)) key = above.get(key);
+      if (key) this.covered.push(range);
+    }
+    if (this.soil.length > 0) this.covered.sort((a, b) => a.first - b.first);
     for (const address of this.places.keys()) if (!wanted.has(address)) this.places.delete(address);
     return ready;
   }

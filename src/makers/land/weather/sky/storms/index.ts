@@ -1,7 +1,7 @@
 import { gasSoundMS } from '../../../../../core/physics/matter/gas-scale';
-import { sunHeightAt } from '../../../climate';
+import { sinDeclinationAt } from '../../sun';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { phase, rate, steps, window, type Moment } from '../../../../../universe/time/clock';
+import { steps, window, type Moment } from '../../../../../universe/time/clock';
 import { giantVortexRecordsAt } from './vortices';
 import { stormName, type StormRecord } from './storm-record';
 import {
@@ -34,9 +34,6 @@ export interface StormTrackPoint {
   readonly peakWindMS: number;
   readonly centralPressureAnomalyPa: number;
 }
-
-// source: sine of the Earth's tilt, 23.44 degrees
-const EARTH_SIN_TILT = 0.398;
 
 export function rossbyRadiusM(world: WeatherWorld): number {
   // source: Rossby deformation radius L_d = sqrt(R_d T) / f_45 (Holton; planet-wind weather.ts)
@@ -81,8 +78,9 @@ function buildSynopticPair(
   const seed = windowSeed(world.seed, 'weather.synoptic', win.number, slotKey);
   const beltDeg = hadleyEdgeRad(world) * (180 / Math.PI);
 
-  const season = sunHeightAt(world.sky, phase(birthMoment, rate(world.sky.yearS)) + world.sky.yearTurn0).sinDeclination / EARTH_SIN_TILT * hemi;
-  const latBirthDeg = clampValue(beltDeg * 1.48 + 4.5 * season + 12 * (drawUnit(seed, 0) - 0.5), 15, 74);
+  // source: previous weather storm model, 4.5 degrees of migration at Earth's solstice (sin(declination) = 0.398).
+  const seasonShiftDeg = (4.5 / 0.398) * sinDeclinationAt(world, birthMoment) * hemi;
+  const latBirthDeg = clampValue(beltDeg * 1.48 + seasonShiftDeg + 12 * (drawUnit(seed, 0) - 0.5), 15, 74);
   const lonSlotDeg = (slot / pairs) * 360;
   const lonBirthDeg = lonSlotDeg + (360 / pairs) * (drawUnit(seed, 1) - 0.5);
 
@@ -290,13 +288,14 @@ function dustStormsAt(world: WeatherWorld, climate: ClimateMean, moment: Moment)
 
 export function activeStormsAt(
   world: WeatherWorld,
-  climate: ClimateMean,
+  climate: ClimateMean | undefined,
   moment: Moment,
 ): Result<StormRecord[], WeatherError> {
   const checked = withAir(world);
   if (!checked.ok) return checked;
 
   if (world.giant) return succeeded(giantVortexRecordsAt(world.giant, world, moment));
+  if (!climate) return failed({ kind: 'climate-not-in-yet' });
 
   const storms: StormRecord[] = [];
   if (!world.sky.locked) {
@@ -317,7 +316,7 @@ export function activeStormsAt(
 
 export function stormTrack(
   world: WeatherWorld,
-  climate: ClimateMean,
+  climate: ClimateMean | undefined,
   stormId: string,
   startMoment: Moment,
   endMoment: Moment,

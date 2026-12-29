@@ -1,3 +1,5 @@
+import type { SoilBatch } from '../frame/soil';
+import type { GroundSamples } from '../matter/gives';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
@@ -5,6 +7,7 @@ import type { Moment } from '../../../universe/time/clock';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 
 export interface View {
+  seed?: number;
   address: string;
   time: Moment;
   camera: CameraState;
@@ -15,7 +18,11 @@ export interface Eye extends View {
   sceneOffset: Vec3;
   focalPx: number;
 }
-export interface Cell { address: string }
+export interface Cell {
+  address: string;
+  pictureKey?: string;
+  picturePage?(): GroundSamples | undefined;
+}
 export interface Extent { distanceM: number; radiusM: number; errorM: number }
 
 export interface WorldLevel<T extends Cell, Parent extends Cell = Cell> {
@@ -42,6 +49,7 @@ export interface Choice extends Cell {
 }
 
 export interface FrameReading {
+  selectionId?: number;
   eye: Eye;
   asked: number;
   choices: Choice[];
@@ -54,6 +62,7 @@ export interface FrameReading {
   hostBytes: number;
   drawn: boolean;
   allocatedRowBytes: number;
-    made?: { level: string; address: string; ends: number[] }[];
+  soil?: { batches: SoilBatch[]; other: boolean };
+  made?: { packed?: boolean; level: string; address: string; ends: number[]; page?: GroundSamples; pendingGround?: boolean }[];
   ms: { clock: number; eye: number; ask: number; choose: number; make: number; place: number; draw: number; count: number };
 }

@@ -39,7 +39,7 @@ const fallsFromAbove = (design: ParticleDesign): boolean => design.causes.minRai
 export function sourceFromDesignInCell(
   spec: WorldCellSpec,
   design: ParticleDesign,
-  place: ParticlePlaceCauses,
+  place: Pick<ParticlePlaceCauses, 'fluidDensityKgM3' | 'gravityMps2' | 'rainMmPerHour' | 'orbitRadPerS'>,
   wind: ParticleWindField,
   surface: ParticleSurfacePatch,
   rateShare = 1,

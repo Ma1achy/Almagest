@@ -3,11 +3,10 @@ import { fetchBytes, unreadable } from '../../../core/loading/held-file';
 // source: exp/hole-disc, cloud/disc-volume-4
 import { DISCS } from '../../../universe/systems/stars/hole';
 import { DiscTables } from './core';
-import { lnStar } from './far';
-import { TORN_STAR } from './feed';
+import { TORN_STAR } from './disc/feed';
 
-import type { HoleDisc } from '../../../universe/systems/stars/hole-disc';
-export { discOf, gravityM, thinDisc, type HoleDisc } from '../../../universe/systems/stars/hole-disc';
+import type { HoleDisc } from '../../../universe/systems/stars/feeding/hole-disc';
+export { discOf, gravityM, thinDisc, type HoleDisc } from '../../../universe/systems/stars/feeding/hole-disc';
 
 let wasm: ReturnType<typeof fetchBytes> | undefined;
 export const useCore = (bytes: ArrayBuffer) => { wasm = Promise.resolve(succeeded(bytes)); };
@@ -22,5 +21,5 @@ export async function makeTables(r: HoleDisc) {
 }
 
 export const reachRg = (r: HoleDisc) => r.state === 'torn' ? 1.02 * TORN_STAR.reach : 1.5 * r.outerRg;
-export const hottest = (r: HoleDisc): number => Math.exp(lnStar(r) + 0.3);
+export { hottest } from './disc/rows';
 export { SHADOW_RG } from '../../../universe/systems/stars/hole';

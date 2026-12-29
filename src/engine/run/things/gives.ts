@@ -4,6 +4,7 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { SolidItemAt } from './solid';
 import type { NearGround } from './place';
 import type { WorldSites } from '../worlds/sites';
+import type { RoomDoor } from '../../../makers/built/towns/buildings/gives';
 
 export interface ThingGround {
   readonly thingGround: {
@@ -20,7 +21,14 @@ export interface Things {
   near(spot: Spot, radiusM: number, most: number): Answer<readonly ThingHere[]>;
   solids(atM: Vec3, radiusM: number): Answer<readonly SolidItemAt[]>;
 }
+export interface BuildingContact {
+  readonly doors: readonly RoomDoor[];
+  at(spot: Spot): Answer<readonly SolidItemAt[]>;
+}
 
 declare module '../../../universe/address/faces' {
-  interface Faces { readonly things: Face<Things> }
+  interface Faces {
+    readonly things: Face<Things>;
+    readonly 'building-contact': Face<BuildingContact>;
+  }
 }

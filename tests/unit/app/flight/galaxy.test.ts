@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { catalogueTile } from '../../../../src/engine/simulate/web/work';
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';

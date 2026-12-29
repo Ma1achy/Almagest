@@ -18,14 +18,16 @@ import { FlatGround, SIDE } from '../../../../../src/session/things/ground';
 const later = () => new Promise(r => setImmediate(r));
 
 it('makes the ground of a view to come once nothing is lacking here, and shows it whole on arriving', () => {
-  const R = 6.4e6, asked: { errorPx: number; tell(): void }[] = [];
+  const R = 6.4e6, asked: { errorPx: number; reason?: string; tell(): void }[] = [];
+  const dropped = vi.fn();
   const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, _reason, errorPx) => {
     asked.push({
-      errorPx: errorPx!(),
+      errorPx: errorPx!(), reason: _reason,
       tell: () => done(
         { heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined },
         0
       ) });
+    return dropped;
   } };
   const view = (upKm: number): GroundView => ({ eye: [0, 0, R / 1e3 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 });
   const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, maker), out = new FlatScene(), ahead = [view(20)];
@@ -41,9 +43,15 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
     throw Error('Never whole');
   };
   const alone = settle(view(2000), []);
+  expect(drawn(view(2000), [view(2000), view(20)])).toEqual(alone);
+  expect(asked.length).toBeGreaterThan(0);
+  const waiting = asked.splice(0).length;
+  drawn(view(2000), [view(2000)]);
+  expect(dropped).toHaveBeenCalledTimes(waiting);
   expect(drawn(view(2000), ahead)).toEqual(alone);
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.every(a => a.errorPx < 1)).toBe(true);
+  expect(asked.every(a => a.reason === 'perhaps')).toBe(true);
   expect(settle(view(2000), ahead)).toEqual(alone);
   drawn(view(20), ahead);
   expect(ground.late).toBe(0);
@@ -79,12 +87,12 @@ it('makes what stands where the eye will be, and keeps it back until it is there
   jobs.stop();
 });
 
-it('gives what may never be seen half of the makers and no more', () => {
-  const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}) } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
+it.each([false, true])('gives guesses at most half the makers and requires slices for long guesses (sliced %s)', sliced => {
+  const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}), ...sliced && { *steps() { yield; return {}; } } } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
   const jobs = new Jobs({ size: 6, stop() {}, run });
   for (let i = 0; i < 20; i++) jobs.ask(source, 'cell', i, PERHAPS_PX / 2);
   jobs.begin(source);
-  expect(run).toHaveBeenCalledTimes(3);
+  expect(run).toHaveBeenCalledTimes(sliced ? 3 : 0);
   jobs.stop();
 });
 

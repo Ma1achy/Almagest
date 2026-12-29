@@ -26,12 +26,23 @@ const LEAST_ROUGH = 0.02;
 struct Layer { back: vec3f, through: vec3f }
 fn thin_layer(s: SubstanceRow, thick: f32) -> Layer {
   if (s.metal > 0.5 || (s.scatter <= 0.0 && all(s.loss <= vec3f(0.0)))) { return Layer(s.sent, vec3f(0.0)); }
+  if (s.scatter == 0.0) { return Layer(vec3f(0.0), exp(-s.loss * thick)); }
+  // source: Kubelka and Munk 1931, scaled by scattering per metre, Taylor expansion of (1 - exp(-2x)) / x near zero
   let turned = max(vec3f(s.scatter), max(1e-3 * s.loss, vec3f(1e-6)));
-  let a = 1.0 + s.loss / turned;
-  let b = max(sqrt(a * a - 1.0), vec3f(0.01));
-  let e = exp(-b * turned * thick);
-  let under = (a + b) - (a - b) * e * e;
-  return Layer((1.0 - e * e) / under, 2.0 * b * e / under);
+  let a = s.loss + turned;
+  let b = sqrt(s.loss * (s.loss + 2.0 * turned));
+  let x = b * thick;
+  let e = exp(-x);
+  var lengthM: vec3f;
+  for (var i = 0u; i < 3u; i++) {
+    if (x[i] < 0.001) {
+      lengthM[i] = 2.0 * thick * (1.0 - x[i] + (2.0 / 3.0) * x[i] * x[i]);
+    } else {
+      lengthM[i] = (1.0 - e[i] * e[i]) / b[i];
+    }
+  }
+  let under = a * lengthM + 1.0 + e * e;
+  return Layer(turned * lengthM / under, 2.0 * e / under);
 }
 
 // source: cloud/space-builders trace.rs (bsdf)

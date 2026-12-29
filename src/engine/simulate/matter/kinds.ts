@@ -1,6 +1,8 @@
+import { designed } from './patterns';
+import { FINISHES } from './finishes';
 import { made } from './mixture';
 
-export const KINDS = {
+export const KINDS = designed({
   shingle: (seed = 1) => made(
     'grains',
     {
@@ -92,7 +94,7 @@ export const KINDS = {
   ),
   ice: (seed = 1) => made(
     'ice',
-    { of: [['clear ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .07, relief: .006, own: [.42, .5, .45, .003, .14, .5, .7, .6], film: ['dirt', 80], answers: { wind: .15 } },
+    { of: [['bubble-free ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .07, relief: .006, own: [.42, .5, .45, .003, .14, .5, .7, .6], film: ['dirt', 80], answers: { wind: .15 } },
     seed
   ),
   'laid stone': (seed = 1) => made(
@@ -182,7 +184,7 @@ export const KINDS = {
   ),
   'dune sand': (seed = 1) => made(
     'grains',
-    { of: [['quartz', .8], ['haematite', .2], ['', 0], ['beach sand', 0]], rough: .85, relief: .010, piece: [.0009, .0004, 0, 0], own: [.5, .8, .5, .2, .11, .006, .4] },
+    { exposure: 'sorted', of: [['quartz', .8], ['haematite', .2], ['', 0], ['beach sand', 0]], rough: .85, relief: .010, piece: [.0009, .0004, 0, 0], own: [.5, .8, .5, .2, .11, .006, .4] },
     seed
   ),
   'lava rubble': (seed = 1) => made(
@@ -219,9 +221,10 @@ export const KINDS = {
     { of: [['haematite', .4], ['orthoclase', .3], ['basalt', .3]], rough: .3, relief: .003, piece: [.0009, 0, 0, 0], own: [.22, .012, .05, .08, .4], film: ['dirt', 80], answers: { wind: .1 } },
     seed
   ),
+  // source: design prior, folded lamina displaced 0.32 m at one metre scale with the original 3 percent illite
   marble: (seed = 1) => made(
     'crystal',
-    { of: [['calcite', .97], ['illite', .03]], rough: .25, relief: .001, piece: [.0018, 0, 0, 0], own: [0, .002, .04, .03, .5], film: ['dirt', 80], answers: { water: .15 } },
+    { exposure: 'veins', of: [['calcite', .97], ['illite', .03]], rough: .25, relief: .001, piece: [.0018, 0, 0, 0], own: [0, .002, .04, .03, .5, .32], film: ['dirt', 80], answers: { water: .15 } },
     seed
   ),
   'salt crust': (seed = 1) => made(
@@ -245,7 +248,8 @@ export const KINDS = {
       rough: .85,
       relief: .003,
       piece: [.13, .13, .03, .009],
-      own: [.07, .1, .02, .02, .06, 0, .02],
+      // source: design prior, shrinkage curls the lip of a mud plate upward
+      own: [.07, .1, .02, .02, .06, 0, .02, 1],
       film: ['dirt', 80],
       answers: { wind: .1 } },
     seed
@@ -276,12 +280,12 @@ export const KINDS = {
   ),
   'old snow': (seed = 1) => made(
     'crystal',
-    { of: [['old snow', .9], ['fine snow', .1]], rough: .5, relief: .035, piece: [.002, 0, 0, 0], own: [0, .003, .5, .05, .5], film: ['dirt', 80], answers: { wind: .4 } },
+    { exposure: 'drifted', of: [['old snow', .9], ['fine snow', .1]], rough: .5, relief: .035, piece: [.002, 0, 0, 0], own: [0, .003, .5, .05, .5], film: ['dirt', 80], answers: { wind: .4 } },
     seed
   ),
   'blue ice': (seed = 1) => made(
     'ice',
-    { of: [['clear ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .09, relief: .012, own: [.75, 1.4, .8, .002, .02, .5, .35, 2], film: ['dirt', 80], answers: { wind: .05 } },
+    { of: [['bubble-free ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .09, relief: .012, own: [.75, 1.4, .8, .002, .02, .5, .35, 2], film: ['dirt', 80], answers: { wind: .05 } },
     seed
   ),
   ashlar: (seed = 1) => made(
@@ -418,7 +422,7 @@ export const KINDS = {
   ),
   'brushed aluminium': (seed = 1) => made(
     'metal',
-    { of: [['aluminium', 1], ['grey', 0]], rough: .16, relief: .0003, own: [.2, .0002, .2, .5, 0, .1, .35, .0003], film: ['dirt', 80], answers: { wind: .1, touch: .2 } },
+    { exposure: 'brushed', of: [['aluminium', 1], ['grey', 0]], rough: .16, relief: .0003, own: [.2, .0002, .2, .5, 0, .1, .35, .0003], film: ['dirt', 80], answers: { wind: .1, touch: .2 } },
     seed
   ),
   'copper roof': (seed = 1) => made(
@@ -439,6 +443,8 @@ export const KINDS = {
     { of: [['iron', .5], ['mill scale', .5]], rough: .5, relief: .006, own: [.08, .0004, .2, .05, .5, .05, 0, .001], film: ['rust', 60], answers: { water: 1, time: .5 } },
     seed
   ),
-} as const;
+} as const);
 export type KindOfMatter = keyof typeof KINDS;
-export const isKindOfMatter = (name: string): name is KindOfMatter => Object.hasOwn(KINDS, name);
+
+export const RECIPES = { ...KINDS, ...FINISHES };
+export const isRecipe = (name: string): name is keyof typeof RECIPES => Object.hasOwn(RECIPES, name);

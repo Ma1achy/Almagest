@@ -46,14 +46,15 @@ function groundwise(sys: System, id: string, o: Elements, t: number) {
   return { from, ahead, value: b, speed: scale(sub(c, a), 1 / (2 * h)), push: scale(add(add(c, a), b, -2), 1 / (h * h)) };
 }
 export interface Landing { pieces: AnyPiece[]; dv: number; lat: number; lon: number; t: number }
-export function land(sys: System, id: string, orbit: Elements, at: number, low: number, end: number, ship = SHIP, brake = 3): Landing {
+export function land(sys: System, id: string, orbit: Elements, at: number, low: number, end: number, ship = SHIP, brake = 3): Landing & { pieces: [...AnyPiece[], Ground] } {
   const w = sys.get(id), Q = w.radius + low, s = atTime(orbit, at), R = len(s.r), v = Math.sqrt(2 * w.mu * Q / (R * (R + Q)));
   const fall = through(w.mu, { r: s.r, v: scale(unit(s.v), v) }, at), T = period(fall) / 2, k: Kick = { frame: id, at, r: s.r, dv: len(s.v) - v, before: orbit, after: fall, why: 'down' };
   const t0 = at + T * 0.94, g = groundwise(sys, id, fall, t0), vh = g.speed[0] * g.value[2], D = Math.max(vh / brake, Math.sqrt(low / brake) * 4);
   const on: Six = [g.value[0], g.speed[0], g.push[0], g.speed[0] * D * 0.5, 0, 0], side: Six = [0, 0, g.push[1], 0, 0, 0], up: Six = [g.value[2], g.speed[2], g.push[2], w.radius + end, 0, 0];
   const last: Ground = { kind: 'ground', frame: id, t0, t1: t0 + D, from: g.from, ahead: g.ahead, along: on, side, up, name: `Down to ${w.name}` };
   const list = join([coast(id, orbit, at - 1e6, at, '')], k, t0, 'Falling towards the ground', ship).slice(1), a = on[3], p = add(scale(g.from, ca(a)), g.ahead, sa(a));
-  return { pieces: [...list, last], dv: k.dv + vh + Math.sqrt(2 * w.mu / (w.radius * w.radius) * low), lat: asin(p[2]), lon: atan2(p[1], p[0]), t: t0 + D };
+  const pieces: [...AnyPiece[], Ground] = [...list, last];
+  return { pieces, dv: k.dv + vh + Math.sqrt(2 * w.mu / (w.radius * w.radius) * low), lat: asin(p[2]), lon: atan2(p[1], p[0]), t: t0 + D };
 }
 export function rise(sys: System, id: string, orbit: Elements, at: number, start: number, brake = 5): Landing {
   const w = sys.get(id), g = groundwise(sys, id, orbit, at), vh = g.speed[0] * g.value[2], D = Math.max(vh / brake, 120), a = -g.speed[0] * D * 0.5;

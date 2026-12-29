@@ -1,24 +1,26 @@
 import { gasConstantJMolK, solarLuminosityW } from '../core/physics/constants';
-import { given, type State } from './standin/world';
-import type { System, World, WorldKind } from './shapes';
+import { givenWorldState, type System, type World, type WorldKind, type WorldState } from './shapes';
 import { fact, type Guide, type Page } from './record';
 import { systemGuide, type SystemInput } from './layers/system';
 import type { Name } from '../universe/census/chance';
-import { livingPlanet } from '../makers/land/planet-sites/living/of-body';
-import { levelOver } from '../makers/land/planet-sites/living/globe';
-import { wet } from '../makers/land/planet-sites/living/record';
 import { AU, DAY, EARTH_KG, EARTH_M, gravity, luminosity, pairOf, periodOf, stars, starsUnder, SUN_KG, SUN_M, type Body, type StarSystem } from '../universe/systems/record';
 
 const SUN_W = solarLuminosityW, DEG = 180 / Math.PI;
+// source: IAPWS-95 triple point of water (611.657 Pa, 273.16 K)
+const WATER_TRIPLE_PA = 611.657;
 const kindOf = (b: Body): WorldKind => b.make === 'giant' ? b.warmth > 900 ? 'hot giant' : 'gas giant' : b.make === 'neptune' ? b.mass < 10 * EARTH_KG ? 'gas dwarf' : 'ice giant' : b.make === 'sea' ? b.warmth > 373 ? 'steam world' : 'ocean world' : b.make === 'ice' ? 'ice world' : b.warmth > 1100 ? 'lava world' : b.air > 500 ? 'desert world' : 'rock world';
-function seaOf(s: StarSystem, b: Body) { if (b.make !== 'sea') return 0; const p = livingPlanet(s, b); if (p.warmth <= 235 || !wet(p)) return 0; let cold = 0; for (let i = 0; i < 100; i++) cold += Math.min(1, Math.max(0, (271 - levelOver(p, (i + .5) / 100)) / 7)); return p.water * (1 - cold / 100); }
+function seaOf(b: Body): number {
+  if (b.make !== 'sea' || b.warmth <= 235 || b.warmth >= 373 || b.air < WATER_TRIPLE_PA) return 0;
+  const open = Math.min(1, Math.max(0, (b.warmth - 235) / 50));
+  return 0.7 * open;
+}
 const nameOf = (s: StarSystem, b: { id: string }): Name => ({ hi: s.spec.seed >>> 0, lo: [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7) });
 
 function worldOf(s: StarSystem, b: Body, sun: Body, au: number, moons: World[]): World {
   const solid = !['giant', 'neptune'].includes(b.make), year = periodOf(s, b.id), turn = Math.abs(b.day), w: World = { name: nameOf(s, b), kind: kindOf(b), mass: b.mass / EARTH_KG, radius: b.radius / EARTH_M, kelvin: b.warmth, far: b.kind === 'moon' ? b.orbit!.a / 1e6 : b.orbit!.a / AU, bright: .3, water: b.make === 'sea' ? .7 : 0, rings: !!b.ring, moons, life: false, people: false };
-  const noon = b.locked ? year : Math.abs(1 / (1 / (b.day || Infinity) - (b.kind === 'moon' ? 0 : 1 / year))), light = starsUnder(s, b.about ?? '').concat(b.kind === 'moon' ? [sun] : []).reduce((t, x) => t + luminosity(x), 0) || luminosity(sun), sea = seaOf(s, b);
-  const state: State = { name: w.name, kind: w.kind, g: gravity(b), radius: b.radius / 1000, p: solid ? b.air / 1e5 : 1, air: solid ? b.air * .03 / (gasConstantJMolK * Math.max(30, b.warmth)) : 0, o2: 0, t: b.warmth - 273.15, swing: 0, star: sun.temperature, flux: light / (4 * Math.PI * (au * AU) ** 2), locked: b.locked, day: (Number.isFinite(noon) ? noon : turn) / 3600, year: year / DAY, tilt: b.tilt * DEG, rain: 0, marsh: 0, wind: 0, sea, fire: 0, age: s.spec.age, life: false, people: false, rings: w.rings, suns: stars(s).length, moons: moons.length };
-  given.set(w, state); return w;
+  const noon = b.locked ? year : Math.abs(1 / (1 / (b.day || Infinity) - (b.kind === 'moon' ? 0 : 1 / year))), light = starsUnder(s, b.about ?? '').concat(b.kind === 'moon' ? [sun] : []).reduce((t, x) => t + luminosity(x), 0) || luminosity(sun), sea = seaOf(b);
+  const state: WorldState = { name: w.name, kind: w.kind, g: gravity(b), radius: b.radius / 1000, p: solid ? b.air / 1e5 : 1, air: solid ? b.air * .03 / (gasConstantJMolK * Math.max(30, b.warmth)) : 0, o2: 0, t: b.warmth - 273.15, swing: 0, star: sun.temperature, flux: light / (4 * Math.PI * (au * AU) ** 2), locked: b.locked, day: (Number.isFinite(noon) ? noon : turn) / 3600, year: year / DAY, tilt: b.tilt * DEG, rain: 0, marsh: 0, wind: 0, sea, fire: 0, age: s.spec.age, life: false, people: false, rings: w.rings, suns: stars(s).length, moons: moons.length };
+  givenWorldState.set(w, state); return w;
 }
 const sunsFrom = (s: StarSystem, k: number) => { const all = stars(s); return k ? [all[k]!, ...all.filter((_, i) => i !== k)] : all; };
 const worldsOfSun = (s: StarSystem, main: Body) => s.bodies.filter(b => b.kind === 'planet' && b.orbit && (b.about === main.id || !!b.about && !!pairOf(s, b.about) && starsUnder(s, b.about)[0] === main)).sort((x, y) => x.orbit!.a - y.orbit!.a);

@@ -4,10 +4,20 @@ import type { StarSystem } from '../../../../../universe/systems/record';
 import { FINE } from '../../maps/ground';
 import { broadGroundM } from '../ground/broad';
 import { plateNode } from '../../../../../makers/land/planet-sites/living/crust';
-import { CLIMATE_SIDE, GLOBE_SIDE, lapse, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
-import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
+import { CLIMATE_SIDE, GLOBE_SIDE, globe, lapse, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
+import { molar, type Planet } from '../../../../../makers/land/planet-sites/living/record';
+import type { RiverRouting } from '../../../../../makers/land/waters/rivers/runoff';
 
 const BOUNDARY_KINDS = ['none', 'parting', 'meeting', 'sliding'] as const;
+const routings = new WeakMap<Globe, RiverRouting>();
+
+function surveyedRoutes(p: Planet, radiusM: number, source: Globe): RiverRouting | undefined {
+  const prior = routings.get(source);
+  if (prior) return prior;
+  const routing = globe(p, radiusM, true).riverRouting;
+  if (routing) routings.set(source, routing);
+  return routing;
+}
 
 export interface KnownWorld {
   readonly planet: Planet;
@@ -32,6 +42,7 @@ export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, b
     waterShare: p.water,
     warmthK: p.warmth,
     pressurePa: p.pressure,
+    airMolarMassKgMol: molar(p.gases),
     gases: p.gases,
     haze: p.haze,
     hazeKind: p.hazeKind,
@@ -53,6 +64,7 @@ export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, b
       inlandShare: readAt(g.inland, CLIMATE_SIDE, d),
     }),
     rivers: g.rivers,
+    riverRouting: () => surveyedRoutes(p, radiusM, g),
     lakes: g.lakes,
     spatialIndex: g.start.length > 1 ? { cellsAcross: Math.round(Math.sqrt((g.start.length - 1) / 6)), start: g.start, list: g.list } : undefined,
     closedBasinAt: basins ? (d: Vector3) => {

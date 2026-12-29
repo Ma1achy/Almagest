@@ -84,7 +84,10 @@ export interface ParticleRanges {
   readonly emissivePowerW: RangePair;
 }
 
+export type ParticleBirth = 'drops' | 'flakes' | 'whirl' | 'spume' | 'foam' | 'vent' | 'strike' | 'outgassing' | 'saltation';
+
 export interface ParticleCauses {
+  readonly birth?: ParticleBirth;
   readonly domain: 'sheet' | 'spot';
   readonly minFluidDensityKgM3?: number;
   readonly maxFluidDensityKgM3?: number;
@@ -124,6 +127,7 @@ export interface ParticleDesign {
 }
 
 export interface ParticleWindField {
+  readonly frictionSpeedMS?: number;
   readonly referenceWindMps: Vector3Mps;
   readonly gustAmplitudeMps: number;
   readonly roughnessLengthM: number;
@@ -151,6 +155,7 @@ export interface ParticleSourceRecord {
   readonly wind: ParticleWindField;
   readonly surface: ParticleSurfacePatch;
   readonly frameIndex?: number;
+  readonly anchor?: { readonly direction: Vector3M; readonly radiusM: number };
 }
 
 export interface ParticlePlaceCauses {

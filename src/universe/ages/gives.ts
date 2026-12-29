@@ -1,5 +1,18 @@
+import type { Vec3 } from '../../core/physics/frames/coordinates';
+import type { StarPlace } from '../address';
 import type { Moment } from '../time/clock';
 import type { AgeState, Dated } from './face';
+
+export interface CatalogueStar {
+  readonly address: string;
+  readonly place: StarPlace;
+  readonly atPc: Vec3;
+  readonly massSun: number;
+  readonly ageGyr: number;
+  readonly ironDex: number;
+  readonly lightLsunR: number;
+  readonly progenitorMassSun?: number;
+}
 
 export interface History {
   between(from: Moment, to: Moment): readonly Dated[];

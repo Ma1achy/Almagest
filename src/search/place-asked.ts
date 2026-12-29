@@ -1,3 +1,4 @@
+import { globeSoon } from '../session/deep-field/globe';
 import { failed, succeeded, type Result } from '../core/result';
 import { landOf, lives } from '../session/star-systems/scene';
 import { worldFor } from '../engine/run/fields/near';
@@ -7,7 +8,6 @@ import { finerClimate, lapse, type Globe } from '../makers/land/planet-sites/liv
 import { groundCauses } from '../kinds/land/planet/living/ground/changes';
 import { livingPlanet } from '../makers/land/planet-sites/living/of-body';
 import type { Planet } from '../makers/land/planet-sites/living/record';
-import { globeOf } from '../makers/land/planet-sites/living/ground/relief';
 import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../kinds/land/planet/living/air/weather-climate';
 import { sampleClimateAt, type ClimateSample, type WorldClimate } from '../makers/land/climate';
 import { buildWorldProfile, resourcesAt, type Resources } from '../makers/land/minerals';
@@ -33,37 +33,39 @@ export function dirAsked(args: readonly string[]): Result<readonly [number, numb
   return succeeded([Math.cos(lat! * rad) * Math.cos(lon! * rad), Math.cos(lat! * rad) * Math.sin(lon! * rad), Math.sin(lat! * rad)]);
 }
 
-function placeAsked(ask: BodyAsk): Result<PlaceAsked, AskFault> {
+async function placeAsked(ask: BodyAsk): Promise<Result<PlaceAsked, AskFault>> {
   const found = bodyAsked(ask), dir = dirAsked(ask.args);
   if (!found.ok) return found;
   if (!dir.ok) return dir;
   const { system, body } = found.value, planet = livingPlanet(system, body), at = dir.value;
   if (planet.giant || !(planet.pressure > 0)) return say(`${body.id} has no ground under air`);
   if (lives(system, body)) {
-    const globe = globeOf(planet, body.radius);
+    const held = await globeSoon(planet, body.radius);
+    if (!held.ok) return say('The crust of ' + body.id + ' did not load');
+    const globe = held.value;
     return succeeded({ system, body, planet, dir: at, heightM: broadGroundM(planet, globe, [...at]), globe, climate: globe.seasonal });
   }
   const world = worldFor(landOf(system, body), body.radius);
   return succeeded({ system, body, planet, dir: at, heightM: groundHeight(world, 0)([...at]), climate: climateOver(world, planet) });
 }
 
-export function climateAsked(ask: BodyAsk, date: Moment): Result<ClimateSample & { readonly body: string; readonly heightM: number }, AskFault> {
-  const place = placeAsked(ask);
+export async function climateAsked(ask: BodyAsk, date: Moment): Promise<Result<ClimateSample & { readonly body: string; readonly heightM: number }, AskFault>> {
+  const place = await placeAsked(ask);
   if (!place.ok) return place;
   const { body, climate, dir, heightM, globe } = place.value;
   return succeeded({ body: body.id, heightM, ...sampleClimateAt(climate, dir, heightM, date, globe && finerClimate(globe, [...dir])) });
 }
 
-export function weatherAsked(ask: BodyAsk, date: Moment) {
-  const place = placeAsked(ask);
+export async function weatherAsked(ask: BodyAsk, date: Moment) {
+  const place = await placeAsked(ask);
   if (!place.ok) return place;
   const { body, planet, climate, dir, heightM, globe } = place.value, over = globe ? climateFromGlobe(planet, globe) : climateOverDryGround(climate, () => heightM);
   const told = explainWeatherAt({ ...weatherWorldFromPlanet(planet, body.radius, climate.record.sky), lapseKM: lapse(planet) }, over, [...dir], Number(ask.flags.height ?? 10), date);
   return told.ok ? succeeded({ body: body.id, ...told.value }) : say(`No weather there: ${told.error.kind}`);
 }
 
-export function mineralsAsked(ask: BodyAsk, date: Moment): Result<Resources & { readonly body: string }, AskFault> {
-  const place = placeAsked(ask), now = climateAsked(ask, date);
+export async function mineralsAsked(ask: BodyAsk, date: Moment): Promise<Result<Resources & { readonly body: string }, AskFault>> {
+  const place = await placeAsked(ask), now = await climateAsked(ask, date);
   if (!place.ok) return place;
   if (!now.ok) return now;
   const { system, body, planet, globe, dir, heightM } = place.value, groundAt = globe && ((d: PlaceAsked['dir']) => groundCauses(planet, globe, d)), profile = buildWorldProfile({ system, body, moment: date, groundAt });

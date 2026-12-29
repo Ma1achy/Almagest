@@ -211,7 +211,7 @@ const EXACT_FILES = new Set([
   'src/makers/land/terrain/craters-stamp.ts',
   'src/makers/land/terrain/noise.ts',
   'src/makers/land/terrain/rand.ts',
-  'src/makers/land/waters/sea/inland.ts',
+  'src/makers/land/waters/rivers/inland.ts',
   'src/makers/land/terrain/history/conditions.ts',
   'src/makers/land/terrain/history/laws.ts',
   'src/makers/land/terrain/history/minerals.ts',

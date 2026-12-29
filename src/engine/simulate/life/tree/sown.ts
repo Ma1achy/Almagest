@@ -20,6 +20,7 @@ import { wetness } from '../../../../makers/life/flora/wet';
 import { alienTrees } from '../../../../makers/life/alien/species/stems';
 import { isAlien } from '../../../../makers/land/local-ground/makers';
 import { faceOf } from '../../../../core/math/geometry/cube';
+import { beforeLandPlants } from '../plant-ground';
 import { STANDS, type FormKey } from './form';
 
 export const CELL = 130, ROOM = 13;
@@ -82,14 +83,14 @@ type Sowing = { amount: number; sorts: string };
 const bushFromM = (large: boolean, fromM: number, gravity: number) => large ? Math.min(fromM, 20) / (1.25 * (Math.max(1, Math.round(gravity / 0.981)) / 10) ** -0.33) : 0;
 export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, within?: Box): Generator<undefined, void> {
   const body = ctx.body;
-  if (!body) return;
+  if (!body || beforeLandPlants(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (made?.grown) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
 }
 const LOOKS = 4;
 export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
   const body = ctx.body;
-  if (!body) return null;
+  if (!body || beforeLandPlants(body.land)) return null;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), sorts = new Map<string, { count: number; tallM: number }>();
   const add = (species: string, tallM: number, count: number) => {
     if (!(count > 0 && tallM >= fromM && tallM < toM)) return;
@@ -132,7 +133,7 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM
 const SHADED_M = 250;
 export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity, within?: Box): Iterable<Standing> {
   const body = ctx.body;
-  if (!body) return;
+  if (!body || beforeLandPlants(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
   const g = Math.max(1, Math.round(body.gravity / 0.981));
   const minimumBushM = bushFromM(large, fromM, body.gravity);

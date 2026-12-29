@@ -1,7 +1,7 @@
 import { gravityCm3GS2, lightSpeedCmS, solarMassG, stefanErgCm2SK4 } from '../../../../core/physics/constants';
 import { type Vector3, innerPoint, tideRadius, fall } from '../../../../core/physics/orbits/roche';
 import { type StarAsk, skinPotential, type DiscShape, meanPull } from './star';
-import { type Feeds, feedingState, fieldReach } from '../../../../universe/systems/stars/feeding';
+import { type Feeds, feedingState, fieldReach } from '../../../../universe/systems/stars/feeding/record';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 

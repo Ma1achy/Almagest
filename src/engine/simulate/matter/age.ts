@@ -5,32 +5,57 @@ import { NONE, type Cause, type Matter, type MaterialRow, type Vector3 } from '.
 export const GROWS = 1;
 
 export const ageWgsl = /* wgsl */`
-fn mat_aged(r: MaterialRow, young: Matter, p: vec3f, fp: f32, c: Cause) -> Matter {
+var<private> surfaceWeather: vec2f;
+fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause) -> Matter {
+  let c = wornCause(r, cause, pointM, fp);
+  let stains = repeatLayer(r, 3u);
+  let stainM = select(0.05, stains.spacingM, stains.spacingM > 0.0);
   var m = young;
+  let observed = surfaceWeather.y > 0.0;
+  if (observed) {
+    m.wet = surfaceWeather.x;
+    m.kelvin = surfaceWeather.y;
+  }
   let age = clamp(c.age, 0.0, 1.0);
   let touch = r.ages.x * clamp(c.edge, 0.0, 1.0) * age;
   let up = clamp(c.up, -1.0, 1.0);
   let own = 0.5 + clamp(c.own, 0.0, 1.0);
-  let life = clamp(r.answers.w * sqrt(age) * (0.3 + 0.7 * smoothstep(-0.6, 0.8, up)) * own, 0.0, 1.0);
+  let grownShare = clamp(r.answers.w * sqrt(age) * (0.3 + 0.7 * smoothstep(-0.6, 0.8, up)) * own, 0.0, 1.0);
   let water = clamp(r.answers.y * age * (1.0 - 0.4 * up) * own, 0.0, 1.0);
   let dust = clamp(r.answers.z * age * smoothstep(0.1, 0.9, up), 0.0, 1.0);
-  let years = clamp(r.ages.y * sqrt(age), 0.0, 1.0);
+  let life = select(grownShare, r.answers.w, observed);
+  let years = select(clamp(r.ages.y * sqrt(age), 0.0, 1.0), r.ages.y, observed);
   var g = vec3f(0.0);
   if (r.film != NO_ROW && r.answers.w + r.answers.y + r.answers.z + r.ages.y > 0.0) {
+    let p = piecePosition(stains, pointM, fp, r.seed + 46u);
     var spots = 1.0 - (1.0 - life) * (1.0 - water);
-    if ((r.flags & 1u) == 1u) {
-      let grown = patches_of(p, 0.05, spots, 0.03, fp, r.seed + 31u);
+    if (stains.pattern > 0.0 && stains.regularity > 0.0) {
+      spots += min(spots, 1.0 - spots) * layerSignal(stains, pointM, fp, r.seed + 31u);
+    } else if ((r.flags & 1u) == 1u) {
+      let grown = patches_of(p, stainM, spots, 0.03, fp, r.seed + 31u);
       spots = grown.w;
       g = grown.xyz * 0.8;
     }
     else if (spots > 0.0) {
-      let f = shows(0.05, fp) * (1.0 - abs(up));
+      let f = shows(stainM, fp) * (1.0 - abs(up));
       if (f > 0.0) { spots *= 1.0 + f * (0.2 * wave3(vec3f(p.xy * 16.0, p.z * 0.9), r.seed + 31u).w + 0.5 * wave3(vec3f(p.xy * 3.1, p.z * 0.6), r.seed + 32u).w); }
     }
     // Hollows keep more.
     let even = 1.0 - (1.0 - dust) * (1.0 - years);
-    let cover = (1.0 - (1.0 - spots) * (1.0 - even)) * (1.0 - touch) * clamp(1.5 - 0.5 * young.open, 0.0, 1.5);
-    m.film_um = r.film_um * -log(1.0 - 0.9502 * min(cover, 1.0)) / 3.0;
+    var cover = (1.0 - (1.0 - spots) * (1.0 - even)) * (1.0 - touch) * clamp(1.5 - 0.5 * young.open, 0.0, 1.5);
+    if (r.layers > 0u && (r.flags & SEDIMENT) != 0u) {
+      let settled = patches_of(p, stainM, cover, 0.03, fp, r.seed + 31u);
+      cover = settled.w;
+      m.n = bend(m.n, settled.xyz * min(1.0, r.film_um * 1e-6 / (0.03 * stainM)));
+      // source: Beer-Lambert transmission averaged over exposed bed and one deposit, traversed on the way in and out
+      let depth = 2e-6 * r.film_um * substance_row(r.film).scatter;
+      m.film_um = r.film_um * cover;
+      if (depth > 0.0 && cover < 1.0) {
+        m.film_um = -r.film_um * log(mix(1.0, exp(-depth), cover)) / depth;
+      }
+    } else {
+      m.film_um = r.film_um * -log(1.0 - 0.9502 * min(cover, 1.0)) / 3.0;
+    }
     if ((r.flags & 1u) == 1u && cover > 0.01) {
       // What grows is uneven: older here, thinner there.
       let f = shows(0.012, fp);
@@ -42,6 +67,22 @@ fn mat_aged(r: MaterialRow, young: Matter, p: vec3f, fp: f32, c: Cause) -> Matte
       }
       m.n = bend(m.n, g * (1.0 - touch));
     }
+    if (r.layers > 0u && m.film_um > 0.0) {
+      let grainM = rockFabric(r).filmGrainM;
+      if (grainM > 0.0 && water > 0.0) {
+        // source: design prior, runoff collects into rivulets between the particle and stain scales, with vertical correlation over the stain
+        let widthM = sqrt(grainM * stainM);
+        let sizeM = vec3f(widthM, widthM, stainM);
+        let stream = wave3(p / sizeM, r.seed + 36u);
+        let amount = water * shows(widthM, fp);
+        m.n = bend(m.n, stream.xyz * (amount * m.film_um * 1e-6) / sizeM);
+        m.film_um *= 1.0 + stream.w * amount;
+      }
+      // source: grains embedded in a film stand proud by at most the deposited thickness.
+      let slope = min(1.0, m.film_um * 1e-6 / max(grainM, 1e-9));
+      m.n = bend(m.n, grainSlope(flat_of(p, young.n), grainM, slope, fp, r.seed + 35u));
+    }
+    heightM += m.film_um * 1e-6;
     m.rough = mix_rough(m.rough, max(m.rough, 0.75), min(cover, 1.0));
   }
   let pitted = r.ages.z * age;

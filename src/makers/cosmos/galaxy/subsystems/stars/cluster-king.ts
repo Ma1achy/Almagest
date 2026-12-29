@@ -1,10 +1,7 @@
+import { f16BitsToF32 } from '../../presets/procedural/half';
+import { splatLum1e6LsunR } from './starfield/points';
 import { metaArchetype } from '../../../../../generated/abi.gen';
 import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../../types';
-
-function f16BitsToF32(h: number): number {
-  const e = (h >>> 10) & 0x1f, m = h & 0x3ff, s = h & 0x8000 ? -1 : 1;
-  return s * (e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : 2 ** (e - 15) * (1 + m / 1024));
-}
 
 /**
  * King (1962) clusters. Members are point stars placed by the 3D King
@@ -97,14 +94,12 @@ export interface ClusterUnresolvedSource {
   readonly logZSolar: number;
 }
 
-const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
-
 export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolvedSource[] {
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const out: ClusterUnresolvedSource[] = [];
   for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= splats.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
     if (metaArchetype(words[o + Word.meta]!) !== VolumeKind.CLUSTER) continue;
-    const lum = softplus(splats[o + Word.log_amp]!);
+    const lum = splatLum1e6LsunR(splats[o + Word.log_amp]!);
     if (!(lum > 1e-8)) continue;
     const spec01 = words[o + Word.spec01]!, spec23 = words[o + Word.spec23]!;
     const c = f16BitsToF32(spec23 >>> 16) || 1;

@@ -1,6 +1,7 @@
 import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 import type { LocalPoint2, Metres, UnitDir3 } from '../../../makers/built/settlements/units';
-import { tangentBasisAt } from '../../../makers/built/settlements/world';
+import { localToSphereDir, tangentBasisAt } from '../../../makers/built/settlements/world';
+export { localToSphereDir };
 
 export const SETTLEMENT_COLOURS = {
   townMark: 0xff3b52d9,
@@ -50,10 +51,8 @@ export function localPointToBody3(
   coarseLowerM = 0,
 ): FlatPoint {
   const radialM = tangent.radiusM + elevationM - coarseLowerM;
-  const x = tangent.centreDir[0] * radialM + tangent.east[0] * point[0] + tangent.north[0] * point[1];
-  const y = tangent.centreDir[1] * radialM + tangent.east[1] * point[0] + tangent.north[1] * point[1];
-  const z = tangent.centreDir[2] * radialM + tangent.east[2] * point[0] + tangent.north[2] * point[1];
-  return [x, y, z];
+  const [x, y, z] = localToSphereDir(tangent.centreDir, ...point, tangent.radiusM, tangent);
+  return [x * radialM, y * radialM, z * radialM];
 }
 
 export function drawPolyline3(

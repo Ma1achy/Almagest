@@ -1,6 +1,6 @@
 import { sweptGas, type CraftSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/index';
-import { buildFrontMap } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/front';
-import { readTile, stirTile } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { buildFrontMap } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
+import { readTile, stirTile } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
 
 const tile = stirTile(1.33);
 export const read = (u: readonly number[]) => readTile(tile, u);

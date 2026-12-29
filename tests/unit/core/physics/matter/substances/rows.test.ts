@@ -11,3 +11,11 @@ it('keeps land and mineral rows in order with their full physical properties', (
     expect(stuffs.slice(start, start + seeds.length)).toEqual(seeds.map((seed, i) => buildStuff(start + i, seed)));
   }
 });
+
+it('uses the common leaf and cellulose compositions for all plant designs', async () => {
+  const { EL_CELLULOSE, EL_LEAF } = await import('../../../../../../src/core/physics/matter/substances/tables/ingredients');
+  const { PLANT_STUFF_SEEDS } = await import('../../../../../../src/core/physics/matter/substances/tables/plant');
+  for (const seed of PLANT_STUFF_SEEDS) {
+    expect(seed.elements, seed.id).toBe(seed.lossPerM ? EL_LEAF : EL_CELLULOSE);
+  }
+});

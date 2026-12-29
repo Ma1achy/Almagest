@@ -1,3 +1,4 @@
+import { edgeWear } from '../../../built/kit/exposure';
 // source: cloud/alien-technology 94dbad229 alien-technology/parts.ts
 import { type Vector3, Mesh, Rand, add, basis, cross, dot, mad, mix, noise, sat, scale, sub } from '../living-ground/kit.ts';
 import { TAU, RAD, cos, exp, len, pow, sin, square, unit } from './clock.ts';
@@ -12,7 +13,7 @@ export function grid(M: Mesh, G: Vector3[][], s: Stuffed, o: { ring?: boolean; f
   for (let j = 1; j < w; j++) u[j] = u[j - 1]! + len(sub(at(mid, j), at(mid, j - 1))); for (let i = 1; i < a; i++) v[i] = v[i - 1]! + len(sub(at(i, 0), at(i - 1, 0)));
   const reps = o.ring ? Math.max(1, Math.round(u[w - 1]! / s.tile)) / (u[w - 1]! || 1) : 1 / s.tile, f = o.flip ? -1 : 1;
   for (let i = 0; i < a; i++) for (let j = 0; j < w; j++) { const p = at(i, j), pu = sub(at(i, j + 1), at(i, j - 1)), pv = sub(at(i + 1, j), at(i - 1, j)); let k = cross(pu, pv), l = len(k); if (l < 1e-12) { k = cross(sub(at(i, j + 1), at(i, j - 1)), sub(at(i + 1, j + 1), at(i - 1, j + 1))); l = len(k); if (l < 1e-12) { const q = i === 0 ? sub(at(0, j), at(1, j + (b >> 2))) : sub(at(a - 1, j), at(a - 2, j)); k = i === 0 || i === a - 1 ? scale(q, f) : [0, 0, 1]; l = len(k) || 1; } } const nn = scale(k, f / l);
-    const c = scale(add(add(at(i, j + 1), at(i, j - 1)), add(at(i + 1, j), at(i - 1, j))), 0.25), h = (len(pu) + len(pv)) / 4 || 1, bend = i === 0 || i === a - 1 ? 0 : dot(sub(p, c), nn) / h, wear = 1 + s.edge * sat(bend * 2.2 - 0.12) - s.grime * sat(-bend * 2.5), t = (o.tone?.(i, j % b) ?? 1) * wear; M.vert(p, nn, u[j]! * reps, v[i]! / s.tile, [s.tint[0] * t, s.tint[1] * t, s.tint[2] * t]); }
+    const c = scale(add(add(at(i, j + 1), at(i, j - 1)), add(at(i + 1, j), at(i - 1, j))), 0.25), h = (len(pu) + len(pv)) / 4 || 1, bend = i === 0 || i === a - 1 ? 0 : dot(sub(p, c), nn) / h, wear = edgeWear(bend, s.edge, s.grime), t = (o.tone?.(i, j % b) ?? 1) * wear; M.vert(p, nn, u[j]! * reps, v[i]! / s.tile, [s.tint[0] * t, s.tint[1] * t, s.tint[2] * t]); }
   for (let i = 0; i + 1 < a; i++) for (let j = 0; j + 1 < w; j++) { const q = b0 + i * w + j; if (o.flip) { M.tri(q, q + w, q + w + 1, s.id); M.tri(q, q + w + 1, q + 1, s.id); } else { M.tri(q, q + 1, q + w + 1, s.id); M.tri(q, q + w + 1, q + w, s.id); } } }
 export function along(pts: Vector3[], up: Vector3): { p: Vector3; d: Vector3; x: Vector3; y: Vector3 }[] { let x: Vector3 = up; return pts.map((p, i) => { const d = unit(sub(pts[Math.min(i + 1, pts.length - 1)]!, pts[Math.max(i - 1, 0)]!)); x = mad(x, d, -dot(x, d)); if (len(x) < 1e-5) x = basis(d)[0]; x = unit(x); return { p, d, x, y: cross(d, x) }; }); }
 const sg = (v: number, e: number): number => v < 0 ? -pow(-v, e) : pow(v, e);

@@ -42,6 +42,8 @@ export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, num
   | { readonly of: 'galaxy-address'; readonly address: string };
 
 export interface BareRequest {
+  litStars?: boolean;
+  picture?: boolean;
   inquire?: Inquiry;
   profile?: boolean;
     address: string;

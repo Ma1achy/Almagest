@@ -1,3 +1,9 @@
+import { madeBytes } from '../../engine/run/memory/buffers';
+import { existingWork } from '../../engine/run/jobs/index';
+import { nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
+import { refineGrid } from '../../engine/run/level/refine';
+import { groundSamples } from '../../kinds/land/planet/land/page/samples';
+import type { GroundSamples } from '../../engine/render/matter/gives';
 import { CELLS, STORE, direction, nodeAt } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
@@ -20,7 +26,7 @@ const KEPT = ENTRIES / 4;
 export { SIDE };
 // source: tools/perf/filling.test.ts, pages of 1.7 ms from six makers in the 45 ms that a slow frame takes, and half as many again
 const MOST_ASKED = 256;
-export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page: Pick<Page, 'height' | 'midM'> | Patch) {
+export function patchMesh(radiusM: number, { face, level, i, j }: PageName | Omit<PageName, 'ball'>, page: Pick<Page, 'height' | 'midM'> | Patch) {
   const positions: Vec3[] = [];
   for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
     const d = direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
@@ -29,6 +35,10 @@ export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page
     positions.push([d[0] * r, d[1] * r, d[2] * r]);
   }
   return positions;
+}
+
+export function pageRequest(land: Land, radiusM: number, name: PageName, depthBar?: number) {
+  return { land, radiusM, ...name, ...depthBar !== undefined && { depthBar } };
 }
 
 export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
@@ -70,7 +80,14 @@ export class FlatGround {
   private readonly uneven: boolean;
   private readonly footM: number;
   private readonly heights: { low: Float32Array; high: Float32Array; uneven: boolean; unmadeKm?: number };
+  private readonly growing = new Map<number, GroundSamples & { pointsM: Vec3[] }>();
   private readonly points: Vec3[][] = [];
+  private readonly samples: (GroundSamples | undefined)[] = [];
+  private readonly costs = new Float64Array(KEPT);
+  private readonly sizes = new Uint32Array(KEPT);
+  private readonly guesses = new Map<number, object>();
+  costMs = 0;
+  bytes: number;
   private readonly fields: (Patch | undefined)[] = [];
   private readonly under = new Underlay(KEPT);
   private readonly unmade: Vec3[][] = [];
@@ -78,10 +95,7 @@ export class FlatGround {
   private readonly pending = new Map<string, Asked>();
   private asks = 0;
   private wanted = 0;
-  private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean }[] = [];
-  private ahead: readonly GroundView[] = [];
-  private turn = 0;
-  private looked = 0;
+  private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number }[] = [];
   private fresh: GroundDelivery[] = [];
   private readonly setbacks = new Setbacks();
   late = 0;
@@ -94,26 +108,48 @@ export class FlatGround {
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
     this.footM = this.uneven ? Math.max(0.01 * radiusM, radiusM + lowestM) : radiusM - 2 * texelsM;
     this.heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, ...this.uneven && { unmadeKm: lowestM / 1000 } };
+    this.bytes = madeBytes([this.table, this.heights, this.under, this.costs, this.sizes]);
   }
 
   draw(out: FlatScene, frame: number, view: GroundView, patches?: PatchView) {
     for (const patch of this.select(view)) this.flat(out, frame, patch, patch.errorM * view.focalPx / patch.distanceM, view, patches);
   }
 
-  select(view: GroundView): GroundPatch[] {
+  private mesh(slot: number, name: PageName, samples: GroundSamples & { pointsM: Vec3[] }) {
+    const { table } = this, parent = table.above(slot);
+    const points = this.points[slot] = samples.pointsM;
+    // source: three double coordinates per vertex plus the packed soil rows
+    const gridBytes = points.length * 3 * Float64Array.BYTES_PER_ELEMENT + (samples.rows?.byteLength ?? 0);
+    const fine = this.growing.get(slot);
+    const bytes = gridBytes + (fine && fine !== samples ? gridBytes + samples.shares.byteLength : 0);
+    this.bytes += bytes - this.sizes[slot]!;
+    this.sizes[slot] = bytes;
+    this.samples[slot] = parent < 0 ? samples : { ...samples, above: table.nameOf(parent) };
+    this.under.set(slot, name.face, name.i, name.j, points, this.points[parent]);
+  }
+
+  select(view: GroundView, nowS?: number): GroundPatch[] {
     const { radiusM, table, answers } = this;
-    for (const { name, page, ahead } of answers) {
-      const slot = table.take(name, this.picture, true);
+    table.now = 1 + (nowS ?? 0);
+    for (const { name, page, ahead, ms } of answers) {
+      const slot = table.take(name, this.picture, nowS === undefined);
       if (slot < 0) {
         if (ahead) continue;
         this.setback(nameKey(name), 'no room to keep it');
         continue;
       }
+      this.costMs += ms - this.costs[slot]!;
+      this.costs[slot] = ms;
+      if (ahead) this.guesses.set(slot, page);
+      else this.guesses.delete(slot);
       const bounds = boundsKm(page);
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
-      if ('heightM' in page) this.fields[slot] = page;
-      this.points[slot] = patchMesh(radiusM, name, page);
-      this.under.set(slot, name.face, name.i, name.j, this.points[slot]!, name.level ? this.points[table.above(slot)] : undefined);
+      const pointsM = patchMesh(radiusM, name, page);
+      const fine = { ...groundSamples(this.land, radiusM, name, page, pointsM), pointsM };
+      this.fields[slot] = 'heightM' in page ? page : undefined;
+      if (table.shown(slot) < 1) this.growing.set(slot, fine);
+      else this.growing.delete(slot);
+      this.mesh(slot, name, fine);
     }
     answers.length = 0;
     this.picture++;
@@ -125,6 +161,23 @@ export class FlatGround {
       else table.want(slot, this.picture);
     }
     const radiusKm = radiusM / 1000, widthKm = texelKm(radiusKm), shown: GroundPatch[] = [], lacking: GroundPatch[] = [];
+    let moving = false;
+    for (const [slot, arriving] of this.growing) {
+      const name = table.nameOf(slot);
+      const shown = nowS === undefined ? 1 : table.shown(slot);
+      const parent = table.above(slot);
+      if (shown >= 1 || table.wanted[slot] !== this.picture) {
+        if (this.points[slot] !== arriving.pointsM) this.mesh(slot, name, arriving);
+        if (shown >= 1) this.growing.delete(slot);
+      } else {
+        const { pointsM, fields, shares } = refineGrid(this.samples[parent]!, arriving, SIDE, name, shown, nodeFields);
+        const samples = { ...arriving, pointsM, shares };
+        samples.rows = soilRows(samples, fields);
+        this.mesh(slot, name, samples);
+        moving = true;
+      }
+    }
+    if (moving) this.wake();
     this.lower(pages, widthKm);
     for (const { name, slot } of pages) {
       const { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
@@ -153,10 +206,17 @@ export class FlatGround {
     return pages;
   }
 
+  page({ slot }: GroundPatch) {
+    return this.samples[slot];
+  }
+
   flat(out: FlatScene, frame: number, { name, slot }: GroundPatch, errorPx: number, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
+      const guess = this.guesses.get(slot);
+      if (guess) { existingWork()?.measures.used(guess); this.guesses.delete(slot); }
       const points = this.under.mesh(slot, this.points[slot]!), covered = this.under.covered[slot]!;
-      if (patches) patches.add(frame, points, name.level, this.fields[slot]!, seen(squaresPx(points, view, this.uneven), covered));
+      const field = this.fields[slot];
+      if (patches && field) patches.add(frame, points, name.level, field, seen(squaresPx(points, view, this.uneven), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
       this.wallEdges(out, frame, name, points);
       if (covered === 15) this.beneath++;
@@ -178,61 +238,69 @@ export class FlatGround {
     for (const edge of cubeEdges(level, i, j)) wall(out, frame, edge.map(k => points[k]!), this.footM, groundColour(level));
   }
 
-  private ask(name: PageName, errorPx: number, ahead: boolean) {
+  private ask(name: PageName, errorPx: number, ahead: boolean, chosen = false) {
     const { pending, land, radiusM, answers, picture } = this;
     const key = nameKey(name);
     if (this.setbacks.waits(key)) return;
     const had = pending.get(key);
-    if (had) {
+    if (had && (!had.ahead || ahead && had.chosen === chosen)) {
       if (ahead && !had.ahead) return;
       Object.assign(had, { picture, errorPx, ahead });
       return;
     }
-    const asked: Asked = { picture, errorPx, ahead };
+    const asked: Asked = { picture, errorPx, ahead, chosen };
     pending.set(key, asked);
-    asked.drop = this.maker.ask({ land, radiusM, ...name, ...(this.depthBar !== undefined ? { depthBar: this.depthBar } : {}) }, page => {
+    asked.drop = this.maker.ask(pageRequest(land, radiusM, name, this.depthBar), (page, ms) => {
       pending.delete(key);
       this.setbacks.over(key);
-      answers.push({ name, page, ahead: asked.ahead });
+      answers.push({ name, page, ms, ahead: asked.ahead });
       this.fresh.push({ land, radiusM, name, page });
-      if ('heightM' in page && this.fresh.length < TOGETHER && (asked.ahead || [...pending.values()].some(p => !p.ahead))) return;
+      if ('heightM' in page && this.fresh.length < TOGETHER && (asked.ahead ? pending.size > 0 : [...pending.values()].some(p => !p.ahead))) return;
       this.wake(this.fresh);
       this.fresh = [];
     }, why => {
       pending.delete(key);
       this.setback(key, why);
-    }, 'screen', () => asked.errorPx);
+    }, ahead ? chosen ? 'chosen' : 'perhaps' : 'screen', () => asked.errorPx);
+    had?.drop?.();
   }
   private setback(key: string, why: string) { this.setbacks.add(key, why, () => this.wake()); }
 
   get faults() { return this.setbacks.told.map(text => 'ground ' + text); }
 
-  end(views: readonly GroundView[] = []) {
-    this.foresee(views);
-    for (const [key, { picture, ahead, drop }] of this.pending) if (picture < (ahead ? this.looked : this.picture)) { this.pending.delete(key); drop?.(); }
-  }
-
-  private foresee(views: readonly GroundView[]) {
+  end(views: readonly (GroundView & { chosen?: boolean })[] = []) {
     const { table, picture, pending } = this;
-    if (views !== this.ahead) { this.ahead = views; this.turn = 0; }
-    const view = views[this.turn];
-    if (!view || pending.size > MOST_ASKED / 4) return;
-    this.looked = picture;
     let room = KEPT - this.wanted, asks = 0;
-    for (const { name, slot } of this.read(view)) {
-      if (slot >= 0 && table.wanted[slot] === picture) continue;
-      if (!room--) break;
-      if (slot >= 0) { table.want(slot, picture); continue; }
-      if (asks++ < MOST_ASKED) this.ask(name, 1 / (2 + this.turn + asks / MOST_ASKED), true);
+    if (pending.size <= MOST_ASKED / 4 || ![...pending.values()].some(p => !p.ahead)) {
+      for (const [turn, view] of views.entries()) {
+        if (room <= 0 || asks >= MOST_ASKED) break;
+        for (const { name, slot } of this.read(view)) {
+          if (slot >= 0 && table.wanted[slot] === picture) continue;
+          if (slot < 0 && pending.get(nameKey(name))?.picture === picture) continue;
+          if (room-- <= 0 || asks >= MOST_ASKED) break;
+          if (slot >= 0) table.want(slot, picture);
+          else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
+        }
+      }
     }
-    if (!asks) this.turn++;
+    for (const [key, asked] of pending) if (asked.picture < picture) {
+      pending.delete(key);
+      asked.drop?.();
+    }
   }
-  close() { this.setbacks.clear(); this.maker.stop(); }
+  rest() {
+    for (const [slot, fine] of this.growing) if (this.points[slot] !== fine.pointsM)
+      this.mesh(slot, this.table.nameOf(slot), fine);
+    for (const { drop } of this.pending.values()) drop?.();
+    this.pending.clear();
+    this.setbacks.clear();
+  }
+  close() { this.rest(); this.maker.stop(); }
 }
 
 const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/');
 
-interface Asked { picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
+interface Asked { chosen: boolean; picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
 
 type SlotOrPending = number;
 export interface GroundPatch extends Extent { name: PageName; slot: SlotOrPending }

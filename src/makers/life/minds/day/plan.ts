@@ -22,6 +22,7 @@ import {
 import { walkFromMeeting, type ScheduledMeeting, type SolvedMeeting } from './meetings';
 import type { OpenGround } from '../open-ground';
 import type { MindActivity } from '../record';
+import type { DrinkingPlace } from '../faces';
 import { windowChance, windowSeedOf, type GroupWindowPlan } from './window';
 
 // source: 16 s per grazing bout, 0.045 m/s herd creep speed during grazing stays (OLD-exact-minds herd.rs)
@@ -41,6 +42,7 @@ export interface ClosedDayPiece {
   readonly start: Moment;
   readonly end: Moment;
   readonly activity: MindActivity;
+  readonly waterStop?: DrinkingPlace;
   readonly reason: string;
   readonly fromM: Vec3M;
   readonly toM: Vec3M;
@@ -302,6 +304,7 @@ export function closedPiecesOfWindow(plan: GroupWindowPlan): ClosedDayPiece[] {
       start: stayBegin,
       end: plan.end,
       activity: plan.stayActivity,
+      ...plan.waterStop && { waterStop: plan.waterStop },
       reason: plan.reason,
       fromM: plan.toM,
       toM: addVec3(plan.toM, plan.creepVelocityMps, Math.max(0, plan.durationS - plan.travelDurationS)),

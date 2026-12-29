@@ -6,7 +6,7 @@ import {
   type BuoyancyReading,
   type FloatingBodyRecord,
 } from './sea/float';
-import { RIVER_STRIDE } from './sea/inland';
+import { RIVER_STRIDE } from './rivers/inland';
 import { annualWaterBudget, type AnnualWaterBudget } from './sea/level';
 import { LIQUID_RECORDS, chooseWorldLiquid, liquidDensityKgM3 } from './liquids';
 import type { WaterPlaceQuery, WaterReading, WatersFault, WatersWorld } from './face';
@@ -83,6 +83,7 @@ export function worldAnnualBudget(
   if (world.rivers && world.rivers.length >= RIVER_STRIDE) {
     const n = Math.floor(world.rivers.length / RIVER_STRIDE);
     const starts = new Set<string>();
+    const outlets = new Set<string>();
     for (let i = 0; i < n; i++) {
       const o = i * RIVER_STRIDE;
       starts.add(`${world.rivers[o]},${world.rivers[o + 1]},${world.rivers[o + 2]}`);
@@ -90,7 +91,8 @@ export function worldAnnualBudget(
     for (let i = 0; i < n; i++) {
       const o = i * RIVER_STRIDE;
       const endKey = `${world.rivers[o + 3]},${world.rivers[o + 4]},${world.rivers[o + 5]}`;
-      if (!starts.has(endKey) && world.rivers[o + 7]! <= 0.5) {
+      if (!starts.has(endKey) && !outlets.has(endKey) && world.rivers[o + 7]! <= 0.5) {
+        outlets.add(endKey);
         riverToSeaM3S += world.rivers[o + 9]!;
       }
     }

@@ -1,3 +1,4 @@
+import type { UniverseAsked } from '../../../universe/address/faces';
 import type { MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
 import type { Plug } from '../../../session/plug/contract';
 
@@ -5,6 +6,22 @@ export default {
   id: 'planet',
   name: 'Planets and ground',
   ticket: 'planet-levels',
+  causes: {
+    // source: cloud/alien-lands acf744467, Holm field and lift threshold
+    imaginedLand: { name: 'Floating land', unit: 'field strength', usual: 0, least: 0, most: 9, step: 0.05 },
+  },
+  reads: ['ground', 'landforms', 'crust', 'changes', 'minerals', 'climate', 'waters'],
+  verbs: [{
+    name: 'landforms', words: 'ADDRESS X Y Z CELL_M', inputs: 'address:string x:number y:number z:number cell:number:m',
+    help: 'Read landforms, their shares and causes at a direction and cell size in metres',
+    example: 'landforms 10/273/448/247/0>8/12/3/0/17>A1 1 0 0 8',
+    answer: ask => import('./land/verb').then(m => m.landformsVerb(ask)),
+  }],
+  gives: {
+    landforms: { from: ['ground', 'crust', 'minerals', 'climate', 'waters'], open: async take => (await import('./land/forms')).formsFrom(take) },
+    ground: { from: ['crust', 'changes', 'minerals', 'waters', 'climate'], open: async (take, universe?: UniverseAsked) =>
+      (await import('./land/ground/face')).groundFromSetting(take, universe?.how.systems?.['planet.imaginedLand']) },
+  },
   fields: {
     order: -1,
     open: async () => {

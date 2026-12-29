@@ -74,7 +74,7 @@ async function trial(visit, words, context) {
   };
   if (name === 'record' && !(context.on === 'screen' && context.consent)) return fail('Skipped. Requires screen and --owner-agreed');
   if (name === 'film' && !['soft','chip'].includes(context.on)) return fail('Skipped. A film needs software or the chip');
-  if (name === 'hunt') context.from = await read('where');
+  if (name === 'hunt' || name === 'find') context.from = await read('where');
   if (name === 'undo' || name === 'redo') context.wasChanged = (await read('changes')).changes.some(c => c.body === 'A' && c.value === 'Home');
   let reply;
   switch (name) {
@@ -107,7 +107,7 @@ async function trial(visit, words, context) {
     case 'turn': case 'lens': case 'tp': case 'orbit': case 'set': case 'go': case 'goto': observed.pose = await read('where'); break;
     case 'hand': observed.debug = await read('debug'); break;
     case 'view': observed.view = (await read('view')).view; break;
-    case 'hunt': observed.to = await read('where'); break;
+    case 'hunt': case 'find': observed.to = await read('where'); break;
     case 'step': observed.cursor = (await read('passes')).cursor; break;
     case 'stop': case 'run': observed.held = (await read('state')).held; break;
     case 'change': case 'undo': case 'redo': observed.history = await read('changes'); break;

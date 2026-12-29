@@ -20,7 +20,7 @@ export function face(over: Partial<PlaceConditions> & { dir: Dir3 }): PlaceCondi
 
 export function doorOf(world: LifeWorld, heightM: (dir: Dir3) => number, more: (dir: Dir3) => Partial<PlaceConditions> = () => ({})): ConditionsDoor {
   return {
-    heightM,
+    heightAt: dir => succeeded(heightM(dir)),
     at(dir, date) {
       const h = heightM(dir), base = { dir, elevationM: h, depthM: Math.max(0, -h), ...more(dir) };
       const place: Place = { dir, date, ageGyr: worldAgeAt(world.ageGyr, date), landShare: h < 0 ? 0 : 1, freshShare: h < 0 ? 0 : 0.01, ...h < 0 ? { wet: face(base) } : { dry: face(base), fresh: face({ ...base, depthM: 2, saltPpt: 0 }) }, landWithinM: h < 0 ? Infinity : 0, waterWithinM: h < 0 ? 0 : Infinity };

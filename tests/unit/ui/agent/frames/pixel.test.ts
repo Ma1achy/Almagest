@@ -37,7 +37,7 @@ it('takes integer coordinates within the actual picture only', async () => {
   const session = { camera: { width: 16, height: 12 } } as BareSession;
   for (const words of [['16', '0'], ['2', '12'], ['-1', '2'], ['3.1', '2'], ['2']]) {
     const ask = parse(['pixel', ...words, '--why']);
-    const result = await inspectPixel({ session, request: ask, waits: {} } as unknown as Parameters<typeof inspectPixel>[0]);
+    const result = await inspectPixel(session, {}, ask.args, ask.flags);
     expect(result).toMatchObject({ ok: false, error: { kind: 'usage', say: expect.stringContaining('15 11') } });
   }
 });

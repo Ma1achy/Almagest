@@ -3,20 +3,24 @@ import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { draw } from '../../../core/random/chain';
 import { exp, log } from '../../../core/math/det';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
+import type { PeopleLifeHistory } from '../../life/biospheres/gives';
 import type { WorldCauses } from './people';
 import type { PeopleBaseRecord } from './records';
-import { clampUnit, saganKardashevOfWatts, SPEED_OF_LIGHT_MS, YEAR_S, type PopulationCount, type Ratio, type Watts, type Years } from './units';
+import { clampUnit, saganKardashevOfWatts, SPEED_OF_LIGHT_MS, squareMetresToHectares, YEAR_S, type PopulationCount, type Ratio, type Watts, type Years } from './units';
 
 export const DEVELOPMENT_STEPS = ['fire', 'farming', 'metal', 'steam', 'electric', 'atom', 'orbit', 'system', 'swarm', 'stars', 'beyond'] as const;
 export type DevelopmentStepId = typeof DEVELOPMENT_STEPS[number];
 
 export interface WorldGives {
-  readonly fossilFuelJ: number;
+  readonly fossilFuelJ: PeopleLifeHistory['fossilFuelJ'];
   readonly uraniumKg: number;
   readonly heatFlowWm2: number;
   readonly reliefM: number;
   readonly neighbours: number;
   readonly feedstockKg: number;
+  readonly workableNativeMetalKg?: number;
+  readonly underwaterPowerW?: Watts;
+  readonly underwaterFoodW?: Watts;
 }
 const UNKNOWN: WorldGives = { fossilFuelJ: 0, uraniumKg: 0, heatFlowWm2: 0, reliefM: 0, neighbours: 0, feedstockKg: 0 };
 
@@ -43,6 +47,8 @@ export interface DevelopmentPlan {
   readonly sources: readonly PowerSource[];
   readonly needPerHeadW: Watts;
   readonly woodMostW: Watts;
+  readonly wildFoodHeadsPerHa: number;
+  readonly handFoodCapacityHeads: PopulationCount;
   readonly heatMostW: Watts;
   readonly starLuminosityW: Watts;
   readonly leaveDeltaVMs: number;
@@ -131,7 +137,7 @@ const CATCH_WM2 = 9e10 * 5e6 / 3.6e14 / YEAR_S;
 const needOf = (massKg: number) => 3.39 * exp(0.75 * log(massKg)) * 1.75;
 const HUMAN_GENERATION_YEARS = 25;
 // source: Smith 2014, Acta Astronautica 97: 14,000 to 44,000 heads found a people that lasts
-const LANDING_HEADS = 14000;
+export const LANDING_HEADS = 14000;
 // source: OURS, a colony sends its own ships at a thousand million heads
 const SENDS_HEADS = 1e9;
 export const settleYears = (generationYears: Years): Years => log(SENDS_HEADS / LANDING_HEADS) / FIELDS.electric.perYear * generationYears / HUMAN_GENERATION_YEARS;
@@ -182,7 +188,8 @@ const FIRST_TOWN_KG = 5e8, FIRST_STATION_W = 5e9;
 export const COLLECTOR_KG_M2 = 1;
 const SWARM_MOST = 0.9;
 // source: Bond & Martin 1978, Daedalus: 0.12 c; Forward 1984: light pushes a sail to 0.5 c. OURS: 1e9 kg, a two-thousandth of the power for thirty years
-const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = 0.05, SHIP_KG = 1e9, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
+const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = 0.05, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
+export const SHIP_KG = 1e9;
 const fleetPowerW = (c: number) => 0.5 * SHIP_KG * (c * SPEED_OF_LIGHT_MS) ** 2 / (SHIP_SHARE * SHIP_YEARS * YEAR_S);
 // source: Shkadov 1987: a mirror over a third of the star moves it
 export const MOVES_STAR_SHARE = 0.3;
@@ -218,9 +225,16 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const groundLightWm2 = fluxWm2 / 4 * GROUND_LIGHT, leafy = oxygenFraction >= LEAF_OXYGEN;
   const plantsWm2 = leafy ? Math.min(miamiWm2(temperatureK, rainMYr * 1000), LEAF_MOST * groundLightWm2) : 0;
   const lit = Math.min(1, LEAF_MOST * groundLightWm2 / EARTH_PLANTS_WM2), needPerHeadW = needOf(people.body.massKg), inWater = people.environment.medium === 'water';
-  const fields = land * clampUnit(causes.arableShare), fedBySeaW = leafy ? sea * CATCH_WM2 * lit : 0;
-  const underGlassW = brings.has('electric') ? land * COLLECTOR_LAND * groundLightWm2 * GLASS : 0;
-  const feeds = ({ cleared, tonnesHa }: typeof FIELDS[keyof typeof FIELDS]) => (fields * cleared * plantsWm2 * tonnesHa * GRAIN_WM2_PER_T_HA / EARTH_PLANTS_WM2 * EATEN + fedBySeaW + underGlassW) / needPerHeadW;
+  const fields = inWater ? 0 : land * clampUnit(causes.arableShare);
+  const fedBySeaW = leafy ? sea * CATCH_WM2 * lit : 0;
+  const underGlassW = !inWater && brings.has('electric') && waterShare > 0 ? land * COLLECTOR_LAND * groundLightWm2 * GLASS : 0;
+  const feeds = ({ cleared, tonnesHa }: typeof FIELDS[keyof typeof FIELDS]) => (fields * cleared * plantsWm2 * tonnesHa * GRAIN_WM2_PER_T_HA / EARTH_PLANTS_WM2 * EATEN
+    + fedBySeaW + underGlassW + (inWater ? gives.underwaterFoodW ?? 0 : 0)) / needPerHeadW;
+  if (inWater) {
+    if (gives.workableNativeMetalKg === undefined) unknown.push('native metal that can be worked cold');
+    if (gives.underwaterPowerW === undefined) unknown.push('power available under water');
+    if (gives.underwaterFoodW === undefined) unknown.push('food that can be cultivated under water');
+  }
 
   const steps = {} as Record<DevelopmentStepId, DevelopmentStepRecord>;
   const has = (id: DevelopmentStepId) => steps[id].possible;
@@ -233,14 +247,19 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   if (noFire) no('fire', noFire); else yes('fire', 0, `plants burn in ${said(oxygenFraction * 100)} % oxygen`);
 
   const sources: PowerSource[] = [], pieces: HeadsPiece[] = [], growth = HUMAN_GENERATION_YEARS / Math.max(1, people.demography.generationYears);
-  const born = brings.size ? LANDING_HEADS : Math.max(2, EARTH_FIRST_HEADS * (land + 0.1 * sea) / (EARTH_AREA_M2 * EARTH_LAND_SHARE) * plantsWm2 / EARTH_PLANTS_WM2);
-  const most = Math.max(born, feeds(FIELDS.hand)), farms = fields * plantsWm2 > 0 || fedBySeaW > 0;
-  if (farms) yes('farming', 0, fields > 0 && plantsWm2 > 0 ? `${said(fields / 1e10)} million ha of fields feed ${said(feeds(FIELDS.hand))} heads by hand` : `only the sea feeds them, ${said(fedBySeaW / needPerHeadW)} heads`, fields > 0 ? null : 'from the sea');
-  else no('farming', !leafy ? `${said(oxygenFraction * 100)} % oxygen is too little for leaves and for those who eat them` : 'nothing they could grow lives here');
-  pieces.push({ from: 0, heads: born, most, perYear: FIELDS.hand.perYear * growth, livedBefore: 0 });
+  const foragingAreaM2 = (inWater ? 0 : land) + 0.1 * sea;
+  const wildHeads = EARTH_FIRST_HEADS * foragingAreaM2 / (EARTH_AREA_M2 * EARTH_LAND_SHARE) * plantsWm2 / EARTH_PLANTS_WM2;
+  const founderHeads = brings.size ? LANDING_HEADS : wildHeads;
+  const handFoodCapacityHeads = feeds(FIELDS.hand);
+  const farms = handFoodCapacityHeads > wildHeads && (!inWater || (gives.underwaterFoodW ?? 0) > 0);
+  // source: Fuller et al. 2014, PNAS 111: domestication traits took centuries to millennia to become dominant.
+  const cultivationYears = brings.size ? 0 : people.demography.generationYears * 20;
+  if (farms) yes('farming', cultivationYears, `fields, seas and enclosed crops here can feed ${said(handFoodCapacityHeads)} heads`, fields > 0 || underGlassW > 0 ? null : 'from the sea');
+  else no('farming', !leafy ? `${said(oxygenFraction * 100)} % oxygen is too little for leaves and for those who eat them` : 'cultivation does not feed more people than wild food');
+  const wildFoodHeadsPerHa = foragingAreaM2 > 0 ? wildHeads / squareMetresToHectares(foragingAreaM2) : 0;
+  pieces.push({ from: 0, heads: founderHeads, most: Math.max(founderHeads, brings.size ? handFoodCapacityHeads : wildHeads), perYear: FIELDS.hand.perYear * growth, livedBefore: 0 });
   const last = () => pieces[pieces.length - 1]!;
-  const nobody = !farms && !brings.has('electric');
-  const citiesYears = nobody ? null : brings.size ? 0 : whenLived(last(), LIVED.cities), sailsYears = nobody || sea <= 0 ? null : brings.size ? 0 : whenLived(last(), LIVED.sails);
+  const nobody = founderHeads < 2;
   const widen = (from: Years, by: typeof FIELDS[keyof typeof FIELDS]) => {
     const now = last(), heads = headsIn(now, from);
     pieces.push({ from, heads, most: Math.max(heads, feeds(by)), perYear: by.perYear * growth, livedBefore: livedIn(now, from) });
@@ -248,31 +267,45 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const opens = (id: PowerSource['id'], from: Years, mostW: Watts, startPerHeadW = NEW_START_PER_HEAD_W, stockJ = Infinity) => {
     if (mostW > 0) sources.push({ id, from, mostW, stockJ, startW: Math.min(mostW, Math.max(1e6, headsIn(last(), from) * startPerHeadW)) });
   };
+  if (farms && cultivationYears > 0 && !nobody) widen(cultivationYears, FIELDS.hand);
+  const citiesYears = nobody || !farms ? null : brings.size ? 0 : whenLived(last(), LIVED.cities);
+  const sailsYears = nobody || sea <= 0 ? null : brings.size ? 0 : whenLived(last(), LIVED.sails);
 
   const bringsAtom = brings.has('atom');
   const stays = options.choosesToStay ?? (brings.size === 0 && draw(peopleSeed, 'people.stays.small') < 0.1 * (people.sacred.workShare + 1 - people.society.wealthInequality));
-  const chosen = 'they know how and choose not to', ore = causes.oreRichness >= LEAST_ORE, wood = causes.woodShare >= LEAST_WOOD && plantsWm2 > 0, fossil = gives.fossilFuelJ > 0;
+  const chosen = 'they know how and choose not to', ore = causes.oreRichness >= LEAST_ORE, wood = causes.woodShare >= LEAST_WOOD && plantsWm2 > 0;
+  const { fossilFuelJ } = gives, fossil = typeof fossilFuelJ === 'number' && fossilFuelJ > 0;
+  const fuelGap = typeof fossilFuelJ === 'number' ? null : `${fossilFuelJ.what} is not in yet`;
+  if (fuelGap) unknown.push(fuelGap);
 
-  const noMetal = why([!nobody, 'nobody can live here'], [ore || brings.has('metal'), `ore ${said(causes.oreRichness)}: too little lies near the ground`], [has('fire') || brings.has('metal'), 'without fire no ore gives its metal'],
-    [wood || fossil || brings.has('metal'), 'no wood for charcoal, and no coal']);
+  // source: Vernon 1990, The Old Copper Complex: native copper can be hammered into tools without smelting.
+  const coldMetal = (gives.workableNativeMetalKg ?? 0) > 0;
+  const noMetal = why([!nobody, 'nobody can live here'], [ore || coldMetal || brings.has('metal'), `ore ${said(causes.oreRichness)}: too little lies near the ground`],
+    [has('fire') || coldMetal || brings.has('metal'), 'without fire metal requires workable native metal'],
+    [coldMetal || wood || fossil || brings.has('metal'), fuelGap ? `no wood for charcoal, and ${fuelGap}` : 'no wood for charcoal, and no coal']);
   if (noMetal) no('metal', noMetal);
+  else if (coldMetal && !has('fire')) yes('metal', whenLived(last(), LIVED.metal),
+    `${said(gives.workableNativeMetalKg!)} kg of workable native metal can be shaped cold`, 'by cold working');
   else yes('metal', whenLived(last(), wood ? LIVED.metal : LIVED.steam), wood ? 'ore and charcoal' : 'without wood ore waits until coal is made into coke', wood ? null : 'by coke');
 
-  const noSteam = why([has('metal'), 'no metal for a boiler'], [!stays, chosen], [fossil || wood, 'nothing to burn under a boiler']);
+  const noSteam = why([has('metal'), 'no metal for a boiler'], [!stays, chosen],
+    [has('fire') || brings.has('steam'), 'no combustion for a boiler'], [fossil || wood, fuelGap ?? 'nothing to burn under a boiler']);
   if (noSteam) no('steam', noSteam);
   else {
-    yes('steam', whenLived(last(), LIVED.steam), fossil ? `${said(gives.fossilFuelJ)} J of fuel that old life laid down` : 'wood alone: life laid down no coal or oil', fossil ? null : 'by wood');
+    yes('steam', whenLived(last(), LIVED.steam), fossil ? `${said(fossilFuelJ)} J of fuel that old life laid down` : `wood alone: ${fuelGap ?? 'no recoverable coal or oil'}`, fossil ? null : 'by wood');
     const from = steps.steam.firstReachedYears!;
-    if (fossil) { opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, gives.fossilFuelJ); widen(from, FIELDS.steam); }
+    if (fossil) { opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, fossilFuelJ); widen(from, FIELDS.steam); }
   }
 
-  const waterW = land * rainMYr / YEAR_S * RUNOFF * WATER_KG_M3 * gravityMs2 * gives.reliefM * TURBINE;
-  const windW = pressurePa >= WIND_LEAST_PA ? land * WIND_WM2_AT_EARTH * fluxWm2 / EARTH_FLUX_WM2 : 0;
-  const sunW = land * COLLECTOR_LAND * groundLightWm2 * COLLECTOR, groundHeatW = land * gives.heatFlowWm2 * HEAT_ENGINE, turns = waterW + windW + groundHeatW;
+  const waterW = inWater ? gives.underwaterPowerW ?? 0 : land * rainMYr / YEAR_S * RUNOFF * WATER_KG_M3 * gravityMs2 * gives.reliefM * TURBINE;
+  const windW = !inWater && pressurePa >= WIND_LEAST_PA ? land * WIND_WM2_AT_EARTH * fluxWm2 / EARTH_FLUX_WM2 : 0;
+  const sunW = inWater ? 0 : land * COLLECTOR_LAND * groundLightWm2 * COLLECTOR;
+  const groundHeatW = inWater ? 0 : land * gives.heatFlowWm2 * HEAT_ENGINE, turns = waterW + windW + groundHeatW;
   const noElectric = why([has('metal'), 'no metal to wind and to lead it'], [!stays, chosen], [has('steam') || turns > 0 || sunW > 1e9, 'nothing to drive it: no fuel, water, wind or light']);
   if (noElectric) no('electric', noElectric);
   else {
-    yes('electric', whenLived(last(), LIVED.electric), `water ${said(waterW)} W, wind ${said(windW)} W, sun ${said(sunW)} W, ground ${said(groundHeatW)} W to be had`, has('steam') ? null : 'by water and wind');
+    const path = has('steam') ? null : inWater ? 'by water currents' : 'by water and wind';
+    yes('electric', whenLived(last(), LIVED.electric), `water ${said(waterW)} W, wind ${said(windW)} W, sun ${said(sunW)} W, ground ${said(groundHeatW)} W to be had`, path);
     const from = steps.electric.firstReachedYears!;
     opens('waterW', from, waterW); opens('windW', from, windW); opens('sunW', from, sunW); opens('groundHeatW', from, groundHeatW);
     widen(from, FIELDS.electric);
@@ -292,6 +325,7 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
 
   const deltaV = leaveDeltaVMs(causes), chemical = payloadShare(deltaV, EXHAUST_MS.chemical), nuclear = payloadShare(deltaV, EXHAUST_MS.nuclear), byAtom = chemical < LEAST_PAYLOAD;
   const noOrbit = why([has('electric'), 'no electricity to build and steer by'], [!stays, chosen],
+    [!inWater || brings.has('orbit'), 'surface launch works for people living under water are not in yet'],
     [!byAtom || has('atom') && nuclear >= LEAST_PAYLOAD, `${said(deltaV / 1000)} km/s to leave: ${byAtom && has('atom') ? 'too much for any rocket they can build' : 'too much for burning fuel, and they have no atom'}`]);
   if (noOrbit) no('orbit', noOrbit);
   else {
@@ -299,8 +333,8 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
     yes('orbit', Math.max(whenLived(last(), LIVED.orbit) + waits, byAtom ? steps.atom.firstReachedYears! : 0), `${said(deltaV / 1000)} km/s, ${said(arrives * 100)} % of a rocket arrives${waits > 1 ? `: ${said(waits)} years till they can feed one` : ''}`, byAtom ? 'by nuclear rockets' : null);
   }
 
-  const half: Omit<DevelopmentPlan, 'steps' | 'citiesYears' | 'sailsYears' | 'fleetSpeedC' | 'nobody' | 'stopSummary'> = { peopleSeed, people, pieces, sources, needPerHeadW, heatMostW, starLuminosityW, unknown, leaveDeltaVMs: deltaV,
-    woodMostW: wood && has('fire') ? land * clampUnit(causes.woodShare) * plantsWm2 * WOOD_FOR_GOOD : 0 };
+  const half: Omit<DevelopmentPlan, 'steps' | 'citiesYears' | 'sailsYears' | 'fleetSpeedC' | 'nobody' | 'stopSummary'> = { peopleSeed, people, pieces, sources, needPerHeadW, heatMostW, starLuminosityW, unknown, leaveDeltaVMs: deltaV, wildFoodHeadsPerHa,
+    handFoodCapacityHeads, woodMostW: wood && has('fire') ? land * clampUnit(causes.woodShare) * plantsWm2 * WOOD_FOR_GOOD : 0 };
   const noSystem = why([has('orbit'), 'they do not leave their world'], [gives.neighbours > 0, 'no moon, planet or belt is known to go to']);
   if (noSystem) no('system', noSystem);
   else {

@@ -4,7 +4,12 @@ const planted = vi.hoisted(() => ({
   id: 'planted-tools', name: 'Planted tools', ticket: 'planted',
   fields: { open: async () => [{ id: 'test.length', name: 'Length', unit: 'm', scale: 'web' }] },
   views: [{ id: 'extent', label: 'Extent', sentence: 'Show the extent', scale: 'm' }],
-  doctor: ({ seed, address, moment }) => ({ of: 'planted', state: 'healthy', says: [seed, address, moment].join(' ') }),
+  reads: ['changes'],
+  async doctor({ seed, address, moment }, take) {
+    const changes = await take('changes');
+    const told = changes.ok && await changes.value.of({ address, moment });
+    return { of: 'planted', state: 'healthy', says: [seed, address, moment, told?.value.value('name')].join(' ') };
+  },
   verbs: [{
     name: 'measure-test', words: 'length', inputs: 'length:number:m',
     example: 'measure-test 3 --maximum 5', flags: { maximum: 'metres' },
@@ -24,6 +29,12 @@ import { parse, verbs } from '../../../../src/ui/verbs.mjs';
 import { plugs } from '../../../../src/session/plug/cards';
 import { withPlugged } from '../../../../src/session/plug/fields';
 import { viewNamed, verbNamed } from '../../../../src/session/plug/register';
+import { visitFaces } from '../../../../src/session/plug/visit-faces';
+import { UniverseChanges } from '../../../../src/names/change/updates';
+import { HOME } from '../../../../src/universe/address/home';
+import { placeKey } from '../../../../src/universe/address/place-key';
+import { galaxyAddrKey } from '../../../../src/names/change/address';
+import { NONE } from '../../../../src/universe/common';
 import { doctor } from '../../../../src/ui/agent/doctor.dev';
 import measures from '../../../../src/app/measure/bench/plug';
 import { measureVisit } from '../../../../src/app/measure/visit.dev';
@@ -59,12 +70,16 @@ it('gets the field, view and diagnosis from the same planted plug', async () => 
   const { fields } = await withPlugged([], [plug]);
   expect(fields).toMatchObject([{ id: 'test.length', unit: 'm' }]);
   expect(viewNamed('planted-tools/extent')).toMatchObject({ id: 'planted-tools/extent', scale: 'm' });
+  const store = new UniverseChanges({ seed: 23 }), open = visitFaces();
+  const address = placeKey({ galaxy: galaxyAddrKey(HOME) });
+  store.set({ galaxy: HOME }, 'name', 'Found');
   const session = {
+    faces: async () => open({ seed: 23, how: NONE }, store),
     camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready' },
-    flat: { numbers: {}, answer: { reading: { eye: { address: 'test:address' }, late: [] } }, host: { stats: {} } },
+    flat: { numbers: {}, answer: { reading: { eye: { address: address }, late: [] } }, host: { stats: {} } },
     clock: { now: 17n }, obs: { universeSeed: 23 },
   };
-  expect(doctor(session).checks).toContainEqual({ of: 'planted', state: 'healthy', says: '23 test:address 17' });
+  expect((await doctor(session)).checks).toContainEqual({ of: 'planted', state: 'healthy', says: [23, address, 17, 'Found'].join(' ') });
 });
 
 it('lets bench, watch and record handle their own requests', async () => {
@@ -133,5 +148,14 @@ it('reports the history that was copied if another command arrives during the cl
   } finally {
     clearHistory();
     vi.unstubAllGlobals();
+  }
+});
+
+it('answers grid and pixel questions through their typed visit controls', async () => {
+  for (const [verb, args, flags] of [['dump', ['web'], { grid: '3' }], ['pixel', ['3', '4'], { why: true }]]) {
+    const answer = vi.fn(async () => ({ ok: true, value: { verb } }));
+    const { card } = verbNamed(verb);
+    expect(await card.answer({ args, flags, visit: { tools: { [verb]: answer } } })).toEqual({ ok: true, value: { verb } });
+    expect(answer).toHaveBeenCalledWith(args, flags);
   }
 });

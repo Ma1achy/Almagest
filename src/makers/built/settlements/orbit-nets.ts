@@ -54,16 +54,18 @@ export function computeCivilisationEmissions(
   const hasElectric = snapshot.reachedMilestones.some(m => m.id === 'electricity-radio');
   const hasSteam = snapshot.reachedMilestones.some(m => m.id === 'steam-industry');
   const hasInterplanetary = snapshot.reachedMilestones.some(m => m.id === 'interplanetary');
+  const burnsFuel = snapshot.development.energy.woodW > 0 || snapshot.development.energy.fossilW > 0;
 
   const electricFactor = hasElectric ? smoothStep(0.2, 0.9, snapshot.craft.steel) : 0;
   const urbanPop = snapshot.populationCount * snapshot.urbanShare;
   // source: outdoor artificial lighting ~35 W/urban-capita in electrified cities, ~0.8 W/capita flame-lit.
-  const lightingPerCapitaW = 0.8 * smoothStep(0.1, 0.6, snapshot.craft.wood) + 34.2 * electricFactor;
+  const flameLightW = burnsFuel ? 0.8 * smoothStep(0.1, 0.6, snapshot.craft.wood) : 0;
+  const lightingPerCapitaW = flameLightW + 34.2 * electricFactor;
   const nightLightPowerW = urbanPop * lightingPerCapitaW;
 
   const cleanTech = hasInterplanetary ? 0.15 : clampUnit(1 - 0.55 * snapshot.craft.beyond);
   const combustionFactor = hasSteam ? 1.8 * cleanTech : 0.35;
-  const smokeFluxKgS = snapshot.populationCount * 1.2e-5 * combustionFactor;
+  const smokeFluxKgS = burnsFuel ? snapshot.populationCount * 1.2e-5 * combustionFactor : 0;
 
   const radioPowerW = hasElectric
     ? Math.max(1e4, snapshot.totalPowerW * 3e-5 * (0.2 + 0.8 * electricFactor))

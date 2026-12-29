@@ -1,7 +1,8 @@
+import { stampPatchCraters } from '../../terrain/craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from '../core.ts';
 import { type Crater, type Ground, basins, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
 import { type Node } from '../network.ts';
-import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, stampPatchCraters, warpLinks } from './height-parts.ts';
+import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../../terrain/relief/sample.ts';
 import { Land } from '../../terrain/relief/surface.ts';
 import { earthSource } from '../../terrain/relief/sources.ts';
@@ -20,9 +21,9 @@ export const HEIGHT_CHANNELS = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5, tint: 6
 export const CHANNELS = 12;
 export interface Out { h: number; c: Float64Array }
 
-const big = new Map<World, Crater[]>();
+const big = new WeakMap<World, Crater[]>();
 const riverOf = makeRiverCache(macro);
-const lands = new Map<World, Land>();
+const lands = new WeakMap<World, Land>();
 export const landOf = (w: World): Land => {
   let l = lands.get(w); if (!l) { l = new Land(earthSource(w), 384, () => {}); lands.set(w, l); } return l;
 };

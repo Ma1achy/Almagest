@@ -1,9 +1,11 @@
 import { buildTownByAddress, findSettlementByAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
 import { starSeenFrom, type PolityScene, type StarWorlds } from '../../../makers/built/settlements/people/polities';
+import { ruinOf } from '../../../makers/built/settlements/ruin';
+import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
 import type { Moment, SpacePoint3Pc } from '../../../makers/built/settlements/units';
 import type { SettlementCostReport } from '../../run/level/cost';
 
-export type SettlementsVerbAction = 'summary' | 'sites' | 'town' | 'routes' | 'orbit' | 'why' | 'star';
+export type SettlementsVerbAction = 'summary' | 'sites' | 'land' | 'town' | 'routes' | 'orbit' | 'why' | 'star';
 
 export interface SettlementsVerbRequest {
   readonly action: SettlementsVerbAction;
@@ -100,11 +102,26 @@ export function runSettlementsVerb(
       };
     }
 
+    case 'land': {
+      const region = world.regions[request.regionIndex ?? 0];
+      if (!region) return { ok: false, action: 'land', data: null, why: ['region index out of bounds'] };
+      const { grid, settlements, centreDir } = region;
+      return { ok: true, action: 'land', why: [],
+        data: { address: region.regionAddress, centreDir, cellM: grid.stepM, cellsAcross: grid.size, cover: LAND_USE_CODE,
+          landUse: Array.from(settlements.landUseByCell) },
+      };
+    }
+
     case 'town': {
-      const address = request.address ?? world.regions[0]?.settlements.sites[0]?.address;
+      const address = request.address ?? world.regions.find(region => region.settlements.sites.length)?.settlements.sites[0]?.address
+        ?? world.regions.find(region => region.settlements.ruins.length)?.settlements.ruins[0]?.address;
       if (!address) return { ok: false, action: 'town', data: null, why: ['no settlement available'] };
       const town = buildTownByAddress(world, address);
-      if (!town) return { ok: false, action: 'town', data: null, why: [`no settlement at address ${address}`] };
+      if (!town) {
+        const ruin = ruinOf(world, address);
+        return ruin ? { ok: true, action: 'town', data: ruin, why: [ruin.why] }
+          : { ok: false, action: 'town', data: null, why: [`no settlement at address ${address}`] };
+      }
       return {
         ok: true,
         action: 'town',
@@ -139,6 +156,7 @@ export function runSettlementsVerb(
             kind: r.kind,
             mover: r.mover,
             lengthM: r.lengthM,
+            ...r.waySurvey && { surveyedDistanceM: r.waySurvey.totalDistanceM },
             fromAddress: r.fromAddress,
             toAddress: r.toAddress,
             why: r.why,

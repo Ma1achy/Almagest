@@ -34,6 +34,7 @@ export function buildTownPlotsAndBlocks(
   const seed = site.siteSeed;
   const base = peopleRecord.baseRecord;
   const { axisAngleRad, cosA, sinA, perpEast, perpNorth, activePhases, currentRadiusM, waterChannel } = layout;
+  const [leastStoreys, mostStoreys] = archWay.storeyRange;
 
   const plots: TownPlot[] = [];
   const sacredCentre: LocalPoint2 = [
@@ -53,7 +54,7 @@ export function buildTownPlotsAndBlocks(
     use: 'sacred',
     wealth: 0.9,
     trade: 0.2,
-    storeys: 2,
+    storeys: leastStoreys,
     residents: 0,
     workers: 6,
     builtYear: 0,
@@ -67,8 +68,8 @@ export function buildTownPlotsAndBlocks(
       wallMaterial: archWay.wallName,
       footprint: makeRectRing(sacredCentre[0], sacredCentre[1], 9, 7, axisAngleRad),
       baseElevationM: sacredElev,
-      heightM: archWay.storeyHeightM * 2.8,
-      storeys: 2,
+      heightM: archWay.storeyHeightM * leastStoreys,
+      storeys: leastStoreys,
       wealth: 0.9,
       repair: snapshot.alive ? 0.92 : 0.25,
       rooms: null,
@@ -77,6 +78,8 @@ export function buildTownPlotsAndBlocks(
   });
 
   const rawPlots: Omit<TownPlot, 'residents'>[] = [];
+  const { active } = snapshot.development;
+  const hasPoweredIndustry = (active.has('steam') || active.has('electric')) && snapshot.craft.iron > 0.4;
   for (let p = 0; p < activePhases.length; p++) {
     const phaseYear = activePhases[p]!;
     const ringRadiusM = 36 + p * 62;
@@ -97,22 +100,24 @@ export function buildTownPlotsAndBlocks(
       const distRatio = clampUnit(distance2M(pt, site.centre) / Math.max(100, currentRadiusM));
       const wealth = clampUnit(0.2 + 0.65 * (1 - distRatio * 0.6) * (0.65 + 0.7 * draw(plotSeed, 'town.plot.wealth')));
       const trade = clampUnit((1 - distRatio) * (0.4 + 0.6 * draw(plotSeed, 'town.plot.trade')));
-      const canHighRise = snapshot.craft.steel >= 0.4 && base.usesLifts && distRatio < 0.45 && townAgeYears >= 420;
+      const canHighRise = active.has('electric') && snapshot.craft.steel >= 0.4 && base.usesLifts
+        && mostStoreys > 4 && distRatio < 0.45 && townAgeYears >= 420;
+      const storeyDemand = Math.round(leastStoreys + (1 - distRatio) * 1.6 + wealth);
       const baseStoreys = canHighRise
-        ? 4 + Math.floor(draw(plotSeed, 'town.plot.high') * 8)
-        : Math.max(1, Math.min(4, Math.round(archWay.storeyRange[0] + (1 - distRatio) * 1.6 + wealth)));
+        ? Math.max(leastStoreys, 4 + Math.floor(draw(plotSeed, 'town.plot.high') * (mostStoreys - 3)))
+        : Math.max(1, Math.min(4, mostStoreys, storeyDemand));
 
       const useRoll = draw(plotSeed, 'town.plot.use');
       const use: PlotUse =
         trade > 0.62 && useRoll < 0.45
           ? 'home-shop'
-          : p >= 2 && distRatio > 0.55 && snapshot.craft.iron > 0.4 && useRoll < 0.2
+          : p >= 2 && distRatio > 0.55 && hasPoweredIndustry && useRoll < 0.2
             ? 'work-factory'
             : canHighRise && useRoll < 0.35
               ? 'work-office'
               : canHighRise
                 ? 'home-block'
-                : useRoll < 0.08
+                : active.has('metal') && useRoll < 0.08
                   ? 'work-smith'
                   : 'home';
 

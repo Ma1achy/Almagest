@@ -1,3 +1,4 @@
+import { steep } from '../../land/ground/tangent';
 import { atan, atan2, exp, hypot, log, log2, positivePower, tan, tanh, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { tape } from '../../../../../core/tape/record';
@@ -108,8 +109,8 @@ export class Causes {
     const h = (x: number, y: number) => s.h[y * W + x]!;
     yield;
     for (let b = 0; b < side; b++, yield) for (let a = 0; a < side; a++) {
-      const X = a + left, Y = b + top, o = Y * W + X, k = (b * side + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R), P = (c: number, e: number) => scale(direction(face, nodeAt(level, x0 + X + c), nodeAt(level, y0 + Y + e)), R);
-      const along = add(P(1, 0), scale(P(-1, 0), -1)), across = add(P(0, 1), scale(P(0, -1), -1)), la = hypot(along[0], along[1], along[2]), lb = hypot(across[0], across[1], across[2]), p1 = (h(X + 1, Y) - h(X - 1, Y)) / la, p2 = (h(X, Y + 1) - h(X, Y - 1)) / lb, c = dot(along, across) / (la * lb), rise = add(scale(along, (p1 - c * p2) / (la * (1 - c * c))), scale(across, (p2 - c * p1) / (lb * (1 - c * c))));
+      const X = a + left, Y = b + top, o = Y * W + X, k = (b * side + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R);
+      const rise = steep(w, face, level, s, X, Y);
       const g = growing(w, d, s, o, rise, texel), ax = axesAt(d, face), near = 1 - bank.far[o]! / BANK_M, z = s.h[o]!, over = Math.max(0, z - bank.level[o]!), C = g.T - 273.15;
       const low = (h(X - 3, Y) + h(X + 3, Y) + h(X, Y - 3) + h(X, Y + 3)) / 4 - z, dry = wetOf(C, 1e3 * g.R);
       const soaks = near > 0 ? smooth(0, 0.6, near) * exp(-over / 0.6) : 0, wide = dry + 0.22 * g.damp * (1 - dry), wet = wetter(sat(wide + 0.12 * clamp(low / 1.5, -1, 1) * smooth(0.05, 0.3, dry) - 0.1 * smooth(0.3, 0.9, g.tan)), soaks);

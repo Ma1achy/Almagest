@@ -1,5 +1,8 @@
 import type { PlaceWeb } from './web';
 import { smooth, sat } from '../../land/terrain/noise';
+import { direction, faceOf } from '../../../core/math/geometry/cube';
+import { two } from '../../../core/math/det';
+import type { Spot } from '../../../universe/address/faces';
 
 export interface SphereCell { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
 
@@ -16,6 +19,29 @@ export function cubeCellAreaM2({ level, i, j }: SphereCell, radiusM: number): nu
   // source: solid angle of a rectangle on a cube's face seen from its middle
   const corner = (u: number, v: number) => Math.atan(u * v / Math.sqrt(1 + u * u + v * v));
   return Math.max(0, (corner(at(i + 1), at(j + 1)) - corner(at(i), at(j + 1)) - corner(at(i + 1), at(j)) + corner(at(i), at(j))) * radiusM * radiusM);
+}
+
+export interface SurfaceCell {
+  readonly cell: SphereCell;
+  readonly spot: Spot;
+  readonly areaM2: number;
+}
+
+export function surfaceCells(radiusM: number, level: number): SurfaceCell[] {
+  const side = 2 ** level, cells: SurfaceCell[] = [];
+  for (let face = 0; face < 6; face++) for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
+    const cell = { face, level, i, j }, areaM2 = cubeCellAreaM2(cell, radiusM);
+    cells.push({ cell, areaM2, spot: { direction: direction(face, (2 * i + 1) / side - 1, (2 * j + 1) / side - 1), cellM: Math.sqrt(areaM2) } });
+  }
+  return cells;
+}
+
+export const RESOURCE_SURVEY_LEVEL = 1;
+
+export function surfaceCellIndex(up: Spot['direction'], level: number): number {
+  const side = two(level), { face, u, v } = faceOf(up);
+  const column = Math.min(side - 1, Math.floor((u + 1) * side / 2)), row = Math.min(side - 1, Math.floor((v + 1) * side / 2));
+  return (face * side + row) * side + column;
 }
 
 export const isAnimal = ({ role }: { role: string }): boolean => role === 'eater' || role === 'hunter';

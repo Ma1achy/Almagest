@@ -1,4 +1,4 @@
-import { unhandled } from '../../../core/result';
+import { failed, unhandled, type Result } from '../../../core/result';
 import type {
   Kelvin,
   Kilograms,
@@ -9,6 +9,8 @@ import type {
 } from './units';
 
 export type SpaceWorkFault =
+  | { readonly kind: 'no-transfer-drive'; readonly deltaVMs: MetersPerSecond; readonly refusals: readonly string[] }
+  | { readonly kind: 'work-material-unavailable'; readonly purpose: string; readonly techLevel: number }
   | { readonly kind: 'unknown-base'; readonly id: string }
   | { readonly kind: 'unlike-families'; readonly first: string; readonly second: string }
   | { readonly kind: 'invalid-parameter'; readonly name: string; readonly value: number }
@@ -50,8 +52,16 @@ export type SpaceWorkFault =
   | { readonly kind: 'made-core-fault'; readonly line: string; readonly reason: string }
   | { readonly kind: 'unknown-address'; readonly address: string; readonly reason: string };
 
+export function unavailableWorkMaterial(purpose: string, techLevel: number): Result<never, Extract<SpaceWorkFault, { kind: 'work-material-unavailable' }>> {
+  return failed({ kind: 'work-material-unavailable', purpose, techLevel });
+}
+
 export function describeSpaceWorkFault(fault: SpaceWorkFault): string {
   switch (fault.kind) {
+    case 'no-transfer-drive':
+      return `No available drive closes ${Math.round(fault.deltaVMs)} m/s. ${fault.refusals.join('. ')}`;
+    case 'work-material-unavailable':
+      return `The makers have no material for ${fault.purpose} at craft level ${fault.techLevel.toFixed(2)}`;
     case 'unknown-base':
       return `No base design is called ${fault.id}`;
     case 'unlike-families':

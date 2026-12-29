@@ -15,6 +15,7 @@ export type AgeAddress = { readonly spec: Spec; readonly body?: string } | { rea
 export type AgeFault = GalaxyAgeFault | SystemAgeFault | { readonly kind: 'body-not-found'; readonly body: string };
 export interface Dated { readonly what: string; readonly moment: Moment; readonly why: string }
 export interface AgeState {
+  readonly catalogue?: import('./gives').CatalogueStar;
   readonly phase: LifePhase; readonly stage: string; readonly ageGyr: number | null; readonly born: Moment | null; readonly changes: readonly Dated[];
   readonly star?: StellarPoint; readonly body?: Body; readonly system?: SystemAgeState; readonly galaxy?: GalaxyAgeState;
   readonly bodyId?: string;

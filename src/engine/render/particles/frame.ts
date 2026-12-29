@@ -26,6 +26,7 @@ export class ParticleFrameWriter {
     if (!planned.ok) return planned;
     let marksDrawn = 0, wayLinesDrawn = 0, solverStepsRun = 0;
     for (const { source, pxPerM, group, window, evaluatedSlots } of planned.value.plans) {
+      const frame = source.frameIndex ?? space;
       packSourceConfigInto(source, this.cfg, 0, this.words, 0, group, pxPerM);
       packWindowTimingInto(window, this.timing, 0);
       const seed = this.words[0]!, shape = SHAPE_BY_CODE[this.words[5]!]!;
@@ -41,11 +42,11 @@ export class ParticleFrameWriter {
         if (state[0]! < 0.5) continue;
         const x = state[3]!, y = state[4]!, z = state[5]!, acrossM = state[9]!;
         const colour = particleTint(this.words[4]!, Math.fround(acrossM * this.cfg[45]!));
-        scene.mark(space, x, y, z, colour, 0, 1, shape, acrossM);
+        scene.mark(frame, x, y, z, colour, 0, 1, shape, acrossM);
         marksDrawn++;
         const dx = state[6]! * wayShutterS, dy = state[7]! * wayShutterS, dz = state[8]! * wayShutterS;
         if (Math.sqrt(dx * dx + dy * dy + dz * dz) * pxPerM >= LEAST_WAY_PX) {
-          scene.line(space, [x, y, z], [x - dx, y - dy, z - dz], colour);
+          scene.line(frame, [x, y, z], [x - dx, y - dy, z - dz], colour);
           wayLinesDrawn++;
         }
       }

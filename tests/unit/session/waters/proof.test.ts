@@ -1,0 +1,90 @@
+import { expect, it } from 'vitest';
+import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
+import { len, scale } from '../../../../src/core/math/vec';
+import { succeeded } from '../../../../src/core/result';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/sphere';
+import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
+import { drawWaterTile } from '../../../../src/engine/render/waters/mesh';
+import { waterTile } from '../../../../src/engine/render/waters/tile';
+import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/living/ground/relief';
+import { facesFor } from '../../../../src/session/plug/faces';
+import type { Plug } from '../../../../src/session/plug/contract';
+import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
+import waters from '../../../../src/session/waters/plug';
+import climate from '../../../../src/session/world-fields/climate/plug';
+import weather from '../../../../src/session/world-fields/weather/plug';
+import { placeKey } from '../../../../src/universe/address/place-key';
+import { NONE } from '../../../../src/universe/common';
+import { nitrogen } from '../../../../src/universe/systems/air/sea';
+import { makeSystem } from '../../../../src/universe/systems/make';
+import { gravity } from '../../../../src/universe/systems/record';
+import { steps } from '../../../../src/universe/time/clock';
+import { sayFault } from '../../../../src/session/plug/register';
+import { valueOf } from '../../names/value';
+
+const worlds = Array.from({ length: 40 }, (_, seed) => makeSystem({
+  seed: seed + 1, mass: 1, age: 4.6, metals: 0, stars: 1, crowd: 8,
+})).flatMap(system => {
+  const body = system.bodies.find(candidate => candidate.make === 'sea' && candidate.air > 0);
+  return body ? [{ system, body, seed: system.spec.seed }] : [];
+}).slice(0, 3);
+
+it('has three distinct generated wet worlds to check', () => {
+  expect(new Set(worlds.map(({ seed }) => seed)).size).toBe(3);
+});
+
+it.each(worlds)('samples a generated waterline across sizes for system seed $seed', async ({ system, body }) => {
+  const planet: Plug = {
+    id: 'generated-planet', name: 'Generated planet', ticket: 'test',
+    gives: { planet: { open: async () => ({ of: async () => succeeded({
+      system, body, gravityMS2: gravity(body), meanK: body.warmth, airPa: body.air,
+      airShares: body.mix ? { ...body.mix.gases, n2: nitrogen(body.mix.gases) } : {},
+    }) }) } },
+  };
+  const take = facesFor([planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
+  const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: body.id });
+  const moment = steps(43_200);
+  const giver = valueOf(await take('waters'));
+  const opened = await giver.of({ address, moment });
+  expect(opened.ok, !opened.ok ? sayFault(opened.error) : undefined).toBe(true);
+  if (!opened.ok) return;
+  const face = opened.value;
+  const radiusM = body.radius;
+  const coarseM = texelM(radiusM, 0) * CELLS / GROUND_SIDE;
+  const level = Math.ceil(Math.log2(coarseM / 2));
+  const cellM = texelM(radiusM, level) * CELLS / GROUND_SIDE;
+  const i = 2 ** (level - 1), j = i;
+
+  const shore = Array.from({ length: 6 }, (_, cubeFace) => {
+    const directionAt = direction(cubeFace, 0, 0);
+    return { cubeFace, directionAt, coarse: valueOf(face.at({ direction: directionAt, cellM: coarseM })) };
+  }).find(({ coarse }) => coarse.bodyKind === 'sea' && coarse.depthM > 100);
+  expect(shore).toBeDefined();
+  if (!shore) return;
+
+  const { cubeFace, directionAt, coarse } = shore;
+  const fine = valueOf(face.at({ direction: directionAt, cellM }));
+  expect(fine.surfacePresent).toBe(true);
+  expect(fine.stillLevelM).toBe(coarse.stillLevelM);
+  const floating = valueOf(face.floatAt!({
+    id: 'hull', parts: [{ name: 'hull', massKg: 4200, halfEastM: 2.5, halfNorthM: 1.1, halfUpM: 0.75,
+      offsetEastM: 0, offsetNorthM: 0, offsetUpM: 0 }],
+  }, { direction: directionAt, cellM }));
+  expect(floating.sampledSurfaceLevelM).toBe(fine.surfaceLevelM);
+
+  const model = livingPlanet(system, body);
+  const globe = globeOf(model, radiusM);
+  const sheet = livingSheet({ planet: model, radiusM, globe }, cubeFace, level, i * CELLS, j * CELLS, CELLS + 1, CELLS + 1);
+  const pointsM: GroundSamples['pointsM'][number][] = [];
+  for (let y = 0; y <= CELLS; y += CELLS / GROUND_SIDE) for (let x = 0; x <= CELLS; x += CELLS / GROUND_SIDE) {
+    const heightM = sheet.h[y * (CELLS + 1) + x]!;
+    pointsM.push(scale(direction(cubeFace, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)), radiusM + heightM));
+  }
+  const page: GroundSamples = { tile: { face: cubeFace, level, i, j }, radiusM, pointsM, names: [], shares: new Float32Array() };
+  const mesh = valueOf(waterTile(page, face));
+  const scene = new FlatScene();
+  drawWaterTile(scene, 0, mesh, mesh.pointsM, 'surface');
+  expect(scene.patches.count).toBeGreaterThan(0);
+  expect(len(mesh.pointsM[0]!) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM, 6);
+}, 120_000);

@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
 import alienMachinesRaw from '../../../life/alien/machines/records.json';
-import baseKindsRaw from '../../made/records/base/kinds.json';
+import type { Provisions } from './provisions';
 import type { Recipe } from '../../../shared/records/form';
 import type { SpaceWorkFault } from '../faults';
 import { asRecord, asString } from './body-path';
@@ -53,6 +53,7 @@ export type SpaceWantTag =
   | 'go-to-the-stars';
 
 export interface SpaceDesignBase {
+  readonly provisions: Provisions;
   readonly id: string;
   readonly name: string;
   readonly summary: string;
@@ -108,7 +109,7 @@ function buildAllSpaceBases(): ReadonlyMap<string, SpaceDesignBase> {
     map.set(id, wrapBaseJsonRecord(id, raw));
   }
 
-  const kindsContainer = asRecord((baseKindsRaw as Record<string, unknown>).kinds);
+  const kindsContainer = asRecord(baseJsonModules['../../made/records/base/kinds.json']!.kinds);
   for (const [kindId, kindSpec] of Object.entries(kindsContainer)) {
     const specRec = asRecord(kindSpec);
     if (map.has(kindId) && typeof specRec.whole === 'string') continue;

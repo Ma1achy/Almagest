@@ -3,7 +3,7 @@ import type { Parsecs, HydrogenPc3PerCm3 } from '../../../laws/types';
 // source: Crafted gas folds from stir.ts. [R] read, [M] recalled, [A] assumed.
 import { random } from '../../gas/clouds';
 import { PC_CM } from '../../gas/light/ionisation';
-import type { FrontMap } from '../front';
+import type { FrontMap } from '../regions/front';
 
 export type Vector3 = [number, number, number];
 export type PieceKind = 'pillar' | 'tower' | 'hook' | 'arch' | 'globule' | 'comet' | 'lane';

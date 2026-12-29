@@ -1,6 +1,6 @@
 import { recording } from '../recording';
 import { simulateFrames } from '../frames';
-import { recovery } from '../../../../../../src/app/recovery';
+import { recovery } from '../../../../../../src/app/storage/recovery';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import { GpuContext, Lease, devicePlan } from '../../../../../../src/engine/render/gpu/context.gpu';
 import { MemoryPressure, viewport } from '../../../../../../src/engine/render/gpu/recovery/state';

@@ -1,21 +1,22 @@
 import { orbitalPeriodS } from '../../core/physics/orbits/period';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../core/result';
-import { SECOND, moment, steps, type Moment } from '../../universe/time/clock';
+import { moment, seconds, steps, type Moment } from '../../universe/time/clock';
 import type { StarSystem } from '../../universe/systems/record';
 import type { WayGroundSource } from '../../makers/built/ways/ground-sample';
 import type { WayBodyRecord } from '../../makers/built/ways/record';
 import { obstacles } from '../route/clear';
 import { circle, period } from '../../core/physics/orbits/conic';
 import { above, land, pieces as routePieces, rise, type Ship } from '../ship/fly';
-import { pieceAt, seenFrom, span, stateAt, type AnyPiece, type Coast, type Piece } from '../ship/record';
+import { alongAtMoment, pieceAt, seenFrom, span, type AnyPiece, type Coast, type Piece } from '../ship/record';
 import type { System } from '../worlds/system';
 import { arrivalOrbit, choose, MANNERS, orbitNear } from '../route/choice';
 import { raise, type Route } from '../route/transfer';
-import { add, clamp, len, unit, type Vector3 } from '../../core/math/vec';
+import { add, len, unit, type Vector3 } from '../../core/math/vec';
 import { rootOf, systemOf } from '../worlds/bodies';
 import { planApproachAndDock, type DockingPlan, type DockingTarget } from './docking';
 import { chooseLandingSites, type LandingSite } from './landing-sites';
+import { outward } from '../../session/star-systems/placement';
 
 export interface ShipEndpoint {
   worldId: string;
@@ -35,6 +36,7 @@ export interface PlannedShipWay {
   readonly durationS: number;
   readonly pieces: readonly Piece[];
   readonly system: System;
+  readonly sceneVector?: (vector: Vector3) => Vector3;
   readonly route: Route | null;
   readonly launchSite?: LandingSite;
   readonly landingSite?: LandingSite;
@@ -147,13 +149,15 @@ export function planShipWay(ship: WayBodyRecord, from: ShipEndpoint, to: ShipEnd
   }
   if (dv > space.maxDeltaVMps) return none(`needs ${dv.toFixed(0)} m/s, and carries ${space.maxDeltaVMps.toFixed(0)}`);
   const [t0, t1] = span({ pieces });
-  return succeeded({ whoId: ship.id, departMoment, arriveMoment: moment(departMoment + steps(t1 - t0)), totalDvMps: dv, durationS: t1 - t0, pieces, system: sys, route, launchSite, landingSite, docking, why: whys.join(' -> ') });
+  return succeeded({ whoId: ship.id, departMoment, arriveMoment: moment(departMoment + steps(t1 - t0)), totalDvMps: dv, durationS: t1 - t0, pieces, system: sys, sceneVector: outward(starSystem), route, launchSite, landingSite, docking, why: whys.join(' -> ') });
 }
 
 export function shipWayAtMoment(way: PlannedShipWay, atMoment: Moment): ShipStateAtMoment {
-  const [t0, t1] = span(way), t = clamp(t0 + Number(atMoment - way.departMoment) / Number(SECOND), t0, t1);
-  const { frame, r, v } = stateAt(way, t, way.system), piece = pieceAt(way, t);
-  return { frameWorldId: frame, positionInFrameM: r, velocityInFrameMps: v, systemPositionM: seenFrom(way, rootOf(way.system), t, way.system).r, speedMps: len(v), pieceKind: piece.kind, pieceName: piece.name ?? piece.kind, progress01: t1 > t0 ? (t - t0) / (t1 - t0) : 1 };
+  const [t0, t1] = span(way), first = steps(t0), last = steps(t1), asked = first + atMoment - way.departMoment;
+  const elapsed = asked < first ? first : asked > last ? last : asked;
+  const piece = pieceAt(way, elapsed), { frame } = piece, { r, v } = alongAtMoment(piece, elapsed, way.system);
+  const inSystem = add(way.system.from(rootOf(way.system), frame, elapsed).r, r);
+  return { frameWorldId: frame, positionInFrameM: r, velocityInFrameMps: v, systemPositionM: way.sceneVector?.(inSystem) ?? inSystem, speedMps: len(v), pieceKind: piece.kind, pieceName: piece.name ?? piece.kind, progress01: last > first ? seconds(elapsed - first) / seconds(last - first) : 1 };
 }
 
 const LANE_ROOM = 40, LEAST_LANE_M = 500;
@@ -168,5 +172,6 @@ export function worldLanes(starSystem: StarSystem, atMoment: Moment, ship: WayBo
 
 export function laneConvoyPositionAtMoment(lane: WorldShippingLane, slotIndex: number, slotHeadwayS: number, sideLaneIndex: number, atMoment: Moment): Vector3 {
   const { shipWay, laneSeparationM } = lane, { systemPositionM } = shipWayAtMoment(shipWay, moment(atMoment - steps(slotIndex * slotHeadwayS)));
-  return add(systemPositionM, unit(shipWay.system.get(rootOf(shipWay.system)).pole), (sideLaneIndex + 0.5) * laneSeparationM);
+  const pole = shipWay.system.get(rootOf(shipWay.system)).pole;
+  return add(systemPositionM, unit(shipWay.sceneVector?.(pole) ?? pole), (sideLaneIndex + 0.5) * laneSeparationM);
 }

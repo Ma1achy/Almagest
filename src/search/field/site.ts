@@ -13,6 +13,7 @@ import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes'
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
+import type { TileAt } from '../../universe/address/place-key';
 import { read, type Moment } from '../../universe/time/clock';
 import { cosmologyIn, NONE, sameCosmology, specIn, withLife, type Common, type Cosmology } from '../../universe/common';
 import { galaxiesOf } from '../../universe/census/causes';
@@ -38,6 +39,7 @@ export interface FieldAddress {
   star?: StarPlace;
   sun?: string;
   body?: string;
+  ground?: TileAt;
   region?: string;
   belt?: string;
 }

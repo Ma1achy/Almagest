@@ -14,6 +14,7 @@ export function lightAnswer<T>(reading: Result<T, LightFault>): Result<T, Answer
 
 export function recordLight(record: PhysicalLightRecord, asked: PlaceAsked): LightOf {
   return {
+    incident: (): Result<never, AnswerFault> => failed({ kind: 'part-not-in-yet', what: 'incident light at ' + asked.address }),
     gives: band => lightAnswer(gives(record, asked.moment, band)),
     takes: band => lightAnswer(takes(record, asked.moment, band)),
     sources: (): Result<never, AnswerFault> => failed({ kind: 'part-not-in-yet', what: 'incident sources at ' + asked.address }),

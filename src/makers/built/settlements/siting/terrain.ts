@@ -1,3 +1,4 @@
+import { succeeded, unhandled, type Fault, type Result } from '../../../../core/result';
 import { clampUnit, distance2M, type Kelvin, type LocalPoint2, type Metres, type Ratio } from '../units';
 import {
   MinHeap,
@@ -17,6 +18,17 @@ export interface SurfaceQuery {
   temperatureK(eastM: Metres, northM: Metres): Kelvin;
   rainMYr(eastM: Metres, northM: Metres): number;
   readonly windDirRad?: number;
+}
+
+export interface RegionCellReading {
+  readonly elevationM: Metres;
+  readonly sea: boolean;
+  readonly freshWater: boolean;
+  readonly fertility: Ratio;
+  readonly ore?: Ratio;
+  readonly wood?: Ratio;
+  readonly temperatureK: Kelvin;
+  readonly rainMYr: number;
 }
 
 export interface RiverStream {
@@ -89,6 +101,25 @@ export function buildRegionGrid(
   seed: number,
   options: { readonly size?: number; readonly halfExtentM?: Metres } = {},
 ): RegionGrid {
+  const built = readRegionGrid<never>((eastM, northM) => {
+    const elevationM = surface.elevationM(eastM, northM);
+    const sea = elevationM <= 0 || surface.waterDepthM(eastM, northM) > 0.1;
+    return succeeded({
+      elevationM, sea, freshWater: !sea && surface.hasFreshWater(eastM, northM),
+      fertility: sea ? 0 : surface.soilFertility(eastM, northM),
+      ore: surface.oreDensity?.(eastM, northM), wood: surface.woodDensity?.(eastM, northM),
+      temperatureK: surface.temperatureK(eastM, northM), rainMYr: surface.rainMYr(eastM, northM),
+    });
+  }, seed, options, surface.windDirRad);
+  return built.ok ? built.value : unhandled(built.error);
+}
+
+export function readRegionGrid<E extends Fault>(
+  at: (eastM: Metres, northM: Metres, cellM: Metres) => Result<RegionCellReading, E>,
+  seed: number,
+  options: { readonly size?: number; readonly halfExtentM?: Metres },
+  windDirRad = 0,
+): Result<RegionGrid, E> {
   const size = options.size ?? 96;
   const halfExtentM = options.halfExtentM ?? 9600;
   const stepM = (2 * halfExtentM) / size;
@@ -114,22 +145,26 @@ export function buildRegionGrid(
 
   let tempSum = 0;
   let rainSum = 0;
+  const unknown = new Set<'ore' | 'wood'>();
 
   for (let iy = 0; iy < size; iy++) {
     const northM = (iy + 0.5) * stepM - halfExtentM;
     for (let ix = 0; ix < size; ix++) {
       const eastM = (ix + 0.5) * stepM - halfExtentM;
       const idx = iy * size + ix;
-      const elev = surface.elevationM(eastM, northM);
-      const depth = surface.waterDepthM(eastM, northM);
-      elevationM[idx] = elev;
-      if (elev <= 0 || depth > 0.1) isSea[idx] = 1;
-      else if (surface.hasFreshWater(eastM, northM)) isFresh[idx] = 1;
-      soilWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.soilFertility(eastM, northM));
-      oreWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.oreDensity?.(eastM, northM) ?? 0);
-      woodWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.woodDensity?.(eastM, northM) ?? 0);
-      tempSum += surface.temperatureK(eastM, northM);
-      rainSum += surface.rainMYr(eastM, northM);
+      const read = at(eastM, northM, stepM);
+      if (!read.ok) return read;
+      const cell = read.value;
+      elevationM[idx] = cell.elevationM;
+      if (cell.sea) isSea[idx] = 1;
+      else if (cell.freshWater) isFresh[idx] = 1;
+      if (cell.ore === undefined) unknown.add('ore');
+      if (cell.wood === undefined) unknown.add('wood');
+      soilWorth[idx] = cell.sea ? 0 : clampUnit(cell.fertility);
+      oreWorth[idx] = cell.sea ? 0 : clampUnit(cell.ore ?? 0);
+      woodWorth[idx] = cell.sea ? 0 : clampUnit(cell.wood ?? 0);
+      tempSum += cell.temperatureK;
+      rainSum += cell.rainMYr;
     }
   }
 
@@ -248,7 +283,7 @@ export function buildRegionGrid(
     harbourWorth,
   );
 
-  return {
+  return succeeded({
     seed,
     size,
     halfExtentM,
@@ -272,11 +307,11 @@ export function buildRegionGrid(
     defenceWorth,
     streams,
     streamWidthAtCellM,
-    unknown: [...surface.oreDensity ? [] : ['ore' as const], ...surface.woodDensity ? [] : ['wood' as const]],
+    unknown: [...unknown],
     meanTemperatureK: tempSum / total,
     meanRainMYr: rainSum / total,
-    windDirRad: surface.windDirRad ?? 0,
-  };
+    windDirRad,
+  });
 }
 
 export function traceDownhillPath(

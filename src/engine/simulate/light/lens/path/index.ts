@@ -2,11 +2,12 @@
 import { blFromIso, gaussPsi, horner, isoFromBl, kerrPlace, kerrStart, kerrTaylor, type State, type Vector3 } from './kerr';
 import { mediumThrough, type Hole4 } from './medium';
 import { termsBend, termsBendPart, type Terms } from './terms';
+import type { PathField } from './field';
 
 export type { Vector3 } from './kerr';
 export interface PathHole { kind: 'hole'; at: Vector3; m: number; spin?: Vector3; sphere: number; near: number; group?: { id: number; radius: number; centre: Vector3 } }
 export interface PathWide { kind: 'wide'; at: Vector3; terms: Terms; q: number; axis: Vector3; plane: number }
-export type PathMass = PathHole | PathWide;
+export type PathMass = PathHole | PathWide | PathField;
 export interface Leg { x: Vector3; d: Vector3; curve?: Vector3[] }
 export interface Traced { legs: Leg[]; captured: boolean; steps: number }
 export interface PathOptions { tolerance: number; medium: number; dense?: number }
@@ -103,17 +104,28 @@ export function trace(from: Vector3, way: Vector3, L: readonly PathMass[], opt: 
     let best = 1e300, bi = -1, typ = 0;
     L.forEach((l, i) => {
       if (done[i] === 1) return;
-      if (l.kind === 'wide') { const s = Math.max(dot(sub(l.at, x), d), 0); if (s < best) { best = s; bi = i; typ = 3; } return; }
-      const R = l.group && !done[i] ? l.group.radius : l.sphere, r = sub(l.group && !done[i] ? l.group.centre : l.at, x), S = dot(r, d), r2 = dot(r, r), b2 = Math.max(r2 - S * S, 0);
+      if (l.kind !== 'hole') {
+        const centre = Math.max(dot(sub(l.at, x), d), 0);
+        const s = l.kind === 'field' ? Math.min(centre, l.reachM(x, d)) : centre;
+        if (s < best) { best = s; bi = i; typ = 3; }
+        return;
+      }
+      const R = l.group && !done[i] ? l.group.radius : l.sphere, r = sub(l.group && !done[i] ? l.group.centre : l.at, x), S = dot(r, d), r2 = dot(r, r);
       if (!done[i] && r2 <= R * R * 1.0000001) { if (best > 0 || typ === 0) { best = 0; bi = i; typ = 2; } return; }
       const bs = l.group ? R : Math.min(l.near, R);
+      const across = on(r, d, -S), b2 = dot(across, across);
       if (!done[i] && S > 0 && b2 < bs * bs) { const s = S - Math.sqrt(R * R - b2); if (s < best) { best = s; bi = i; typ = 2; } return; }
       const s = bendRule(l.m, l.spin, l.at, x, d).ahead; if (s < best) { best = s; bi = i; typ = 1; }
     });
     if (bi < 0) break;
     legs.push({ x, d }); ({ x, d } = pull(x, d, best, L, done, bi)); const l = L[bi]!;
     if (l.kind === 'hole' && typ === 1) { const { k, ahead } = bendRule(l.m, l.spin, l.at, x, d); x = on(x, d, ahead); d = unit(on(d, k, 1)); done[bi] = 1; }
-    else if (l.kind === 'wide') {
+    else if (l.kind === 'field') {
+      const next = l.turn(x, d);
+      done[bi] = 1;
+      if (next === null) { captured = true; break; }
+      x = on(x, d, best); d = next;
+    } else if (l.kind === 'wide') {
       const S = dot(sub(l.at, x), d),
         y = on(x, d, S),
         e1 = unit(on(l.axis, d, -dot(l.axis, d))),

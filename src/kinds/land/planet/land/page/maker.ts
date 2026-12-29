@@ -1,3 +1,4 @@
+import { cragSite } from './crag';
 import type { Jobs, Reason } from '../../../../../engine/run/jobs/queue';
 import { work } from '../../../../../engine/run/jobs/index';
 import { mapNote } from '../../../../../makers/land/planet-sites/living/ground/relief';
@@ -10,7 +11,7 @@ export interface PageMaker<P = Page> { ask(job: PageJob, done: (page: P, ms: num
 export function drawnMaker(side: number): PageMaker<Page | Patch> {
   const patch = pageMaker(side), whole = pageMaker();
   return {
-    ask: (job, ...rest) => (job.land.place || job.land.made ? whole : patch as PageMaker<Page | Patch>).ask(job, ...rest),
+    ask: (job, ...rest) => ((job.land.place || job.land.made) && !cragSite(job.land.made) ? whole : patch as PageMaker<Page | Patch>).ask(job, ...rest),
     stop() { patch.stop(); whole.stop(); },
   };
 }

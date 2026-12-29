@@ -9,7 +9,7 @@ import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/w
 import { add, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { waterBalance } from '../../../../../src/makers/land/waters/balance';
 import { openWaters, type WatersWorld } from '../../../../../src/makers/land/waters/face';
-import { bentPlaceM } from '../../../../../src/makers/land/waters/sea/inland';
+import { bentPlaceM } from '../../../../../src/makers/land/waters/rivers/inland';
 import { crustCause } from '../../../../../src/makers/land/planet-sites/living/crust';
 
 const radiusM = 6.2e6;

@@ -309,9 +309,13 @@ export class UniverseChanges {
   }
 
 
-  folded(): { changes: ChangeRecord[]; tiles: GroundTileDiff[] } {
+  visible() { return this.fold(new Map([...this.own.all, ...this.over.all])); }
+
+  folded() { return this.fold(this.own.all); }
+
+  private fold(items: ReadonlyMap<string, ChangeItem>): { changes: ChangeRecord[]; tiles: GroundTileDiff[] } {
     const changes: ChangeRecord[] = [], tiles: GroundTileDiff[] = [];
-    for (const [, x] of [...this.own.all].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(cloneGroundTile(x)); else changes.push(cloneChange(x));
+    for (const [, x] of [...items].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(cloneGroundTile(x)); else changes.push(cloneChange(x));
     return { changes, tiles };
   }
   entries(): { key: string; scope: ChangeScope; record?: ChangeRecord; tile?: GroundTileDiff }[] {

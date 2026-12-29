@@ -80,3 +80,22 @@ it('lights and knocks the same stone and metal recipes at two footprints', async
   expect(metal!.some(sample => sample !== 0)).toBe(true);
   expect(stone).not.toEqual(metal);
 });
+
+it('offers the same mineral sections in the seeded face, the shore sheet and sound', async () => {
+  const table = sure(await sure(await take('substances')).of({ address, moment }));
+  for (const rock of ['gneiss','flint','granite','slate','quartz','basalt','sandstone','limestone']) {
+    const parent = sure(table.material(rock));
+    const loose = sure(table.material(rock + ' shingle'));
+    expect(loose.parent).toEqual(parent);
+    expect(loose.seed).toBe(seed);
+    expect(parent.seed).toBe(seed);
+    const body = solidOf(loose);
+    expect(body.looseShare).toBe(1);
+    expect(body.youngPa).toBeGreaterThan(0);
+    expect(await substances.verbs[0]!.answer({ args: ['recipe', rock + ' shingle'], flags: {}, seed, how, address, moment, take }))
+      .toMatchObject({ ok:true, value: { sound: body, sections: [{ design: rock }] } });
+  }
+  for (const name of ['salt on shingle','silt on shingle','moss on shingle','lichen on shingle','kaolin clay']) {
+    expect(table.material(name)).toMatchObject({ ok: true, value: { seed } });
+  }
+});

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { GroundMeasurements } from '../../../../../src/kinds/land/planet/land/ground/face';
 import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
 import { template } from '../../../../../src/kinds/shared/template/world';
 import type { Face, Take } from '../../../../../src/universe/address/faces';
@@ -27,7 +28,9 @@ const kind: AnyKind = {
 };
 
 it('uses the seeded placement maker for the same thing and shape at different picture scales', async () => {
-  const ground: Ground & ThingGround = { radiusM, at: spot => succeeded({ heightM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }),
+  const ground: Ground & ThingGround & Pick<GroundMeasurements, 'heightAt'> = {
+    radiusM, heightAt: () => succeeded(0),
+    at: () => failed({ kind: 'part-not-in-yet', what: 'material at the placement site' }),
     thingGround: { ground: { body: 'A1', frame: 'ground', gravity: 10, seed: 9, radiusM }, scene: { time: moment, spheres: [] }, metresPerUnit: 1 },
   };
   const groundFace: Face<Ground> = { of: async () => succeeded(ground) };

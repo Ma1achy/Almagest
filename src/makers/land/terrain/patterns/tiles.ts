@@ -1,5 +1,6 @@
 import { mix } from './lib.ts';
 export interface Site { x: number; y: number; z: number;   slope: number; gx: number; gy: number;    k: number; fp: number;   at: number; z0: number; cut: number;   solid: boolean;   up: number;   nx: number; ny: number; nz: number;
+    observe?: { form(id: string, why: string): void; depth(thickM: number): void };
     hollow(R: number): number;   rise(R: number): number }
 export interface Out { h: number; r: number; g: number; b: number;    a: number; f0: number;   wet: number;   soft: number;   open: number;   lost: number;    metal: number;    day: number }
 export const tint = (S: Out, c: readonly number[], m = 1): void => { S.r = c[0]! * m; S.g = c[1]! * m; S.b = c[2]! * m; };

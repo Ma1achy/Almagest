@@ -4,8 +4,9 @@ import { atTime, circle } from '../../../../src/core/physics/orbits/conic';
 import type { AnyPiece } from '../../../../src/journey/ship/record';
 import { arrivalOrbit } from '../../../../src/journey/route/choice';
 import { ways } from '../../../../src/journey/ship/ride';
-import { len, sub } from '../../../../src/core/math/vec';
-import { systemOf } from '../../../../src/journey/worlds/bodies';
+import { len, scale, sub, unit } from '../../../../src/core/math/vec';
+import { rootOf, systemOf } from '../../../../src/journey/worlds/bodies';
+import { sceneOrbits } from '../../../../src/session/star-systems/placement';
 import {
   planApproachAndDock,
   type DockingTarget,
@@ -19,7 +20,7 @@ import {
 } from '../../../../src/journey/ways/lanes';
 import { wayBase, groundSourceFromPlanet } from '../../../../src/makers/built/ways';
 import { sure } from '../../makers/built/ways/kit';
-import { filmMoment, fromUnixMs, steps } from '../../../../src/universe/time/clock';
+import { filmMoment, fromUnixMs, SECOND, steps, YEAR_S } from '../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../src/universe/systems/make';
 
 const EPOCH = fromUnixMs(Date.UTC(2026, 11, 26));
@@ -137,6 +138,10 @@ describe('ship landing sites, orbital approach and docking, and world/star lanes
       EPOCH,
       system
     ));
+    const orbit = sceneOrbits(system, EPOCH);
+    const departure = shipWayAtMoment(way, EPOCH);
+    const bodyPositionM = sub(departure.systemPositionM, orbit.flip(departure.positionInFrameM));
+    expect(len(sub(bodyPositionM, orbit.positionM(pA.id)))).toBeLessThan(1);
     expect(way.totalDvMps).toBeGreaterThan(0);
     expect(way.totalDvMps).toBeLessThanOrEqual(wayBase('ship').parts.space.maxDeltaVMps);
     expect(obstacles(way.system, way.pieces as AnyPiece[], { rings: false }).filter(h => h.room < 0)).toEqual([]);
@@ -156,6 +161,8 @@ describe('ship landing sites, orbital approach and docking, and world/star lanes
     const slot0 = laneConvoyPositionAtMoment(lane, 0, 120, 0, EPOCH + steps(1000));
     const slot1 = laneConvoyPositionAtMoment(lane, 0, 120, 1, EPOCH + steps(1000));
     expect(len(sub(slot1, slot0))).toBeCloseTo(lane.laneSeparationM, 1);
+    const pole = lane.shipWay.system.get(rootOf(lane.shipWay.system)).pole;
+    expect(len(sub(sub(slot1, slot0), scale(unit(orbit.flip(pole)), lane.laneSeparationM)))).toBeLessThan(.1);
 
     const { rocky } = findMultiPlanetSystem();
     const rA = rocky[0]!, rB = rocky[1]!;
@@ -183,5 +190,21 @@ describe('ship landing sites, orbital approach and docking, and world/star lanes
     expect(surfaceToSurface.landingSite).toBeDefined();
     expect(surfaceToSurface.pieces[0]!.kind).toBe('ground');
     expect(surfaceToSurface.pieces[surfaceToSurface.pieces.length - 1]!.kind).toBe('ground');
+  });
+
+  it('keeps adjacent clock steps at a coast epoch a year into the way', () => {
+    const { system } = findMultiPlanetSystem();
+    const sys = systemOf(system, EPOCH);
+    const star = sys.stars()[0]!;
+    const path = circle(star.mu, star.radius * 2, [0, 0, 1], YEAR_S, [1, 0, 0]);
+    const durationS = YEAR_S * 2;
+    const way = {
+      whoId: 'ship', departMoment: EPOCH, arriveMoment: EPOCH + steps(durationS), totalDvMps: 0, durationS,
+      pieces: [{ kind: 'coast', frame: star.id, path, t0: 0, t1: durationS }], system: sys, route: null, why: 'Coast',
+    };
+    const epoch = EPOCH + BigInt(YEAR_S) * SECOND;
+    const here = shipWayAtMoment(way, epoch);
+    const next = shipWayAtMoment(way, epoch + 1n);
+    expect(next.positionInFrameM[1] - here.positionInFrameM[1]).toBeCloseTo(here.velocityInFrameMps[1] / Number(SECOND), 10);
   });
 });

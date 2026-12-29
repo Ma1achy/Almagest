@@ -1,4 +1,6 @@
-import { failed, unhandled, type Result } from '../../../core/result';
+import { failed, succeeded, unhandled, type Result } from '../../../core/result';
+import type { AnswerFault } from '../../../universe/address/faces';
+import type { FoundWay } from '../ways/routes/search';
 import type { CivilisationSnapshot } from './people';
 import type { MoverKey } from './records';
 import type { RegionSettlements, SettlementSite } from './siting/sites';
@@ -20,6 +22,7 @@ export interface RouteSegment {
   readonly lengthM: Metres;
   readonly traffic: number;
   readonly why: string;
+  readonly waySurvey?: FoundWay;
 }
 
 export type CrossingWorkKind = 'bridge' | 'ford' | 'lock';
@@ -50,9 +53,13 @@ export interface WayAsk {
   readonly when: Moment;
   readonly worn: readonly (readonly LocalPoint2[])[];
 }
-export type NoWay = { readonly kind: 'not-in-yet' } | { readonly kind: 'no-way'; readonly why: string };
+export type NoWay = { readonly kind: 'not-in-yet' } | { readonly kind: 'no-way'; readonly why: string; readonly fault?: AnswerFault };
 export interface WayFinder {
   find(ask: WayAsk): Result<readonly LocalPoint2[], NoWay>;
+}
+export interface RegionalWay {
+  readonly points: readonly LocalPoint2[];
+  readonly waySurvey?: FoundWay;
 }
 export const NO_WAYS_YET: WayFinder = { find: (): Result<never, NoWay> => failed({ kind: 'not-in-yet' }) };
 
@@ -61,6 +68,7 @@ export interface MissingRoute {
   readonly fromAddress: string;
   readonly toAddress: string;
   readonly why: string;
+  readonly fault?: AnswerFault;
 }
 
 function sayNoWay(fault: NoWay): string {
@@ -185,6 +193,20 @@ export function buildRegionRoutes(
   snapshot: CivilisationSnapshot,
   ways: WayFinder = NO_WAYS_YET,
 ): RouteNetwork {
+  const searches = regionRouteSearches(grid, settlements, snapshot);
+  let next = searches.next();
+  while (!next.done) {
+    const way = ways.find(next.value);
+    next = searches.next(way.ok ? succeeded({ points: way.value }) : way);
+  }
+  return next.value;
+}
+
+export function* regionRouteSearches(
+  grid: RegionGrid,
+  settlements: RegionSettlements,
+  snapshot: CivilisationSnapshot,
+): Generator<WayAsk, RouteNetwork, Result<RegionalWay, NoWay>> {
   const sites = settlements.sites;
   if (sites.length < 2 || !snapshot.alive) return { routes: [], works: [], missing: [] };
 
@@ -195,27 +217,35 @@ export function buildRegionRoutes(
   const linkedPairs = new Set<string>();
   const pairKey = (a: SettlementSite, b: SettlementSite) => `${Math.min(a.index, b.index)}:${Math.max(a.index, b.index)}`;
 
-  const lay = (from: LocalPoint2, to: LocalPoint2, by: MoverKey, worn: readonly (readonly LocalPoint2[])[], meta: Omit<RouteMeta, 'id'>): boolean => {
-    const found = ways.find({ from, to, by, on: meta.kind === 'ship-lane' ? 'water' : 'land', when: snapshot.moment, worn });
-    const lost = (why: string) => { missing.push({ kind: meta.kind, fromAddress: meta.fromAddress, toAddress: meta.toAddress, why }); return false; };
-    if (!found.ok) return lost(sayNoWay(found.error));
-    const points = evenlyAlong(found.value, grid.stepM * CLOSE_ENOUGH);
+  function* lay(from: LocalPoint2, to: LocalPoint2, worn: readonly (readonly LocalPoint2[])[],
+    meta: Omit<RouteMeta, 'id'>): Generator<WayAsk, boolean, Result<RegionalWay, NoWay>> {
+    if (meta.builtYear > snapshot.elapsedYears) return false;
+    const found = yield { from, to, by: meta.mover, on: meta.kind === 'ship-lane' || meta.kind === 'canal' ? 'water' : 'land',
+      when: snapshot.moment, worn };
+    const lost = (why: string, fault?: AnswerFault) => {
+      missing.push({ kind: meta.kind, fromAddress: meta.fromAddress, toAddress: meta.toAddress, why, ...fault && { fault } });
+      return false;
+    };
+    if (!found.ok) return lost(sayNoWay(found.error), 'fault' in found.error ? found.error.fault : undefined);
+    const { waySurvey } = found.value;
+    const points = evenlyAlong(found.value.points, grid.stepM * CLOSE_ENOUGH);
     if (points.length < 2) return lost('the way found has no length');
     const built = buildSegment(grid, points, { ...meta, id: `route-${meta.kind}-${routes.length + 1}` });
     if (!routeKeepsToItsGround(grid, built.segment)) return lost('the way found leaves its ground: a road in the sea or a ship on land');
-    routes.push(built.segment);
+    routes.push(waySurvey ? { ...built.segment, waySurvey } : built.segment);
     works.push(...built.works);
     return true;
-  };
+  }
 
   const byFounded = [...sites].sort((a, b) => a.foundedYear - b.foundedYear || a.index - b.index);
-  byFounded.forEach((site, i) => {
-    if (!i) return;
+  const localMover = snapshot.movers.includes('cart') ? 'cart' : 'foot';
+  for (const [i, site] of byFounded.entries()) {
+    if (!i) continue;
     const nearest = byFounded.slice(0, i).reduce((best, prev) => distance2M(site.centre, prev.centre) < distance2M(site.centre, best.centre) ? prev : best);
     const isMajor = site.rank <= 3 || nearest.rank <= 3;
-    const laid = lay(site.centre, nearest.centre, 'cart', wornLand, {
+    const laid = yield* lay(site.centre, nearest.centre, wornLand, {
       kind: isMajor ? 'road' : 'lane',
-      mover: snapshot.movers.includes('cart') ? 'cart' : 'foot',
+      mover: localMover,
       builtYear: Math.max(site.foundedYear, nearest.foundedYear) + 5,
       fromAddress: site.address,
       toAddress: nearest.address,
@@ -223,25 +253,25 @@ export function buildRegionRoutes(
       traffic: (site.populationCount + nearest.populationCount) / 10000,
       why: `least-cost overland link from ${site.tier} to nearest neighbour`,
     });
-    if (!laid) return;
+    if (!laid) continue;
     wornLand.push(routes.at(-1)!.points);
     linkedPairs.add(pairKey(site, nearest));
-  });
+  }
 
   const chief = sites[0]!;
   for (const town of sites.slice(1, 4)) {
     const link = { fromAddress: town.address, toAddress: chief.address }, both = town.populationCount + chief.populationCount;
     const founded = Math.max(chief.foundedYear, town.foundedYear);
     if (!linkedPairs.has(pairKey(chief, town))) {
-      const mover = snapshot.movers.includes('lorry') ? 'lorry' : 'cart';
-      const laid = lay(town.centre, chief.centre, 'cart', wornLand, { ...link, kind: 'road', mover, builtYear: founded + 40, widthM: 8.5, traffic: both / 8000, why: 'trunk trade road between market town and chief city' });
+      const mover = snapshot.movers.includes('lorry') ? 'lorry' : localMover;
+      const laid = yield* lay(town.centre, chief.centre, wornLand, { ...link, kind: 'road', mover, builtYear: founded + 40, widthM: 8.5, traffic: both / 8000, why: 'trunk trade road between market town and chief city' });
       if (laid) wornLand.push(routes.at(-1)!.points);
     }
     if (snapshot.movers.includes('barge')) {
-      lay(town.centre, chief.centre, 'barge', [], { ...link, kind: 'canal', mover: 'barge', builtYear: founded + 80, widthM: 11, traffic: town.populationCount / 6000, why: 'low-grade bulk barge canal linking industrial towns' });
+      yield* lay(town.centre, chief.centre, [], { ...link, kind: 'canal', mover: 'barge', builtYear: founded + 80, widthM: 11, traffic: town.populationCount / 6000, why: 'low-grade bulk barge canal linking industrial towns' });
     }
     if (snapshot.movers.includes('train')) {
-      lay(town.centre, chief.centre, 'train', [], { ...link, kind: 'rail', mover: 'train', builtYear: founded + 120, widthM: 9, traffic: both / 4000, why: 'heavy-haul railway along gentle grade' });
+      yield* lay(town.centre, chief.centre, [], { ...link, kind: 'rail', mover: 'train', builtYear: founded + 120, widthM: 9, traffic: both / 4000, why: 'heavy-haul railway along gentle grade' });
     }
   }
 
@@ -255,10 +285,10 @@ export function buildRegionRoutes(
   const ship = snapshot.movers.includes('ship') ? 'ship' : snapshot.movers.includes('sail') ? 'sail' : undefined;
   if (ship) {
     const harbours = sites.filter(s => s.isHarbour).flatMap(site => { const sea = findNearestSeaCell(grid, site.cellIndex); return sea < 0 ? [] : [{ site, at: gridPointOf(grid, sea) }]; });
-    harbours.forEach((a, i) => harbours.slice(i + 1).forEach(b => {
-      if (distance2M(a.at, b.at) === 0) return;
-      lay(a.at, b.at, ship, [], { kind: 'ship-lane', mover: ship, fromAddress: a.site.address, toAddress: b.site.address, builtYear: Math.max(a.site.foundedYear, b.site.foundedYear) + 20, widthM: 60, traffic: (a.site.populationCount + b.site.populationCount) / 12000, why: 'coastal shipping lane between sheltered harbours' });
-    }));
+    for (const [i, a] of harbours.entries()) for (const b of harbours.slice(i + 1)) {
+      if (distance2M(a.at, b.at) === 0) continue;
+      yield* lay(a.at, b.at, [], { kind: 'ship-lane', mover: ship, fromAddress: a.site.address, toAddress: b.site.address, builtYear: Math.max(a.site.foundedYear, b.site.foundedYear) + 20, widthM: 60, traffic: (a.site.populationCount + b.site.populationCount) / 12000, why: 'coastal shipping lane between sheltered harbours' });
+    }
   }
 
   return { routes, works, missing };

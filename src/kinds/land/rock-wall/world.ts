@@ -1,3 +1,5 @@
+import { KINDS } from '../../../engine/simulate/matter/kinds';
+import { made } from '../../../engine/simulate/matter/mixture';
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
@@ -9,7 +11,7 @@ import { GROUND_MAKER, VALLEY_MAKER, WALL_POINT, dropsOf, isRiver, wallAt, walls
 import type { Mist } from '../../../makers/shared/records/air/mist';
 import { isStony } from '../../../makers/land/local-ground/makers';
 
-export interface Tile { maker: Maker; wall: number; s0: number; z0: number; sideM: number; mid: Vector3; reachM: number;   corners: readonly [Vector3, Vector3, Vector3, Vector3]; sent: Vector3;   drops?: readonly Drop[];   noise?: number }
+export interface Tile { maker: Maker; wall: number; s0: number; z0: number; sideM: number; mid: Vector3; reachM: number;   corners: readonly [Vector3, Vector3, Vector3, Vector3]; snow: number;   drops?: readonly Drop[];   noise?: number }
 const SIDE_M = 240, FINE = [10, 40, 120, 300] as const, WORDS = 5, CELL = 2000, SEEN = 16000;
 // source: valley.rs (walls)
 const OVER = 1.75;
@@ -33,7 +35,7 @@ export function tilesOf(maker: Maker): Tile[] {
         mid,
         reachM: Math.max(...all.map(q => Math.hypot(q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]))) + 0.2 * sideM,
         corners: [own(0), own(n - 1), own(n * (n - 1)), own(n * n - 1)],
-        sent: [meanChan(3), meanChan(4), meanChan(5)],
+        snow: meanChan(6),
       });
     }
     const drops = isRiver(maker) ? dropsOf(maker) : [];
@@ -50,7 +52,7 @@ export function mesh(t: Tile, n: number): Made {
     const o = (j * m + i) * WORDS, a = [0, 1, 2].map(c => at(i + 1, j, c) - at(i - 1, j, c)), b = [0, 1, 2].map(c => at(i, j + 1, c) - at(i, j - 1, c)), g: [number, number, number] = [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], l = Math.hypot(...g);
     for (let c = 0; c < 3; c++) f[o + c] = at(i, j, c) - t.mid[c]!;
     words[o + 3] = packNormal(l > 1e-9 ? g.map(x => x / l) as [number, number, number] : [0, 0, 1]);
-    words[o + 4] = (byte(Math.sqrt(at(i, j, 3))) | byte(Math.sqrt(at(i, j, 4))) << 8 | byte(Math.sqrt(at(i, j, 5))) << 16 | byte(at(i, j, 6)) << 24) >>> 0;
+    words[o + 4] = (byte(at(i, j, 6)) << 24) >>> 0;
   }
   let k = 0;
   for (let j = 0; j + 1 < m; j++) for (let i = 0; i + 1 < m; i++) { const o = j * m + i; index.set([o, o + 1, o + m, o + 1, o + m + 1, o + m], k); k += 6; }
@@ -58,6 +60,16 @@ export function mesh(t: Tile, n: number): Made {
 }
 const job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${VALLEY_MAKER}.${GROUND_MAKER}|${n}`, run: (t: Tile) => mesh(t, n) });
 export function item(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, t: Tile) { return { n, place, data: t }; }
+
+// source: local-ground/valley/src/valley.rs, rivers/src/water/falls.rs, rust/src/kinds.rs (gneiss)
+function wallRock({ maker }: Tile) {
+  if (maker === 'valley') return KINDS.limestone();
+  if (maker === 'falls curtain') return made('plain', {
+    of: [['quartz', .3], ['albite', .3], ['orthoclase', .2], ['biotite', .2]],
+    rough: .7, relief: .011, piece: [.003, 0, 0, 0], own: [],
+  });
+  return KINDS.basalt();
+}
 
 export const rockWall = worldKind({
   id: 'rock-wall',
@@ -90,8 +102,8 @@ export const rockWall = worldKind({
     { error: t => ({ lengthM: 0.12 * t.sideM, light: 0.05 }), corners: 6, bytes: () => 0 },
     ...FINE.map((n, i) => ({ error: (t: Tile) => ({ lengthM: 0.3 * t.sideM / n, light: 0.01 }), needs: { job: `cut${i}` }, bytes: () => (n + 2) ** 2 * 4 * WORDS + (n + 1) ** 2 * 24 })),
   ],
-  row: { fixed: { a: 'vec3f', b: 'vec3f', c: 'vec3f', d: 'vec3f', sent: 'vec3f' } },
-  fixed: (t: Tile) => ({ a: t.corners[0], b: t.corners[1], c: t.corners[2], d: t.corners[3], sent: t.sent }),
-  solid: { estimateMs: 600, keep: `${VALLEY_MAKER}.${GROUND_MAKER}`, faces: (t: Tile) => facesOf(mesh(t, FINE[3]), WORDS) },
+  row: { fixed: { a: 'vec3f', b: 'vec3f', c: 'vec3f', d: 'vec3f', mid: 'vec3f', snow: 'f32', mat: 'material', cover: 'material' } },
+  fixed: (t: Tile) => ({ a: t.corners[0], b: t.corners[1], c: t.corners[2], d: t.corners[3], mid: t.mid, snow: t.snow, mat: wallRock(t), cover: KINDS.snow() }),
+  solid: { estimateMs: 600, stuff: wallRock, keep: `${VALLEY_MAKER}.${GROUND_MAKER}`, faces: (t: Tile) => facesOf(mesh(t, FINE[3]), WORDS) },
   jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, job(n, [5, 20, 120, 600][i]!)])),
 });

@@ -1,3 +1,4 @@
+import { workAddress } from '../address';
 import { byName, childOf, draw } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
@@ -224,7 +225,7 @@ export function deriveBriefsForPeople(system: StarSystem, homeBody: Body, record
     if (left <= 0) return [];
     const id = `${homeBody.id}-${wish.want}-${i}`;
     return [{
-      id, address: `${systemAddress}/work/${id}`, want: wish.want, family: wish.family, hostBodyId: homeBody.id, ...wish.where === 'moon-orbit' && moon ? { secondaryBodyId: moon.id } : {}, orbitUse: wish.where,
+      id, address: workAddress(systemAddress, homeBody.id, id), want: wish.want, family: wish.family, hostBodyId: homeBody.id, ...wish.where === 'moon-orbit' && moon ? { secondaryBodyId: moon.id } : {}, orbitUse: wish.where,
       crewAsked: wish.crew, powerAskedW: wish.crew * wish.wattsEach + wish.wattsMore, buildDurationYears: wish.build, designLifeYears: wish.life, countAsked: 1, foundedMoment: momentAfterYears(originMoment, begun), abandonedAfterYears: draw(own, 'works.retired') < RETIRED ? Math.min(left, retires) : left, reason: `${wish.want}: ${reason}`,
     }];
   }).sort((a, b) => a.foundedMoment < b.foundedMoment ? -1 : 1);
@@ -237,7 +238,7 @@ export function buildStationsForPeople(system: StarSystem, homeBody: Body, recor
 } {
   const briefs = deriveBriefsForPeople(system, homeBody, record, systemAddress), works: SpaceWorkRecord[] = [], refusals: { briefId: string; fault: SpaceWorkFault }[] = [];
   for (const brief of briefs) {
-    const makers = makersAt(record, brief.foundedMoment);
+    const makers = makersAt(record, brief.foundedMoment, system.spec.elements);
     if (!makers) continue;
     const built = designWorkFromBrief(system, brief, makers, byName(record.peopleSeed, 'individual', brief.id), allowImagined);
     if (built.ok) works.push({ ...built.value, id: brief.id }); else refusals.push({ briefId: brief.id, fault: built.error });

@@ -21,7 +21,12 @@ export function standing(up: Vector3, headingRad = 0): Quat {
   return mat3ToQuat([x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]);
 }
 
-export const turnTo = (up: Vector3, yawRad: number): Quat => {
-  const l = Math.hypot(-up[1], up[0], 1 + up[2]), a = [-up[1] / l, up[0] / l, 0, (1 + up[2]) / l] as const, s = Math.sin(yawRad / 2), c = Math.cos(yawRad / 2);
-  return [a[0] * c + a[1] * s, a[1] * c - a[0] * s, a[3] * s, a[3] * c];
-};
+export function turnTo([x, y, z]: Vector3, yawRad: number): Quat {
+  const sideways = Math.hypot(x, y);
+  const halfTilt = Math.atan2(sideways, z) / 2;
+  const tilt = Math.sin(halfTilt), w = Math.cos(halfTilt);
+  const a = sideways === 0 ? tilt : -y / sideways * tilt;
+  const b = sideways === 0 ? 0 : x / sideways * tilt;
+  const s = Math.sin(yawRad / 2), c = Math.cos(yawRad / 2);
+  return [a * c + b * s, b * c - a * s, w * s, w * c];
+}

@@ -5,7 +5,7 @@ import type { StarSystem } from '../../universe/systems/record';
 import { planShipWay, shipWayAtMoment, worldLanes, type NoShipWay, type PlannedShipWay } from './lanes';
 
 const DAY_S = 86400;
-const told = ({ system: _, pieces, route: __, docking: ___, departMoment, arriveMoment, ...way }: PlannedShipWay) => ({ ...way, departMoment: String(departMoment), arriveMoment: String(arriveMoment), pieces: pieces.map(({ kind, frame, name, t0, t1 }) => ({ kind, frame, name, fromS: t0, toS: t1 })) });
+const told = ({ system: _, pieces, route: __, docking: ___, sceneVector: ____, departMoment, arriveMoment, ...way }: PlannedShipWay) => ({ ...way, departMoment: String(departMoment), arriveMoment: String(arriveMoment), pieces: pieces.map(({ kind, frame, name, t0, t1 }) => ({ kind, frame, name, fromS: t0, toS: t1 })) });
 export function shipAsked(system: StarSystem, [from = '', to = '']: readonly string[], now: Moment, at?: Moment): Result<object, NoShipWay> {
   const way = planShipWay(wayBase('ship'), { worldId: from, kind: 'orbit' }, { worldId: to, kind: 'orbit' }, now, system);
   return way.ok ? succeeded({ ...told(way.value), ...at !== undefined && { then: shipWayAtMoment(way.value, at) } }) : way;

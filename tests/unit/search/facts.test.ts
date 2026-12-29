@@ -5,7 +5,7 @@ import type { Faces, PlaceAsked } from '../../../src/universe/address/faces';
 import { placeKey } from '../../../src/universe/address/place-key';
 import { NONE } from '../../../src/universe/common';
 import type { SystemAtMoment } from '../../../src/universe/births/types';
-import { birthSteps } from '../../../src/session/inquiry/formation';
+import { birthSteps } from '../../../src/session/inquiry/facts/formation';
 import { formatFactLines } from '../../../src/session/inquiry/cause-panel';
 import type { FactStep, Facts } from '../../../src/session/inquiry/gives';
 import inquiry from '../../../src/session/inquiry/plug';

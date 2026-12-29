@@ -5,7 +5,7 @@ import { nextTurn } from '../core/workers/turn';
 import { openCatalogue } from '../universe/catalogue';
 import type { Where } from '../names/place/where';
 import type { StarAt } from '../names/place/where';
-import type { FieldRequest, fieldService } from './field/service';
+import type { FieldRequest, addressedFieldService } from './field/service';
 import type { FieldPage } from './field/page';
 import type { AskFar } from './distance/far.worker';
 import { sameSky, NONE } from '../universe/common';
@@ -38,11 +38,11 @@ const far = (universe: number): Far | undefined => typeof Worker === 'undefined'
 const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let hunt: ReturnType<typeof scan> | undefined;
-  let pages: Promise<ReturnType<typeof fieldService>> | undefined;
+  let pages: Promise<ReturnType<typeof addressedFieldService>> | undefined;
   let changes = new UniverseChanges(), finder = new Finder(null, changes.seed, undefined, undefined, changes);
   let more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
-  return async (m: ToSearch) => {
+  const answer = async (m: ToSearch) => {
     const id = 'id' in m ? m.id : 0;
     try {
       switch (m.do) {
@@ -56,8 +56,8 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
         }
         case 'field': {
           const edits = changes;
-          pages ??= import('./field/service').then(m => m.fieldService(edits));
-          const page = (await pages)(m.request);
+          pages ??= import('./field/service').then(m => m.addressedFieldService(edits));
+          const page = await (await pages)(m.request);
           post({ id, hits: [], ...page.ok ? { page: page.value } : { error: page.error.message }, done: true });
           return;
         }
@@ -115,5 +115,12 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
         }
       }
     } catch (e) { post({ id, hits: [], done: true, error: e instanceof Error ? e.message : String(e) }); }
+  };
+  let fieldLine = Promise.resolve();
+  return (m: ToSearch) => {
+    if (m.do === 'open' || m.do === 'changes' || m.do === 'field') {
+      return fieldLine = fieldLine.then(() => answer(m));
+    }
+    return answer(m);
   };
 }

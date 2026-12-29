@@ -1,0 +1,62 @@
+import { attempt, failed, succeeded, type Result } from '../../../../core/result';
+import type { FlatFrame } from '../../frame/hosts';
+import { deviceFault, type MatterFault } from './binding.gpu';
+import { SOIL_WORDS } from './soil';
+import { packSunlight, type LitGround } from './sunlight';
+
+export class SurfacePages {
+  private pages?: GPUBuffer;
+  private light?: GPUBuffer;
+  private last?: Uint32Array;
+  private groups: LitGround[] = [];
+  constructor(private readonly device: GPUDevice) {}
+
+  get bytes() { return (this.pages?.size ?? 0) + (this.light?.size ?? 0); }
+  get buffer() { return this.pages!; }
+  get bindings() {
+    return [{ binding: 8, resource: { buffer: this.pages! } }, { binding: 9, resource: { buffer: this.light! } }];
+  }
+
+  prepare(frame: FlatFrame, groups: LitGround[], limitBytes: number): Result<number, MatterFault> {
+    const { device } = this, { soil } = frame.scene;
+    const light = packSunlight(groups, frame.reading!.soil?.batches.length ?? 0, frame.surface!, frame.material!);
+    const size = Math.max(4 * SOIL_WORDS, soil.bytes), bytes = Math.max(size, light.byteLength);
+    if (bytes > limitBytes) return failed({ kind: 'matter-limit', bytes, limitBytes });
+    this.groups = groups;
+    const written = attempt(() => {
+      const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+      const fresh = !this.pages || this.pages.size < size;
+      if (fresh) {
+        const next = device.createBuffer({ label: 'Ground pages', size, usage });
+        this.pages?.destroy();
+        this.pages = next;
+      }
+      soil.upload(device.queue, this.pages!, fresh);
+      if (!this.light || this.light.size < light.byteLength) {
+        const next = device.createBuffer({ label: 'Surface sunlight', size: Math.max(16, light.byteLength), usage });
+        this.light?.destroy();
+        this.light = next;
+        this.last = undefined;
+      }
+      const words = new Uint32Array(light.buffer);
+      if (words.length && (this.last?.length !== words.length || words.some((word, i) => word !== this.last![i]))) {
+        device.queue.writeBuffer(this.light, 0, light);
+        this.last = words;
+      }
+    }, deviceFault);
+    if (!written.ok) return written;
+    let count = 0;
+    for (const { batch } of groups) for (const range of batch.ranges) count += range.count / 3;
+    return succeeded(count);
+  }
+
+  draw(pass: GPURenderPassEncoder, debug: boolean) {
+    if (!debug) for (const { index, sky } of this.groups) if (sky.angles) pass.draw(3, 1, 0, 0x40000000 + index);
+    for (const { batch } of this.groups) pass.draw(batch.vertices, batch.pages, 0, 0x80000000 + batch.firstPage);
+  }
+
+  destroy() {
+    this.pages?.destroy();
+    this.light?.destroy();
+  }
+}

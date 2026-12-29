@@ -1,3 +1,5 @@
+import { succeeded } from '../../../../core/result';
+import type { Answer } from '../../../../universe/address/faces';
 import { direction, faceOf } from '../../../../core/math/geometry/cube';
 
 export type Dir3 = readonly [number, number, number];
@@ -96,27 +98,45 @@ export function buildBarrierGraph(
   radiusM: number,
   gridN = BARRIER_GRID,
 ): BarrierGraph {
-  const total = 6 * gridN * gridN;
-  const nb = neighborsOf(gridN);
-  const elev = new Float32Array(total);
-  const dirs: Dir3[] = new Array(total);
+  const dirs = barrierDirections(gridN);
+  return graphFrom(dirs, Float32Array.from(dirs, elevationAt), radiusM, gridN);
+}
+
+export function measuredBarriers(
+  elevationAt: (dir: Dir3, cellM: number) => Answer<number>,
+  radiusM: number,
+  gridN = BARRIER_GRID,
+  liquidSea = true,
+): Answer<BarrierGraph> {
+  const dirs = barrierDirections(gridN), elev = new Float32Array(dirs.length);
+  const cellM = 2 * radiusM / gridN;
+  for (const [index, dir] of dirs.entries()) {
+    const height = elevationAt(dir, cellM);
+    if (!height.ok) return height;
+    elev[index] = height.value;
+  }
+  return succeeded(graphFrom(dirs, elev, radiusM, gridN, liquidSea));
+}
+
+function barrierDirections(gridN: number): Dir3[] {
+  const dirs: Dir3[] = [];
   for (let face = 0; face < 6; face++) {
     for (let j = 0; j < gridN; j++) {
-      for (let i = 0; i < gridN; i++) {
-        const idx = cellIndex(gridN, face, i, j);
-        const d = cellDir(gridN, face, i, j);
-        dirs[idx] = d;
-        elev[idx] = elevationAt(d);
-      }
+      for (let i = 0; i < gridN; i++) dirs.push(cellDir(gridN, face, i, j));
     }
   }
+  return dirs;
+}
 
+function graphFrom(dirs: Dir3[], elev: Float32Array, radiusM: number, gridN: number, liquidSea = true): BarrierGraph {
+  const isSea = (index: number): boolean => liquidSea && elev[index]! < 0;
+  const total = dirs.length, nb = neighborsOf(gridN);
   const landmassOf = new Int32Array(total).fill(-1);
   let nextLandmass = 0;
   const queue = new Int32Array(total);
   for (let start = 0; start < total; start++) {
     if (landmassOf[start]! >= 0) continue;
-    const sea = elev[start]! < 0;
+    const sea = isSea(start);
     const id = nextLandmass++;
     let head = 0;
     let tail = 0;
@@ -127,7 +147,7 @@ export function buildBarrierGraph(
       for (let k = 0; k < 4; k++) {
         const nxt = nb[cur * 4 + k]!;
         if (landmassOf[nxt]! >= 0) continue;
-        if ((elev[nxt]! < 0) !== sea) continue;
+        if (isSea(nxt) !== sea) continue;
         landmassOf[nxt] = id;
         queue[tail++] = nxt;
       }
@@ -138,7 +158,7 @@ export function buildBarrierGraph(
   let nextRegion = 0;
   for (let start = 0; start < total; start++) {
     if (regionOf[start]! >= 0) continue;
-    const sea = elev[start]! < 0;
+    const sea = isSea(start);
     const high = !sea && elev[start]! >= MOUNTAIN_BARRIER_M;
     if (high) continue;
     const id = nextRegion++;
@@ -151,7 +171,7 @@ export function buildBarrierGraph(
       for (let k = 0; k < 4; k++) {
         const nxt = nb[cur * 4 + k]!;
         if (regionOf[nxt]! >= 0) continue;
-        const nSea = elev[nxt]! < 0;
+        const nSea = isSea(nxt);
         if (nSea !== sea) continue;
         if (!sea && elev[nxt]! >= MOUNTAIN_BARRIER_M) continue;
         regionOf[nxt] = id;
@@ -168,7 +188,7 @@ export function buildBarrierGraph(
       let bestElev = Infinity;
       for (let k = 0; k < 4; k++) {
         const nxt = nb[i * 4 + k]!;
-        if (regionOf[nxt]! >= 0 && elev[nxt]! >= 0 && elev[nxt]! < bestElev) {
+        if (regionOf[nxt]! >= 0 && !isSea(nxt) && elev[nxt]! < bestElev) {
           bestElev = elev[nxt]!;
           best = regionOf[nxt]!;
         }
@@ -191,7 +211,7 @@ export function buildBarrierGraph(
       const cur = queue[head++]!;
       for (let k = 0; k < 4; k++) {
         const nxt = nb[cur * 4 + k]!;
-        if (regionOf[nxt]! >= 0 || elev[nxt]! < 0) continue;
+        if (regionOf[nxt]! >= 0 || isSea(nxt)) continue;
         regionOf[nxt] = id;
         queue[tail++] = nxt;
       }
@@ -222,7 +242,7 @@ export function buildBarrierGraph(
     if (!counts[r] || Math.abs(e) > Math.abs(elev[heart[r]!]!)) heart[r] = i;
     counts[r]!++;
     regionLandmass[r] = landmassOf[i]!;
-    regionSea[r] = e < 0 ? 1 : 0;
+    regionSea[r] = Number(isSea(i));
     regionCells[r]!.push(i);
   }
 
@@ -303,7 +323,7 @@ export function buildBarrierGraph(
               seaSteps = Math.min(seaSteps, d0);
               continue;
             }
-            const nextDist = d0 + (elev[nxt]! < 0 ? 1 : 0);
+            const nextDist = d0 + (isSea(nxt) ? 1 : 0);
             if (dist[nxt]! < 0 || nextDist < dist[nxt]!) {
               dist[nxt] = nextDist;
               queue[tail++] = nxt;
@@ -346,13 +366,13 @@ export function buildBarrierGraph(
       if (sea === undefined || own.isSea === sea) return own;
       let best = -1, nearest = -2;
       for (let i = 0; i < total; i++) {
-        if (elev[i]! < 0 !== sea) continue;
+        if (isSea(i) !== sea) continue;
         const d = dirs[i]!, near = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2];
         if (near > nearest) { nearest = near; best = i; }
       }
       return best < 0 ? undefined : regions[regionOf[best]!];
     },
     barrierBetween,
-    byTheSea: region => regionCells[region]!.some(c => [0, 1, 2, 3].some(k => elev[nb[c * 4 + k]!]! < 0 !== elev[c]! < 0)),
+    byTheSea: region => regionCells[region]!.some(c => [0, 1, 2, 3].some(k => isSea(nb[c * 4 + k]!) !== isSea(c))),
   };
 }

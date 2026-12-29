@@ -2,11 +2,11 @@ import { cameraPlace } from '../../engine/render/camera/flight/state';
 import { answering } from '../../core/workers/spawn';
 import type { BareMessage, BareRequest } from '../../engine/render/frame/choice';
 import type { Jobs } from '../../engine/run/jobs/queue';
-import { litNowAt } from '../../universe/time/now';
+import { catalogueCauses, recipeNow } from '../web/recipe';
 import { NONE } from '../../universe/common';
-import { galaxiesOf } from '../../universe/census/causes';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
+import { systemFaces } from '../star-systems/births/reader';
 import { openAddress, type Destination } from './address';
 import { answerFrame } from '../frames';
 import { OpenGalaxies } from '../galaxy/galaxies';
@@ -15,13 +15,14 @@ import { BareSelection } from '../selection';
 import { OpenUniverse } from '../world';
 import { untilLoaded } from '../until-loaded';
 import { EndlessWeb, workedTiles } from '../web/stream';
+import { observerPlace, visitEpoch } from '../web/visit-clock';
 
 const MAKE_MS = 4;
 
 self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const result = await openAddress(data);
   if (!result.ok) { self.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
-  const { opened, sky, root, near, now } = result.value, how = data.how ?? NONE, causes = galaxiesOf(how);
+  const { opened, sky, root, near, now, emissionEtaMpc } = result.value, how = data.how ?? NONE, causes = catalogueCauses(how);
   const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); }, undefined, now);
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
@@ -30,7 +31,7 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const startCrew = async () => {
     const { pageCrew, NearbySystems } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);
     selection.ground = ground;
-    universe.nearby = new NearbySystems(data.seed, how);
+    universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
     galaxies.jobs = jobs;
     worlds.start();
     return jobs;
@@ -39,17 +40,21 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const universe = new OpenUniverse(web, galaxies);
   const selection = new BareSelection(undefined, worlds, undefined, universe);
   web.prime(near.key, near, now);
-  galaxies.hold(opened.frames.scene, opened.params, 0, near.key);
+  galaxies.useEpoch(now, data.mode === 'light-stopped' ? data.stoppedAt?.place : undefined);
+  galaxies.hold(opened.frames.scene, opened.params, 0, near.key, emissionEtaMpc);
 
   self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
-    const epoch = litNowAt(how, request.time);
+    const visit = visitEpoch(data, request.time);
+    if (!visit.ok) { self.postMessage({ refused: visit.error.message } satisfies BareMessage); return; }
+    const epoch = recipeNow(how, visit.value.moment);
     if (!epoch.ok) {
       web.cancelWork();
       galaxies.cancelWork();
       await answerFrame(selection, request, wake, epoch.error);
       return;
     }
-    galaxies.useEpoch(epoch.value);
+    const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
+    galaxies.useEpoch(epoch.value, observer);
     const picture = galaxyPicture(galaxies, request, request.bodies === undefined ? selection.scene : request.bodies);
     const { camera, frames } = picture.request, first = !crew;
     if (request.systemRecords?.size && !universe.charts) {

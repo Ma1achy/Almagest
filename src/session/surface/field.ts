@@ -6,7 +6,7 @@ import { surfaceFault } from '../../engine/render/matter/surface/answers';
 export const surfaceField: Field = {
   id: 'ground.surface', name: 'Surface recipe', unit: 'name', scale: 'ground', shape: 'ground',
   family: 'chemistry', range: null, colour: 'linear', finest: 'ground cell', cost: 'one surface sample',
-  state: 'not in yet', source: 'The picture face and map sampling by place are not in yet', reads: ['picture'],
+  state: 'used', source: 'Material shares at the corners of the ground mesh', reads: ['picture'],
   async from(asked, take) {
     const face = await take('picture');
     if (!face.ok) return face;

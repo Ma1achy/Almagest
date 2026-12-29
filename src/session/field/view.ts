@@ -3,7 +3,7 @@ import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
-import type { GroundBody } from '../../engine/render/level/system';
+import type { GroundBody, SystemStar } from '../../engine/render/level/system';
 import type { StarHome } from '../../engine/render/star-life/level';
 import type { Cell, Eye, World, WorldLevel } from '../../engine/render/level/world';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -14,8 +14,14 @@ import { catalogueAddress } from '../galaxy/scene';
 import type { AskField } from './ask';
 import { FieldQueue, type Want } from './queue';
 import { FieldScale, say, seenRange } from './scale';
+import type { FieldDebug } from './wire';
 import { FieldPointer } from './pointer';
 import * as draw from './draw';
+import type { UniverseChanges } from '../../names/change/updates';
+import type { Common } from '../../universe/common';
+import type { StarPlace } from '../../universe/address';
+import { placeParts } from '../../universe/address/place-key';
+import { pictureAddress } from '../inquiry/picture-address';
 import type { PatchView } from '../things/ground';
 
 type Chosen = FieldChoice['list'][number];
@@ -48,24 +54,29 @@ export function fieldPageName(field: string, node: string, part: string, depthBa
 export class FieldViews {
   private readonly queue: FieldQueue;
   private data?: BareRequest;
-  private system?: BodyScene | null;
-  private changeCount = 0;
+  private readonly systems = new Map<string, { scene: { of?: StarPlace } }>();
+  private fieldState?: FieldDebug['fieldState'];
+  private get changeCount() { return this.fieldState?.revision ?? this.changes?.version ?? 0; }
+  private get recipe() { return this.fieldState?.how ?? this.how; }
   private nodes = new Map<string, Node>();
   private patchNodes: Ground[] = [];
 
   lines: Entry[][] = [];
 
-  constructor(jobs: () => Pick<Jobs, 'request'>, ask: AskField, wake: () => void, private readonly film = false) {
+  constructor(jobs: () => Pick<Jobs, 'request'>, ask: AskField, wake: () => void, private readonly film = false,
+    private readonly changes?: UniverseChanges, private readonly how?: Common) {
     this.queue = new FieldQueue(jobs, ask, wake);
   }
 
   get waiting() { return this.queue.waiting; }
   private get choice() { return this.data?.debug.fields; }
 
-  begin(data: BareRequest, system: BodyScene | null) {
+  begin(data: BareRequest, supplied: BodyScene | null) {
     this.data = data;
-    this.system = system;
-    if (data.changeMarks !== undefined) this.changeCount = data.changeMarks.length;
+    this.systems.clear();
+    if (supplied) this.systems.set(supplied.frame.id, { scene: supplied });
+    const { fieldState } = data.debug as FieldDebug;
+    if (fieldState) this.fieldState = fieldState;
     this.nodes = new Map();
     this.patchNodes = [];
     if (!data.debug.fields) this.queue.want([]);
@@ -80,7 +91,8 @@ export class FieldViews {
       levels[name] = {
         ...level,
         here: (parent, eye) => {
-          const items = [...level.here(parent, eye)];
+          const source = name === 'systems' ? this.hearSystem(parent as SystemStar) : parent;
+          const items = [...level.here(source, eye)];
           for (const item of items) this.note(name, level, item, eye);
           return items;
         },
@@ -90,6 +102,14 @@ export class FieldViews {
       };
     }
     return { ...world, levels };
+  }
+
+  private hearSystem(parent: SystemStar): SystemStar {
+    return { ...parent, materialize: () => {
+      const read = parent.materialize();
+      if (read) this.systems.set(read.scene.frame.id, read);
+      return read;
+    } };
   }
 
   private note(level: string, of: WorldLevel<Cell>, item: Cell, eye: Eye) {
@@ -116,7 +136,14 @@ export class FieldViews {
     if (shape === 'epoch' || shape === 'web') return widest.slice(0, 1);
     if (shape === 'halo' || shape === 'disc' || shape === 'region') return widest.filter((n, i) => !i || n.radiusPx > GALAXY_PX);
     const bodies = this.bodies(), suns = bodies.filter(n => n.body.sphere.albedo === undefined);
-    if (WHOLE_SYSTEM.includes(shape)) return suns.slice(0, 1);
+    if (WHOLE_SYSTEM.includes(shape)) {
+      const systems = new Map<string, Body>();
+      for (const sun of suns) {
+        const id = sun.body.system.id, there = systems.get(id);
+        if (!there || sun.radiusPx > there.radiusPx) systems.set(id, sun);
+      }
+      return [...systems.values()];
+    }
     if (shape === 'sun') return suns;
     if (shape === 'ground') return this.patchNodes;
     const worlds = bodies.filter(n => n.body.sphere.albedo !== undefined);
@@ -125,19 +152,25 @@ export class FieldViews {
 
   private where(node: Node): FieldAddress | string {
     const { data } = this, seed = data!.seed ?? 1, ticks = String(data!.time), changes = this.changeCount;
-    const found = catalogueAddress(node.kind === 'galaxy' ? node.address : data!.address);
-    if (!found.ok) return 'not in yet: ' + found.error.kind;
-    const galaxy = found.value;
-    if (node.kind === 'galaxy') return { seed, ticks, changes, galaxy };
-    const star = this.system?.of;
-    if (!star) return 'not in yet for a system without a star of the galaxy';
-    const at = { seed, ticks, changes, galaxy, star };
-    if (node.kind === 'patch') {
-      const body = this.bodies().find(b => b.body.own?.id === node.frame);
-      return body ? { ...at, body: body.body.sphere.id } : 'not in yet: no body for this ground';
+    const at = { seed, ticks, changes, how: this.recipe };
+    const owner = node.kind === 'patch' ? this.bodies().find(b => b.body.own?.id === node.frame) : node;
+    if (!owner) return 'not in yet: no body for this ground';
+    if (owner.kind === 'galaxy') {
+      const galaxy = catalogueAddress(owner.address);
+      return galaxy.ok ? { ...at, galaxy: galaxy.value } : 'not in yet: ' + galaxy.error.kind;
     }
-    const { sphere } = node.body;
-    return sphere.albedo === undefined ? { ...at, sun: sphere.id } : { ...at, body: sphere.id };
+    const key = pictureAddress(owner.address, this.systems);
+    if (!key) return 'not in yet for a system without a catalogue place';
+    const parsed = placeParts(key);
+    if (!parsed.ok) return 'not in yet for a system without a catalogue place';
+    const { star, galaxy: galaxyKey } = parsed.value, galaxy = catalogueAddress(galaxyKey);
+    if (!galaxy.ok) return 'not in yet: ' + galaxy.error.kind;
+    const { sphere } = owner.body;
+    if (node.kind === 'patch') {
+      const { face, level, i, j } = node;
+      return { ...at, galaxy: galaxy.value, star, body: sphere.id, ground: { face, level, i, j } };
+    }
+    return { ...at, galaxy: galaxy.value, star, ...sphere.albedo === undefined ? { sun: sphere.id } : { body: sphere.id } };
   }
 
   private views(field: Chosen, node: Node, side: number): { part: string; view: FieldView }[] {
@@ -151,7 +184,7 @@ export class FieldViews {
         const halfKpc = DISC_HALF_UNITS * scene.unitPc / 1000, plane = { side, halfKpc };
         return this.choice!.layout === 'height' ? [{ part: '', view: plane }] : [{ part: '', view: plane }, { part: 'across', view: { ...plane, edge: true } }];
       }
-      case 'space': return [{ part: '', view: { side, halfM: this.reachM(), centre: { systemM: [0, 0, 0] } } }];
+      case 'space': return [{ part: '', view: { side, halfM: this.reachM((node as Body).body.system.id), centre: { systemM: [0, 0, 0] } } }];
       case 'globe': return [0, 1, 2, 3, 4, 5].map(face => ({ part: 'face' + face, view: { side, face, centre: { depthBar: this.data!.depthBar } } }));
       case 'ground': {
         const n = node as Ground, width = 2 / 2 ** n.level;
@@ -162,13 +195,16 @@ export class FieldViews {
   }
 
   // source: 1.6 times the farthest body reads well (bench, 26 Dec 2026), at least round 1 au
-  private reachM() { return 1.6 * Math.max(1.5e11, ...this.bodies().map(b => Math.hypot(...b.body.sphere.position))); }
+  private reachM(system: string) {
+    const bodies = this.bodies().filter(body => body.body.system.id === system);
+    return 1.6 * Math.max(1.5e11, ...bodies.map(body => Math.hypot(...body.body.sphere.position)));
+  }
 
   private nodePx(field: Chosen, node: Node) {
     if (node.kind === 'patch') return node.widthPx / 2;
     if (field.shape === 'web' && node.kind === 'galaxy') return node.radiusPx * WEB_HALF_MPC * 1000 / (node.at.radius * node.at.unitPc / 1000);
     if (field.shape === 'disc' && node.kind === 'galaxy') return node.radiusPx * DISC_HALF_UNITS / node.at.radius;
-    if (field.shape === 'space' && node.kind === 'body') return node.radiusPx * this.reachM() / node.body.sphere.radiusM;
+    if (field.shape === 'space' && node.kind === 'body') return node.radiusPx * this.reachM(node.body.system.id) / node.body.sphere.radiusM;
     return node.radiusPx;
   }
 
@@ -216,7 +252,7 @@ export class FieldViews {
           let step = held ? ladder.indexOf(held.side) : 0;
           if (held && held.ticks === String(data.time) && held.changes === this.changeCount && step + 1 < ladder.length && 2 * px / (held.side - 1) > CELL_PX) step++;
           const view = this.views(field, node, ladder[step]!).find(v => v.part === part)!.view;
-          wants.push({ slot, side: ladder[step]!, errorPx: 2 * px / (ladder[step]! - 1), request: { address, field: field.id, view } });
+          wants.push({ slot, side: ladder[step]!, errorPx: 2 * px / (ladder[step]! - 1), request: { address, field: field.id, view, edits: this.fieldState?.edits } });
         }
       }
     }

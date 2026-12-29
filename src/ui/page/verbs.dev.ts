@@ -1,4 +1,5 @@
 import { succeeded, type Result } from '../../core/result';
+import { selectedView } from '../../engine/render/views/view-choice.dev';
 import type { BareSteer } from '../../app/flight/steer';
 import { saysOfSave } from '../../names/saving/fault';
 import type { BareSession } from '../../session/index';
@@ -8,6 +9,7 @@ import type { Waits } from '../agent/settled.dev';
 import { changeVerb } from '../saving/changes-verbs.dev';
 import { savesOf } from '../saving/door';
 import { universesVerb } from '../universe/verb.dev';
+import { unusable } from '../../session/agent-tools/answer';
 import { usage, type Request } from '../verbs.mjs';
 import { pageVerbs, type PageHost } from './actions-verbs.dev';
 
@@ -66,9 +68,36 @@ async function universes(ask: PageAsk): Answer {
 }
 
 export async function pageVerb(name: string, ask: PageAsk): Answer {
-  const actions = pageVerbs(ask.host), action = actions[name];
-  if (action) return succeeded(await action(ask.session, ask.ask, ask.waits, ask.steer));
-  if (name === 'pixel') return import('../inspect/pixel.dev').then(m => m.inspectPixel(ask));
-  if (name === 'dump') return import('../field/dump.dev').then(m => m.dumpAsked(ask));
+  const { session, request, host, waits, steer } = ask;
+  const tools = request.visit?.tools, { args, flags } = ask.ask;
+  const [first, ...rest] = args, within = host.withinS(ask.ask);
+  if (tools) switch (name) {
+    case 'stop': return tools.hold(Number(flags.within ?? 0));
+    case 'step': return tools.step(first, rest.join(' ') || undefined);
+    case 'run': return tools.resume();
+    case 'passes': return tools.passes();
+    case 'buffer': return tools.buffer(first ?? 'list', rest.join(' '), flags);
+    case 'texture': return tools.texture(first ?? 'list', rest.join(' ') || undefined, flags);
+    case 'view': return first ? tools.view(args.join(' '), flags.within ? within : undefined) : succeeded({ view: selectedView(session) });
+    case 'doctor': return tools.doctor(args.join(' ') || undefined);
+    case 'lod': return tools.levels(first);
+    case 'debug': return tools.debug(first);
+    case 'go': return tools.travel(args, within, !flags.arrive);
+    case 'goto': return tools.travel(args, within);
+    case 'look': {
+      if (session.held && (first || flags.view)) return unusable('A frame is held. Use look alone for its picture, or run first');
+      if (first) {
+        const went = await tools.travel(args, within, !flags.arrive);
+        if (!went.ok) return went;
+      }
+      if (flags.view) {
+        const shown = await tools.view(flags.view, flags.within ? within : undefined);
+        if (!shown.ok) return shown;
+      }
+      return tools.picture(within);
+    }
+  }
+  const action = pageVerbs(host)[name];
+  if (action) return succeeded(await action(session, ask.ask, waits, steer));
   return name === 'change' ? change(ask) : name === 'universes' ? universes(ask) : history(name, ask);
 }

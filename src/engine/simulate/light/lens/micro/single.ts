@@ -1,9 +1,13 @@
-// source: microlensing study single.py, units.py (angles in Einstein radii)
-export const AU_KM = 1.495978707e8, RG_AU = 1.476625038 / AU_KM, MAS = Math.PI / 180 / 3600e3;
+import { kiloparsecM, lightSpeedMS, solarGravityM3S2 } from '../../../../../core/physics/constants';
+import type { Kiloparsecs } from '../../../../../core/units';
+
+export const MAS = Math.PI / 180 / 3600e3;
 // source: Einstein ring angular radius and projected radius in the lens plane
-export function einstein(m: number, lens: number, source: number): { mas: number; au: number } {
-  const t = Math.sqrt(4 * RG_AU / MAS * m * Math.max(1 / lens - 1 / source, 0));
-  return { mas: t, au: t * lens };
+export function einstein(massSun: number, lensKpc: Kiloparsecs, sourceKpc: Kiloparsecs): { mas: number; au: number } {
+  const inverseDistancePerM = Math.max(1 / lensKpc - 1 / sourceKpc, 0) / kiloparsecM;
+  const angleRad = Math.sqrt(4 * solarGravityM3S2 * massSun * inverseDistancePerM / (lightSpeedMS * lightSpeedMS));
+  const angleMas = angleRad / MAS;
+  return { mas: angleMas, au: angleMas * lensKpc };
 }
 export const brighter = (u: number) => (u * u + 2) / (u * Math.sqrt(u * u + 4));
 export const excess = (u: number) => { const s = u * Math.sqrt(u * u + 4); return 4 / (s * (u * u + 2 + s)); };

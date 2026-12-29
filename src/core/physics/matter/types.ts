@@ -94,6 +94,15 @@ export interface PlaceFacts {
   gravity: number;
   ground: readonly number[];
   imagined: boolean;
+  iceThicknessM?: number;
+  snowCover?: number;
+  groundShares?: readonly number[];
+  wet?: number;
+  grainM?: number;
+  roughness?: number;
+  sediment?: boolean;
+  loose?: boolean;
+  deposit?: { row: number; thicknessUm: number; share: number; living: boolean };
 }
 
 export const NO_ANSWERS: Answers = { heat: 0, water: 0, wind: 0, life: 0, touch: 0, time: 0, radiation: 0 };

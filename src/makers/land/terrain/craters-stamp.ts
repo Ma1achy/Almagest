@@ -196,3 +196,21 @@ function lostSlope(texel: number, n1: number, l: CraterLaw): number {
   }
   return s;
 }
+
+export function stampPatchCraters<T extends CraterGround>(
+  craters: Crater[],
+  p: Vector3,
+  texel: number,
+  g: T,
+  base: number,
+  stampFn: (k: Crater, d: number, along: Vector3, texel: number, g: T, base: number) => void,
+  from = -1,
+  to = 1e30,
+): void {
+  for (const k of craters) {
+    if (k.n1 <= from || k.n1 > to) continue;
+    const dx = p[0] - k.c[0], dy = p[1] - k.c[1], dz = p[2] - k.c[2];
+    const q = dx * dx + dy * dy + dz * dz;
+    if (q < REACH * REACH * k.R * k.R) stampFn(k, Math.sqrt(q), [dx, dy, dz], texel, g, base);
+  }
+}

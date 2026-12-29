@@ -12,7 +12,7 @@ import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/flow/vert
 import { burst } from '../physics/nebular/bunch';
 import { birthChance } from '../physics/nebular/census';
 import { clusterTop } from '../physics/nebular/chain';
-import { PHASE_NH } from '../physics/nebular/fields';
+import { PHASE_NH } from '../physics/nebular/regions/fields';
 import { evalBarSweptGap } from '../subsystems/galaxy-field';
 import { evalSpiralResponse } from '../subsystems/disc/stellar-response';
 import { evalDiscWarpZ } from '../subsystems/disc/warp';

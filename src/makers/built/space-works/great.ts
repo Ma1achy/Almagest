@@ -1,16 +1,17 @@
+import { workAddress } from './address';
 import { irradianceWm2, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import { byName, draw } from '../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { places, turnOf } from '../../../universe/systems/orbits/orbit';
-import { bodyOf, gravity, stars, type Body, type StarSystem, type Vector3 } from '../../../universe/systems/record';
+import { bodyOf, gravity, luminosity, stars, type Body, type StarSystem, type Vector3 } from '../../../universe/systems/record';
 import { kepler3 } from '../../../core/physics/orbits/period';
 import { COLLECTOR_KG_M2, MOVES_STAR_SHARE, POWER_PER_YEAR, type DevelopmentStepId } from '../settlements/development';
 import { swarmKelvin } from '../settlements/orbit-nets';
 import type { WorldPeopleRecord } from '../settlements/people';
 import { evaluateCivilisationAt } from '../settlements/people/evaluate';
-import type { SpaceWorkFault } from './faults';
-import { bestMaterialForTension, findMaterialById, type StructuralMaterial } from './design/materials';
+import { unavailableWorkMaterial, type SpaceWorkFault } from './faults';
+import { bestMaterialForTension, elementsProvideAtoms, findMaterialById, type StructuralMaterial } from './design/materials';
 import { atmosphericScaleHeightM, distanceFromPrimaryStarM, hillRadiusM, rocheLimitRigidM, synchronousOrbitRadiusM, systemTotalStarLuminosityW } from './orbits';
 import { makersAt, type PeopleSmallFace } from './design/people-face';
 import {
@@ -165,7 +166,9 @@ export function solveOrbitalLift(system: StarSystem, body: Body, site: Site): Re
   if (!(syncM > least && syncM < 0.45 * hillM)) return failed({ kind: 'no-synchronous-orbit', bodyId: body.id, syncRadiusM: syncM, hillRadiusM: hillM, bodyRadiusM: body.radius });
   const mu = GRAVITATIONAL_CONSTANT * body.mass, turn = FULL_TURN_RAD / Math.abs(body.day), { people, allowImagined } = site;
   const climb = (r: Metres) => mu * (1 / body.radius - 1 / r) - 0.5 * turn * turn * (r * r - body.radius * body.radius);
-  const material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun'), { workingStressPa, densityKgM3 } = material, taperTo = (r: Metres) => Math.exp(densityKgM3 * climb(r) / workingStressPa), taper = taperTo(syncM);
+  const material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun');
+  if (!material) return unavailableWorkMaterial('orbital lift', people.techLevel);
+  const { workingStressPa, densityKgM3 } = material, taperTo = (r: Metres) => Math.exp(densityKgM3 * climb(r) / workingStressPa), taper = taperTo(syncM);
   if (!(taper <= MAX_PRACTICAL_TETHER_TAPER)) {
     return failed({ kind: 'tether-tears', bodyId: body.id, taperRatio: Math.min(taper, Number.MAX_VALUE), maxTaperRatio: MAX_PRACTICAL_TETHER_TAPER, materialId: material.id, neededStrengthPa: densityKgM3 * climb(syncM) / Math.log(MAX_PRACTICAL_TETHER_TAPER) });
   }
@@ -187,6 +190,7 @@ export function solveWorldRing(system: StarSystem, body: Body, site: Site): Resu
   const { people, allowImagined } = site, radiusM = body.radius + Math.max(55 * atmosphericScaleHeightM(body), 0.03 * body.radius), longM = FULL_TURN_RAD * radiusM, pull = GRAVITATIONAL_CONSTANT * body.mass / (radiusM * radiusM);
   // source: OURS, half a tonne of casing to a metre and as much of stream; 320 W/m lost in its magnets
   const casingKgM = 500, streamKgM = 500, lostWM = 320, streamMs = Math.sqrt(pull * radiusM * (1 + casingKgM / streamKgM)), massNeededKg = longM * (casingKgM + streamKgM), material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'weld');
+  if (!material) return unavailableWorkMaterial('world ring', people.techLevel);
   return built(system, site, material, massNeededKg * BUILD_J_KG + 0.5 * longM * streamKgM * streamMs * streamMs, {
     kind: 'world-ring', name: `${body.name} ring`, hostBodyId: body.id, massNeededKg, radiusM, topRadiusM: radiusM, spanM: 2 * radiusM, fullDimmedStarlightW: 0, fullHeatOutW: longM * lostWM, wasteHeatTempK: 305,
     standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `a stream of ${Math.round(streamMs)} m/s holds a casing of ${casingKgM} kg/m that stands still` }, why: `rides on a stream ${Math.round((radiusM - body.radius) / 1000)} km up`,
@@ -196,10 +200,13 @@ export function solveWorldRing(system: StarSystem, body: Body, site: Site): Resu
 // source: Stefan-Boltzmann: a world warms as the fourth root of its light
 export function solveShadeOrMirror(system: StarSystem, body: Body, site: Site): Result<GreatWorkRecord, SpaceWorkFault> | null {
   const { people: { comfortTempRangeK: [coldK, warmK], techLevel, elements }, allowImagined } = site;
+  const star = stars(system)[0];
+  if (!star) return null;
   if (body.warmth >= coldK && body.warmth <= warmK || !(body.warmth > 0)) return null;
   const shade = body.warmth > warmK, change = Math.abs(1 - ((shade ? warmK : coldK) / body.warmth) ** 4), areaM2 = Math.PI * body.radius * body.radius * change, awayM = distanceFromPrimaryStarM(system, body);
   // source: OURS, a film of 10 g/m2 with its frame, a tenth of the light stays in it
-  const filmKgM2 = 0.01, keeps = 0.1, massNeededKg = areaM2 * filmKgM2, takenW = areaM2 * irradianceWm2(systemTotalStarLuminosityW(system), awayM), material = bestMaterialForTension(techLevel, elements, allowImagined, 'spun');
+  const filmKgM2 = 0.01, keeps = 0.1, massNeededKg = areaM2 * filmKgM2, takenW = areaM2 * irradianceWm2(luminosity(star), awayM), material = bestMaterialForTension(techLevel, elements, allowImagined, 'spun');
+  if (!material) return unavailableWorkMaterial('shade or mirror', techLevel);
   const placeM = shade ? Math.min(hillRadiusM(system, body), awayM) : synchronousOrbitRadiusM(body), wideM = Math.sqrt(areaM2 / Math.PI);
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: shade ? 'sun-shade' : 'orbital-mirror', name: `${body.name} ${shade ? 'shade' : 'mirror'}`, hostBodyId: body.id, massNeededKg, radiusM: placeM, topRadiusM: placeM + wideM, spanM: 2 * wideM, fullDimmedStarlightW: takenW, fullHeatOutW: keeps * takenW,
@@ -211,7 +218,10 @@ export function solveShadeOrMirror(system: StarSystem, body: Body, site: Site): 
 // source: a hoop that turns by itself bears rho g R (Niven 1970 and Bishop 1997 are both held to it); 4500 kg/m2 of ground and shield, NASA SP-413
 export function solveRingWorld(system: StarSystem, site: Site, radiusM: Metres, gravityMs2: number): Result<GreatWorkRecord, SpaceWorkFault> {
   const { people, allowImagined } = site, best = bestMaterialForTension(people.techLevel, people.elements, allowImagined), bears = (m: StructuralMaterial) => m.workingStressPa / (m.densityKgM3 * gravityMs2);
-  const material = allowImagined && bears(best) < radiusM ? findMaterialById('hoopstuff') ?? best : best, stressPa = material.densityKgM3 * gravityMs2 * radiusM;
+  if (!best) return unavailableWorkMaterial('ring world', people.techLevel);
+  const hoop = allowImagined && bears(best) < radiusM ? findMaterialById('hoopstuff') : undefined;
+  const material = hoop && elementsProvideAtoms(people.elements, hoop.requiredAtoms) ? hoop : best;
+  const stressPa = material.densityKgM3 * gravityMs2 * radiusM;
   if (stressPa > 0.9 * material.workingStressPa) return failed({ kind: 'material-tears-under-spin', radiusM, limitRadiusM: 0.9 * bears(material), materialId: material.id, neededStrengthPa: stressPa / 0.9 });
   const star = stars(system)[0] ?? system.bodies[0]!, lightW = systemTotalStarLuminosityW(system), wideM = 0.06 * radiusM, areaM2 = FULL_TURN_RAD * radiusM * wideM, loadKgM2 = 4500, hoopM = loadKgM2 * gravityMs2 * radiusM / (material.workingStressPa - stressPa);
   const massNeededKg = areaM2 * (loadKgM2 + hoopM * material.densityKgM3), fluxWm2 = irradianceWm2(SOLAR_LUMINOSITY_W, ASTRONOMICAL_UNIT_M), takenW = 2 * radiusM * wideM * fluxWm2;
@@ -223,17 +233,20 @@ export function solveRingWorld(system: StarSystem, site: Site, radiusM: Metres, 
 
 // source: Dyson 1960, Science 131, 1667. Every ring has a radius of its own, so none crosses another
 export function solveStellarSwarm(system: StarSystem, home: Body, record: WorldPeopleRecord, site: Site): Result<GreatWorkRecord, SpaceWorkFault> | null {
-  const { mostW = 0, startW = 0 } = record.plan.sources.find(s => s.id === 'swarmW') ?? {}, lightW = systemTotalStarLuminosityW(system), star = stars(system)[0];
+  const { mostW = 0, startW = 0 } = record.plan.sources.find(s => s.id === 'swarmW') ?? {}, star = stars(system)[0];
   if (!mostW || !star) return null;
+  const lightW = luminosity(star);
+  if (!(lightW > 0)) return null;
   const share = Math.min(1, mostW / lightW), awayM = distanceFromPrimaryStarM(system, home), shellCount = Math.round(2 + 14 * Math.sqrt(share)), sideM = 10000, areaM2 = sideM * sideM, { people, address, allowImagined } = site;
   // source: OURS, between 0.7 and 0.95 of the way to their world, clear of it
   const innerM = 0.7 * awayM, bandM = 0.25 * awayM / shellCount, own = byName(people.seed, 'community', `swarm:${star.id}`);
   const shells = Array.from({ length: shellCount }, (_, s): SwarmShellPlan => {
-    const radiusM = innerM + (s + 0.5) * bandM, ballM2 = 4 * Math.PI * radiusM * radiusM, targetCollectors = Math.max(1, Math.round(share / shellCount * ballM2 / areaM2)), ringCapacity = Math.floor(FULL_TURN_RAD * radiusM / (1.6 * sideM)), ringCount = Math.ceil(targetCollectors / ringCapacity);
+    const radiusM = innerM + (s + 0.5) * bandM, ballM2 = 4 * Math.PI * radiusM * radiusM, targetCollectors = Math.floor(share / shellCount * ballM2 / areaM2), ringCapacity = Math.floor(FULL_TURN_RAD * radiusM / (1.6 * sideM)), ringCount = Math.ceil(targetCollectors / ringCapacity);
     return { shellIndex: s, addressPrefix: `${address}/shell/${s}`, radiusM, bandM, ringCount, ringCapacity, targetCollectors, capacityCollectors: ringCount * ringCapacity, inclinationRad: (s + 0.5) / shellCount * 1.35 + 0.08 * draw(own, 'shell.inc', s), nodeRad: s * GOLDEN_RAD % FULL_TURN_RAD,
       singleCollectorAreaM2: areaM2, singleCollectorMassKg: areaM2 * COLLECTOR_KG_M2, singleCollectorPowerW: areaM2 * lightW / ballM2, equilibriumTempK: swarmKelvin(lightW * share / shellCount, share / shellCount, radiusM) };
   });
   const massNeededKg = shells.reduce((sum, s) => sum + s.targetCollectors * s.singleCollectorMassKg, 0), takenW = shells.reduce((sum, s) => sum + s.targetCollectors * s.singleCollectorPowerW, 0), material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun');
+  if (!material) return unavailableWorkMaterial('stellar swarm', people.techLevel);
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: 'stellar-swarm', name: `${star.name} swarm`, hostBodyId: star.id, massNeededKg, radiusM: shells[0]!.radiusM, topRadiusM: shells.at(-1)!.radiusM, spanM: 2 * shells.at(-1)!.radiusM, fullDimmedStarlightW: takenW, fullHeatOutW: takenW, wasteHeatTempK: shells.reduce((sum, s) => sum + s.equilibriumTempK, 0) / shellCount, swarmShells: shells,
     // source: the logistic of its people's power, till 0.999 of it stands
@@ -250,6 +263,7 @@ export function solveMovedMoon(system: StarSystem, moon: Body, targetM: Metres, 
   const { people, allowImagined } = site, parent = bodyOf(system, moon.about ?? '') ?? system.bodies[0]!, startM = moon.orbit?.a ?? targetM, rocheM = rocheLimitRigidM(parent, 2500);
   if (targetM <= 1.08 * rocheM) return failed({ kind: 'inside-roche-limit', bodyId: parent.id, orbitRadiusM: targetM, rocheRadiusM: rocheM });
   const mu = GRAVITATIONAL_CONSTANT * parent.mass, deltaVMs = Math.abs(Math.sqrt(mu / targetM) - Math.sqrt(mu / startM)), throwMs = 8000, share = 0.4, thrownKg = moon.mass * (1 - Math.exp(-deltaVMs / throwMs)), energyJ = 0.5 * thrownKg * throwMs * throwMs / share, material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'weld');
+  if (!material) return unavailableWorkMaterial('mass driver', people.techLevel);
   return built(system, site, material, energyJ, {
     kind: 'moved-moon', name: `${moon.name}, moved`, hostBodyId: moon.id, massNeededKg: thrownKg, radiusM: Math.min(startM, targetM), topRadiusM: Math.max(startM, targetM), spanM: 2 * Math.max(startM, targetM), fullDimmedStarlightW: 0, fullHeatOutW: (1 - share) * POWER_SHARE * people.totalPowerW, wasteHeatTempK: 520, initialSemiMajorAxisM: startM, targetSemiMajorAxisM: targetM,
     standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `outside ${Math.round(rocheM / 1000)} km, where it would be pulled apart` }, why: `${deltaVMs.toFixed(0)} m/s bring its ore nearer, and ${(100 * thrownKg / moon.mass).toFixed(2)} % of it is thrown for that`,
@@ -261,6 +275,7 @@ export function solveStarEngine(system: StarSystem, site: Site, share: Ratio): R
   const star = stars(system)[0] ?? system.bodies[0]!, lightW = systemTotalStarLuminosityW(system), hangsKgM2 = lightW / (2 * Math.PI * GRAVITATIONAL_CONSTANT * star.mass * LIGHT_SPEED_MS), { people, allowImagined } = site;
   if (hangsKgM2 < MIN_METALLIC_FILM_KGM2) return failed({ kind: 'statite-too-heavy', neededArealKgM2: hangsKgM2, minFilmKgM2: MIN_METALLIC_FILM_KGM2 });
   const awayM = Math.max(18 * star.radius, 0.18 * ASTRONOMICAL_UNIT_M * Math.sqrt(lightW / SOLAR_LUMINOSITY_W)), areaM2 = 4 * Math.PI * awayM * awayM * share, keeps = 0.015, massNeededKg = areaM2 * hangsKgM2, starThrustN = lightW * share * (1 - share) / LIGHT_SPEED_MS, material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun');
+  if (!material) return unavailableWorkMaterial('star engine', people.techLevel);
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: 'star-engine', name: `${star.name} engine`, hostBodyId: star.id, massNeededKg, radiusM: awayM, topRadiusM: awayM, spanM: 2 * Math.sqrt(areaM2 / Math.PI), fullDimmedStarlightW: keeps * lightW * share, fullHeatOutW: keeps * lightW * share, wasteHeatTempK: temperatureKFromFlux(keeps * lightW * share / (2 * areaM2), RADIATOR_EMISSIVITY), starThrustN,
     standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `hangs on light at ${(1000 * hangsKgM2).toFixed(2)} g/m2` }, why: `pushes ${star.name} with ${(starThrustN / star.mass).toExponential(1)} m/s2`,
@@ -348,9 +363,9 @@ export function planSystemGreatWorks(system: StarSystem, home: Body, record: Wor
   for (const [kind, step, after, solve] of wishes) {
     const at = plan.steps[step].firstReachedYears;
     if (at === null || at + after >= fall.years) continue;
-    const foundedMoment = momentAfterYears(originMoment, at + after), people = makersAt(record, foundedMoment), made = people && solve({ people, address: `${systemAddress}/great-work/${kind}`, availableMassKg: left, foundedMoment, allowImagined });
+    const foundedMoment = momentAfterYears(originMoment, at + after), people = makersAt(record, foundedMoment, system.spec.elements), made = people && solve({ people, address: workAddress(systemAddress, home.id, `${home.id}-${kind}`), availableMassKg: left, foundedMoment, allowImagined });
     if (!made) continue;
-    if (made.ok) { works.push(made.value); left -= made.value.massNeededKg; } else refusals.push({ kind, fault: made.error });
+    if (made.ok) { works.push({ ...made.value, id: `${home.id}-${kind}` }); left -= made.value.massNeededKg; } else refusals.push({ kind, fault: made.error });
   }
   return { works, refusals, remainingMassKg: left };
 }

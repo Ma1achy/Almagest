@@ -4,6 +4,20 @@ export default {
   id: 'infrastructure',
   name: 'Infrastructure',
   ticket: 'infrastructure',
+  world: { under: ['systems'], open: host => import('../../../engine/render/networks/open').then(m => m.openInfrastructure(host)) },
   onlyWith: 'peoples',
+  reads: ['peoples', 'works', 'ages', 'changes', 'networks'],
+  verbs: [{
+    name: 'infrastructure', calculates: true, words: 'summary|net [KIND]|trace NODE|cut LINK [LINK...]|close LINK|years|slots|why|trade RATION',
+    inputs: 'action input?:string', actions: { summary: [0, 0], net: [0, 1], trace: [1, 1], cut: [1], close: [1, 1], years: [0, 0], slots: [0, 0], why: [0, 0], trade: [1, 1] },
+    help: 'Read water, power and other networks at the date of the visit, inspect a cut, or close one link on this visit. Trade uses a ration in kilograms per person per day.',
+    flags: { address: 'body address', scope: 'network scope address' }, example: 'infrastructure summary',
+    answer: ask => import('../../../engine/simulate/networks/asked').then(m => m.infrastructureAsked(ask)),
+  }],
+  gives: { networks: {
+    from: ['peoples', 'works', 'ages', 'changes'],
+    open: (take, universe) => import('../../../engine/simulate/networks/face').then(m => m.openNetworks(take, universe)),
+  } },
+  changes: { closedLink: { of: 'body', name: 'Close network link', unit: 'link ID' } },
   fields: { open: () => import('../../../search/field/world/networks').then(m => m.infrastructureFields) },
 } satisfies Plug;

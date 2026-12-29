@@ -1,11 +1,11 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { moment, SECOND, steps, type Moment } from '../../universe/time/clock';
-import { stripOf, stripsFor, type Emit } from './emit';
+import { stripAt, stripOf, stripsFor, type Emit } from './emit';
 import type { Decibels, Hertz, OutputMode, Seconds, SoundScene } from './room/faces';
 import type { SoundFault } from './hear';
 import { applyPackedScene, makeMixer, mixBlock, resetMixer, setMixerClock, setMixerExposure } from './mix/mixer.hot';
 import { packSoundScene, Rows, splitMoment, type MixControls } from './mix/protocol';
-import { layStrip } from './mix/strips.hot';
+import { hasStrip, layStrip } from './mix/strips.hot';
 
 export interface Listening {
   readonly start: Moment;
@@ -24,20 +24,19 @@ export interface Listened { readonly left: Float32Array; readonly right: Float32
 
 const BLOCK = 128, AHEAD_S = 0.2;
 export function listen(sceneAt: (t: Moment) => SoundScene, { start, lengthS, emit, rateHz = 48000, output = 'headphones', fullScaleDb, held = true, controls, sceneHz = 60, pace = 1, leap }: Listening): Result<Listened, SoundFault> {
-  const mixer = makeMixer(rateHz, output), rows = new Rows(), count = Math.round(lengthS * rateHz), every = Math.max(BLOCK, Math.round(rateHz / sceneHz)), laid = new Set<string>();
+  const mixer = makeMixer(rateHz, output), rows = new Rows(), count = Math.round(lengthS * rateHz), every = Math.max(BLOCK, Math.round(rateHz / sceneHz));
   const left = new Float32Array(count), right = new Float32Array(count), leftPa = new Float32Array(count), rightPa = new Float32Array(count), blockLeft = new Float32Array(BLOCK), blockRight = new Float32Array(BLOCK);
   setMixerExposure(mixer, fullScaleDb, Number(held));
   resetMixer(mixer);
   const show = (t: Moment, sudden: number): Result<undefined, SoundFault> => {
     const scene = sceneAt(t), { scene: packed, paths } = packSoundScene(scene, rows, controls), { secLo, secMid, secHi, fracS } = splitMoment(t);
-    if (scene.medium) for (const want of stripsFor(scene.sources, paths, rows.settle(scene.sources.map(s => s.address)), t, AHEAD_S * Math.max(1, pace))) {
-      const key = `${want.row} ${want.source.address} ${want.nth}`;
-      if (laid.has(key)) continue;
+    if (scene.medium) for (const want of stripsFor(scene.sources, paths, rows.settle(scene.sources.map(s => s.address)), t, AHEAD_S * Math.max(1, pace), scene.medium)) {
+      const pos = stripAt(want.nth);
+      if (hasStrip(mixer.strips, want.row, want.owner, pos.secLo, pos.secMid, pos.secHi, pos.part)) continue;
       const strip = stripOf(emit, want, scene.medium);
       if (!strip.ok) return failed(strip.error);
       const { row, owner, part, samples } = strip.value;
       layStrip(mixer.strips, row, owner, strip.value.secLo, strip.value.secMid, strip.value.secHi, part, samples);
-      laid.add(key);
     }
     setMixerClock(mixer, secLo, secMid, secHi, fracS, pace, 1 - sudden);
     applyPackedScene(mixer, packed, sudden);
@@ -54,10 +53,12 @@ export function listen(sceneAt: (t: Moment) => SoundScene, { start, lengthS, emi
     }
     const many = Math.min(BLOCK, count - at, leapt ? BLOCK : leapAt - at);
     mixBlock(mixer, blockLeft, blockRight, many);
-    left.set(blockLeft.subarray(0, many), at);
-    right.set(blockRight.subarray(0, many), at);
-    leftPa.set(mixer.paLeft.subarray(0, many), at);
-    rightPa.set(mixer.paRight.subarray(0, many), at);
+    for (let i = 0; i < many; i++) {
+      left[at + i] = blockLeft[i]!;
+      right[at + i] = blockRight[i]!;
+      leftPa[at + i] = mixer.paLeft[i]!;
+      rightPa[at + i] = mixer.paRight[i]!;
+    }
     at += many;
     ops += mixer.opsLastBlock;
     blocks++;

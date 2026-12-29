@@ -13,6 +13,7 @@ import { FlatScene } from './scene';
 import { FlatTree } from '../volume/tree/content';
 
 export function starList(out: FlatScene, frame: number, records: Float32Array, count: number, colour: number, rows?: Uint32Array, weights?: Float32Array, start = 0) {
+  const words = out.litStars ? new Uint32Array(records.buffer, records.byteOffset, records.length) : undefined;
   out.marks.reserve(out.marks.count + count);
   for (let j = 0; j < count; j++) {
     const i = rows ? rows[j]! : start + j;
@@ -22,6 +23,7 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
     const x = records[at]! + (own ? records[q]! : 0);
     const y = records[at + 1]! + (own ? records[q + 1]! : 0);
     const z = records[at + 2]! + (own ? records[q + 2]! : 0);
+    if (words) out.spectra.put(out.marks.count, weights?.[i] ?? 1, words, i * stride);
     out.mark(frame, x, y, z, colour, 2);
   }
 }
@@ -50,7 +52,7 @@ export class FlatStars {
   private readonly reserved: number;
     readonly catalogue: number;
   private readonly order: Uint32Array;
-  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number };
+  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number; lit: boolean; from: number; to: number };
 
   constructor(scene: Frame, { data, discs, stars, order }: GalaxyMade) {
     const { params } = data.structureCtx;
@@ -79,8 +81,10 @@ export class FlatStars {
 
   drawCatalogue(out: FlatScene, frame: number, most: number) {
     const { marks } = out, { fixed, data, base, order, catalogue } = this, shown = Math.min(most, catalogue), first = marks.count;
-    if (fixed?.out === out && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
+    const from = out.spectra.count;
+    if (fixed?.out === out && fixed.lit === out.litStars && from === fixed.from && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
       marks.count = fixed.end;
+      out.spectra.count = fixed.to;
       fixed.pass = marks.pass;
       return;
     }
@@ -91,7 +95,7 @@ export class FlatStars {
       starList(out, frame, data.splats, this.rows.length, 0xffffffff, this.rows);
       starList(out, frame, base.baseStars, base.baseCount, OLD_STAR);
     }
-    this.fixed = { out, frame, first, end: marks.count, pass: marks.pass, shown };
+    this.fixed = { out, frame, first, end: marks.count, pass: marks.pass, shown, lit: out.litStars, from, to: out.spectra.count };
   }
 
   drawCell(out: FlatScene, frame: number, start: number, end: number) {

@@ -10,6 +10,8 @@ import type {
   TownWork,
 } from '../town';
 import { clampUnit, distance2M, type LocalPoint2, type Metres, type Years } from '../units';
+import { millOnStream } from './mill';
+import { streetWidths } from './traffic';
 
 export function makeRectRing(
   centreEast: Metres,
@@ -144,6 +146,7 @@ export function buildTownLayout(
   const perpNorth = cosA;
 
   const streets: TownStreet[] = [];
+  const { laneM, arterialM } = streetWidths(snapshot.movers);
   const mainHalfLenM = Math.max(95, Math.min(maxGrowthRadiusM, 95 + townAgeYears * 0.95));
 
   streets.push({
@@ -154,7 +157,7 @@ export function buildTownLayout(
       site.centre,
       [site.centre[0] + cosA * mainHalfLenM, site.centre[1] + sinA * mainHalfLenM],
     ],
-    widthM: 9.0,
+    widthM: arterialM,
     builtYear: 0,
   });
 
@@ -166,7 +169,7 @@ export function buildTownLayout(
       site.centre,
       [site.centre[0] + perpEast * (mainHalfLenM * 0.8), site.centre[1] + perpNorth * (mainHalfLenM * 0.8)],
     ],
-    widthM: 7.5,
+    widthM: arterialM,
     builtYear: 0,
   });
 
@@ -191,7 +194,7 @@ export function buildTownLayout(
           [cx, cy],
           [cx + cosA * spanM, cy + sinA * spanM],
         ],
-        widthM: phaseYear >= 420 ? 11.0 : 5.5,
+        widthM: phaseYear >= 420 ? arterialM : laneM,
         builtYear: phaseYear,
       });
     }
@@ -268,15 +271,13 @@ export function buildTownLayout(
         id: `${site.address}/street/ring-boulevard`,
         kind: 'ring-road',
         points: [...ring, ring[0]!],
-        widthM: 14,
+        widthM: arterialM,
         builtYear: wallGoneYear!,
       });
     }
   }
 
   const works: TownWork[] = [];
-  const waterMid = waterChannel.points[Math.floor(waterChannel.points.length / 2)]!;
-  const waterMidZ = waterChannel.elevationsM[Math.floor(waterChannel.elevationsM.length / 2)]!;
   works.push({
     id: `${site.address}/work/well-0`,
     kind: 'well-house',
@@ -285,16 +286,8 @@ export function buildTownLayout(
     builtYear: 0,
     why: 'central fresh water supply at town heart',
   });
-  if (townAgeYears >= 40) {
-    works.push({
-      id: `${site.address}/work/mill-1`,
-      kind: 'water-mill',
-      at: waterMid,
-      elevationM: waterMidZ,
-      builtYear: 40,
-      why: 'grain mill sited on downhill water channel',
-    });
-  }
+  const mill = townAgeYears >= 40 && site.arableHa > 0 ? millOnStream(grid, site, currentRadiusM, 40) : undefined;
+  if (mill) works.push(mill);
   if (site.isHarbour && townAgeYears >= 60) {
     works.push({
       id: `${site.address}/work/quay-1`,

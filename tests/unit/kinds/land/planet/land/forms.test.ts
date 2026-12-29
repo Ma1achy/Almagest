@@ -1,0 +1,74 @@
+import { groundFields } from '../../../../../../src/search/field/world/ground';
+import { expect, it } from 'vitest';
+import { failed, succeeded } from '../../../../../../src/core/result';
+import { WORLDS } from '../../../../../../src/makers/land/terrain/history/world';
+import { formsHere, type Causes } from '../../../../../../src/makers/land/terrain/landforms/causes';
+import type { Take } from '../../../../../../src/universe/address/faces';
+import { NONE } from '../../../../../../src/universe/common';
+import plug from '../../../../../../src/kinds/land/planet/plug';
+
+const address = '10/273/448/247/0>8/12/3/0/17>A1';
+const causes = {
+  surface: { land: { seed: 12 }, weathering: WORLDS.earth },
+  slope: 0, looseM: 1, crust: { heatWm2: 0.05, crustMyr: 400 }, water: { surfacePresent: false },
+  climate: { annualMeanKelvin: 300, annualRainMYr: 0.01, warmestMonthKelvin: 310, coldestMonthKelvin: 290,
+    soilWetness: 0, glacierIce: 0, windSpeedMS: 10 },
+  material: { minerals: { quartz: 1 }, matter: { coatShare: 1 }, ices: { shares: {} }, rock: 'sandstone', soil: { salinity: 0 } },
+} as unknown as Causes;
+
+it('requires the river to cut the height sheet and reports the depth it cut', () => {
+  expect(formsHere(causes)).toEqual([]);
+  expect(formsHere({ ...causes, slope: 2 })).toEqual([]);
+  expect(formsHere({ ...causes, slope: 2, incisionM: 90 })).toMatchObject([
+    { id: 'canyon', why: 'River cut 90 m of rock', parts: [{ name: 'river incision', heightChangeM: -90 }] },
+  ]);
+  expect(formsHere({ ...causes, incisionM: 9, flowM3S: 5,
+    water: { ...causes.water, surfacePresent: true, bodyKind: 'lake', depthM: 9 } })).toMatchObject([
+    { id: 'river valley', parts: [{ heightChangeM: -9 }] }, { id: 'river', parts: [{ dischargeM3S: 5 }] },
+  ]);
+});
+
+it('requires impact relief to report craters on an old airless ice shell', () => {
+  const cold = { ...causes, surface: { ...causes.surface, weathering: WORLDS.airless! },
+    crust: { ...causes.crust, crustMyr: 2000 },
+    climate: { ...causes.climate, annualMeanKelvin: 100 },
+    material: { ...causes.material, ices: { ...causes.material.ices, shares: {
+      waterIce: 1, co2Ice: 0, so2Ice: 0, n2Ice: 0, ch4Ice: 0, coIce: 0, nh3Ice: 0,
+    } } } };
+  expect(formsHere(cold)).toEqual([]);
+});
+
+it('reads the same causes through the plug and verb, and passes on missing climate', async () => {
+  const incised = { ...causes, incisionM: 9 };
+  const inputs: Record<string, object> = {
+    ground: { normal: [1, 0, 0], looseM: 1, heightM: 10, incisionM: 9 }, minerals: causes.material,
+    climate: causes.climate, waters: causes.water, crust: causes.crust,
+  };
+  const passage = { kind: 'arch', seed: 82, a: [1010, 24, 0], b: [1010, -24, 0], radiusM: 2 };
+  const take = (async (name: string) => {
+    if (name === 'landforms') return succeeded(await plug.gives.landforms.open(take));
+    if (!inputs[name]) return failed({ kind: 'not-in-yet', face: name, asker: 'planet' });
+    return succeeded({ of: async () => succeeded({ surface: { ...causes.surface, radiusM: 1000 },
+      passagesNear: () => succeeded([passage]), at: () => succeeded(inputs[name]) }) });
+  }) as Take;
+  const ask = { seed: 12, moment: 0n, address, take, how: NONE, args: [address, '1', '0', '0', '8'], flags: {} };
+  const verb = plug.verbs[0]!;
+  expect(await verb.answer(ask)).toEqual(succeeded(formsHere(incised)));
+  expect(await verb.answer({ ...ask, args: [address] })).toMatchObject({ ok: false, error: { kind: 'usage' } });
+  const fine = (z: string) => verb.answer({ ...ask, args: [address, '1', '0', z, '0.5'] });
+  expect(await fine('0')).toMatchObject({ ok: true, value: [{ id: 'arch', seed: 82, passage }, ...formsHere(incised)] });
+  expect(await fine('0.01')).toEqual(succeeded(formsHere(incised)));
+  inputs.ground = { ...inputs.ground, incisionM: 0 };
+  expect(await verb.answer(ask)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet', what: 'landforms on sandstone' } });
+  delete inputs.climate;
+  expect(await verb.answer(ask)).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'climate' } });
+});
+
+it('opens dated map samplers and marks only landforms available', () => {
+  const landform = groundFields.find(f => f.id === 'ground.landform')!;
+  const lift = groundFields.find(f => f.id === 'ground.lift')!;
+  expect(landform.from).toBeTypeOf('function');
+  expect(landform.state).toBe('used');
+  expect(lift.from).toBeTypeOf('function');
+  expect(lift.state).toBe('not in yet');
+});

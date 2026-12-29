@@ -8,7 +8,7 @@ import { birthplace, sceneDust } from '../../physics/gas/birthplace';
 import { carried, placeContext } from '../../physics/gas/flow/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../../physics/galaxy-model';
 import { oh12 } from '../../physics/gas/light/metallicity';
-import { freeMyr } from '../../physics/nebular/front';
+import { freeMyr } from '../../physics/nebular/regions/front';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
 import { SplatComponent } from '../../types';

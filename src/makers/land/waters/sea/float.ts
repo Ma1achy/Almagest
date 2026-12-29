@@ -49,6 +49,7 @@ export interface BuoyancyReading {
   readonly netVerticalForceN: number;
   readonly displacedVolumeM3: number;
   readonly totalMassKg: number;
+  readonly sampledSurfaceLevelM: number;
   readonly waterlineOriginHeightM: number;
   readonly draughtM: number;
   readonly freeboardM: number;
@@ -344,6 +345,7 @@ export function floatBody(record: FloatingBodyRecord, fluid: FluidAtFloat): Resu
     netVerticalForceN: buoyantLiftN - weightN,
     displacedVolumeM3,
     totalMassKg: settled.massKg,
+    sampledSurfaceLevelM: fluid.surfaceLevelM,
     waterlineOriginHeightM: fluid.surfaceLevelM - sunkM,
     draughtM: Math.min(draughtM, Math.max(fluid.depthM, draughtM)),
     freeboardM,

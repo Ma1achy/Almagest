@@ -17,12 +17,17 @@ export function ageRefusal(error: AgeFault, address: string): Result<never, Answ
     case 'beyond-law': return failed({ kind: 'outside-law', law: error.law, says: timeLimitWords(error) });
     case 'not-in-yet': return failed({ kind: 'part-not-in-yet', what: error.what });
     case 'address-not-found': return failed({ kind: 'nothing-there', address, what: error.why });
-    case 'body-not-found': return failed({ kind: 'nothing-there', address, what: `There is no body ${error.body} here` });
+    case 'body-not-found': return failed({ kind: 'nothing-there', address, what: `body ${error.body}` });
     default: return unhandled(error);
   }
 }
 
-type ResolveStar = (galaxy: Address, star: StarPlace, address: string) => Result<Spec, AnswerFault>;
+export interface StarReference {
+  readonly spec: Spec;
+  catalogueAt(moment: PlaceAsked['moment']): Promise<Result<import('./gives').CatalogueStar, AnswerFault>>;
+}
+
+type ResolveStar = (galaxy: Address, star: StarPlace) => Promise<Result<StarReference, AnswerFault>>;
 
 export function agesFace(sky: Sky, how: Common, resolveStar: ResolveStar): Face<AgeState> {
   return {
@@ -37,10 +42,15 @@ export function agesFace(sky: Sky, how: Common, resolveStar: ResolveStar): Face<
       if (!galaxy.ok) return failed({ kind: 'nothing-there', address, what: 'Choose a galaxy address' });
       const { star, body, thing } = parts.value;
       if (thing) return failed({ kind: 'part-not-in-yet', what: 'the ages of things on the ground' });
-      const source = star ? resolveStar(galaxy.value, star, address) : succeeded(undefined);
+      const source = star ? await resolveStar(galaxy.value, star) : succeeded(undefined);
       if (!source.ok) return source;
-      const age = stateAt(source.value ? { spec: source.value, body } : { sky, address: galaxy.value, how }, moment);
-      return age.ok ? succeeded(age.value) : ageRefusal(age.error, address);
+      const age = stateAt(source.value ? { spec: source.value.spec, body } : { sky, address: galaxy.value, how }, moment);
+      if (!age.ok) return ageRefusal(age.error, address);
+      if (!source.value || age.value.phase === 'not yet' || age.value.phase === 'gone') return age;
+      const catalogue = await source.value.catalogueAt(moment);
+      if (!catalogue.ok) return catalogue;
+      const ageGyr = body ? age.value.ageGyr : catalogue.value.ageGyr;
+      return succeeded({ ...age.value, ageGyr, catalogue: catalogue.value });
     },
   };
 }

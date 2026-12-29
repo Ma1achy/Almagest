@@ -1,6 +1,7 @@
-import { gravityM3KgS2, kiloparsecM } from '../../../../core/physics/constants';
-import type { GravitationalRadii, Metres, Radians, Seconds } from '../../../../core/units';
+import { kiloparsecM } from '../../../../core/physics/constants';
+import type { GravitationalRadii, Radians, Seconds } from '../../../../core/units';
 import { failed, succeeded, type Result } from '../../../../core/result';
+import { gravityRadius } from '../../../../universe/systems/stars/hole';
 // source: second-order Schwarzschild deflection term (15π/4) × (GM/(bc²))²
 import { C as C_KMS, type Lens as Field } from './mass/fields';
 import { integrate } from '../../../../core/math/integration/quadrature';
@@ -8,7 +9,7 @@ import type { RayTable } from './mass/table';
 
 export type Vector3 = [number, number, number];
 export const SHARE = .25;
-const C = C_KMS * 1e3, G = gravityM3KgS2, KPC_M = kiloparsecM, LEFT_OUT = 15 * Math.PI / 4;
+const C = C_KMS * 1e3, KPC_M = kiloparsecM, LEFT_OUT = 15 * Math.PI / 4;
 export interface Mass {
   id: string; at: Vector3;
   kg?: number;
@@ -30,8 +31,7 @@ const add = (a: Vector3, b: Vector3, k = 1): Vector3 => [a[0] + k * b[0], a[1] +
   unit = (a: Vector3) => times(a, 1 / len(a));
 const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const across = (d: Vector3): [Vector3, Vector3] => { const x = unit(cross(d, Math.abs(d[0]) < .7 ? [1, 0, 0] : [0, 1, 0])); return [x, cross(d, x)]; };
-// source: gravitational radius GM/c²
-export const gravityRadius = (kg: number): Metres => G * kg / (C * C);
+export { gravityRadius };
 export const exactWithin = (pixel: Radians): GravitationalRadii => Math.sqrt(LEFT_OUT / (SHARE * pixel));
 export const bentTo = (r: GravitationalRadii, pixel: Radians): Radians => 4 / (r * pixel);
 

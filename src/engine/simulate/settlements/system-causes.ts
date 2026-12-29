@@ -1,36 +1,58 @@
-import type { WorldCauses } from '../../../makers/built/settlements/people';
-import { AU, EARTH_KG, EARTH_M, gravity, looseMassKg, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { growthShare } from './world-ground';
+import { EARTH_KG, EARTH_M, gravity, looseMassKg, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
+import type { WorldCauses } from '../../../makers/built/settlements/people';
 
-const EARTH_LAND_M2 = 1.49e14, EARTH_AGE_GYR = 4.567;
-// source: Rogner 1997, 4.2e22 J of coal, oil and gas that can be dug; NEA & IAEA 2022, 7.9e9 kg of uranium
-const EARTH_FUEL_J = 4.2e22, EARTH_URANIUM_KG = 7.9e9;
-// source: Davies & Davies 2010, 0.087 W/m2; its fall with age after Turcotte & Schubert 2014, half in 2.5 Gyr
-const EARTH_HEAT_WM2 = 0.087, HEAT_HALVES_GYR = 2.5;
-// source: Weisskopf 1975, rock carries heights as 1/g; mean height of Earth's land 840 m
-const EARTH_RELIEF_M = 840;
-// source: OURS on the scale where Earth has 0.6
-const EARTH_ORE = 0.6;
+interface GroundTold {
+  readonly waterShare: number;
+  readonly oxygenFraction: number;
+  readonly rainMYr: number;
+  readonly woodShare: number;
+  readonly arableShare: number;
+  readonly oreRichness: number;
+  readonly resources: Pick<NonNullable<WorldCauses['gives']>, 'fossilFuelJ' | 'uraniumKg' | 'reliefM'>;
+}
 
-export interface GroundTold { readonly waterShare: number; readonly oxygenFraction: number; readonly rainMYr: number; readonly plants: boolean; readonly woods: boolean }
-
-export function causesOfBody(system: StarSystem, body: Body, address: string, universeSeed: number, told: GroundTold): WorldCauses | null {
-  if (body.kind !== 'planet' && body.kind !== 'moon' || body.make !== 'rock' && body.make !== 'sea' && body.make !== 'ice') return null;
-  const host = body.kind === 'moon' ? system.bodies.find(b => b.id === body.about) : body, suns = host?.about ? starsUnder(system, host.about) : [];
-  if (!host?.orbit || !suns.length) return null;
-  const { waterShare, oxygenFraction, rainMYr, plants, woods } = told, grows = growthShare(body.warmth, rainMYr) / 2, metals = Math.pow(10, system.spec.metals), area = 4 * Math.PI * body.radius * body.radius, landM2 = area * (1 - waterShare), g = gravity(body);
-  const others = system.bodies.filter(b => b !== body && (b.kind === 'planet' || b.kind === 'moon' || b.kind === 'dwarf'));
+export function causesFromReadings(system: StarSystem, body: Body, bodyAddress: string, universeSeed: number,
+  systemAgeGyr: number, heatFlowWm2: number, habitat: GroundTold): WorldCauses | null {
+  if (body.kind !== 'planet' && body.kind !== 'moon') return null;
+  const primary = body.kind === 'moon' ? system.bodies.find(other => other.id === body.about) : body;
+  if (!primary?.about || !primary.orbit) return null;
+  const suns = starsUnder(system, primary.about);
+  if (!suns.length) return null;
+  const { waterShare, oxygenFraction, rainMYr, woodShare, arableShare, oreRichness, resources } = habitat;
   return {
-    universeSeed, bodyAddress: address, worldSeed: worldSeed(system, body), radiusM: body.radius, gravityMs2: g, temperatureK: body.warmth, pressurePa: body.air, waterShare, rainMYr, oxygenFraction,
-    starLuminosityW: suns.reduce((sum, s) => sum + luminosity(s), 0), orbitRadiusM: host.orbit.a || AU, systemAgeGyr: system.spec.age, oreRichness: Math.min(1, EARTH_ORE * metals), woodShare: woods ? grows : 0,
-    arableShare: plants ? grows : 0,
+    universeSeed, bodyAddress, worldSeed: worldSeed(system, body), radiusM: body.radius,
+    gravityMs2: gravity(body), temperatureK: body.warmth, pressurePa: body.air, waterShare, rainMYr, oxygenFraction,
+    starLuminosityW: suns.reduce((sum, star) => sum + luminosity(star), 0),
+    orbitRadiusM: primary.orbit.a, systemAgeGyr, oreRichness, woodShare, arableShare,
     gives: {
-      fossilFuelJ: woods ? EARTH_FUEL_J * landM2 / EARTH_LAND_M2 : 0,
-      uraniumKg: EARTH_URANIUM_KG * metals * landM2 / EARTH_LAND_M2,
-      heatFlowWm2: EARTH_HEAT_WM2 * (body.mass / EARTH_KG) / (body.radius / EARTH_M) ** 2 * Math.pow(2, (EARTH_AGE_GYR - system.spec.age) / HEAT_HALVES_GYR),
-      reliefM: EARTH_RELIEF_M * 9.81 / g,
-      neighbours: others.length + system.belts.length,
+      ...resources, heatFlowWm2,
+      neighbours: system.bodies.filter(other => other !== body && (other.kind === 'planet' || other.kind === 'moon' || other.kind === 'dwarf')).length + system.belts.length,
       feedstockKg: looseMassKg(system, body),
     },
   };
+}
+
+export function causesOfBody(system: StarSystem, body: Body, address: string, universeSeed: number,
+  { waterShare, oxygenFraction, rainMYr, plants, woods }: {
+    readonly waterShare: number; readonly oxygenFraction: number; readonly rainMYr: number;
+    readonly plants: boolean; readonly woods: boolean;
+  }): WorldCauses | null {
+  if (body.make !== 'rock' && body.make !== 'sea' && body.make !== 'ice') return null;
+  const landM2 = 4 * Math.PI * body.radius * body.radius * (1 - waterShare);
+  const metals = 10 ** system.spec.metals;
+  const grows = growthShare(body.warmth, rainMYr) / 2;
+  // source: Davies & Davies 2010, 0.087 W/m²; Turcotte & Schubert 2014, half in 2.5 Gyr
+  const heatFlowWm2 = 0.087 * (body.mass / EARTH_KG) / (body.radius / EARTH_M) ** 2 * 2 ** ((4.567 - system.spec.age) / 2.5);
+  return causesFromReadings(system, body, address, universeSeed, system.spec.age, heatFlowWm2, {
+    waterShare, oxygenFraction, rainMYr, woodShare: woods ? grows : 0, arableShare: plants ? grows : 0,
+    oreRichness: Math.min(1, 0.6 * metals),
+    resources: {
+      // source: Rogner 1997 and NEA & IAEA 2022, Earth's recoverable fossil energy and uranium
+      fossilFuelJ: woods ? 4.2e22 * landM2 / 1.49e14 : 0,
+      uraniumKg: 7.9e9 * metals * landM2 / 1.49e14,
+      // source: Weisskopf 1975, relief varies as 1/g; mean Earth land elevation 840 m
+      reliefM: 840 * 9.81 / gravity(body),
+    },
+  });
 }

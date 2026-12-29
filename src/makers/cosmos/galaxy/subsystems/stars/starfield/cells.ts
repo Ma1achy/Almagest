@@ -24,7 +24,7 @@ import { SplatBufferWriter } from '../../writer';
 import { ownedByCatalogue } from '../../../scene/stellar/solar-neighbourhood';
 import { u32ToF01 } from './draws';
 import { evalLocalGalaxyDensity3D } from './sampling';
-import { EMPTY_CELL_F32, stellarAgeLogYears, writePoint } from './points';
+import { EMPTY_CELL_F32, lightOf, stellarAgeLogYears, writePoint } from './points';
 import { StarfieldModel } from './model';
 
 const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
@@ -97,7 +97,7 @@ export class StarfieldCells extends StarfieldModel {
 
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
 
-  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
+  candidates(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
 
   protected getOrGenerateOctreeCell(
     level: number,
@@ -271,7 +271,7 @@ export class StarfieldCells extends StarfieldModel {
     lums = null;
     for (let i = 0, o = 0; o < block.length; i++, o += RADIATIVE_SPLAT_3D_FLOATS) {
       const logAmp = block[o + Word.log_amp]!;
-      const lum = logAmp <= -22 ? 0 : Math.log1p(Math.exp(logAmp));
+      const lum = lightOf(logAmp);
       if (!ownedByCatalogue(block[o]!, block[o + 1]!, block[o + 2]!, lum, kpcPerUnit)) continue;
       lums ??= new Float32Array(block.length / RADIATIVE_SPLAT_3D_FLOATS);
       lums[i] = lum;

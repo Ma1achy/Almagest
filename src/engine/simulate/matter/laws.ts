@@ -52,15 +52,24 @@ fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
   for (var i = 0u; i < 5u; i++) {
     let steep = high * pow(l, -0.2);
     let f = shows(l, fp);
-    if (f > 0.0 && high > 0.0) { sum += vec4f(wave3(p / l + vec3f(f32(i) * 17.3), s + i).xyz * (steep * f), 0.0); }
+    if (f > 0.0 && high > 0.0) {
+      let wave = wave3(p / l + vec3f(f32(i) * 17.3), s + i);
+      heightM += wave.w * l * steep * f;
+      sum += vec4f(wave.xyz * (steep * f), 0.0);
+    }
     sum.w += (1.0 - f * f) * steep * steep * 1.18;
     l *= 0.3;
   }
   return sum;
 }
 
+fn ripplePhase(r: MaterialRow, q: vec2f) -> f32 {
+  return 6.2831853 * (q.x / r.own[4] + 0.9 * wave3(vec3f(q / (5.0 * r.own[4]), 0.0), r.seed + 20u).w + 0.35 * wave3(vec3f(q / (1.7 * r.own[4]), 0.0), r.seed + 21u).w);
+}
+
 struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }
-fn cells2(p: vec2f, s: u32) -> Cell {
+fn cells2(p: vec2f, s: u32) -> Cell { return spacedCells(p, s, vec2f(0.0)); }
+fn spacedCells(p: vec2f, s: u32, alignment: vec2f) -> Cell {
   let i = floor(p);
   var a = vec3f(9.0);
   var b = vec3f(9.0);
@@ -70,7 +79,9 @@ fn cells2(p: vec2f, s: u32) -> Cell {
   var other = 0u;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let h = mh(i32(i.x) + x, i32(i.y) + y, 0, s);
-    let to = vec3f(i + vec2f(f32(x), f32(y)) + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0 - p, 0.0);
+    let corner = i + vec2f(f32(x), f32(y));
+    let centre = corner + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0;
+    let to = vec3f(mix(centre, corner + 0.5, alignment) - p, 0.0);
     let d = dot(to, to);
     if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
   } }

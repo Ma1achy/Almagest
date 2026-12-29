@@ -22,6 +22,7 @@ import {
 
 export interface InfrastructureLevelContext {
   readonly bodyFrame: Frame;
+  readonly orbitFrame?: Frame;
   readonly world: WorldInfrastructure;
   readonly debug?: InfrastructureDebugView;
 }
@@ -86,7 +87,7 @@ export interface InfrastructureWorldLevels {
 }
 
 export function makeInfrastructureLevels(
-  contexts: readonly InfrastructureLevelContext[],
+  contexts: readonly InfrastructureLevelContext[] | ((parent: Cell, eye: Eye) => readonly InfrastructureLevelContext[]),
 ): InfrastructureWorldLevels {
   const itemsByLevel: Record<string, number> = {};
   let patchesEmitted = 0;
@@ -98,8 +99,9 @@ export function makeInfrastructureLevels(
   };
 
   const systemLevel: WorldLevel<InfraSystemCell, Cell> = {
-    here() {
-      return contexts.map((context): InfraSystemCell => ({
+    here(parent, eye) {
+      const ready = typeof contexts === 'function' ? contexts(parent, eye) : contexts;
+      return ready.map((context): InfraSystemCell => ({
         address: `${context.world.systemAddress}/infrastructure`,
         cellKind: 'system',
         context,
@@ -116,13 +118,13 @@ export function makeInfrastructureLevels(
       };
     },
     children(item) {
-      return item.context.world.regions.length > 0 ? ['infrastructure-world'] : [];
+      return item.context.world.regions.length > 0 ? ['infrastructure/world'] : [];
     },
     flat(item, _, scene) {
-      count('infrastructure-system');
+      count('infrastructure/system');
       const { context } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
-      const frameIndex = scene.space(context.bodyFrame);
+      const frameIndex = scene.space(context.orbitFrame ?? context.bodyFrame);
       for (const net of context.world.system.nets) {
         const solved = context.world.system.solvedByKind[net.kind];
         for (const link of net.links) {
@@ -147,14 +149,13 @@ export function makeInfrastructureLevels(
   };
 
   const worldLevel: WorldLevel<InfraWorldCell, InfraSystemCell> = {
-    here(parent) {
-      return [
-        {
-          address: `${parent.context.world.bodyAddress}/infrastructure`,
-          cellKind: 'world',
-          context: parent.context,
-        },
-      ];
+    here(parent, eye) {
+      const ready = typeof contexts === 'function' ? contexts(parent, eye) : [parent.context];
+      return ready.map(context => ({
+        address: `${context.world.bodyAddress}/infrastructure`,
+        cellKind: 'world',
+        context,
+      }));
     },
     size(item, eye) {
       const eyePos = eyeInBodyFrame(eye, item.context.bodyFrame);
@@ -167,10 +168,10 @@ export function makeInfrastructureLevels(
       };
     },
     children(item) {
-      return item.context.world.regions.length > 0 ? ['infrastructure-region'] : [];
+      return item.context.world.regions.length > 0 ? ['infrastructure/region'] : [];
     },
     flat(item, _, scene) {
-      count('infrastructure-world');
+      count('infrastructure/world');
       const { context } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
@@ -225,10 +226,10 @@ export function makeInfrastructureLevels(
       };
     },
     children(item) {
-      return item.region.towns.length > 0 ? ['infrastructure-town'] : [];
+      return item.region.towns.length > 0 ? ['infrastructure/town'] : [];
     },
     flat(item, _, scene) {
-      count('infrastructure-region');
+      count('infrastructure/region');
       const { context, region } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
@@ -270,10 +271,10 @@ export function makeInfrastructureLevels(
       };
     },
     children(item) {
-      return item.townInfra.streets.length > 0 ? ['infrastructure-street'] : [];
+      return item.townInfra.streets.length > 0 ? ['infrastructure/street'] : [];
     },
     flat(item, _, scene) {
-      count('infrastructure-town');
+      count('infrastructure/town');
       const { context, region, townInfra } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
@@ -320,7 +321,7 @@ export function makeInfrastructureLevels(
     },
     children: () => [],
     flat(item, _, scene) {
-      count('infrastructure-street');
+      count('infrastructure/street');
       const { context, region, townInfra, street } = item;
       const debug = context.debug ?? DEFAULT_DEBUG;
       const frameIndex = scene.space(context.bodyFrame);
@@ -358,13 +359,13 @@ export function makeInfrastructureLevels(
   };
 
   return {
-    roots: ['infrastructure-system'],
+    roots: ['infrastructure/system'],
     levels: {
-      'infrastructure-system': systemLevel,
-      'infrastructure-world': worldLevel,
-      'infrastructure-region': regionLevel,
-      'infrastructure-town': townLevel,
-      'infrastructure-street': streetLevel,
+      'infrastructure/system': systemLevel,
+      'infrastructure/world': worldLevel,
+      'infrastructure/region': regionLevel,
+      'infrastructure/town': townLevel,
+      'infrastructure/street': streetLevel,
     },
     costReport(): InfrastructureCostReport {
       const totalItems = Object.values(itemsByLevel).reduce((s, n) => s + n, 0);

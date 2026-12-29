@@ -1,3 +1,4 @@
+import { tangent } from '../land/ground/tangent';
 import { HEIGHT_CHANNELS } from '../../surfaces/relief/height.ts';
 import { crustT } from '../../surfaces/heat.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../terrain/planet-lava/globe.ts';
@@ -11,18 +12,21 @@ import { PAINTED, PAINT_UM } from '../land/paint';
 import { add, clamp, cross, len, sat, scale, unit } from '../../terrain/noise';
 import { HALF, DIRECTIONS, bounds, packShares, type Page } from '../land/pack';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import type { Sheet } from '../land/ground/relief';
+import { weatheredPage } from './weathered';
+import { compose } from '../land/ground/compose';
+import type { Sheet, World } from '../land/ground/relief';
 
 const RINGS = [0, 1, 3, 5, 7], WAYS = 10;
 // source: cloud/planet-land-2
 const ROUGHEST = 0.5;
 
-export function madePage(m: MadeWorld, face: number, level: number, i: number, j: number): Page {
-  if (painted(m)) return paintedPage(m, face, level, i, j);
+export function madePage(m: MadeWorld, face: number, level: number, i: number, j: number, world?: World): Page {
+  if (painted(m)) return paintedPage(m, face, level, i, j, world);
   const R = m.old.R, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = madeSheet(m, face, level, x0, y0, W, W), K = madeList(m).length, n = STORE * STORE, hot = lawOf({ made: m.kind }).hot > 0;
+  if (world) compose(world, face, level, s);
   const page: Page = { height: new Float32Array(n * 2), share: new Uint8Array(n * 4), state: new Uint8Array(n * 4), cover: new Uint8Array(n * 4), horizon: new Int8Array(HALF * HALF * DIRECTIONS),
     ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3, 4], rest: new Float32Array(K) };
-  const hidden = closed(m, face, level, i, j, s), shares = new Float64Array(n * K), sum = new Float64Array(K), alb = new Float64Array(K - 1), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y));
+  const hidden = closed(m, face, level, i, j, s, world), shares = new Float64Array(n * K), sum = new Float64Array(K), alb = new Float64Array(K - 1), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y));
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, d = onOld(at(x + 1, y + 1)), ch = s.c.subarray(o * m.channels, (o + 1) * m.channels), e = tangent(s, at, R, x + 1, y + 1);
     alb.fill(0);
@@ -38,7 +42,8 @@ export function madePage(m: MadeWorld, face: number, level: number, i: number, j
       page.cover[4 * k] = Math.round(255 * Math.sqrt(spread));
     }
   }
-  packShares(page, shares, sum);
+  if (s.skin && !hot) weatheredPage(page, s.skin, m, shares);
+  else packShares(page, shares, sum);
   return page;
 }
 
@@ -102,8 +107,10 @@ export function madeHeights(m: MadeWorld, face: number, level: number, x0: numbe
   if (siteOf(m)) return siteHeights(m, face, level, x0, y0, nx, ny);
   return painterOf(m)(m, face, level, x0, y0, nx, ny);
 }
-function paintedPage(m: MadeWorld, face: number, level: number, i: number, j: number): Page {
-  const R = m.old.R, W = STORE + 2, s = painterOf(m)(m, face, level, i * CELLS - 2, j * CELLS - 2, W, W), n = STORE * STORE, hidden = closed(m, face, level, i, j, s), hot = lawOf({ made: m.kind }).hot !== 0;
+function paintedPage(m: MadeWorld, face: number, level: number, i: number, j: number, world?: World): Page {
+  const R = m.old.R, W = STORE + 2, s = painterOf(m)(m, face, level, i * CELLS - 2, j * CELLS - 2, W, W), n = STORE * STORE, hot = lawOf({ made: m.kind }).hot !== 0;
+  if (world) compose(world, face, level, s);
+  const hidden = closed(m, face, level, i, j, s, world);
   const page: Page = { height: new Float32Array(n * 2), share: new Uint8Array(n * 4), state: new Uint8Array(n * 4), cover: new Uint8Array(n * 4), horizon: new Int8Array(HALF * HALF * DIRECTIONS),
     ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [PAINTED, 0, 0, 0, 0], rest: new Float32Array(8) };
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
@@ -116,22 +123,18 @@ function paintedPage(m: MadeWorld, face: number, level: number, i: number, j: nu
     page.state[4 * k] = 255; page.state[4 * k + 2] = Math.round(255 * (s.second?.[o] ?? 0));
     page.state[4 * k + 3] = Math.round(255 * sat(1 - (1 - hidden[k]!) * (1 - (s.crack?.[o] ?? 0) * 0.75 * (1 - mean))));
   }
+  if (s.skin && !hot) weatheredPage(page, s.skin, m);
   return page;
 }
 
-function tangent(s: Sheet, at: (x: number, y: number) => Vector3, R: number, x: number, y: number): Vector3 {
-  const p = (a: number, b: number) => scale(at(a, b), R), h = (a: number, b: number) => s.h[b * s.nx + a]!;
-  const along = add(p(x + 1, y), scale(p(x - 1, y), -1)), across = add(p(x, y + 1), scale(p(x, y - 1), -1)), a = len(along), b = len(across), c = (along[0] * across[0] + along[1] * across[1] + along[2] * across[2]) / (a * b);
-  const u = (h(x + 1, y) - h(x - 1, y)) / a, v = (h(x, y + 1) - h(x, y - 1)) / b;
-  return add(scale(along, (u - c * v) / (a * (1 - c * c))), scale(across, (v - c * u) / (b * (1 - c * c))));
-}
-function closed(m: MadeWorld, face: number, level: number, i: number, j: number, own: Sheet): Float32Array {
+function closed(m: MadeWorld, face: number, level: number, i: number, j: number, own: Sheet, world?: World): Float32Array {
   const R = m.old.R, texel = texelM(R, level), out = new Float32Array(STORE * STORE), at = (x: number, y: number) => direction(face, nodeAt(level, own.x0 + x), nodeAt(level, own.y0 + y)), half = CELLS / 2 * 2 ** level, seen = 640 * 1.8;
   const rings = RINGS.map(k => {
     const q = Math.min(k, level), a = 2 ** q;
     if (!q && !k) return { s: own, a: 1 };
     const far = Math.min(Math.min(seen, 2.5 * 4 ** (RINGS.indexOf(k)) * 1.8), CELLS / 2 * 2 ** level) / a, X0 = Math.floor(i * CELLS / a - far) - 1, Y0 = Math.floor(j * CELLS / a - far) - 1;
-    return { s: madeHeights(m, face, level - q, X0, Y0, Math.ceil((i + 1) * CELLS / a + far) + 2 - X0, Math.ceil((j + 1) * CELLS / a + far) + 2 - Y0), a };
+    const s = madeHeights(m, face, level - q, X0, Y0, Math.ceil((i + 1) * CELLS / a + far) + 2 - X0, Math.ceil((j + 1) * CELLS / a + far) + 2 - Y0);
+    return { s: world ? compose(world, face, level - q, s) : s, a };
   });
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * own.nx + x + 1, u = at(x + 1, y + 1), n = unit(add(u, scale(tangent(own, at, R, x + 1, y + 1), -1))), p = scale(u, R + own.h[o]!), e = unit(cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = cross(n, e);

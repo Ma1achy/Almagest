@@ -28,7 +28,7 @@ export interface SystemMap {
 
 export const shipId = (bodyId: string, index: number) => 'ship:' + bodyId + ':' + index;
 
-export function systemMap(s: StarSystem, moment: Moment): SystemMap {
+export function systemMap(s: StarSystem, moment: Moment, legacyCraft = true): SystemMap {
   const flip = outward(s), where = places(s, moment);
   const at = (id: string) => flip(where.get(id)!);
   const orbits: OrbitLine[] = [], ships: MapShip[] = [];
@@ -45,7 +45,7 @@ export function systemMap(s: StarSystem, moment: Moment): SystemMap {
   }
   for (const b of s.bodies) {
     if (b.orbit && b.about) orbit(b.id, b.name, b.kind, b.about, b.about, b.orbit, phaseOf(s, b.id, b.orbit, moment), periodOf(s, b.id));
-    const list = roundsOf(s, b);
+    const list = legacyCraft ? roundsOf(s, b) : [];
     for (const [i, r] of list.entries()) {
       const place = onOrbit(s, b.id, b.id, r, flip, r.kind === 'space-station' ? 'station' : 'ship');
       if (!place.ok) { noteFault(`No body '${place.error.about}' to go round.`); continue; }

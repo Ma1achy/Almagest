@@ -18,9 +18,10 @@ export interface DoctorLine {
   readonly next?: string;
 }
 
+export type DoctorAsk = Pick<VerbAsk, 'seed' | 'address' | 'moment' | 'how'>;
 export interface ToolPlug extends Plug {
   readonly verbs?: readonly ToolVerbCard[];
-  doctor?(ask: Pick<VerbAsk, 'seed' | 'address' | 'moment' | 'how'>): DoctorLine | undefined;
+  doctor?(ask: DoctorAsk, take?: VerbAsk['take']): DoctorLine | undefined | Promise<DoctorLine | undefined>;
 }
 
 export const plugs: readonly ToolPlug[] = (plugCards as readonly ToolPlug[]).map(card => {

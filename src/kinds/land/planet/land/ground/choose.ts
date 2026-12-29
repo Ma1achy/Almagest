@@ -1,3 +1,4 @@
+import { childTile } from './footprint';
 import { patchOf, reads, texelKm, type GroundView } from './ask';
 import type { Page } from '../page/index';
 import { finestLevel } from '../../../../../core/math/geometry/cube';
@@ -34,7 +35,7 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;
       const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven));
       if (first < 0) continue;
-      for (let q = 0; q < 4; q++) { const child = { ball, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
+      for (let q = 0; q < 4; q++) { const child = { ball, ...childTile(name, q) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
     }
     row = next;
   }

@@ -12,7 +12,7 @@ import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
-import { fieldService, type FieldRequest } from '../../../../src/search/field/service';
+import { addressedFieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
 import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
 import type { Page } from '../../../../src/makers/land/planet-sites/land/pack';
@@ -76,10 +76,10 @@ function world(asked: FieldRequest[], failures: string[] = []) {
     flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
-  const service = fieldService();
+  const service = addressedFieldService(session.changes);
   const views = new FieldViews(() => jobs, async request => {
     asked.push(request);
-    const reply = service(structuredClone(request));
+    const reply = await service(structuredClone(request));
     if (!reply.ok) failures.push(request.field + ': ' + reply.error.message);
     return reply;
   }, () => {});
@@ -196,5 +196,13 @@ it('takes a field of every other shape to its node and samples it without a faul
   };
   await sampled('universe.density,galaxy.stars,nebula.photons,universe.growth', false);
   await sampled('system.beltMass,system.flux,system.age', true);
+  expect(at.failures).toEqual([]);
+}, 900000);
+
+it('draws first-light microwave power opened through the light face', async () => {
+  const before = asked.length, id = 'universe.firstLightMicrowave';
+  await at.settle(id);
+  expect(asked.slice(before).some(request => request.field === id)).toBe(true);
+  expect(at.letters()).toBeGreaterThan(bare);
   expect(at.failures).toEqual([]);
 }, 900000);

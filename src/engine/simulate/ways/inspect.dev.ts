@@ -1,3 +1,4 @@
+import { wayBases } from './bases';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { wayAtMoment } from '../../../makers/built/ways/closed-form';
 import { cellTraversalSummary } from '../../../makers/built/ways/routes/cost';
@@ -41,7 +42,6 @@ function modesOf({ knots }: FoundWay): Record<string, { legs: number; distanceM:
   });
   return out;
 }
-const movesOf = ({ parts: { land, water, climb, air, burrow, space } }: WayBodyRecord) => ({ land: land.enabled, wade: water.canWade, swim: water.canSwim, climb: climb.enabled, fly: air.enabled, burrow: burrow.enabled, space: space.enabled });
 
 function onGround(ask: WayAsked, place: WayPlace): Result<object, WayFault> {
   const { source } = place, body = bodyNamed(ask.words[0] ?? 'walker', place), layer = layerOf(ask.layer), offsetFromSurfaceM = ask.heightM;
@@ -67,7 +67,7 @@ function onGround(ask: WayAsked, place: WayPlace): Result<object, WayFault> {
 }
 
 export function inspectWays(ask: WayAsked, place: WayPlace): Result<object, WayFault> {
-  if (ask.action === 'bases') return succeeded({ bases: WAY_BASE_LIST.map(b => ({ id: b.id, name: b.name, moves: movesOf(b) })) });
+  if (ask.action === 'bases') return wayBases();
   if (ask.action === 'why' || ask.action === 'find' || ask.action === 'at') return onGround(ask, place);
   return failed({ kind: 'no-such-action', action: ask.action, has: WAY_ACTIONS });
 }

@@ -1,4 +1,4 @@
-import { recovery } from '../../../src/app/recovery';
+import { recovery } from '../../../src/app/storage/recovery';
 import { vi } from 'vitest';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
 import { answer, type CrewCall } from '../../../src/engine/run/jobs/crew';

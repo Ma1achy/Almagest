@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { expect, it, vi } from 'vitest';
 import { eyeOf, holdEye, readEye } from '../../../../src/app/flight/eye';
 import { BareSteer } from '../../../../src/app/flight/steer';

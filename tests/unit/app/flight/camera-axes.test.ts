@@ -1,4 +1,4 @@
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { enterFlyFromOrbit } from '../../../../src/engine/render/camera/flight/state';

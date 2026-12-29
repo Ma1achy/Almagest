@@ -1,80 +1,89 @@
-import { convert, PC_PER_AU, type Frame } from '../../core/physics/frames/coordinates';
-import { FlatStars } from '../../engine/render/debug-picture/stars';
+import { scale } from '../../core/math/vec';
+import { BoundedMap } from '../../core/memory/cache';
+import { convert, PC_PER_AU } from '../../core/physics/frames/coordinates';
+import { attemptAsync } from '../../core/result';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { Eye } from '../../engine/render/level/world';
 import type { StarHome } from '../../engine/render/star-life/level';
-import { systemReachM } from '../../engine/simulate/worlds/system/reach';
-import { systemFrames } from '../../engine/simulate/worlds/scene';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../makers/cosmos/galaxy/types';
-import { galaxySeed } from '../../universe/address';
+import type { StarTree } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
+import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { withLife, type Common } from '../../universe/common';
 import type { StarSystem } from '../../universe/systems/record';
-import { lawsAt, nowIn } from '../../universe/time/now';
-import { addressOf } from '../galaxy/scene';
-import { held, starOf } from '../galaxy/star';
 import { SystemCharts } from '../map/charts';
-import { placed, systemFrame } from '../star-systems/scene';
-import { seedSystem } from '../star-systems/system';
+import { sayFault } from '../plug/register';
+import { systemAddress } from '../star-systems/births/address';
+import { datedReachM, systemDate, SystemScenes, type SystemDate } from '../star-systems/births/dated';
+import { SYSTEM_ANCHOR_AU } from '../star-systems/placement';
+import { DatedOvals, magnetismAt } from '../star-systems/ovals';
+import { SystemReading } from '../star-systems/births/reading';
+import { systemView } from './system-view';
 
 interface Local {
-  eta: number;
-  frame: Frame;
-  record: StarSystem;
-  charts: SystemCharts;
-  field: FlatStars;
+  readonly reading: SystemReading<SystemDate>;
+  readonly charts: SystemCharts;
+  made?: { date: SystemDate; record: StarSystem; radiusM: number };
 }
 
-// source: systemFrame in star-systems/scene, the inner 200 AU of every system
-const INNER_PC = 200 * PC_PER_AU;
-
 export class NearbySystems {
-  private previous = new Map<string, Local>();
-  private current = new Map<string, Local>();
+  private readonly trees = new BoundedMap<string, SystemReading<StarTree>>(64);
+  private readonly locals = new BoundedMap<string, Local>(256);
+  private readonly scenes = new SystemScenes();
+  private readonly ovals = new DatedOvals(asked => magnetismAt(this.take, asked), () => this.wake());
+  private readonly refused = new Set<string>();
+  private waiting = 0;
   private request!: BareRequest;
 
-  constructor(private readonly seed: number, private readonly how: Common) {}
+  constructor(private readonly take: Take, private readonly how: Common, private readonly wake: () => void) {}
 
   begin(request: BareRequest) {
     this.request = request;
-    this.previous = this.current;
-    this.current = new Map();
+    this.refused.clear();
+    this.waiting = 0;
   }
 
-  *in({ galaxy }: StarHome, eye: Eye, known: ReadonlyMap<string, unknown> | undefined, dynamicCount: number) {
-    const field = galaxy.stars;
-    if (!(field instanceof FlatStars)) return;
-    const parent = galaxy.frame, [x, y, z] = convert(eye.at, parent).offset;
-    const limit = INNER_PC * eye.focalPx / parent.unitPc;
-    const seed = galaxySeed(this.seed, addressOf(galaxy.address));
-    const now = nowIn(this.how, eye.time), how = lawsAt(this.how, now);
-    for (const block of [field.base.baseStars, field.dynamic.subarray(0, dynamicCount * stride)]) {
-      const words = new Uint32Array(block.buffer, block.byteOffset, block.length);
-      for (let i = 0; i < block.length; i += stride) {
-        const dx = block[i]! - x, dy = block[i + 1]! - y, dz = block[i + 2]! - z;
-        if (dx * dx + dy * dy + dz * dz > limit * limit) continue;
-        const point = held(block, words, i);
-        if (!point.light) continue;
-        const star = starOf(seed, field.data.structureCtx, point);
-        const key = [galaxy.address, ...star.in].join('/');
-        if (this.current.has(key)) continue;
-        let local = this.previous.get(key);
-        if (local?.field !== field || local.eta !== now.eta) {
-          const record = withLife(seedSystem({ ...star, mass: 1, star: true }, how), how);
-          const frame = systemFrame(record, parent, star.at);
-          local = { record, frame, field, eta: now.eta, charts: new SystemCharts() };
-        }
-        this.current.set(key, local);
-        const { frame, record, charts } = local;
-        if (known?.has(frame.id) || systemReachM(record) * eye.focalPx <= Math.hypot(...convert(eye.at, frame).offset)) continue;
-        charts.begin({ ...this.request, systemRecords: new Map([[frame.id, record]]) });
-        yield { charts, eye: { ...eye, frames: { scene: eye.frames.scene, known: [frame] } } };
+  get late() { return this.waiting ? [`Star systems waiting: ${this.waiting}`] : []; }
+  get faults() { return [...this.refused]; }
+
+  private async tree(asked: PlaceAsked): Promise<Answer<StarTree>> {
+    const trees = await this.take('star-tree');
+    if (!trees.ok) return trees;
+    const reply = await attemptAsync(() => trees.value.of(asked), why => ({ kind: 'not-loaded', face: 'star-tree', why: String(why) } as const));
+    return reply.ok ? reply.value : reply;
+  }
+
+  private report(answer: Answer<unknown> | undefined) {
+    if (!answer) this.waiting++;
+    else if (!answer.ok && answer.error.kind !== 'nothing-there') this.refused.add(sayFault(answer.error));
+  }
+
+  *in({ galaxy }: StarHome, eye: Eye, known: ReadonlyMap<string, unknown> | undefined) {
+    if (!galaxy.stars) return;
+    const parent = galaxy.frame, { unitPc } = parent;
+    const middlePc = scale(convert(eye.at, parent).offset, unitPc);
+    const radiusPc = SYSTEM_ANCHOR_AU * PC_PER_AU * eye.focalPx;
+    if (Math.hypot(...middlePc) > parent.radius * unitPc + radiusPc) return;
+    const trees = this.trees.getOrMake(galaxy.address, () => new SystemReading<StarTree>());
+    const tree = trees.at(eye.time, () => this.tree({ address: galaxy.address, moment: eye.time }), this.wake);
+    if (!tree?.ok) { this.report(tree); return; }
+    for (const star of tree.value.near(middlePc, radiusPc, Infinity)) {
+      const address = systemAddress(galaxy.address, star.place);
+      if (!address || known?.has(address)) continue;
+      const local = this.locals.getOrMake(address, () => ({ reading: new SystemReading(), charts: new SystemCharts() }));
+      const dated = local.reading.at(eye.time, () => systemDate(this.take, { address, moment: eye.time }), this.wake);
+      if (!dated?.ok) { this.report(dated); continue; }
+      const date = dated.value;
+      if (date.rings) this.report(date.rings);
+      if (local.made?.date !== date) {
+        const record = withLife(date.system, this.how);
+        local.made = { date, record, radiusM: datedReachM(date, record) };
       }
+      const { record, radiusM } = local.made, { charts } = local;
+      const frame = this.scenes.frame(record, parent, scale(star.atPc, 1 / unitPc), address, radiusM);
+      if (radiusM * eye.focalPx <= Math.hypot(...convert(eye.at, frame).offset)) continue;
+      charts.begin({ ...this.request, systemRecords: new Map([[frame.id, record]]) });
+      const oval = this.ovals.in(address, date.moment, answer => this.report(answer));
+      yield { charts, radiusM, eye: { ...eye, frames: { scene: eye.frames.scene, known: [frame] } }, place: () => systemView(record, frame, eye, date, oval) };
     }
   }
 
-  place(record: StarSystem, frame: Frame, eye: Eye) {
-    const scene = placed(record, frame, eye.time, convert(eye.at, frame).offset, record.bodies.length, undefined,
-      { focalPx: eye.focalPx, before: [] });
-    return { scene, frames: { scene: eye.frames.scene, known: systemFrames(scene).known } };
-  }
 }

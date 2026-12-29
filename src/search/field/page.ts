@@ -36,10 +36,10 @@ type WidthFault = { kind: 'width'; half?: number; units: string; message: string
 export type PageFault = WidthFault | PointFault | ColourFault | UnknownField
   | { kind: 'side'; side: number; message: string } | { kind: 'face'; face: number; message: string }
   | { kind: 'face width'; half: number; message: string };
-export function fieldPage(host: FieldHost, id: string, view: FieldView): Result<FieldPage, PageFault> {
+export function fieldPage(host: FieldHost, id: string, view: FieldView, opened?: Field): Result<FieldPage, PageFault> {
   const found = lookupField(id);
   if (!found.ok) return found;
-  const field = found.value, { side, centre = {}, face = 0 } = view;
+  const field = opened ?? found.value, { side, centre = {}, face = 0 } = view;
   if (!Number.isInteger(side) || side < 2 || side > 65) return failed({ kind: 'side', side, message: 'Use 2 to 65 nodes per side' });
   if (!Number.isInteger(face) || face < 0 || face > 5) return failed({ kind: 'face', face, message: 'Use a cube face from 0 to 5' });
   const checked = checkPoint(host, centre);
@@ -148,9 +148,9 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView): Result<
   if (invalid) return invalid;
   const colours = colourSamples(field, samples, view.limits, field.mix && mixes);
   if (!colours.ok) return colours;
-  const pointer = view.pointer && fieldAnswer(host, id, view.pointer);
+  const pointer = view.pointer && fieldAnswer(host, id, view.pointer, field);
   if (pointer && !pointer.ok) return pointer;
-  const eye = view.eye && fieldAnswer(host, id, view.eye);
+  const eye = view.eye && fieldAnswer(host, id, view.eye, field);
   if (eye && !eye.ok) return eye;
   return succeeded({
     field: id, shape: field.shape, unit: field.unit, state: field.state, geometry, positionUnit: unit,

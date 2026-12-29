@@ -1,0 +1,45 @@
+import type { Frame } from '../../../../core/physics/frames/coordinates';
+import type { Answer } from '../../../../universe/address/faces';
+import type { LitBrick } from './samples';
+import type { FlatTree } from '../tree/content';
+import type { VtSlot } from '../tree/slots';
+import { packSlotWord, VtNodeWord } from '../layout';
+
+export type VolumeStore = Pick<FlatTree, 'tree' | 'res' | 'frames'>;
+
+export class CloudSlots {
+  private readonly systems: { store: VolumeStore; system: number }[] = [];
+  private readonly leased: { store: VolumeStore; slot: VtSlot }[] = [];
+  private readonly hosts = new Map<string, VolumeStore>();
+
+  join(address: string, store: VolumeStore) { this.hosts.set(address, store); }
+  at(address: string) { return this.hosts.get(address); }
+
+  hold(store: VolumeStore, system: number, frame: Frame) {
+    store.frames[system] = frame;
+    this.systems.push({ store, system });
+  }
+
+  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<LitBrick>) {
+    const slot = store.res.pool.alloc('dust', false);
+    const result = fill(slot?.slot);
+    if (slot) {
+      if (result.ok && result.value.layers.length) {
+        store.tree.setWord(node, VtNodeWord.dust, packSlotWord(slot.slot, { resident: true }));
+        this.leased.push({ store, slot });
+      } else store.res.pool.free(slot);
+    }
+    return result;
+  }
+
+  clear() {
+    for (const { store, slot } of this.leased) store.res.pool.free(slot);
+    for (const { store, system } of this.systems.reverse()) {
+      store.res.drop(system);
+      store.tree.removeSystem(system);
+      store.frames.pop();
+    }
+    this.leased.length = this.systems.length = 0;
+    this.hosts.clear();
+  }
+}

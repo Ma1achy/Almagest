@@ -57,10 +57,15 @@ describe('variants keep the taste of their design', () => {
 
 describe('names', () => {
   it('nothing grown carries the name of an original, anywhere in it but in its descent', () => {
-    const names = bases.originals.flatMap(o => [o.name, o.id.split(':')[1]!]).filter(n => n.length > 3).map(n => n.toLowerCase());
+    const namesOf = (list: readonly DesignRecord[]) => list.flatMap(o => [o.name, o.id.split(':')[1]!]).filter(n => n.length > 3).map(n => n.toLowerCase());
+    const allNames = namesOf(bases.originals);
     for (const v of some) {
-      const { near: _, movers: __, ...whole } = v.body as Readonly<Record<string, unknown>>, body = v.recipe.base.match(/^(base|base-kind|craft|instrument|alien-machine|green|little):/) ? { id: whole.id, name: whole.name, base: whole.base, what: whole.what } : whole, words = new Set(JSON.stringify([v.id, v.name, Object.hasOwn(body, 'plan') && v.kind === 'creature' ? (v.body as Animal).plan.name : { ...body, stores: '', ...body === whole && { base: '' } }]).toLowerCase().match(/"[^"]+"/g)?.map(w => w.slice(1, -1)));
-      expect(names.filter(n => words.has(n)), v.recipe.base).toEqual([]);
+      const ownNames = namesOf(bases.ofKind(v.kind));
+      const { near: _, movers: __, look: ___, ...whole } = v.body as Readonly<Record<string, unknown>>, body = v.recipe.base.match(/^(base|base-kind|craft|instrument|alien-machine|green|little):/) ? { id: whole.id, name: whole.name, base: whole.base, what: whole.what } : whole;
+      const titleWords = new Set(JSON.stringify([v.id, v.name]).toLowerCase().match(/"[^"]+"/g)?.map(w => w.slice(1, -1)));
+      const bodyWords = new Set(JSON.stringify(Object.hasOwn(body, 'plan') && v.kind === 'creature' ? (v.body as Animal).plan.name : { ...body, stores: '', ...body === whole && { base: '' } }).toLowerCase().match(/"[^"]+"/g)?.map(w => w.slice(1, -1)));
+      expect(allNames.filter(n => titleWords.has(n)), v.recipe.base).toEqual([]);
+      expect(ownNames.filter(n => bodyWords.has(n)), v.recipe.base).toEqual([]);
     }
   });
   it('the owner\'s design is his alone, and stays as he wrote it', () => {

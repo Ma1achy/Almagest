@@ -17,7 +17,7 @@ export function catalogueGalaxyLaws({ seed, how }: UniverseAsked): Face<GalaxyLa
       if (design) return succeeded(openGalaxyLaws(design));
 
       const at = catalogueAddress(address);
-      if (!at.ok) return failed({ kind: 'nothing-there', address, what: 'No galaxy with that name or address' });
+      if (!at.ok) return failed({ kind: 'nothing-there', address, what: 'galaxy with that name or address' });
       const now = nowAt(how, moment);
       if (!now.ok) return failed({ kind: 'outside-law', law: 'galaxy-evolution', says: timeLimitWords(now.error) });
       const found = sky.recordNow(at.value, now.value.eta);

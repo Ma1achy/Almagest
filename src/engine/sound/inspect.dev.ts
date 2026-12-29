@@ -3,6 +3,7 @@ import { stream } from '../../core/stream';
 import { BAND_HZ } from '../../makers/shared/sound/wave/bands';
 import { CROWDS, crowdOf, type CrowdName } from '../../makers/shared/sound/crowds';
 import { renderFarSum, sumOf, type HeardApart } from '../../makers/shared/sound/far-sum';
+import { listed } from '../../makers/shared/sound/events';
 import { LAWS } from '../../makers/shared/sound/laws';
 import type { Numbers } from '../../makers/shared/sound/making';
 import { referencePa, type SoundMedium } from '../../makers/shared/sound/wave/medium';
@@ -15,15 +16,16 @@ import { wavOf } from '../../makers/shared/sound/wav.dev';
 import type { Moment } from '../../universe/time/clock';
 import { AS_IT_LIES } from '../simulate/matter/surface/solid';
 import { emit, powerOf } from './emit';
-import type { SoundScene } from './room/faces';
+import type { SoundMake, SoundScene } from './room/faces';
 import { hear, solidsFor, soundNamed, type SoundFault } from './hear';
 import { heardNow } from './heard-now';
 import { listen } from './listen';
 import { gasMedium } from './medium';
 import { hearRoom, type HeardRoom } from './room';
+import { thunderAudition } from './thunder.dev';
 import { MEDIUM_NAMES, mediumNamed, type NoSuchMedium } from './medium/media';
 
-export interface SoundAsk { readonly action: string; readonly names: readonly string[]; readonly start: Moment; readonly seconds: number; readonly seed: number; readonly causes: Numbers; readonly stuffs: Readonly<Record<string, string>>; readonly wet: number; readonly gravityMs2?: number; readonly medium?: string; readonly many: number }
+export interface SoundAsk { readonly action: string; readonly names: readonly string[]; readonly start?: Moment; readonly seconds: number; readonly seed: number; readonly causes: Numbers; readonly stuffs: Readonly<Record<string, string>>; readonly wet: number; readonly gravityMs2?: number; readonly medium?: string; readonly many: number }
 export interface NoSuchAction { readonly kind: 'no-such-action'; readonly action: string; readonly has: readonly string[] }
 export interface NoSuchCrowd { readonly kind: 'no-such-crowd'; readonly name: string; readonly has: readonly string[] }
 type Fault = SoundFault | NoSuchMedium | NothingShared | HeardApart | NoSuchAction | NoSuchCrowd;
@@ -42,7 +44,10 @@ function told({ pressurePa, atM, wayIncluded }: Heard, reference: number): Playe
 function play(record: SoundRecord, ask: SoundAsk): Result<Played, Fault> {
   const place = around(ask, record);
   if (!place.ok) return place;
-  const heard = hear(record, { seed: ask.seed, start: ask.start, count: Math.round(ask.seconds * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: ask.causes, stuffs: ask.stuffs }, { ...place.value, ground: { ...AS_IT_LIES, wet: ask.wet }, gravityMs2: ask.gravityMs2 });
+  const preview = thunderAudition(record, ask.causes, place.value.outside, ask.seed);
+  if (!preview.ok) return preview;
+  const audition = ask.start === undefined ? preview.value : undefined;
+  const heard = hear(record, { seed: ask.seed, start: ask.start ?? audition?.start ?? 0n, events: audition && listed(audition.events), count: Math.round(ask.seconds * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: ask.causes, stuffs: ask.stuffs }, { ...place.value, ground: { ...AS_IT_LIES, wet: ask.wet }, gravityMs2: ask.gravityMs2 });
   return heard.ok ? succeeded({ sound: record.id, medium: record.insideHull ? CABIN : ask.medium ?? record.medium, ...told(heard.value, referencePa(place.value.outside)) }) : heard;
 }
 function explain(record: SoundRecord, ask: SoundAsk): Result<object, Fault> {
@@ -56,7 +61,7 @@ function far(ask: SoundAsk): Result<Played, Fault> {
   if (!medium.ok) return medium;
   const sum = sumOf<SoundFault>(crowdOf(name, ask.many, SOUND_RECORDS), ask.seed, SAMPLE_RATE_HZ, (member, seed, lengthS) => hear(member.record, { seed, start: 0n, count: Math.round(lengthS * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: member.causes }, { outside: medium.value }));
   if (!sum.ok) return sum;
-  return succeeded({ crowd: sum.value.id, members: sum.value.count, medium: ask.medium ?? CABIN, ...told(renderFarSum(sum.value, stream(ask.seed, 'sound.crowd'), ask.start, Math.round(ask.seconds * SAMPLE_RATE_HZ), SAMPLE_RATE_HZ), referencePa(medium.value)) });
+  return succeeded({ crowd: sum.value.id, members: sum.value.count, medium: ask.medium ?? CABIN, ...told(renderFarSum(sum.value, stream(ask.seed, 'sound.crowd'), ask.start ?? 0n, Math.round(ask.seconds * SAMPLE_RATE_HZ), SAMPLE_RATE_HZ), referencePa(medium.value)) });
 }
 
 // source: PRIOR: a room of 10 by 7 by 4 m in brick, boards and plaster, at 20 C.
@@ -67,16 +72,41 @@ function roomed({ causes, stuffs, seed, wet }: SoundAsk, gives?: Parameters<type
   if (small) return failed({ kind: 'cause-outside-range', record: 'room', cause: small[0], value: small[1], min: 1, max: 200 });
   return hearRoom({ ...ROOM, ...causes, ...stuffs }, ROOM_AIR, seed, { ...AS_IT_LIES, wet }, gives);
 }
-export function sceneInRoom(ask: SoundAsk): Result<SoundScene, Fault> {
-  const make = { law: ask.names[0] ?? '', numbers: {}, seed: ask.seed }, power = powerOf(make, gasMedium(ROOM_AIR)!);
+export function sceneInRoom(ask: SoundAsk): Result<SoundScene & { readonly start: Moment }, Fault> {
+  const record = soundNamed(ask.names[0] ?? '');
+  if (!record.ok) return record;
+  const medium = gasMedium(ROOM_AIR)!;
+  const ground = { ...AS_IT_LIES, wet: ask.wet };
+  const roomStuffs: Record<string, string> = {}, sourceStuffs: Record<string, string> = {};
+  for (const [slot, stuff] of Object.entries(ask.stuffs)) {
+    if (Object.hasOwn(ROOM, slot)) roomStuffs[slot] = stuff;
+    if (Object.hasOwn(record.value.stuffs ?? {}, slot)) sourceStuffs[slot] = stuff;
+    else if (!Object.hasOwn(ROOM, slot))
+      return failed({ kind: 'no-such-slot', record: record.value.id, slot, has: [...Object.keys(ROOM), ...Object.keys(record.value.stuffs ?? {})] });
+  }
+  const floor = roomStuffs.floor ?? ROOM.floor;
+  if (Object.hasOwn(record.value.stuffs ?? {}, 'ground')) sourceStuffs.ground ??= floor;
+  if (Object.hasOwn(record.value.stuffs ?? {}, 'floor')) sourceStuffs.floor ??= floor;
+  const roomCauses: Record<string, number> = {}, numbers: Record<string, number> = {};
+  for (const [name, value] of Object.entries(ask.causes)) {
+    const target = Object.hasOwn(ROOM, name) ? roomCauses : numbers;
+    target[name] = value;
+  }
+  const preview = thunderAudition(record.value, numbers, medium, ask.seed);
+  if (!preview.ok) return preview;
+  const make: SoundMake = { law: record.value.id, numbers, seed: ask.seed, stuffs: sourceStuffs, ground, gravityMs2: ask.gravityMs2 };
+  const power = powerOf({ ...make, events: preview.value?.events }, medium, preview.value?.start);
   if (!power.ok) return power;
-  const heard = roomed(ask, { make, power: power.value });
-  return heard.ok ? succeeded({ sources: heard.value.solved.heard, paths: heard.value.solved.paths, tail: heard.value.solved.tail, ears: heard.value.ears, medium: gasMedium(ROOM_AIR) }) : heard;
+  if (ask.start === undefined && preview.value) make.events = preview.value.events;
+  const heard = roomed({ ...ask, stuffs: roomStuffs, causes: roomCauses }, { make, power: power.value });
+  if (!heard.ok) return heard;
+  const { solved, ears } = heard.value;
+  return succeeded({ sources: solved.heard, paths: solved.paths, tail: solved.tail, ears, medium, start: ask.start ?? preview.value?.start ?? 0n });
 }
 function twoEars(ask: SoundAsk): Result<Played, Fault> {
   const scene = sceneInRoom(ask);
   if (!scene.ok) return scene;
-  const heard = listen(() => scene.value, { start: ask.start, lengthS: ask.seconds, emit, fullScaleDb: 94 });
+  const heard = listen(() => scene.value, { start: scene.value.start, lengthS: ask.seconds, emit, fullScaleDb: 94 });
   if (!heard.ok) return heard;
   const { leftPa, rightPa, voices, opsPerBlock } = heard.value, { bytes, fullScalePa } = wavOf([leftPa, rightPa], SAMPLE_RATE_HZ);
   return succeeded({ ...heardNow(scene.value), voices, opsPerBlock: Math.round(opsPerBlock), sampleRateHz: SAMPLE_RATE_HZ, fullScalePa, wavBytes: bytes });

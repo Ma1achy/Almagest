@@ -7,6 +7,7 @@ import { dryGas } from '../../../universe/systems/air/atmosphere';
 import { condensation } from '../../../universe/systems/orbits/condensation';
 import { EARTH_KG, SUN_K, SUN_KG, bodyOf, gravity, luminosity, ownSeed, starsUnder, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { unit } from '../terrain/noise';
+import type { CrustPlace } from '../planet-sites/living/gives';
 import { inventoryOfMix, type MineralMix } from './catalogue';
 import { airSeaAtMoment, type AirSeaState, type ChemistryTimeError } from './chemistry-time';
 import type { SoilOptics } from './optics';
@@ -40,6 +41,12 @@ export interface GroundCauses {
   readonly ice: number;
 }
 export type GroundAt = (dir: readonly [number, number, number]) => GroundCauses | undefined;
+export type CrustAt = (dir: readonly [number, number, number]) => CrustPlace | undefined;
+export interface HostMagnetism {
+  readonly dipoleSurfaceT: number;
+  readonly orbitRadii: number;
+  readonly beltDoseSvYr?: number;
+}
 
 export interface LithologyUnit {
   readonly id: string;
@@ -75,6 +82,7 @@ export interface WorldMineralProfile {
   readonly heatAxis: readonly [number, number, number];
   readonly hostGiantDipoleT: number;
   readonly hostOrbitRadii: number;
+  readonly hostBeltDoseSvYr?: number;
 }
 
 // source: total solar irradiance, IAU 2015 resolution B3, W/m^2
@@ -176,9 +184,11 @@ export interface ProfileAsk {
   readonly body: Body;
   readonly moment: Moment;
   readonly groundAt?: GroundAt;
+  readonly crustAt?: CrustAt;
+  readonly hostMagnetism?: HostMagnetism;
 }
 
-export function buildWorldProfile({ system, body, moment, groundAt }: ProfileAsk): Result<WorldMineralProfile, ChemistryTimeError> {
+export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hostMagnetism }: ProfileAsk): Result<WorldMineralProfile, ChemistryTimeError> {
   const seed = ownSeed(system, body), chain = worldSeed(system, body), recordAgeGyr = system.spec.age;
   const { mix } = body, made = inventoriesWithoutMix(body, system.spec.elements ?? solar);
   const crustNow = mix?.layers.crust ?? made.crust, mantle = mix?.layers.mantle ?? made.mantle, waterShare = mix?.water ?? made.waterShare;
@@ -222,7 +232,7 @@ export function buildWorldProfile({ system, body, moment, groundAt }: ProfileAsk
   const areaShares = new Array<number>(blueprints.length).fill(0);
   SPHERE_QUADRATURE.forEach((dir, i) => {
     const depth = envelope ? (i + 0.5) / SPHERE_QUADRATURE.length : 0;
-    const weights = rawProvinceWeights(regime, seed, heatAxis, dir, depth, groundAt?.(dir));
+    const weights = rawProvinceWeights(regime, seed, heatAxis, dir, depth, groundAt?.(dir), crustAt?.(dir));
     for (let u = 0; u < areaShares.length; u++) areaShares[u] = areaShares[u]! + weights[u]! / SPHERE_QUADRATURE.length;
   });
   const balanced = balanceUnitInventories(blueprints.map(bp => inventoryOfMix(bp.template)), areaShares, crust);
@@ -233,9 +243,7 @@ export function buildWorldProfile({ system, body, moment, groundAt }: ProfileAsk
     areaShare: areaShares[index]!,
   }));
 
-  // source: surface dipole of Jupiter, 4.2e-4 T, growing as the root of mass (prior), and of Neptune, 3.5e-5 T (Connerney 1993)
   const giant = body !== host && (host.make === 'giant' || host.make === 'neptune');
-  const hostGiantDipoleT = !giant ? 0 : host.make === 'giant' ? 4.2e-4 * Math.sqrt(host.mass / 1.898e27) : 3.5e-5;
 
   return succeeded({
     bodyId: body.id,
@@ -256,7 +264,8 @@ export function buildWorldProfile({ system, body, moment, groundAt }: ProfileAsk
     units,
     airSea,
     heatAxis,
-    hostGiantDipoleT,
-    hostOrbitRadii: giant ? body.orbit!.a / host.radius : 0,
+    hostGiantDipoleT: hostMagnetism?.dipoleSurfaceT ?? 0,
+    hostOrbitRadii: hostMagnetism?.orbitRadii ?? (giant && body.orbit ? body.orbit.a / host.radius : 0),
+    ...hostMagnetism?.beltDoseSvYr !== undefined && { hostBeltDoseSvYr: hostMagnetism.beltDoseSvYr },
   });
 }

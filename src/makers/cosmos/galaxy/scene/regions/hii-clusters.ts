@@ -5,11 +5,11 @@ import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import { fastField } from '../../physics/dust/fast-field';
 import { birthColumn, drawnGas, gather, type Gather } from '../../physics/gas/gather';
 import type { Drawn } from '../../physics/dust/gamer';
-import { boundEddy, LARSON_KMS } from '../../physics/nebular/stir';
+import { boundEddy, LARSON_KMS } from '../../physics/nebular/regions/stir';
 import { random } from '../../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { denseO3, gridLogU, nebularLines, stromgrenLogU } from '../../physics/gas/light/nebula';
-import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/leaks';
+import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/regions/leaks';
 import { PC_CM } from '../../physics/gas/light/ionisation';
 import { params as gasParams } from '../../physics/data/params';
 import {
@@ -22,7 +22,7 @@ import {
   type FrontPast,
   type GasDensity,
   freeMyr,
-} from '../../physics/nebular/front';
+} from '../../physics/nebular/regions/front';
 import { dispersionH2, dispersionHI, verticalAt } from '../../physics/gas/flow/vertical';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
@@ -47,7 +47,7 @@ export const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 // source: ESTIMATE, bowls not balls
 const OFFSET = 1;
 
-export { leakedPhotons, regionPhotons } from '../../physics/nebular/leaks';
+export { leakedPhotons, regionPhotons } from '../../physics/nebular/regions/leaks';
 
 /**
  * Share of a region's volume its ionised gas fills. Dense gas is as dense in small regions as in wide ones, so it falls

@@ -5,8 +5,10 @@ import { treeOf } from '../parsed.mjs';
 const entry = 'src/app/main.ts';
 const base = ['index.html', entry, 'src/engine/render/frame/world.ts', 'src/engine/render/frame/render.gpu.ts', 'src/session/selection.ts', 'src/engine/render/debug-picture/pass.gpu.ts'];
 
+const matterFamily = /^src\/engine\/simulate\/matter\/families\/[^/]+\.wgsl$/;
+
 function photographic(file) {
-  if (file.endsWith('.wgsl')) return !/^src\/(?:core\/|engine\/render\/(?:debug-picture|views|matter)\/|engine\/render\/shaders\/srgb\.wgsl$)/.test(file);
+  if (file.endsWith('.wgsl')) return !matterFamily.test(file) && !/^src\/(?:core\/|engine\/render\/(?:debug-picture|views|matter)\/|engine\/render\/shaders\/srgb\.wgsl$)/.test(file);
   return /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/cosmos\/galaxy\/spectrum\/film-device/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
@@ -23,7 +25,7 @@ function onlyTypes(node) {
 
 /** The plain files of the kinds: what the world knows of them. */
 export const worldFiles = files => [...files.keys()].filter(file => /^src\/kinds\/(?:[\w-]+\/){2}(?:(?:register-)?world|thing-jobs)\.ts$/.test(file));
-export const drawing = file => file.endsWith('.wgsl') || file.endsWith('.gpu.ts') || photographic(file);
+export const drawing = file => (file.endsWith('.wgsl') && !matterFamily.test(file)) || file.endsWith('.gpu.ts') || photographic(file);
 
 export function bareImports(files, imports, resolved, from = base, forbidden = photographic, rule = 'bare') {
   const pending = from.filter(file => files.has(file)), seen = new Set(), violations = [];

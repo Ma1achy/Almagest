@@ -1,7 +1,51 @@
-import type { Answer, Box } from '../../../../universe/address/faces';
+import type { Vector3 } from '../../../../core/math/vec';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import type { Incident } from '../../../../makers/shared/light/gives';
+import type { Answer, Box, Spot } from '../../../../universe/address/faces';
 
-export interface CloudBrick { readonly cells: readonly [number, number, number]; readonly waterKgM3: Float32Array; readonly iceShare: Float32Array }
-export interface Clouds { brick(box: Box, cellM: number): Answer<CloudBrick> }
+export interface AtmosphericBox extends Box {
+  readonly radiusM?: number;
+  readonly giant?: boolean;
+}
+
+export interface CloudBrick {
+  readonly cells: readonly [number, number, number];
+  readonly waterKgM3: Float32Array;
+  readonly iceShare: Float32Array;
+  readonly extinctionPerKm: Float32Array;
+  readonly dustOpticalDepth: Float32Array;
+  readonly rainPerKm: Float32Array;
+  readonly radiusUm: Float32Array;
+  readonly refractiveIndex: Float32Array;
+  readonly cover: Float32Array;
+}
+
+export type Medium = { readonly [K in Exclude<keyof CloudBrick, 'cells'>]: number };
+
+export interface CloudLight extends Incident {
+  readonly surroundings?: { groundNmgy: Vector3 };
+  readonly internalNmgySr?: Vector3;
+  readonly echoes?: number;
+}
+
+export interface CloudColumn {
+  readonly surfaceReflection?: number;
+  readonly up: Vector3;
+  readonly surfaceM: number;
+  readonly topM: number;
+  readonly cellM: number;
+  readonly boundariesM: readonly number[];
+  floorM?(spot: Spot): Answer<number>;
+  nearby?(spot: Spot): Answer<CloudColumn>;
+  empty?(lowM: number, highM: number): boolean;
+  sample(lowM: number, highM: number, direction?: Vector3, widthM?: number): Medium;
+  incident(heightM: number, bands: Bands, eyeM?: Vector3): Answer<CloudLight>;
+}
+
+export interface Clouds {
+  brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
+  column(spot: Spot): Answer<CloudColumn>;
+}
 
 declare module '../../../../universe/address/faces' {
   interface Faces { readonly clouds: Face<Clouds> }

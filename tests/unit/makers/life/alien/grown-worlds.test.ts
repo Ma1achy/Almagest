@@ -4,7 +4,7 @@ import { fieldsWith, groundOfCell } from '../../../../../src/engine/run/fields/n
 import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/run/things/place';
 import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { WANTS } from '../../../../../src/makers/life/flora/places/place';
-import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf } from '../../../../../src/makers/life/flora/sites/grown';
+import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf, growthOf } from '../../../../../src/makers/life/flora/sites/grown';
 import { SPECIES } from '../../../../../src/makers/life/flora/growth/species';
 import { faceOf, texelM } from '../../../../../src/core/math/geometry/cube';
 import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
@@ -80,4 +80,16 @@ describe('the kinds ask the world and not a name', () => {
     expect(near.names[0]).toBe(PAINTED); const seen = Array.from({ length: near.share.length / 4 }, (_, k) => [0, 1, 2].map(c => (near.share[4 * k + c]! / 255) ** 2)); expect(seen.every(v => v.every(x => x > 0.002 && x < 0.9))).toBe(true); const heights = (p: typeof near) => p.height.filter((_, k) => k % 2 === 0); expect(heights(near)).toEqual(heights(page(0.4, false)));
     expect(near.cover).toEqual(page(0.4, false).cover); expect(near.cover.some(v => v > 0)).toBe(true);
   });
+});
+
+it('keeps dated growth distinct on the same terrain and has no terrestrial plants before their era', () => {
+  const { face, h } = spots.get('mild')!;
+  const recent = growthOf(living);
+  const young = growthOf({ ...living, planet: { ...planet, age: 1.5 } });
+  const patch = new Ground(young, face, level);
+  expect(young).not.toBe(recent);
+  expect(HERBS.some(id => recent.thrive(id, h, 1) > 0)).toBe(true);
+  expect(HERBS.every(id => young.thrive(id, h, 1) === 0)).toBe(true);
+  expect([...patch.trees(h.x, h.y, h.x + 60, h.y + 60)]).toHaveLength(0);
+  expect(patch.open(h.x, h.y)).toBe(1);
 });

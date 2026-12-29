@@ -5,17 +5,17 @@ import { attemptAsync } from '../../core/result';
 import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
-import { plugs } from '../../session/plug/cards';
 import type { Live } from '../../session/plug/contract';
 import type { AgentRequest } from '../../session/agent-tools/visit';
 import type { MeasureRequest } from '../../session/profile/measure';
-import { facesFor } from '../../session/plug/faces';
 import { isOn, sayFault, verbNamed, viewNamed } from '../../session/plug/register';
 import type { BareSteer } from '../../app/flight/steer';
 import * as moves from '../flight/moves.dev';
 import { settled, settledOrFail, turnOf, type Waits } from './settled.dev';
 import { keep } from './history.dev';
 import { agentVisit } from './tools.dev';
+import { addressOfVisit } from '../../session/inquiry/visit-address';
+import { commandVisit } from './visit.dev';
 import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
 import { askApart } from './apart.dev';
@@ -105,7 +105,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
   };
 }
 
-const pageHost = { frameCounts, placeOf, showView, withinS, lateMs };
+const pageHost = { frameCounts, placeOf, withinS, lateMs };
 
 async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, steer: Steers) {
   const { name, args, flags } = ask;
@@ -113,12 +113,14 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = obs ? commonIn(obs) : NONE, { plug, card } = found;
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
-  const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: placeOf(session).address,
-    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, { seed, how })(plug),
+  const faces = await session.faces();
+  const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
+    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(plug),
+    visit: commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
-  const told = await (card.calculates && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
+  const told = await (card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 

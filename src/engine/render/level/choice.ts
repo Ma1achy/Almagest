@@ -336,17 +336,22 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
       const id = chosenIds[c]!;
       const item = pool.items[id]!;
       const level = pool.levels[id]!;
-      const spaces = out.spaces.length;
+      const spaces = out.spaces.length, spectra = out.spectra.count;
       for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
       try {
         const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
         if (late) for (const name of late) reading.late.push(level + ' ' + name);
       } catch (error) {
         out.spaces.length = spaces;
+        out.spectra.discardAfter(spectra);
         for (let i = 0; i < groups.length; i++) groups[i]!.discardAfter(before[i]!);
         fault(reading, level, item, error);
       }
-      reading.made?.push({ level, address: item.address, ends: groups.map(rows => rows.count) });
+      if (reading.made) {
+        const page = item.picturePage?.();
+        reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),
+          ...item.picturePage && (page ? { page } : { pendingGround: true }) });
+      }
     }
   } finally {
     pool.release();

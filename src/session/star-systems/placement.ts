@@ -12,11 +12,24 @@ export function outward(s: StarSystem): (v: readonly number[]) => Vector3 {
   return v => { const x = v[0]!, y = -v[1]!, z = v[2]!; return [cn * x - sn * ct * y + sn * st * z, sn * x + cn * ct * y - cn * st * z, st * y + ct * z]; };
 }
 
-export function systemFrame(s: StarSystem, scene: Frame, offset: Vector3, id = `system-${s.spec.seed}`): Frame {
-  return recordSystem(childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) }), s);
+export const SYSTEM_ANCHOR_AU = 200;
+
+export function systemAnchor(scene: Frame, offset: Vector3, id: string, reachM = 0): Frame {
+  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(SYSTEM_ANCHOR_AU * AU_M, reachM) });
+}
+
+export function systemFrame(s: StarSystem, scene: Frame, offset: Vector3, id = `system-${s.spec.seed}`, branchReachM = 0): Frame {
+  const reachM = Math.max(branchReachM, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0));
+  return recordSystem(systemAnchor(scene, offset, id, reachM), s);
 }
 
 export type Axes = [Vector3, Vector3, Vector3];
+
+export const orbitAxesInScene = (flip: SceneOrbits['flip']): Axes => [flip([1, 0, 0]), flip([0, 1, 0]), flip([0, 0, 1])];
+
+export function orbitFrame(frame: Frame, axes: Axes): Frame {
+  return childFrame(frame, { id: `${frame.id}/orbits`, kind: 'system', unitPc: frame.unitPc, rotation: axes.flat() });
+}
 
 export function sceneOrbits(system: StarSystem, moment: Moment) {
   const flip = outward(system), where = places(system, moment);

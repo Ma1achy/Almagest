@@ -1,8 +1,10 @@
+import type { VisitTools } from '../agent-tools/controls';
 import type { ViewCard } from '../../core/plugs/views';
 import type { Result } from '../../core/result';
 import type { CameraState } from '../../engine/render/camera/flight/state';
 import type { FlatFrame, Host, HostName } from '../../engine/render/frame/hosts';
 import type { Lease } from '../../engine/render/gpu/context.gpu';
+import type { PictureVisit } from '../../names/picture/gives';
 import type { ChangeValue } from '../../names/change/record';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
@@ -32,11 +34,13 @@ export interface Live {
   inquire(question: Inquiry): Promise<PictureReply>;
 }
 export interface Visit {
+  readonly tools?: VisitTools;
+  readonly pictures?: PictureVisit;
   camera(): CameraState;
   look(camera: CameraState): void;
   setMoment(moment: Moment): void;
   go(address: string): Promise<Answer<void>>;
-  change(address: string, key: string, value: ChangeValue): Answer<void>;
+  change(address: string, key: string, value: ChangeValue): Promise<Answer<void>>;
 }
 export interface VerbAsk {
   readonly live?: Live;
@@ -77,6 +81,7 @@ export interface Change {
   readonly unit: string;
   readonly range?: readonly [number, number];
 }
+export type Changes = Readonly<Record<string, Change>>;
 export interface JobPlug {
   readonly fallback?: boolean;
   readonly topics?: readonly string[];
@@ -98,6 +103,6 @@ export interface Plug {
   readonly fields?: { readonly science?: Science; readonly order?: number; open(): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];
   readonly verbs?: readonly VerbCard[];
-  readonly changes?: Readonly<Record<string, Change>>;
+  readonly changes?: Changes | (() => Promise<Changes>);
   readonly jobs?: (() => Promise<readonly JobSource[]>) | JobPlug;
 }

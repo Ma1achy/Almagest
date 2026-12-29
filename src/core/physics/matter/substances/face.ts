@@ -8,7 +8,11 @@ import { PLANT_STUFF_SEEDS } from './tables/plant';
 
 export interface StuffFault { readonly kind: 'unknown-stuff'; readonly id: string }
 
-const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS];
+const bulkIce = BASE_STUFF_SEEDS.find(seed => seed.id === 'clear ice') ?? broken('Give the ice crystal its bulk ice record');
+// source: Beer limit for the crystal between explicitly modelled inclusions in the ice family
+const crystalIce = { ...bulkIce, id: 'bubble-free ice', scatterPerM: 0,
+  opticsSource: bulkIce.opticsSource + ' Crystal between inclusions, no volume scattering.' };
+const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce];
 
 const ROWS: ReadonlyMap<string, number> = new Map(SEEDS.map(({ id }, row) => [id, row]));
 if (ROWS.size !== SEEDS.length) broken('two stuffs of one name');

@@ -4,6 +4,8 @@ export default {
   id: 'world-climate',
   name: 'Climate',
   ticket: 'climate',
+  reads: ['planet'],
+  gives: { climate: { from: ['planet'], open: async take => (await import('./face')).climateFrom(take) } },
   fields: { open: () => import('./fields').then(m => m.climateFields) },
   verbs: [{
     name: 'climate', calculates: true, words: 'LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'climate 10 20', needs: 'a visited star (go star)', options: ['kind'],

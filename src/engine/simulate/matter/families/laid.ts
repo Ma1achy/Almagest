@@ -4,33 +4,37 @@ import type { Family, Vector3 } from '../../../../core/physics/matter/types';
 
 export const courses: Family = {
   id: 'courses',
-  numbers: ['spread of shade', 'tilt of a face', 'worn border of a piece m', 'uneven outline m', 'longest bump m', 'share of pits', 'pit m'],
+  numbers: ['spread of shade', 'tilt of a face', 'worn border of a piece m', 'uneven outline m', 'longest bump m', 'share of pits', 'pit m', 'upturn at shrinking edges'],
   wgsl: /* wgsl */`
 fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
   let at = flat_of(p, n);
+  let pieces = repeatLayer(r, 0u);
+  var section: Section;
+  let scattered = select(r.form == 3u, pieces.pattern == 0.0, pieces.spacingM > 0.0);
   let l = max(r.piece.x, 1e-3);
   let h = max(r.piece.y, 1e-3);
   let joint = clamp(r.piece.w, 0.0, 0.4 * min(l, h));
   let f = shows(min(l, h), fp);
+  let area = select(f, grainVisible(sqrt(l * h), fp), pieces.spacingM > 0.0);
   let mean = one_of(r.share, 3u, 0.0, 0.0);
   // Area of the joints, of straight courses and of rubble.
-  var gap = select(1.0 - (1.0 - joint / l) * (1.0 - joint / h), min(1.0, 1.9 * joint / min(l, h)), r.form == 3u);
+  var gap = select(1.0 - (1.0 - joint / l) * (1.0 - joint / h), min(1.0, 1.9 * joint / min(l, h)), scattered);
   var made = mean;
   var grey = 1.0;
   var slope = vec3f(0.0);
   var own = vec3f(0.0);
   let bevel = clamp(r.own[2], 0.0, 0.3 * min(l, h));
   let deep = 0.7 * r.piece.z / max(r.piece.z + joint, 1e-5);
-  if (f > 0.0) {
+  if (area > 0.0) {
     var q = at.q;
-    if (r.own[3] > 0.0) { let w = wave3(p * (2.2 / h), r.seed + 2u); q += w.xy * (0.4 * r.own[3]); }
+    if (r.own[3] > 0.0) { let w = wave3(p * (2.2 / h), r.seed + 2u); q += w.xy * ((1.0 - pieces.regularity) * 0.4 * r.own[3]); }
     var id = 0u;
     var d = 0.0;
     var worn = vec2f(0.0);
     let ease_in = bevel + 0.5 * fp;
     let round = 0.8 * bevel / (ease_in + 1e-6);
-    if (r.form == 3u) {
+    if (scattered) {
       let k = cells2(q / vec2f(l, h), r.seed);
       id = k.id;
       d = k.edge * min(l, h);
@@ -40,10 +44,10 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
       let row = mh(i32(j), 5, 0, r.seed);
       var x = q.x / l;
       if (r.form == 0u) { x += 0.5 * (j - 2.0 * floor(0.5 * j)); }
-      if (r.form == 1u) { x += mr(row, 0); }
+      if (r.form == 1u) { x += (1.0 - pieces.regularity) * mr(row, 0); }
       let i = floor(x + 0.5);
       var border = i;
-      if (r.form == 1u) { border += 0.6 * (mr(mh(i32(i), i32(j), 1, r.seed), 0) - 0.5); }
+      if (r.form == 1u) { border += select(0.6, pieces.sizeSpread * (1.0 - pieces.regularity), pieces.spacingM > 0.0) * (mr(mh(i32(i), i32(j), 1, r.seed), 0) - 0.5); }
       id = mh(select(i32(i), i32(i) - 1, x < border), i32(j), 2, r.seed);
       let dx = (x - border) * l;
       let y = q.y - j * h;
@@ -52,22 +56,42 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
       worn = vec2f(sign(dx), sign(dy)) * (round * (1.0 - smoothstep(vec2f(0.0), vec2f(ease_in), abs(vec2f(dx, dy)) - 0.5 * joint)));
     }
     gap = mix(gap, line_of(d, joint, fp), f);
-    made = one_of(r.share, 3u, mr(id, 1), f);
-    grey += r.own[0] * (2.0 * mr(id, 2) - 1.0) * f;
+    if (r.layers > 0u && bevel > 0.0) {
+      // source: integral of the smoothstep edge bevel. Shrinkage lifts the edges of drying plates.
+      let t = clamp((d - 0.5 * joint) / ease_in, 0.0, 1.0);
+      let lip = 1.0 - 2.0 * r.own[7];
+      heightM -= lip * (1.0 - gap) * round * ease_in * (0.5 - t + t*t*t*(1.0 - 0.5*t)) * f;
+      worn *= lip;
+    }
+    made = one_of(r.share, 3u, mr(id, 1), area);
+    let mineral = one_of(r.share, 3u, mr(id, 1), 1.0);
+    let parent = parentRock(r, mineral);
+    section = Section(parent, id, (1.0 - gap) * area, mineral, p - n * gap * r.piece.z, min(l, h), c.age * r.ages.x);
+    grey += select(r.own[0], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 2) - 1.0) * f;
     own = vec3f(mr(id, 5), mr(id, 6), mr(id, 7));
     let lean = vec2f(mr(id, 3), mr(id, 4)) - 0.5;
     let s = worn + lean * (2.0 * r.own[1]);
     slope = (at.u * s.x + at.v * s.y) * f;
   }
-  let pit = patches(p + own, max(r.own[6], 1e-3), r.own[5], fp, r.seed + 6u);
+  let pore = patches_of(p + own, max(r.own[6], 1e-3), r.own[5], 0.03, fp, r.seed + 6u);
+  let pit = pore.w;
   // Each piece has a face of its own.
   let b = bumps(p + own * 3.0, r.relief, max(r.own[4], 1e-3), fp, r.seed + 9u);
+  heightM -= gap * r.piece.z;
+  if (pit > 0.0 && r.own[6] > 0.0) {
+    // source: opening at the face of a pore, limited by the rim width from patches_of and local wear
+    let rimM = 0.03 * r.own[6];
+    let brokenFace = wave3((p + own) / r.own[6], r.seed + 7u).w;
+    let depthM = min(r.relief, rimM) * smoothstep(-1.0, 1.0, brokenFace);
+    heightM -= (1.0 - gap) * pit * depthM;
+    if (r.layers > 0u) { slope -= pore.xyz * (depthM / rimM); }
+  }
   m.share = mix(made, slot(r, 3u), gap);
   m.n = bend(n, b.xyz + slope * (1.0 - gap));
   m.rough = lose(r.rough, b.w + (1.0 - f * f) * (0.667 * r.own[1] * r.own[1] + 0.5 * bevel / min(l, h)));
   m.shade = mix(grey, 1.0, gap) * (1.0 - 0.15 * pit);
   m.open = (1.0 - deep * gap) * (1.0 - 0.5 * pit);
-  return m;
+  return throughRock(section, m, at, n, fp, c);
 }
 `,
   twin(r, p, n, fp) {
@@ -137,22 +161,44 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   }
   // Seen along the board a ring is as wide as the saw cut it aslant.
   let slant = heart - vec2f(y - 0.5 * h, 0.0);
-  let f = shows(ring * min(length(slant) / max(abs(slant.x), 1e-5), 12.0), fp);
+  let along = select(at.u, at.v, stands);
+  let across = select(at.v, at.u, stands);
+  let annual = wave3(vec3f(q.x * 1.4 + own.x, q.y * 6.0, 0.0), r.seed + 1u);
+  let radial = -slant.x / max(length(slant), 1e-6);
+  // source: the gradient of radius on the saw plane, including the curvature of the trunk and variation in annual growth
+  let rings = wave3(vec3f(length(slant) / ring, 0, 0), id);
+  let spread = repeatLayer(r, 0u).sizeSpread;
+  let gradient = vec2f(0.0, radial * (1.0 + spread * rings.x)) + 0.012 * annual.xy * vec2f(1.4, 6.0);
+  let acrossM = pixelSpanM(along * gradient.x + across * gradient.y, fp);
+  var f = shows(ring * min(length(slant) / max(abs(slant.x), 1e-5), 12.0), fp);
+  if (r.layers > 0u) { f = shows(ring, max(acrossM, fp / 12.0)); }
   if (f > 0.0) {
-    let sway = wave3(vec3f(q.x * 1.4, q.y * 6.0, 0.0) + own, r.seed + 1u).w;
-    let d = length(vec2f(y - 0.5 * h, 0.0) - heart) + sway * 0.012 + bulge;
+    let d = length(slant) + annual.w * 0.012 + bulge + spread * ring * rings.w;
     let t = d / ring;
     let phase = t - floor(t);
     late = mix(late, smoothstep(0.55, 0.95, phase) * (1.0 - smoothstep(0.95, 1.0, phase)), f);
+    heightM -= (1.0 - gap) * 0.5 * years * f * ring * cos(6.2831853 * phase) / 6.2831853;
     ridge = 0.5 * years * f * sin(6.2831853 * phase) * sign(-slant.x);
   }
   let wood = mix(mix(slot(r, 0u), slot(r, 1u), late), slot(r, 2u), knot);
   m.share = mix(wood, slot(r, 3u), gap);
   let fibre = max(r.own[3], 1e-4);
-  let ff = shows(fibre, fp);
+  let ff = shows(fibre, pixelSpanM(across, fp));
   var g = vec2f(0.0);
-  if (ff > 0.0) { g.y = wave3(vec3f(q.x / (30.0 * fibre), q.y / fibre, 0.0) + own, r.seed + 3u).y * r.own[4] * ff; }
-  g.y += ridge + 2.0 * r.own[2] * (mr(id, 4) - 0.5) * fh;
+  if (ff > 0.0) {
+    let strand = wave3(vec3f(q.x / (30.0 * fibre), q.y / fibre, 0.0) + own, r.seed + 3u);
+    g.y = strand.y * r.own[4] * ff;
+    if (r.layers > 0u) {
+      // source: open vessels in early wood, stretched along the same fibres
+      let opening = max(0.0, -strand.w) * (1.0 - late) * (1.0 - knot) * ff;
+      heightM -= (1.0 - gap) * fibre * opening * opening;
+      g += vec2f(strand.x / 30.0, strand.y) * (2.0 * opening * (1.0 - late) * (1.0 - knot) * ff);
+    }
+    heightM += (1.0 - gap) * strand.w * fibre * r.own[4] * ff;
+  }
+  heightM += (1.0 - gap) * (y - 0.5 * h) * 2.0 * r.own[2] * (mr(id, 4) - 0.5) * fh - gap * r.piece.z;
+  g += select(vec2f(0, ridge), gradient * (ridge * sign(-slant.x)), r.layers > 0u);
+  g.y += 2.0 * r.own[2] * (mr(id, 4) - 0.5) * fh;
   let s = select(g, g.yx, stands);
   let b = bumps(p, r.relief, 0.3, fp, r.seed + 9u);
   m.n = bend(n, b.xyz + (at.u * s.x + at.v * s.y) * (1.0 - gap));

@@ -1,6 +1,7 @@
 import { selectArchitectureWay } from './architecture-ways';
 import type { CivilisationSnapshot, WorldPeopleRecord } from './people';
 import type { SettlementSite } from './siting/sites';
+import type { ForagingCamp } from './siting/foraging';
 import type { RegionGrid } from './siting/terrain';
 import { buildTownLayout } from './town/layout';
 import { buildTownPlotsAndBlocks } from './town/plots';
@@ -135,6 +136,7 @@ export interface TownPlan {
   readonly works: readonly TownWork[];
   readonly blocks: readonly TownBlockSummary[];
   readonly plots: readonly TownPlot[];
+  readonly camp?: ForagingCamp;
   readonly reasons: readonly string[];
 }
 
@@ -146,6 +148,16 @@ export function buildTownAt(
   queryMoment: Moment = snapshot.moment,
 ): TownPlan {
   const townAgeYears = Math.max(0, snapshot.elapsedYears - site.foundedYear);
+  if (site.camp) {
+    return {
+      address: site.address, siteSeed: site.siteSeed, centre: site.centre, baseElevationM: site.elevationM,
+      foundedYear: site.foundedYear, queryMoment, townAgeYears, targetPopulationCount: site.populationCount,
+      totalResidents: site.populationCount, totalFootprintM2: 0, radiusM: site.camp.radiusM, camp: site.camp,
+      streets: [], squares: [], wall: null, works: [], blocks: [], plots: [],
+      waterChannel: { id: `${site.address}/water-channel`, points: [], elevationsM: [], widthM: 0 },
+      reasons: [site.why, 'shelter and hearth geometry are not in yet'],
+    };
+  }
   const layout = buildTownLayout(site, grid, peopleRecord, snapshot, townAgeYears);
   const craftMean =
     (snapshot.craft.wood + snapshot.craft.stone + snapshot.craft.brick + snapshot.craft.iron + snapshot.craft.steel) / 5;

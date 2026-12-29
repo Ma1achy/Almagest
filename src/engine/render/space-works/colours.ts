@@ -1,7 +1,6 @@
 import type { WorkPartKind } from '../../../makers/built/space-works';
 
 export const SPACE_WORK_COLOURS = {
-  systemInfraredMark: 0xff4478ff,
   swarmRing: 0xff38a8f8,
   swarmCollector: 0xff60d8ff,
   liftTether: 0xffe8e068,

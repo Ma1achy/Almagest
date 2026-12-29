@@ -28,6 +28,8 @@ struct MaterialRow {
   answers: vec4f,
   ages: vec4f,
   own: array<f32, 10>,
+  layers: u32,
+  transportMS: vec3f, shoreGrade: f32,
 }
 struct SubstanceRow {
   sent: vec3f, front: f32,
@@ -45,7 +47,9 @@ fn unpack_material(row: u32) -> MaterialRow {
   let c = matter_table[o + 2u];
   let d = matter_table[o + 3u];
   var r: MaterialRow;
-  r.family = a.x & 255u;
+  let first = matter_table[0].z + matter_table[0].w;
+  if (first > 0u && first < matter_table[0].y) { r.layers = first + LAYER_COUNT * row; }
+  r.family = a.x & (DEPTH_BIT - 1u);
   r.form = (a.x >> 8u) & 255u;
   r.flags = (a.x >> 16u) & 0xffffu;
   r.seed = a.y;
@@ -59,6 +63,7 @@ fn unpack_material(row: u32) -> MaterialRow {
   r.piece = vec4f(unpack2x16float(b.w), unpack2x16float(c.x));
   r.answers = unpack4x8unorm(c.y);
   r.ages = unpack4x8unorm(c.z);
+  if ((a.x & DEPTH_BIT) != 0u) { r.ages.w += 256.0 / 255.0; }
   let o0 = unpack2x16float(c.w);
   let o1 = unpack2x16float(d.x);
   let o2 = unpack2x16float(d.y);
@@ -86,8 +91,8 @@ fn substance_row(row: u32) -> SubstanceRow {
   return SubstanceRow(a.xyz, a.w, b.xyz, b.w, c.xyz, c.w, d.xyz, d.w);
 }
 
-// source: matter/row.ts, logarithmic thickness from 1 µm to 0.1 m in codes 1–255
-fn thin_m(code: f32) -> f32 { return select(0.0, 1e-6 * exp((code * 255.0 - 1.0) / 254.0 * 11.512925), code > 0.002); }
+// source: matter/row.ts, logarithmic thickness in codes 1–511
+fn thin_m(code: f32) -> f32 { return select(0.0, MIN_LAYER_M * exp((code * 255.0 - 1.0) / 254.0 * LAYER_LOG_RANGE), code > 0.002); }
 
 fn matter_of(r: MaterialRow, n: vec3f) -> Matter {
   return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, thin_m(r.ages.w), NO_ROW, vec2f(0.0));

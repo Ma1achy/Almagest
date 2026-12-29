@@ -3,7 +3,8 @@ import { stellarBudget } from '../galaxy-model';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalDiscWarpZ } from '../../subsystems/disc/warp';
-import { mix, nebulaClass, rnd, PN_MAX_PC, type NebulaKind } from './shape';
+import { mix, rnd, PN_MAX_PC, type NebulaKind } from './shape';
+import { PN_SLOTS, shellAt } from './expansion';
 
 // source: ESTIMATE, 3.4-4.8e-7 per Msun
 export const PN_PER_MSUN = 4.1e-7;
@@ -41,10 +42,12 @@ export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Ar
 
 export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
   const { stellarMass, bulgeFraction } = stellarBudget(ctx.params), kpc = ctx.gas?.kpcPerUnit ?? ctx.units.kpcPerUnit;
-  const count = Math.min(200000, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
+  const count = Math.min(PN_SLOTS, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
   const data = new Float32Array(count * PN_FLOATS), ids = new Uint32Array(count), bulge = new Uint8Array(count), rank = new Float64Array(count);
   for (let i = 0; i < count; i++) {
-    const id = ids[i] = mix(seed + i), s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), { radiusPc, kind } = nebulaClass(id), o = i * PN_FLOATS;
+    const { id, radiusPc, kind } = shellAt(seed + i, ctx.params.stellarTimeMyr ?? 0);
+    ids[i] = id;
+    const s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), o = i * PN_FLOATS;
     let x: number, y: number, z: number;
     if (u(0) < bulgeFraction) {
       bulge[i] = 1;

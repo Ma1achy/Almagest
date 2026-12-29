@@ -2,8 +2,8 @@ import type { CraftedRegion } from '../../../../makers/cosmos/galaxy/physics/neb
 import { Table } from '../../../../core/memory/table';
 import { craftGas, CRAFT_PIECES, CRAFT_SEGMENTS, hasCrafted, sweptGas, type CraftedGas, type TileRead, type Vector3 } from '../../../../makers/cosmos/galaxy/physics/nebular/crafted/index';
 import { buildCraftMap } from '../../../../makers/cosmos/galaxy/physics/nebular/crafted/front';
-import { buildFrontMap, octEncode, type FrontSource, type GasDensity } from '../../../../makers/cosmos/galaxy/physics/nebular/front';
-import { youngBodies, youngUnit, YOUNG_MAX, YOUNG_SHOW, type YoungBodies } from '../../../../makers/cosmos/galaxy/physics/nebular/young';
+import { buildFrontMap, octEncode, type FrontSource, type GasDensity } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front';
+import { youngBodies, youngUnit, YOUNG_MAX, YOUNG_SHOW, type YoungBodies } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/young';
 
 export const PieceRows = new Table('CRF_PIECE', { ball: ['x', 'y', 'z', 'reach'], place: ['x', 'y', 'z', 'period'], form: ['fold', 'rough', 'first', 'count'] } as const);
 export const CapRows = new Table('CRF_CAP', { a: ['x', 'y', 'z', 'radius'], b: ['x', 'y', 'z', 'radius'], gas: ['a', 'b'] } as const);

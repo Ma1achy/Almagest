@@ -43,6 +43,7 @@ export async function start(ask, connected) {
     host.guardRequest?.();
     const { flags, name, args } = request;
     if (name === 'bench') return (await import('../profile/bench.mjs')).routeCosts(host, request);
+    if (name === 'doctor' && flags.chain) return (await import('../chain.mjs')).worldChain(run, flags.chain);
     if (name === 'record') return (await import('../inspect/screen-record.mjs')).recordVisit(host, flags);
     if (name === 'profile') return (await import('../profile/cpu.mjs')).profileBare(host, request, early);
     if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))

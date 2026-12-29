@@ -1,0 +1,50 @@
+import { failed, succeeded, unhandled } from '../../../../../core/result';
+import type { Answer } from '../../../../../universe/address/faces';
+import { placeKey } from '../../../../../universe/address/place-key';
+import { censusAt, nebulaeAt } from '../../laws/nebulae';
+import type { NebulaChildRecord } from '../../laws/types';
+import { reading } from '../reading';
+import type { Family } from './families';
+import type { NebulaKind, NebulaNear } from './gives';
+import { brightestIn } from './sources';
+
+function kindOf({ kind, subtype }: NebulaChildRecord): NebulaKind {
+  switch (kind) {
+    case 'hii-region': case 'wind-bubble': return 'ionised';
+    case 'planetary-nebula': return 'planetary';
+    case 'supernova-remnant': return 'remnant';
+    case 'dark-cloud': return subtype === 'starless' ? 'dark' : 'cloud';
+    case 'pillars': return 'cloud';
+    default: return unhandled(kind);
+  }
+}
+
+export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<NebulaNear[]> {
+  const children: NebulaNear[] = [];
+  for (const family of parts) {
+    const { laws, moment, part } = family;
+    const census = reading(censusAt(laws, moment));
+    if (!census.ok) return census;
+    const regions = reading(nebulaeAt(laws, moment, ['hii-region', 'wind-bubble', 'supernova-remnant', 'dark-cloud', 'planetary-nebula']));
+    if (!regions.ok) return regions;
+    let front = 0, cloud = 0;
+    for (const child of regions.value) {
+      const { radiusPc, positionKpc, seed, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun } = child;
+      const reflects = child.kind === 'dark-cloud' && census.value?.clouds[cloud++]?.reflects;
+      const region = child.kind === 'hii-region' && census.value?.regions[front++];
+      const source = region && brightestIn(family, census.value!.complexes[region.complex]!, region.members);
+      if (region && (!source || source.massSun !== progenitorMassMsun)) {
+        return failed({ kind: 'outside-law', law: 'nebulae', says: 'Check the ionising star against the cluster census.' });
+      }
+      const star = source ? source.place : [0, 3, part, 0, seed] as const;
+      const address = placeKey({ galaxy, star, body: child.kind });
+      const atPc = child.kind === 'planetary-nebula' ? family.atPc(positionKpc, 'star', seed)
+        : family.atPc(family.frontKpc(positionKpc), 'gas', seed);
+      children.push({
+        address, atPc, radiusPc, kind: reflects ? 'reflection' : kindOf(child), form: child.kind, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun,
+        ...source && { source: { ...source, address: placeKey({ galaxy, star }) } },
+      });
+    }
+  }
+  return succeeded(children);
+}

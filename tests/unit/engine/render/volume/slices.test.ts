@@ -8,7 +8,7 @@ it('gives the same result as in one go, and lets others in between', async () =>
 it('hands on what the work throws', async () => { await expect(inSlices((function* () { yield; throw Error('no gas'); })())).rejects.toThrow('no gas'); });
 
 it('stirs the gas in slices, to the same tile and flow as at once', async () => {
-  const { stirFlow, stirTile } = await import('../../../../../src/makers/cosmos/galaxy/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../../../../src/engine/render/volume/tree/stir');
+  const { stirFlow, stirTile } = await import('../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../../../../src/engine/render/volume/tree/stir');
   let turns = 0; const clock = setInterval(() => turns++, 0);
   const made = await stirReady(); clearInterval(clock);
   const { stirring } = await import('../../../../../src/engine/render/volume/tree/stir');

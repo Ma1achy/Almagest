@@ -1,3 +1,7 @@
+import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
+import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
+import { catalogueAddress } from '../../../universe/catalogue/address';
+import type { StarSystem } from '../../../universe/systems/record';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { broken } from '../../../core/result';
 import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
@@ -17,6 +21,7 @@ export interface SystemStar extends Cell {
 }
 
 export interface GroundBody extends Cell {
+  place?: PlaceParts;
   chart?: ChartedBodies;
   sphere: Sphere;
   system: Frame;
@@ -34,6 +39,7 @@ export const planetColour = 0xffffac68;
 export const systemMarkPx = 5;
 
 export interface ChartedBodies {
+  record?: StarSystem;
   spheres: Map<string, Sphere>;
   resolved: Set<string>;
 }
@@ -43,6 +49,11 @@ export function heatColour(temperatureK: number) {
   const linear = [.612, .549, .464].map(um => radiance(temperatureK, um) / radiance(6500, um));
   const most = Math.max(...linear);
   return linear.reduce((ink, x, i) => (ink | Math.round(255 * (x / most) ** (1 / 2.2)) << (8 * i)) >>> 0, 0xff000000);
+}
+
+export function designPlace(frame: Frame, sphere: Sphere): PlaceParts | undefined {
+  if (sphere.land?.made && typeof sphere.land.made === 'object' && 'site' in sphere.land.made)
+    return { galaxy: frame.id, star: starPlace(sphere.land.seed, frame.offset), body: sphere.id };
 }
 
 export function systems(leastPx: ((sun: boolean) => number) | undefined, groundAvailable: boolean): WorldLevel<GroundBody, SystemStar> {
@@ -57,18 +68,24 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       const now = new FramesNow(camera, frames, scene.time);
       const local = now.in(scene.frame.id);
       if (!local) broken('Supply the system frame');
+      const parentId = scene.frame.parent?.id;
+      const galaxy = parentId === eye.frames.scene.id ? eye.address : parentId;
+      const parentKey = galaxy && catalogueAddress(galaxy);
+      const star = scene.of ?? (parentKey && parentKey.ok && chart?.record && eye.seed !== undefined
+        ? placeOf(galaxySeed(eye.seed, parentKey.value), chart.record.spec.seed, scene.frame.offset) : undefined);
       for (const sphere of scene.spheres) {
         const own = now.frame(groundOf(scene, sphere.id)), ground = own && now.in(own.id);
         const distanceM = ground ? Math.hypot(...ground.eye) : Math.hypot(...local.eye.map((x, i) => x - sphere.position[i]!));
         const view = ground ? { eye: ground.eye.map(x => x / 1000) as Vec3, axes: ground.axes as [Vec3, Vec3, Vec3],
           widthPx: camera.width, heightPx: camera.height, focalPx } : undefined;
         const address = [parent.address, sphere.id].join('/');
-        const body = { address, chart, sphere, own, view, system: scene.frame, distanceM, ring: false };
+        const place = galaxy && star ? { galaxy, star, body: sphere.id } : designPlace(scene.frame, sphere);
+        const body = { address, place, pictureKey: place && placeKey(place), chart, sphere, own, view, system: scene.frame, distanceM, ring: false };
         const resolved = sphere.radiusM * focalPx >= distanceM * ballPx(sphere.albedo === undefined, chart);
         chart?.spheres.set(sphere.id, sphere);
         if (resolved) chart?.resolved.add(sphere.id);
         yield body;
-        if (own && sphere.ring && resolved) yield { ...body, address: address + '/ring', ring: true };
+        if (own && sphere.ring && resolved) yield { ...body, address: address + '/ring', pictureKey: undefined, ring: true };
       }
     },
     size({ sphere, distanceM, ring }) {
@@ -82,6 +99,8 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       const { position, radiusM } = sphere;
       const sun = sphere.albedo === undefined, colour = sun ? heatColour(sphere.temperatureK) : planetColour;
       if (!chart && !isRing && radiusPx < ballPx(sun)) {
+        if (out.litStars && sun && sphere.temperatureK > 0 && !sphere.hole)
+          out.spectra.put(out.marks.count, 1, undefined, 0, sphere.temperatureK, radiusM);
         out.mark(out.space(system), ...position, colour, 0, leastPx?.(sun) ?? 3, Shape.disc, 2 * radiusM);
         return;
       }

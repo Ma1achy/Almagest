@@ -1,5 +1,5 @@
 import { erf } from '../../../core/math/integration/erf';
-import { octDecode, octEncode, octWrap } from '../../../makers/cosmos/galaxy/physics/nebular/octa';
+import { octDecode, octEncode, octWrap } from '../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
 
 type V3 = readonly [number, number, number];
 export interface ShellMap { slope: number; levels: { n: number; data: Float64Array }[]; min: number; max: number }

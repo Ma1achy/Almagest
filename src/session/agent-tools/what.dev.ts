@@ -1,4 +1,5 @@
 import { succeeded } from '../../core/result';
+import { readFacts } from '../inquiry/facts/verb';
 import type { Picked } from '../inquiry/pick';
 import type { VerbAsk } from '../plug/contract';
 import { inquired, liveIn, unusable, type Answer } from './answer';
@@ -20,5 +21,8 @@ export async function whatIsAt(ask: VerbAsk): Answer {
   const { level, thing, address } = found.hit, shown = found.shown;
   const summary = `${level} ${thing ?? address}` + (shown ? `, ${Math.round(shown.radiusPx * 10) / 10} px in radius, ${shown.finerWanted ? `finer wanted (off by ${Math.round(shown.errorPx)} px, allowed 1)` : 'fine enough'}` : '') +
     (found.waitsFor?.length ? `, waits for ${found.waitsFor.length}` : '');
-  return succeeded({ summary, ...found });
+  if (!ask.flags.why) return succeeded({ summary, ...found });
+  if (!found.hit.place) return succeeded({ summary, ...found, facts: { kind: 'part-not-in-yet', what: 'an address for the thing under the pointer' } });
+  const facts = await readFacts(ask.take, { address: found.hit.place, moment: found.moment }, '');
+  return facts.ok ? succeeded({ summary, ...found, facts: facts.value }) : facts;
 }

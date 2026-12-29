@@ -14,13 +14,13 @@ function valueOf(raw: string): Result<ChangeValue, VerbFault> {
   return typeof read.value === 'string' ? succeeded(read.value) : failed({ kind: 'usage', say: 'Give a quoted string' });
 }
 
-export function changeHere({ args, address, visit }: VerbAsk): Result<unknown, VerbFault> {
+export async function changeHere({ args, address, visit }: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const [field, ...words] = args;
   if (!field || !registeredField(field) || !words.length) return failed({ kind: 'usage', say: 'Give a registered field and a value' });
   if (!visit) return failed({ kind: 'part-not-in-yet', what: 'changing registered fields on this visit' });
   if (!address) return failed({ kind: 'usage', say: 'Go to the place you want to change' });
   const value = valueOf(words.join(' '));
   if (!value.ok) return value;
-  const changed = visit.change(address, field, value.value);
+  const changed = await visit.change(address, field, value.value);
   return changed.ok ? succeeded({ address, field, value: value.value }) : changed;
 }

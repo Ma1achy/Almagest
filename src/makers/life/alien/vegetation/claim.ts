@@ -45,6 +45,7 @@ function homeFor(seed: number, p: Planet, star: number): Home {
 }
 const WAYS: readonly V3[] = Array.from({ length: 41 }, (_, i) => { const s = i / 20 - 1, r = Math.sqrt(1 - s * s); return [[s, r, 0], [s, 0, r]] as V3[]; }).flat(), UP = [0, 7] as const;
 export function meets(n: Needs, p: Planet, star: number): number {
+  if (n.gas && !((p.gases[n.gas] ?? 0) > 0)) return 0;
   if (n.still !== undefined && n.still !== !!p.still || n.suns !== undefined && n.suns > (p.suns ?? 1)) return 0;
   let has = 0; for (const d of WAYS) { const lit = p.still ? within(n.height ?? OVER, d[0]) : 1; if (lit > has) for (const up of UP) has = Math.max(has, lit * within(n.T, levelAt(p, d) - 273.15 - up)); }
   return within(n.star, star) * within(n.light, p.past?.light ?? 1) * within(n.pull, p.gravity / 9.81) * within(n.air, p.pressure / 1e5) * has;

@@ -8,10 +8,11 @@ import type { Change, Plug } from '../plug/contract';
 
 type Declarations = readonly Pick<Plug, 'id' | 'changes'>[];
 
-function fieldsOf(plugs: Declarations): ReadonlyMap<string, Change> {
+async function fieldsOf(plugs: Declarations): Promise<ReadonlyMap<string, Change>> {
   const fields = new Map<string, Change>();
-  for (const plug of plugs) for (const [name, field] of Object.entries(plug.changes ?? {})) {
-    const key = `@${plug.id}.${name}`, { range } = field;
+  const tables = await Promise.all(plugs.map(async ({ id, changes }) => [id, typeof changes === 'function' ? await changes() : changes ?? {}] as const));
+  for (const [id, table] of tables) for (const [name, field] of Object.entries(table)) {
+    const key = `@${id}.${name}`, { range } = field;
     if (!registeredField(key) || key.length > LONGEST_FIELD) broken(`Use a valid change key for ${key}`);
     if (fields.has(key)) broken(`Register ${key} once`);
     if (range && (!range.every(Number.isFinite) || range[0] > range[1])) broken(`Give ${key} an ordered, finite range`);
@@ -35,7 +36,8 @@ function allowed(fields: ReadonlyMap<string, Change>, record: ChangeRecord): Res
 export function savingFor(store: UniverseChanges, plugs: readonly Plug[]) {
   const saving = plugs.find(plug => plug.id === 'saving');
   if (!saving) broken('Include the saving plug when opening saved changes');
-  const fields = fieldsOf(plugs), face = changesFace(store);
+  let known: ReturnType<typeof fieldsOf> | undefined;
+  const fields = () => known ??= fieldsOf(plugs), face = changesFace(store);
   const plug: Plug = { ...saving, gives: { changes: { open: async () => ({
     moved: face.moved,
     async of(asked) {
@@ -43,14 +45,14 @@ export function savingFor(store: UniverseChanges, plugs: readonly Plug[]) {
       if (!answer.ok) return answer;
       for (const record of answer.value.records) {
         if (!registeredField(record.field)) continue;
-        const sound = allowed(fields, record);
+        const sound = allowed(await fields(), record);
         if (!sound.ok) return sound;
       }
       return answer;
     },
   }) } } };
-  function change(address: ChangeAddress, key: string, value: ChangeValue): Result<void, AnswerFault> {
-    const sound = allowed(fields, { address, field: key, op: 'set', value, since: String(store.clock()), order: 0 });
+  async function change(address: ChangeAddress, key: string, value: ChangeValue): Promise<Result<void, AnswerFault>> {
+    const sound = allowed(await fields(), { address, field: key, op: 'set', value, since: String(store.clock()), order: 0 });
     if (!sound.ok) return sound;
     store.set(address, key, value);
     return succeeded(undefined);

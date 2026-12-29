@@ -106,6 +106,9 @@ export function precipitationKindOf(code: number): PrecipitationKind {
 }
 
 export interface CloudLayer {
+  readonly radiusUm?: number;
+  readonly flow?: import('./flow').ParcelFlow;
+  readonly condensate?: import('../records').VapourRecord;
   readonly baseM: number;
   readonly topM: number;
   readonly cover: number;
@@ -127,6 +130,7 @@ export interface CloudLayer {
 }
 
 export interface CloudHeaps {
+  readonly flow?: import('./flow').ParcelFlow;
   readonly baseM: number;
   readonly depthM: number;
   readonly cover: number;
@@ -138,6 +142,7 @@ export interface CloudHeaps {
 }
 
 export interface StormCloud {
+  readonly flow?: import('./flow').ParcelFlow;
   readonly intensity: number;
   readonly baseM: number;
   readonly topM: number;

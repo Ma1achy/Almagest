@@ -1,4 +1,5 @@
 // source: cloud/alien-lands acf744467 makers/life/alien/island-ecology/islands.ts
+import { imaginedLand } from './field';
 import { hash4 } from '../../terrain/noise';
 import { type Vector3, Rand, TAU, clamp, cross, dot, mix, noise, sat, scale, smooth, sub, unit } from '../../../life/flora/kit';
 import type { Site, Spot } from '../../../life/flora/sites/site';
@@ -14,8 +15,9 @@ export interface World {
   imaginedLand?: boolean;
 }
 
-export const lifts = (w: World): boolean => !!w.imaginedLand && w.field > 0.05;
-export const HOLM: World = { seed: 404, g: 6.4, field: 9, air: 1.7, T: 21, wet: 0.88, imaginedLand: true };
+const active = (field: number) => field > imaginedLand.step;
+export const lifts = (w: World): boolean => !!w.imaginedLand && active(w.field);
+export const HOLM: World = { seed: 404, g: 6.4, field: imaginedLand.most, air: 1.7, T: 21, wet: 0.88, imaginedLand: true };
 export const LAW = { L: 950, rho: 2650, strength: 4.2e6, pull: 0.135 };
 
 export interface Isle {
@@ -29,7 +31,7 @@ export interface Isle {
   peak: number;
 }
 
-export const height = (w: World, ore: number): number =>
+export const height = (w: Pick<World, 'field' | 'g'>, ore: number): number =>
   LAW.L * Math.log(Math.max(1e-6, LAW.pull * w.field * ore * 9.81 / w.g));
 
 export const thickest = (w: World): number =>
@@ -41,13 +43,18 @@ export const drift = (w: World, i: Isle, U: number): number =>
   0.5 * 1.2 * w.air * 1.1 * U * U * (Math.PI * 0.5 * i.R * i.T * 0.5)
     / (LAW.rho * Math.PI * i.R * i.R * i.T * 0.36) / (w.g / LAW.L);
 
+const richness = (belt: number, local: number) => belt * (0.55 + 0.75 * local);
+const oreAt = (rich: number, deposit: number) => (0.62 + 0.9 * rich) * (0.75 + 0.55 * deposit);
+export const canLift = (field: number, g: number) => active(field) &&
+  height({ field, g }, oreAt(richness(1, 1), 1)) > 0;
+
 export function belt(w: World, x: number, y: number): number {
   const s = w.seed;
   const a = (hash4(1, 2, 3, s) / 4294967296) * Math.PI;
   const u = x * Math.cos(a) + y * Math.sin(a);
   const v = -x * Math.sin(a) + y * Math.cos(a) + 420 * noise(u / 2600, 0.3, 0.7, s);
   const r = 1 - Math.abs(noise(v / 1500, u / 9000, 0.2, s + 1)) * 2.1;
-  return sat(r) * (0.55 + 0.75 * sat(0.5 + noise(u / 900, v / 700, 1.4, s + 2)));
+  return richness(sat(r), sat(0.5 + noise(u / 900, v / 700, 1.4, s + 2)));
 }
 
 // source: ESTIMATE, fragment size law N(>R) ~ R^-1.6
@@ -85,7 +92,7 @@ export function isles(
         }
         const R = R0 * (0.5 + 0.5 * H(4));
         const T = Math.min(thickest(w), R * mix(0.8, 1.7, H(5) ** 1.4) * (1 + 0.25 * smooth(60, 15, R)));
-        const ore = (0.62 + 0.9 * rich) * (0.75 + 0.55 * H(6));
+        const ore = oreAt(rich, H(6));
         const z = kin && kd < 4
           ? kin.c[2] - kin.T * mix(-0.12, 0.85, H(12))
           : height(w, ore) + 0.25 * T + Math.max(

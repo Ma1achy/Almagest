@@ -7,7 +7,7 @@ import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/reli
 import { scales } from '../../../../src/search/field';
 import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
 import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
-import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/leaks';
+import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { TIDE, spacing } from '../../../../src/universe/address/field';

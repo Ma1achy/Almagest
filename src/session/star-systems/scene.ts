@@ -6,18 +6,20 @@ import { turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
 import { fieldPart, sub3 } from './field';
+import type { BodyOval } from './ovals';
 import { sceneOrbits } from './placement';
 import { sunParts } from './sun';
 import { worksPart } from './works';
 import { worldPart } from './world';
 
-export { sub3 } from './field';
 export { outward, systemFrame } from './placement';
 export { airOf, landOf, lives, surfaceOf } from './surface';
 
 export const MOST = 16, MOST_EVER = 32;
 
-export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 | null, most = MOST, kept?: string, view?: { focalPx: number; before: readonly Sphere[] }): BodyScene {
+type Detail = { focalPx: number; before: readonly Sphere[]; all?: true; dated?: true; oval?: BodyOval };
+
+export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 | null, most = MOST, kept?: string, view?: Detail): BodyScene {
   const orbit = sceneOrbits(s, time), { where, positionM, basisInScene, flip } = orbit;
   const suns = s.bodies.filter(b => b.kind === 'star');
   const all = s.bodies.filter(b => b.kind !== 'star').map(b => {
@@ -25,7 +27,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
     return { b, d, size: b.radius / d, light: lit * (b.radius / d) ** 2 };
   }).sort((x, y) => Number(y.size > .01) - Number(x.size > .01) || y.light - x.light || (x.b.id < y.b.id ? -1 : 1));
   const near = [...all].sort((x, y) => y.size - x.size);
-  const limit = Math.max(1, Math.min(most, MOST_EVER) - suns.length);
+  const limit = view?.all ? all.length : Math.max(1, Math.min(most, MOST_EVER) - suns.length);
   const first = near.filter((x, i) => !i || x.b.id === kept).slice(0, limit);
   const others = all.filter(x => !first.includes(x));
   if (eye && all.length > limit) {
@@ -39,13 +41,15 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
   const closest = near.find(x => first.includes(x));
   const spheres = sunParts(s, suns, orbit);
   let closestSphere: Sphere | undefined;
-  for (const { b } of first) {
+  for (const { b, d } of first) {
     const axes = basisInScene(turnOf(s, b, time));
     const world = worldPart(s, b, positionM(b.id), axes);
-    if (closest?.b === b) {
-      if (closest.d < 30 * b.radius) Object.assign(world, fieldPart(s, b, suns, sub3(positionM, b, suns), axes));
-      closestSphere = world;
+    if (view?.oval && d < view.focalPx * b.radius && b.air > 0) {
+      world.aurora = view.oval(b.id, axes, flip);
+    } else if (!view?.dated && (view?.all || closest?.b === b) && d < 30 * b.radius) {
+      Object.assign(world, fieldPart(s, b, suns, sub3(positionM, b, suns), axes));
     }
+    if (closest?.b === b) closestSphere = world;
     spheres.push(world);
   }
   const laid = closest ? worksPart(s, closest.b, closest.d, closestSphere, flip) : [];

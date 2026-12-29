@@ -37,7 +37,4 @@ export const nebulaFields = [
   ...missing('nebula', 'region', 'chemistry', 'Line ratios do not specify abundances', {
     ice: 'Ice in grains', molecules: 'Molecular species',
   }),
-  ...missing('nebula', 'region', 'physics', 'No reading on the region record', {
-    cosmic: 'Cosmic rays', magnetic: 'Magnetic field',
-  }),
 ];

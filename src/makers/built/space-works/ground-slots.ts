@@ -1,9 +1,13 @@
+import { workAddress } from './address';
+import { succeeded, type Result } from '../../../core/result';
 import { byName, draw } from '../../../core/random/chain';
 import type { Moment } from '../../../universe/time/clock';
 import type { Body, StarSystem, Vector3 } from '../../../universe/systems/record';
 import type { GreatWorkRecord } from './great';
 import type { SpaceWorkRecord } from './design/parts';
 import type { WorldPeopleRecord } from '../settlements/people';
+import { availableMaterialsFor } from './design/materials';
+import { unavailableWorkMaterial, type SpaceWorkFault } from './faults';
 import { makersAt } from './design/people-face';
 import {
   FULL_TURN_RAD,
@@ -48,9 +52,10 @@ export function planSystemGroundSlots(
   greatWorks: readonly GreatWorkRecord[],
   systemAddress: string,
   atMoment: Moment,
-): readonly GroundSpaceSlot[] {
-  const begun = record.plan.steps.orbit.firstReachedYears, foundedMoment = begun === null ? null : momentAfterYears(record.originMoment, begun), people = foundedMoment === null ? null : makersAt(record, foundedMoment);
-  if (foundedMoment === null || !people || foundedMoment > atMoment) return [];
+): Result<readonly GroundSpaceSlot[], SpaceWorkFault> {
+  const begun = record.plan.steps.orbit.firstReachedYears, foundedMoment = begun === null ? null : momentAfterYears(record.originMoment, begun), people = foundedMoment === null ? null : makersAt(record, foundedMoment, system.spec.elements);
+  if (foundedMoment === null || !people || foundedMoment > atMoment) return succeeded([]);
+  if (availableMaterialsFor(people.techLevel, people.elements, false).length === 0) return unavailableWorkMaterial('ground works', people.techLevel);
 
   const slots: GroundSpaceSlot[] = [];
   const slotSeed = byName(people.seed, 'community', `ground-slots:${homeBody.id}`);
@@ -71,7 +76,7 @@ export function planSystemGroundSlots(
     const id = `${body.id}-${kind}-${index}`;
     slots.push({
       id,
-      address: `${systemAddress}/ground-slot/${id}`,
+      address: workAddress(systemAddress, body.id, id),
       kind,
       bodyId: body.id,
       dir: latLonRadToUnitDir(latRad, lonRad),
@@ -186,5 +191,5 @@ export function planSystemGroundSlots(
     );
   }
 
-  return slots;
+  return succeeded(slots);
 }

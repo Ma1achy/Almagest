@@ -1,4 +1,5 @@
-import { common, nearest, usage, verbs } from '../../src/ui/verbs.mjs';
+import { common, nearest, usage } from '../../src/ui/verbs.mjs';
+import { verbs } from './words.mjs';
 
 const columns = {
   help:'verbs, common options, exit codes, devices and defaults', open:'session and engine capabilities', close:'closed session',
@@ -39,7 +40,7 @@ const dataFields={
   help:{verbs:list(object),common:object,exitCodes:object,devices:object,defaults:string},
   proof:{rows:list(object),lines:list(string),names:list(string),catalogueSeed:count},
   bench:{route:string,version:string,runs:count,widthPx:count,heightPx:count,device:string,build:string,lines:list(string),rows:list(object),real:list(object)},
-  frame,doctor:{frame:{...object,properties:frame},field:object},record:{files:object,agrees:{type:'boolean'},frames:count,seconds:number},watch:{...metrics,lines:list(string),overhead:object,causes:list(object),overMs:number},
+  frame,doctor:{frame:{...object,properties:frame},field:object,address:string,checks:list(object),lines:list(string)},record:{files:object,agrees:{type:'boolean'},frames:count,seconds:number},watch:{...metrics,lines:list(string),overhead:object,causes:list(object),overMs:number},
   dump:{kind:string,fields:list(string),rows:list({anyOf:[list(numeric),object]}),shape,measures,source:string,
     region:{enum:['line','plane','sphere','box']},radius:number,centre:list(number),coordinateUnit:string,order:string,
     edge:object,image:artifact,numbers:artifact},

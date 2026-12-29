@@ -1,14 +1,14 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { add, clamp, dot, sat, scale, unit } from '../../../../../makers/land/terrain/noise';
+import { clamp, dot, sat } from '../../../../../makers/land/terrain/noise';
 import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
 import { crustT } from '../../../../../makers/land/surfaces/heat.ts';
 import { exposure } from '../../../../../makers/land/surfaces/relief/craters.ts';
 import { exitanceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
 import { heatOf } from '../../../../../makers/land/planet-sites/living/crust';
-import { REACH, cellOf, daylight, readAt, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
+import { daylight, readAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { DEEP_M, LIVE } from '../../../../../makers/land/planet-sites/living/ground/relief';
-import { wet, type Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { hasPlants } from '../../../../../makers/land/planet-sites/living/of-body';
+import { hasPlants, wet } from '../../../../../makers/land/planet-sites/wet';
+import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { lawOf, sortOf, type MadeWorld } from '../../../../../makers/land/planet-sites/made/index';
 import type { Matter, Sheet, World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 
@@ -17,31 +17,6 @@ export const LIFE_LEVELS = ['None', 'Microbial', 'Grass', 'Forest'] as const;
 
 // source: Triple point of water 611.657 Pa
 const WATER_TRIPLE_PA = 611.657;
-
-export function riverFlowAt(globe: Globe, radiusM: number, d: Vector3): number {
-  const R = globe.rivers, count = R.length / REACH;
-  if (!count || !globe.list.length) return 0;
-  const c = cellOf(d);
-  let best = 0;
-  const maxDistM = Math.max(radiusM * 0.012, 12000);
-  for (let i = globe.start[c]!; i < globe.start[c + 1]!; i++) {
-    const id = globe.list[i]!;
-    if (id >= count) continue;
-    const o = id * REACH;
-    const a: Vector3 = [R[o]!, R[o + 1]!, R[o + 2]!];
-    const b: Vector3 = [R[o + 3]!, R[o + 4]!, R[o + 5]!];
-    const ab = add(b, scale(a, -1));
-    const t = sat(dot(add(d, scale(a, -1)), ab) / Math.max(dot(ab, ab), 1e-12));
-    const near = unit(add(a, scale(ab, t)));
-    const distM = Math.acos(clamp(dot(d, near), -1, 1)) * radiusM;
-    if (distM <= maxDistM) {
-      const flow = R[o + 8]! + t * (R[o + 9]! - R[o + 8]!);
-      const weight = 1 - distM / maxDistM;
-      if (flow * weight > best) best = flow * weight;
-    }
-  }
-  return best;
-}
 
 export function waterDepthAt(h: number, freshCode: number): number {
   if (h < 0) return -h;

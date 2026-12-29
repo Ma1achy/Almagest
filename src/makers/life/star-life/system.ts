@@ -1,15 +1,14 @@
-export interface RuleWorld {
+export type RuleWorld = {
   readonly au: number;
   readonly mass: number;
   readonly p: number;
   readonly co2: number;
   readonly n2: number;
   readonly ch4?: number;
-  readonly mu: number;
   readonly g: number;
   readonly wet: boolean;
   readonly R: number;
-}
+} & ({ readonly carbonKg: number; readonly mu?: never } | { readonly carbonKg?: never; readonly mu: number });
 
 export interface RuleStar {
   readonly id: number;

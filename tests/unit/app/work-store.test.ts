@@ -1,4 +1,4 @@
-import { workStore } from '../../../src/app/work-store';
+import { workStore } from '../../../src/app/storage/work';
 import { afterEach, expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../src/core/workers/spawn';
 import { browserShelf, Shelf } from '../../../src/engine/run/memory/shelf';

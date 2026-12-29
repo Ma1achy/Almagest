@@ -59,7 +59,7 @@ export class FlatRows {
     this.count = count;
   }
 
-  private clean() { this.sent = this.count; this.end = 0; }
+  clean() { this.sent = this.count; this.end = 0; }
 
   take(): FlatEdits | undefined {
     if (!this.changed) return;

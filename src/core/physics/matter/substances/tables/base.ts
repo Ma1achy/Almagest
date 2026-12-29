@@ -1,9 +1,10 @@
 import { formulaElements, mixElementShares } from './elements';
 import type { StuffSeed } from './numbers';
 import { BEAST_GRID_UM, CRAFT_GRID_UM, METAL_7_GRID_UM, METAL_8_GRID_UM, ROCK_GRID_UM, THREE_GRID_UM, threeBandSent } from './grids';
-import { hairLight } from '../hair';
+import { windowLight } from '../glass';
+import { hairLight, HAIR_DIAMETER_M } from '../hair';
 import { LAND_LIGHT, LAND_UM as LAND_GRID_UM } from '../land-light';
-import { leafLight } from '../leaves';
+import { leafLight, tissueLight } from '../leaves';
 import { PAINT_UM, paintIn } from '../paint';
 import {
   SRC_GRAINS,
@@ -44,6 +45,10 @@ import {
 import { landRowSeed, LAND_ROWS } from './land';
 
 const MAKER_UM = [0.35, ...[...PAINT_UM].reverse(), 5, 8], makerSent = (k: 0 | 1 | 2) => MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]);
+// source: Warren & Brandt (2008), doi:10.1029/2007JD009744, table IOP_2008, imaginary index on ROCK_GRID_UM; 2.2 and 10.6 µm between their neighbours
+const ICE_IMAGINARY_INDEX = [2e-11, 9.239e-11, 2.289e-9, 1.43e-8, 2.15e-7, 1.29e-5, 2.361e-4, 2.547e-4, 0.1245];
+const ICE_LOSS_PER_M = ICE_IMAGINARY_INDEX.map((k, i) => 4 * Math.PI * k / (ROCK_GRID_UM[i]! * 1e-6));
+const ICE_SOURCE = 'Warren & Brandt (2008), doi:10.1029/2007JD009744, for absorption. Scattering from the ice designs.';
 const OAK_LEAF = leafLight({ chl: 46, car: 11, ant: 1, brown: 0.02 });
 const FERN_LEAF = leafLight({ chl: 38, car: 10, ant: 0, brown: 0.01 });
 const MOSS_LEAF = leafLight({ chl: 34, car: 11, ant: 0, brown: 0.03 });
@@ -91,7 +96,7 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     id: 'window glass', kind: 'ceramic', bonding: 'oxide-silicate', elements: EL_SODA_GLASS, elementsSource: SRC_HANDBOOK,
     densityKgM3: 2500, grainDensityKgM3: 2500, bodySource: SRC_HANDBOOK, youngPa: 70e9, poisson: 0.23, lossFactor: 0.0015,
     pullPa: 45e6, pushPa: 700e6, strengthSource: SRC_HANDBOOK, meltingK: 1300, boilingK: 2500, heatHeldJKgK: 840, heatLedWMK: 1, thermalSource: SRC_HANDBOOK,
-    wavelengthUm: [0.38, 5, 8], sent: [0.004, 0.004, 0], index: 1.52, christiansenUm: 7.5, opticsSource: 'Index of soda-lime glass. Transparent face reflection.',
+    ...windowLight, index: 1.52, christiansenUm: 7.5,
     hardnessMohs: 5.5, permittivity: 6.7, lossTangent: 0.004, radioSource: SRC_RADIO,
   },
   {
@@ -308,14 +313,17 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     id: 'bubbly ice', kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
     densityKgM3: 880, grainDensityKgM3: 917, bodySource: SRC_HANDBOOK, youngPa: 8e9, poisson: 0.33, lossFactor: 0.015,
     pullPa: 1.4e6, pushPa: 9e6, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 2000, thermalSource: SRC_HANDBOOK,
-    wavelengthUm: ROCK_GRID_UM, sent: [0.62, 0.66, 0.60, 0.44, 0.22, 0.03, 0.02, 0.01, 0.01], index: 1.31, scatterPerM: 60, opticsSource: SRC_PRIOR,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.62, 0.66, 0.60, 0.44, 0.22, 0.03, 0.02, 0.01, 0.01], index: 1.31, scatterPerM: 60, opticsSource: ICE_SOURCE,
+    // source: ice volume fraction from the bulk and grain densities of bubbly ice
+    lossPerM: ICE_LOSS_PER_M.map(loss => loss * 880 / 917),
     grainM: 3e-3, hardnessMohs: 1.8, permittivity: 3.05, lossTangent: 0.0009, radioSource: SRC_RADIO,
   },
   {
     id: 'clear ice', kind: 'ice', bonding: 'volatile-ice', formula: 'H2 O', elements: formulaElements('H2 O'), elementsSource: SRC_SNOW,
     densityKgM3: 917, grainDensityKgM3: 917, bodySource: SRC_HANDBOOK, youngPa: 9.3e9, poisson: 0.33, lossFactor: 0.01,
     pullPa: 2.0e6, pushPa: 12e6, strengthSource: SRC_SNOW, meltingK: 273.15, boilingK: 373.15, heatHeldJKgK: 2090, inertiaJm2Ks05: 2100, thermalSource: SRC_HANDBOOK,
-    wavelengthUm: ROCK_GRID_UM, sent: [0.14, 0.17, 0.11, 0.035, 0.01, 0.005, 0.005, 0.005, 0.01], index: 1.31, scatterPerM: 2, opticsSource: SRC_PRIOR,
+    wavelengthUm: ROCK_GRID_UM, sent: [0.14, 0.17, 0.11, 0.035, 0.01, 0.005, 0.005, 0.005, 0.01], index: 1.31, scatterPerM: 2,
+    lossPerM: ICE_LOSS_PER_M, opticsSource: ICE_SOURCE,
     grainM: 8e-3, hardnessMohs: 1.8, permittivity: 3.15, lossTangent: 0.0009, radioSource: SRC_RADIO,
   },
   {
@@ -473,8 +481,8 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     id: 'leaf tissue', kind: 'plant', bonding: 'organic', elements: EL_LEAF, elementsSource: SRC_LIVING,
     densityKgM3: 800, grainDensityKgM3: 1150, bodySource: SRC_LIVING, youngPa: 2e8, poisson: 0.4, lossFactor: 0.1,
     pullPa: 6e6, pushPa: 4e6, strengthSource: SRC_LIVING, heatHeldJKgK: 2800, inertiaJm2Ks05: 600, thermalSource: SRC_LIVING,
-    wavelengthUm: ROCK_GRID_UM, sent: [0.030, 0.034, 0.100, 0.042, 0.46, 0.43, 0.27, 0.11, 0.03], index: 1.45,
-    scatterPerM: 12000, lossPerM: [9000, 9000, 2600, 7000, 60, 200, 900, 3000, 50000], opticsSource: SRC_PAINT,
+    ...tissueLight(ROCK_GRID_UM, [0.030, 0.034, 0.100, 0.042, 0.46, 0.43, 0.27, 0.11, 0.03], [60, 200, 900, 3000, 50000]),
+    index: 1.45, opticsSource: SRC_PAINT,
     grainM: 4e-5, permittivity: 18, lossTangent: 0.15, radioSource: SRC_RADIO,
   },
   {
@@ -558,19 +566,19 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     id: 'pale hair', kind: 'animal', bonding: 'organic', elements: EL_KERATIN, elementsSource: SRC_LIVING,
     densityKgM3: 1300, grainDensityKgM3: 1320, bodySource: SRC_LIVING, youngPa: 4e9, poisson: 0.35, lossFactor: 0.05,
     pullPa: 180e6, pushPa: 60e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1500, heatLedWMK: 0.2, thermalSource: SRC_LIVING,
-    ...PALE_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: 6e-5, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
+    ...PALE_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: HAIR_DIAMETER_M, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
   },
   {
     id: 'red hair', kind: 'animal', bonding: 'organic', elements: EL_KERATIN, elementsSource: SRC_LIVING,
     densityKgM3: 1300, grainDensityKgM3: 1320, bodySource: SRC_LIVING, youngPa: 4e9, poisson: 0.35, lossFactor: 0.05,
     pullPa: 180e6, pushPa: 60e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1500, heatLedWMK: 0.2, thermalSource: SRC_LIVING,
-    ...RED_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: 6e-5, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
+    ...RED_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: HAIR_DIAMETER_M, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
   },
   {
     id: 'dark hair', kind: 'animal', bonding: 'organic', elements: EL_KERATIN, elementsSource: SRC_LIVING,
     densityKgM3: 1300, grainDensityKgM3: 1320, bodySource: SRC_LIVING, youngPa: 4e9, poisson: 0.35, lossFactor: 0.05,
     pullPa: 180e6, pushPa: 60e6, strengthSource: SRC_LIVING, heatHeldJKgK: 1500, heatLedWMK: 0.2, thermalSource: SRC_LIVING,
-    ...DARK_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: 6e-5, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
+    ...DARK_HAIR, index: 1.55, opticsSource: SRC_HAIR, grainM: HAIR_DIAMETER_M, hardnessMohs: 2.5, permittivity: 3.8, lossTangent: 0.03, radioSource: SRC_RADIO,
   },
   {
     id: 'dark hide', kind: 'animal', bonding: 'organic',

@@ -1,3 +1,5 @@
+import type { LampLine } from '../../../built/kit/parts';
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { boltzmannErgK } from '../../../../core/physics/constants';
 import type { Result } from '../../../../core/result';
 import { H, evOfNu } from '../../../../core/physics/light/spectrum/domain';
@@ -5,7 +7,6 @@ import type { Moment } from '../../../../universe/time/clock';
 import { freeFreeEmissivity } from '../../../../core/physics/light/gas/freefree';
 import { E511 } from '../../../../core/physics/light/gas/lines';
 import {
-  STEFAN_BOLTZMANN_W_M2_K4,
   WATTS_PER_ERG_S,
   blackBodySurfaceWatts,
   integrateBandMean, integrateBandWatts,
@@ -33,7 +34,7 @@ function mapHullMaterial(hull: ShipRecord['hullMaterial']): SurfaceMaterialId {
 }
 
 export function shipGives(
-  r: ShipRecord,
+  r: ShipRecord & { readonly lines?: readonly LampLine[] },
   moment: Moment,
   band: SpectralBand,
 ): Result<GivesReading, LightFault> {
@@ -84,7 +85,7 @@ export function shipGives(
   if (r.reactorPowerW > 0 && r.radiatorTemperatureK > 0) {
     // source: High-emissivity (epsilon = 0.92 carbon/oxide) droplet or panel radiators rejecting reactor waste heat P = eps * sigma * A * T^4.
     const radEmissivity = 0.92;
-    const radAreaM2 = r.reactorPowerW / (radEmissivity * STEFAN_BOLTZMANN_W_M2_K4 * r.radiatorTemperatureK ** 4);
+    const radAreaM2 = r.reactorPowerW / exitanceWm2(r.radiatorTemperatureK, radEmissivity);
     const rad = blackBodySurfaceWatts(band, r.radiatorTemperatureK, radAreaM2, radEmissivity);
     if (rad.watts > 0) {
       parts.push({
@@ -107,7 +108,7 @@ export function shipGives(
     if (drive === 'chemical') {
       const plumeK = 3100;
       const radShareW = 0.08 * thrustW;
-      const plumeArea = radShareW / (STEFAN_BOLTZMANN_W_M2_K4 * plumeK ** 4);
+      const plumeArea = radShareW / exitanceWm2(plumeK);
       const plume = blackBodySurfaceWatts(band, plumeK, plumeArea);
       if (plume.watts > 0) {
         parts.push({
@@ -182,7 +183,7 @@ export function shipGives(
   if ((r.searchlightLumens ?? 0) > 0) {
     // source: Carried lamp conversion ~100 lm/W at 5000 K LED/xenon (engine/light/carried-lamps.ts).
     const lampW = r.searchlightLumens! / 100;
-    const lampArea = lampW / (STEFAN_BOLTZMANN_W_M2_K4 * 5000 ** 4);
+    const lampArea = lampW / exitanceWm2(5000);
     const lamp = blackBodySurfaceWatts(band, 5000, lampArea);
     if (lamp.watts > 0) {
       parts.push({
@@ -199,6 +200,15 @@ export function shipGives(
         source: 'engine/light/carried-lamps.ts',
       });
     }
+  }
+
+  for (const line of r.lines ?? []) {
+    const { watts } = integrateBandWatts(band, () => 0, [line]);
+    if (watts > 0) parts.push({
+      name: line.name, family: 'ships', mechanism: 'Lamp spectral line', watts,
+      direction: line.beam ? 'beamed' : 'isotropic', ...line.beam,
+      basis: 'theory', source: 'Installed lamp spectrum',
+    });
   }
 
   if ((r.radarWatts ?? 0) > 0) {

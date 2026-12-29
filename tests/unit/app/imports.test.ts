@@ -26,7 +26,7 @@ it('follows scripts in the page itself', () => {
   expect(barePage(new Map([['index.html', page]])).violations).toMatchObject([{ file: 'index.html', line: 1 }]);
 });
 
-const OWN = /^src\/(?:core\/|engine\/render\/(?:debug-picture|views|matter)\/|engine\/render\/shaders\/srgb\.wgsl$)/;
+const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/srgb\.wgsl$)/;
 it('opens the ground maker on demand while keeping to the flat shader, its views and the table of matter', () => {
   const files = read('.');
   const info = barePage(files);
@@ -45,6 +45,21 @@ it('counts each live file once and ignores erased types', () => {
   const info = barePage(new Map([['src/app/main.ts', entry], ['src/app/core.ts', core], ['src/engine/renderer.ts', '']]));
   expect(info.violations).toEqual([]);
   expect(info.bytes).toBe(Buffer.byteLength(entry + core));
+});
+
+it('treats matter family shaders as plain maker text while still rejecting other shaders', () => {
+  const ok = barePage(new Map([
+    ['src/app/main.ts', "import '../engine/simulate/matter/families/sample';"],
+    ['src/engine/simulate/matter/families/sample.ts', "import code from './sample.wgsl?raw'; export const text = code;"],
+    ['src/engine/simulate/matter/families/sample.wgsl', 'fn sample() {}'],
+  ]));
+  expect(ok.violations).toEqual([]);
+  const bad = barePage(new Map([
+    ['src/app/main.ts', "import '../engine/simulate/matter/other';"],
+    ['src/engine/simulate/matter/other.ts', "import code from './other.wgsl?raw'; export const text = code;"],
+    ['src/engine/simulate/matter/other.wgsl', 'fn other() {}'],
+  ]));
+  expect(bad.violations.map(v => v.key)).toEqual(['src/engine/simulate/matter/other.ts: loads src/engine/simulate/matter/other.wgsl']);
 });
 
 it('reaches the real flat host and worker from the standalone page without photographic guests', () => {

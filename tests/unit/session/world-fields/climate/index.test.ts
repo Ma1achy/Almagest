@@ -10,8 +10,23 @@ import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { add, cross, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { gridReads } from '../../../engine/render/volume/grid-reads';
 import { CLIMATES } from '../../../makers/land/climate/worlds';
+import { climateAtDate } from '../../../../../src/session/world-fields/climate/face';
+import { climateOverDryGround } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);
+
+it('gives the climate of each month at the requested elevation', () => {
+  const climate = buildWorldClimate(CLIMATES.terra, () => 0, { n: 8 });
+  const groundM = () => 0;
+  const face = climateAtDate(climate, climateOverDryGround(climate, groundM), groundM, 0n);
+  const direction: Vector3 = [1, 0, 0];
+  const spot = { direction, cellM: 40, heightM: 1900 };
+  expect(face.yearAt(spot)).toEqual({
+    ok: true,
+    value: Array.from({ length: MONTHS }, (_, month) => sampleClimateMonth(climate, direction, spot.heightM, month)),
+  });
+  expect(face.yearAt({ ...spot, cellM: 0 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
+});
 
 function hills(d: Vector3): number {
   const lon = atan2(d[1], d[0]);

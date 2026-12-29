@@ -1,3 +1,6 @@
+import { succeeded } from '../../../core/result';
+import { atPlace } from '../../../engine/run/fields/addressed';
+import { sayFault } from '../../../session/plug/register';
 import { crustFields } from './crust';
 import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../../../core/math/geometry/cube';
 import { len } from '../../../makers/land/terrain/noise';
@@ -8,9 +11,9 @@ import { steep } from '../../../kinds/land/planet/land/page/index';
 import { listOf, matter, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
-  riverFlowAt, volcanicHeatAt, waterDepthAt,
+  volcanicHeatAt, waterDepthAt,
 } from '../../../kinds/land/planet/land/ground/surface-fields';
-import { growing, LIVE, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
+import { growing, LIVE, type IncisedSheet, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
 import { wet } from '../../../makers/land/planet-sites/living/record';
 import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
 import { slopeAt } from '../../../makers/life/flora/sites/grown';
@@ -24,7 +27,7 @@ const roots = entries('ground', 'ground', 'root lattice, about 8 m', 'four nodes
 const at = (s: FieldSite) => s.ground(s.point.dir!, s.point.groundLevel);
 type Material = Matter & {
   exposure?: number; fresh?: number; held?: number;
-  slope: number; surfaceK: number; riverFlow?: number; volcanicHeat?: number;
+  incisionM?: number; slope: number; surfaceK: number; riverFlow?: number; volcanicHeat?: number;
   ice?: number; biome: string; life: string; waterDepth?: number; rain?: number; names: readonly string[];
 };
 const made = new WeakMap<FieldSite, Material>();
@@ -65,7 +68,8 @@ function material(s: FieldSite) {
       if (wet(w.living.planet)) {
         result.rain = R;
         wDepth = result.waterDepth = waterDepthAt(h, (page as LivingSheet).water[4]!);
-        if (w.living.globe.rivers.length > 0) result.riverFlow = riverFlowAt(w.living.globe, w.radiusM, d);
+        result.incisionM = (page as IncisedSheet).incisionM[4]!;
+        if (w.living.globe.rivers.length > 0) result.riverFlow = (page as IncisedSheet).flowM3S[4]!;
       }
       result.volcanicHeat = volcanicHeatAt(w, d);
     }
@@ -112,9 +116,36 @@ export const groundFields = withScience([
     const m = material(s);
     return m && m.names[m.share.reduce((best, x, i) => x > m.share[best]! ? i : best, 0)];
   }), mix: (s: FieldSite) => material(s) },
+  node('generation', 'incision', 'River incision', 'm', s => material(s)?.incisionM, ['ground.height'], log),
   node('physics', 'riverFlow', 'River discharge', 'm³/s', s => material(s)?.riverFlow, ['ground.water'], log),
   node('physics', 'volcanicHeat', 'Volcanic heat flux', 'W/m²', s => material(s)?.volcanicHeat, ['planet.gravity'], log),
   node('physics', 'ice', 'Surface ice and snow', 'share', s => material(s)?.ice, ['ground.surfaceWarmth'], share),
+  {
+    id: 'ground.lift', name: 'Floating land', unit: 'field strength', scale: 'ground', shape: 'ground',
+    family: 'generation', science: 'geology', state: 'not in yet', range: null, colour: 'linear',
+    source: 'Lift by gravity and field strength awaits dated map sampling', reads: ['ground'], finest, cost: 'one body',
+    async from(asked, take) {
+      const ground = await atPlace(take, 'ground', asked);
+      if (!ground.ok) return ground;
+      const { land } = ground.value;
+      return succeeded(() => land && (land.floats ?? 0));
+    },
+  },
+  {
+    id: 'ground.landform', name: 'Landform', unit: 'kind', scale: 'ground', shape: 'ground',
+    family: 'generation', science: 'geology', state: 'used', range: null, colour: 'linear',
+    source: 'Landforms at the map date and ground cell size', reads: ['landforms'], finest, cost: 'one ground sample',
+    async from(asked, take) {
+      const forms = await atPlace(take, 'landforms', asked);
+      if (!forms.ok) return forms;
+      return succeeded(({ point, body }: FieldSite) => {
+        const world = body();
+        if (!point.dir || !world || point.groundLevel === undefined) return;
+        const answer = forms.value.at({ direction: [...point.dir], cellM: texelM(world.radius, point.groundLevel) });
+        return answer.ok ? answer.value[0]?.id : sayFault(answer.error);
+      });
+    },
+  },
   node('generation', 'biome', 'Surface biome', 'kind', s => material(s)?.biome, ['ground.surfaceWarmth', 'ground.loose']),
   node('generation', 'life', 'Habitability', 'kind', s => material(s)?.life, ['ground.surfaceWarmth', 'planet.pressure']),
   roots('physics', 'slope', 'Slope', 'rise/run', s => s.plants() ? slopeAt(s.plants()!, s.point.dir!) : material(s)?.slope),
@@ -129,7 +160,7 @@ export const groundFields = withScience([
   ...crustFields,
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
 ], {
-  geology: 'height broken exposure craters fresh held grain0 grain1 grain2 grain3 loose slope bank soil stress pressure',
+  geology: 'height incision broken exposure craters fresh held grain0 grain1 grain2 grain3 loose slope bank soil stress pressure',
   climate: 'level water warmth swing soaked wet snow rain',
   life: 'whole',
 });

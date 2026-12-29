@@ -1,28 +1,35 @@
+import { placeKey } from '../../universe/address/place-key';
 import { failed, succeeded, type Result } from '../../core/result';
-import { FarStars } from '../../search/distance/far';
+import { catalogueStar } from '../../search/distance/reading';
+import { keyOf } from '../../universe/rows';
+import { readStar } from '../../search/distance/service';
 import { specOf } from '../../search/find/match';
-import { agesFace } from '../../universe/ages/addressed';
+import { agesFace, type StarReference } from '../../universe/ages/addressed';
 import type { StarPlace } from '../../universe/address';
 import type { AnswerFault, UniverseAsked } from '../../universe/address/faces';
 import { openCatalogue } from '../../universe/catalogue';
 import { galaxiesOf } from '../../universe/census/causes';
 import { cosmologyIn, specIn } from '../../universe/common';
 import type { Address } from '../../universe/interface';
-import type { Spec } from '../../universe/systems/record';
 import { lawsAt, nowAt, timeLimitWords } from '../../universe/time/now';
 
 export function catalogueAges({ seed, how }: UniverseAsked) {
   const sky = openCatalogue({ seed, causes: galaxiesOf(how) });
   const law = cosmologyIn(how), now = nowAt(how, 0n, law);
-  const reference = now.ok
-    ? succeeded({ stars: new FarStars(sky, seed, how, now.value), laws: lawsAt(how, now.value, law) })
-    : now;
-  function resolveStar(galaxy: Address, place: StarPlace, address: string): Result<Spec, AnswerFault> {
-    if (!reference.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(reference.error) });
-    const found = reference.value.stars.star(galaxy, place);
-    return found
-      ? succeeded(specIn(specOf(found), reference.value.laws))
-      : failed({ kind: 'nothing-there', address, what: 'No star at that address in the recipe catalogue' });
+  async function resolveStar(galaxy: Address, place: StarPlace): Promise<Result<StarReference, AnswerFault>> {
+    if (!now.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });
+    const name = keyOf(galaxy);
+    const address = placeKey({ galaxy: name, star: place });
+    const found = await readStar({ seed, how, address, moment: 0n });
+    if (!found.ok) return found;
+    const { unitPc, star } = found.value;
+    const row = catalogueStar(name, unitPc, star);
+    const spec = specIn({ ...specOf(star), mass: row.massSun }, lawsAt(how, now.value, law));
+    return succeeded({ spec, async catalogueAt(moment: bigint) {
+      if (moment === 0n) return succeeded(row);
+      const dated = await readStar({ seed, how, address, moment });
+      return dated.ok ? succeeded(catalogueStar(name, dated.value.unitPc, dated.value.star)) : dated;
+    } });
   }
   return agesFace(sky, how, resolveStar);
 }

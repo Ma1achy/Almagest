@@ -1,0 +1,20 @@
+import { direction, nodeAt } from '../../../../../core/math/geometry/cube';
+import { add, dot, len, scale, sub, type Vector3 } from '../../../../../core/math/vec';
+import type { Sheet } from './relief';
+
+export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
+  const at = (a: number, b: number) => direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b));
+  return tangent(s, at, w.radiusM, x, y);
+}
+
+export function tangent(s: Pick<Sheet, 'nx' | 'h'>, at: (x: number, y: number) => Vector3, radiusM: number, x: number, y: number): Vector3 {
+  const point = (a: number, b: number) => scale(at(a, b), radiusM);
+  const height = (a: number, b: number) => s.h[b * s.nx + a]!;
+  const along = sub(point(x + 1, y), point(x - 1, y));
+  const across = sub(point(x, y + 1), point(x, y - 1));
+  // source: inverse of the Gram matrix of the two unit chords
+  const a = len(along), b = len(across), c = dot(along, across) / (a * b);
+  const u = (height(x + 1, y) - height(x - 1, y)) / a;
+  const v = (height(x, y + 1) - height(x, y - 1)) / b;
+  return add(scale(along, (u - c * v) / (a * (1 - c * c))), scale(across, (v - c * u) / (b * (1 - c * c))));
+}

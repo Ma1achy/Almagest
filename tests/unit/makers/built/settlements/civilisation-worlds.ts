@@ -1,6 +1,6 @@
 import type { WorldCauses, WorldGives } from '../../../../../src/makers/built/settlements';
 
-export const EARTH_GIVES: WorldGives = { fossilFuelJ: 4.2e22, uraniumKg: 7.9e9, heatFlowWm2: 0.087, reliefM: 840, neighbours: 12, feedstockKg: 2.4e21 };
+export const EARTH_GIVES = { fossilFuelJ: 4.2e22, uraniumKg: 7.9e9, heatFlowWm2: 0.087, reliefM: 840, neighbours: 12, feedstockKg: 2.4e21 } satisfies WorldGives;
 const gives = (other: Partial<WorldGives>): WorldGives => ({ ...EARTH_GIVES, ...other });
 export const EARTH: WorldCauses = {
   universeSeed: 1, bodyAddress: 'test/earth', worldSeed: 77, radiusM: 6.371e6, gravityMs2: 9.81, temperatureK: 288, pressurePa: 101325, waterShare: 0.71, rainMYr: 1, oxygenFraction: 0.21,

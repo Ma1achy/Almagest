@@ -23,18 +23,32 @@ it('shows the latest search, marks its actual address and reports a missing sour
   const error: VerbFault = { kind: 'part-not-in-yet', what: 'storm readings' };
   const ask = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(recent.promise).mockResolvedValueOnce(failed(error));
   const list = searchRows({ ask, mark: markPlaces, changed: paint });
-  expect(list.rows()[1]!.type!('galaxy')).toBe(true);
+
   const before = list.submit('old');
   const after = list.submit('new');
-  expect(ask).toHaveBeenLastCalledWith('new', 'galaxy');
+  expect(ask).toHaveBeenLastCalledWith('new', '');
   recent.resolve(succeeded(result));
   await after;
   old.resolve(succeeded({ ...result, matches: [], marks: [] }));
   await before;
   expect(markPlaces).toHaveBeenCalledTimes(1);
   expect(markPlaces).toHaveBeenCalledWith([mark]);
-  expect(list.rows()).toContainEqual(expect.objectContaining({ id: address, name: 'Veiled shore', says: expect.stringContaining('100 solar masses') }));
+  expect(list.rows()).toContainEqual(expect.objectContaining({ id: address, name: 'Veiled shore', lit: true, says: expect.stringContaining('100 solar masses') }));
   await list.submit('storm');
   expect(list.rows().some(row => row.text?.toLowerCase().includes('not in yet'))).toBe(true);
   expect(markPlaces).toHaveBeenLastCalledWith([]);
+});
+
+it('can find a tag with the name blank', async () => {
+  const asked = vi.fn(async () => succeeded(result)), markPlaces = vi.fn();
+  const list = searchRows({ ask: asked, mark: markPlaces, changed: vi.fn() });
+  expect(list.rows()[1]!.type!('galaxy')).toBe(true);
+  expect(asked).toHaveBeenCalledExactlyOnceWith('', 'galaxy');
+});
+
+it('asks for nearby facts without starting a journey', () => {
+  const asked = vi.fn(async () => succeeded(result));
+  const list = searchRows({ ask: asked, mark: vi.fn(), changed: vi.fn() });
+  list.rows().find(row => row.id === 'find-nearby')?.run?.();
+  expect(asked).toHaveBeenCalledExactlyOnceWith('', '', true);
 });

@@ -1,5 +1,5 @@
 import type { WorkletCommand, WorkletMeter } from './protocol';
-import { applyPackedScene, makeMixer, mixBlock, setMixerClock, setMixerExposure, turnMixerHead } from './mixer.hot';
+import { applyPackedScene, makeMixer, mixBlock, setMixerClock, setMixerExposure, setMixerOutput, turnMixerHead } from './mixer.hot';
 import { layStrip } from './strips.hot';
 
 declare const sampleRate: number;
@@ -31,7 +31,7 @@ class Ears extends AudioWorkletProcessor {
         return layStrip(mixer.strips, row, owner, secLo, secMid, secHi, part, samples);
       }
       case 'ears': return turnMixerHead(mixer, told.facing.forward, told.facing.up);
-      case 'output': mixer.output = told.output; return;
+      case 'output': return setMixerOutput(mixer, told.output);
       case 'exposure': return setMixerExposure(mixer, told.referenceSplDb, Number(told.held));
       case 'master': mixer.targetMasterGain = told.gain; return;
       case 'meter': {
@@ -41,7 +41,8 @@ class Ears extends AudioWorkletProcessor {
     }
   }
 
-  process(_inputs: Float32Array[][], [out]: Float32Array[][]): boolean {
+  process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    const out = outputs[0];
     const left = out?.[0];
     if (left) mixBlock(this.mixer, left, out[1] ?? left, left.length);
     return true;

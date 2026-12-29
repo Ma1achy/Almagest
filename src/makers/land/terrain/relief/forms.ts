@@ -20,7 +20,7 @@ export function yardangs(X: number, Y: number, W: number, s: number): void {
 }
 
 export interface Cone { c: Vector3; H: number; r: number; shield: boolean; pit: number; id: number }
-const chains = new Map<World, Cone[]>();
+const chains = new WeakMap<World, Cone[]>();
 // source: USGS track spacing 40-60 km (search); arcs ESTIMATE
 export function volcanoes(w: World): Cone[] {
   let o = chains.get(w); if (o) return o; o = []; const R = w.R, s = w.seed, far = (d: Vector3, m: number) => o!.every(k => Math.acos(clamp(dot(unit(k.c), d), -1, 1)) * R > m);

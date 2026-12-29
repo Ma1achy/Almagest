@@ -5,16 +5,18 @@ import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
 import { plateNode, plateVelocityMmYr } from '../../../../../makers/land/planet-sites/living/crust';
 import { readAt } from '../../../../../makers/land/planet-sites/living/globe';
-import { wet, type Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { growing, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
+import { wet } from '../../../../../makers/land/planet-sites/wet';
+import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
+import { growing, type IncisedSheet, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
 import { dryRockWarmthK, madeMatter } from '../made/matter';
 import { gatherFor, listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, riverFlowAt, volcanicHeatAt, waterDepthAt } from './surface-fields';
+import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt, waterDepthAt } from './surface-fields';
 import type { PageJob } from '../page/work';
 
 export interface Patch {
+  missing?: string;
   heightM: Float64Array;
   lowM: number;
   highM: number;
@@ -35,6 +37,8 @@ export interface Patch {
   riverFlowM3S?: Float32Array;
   ice?: Float32Array;
   soil?: Float32Array;
+  damp?: Float32Array;
+  pebbles?: Float32Array;
   biome?: Uint8Array;
   life?: Uint8Array;
   depthBar?: number;
@@ -85,7 +89,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const shares = new Float32Array(count * names.length);
   const waters = new Float32Array(count);
   const slope = new Float32Array(count);
-  const soilArr = new Float32Array(count);
+  const soilArr = new Float32Array(count), damp = new Float32Array(count), pebbles = new Float32Array(count);
   const biome = new Uint8Array(count);
   const life = new Uint8Array(count);
   const living = w.living, planet = living?.planet, globe = living?.globe, crust = globe?.crust;
@@ -104,7 +108,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const plateVelMmYr = crust ? new Float32Array(count * 3) : undefined;
   const floorAgeMyr = crust ? new Float32Array(count) : undefined;
   const volcanicHeatWm2 = hasVolcanic ? new Float32Array(count) : undefined;
-  const waterDepthM = isWet ? new Float32Array(count) : undefined;
+  const waterDepthM = isWet || w.skins?.length ? new Float32Array(count) : undefined;
   const riverFlowM3S = isWet && globe!.rivers.length > 0 ? new Float32Array(count) : undefined;
   const ice = hasIce ? new Float32Array(count) : undefined;
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
@@ -137,13 +141,16 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
         grass = climate.grass;
         if (rainMYear) rainMYear[n] = R;
         if (waterDepthM) waterDepthM[n] = wDepth = waterDepthAt(h, (page as LivingSheet).water[4]!);
-        if (riverFlowM3S) riverFlowM3S[n] = riverFlowAt(globe!, w.radiusM, up);
+        if (riverFlowM3S) riverFlowM3S[n] = (page as IncisedSheet).flowM3S[4]!;
       } else T = dryRockWarmthK(up);
     }
     shares.set(soil.share, n * names.length);
 
+    if (page.skin && waterDepthM) waterDepthM[n] = wDepth = page.skin.depthM[4]!;
     warmthK[n] = T;
     soilArr[n] = soil.loose;
+    pebbles[n] = soil.cover[3];
+    damp[n] = soil.wet ?? 0;
     if (craterAge) craterAge[n] = craterAgeAt(w, page, 4, ch, chOff) ?? 0;
     if (crust && plate && plateSpeedMmYr && plateVelMmYr && floorAgeMyr) {
       const idx = plateNode(crust.n, up);
@@ -168,6 +175,6 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount: crust.plates.length / 8 } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,
-    waterDepthM, riverFlowM3S, ice, soil: soilArr, biome, life,
+    waterDepthM, riverFlowM3S, ice, soil: soilArr, damp, pebbles, biome, life,
   };
 }

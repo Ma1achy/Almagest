@@ -4,7 +4,8 @@ import { createConnection, createServer } from 'node:net';
 import { existsSync, lstatSync, unlinkSync } from 'node:fs';
 import { answerFor, failure, engineFailure } from './answer.mjs';
 import { encode } from './artifacts.mjs';
-import { parse, usage } from '../../src/ui/verbs.mjs';
+import { usage } from '../../src/ui/verbs.mjs';
+import { parse } from './words.mjs';
 
 const argv = process.argv.slice(2);
 console.log = console.info = console.debug = console.error;

@@ -1,6 +1,6 @@
 import { byName, inSpace } from '../../../core/random/chain';
 import { bandsOf } from '../../../makers/shared/sound/wave/bands';
-import { mul, sub, len, along, type Vector3 } from '../../simulate/solid/geometry/vec';
+import { scale as mul, sub, len, add as along, type Vector3 } from '../../../core/math/vec';
 import type { Metres, Tail, UnitVec3 } from './faces';
 import { letThrough } from './surface';
 import { emptyTail, pointing, traceTail, type TailDetail, type TailOptions } from '../mix/tail';

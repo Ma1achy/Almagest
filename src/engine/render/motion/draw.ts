@@ -1,5 +1,7 @@
+import { add, scale } from '../../../core/math/vec';
 import { FlatScene, Shape } from '../debug-picture/scene';
 import { ease5, mix, vLen, vSub, type Vec3 } from '../../../makers/shared/motion/det';
+import type { MotionFrame } from '../../../makers/shared/motion/gives';
 import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
 import { sampleWayPath, type MotionWay } from '../../../makers/shared/motion/way';
 import type { MotionPose } from '../../simulate/motion/pose';
@@ -38,10 +40,16 @@ export function drawMotionPose(
     env?: EnvironmentSpec;
     moment?: bigint;
     metresPerUnit?: number;
+    frame?: MotionFrame;
   } = {},
 ): MotionDrawCounts {
   const invUnit = 1 / Math.max(1e-9, options.metresPerUnit ?? 1);
-  const scalePt = (p: Vec3): [number, number, number] => [p[0] * invUnit, p[1] * invUnit, p[2] * invUnit];
+  const frame = options.frame;
+  const scalePt = ([x, y, z]: Vec3): [number, number, number] => {
+    if (!frame) return [x * invUnit, y * invUnit, z * invUnit];
+    const [east, north, up] = frame.axes;
+    return scale(add(add(add(frame.originM, east, x), north, y), up, z), invUnit);
+  };
 
   let sticks = 0;
   let joints = 0;

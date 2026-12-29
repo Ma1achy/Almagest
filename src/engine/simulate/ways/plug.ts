@@ -11,6 +11,12 @@ export default {
     actions: { bases: [0, 0], why: [3, 3], find: [5, 5], at: [5, 5], route: [6, 6], ship: [2, 2], lanes: [0] },
     help: 'Find a way over the visited world for a body or a mover recipe, read where it is at a time, or fly between worlds',
     example: 'way bases', options: ['at', 'kind', 'height'],
-    answer: ask => ask.args[0] === 'route' ? import('./route-verb').then(m => m.routeVerb(ask)) : ask.page!('way'),
+    answer: async ask => {
+      const action = ask.args[0] ?? 'bases';
+      if (action === 'bases') return (await import('./bases')).wayBases();
+      if (action === 'route') return (await import('./route-verb')).routeVerb(ask);
+      if (ask.page) return ask.page('way');
+      return { ok: false, error: { kind: 'part-not-in-yet', what: `the addressed way ${action} tool` } };
+    },
   }],
 } satisfies Plug;

@@ -1,7 +1,8 @@
 // source: tools/measure/lens/truth/truth_micro.py, microlensing and galaxy map
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { brighter, einstein, evenDisc, excess, limbDisc } from '../../../../../../../src/engine/simulate/light/lens/micro/single';
+import { kiloparsecM, lightSpeedMS, solarGravityM3S2 } from '../../../../../../../src/core/physics/constants';
+import { brighter, einstein, evenDisc, excess, limbDisc, MAS } from '../../../../../../../src/engine/simulate/light/lens/micro/single';
 import { criticalCurve, imagesOf, pointLight, starLightCurve, twoLenses, type Complex } from '../../../../../../../src/engine/simulate/light/lens/micro/multi';
 import { crossStars, lightMap } from '../../../../../../../src/engine/simulate/light/lens/micro/map';
 
@@ -15,6 +16,10 @@ const old = JSON.parse(readFileSync(new URL('./index.json', import.meta.url), 'u
   three: { z: Complex[]; e: number[]; amp: number[]; count: number[] };
   map: { half: number; n: number; cell: number; K: number; margin: number; radius: number; x: number[]; y: number[]; m: number[]; light: number[] } };
 const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
+it('derives the local Einstein angle from the nominal solar GM and SI distances', () => {
+  const expectedRad = Math.sqrt(solarGravityM3S2 / (lightSpeedMS * lightSpeedMS * kiloparsecM));
+  near(einstein(1, 2, 4).mas * MAS, expectedRad, 1e-13);
+});
 it(
   'one lens',
   () => {

@@ -90,13 +90,17 @@ interface AirColumnOptics {
 }
 
 // source: Hydrostatic gas scale height H = R*T/(M*g), ionospheric F2 layer peak (~110-300 km, Budden 1985), molecular bands + X-ray/gamma Bethell-Bergin/Compton column.
+export function airScaleM(r: AirWindowsRecord, molarKg = meanMolarMassKg(r)) {
+  return gasScaleM({ temperatureK: Math.max(30, r.temperatureK), molarKg }, Math.max(0.1, r.gravityMS2));
+}
+
 function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
   if (!(r.surfacePressurePa > 0)) {
     return { tauAbs: 0, tauSca: 0, ionosphereReflected: false, plasmaCutoffHz: 0 };
   }
   const molarKg = meanMolarMassKg(r);
   const grav = Math.max(0.1, r.gravityMS2);
-  const scaleHeightM = gasScaleM({ temperatureK: Math.max(30, r.temperatureK), molarKg }, grav);
+  const scaleHeightM = airScaleM(r, molarKg);
   const altM = Math.max(0, r.observerAltitudeM);
   const pressureAbovePa = altM > 80 * scaleHeightM ? 0 : r.surfacePressurePa * Math.exp(-altM / scaleHeightM);
   const airMassFactor = 1 / Math.max(0.05, r.zenithCosine ?? 1);

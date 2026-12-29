@@ -91,6 +91,6 @@ export function listPlugs(how: Common, list: readonly ToolPlug[] = plugs) {
     has: (['world', 'jobs', 'fields', 'views', 'verbs', 'gives', 'doctor'] as const).filter(part => plug[part]),
     causes: causesIn([plug]).filter(c => c.system).map(c => ({ ...c, value: valueOf(plug, c.id.slice(plug.id.length + 1), how) })),
     reads: (plug.reads ?? []).map(face => ({ face, from: giverOf(list, face)?.id ?? 'not in yet' })),
-    changes: Object.entries(plug.changes ?? {}).map(([key, change]) => ({ key, ...change, state: 'not in yet: the store of changes' })),
+    changes: typeof plug.changes === 'function' ? 'asked when changed' : Object.entries(plug.changes ?? {}).map(([key, change]) => ({ key, ...change })),
   }));
 }

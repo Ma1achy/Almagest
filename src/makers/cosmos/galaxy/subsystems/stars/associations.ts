@@ -1,5 +1,5 @@
 import * as clouds from '../../physics/gas/clouds';
-import { T_ASSEMBLE } from '../../physics/nebular/front';
+import { T_ASSEMBLE } from '../../physics/nebular/regions/front';
 import { smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
 
 export function associationClock(seed: number, index: number, timeMyr: number) {

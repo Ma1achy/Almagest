@@ -10,7 +10,7 @@ import { GROW_S } from '../../engine/run/level/growth';
 import { classifyFrustum, webFrustum, type Box } from '../../engine/render/level/web';
 import { WebSea } from '../../engine/render/web/sea';
 import { webTileJobs, type TileAnswer, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
-import type { GalaxyCauses } from '../../universe/census/causes';
+import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import { TODAY, type Now } from '../../universe/time/now';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
@@ -20,7 +20,7 @@ import { awayMpc, REACH, reachMpc, SEA_REACH, tileName, tilesRound, widthMpc, ty
 
 export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number, now: Now) => Promise<TileAnswer>;
 
-export const workedTiles = (jobs: Jobs, seed: number, causes?: GalaxyCauses): WebTiles => ({ level, cell }, signal, urgency, now) =>
+export const workedTiles = (jobs: Jobs, seed: number, causes?: CatalogueCauses): WebTiles => ({ level, cell }, signal, urgency, now) =>
   jobs.request<TileAnswer>(webTileJobs, 'tile', { seed, level, cell, now, causes } satisfies WebTileAsk, 'going', signal, urgency);
 
 export interface WebRule {

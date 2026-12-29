@@ -3,6 +3,7 @@ import type { Item, PieceGroup } from '../../../makers/shared/records/things';
 import type { Quat } from '../../../core/physics/matter/types';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
+import { plantGround } from '../../../engine/simulate/life/plant-ground';
 import { madeShare } from '../../../engine/run/things/made-land';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
@@ -36,12 +37,13 @@ export function patch(n: number, place: Item<Patch>['place'], blocks: readonly (
 export const fern = worldKind({
   id: 'fern',
   under: ['body'],
+  wanted: scene => scene.spheres.some(({ land }) => plantGround(land) || !!land?.place) ? {} : null,
   settings: { amount: { default: 1, range: [0, 2], help: 'Ferns where they can grow, times what the climate would bear.' } },
   place: {
     layers: [{ cellM: CELL, reachM: SEEN }],
     *items(ctx, cell) {
       const body = ctx.body;
-      if (!body) return;
+      if (!body || (!body.land?.place && !plantGround(body.land))) return;
       const made = madeShare(body), middle = cellMiddle(cell, body.radiusM).dir, height = (dir: Vector3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
       const fit = suits(NICHE, ctx.fields.at('climate', here)) * ctx.settings.amount * (0.15 + 0.85 * smooth(1, 0.55, ctx.fields.at('cover', here).light));
       if (fit < 0.02) return;

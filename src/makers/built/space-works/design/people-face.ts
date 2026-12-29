@@ -257,7 +257,7 @@ export function craftAt({ steps }: DevelopmentPlan, years: Years): Ratio {
 }
 
 const AIR_IN_WATER_PA = 200000, SMALL_ROOM_M = 2.4;
-export function makersAt(record: WorldPeopleRecord, at: Moment): PeopleSmallFace | null {
+export function makersAt(record: WorldPeopleRecord, at: Moment, elements?: Inventory): PeopleSmallFace | null {
   const snapshot = evaluateCivilisationAt(record, at), { baseRecord: { id, body, senses, environment, movers, craft }, causes, plan, fall } = record;
   if (!snapshot.alive) return null;
   const { medium } = environment, techLevel = craftAt(plan, snapshot.elapsedYears), flies = movers.includes('wing');
@@ -269,6 +269,6 @@ export function makersAt(record: WorldPeopleRecord, at: Moment): PeopleSmallFace
     comfortTempRangeK: [environment.tempRangeC[0] + 273.15, environment.tempRangeC[1] + 273.15], homeGravityMs2: causes.gravityMs2, fliesInAir: flies, radiationHardness: medium === 'water' ? 0.75 : 0.35, senses,
     foundedMoment: record.originMoment, collapseMoment: momentAfterYears(record.originMoment, fall.years), activeAtMoment: true, population: snapshot.populationCount, powerPerPersonW: snapshot.powerPerHeadW, totalPowerW: snapshot.totalPowerW, kardashev: snapshot.kardashev,
     techLevel, spaceCapable: snapshot.development.active.has('orbit'), joinStyle: medium === 'water' || craft.beyond > 1.3 ? 'grown' : flies ? 'spun' : techLevel > 0.52 ? 'weld' : 'bolt',
-    maxLaunchPieceM: clampRange(2.8 + techLevel * 13.5, 2.4, 24), elements: undefined, imagined: false,
+    maxLaunchPieceM: clampRange(2.8 + techLevel * 13.5, 2.4, 24), elements, imagined: false,
   };
 }

@@ -3,7 +3,7 @@ import { BANDS, makeSplitter, weightsInto, type Splitter } from './bands.hot';
 import type { EarBody, Hertz, OutputMode } from '../room/faces';
 import { DEFAULT_PINNA, evaluateHeadDirection, HUMAN_BODY, makeHeadScratch, updateListenerAxes, type HeadScratch } from './head.hot';
 import { makeEarLimiter, processEarAndLimitBlock, resetEarLimiter, setEarExposure, type EarLimiter } from './limiter.hot';
-import { makeStrips, readStrips, type Strips } from './strips.hot';
+import { CLOCK_WORD, makeStrips, readStrips, type Strips } from './strips.hot';
 import { addTail, configureTailFromFlat, makeTailFdn, resetTailFdn, type TailFdn } from './tail.hot';
 
 export const MAX_VOICES = 64;
@@ -17,7 +17,6 @@ const EAR_RING_LEN = 256;
 const EAR_RING_MASK = EAR_RING_LEN - 1;
 const CROSSFADE_MAX = 512;
 const BLOCK_MAX = 512;
-const TWO_32 = 4294967296;
 
 // source: PRIOR: a way whose length leaps by more than 2 ms between two scenes is a new way, handed over, not a stretched old one.
 const SAME_WAY_S = 0.002;
@@ -371,6 +370,15 @@ function refreshSlotHeadTargets(mixer: SoundMixer, slot: number, snapImmediate: 
 
 export function turnMixerHead(mixer: SoundMixer, ahead: ArrayLike<number>, up: ArrayLike<number>): void {
   updateListenerAxes(ahead, up, 0, mixer.head.axes);
+  refreshActiveHeads(mixer);
+}
+
+export function setMixerOutput(mixer: SoundMixer, output: OutputMode): void {
+  mixer.output = output;
+  refreshActiveHeads(mixer);
+}
+
+function refreshActiveHeads(mixer: SoundMixer): void {
   for (let s = 0; s < MAX_VOICES; s++) {
     if (mixer.slotActive[s] && !mixer.slotDropping[s]) {
       refreshSlotHeadTargets(mixer, s, 0);
@@ -402,18 +410,20 @@ export function setMixerClock(
     return;
   }
 
-  const dSec = (secLo - mixer.secLo) + (secMid - mixer.secMid) * TWO_32 + (fracS - mixer.fracS);
+  const midDrift = (secHi - mixer.secHi) * CLOCK_WORD + (secMid - mixer.secMid);
+  const dSec = midDrift * CLOCK_WORD + (secLo - mixer.secLo) + (fracS - mixer.fracS);
   const absDriftS = Math.abs(dSec);
 
-  if (mixer.secHi === secHi && absDriftS < 1e-6) {
+  if (absDriftS < 1e-6) {
     mixer.secLo = secLo;
     mixer.secMid = secMid;
+    mixer.secHi = secHi;
     mixer.fracS = fracS;
     mixer.rateTrim = 1;
     return;
   }
 
-  if (allowCrossfade && absDriftS < 0.035 && mixer.secHi === secHi) {
+  if (allowCrossfade && absDriftS < 0.035) {
     let trim = 1 + 0.25 * dSec;
     if (trim < 0.996) trim = 0.996;
     if (trim > 1.004) trim = 1.004;
@@ -920,12 +930,11 @@ function advanceMixerTime(mixer: SoundMixer, count: number): void {
   const carry = Math.floor(nextFrac);
   mixer.fracS = nextFrac - carry;
   if (carry !== 0) {
-    let sLo = mixer.secLo + carry;
-    let sMid = mixer.secMid;
-    while (sLo >= TWO_32) { sLo -= TWO_32; sMid += 1; }
-    while (sLo < 0) { sLo += TWO_32; sMid -= 1; }
-    mixer.secLo = sLo;
-    mixer.secMid = sMid;
+    const low = mixer.secLo + carry, carryMid = Math.floor(low / CLOCK_WORD);
+    const mid = mixer.secMid + carryMid, carryHi = Math.floor(mid / CLOCK_WORD);
+    mixer.secLo = low - carryMid * CLOCK_WORD;
+    mixer.secMid = mid - carryHi * CLOCK_WORD;
+    mixer.secHi += carryHi;
   }
 }
 

@@ -1,3 +1,5 @@
+import type { PointPass } from '../debug-picture/points.gpu';
+import type { SurfacePass } from '../matter/surface/picture.gpu';
 import { succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
@@ -9,6 +11,8 @@ import type { FlatScene } from '../debug-picture/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
+  readonly points?: PointPass;
+  readonly surface?: SurfacePass;
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
@@ -24,6 +28,8 @@ export interface Host<F> {
   prepare(frame: F): boolean;
   draw(frame: F): boolean;
   destroy(): void;
+  readonly reusable?: boolean;
+  readonly waiting?: boolean;
   readonly drawnRows?: number;
   readonly bytes: number;
   readonly chipMs: number | null;
@@ -74,6 +80,8 @@ export class Hosts<F> {
     }
   }
 
+  get reusable() { return this.active.every(part => part.host.reusable); }
+  get waiting() { return this.active.some(part => part.host.waiting); }
   get ready() { return this.active.some(part => part.ready); }
 
   needs(field: Need<F>) { return this.active.some(part => part.host.needs.includes(field)); }

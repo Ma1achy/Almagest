@@ -1,3 +1,5 @@
+import { materialRow } from '../../../../../../src/core/physics/matter/types';
+import { materialFrame } from '../../../../../../src/kinds/land/planet/land/page/material';
 import { universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -20,7 +22,8 @@ import type { Plug } from '../../../../../../src/session/plug/contract';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { NONE } from '../../../../../../src/universe/common';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
-import type { Spot } from '../../../../../../src/universe/address/faces';
+import type { Answer, Spot } from '../../../../../../src/universe/address/faces';
+import type { SurfaceHere } from '../../../../../../src/engine/render/matter/gives';
 import { simulated } from '../../../../session/device';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -33,17 +36,20 @@ const given = { normal, roughness: .2, coveredM: .01, cause, pointM };
 const bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 };
 const noBand = () => failed({ kind: 'part-not-in-yet', what: 'band reading' });
 
-async function open(withAnswers: boolean) {
+async function open(withAnswers: boolean, ground = false) {
   const sim = simulated(), { device } = sim;
-  const sample = vi.fn((spot: Spot) => succeeded({ ...given, stuffId: spot.direction[0] < 0 ? 'granite' : 'worn steel' }));
+  const sample = vi.fn((spot: Spot): Answer<SurfaceHere> => succeeded({ ...given, stuffId: spot.direction[0] < 0 ? 'granite' : 'worn steel' }));
   const incident = vi.fn(() => succeeded({ sun: normal, angularRadiusRad: .005, directNmgy: pointM, skyNmgy: normal, shadow: .5 }));
   let moved: (places: readonly string[]) => void;
-  const stop = vi.fn(), asked = vi.fn(async () => succeeded({ surface: sample }));
+  const palette = vi.fn(() => succeeded({ rows: [materialRow({})], age: .5 }));
+  const daylight = vi.fn(() => succeeded({ radiusM: 1, scaleM: 0, angles: 0, occluders: [],
+    lamps: [{ disc: { id: 'star', positionM: normal, radiusM: .01 }, fluxNmgy: pointM, air: new Float32Array() }] }));
+  const stop = vi.fn(), asked = vi.fn(async () => succeeded({ surface: sample, ...ground && { palette } }));
   const fixture: Plug = { id: 'fixture', name: 'Test', ticket: 'test', gives: {
     picture: { open: async () => ({ of: asked, moved: hear => { moved = hear; return stop; } }) },
-    light: { open: async () => ({ of: async () => succeeded({ gives: noBand, takes: noBand, sources: noBand, at: noBand, incident }) }) },
+    light: { open: async () => ({ of: async () => succeeded({ gives: noBand, takes: noBand, sources: noBand, at: noBand, incident, daylight }) }) },
   } };
-  const list = plugs.filter(p => ['surface', 'stuffs'].includes(p.id));
+  const list: Plug[] = plugs.filter(p => ['surface', 'stuffs'].includes(p.id)).map(p => ({ ...p, gives: p.id === 'surface' ? undefined : p.gives }));
   if (withAnswers) list.push(fixture);
   const [part] = picturesOf(list, { seed: 42, how: NONE });
   const host = await part!.open(new Lease(device, 1, vi.fn()));
@@ -58,7 +64,7 @@ async function open(withAnswers: boolean) {
   const woke = new Promise<void>(resolve => { ready = resolve; });
   const surface = { covered: vi.fn(), vertices: {} as GPUBuffer, bands, exposure: .5, wake: vi.fn(ready) };
   const frame = { reading, camera, frames, scene, force: false, surface, views: {} as GPUBuffer, pass, bindMatter: matter.forPass(pass) };
-  return { ...sim, host, asked, frame, matter, prepare: () => host.prepare({ ...frame, material: matter.begin() }),
+  return { ...sim, host, asked, frame, matter, palette, daylight, prepare: () => host.prepare({ ...frame, material: matter.begin() }),
     moved: (address: string) => moved([address]), sample, incident, stop, woke };
 }
 
@@ -67,6 +73,32 @@ it('keeps the parent and explains a missing picture answer', async () => {
   expect(prepare()).toBe(false);
   expect(frame.reading.faults).toContain('Surface picture not in yet');
   expect(pipeline).not.toHaveBeenCalled();
+});
+
+it('leaves a lit parent visible when a finer recipe is missing, even if the child came first', async () => {
+  const { prepare, host, frame, sample, woke, draw } = await open(true);
+  const { reading, surface } = frame;
+  const above = { face: 3, level: 8, i: 7, j: 250 };
+  const page = { tile: { face: 3, level: 9, i: 14, j: 501 }, above, names: [], pointsM: [], radiusM: 1, shares: new Float32Array() };
+  const child = reading.made![1]!;
+  child.ends[0] = 6;
+  child.page = page;
+  reading.made!.push({ level: 'ground', address: address.replace('9/14/501', '8/7/250'), ends: [9,0,0,0], page: { ...page, tile: above, above: undefined } });
+  reading.choices.push(reading.choices[1]!);
+  expect(prepare()).toBe(false);
+  await woke;
+  reading.faults.push('Other host');
+  sample.mockReturnValueOnce(failed({ kind: 'part-not-in-yet', what: 'fine recipe' }));
+  expect(prepare()).toBe(true);
+  expect(surface.covered).not.toHaveBeenCalled();
+  expect(host.draw(frame)).toBe(true);
+  expect(draw).toHaveBeenCalledWith(3, 1, 6, 6);
+  expect(surface.covered).toHaveBeenCalledWith([{ first: 3, count: 3 }, { first: 6, count: 3 }]);
+  expect(reading.faults).toContain('Surface ' + address + ' fine recipe not in yet');
+  expect(prepare()).toBe(true);
+  expect(reading.faults).toEqual(['Other host']);
+  expect(host.drawnRows).toBe(2);
+  host.destroy();
 });
 
 it('uses the selected triangles, exposure, table and shared depth again on a held pass', async () => {
@@ -100,7 +132,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
 });
 
 it('matches the packed surface stride and both pass bindings', () => {
-  const shader = new WgslReflect(surfaceCode());
+  const shader = new WgslReflect(surfaceCode(materialFrame()));
   expect(shader.structs.find(s => s.name === 'SurfaceTriangle')!.size).toBe(96);
   expect(shader.entry.fragment.map(f => f.name)).toEqual(expect.arrayContaining(['surfacePixel', 'readSurface']));
 });
@@ -179,4 +211,86 @@ it('replays every surface card alone and as an overlay on the same stone and met
   expect(write.mock.calls.filter(([buffer]) => buffer.label === 'Picture matter')).toHaveLength(1);
   look.destroy();
   flat.destroy();
+});
+
+it('supplies uploaded corners, wakes a still frame, and replays only uncovered flat patches unless requested', async () => {
+  const { frame, device, canvas, host, matter, sample, draw, write } = await open(true);
+  const { surface: _manual, ...automatic } = frame;
+  const flat = valueOf(await FlatHost.create(device, canvas));
+  flat.picture.add(host);
+  flat.matter = matter;
+  const awake = new Promise<void>(resolve => { flat.onPicture = resolve; });
+  expect(flat.prepare(automatic)).toBe(true);
+  flat.draw(automatic);
+  expect(draw).toHaveBeenCalledWith(9);
+  await awake;
+  expect(flat.prepare(automatic)).toBe(true);
+  draw.mockClear();
+  flat.draw(automatic);
+  expect(draw.mock.calls).toEqual([[6, 1, 3, 3], [3]]);
+  const triangles = write.mock.calls.find(([b]) => b.label === 'Surface triangles')![2] as Float32Array;
+  expect(triangles[23]).toBeCloseTo(Math.PI / 3);
+  expect(flat.prepare(automatic)).toBe(false);
+  automatic.reading.selectionId = 1;
+  const returned = { ...automatic, reading: { ...automatic.reading } };
+  expect(flat.prepare(returned)).toBe(false);
+  const replay = () => flat.replay(frame.scene, {} as GPUTextureView, {} as GPUTextureView);
+  expect(replay()).toEqual([{ name: 'surface', rows: 2 }, { name: 'Patches', rows: 3 }]);
+  expect(sample).toHaveBeenCalledTimes(2);
+  flat.layers = ['patches'];
+  expect(flat.prepare(automatic)).toBe(true);
+  expect(replay().at(-1)).toEqual({ name: 'Patches', rows: 9 });
+  expect(sample).toHaveBeenCalledTimes(2);
+  expect(write.mock.calls.filter(([b]) => b.label === 'Surface triangles')).toHaveLength(1);
+  flat.destroy();
+});
+
+it('retains the air path and each additional stellar disc for the physical and held passes', async () => {
+  const { frame, prepare, woke, incident, write, host } = await open(true);
+  const primary = valueOf(incident());
+  const beam = { ...primary, sun: pointM, directNmgy: normal, shadow: .125 };
+  const path = { transmission: [.75,.5,.25] as typeof normal, scatteredNmgySr: pointM };
+  const sky = succeeded({ ...primary, path, others: [beam] });
+  incident.mockReturnValue(sky);
+  expect(prepare()).toBe(false);
+  await woke;
+  expect(prepare()).toBe(true);
+  expect(host.draw(frame)).toBe(true);
+  const records = write.mock.calls.find(([b]) => b.label === 'Surface paths')![2] as Float32Array;
+  const words = new Uint32Array(records.buffer);
+  expect([words[3], words[7], words[11], words[15]]).toEqual([2, 3, 3, 4]);
+  expect([...records.slice(0, 3)]).toEqual(path.transmission);
+  expect([...records.slice(4, 7)]).toEqual(path.scatteredNmgySr);
+  expect([...records.slice(16, 19)]).toEqual(beam.sun);
+  expect(records[23]).toBe(beam.shadow);
+  host.destroy();
+});
+
+it('does one body of work for a moving eye over 92000 triangles and never visits a triangle on the page', async () => {
+  const { frame, host, prepare, sample, incident, palette, daylight, write, woke, draw } = await open(true, true);
+  const pages = 2875, vertices = 96;
+  frame.scene.soil.reserve(pages);
+  frame.scene.soil.count = pages;
+  frame.scene.patches.count = pages * vertices;
+  frame.reading.soil = { other: false, batches: [{
+    address: address.split('>ground')[0]!, frame: 0, names: ['granite'], firstPage: 0, pages, vertices, ranges: [{ first: 0, count: pages * vertices }],
+  }] };
+  expect(prepare()).toBe(false);
+  await woke;
+  expect(prepare()).toBe(true);
+  expect(host.draw(frame)).toBe(true);
+  expect(host.drawnRows).toBe(92000);
+  expect(draw.mock.calls).toEqual([[vertices, pages, 0, 0x80000000]]);
+  write.mockClear();
+  palette.mockClear();
+  daylight.mockClear();
+  frame.camera.panGal[0] += 1;
+  expect(prepare()).toBe(true);
+  expect(host.draw(frame)).toBe(true);
+  expect(palette).toHaveBeenCalledTimes(1);
+  expect(daylight).toHaveBeenCalledTimes(1);
+  expect(sample).not.toHaveBeenCalled();
+  expect(incident).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  host.destroy();
 });

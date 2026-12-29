@@ -19,6 +19,7 @@ export interface WorldClimate {
 export interface SeasonState {
   readonly yearTurn: number;
   readonly noonTurn: number;
+  readonly longitudeRad: number;
   readonly sinDeclination: number;
 }
 
@@ -140,7 +141,7 @@ export function seasonStateAt(sky: ClimateSky, moment: Moment): SeasonState {
   const { year, spin } = ratesOf(sky);
   const yearTurn = share(phase(moment, year) + sky.yearTurn0), sun = sunHeightAt(sky, yearTurn);
   const noonTurn = noonTurnAt(sky, phase(moment, spin), sun.longitudeRad);
-  const state = { yearTurn, noonTurn, sinDeclination: sun.sinDeclination };
+  const state = { yearTurn, noonTurn, longitudeRad: sun.longitudeRad, sinDeclination: sun.sinDeclination };
   seasons.set(sky, { moment, state });
   return state;
 }

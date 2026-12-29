@@ -1,3 +1,4 @@
+import type { Field } from '../../../../src/search/field';
 import { valueOf } from '../../names/value';
 import { regionMembers } from '../../../../src/makers/cosmos/galaxy/scene/regions/region-members';
 import { expect, it } from 'vitest';
@@ -18,12 +19,13 @@ it('has one cause graph with callable makers and explicit gaps at every scale', 
     if (done.has(id)) return;
     expect(path).not.toContain(id);
     const field = fieldOf(id);
-    if (field.state === 'not in yet') expect(field.sample, id).toBeUndefined();
-    else expect(field.sample ?? field.from, id).toBeDefined();
-    if (field.sample) {
+    const canSample = (field: Field) => !!(field.sample || field.from);
+    if (field.state === 'not in yet') expect(field.sample).toBeUndefined();
+    else {
+      expect(canSample(field), id).toBe(true);
       expect(field.unit && field.finest && field.cost && field.range).toBeTruthy();
       for (const k of field.reads) {
-        expect(fieldOf(k).sample ?? fieldOf(k).from, k).toBeDefined();
+        expect(canSample(fieldOf(k)), k).toBe(true);
         visit(k, [...path, id]);
       }
     }

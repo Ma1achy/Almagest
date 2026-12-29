@@ -1,7 +1,7 @@
-import { succeeded, type Result } from '../../../core/result';
+import { broken, succeeded, type Result } from '../../../core/result';
 import { direction } from '../../../core/math/geometry/cube';
 import { YEAR_S, type Moment, seconds } from '../../../universe/time/clock';
-import { BARRIER_GRID, buildBarrierGraph, type BarrierGraph, type Dir3, type RegionInfo } from './habitat/barriers';
+import { BARRIER_GRID, measuredBarriers, type BarrierGraph, type Dir3, type RegionInfo } from './habitat/barriers';
 import type { ConditionsDoor, ConditionsFault, Place } from './habitat/conditions';
 import { kindsListedByEra, type EraList, type RegionKind } from './era-list';
 import { speciesFactSheet, type SpeciesFactSheet } from './fact-sheet';
@@ -11,6 +11,7 @@ import { differences, settledShare, type Difference } from './losses';
 import { animalPopulationsForMinds, type MindsSummary } from './minds';
 import { numbersNow, type NumbersNow } from './habitat/swings';
 import { solvePlaceWeb, type PlaceWeb } from './web';
+import type { Answer } from '../../../universe/address/faces';
 import type { LifeWorld } from './habitat/world';
 
 export type { LifeWorld, LifeChange } from './habitat/world';
@@ -35,11 +36,11 @@ export interface WorldLife {
   readonly barriers: BarrierGraph;
   readonly conditions: ConditionsDoor;
   regionLife(dir: Dir3, date: Moment, sea?: boolean): RegionLife | undefined;
-  webAt(dir: Dir3, date: Moment): Asked<PlaceWeb>;
-  numbersAt(dir: Dir3, date: Moment): Asked<readonly NumbersNow[]>;
-  mindsAt(dir: Dir3, areaM2: number, areaKey: string, date: Moment): Asked<MindsSummary>;
-  whatIfGone(dir: Dir3, date: Moment, ids: readonly string[]): Asked<readonly Difference[]>;
-  factSheet(id: string, dir: Dir3, date: Moment): Asked<SpeciesFactSheet | undefined>;
+  webAt(dir: Dir3, date: Moment, cellM?: number): Asked<PlaceWeb>;
+  numbersAt(dir: Dir3, date: Moment, cellM?: number): Asked<readonly NumbersNow[]>;
+  mindsAt(dir: Dir3, areaM2: number, areaKey: string, date: Moment, cellM?: number): Asked<MindsSummary>;
+  whatIfGone(dir: Dir3, date: Moment, ids: readonly string[], cellM?: number): Asked<readonly Difference[]>;
+  factSheet(id: string, dir: Dir3, date: Moment, cellM?: number): Asked<SpeciesFactSheet | undefined>;
   sums(cell: SphereCell, leafLevel: number, date: Moment): Asked<CellSums>;
   fuelsAt(dir: Dir3, date: Moment): Asked<Fuels>;
 }
@@ -47,14 +48,22 @@ export interface WorldLife {
 const within = (a: Dir3, b: Dir3, angle: number) => Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) <= angle;
 
 export function worldLife(world: LifeWorld, conditions: ConditionsDoor, barrierGrid = BARRIER_GRID): WorldLife {
-  const barriers = buildBarrierGraph(dir => conditions.heightM(dir, 0n), world.radiusM, barrierGrid), listAt = kindsListedByEra(world, barriers, conditions), changes = [...world.changes ?? []].sort((a, b) => a.sinceMoment < b.sinceMoment ? -1 : 1);
+  const built = measuredWorldLife(world, conditions, barrierGrid);
+  return built.ok ? built.value : broken(`worldLife receives available terrain, got ${built.error.kind}`);
+}
+
+export function measuredWorldLife(world: LifeWorld, conditions: ConditionsDoor, barrierGrid = BARRIER_GRID): Answer<WorldLife> {
+  const measured = measuredBarriers(conditions.heightAt, world.radiusM, barrierGrid, world.liquidSea);
+  if (!measured.ok) return measured;
+  const barriers = measured.value, listAt = kindsListedByEra(world, barriers, conditions);
+  const changes = [...world.changes ?? []].sort((a, b) => a.sinceMoment < b.sinceMoment ? -1 : a.sinceMoment > b.sinceMoment ? 1 : 0);
   const solve = (place: Place, upTo: number, gone: readonly string[] = []) => {
     const now = changes.slice(0, upTo).filter(c => !c.dir || within(place.dir, c.dir, (c.radiusM ?? 0) / world.radiusM)), without = new Set(gone), brought = new Set<string>();
     for (const { kind, speciesId } of now) { if (!speciesId) continue; if (kind === 'extinct') { without.add(speciesId); brought.delete(speciesId); } else if (kind === 'introduce') { brought.add(speciesId); without.delete(speciesId); } }
     return solvePlaceWeb({ world, list: listAt(place.date), barriers, place, without, with: brought, cleared: now.some(c => c.kind === 'clear') });
   };
   const past = (date: Moment) => changes.filter(c => c.sinceMoment <= date).length;
-  const at = <T>(dir: Dir3, date: Moment, of: (place: Place) => T): Asked<T> => { const place = conditions.at(dir, date); return place.ok ? succeeded(of(place.value)) : place; };
+  const at = <T>(dir: Dir3, date: Moment, of: (place: Place) => T, cellM?: number): Asked<T> => { const place = conditions.at(dir, date, cellM); return place.ok ? succeeded(of(place.value)) : place; };
   const settled = (place: Place): PlaceWeb => {
     let web = solve(place, 0);
     const density = new Map(web.species.map(s => [s.record.id, s.densityPerKm2]));
@@ -65,17 +74,17 @@ export function worldLife(world: LifeWorld, conditions: ConditionsDoor, barrierG
     }
     return { ...web, species: web.species.map(s => { const densityPerKm2 = density.get(s.record.id)!; return densityPerKm2 === s.densityPerKm2 ? s : { ...s, densityPerKm2, densityPerM2: densityPerKm2 / 1e6, biomassKgKm2: s.biomassKgKm2 * densityPerKm2 / s.densityPerKm2 }; }) };
   };
-  const webAt = (dir: Dir3, date: Moment) => at(dir, date, settled);
-  return {
+  const webAt = (dir: Dir3, date: Moment, cellM?: number) => at(dir, date, settled, cellM);
+  return succeeded({
     world, barriers, conditions, webAt, fuelsAt: (dir, date) => fuelsAt(webAt, dir, date),
     regionLife(dir, date, sea) {
       const region = barriers.regionAt(dir, sea), list = listAt(date);
       return region && { stage: list.stage, why: list.stageWhy, ageGyr: list.ageGyr, clades: list.clades, kinds: list.ofRegion(region), region };
     },
-    numbersAt: (dir, date) => at(dir, date, place => numbersNow(world, settled(place))),
-    mindsAt: (dir, areaM2, areaKey, date) => at(dir, date, place => { const web = settled(place); return animalPopulationsForMinds(web, numbersNow(world, web), areaM2, world.worldSeed, areaKey); }),
-    whatIfGone: (dir, date, ids) => at(dir, date, place => differences(solve(place, past(date)), solve(place, past(date), ids), new Set(ids))),
-    factSheet: (id, dir, date) => at(dir, date, place => speciesFactSheet(world, listAt(date), barriers, settled(place), id)),
+    numbersAt: (dir, date, cellM) => at(dir, date, place => numbersNow(world, settled(place)), cellM),
+    mindsAt: (dir, areaM2, areaKey, date, cellM) => at(dir, date, place => { const web = settled(place); return animalPopulationsForMinds(web, numbersNow(world, web), areaM2, world.worldSeed, areaKey); }, cellM),
+    whatIfGone: (dir, date, ids, cellM) => at(dir, date, place => differences(solve(place, past(date)), solve(place, past(date), ids), new Set(ids)), cellM),
+    factSheet: (id, dir, date, cellM) => at(dir, date, place => speciesFactSheet(world, listAt(date), barriers, settled(place), id), cellM),
     sums(cell, leafLevel, date) {
       const span = 2 ** Math.max(0, leafLevel - cell.level), level = cell.level + Math.log2(span), n = 2 ** level, webs: { web: PlaceWeb; areaM2: number }[] = [];
       for (let dj = 0; dj < span; dj++) for (let di = 0; di < span; di++) {
@@ -85,5 +94,5 @@ export function worldLife(world: LifeWorld, conditions: ConditionsDoor, barrierG
       }
       return succeeded(sumsOver(webs));
     },
-  };
+  });
 }

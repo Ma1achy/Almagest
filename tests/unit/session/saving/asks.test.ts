@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { keepChanges } from '../../../../src/app/change-db';
+import { keepChanges } from '../../../../src/app/storage/changes';
 import type { ChangeDb } from '../../../../src/names/change/keeper';
 import { BareChanges } from '../../../../src/session/saving/kept-changes';
 import type { BareSession } from '../../../../src/session/index';

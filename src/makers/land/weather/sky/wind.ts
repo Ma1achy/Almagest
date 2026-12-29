@@ -1,4 +1,4 @@
-import { hourAngleAt, summerAt } from '../sun';
+import { hourAngleAt, seasonalJetFactor, sinDeclinationAt } from '../sun';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
 import { giantWeatherAt } from '../giants';
@@ -23,7 +23,7 @@ import {
   type WeatherWorld,
   starFluxWm2,
 } from '../records';
-import { succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { WeatherError } from '../faults';
 import { dominantFrontAt, stormVelocityAt } from './fronts';
 import { boundaryLayerSpeedFactor, surfaceDrag, turbulentGustAt } from './gusts';
@@ -105,19 +105,19 @@ function jetStreamAloftMS(world: WeatherWorld, dir: Vector3, altitudeM: number, 
   const jetVertical = smoothRange(0.08, 1.0, zRatio) * smoothRange(1.65, 1.0, zRatio) + 0.08 * Math.min(zRatio, 1);
   if (jetVertical <= 1e-4) return [0, 0, 0];
 
-  const summer = summerAt(world, moment) * (sinLat < 0 ? -1 : 1);
+  const hemisphereSinDeclination = sinDeclinationAt(world, moment) * (sinLat < 0 ? -1 : 1);
   const peakJetMS = 38 * clampValue(
     (starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12,
     0.3,
     2.5,
   );
-  const zonalMS = lerpValue(-6, peakJetMS, belt) * (1 - 0.22 * summer) * jetVertical * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+  const zonalMS = lerpValue(-6, peakJetMS, belt) * seasonalJetFactor(hemisphereSinDeclination) * jetVertical * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
   return eastNorthToTangent(dir, world.sky.spinWay * zonalMS, 0);
 }
 
 export function windAt(
   world: WeatherWorld,
-  climate: ClimateMean,
+  climate: ClimateMean | undefined,
   dir: Vector3,
   altitudeM: number,
   moment: Moment,
@@ -166,6 +166,7 @@ export function windAt(
     });
   }
 
+  if (!climate) return failed({ kind: 'climate-not-in-yet' });
   const climateSample = options.climateSample ?? climate.sampleAt(d, moment);
   const active = options.storms ? succeeded(options.storms) : activeStormsAt(world, climate, moment);
   if (!active.ok) return active;

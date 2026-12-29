@@ -1,9 +1,9 @@
-import { add } from '../../../../core/math/vec';
+import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
 import type { SystemAgeState } from '../../../../universe/ages/system';
-import { places } from '../../../../universe/systems/orbits/orbit';
+import { places, turnOf } from '../../../../universe/systems/orbits/orbit';
 import { stars, type Body } from '../../../../universe/systems/record';
 import { orbitSources } from './orbits';
 import { airColumn, bodyLight, isHole } from '../adapters/system';
@@ -12,7 +12,8 @@ import { aggregateChildrenGives } from '../levels';
 import { buildTakesReading } from '../reading';
 import type { PhysicalLightRecord } from '../records';
 import { lightAnswer, recordLight } from './answer';
-import type { PlaceSourcesReading } from './records';
+import type { PlaceSourcesReading, ResolvedLightSource } from './records';
+import { incidentAt } from './incident';
 import { sourcesForPlace } from './place';
 
 interface Member { body: Body; record: PhysicalLightRecord; light: LightOf }
@@ -65,6 +66,11 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   if (!selected) return failed({ kind: 'nothing-there', address, what: 'body' });
   const { body, light, record } = selected;
   const centre = positions.get(body.id)!;
+  // source: session/star-systems/placement.ts basisInScene reverses the second ground axis.
+  const [x, y, z] = turnOf(system, body, moment);
+  const local = (v: Readonly<Vector3>): Vector3 => [dot(v, x), -dot(v, y), dot(v, z)];
+  const outward = ([a, b, c]: Vector3) => add(add(scale(x, a), y, -b), z, c);
+  const onGround = (source: ResolvedLightSource) => ({ ...source, direction: local(source.direction) });
   let orbit: ReturnType<typeof orbitSources> | undefined;
   const column = (spot: Spot) => body.mix && airColumn(address, body, body.mix.gases, spot.heightM ?? 0, spot.cellM ** 2);
   const sources: LightOf['sources'] = (band, spot): Result<PlaceSourcesReading, AnswerFault> => {
@@ -72,18 +78,26 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
     if (spot && body.air > 0 && !airAbove) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
     const radiusM = body.radius + (spot?.heightM ?? 0);
     orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions);
-    return lightAnswer(sourcesForPlace({
+    const normal = spot && unit(outward(spot.direction));
+    const answer = lightAnswer(sourcesForPlace({
       moment, band, ...orbit, airAbove,
-      observerPositionM: spot ? add(centre, spot.direction, radiusM) : centre,
-      ...spot && { observerNormal: spot.direction, observerBodyRadiusM: radiusM },
+      observerPositionM: normal ? add(centre, normal, radiusM) : centre,
+      ...normal && { observerNormal: normal, observerBodyRadiusM: radiusM },
     }));
+    if (!answer.ok || !spot) return answer;
+    const { strong, hidden, background } = answer.value;
+    return succeeded({ ...answer.value, strong: strong.map(onGround), hidden: hidden.map(onGround),
+      background: { ...background, netFluxVectorWm2: local(background.netFluxVectorWm2),
+        meanDirection: background.meanDirection && local(background.meanDirection) } });
   };
+  const illumination = incidentAt(asked, system, body, centre, local, () =>
+    orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions));
   const at: LightOf['at'] = (spot): Result<LightOf, AnswerFault> => {
     const air = column(spot);
     if (!air) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
-    return succeeded({ ...recordLight(air, asked), sources: band => sources(band, spot), at });
+    return succeeded({ ...recordLight(air, asked), sources: band => sources(band, spot), at, ...illumination });
   };
-  if (parts.body) return succeeded({ ...light, at, sources });
+  if (parts.body) return succeeded({ ...light, at, sources, ...illumination });
   const children = members.map(member => ({ address: member.record }));
   return succeeded({
     ...light, sources,

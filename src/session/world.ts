@@ -36,12 +36,12 @@ export class OpenUniverse {
     const { tree, sea, space, sent } = this.web;
     selection.growsUntilS = this.web.growsUntilS;
     const shown = this.galaxies.shown(address);
-    const resident = shown?.tile && this.web.hasTile && !this.web.hasTile(shown.tile, shown.epoch) &&
+    const resident = shown?.tile && this.web.hasTile && !this.web.hasTile(shown.tile, shown.arrivalEtaMpc) &&
       samePlacement(shown.frame, frames.scene) && ridesGalaxy(camera, cameraPlace(camera, frames), frames.scene) ? shown : undefined;
     return { galaxies: galaxyLevel(this.galaxies, tree, space, camera, resident), web: webLevel({ tree, space, camera, selection, sent, maxDelivery: this.deliveries, opensM }), ...sea && { sea: seaLevel(sea, space, camera, selection) } };
   }
-  get late() { return [...this.web.late ? [`web, tiles ${this.web.late}`] : [], ...this.galaxies.waiting ? ['galaxies'] : []]; }
+  get late() { return [...this.web.late ? [`web, tiles ${this.web.late}`] : [], ...this.galaxies.waiting ? ['galaxies'] : [], ...this.nearby?.late ?? []]; }
   get coming() { return this.web.coming; }
-  get faults() { return [...this.web.faults ?? [], ...this.galaxies.faults]; }
+  get faults() { return [...this.web.faults ?? [], ...this.galaxies.faults, ...this.nearby?.faults ?? []]; }
   get held() { return [this.web, this.galaxies, this.charts, this.nearby]; }
 }

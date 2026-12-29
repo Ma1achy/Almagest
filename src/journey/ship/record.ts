@@ -1,8 +1,9 @@
 import { broken, succeeded } from '../../core/result';
 import { cos as turnCos, sin as turnSin } from '../../core/math/det';
-import { moment, read, steps } from '../../universe/time/clock';
+import { moment, read, seconds, steps, type Moment } from '../../universe/time/clock';
 import { atTime, axes, type Elements, type State } from '../../core/physics/orbits/conic';
 import { System } from '../worlds/system';
+import { easeSlope, thrustAt, warpAt, type Thrust, type Warp } from './powered';
 import { add, clamp, cross, dot, ease, len, qdot, qunit, scale, sub, unit, type Quat, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
@@ -38,8 +39,6 @@ export interface Ground extends Piece {
   up: Six;
 }
 export type Six = [v0: number, d0: number, dd0: number, v1: number, d1: number, dd1: number];
-export interface Thrust extends Piece { kind: 'thrust'; [more: string]: unknown }
-export interface Warp extends Piece { kind: 'warp'; [more: string]: unknown }
 export type AnyPiece = Coast | Burn | Ground | Thrust | Warp;
 
 export type EventKind =
@@ -81,19 +80,31 @@ export interface Journey {
   gaze: Gaze;
 }
 
-export type Mover = (piece: Piece, t: Seconds, sys: System) => State & { aboard?: number };
+type Since = (epochS: Seconds) => Seconds;
+export type Mover = (piece: Piece, t: Seconds, sys: System, since: Since, elapsed?: Moment) => State & { aboard?: number };
 const movers = new Map<string, Mover>();
-export function mover<P extends Piece>(kind: string, f: (piece: P, t: Seconds, sys: System) => ReturnType<Mover>) {
-  movers.set(kind, (piece, t, sys) => f(piece as P, t, sys));
+export function mover<P extends Piece>(kind: string, f: (piece: P, t: Seconds, sys: System, since: Since, elapsed?: Moment) => ReturnType<Mover>) {
+  movers.set(kind, (piece, t, sys, since, elapsed) => f(piece as P, t, sys, since, elapsed));
 }
-export function along(p: Piece, t: Seconds, sys: System): ReturnType<Mover> {
+export function along(p: Piece, t: Seconds, sys: System, since: Since = epochS => t - epochS, elapsed?: Moment): ReturnType<Mover> {
   const f = movers.get(p.kind);
   if (!f) broken(`No way of moving called ${p.kind}`, RangeError);
-  return f(p, t, sys);
+  return f(p, t, sys, since, elapsed);
 }
-const drawn = new WeakMap<Elements, [Vector3, Vector3, Vector3]>();
-export function frameOf(o: Elements) { let a = drawn.get(o); if (!a) drawn.set(o, a = axes(o)); return a; }
-mover<Coast>('coast', (p, t) => atTime(p.path, t, frameOf(p.path)));
+const drawn = new WeakMap<Elements, { axes: [Vector3, Vector3, Vector3]; relative: Elements }>();
+function orbitRecord(path: Elements) {
+  let orbit = drawn.get(path);
+  if (!orbit) drawn.set(path, orbit = { axes: axes(path), relative: { ...path, tp: 0 } });
+  return orbit;
+}
+export const frameOf = (path: Elements) => orbitRecord(path).axes;
+const onConic = (path: Elements, since: Since) => {
+  const orbit = orbitRecord(path);
+  return atTime(orbit.relative, since(path.tp), orbit.axes);
+};
+mover<Coast>('coast', (p, _t, _sys, since) => onConic(p.path, since));
+mover<Thrust>('thrust', (p, _t, _sys, since) => thrustAt(p, since(p.t0)));
+mover<Warp>('warp', (p, _t, _sys, since) => warpAt(p, since(p.t0)));
 
 const push = (x: number) => 140 * x * x * x * (1 - x) * (1 - x) * (1 - x);
 const push1 = (x: number) => x * x * x * x * (35 + x * (-84 + x * (70 - 20 * x)));
@@ -102,9 +113,9 @@ export function thrust(p: Burn, t: Seconds): { push: MetresPerS2; done: MetresPe
   const T = p.t1 - p.t0, x = clamp((t - p.t0) / T, 0, 1);
   return { push: p.dv / T * push(x), done: p.dv * push1(x) };
 }
-mover<Burn>('burn', (p, t) => {
-  const T = p.t1 - p.t0, x = clamp((t - p.t0) / T, 0, 1), s = t - p.at, a = atTime(p.before, t, frameOf(p.before)), b = atTime(p.after, t, frameOf(p.after));
-  const f = T * push2(x), f1 = push1(x), m: Vector3 = p.gap ?? [0, 0, 0], d = sub(sub(b.r, a.r), m), w = sub(b.v, a.v), k = ease(x), k1 = 30 * x * x * (1 - x) * (1 - x) / T;
+mover<Burn>('burn', (p, _t, _sys, since) => {
+  const T = p.t1 - p.t0, x = clamp(since(p.t0) / T, 0, 1), s = since(p.at), a = onConic(p.before, since), b = onConic(p.after, since);
+  const f = T * push2(x), f1 = push1(x), m: Vector3 = p.gap ?? [0, 0, 0], d = sub(sub(b.r, a.r), m), w = sub(b.v, a.v), k = ease(x), k1 = easeSlope(x) / T;
   if (Math.abs(s) < 1e-4 * T) return { r: add(add(a.r, w, f), m, k), v: add(add(a.v, w, f1), m, k1) };
   const D = scale(d, 1 / s), D1 = scale(sub(w, D), 1 / s);
   return { r: add(add(a.r, D, f), m, k), v: add(add(add(a.v, D, f1), D1, f), m, k1) };
@@ -114,9 +125,9 @@ export function curve(k: Six, T: number, t: number): [value: number, speed: numb
   const p = 10 * d - 4 * e + f / 2, q = -15 * d + 7 * e - f, r = 6 * d - 3 * e + f / 2;
   return [a + t * (b + t * c / 2) + x * x * x * (p + x * (q + x * r)), b + c * t + x * x * (3 * p + x * (4 * q + 5 * r * x)) / T, c + x * (6 * p + x * (12 * q + 20 * r * x)) / (T * T)];
 }
-mover<Ground>('ground', (p, t, sys) => {
-  const T = p.t1 - p.t0, s = clamp(t - p.t0, 0, T), [a, a1] = curve(p.along, T, s), [b, b1] = curve(p.side, T, s), [h, h1] = curve(p.up, T, s);
-  const g = sys.ground(p.frame, t), turned = (v: Vector3): Vector3 => add(add(scale(g.x, v[0]), g.y, v[1]), g.z, v[2]);
+mover<Ground>('ground', (p, t, sys, since, elapsed) => {
+  const T = p.t1 - p.t0, s = clamp(since(p.t0), 0, T), [a, a1] = curve(p.along, T, s), [b, b1] = curve(p.side, T, s), [h, h1] = curve(p.up, T, s);
+  const g = sys.ground(p.frame, elapsed ?? t), turned = (v: Vector3): Vector3 => add(add(scale(g.x, v[0]), g.y, v[1]), g.z, v[2]);
   const X = turned(p.from), Y = turned(p.ahead), Z = cross(X, Y), ca = turnCos(a), sa = turnSin(a), cb = turnCos(b), sb = turnSin(b);
   const out = add(scale(add(scale(X, ca), Y, sa), cb), Z, sb), on = add(scale(X, -sa), Y, ca), over = add(scale(add(scale(X, ca), Y, sa), -sb), Z, cb);
   const v = add(add(scale(out, h1), on, h * cb * a1), over, h * b1);
@@ -124,10 +135,19 @@ mover<Ground>('ground', (p, t, sys) => {
 });
 
 interface Flown<P extends Piece = Piece> { readonly pieces: readonly P[] }
-export function pieceAt<P extends Piece>(j: Flown<P>, t: number): P {
+export function pieceAt<P extends Piece>(j: Flown<P>, t: Seconds | Moment): P {
   let a = 0, b = j.pieces.length - 1;
-  while (a < b) { const m = (a + b) >> 1; if (t < j.pieces[m]!.t1) b = m; else a = m + 1; }
+  while (a < b) {
+    const m = (a + b) >> 1, endS = j.pieces[m]!.t1;
+    if (typeof t === 'bigint' ? t < steps(endS) : t < endS) b = m; else a = m + 1;
+  }
   return j.pieces[a]!;
+}
+export function alongAtMoment(p: Piece, elapsed: Moment, sys: System) {
+  return along(p, seconds(elapsed), sys, epochS => {
+    const epoch = steps(epochS);
+    return seconds(elapsed - epoch) + (seconds(epoch) - epochS);
+  }, elapsed);
 }
 export function stateAt(j: Flown, t: number, sys: System) { const p = pieceAt(j, t); return { frame: p.frame, ...along(p, t, sys) }; }
 export function seenFrom(j: Flown, world: string, t: number, sys: System): State {

@@ -5,7 +5,8 @@ import { kinds } from '../../engine/render/debug-picture/draws';
 import { inquired, unusable, type Answer } from '../../session/agent-tools/answer';
 import { lawsOf } from '../../session/inquiry/laws';
 import type { pixelCandidates } from '../../session/inquiry/pick';
-import type { PageAsk } from '../page/verbs.dev';
+import type { BareSession } from '../../session/index';
+import type { Waits } from '../agent/settled.dev';
 import { resume, stop } from '../agent/frames/data.gpu';
 import { turnOf } from '../agent/settled.dev';
 import { fragmentSum } from './fragment-sum.dev';
@@ -14,7 +15,7 @@ import { fragments } from './fragments.gpu';
 type Candidates = ReturnType<typeof pixelCandidates>;
 const camera = { colour: 'Debug RGB8', exposure: 'not in yet', grain: 'not in yet', spectralBands: 'not in yet' };
 
-export async function inspectPixel({ session, request: { args, flags }, waits }: PageAsk): Answer {
+export async function inspectPixel(session: BareSession, waits: Waits, args: readonly string[], flags: Readonly<Record<string, string>>): Answer {
   const [x = NaN, y = NaN] = args.map(Number), { width, height } = session.camera, flat = session.flat;
   if (args.length !== 2 || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x >= width || y >= height)
     return unusable('Give a pixel from 0 0 to ' + (width - 1) + ' ' + (height - 1));

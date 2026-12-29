@@ -1,0 +1,34 @@
+import { failed, succeeded } from '../../../../core/result';
+import type { Answer } from '../../../../universe/address/faces';
+import type { TownPlot } from '../../settlements/town';
+import { frameOf, type Wing } from '../architecture/buildings/house/index';
+import { place } from '../architecture/buildings/house/roof';
+import type { PlotFrame } from './gives';
+
+export function plotPoint({ originM, along: [east, north] }: PlotFrame, xM: number, yM: number): readonly [number, number] {
+  return [originM[0] + east * xM - north * yM, originM[1] + north * xM + east * yM];
+}
+
+export function footprintOf(plot: TownPlot): Answer<{ readonly frame: PlotFrame; readonly widthM: number; readonly depthM: number }> {
+  const ring = plot.building.footprint;
+  const edge = plot.frontEdgeIndex;
+  const front = ring[edge], right = ring[(edge + 1) % ring.length], back = ring[(edge + 2) % ring.length];
+  if (!front || !right || !back || ring.length !== 4) {
+    return failed({ kind: 'part-not-in-yet', what: 'a building for this footprint' });
+  }
+  const eastM = right[0] - front[0], northM = right[1] - front[1];
+  const widthM = Math.hypot(eastM, northM), depthM = Math.hypot(back[0] - right[0], back[1] - right[1]);
+  if (!(widthM > 0 && depthM > 0 && Number.isFinite(widthM) && Number.isFinite(depthM))) {
+    return failed({ kind: 'outside-law', law: 'plot footprint', says: 'The footprint needs two finite dimensions.' });
+  }
+  return succeeded({ frame: { originM: [front[0], front[1], plot.building.baseElevationM], along: [eastM / widthM, northM / widthM] },
+    widthM, depthM });
+}
+
+export function standsOn(wing: Wing, widthM: number, depthM: number): boolean {
+  const frame = frameOf(wing);
+  // source: binary64 spacing and rounding across the two rotations in the existing wing frame.
+  const roundoffM = 8 * Number.EPSILON * Math.max(widthM, depthM);
+  return [place(frame, 0, 0, 0), place(frame, wing.w, 0, 0), place(frame, wing.w, wing.d, 0), place(frame, 0, wing.d, 0)]
+    .every(([x, y]) => x >= -roundoffM && y >= -roundoffM && x <= widthM + roundoffM && y <= depthM + roundoffM);
+}

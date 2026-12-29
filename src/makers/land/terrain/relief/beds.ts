@@ -1,8 +1,9 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { hash4, noise, type Vector3 } from '../../surfaces/core.ts';
 
 export interface Bed { top: number; thick: number; hard: number; tint: number; kind: number }
 export const CYCLE = 3072;
-const columns = new Map<number, { beds: Bed[]; look: Uint16Array }>();
+const columns = new BoundedMap<number, { beds: Bed[]; look: Uint16Array }>(16);
 export function column(seed: number): { beds: Bed[]; look: Uint16Array } {
   let c = columns.get(seed); if (c) return c;
   const beds: Bed[] = []; let z = 0, k = 0, last = -1;

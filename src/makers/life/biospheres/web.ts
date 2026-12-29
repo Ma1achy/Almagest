@@ -38,6 +38,7 @@ export interface MatterYear {
   readonly fixed: Matter;
   readonly given: Matter;
   readonly buried: Matter;
+  readonly buriedByRealm: Readonly<Record<Realm, Matter>>;
   readonly left: Matter;
   readonly carriedToLand: Matter;
   readonly carriedToWater: Matter;
@@ -212,7 +213,11 @@ export function solvePlaceWeb(ask: WebAsk): PlaceWeb {
     if (moved < 1e-13) break;
   }
 
-  const buried = POOLS.reduce((a, _, k) => plus(a, dead[k]!, stays[k]! * buries[k]!), NO_MATTER), leftOver = POOLS.reduce((a, _, k) => breaksAll[k]! > 0 ? a : plus(a, dead[k]!, stays[k]!), NO_MATTER);
+  const buriedByRealm: Record<Realm, Matter> = { dry: NO_MATTER, wet: NO_MATTER };
+  for (const [k, { realm }] of POOLS.entries()) {
+    buriedByRealm[realm] = plus(buriedByRealm[realm], dead[k]!, stays[k]! * buries[k]!);
+  }
+  const leftOver = POOLS.reduce((a, _, k) => breaksAll[k]! > 0 ? a : plus(a, dead[k]!, stays[k]!), NO_MATTER);
   const carried = (to: Realm) => nodes.reduce((a, node, j) => {
     const from: Realm = to === 'dry' ? 'wet' : 'dry';
     if (node.record.role === 'producer' || node.record.role === 'decomposer') return a;
@@ -251,7 +256,7 @@ export function solvePlaceWeb(ask: WebAsk): PlaceWeb {
     address: world.address, moment: place.date, ageGyr: list.ageGyr, stage: list.stage, place, region, seaRegion, species: species.sort((a, b) => b.densityPerKm2 - a.densityPerKm2 || (a.record.id < b.record.id ? -1 : 1)), meals,
     energyWm2: { producer: energy('producer'), eater: energy('eater'), hunter: energy('hunter'), decomposer: energy('decomposer') },
     relations: relationsOf(species, meals, cover.share),
-    matter: { fixed: nodes.reduce((a, _, i) => plus(a, bodies[i]!, fixed[i]!), NO_MATTER), given: given.reduce((a, g) => plus(a, g), NO_MATTER), buried, left: leftOver, carriedToLand: carried('dry'), carriedToWater: carried('wet') },
+    matter: { fixed: nodes.reduce((a, _, i) => plus(a, bodies[i]!, fixed[i]!), NO_MATTER), given: given.reduce((a, g) => plus(a, g), NO_MATTER), buried: plus(buriedByRealm.dry, buriedByRealm.wet), buriedByRealm, left: leftOver, carriedToLand: carried('dry'), carriedToWater: carried('wet') },
     richness: { total: species.length, producer: count('producer'), eater: count('eater'), hunter: count('hunter'), decomposer: count('decomposer') },
     cover: { ...cover, leafColour: worldLeafColour(world.starTempK) }, costOps,
   };

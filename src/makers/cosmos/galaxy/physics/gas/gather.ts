@@ -22,7 +22,7 @@ import type { Parsecs, SolarMasses, SolarMassesPerPc2 } from '../../laws/types';
  * times its speed squared, so it falls with height as the gas does.
  */
 import { G } from '../../../../../core/physics/dynamics/units';
-import { MSUN_PC3_PER_H } from '../nebular/front';
+import { MSUN_PC3_PER_H } from '../nebular/regions/front';
 
 type V3 = readonly [number, number, number];
 // source: P/k in K cm⁻³ converted to solar masses pc⁻³ (km/s)² and divided by G in pc (km/s)² per solar mass.

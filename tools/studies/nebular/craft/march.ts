@@ -1,9 +1,9 @@
-import { octEncode, octWrap, shellDepth, shellVolume } from '../../../../src/makers/cosmos/galaxy/physics/nebular/front';
+import { octEncode, octWrap, shellDepth, shellVolume } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
 import { craftDensity, type CraftSample } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted';
 import { refill, SKIN } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/front';
-import { youngRay } from '../../../../src/makers/cosmos/galaxy/physics/nebular/young';
+import { youngRay } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/young';
 import { edgeIntegral, edgeValue } from '../../../../src/kinds/cosmos/nebula/hii/map';
-import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
 import type { Region, Scene, V3 } from './region';
 import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { lagOut } from '../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';

@@ -1,3 +1,4 @@
+import { succeeded, unhandled, type Fault, type Result } from '../../../core/result';
 import { jointRows } from './rows';
 import {
   type MotionLevel,
@@ -78,6 +79,20 @@ export function poseBodyAt(
   t: Moment,
   options: PoseOptions = {},
 ): MotionPose {
+  const heightM = env.groundHeightM;
+  const ground: Ground<never> = (xM, yM) => succeeded(heightM ? heightM(xM, yM) : 0);
+  const pose = poseBodyOn(body, way, env, t, ground, options);
+  return pose.ok ? pose.value : unhandled(pose.error);
+}
+
+export function poseBodyOn<E extends Fault>(
+  body: CompiledBody,
+  way: MotionWay,
+  env: EnvironmentSpec,
+  t: Moment,
+  heightAt: Ground<E>,
+  options: PoseOptions = {},
+): Result<MotionPose, E> {
   const { record } = body;
   const g = Math.max(0.05, env.gravityMps2);
   const seed = env.seed ?? 1;
@@ -89,13 +104,15 @@ export function poseBodyAt(
 
   const level = choice.level;
   let groundSamples = 0;
-  const heightM = env.groundHeightM;
-  const ground: Ground = (xM, yM) => { groundSamples++; return heightM ? heightM(xM, yM) : 0; };
+  const ground: Ground<E> = (xM, yM) => { groundSamples++; return heightAt(xM, yM); };
   const waySample = evaluateWayAt(way, body, g, t);
   const wind = options.wind ?? windOver(env, body);
   const unifiedPhase = sharedPhase(body, env, g, wind, waySample, t);
   const reasons: string[] = [];
-  const placement = placeTrunk({ way, body, ground, gravityMps2: g, seed, moment: t }, waySample, level !== 'mark');
+  const placed = placeTrunk({ way, body, ground, gravityMps2: g, seed, moment: t }, waySample, level !== 'mark');
+
+  if (!placed.ok) return placed;
+  const placement = placed.value;
 
   if (level === 'mark') {
     const root = body.joints[0]!, { worldPosM, worldRot, gait } = placement;
@@ -104,7 +121,7 @@ export function poseBodyAt(
     const localRot = qMul(qConj(qEulerZyx(waySample.yawRad, 0, 0)), worldRot);
     reasons.push(`level 'mark' (error <= ${choice.errorM.toFixed(3)} m), phase ${unifiedPhase.toFixed(4)}`);
     if (body.legs.length) reasons.push(gaitReason(body, gait, g));
-    return {
+    return succeeded({
       bodyId: record.id,
       level,
       errorM: choice.errorM,
@@ -133,7 +150,7 @@ export function poseBodyAt(
       swingBounds: [],
       cost: { jointsSolved: 1, ikIterations: 0, groundSamples, oscillatorModes: 0, windowSteps: 0, bytes: engineJoints.byteLength },
       reasons,
-    };
+    });
   }
 
   const nJoints = body.joints.length;
@@ -361,7 +378,7 @@ export function poseBodyAt(
     reasons.push(`bounded oscillator window (${windowSteps} grid steps of 1/32 s): omitted history <= ${(worstBound * 1000).toFixed(4)} mm`);
   }
 
-  return {
+  return succeeded({
     bodyId: record.id,
     level,
     errorM: choice.errorM,
@@ -387,5 +404,5 @@ export function poseBodyAt(
       bytes: engineJoints.byteLength,
     },
     reasons,
-  };
+  });
 }
