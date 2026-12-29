@@ -1,31 +1,15 @@
+/** Every view of the one list, chosen on the bare page: those it can draw, the others named as not in yet. */
 import { viewByName, views, type View } from '../engine/debug-views';
-import type { ViewCard } from '../session/plug/contract';
 
-export const drawsOnBare = (v: View) => !v.onBare?.waits;
-export const labelOnBare = (v: View) => v.onBare?.label ?? v.label;
-export const sentenceOnBare = (v: View) => v.onBare?.sentence ?? v.sentence;
-export const scaleOnBare = (v: View) => v.onBare?.scale ?? v.scale;
+/** The marks, the cells of the tree, and the ground's pages by level. */
+export const drawsOnBare = (v: View) => !!v.bare || !!v.channel || v.id === 'patches';
 
-export const notInYet = (v: View) => `${labelOnBare(v)}: not in yet. It waits for ${v.onBare?.waits}`;
-export const viewCards = (plugged: readonly ViewCard[]) => [
-  ...views.filter(drawsOnBare).map(v => ({ id: v.id, label: labelOnBare(v), sentence: sentenceOnBare(v), scale: scaleOnBare(v) })),
-  ...plugged.map(({ id, label, sentence, scale }) => ({ id, label, sentence, scale })),
-];
-
-export interface ViewOption { id: string; label: string; drawn: boolean; words: string }
-const option = (v: View): ViewOption => {
-  const drawn = drawsOnBare(v);
-  return { id: v.id, label: drawn ? labelOnBare(v) : v.label + ': not in yet', drawn, words: [v.id, labelOnBare(v), sentenceOnBare(v), ...v.aliases ?? [], v.onBare?.waits ?? ''].join(' ').toLowerCase() };
-};
-export function viewOptions(plugged: readonly ViewCard[] = []): ViewOption[] {
-  return [...views.map(option), ...plugged.map(v => ({ id: v.id, label: v.label, drawn: true, words: [v.id, v.label, v.sentence].join(' ').toLowerCase() }))]
-    .sort((a, b) => Number(b.drawn) - Number(a.drawn));
-}
-export function findViews(options: readonly ViewOption[], query: string) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return options.filter(o => words.every(word => o.words.includes(word)));
+export function viewOptions() {
+  return [...views].sort((a, b) => Number(drawsOnBare(b)) - Number(drawsOnBare(a)))
+    .map(v => ({ id: v.id, label: drawsOnBare(v) ? v.label : v.label + ': not in yet', drawn: drawsOnBare(v) }));
 }
 
+/** The view an address or a list asks for, if the page draws it. */
 export function bareView(name: string) {
   const view = viewByName(name);
   if (!view) throw Error('Choose a view from views');

@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { FlatStars } from '../../src/engine/flat-stars';
-import { madeGalaxy } from '../../src/engine/galaxy-work';
 import { pointRows } from '../../src/engine/light/lens/points';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { resolvedStarFracOf } from '../../src/makers/galaxy/scene/populations';
@@ -9,14 +8,14 @@ import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camer
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
 import { openAddress } from '../../src/session/bare/address';
 
-it('makes the same stars for the bare picture without making the dust and nebulae', async () => {
-  const { opened: { params, frames } } = await openAddress({ seed: 1, at: null });
+it('makes the same stars for the bare picture without making the dust and nebulae', () => {
+  const { opened: { params, frames } } = openAddress({ seed: 1, at: null });
   let start = performance.now();
   const full = generateProceduralSplats(params);
   const fullBase = new CameraStarfieldRefiner().setModel('0', full.structureCtx, full.resolvedStarLum1e6LsunR);
   const fullMs = performance.now() - start;
   start = performance.now();
-  const bare = new FlatStars(frames.scene, madeGalaxy(params));
+  const bare = new FlatStars(frames.scene, params, 0);
   console.log('galaxy made in full', Math.round(fullMs), 'ms; for the bare picture', Math.round(performance.now() - start), 'ms');
   expect(bare.base.baseCount).toBe(fullBase.baseCount);
   expect(bare.base.baseStars.slice(0, fullBase.baseCount * RADIATIVE_SPLAT_3D_FLOATS))

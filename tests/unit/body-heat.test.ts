@@ -1,7 +1,7 @@
 import { steps } from '../../src/universe/clock';
 import { describe, expect, it } from 'vitest';
-import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil, glowMap, greySoil } from '../../src/kinds/planet/land/heat';
-import { dayOf } from '../../src/engine/body/day';
+import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil } from '../../src/kinds/planet/land/heat';
+import { dayOf, glowMap, greySoil } from '../../src/engine/body/warm';
 import { radiance } from '../../src/core/planck';
 import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { convertVector } from '../../src/core/frames';

@@ -9,7 +9,8 @@ import netWgsl from './shaders/stream-net.wgsl?raw';
 import tilesWgsl from './shaders/stream-tiles.wgsl?raw';
 import { cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
 import { PC_PER_KM, convert } from '../../../core/frames';
-import type { Maker, Waves } from '../../../makers/ground/core';
+import { isRiver, levelAt, streamOf, wavesOf, type Maker, type RiverMaps, type Stream, type Waves } from '../../../makers/ground/core';
+import { broadAt } from '../../../makers/ground/makers';
 import { seconds } from '../../../universe/clock';
 import { retire } from '../../../engine/gpu/retired';
 import { viewAxes } from '../../../engine/body/frame';
@@ -18,20 +19,31 @@ import type { BodyScene, Sphere } from '../../../engine/body/scene';
 import { direction } from '../../../core/cube';
 import { lieOf, type Lie } from '../land/placed';
 import { WIND_ROWS } from './compose';
-import type { WavePlane } from './sea';
-import { type River, streamIn } from './river';
-import { netAt, NET } from './net';
+import type { WavePlane } from './waves';
 
 /** Points a side of every map, their layers, and a side of the square in which the current outside the flow map is known, m. */
 export const SIDE = 512, LAYERS = 15, WIDE_M = 4000;
 const HOUR = 3600n << 32n, TURNS = 37;
 /** Usual care of the old program: patches of small weight and bands too weak to see are let go, smoothly (stretch.rs, build). 0 is its reference, for twice the reads. */
 const TRIM = 0.05;
+/** Points a side of the grid from which the net of light on the bed is cast (draw.rs, Net). */
+export const NET = 1300;
 /** The skin's own text with the noise it shares with falling water. */
 export const skinText = (): string => { const a = mistWgsl.indexOf('fn stream_mul'), b = mistWgsl.indexOf('// One drop of a fall'); if (a < 0 || b < a) throw Error('The noise of rivers is not where it was'); return mistWgsl.slice(a, b) + streamWgsl; };
 export const netText = (): string => skinText() + readWgsl + netWgsl;
 /** Every text of its passes, for checks. */
 export const streamTexts = (): Record<string, string> => ({ 'river tiles': tilesWgsl, 'river net': netText() });
+/** Where the net is cast and how fine, from the eye's place on the water, its height over it and the way it looks (stretch.rs, surface): its low corner and its step, m; null where the old program cast none. The grid moves in steps, that it is not cast again for every small move. */
+export function netAt(eye: readonly number[], look: readonly number[], up: number, sunUp: number): { at: [number, number]; dx: number } | null {
+  const hw = Math.max(up, 0.1); if (sunUp <= 0.05 || hw >= 30) return null;
+  const r = Math.min(Math.max(3 * hw, 1.2), 14), t = look[2]! < -0.05 ? Math.min(hw / -look[2]!, 1.4 * r) : r, dx = 2 * r / NET, step = 65 * dx;
+  return { at: [0, 1].map(k => Math.round((eye[k]! + look[k]! * t) / step) * step - NET / 2 * dx) as [number, number], dx };
+}
+/** Who makes the water of this ball, if such a place stands on it. */
+export const streamIn = (s: Sphere): Maker | null => { const m = s.land?.place?.maker; return m && isRiver(m) ? m : null; };
+/** All that a worker says of a river's surface: the maps, and the numbers the page would have to ask the maker for. */
+export interface River { maps: RiverMaps; stream: Stream; waves: Waves; /** height of its water over that of the land in the place's middle, m */ level: number; /** The fall of the river itself there, x and y. */ tilt: [number, number] }
+export const riverOf = (maker: Maker, maps: RiverMaps): River => { const stream = streamOf(maker), z = levelAt(maker, stream.at)[0]!; const [x, y] = stream.at, l = levelAt(maker, [x + 2, y, x - 2, y, x, y + 2, x, y - 2]), falls = maker.startsWith('river ') && l.every(z => z > -1e6); return { maps, stream, waves: wavesOf(maker), tilt: falls ? [(l[0]! - l[1]!) / 4, (l[2]! - l[3]!) / 4] : [0, 0], level: (z < -1e6 ? 0 : z) - broadAt(maker, [0, 0])[0]! }; };
 
 /** The numbers of stream.wgsl's `tab`; the seconds (row 6, x) come with each picture. */
 export function tableOf({ maps, stream: s, waves: w, tilt }: River, care: 0 | 1 = 1): Float32Array<ArrayBuffer> {

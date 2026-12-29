@@ -21,8 +21,7 @@ export class ItemIndex {
 
   put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[], came = -Infinity, groundSeed?: number): void {
     const key = cellKey(cell), at = this.cells.get(key) ?? { cell, kinds: new Map() };
-    const stood = new Map(at.kinds.get(kind.id)?.map((e: Entry) => [e.item.n, e.came] as const));
-    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, groundSeed, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came: stood.get(item.n) ?? came }));
+    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, groundSeed, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came }));
     entries.forEach((e, i) => {
       if (i && entries[i - 1]!.item.n === e.item.n) throw new Error(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
       if (!(e.reachM > 0 && e.reachM < Infinity)) throw new RangeError(`'${e.key}' has no radius that holds it: ${e.reachM}`);

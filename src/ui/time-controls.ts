@@ -1,5 +1,5 @@
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { seekScene } from '../session/scene-time';
 import type { Settings } from './schema';
 

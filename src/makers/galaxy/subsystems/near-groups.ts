@@ -21,7 +21,7 @@ import { NearRows } from './near-limit';
 import { nearStars } from '../generator';
 import { faintest, inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc, NEAR_LIMIT as LIMIT } from '../scene/near-light';
 import { localShare, nearFraction, nearMotion, nearWeight } from './near-view';
-import { NEAR_ROWS } from './stellar-pattern';
+import { NEAR_ROWS } from '../../../engine/volume/stellar-volume';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
 import { GROUP_LIGHT } from '../physics/young-stars';

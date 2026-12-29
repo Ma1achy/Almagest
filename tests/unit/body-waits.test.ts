@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
 import { BodyPass } from '../../src/engine/body/pass';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { systemFrames } from '../../src/engine/body/scene';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { place, unit } from '../body/poses';

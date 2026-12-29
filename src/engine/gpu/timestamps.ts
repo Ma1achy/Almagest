@@ -1,4 +1,4 @@
-import type { GpuPassTimingsMs } from '../frame-telemetry';
+import type { GpuPassTimingsMs } from '../renderer';
 import { MAX_LOD_PASSES } from './frame-graph';
 
 // Four pairs per supplementary layer leave the primary graph's slots intact.

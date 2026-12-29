@@ -1,4 +1,3 @@
-import type { RendererSession } from '../session/renderer-session';
 import type { Digicam } from './digicam';
 import { proofTable, type TourResult } from '../app/measure/proof';
 import { QUESTIONS, TOLERANCES } from '../app/measure/proof-picture';
@@ -31,9 +30,9 @@ const css = `
 @media(max-width:600px) {#proof-tour {inset:auto 3vw 1vh; max-height:42dvh}}
 `;
 
-export function openProof(menu: Digicam, session: RendererSession) {
-  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement | null;
-  if (!menu.engine || !canvas || document.getElementById('proof-tour')) return;
+export function openProof(menu: Digicam) {
+  const session = menu.engine?.session, canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement | null;
+  if (!session || !canvas || document.getElementById('proof-tour')) return;
   menu.menu?.leave();
   menu.console.close();
   menu.rest();
@@ -73,7 +72,7 @@ export function openProof(menu: Digicam, session: RendererSession) {
     }
     copy.disabled = !results.size;
     try {
-      const rows = await runTour(session, canvas!, { only, signal: task.signal, note: text => { note.textContent = text; },
+      const rows = await runTour(session!, canvas!, { only, signal: task.signal, note: text => { note.textContent = text; },
         grid(picture) {
           grid.width = picture.width;
           grid.height = picture.height;

@@ -4,7 +4,7 @@ import { USE_GAS_FIELD } from '../makers/galaxy/physics/galaxy-model';
 import rngWgsl from '../core/rng.wgsl?raw';
 import meterBinsWgsl from './camera/shaders/meter-bins.wgsl?raw';
 import lightReadingWgsl from './camera/shaders/light-reading.wgsl?raw';
-import dustKnotsWgsl from './volume/shaders/dust-depths.wgsl?raw';
+import dustKnotsWgsl from './volume/shaders/dust-knots.wgsl?raw';
 import dustVolumeCommonWgsl from './volume/shaders/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from './volume/shaders/dust-volume-jitter.wgsl?raw';
 import stellarFieldWgsl from './volume/shaders/stellar-field.wgsl?raw';
@@ -31,7 +31,7 @@ export function markedShader(src: string, at: string): string {
     'engine/volume/shaders/dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'engine/volume/shaders/dust-reads.wgsl': dustReadsWgsl,
     'engine/volume/shaders/dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
-    'engine/volume/shaders/dust-depths.wgsl': dustKnotsWgsl,
+    'engine/volume/shaders/dust-knots.wgsl': dustKnotsWgsl,
     'engine/volume/shaders/dust-closure.wgsl': dustClosureWgsl,
     'engine/volume/shaders/far-sky.wgsl': farSkyWgsl,
     'engine/volume/shaders/far-sky-light.wgsl': farSkyLightWgsl,

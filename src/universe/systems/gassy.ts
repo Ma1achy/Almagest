@@ -16,17 +16,17 @@ export type Gassy =
   /** A white dwarf with a ring of torn asteroids: edges, radii of the star; depth. */ | { kind: 'rubble'; inner: number; outer: number; depth: number }
   /** The nebula it has thrown off: radius, pc. */ | { kind: 'nebula'; parsecs: number; depth: number };
 /** Distance from the middle to the skin of a turning star where sin(colatitude) is s: 1 / r + o2 (r s)^2 / 2 = level. */
-const skin = (o2: number, level: number, s: number) => { let lo = .05, hi = Math.min(3, det.cbrt(1 / Math.max(o2 * s * s, 1e-9))); for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; if (1 / m + .5 * o2 * (m * s) ** 2 > level) lo = m; else hi = m; } return (lo + hi) / 2; };
-const meanSkin = (o2: number, level: number) => { let a = 0; const n = 64; for (let i = 0; i < n; i++) a += det.whole(skin(o2, level, Math.sqrt(1 - ((i + .5) / n) ** 2)), 3) / n; return det.cbrt(a); };
+const skin = (o2: number, level: number, s: number) => { let lo = .05, hi = Math.min(3, Math.cbrt(1 / Math.max(o2 * s * s, 1e-9))); for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; if (1 / m + .5 * o2 * (m * s) ** 2 > level) lo = m; else hi = m; } return (lo + hi) / 2; };
+const meanSkin = (o2: number, level: number) => { let a = 0; const n = 64; for (let i = 0; i < n; i++) a += skin(o2, level, Math.sqrt(1 - ((i + .5) / n) ** 2)) ** 3 / n; return Math.cbrt(a); };
 /** A star that turns this fast (o2: square of its turning over G M / R^3, R its mean radius) in mean radii: level of its skin, radius of the equator, mean pull (stars-close/shape.py, `rotating`). `share`: its turning over that of a body circling at its equator. */
 export function flattened(o2: number): { o2: number; level: number; equator: number; pull: number; share: number } {
   let lo = 1, hi = 1.6; for (let i = 0; i < 36; i++) { const m = (lo + hi) / 2; if (meanSkin(o2, m) > 1) lo = m; else hi = m; } const level = (lo + hi) / 2, equator = skin(o2, level, 1); let pull = 0;
   for (let i = 0; i < 64; i++) { const z = (i + .5) / 64, s = Math.sqrt(1 - z * z), r = skin(o2, level, s); pull += Math.hypot(-s / (r * r) + o2 * r * s, z / (r * r)) / 64; }
-  return { o2, level, equator, pull, share: Math.sqrt(o2 * det.whole(equator, 3)) };
+  return { o2, level, equator, pull, share: Math.sqrt(o2 * equator ** 3) };
 }
 /** Square of its turning in mean radii, for a star that turns at this share of what circles at its equator. */
-export const turningOf = (share: number) => share ** 2 * det.whole(meanSkin(share ** 2, 1 + .5 * share ** 2), 3);
-const own = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => (2 * Math.PI / b.day) ** 2 * det.whole(b.radius, 3) / (G * b.mass);
+export const turningOf = (share: number) => share ** 2 * meanSkin(share ** 2, 1 + .5 * share ** 2) ** 3;
+const own = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => (2 * Math.PI / b.day) ** 2 * b.radius ** 3 / (G * b.mass);
 /** Its turning as `turningOf` gives it, at most just under the fastest it can bear. */
 export const turning = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => Math.min(own(b), turningOf(.99));
 /** Turning over that of what circles at its equator, 0 to 1. */
@@ -35,7 +35,7 @@ export const spinShare = (b: Pick<Body, 'mass' | 'radius' | 'day'>) => own(b) < 
 export const windDepth = (suns: number, radius: number) => clamp(.035 * det.pow(suns / 3e5, 1.7) * (12 / radius), .0005, .2);
 /** What a star of the record is, if one of these. `seed`: its own. */
 export function gassyOf(b: Body, seed: number): Gassy | null {
-  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * det.whole(SUN_K, 4)), m = b.mass / SUN_KG, R = b.radius / SUN_M;
+  const u = (use: string) => draw(seed, `gassy.${use}`), T = b.temperature, suns = luminosity(b) / (4 * Math.PI * SUN_M ** 2 * 5.670374419e-8 * SUN_K ** 4), m = b.mass / SUN_KG, R = b.radius / SUN_M;
   if (b.compact?.kind === 'white dwarf') return !b.feeds && u('rubble') < .04 && T < 25000 ? { kind: 'rubble', inner: 14 + 8 * u('inner'), outer: 45 + 30 * u('outer'), depth: ten(-1 + 1.5 * u('depth')) } : null;      // one in some thirty has dust that is seen (Farihi 2016)
   if (b.make !== 'star' || b.compact || b.birth) return null;
   if (m < .075) return { kind: 'brown', deep: 1.19 * T, top: .985 * T, bands: 5 + 6 * u('bands'), lean: .1 + .35 * u('lean'), leanAt: 2 * Math.PI * u('lean-at'), oval: .22 + .2 * u('oval'), aurora: u('aurora') < .1 ? .4 + 1.2 * u('strong') : .03 };
@@ -59,6 +59,6 @@ export const GASSY = {
 export type GassyName = keyof typeof GASSY;
 export const isGassy = (x: unknown): x is GassyName => typeof x === 'string' && Object.hasOwn(GASSY, x);
 export function gassySystem(spec: Spec): StarSystem {
-  const k: KeptGassy = GASSY[spec.compact as GassyName], mass = k.mass * SUN_KG, radius = k.radius * SUN_M, day = k.spin ? 2 * Math.PI / Math.sqrt(turningOf(k.spin) * G * mass / det.whole(radius, 3)) : 30 * DAY;
+  const k: KeptGassy = GASSY[spec.compact as GassyName], mass = k.mass * SUN_KG, radius = k.radius * SUN_M, day = k.spin ? 2 * Math.PI / Math.sqrt(turningOf(k.spin) * G * mass / radius ** 3) : 30 * DAY;
   return { spec, pairs: [], belts: [], bodies: [{ id: 'A', name: k.name, kind: 'star', make: 'star', about: null, orbit: null, mass, radius, temperature: k.kelvin, day, tilt: 0, lean: 0, turn: 0, locked: false, warmth: k.kelvin, air: 0, gas: k.gas, pattern: { seed: k.seed, t: k.t } }] };
 }

@@ -1,4 +1,3 @@
-import type { PageRenderer } from './page-renderer';
 import type { BareParts } from './bare-choice';
 import { PictureHosts } from './picture-hosts';
 import { Things } from './things';
@@ -38,7 +37,7 @@ function partsOf(obs: ObsState, bodies: BodyScene | null): Map<Part, string> {
   return out;
 }
 
-export class RendererOwner implements PageRenderer {
+export class RendererOwner {
   // Frozen detector noise belongs to the observation, across device generations.
   private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
   private resources?: RenderResources;
@@ -96,8 +95,6 @@ export class RendererOwner implements PageRenderer {
 
   /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
   private shownView = ''; private whole = false; private standsFor = '';
-  /** The size of the last picture shown, which the device may have made smaller than the camera's. */
-  drawnSize?: Pick<CameraState, 'width' | 'height'>;
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
     if (!navigator.gpu) {
@@ -124,16 +121,13 @@ export class RendererOwner implements PageRenderer {
   get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
   get generation() { return this.gpu.generation; }
   get device() { return this.gpu.lease?.device; }
-  get groundPages() { return this.resources?.body?.land; }
-  get poolStats() { return this.resources?.dustVolume?.vt?.poolStats(); }
   get inspection() {
-    const { body, items, opticalCamera } = this.current;
-    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: this.poolStats };
+    const { body, items, dustVolume, opticalCamera } = this.current;
+    return { camera: opticalCamera, frame: body.frame, parts: body.parts, land: body.land, items: items.state, pool: dustVolume.vt?.poolStats() };
   }
   /** The stage of the drawn looks, once one has been drawn. */
   get drawing() { return this.resources?.drawing ?? null; }
   get filmReading() { return this.resources?.filmReading; }
-  get filmMetered() { return this.resources?.filmMetered ?? null; }
   get telescope() { return this.resources?.telescope; }
   get maxTilePairs() { return this.current.maxTilePairs; }
   set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
@@ -339,7 +333,6 @@ export class RendererOwner implements PageRenderer {
     if (faults.changed(scene)) resources.forget();
     try {
       const telemetry = lease.scope('Display frame', () => this.hosts.photograph(args));
-      if (!telemetry.held) this.drawnSize = size;
       if (this.picture.shown) {
         this.shownView = cameraViewKey(args[1]);
         this.standsFor ||= this.shownView;

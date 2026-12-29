@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { FLOWS, KINDS } from '../../../src/kinds/planet/giants/kinds';
-import { NEAR, pieceNear } from '../../../src/kinds/planet/giants/look';
+import { NEAR } from '../../../src/kinds/planet/giants/look';
 import { packPiece, unpackPiece } from '../../../src/kinds/planet/giants/pack';
+import { pieceNear } from '../../../src/kinds/planet/giants/store';
 import { unwaved, waves } from '../../../src/kinds/planet/giants/wave';
 import { FIELDS, giantMap, PIECES, pieceMap, type PieceMap } from '../../../src/kinds/planet/giants/paint';
 import { axes } from '../../../src/kinds/planet/giants/paint';
