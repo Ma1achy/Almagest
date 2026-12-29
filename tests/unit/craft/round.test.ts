@@ -1,12 +1,12 @@
-/** Craft that a visitor meets (src/makers/craft/round.ts): few, by causes, the same at the same world, on ways that hold. */
+/** Craft that a visitor meets (src/craft/round.ts): few, by causes, the same at the same world, on ways that hold. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { homely, room, roundsLaid, roundsOf } from '../../../src/makers/craft/round';
+import { homely, room, roundsLaid, roundsOf } from '../../../src/craft/round';
 import { MOST, withLife } from '../../../src/universe/common';
 import { placeAt } from '../../../src/engine/way';
-import { outward, placed, systemFrame } from '../../../src/engine/body/system';
-import { sceneFrame } from '../../../src/universe/scene-frames';
-import { WORLD_KINDS } from '../../../src/kinds/world';
+import { outward, placed, systemFrame } from '../../../src/photometric/body/system';
+import { sceneFrame } from '../../../src/photometric/scene/frames';
+import { KINDS } from '../../../src/kinds/index';
 import { steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { places } from '../../../src/universe/systems/orbit';
@@ -37,10 +37,10 @@ it('come into the scene of the world one is at, and their kinds set them on thei
   const { s, b } = met.find(m => roundsOf(m.s, m.b).some(r => r.kind === 'space-station'))!, frame = systemFrame(s, sceneFrame(1), [0, 0, 0]), at = outward(s)(places(s, 0n).get(b.id)!), eye = [at[0] + 5 * b.radius, at[1], at[2]] as [number, number, number];
   const scene = placed(s, frame, 0n, eye), laid = roundsLaid(s, b, outward(s)); expect(scene.laid!.filter(l => l.kind !== 'made-thing')).toEqual(laid); expect(placed(s, frame, 0n, [at[0] + 5000 * b.radius, at[1], at[2]]).laid?.some(l => l.body === b.id) ?? false).toBe(false);
   for (const id of ['space-station', 'space-ship']) {
-    const kind = WORLD_KINDS.find(k => k.id === id)!, wants = kind.wanted!(scene), mine = laid.filter(l => l.kind === id); if (!mine.length) { expect(wants).toBeNull(); continue; }
+    const kind = KINDS.find(k => k.id === id)!, wants = kind.wanted!(scene), mine = laid.filter(l => l.kind === id); if (!mine.length) { expect(wants).toBeNull(); continue; }
     const items = [...kind.place!.items({ seed: 1, settings: wants, body: { id: b.id, radiusM: b.radius, gravity: 9 } } as never, { frame: `${frame.id}/${b.id}/ground`, level: 0, at: [0, 0, 0] })]; expect(items).toHaveLength(mine.length);
     for (const [i, it] of items.entries()) { expect(it.place.frame).toBe(`${frame.id}/${b.id}`); const p = placeAt(it.place, steps(1000), 1), r = roundsOf(s, b).filter(x => x.kind === id)[i]!; expect(Math.hypot(...p.offset) / (b.radius + r.heightM)).toBeCloseTo(1, 9); expect((it.data as { seed: number }).seed).toBe(r.seed); }
     expect([...kind.place!.items({ seed: 1, settings: wants, body: { id: b.id, radiusM: b.radius, gravity: 9 } } as never, { frame: `${frame.id}/${b.id}/ground`, level: 0, at: [3, 0, 0] })]).toHaveLength(0);
   }
 });
-it('leave the colours of the warmth picture in every link and picture', () => { const text = readFileSync('src/engine/export.ts', 'utf8'); for (const k of ['senseCold', 'senseWarm']) expect(text).toContain(`'${k}'`); });
+it('leave the colours of the warmth picture in every link and picture', () => { const text = readFileSync('src/photometric/export.ts', 'utf8'); for (const k of ['senseCold', 'senseWarm']) expect(text).toContain(`'${k}'`); });

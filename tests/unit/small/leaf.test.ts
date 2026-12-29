@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MOLECULE, againstLight, frozen, membrane, metal, molecule, plastid, skin } from '../../../src/kinds/small/leaf';
-import { nucleus, ink } from '../../../src/kinds/small/dense';
-import { chlorophyll } from '../../../src/kinds/small/matter';
-import type { Picture, Window } from '../../../src/kinds/small/scope';
+import { MOLECULE, againstLight, frozen, membrane, metal, molecule, plastid, skin } from '../../../src/small/leaf';
+import { nucleus, ink } from '../../../src/small/dense';
+import { chlorophyll } from '../../../src/small/matter';
+import type { Picture, Window } from '../../../src/small/scope';
 import gold from './leaf.json';
 
 /** leaf.json: the twelve pictures of the old ladder (cloud/inner-zoom, leaf.py, stages) at 160 x 120, run on 25 December 2026: 40 pixels of each, mean and spread. */

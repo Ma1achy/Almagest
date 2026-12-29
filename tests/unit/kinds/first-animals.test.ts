@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { show } from '../../../src/makers/fauna/beasts/cast';
-import { Scene } from '../../../src/makers/fauna/plans/kit';
-import { beastOf } from '../../../src/makers/fauna/plans/words';
-import { REEF, swims } from '../../../src/makers/fauna/reef/reef';
+import { show } from '../../../src/fauna/beasts/cast';
+import { Scene } from '../../../src/fauna/plans/kit';
+import { beastOf } from '../../../src/fauna/plans/words';
+import { REEF, swims } from '../../../src/fauna/reef/reef';
 import old from './first-animals.old.json';
 
 /** Written by the old programs (cloud/alien-beasts: beasts of seeds 1, 4 and 9 on a plain; cloud/reef-life, swim.ts: every swimmer): points, triangles, and the mean and the mean square of places, slopes and colours. */

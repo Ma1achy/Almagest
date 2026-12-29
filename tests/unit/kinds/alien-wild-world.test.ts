@@ -5,12 +5,12 @@ import { cellLevel, placeContext, type NearGround } from '../../../src/engine/pl
 import type { Cell } from '../../../src/engine/kind';
 import { withLife } from '../../../src/universe/common';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
-import { globeOf } from '../../../src/kinds/planet/living/relief';
-import { landOf as groundLand } from '../../../src/kinds/planet/living/record';
-import { faceOf } from '../../../src/core/cube';
-import { growthOf } from '../../../src/makers/flora/sites/grown';
-import { holdsAt, landOf, taken } from '../../../src/makers/alien/wild/claim';
+import { livingPlanet } from '../../../src/photometric/body/system';
+import { globeOf } from '../../../src/photometric/body/living/relief';
+import { landOf as groundLand } from '../../../src/photometric/body/living/record';
+import { faceOf } from '../../../src/photometric/body/land/cube';
+import { growthOf } from '../../../src/flora/sites/grown';
+import { holdsAt, landOf, taken } from '../../../src/alien/wild/claim';
 import { alienWild, BANDS } from '../../../src/kinds/alien-wild/index';
 
 type V3 = [number, number, number];

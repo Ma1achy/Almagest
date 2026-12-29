@@ -1,10 +1,10 @@
 import { afterEach, expect, it } from 'vitest';
 import { makeSystem } from '../../src/universe/systems/make';
 import { withLife } from '../../src/universe/common';
-import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import { WORDS, landOn, spotOn } from '../../src/makers/alien/wild/tell';
-import { landOf } from '../../src/makers/alien/wild/claim';
-import { LANDS } from '../../src/makers/alien/wild/needs';
+import { livingPlanet } from '../../src/photometric/body/system';
+import { WORDS, landOn, spotOn } from '../../src/alien/wild/tell';
+import { landOf } from '../../src/alien/wild/claim';
+import { LANDS } from '../../src/alien/wild/needs';
 import { WILD_LANDINGS } from '../../src/ui/places';
 
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
