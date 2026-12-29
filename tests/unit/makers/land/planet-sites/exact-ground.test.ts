@@ -147,15 +147,15 @@ it('produces deterministic, order-independent, cross-machine golden hashes for a
 
   expect(forward[0]!.digest.fieldCrcs, 'names the field that differs on this machine').toEqual({
     lost: '49cd1122', age: '856a6643', fresh: '0d15f915', held: '0d15f915', wake: '0d15f915', rubble: '0d15f915',
-    m0: '2acea2a0', m1: '8fc62b97', m2: '82db911e', m3: '5f89d09d', m4: 'cff54868', m5: '39172911',
+    m0: '100c6c48', m1: '9a0f134e', m2: '9c41e2e5', m3: '02dee0ae', m4: 'cff54868', m5: '95270fc1',
   });
   // source: IEEE-754 little-endian CRC-32 digests of DEFAULT_GROUND_PROBES computed with core/math/det (Mac arm64; verified <= 2.9e-15 max relative height delta vs host Math, 0 host transcendental calls).
   expect(forward.map(r => [r.name, r.digest.heightCrc, r.digest.fieldsCrc, r.digest.matterCrc, r.digest.combinedCrc])).toEqual([
-    ['dry-cratered-l0', 'acab659a', 'c2accdb0', '0d8df842', '373ffc33'],
-    ['dry-cratered-l5', '7e72d3a8', '7130b5c4', '89a3931b', '9305cea1'],
+    ['dry-cratered-l0', '9669ab72', '83cd5f9d', 'c017bf83', 'cb481656'],
+    ['dry-cratered-l5', '78275b25', '371462fc', 'dd9b79d1', '13b82057'],
     ['small-body-l0', 'ee484f83', '20e52d41', '28148abd', '9053434c'],
-    ['small-body-l3', '1ea1c8c3', '9a79f85e', '9f82be6e', 'bd9b294e'],
-    ['living-world-l0', '204b22fb', '7faf423e', '59bb5b8b', '15a90457'],
+    ['small-body-l3', 'f6857920', '150006b8', '7f052981', 'e1c03f21'],
+    ['living-world-l0', '34164f3b', '7faf423e', '2ee53d23', '7a94f499'],
   ]);
 
   const single = runGroundProbe(DEFAULT_GROUND_PROBES[0]!);

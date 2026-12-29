@@ -206,6 +206,7 @@ const EXACT_PREFIXES = [
 const EXACT_FILES = new Set([
   'src/core/random/chain.ts',
   'src/core/physics/matter/vapour.ts',
+  'src/makers/land/terrain/gradient.ts',
   'src/makers/land/terrain/craters-law.ts',
   'src/makers/land/terrain/craters-stamp.ts',
   'src/makers/land/terrain/noise.ts',
