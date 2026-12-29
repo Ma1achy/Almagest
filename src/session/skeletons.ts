@@ -1,73 +1,98 @@
+import { BoundedMap } from '../core/memory/cache';
 import { turnBy } from '../core/physics/frames/stand';
 import type { FlatScene } from '../engine/render/debug-picture/scene';
 import type { Jobs } from '../engine/run/jobs/queue';
 import type { AnyKind } from '../engine/run/things/kind';
 import type { Quat } from '../core/physics/matter/types';
-import { growAsk, growing, growKey, type GrowAsk } from '../engine/run/things/skeleton';
-import type { Lines, Skeleton } from '../makers/shared/skeleton/index';
+import { growAsk, growing, growKey, type Grown } from '../engine/run/things/skeleton';
+import { shownAt, type Lines, type Skeleton } from '../makers/shared/skeleton/index';
 import type { Vec3 } from '../core/physics/frames/coordinates';
 
 export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number;   pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 
+interface Held { skeleton: Skeleton; fineM: number; steps: Grown['steps'] }
+interface Wanted { plant: Plant; heightPx: number; pxPerM: number; fineM: number }
+
 export const MARK_PX = 24, MISSED_PX = 3;
-const LINES = 24_000, PAST = 1 + 1e-9, ASKED = 24, HELD = 6_000_000;
+const LINES = 24_000, PAST = 1 + 1e-9, ASKED = 24, HELD = 6_000_000, FINER = 4;
 export const WOOD = [{ fromM: .15, label: 'Wood over 30 cm', colour: 0xff2f5fa8 }, { fromM: .025, label: '5 to 30 cm', colour: 0xff5b93d8 }, { fromM: 0, label: 'Under 5 cm', colour: 0xffa9cdf0 }] as const;
 export const LEAF = { label: 'Shoots', colour: 0xff62c46a }, CROWN = { label: 'Reach of the crown', colour: 0xff8a8a8a };
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)] as const);
 
 export class Skeletons {
   private readonly source;
-  private readonly held = new Map<string, Skeleton>();
+  private readonly held = new Map<string, Held>();
   private readonly names = new WeakMap<object, string>();
+  private readonly weights = new BoundedMap<string, number>(20_000);
   private weight = 0;
     drawn = 0; lines = 0; missing = 0;
-  constructor(kinds: readonly AnyKind[], private readonly jobs: Jobs) { this.source = growing(kinds); }
+  constructor(kinds: readonly AnyKind[], private readonly jobs: Jobs, private readonly room = HELD) { this.source = growing(kinds); }
 
   draw(out: FlatScene, plants: readonly Plant[]): Plant[] {
     const { jobs, source, held } = this;
-    for (const { key, made } of jobs.take<Skeleton>(source, Infinity)) { held.set(key, made); this.weight += weightOf(made); }
-    const waiting = new Map<string, { ask: GrowAsk; heightPx: number }>(), later: Plant[] = [], ready: { plant: Plant; skeleton: Skeleton }[] = [];
+    for (const { made: { ask, skeleton, steps } } of jobs.take<Grown>(source, Infinity)) this.hold(nameOf(ask.kind, ask.from), { skeleton, steps, fineM: ask.fineM });
+    const wanted = new Map<string, Wanted>(), later: Plant[] = [], ready: { plant: Plant; one: Held }[] = [];
     for (const plant of plants) {
-      const name = this.nameOf(plant), skeleton = held.get(name), heightPx = plant.heightM * plant.pxPerM;
-      if (skeleton) { held.delete(name); held.set(name, skeleton); ready.push({ plant, skeleton }); continue; }
-      later.push(plant);
-      if (jobs.hopeless(name)) continue;
-      const had = waiting.get(name);
-      if (!had || had.heightPx < heightPx) waiting.set(name, { ask: growAsk(plant.kind, plant.from), heightPx });
+      const name = this.nameOf(plant), one = held.get(name), heightPx = plant.heightM * plant.pxPerM, pxPerM = plant.size * plant.pxPerM, had = wanted.get(name);
+      if (one) ready.push({ plant, one }); else later.push(plant);
+      if (!had) wanted.set(name, { plant, heightPx, pxPerM, fineM: 0 });
+      else { had.heightPx = Math.max(had.heightPx, heightPx); had.pxPerM = Math.max(had.pxPerM, pxPerM); }
     }
-    this.missing = waiting.size;
-    for (const { ask, heightPx } of [...waiting.values()].sort((a, b) => b.heightPx - a.heightPx).slice(0, ASKED)) jobs.ask(source, 'skeleton', ask, 0.1 + 0.4 * Math.min(1, heightPx / 2000));
+    const { missedPx, lines } = leastMissedPx(ready);
+    for (const one of wanted.values()) one.fineM = fineFor(missedPx / one.pxPerM);
+    const roomy = this.roomFor(wanted);
+    this.letGo(wanted, roomy);
+    const waiting = [...wanted].flatMap(([name, { plant, heightPx, fineM }]) => {
+      const ask = growAsk(plant.kind, plant.from, fineM);
+      return !roomy.has(name) || (held.get(name)?.fineM ?? Infinity) <= fineM || jobs.hopeless(growKey(source, ask)) ? [] : [{ ask, heightPx }];
+    });
+    this.missing = waiting.length;
+    for (const { ask, heightPx } of waiting.sort((a, b) => b.heightPx - a.heightPx).slice(0, ASKED)) jobs.ask(source, 'skeleton', ask, 0.1 + 0.4 * Math.min(1, heightPx / 2000));
     jobs.begin(source);
-    let missedPx = MISSED_PX;
-    const level = ({ plant, skeleton }: (typeof ready)[number]) => plant.heightM * plant.pxPerM < missedPx * MARK_PX / MISSED_PX ? undefined : levelFor(skeleton, missedPx / (plant.size * plant.pxPerM));
-    const all = () => ready.reduce((sum, one) => sum + (level(one)?.radiiM.length ?? 0), 0);
-    let count = all();
-    if (count > LINES) {
-      const steps = ready.flatMap(({ plant, skeleton }) => [plant.heightM * plant.pxPerM * MISSED_PX / MARK_PX, ...skeleton.levels.map(l => l.errorM * plant.size * plant.pxPerM)])
-        .filter(px => px >= MISSED_PX).sort((a, b) => a - b);
-      let low = 0, high = steps.length - 1;
-      while (low < high) { const mid = low + high >> 1; missedPx = steps[mid]! * PAST; if (all() > LINES) low = mid + 1; else high = mid; }
-      missedPx = steps[low]! * PAST;
-      count = all();
-    }
-    this.drawn = 0; this.lines = count;
-    for (const one of ready) {
-      const lines = level(one);
-      out.by = one.plant.by ?? '';
-      if (lines) { this.one(out, one.plant, one.skeleton, lines, missedPx); this.drawn++; } else later.push(one.plant);
+    this.drawn = 0; this.lines = lines;
+    for (const { plant, one: { skeleton } } of ready) {
+      out.by = plant.by ?? '';
+      if (isMark(plant, missedPx)) { later.push(plant); continue; }
+      this.one(out, plant, skeleton, levelFor(skeleton.levels, missedPx / (plant.size * plant.pxPerM)), missedPx);
+      this.drawn++;
     }
     out.by = '';
-    for (const [name, skeleton] of held) {
-      if (this.weight <= HELD) break;
-      held.delete(name);
-      this.weight -= weightOf(skeleton);
-    }
     return later;
+  }
+
+  private hold(name: string, one: Held | null) {
+    const had = this.held.get(name);
+    if (had) { this.weight -= weightOf(had.skeleton); this.held.delete(name); }
+    if (!one) return;
+    const weight = weightOf(one.skeleton);
+    this.held.set(name, one); this.weight += weight;
+    this.weights.set(name + one.fineM, weight);
+  }
+
+  private roomFor(wanted: ReadonlyMap<string, Wanted>): ReadonlySet<string> {
+    const roomy = new Set<string>();
+    let weight = 0;
+    for (const [name, { fineM }] of [...wanted].sort(([, a], [, b]) => b.heightPx - a.heightPx)) {
+      weight += this.weights.get(name + fineM) ?? 0;
+      if (weight > this.room && roomy.size) break;
+      roomy.add(name);
+    }
+    return roomy;
+  }
+
+  private letGo(wanted: ReadonlyMap<string, Wanted>, roomy: ReadonlySet<string>) {
+    if (this.weight <= this.room) return;
+    for (const name of [...this.held.keys()]) if (!wanted.has(name)) { this.hold(name, null); if (this.weight <= this.room) return; }
+    for (const [name, { skeleton, fineM, steps }] of [...this.held]) {
+      const now = wanted.get(name)!.fineM;
+      if (!roomy.has(name)) this.hold(name, null);
+      else if (fineM < now) this.hold(name, { skeleton: shownAt(skeleton, now), steps, fineM: now });
+    }
   }
 
   private nameOf({ kind, from }: Plant) {
     let name = this.names.get(from);
-    if (!name) this.names.set(from, name = growKey(this.source, growAsk(kind, from)));
+    if (!name) this.names.set(from, name = nameOf(kind.with ?? kind.id, from));
     return name;
   }
 
@@ -88,5 +113,22 @@ export class Skeletons {
     if (crownPx > MARK_PX) RING.forEach(([x, y], i) => { const [u, v] = RING[(i + 1) % RING.length]!; out.line(frame, put(x * wideM, y * wideM, z), put(u * wideM, v * wideM, z), CROWN.colour); });
   }
 }
+const nameOf = (kind: string, from: object) => kind + JSON.stringify(from);
+const fineFor = (offM: number) => FINER ** Math.floor(Math.log(offM) / Math.log(FINER));
 const weightOf = ({ levels, leaves }: Skeleton) => levels.reduce((sum, { ends, radiiM }) => sum + ends.length + radiiM.length, leaves.length);
-const levelFor = ({ levels }: Skeleton, offM: number): Lines => levels.find(({ errorM }) => errorM < offM) ?? levels.at(-1)!;
+const levelFor = <L extends { errorM: number }>(levels: readonly L[], offM: number): L => levels.find(({ errorM }) => errorM < offM) ?? levels.at(-1)!;
+const isMark = ({ heightM, pxPerM }: Plant, missedPx: number) => heightM * pxPerM < missedPx * MARK_PX / MISSED_PX;
+
+function leastMissedPx(ready: readonly { plant: Plant; one: Held }[]) {
+  let missedPx = MISSED_PX;
+  const all = () => ready.reduce((sum, { plant, one }) => sum + (isMark(plant, missedPx) ? 0 : levelFor(one.steps, missedPx / (plant.size * plant.pxPerM)).lines), 0);
+  let lines = all();
+  if (lines <= LINES) return { missedPx, lines };
+  const errors = ready.flatMap(({ plant, one }) => [plant.heightM * plant.pxPerM * MISSED_PX / MARK_PX, ...one.steps.map(l => l.errorM * plant.size * plant.pxPerM)])
+    .filter(px => px >= MISSED_PX).sort((a, b) => a - b);
+  let low = 0, high = errors.length - 1;
+  while (low < high) { const mid = low + high >> 1; missedPx = errors[mid]! * PAST; if (all() > LINES) low = mid + 1; else high = mid; }
+  missedPx = errors[low]! * PAST;
+  lines = all();
+  return { missedPx, lines };
+}
