@@ -1,21 +1,19 @@
-import type { PageInstruments } from '../ui/page-instruments';
-import { droppedLine } from '../engine/contents';
 /** What the engine can say about itself while it runs: the lines of the overlay, a report to send, a minute written down. */
-import { FrameNumbers } from './measure/frame-numbers';
-import { ENGINE_EVENT, type EngineNews } from '../engine/gpu/context';
-import { shaders } from '../engine/gpu/pipelines';
+import { FrameNumbers } from '../measure/frame-numbers';
+import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
+import { shaders } from '../photometric/gpu/pipelines';
 import type { RendererSession } from '../session/renderer-session';
 import type { Engine } from '../ui/engine';
 import { downloadBlob } from '../ui/download';
 import type { Numbers, Told } from '../ui/overlay';
 import { grouped, value } from '../ui/say';
-import { lossLines } from '../engine/gpu/losses';
+import { lossLines } from '../photometric/gpu/losses';
 import { plain, record } from './record';
 
 const dash = (n: number | null | undefined, unit = '', digits = 1) => n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toFixed(digits) + unit;
 const STAGES = { grid: 'Gas grid', march: 'Dust march', cullSortRaster: 'Stars', scene: 'Scene', telescope: 'Telescope', detector: 'Detector', film: 'Film', display: 'Display' } as const;
 
-export class Instruments implements PageInstruments {
+export class Instruments {
   readonly numbers: FrameNumbers;
   /** What went wrong on this page, first to last, in ms from its opening. */ readonly wrong: { at: number; text: string }[] = [];
   recording = 0;
@@ -45,9 +43,9 @@ export class Instruments implements PageInstruments {
       { text: `Build ${this.build}`, tone: 'quiet' },
       { text: `Card lost ${Math.max(0, gpu.devices - 1)}, made again ${gpu.rebuilds}`, tone: 'quiet' },
     ];
-    const left = droppedLine(s.lastTelemetry?.contents); if (left) lines.push({ text: left });
     if (stages) lines.push(...(r.stages ? (Object.keys(STAGES) as (keyof typeof STAGES)[]).map((k): Told => ({ text: `${STAGES[k]} ${dash(r.stages![k], ' ms', 2)}` })) : [{ text: r.hasClock ? 'Parts: not timed yet' : 'Parts: no clock in this browser' }]));
     if (this.recording) lines.push({ text: `Recording, ${Math.max(0, Math.ceil((this.recording - performance.now()) / 1000))} s` });
+    for (const w of this.wrong.slice(-3)) lines.push({ text: w.text, tone: 'bad' });
     return { lines, ...(graph ? { times: this.numbers } : {}), beat: r.screen ? 1000 / r.screen : null };
   }
   /** Plain text to send: the lines above, the machine, and all that went wrong. Nothing of the person or of the address. */

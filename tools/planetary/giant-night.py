@@ -6,7 +6,7 @@ import numpy as np
 from shader_points import build, cut, root
 sys.path[:0] = [sys.argv[2], sys.argv[3]]
 import bands as B
-run = build(sys.argv[1], cut((root / 'src/kinds/planet/living/shaders/giant.wgsl').read_text(), 'giant_hash', 'giant_fbm', 'giant_aurora') + '''
+run = build(sys.argv[1], cut((root / 'src/shaders/photometric/body/living/giant.wgsl').read_text(), 'giant_hash', 'giant_fbm', 'giant_aurora') + '''
 var<private> got: vec4f;
 fn probe(a: vec4f, b: vec4f) { got = vec4f(giant_aurora(a.xyz, a.w), giant_fbm(b.xyz, 5), 0.0, 0.0); }
 ''')

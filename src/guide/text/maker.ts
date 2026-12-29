@@ -5,7 +5,7 @@
  * guide is written once in its own order, with a memory of the shapes, openings and joins just used; a page then shows the parts its
  * pictures have earned. No model, no network, the same letters on every machine.
  */
-import { uniform, type Name } from '../../universe/census/chance';
+import { uniform, type Name } from '../../photometric/census/chance';
 import type { Fact, Guide, Page, Reading, Value } from '../record';
 import { READINGS } from '../record';
 import { BANK, CAUSED, type Say } from './bank';

@@ -4,7 +4,6 @@
 // A tongue is a start, vowels, middles and endings: start vowel (middle vowel)* middle ending.
 // Every place that names things keeps only part of a tongue's sounds, chosen by its key, so its
 // names are kin to each other and unlike those of the next place in the same tongue.
-import { mix } from './mix';
 import { refused } from './refuse';
 
 export interface Tongue { id: string; start: string[]; vowel: string[]; first: string[]; later: string[]; end: string[] }
@@ -38,6 +37,12 @@ export const TONGUES: readonly Tongue[] = [
   T('harbour', '_ b d f g h j k l m n p r s t v w z', 'a e i o u ee', 'l r n d k m v st nd ld rk ft rst rn ll ss', 'l r n d', 'en er el a em ard is ick old ast'),
 ];
 
+/** Mixes whole numbers into 32 bits. */
+export function mix(...v: number[]): number {
+  let h = 0x9e3779b9;
+  for (const x of v) { h ^= x | 0; h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); h ^= h >>> 16; h = (h + 0x632be59b) | 0; }
+  return h >>> 0;
+}
 /** A shuffle of 0 to w - 1 that can be undone (four rounds between two halves; what falls outside goes round again). */
 export function shuffle(n: number, w: number, key: number, back = false): number {
   const a = Math.ceil(Math.sqrt(w)), b = Math.ceil(w / a);

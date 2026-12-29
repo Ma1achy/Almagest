@@ -1,22 +1,21 @@
-import { largest } from '../visible';
 /**
  * Things so far that they are points of light (Kind.point). A thing never goes out on the way there: its mesh fades into a point that has the light and the
  * area of all of it, and the point stays until it covers a millionth of a pixel. Lit once a picture (points.wgsl), then spread over 4 x 4 pixels in each strip
  * (points-draw.wgsl) and joined with the rest (points-join.wgsl). Without such a thing in the picture nothing here is made.
  */
 import type { CameraState } from '../../core/camera';
-import type { BodyFrame } from '../body/body-frame';
-import { retire } from '../gpu/retired';
-import { KM_PER_AU } from '../../core/sunlight';
+import type { BodyFrame } from '../../photometric/body/frame';
+import { retire } from '../../photometric/gpu/retired';
+import { KM_PER_AU } from '../../photometric/body/light';
+import { POINT_PX } from '../choose';
 import type { Entry, Seen } from '../items';
 import type { PointForm } from '../kind';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 import { RowLayout, type MaterialRowOf } from '../rows';
 import { HEAD } from './head';
 import { LooseThings } from './loose';
 import type { LoosePipes, Pipes, PointPipes } from './pipes';
 import type { Planes } from './planes';
-import { asPoint, unit } from '../choose';
 
 /** A point's own words, after a head in the same row. The last three are written by points.wgsl. */
 export const POINT = new RowLayout({ fixed: {
@@ -31,13 +30,21 @@ export const LIGHTS: GPUTextureFormat = 'rgba16float';
 export const MOST_POINTS = 4096;
 /** Pixels covered between which a point goes out: a sunlit one is then far below the last step of any screen. */
 const OUT = [2 ** -21, 2 ** -20] as const;
+const unit = (x: number) => Math.min(Math.max(x, 0), 1);
+
+/** Share of a thing that is drawn as a point; the mesh has the rest. */
+export function asPoint(s: Seen, focalPx: number): number {
+  if (!s.entry.kind.point) return 0;
+  const x = unit((POINT_PX.point - s.entry.reachM * focalPx / Math.max(s.originM, 1e-9)) / (POINT_PX.point - POINT_PX.mesh));
+  return x * x * (3 - 2 * x);
+}
 const forms = new WeakMap<Entry, PointForm>();
 const formOf = (e: Entry): PointForm => { let f = forms.get(e); if (!f) forms.set(e, f = e.kind.point!(e.item.data)); return f; };
 
 /** `seen` is moved to the middle of the thing. */
 export interface Far { of: Seen; seen: Seen; form: PointForm; share: number }
 /** What is a point in this picture, wholly or in part. */
-export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_POINTS, previous?: ReadonlySet<string>, dropped?: (n: number) => void): Far[] {
+export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_POINTS): Far[] {
   const out: (Far & { covers: number })[] = [];
   for (const of of all) {
     let share = asPoint(of, focalPx);
@@ -49,11 +56,7 @@ export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' |
     share *= unit((covers - OUT[0]) / (OUT[1] - OUT[0]));
     if (share > 0) out.push({ of, seen: { ...of, at, originM }, form, share, covers });
   }
-  if (out.length > most) {
-    dropped?.(out.length - most);
-    return largest(out.map(x => ({ x, key: x.of.entry.key, radiusPx: Math.sqrt(x.covers / Math.PI) })), most, previous).map(({ x }) => x);
-  }
-  return out.sort((a, b) => b.covers - a.covers || (a.of.entry.key < b.of.entry.key ? -1 : 1));
+  return out.sort((a, b) => b.covers - a.covers || (a.of.entry.key < b.of.entry.key ? -1 : 1)).slice(0, most);
 }
 
 /** The light of a white thing that fills a pixel there, the brightest there is among them: what the strip's half floats count in. */
@@ -68,10 +71,9 @@ export function whiteOf(far: readonly { seen: { at: V3 } }[], f: BodyFrame, soli
 }
 
 /** What the rest of the host has, for the bindings. */
-export interface Shared { eyes: readonly GPUBuffer[]; view: GPUBuffer; bodies: readonly GPUBuffer[]; matter: GPUBuffer; air: GPUBuffer; pool: GPUBuffer; sun: { uniform: GPUBuffer; depth: GPUTexture; sampler: GPUSampler }; light: GPUTexture; through: GPUTexture; dist: GPUTexture; water: GPUTexture; planes: Planes; /** What the join writes. */ joined: GPUTexture; join: (more: GPUBindGroupEntry[], strip: number) => GPUBindGroup }
+export interface Shared { eyes: readonly GPUBuffer[]; view: GPUBuffer; bodies: readonly GPUBuffer[]; matter: GPUBuffer; air: GPUBuffer; pool: GPUBuffer; sun: { uniform: GPUBuffer; depth: GPUTexture; sampler: GPUSampler }; light: GPUTexture; through: GPUTexture; dist: GPUTexture; water: GPUTexture; planes: Planes; join: (more: GPUBindGroupEntry[], strip: number) => GPUBindGroup }
 
 export class Points {
-  declare drawn?: readonly Far[];
   count = 0;
   /** Loose things on the wind, drawn with them. */
   readonly loose: LooseThings;
@@ -85,7 +87,6 @@ export class Points {
 
   /** `head`: the values of a thing's head; `own`: its mesh's place among the heads, from 1, or 0. */
   write(far: readonly Far[], head: (s: Seen) => Record<string, unknown>, own: (s: Seen) => number, there: (s: Seen) => number, material: MaterialRowOf): void {
-    this.drawn = far;
     this.count = far.length;
     if (!far.length) { this.words = new Uint32Array(0); return; }
     this.words = new Uint32Array(far.length * POINT.words);
@@ -107,7 +108,7 @@ export class Points {
       const of = (label: string) => d.createTexture({ label, format: LIGHTS, size: [P.width, P.rows], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
       this.light = of('points, light'); this.cover = of('points, cover');
     }
-    const of = [this.loose.count > 0, this.rows, this.light, P, s.view, ...s.bodies, s.matter, s.air, s.pool, s.sun.depth, s.light, s.through, s.dist, s.water, s.joined, ...s.eyes];
+    const of = [this.loose.count > 0, this.rows, this.light, P, s.view, ...s.bodies, s.matter, s.air, s.pool, s.sun.depth, s.light, s.through, s.dist, s.water, ...s.eyes];
     if (this.groups && of.length === this.groupsOf.length && of.every((x, i) => x === this.groupsOf[i])) return;
     this.groupsOf = of; this.loose.bind(pipes, s);
     const L = pipes.layout, buffer = (binding: number, b: GPUBuffer): GPUBindGroupEntry => ({ binding, resource: { buffer: b } }), texture = (binding: number, t: GPUTexture, v?: GPUTextureViewDescriptor): GPUBindGroupEntry => ({ binding, resource: t.createView(v) });
