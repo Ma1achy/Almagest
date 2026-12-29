@@ -1,4 +1,5 @@
 import type { BareRenderer } from '../engine/bare';
+import type { RendererSession } from '../session/renderer-session';
 import { GLYPHS } from '../ui/dots';
 
 export function pictureMode(query: URLSearchParams) {
@@ -10,11 +11,12 @@ export function bareReading(flat: BareRenderer) {
   const boot = flat.startup;
   const chip = time?.ms == null ? 'not in yet' : time.ms.toFixed(2) + ' ms';
   return [
-    (flat.host.offscreen ? 'Bare   Uncapped   ' : 'Bare   ') + (n.error ? 'not in yet   ' + n.error : 'Late ' + n.late + (n.coming ? '   ' + n.coming + ' still coming' : '')),
+    (flat.host.offscreen ? 'Bare   Uncapped   ' : 'Bare   ') + (n.error ? 'not in yet   ' + n.error : 'Late ' + n.late),
     n.framesPerSecond ? n.framesPerSecond.toFixed(1) + ' fps   99% ' + n.p99Ms.toFixed(2) + ' ms   Worst ' + n.worstMs.toFixed(2) + ' ms' : 'Rate not in yet',
     'First ' + (n.firstMs?.toFixed(1) ?? '…') + ' ms   Detail ' + (boot.detailMs ? boot.detailMs.toFixed(1) : '…') + ' ms',
     'Device ' + boot.deviceMs.toFixed(1) + '   Open ' + boot.openMs.toFixed(1) + '   Record ' + boot.recordMs.toFixed(1) + ' ms',
     'First worker ' + boot.firstWorkerMs.toFixed(1) + '   Receive ' + boot.firstReceiveMs.toFixed(1) + '   Draw ' + boot.firstDrawMs.toFixed(1) + ' ms',
+    'Neighbours ' + boot.aroundMs.toFixed(1) + ' ms',
     n.replies + ' replies   ' + n.requests + ' requests   ' + n.movingFrames + ' moving frames   ' + n.skipped + ' replaced',
     'Page ' + n.pageMs.toFixed(2) + ' ms   Chip ' + chip,
     'Advance ' + n.advanceMs.toFixed(2) + '   Prepare ' + n.prepareMs.toFixed(2) + ' ms',
@@ -28,7 +30,7 @@ export function bareReading(flat: BareRenderer) {
   ].join('\n');
 }
 
-export function barePanel(session: { renderer: { readonly flat?: BareRenderer } }) {
+export function barePanel(session: { renderer: Pick<RendererSession['renderer'], 'flat'> }) {
   let panel: HTMLOutputElement | undefined, previous: BareRenderer | undefined;
   let queued = false;
   const write = () => {
@@ -48,7 +50,7 @@ export function barePanel(session: { renderer: { readonly flat?: BareRenderer } 
       if (!flat) { panel?.remove(); panel = undefined; return; }
       if (!panel) {
         panel = document.createElement('output');
-        panel.style.cssText = 'position:fixed;top:auto;bottom:11em;left:8px;right:auto;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
+        panel.style.cssText = 'position:fixed;bottom:8px;right:8px;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
         document.body.append(panel);
       }
       flat.host.onTime = show;

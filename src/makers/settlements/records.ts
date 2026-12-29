@@ -3,7 +3,7 @@ import { draw } from '../../core/chain';
 import humanRaw from '../made/old/settlements/records.json';
 import otherRaw from '../alien/old/other-peoples/records.json';
 import archRaw from '../made/old/architecture/architecture/records.json';
-import { kelvinToCelsius, type Kelvin, type Metres, type Ratio } from './units';
+import { clampUnit, kelvinToCelsius, type Kelvin, type Metres, type Ratio } from './units';
 
 export type CraftKey =
   | 'earth'
@@ -74,6 +74,13 @@ export const MOVER_SPECS: Readonly<Record<MoverKey, MoverSpec>> = {
   swim: { key: 'swim', gradePreferred: 0, gradeMax: 0, minTurnRadiusM: 1, widthM: 0, speedMs: 1.2, costPerTonneKm: 0.6, medium: 'water' },
   rocket: { key: 'rocket', gradePreferred: 9, gradeMax: 9, minTurnRadiusM: 500, widthM: 40, speedMs: 7800, costPerTonneKm: 0.25, medium: 'space' },
 };
+
+export interface NumericFieldRange {
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly unit: string;
+}
 
 export interface PeopleHabitsRecord {
   readonly green: Ratio;
@@ -304,18 +311,18 @@ function normalizeBaseRecord(raw: RawPeopleJson, family: 'human' | 'other'): Peo
 }
 
 const HUMAN_BASES: readonly PeopleBaseRecord[] = Object.values(humanRaw as Record<string, RawPeopleJson>)
-  .sort((a, b) => a.id < b.id ? -1 : 1)
+  .sort((a, b) => a.id.localeCompare(b.id))
   .map(entry => normalizeBaseRecord(entry, 'human'));
 
 const OTHER_BASES: readonly PeopleBaseRecord[] = Object.values(otherRaw as Record<string, RawPeopleJson>)
-  .sort((a, b) => a.id < b.id ? -1 : 1)
+  .sort((a, b) => a.id.localeCompare(b.id))
   .map(entry => normalizeBaseRecord(entry, 'other'));
 
 export const ALL_PEOPLE_BASES: readonly PeopleBaseRecord[] = [...HUMAN_BASES, ...OTHER_BASES];
 
 export const ARCHITECTURE_WAYS: readonly ArchitectureWaySummary[] = Object.values(archRaw as Record<string, RawArchJson>)
   .filter(entry => typeof entry.id === 'string')
-  .sort((a, b) => a.id < b.id ? -1 : 1)
+  .sort((a, b) => a.id.localeCompare(b.id))
   .map(entry => ({
     id: entry.id,
     title: entry.title ?? entry.id,
@@ -362,6 +369,173 @@ export function validatePeopleRecord(record: PeopleBaseRecord): string[] {
     errors.push('imported food requires cheap bulk transport');
   }
   return errors;
+}
+
+function lerp(a: number, b: number, weight: number): number {
+  return a + (b - a) * weight;
+}
+
+export function blendPeopleRecords(
+  first: PeopleBaseRecord,
+  second: PeopleBaseRecord,
+  weight: Ratio,
+  seed: number,
+  variantId: string,
+): PeopleBaseRecord {
+  const t = clampUnit(weight);
+  const craft = Object.fromEntries(
+    CRAFT_KEYS.map(key => [key, lerp(first.craft[key], second.craft[key], t)]),
+  ) as Record<CraftKey, number>;
+  if (craft.steel > craft.iron + 0.3) craft.steel = craft.iron + 0.3;
+  if (craft.concrete > 0.5 && craft.lime < 0.3) craft.lime = 0.3;
+
+  const rawFood = {
+    grain: lerp(first.food.grain, second.food.grain, t),
+    paddy: lerp(first.food.paddy, second.food.paddy, t),
+    herd: lerp(first.food.herd, second.food.herd, t),
+    garden: lerp(first.food.garden, second.food.garden, t),
+    orchard: lerp(first.food.orchard, second.food.orchard, t),
+    fish: lerp(first.food.fish, second.food.fish, t),
+    brought: lerp(first.food.brought, second.food.brought, t),
+  };
+  const moversSet = new Set<MoverKey>(t < 0.5 ? first.movers : second.movers);
+  if (craft.iron < 0.4) moversSet.delete('train');
+  if (rawFood.brought > 0.3 && ![...moversSet].some(m => MOVER_SPECS[m].costPerTonneKm < 0.02)) {
+    rawFood.grain += rawFood.brought - 0.25;
+    rawFood.brought = 0.25;
+  }
+  const foodNorm =
+    rawFood.grain + rawFood.paddy + rawFood.herd + rawFood.garden + rawFood.orchard + rawFood.fish + rawFood.brought || 1;
+
+  const rawSenses = {
+    sight: lerp(first.senses.sight, second.senses.sight, t),
+    smell: lerp(first.senses.smell, second.senses.smell, t),
+    sound: lerp(first.senses.sound, second.senses.sound, t),
+    touch: lerp(first.senses.touch, second.senses.touch, t),
+  };
+  const senseNorm = rawSenses.sight + rawSenses.smell + rawSenses.sound + rawSenses.touch || 1;
+  const pickPrimary = draw(seed, 'people.blend.pick') >= t;
+  const donor = pickPrimary ? first : second;
+  const minTempC = lerp(first.environment.tempRangeC[0], second.environment.tempRangeC[0], t);
+  const maxTempC = Math.max(minTempC + 6, lerp(first.environment.tempRangeC[1], second.environment.tempRangeC[1], t));
+
+  return {
+    version: 1,
+    id: variantId,
+    family: donor.family,
+    baseSummary: `${first.id} + ${second.id}`,
+    seed,
+    body: {
+      heightM: lerp(first.body.heightM, second.body.heightM, t),
+      massKg: lerp(first.body.massKg, second.body.massKg, t),
+      doorWidthM: lerp(first.body.doorWidthM, second.body.doorWidthM, t),
+      doorHeightM: lerp(first.body.doorHeightM, second.body.doorHeightM, t),
+      reachM: lerp(first.body.reachM, second.body.reachM, t),
+      stepRiseM: lerp(first.body.stepRiseM, second.body.stepRiseM, t),
+      limbs: donor.body.limbs,
+      symmetry: donor.body.symmetry,
+      minRoomM2: lerp(first.body.minRoomM2, second.body.minRoomM2, t),
+    },
+    senses: {
+      sight: rawSenses.sight / senseNorm,
+      smell: rawSenses.smell / senseNorm,
+      sound: rawSenses.sound / senseNorm,
+      touch: rawSenses.touch / senseNorm,
+      bandNm: [lerp(first.senses.bandNm[0], second.senses.bandNm[0], t), lerp(first.senses.bandNm[1], second.senses.bandNm[1], t)],
+    },
+    environment: {
+      tempRangeC: [minTempC, maxTempC],
+      medium: donor.environment.medium,
+      solvent: donor.environment.solvent,
+      ploughMaxSlope: lerp(first.environment.ploughMaxSlope, second.environment.ploughMaxSlope, t),
+    },
+    demography: {
+      densePerKm2: lerp(first.demography.densePerKm2, second.demography.densePerKm2, t),
+      annualGrowthRate: lerp(first.demography.annualGrowthRate, second.demography.annualGrowthRate, t),
+      householdSize: lerp(first.demography.householdSize, second.demography.householdSize, t),
+      urbanShare: clampUnit(lerp(first.demography.urbanShare, second.demography.urbanShare, t)),
+      rankExponent: lerp(first.demography.rankExponent, second.demography.rankExponent, t),
+      generationYears: lerp(first.demography.generationYears, second.demography.generationYears, t),
+    },
+    food: {
+      grain: rawFood.grain / foodNorm,
+      paddy: rawFood.paddy / foodNorm,
+      herd: rawFood.herd / foodNorm,
+      garden: rawFood.garden / foodNorm,
+      orchard: rawFood.orchard / foodNorm,
+      fish: rawFood.fish / foodNorm,
+      brought: rawFood.brought / foodNorm,
+      landPerHeadHa: lerp(first.food.landPerHeadHa, second.food.landPerHeadHa, t),
+      irrigationShare: clampUnit(lerp(first.food.irrigationShare, second.food.irrigationShare, t)),
+    },
+    craft,
+    movers: [...moversSet],
+    maxPieceTonnes: lerp(first.maxPieceTonnes, second.maxPieceTonnes, t),
+    powerPerHeadW: lerp(first.powerPerHeadW, second.powerPerHeadW, t),
+    usesLifts: craft.steel >= 0.2 && (t < 0.5 ? first.usesLifts : second.usesLifts),
+    society: {
+      enclosed: clampUnit(lerp(first.society.enclosed, second.society.enclosed, t)),
+      splitInheritance: clampUnit(lerp(first.society.splitInheritance, second.society.splitInheritance, t)),
+      planningOrder: clampUnit(lerp(first.society.planningOrder, second.society.planningOrder, t)),
+      wealthInequality: clampUnit(lerp(first.society.wealthInequality, second.society.wealthInequality, t)),
+      warRisk: clampUnit(lerp(first.society.warRisk, second.society.warRisk, t)),
+    },
+    sacred: {
+      workShare: clampUnit(lerp(first.sacred.workShare, second.sacred.workShare, t)),
+      highGround: clampUnit(lerp(first.sacred.highGround, second.sacred.highGround, t)),
+      waterAffinity: clampUnit(lerp(first.sacred.waterAffinity, second.sacred.waterAffinity, t)),
+      facingDeg: donor.sacred.facingDeg,
+      deadPlacement: donor.sacred.deadPlacement,
+    },
+    habits: {
+      green: clampUnit(lerp(first.habits.green, second.habits.green, t)),
+      closed: clampUnit(lerp(first.habits.closed, second.habits.closed, t)),
+      yard: clampUnit(lerp(first.habits.yard, second.habits.yard, t)),
+      straight: clampUnit(lerp(first.habits.straight, second.habits.straight, t)),
+      hedge: clampUnit(lerp(first.habits.hedge, second.habits.hedge, t)),
+      curl: clampUnit(lerp(first.habits.curl, second.habits.curl, t)),
+      avenue: clampUnit(lerp(first.habits.avenue, second.habits.avenue, t)),
+      open: clampUnit(lerp(first.habits.open, second.habits.open, t)),
+    },
+    causesNeeded: {
+      minTempK: minTempC + 273.15,
+      maxTempK: maxTempC + 273.15,
+      medium: donor.environment.medium,
+      minWaterShare: donor.causesNeeded.minWaterShare,
+    },
+  };
+}
+
+export function selectPeopleVariant(
+  temperatureK: Kelvin,
+  rainMYr: number,
+  waterShare: Ratio,
+  seed: number,
+  includeOtherSocieties: boolean,
+): { readonly record: PeopleBaseRecord; readonly parents: readonly [string, string]; readonly blendWeight: Ratio } {
+  const candidates = getPeopleBases(includeOtherSocieties);
+  const tempC = kelvinToCelsius(temperatureK);
+  const scored = candidates.map(base => {
+    const midC = 0.5 * (base.environment.tempRangeC[0] + base.environment.tempRangeC[1]);
+    const halfC = Math.max(8, 0.5 * (base.environment.tempRangeC[1] - base.environment.tempRangeC[0]));
+    const tempFit = Math.exp(-(((tempC - midC) / halfC) ** 2));
+    const preferredWater = base.environment.medium === 'water' ? 0.9 : 0.55;
+    const waterFit = Math.exp(-(((waterShare - preferredWater) / 0.35) ** 2));
+    const rainFit = base.food.irrigationShare > 0.6 && base.food.paddy < 0.2
+      ? Math.exp(-(((rainMYr - 0.35) / 0.55) ** 2))
+      : base.food.paddy > 0.3
+        ? Math.exp(-(((rainMYr - 2.2) / 0.9) ** 2))
+        : Math.exp(-(((rainMYr - 1.0) / 0.8) ** 2));
+    const noiseFit = 0.92 + 0.16 * draw(seed, 'people.select.fit', base.seed);
+    return { base, score: tempFit * waterFit * rainFit * noiseFit };
+  });
+  scored.sort((a, b) => b.score - a.score || a.base.id.localeCompare(b.base.id));
+  const first = scored[0]!.base;
+  const second = scored[1]?.base ?? first;
+  const blendWeight = 0.15 + 0.35 * draw(seed, 'people.select.weight');
+  const variantId = `variant-${(seed >>> 0).toString(16)}`;
+  const record = blendPeopleRecords(first, second, blendWeight, seed, variantId);
+  return { record, parents: [first.id, second.id], blendWeight };
 }
 
 export function selectArchitectureWay(

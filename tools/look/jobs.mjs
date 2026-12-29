@@ -1,7 +1,8 @@
+// Long runs beside the server: each in a process of its own, so that the server goes on answering. A handle at once, then progress, result and stop.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 
-export function jobs(start = words => spawn('nice', ['-n', '10', process.execPath, 'tools/almagest.mjs', ...words], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ALMAGEST_OWNED: '1' } })) {
+export function jobs(start = words => spawn('nice', ['-n', '10', process.execPath, 'tools/almagest.mjs', ...words], { stdio: ['ignore', 'pipe', 'pipe'] })) {
   const all = new Map();
   return {
     begin(words, after) {
@@ -26,7 +27,7 @@ export function jobs(start = words => spawn('nice', ['-n', '10', process.execPat
       const job = all.get(id);
       if (!job) return null;
       if (stop && job.state === 'running') { job.state = 'stopped'; job.child.kill('SIGTERM'); }
-      return { job: job.id, file: job.file, state: job.state, seconds: job.seconds ?? (performance.now() - job.began) / 1000, progress: job.progress, result: job.result };
+      return { job: job.id, state: job.state, seconds: job.seconds ?? (performance.now() - job.began) / 1000, progress: job.progress, result: job.result };
     },
     close() { for (const job of all.values()) if (job.state === 'running') { job.state = 'stopped'; job.child.kill('SIGTERM'); } },
   };

@@ -1,4 +1,4 @@
-import { pow, whole } from '../det';
+import { pow } from '../det';
 export { retain } from './retain';
 import { solid } from './bodies';
 import { type BirthDisc } from './birth-disc';
@@ -19,7 +19,7 @@ function envelope(c: Chance, sort: Sort, j: number, massEarth: number) {
 export function ingredients(c: Chance, sort: Sort, j: number, orbitAu: number, disc: BirthDisc, wet: number, massEarth: number) {
   const sample = gather(disc, orbitAu, sort, c, j, wet);
   // source: planet-discs-3 inner radius valley, host mass in suns and orbital period in days
-  const hostSuns = disc.hostKg / SUN_KG, days = 365.25 * Math.sqrt(whole(orbitAu, 3) / hostSuns);
+  const hostSuns = disc.hostKg / SUN_KG, days = 365.25 * Math.sqrt(orbitAu ** 3 / hostSuns);
   const valley = .88 * 1.86 * pow(days / 10, -.1) * pow(hostSuns, .15) * ten(.03 * c.n(S.planet, j, 6));
   const offered = envelope(c, sort, j, massEarth);
   const captures = !sample.small || offered > 0 && solid(massEarth, sample.iron, sample.water) > valley;

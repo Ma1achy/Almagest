@@ -97,36 +97,25 @@ export function basins(R: number, n1: number, l: CraterLaw, seed: number, dmax =
   return out;
 }
 
-export function square(far: (d: V3) => number, d: V3): number {
-  const e = 0.03, k = Math.hypot(d[0], d[1]) > 0.1 ? 1 / Math.hypot(d[0], d[1]) : 0;
-  const a: V3 = k ? [-d[1] * k, d[0] * k, 0] : [1, 0, 0];
-  const b: V3 = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
-  const at = (v: V3, s: number) => { const q: V3 = [d[0] + s * v[0], d[1] + s * v[1], d[2] + s * v[2]]; return far(scale(q, 1 / len(q))); };
-  const r = far(d);
-  return Math.max(0.3, 1 / Math.hypot(1, (at(a, e) - at(a, -e)) / (2 * e * r), (at(b, e) - at(b, -e)) / (2 * e * r)));
-}
-
-/** Every crater from TOP down to dmin whose ejecta touch the ball (c, rad) on a sphere of radius R (or uneven body `far`).
+/** Every crater from TOP down to dmin whose ejecta touch the ball (c, rad) on a sphere of radius R.
  *  The lattice cell is 2 REACH radii of the largest crater in the octave, so at most 8 cells hold one point. */
-export function gather(c: V3, rad: number, R: number, n1: number, l: CraterLaw, seed: number, dmin: number, out: Crater[], reaches = REACH, far?: (d: V3) => number): void {
-  const wide = far ? 3.4 : 1;
+export function gather(c: V3, rad: number, R: number, n1: number, l: CraterLaw, seed: number, dmin: number, out: Crater[], reaches = REACH): void {
   for (let D = TOP / 2, o = 18; D >= Math.max(dmin, l.dmin) && D > 0.01; D /= 2, o--) {
     if (D > R) continue;
-    const reach = REACH * D, S = Math.min(2 * reach, R / 2), h = S / 2, room = h * wide;
+    const reach = REACH * D, S = Math.min(2 * reach, R / 2), h = S / 2;
     // The shell |r - R| < h/... of the cells is flattened onto the sphere: uniform in area when thin.
     const mean = density(D, n1, l) * S * S * S / (2 * h);
     if (mean <= 0) continue;
     const q = rad + reaches * D;
-    const x0 = Math.floor((c[0] - q - room) / S), x1 = Math.floor((c[0] + q + room) / S), y0 = Math.floor((c[1] - q - room) / S), y1 = Math.floor((c[1] + q + room) / S), z0 = Math.floor((c[2] - q - room) / S), z1 = Math.floor((c[2] + q + room) / S);
+    const x0 = Math.floor((c[0] - q - h) / S), x1 = Math.floor((c[0] + q + h) / S), y0 = Math.floor((c[1] - q - h) / S), y1 = Math.floor((c[1] + q + h) / S), z0 = Math.floor((c[2] - q - h) / S), z1 = Math.floor((c[2] + q + h) / S);
     for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const mr = Math.hypot((x + 0.5) * S, (y + 0.5) * S, (z + 0.5) * S);
-      if (far ? mr > 2 * S && Math.abs(mr - far([(x + 0.5) * S / mr, (y + 0.5) * S / mr, (z + 0.5) * S / mr])) > room + 2.6 * S : Math.abs(mr - R) > h + 0.87 * S) continue;
+      if (Math.abs(mr - R) > h + 0.87 * S) continue;
       const id = hash4(x, y, z, seed + o * 7919), r = new Rand(id);
       for (let k = r.poisson(mean); k > 0; k--) {
         const p: V3 = [(x + r.u()) * S, (y + r.u()) * S, (z + r.u()) * S], u = r.u(), a = r.u();
-        const pr = len(p), r0 = far ? far(scale(p, 1 / pr)) : R;
-        if (Math.abs(pr - r0) > (far ? room : h) || far && Math.abs(pr - r0) * square(far, scale(p, 1 / pr)) > h) continue;
-        const v = scale(p, r0 / pr);
+        const pr = len(p); if (Math.abs(pr - R) > h) continue;
+        const v = scale(p, R / pr);
         if (Math.hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > q) continue;
         const d = draw(D, u, l);
         if (d < l.dmin) continue;

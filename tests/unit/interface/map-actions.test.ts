@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { degrees, groundPoint, land } from '../../../src/ui/map-actions';
+import { degrees, groundPoint } from '../../../src/ui/map-actions';
 import { mapColours } from '../../../src/ui/map-colours';
 import { Dots, GREEN, GREY } from '../../../src/ui/screen';
 import { state } from '../../../src/ui/map-state';
@@ -114,16 +114,6 @@ it('reads the ground coordinates in the shown frame and lands only on a repeat p
   expect(here.lon).toBeCloseTo(p.spot!.lonDeg, 1);
   expect(here.height).toBeLessThan(10);
 }, 120000);
-
-it('says so when a landing chosen on the map does not begin', async () => {
-  const {m, e} = begun(), said = vi.spyOn(m.console, 'error'), log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.spyOn(e, 'landWell').mockRejectedValue(new Error('no place'));
-  e.mapInput.markBody(m, 'A2', e.sphereName('A2'));
-  land(m, m.mapPick!);
-  await Promise.resolve();
-  expect(said).toHaveBeenCalledWith('The landing did not begin');
-  log.mockRestore();
-});
 
 it('edits the marked body and restores both cameras and the mark on undo', () => {
   const {m, e, press, at, target, draw, session, labels} = begun();

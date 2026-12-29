@@ -1,7 +1,7 @@
 /** The sky inside a moon's shadow (engine/body/wander.ts), against what the old maker measured and wrote down (cloud/many-suns b0bae97b1, docs/objects/many-suns.md 1 and 5). */
 import { expect, it } from 'vitest';
-import kept from '../../src/engine/body/eclipse-light.json';
-import { KEPT_H, PARTS, SOFT, partOf, softReach, softRows, wander, type Wander } from '../../src/engine/body/eclipse-light';
+import kept from '../../src/engine/body/wander.json';
+import { KEPT_H, PARTS, SOFT, partOf, softReach, softRows, wander, type Wander } from '../../src/engine/body/wander';
 import { channelsOf } from '../../src/engine/body/air';
 import { gasScaleM } from '../../src/core/gas-scale';
 import { WORLDS, airOf } from '../../src/kinds/planet/living/record';

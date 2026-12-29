@@ -1,5 +1,3 @@
-import { gone } from '../journey/gone';
-import { KINDS } from '../universe/census/galaxy';
 // The scene's place in the catalogue's universe: what the sky lists, which galaxy is drawn in full, and the way from one
 // to the next. One galaxy is the scene, in its own frame; all others are rows of the sky (universe/sky.ts). Near enough,
 // the largest of them becomes the scene, made from its own record; the one left behind folds back into its row.
@@ -14,7 +12,6 @@ import { galaxyScale } from '../makers/galaxy/scene/units';
 import { SCENE_RD } from '../core/dynamics-units';
 import type { ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { USUAL_UNIVERSE, seedOf } from '../names/universe';
-import type { GalaxyChanges } from './galaxy-changes';
 import type { UniverseClock } from '../universe/clock';
 import { drawnSeed } from '../universe/address';
 import { commonIn, galaxiesOf, sameSky, NONE, type Common } from '../universe/common';
@@ -39,7 +36,6 @@ export { addressOf } from './galaxy-scene';
 /** What is asked of a session: the part of RendererSession used here, so that tests need no graphics. */
 export interface Host {
   readonly clock?: UniverseClock;
-  readonly galaxy?: GalaxyChanges;
   readonly params: ProceduralGalaxyParams; readonly camera: CameraState; /** What the last picture was made with. */ readonly shownCamera?: CameraState | null; /** The scene stays while the map's camera flies out over it. */ readonly holdScene?: boolean; readonly obs: ObsState; qualityTier: ProceduralGalaxyParams['qualityTier'];
   markDirty(): void; markModelDirty(): void; setCameraMode(mode: 'orbit' | 'fly'): unknown;
   /** The star system one is at, in the frame of the galaxy that is the scene. */ readonly starSystem?: { close(): void };
@@ -50,6 +46,7 @@ export interface Where { galaxy: Address }
 /** What a click on the sky gives. */
 export interface Found { where: Where; key: string; name: [hi: number, lo: number]; kind: string; /** Mpc. */ distance: number; z: number; suns: number }
 
+export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;
 /** Half-light radius on the picture, pixels at 1000 high, at which a galaxy is drawn in full, and the share of it at which it folds back. */
 export const FULL_PX = 14, FOLD = 0.6;
 export { HOME };
@@ -70,6 +67,12 @@ const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); return t 
 interface Stage { record?: GalaxyRecord; key: string; place: Place; axes: Axes; params: ProceduralGalaxyParams; seen: Seen; /** Not from a record. */ own: boolean }
 interface Change { sky: SkyEpoch; stage?: Stage; kept: Map<string, Stage>; failed?: boolean }
 interface Voyage { from: Place; to: Place; near: number; stop: number; rows: Axes; u: number; seconds: number; key: string }
+
+/** Distance gone of `total` when `s` of the zeros between both ends' nearness are: it leaves one and comes to the other by equal ratios. */
+export function gone(s: number, total: number, near: number, stop: number) {
+  const a = Math.log(near / (total + stop)), b = Math.log((total + near) / stop), e = Math.exp(a + (b - a) * s);
+  return Math.min(total, Math.max(0, (e * (total + stop) - near) / (1 + e)));
+}
 
 export class Universe implements SkySource {
   /** Who is told of the tiles that a search goes through. Once set, what is in view is asked for again. */
@@ -170,7 +173,7 @@ export class Universe implements SkySource {
       const record = records[0]!;
       if (this.stage.own) {
         const params = structuredClone(this.host.params);
-        change.stage = { ...this.stage, record: this.stage.record ? record : undefined, place: record.place, params, seen: guest(this.stage.key, params) };
+        change.stage = { ...this.stage, place: record.place, params, seen: guest(this.stage.key, params) };
         change.kept.set(change.stage.key, change.stage);
       } else change.stage = this.fromRecord(record);
       change.sky.survey.inherit(this.survey);
@@ -224,10 +227,6 @@ export class Universe implements SkySource {
     }
     const params = structuredClone(this.host.params);
     this.stage = at || start && found ? this.stageOf(r, key, params) : { key, place: r.place, axes: PLAIN, params, own: true, seen: guest(key, params) };
-    if (at) {
-      this.fromRecord(r);
-      if (this.host.galaxy?.lay(this.host.params, r.address)) { this.host.markModelDirty(); this.stage = { ...this.stage, params: structuredClone(this.host.params), own: true }; }
-    }
     if (this.stage.own) this.kept.set(key, this.stage);
     this.hidden = new Set([key]);
     this.epoch.begin(this.stage.place, sky);
@@ -268,10 +267,7 @@ export class Universe implements SkySource {
     this.host.markModelDirty();
   }
   private fromRecord(r: GalaxyRecord) {
-    const params = galaxyScene(r.galaxy as Galaxy, drawnSeed(this.seed, r.address), this.host.qualityTier, r.eta);
-    this.host.galaxy?.remember(r.address, params);
-    const changed = !!this.host.galaxy?.lay(params, r.address), stage = this.stageOf(r, keyOf(r.address), params);
-    return changed ? { ...stage, own: true, seen: guest(stage.key, params) } : stage;
+    return this.stageOf(r, keyOf(r.address), galaxyScene(r.galaxy as Galaxy, drawnSeed(this.seed, r.address), this.host.qualityTier, r.eta));
   }
   become(to: ProceduralGalaxyParams, key: string | undefined) {
     const { obs } = this.host;
@@ -302,7 +298,7 @@ export class Universe implements SkySource {
   }
   get ready() { return !!this.stage; }
   /** The settings name another galaxy than the one the scene is. */
-  elsewhere() { return seedOf(this.host.obs) !== this.seed || !sameSky(commonIn(this.host.obs), this.how) || !this.next && !this.voyage && (this.host.obs.universeAt ?? '') !== (this.stage.record ? this.origin : ''); }
+  elsewhere() { return seedOf(this.host.obs) !== this.seed || !sameSky(commonIn(this.host.obs), this.how) || !this.next && !this.voyage && (this.host.obs.universeAt ?? '') !== (this.stage.own ? '' : this.origin); }
   /** How many times faster than beside a galaxy a flight may go: by the way to the nearest listed one, past 45 scene units. */
   pace(): number {
     if (!this.stage || !this.store || !this.empty) return 1;
@@ -311,19 +307,13 @@ export class Universe implements SkySource {
     for (const s of this.own()) least = Math.min(least, Math.hypot(s.at[0] - eye[0], s.at[1] - eye[1], s.at[2] - eye[2]));
     return Math.max(1, Math.min(1e6, least * 1000 / this.unitKpc() / 45));
   }
-  edited(): void { this.restage(this.stage?.record); }
-  replaced(): void {
-    if (!this.stage || this.next) return;
-    delete this.host.obs.universeAt;
-    this.restage(undefined);
-  }
-  private restage(record: GalaxyRecord | undefined) {
+  /** The scene as it is when nothing of it moved: a preset or an edit changes the guest, or makes a guest of a record. */
+  edited(): void {
     if (!this.stage || this.next) return;
     this.changing?.sky.close();
     this.changing = undefined;
-    if (record) this.host.obs.universeAt = this.stage.key;
-    else delete this.host.obs.universeAt;
-    this.stage = { ...this.stage, record, params: structuredClone(this.host.params), seen: { ...guest(this.stage.key, this.host.params), at: this.stage.seen.at }, own: true };
+    delete this.host.obs.universeAt;
+    this.stage = { ...this.stage, record: undefined, params: structuredClone(this.host.params), seen: { ...guest(this.stage.key, this.host.params), at: this.stage.seen.at }, own: true };
     this.kept.set(this.stage.key, this.stage);
     this.version++;
   }
@@ -510,10 +500,9 @@ export class Universe implements SkySource {
     this.next = null;
     // What was changed by hand stays changed.
     if (JSON.stringify(params) !== JSON.stringify(this.stage.params)) this.edited();
-    this.host.galaxy?.lay(n.params, addressOf(n.key));
     this.host.starSystem?.close();
     this.empty = !r.bare; this.hidden = new Set(r.bare ? [n.key] : []);
-    this.become(n.params, n.record ? n.key : undefined);
+    this.become(n.params, n.own ? undefined : n.key);
     this.stage = n; this.origin = n.key;
     this.epoch.companions(n.place);
     const k = old / this.unitKpc(), v = [0, 1, 2].map(i => k * (speed[0] * from[0][i]! + speed[1] * from[1][i]! + speed[2] * from[2][i]!));

@@ -23,6 +23,7 @@ export const SETTLEMENT_COLOURS = {
   workBox: 0xff6e7682,
   sacredBox: 0xff8a587e,
   nightLight: 0xff70e8ff,
+  stationMark: 0xff52f2f2,
   swarmLine: 0xff30b8ff,
 } as const;
 

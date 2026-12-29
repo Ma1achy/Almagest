@@ -8,6 +8,7 @@ import { filmMoment } from '../../src/universe/clock';
 import {
   ALL_PEOPLE_BASES,
   ARCHITECTURE_WAYS,
+  blendPeopleRecords,
   buildOrbitalNets,
   buildRegionGrid,
   buildRegionRoutes,
@@ -34,11 +35,6 @@ import {
 } from '../../src/engine/settlements';
 import { groundOfCell } from '../../src/engine/fields/near';
 import { failed, succeeded } from '../../src/core/result';
-import { blend } from '../../src/makers/records/blend';
-import { designs } from '../../src/makers/records/designs';
-import { draw as drawRecord } from '../../src/makers/records/draw';
-import { vary } from '../../src/makers/records/vary';
-import { EARTH_GIVES } from './civilisation-worlds';
 import { WORLDS } from '../../src/kinds/planet/living/record';
 import { plainGround, wayFinderOn } from './settlement-ground';
 
@@ -91,7 +87,7 @@ function emptyReading(eye: Eye): FrameReading {
     asked: 0,
     choices: [],
     chosen: {},
-    late: [], coming: 0,
+    late: [],
     faults: [],
     over: 0,
     bytes: 0,
@@ -128,24 +124,12 @@ describe('settlements bones', () => {
     const second = ALL_PEOPLE_BASES[ALL_PEOPLE_BASES.length - 1]!;
     const snapFirst = JSON.stringify(first);
     const snapSecond = JSON.stringify(second);
-    const blended = blend(`people:${first.id}`, `people:${second.id}`, 0.4, 9999, designs());
-    if (!blended.ok) throw new Error(blended.error.kind);
-    expect(validatePeopleRecord(blended.value.body as typeof first)).toEqual([]);
+    const blended = blendPeopleRecords(first, second, 0.4, 9999, 'mixed-test');
+    expect(validatePeopleRecord(blended)).toEqual([]);
     expect(JSON.stringify(first)).toBe(snapFirst);
     expect(JSON.stringify(second)).toBe(snapSecond);
     const way = selectArchitectureWay(0.6, 286, 1.0, true, 555);
     expect(way.id.length).toBeGreaterThan(0);
-  });
-
-  it('any two bases mix, and any may vary: lawful each time, and nobody where peoples are off', () => {
-    const bases = designs(), all = bases.ofKind('people');
-    expect(all.map(d => d.id)).toEqual(ALL_PEOPLE_BASES.map(p => `people:${p.id}`));
-    for (const a of all) for (const b of all) {
-      const mixed = blend(a.id, b.id, 0.35, 5, bases);
-      expect(mixed.ok ? validatePeopleRecord(mixed.value.body as (typeof ALL_PEOPLE_BASES)[number]) : mixed.error, `${a.id} ${b.id}`).toEqual([]);
-    }
-    for (const a of all) { const varied = vary(a, 3, 0.4, bases); expect(varied.ok ? validatePeopleRecord(varied.value.body as (typeof ALL_PEOPLE_BASES)[number]) : varied.error, a.id).toEqual([]); }
-    expect(drawRecord('people', { causes: { warmth: 285 }, imagined: [] }, 1, bases)).toMatchObject({ ok: false, error: { kind: 'nothing-fits' } });
   });
 
   it('is closed-form across jump vs stepped, query order, and 30 vs 240 fps', () => {
@@ -289,18 +273,25 @@ describe('settlements bones', () => {
   });
 
   it('activates orbital nets, stellar swarm, and emissions only after causal milestones', () => {
-    const causes = sampleCauses(9001, { gives: EARTH_GIVES });
+    const causes = sampleCauses(9001);
     const origin = 0n;
-    const record = deriveWorldPeople(causes, { peoplesRarity: 1 }, { forcePresent: true, originMoment: origin, development: { choosesToStay: false } })!;
+    const record = deriveWorldPeople(causes, { peoplesRarity: 1 }, { forcePresent: true, originMoment: origin })!;
 
     const earlySnap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 200));
-    const earlyOrbit = buildOrbitalNets(causes, earlySnap);
+    const earlyOrbit = buildOrbitalNets(causes, record, earlySnap);
+    expect(earlyOrbit.stations.length).toBe(0);
     expect(earlyOrbit.swarm.active).toBe(false);
     expect(earlyOrbit.emissions.radioPowerW).toBe(0);
 
-    const lateSnap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, record.plan.steps.swarm.firstReachedYears! + 100));
-    const lateOrbit = buildOrbitalNets(causes, lateSnap);
+    const lateSnap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 3600));
+    const moon = { address: 'a real moon', kind: 'moon', distanceM: 3e8 } as const, lateOrbit = buildOrbitalNets(causes, record, lateSnap, undefined, [moon]);
     expect(lateSnap.alive).toBe(true);
+    expect(buildOrbitalNets(causes, record, lateSnap).outposts).toEqual([]);
+    expect(lateOrbit.outposts.map(o => [o.targetBody, o.distanceFromHostM])).toEqual([[moon.address, moon.distanceM]]);
+    expect(lateOrbit.stations.length).toBeGreaterThan(0);
+    expect(lateOrbit.relays.length).toBeGreaterThan(0);
+    expect(lateOrbit.telescopes.length).toBeGreaterThan(0);
+    expect(lateOrbit.fleets.length).toBeGreaterThan(0);
     expect(lateOrbit.swarm.active).toBe(true);
     expect(lateOrbit.swarm.collectedPowerW).toBeGreaterThan(0);
     expect(lateOrbit.emissions.nightLightPowerW).toBeGreaterThan(0);
@@ -412,20 +403,21 @@ describe('settlements bones', () => {
     expect(validatePeopleRecord(alienRecord.baseRecord)).toEqual([]);
 
     let collapsedRecord = alienRecord;
-    for (let s = 1; s < 2000; s++) {
+    for (let s = 1; s < 50; s++) {
       const cand = deriveWorldPeople(
         sampleCauses(s * 131),
         { peoplesRarity: 1 },
         { forcePresent: true, originMoment: origin },
       )!;
-      if (cand.fall.years < 1e5) {
+      if (cand.collapseYears !== null) {
         collapsedRecord = cand;
         break;
       }
     }
+    expect(collapsedRecord.collapseYears).not.toBeNull();
     const afterCollapse = evaluateCivilisationAt(
       collapsedRecord,
-      momentAtElapsedYears(origin, collapsedRecord.fall.years + 1200),
+      momentAtElapsedYears(origin, collapsedRecord.collapseYears! + 1200),
     );
     expect(afterCollapse.alive).toBe(false);
     expect(afterCollapse.stage).toBe('ruins');
@@ -437,10 +429,9 @@ describe('settlements bones', () => {
     expect(reg.ruins.length).toBeGreaterThan(0);
   });
 
-  it('without fields only the sea feeds them, and few', () => {
-    const headsWith = (arableShare: number) => evaluateCivilisationAt(deriveWorldPeople(sampleCauses(12, { arableShare }), { peoplesRarity: 1 }, { forcePresent: true, originMoment: 0n })!, momentAtElapsedYears(0n, 60000)).populationCount;
-    expect(headsWith(0)).toBeGreaterThan(0);
-    expect(headsWith(0)).toBeLessThan(0.1 * headsWith(0.32));
+  it('a people never outgrows its fields: with none it dies out', () => {
+    const record = deriveWorldPeople(sampleCauses(12, { arableShare: 0 }), { peoplesRarity: 1 }, { forcePresent: true, originMoment: 0n })!;
+    for (const yr of [10, 500, 2400]) expect(evaluateCivilisationAt(record, momentAtElapsedYears(0n, yr)).populationCount).toBe(0);
   });
 
   it('however many are wanted, no more settle than the fields of the region feed', () => {

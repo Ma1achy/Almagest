@@ -1,6 +1,7 @@
 import { convert, type Frame, type Vec3 } from '../../core/frames';
 import { Shape } from '../flat-scene';
 import type { Cell, Eye, WorldLevel } from '../world-level';
+import { stationPositionOnUnitSphere } from '../../makers/settlements/orbit-nets';
 import type { SettlementSite } from '../../makers/settlements/sites';
 import { buildTownAt, type TownBlockSummary, type TownPlan, type TownPlot } from '../../makers/settlements/town';
 import type { WorldCivilisation, WorldRegionPatch } from '../../makers/settlements/world';
@@ -169,6 +170,21 @@ export function makeSettlementLevels(
           drawSiteMark(scene, tangent, [0, 0], 10, SETTLEMENT_COLOURS.nightLight, 5, region.grid.halfExtentM, Shape.diamond);
           marksEmitted++;
         }
+      }
+      for (const station of [...context.world.orbital.stations, ...context.world.orbital.relays, ...context.world.orbital.telescopes]) {
+        const dir = stationPositionOnUnitSphere(station);
+        scene.mark(
+          frameIndex,
+          dir[0] * station.orbitRadiusM,
+          dir[1] * station.orbitRadiusM,
+          dir[2] * station.orbitRadiusM,
+          SETTLEMENT_COLOURS.stationMark,
+          4,
+          2,
+          Shape.cross,
+          500,
+        );
+        marksEmitted++;
       }
     },
   };

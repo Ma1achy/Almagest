@@ -3,7 +3,7 @@ import { chipOptions } from './tools/soft-browser.mjs';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['page.spec.ts', 'psf-validate.spec.ts', 'gas-maps.spec.ts', 'dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts', 'stellar.spec.ts', 'ism.spec.ts', 'milky-way.spec.ts', 'film-bag.spec.ts', 'dust-gamer.spec.ts', 'noise-origin.spec.ts', 'aim.spec.ts', 'neb-fields.spec.ts', 'benchmark.spec.ts'],
+  testMatch: ['psf-validate.spec.ts', 'gas-maps.spec.ts', 'dust.spec.ts', 'device-loss.spec.ts', 'webgpu-parity.spec.ts', 'viewer-inspector.spec.ts', 'observe.spec.ts', 'field.spec.ts', 'stellar.spec.ts', 'ism.spec.ts', 'milky-way.spec.ts', 'film-bag.spec.ts', 'dust-gamer.spec.ts', 'noise-origin.spec.ts', 'aim.spec.ts', 'neb-fields.spec.ts', 'benchmark.spec.ts'],
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
@@ -16,8 +16,7 @@ export default defineConfig({
         viewport: { width: 1280, height: 860 },
         launchOptions: chipOptions(['--enable-gpu-rasterization']),
       }},
-    { name: 'desktop WebKit', testMatch: ['page.spec.ts'], grep: /@page-start/, use: { browserName: 'webkit' } },
-    {name:'iPhone WebKit',testMatch:['page.spec.ts','observe.spec.ts','field.spec.ts', 'stellar.spec.ts', 'milky-way.spec.ts', 'film-bag.spec.ts', 'benchmark.spec.ts'],grep:/@page-start|switch devices|deep field on each survey|inside-disc speckle|film camera bag|benchmark short suite/,
+    {name:'iPhone WebKit',testMatch:['observe.spec.ts','field.spec.ts', 'stellar.spec.ts', 'milky-way.spec.ts', 'film-bag.spec.ts', 'benchmark.spec.ts'],grep:/switch devices|deep field on each survey|inside-disc speckle|film camera bag|benchmark short suite/,
       use:{...devices['iPhone 13'],browserName:'webkit'}},
   ],
   globalSetup: './tools/test-preview.mjs',

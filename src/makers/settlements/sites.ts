@@ -313,7 +313,7 @@ export function planRegionSettlements(
     const abandonedLocally = core.abandonedYear !== null && elapsedYears >= core.abandonedYear;
     if (abandonedByCollapse || abandonedLocally) {
       const abandonedYear = abandonedByCollapse
-        ? Math.min(elapsedYears, peopleRecord.fall.years)
+        ? Math.min(elapsedYears, peopleRecord.collapseYears ?? elapsedYears)
         : core.abandonedYear!;
       const peakPop = Math.max(60, Math.round(core.arableHa / Math.max(0.15, peopleRecord.baseRecord.food.landPerHeadHa) * 0.5));
       ruins.push({

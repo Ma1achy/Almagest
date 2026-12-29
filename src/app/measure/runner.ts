@@ -1,14 +1,11 @@
-import type { BlockOptions, Raw } from './block';
 // Drives one subject in the page: probes, timed blocks, replays with pictures, profiles. It gives raw numbers back; what they mean
 // is worked out by the pure modules beside it.
 import type { Probe } from './contention';
-import { difference, differencePicture, flicker, ghosting } from './picture';
-import type { Picture } from './picture-data';
-import { MOVES, type Move } from './moves';
+import { difference, differencePicture, flicker, ghosting, type Picture } from './picture';
+import { MOVES, type Move } from './scenes';
 import type { Quality, QualityLine } from './schema';
-import type { Drawn, Subject } from './measured.gpu';
-import { Tap, type TapOptions } from './tap';
-import type { FrameRecord } from './frame-record';
+import type { Drawn, Subject } from './subject';
+import { Tap, type FrameRecord, type TapOptions } from './tap';
 import { frameGpuMs } from './timeline';
 
 const real = performance.now.bind(performance), later = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -20,6 +17,9 @@ export const clock = {
 export const pageStepMs = () => { let least = Infinity, last = real(); for (let k = 0; k < 40; k++) { let t = real(); while (t === last) t = real(); least = Math.min(least, t - last); last = t; } return least; };
 
 export class Stopped extends Error {}
+export interface BlockOptions { move: Move; drive: 'free' | 'display'; frames?: number; /** A frame that takes longer ends the job. */ stopMs?: number; inFlight?: number }
+/** Everything by frame index; null where that frame was not drawn. */
+export interface Raw { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; /** Union of the passes' stamps, where a tap listens with stamps. */ gpu: (number | null)[]; drawn: number; hidden: boolean; seconds: number }
 
 export type Driven = Pick<Subject, 'device' | 'pose' | 'draw'>;
 export class Runner<S extends Driven = Subject> {

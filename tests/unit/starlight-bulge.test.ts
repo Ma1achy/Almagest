@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { findScenario } from '../../src/makers/galaxy/presets';
-import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/makers/galaxy/subsystems/stellar-pattern';
+import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/engine/volume/stellar-volume';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import common from '../../src/engine/volume/shaders/dust-volume-common.wgsl?raw';
 import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';

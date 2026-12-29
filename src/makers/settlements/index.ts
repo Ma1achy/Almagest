@@ -7,6 +7,3 @@ export * from './routes';
 export * from './town';
 export * from './orbit-nets';
 export * from './world';
-export * from './choose-people';
-export * from './development';
-export * from './polities';

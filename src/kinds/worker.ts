@@ -12,25 +12,26 @@ import { GROUND_MAP } from '../engine/fields/near';
 import { takeMap, type MapNote } from './planet/living/relief';
 import type { JobSource } from '../engine/jobs';
 import { placing } from '../engine/place';
+import { growing } from '../engine/skeleton';
 import { galaxyJobs } from '../engine/galaxy-work';
 import { webTileJobs } from '../engine/web-work';
 import { auroraSource } from './aurora/index';
 import { EARLY, WEB } from './early/jobs';
 import { smallWork } from './small/pages';
 import { starLight } from './star/star-light';
+import { solidsOf } from '../engine/solid/near';
 import { crustJobs } from './star/crust';
 import { feedingJobs } from './star/feeding';
 import { shellJobs } from './star/shell-points';
 import { lineJobs } from './star/white-corona';
 import { threadJobs } from './star/corona';
-import { thingJobs } from './thing-jobs';
-import { WORLD_KINDS } from './world';
+import { KINDS } from './index';
 
-const sourcesOf = (kinds: typeof WORLD_KINDS, place: typeof placing): JobSource[] => [
-  ...thingJobs(kinds, place), galaxyJobs, webTileJobs, stirring, EARLY, WEB, smallWork, starLight, auroraSource,
+const sourcesOf = (kinds: typeof KINDS, place: typeof placing): JobSource[] => [
+  ...kinds, place(kinds), growing(kinds), galaxyJobs, webTileJobs, ...solidsOf(kinds), stirring, EARLY, WEB, smallWork, starLight, auroraSource,
   crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs, planetJobs, giantJobs, systemJobs, cloudJobs,
 ];
-const sources = sourcesOf(WORLD_KINDS, placing);
+const sources = sourcesOf(KINDS, placing);
 const pool = import.meta.glob<string>('../../assets/mesh-*.lod', { eager: true, query: '?url', import: 'default' });
 const run = slices(sources, prebuilt(pool, url => {
   const request = new XMLHttpRequest();

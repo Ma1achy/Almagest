@@ -1,17 +1,13 @@
 import { buildTownByAddress, findSettlementByAddress, type WorldCivilisation } from '../../makers/settlements/world';
-import { starSeenFrom, type PolityScene, type StarWorlds } from '../../makers/settlements/polities';
-import type { Moment, SpacePoint3Pc } from '../../makers/settlements/units';
 import type { SettlementCostReport } from './levels';
 
-export type SettlementsVerbAction = 'summary' | 'sites' | 'town' | 'routes' | 'orbit' | 'why' | 'star';
+export type SettlementsVerbAction = 'summary' | 'sites' | 'town' | 'routes' | 'orbit' | 'why';
 
 export interface SettlementsVerbRequest {
   readonly action: SettlementsVerbAction;
   readonly address?: string;
   readonly regionIndex?: number;
 }
-
-export interface StarAsk { readonly scene: PolityScene; readonly star: StarWorlds; readonly fromPc: SpacePoint3Pc; readonly moment: Moment }
 
 export interface SettlementsVerbResponse {
   readonly ok: boolean;
@@ -24,16 +20,7 @@ export function runSettlementsVerb(
   request: SettlementsVerbRequest,
   world: WorldCivilisation | null,
   costReport?: SettlementCostReport,
-  asked?: StarAsk,
 ): SettlementsVerbResponse {
-  if (request.action === 'star') {
-    if (!asked) return { ok: false, action: 'star', data: null, why: ['no star was given, or this engine cannot list its stars yet'] };
-    const { answer: { status, holder, record, snapshot, waiting, ruins, cost, why }, ...seen } = starSeenFrom(asked.scene, asked.star, asked.fromPc, asked.moment);
-    return { ok: true, action: 'star', why, data: {
-      star: asked.star.address, status, home: holder?.polity.home.address ?? null, sinceMoment: holder?.since.toString() ?? null, waiting: waiting.length, ruins: ruins.length, cost, ...seen,
-      heads: snapshot?.populationCount ?? 0, powerW: snapshot?.totalPowerW ?? 0, kardashev: snapshot?.kardashev ?? 0, energy: snapshot?.development.energy ?? null, steps: record ? Object.values(record.plan.steps) : [],
-    } };
-  }
   if (!world) {
     return {
       ok: true,
@@ -155,6 +142,11 @@ export function runSettlementsVerb(
         ok: true,
         action: 'orbit',
         data: {
+          stations: world.orbital.stations,
+          relays: world.orbital.relays,
+          telescopes: world.orbital.telescopes,
+          fleets: world.orbital.fleets,
+          outposts: world.orbital.outposts,
           swarm: world.orbital.swarm,
           emissions: {
             nightLightPowerW: world.orbital.emissions.nightLightPowerW,
@@ -164,7 +156,7 @@ export function runSettlementsVerb(
             thermalExcessW: world.orbital.emissions.thermalExcessW,
           },
         },
-        why: [world.orbital.swarm.why, 'stations are told by the verb of space works'],
+        why: [world.orbital.swarm.why, ...world.orbital.stations.map(s => `${s.id}: ${s.why}`)],
       };
 
     case 'why': {

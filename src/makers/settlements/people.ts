@@ -1,10 +1,9 @@
 import { childOf, draw } from '../../core/chain';
 import { carriedBy } from '../../universe/common';
 import { LEAF_OXYGEN, PEOPLE_AGE_GYR } from '../../universe/systems/oxygen';
-import { developmentAt, developmentOf, fallOf, USUAL_DANGERS, type DevelopmentOptions, type DevelopmentPlan, type DevelopmentState, type DevelopmentStepId, type Fall, type WorldGives } from './development';
-import { selectPeopleVariant } from './choose-people';
 import {
   CRAFT_KEYS,
+  selectPeopleVariant,
   type CraftKey,
   type MoverKey,
   type PeopleBaseRecord,
@@ -42,7 +41,6 @@ export interface WorldCauses {
   readonly oreRichness: Ratio;
   readonly woodShare: Ratio;
   readonly arableShare: Ratio;
-  readonly gives?: WorldGives;
 }
 
 export interface PeoplePresenceConfig {
@@ -56,9 +54,6 @@ export interface PeopleWorldOverrides {
   readonly originMoment?: Moment;
   readonly rarityOverride?: Ratio;
   readonly populationScale?: number;
-  readonly peopleSeed?: number;
-  readonly baseRecord?: PeopleBaseRecord;
-  readonly development?: DevelopmentOptions;
 }
 
 export type MilestoneId =
@@ -92,15 +87,13 @@ export interface HistoryShock {
 }
 
 export interface WorldPeopleRecord {
-  readonly causes: WorldCauses;
   readonly bodyAddress: string;
   readonly worldSeed: number;
   readonly peopleSeed: number;
   readonly origin: 'native' | 'arrived';
   readonly originReason: string;
   readonly originMoment: Moment;
-  readonly plan: DevelopmentPlan;
-  readonly fall: Fall;
+  readonly collapseYears: Years | null;
   readonly baseRecord: PeopleBaseRecord;
   readonly parentBases: readonly [string, string];
   readonly blendWeight: Ratio;
@@ -130,7 +123,6 @@ export interface CivilisationSnapshot {
   readonly powerPerHeadW: Watts;
   readonly totalPowerW: Watts;
   readonly kardashev: number;
-  readonly development: DevelopmentState;
   readonly reachedMilestones: readonly CivilisationMilestone[];
   readonly activeShocks: readonly HistoryShock[];
   readonly reasons: readonly string[];
@@ -158,26 +150,44 @@ export function isWorldHabitableForPeople(causes: WorldCauses, includeOtherSocie
   return { fit: false, origin: 'native', reason: 'outside survivable temperature, pressure, or age bounds' };
 }
 
-// source: OURS, those who came crossed between stars, so they know all that needs
-const ARRIVED_WITH: ReadonlySet<DevelopmentStepId> = new Set(['metal', 'electric', 'atom', 'orbit', 'system']);
+function buildMilestones(
+  peopleSeed: number,
+  originMoment: Moment,
+  origin: 'native' | 'arrived',
+  causes: WorldCauses,
+  base: PeopleBaseRecord,
+): readonly CivilisationMilestone[] {
+  const jitter = (idx: number, span: number) => 1 + (draw(peopleSeed, 'people.milestone.jitter', idx) - 0.5) * 2 * span;
+  const oreFactor = 1.25 - 0.5 * clampUnit(causes.oreRichness);
+  const waterFactor = 1.15 - 0.35 * clampUnit(causes.waterShare);
+  const startSpeed = origin === 'arrived' ? 0.12 : 1.0;
 
-function buildMilestones(originMoment: Moment, origin: 'native' | 'arrived', plan: DevelopmentPlan): readonly CivilisationMilestone[] {
-  const of = (id: MilestoneId, step: DevelopmentStepId) => [id, plan.steps[step].firstReachedYears, plan.steps[step].reason] as const;
-  const found: readonly (readonly [MilestoneId, Years | null, string])[] = [
-    ['origin', 0, origin === 'arrived' ? 'they landed from elsewhere' : 'the first fields'],
-    of('farming', 'farming'),
-    ['masonry-cities', plan.citiesYears, 'enough heads have lived here to build cities'],
-    of('bronze-iron', 'metal'),
-    ['navigation', plan.sailsYears, 'they sail their seas'],
-    of('steam-industry', 'steam'),
-    of('electricity-radio', 'electric'),
-    of('orbital-flight', 'orbit'),
-    of('interplanetary', 'system'),
-    of('stellar-gathering', 'swarm'),
+  const schedule: readonly [MilestoneId, Years, string][] = [
+    ['origin', 0, origin === 'arrived' ? 'initial outpost landfall' : 'sedentary bands established on fertile ground'],
+    ['farming', Math.round(180 * startSpeed * jitter(1, 0.2)), 'domestication of crops and herds stabilizes food surplus'],
+    ['bronze-iron', Math.round(720 * startSpeed * oreFactor * jitter(2, 0.2)), 'smelting of local ores enables metal tools and ploughs'],
+    ['masonry-cities', Math.round(1150 * startSpeed * jitter(3, 0.2)), 'surplus grain and trade networks sustain walled market cities'],
+    ['navigation', Math.round(1480 * startSpeed * waterFactor * jitter(4, 0.2)), 'sailing and harbour works link distant coasts'],
+    ['steam-industry', Math.round(2150 * startSpeed * oreFactor * jitter(5, 0.15)), 'coal, iron and heat engines mechanize bulk haulage and mills'],
+    ['electricity-radio', Math.round(2270 * startSpeed * jitter(6, 0.12)), 'wired grids and radio link every city on the world'],
+    ['orbital-flight', Math.round(2340 * startSpeed * (0.85 + 0.03 * causes.gravityMs2) * jitter(7, 0.1)), 'rockets reach orbit above the atmosphere scale height'],
+    ['interplanetary', Math.round(2480 * startSpeed * (1.2 - 0.3 * base.society.planningOrder) * jitter(8, 0.12)), 'orbital refineries, lunar outposts and asteroid mines open'],
+    ['stellar-gathering', Math.round(2950 * startSpeed * jitter(9, 0.15)), 'self-replicated solar collectors gather a share of the host star'],
   ];
-  return found
-    .flatMap(([id, years, cause]) => years === null ? [] : [{ id, elapsedYears: years, reachedMoment: momentAtElapsedYears(originMoment, years), cause }])
-    .sort((a, b) => a.elapsedYears - b.elapsedYears);
+
+  const milestones: CivilisationMilestone[] = [];
+  let prevYear = -1;
+  for (const [id, rawYear, cause] of schedule) {
+    const elapsedYears = id === 'origin' ? 0 : Math.max(prevYear + 15, rawYear);
+    prevYear = elapsedYears;
+    milestones.push({
+      id,
+      elapsedYears,
+      reachedMoment: momentAtElapsedYears(originMoment, elapsedYears),
+      cause,
+    });
+  }
+  return milestones;
 }
 
 function buildShocks(
@@ -189,7 +199,7 @@ function buildShocks(
   const count = 2 + Math.floor(draw(peopleSeed, 'people.shocks.count') * 3);
   const kinds: readonly HistoryShockKind[] = ['plague', 'famine', 'war-decline'];
   for (let i = 0; i < count; i++) {
-    const startYears = Math.round(1300 + i * 2600 + draw(peopleSeed, 'people.shocks.year', i) * 1600);
+    const startYears = Math.round(260 + i * 520 + draw(peopleSeed, 'people.shocks.year', i) * 320);
     const durationYears = Math.round(25 + draw(peopleSeed, 'people.shocks.len', i) * 75);
     const kind = kinds[Math.floor(draw(peopleSeed, 'people.shocks.kind', i) * kinds.length)]!;
     const severityBase = kind === 'war-decline' ? 0.15 + 0.45 * base.society.warRisk : 0.18 + 0.32 * draw(peopleSeed, 'people.shocks.sev', i);
@@ -222,51 +232,44 @@ export function deriveWorldPeople(
   const habitability = isWorldHabitableForPeople(causes, includeOther);
   if (!habitability.fit && !overrides?.forcePresent) return null;
 
-  let peopleSeed: number | null = overrides?.peopleSeed ?? carriedBy(causes.worldSeed, 'peoples', { imagined: 0, peoples: rarity });
+  let peopleSeed: number | null = carriedBy(causes.worldSeed, 'peoples', { imagined: 0, peoples: rarity });
   if (peopleSeed === null) {
     if (!overrides?.forcePresent) return null;
     peopleSeed = childOf(causes.worldSeed, 'community', 1);
   }
 
-  const chosen = selectPeopleVariant(
+  const { record: baseRecord, parents: parentBases, blendWeight } = selectPeopleVariant(
     causes.temperatureK,
     causes.rainMYr,
     causes.waterShare,
     peopleSeed,
     includeOther,
   );
-  const baseRecord = overrides?.baseRecord ?? chosen.record;
-  const { parents: parentBases, blendWeight } = chosen;
 
   // source: Earth surface area 4*pi*R^2, land fraction = 1 - waterShare.
   const surfaceAreaM2 = 4 * Math.PI * causes.radiusM * causes.radiusM;
   const totalLandHa = squareMetresToHectares(surfaceAreaM2 * clampUnit(1 - causes.waterShare));
   const arableLandHa = totalLandHa * clampUnit(causes.arableShare);
 
-  // source: OURS, first fields between 3,000 and 13,000 years ago; Earth's were 10,000 to 12,000
-  const defaultOriginYearsAgo = 3000 + Math.round(draw(peopleSeed, 'people.origin.ago') * 10000);
+  const defaultOriginYearsAgo = 800 + Math.round(draw(peopleSeed, 'people.origin.ago') * 1800);
   const originMoment =
     overrides?.originMoment ??
     config.referenceOriginMoment ??
     momentAtElapsedYears(0n, -defaultOriginYearsAgo);
 
-  const brought: DevelopmentOptions = habitability.origin === 'arrived' ? { brings: ARRIVED_WITH } : {};
-  const plan = developmentOf(peopleSeed, baseRecord, causes, { ...brought, ...overrides?.development });
-  if (plan.nobody) return null;
-  const fall = fallOf(plan, { ...USUAL_DANGERS, warRisk: baseRecord.society.warRisk });
-  const milestones = buildMilestones(originMoment, habitability.origin, plan);
+  const milestones = buildMilestones(peopleSeed, originMoment, habitability.origin, causes, baseRecord);
   const shocks = buildShocks(peopleSeed, originMoment, baseRecord);
+  const collapses = draw(peopleSeed, 'people.collapse.chance') < 0.12 + 0.18 * baseRecord.society.warRisk;
+  const collapseYears = collapses ? Math.round(2800 + draw(peopleSeed, 'people.collapse.year') * 2400) : null;
 
   return {
-    causes,
     bodyAddress: causes.bodyAddress,
     worldSeed: causes.worldSeed,
     peopleSeed,
     origin: habitability.origin,
     originReason: habitability.reason,
     originMoment,
-    plan,
-    fall,
+    collapseYears,
     baseRecord,
     parentBases,
     blendWeight,
@@ -275,17 +278,6 @@ export function deriveWorldPeople(
     totalLandHa,
     arableLandHa,
   };
-}
-
-function shocksAt(shocks: readonly HistoryShock[], elapsedYears: Years): { readonly share: Ratio; readonly active: readonly HistoryShock[] } {
-  const active = shocks.filter(s => elapsedYears >= s.startYears && elapsedYears <= s.startYears + s.durationYears);
-  const share = shocks.reduce((left, { startYears, durationYears, severity }) => {
-    const since = elapsedYears - startYears;
-    if (since < 0) return left;
-    const lost = since <= durationYears ? smoothStep(0, durationYears, since) : 1 - smoothStep(durationYears, durationYears * 4.2, since);
-    return left * (1 - severity * lost);
-  }, 1);
-  return { share, active };
 }
 
 function milestoneYear(record: WorldPeopleRecord, id: MilestoneId): Years {
@@ -298,8 +290,6 @@ export function evaluateCivilisationAt(
   overrides?: PeopleWorldOverrides,
 ): CivilisationSnapshot {
   const elapsedYears = elapsedYearsBetween(currentMoment, record.originMoment);
-  const shaken = shocksAt(record.shocks, elapsedYears);
-  const development = developmentAt(record.plan, elapsedYears, record.fall, shaken.share * Math.max(0, overrides?.populationScale ?? 1));
   const zeroCraft = Object.fromEntries(CRAFT_KEYS.map(k => [k, 0])) as Record<CraftKey, number>;
 
   if (elapsedYears < 0) {
@@ -323,7 +313,6 @@ export function evaluateCivilisationAt(
       powerPerHeadW: 0,
       totalPowerW: 0,
       kardashev: 0,
-      development,
       reachedMilestones: [],
       activeShocks: [],
       reasons: ['moment precedes civilisation origin'],
@@ -341,6 +330,7 @@ export function evaluateCivilisationAt(
   const yElec = milestoneYear(record, 'electricity-radio');
   const yOrbit = milestoneYear(record, 'orbital-flight');
   const yInter = milestoneYear(record, 'interplanetary');
+  const yStar = milestoneYear(record, 'stellar-gathering');
 
   const ageFactor = (target: Years, span: Years) => smoothStep(target - span * 0.2, target + span, elapsedYears);
   const bCraft = record.baseRecord.craft;
@@ -369,6 +359,14 @@ export function evaluateCivilisationAt(
   if (elapsedYears >= yOrbit) movers.push('rocket');
   if (record.baseRecord.environment.medium === 'water') movers.push('swim');
 
+  const techYieldBoost =
+    1 +
+    1.2 * ageFactor(yFarm, 300) +
+    1.1 * ageFactor(yMetal, 400) +
+    3.5 * ageFactor(ySteam, 220) +
+    4.0 * ageFactor(yElec, 160) +
+    6.0 * ageFactor(yInter, 350);
+  const landPerHeadHa = Math.max(0.04, record.baseRecord.food.landPerHeadHa / techYieldBoost);
   const importedFoodShare =
     elapsedYears >= yInter
       ? 0.35
@@ -378,10 +376,50 @@ export function evaluateCivilisationAt(
           ? 0.05 * ageFactor(yNav, 200)
           : 0;
   const localFoodShare = 1 - importedFoodShare;
-  const { alive, populationHeads: populationCount, foodCapacityHeads } = development;
-  const landPerHeadHa = foodCapacityHeads > 0 && record.arableLandHa > 0 ? record.arableLandHa / foodCapacityHeads : record.baseRecord.food.landPerHeadHa;
-  const { active: activeShocks } = shaken;
-  const stage: CivilisationSnapshot['stage'] = alive ? latestMilestone : 'ruins';
+
+  const localFoodHeads = Math.floor((record.arableLandHa / landPerHeadHa) * 0.65);
+  const rawCarryingCapacity = Math.floor(localFoodHeads / Math.max(0.25, localFoodShare));
+
+  // source: Verhulst logistic growth curve P(t) = K / (1 + ((K - P0) / P0) * exp(-r * t)).
+  const initialPop = Math.min(rawCarryingCapacity, record.origin === 'arrived' ? 12000 : 1800);
+  const growthRate = Math.max(0.0022, record.baseRecord.demography.annualGrowthRate);
+  const logisticDenom = 1 + ((Math.max(initialPop, rawCarryingCapacity) - initialPop) / Math.max(1, initialPop)) * Math.exp(-growthRate * elapsedYears);
+  let population = rawCarryingCapacity / logisticDenom;
+
+  const activeShocks: HistoryShock[] = [];
+  let shockMultiplier = 1;
+  for (const shock of record.shocks) {
+    if (elapsedYears < shock.startYears) continue;
+    const sinceStart = elapsedYears - shock.startYears;
+    const recoveryWindow = shock.durationYears * 3.2;
+    if (sinceStart <= shock.durationYears) {
+      activeShocks.push(shock);
+      const dip = smoothStep(0, shock.durationYears, sinceStart);
+      shockMultiplier *= 1 - shock.severity * dip;
+    } else if (sinceStart <= shock.durationYears + recoveryWindow) {
+      const recovered = smoothStep(shock.durationYears, shock.durationYears + recoveryWindow, sinceStart);
+      shockMultiplier *= 1 - shock.severity * (1 - recovered);
+    }
+  }
+  population *= shockMultiplier;
+
+  let alive = true;
+  let stage: CivilisationSnapshot['stage'] = latestMilestone;
+  if (record.collapseYears !== null && elapsedYears > record.collapseYears) {
+    const decay = Math.exp(-(elapsedYears - record.collapseYears) / 35);
+    population *= decay;
+    if (decay < 1e-6 || population < 25) {
+      population = 0;
+      alive = false;
+      stage = 'ruins';
+    }
+  }
+
+  if (overrides?.populationScale !== undefined) {
+    population *= Math.max(0, overrides.populationScale);
+  }
+  const foodCapacityHeads = rawCarryingCapacity;
+  const populationCount = Math.min(foodCapacityHeads, Math.max(0, Math.round(population)));
 
   const urbanShare = clampUnit(
     0.03 +
@@ -391,16 +429,26 @@ export function evaluateCivilisationAt(
   );
   const rankExponent = Math.max(0.75, Math.min(1.45, record.baseRecord.demography.rankExponent + 0.08 * ageFactor(ySteam, 200)));
 
-  const { totalPowerUsedW: totalPowerW, kardashev } = development.energy;
-  const powerPerHeadW = populationCount > 0 ? totalPowerW / populationCount : 0;
+  // source: historical primary power per capita (~150 W agrarian, ~3 kW industrial, ~12 kW post-industrial, >100 kW spacefaring).
+  const powerPerHeadW = alive
+    ? 120 +
+      280 * ageFactor(yMasonry, 300) +
+      3200 * ageFactor(ySteam, 180) +
+      8500 * ageFactor(yElec, 160) +
+      45000 * ageFactor(yInter, 300) +
+      250000 * ageFactor(yStar, 400)
+    : 0;
+  const totalPowerW = powerPerHeadW * populationCount;
+  // source: Sagan (1973) continuous Kardashev index K = (log10(P_W) - 6) / 10.
+  const kardashev = totalPowerW > 0 ? Math.max(0, (Math.log10(totalPowerW) - 6) / 10) : 0;
 
   const reasons: string[] = [
     `origin: ${record.origin} (${record.originReason})`,
     `stage: ${stage} at ${elapsedYears.toFixed(0)} yr`,
-    ...development.reasons,
     `food capacity: ${foodCapacityHeads} heads (${landPerHeadHa.toFixed(2)} ha/head, ${Math.round(importedFoodShare * 100)}% trade)`,
   ];
   if (activeShocks.length) reasons.push(`active shock: ${activeShocks.map(s => `${s.kind} (${s.cause})`).join('; ')}`);
+  if (!alive) reasons.push('civilisation collapsed; earlier towns stand as ruins');
 
   return {
     bodyAddress: record.bodyAddress,
@@ -422,7 +470,6 @@ export function evaluateCivilisationAt(
     powerPerHeadW,
     totalPowerW,
     kardashev,
-    development,
     reachedMilestones,
     activeShocks,
     reasons,

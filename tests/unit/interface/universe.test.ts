@@ -38,7 +38,7 @@ it('stays where it was when a universe cannot be made', async () => {
 it('comes back to the last place of a saved universe, and pictures lead into theirs', async () => {
   const { m, engine, row, asked } = begun(); m.rows(); m.universe!.draft!.seed = 20713; row('create').run!(); await settled(); m.universe!.stamp(); const kept = engine.saved();
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(1); expect(asked).toHaveLength(2);
-  m.open('made', { slot: String(engine.shelf.list[0]!.id) }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(asked).toHaveLength(2);
+  m.open('made', { slot: '1' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(asked).toHaveLength(2);
   engine.begin(1, 'spiral'); expect(engine.restore(kept)).toBe(true); expect(engine.universe).toBe(20713);
 });
 it('holds how common life is in its record; its last view, a copy and a step back only follow', async () => {
