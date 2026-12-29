@@ -5,13 +5,13 @@
 // arbitrary rays by brute force, so brick error and model change separate
 // (BRICKS.md R1).
 import refSrc from './vt-reference.wgsl?raw';
-import fieldSrc from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
-import densitySrc from '../../src/engine/volume/shaders/dust-density.wgsl?raw';
-import { dustAnchor } from '../../src/makers/galaxy/physics/dust/anchor';
+import fieldSrc from '../../src/shaders/photometric/dust-field.wgsl?raw';
+import densitySrc from '../../src/shaders/photometric/dust-density.wgsl?raw';
+import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
 import { anchorWgsl } from '../unit/anchor-wgsl';
-import { LUT_N, LUT_NA } from '../../src/makers/galaxy/physics/dust/gamer';
-import { calmLoss } from '../../src/engine/volume/fill-tables';
-import { galacticDirection } from '../../src/makers/galaxy/milky-way';
+import { LUT_N, LUT_NA, LUT_SLICES } from '../../src/photometric/physics/dust/gamer';
+import { calmLoss } from '../../src/photometric/volume/fill-tables';
+import { galacticDirection } from '../../src/photometric/milky-way';
 
 export interface ReferenceInputs {
   /** dust-field.wgsl DustFieldParams, 32 floats (live dustFieldUniform). */
@@ -70,7 +70,7 @@ export async function createReference(device: GPUDevice, inp: ReferenceInputs) {
   };
   const gp = inp.gasParams.slice();
   gp[4 * 2 + 3] = 0;  // bubble1.w: the cavity is applied once, as the tree's prim
-  const lut = device.createTexture({ size: [LUT_N, LUT_N, LUT_NA], dimension: '3d', format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  const lut = device.createTexture({ size: [LUT_N, LUT_N, LUT_SLICES], dimension: '3d', format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: lut }, new Uint16Array(inp.lut), { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
   const fixed = [
     { binding: 0, resource: { buffer: buf(inp.field, GPUBufferUsage.UNIFORM) } },

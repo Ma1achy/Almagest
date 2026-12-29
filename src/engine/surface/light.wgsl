@@ -3,9 +3,9 @@
 
 const FILM = 32768u;
 const FILM_LETS = 0.95;   // the mean over all thicknesses of what one film of soap water leaves
-struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 }   // pixels looked at, the strip's first row, the kind; pixels of a strip
+struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pixels looked at, the strip's first row, the kind
 @group(0) @binding(5) var<storage, read> pool: array<u32>;
-@group(0) @binding(7) var<storage, read_write> strip_light: array<u32>;   // two words a pixel of the strip: packed light, and what a sound meets there: how near, the last three bits the skin; then one a pixel, f32: how much of the light the strongest sun sent straight there, second band
+@group(0) @binding(7) var<storage, read_write> strip_light: array<u32>;   // two words a pixel of the strip: packed light, and what a sound meets there: how near, the last three bits the skin
 @group(0) @binding(8) var body_through: texture_2d<f32>;
 @group(0) @binding(9) var body_dist: texture_2d<f32>;
 @group(0) @binding(10) var seen_what: texture_multisampled_2d<u32>;
@@ -44,7 +44,6 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
   let far = textureLoad(body_dist, q, 0).x;
   var sum = vec3f(0.0);
   var heard = 0u;
-  var straight = 0.0;
   for (var s = 0; s < 4; s++) {
     if (what[s].x == 0u) { continue; }
     // Samples of one surface are lit once.
@@ -86,7 +85,6 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
       let haze = air_on(b, -b.dir * b.dist, d, 0.0, t);
       light = light * haze.soft + haze.light;
     }
-    straight += weight * it.shown * min(item_sun.y, light.y);
     sum += weight * it.shown * light;
   }
   let word = 2u * (u32(here.y) * u32(view.size.x) + q.x);
@@ -96,6 +94,4 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
   if (before != 0u) { sum += unpack_light(before); }
   strip_light[word] = pack_light(sum);
   strip_light[word + 1u] = max(strip_light[word + 1u], heard);
-  let sunny = 2u * part.all + word / 2u;
-  strip_light[sunny] = bitcast<u32>(bitcast<f32>(strip_light[sunny]) + straight * view.omega / (len * len * len));
 }

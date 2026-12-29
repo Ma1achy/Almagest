@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { softBrowser } from '../soft-browser.mjs';
-const out = await build({ stdin: { contents: "export { DrawnStage } from './src/engine/drawn/stage';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: '__drawn', logLevel: 'warning', loader: { '.r16f': 'empty', '.flow': 'empty' }, define: { 'import.meta.env': '{"BASE_URL":"/"}', 'import.meta.url': '"http://localhost/"' },
+const out = await build({ stdin: { contents: "export { DrawnStage } from './src/photometric/drawn/stage';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: '__drawn', logLevel: 'warning', loader: { '.r16f': 'empty', '.flow': 'empty' }, define: { 'import.meta.env': '{"BASE_URL":"/"}', 'import.meta.url': '"http://localhost/"' },
   plugins: [{ name: 'raw', setup(b) { b.onResolve({ filter: /\?raw$/ }, a => ({ path: resolve(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text', resolveDir: dirname(a.path) })); } }] });
 const browser = await softBrowser(chromium); let bad = 0;
 try {

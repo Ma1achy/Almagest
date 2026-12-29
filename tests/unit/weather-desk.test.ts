@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { Shelf, type Note, type Room } from '../../src/engine/shelf';
-import { cloudLand } from '../../src/makers/land/cloud-land';
-import { climateName } from '../../src/kinds/weather/core';
-import { Desk, type Tell, type World } from '../../src/kinds/weather/desk';
+import { cloudLand } from '../../src/land-makers/cloud-land';
+import { climateName } from '../../src/weather/core';
+import { Desk, type Tell, type World } from '../../src/weather/desk';
 
 const land = () => { const w = 32, o = new Float32Array(w * w / 2 * 6); for (let y = 0; y < w / 2; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 6; o[i] = Math.hypot(x - 10, y - 8) < 4 ? 600 : -3000; o[i + 3] = 1; } return o; };
 const world = (key: string, seed: number): World => ({ key, seed, like: [6.2e6, 7.29e-5, 9.6, 101325, 0], hours: 48, cells: 32, days: 1, wide: 64 });

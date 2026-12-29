@@ -2,17 +2,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { answering, heard, spawn, workerFaults } from '../../src/core/spawn';
 import { defaultCamera } from '../../src/core/camera';
-import { STORE } from '../../src/core/cube';
-import type { Page } from '../../src/kinds/planet/land/page';
-import { LandStore } from '../../src/kinds/planet/land/store';
-import type { PageJob } from '../../src/kinds/planet/land/work';
-import { systemFrames, twoSuns } from '../../src/engine/body/scene';
-import { DustVolume } from '../../src/engine/volume/dust-volume';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
-import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
-import { flightFrames } from '../../src/universe/scene-frames';
-import { VtPn } from '../../src/kinds/nebula/pn-gpu';
-import type { VtTiles } from '../../src/engine/volume/tiles';
+import { STORE } from '../../src/photometric/body/land/cube';
+import type { Page } from '../../src/photometric/body/land/page';
+import { LandStore } from '../../src/photometric/body/land/store';
+import type { PageJob } from '../../src/photometric/body/land/worker';
+import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { DustVolume } from '../../src/photometric/dust-volume';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import { VtPn } from '../../src/photometric/volume/pn-gpu';
+import type { VtTiles } from '../../src/photometric/volume/tiles';
 import { place, sphere } from '../body/poses';
 
 beforeEach(() => { workerFaults.splice(0); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.stubGlobal('GPUTextureUsage', { TEXTURE_BINDING: 4, COPY_DST: 2 }); vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8 }); });
@@ -75,7 +75,7 @@ it('a face that cannot be made leaves a plain ball, and nobody waits for it', ()
 
 it('asks for the light of the young stars again after a failure, three times at most', async () => {
   let reads = 0; const broken = [new Proxy(new Float32Array(5), { get: (o, k) => { if (k === 'length') { reads++; throw new Error('no light'); } return Reflect.get(o, k, o) as unknown; } })];
-  const ready = (DustVolume.prototype as never as { facesReady(): boolean }).facesReady, self = { young: broken, youngStand: [], starCount: 1, mapHalf: 4, faces: null, facesAsked: null as unknown, facesFailed: 0, converge: false, gone: false, markInputsChanged() {}, onReady: vi.fn() };
+  const ready = (DustVolume.prototype as never as { facesReady(): boolean }).facesReady, self = { young: broken, youngStand: [], starCount: 1, mapHalf: 4, starMap: { width: 1024 }, ownBoxes: false, pendingScene: null, armContext: undefined, faces: null, facesAsked: null as unknown, facesFailed: 0, converge: false, gone: false, markInputsChanged() {}, onReady: vi.fn() };
   for (let i = 0; i < 6; i++) { expect(ready.call(self)).toBe(false); await new Promise(r => setTimeout(r, 5)); }
   expect(self.facesFailed).toBe(3); expect(reads).toBeGreaterThan(0); expect(self.onReady).toHaveBeenCalledTimes(2); expect(workerFaults).toEqual([expect.stringContaining('no light')]);
 });
@@ -84,7 +84,7 @@ it('stops waiting for the map of a nebula whose answer cannot be read, and says 
   vi.stubGlobal('Worker', class { constructor() { worker = this as never; } postMessage(j: unknown) { jobs.push(j); } });
   const device = { queue: { writeTexture() {}, writeBuffer() {} } } as unknown as GPUDevice, data = new Float32Array(PN_FLOATS); data.set([0, 0, 0, 0.3, 1, 1, 1, 1]);
   const pn = new VtPn(device, { texture: {}, room() {} } as unknown as VtTiles), eye: [number, number, number] = [0, 0, 0.3 / 1000 / (0.002 * 2.5)];
-  pn.setScene([{ count: 1, data, ids: Uint32Array.of(3), bulge: new Uint8Array(1), pc: 1000, unit: [1, 1, 1] }], 100); pn.choose(null!, [eye], 0.002); pn.maps(null!, [eye], 0.002);
+  pn.setScene([{ count: 1, data, ids: Uint32Array.of(3), pc: 1000, unit: [1, 1, 1] }], 100); pn.choose(null!, [eye]); pn.maps(null!, [eye], 0.002);
   expect(jobs).toHaveLength(1); expect(pn.pending).toBe(1);
   const told = pn.arrived(); worker.onmessageerror!({ type: 'messageerror', preventDefault() {} } as never);
   await told; expect(pn.pending).toBe(0);

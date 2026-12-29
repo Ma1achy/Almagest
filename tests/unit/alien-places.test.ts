@@ -2,25 +2,25 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../src/core/frames';
-import { alienGround } from '../../src/makers/alien/ground';
-import { alienLaid, alienMaker, laidScene } from '../../src/makers/alien/maker';
-import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/makers/alien/places';
-import { build, height, landOf } from '../../src/makers/alien/old/studio-worlds/stage.ts';
-import { field, readPlace, shot } from '../../src/makers/alien/old/studio-life/place.ts';
-import type { Scene } from '../../src/makers/alien/old/living-ground/kit.ts';
-import { type IsleView, isleHigh, isleScene } from '../../src/makers/alien-seas/isles';
-import { tableScene, type TableView } from '../../src/makers/alien/sky-isles';
-import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/makers/alien/rock-world';
-import { rockColour } from '../../src/makers/alien/rock';
-import { alienWorld, planetOf } from '../../src/makers/alien/worlds';
-import { WILD, wild } from '../../src/makers/alien/old/wild-worlds/record.ts';
-import { planet } from '../../src/makers/alien/old/living-ground/sites.ts';
-import { PLACES } from '../../src/makers/alien/old/wild-worlds/places.ts';
-import { LEVELS, item, wordsOf } from '../../src/makers/craft/laid/kind';
-import { WORDS } from '../../src/makers/craft/laid/mesh';
+import { alienGround } from '../../src/alien/ground';
+import { alienLaid, alienMaker, laidScene } from '../../src/alien/maker';
+import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/alien/places';
+import { build, height, landOf } from '../../src/alien/old/studio-worlds/stage.ts';
+import { field, readPlace, shot } from '../../src/alien/old/studio-life/place.ts';
+import type { Scene } from '../../src/alien/old/living-ground/kit.ts';
+import { type IsleView, isleHigh, isleScene } from '../../src/alien-seas/isles';
+import { tableScene, type TableView } from '../../src/alien/sky-isles';
+import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/alien/rock-world';
+import { rockColour } from '../../src/alien/rock';
+import { alienWorld, planetOf } from '../../src/alien/worlds';
+import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
+import { planet } from '../../src/alien/old/living-ground/sites.ts';
+import { PLACES } from '../../src/alien/old/wild-worlds/places.ts';
+import { LEVELS, item, wordsOf } from '../../src/craft/laid/kind';
+import { WORDS } from '../../src/craft/laid/mesh';
 import { inFrame, standing } from '../../src/engine/stand';
-import { direction } from '../../src/core/cube';
-import { systemFrames } from '../../src/engine/body/scene';
+import { direction } from '../../src/photometric/body/land/cube';
+import { systemFrames } from '../../src/photometric/body/scene';
 
 /** Of an old scene: heights (and colours) at points; how many copies, the sum of their places, the eye. */
 interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[]; lamps?: number; fog?: number; lays?: number }
@@ -122,9 +122,7 @@ describe('the Sundered Table', () => {
     // The ground itself was one thing more there; here it is the engine's.
     // The same core as a native program gives 12458 trees on the land and 63366 things, as the old one did. In wasm sines and powers end in other last figures, and the rivers that cut the land below run a little otherwise.
     const [t, v, r, b, land, f, things] = was.counts as [number, number, number, number, number, number, number];
-    expect([trees, vines, bridges, falls]).toEqual([t, v, b, f]);
-    // By the same figures a root more or less finds its hold: 218 for 216 in the evening view.
-    expect(Math.abs(roots - r)).toBeLessThanOrEqual(0.01 * r); expect(Math.abs(all - below + 1 - (things - land))).toBeLessThanOrEqual(2); expect(Math.abs(below / land - 1)).toBeLessThan(0.01);
+    expect([trees, vines, roots, bridges, falls, all - below + 1]).toEqual([t, v, r, b, f, things - land]); expect(Math.abs(below / land - 1)).toBeLessThan(0.01);
     expect(Math.abs(rock - was.faces[0]!)).toBeLessThan(0.006);
     // Each root feels its way down the rock step by step: as many of them, a little longer or shorter.
     expect(Math.abs(faces - was.faces[1]!)).toBeLessThan(0.006 + 0.015 * was.faces[1]!);

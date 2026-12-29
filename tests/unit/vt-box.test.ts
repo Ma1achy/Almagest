@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../src/engine/volume/box';
-import { clusterPrims, placeCluster } from '../../src/engine/volume/cluster';
-import { VT_EMPTY, VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
-import { cavityPrim } from '../../src/engine/volume/prims';
-import { VtTree } from '../../src/engine/volume/tree';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from '../../src/photometric/volume/box';
+import { clusterPrims, placeCluster } from '../../src/photometric/volume/cluster';
+import { VT_EMPTY, VtNodeWord, VtPrimKind } from '../../src/photometric/volume/layout';
+import { cavityPrim } from '../../src/photometric/volume/prims';
+import { VtTree } from '../../src/photometric/volume/tree';
 
 describe('the box of a galaxy that the march follows a ray through', () => {
   it('takes the farthest of all that is marched, on both sides of the plane', () => {

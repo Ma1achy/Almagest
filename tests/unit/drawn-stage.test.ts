@@ -2,18 +2,17 @@
 import { readFileSync } from 'node:fs';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { drawnScene, type DrawnScene } from '../../src/engine/drawn/anchors';
-import { keyShader } from '../../src/engine/drawn/key';
-import { oilShader } from '../../src/engine/drawn/oil';
-import { MODES, type ModeId } from '../../src/engine/drawn/paper';
-import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../src/engine/drawn/pencil';
-import { BALL_FLOATS } from '../../src/engine/body/ball-rows';
-import { withDefaults } from '../../src/engine/drawn/first/params';
-import { DrawnStage, drawnShader, drawnUniform } from '../../src/engine/drawn/stage';
-import { thingsShader } from '../../src/engine/drawn/things';
-import { washShader } from '../../src/engine/drawn/washes';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { firstDots } from '../../src/photometric/drawn/first/dots';
+import { drawnScene, type DrawnScene } from '../../src/photometric/drawn/anchors';
+import { keyShader } from '../../src/photometric/drawn/key';
+import { oilShader } from '../../src/photometric/drawn/oil';
+import { MODES, type ModeId } from '../../src/photometric/drawn/paper';
+import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../src/photometric/drawn/pencil';
+import { BALL_FLOATS } from '../../src/photometric/body/frame';
+import { DrawnStage, drawnShader, drawnUniform } from '../../src/photometric/drawn/stage';
+import { thingsShader } from '../../src/photometric/drawn/things';
+import { washShader } from '../../src/photometric/drawn/washes';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 
 Object.assign(globalThis, { GPUBufferUsage: { MAP_READ: 1, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256 }, GPUTextureUsage: { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 } });
@@ -39,7 +38,7 @@ function recorder() {
 }
 let scene: DrawnScene; const drawnFile = (n: string) => JSON.parse(readFileSync(new URL(`../../public/drawn/${n}.json`, import.meta.url), 'utf8')), sheets = { strokes: drawnFile('strokes'), penlines: drawnFile('penlines'), dots: firstDots(drawnFile('dots')), cores: drawnFile('cores'), sketches: drawnFile('sketches') }; const hand = JSON.parse(readFileSync(new URL('../../public/drawn/hand.json', import.meta.url), 'utf8')), view = (w: number, h: number, more: Partial<CameraState> = {}): CameraState => ({ ...defaultCamera(w, h), inclDeg: 45, azDeg: 30, ...more });
 beforeAll(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', () => new Promise(() => {})); scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets); }, 300000);
-function stage() { const r = recorder(), s = new DrawnStage(r.device as any, '/') as any, t = (label: string, w: number, h: number, format: string) => r.device.createTexture({ label, size: [w, h], format, usage: 6 }); s.art = { dots: t('dots', 64, 64, 'r8unorm'), stars: t('stars', 64, 64, 'r8unorm'), paper: t('paper', 1024, 1024, 'rgba8unorm'), strokes: t('strokes', 512, 64, 'r8unorm'), pieces: t('pieces', 1024, 640, 'r8unorm'), stamps: { dots: t('dots sheet', 2048, 512, 'r8unorm'), knots: t('knots', 768, 480, 'r8unorm'), cores: t('cores', 1152, 384, 'r8unorm'), sparks: t('sparks', 768, 256, 'r8unorm') }, sheets, fill: [1], hand, count: [256, 160] }; s.blots = r.device.createBuffer({ label: 'hand', size: 4096, usage: 136 }); s.asked = 'test'; s.take('test', scene); return { ...r, s, cuts: 0 }; }
+function stage() { const r = recorder(), s = new DrawnStage(r.device as any, '/') as any, t = (label: string, w: number, h: number, format: string) => r.device.createTexture({ label, size: [w, h], format, usage: 6 }); s.art = { dots: t('dots', 64, 64, 'r8unorm'), stars: t('stars', 64, 64, 'r8unorm'), paper: t('paper', 1024, 1024, 'rgba8unorm'), strokes: t('strokes', 512, 64, 'r8unorm'), pieces: t('pieces', 1024, 640, 'r8unorm'), stamps: { dots: t('dots sheet', 2048, 512, 'r8unorm'), knots: t('knots', 768, 480, 'r8unorm'), cores: t('cores', 1152, 384, 'r8unorm') }, sheets, fill: [1], hand, count: [256, 160] }; s.blots = r.device.createBuffer({ label: 'hand', size: 4096, usage: 136 }); s.asked = 'test'; s.take('test', scene); return { ...r, s, cuts: 0 }; }
 const frame = async (r: ReturnType<typeof stage>, mode: ModeId, w: number, h: number, more?: Partial<CameraState>, balls?: Float32Array, lines?: 'grown' | 'scans') => { for (let i = 0; !r.s.ready({ mode, lines }, 'rgba8unorm'); i++) { if (i > 99 || !r.s.waiting) throw new Error(mode + ' never ready'); await new Promise(f => setTimeout(f, 0)); } r.work.length = 0; r.s.picture(w, h, 'rgba8unorm'); r.s.encode(r.enc as any, { of: null } as any, view(w, h, more), { mode, lines }, { balls, between: () => { r.cuts++; } }); return r.work.slice(); };
 
 describe('the stage on a device that only writes things down', () => {
@@ -49,14 +48,6 @@ describe('the stage on a device that only writes things down', () => {
   it('draws the deep field of this view, makes it anew only when the eye moves, and leaves no buffer behind', async () => {
     const r = stage(), go = (az: number, more = {}) => { r.work.length = 0; r.s.encode(r.enc as any, { of: null } as any, view(960, 600, { azDeg: az }), { mode: 'ink', ...more }, {}); return r.work.filter(x => x.pass === 'drawn vs_stamp' || x.pass === 'drawn vs_pen').reduce((n, x) => n + x.instances!, 0); }; await frame(r, 'ink', 960, 600); r.s.params = defaultParams({ seed: 11 });
     const plain = go(0), sky = go(0, { field: .35 }), first = r.s.behind; expect(sky).toBeGreaterThan(plain + 50); go(0, { field: .35 }); expect(r.s.behind).toBe(first); const held = r.bytes(); for (let i = 1; i < 12; i++) go(30 * i, { field: .35 }); expect(r.s.behind).not.toBe(first); expect(r.bytes()).toBeLessThan(held + 2e6); expect(go(0, { crossing: 'ghost' })).toBeGreaterThan(plain + 5000); expect(go(0, { crossing: 'trail' })).toBeGreaterThan(plain + 200); expect(r.wrong).toEqual([]);
-  });
-  it('draws a page of the first engine by itself, asks for one at a time, and lets go of the last', async () => {
-    const made: any[] = []; vi.stubGlobal('Worker', class { onmessage?: (e: { data: unknown }) => void; asked: any[] = []; over = false; constructor() { made.push(this); } postMessage(m: unknown) { this.asked.push(m); } terminate() { this.over = true; } });
-    const r = stage(), page = { P: withDefaults({ seed: 11 }), k: 1 }, go = (az: number, more: object = { page }) => { r.work.length = 0; r.s.encode(r.enc as any, { of: null } as any, view(960, 600, { azDeg: az }), { mode: 'ink', field: .35, dots: 'first', ...more }, {}); return r.work.filter(x => x.instances !== undefined).map(x => [x.pass, x.instances]); }; await frame(r, 'ink', 960, 600); r.s.params = defaultParams({ seed: 11 });
-    // Until the page is there the sheet stays bare: our own marks would be another galaxy.
-    expect(go(0)).toEqual([['drawn page', 1]]); expect(made).toHaveLength(1); expect(made[0].asked).toHaveLength(1); expect(made[0].asked[0].setup.ask).toEqual(page); expect(made[0].asked[0].far).toBeGreaterThan(6); expect(r.s.waiting).toBe(true); go(5); go(9); expect(made[0].asked).toHaveLength(1);
-    const rows = (n: number) => new Float32Array(24 * n), answer = (w = made[0]) => w.onmessage({ data: { pens: rows(7), quads: rows(3), stamps: { dots: rows(5), knots: rows(0), cores: rows(1), sparks: rows(2), pieces: rows(4) } } }); answer(); expect(made[0].asked).toHaveLength(2); expect(made[0].asked[1].setup).toBeUndefined(); expect(made[0].asked[1].cam.az).toBeCloseTo(9, 3); const held = r.bytes(); answer(); expect(r.bytes()).toBe(held); expect(r.s.waiting).toBe(false);
-    expect(go(9).filter(([p]) => p !== 'drawn page')).toEqual([['drawn vs_stamp', 1], ['drawn vs_quad', 3], ['drawn vs_pen', 7], ['drawn vs_stamp', 4], ['drawn vs_stamp', 5], ['drawn vs_stamp', 2]]); expect(made[0].asked).toHaveLength(2); go(9, { page: { ...page, P: { ...page.P, mTime: 1.5 } } }); expect(made).toHaveLength(1); expect(made[0].asked[2].time).toBe(1.5); expect(go(9, {}).some(([p]) => p === 'drawn vs_dot')).toBe(true); expect(made[0].over).toBe(true); expect(r.wrong).toEqual([]);
   });
   it('offers a cut between its heavy passes, in every mode', async () => { const r = stage(); for (const m of Object.keys(MODES) as ModeId[]) { r.cuts = 0; await frame(r, m, 960, 600); expect(r.cuts, m).toBeGreaterThan(1); } });
   it('waits for its pipelines without holding a frame, and says so', async () => { const r = stage(); expect(r.s.ready({ mode: 'oil' }, 'rgba8unorm')).toBe(false); expect(r.s.waiting).toBe(true); await frame(r, 'oil', 960, 600); expect(r.s.waiting).toBe(false); const n = r.pipelines.length; r.s.asked = 'next'; r.s.take('next', scene); expect(r.s.ready({ mode: 'oil' }, 'rgba8unorm')).toBe(true); expect(r.pipelines.length).toBe(n); });
