@@ -1,0 +1,558 @@
+diff --git a/src/photometric/volume/host.ts b/src/photometric/volume/host.ts
+index ae4084d5e..22af9ac2f 100644
+--- a/src/photometric/volume/host.ts
++++ b/src/photometric/volume/host.ts
+@@ -37,7 +37,8 @@ import { vtBindGroup, vtBindGroupLayout } from './group';
+ import { debugTree, probe, readStats } from './scene-look';
+ import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
+ import { VtStore } from './store';
+-import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
++import { cellRows } from './prim-cells';
++import { CELL_ROW, CELL_ROWS, eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
+ import { uploadNodes, packPrims, flowSystem } from './scene-upload';
+ 
+ 
+@@ -363,6 +364,8 @@ export class VtHost {
+       sc.primsAt = t.made;
+       this.flowsAt = this.flows.version;
+       const pr = packPrims(sc, this.flows.prims, this.study.id === null ? null : this.study.prim(1000 * sc.kpcPerUnit * sc.places[0]!.scale));
++      const lists = cellRows(t, pr, 4 * CELL_ROW, 4 * CELL_ROWS);
++      if (lists.length) Q.writeBuffer(this.tables, 16 * CELL_ROW, lists);
+       if (pr.byteLength > this.prims.size) {
+         // Passes of this frame, recorded before the list grew, still read the old one.
+         retire(this.device, this.prims);
+diff --git a/src/photometric/volume/layout.ts b/src/photometric/volume/layout.ts
+index bda6deb62..d84182fdf 100644
+--- a/src/photometric/volume/layout.ts
++++ b/src/photometric/volume/layout.ts
+@@ -68,7 +68,7 @@ export const VtKey = { born: 0, gas: 1, reach: 2, level: 3 } as const;
+ export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
+ export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;
+ export const VT_PRIM_BYTES = 4 * VT_PRIM_FLOATS;
+-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8, /** A studied nebula (study/). */ STUDY: 9 } as const;
++export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8, /** A studied nebula (study/). */ STUDY: 9, /** Not a thing: the last of a node's prims, params x where its cells' lists begin in vt_tables, in numbers (prim-cells.ts). */ CELLS: 10 } as const;
+ /**
+  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
+  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
+diff --git a/src/photometric/volume/prim-cells.ts b/src/photometric/volume/prim-cells.ts
+new file mode 100644
+index 000000000..798c4eb22
+--- /dev/null
++++ b/src/photometric/volume/prim-cells.ts
+@@ -0,0 +1,87 @@
++/**
++ * Finer lists of a node's prims. A node is some hundred pixels wide where it is read, and a ray would try every prim on it. Its box is cut into
++ * CELLS cells a side, each with the prims that can be met in it. A ray handles a prim only in the cell where it passes nearest to its centre
++ * (clamped to its way through the node), so each counts once, as from the whole list.
++ */
++import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind, VtPrimRows } from './layout';
++import { vtVoxel } from './lattice';
++import type { VtTree } from './tree';
++
++export const CELLS = 8;
++/** A node with fewer is tried whole. */
++export const LEAST = 24;
++/** The record after a node's last prim while it has no lists: of no kind that anybody draws. */
++export const NO_CELLS = 0;
++
++/** Where a prim can be met: a ball round its centre, for a pixel of width `fp`. Infinite: a column without an end. As ks_node_hits_prim and the march have it, never less. */
++export function primReach(P: Float32Array, i: number, fp: number): number {
++  const b = i * VT_PRIM_FLOATS, kind = new Uint32Array(P.buffer, P.byteOffset)[b + VtPrimRows.float('centre', 'kind')]! & 255, p = b + VtPrimRows.float('params'), r = b + VtPrimRows.float('frame'), soft = .25 * fp * fp;
++  if (kind === VtPrimKind.SUM) return Math.sqrt(30 * (Math.max(P[p]!, P[p + 1]!) + soft));
++  // A region's own light spreads over pixels and does not end at its attach radius (vt_hii_glow); params2 has its widths, as a sum's params.
++  if (kind === VtPrimKind.HII) { const w = b + VtPrimRows.float('params2'); return Math.max(P[p + 2]!, Math.sqrt(30 * (Math.max(P[w]!, P[w + 1]!) + soft))); }
++  if (kind === VtPrimKind.SHELL || kind === VtPrimKind.STUDY) return P[p + 2]!;
++  if (kind === VtPrimKind.PN) return Math.sqrt(P[p + 2]! ** 2 + 30 * soft);
++  if (kind === VtPrimKind.CLOUD || kind === VtPrimKind.CLUSTER) {
++    // Widest axis: one over the smallest singular value, bounded from the inverse of the frame's rows, which are orthogonal.
++    const wide = Math.max(...[0, 1, 2].map(k => 1 / Math.hypot(P[r + 4 * k]!, P[r + 4 * k + 1]!, P[r + 4 * k + 2]!)));
++    return kind === VtPrimKind.CLOUD ? Math.sqrt(30) * wide : Math.sqrt(30 * (wide * wide + soft));
++  }
++  return Infinity;
++}
++
++/** The lists of one node into `out` at `at` (floats): CELLS^3 + 1 starts, then the prims' numbers in order. Returns the floats written, or 0 where they do not fit or the node has few. `fp`: widest pixel the node is read with. */
++export function cellLists(tree: VtTree, node: number, P: Float32Array, fp: number, out: Float32Array, at: number): number {
++  const w = tree.word(node, VtNodeWord.prims), first = w & 0xfffff, n = (w >>> 20) - 1, G = CELLS, heads = G ** 3 + 1;
++  if (n < LEAST || at + heads > out.length) return 0;
++  const { lo, edge } = tree.box(node), c = edge / G, counts = new Uint32Array(heads), met: number[] = [];
++  const clamp = (x: number) => Math.min(G - 1, Math.max(0, Math.floor(x)));
++  for (let i = first; i < first + n; i++) {
++    // A little more than its reach: the shader's cells are found in single precision.
++    const r = primReach(P, i, fp) * 1.0001 + 1e-5 * edge, o = i * VT_PRIM_FLOATS, q = [P[o]! - lo[0], P[o + 1]! - lo[1], P[o + 2]! - lo[2]], a = q.map(x => clamp((x - r) / c)), b = q.map(x => clamp((x + r) / c));
++    for (let z = a[2]!; z <= b[2]!; z++) { const dz = Math.max(z * c - q[2]!, 0, q[2]! - (z + 1) * c) ** 2; for (let y = a[1]!; y <= b[1]!; y++) { const dy = dz + Math.max(y * c - q[1]!, 0, q[1]! - (y + 1) * c) ** 2; if (dy > r * r) continue;
++      for (let x = a[0]!; x <= b[0]!; x++) if (dy + Math.max(x * c - q[0]!, 0, q[0]! - (x + 1) * c) ** 2 <= r * r) { const k = x + G * (y + G * z); counts[k + 1]!++; met.push(k, i); } } }
++  }
++  const total = met.length / 2;
++  if (at + heads + total > out.length) return 0;
++  for (let k = 1; k < heads; k++) counts[k]! += counts[k - 1]!;
++  out.set(counts, at);
++  const next = counts.slice();
++  for (let j = 0; j < met.length; j += 2) out[at + heads + next[met[j]!]!++] = met[j + 1]!;
++  return heads + total;
++}
++
++/** What the shader does (prim-cells in glow.wgsl): the prims a ray handles on its way from t0 to t1 through a node, each once. `tries`: how many it looked at. */
++export function* cellWalk(tree: VtTree, node: number, P: Float32Array, lists: Float32Array, at: number, o: readonly number[], d: readonly number[], t0: number, t1: number, seen: { tries: number }): Generator<number> {
++  const { lo, edge } = tree.box(node), G = CELLS, c = edge / G, heads = G ** 3 + 1, dd = d[0]! * d[0]! + d[1]! * d[1]! + d[2]! * d[2]!;
++  const step = d.map(x => x < 0 ? -1 : 1), cell = o.map((x, k) => Math.min(G - 1, Math.max(0, Math.floor((x + d[k]! * t0 - lo[k]!) / c))));
++  for (let ta = t0, it = 0; it < 3 * G; it++) {
++    const ends = cell.map((q, k) => Math.abs(d[k]!) < 1e-30 ? Infinity : (lo[k]! + c * (q + (step[k]! > 0 ? 1 : 0)) - o[k]!) / d[k]!), axis = ends[0]! <= ends[1]! && ends[0]! <= ends[2]! ? 0 : ends[1]! <= ends[2]! ? 1 : 2;
++    const out = cell[axis]! + step[axis]!, last = ends[axis]! >= t1 || out < 0 || out >= G, tb = last ? t1 : Math.max(ends[axis]!, ta);
++    const k = at + cell[0]! + G * (cell[1]! + G * cell[2]!);
++    for (let j = lists[k]!; j < lists[k + 1]!; j++) {
++      const i = lists[at + heads + j]!, b = i * VT_PRIM_FLOATS; seen.tries++;
++      const near = Math.min(t1, Math.max(t0, -((o[0]! - P[b]!) * d[0]! + (o[1]! - P[b + 1]!) * d[1]! + (o[2]! - P[b + 2]!) * d[2]!) / dd));
++      if (near >= ta && (near < tb || last)) yield i;
++    }
++    if (last) return;
++    cell[axis] = out; ta = tb;
++  }
++}
++
++/**
++ * The finer lists of all nodes that have enough prims, in numbers from the start of the table's own part, and each node's last prim told where its lists
++ * are. They hold for pixels up to the node's own voxel (attachPrims merges light for the same), so they do not hang on where the eye is.
++ */
++export function cellRows(tree: VtTree, P: Float32Array, base: number, room: number): Float32Array<ArrayBuffer> {
++  const out = new Float32Array(room), words = new Uint32Array(P.buffer, P.byteOffset);
++  let used = 0;
++  for (let n = 0; n < tree.count; n++) {
++    const w = tree.word(n, VtNodeWord.prims), count = w >>> 20;
++    if (count <= LEAST) continue;
++    const last = ((w & 0xfffff) + count - 1) * VT_PRIM_FLOATS, wrote = cellLists(tree, n, P, vtVoxel(tree.level(n)), out, used);
++    words[last + VtPrimRows.float('centre', 'kind')] = wrote ? VtPrimKind.CELLS : NO_CELLS;
++    P[last + VtPrimRows.float('params')] = wrote ? base + used : 0;
++    used += wrote;
++  }
++  return out.slice(0, 4 * Math.ceil(used / 4));
++}
+diff --git a/src/photometric/volume/prims.ts b/src/photometric/volume/prims.ts
+index 9aa42fbeb..49005b347 100644
+--- a/src/photometric/volume/prims.ts
++++ b/src/photometric/volume/prims.ts
+@@ -11,6 +11,7 @@ import { MILKY_WAY } from '../milky-way';
+ import { CLOUD_ROWS } from '../physics/dust/gas-maps';
+ import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
+ import { vtCellSize, vtVoxel } from './lattice';
++import { LEAST, NO_CELLS } from './prim-cells';
+ import { packPrim, type VtTree } from './tree';
+ 
+ type V3 = [number, number, number];
+@@ -150,15 +151,18 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
+   };
+   const all = sorted.map((_, i) => i);
+   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(first + i, all);
+-  const total = lists.reduce((s, l) => s + (l?.length ?? 0), 0);
++  const total = lists.reduce((s, l) => s + (l?.length ?? 0) + ((l?.length ?? 0) >= LEAST ? 1 : 0), 0);
+   if (base + total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
+   const out = new Float32Array(Math.max(1, total) * VT_PRIM_FLOATS);
+   let at = 0;
+   for (let n = 0; n < tree.count; n++) {
+     const l = lists[n]; if (!l) continue;
+-    if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
+-    tree.setWord(n, VtNodeWord.prims, l.length ? (((at + base) & 0xfffff) | (l.length << 20)) >>> 0 : 0);
++    // One more after the last, for where its finer lists are (scene-upload.ts cellRows).
++    const more = l.length >= LEAST ? 1 : 0, count = l.length + more;
++    if (count > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
++    tree.setWord(n, VtNodeWord.prims, count ? (((at + base) & 0xfffff) | (count << 20)) >>> 0 : 0);
+     for (const i of l) { const p = i < 0 ? sums[-1 - i]! : sorted[i]!; packPrim(out, at++, p); }
++    if (more) packPrim(out, at++, { centre: [0, 0, 0], kind: NO_CELLS });
+   }
+   return out;
+ }
+diff --git a/src/photometric/volume/sample-wgsl.ts b/src/photometric/volume/sample-wgsl.ts
+index b28c8d628..7451963d8 100644
+--- a/src/photometric/volume/sample-wgsl.ts
++++ b/src/photometric/volume/sample-wgsl.ts
+@@ -6,13 +6,14 @@ import gas from '../../shaders/photometric/volume/sample/gas.wgsl?raw';
+ import bricks from '../../shaders/photometric/volume/sample/bricks.wgsl?raw';
+ import halo from '../../shaders/photometric/volume/sample/halo.wgsl?raw';
+ import cursor from '../../shaders/photometric/volume/sample/cursor.wgsl?raw';
++import near from '../../shaders/photometric/volume/sample/near.wgsl?raw';
+ import glow from '../../shaders/photometric/volume/sample/glow.wgsl?raw';
+ import dense from '../../shaders/photometric/volume/sample/dense.wgsl?raw';
+ import sample from '../../shaders/photometric/volume/sample/sample.wgsl?raw';
+ import columns from '../../shaders/photometric/volume/sample/columns.wgsl?raw';
+ import bounds from '../../shaders/photometric/volume/sample/bounds.wgsl?raw';
+ 
+-const PARTS: Readonly<Record<string, string>> = { types, system, gas, bricks, halo, cursor, glow, dense, sample, columns, bounds };
++const PARTS: Readonly<Record<string, string>> = { types, system, gas, bricks, halo, cursor, near, glow, dense, sample, columns, bounds };
+ export const SAMPLE_WGSL = [...list.matchAll(/^\/\/ #import \.\/sample\/(\w+)\.wgsl$/gm)].map(m => {
+   const part = PARTS[m[1]!];
+   if (part === undefined) throw new Error(`vt-sample.wgsl lists a part that sample-wgsl.ts does not have: ${m[1]}`);
+diff --git a/src/photometric/volume/table-rows.ts b/src/photometric/volume/table-rows.ts
+index 8876eb0f9..b75cc47e1 100644
+--- a/src/photometric/volume/table-rows.ts
++++ b/src/photometric/volume/table-rows.ts
+@@ -14,4 +14,6 @@ export const eyeRow = (i: number) => EYE + VT_EYE_ROWS * i;
+ export const gasRow = (i: number) => GAS + VT_GAS_BLOCK_ROWS * i;
+ /** For all galaxies together. */
+ export const HII_ROW = HII, SHELL_ROW = SHELL, PN_ROW = PN;
+-export const TABLE_ROWS = PN + PN_TABLE_ROWS;
++/** After all others: the finer lists of the nodes' prims (prim-cells.ts), four numbers a row. A node that finds no room is tried whole. */
++export const CELL_ROW = PN + PN_TABLE_ROWS, CELL_ROWS = 32768;
++export const TABLE_ROWS = CELL_ROW + CELL_ROWS;
+diff --git a/src/shaders/photometric/march/tiles.wgsl b/src/shaders/photometric/march/tiles.wgsl
+index 80cfed12c..dde8e2c40 100644
+--- a/src/shaders/photometric/march/tiles.wgsl
++++ b/src/shaders/photometric/march/tiles.wgsl
+@@ -133,10 +133,12 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
+ // Exact conservative ray-vs-prim test for classification (zero false negatives).
+ // Checks cavity cylinder (2*a + shell) and exact ellipsoid qq <= 30 for clouds/clusters.
+ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> bool {
+-  let pr = vt_prim_range(node_idx);
+-  if (pr.y == 0u) { return false; }
+-  for (var i = 0u; i < pr.y; i++) {
+-    let q = vt_prims_buf[pr.x + i];
++  if (vt_nodes[node_idx].prims == 0u) { return false; }
++  vt_near_whole = 0u;
++  _ = vt_near_node(0u, node_idx, 0u, ol, dl, t0, t1, (fp0 + fp_rate * max(t1, 0.0)) * lw);
++  let count = vt_near_n(0u);
++  for (var i = 0u; i < count; i++) {
++    let q = vt_prims_buf[vt_near(0u, i)];
+     let kind = q.kind_flags & 0xFFu;
+     // #flow if (kind == VT_PRIM_FLOW) { if (fl_crosses(u32(q.params.x), t0, t1)) { return true; } continue; }
+     if (kind == VT_PRIM_CAVITY) {
+diff --git a/src/shaders/photometric/volume/gather.wgsl b/src/shaders/photometric/volume/gather.wgsl
+index 1dd1cfbe6..4fae6a3ba 100644
+--- a/src/shaders/photometric/volume/gather.wgsl
++++ b/src/shaders/photometric/volume/gather.wgsl
+@@ -64,17 +64,17 @@ fn gk_add(c: GkCloud) {
+   gk_at[i] = c;
+   gk_n = n + 1u;
+ }
+-// The clouds a span's gas is drawn from.
++// The clouds a span's gas is drawn from. After vt_prims_march, which collects what is near.
+ fn gk_begin(s: VtSpan, ray: VtRay) {
+   gk_n = 0u;
+-  let pr = vt_prim_range(s.node[0]);
+-  if (pr.y == 0u) { return; }
++  let count = vt_near_n(0u);
++  if (count == 0u) { return; }
+   let sys = s.sys[0];
+   let ol = vt_to_local(sys, ray.o);
+   let dl = vt_dir_to_local(sys, ray.d);
+   let dd = max(dot(dl, dl), 1e-30);
+-  for (var i = 0u; i < pr.y; i++) {
+-    let q = vt_prims_buf[pr.x + i];
++  for (var i = 0u; i < count; i++) {
++    let q = vt_prims_buf[vt_near(0u, i)];
+     if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
+     let seat = vt_hii_seat(q);
+     if (seat.share <= 0.0) { continue; }
+diff --git a/src/shaders/photometric/volume/hii-march.wgsl b/src/shaders/photometric/volume/hii-march.wgsl
+index cc6b1c2e7..a98021be4 100644
+--- a/src/shaders/photometric/volume/hii-march.wgsl
++++ b/src/shaders/photometric/volume/hii-march.wgsl
+@@ -40,20 +40,20 @@ fn hii_reach(row: u32) -> f32 {
+   return max(hii_own(row), select(0.0, length(vt_tables[row + HII_GIANT].xyz) + more.y, more.x > 0.0));
+ }
+ 
+-// Regions this span meets, clipped to it.
++// Regions this span meets, clipped to it. After vt_prims_march, which collects what is near.
+ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
+   hii_n = 0u;
+   hs_on = false;
+   hs_t = vec2f(1e30, -1e30);
+   for (var k = 0u; k < s.n; k++) {
+-    let pr = vt_prim_range(s.node[k]);
+-    if (pr.y == 0u) { continue; }
++    let count = vt_near_n(k);
++    if (count == 0u) { continue; }
+     let sys = s.sys[k];
+     let ol = vt_to_local(sys, ray.o);
+     let dl = vt_dir_to_local(sys, ray.d);
+     let lw = vt_local_per_world(sys);
+-    for (var i = 0u; i < pr.y; i++) {
+-      let q = vt_prims_buf[pr.x + i];
++    for (var i = 0u; i < count; i++) {
++      let q = vt_prims_buf[vt_near(k, i)];
+       if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
+       let seat = vt_hii_seat(q);
+       if (seat.share <= 0.0) { continue; }
+diff --git a/src/shaders/photometric/volume/sample/glow.wgsl b/src/shaders/photometric/volume/sample/glow.wgsl
+index edd92c028..df478fef0 100644
+--- a/src/shaders/photometric/volume/sample/glow.wgsl
++++ b/src/shaders/photometric/volume/sample/glow.wgsl
+@@ -232,23 +232,25 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
+   (*hits).glows = 0u;
+   (*hits).nebs = 0u;
+   // #place prims_begin
++  vt_near_begin(s, ray);
+   for (var k = 0u; k < s.n; k++) {
+-    let pr = vt_prim_range(s.node[k]);
+-    if (pr.y == 0u) { continue; }
++    let count = vt_near_n(k);
++    if (count == 0u) { continue; }
+     let sys = s.sys[k];
+     vt_load(sys);
+     let lw = vt_local_per_world(sys);
+     let ol = vt_to_local(sys, ray.o);
+     let dl = vt_dir_to_local(sys, ray.d);
+-    for (var i = 0u; i < pr.y; i++) {
+-      let q = vt_prims_buf[pr.x + i];
++    for (var i = 0u; i < count; i++) {
++      let at_prim = vt_near(k, i);
++      let q = vt_prims_buf[at_prim];
+       let kind = q.kind_flags & 0xFFu;
+       if (kind == VT_PRIM_HII) {
+-        vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
++        vt_hii_glow(hits, s, sys, q, at_prim, ol - q.centre, dl, ray, lw);
+         continue;
+       }
+       if (kind == VT_PRIM_SUM) {
+-        vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
++        vt_sum_glow(hits, s, q.params, q.rows[1].y, at_prim, ol - q.centre, dl, ray, lw);
+         continue;
+       }
+       // #place prim_glow
+diff --git a/src/shaders/photometric/volume/sample/near.wgsl b/src/shaders/photometric/volume/sample/near.wgsl
+new file mode 100644
+index 000000000..cf94eeaf2
+--- /dev/null
++++ b/src/shaders/photometric/volume/sample/near.wgsl
+@@ -0,0 +1,95 @@
++// What a ray can meet of a node's prims. Part of vt-sample.wgsl; the lists: photometric/volume/prim-cells.ts, whose cellWalk is this walk.
++// A node is some hundred pixels wide where it is read, and every ray through it would try all of its prims, once for the glow, once for the regions, once
++// for clouds' gas. Its box is cut into cells with a list each. One walk through them collects what is within reach, and those three read that.
++// A prim is taken in the cell where the ray passes nearest to its centre, so it comes once; and they stand in the order of the node's list.
++const VT_CELLS: i32 = 8;
++const VT_NEAR: u32 = 64u;
++var<private> vt_near_at: array<u32, 64>;
++// By galaxy of the span: its first and how many. Whole: they are the node's own list, not vt_near_at.
++var<private> vt_near_run: array<vec2u, 4>;
++var<private> vt_near_whole: u32;
++fn vt_near_n(k: u32) -> u32 { return vt_near_run[k].y; }
++fn vt_near(k: u32, i: u32) -> u32 {
++  let j = vt_near_run[k].x + i;
++  if ((vt_near_whole & (1u << k)) != 0u) { return j; }
++  return vt_near_at[j];
++}
++fn vt_cell_word(at: u32) -> u32 { return u32(vt_tables[at / 4u][at % 4u]); }
++// Collect for one node into place k, after the first `held` of vt_near_at: o, d in its galaxy's units, fp the widest pixel there. Returns how many are held
++// then. Where the lists do not hold (none, wider pixels than they were made for, more than there is room for) the whole list stands.
++fn vt_near_node(k: u32, n: u32, held: u32, o: vec3f, d: vec3f, t0: f32, t1: f32, fp: f32) -> u32 {
++  let pr = vt_prim_range(n);
++  vt_near_run[k] = pr;
++  vt_near_whole |= 1u << k;
++  if (pr.y == 0u) { return held; }
++  let last = vt_prims_buf[pr.x + pr.y - 1u];
++  if ((last.kind_flags & 0xFFu) != VT_PRIM_CELLS) { return held; }
++  vt_near_run[k].y = pr.y - 1u;
++  let node = vt_nodes[n];
++  let e = vt_edge(vt_node_level(node));
++  let widest = e / f32(VT_INTERIOR);
++  if (fp > widest) { return held; }
++  let dd = max(dot(d, d), 1e-30);
++  let c = e / f32(VT_CELLS);
++  let lo = vt_box_lo(node);
++  let base = u32(last.params.x);
++  let lists = base + u32(VT_CELLS * VT_CELLS * VT_CELLS) + 1u;
++  let step = select(vec3i(-1), vec3i(1), d >= vec3f(0.0));
++  let still = abs(d) < vec3f(1e-30);
++  var cell = clamp(vec3i(floor((o - lo + d * t0) / c)), vec3i(0), vec3i(VT_CELLS - 1));
++  var count = held;
++  var ta = t0;
++  for (var it = 0; it < 3 * VT_CELLS; it++) {
++    let far = select((lo + c * vec3f(cell + max(step, vec3i(0))) - o) / select(d, vec3f(1e-30), still), vec3f(1e30), still);
++    let axis = select(select(2u, 1u, far.y <= far.z), 0u, far.x <= far.y && far.x <= far.z);
++    let next = cell[axis] + step[axis];
++    let end = far[axis] >= t1 || next < 0 || next >= VT_CELLS;
++    let tb = select(max(far[axis], ta), t1, end);
++    let at = base + u32(cell.x + VT_CELLS * (cell.y + VT_CELLS * cell.z));
++    let to = vt_cell_word(at + 1u);
++    for (var j = vt_cell_word(at); j < to; j++) {
++      let i = vt_cell_word(lists + j);
++      let q = vt_prims_buf[i];
++      let oc = o - q.centre;
++      let near = clamp(-dot(oc, d) / dd, t0, t1);
++      if (near < ta || (near >= tb && !end)) { continue; }
++      let kind = q.kind_flags & 0xFFu;
++      // These carry how far they reach; a little more, for the rounding of the centre.
++      if (kind == VT_PRIM_HII || kind == VT_PRIM_SHELL || kind == VT_PRIM_SUM) {
++        let by = oc + near * d;
++        var reach = q.params.z;
++        // A region's light spreads over pixels, past its attach radius.
++        if (kind == VT_PRIM_HII) { reach = max(reach, sqrt(30.0 * (max(q.params2.x, q.params2.y) + 0.25 * widest * widest))); }
++        let r = 1.0001 * reach + 1e-5 * e;
++        if (dot(by, by) > r * r) { continue; }
++      }
++      if (count >= VT_NEAR) { return held; }
++      // In the order of the node's list: lights that share an entry of the glow (vt_glow_add) add up the same way as from the whole list.
++      var place = count;
++      while (place > held) {
++        let before: u32 = vt_near_at[place - 1u];
++        if (before <= i) { break; }
++        vt_near_at[place] = before;
++        place -= 1u;
++      }
++      vt_near_at[place] = i;
++      count += 1u;
++    }
++    if (end) { break; }
++    cell[axis] = next;
++    ta = tb;
++  }
++  vt_near_run[k] = vec2u(held, count - held);
++  vt_near_whole &= ~(1u << k);
++  return count;
++}
++// Collect for this span.
++fn vt_near_begin(s: VtSpan, ray: VtRay) {
++  vt_near_whole = 0u;
++  var n = 0u;
++  for (var k = 0u; k < s.n; k++) {
++    let sys = s.sys[k];
++    let fp = (ray.fp0 + ray.fp_rate * max(s.t1, 0.0)) * vt_local_per_world(sys);
++    n = vt_near_node(k, s.node[k], n, vt_to_local(sys, ray.o), vt_dir_to_local(sys, ray.d), s.t0, s.t1, fp);
++  }
++}
+diff --git a/src/shaders/photometric/volume/sample/types.wgsl b/src/shaders/photometric/volume/sample/types.wgsl
+index 5984d725f..dd23cd74f 100644
+--- a/src/shaders/photometric/volume/sample/types.wgsl
++++ b/src/shaders/photometric/volume/sample/types.wgsl
+@@ -57,3 +57,4 @@ const VT_PRIM_CLUSTER: u32 = 4u;
+ const VT_PRIM_SHELL: u32 = 7u;
+ const VT_PRIM_PN: u32 = 8u;
+ const VT_PRIM_STUDY: u32 = 9u;
++const VT_PRIM_CELLS: u32 = 10u;
+diff --git a/src/shaders/photometric/volume/vt-sample.wgsl b/src/shaders/photometric/volume/vt-sample.wgsl
+index e989c21d0..a2f1453d1 100644
+--- a/src/shaders/photometric/volume/vt-sample.wgsl
++++ b/src/shaders/photometric/volume/vt-sample.wgsl
+@@ -27,6 +27,7 @@
+ // #import ./sample/bricks.wgsl
+ // #import ./sample/halo.wgsl
+ // #import ./sample/cursor.wgsl
++// #import ./sample/near.wgsl
+ // #import ./sample/glow.wgsl
+ // #import ./sample/dense.wgsl
+ // #import ./sample/sample.wgsl
+diff --git a/tests/unit/prim-cells.test.ts b/tests/unit/prim-cells.test.ts
+new file mode 100644
+index 000000000..6c178c1c5
+--- /dev/null
++++ b/tests/unit/prim-cells.test.ts
+@@ -0,0 +1,99 @@
++// Finer lists inside a node: a ray meets the same prims as with the whole list, each once, and looks at far fewer.
++import { expect, it } from 'vitest';
++import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from '../../src/photometric/volume/layout';
++import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
++import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
++import types from '../../src/shaders/photometric/volume/sample/types.wgsl?raw';
++import halo from '../../src/shaders/photometric/volume/sample/halo.wgsl?raw';
++import near from '../../src/shaders/photometric/volume/sample/near.wgsl?raw';
++import { CELLS, cellLists, cellRows, cellWalk, LEAST, primReach } from '../../src/photometric/volume/prim-cells';
++import { sumRecord } from '../../src/photometric/volume/prims';
++import { vtVoxel } from '../../src/photometric/volume/lattice';
++import { packPrim, VtTree } from '../../src/photometric/volume/tree';
++
++let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, V = (s: number) => [0, 1, 2].map(() => (rnd() - .5) * s) as [number, number, number];
++function stage(n: number) {
++  const tree = new VtTree(); tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-.8, -.8, -.8], aabbHi: [.8, .8, .8], rootLevel: 0, maxLevel: 4, kpcPerUnit: 1, tableRow: 0, eyeRow: 0 });
++  const node = tree.roots[0]!.first, { lo, edge } = tree.box(node), P = new Float32Array(n * VT_PRIM_FLOATS);
++  for (let i = 0; i < n; i++) {
++    const kind = [VtPrimKind.HII, VtPrimKind.SHELL, VtPrimKind.SUM, VtPrimKind.CLOUD, VtPrimKind.CLUSTER, VtPrimKind.PN, VtPrimKind.CAVITY][i ? i % 6 : 6]!, r = .002 + .06 * rnd() ** 3, s = [r / 3, r / 8, r / 5];
++    packPrim(P, i, { kind, centre: lo.map(x => x + edge * (1.2 * rnd() - .1)) as [number, number, number], rows: [[1 / s[0]!, 0, 0], [0, 1 / s[1]!, 0], [0, 0, 1 / s[2]!]], params: kind === VtPrimKind.SUM ? [r * r / 30, r * r / 60, Math.sqrt(30 * (r * r / 30 + .25 * (edge / 16) ** 2)), 1] : [r, r, r, 0], params2: [r * r / 20, r * r / 90, 0, 0] });
++  }
++  // The record after the last is the node's own (cellRows).
++  tree.setWord(node, VtNodeWord.prims, (n + 1) << 20);
++  return { tree, node, lo, edge, P };
++}
++
++it('meets every prim within its reach once, and none is lost, from any side and from inside', () => {
++  const { tree, node, lo, edge, P } = stage(400), fp = .002, out = new Float32Array(200000), used = cellLists(tree, node, P, fp, out, 100);
++  expect(used).toBeGreaterThan(CELLS ** 3);
++  let looked = 0, whole = 0, hits = 0;
++  for (let k = 0; k < 4000; k++) {
++    const inside = k % 4 === 0, to = lo.map(x => x + edge * rnd()), from = inside ? lo.map(x => x + edge * rnd()) : to.map((x, i) => x + V(6)[i]!), d = k % 7 ? to.map((x, i) => x - from[i]!) : [0, 0, k % 2 ? 1 : -1];
++    let t0 = 0, t1 = Infinity; for (let a = 0; a < 3; a++) { if (Math.abs(d[a]!) < 1e-30) { if (from[a]! < lo[a]! || from[a]! > lo[a]! + edge) t1 = -1; continue; } const p = (lo[a]! - from[a]!) / d[a]!, q = (lo[a]! + edge - from[a]!) / d[a]!; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
++    if (!(t1 > t0)) continue;
++    const seen = { tries: 0 }, got = [...cellWalk(tree, node, P, out, 100, from, d, t0, t1, seen)], dd = d.reduce((s, x) => s + x * x, 0); looked += seen.tries; whole += 400;
++    expect(new Set(got).size).toBe(got.length);
++    for (let i = 0; i < 400; i++) { const c = [0, 1, 2].map(a => P[i * VT_PRIM_FLOATS + a]!), t = Math.min(t1, Math.max(t0, -c.reduce((s, x, a) => s + (from[a]! - x) * d[a]!, 0) / dd)), off = Math.hypot(...c.map((x, a) => from[a]! + t * d[a]! - x)); if (off <= primReach(P, i, fp)) { hits++; expect(got, `ray ${k}, prim ${i}`).toContain(i); } }
++  }
++  expect(hits).toBeGreaterThan(4000); expect(looked).toBeLessThan(whole / 4);
++});
++
++it('leaves a node whole that has few, or whose lists have no room', () => {
++  const few = stage(LEAST - 1), many = stage(200);
++  expect(cellLists(few.tree, few.node, few.P, .001, new Float32Array(1e5), 0)).toBe(0);
++  const tight = new Float32Array(CELLS ** 3 + 5); expect(cellLists(many.tree, many.node, many.P, .001, tight, 0)).toBe(0); expect(tight.every(x => x === 0)).toBe(true);
++});
++
++/** The shader's own walk (sample/near.wgsl), over rays through one node: what it collected, by ray, and whether it left the whole list standing. */
++function shader(tree: VtTree, node: number, P: Float32Array, tables: Float32Array, rays: { o: number[]; d: number[]; t0: number; t1: number; fp: number }[]) {
++  const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, ''), out = new Uint32Array(80 * rays.length), input = new Float32Array(12 * rays.length); rays.forEach((r, i) => { input.set([...r.o, r.t0, ...r.d, r.t1, r.fp], 12 * i); });
++  const pick = (code: string, name: string) => { const m = new RegExp(`^(struct|fn) ${name}\\b[\\s\\S]*?^}`, 'm').exec(code); if (!m) throw Error(name); return m[0]; }, T = strip(traverse), line = (code: string, re: RegExp) => { const m = re.exec(code); if (!m) throw Error(String(re)); return m[0]; };
++  const code = [line(T, /^const VT_INTERIOR.*$/m), line(T, /^const VT_CELL0.*$/m), line(T, /^const VT_LEVEL_BIAS.*$/m), ...['VtNode', 'VtSystem', 'VtPrim'].map(n => pick(T, n)),
++    'struct VtRay { o: vec3f, d: vec3f, fp0: f32, fp_rate: f32 }\nstruct VtSpan { t0: f32, t1: f32, n: u32, sys: array<u32, 4>, node: array<u32, 4> }',
++    '@group(0) @binding(0) var<storage, read_write> out: array<u32>;\n@group(0) @binding(1) var<storage, read> rays: array<vec4f>;',
++    '@group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;\n@group(1) @binding(1) var<storage, read> vt_nodes: array<VtNode>;\n@group(1) @binding(2) var<storage, read> vt_prims_buf: array<VtPrim>;\n@group(1) @binding(3) var<storage, read> vt_tables: array<vec4f>;',
++    ...['vt_node_level', 'vt_local_per_world'].map(n => line(T, new RegExp(`^fn ${n}\\(.*$`, 'm'))), ...['vt_edge', 'vt_box_lo', 'vt_to_local', 'vt_dir_to_local'].map(n => line(T, new RegExp(`^fn ${n}\\(.*$`, 'm'))), pick(strip(halo), 'vt_prim_range'),
++    ...['HII', 'SUM', 'SHELL', 'CELLS'].map(k => line(types, new RegExp(`^const VT_PRIM_${k}: .*$`, 'm'))), near,
++    `@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
++      let a = rays[3u * id.x]; let b = rays[3u * id.x + 1u]; let c = rays[3u * id.x + 2u];
++      var s: VtSpan; s.t0 = a.w; s.t1 = b.w; s.n = 1u; s.sys[0] = 0u; s.node[0] = ${node}u;
++      vt_near_begin(s, VtRay(a.xyz, b.xyz, c.x, 0.0));
++      out[80u * id.x] = vt_near_whole; out[80u * id.x + 1u] = vt_near_n(0u);
++      if (vt_near_whole == 0u) { for (var i = 0u; i < vt_near_n(0u); i++) { out[80u * id.x + 2u + i] = vt_near(0u, i); } }
++    }`].join('\n');
++  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', rays.length, { 0: [out, input], 1: [tree.systemBuffer(), tree.nodes.slice(), P.slice(), tables] });
++  return rays.map((_, i) => ({ whole: out[80 * i]! !== 0, got: [...out.subarray(80 * i + 2, 80 * i + 2 + (out[80 * i] ? 0 : out[80 * i + 1]!))] }));
++}
++/** A node whose prims end with the record of its lists, as attachPrims leaves it, and the table with them. */
++function carded(n: number) {
++  const s = stage(n), P = new Float32Array((n + 1) * VT_PRIM_FLOATS); new Uint32Array(P.buffer).set(new Uint32Array(s.P.buffer)); packPrim(P, n, { centre: [0, 0, 0], kind: 0 });
++  const tables = new Float32Array(400000), lists = cellRows(s.tree, P, 64, 390000); tables.set(lists, 64); return { ...s, P, tables };
++}
++it('collects in the shader all that a ray can meet, each once, and says so where it cannot', () => {
++  const { tree, node, lo, edge, P, tables } = carded(300), voxel = edge / 16, rays: { o: number[]; d: number[]; t0: number; t1: number; fp: number }[] = [];
++  for (let k = 0; rays.length < 160; k++) {
++    const to = lo.map(x => x + edge * rnd()), o = k % 3 ? to.map((x, i) => x + V(4)[i]!) : lo.map(x => x + edge * rnd()), d = k % 11 ? to.map((x, i) => x - o[i]!) : [0, k % 2 ? 1 : -1, 0]; let t0 = 0, t1 = Infinity;
++    for (let a = 0; a < 3; a++) { if (!d[a]) { if (o[a]! < lo[a]! || o[a]! > lo[a]! + edge) t1 = -1; continue; } const p = (lo[a]! - o[a]!) / d[a]!, q = (lo[a]! + edge - o[a]!) / d[a]!; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
++    if (t1 > t0) rays.push({ o, d, t0, t1, fp: rays.length % 20 === 19 ? 1.5 * voxel : .4 * voxel });
++  }
++  const seen = shader(tree, node, P, tables, rays); let whole = 0, met = 0, kept = 0;
++  seen.forEach(({ whole: all, got }, r) => {
++    const { o, d, t0, t1, fp } = rays[r]!; if (all) { whole++; return; }
++    expect(fp).toBeLessThan(voxel); expect(new Set(got).size).toBe(got.length); expect(got, 'in the order of the node\'s list').toEqual([...got].sort((p, q) => p - q)); kept += got.length; const dd = d.reduce((s, x) => s + x * x, 0);
++    for (let i = 0; i < 300; i++) { const c = [0, 1, 2].map(a => P[i * VT_PRIM_FLOATS + a]!), t = Math.min(t1, Math.max(t0, -c.reduce((s, x, a) => s + (o[a]! - x) * d[a]!, 0) / dd)), off = Math.hypot(...c.map((x, a) => o[a]! + t * d[a]! - x)); if (off <= .999 * primReach(P, i, fp)) { met++; expect(got, `ray ${r}, prim ${i}`).toContain(i); } }
++  });
++  expect(rays.filter(r => r.fp > voxel).length).toBeGreaterThan(5); expect(whole).toBeGreaterThanOrEqual(rays.filter(r => r.fp > voxel).length); expect(whole).toBeLessThan(rays.length / 3);
++  expect(met).toBeGreaterThan(300); expect(kept).toBeLessThan((rays.length - whole) * 300 / 8);
++}, 60000);
++it('lets the whole list stand in the shader where there are no lists', () => {
++  const { tree, node, lo, edge, P } = carded(300), bare = P.slice(); new Uint32Array(bare.buffer)[300 * VT_PRIM_FLOATS + 3] = 0;
++  const [r] = shader(tree, node, bare, new Float32Array(1000), [{ o: lo.map(x => x + .5 * edge), d: [1, 0, 0], t0: 0, t1: .4 * edge, fp: .001 }]); expect(r!.whole).toBe(true);
++});
++
++it('is told by the engine how far a merged light reaches, for every pixel its lists are used with', () => {
++  for (const [radius, core] of [[.02, .001], [1e-4, .003], [0, 0]] as const) for (const level of [0, 3, 6]) {
++    const voxel = vtVoxel(level), light = (x: number) => ({ at: [x, 0, 0] as [number, number, number], light: [1, 2, .5, .2, 3] as [number, number, number, number, number], radius, core, from: 0, own: false }), q = sumRecord([light(0), light(.3 * voxel)], voxel), P = new Float32Array(VT_PRIM_FLOATS);
++    packPrim(P, 0, q); for (const fp of [voxel, .5 * voxel, 0]) expect(q.params![2]!).toBeGreaterThanOrEqual(primReach(P, 0, fp) * (1 - 1e-6));
++  }
++});
+diff --git a/tests/unit/vt-table-rows.test.ts b/tests/unit/vt-table-rows.test.ts
+index 84abff487..e4759252c 100644
+--- a/tests/unit/vt-table-rows.test.ts
++++ b/tests/unit/vt-table-rows.test.ts
+@@ -12,7 +12,7 @@ import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+ import { PN_TABLE_ROWS } from '../../src/photometric/volume/pn-gpu';
+ import { SHELLS_MAX } from '../../src/photometric/volume/remnants';
+ import { MAX_SYSTEMS, vtSceneVolume, type VtScene } from '../../src/photometric/volume/scene';
+-import { eyeRow, gasRow, HII_ROW, PN_ROW, SHELL_ROW, systemRow, TABLE_ROWS } from '../../src/photometric/volume/table-rows';
++import { eyeRow, gasRow, HII_ROW, CELL_ROW, CELL_ROWS, PN_ROW, SHELL_ROW, systemRow, TABLE_ROWS } from '../../src/photometric/volume/table-rows';
+ import { madeUpGpu } from './made-up-gpu';
+ 
+ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+@@ -20,7 +20,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+ 
+ it('gives every part its own rows, with none over', () => {
+   const parts = [[0, VT_FRAME_ROWS], ...range(MAX_SYSTEMS).flatMap(i => [[systemRow(i), VT_SYSTEM_ROWS], [eyeRow(i), VT_EYE_ROWS], [gasRow(i), VT_GAS_BLOCK_ROWS]]),
+-    [HII_ROW, HII_TABLE_ROWS], [SHELL_ROW, VT_SHELL_ROWS * 2 * SHELLS_MAX], [PN_ROW, PN_TABLE_ROWS]].sort((a, b) => a[0]! - b[0]!);
++    [HII_ROW, HII_TABLE_ROWS], [SHELL_ROW, VT_SHELL_ROWS * 2 * SHELLS_MAX], [PN_ROW, PN_TABLE_ROWS], [CELL_ROW, CELL_ROWS]].sort((a, b) => a[0]! - b[0]!);
+   expect(parts.reduce((end, [first, n]) => { expect(first).toBe(end); return end + n!; }, 0)).toBe(TABLE_ROWS);
+ });
+ 

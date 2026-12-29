@@ -1,15 +1,15 @@
 /**
- * Runs the first engine's mergers for our scenes once and keeps where their stars end: public/drawn/mergers.json and mergers.bin (engine/drawn/first/whole/kept.ts).
+ * Runs the first engine's mergers for our scenes once and keeps where their stars end: public/drawn/mergers.json and mergers.bin (first/whole/kept.ts).
  * node tools/drawn/run.mjs tools/drawn/keep-mergers.ts
  */
 import { writeFileSync } from 'node:fs';
-import { openedAs, pageAsk, presetOf } from '../../src/engine/drawn/first/page';
-import { runName, type KeptIndex } from '../../src/engine/drawn/first/whole/kept';
-import { CpuMergerStars } from '../../src/engine/drawn/first/whole/merger-kernel';
-import { describeMerger } from '../../src/engine/drawn/first/whole/merger-sim';
-import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
+import { openedAs, pageAsk, presetOf } from '../../src/photometric/drawn/first/page';
+import { runName, type KeptIndex } from '../../src/photometric/drawn/first/whole/kept';
+import { CpuMergerStars } from '../../src/photometric/drawn/first/whole/merger-kernel';
+import { describeMerger } from '../../src/photometric/drawn/first/whole/merger-sim';
+import { ALL_SCENARIOS } from '../../src/photometric/presets';
 import { ensureParamDefaults } from '../../src/session/defaults';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import type { ObsState } from '../../src/photometric/types';
 
 const index: KeptIndex = {}, all: number[] = [];
 for (const s of ALL_SCENARIOS) { if (presetOf(s.id) === undefined) continue; const { P } = pageAsk(ensureParamDefaults(structuredClone(s.params)), { redshiftZ: 0, ...s.obsPatch, drawn: openedAs({ mode: 'ink' }, s.id) } as ObsState)!; if (!P.merger || index[runName(P)]) continue;

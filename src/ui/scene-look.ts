@@ -1,8 +1,8 @@
 /** The camera look a scene asks for, and the one that comes back after it. */
-import { installLook } from '../engine/camera/graph/observe';
-import type { LookId } from '../engine/camera/graph/looks';
-import type { ObsState } from '../makers/galaxy/types';
-import type { SenseObs } from '../engine/camera/senses/sense';
+import { installLook } from '../graph/observe';
+import type { LookId } from '../graph/looks';
+import type { ObsState } from '../photometric/types';
+import type { SenseObs } from '../senses/sense';
 
 export interface Lent { /** Put on by a scene. */ on: LookId; /** What was in use before. */ before: ObsState }
 /**

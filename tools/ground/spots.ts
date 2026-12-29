@@ -1,11 +1,11 @@
 /**
- * Where on a globe an old piece of land may be put (src/makers/ground/kept.json, written by tests/unit/ground-kept.test.ts): dry, level ground a little over the sea, so that the air there is the air its
+ * Where on a globe an old piece of land may be put (src/ground/kept.json, written by tests/unit/ground-kept.test.ts): dry, level ground a little over the sea, so that the air there is the air its
  * record means and no sea, river or mountainside stands over it. On a globe without a sea: near the zero of its heights.
  */
-import { CELLS, faceOf, texelM } from '../../src/core/cube';
-import { groundHeight, sheet, world, type Land } from '../../src/kinds/planet/land/relief';
-import type { LivingSheet } from '../../src/kinds/planet/living/relief';
-import type { V3 } from '../../src/core/sunlight';
+import { CELLS, faceOf, texelM } from '../../src/photometric/body/land/cube';
+import { groundHeight, sheet, world, type Land } from '../../src/photometric/body/land/relief';
+import type { LivingSheet } from '../../src/photometric/body/living/relief';
+import type { V3 } from '../../src/photometric/body/light';
 
 export type At = [face: number, u: number, v: number];
 /** Ground that rises by more than this share of the way is no level spot (OURS). */

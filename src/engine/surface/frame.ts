@@ -1,13 +1,13 @@
 /** What the host works out for one picture before anything is drawn: which things, at which level, where on the screen, and their heads. No graphics card in here. */
 import type { CameraState, FlightFrames } from '../../core/camera';
-import type { BodyFrame } from '../body/body-frame';
-import type { BodyScene } from '../body/scene';
+import type { BodyFrame } from '../../photometric/body/frame';
+import type { BodyScene } from '../../photometric/body/scene';
 import type { Fields } from '../fields/index';
 import type { Seen } from '../items';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** Id of the frame that turns with a sphere's ground (engine/body/scene.ts). */
+/** Id of the frame that turns with a sphere's ground (body/scene.ts). */
 export const groundOf = (scene: BodyScene, sphere: string): string => `${scene.frame.id}/${sphere}/ground`;
 
 /** The world a thing belongs to: the one whose ground it stands on, else the nearest. */
@@ -24,7 +24,7 @@ export function restKelvin(row: number, f: BodyFrame): number {
   return Math.max(2.7, (at / 4) ** 0.25);
 }
 
-/** Colour of the ground of a sphere, by its id, at a way from its middle, on the ground's axes (kinds/planet/land/store.ts). */
+/** Colour of the ground of a sphere, by its id, at a way from its middle, on the ground's axes (land/store.ts). */
 export type SoilAt = (sphere: string, way: V3) => V3 | null;
 /** What the head of a thing says (head.ts), but for its places in the pool. */
 export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames, soilAt?: SoilAt) {

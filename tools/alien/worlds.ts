@@ -1,16 +1,16 @@
 /**
- * Which generated worlds carry which wild land (src/makers/alien/wild), and where on them it stands thickest. `node tools/fauna/run.mjs tools/alien/worlds.ts [how many systems]` counts lands over star systems of all
+ * Which generated worlds carry which wild land (src/alien/wild), and where on them it stands thickest. `node tools/fauna/run.mjs tools/alien/worlds.ts [how many systems]` counts lands over star systems of all
  * kinds of suns, with imagined life as common as it can be; `... at <system seed> <mass of its star> <world> [how many places]` looks for a place to land on one: degrees on its ground axes, by its own maps.
  */
 import { bellDraw, draw, wideChild } from '../../src/core/chain';
 import { withLife } from '../../src/universe/common';
 import { makeSystem } from '../../src/universe/systems/make';
-import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import { wet } from '../../src/kinds/planet/living/record';
-import { globeOf } from '../../src/kinds/planet/living/relief';
-import { faceOf } from '../../src/core/cube';
-import { growthOf } from '../../src/makers/flora/sites/grown';
-import { fitting, holdsAt, landOf, taken } from '../../src/makers/alien/wild/claim';
+import { livingPlanet } from '../../src/photometric/body/system';
+import { wet } from '../../src/photometric/body/living/record';
+import { globeOf } from '../../src/photometric/body/living/relief';
+import { faceOf } from '../../src/photometric/body/land/cube';
+import { growthOf } from '../../src/flora/sites/grown';
+import { fitting, holdsAt, landOf, taken } from '../../src/alien/wild/claim';
 
 const [how, a, b, c] = process.argv.slice(2), ALL = { imagined: 1, peoples: 0 };
 const about = (p: ReturnType<typeof livingPlanet>) => `${(p.past?.star ?? 0).toFixed(0)} K star, ${(p.warmth - 273.15).toFixed(0)} C, ${(p.gravity / 9.81).toFixed(2)} g, ${(p.pressure / 1e5).toFixed(1)} bar${p.still ? ', one face to its star' : ''}${(p.suns ?? 1) > 1 ? ', two suns' : ''}`;

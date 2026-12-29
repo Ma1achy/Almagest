@@ -1,5 +1,5 @@
 /**
- * Reads off the old makers what they sowed in their lands, and writes it as plans for src/makers/alien/wild (lands.json): each place is made by its own maker (src/makers/alien/places.ts), which is stopped where it would set
+ * Reads off the old makers what they sowed in their lands, and writes it as plans for src/alien/wild (lands.json): each place is made by its own maker (src/alien/places.ts), which is stopped where it would set
  * its plants out. Nothing of the old text is changed for it. `node tools/alien/lands.mjs [land]...`: without names all; with some, only those are read anew. A few minutes for all.
  */
 import { build } from 'esbuild';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), out = join(root, 'src/makers/alien/wild/lands.json');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), out = join(root, 'src/alien/wild/lands.json');
 /** Which place of the old makers shows a land, and by which view. */
 const PLACES = { limn: ['limn', 'eye'], vesper: ['vesper'], pane: ['pane'], dyad: ['dyad', 'eye'], lyre: ['lyre'], fungus: ['fungus', 'fungus'], floor: ['floor', 'floor-day'], tethra: ['tethra', 'eye'], umbra: ['umbra'], ebb: ['ebb', 'eye'], salina: ['salina', 'eye'], keel: ['keel'], halyard: ['halyard', 'eye'], mere: ['mere', 'eye'], nox: ['nox', 'eye'] };
 const hook = (path, t) => {
@@ -19,7 +19,7 @@ const hook = (path, t) => {
 };
 const dir = mkdtempSync(join(tmpdir(), 'alien-lands-')), file = join(dir, 'places.mjs');
 await build({
-  stdin: { contents: "export { alienScene, alienSoon } from './src/makers/alien/places'; export { homeOf } from './src/makers/alien/old/alien-lands/sow.ts'; export { WORLDS } from './src/makers/alien/old/alien-lands/world.ts'; export { WILD } from './src/makers/alien/old/wild-worlds/record.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { alienScene, alienSoon } from './src/alien/places'; export { homeOf } from './src/alien/old/alien-lands/sow.ts'; export { WORLDS } from './src/alien/old/alien-lands/world.ts'; export { WILD } from './src/alien/old/wild-worlds/record.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: file, logLevel: 'error', plugins: [{ name: 'engine', setup(b) {
     b.onResolve({ filter: /\?raw$/ }, a => ({ path: resolve(dirname(a.importer), a.path.replace('?raw', '')), namespace: 'raw' }));
     b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' }));

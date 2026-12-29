@@ -62,5 +62,3 @@ tmp-scratch/
 
 # Rust makers' own build folder
 src/photometric/lens/metric/core/target/
-tools/proof/*.tsv
-tools/proof/*.svg

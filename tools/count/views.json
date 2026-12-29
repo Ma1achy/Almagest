@@ -1,0 +1,247 @@
+{
+"sun26": {
+"scene": "inside",
+"camera": {
+"inclDeg": 0,
+"azDeg": 90,
+"paDeg": 0,
+"winding": 1,
+"zoom": 0.8,
+"baseScale256": 36,
+"panGal": [
+0,
+0,
+0
+],
+"mode": "fly",
+"flyPos": [
+1.7346153846153847,
+0.01537221527611949,
+0.0044
+],
+"flyQuat": [
+0.5,
+-0.5,
+0.5,
+0.5
+],
+"fovYDeg": 40,
+"flySpeed": 1.8,
+"nearClip": 0.015,
+"flyBankRad": 0,
+"freeZeroGFly": false,
+"flyVel": [
+0,
+0,
+0
+],
+"schema": 2,
+"sensorShortMm": 9.450000000000001,
+"deviceId": "ideal_space",
+"focalLength_mm": 12.981830806923092,
+"framingCrop": 1,
+"digitalZoom": 1
+},
+"obs": {
+"surveyPreset": "hst_true_halpha",
+"bandIds": [
+"hst.acs.f625w",
+"hst.acs.f555w",
+"hst.acs.f475w"
+],
+"bandWavelengthsUm": [
+0.62662,
+0.533175,
+0.470887
+],
+"bandLabels": [
+"625 nm",
+"555 nm",
+"475 nm"
+],
+"distanceMpc": 103.6917515761678,
+"redshiftZ": 0.023,
+"exposureScale": 0.2,
+"enableDust": true,
+"presentMode": 1,
+"viewSurveyMode": "mode_a",
+"provenanceFilter": -1,
+"displayGainMult": 1,
+"halphaNarrowbandWeight": 0,
+"shaderDebugMode": 0,
+"enableDeepField": false,
+"deepFieldDensity": 0.35,
+"enableForegroundStars": false,
+"spikeMode": "clean",
+"enableLensing": false,
+"einsteinRadius": 1.5,
+"lensAxisRatioQ": 0.82,
+"lensCoreRadius": 0.004,
+"lensPaDeg": 18,
+"shearGamma": 0.03,
+"shearPhiDeg": 25,
+"enableLensedSource": true,
+"sourceOffsetX": 0.02,
+"sourceOffsetY": 0.015,
+"sourceScale": 0.14,
+"sourceRedshiftZ": 1.85,
+"lensMode": "single",
+"lensLock": true,
+"cirrusStrength": 0,
+"artefactMode": "none",
+"ccdBleed": 0,
+"luptonQ": 9.2,
+"volumetricScattering": 1,
+"godRayStrength": 0.85,
+"multiScatterBoost": 1,
+"displayGamut": "srgb",
+"autoExposure": false,
+"meteringMode": "centre",
+"adaptationTimeSec": 0.85,
+"preferHdrDisplay": false,
+"motionBlurStrength": 0,
+"freezeDetectorNoise": true,
+"observerLocation": "auto",
+"enableSaturationBleed": false,
+"cameraPreset": "ideal_space",
+"exposureProgram": "Auto"
+}
+},
+"i60": {
+"scene": "face",
+"pose": {
+"orbit": {
+"incl": 60,
+"az": 90,
+"zoom": 0.8
+}
+}
+},
+"triple": {
+"scene": "triple"
+},
+"sky": {
+"scene": "inside",
+"pose": {
+"eye": [
+1.7346153846153847,
+0,
+0.0044
+],
+"look": [
+1.0,
+1.2,
+0.35
+],
+"fov": 60
+}
+},
+"disc60": {
+"scene": "inside",
+"camera": {
+"inclDeg": 0,
+"azDeg": 90,
+"paDeg": 0,
+"winding": 1,
+"zoom": 0.8,
+"baseScale256": 36,
+"panGal": [
+0,
+0,
+0
+],
+"mode": "fly",
+"flyPos": [
+0.5950021486892996,
+0,
+0.021602319836087062
+],
+"flyQuat": [
+0.5,
+-0.5,
+0.5,
+0.5
+],
+"fovYDeg": 40,
+"flySpeed": 1.8,
+"nearClip": 0.015,
+"flyBankRad": 0,
+"freeZeroGFly": false,
+"flyVel": [
+0,
+0,
+0
+],
+"schema": 2,
+"sensorShortMm": 9.450000000000001,
+"deviceId": "ideal_space",
+"focalLength_mm": 12.981830806923092,
+"framingCrop": 1,
+"digitalZoom": 1
+},
+"obs": {
+"surveyPreset": "hst_true_halpha",
+"bandIds": [
+"hst.acs.f625w",
+"hst.acs.f555w",
+"hst.acs.f475w"
+],
+"bandWavelengthsUm": [
+0.62662,
+0.533175,
+0.470887
+],
+"bandLabels": [
+"625 nm",
+"555 nm",
+"475 nm"
+],
+"distanceMpc": 103.6917515761678,
+"redshiftZ": 0.023,
+"exposureScale": 0.2,
+"enableDust": true,
+"presentMode": 1,
+"viewSurveyMode": "mode_a",
+"provenanceFilter": -1,
+"displayGainMult": 1,
+"halphaNarrowbandWeight": 0,
+"shaderDebugMode": 0,
+"enableDeepField": false,
+"deepFieldDensity": 0.35,
+"enableForegroundStars": false,
+"spikeMode": "clean",
+"enableLensing": false,
+"einsteinRadius": 1.5,
+"lensAxisRatioQ": 0.82,
+"lensCoreRadius": 0.004,
+"lensPaDeg": 18,
+"shearGamma": 0.03,
+"shearPhiDeg": 25,
+"enableLensedSource": true,
+"sourceOffsetX": 0.02,
+"sourceOffsetY": 0.015,
+"sourceScale": 0.14,
+"sourceRedshiftZ": 1.85,
+"lensMode": "single",
+"lensLock": true,
+"cirrusStrength": 0,
+"artefactMode": "none",
+"ccdBleed": 0,
+"luptonQ": 9.2,
+"volumetricScattering": 1,
+"godRayStrength": 0.85,
+"multiScatterBoost": 1,
+"displayGamut": "srgb",
+"autoExposure": false,
+"meteringMode": "centre",
+"adaptationTimeSec": 0.85,
+"preferHdrDisplay": false,
+"motionBlurStrength": 0,
+"freezeDetectorNoise": true,
+"observerLocation": "auto",
+"enableSaturationBleed": false,
+"cameraPreset": "ideal_space",
+"exposureProgram": "Auto"
+}
+}
+}

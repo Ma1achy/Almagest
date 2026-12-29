@@ -1,6 +1,6 @@
 /** The last flight: flown again, or kept as a file. It comes with the engine. */
-import { DT } from './controls/hands';
-import { isFlight, read, write, type Track } from './controls/track';
+import { DT } from '../controls/hands';
+import { isFlight, read, write, type Track } from '../controls/track';
 import type { Digicam } from './digicam';
 import type { Row } from './rows';
 import * as say from './say';

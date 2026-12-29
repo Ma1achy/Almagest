@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// node tools/count/run.mjs --views a,b --out DIR [--size 1512x945] [--settle 240]. On the processor only (soft-browser.mjs).
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http'; import { tmpdir } from 'node:os'; import { dirname, extname, join, resolve } from 'node:path'; import { fileURLToPath } from 'node:url';
+import * as I from './instrument.mjs';
+const HERE = dirname(fileURLToPath(import.meta.url)), PKG = resolve(HERE, '../..'), args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args[i + 1]; }, say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const VIEWS = JSON.parse(readFileSync(opt('--jobs', join(HERE, 'views.json')), 'utf8')), names = opt('--views', Object.keys(VIEWS).join()).split(','), size = opt('--size', '1512x945').split('x').map(Number), out = resolve(opt('--out', 'out')), settle = 1000 * +opt('--settle', 300);
+mkdirSync(out, { recursive: true });
+const { build } = await import('vite'), { chromium } = await import('@playwright/test'), { softBrowser } = await import('../soft-browser.mjs');
+const tmp = mkdtempSync(join(tmpdir(), 'march-count-')), dist = join(tmp, 'dist'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }; let browser, server, failed = 0;
+const stats = { name: 'stats', enforce: 'pre', transform(code, id) { if (id.split('?')[0].endsWith('/photometric/volume/bindings.ts')) { if (!code.includes('VT_STATS_BYTES = 48')) throw Error('stats size'); return { map: null, code: code.replace('VT_STATS_BYTES = 48', `VT_STATS_BYTES = ${48 + 4 * I.OUT}`) }; } } };
+const hook = `(() => { const C = ${JSON.stringify({ KINDS: I.KINDS, PHASES: I.PHASES, TILES: I.TILES, STRIDE: I.STRIDE, CAP: I.CAP, WORDS: I.WORDS, LOGS: I.LOGS, LOG_WORDS: I.LOG_WORDS, HEAD: I.HEAD, RAY: I.RAY })}; ${I.instrument.toString()}
+  const make = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { let code = d.code; const march = /\\nfn ks_prim\\(/.test(code) && d.label === 'dust march'; if (march) { try { code = instrument(code, C); globalThis.__marchText = code; } catch (e) { console.error('INSTRUMENT ' + e.message); } } const m = make.call(this, { ...d, code }); if (march) m.getCompilationInfo().then(i => { for (const x of i.messages.slice(0, 8)) if (x.type === 'error') console.error('WGSL ' + x.lineNum + ': ' + x.message + ' | ' + code.split('\\n')[x.lineNum - 1]); console.log('[count] march text made'); }); names.set(m, d.label); return m; };
+  const names = new WeakMap(), pipe = GPUDevice.prototype.createComputePipelineAsync; const t0 = performance.now();
+  GPUDevice.prototype.createComputePipelineAsync = async function (d) { const e = d.compute.entryPoint, idle = /^cl_/.test(e) || (e === 'main' && names.get(d.compute.module) === 'dust march'), t = performance.now(); if (idle && d.layout !== 'auto') d = { ...d, compute: { entryPoint: e, module: make.call(this, { code: '@compute @workgroup_size(1) fn ' + e + '() {}' }) } }; const p = await pipe.call(this, d); const s = (performance.now() - t) / 1000; if (s > 8) console.log('[count] pipeline ' + e + ' ' + s.toFixed(0) + ' s'); return p; }; })();`;
+try {
+  if (existsSync(join(PKG, 'dist-count/index.ok')) && !args.includes('--build')) { /* kept build */ }
+  await build({ root: HERE, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(tmp, 'vite'), publicDir: join(PKG, 'public'), plugins: [stats], worker: { format: 'es' }, define: { __ALMAGEST_VERSION__: '"measure"', __ALMAGEST_BUILD_SOURCE__: '{"mode":"build","commit":null,"dirty":null}' }, resolve: { alias: [{ find: /^@engine\//, replacement: `${realpathSync(join(PKG, 'src'))}/` }] }, build: { target: 'es2022', outDir: dist, minify: false, rollupOptions: { input: join(HERE, 'page.html') } } }); say('built');
+  server = createServer((q, a) => { const f = join(dist, decodeURIComponent((q.url ?? '/').split('?')[0])); if (!f.startsWith(dist) || !extname(f) || !existsSync(f)) { a.writeHead(404).end(); return; } a.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream' }).end(readFileSync(f)); });
+  await new Promise((yes, no) => server.once('error', no).listen(0, '127.0.0.1', yes));
+  browser = await softBrowser(chromium); const page = await browser.newPage({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(0);
+  page.on('pageerror', e => say('page:', e.message.slice(0, 500))); page.on('console', m => { const t = m.text(); if (m.type() === 'error' || t.startsWith('[count]')) say(t.slice(0, 700)); });
+  await page.addInitScript(hook); await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms >= 5000 ? 36e5 : ms, ...a); });
+  await page.goto(`http://127.0.0.1:${server.address().port}/page.html`); await page.waitForFunction(() => window.marchCount); await page.evaluate(s => window.marchCount.open(...s), size);
+  for (const id of names) { say(id); const r = await page.evaluate(a => window.marchCount.view(...a), [VIEWS[id], size, settle, I.OUT]); if (r.why) { failed++; say(id, r.why); continue; }
+    const { data, ...about } = r, bytes = Buffer.concat(data.match(/.{1,32768}/g).map(s => Buffer.from(s, 'base64'))); writeFileSync(join(out, `${id}.u32`), bytes); writeFileSync(join(out, `${id}.json`), JSON.stringify(about)); say(`${id} written, settled ${r.settled}`); }
+} finally { await browser?.close().catch(() => {}); server?.close(); rmSync(tmp, { recursive: true, force: true }); }
+process.exit(failed ? 1 : 0);
