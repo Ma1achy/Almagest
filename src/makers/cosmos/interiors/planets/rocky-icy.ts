@@ -3,6 +3,7 @@ import { surfaceHeat } from '../heat';
 import { rockyLayers } from '../layers';
 import { coreState } from '../core';
 import { rockyZones } from '../shells';
+import { labelZones, splitIces } from '../ices';
 
 export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
   const surface = surfaceHeat(input);
@@ -37,10 +38,6 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
 
   for (let i = 0; i < grid.count; i++) {
     const r = grid.radiusM[i]!;
-    let zIdx = zones.findIndex(z => r >= z.innerRadiusM && r <= z.outerRadiusM + 1e-3);
-    if (zIdx < 0) zIdx = zones.length - 1;
-    grid.zoneIndex[i] = Math.max(0, zIdx);
-
     if (r <= coreRadiusM && coreRadiusM > 0) {
       const coreU = r / coreRadiusM;
       grid.warmthK[i] = centerWarmthK * (1 - 0.24 * coreU * coreU);
@@ -69,6 +66,8 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
     }
   }
   grid.warmthK[grid.count - 1] = input.surfaceWarmthK;
+  const layered = splitIces(zones, grid, input.massKg);
+  labelZones(layered, grid.radiusM, grid.zoneIndex);
 
   const heat: HeatBudget = {
     radiogenicW: radiogenicAtAgeW,
@@ -111,7 +110,7 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
     shape,
     heat,
     dynamo,
-    zones,
+    zones: layered,
     grid,
   };
 }

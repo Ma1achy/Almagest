@@ -19,6 +19,8 @@ import type {
   InsideProfile,
 } from './records';
 import { solveRockyIcyInside } from './planets/rocky-icy';
+import { solveCarbonInside } from './planets/carbon';
+import { isCarbonRich } from './planets/carbon-mix';
 import { solveStarInside } from './stars';
 import { surfaceRadiusAlong } from './surface-radius';
 
@@ -63,9 +65,7 @@ export function solveInside(input: InsideBodyInput): Result<InsideProfile, Insid
     return succeeded(solveGiantInside(clean));
   }
   const mantle = clean.layerInventories?.mantle ?? clean.elements;
-  if (mantle && mantle.C > totalMass(mantle) - mantle.C) {
-    return failed({ kind: 'material-not-in-yet', material: 'carbon' });
-  }
+  if (mantle && isCarbonRich(mantle)) return succeeded(solveCarbonInside(clean, mantle));
   return succeeded(solveRockyIcyInside(clean));
 }
 
@@ -113,6 +113,7 @@ export function insideAtDepth(
     radiusFromCenterM,
     zoneName: zone.name,
     matter: zone.matter,
+    ...zone.mineral && { mineral: zone.mineral },
     phase: zone.phase,
     convection: zone.convection,
     pressurePa: lerp(grid.pressurePa),
