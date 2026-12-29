@@ -61,7 +61,6 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
     children: () => [],
     flat(item, _, out) {
       const { of } = item, { galaxy, stars, home } = of, first = out.marks.count;
-      if (!selected.marks) out.marks.reserve(first + MOST_MARKS);
       if (item.part === 'cell') galaxy.stars!.drawCell(out, out.space(galaxy.frame), item.start, item.end);
       else {
         home.heart?.(out);

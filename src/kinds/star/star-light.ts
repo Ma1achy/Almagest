@@ -4,8 +4,8 @@
  */
 import type { JobSource } from '../../engine/jobs';
 import { atmosphere, atmosphereSteps, LAM, MU } from './atmosphere';
-import type { Bands } from '../../core/bands';
-import type { SunLaws } from '../../makers/field/sun-rows';
+import type { Bands } from '../../engine/body/frame';
+import type { SunLaws } from './sun-rows';
 
 export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number; elements?: import('../../universe/elements').Inventory }
 export interface SurfaceLight { light: Float32Array }
@@ -60,10 +60,4 @@ export function readLight(table: ArrayLike<number>, asks: readonly SurfaceAsk[],
   let j = 0; while (j < ANGLES - 2 && MU[j + 1]! <= mu) j++;
   const fm = Math.min(Math.max((mu - MU[j]!) / (MU[j + 1]! - MU[j]!), 0), 1), v = (a: number, b: number) => table[4 * (a * ANGLES + b) + channel]!;
   return (v(i, j) * (1 - fu) + v(i + 1, j) * fu) * (1 - fm) + (v(i, j + 1) * (1 - fu) + v(i + 1, j + 1) * fu) * fm;
-}
-
-export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array {
-  const t = lightTable(all, bands), n = 400;
-  for (let c = 0; c < 3; c++) { let mean = 0; for (let i = 0; i < n; i++) { const mu = (i + .5) / n; mean += 2 * mu / n * Math.exp(readLight(t, asks, kelvin, mu, c)); } const l = Math.log(mean); for (let i = c; i < t.length; i += 4) t[i]! -= l; }
-  return t;
 }

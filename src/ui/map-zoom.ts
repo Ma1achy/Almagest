@@ -1,10 +1,9 @@
 /** The map's one zoom, from a world out to its galaxy: how far the eye is says what it looks at. Plain numbers, m. */
 import { cameraEye, clearance, flyBy, type CameraState } from '../core/camera';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { convertVector } from '../core/frames';
 import { toward } from '../kinds/planet/maps/flat';
-import type { PageEngine as Engine } from './page-engine';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick } from './engine';
 import { add, between, cross, dot, facing, len, round, unit, type Pose, type Rows, type V3 } from './travel';
 
 /** Steps the arrows go by; the wheel passes through all between them. */

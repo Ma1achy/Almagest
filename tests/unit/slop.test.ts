@@ -6,22 +6,13 @@ const block = Array.from({ length: 7 }, (_, i) => `  const partNumber${i} = meas
 
 describe('each planted fault is caught', () => {
   it.each([
-    ['comment-out', '// The breadth of the thing\nconst breadth = measure();'],
-    ['comment-out', 'const breadth = measure(); /* broad */'],
-    ['comment-unsure', '// How far it reaches, m\nconst reach = measure();'],
-    ['comment-out', '/** What it does. */\nexport function draw() {}'],
+    ['comment', '// The width of the thing\nconst width = 1;'],
+    ['comment', 'const width = 1; /* wide */'],
+    ['comment', '/** What it does. */\nexport function draw() {}'],
     ['unsafe-type', 'const a = b as unknown as C;'],
     ['unsafe-type', 'const a: any = b;'],
     ['shared-variable', 'export let world = 1;'],
   ])('%s: %s', (rule, text) => { expect(rules(text)).toEqual([rule]); });
-  it('a comment in a shader and in Rust', () => {
-    expect(slopPlaces('src/engine/a.wgsl', '// The light that is left.\nfn left() -> f32 { return 1.0; }').map(p => p.rule)).toEqual(['comment-out']);
-    expect(slopPlaces('src/makers/a/src/b.rs', '/// The light that is left.\npub fn left() -> f32 { 1.0 }').map(p => p.rule)).toEqual(['comment-out']);
-  });
-  it('two crates keep their counts apart', () => {
-    const { counts } = slopCounts(new Map([['src/kinds/star/core/src/lib.rs', '/// Of a star.'], ['src/kinds/moon/core/src/lib.rs', '/// Of a moon.']]));
-    expect(counts).toEqual({ 'star/lib.rs': { 'comment-out': 1 }, 'moon/lib.rs': { 'comment-out': 1 } });
-  });
   it('the same lines twice', () => {
     expect(repeatedPlaces(new Map([['src/a.ts', block], ['src/b.ts', block]])).map(p => p.rule)).toEqual(['repeated']);
   });

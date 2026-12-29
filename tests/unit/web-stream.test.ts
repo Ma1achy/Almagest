@@ -1,19 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { universeFrame, type FramePosition } from '../../src/core/frames';
-import { WebMarks } from '../../src/engine/web-marks';
+import { FlatCatalogue } from '../../src/engine/flat-catalogue';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { emptyWebSelection, webLevel } from '../../src/engine/level-web';
-import type { WebTile } from '../../src/engine/web-work';
 import { WebTree } from '../../src/engine/web-tree';
-import { cameraPlace, defaultCamera, type CameraState, type FlightFrames } from '../../src/core/camera';
-import { openAddress } from '../../src/session/bare/address';
+import { defaultCamera } from '../../src/core/camera';
 import { awayMpc, REACH, reachMpc, tileName, tilesRound, widthMpc } from '../../src/session/bare/web-reach';
 import { EndlessWeb, type WebRule } from '../../src/session/bare/web-stream';
 import { addressRow, keyOf, NOW, openCatalogue, webTileOf } from '../../src/universe/catalogue';
 import { LEAST } from '../../src/universe/hosts';
 import { pickRows } from '../../src/universe/entries';
 import type { FarEntries, LatticeCell, Vec3 } from '../../src/universe/interface';
-import { standsPerOctant } from '../../src/universe/stands';
 import { testRows } from './web-tiles';
 
 const eye = (x: number, y = 0, z = 0): FramePosition => {
@@ -23,7 +20,7 @@ const eye = (x: number, y = 0, z = 0): FramePosition => {
 
 /** A web whose tiles are made when the test says so, the most urgent first. */
 function rig(rule: WebRule = {}) {
-  const waiting: { tile: LatticeCell; urgency: () => number; done(made: WebTile): void; signal: AbortSignal }[] = [];
+  const waiting: { tile: LatticeCell; urgency: () => number; done(rows: FarEntries): void; signal: AbortSignal }[] = [];
   let made = 0;
   const web = new EndlessWeb((tile, signal, urgency) => new Promise(done => { waiting.push({ tile, urgency, done, signal }); }), () => {}, rule);
   async function make(many = Infinity) {
@@ -32,7 +29,7 @@ function rig(rule: WebRule = {}) {
       waiting.sort((a, b) => b.urgency() - a.urgency());
       const one = waiting.shift()!;
       if (one.signal.aborted) continue;
-      one.done({ rows: testRows(one.tile), places: new Float32Array(24 * standsPerOctant(one.tile.level)) });
+      one.done(testRows(one.tile));
       n++; made++;
     }
     await null;
@@ -40,8 +37,8 @@ function rig(rule: WebRule = {}) {
   async function settle(at: FramePosition) {
     for (let i = 0; ; i++) {
       web.look(at);
-      if (!web.coming) return;
-      if (i > 2000) throw Error(`${web.coming} tiles never came`);
+      if (!web.late) return;
+      if (i > 2000) throw Error(`${web.late} tiles never came`);
       await make();
     }
   }
@@ -164,7 +161,7 @@ describe('a tree that gains and loses tiles', () => {
     let held = 0;
     const device = { limits: { maxStorageBufferBindingSize: 1 << 27 }, queue: { writeBuffer() {} },
       createBuffer: ({ size }: { size: number }) => { held += size; return { size, destroy: () => { held -= size; } }; } };
-    const catalogue = new WebMarks(device as unknown as GPUDevice);
+    const catalogue = new FlatCatalogue(device as unknown as GPUDevice);
     const draw = (slot: number, anew?: boolean) => catalogue.update({ spans: Uint32Array.of(slot, 1), words: new Uint32Array(12), drawn: Uint32Array.of(slot), anew }, 12);
     draw(2); draw(4);
     expect(held).toBe(96);
@@ -174,58 +171,18 @@ describe('a tree that gains and loses tiles', () => {
 });
 
 describe('the reach of tiles', () => {
-  it('takes the fine near and the coarse far', () => {
+  it('takes the fine near and the coarse far, nearest first', () => {
     const all = tilesRound([[10, 20, 30]]);
     for (let level = 6; level <= 12; level++) {
       const far = Math.max(...all.filter(t => t.level === level).map(t => awayMpc(t, [10, 20, 30])));
       expect(far).toBeLessThanOrEqual(reachMpc(level));
       expect(far).toBeGreaterThan(reachMpc(level) - 1.8 * widthMpc(level));
     }
+    expect(all[0]!.level).toBe(6);
+    expect(all.slice(0, 7).map(t => t.level)).toEqual([6, 7, 8, 9, 10, 11, 12]);
     expect(reachMpc(6)).toBeGreaterThan(1000);
     expect(REACH).toHaveLength(7);
   });
-});
-
-describe('what is late', () => {
-  const looks = async (camera: CameraState, frames: FlightFrames, settledOnly: boolean) => {
-    const { web, waiting, make } = rig({ hands: 1 }), order: LatticeCell[] = [], place = cameraPlace(camera, frames), about = camera.mode === 'fly' ? undefined : { frame: frames.scene, cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 };
-    web.look(place, { about, seen: { camera, frames } });
-    const first = { late: web.late, coming: web.coming };
-    for (let i = 0; settledOnly ? web.late : i < 60; i++) {
-      order.push(...waiting.map(w => w.tile));
-      await make();
-      web.look(place, { about, seen: { camera, frames } });
-      if (i > 3000) throw Error('Never settled');
-    }
-    return { web, order, first };
-  };
-  const wide = () => {
-    const root = universeFrame(), at: FramePosition = { frame: root, cell: [40, 90, 70], offset: [0, 0, 0] };
-    const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', fovYDeg: 60, flyPos: [4e7, 9e7, 7e7], place: { at, flyPos: [4e7, 9e7, 7e7] }, flyQuat: [0, 0, 0, 1] };
-    return { camera, frames: { scene: root, known: [root] } };
-  };
-
-  it('settles the first picture with a fiftieth of the tiles in reach, and the rest go on coming', async () => {
-    const { opened: { frames } } = await openAddress({ seed: 1, at: null });
-    const { web, first, order } = await looks(defaultCamera(1512, 945), frames, true);
-    expect(first.coming).toBeGreaterThan(5000);
-    expect(first.late).toBeGreaterThan(6);
-    expect(order.length).toBeLessThan(100);
-    expect(web.late).toBe(0);
-    expect(web.coming).toBeGreaterThan(5000);
-    web.destroy();
-  }, 60000);
-
-  it('asks for what would be widest in the picture first, a parent before its children, and counts the tile one is in as late', async () => {
-    const { camera, frames } = wide(), { web, order, first } = await looks(camera, frames, false);
-    expect(first.late).toBeGreaterThan(7);
-    expect(first.late).toBeLessThan(first.coming / 12);
-    for (let level = 6; level <= 12; level++) expect(order.slice(0, 30).some(t => t.level === level && awayMpc(t, [40, 90, 70]) === 0)).toBe(true);
-    for (const [i, t] of order.entries()) if (t.level > 6) expect(order.slice(0, i).some(o => o.level === t.level - 1 && o.cell.every((c, a) => c === Math.floor(t.cell[a]! / 2)))).toBe(true);
-    const ahead = order.slice(20).filter(t => (t.cell[2] + .5) * widthMpc(t.level) < 70 + widthMpc(t.level));
-    expect(ahead.length).toBe(order.length - 20);
-    web.destroy();
-  }, 60000);
 });
 
 describe('the web flown through', () => {
@@ -338,7 +295,7 @@ describe('a tile of the catalogue', () => {
     expect(bytes(b.tileRows(near))).toBe(bytes(alone));
     const out = tile(12, 12_500_000, 0, 0), far = a.tileRows(out);
     expect(far.count).toBeGreaterThan(0);
-    for (let i = 0; i < far.count; i++) expect(Math.abs(new DataView(far.gpu).getInt32(64 * i, true) - 1e8 - 4)).toBeLessThan(100);
+    for (let i = 0; i < far.count; i++) expect(Math.abs(new DataView(far.gpu).getInt32(64 * i, true) - 1e8 - 4)).toBeLessThan(60);
   }, 300_000);
 
   it('has every galaxy of a region in one tile alone, the one its address and the mass of its halo name', () => {

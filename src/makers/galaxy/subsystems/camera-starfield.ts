@@ -15,7 +15,7 @@ import {
   VOL_NPHI,
   VOL_R_MAX,
   VOL_Z,
-} from './volume-grid';
+} from '../../../engine/config';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../types';
 import {
   cameraFrame,

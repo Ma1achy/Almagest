@@ -1,7 +1,7 @@
 /** Echoes and laser distances on the graphics card (engine/camera/shaders/senses.wgsl): answers from the picture's distances, blurred by pitch, then the key over the finished picture. */
 import { retire } from '../../gpu/retired';
 import { computePipeline } from '../../gpu/pipelines';
-import type { BodyFrame } from '../../body/body-frame';
+import type { BodyFrame } from '../../body/frame';
 import { SECOND, window as cut, type Moment } from '../../../universe/clock';
 import answerWgsl from '../shaders/senses.wgsl?raw';
 import packedWgsl from '../../volume/shaders/packed-light.wgsl?raw';

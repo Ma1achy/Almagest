@@ -1,7 +1,7 @@
 /** Which of the known giants a planet is like, and what that says of its shape, its air and its light, for all that asks: its own picture (store.ts) and its rings. */
 import type { Reason } from '../../../engine/jobs';
 import { work } from '../../../engine/work';
-import type { Bands } from '../../../core/bands';
+import type { Bands } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { reflectAt, tops } from '../living/giant';
 import type { Planet } from '../living/record';
@@ -78,16 +78,4 @@ export function giantLook(s: Sphere): GiantLook {
       return (star, eye, between, z) => { const i = Math.min(Math.floor((Math.asin(z) / Math.PI + .5) * MEANS), MEANS - 1); return seen(tiles, c, map.mean[2 * i]!, map.mean[2 * i + 1]!, star, eye, between) as V3; };
     } };
   looks.set(s, { known, look }); return look;
-}
-
-export const heatOf = (p: Planet): [number, number] => [.5 * p.warmth, Math.max(1.6 * p.warmth + 400 * Number(p.warmth > 380), p.warmth + 60)];
-export const CLOSE_KM = 110;
-export function pieceNear(kind: KindName, eye: V3, pixel: number, radiusKm: number, now: string | null): string | null {
-  let best: string | null = null, least = Infinity;
-  for (const n of NEAR) {
-    if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
-
-    if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }
-  }
-  return best;
 }

@@ -5,7 +5,7 @@ import { events, sight, walk } from './events';
 import { land, pieces } from './fly';
 import { obstacles } from './clear';
 import { gazeAt, paceAt, seenFrom, span, stateAt, thrust, watch, type AnyPiece, type Burn, type Journey, type Place } from './record';
-import { arrivalOrbit, choose, MANNERS, orbitNear } from './choice';
+import { transfer, type Route } from './transfer';
 import { period, through } from './conic';
 import { rootOf, systemOf } from './worlds';
 import type { System } from './system';
@@ -58,14 +58,25 @@ function made(sys: System, s: StarSystem, start: Moment, list: AnyPiece[], kind:
 /** What happens on the way; worked out for the way one takes. */
 export function told(w: Way) { if (!w.journey.events.length) w.journey.events = events(w.sys, w.journey.pieces, walk(w.sys, w.journey.pieces)); return w.journey.events; }
 
+const KINDS = [['Direct', 20, [.35, .75], 0], ['Scenic', 60, [.8, 1.35], 0], ['Slow', 45, [1.35, 2.1], 0], ['Hohmann', 40, [.85, 1.15], 1]] as const;
 /** The ways from an orbit round `from` to one round `to`. `high`: how far the eye is from the middle of the world it leaves, m. */
 export function ways(s: StarSystem, now: Moment, from: string, high: number, to: string): Way[] {
   const first = systemOf(s, now); if (from === to || !first.worlds.has(from) || !first.worlds.has(to)) return [];
-  const A = first.get(from), B = first.get(to), q = orbitNear(first, from, high), Q = arrivalOrbit(first, to), out: Way[] = [];
-  for (const manner of MANNERS) {
-    const { name, watchS: seconds } = manner, best = choose(first, from, q, to, Q, manner);
+  const top = first.common(from, to), A = first.get(from), B = first.get(to), reach = (w: typeof A) => Math.min(w.reach, w.radius * 4e3) * .2;
+  const near = (w: typeof A, q: number) => clamp(q, first.clear(w.id) * 1.05, Math.max(first.clear(w.id) * 1.06, reach(w)));
+  const q = near(A, high), Q = near(B, (B.rings?.length ? B.rings[B.rings.length - 1]!.outer * 1.15 : B.radius * 2.6));
+  const far = (id: string, own: number) => id === top ? own : len(first.from(top, id, 0).r), r = [far(from, q), far(to, Q)] as const, mu = first.get(top).mu, half = PI * Math.sqrt(((r[0] + r[1]) / 2) ** 3 / mu);
+  // The turn after which the two stand to one another as now.
+  const rate = (id: string, own: number) => Math.sqrt(mu / far(id, own) ** 3), again = from === top || to === top ? 0 : Math.min(half * 12, 2 * PI / Math.max(1e-30, Math.abs(rate(from, q) - rate(to, Q))));
+  const lead = .12 * 2 * PI * Math.sqrt(q ** 3 / A.mu), n = cross(first.from(top, from === top ? to : from, 0).r, first.from(top, from === top ? to : from, 0).v), pole = len(n) > 0 ? unit(n) : A.pole, out: Way[] = [];
+  for (const [name, seconds, [a, b], later] of KINDS) {
+    let best: { r: Route; wait: number } | null = null;
+    for (let w = 0; w < (later && again ? 12 : 1); w++) for (let i = 0; i < 6; i++) {
+      const wait = later ? again * w / 12 : 0, T = half * (a + (b - a) * i / 5), way = transfer(first, { from: { world: from, q, pole: A.pole }, to: { world: to, q: Q, pole: B.pole }, leave: lead + wait, arrive: lead + wait + T, pole });
+      if (way && Number.isFinite(way.dv) && way.miss < 1e4 && (!best || way.dv < best.r.dv)) best = { r: way, wait };
+    }
     if (!best) continue;
-    const turn = (x: number, m: number) => 2 * PI * Math.sqrt(x ** 3 / m), list = pieces(first, best.r, best.lead, .2 * turn(Q, B.mu));
+    const turn = (x: number, m: number) => 2 * PI * Math.sqrt(x ** 3 / m), list = pieces(first, best.r, lead, .2 * turn(Q, B.mu));
     if (obstacles(first, list, { rings: true }).some(h => h.room < 0)) continue;
     const j = made(first, s, now, list, name.toLowerCase(), seconds, { world: from, how: 'orbit', height: q - A.radius }, { world: to, how: 'orbit', height: Q - B.radius }, best.r.dv), [t0, t1] = span(j);
     out.push({ name, journey: j, sys: first, watch: seconds, lasts: t1 - t0, wait: Math.max(0, best.wait) });

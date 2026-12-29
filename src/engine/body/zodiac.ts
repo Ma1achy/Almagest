@@ -10,17 +10,58 @@
 import { Places } from '../visible';
 import { AU_M, type BodyScene } from './scene';
 import { radiance } from '../../core/planck';
-import { fromEye } from './eye';
-import { viewAxes } from './frame';
-import type { BodyFrame } from './body-frame';
-import type { Bands } from '../../core/bands';
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import { fromEye, viewAxes, type BodyFrame, type Bands } from './frame';
+import type { PartLayer, TracePart } from './parts';
 import type { CameraState, FlightFrames } from '../../core/camera';
 import type { V3 } from '../../core/sunlight';
 import zodiacWgsl from './shaders/zodiac.wgsl?raw';
-import { PHASE_SUM, SUN_L, ZODI, zodiAlbedo, emissivity, zodiDensity, zodiPhase } from './zodiac-dust';
+
+/** The record of one cloud. */
+export interface SystemDust {
+  /** The star it lies about: a sphere's id. A cloud round a pair names the brighter one and sets `centre`. */
+  star: string;
+  /** Dust against the Sun's cloud: the same share of the star's light is taken at 1. Known bright ones have about 1000. */
+  level: number;
+  /** Axis of its plane, on the system's axes. */
+  pole: V3;
+  /** Middle, m on the system's axes; unset: the star. */
+  centre?: V3;
+  /** Edges, in AU for a star like the Sun: they go with the root of the star's light, as heat does. */
+  inner?: number; outer?: number;
+}
+
+/** Kelsall+1998, smooth cloud: cross-section per volume at 1 AU (per AU), its fall with radius, and its fan shape. */
+export const ZODI = { n0: 1.13e-7, alpha: 1.34, beta: 4.14, gamma: .942, mu: .189, kelvin: 286, cooling: .467,
+  /** Phase function at 1.25 um: C0 + C1 a + exp(C2 a), a the scattering angle in radians. */
+  phase: [-.942, .121, -.165] as const,
+  /** Where grains last (1500 K), and the outer edge of the model's integration. */
+  inner: (286 / 1500) ** (1 / .467), outer: 5.2 };
 export const ZODI_CLOUDS = 4, ZODI_HEAT = 32, ZODI_STEPS = 24, ZODI_HEAD = 5, ZODI_ROWS = ZODI_HEAD + ZODI_HEAT;
+const SUN_L = (6.957e8) ** 2 * 5772 ** 4;
+
+/**
+ * Share of light scattered: .204, .255 and .210 at 1.25, 2.2 and 3.5 um (Kelsall+1998); shortward of that .19 [set by the sky's own V of
+ * 23.3 mag per square second of arc at the pole of the ecliptic, 60 S10: Leinert+1998]. None in the heat.
+ */
+export function zodiAlbedo(um: number): number {
+  const at = [[.55, .19], [1.25, .204], [2.2, .255], [3.5, .21], [4.9, .05], [6, 0]] as const;
+  if (um <= at[0][0]) return at[0][1];
+  for (let i = 1; i < at.length; i++) if (um <= at[i]![0]) return at[i - 1]![1] + (at[i]![1] - at[i - 1]![1]) * (um - at[i - 1]![0]) / (at[i]![0] - at[i - 1]![0]);
+  return 0;
+}
+/** Grains some 30 um across send out less at longer waves [the DIRBE fit's emissivities, about .65 at 100 um, as a power law]. */
+const emissivity = (um: number) => Math.min(1, (30 / um) ** .35);
+
+/** Whole of the phase function over the sphere. */
+const PHASE_SUM = (() => { let s = 0; const n = 2000; for (let i = 0; i < n; i++) { const a = Math.PI * (i + .5) / n; s += phaseRaw(a) * 2 * Math.PI * Math.sin(a) * Math.PI / n; } return s; })();
+function phaseRaw(a: number) { const [c0, c1, c2] = ZODI.phase; return Math.max(0, c0 + c1 * a + Math.exp(c2 * a)); }
 export const zodiWgsl = () => zodiacWgsl.replace(/ZODI_PHASE_SUM = 0\.0;/, `ZODI_PHASE_SUM = ${PHASE_SUM.toFixed(8)};`);
+export const zodiPhase = (cos: number) => phaseRaw(Math.acos(Math.min(1, Math.max(-1, cos)))) / PHASE_SUM;
+/** Cross-section per AU at height z and in-plane radius, in units of the star's own distance scale; level 1. */
+export function zodiDensity(r: number, z: number) {
+  const zeta = Math.abs(z) / Math.max(r, 1e-9), g = zeta < ZODI.mu ? zeta * zeta / (2 * ZODI.mu) : zeta - ZODI.mu / 2;
+  return ZODI.n0 * r ** -ZODI.alpha * Math.exp(-ZODI.beta * g ** ZODI.gamma);
+}
 
 /**
  * The shader's table: a row with the number of clouds and of stars, then for each cloud its middle (AU from the eye, view axes) and

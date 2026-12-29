@@ -7,7 +7,7 @@ import { flightLabel, type Times } from '../session/flight-label';
 import { cellBounds, loadWeb, type Delivery, type Preparation } from '../session/flight-load';
 import { webCentreMpc } from '../session/flight-web';
 import { destination, universeFlight, type Route, type RouteStars } from '../session/universe-flight';
-import { keyOf, placeOf, type Sky } from '../universe/catalogue';
+import { placeOf, type Sky } from '../universe/catalogue';
 
 export async function prepareFlight(sky: Sky, width: number, height: number, fps: number, worker: string,
   nowMs: () => number,
@@ -61,7 +61,7 @@ export function flightFrames(sky: Sky, goal: Route, stars: RouteStars, width: nu
       }
       const row = { ...label, name: label.address && names.get(label.address), cells: count, galaxies: loading?.total ?? 0 };
       const boxes = step.view === 'tree levels' || step.view === 'web cells' ? cells.slice(0, count) : undefined;
-      return { ...flightFrame(goal, step, width, height), row, field, boxes, galaxyKey: step.galaxy && keyOf(step.galaxy.record.address), webLevels: { ...levels }, galaxies: row.galaxies,
+      return { ...flightFrame(goal, step, width, height), row, field, boxes, webLevels: { ...levels }, galaxies: row.galaxies,
         deliveries: step.stage === 'load' && count ? loads.slice(loaded(step.frame - 1), count) : undefined };
     },
   };

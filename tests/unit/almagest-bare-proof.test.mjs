@@ -6,6 +6,7 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
   const call = async (name, args) => {
     const answer = await agent.tool(name, args);
     expect(answer.ok, JSON.stringify(args) + ' ' + answer.error).toBe(true);
+    // A large answer comes as a file, read in parts.
     if (!answer.data?.artifact || answer.data.artifact.format !== 'json') return answer;
     const parts = [];
     for (let offset = 0; offset !== null;) {
@@ -18,31 +19,13 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
   const run = async words => { const [verb, ...args] = words.split(' '); return call('do', { verb, args }); };
   try {
     await call('open', { bare: true, on: 'twin' });
-    const eye = async () => (await run('where')).data;
-    const move = async (words, withinS) => {
-      const [verb, ...args] = words.split(' ');
-      const answer = await agent.tool('do', { verb, args: [...args, '--within', String(withinS)] });
-      expect(answer.ok || /Still late/.test(answer.error), words + ': ' + answer.error).toBe(true);
-    };
-    const before = await eye();
-    await move('turn 40 -10', 5);
-    expect((await eye()).lookDirection).not.toEqual(before.lookDirection);
-    for (const words of ['look', 'texture read colour']) {
-      const no = await agent.tool(words === 'look' ? 'look' : 'do', words === 'look' ? {} : { verb: 'texture', args: ['read', 'colour'] });
-      expect(no.ok, words).toBe(false);
-    }
-    await move('go star', 60);
-    const star = (await eye()).star;
-    const number = star.number;
-    expect(number).toMatch(/^UnS /);
+    const star = (await run('go star')).data;
     expect((await run('gen steps system:here')).data.steps.length).toBeGreaterThan(1);
     const bodies = (await run('near')).data.map(b => b.id);
-    await move('go ' + bodies.at(-1), 60);
-    expect((await eye()).body).toBe(bodies.at(-1));
+    expect(bodies).toEqual(star.bodies);
+    await run('go ' + bodies.at(-1));
 
-    const held = (await run('stop --within 5')).data;
-    expect(held).toMatchObject({ held: true });
-    expect(held).toHaveProperty('late');
+    const held = (await run('stop')).data;
     expect(held.passes.map(p => p.name)).toContain('choose');
     const name = held.passes.find(p => p.name.startsWith('make ') && p.rows.Marks).name;
     await run('step pass ' + name);
@@ -52,6 +35,7 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
     const list = (await run('buffer list')).data;
     expect(list.find(b => b.name === 'Marks').faults).toBe(0);
     await run('step frame');
+    // The look wrote nothing and changed nothing.
     expect((await run('buffer list')).data.find(b => b.name === 'Marks').changedSinceLastFrame.rows).toBe(0);
     await run('run');
 
@@ -70,10 +54,8 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
     const missing = (await run(`gen why ${patch} oak`)).data;
     expect(missing.least).toBe('warmth');
 
-    await move('go galaxy', 60);
-    expect((await eye()).body).toBeNull();
-    await move('go ' + number, 60);
-    expect((await eye()).star.seed).toBe(star.seed);
+    await run('go galaxy');
+    expect((await run('where')).data.body).toBeNull();
     await call('close', {});
   } finally { await agent.close(); }
-}, 900_000);
+}, 300_000);

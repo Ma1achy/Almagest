@@ -9,12 +9,11 @@ export const unfolded = (x: number, y: number) => unfoldedOf([x, y]) as Way;
 
 /** Shared corners once each: unit vectors, and three numbers a triangle. */
 export function ballMesh(n: number): { points: V3[]; index: Uint32Array<ArrayBuffer> } {
-  const points: V3[] = [], seen = new Map<string, number>(), cells = 8 * n;
+  const points: V3[] = [], seen = new Map<string, number>();
   const index = Uint32Array.from({ length: 60 * n * n }, (_, v) => {
-    const p = ballCorner(v, n), had = seen.get(p.map(x => Math.round(x * cells)).join());
-    if (had !== undefined) return had;
-    const at = points.push(p) - 1, [x, y, z] = p.map(c => [Math.floor(c * cells), Math.floor(c * cells) + 1]);
-    for (const a of x!) for (const b of y!) for (const c of z!) seen.set([a, b, c].join(), at);
+    const p = ballCorner(v, n), key = p.map(x => Math.round(x * 1e6)).join();
+    let at = seen.get(key);
+    if (at === undefined) { at = points.push(p) - 1; seen.set(key, at); }
     return at;
   });
   return { points, index };

@@ -10,8 +10,7 @@ import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
 import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../makers/land/noise';
 import type { V3 } from '../../../core/sunlight';
 import { A, daylight, readAt } from './globe';
-import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
-import { atOnce } from '../../../makers/galaxy/slices';
+import { DEEP_M, growing, livingSheet, type Living, type LivingSheet } from './relief';
 
 /** Width of the lattice, m, about; nodes round a tile that are looked at for water, and how far off water counts, m. */
 const TEXEL_M = 8, ROUND = 12, BANK_M = 30;
@@ -90,31 +89,16 @@ export class Causes {
     if (this.last && this.last[0] === face && this.last[1] === i && this.last[2] === j) return this.last[3];
     const k = `${face},${i},${j}`; let t = this.tiles.get(k);
     if (t) { this.last = [face, i, j, t]; this.tiles.delete(k); this.tiles.set(k, t); return t; }
-    return this.keep(face, i, j, atOnce(this.making(face, i, j)));
-  }
-  private keep(face: number, i: number, j: number, t: Tile): Tile {
-    const k = `${face},${i},${j}`;
-    this.tiles.delete(k); this.tiles.set(k, t); this.last = [face, i, j, t]; if (this.tiles.size > 24) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(k, t = this.make(face, i, j)); this.last = [face, i, j, t]; if (this.tiles.size > 24) this.tiles.delete(this.tiles.keys().next().value!);
     return t;
   }
-  *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
-    const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * 2 ** this.level, at = (u: number) => Math.floor((u + 1) * n / CELLS);
-    for (let j = at(Math.min(v0, v1)); j <= at(Math.max(v0, v1)); j++) for (let i = at(Math.min(u0, u1)); i <= at(Math.max(u0, u1)); i++) {
-      const had = this.tiles.get(`${face},${i},${j}`);
-      this.keep(face, i, j, had ?? (yield* this.making(face, i, j)));
-    }
-  }
-  private *making(face: number, i: number, j: number): Generator<undefined, Tile> {
-    const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, { sheet: s, fill, record } = livingPlaces(w, face, level, x0, y0, W, W);
-    for (let o = 0; o < W * W; o++) { fill(o); if (o % W === W - 1) yield; }
-    record();
-    const t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
+  private make(face: number, i: number, j: number): Tile {
+    const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, s = livingSheet(w, face, level, x0, y0, W, W), t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
     // source: Earth sea salt reference, 35 g/kg
     const salinity = w.planet.solution ? w.planet.solution.saltGKg / 35 : 1;
     const bank = banks(s, W, (x, y) => { const u = nodeAt(level, x0 + x), v = nodeAt(level, y0 + y), l = 1 + u * u + v * v; return [texel * Math.sqrt(1 + v * v) / l, texel * Math.sqrt(1 + u * u) / l]; });
     const h = (x: number, y: number) => s.h[y * W + x]!;
-    yield;
-    for (let b = 0; b < SIDE; b++, yield) for (let a = 0; a < SIDE; a++) {
+    for (let b = 0; b < SIDE; b++) for (let a = 0; a < SIDE; a++) {
       const X = a + ROUND, Y = b + ROUND, o = Y * W + X, k = (b * SIDE + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R), P = (c: number, e: number) => scale(direction(face, nodeAt(level, x0 + X + c), nodeAt(level, y0 + Y + e)), R);
       // The way the ground rises, from the differences along the two directions of the face, which are not square to one another.
       const along = add(P(1, 0), scale(P(-1, 0), -1)), across = add(P(0, 1), scale(P(0, -1), -1)), la = Math.hypot(...along), lb = Math.hypot(...across), p1 = (h(X + 1, Y) - h(X - 1, Y)) / la, p2 = (h(X, Y + 1) - h(X, Y - 1)) / lb, c = dot(along, across) / (la * lb), rise = add(scale(along, (p1 - c * p2) / (la * (1 - c * c))), scale(across, (p2 - c * p1) / (lb * (1 - c * c))));
