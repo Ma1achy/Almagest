@@ -3,7 +3,7 @@ import { measure } from '../../../src/ui/screen';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { fromSaved, readPlace, writePlace } from '../../../src/names/place';
-import { embedViewportMetadata } from '../../../src/engine/export';
+import { embedViewportMetadata } from '../../../src/photometric/export';
 import { PicturesPage, type Reader } from '../../../src/ui/pictures-page';
 import { GREEN } from '../../../src/ui/screen';
 import type { Picture } from '../../../src/ui/rows';

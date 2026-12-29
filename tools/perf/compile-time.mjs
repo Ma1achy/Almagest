@@ -1,5 +1,5 @@
 // How long the graphics driver takes to make a trace of the spheres: node tools/perf/compile-time.mjs [--limit seconds] [--out file] living living+thingsun ...
-// A name is a set of parts (src/engine/body/parts.ts), 'bare' the trace without any, or @file a text of one's own. Only createComputePipelineAsync is timed: nothing is
+// A name is a set of parts (src/photometric/body/parts.ts), 'bare' the trace without any, or @file a text of one's own. Only createComputePipelineAsync is timed: nothing is
 // bound and nothing submitted. Each set has a browser and a profile of its own, and its text differs from every other one's by a number that changes nothing, because the
 // system keeps compiled shaders too. Beside each a small known shader is timed: what that takes tells how loaded the machine is. `metal`: characters of the text the driver gets.
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ const server = await createServer({ root, configFile: false, envFile: false, log
 const small = salt => `@group(0) @binding(0) var<storage, read_write> v: array<vec4f>;
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) { var a = v[g.x]; for (var i = 0u; i < 24u; i++) { a = sin(a * ${salt} + cos(a.yzwx)) + sqrt(abs(a.zwxy)) * exp(-a); } v[g.x] = a; }`;
 try {
-  const { bodyTraceCode } = await server.ssrLoadModule('/src/engine/body/pass.ts'), { parts } = await server.ssrLoadModule('/tests/unit/engine/trace-parts.ts'), { fumePart } = await server.ssrLoadModule('/src/engine/body/fume.ts');
+  const { bodyTraceCode } = await server.ssrLoadModule('/src/photometric/body/pass.ts'), { parts } = await server.ssrLoadModule('/tests/unit/engine/trace-parts.ts'), { fumePart } = await server.ssrLoadModule('/src/photometric/body/fume.ts');
   const text = name => {
     if (name.startsWith('@')) return readFileSync(name.slice(1), 'utf8');
     return bodyTraceCode(name === 'bare' ? [] : name.split('+').map(id => { const p = [...parts, fumePart].find(p => p.id === id); if (!p) throw Error(`No part "${id}"`); return p; }));

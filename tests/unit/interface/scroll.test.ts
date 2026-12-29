@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { Dots, EDGE, WHITE } from '../../../src/ui/screen';
 import { png, rig } from './rig';
 
 const BRIGHT = [205, 190, 170];
@@ -30,6 +29,11 @@ it('stands inside the picture on every long page, wide, upright and low', () => 
     b.slide!(0, 1, false); const top = r.m.page!.top; r.draw(); expect(top, id).toBeGreaterThan(0); expect(r.m.page!.top, id).toBe(top);
   }
 });
+it('puts no dark ground behind letters: only the edge on two sides', () => {
+  const r = begun(); r.m.open('settings', { tab: 1 }); r.draw(); let lit = 0, dark = 0;
+  for (let y = 90; y < 330; y++) for (let x = 460; x < 660; x++) { const c = r.dots.data[y * 720 + x]!; if (!c) continue; if (c >>> 24 === 255) lit++; else dark++; }
+  expect(lit).toBeGreaterThan(1000); expect(dark).toBeLessThan(1.4 * lit);
+});
 it('keeps Find and Places at hand with a mouse and keys, the wheel lit or not', () => {
   const r = begun(); expect(zone(r, 'tool-find')).toBeDefined(); expect(zone(r, 'tool-places')).toBeDefined(); shot(r, 'rest');
   r.m.ring = false; r.m.touch(); expect(zone(r, 'tool-find')).toBeDefined(); expect(zone(r, 'tool-measure')).toBeUndefined(); shot(r, 'signs'); r.press('tool-places'); expect(r.m.page?.id).toBe('places');
@@ -42,10 +46,4 @@ it('looks about without a press in flight: the pointer is caught, let go for a p
   r.m.open('find'); expect(r.m.pointed).toBe(true); expect(r.m.steers).toBe(false); r.m.esc(); expect(r.m.steers).toBe(true);
   r.m.hands.use('touch'); r.m.catchPointer(); expect(asked).toEqual([true]);
   r.m.hands.use('mouse'); r.m.turn('orbit'); expect(asked).toEqual([true, false]); expect(r.m.steers).toBe(false);
-});
-it('has the edge of the approved drawings: one dot all round, nearly black, and behind it a shade that ends within six more', () => {
-  const d = new Dots(60, 40), at = (x: number, y: number) => d.data[y * 60 + x]!; d.glow = 0; d.rect(30, 20, 1, 1, WHITE); d.finish();
-  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]] as const) expect(at(30 + a, 20 + b)).toBe(EDGE);
-  const s = [2, 3, 4, 5, 6, 7].map(k => at(30 + k, 20) >>> 24); expect(s[0]).toBeGreaterThan(0); expect(s[0]).toBeLessThan(120); for (let i = 1; i < s.length; i++) expect(s[i]!).toBeLessThanOrEqual(s[i - 1]!); expect(at(39, 20)).toBe(0);
-  d.clear(); expect(d.data.every(c => c === 0)).toBe(true);
 });

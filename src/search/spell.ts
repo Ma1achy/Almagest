@@ -1,3 +1,5 @@
+/** Words that were nearly typed right. A word that is known stays as it is; a short one has to be right. */
+/** Steps from one word to the other: a letter more, less, other, or two that changed places. Stops counting past `most`. */
 export function apart(a: string, b: string, most: number): number {
   if (Math.abs(a.length - b.length) > most) return most + 1;
   let before: number[] = [], row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -13,7 +15,9 @@ export function apart(a: string, b: string, most: number): number {
   }
   return row[b.length]!;
 }
+/** Mistakes that are forgiven in a word of this length. */
 export const forgiven = (n: number) => n < 4 ? 0 : n < 8 ? 1 : 2;
+/** The known word that was meant, or the word itself. Of several as near, none: that would be a guess. */
 export function meant(word: string, known: ReadonlySet<string>): string {
   if (known.has(word)) return word;
   let best = word, least = forgiven(word.length) + 1, twice = false;

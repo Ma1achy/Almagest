@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { darkKey, darkSettings } from '../../../src/engine/camera/observe/dark-matter-look';
-import { KEY_WIDTH, keyDots, keyLength, keyZoom, type Key } from '../../../src/engine/camera/observe/key';
-import { numbersKey, numbersSettings, NUMBERS } from '../../../src/engine/camera/observe/numbers';
-import { senseKey } from '../../../src/engine/camera/senses/legend';
+import { darkKey, darkSettings } from '../../../src/photometric/observe/dark-matter-look';
+import { KEY_WIDTH, keyDots, keyLength, keyZoom, type Key } from '../../../src/photometric/observe/key';
+import { numbersKey, numbersSettings, NUMBERS } from '../../../src/photometric/observe/numbers';
+import { senseKey } from '../../../src/senses/legend';
 import { measure } from '../../../src/ui/screen';
 import { png } from './rig';
 

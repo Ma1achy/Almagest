@@ -1,21 +1,21 @@
 /**
  * Towns beside their own program (cloud/settlements d2f53bc62, run on the same land on 25 December 2026): the old camera, and of every stuff as many triangles. A region takes minutes to grow and a view a minute to build:
- * TOWNS=all tries every one, TOWNS=name,name those. TOWN_NETS=1 writes what is kept of them, src/makers/made/works/towns.json and src/makers/made/towns/nets.bin; TOWN_FROM=file: the cameras the old program stood at.
+ * TOWNS=all tries every one, TOWNS=name,name those. TOWN_NETS=1 writes what is kept of them, src/made/works/towns.json and src/made/towns/nets.bin; TOWN_FROM=file: the cameras the old program stood at.
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { SETTINGS } from '../../../src/makers/made/old/settlements/land.ts';
-import { Stage } from '../../../src/makers/made/old/settlements/stage.ts';
-import { VIEWS } from '../../../src/makers/made/old/settlements/views.ts';
-import { packGrid } from '../../../src/makers/made/towns/grid';
-import { told, untold } from '../../../src/makers/made/towns/told';
-import { quiet } from '../../../src/makers/made/works/family';
-import { NETS, grown, towns } from '../../../src/makers/made/works/towns';
-import type { V3 } from '../../../src/makers/craft/laid/scene';
+import { SETTINGS } from '../../../src/made/old/settlements/land.ts';
+import { Stage } from '../../../src/made/old/settlements/stage.ts';
+import { VIEWS } from '../../../src/made/old/settlements/views.ts';
+import { packGrid } from '../../../src/made/towns/grid';
+import { told, untold } from '../../../src/made/towns/told';
+import { quiet } from '../../../src/made/works/family';
+import { NETS, grown, towns } from '../../../src/made/works/towns';
+import type { V3 } from '../../../src/craft/laid/scene';
 
 type Shot = { eye: V3; to: [number, number]; fov: number };
 const views = VIEWS as unknown as Record<string, { land: string; year: number; shot(t: unknown, s: unknown): Shot }>, ask = process.env.TOWNS, old: Record<string, { eye: V3; by: Record<string, number> }> = existsSync(new URL('./towns.json', import.meta.url)) ? JSON.parse(readFileSync(new URL('./towns.json', import.meta.url), 'utf8')) : {};
-const at = (p: string) => new URL(`../../../src/makers/made/${p}`, import.meta.url);
+const at = (p: string) => new URL(`../../../src/made/${p}`, import.meta.url);
 type Built = { mats: Map<string, number>; mesh: { nt: number; m: ArrayLike<number> }[] };
 const count = (sc: Built) => { const names = new Map([...sc.mats].map(([k, i]) => [i, k])), by: Record<string, number> = {}; for (const m of sc.mesh) for (let i = 0; i < m.nt; i++) { const k = names.get(m.m[i]!)!; by[k] = (by[k] ?? 0) + 1; } return by; };
 
