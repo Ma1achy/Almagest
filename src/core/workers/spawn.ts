@@ -18,8 +18,8 @@ export function spawn<W extends WorkerErrors = Worker>(name: string, make: () =>
   const worker = make();
   worker.onerror = worker.onmessageerror = (e: Event) => {
     e.preventDefault?.();
-    const why = (e as Partial<ErrorEvent>).message || (e.type === 'messageerror' ? 'an answer that cannot be read' : 'the script did not start');
-    noteFault(`Worker '${name}': ${why}`); failed(why);
+    const { message, filename, lineno } = e as Partial<ErrorEvent>, why = message || (e.type === 'messageerror' ? 'an answer that cannot be read' : 'the script did not start');
+    noteFault(`Worker '${name}': ${why}`, filename && `${filename}:${lineno}`); failed(why);
   };
   return worker;
 }

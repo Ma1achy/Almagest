@@ -35,13 +35,17 @@ def find(img):
         out = []
     return None
 
+# The video softens single pixels, so a dot is the mean of its middle.
+MIDDLE = (.25, .5, .75)
 def read(img, place, at, count):
     top, left, dot = place; value = 0
     for k in range(count):
         x0 = left + (len(F) + (at + k) * COLS) * dot; y0 = top + 2 * dot
-        ys = (y0 + (np.arange(7) + .5) * dot).astype(int); xs = (x0 + (np.arange(COLS - 1) + .5) * dot).astype(int)
+        across = [((np.arange(n) + part) * dot).astype(int)[:, None] for n in (7, COLS - 1) for part in MIDDLE]
+        ys = int(y0) + np.hstack(across[:len(MIDDLE)]).ravel(); xs = int(x0) + np.hstack(across[len(MIDDLE):]).ravel()
         if ys[-1] >= img.shape[0] or xs[-1] >= W: return None
-        seen = (img[np.ix_(ys, xs)] > 128) + 0.; wrong = np.abs(glyphs - seen).sum((1, 2)); d = int(wrong.argmin())
+        dots = img[np.ix_(ys, xs)].reshape(7, len(MIDDLE), COLS - 1, len(MIDDLE)).mean((1, 3))
+        seen = (dots > 128) + 0.; wrong = np.abs(glyphs - seen).sum((1, 2)); d = int(wrong.argmin())
         if wrong[d]: return None
         value = value * 10 + d
     return value

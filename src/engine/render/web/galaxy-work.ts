@@ -6,11 +6,11 @@ import { buildGalaxyScene, isComposed } from '../../../makers/cosmos/galaxy/scen
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, type ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import { evenly } from '../../../core/math/evenly';
 import type { JobSource } from '../../run/jobs/queue';
-import { midplanesOf } from '../volume/light/galaxy-midplanes';
+import { gasDiscsOf, type GasDisc } from '../volume/light/galaxy-midplanes';
 
 export interface GalaxyMade {
   data: GeneratedSplatBuffers;
-  middles: Float32Array[];
+  discs: GasDisc[];
     stars: Float32Array<ArrayBuffer>;
     order: Uint32Array<ArrayBuffer>;
 }
@@ -48,7 +48,7 @@ export function madeGalaxy(params: ProceduralGalaxyParams): GalaxyMade {
   ctx.params = params;
   const stars = new CameraStarfieldRefiner(false, 0, 0).setModel('', ctx, data.resolvedStarLum1e6LsunR).baseStars, all = stars.length / stride;
   const order = Uint32Array.from(isComposed(params) ? evenly(all) : lastingOrder(ctx, stars, params.catalogueClock));
-  return { data, middles: midplanesOf(data), stars, order };
+  return { data, discs: gasDiscsOf(data), stars, order };
 }
 
 function lastingOrder(ctx: ReturnType<typeof buildGalaxyStructureContext>, stars: Float32Array, clock: ProceduralGalaxyParams['catalogueClock']) {
