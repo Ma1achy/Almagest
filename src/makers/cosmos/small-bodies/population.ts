@@ -49,6 +49,8 @@ export function smallBodyOf(s: StarSystem, b: Body): SmallBodyDescriptor {
   return cached;
 }
 
+export const keepSmallBody = (b: Body, descriptor: SmallBodyDescriptor): void => { descriptorCache.set(b, descriptor); };
+
 export type NoSuchMember = { readonly kind: 'no-such-member'; readonly of: string; readonly index: number; readonly count: number };
 export type NoRing = { readonly kind: 'no-ring'; readonly body: string };
 
