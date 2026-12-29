@@ -1,13 +1,13 @@
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { commonIn, setCommon } from '../universe/common';
 import { validMoment } from '../universe/clock';
 import { MOST_STATE } from '../names/place-text';
 import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../engine/export';
 import type { PersistentGalaxyState } from '../makers/galaxy/types';
 import type { UniverseChanges } from '../names/changes';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { MERGER_DEFAULT_MTIME } from '../makers/galaxy/sim/merger-sim';
-import { fillOld } from '../engine/link-fields';
+import { fillOld } from '../engine/old-links';
 import type { Control, Value } from './schema';
 
 type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };

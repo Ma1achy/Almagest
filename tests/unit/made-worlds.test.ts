@@ -11,7 +11,8 @@ import { madePage } from '../../src/kinds/planet/land/made-page';
 import { scale } from '../../src/makers/land/noise';
 import { makePage, shareOf } from '../../src/kinds/planet/land/page';
 import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
+import { LAND_VIEWS } from '../../src/kinds/planet/land/views';
+import { systemOf } from '../../src/kinds/planet/living/scenes';
 import { SUBSTANCES } from '../../src/kinds/planet/land/spectra';
 import type { V3 } from '../../src/core/sunlight';
 
@@ -78,7 +79,7 @@ it('sends light back by the old law, from the shader\'s own text', () => {
 });
 /** How far the eye of an old view stands over its ground, m, and the seconds that took: all of it, from the world's making to the first answer. `bare`: over the ground of its planet, without the place worked out finer. */
 function stands(v: typeof LAND_VIEWS[number], bare = false): number {
-  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
+  const from = performance.now(), scene = systemOf(v.id)!, w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
   const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as V3);
   console.log(v.id, 'over the', bare ? 'planet' : 'ground', over.toFixed(1), 'm; made and asked in', ((performance.now() - from) / 1e3).toFixed(1), 's');
   return over;

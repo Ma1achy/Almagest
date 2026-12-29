@@ -1,6 +1,6 @@
 import { checkField } from './check-field';
 import { bodyFaults } from './body-faults';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import type { CommandEnv } from './commands';
 import { frameInfo } from './inspect-frame';
 

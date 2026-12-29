@@ -4,7 +4,7 @@ import { enterFlyFromOrbit } from '../../src/core/camera';
 import { childFrame, universeFrame } from '../../src/core/frames';
 import { BareRenderer } from '../../src/engine/bare';
 import type { BareAnswer, BareRequest } from '../../src/engine/bare-choice';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import type { FlatHost } from '../../src/engine/flat';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
 import { BareSession } from '../../src/session/bare/session';

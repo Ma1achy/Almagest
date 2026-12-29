@@ -574,9 +574,3 @@ export function discLayers(gas: AnalyticDiscGas, plane: (x: number, y: number) =
 /** Mean density of the disc's gas (H per cm^3), for `mean` above. */
 export const discMean = (ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean =>
   discLayers(gas, (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x))).mean;
-
-export interface MappedStars { logAge: number; logZ: number; light1e6LsunR: number }
-export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
-  const hii = ctx.hii, all = ctx.gas?.ionised?.mappedStars ?? 0;
-  return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
-}

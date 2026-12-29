@@ -2,14 +2,16 @@ import { searchWork, stepsPerFrame } from './search-work';
 import { scheduler } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
+import { FlatTransfer } from '../../src/session/old-stage/transfer';
+import { FlatScene } from '../../src/engine/flat-scene';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { CatalogueMarks } from '../../src/session/old-stage/catalogue';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { HOME, Universe, type Host } from '../../src/session/universe';
 import { FAR_MPC, type SkySearch } from '../../src/session/sky-search';
 import { openCatalogue } from '../../src/universe/catalogue';
 import { blank, slice } from '../../src/universe/entries';
-import type { FlatCatalogue } from '../../src/universe/flat-catalogue';
 import { TODAY } from '../../src/universe/now';
 import type { Cone, FarEntries, GalaxyRecord } from '../../src/universe/interface';
 import { type Call, type Post, join } from '../../src/universe/pool';
@@ -69,29 +71,16 @@ async function sample() {
 it('bounds page work across 2,000 real replies, including publication and the byte limit', async () => {
   const { record, replies } = await sample();
   const work = searchWork(), { measure } = work;
-  let reference: Float64Array | undefined;
+  let reference: Float64Array | undefined, chips: Uint32Array | undefined;
   for (let run = 0; run < repeats; run++) {
     const { u, inner, receive, end, host } = await visit(record);
-    let posted = 0, largest = 0, sent: FlatCatalogue | undefined, sending: FlatCatalogue | undefined, ready: FlatCatalogue | undefined;
-    const choose = (next?: FlatCatalogue) => {
-      if (sending && next?.frame !== sending.frame) sending = ready = undefined;
-      if (!next) { sent = undefined; return; }
-      if (next !== sent && !sending) {
-        sending = next;
-        next.schedule(function* () {
-          for (const edit of next.changes(sent)) {
-            if (sending !== next) return;
-            if (edit) {
-              posted += edit.keys.length;
-              largest = Math.max(largest, edit.keys.length + edit.removed.length);
-            }
-            yield;
-          }
-          if (sending === next) ready = next;
-        }());
-      }
-      if (ready) { sent = ready; ready = sending = undefined; }
-    };
+    const marks = new CatalogueMarks(), worker = new FlatScene(), page = new FlatScene();
+    let posted = 0, applied = 0, largest = 0;
+    const transfer = new FlatTransfer(page.marks, edit => {
+      posted += edit.keys.length;
+      largest = Math.max(largest, edit.keys.length + edit.removed.length);
+      marks.stage(structuredClone(edit, { transfer: [edit.positions.buffer] }));
+    });
     work.watch(inner.survey.flow);
     const { store } = inner, view = inner.view();
     const fullScan = () => { throw Error('Use the grid and changed positions during flight'); };
@@ -107,7 +96,17 @@ it('bounds page work across 2,000 real replies, including publication and the by
         measure(processing ? 'drain' : 'tick', () => u.tick(.01));
         measure('nearest', () => store.nearest(view.eye));
         measure('sizes', () => sceneSizes(view, store.nearby(view.eye, 0, view.focal / 14), u.stage.key, 14));
-        measure('flat', () => choose(u.flatRows()));
+        const action = measure('flat', () => transfer.choose(u.flatRows()));
+        if (action === 'publish') {
+          marks.publish();
+          worker.clear();
+          marks.draw(worker, 0);
+          const edit = worker.marks.take();
+          if (edit) {
+            applied += edit.data.length / page.marks.stride;
+            page.marks.apply(edit);
+          }
+        }
       };
       u.watch = { magnitude: replies[size / batch - 1]!.rank[batch - 1], survey() {} };
       tick();
@@ -123,13 +122,15 @@ it('bounds page work across 2,000 real replies, including publication and the by
       await scheduler.yield();
       for (let frame = 0; frame < 10000; frame++) {
         tick();
-        if (!inner.survey.flow.pending && !sending && posted === size - Number(!!store.get(u.stage.key))) break;
+        if (!inner.survey.flow.pending && marks.count === size - Number(!!store.get(u.stage.key))) break;
         if (frame % 8 === 0) await scheduler.yield();
       }
       expect(inner.survey.flow.pending).toBe(false);
       expect(store.size).toBe(size);
+      expect(page.marks.count).toBe(size - Number(!!store.get(u.stage.key)));
       expect(u.trouble).toBe('');
-      expect(posted).toBe(size - Number(!!store.get(u.stage.key)));
+      expect(posted).toBe(page.marks.count);
+      expect(applied).toBe(posted);
       // source: sky-answer inserts eight rows per step. FlatCatalogue checks at most 128 changes per edit.
       expect(work.peak.insert).toBe(8);
       expect(largest).toBeLessThanOrEqual(128);
@@ -139,6 +140,9 @@ it('bounds page work across 2,000 real replies, including publication and the by
       expect(work.peaks.get('nearest')).toBeLessThanOrEqual(6);
     }
     expect(got).toBe(2000);
+    const words = page.marks.words.subarray(0, page.marks.count * page.marks.stride);
+    if (!chips) chips = words.slice();
+    else expect(Buffer.from(words.buffer, 0, words.byteLength).equals(Buffer.from(chips.buffer))).toBe(true);
     const flat = u.flatCatalogue();
     if (!reference) reference = flat;
     else expect(Buffer.from(flat.buffer, 0, flat.byteLength).equals(Buffer.from(reference.buffer, 0, reference.byteLength))).toBe(true);

@@ -1,7 +1,6 @@
 // The skies of cloud/many-suns over a coast here (src/engine/body/many-suns.ts): suns and moon stand where the old records had them, and the light is theirs.
 import { describe, expect, it } from 'vitest';
-import { OLD_SKIES } from '../../src/engine/body/skies';
-import { halfWidth, skyOver } from '../../src/kinds/planet/land/coast-sky';
+import { OLD_SKIES, halfWidth, skyOver } from '../../src/engine/body/many-suns';
 import { systemOf } from '../../src/kinds/planet/living/scenes';
 
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map(x => x / l); }, dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, DEG = 180 / Math.PI;

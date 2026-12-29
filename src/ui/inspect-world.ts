@@ -4,6 +4,7 @@ import { orbits } from './orbits-now';
 import { collisions } from './inspect-collisions';
 import { illumination } from './surface-reading';
 import { systemFrames } from '../engine/body/scene';
+import { bodyFrame } from '../engine/body/frame';
 import { bandRedshift, channelBands } from '../makers/galaxy/spectra';
 import { flat } from '../kinds/planet/maps/flat';
 import { moment, seconds, steps } from '../universe/clock';
@@ -11,7 +12,8 @@ import { ownSeed, worldSeed, type StarSystem } from '../universe/systems/record'
 import { seedSystem } from '../session/star-system';
 import { edited } from '../universe/systems/edit';
 import { withLife } from '../universe/common';
-import type { PageEngine as Engine } from './page-engine';
+import { gotoTarget } from './commands-engine';
+import type { Engine } from './engine';
 import { add, unit, type V3 } from './travel';
 import { nearest, usage, type Request } from './verbs.mjs';
 
@@ -23,7 +25,7 @@ export function physics(e: Engine, {args,flags}: Request) {
     if (!b) usage('Visit a world first');
     const {lat,lon,height} = e.over(b);
     return { body:b.id, latitudeDeg:lat,longitudeDeg:lon,heightM:height, groundM:e.groundAt(lat,lon),
-      gravityMps2:b.gravity,walking:e.walking,contact:e.footing?.stands,speedMps:e.footing?.speed };
+      gravityMps2:b.gravity,walking:e.walking,contact:e['feet']?.stands,speedMps:e['feet']?.speed };
   }
   if (args[0] === 'frames') {
     const now = {seconds:seconds(s.clock.now),stage:e.stage,frames:frames.known};
@@ -34,7 +36,7 @@ export function physics(e: Engine, {args,flags}: Request) {
   }
   if (args[0] === 'light' || args[0] === 'ray') {
     if (!e.system || !b) usage('Visit a world first');
-    const f = e.inspection.bodyFrame(e.system,e.view(),frames,{channels:channelBands(s.obs),z:bandRedshift(s.obs)});
+    const f = bodyFrame(e.system,e.view(),frames,{channels:channelBands(s.obs),z:bandRedshift(s.obs)});
     const [x,y] = args.length > 1 ? [+args[1]!+.5,+args[2]!+.5] : [f.width/2,f.height/2];
     if (!(x >= 0 && y >= 0 && x < f.width && y < f.height)) usage('Choose a pixel inside the camera');
     if (args[0] === 'ray') {
@@ -67,7 +69,7 @@ function explain(system: StarSystem) {
 export function generate(e: Engine, {args:[action,...args],flags}: Request) {
   if (action === 'explain') {
     if (args.length) {
-      const move = e.inspection.gotoTarget(args.join(' '));
+      const move = gotoTarget(e,args.join(' '));
       if (!move.ok) usage(move.text);
     }
     const host = e.session.starSystem;
@@ -95,6 +97,6 @@ export function generate(e: Engine, {args:[action,...args],flags}: Request) {
     return {width,height,name:m.name,unit:m.unit,rgba:Array.from(flat(m,width,height,e.seaOf()))};
   }
   if (['things', 'steps', 'again', 'part', 'twice', 'why'].includes(action!)) return import('./making').then((m): unknown => m.making([action!, ...args], flags));
-  if (action === 'trace') return {ground:e.inspection.land?.made ?? null};
+  if (action === 'trace') return {ground:e.session.renderer['resources']?.['body']?.land.made ?? null};
   usage('Choose explain, trace, diff, map, things, steps, again, part or twice');
 }

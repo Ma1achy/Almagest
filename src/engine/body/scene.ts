@@ -4,7 +4,7 @@
  */
 import type { AuroraOver } from '../../kinds/aurora/index';
 import type { OrbitWay } from '../way';
-import type { Fell } from '../../core/ejecta';
+import type { Fell } from './fall';
 import type { SenseObs } from '../camera/senses/sense';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
@@ -18,18 +18,18 @@ import { sceneFrame } from '../../universe/scene-frames';
 import { thinAir, type Air } from './air';
 import { radiance } from '../../core/planck';
 import type { V3 } from '../../core/sunlight';
-import type { Lamp } from './lamp';
+import type { Lamp } from './lamps';
 import type { StarLook } from '../../kinds/star/star';
 import type { CompactLook } from '../../kinds/star/neutron';
 import type { ShellLook } from '../../universe/systems/nova';
-import type { FeedingLook } from '../../universe/systems/feeding-look';
-import type { GasStarLook } from '../../universe/systems/gas-star-look';
+import type { FeedingLook } from '../../kinds/star/feeding';
+import type { GasStarLook } from '../../kinds/star/gas-star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../universe/systems/hole-disc';
 import { BELTS, type BeltKind } from '../../universe/systems/belts';
 import { FIELDS, isField, type FieldKind } from '../../universe/systems/field-discs';
 import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../kinds/young-disc/record';
-import type { SystemDust } from './system-dust';
+import type { SystemDust } from './zodiac';
 import type { Bent } from '../light/lens/scene';
 import type { Ring } from '../../universe/systems/record';
 import type { Tilted } from '../../kinds/ring/tilted';
@@ -38,7 +38,7 @@ import { waitsForPlace } from '../../kinds/planet/land/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../kinds/planet/land/held';
 import { inWorker } from '../../kinds/planet/land/made';
 import { endsOf, groundHeight, unevenOf, world, type Land } from '../../kinds/planet/land/relief';
-import { airOf, landOf, type Planet } from '../../kinds/planet/living/record';
+import type { Planet } from '../../kinds/planet/living/record';
 import { waitsForMap } from '../../kinds/planet/living/relief';
 
 export interface Sphere {
@@ -143,10 +143,6 @@ export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
 
 /** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
-export function livingSphere(p: Planet, id: string, position: V3, radiusM: number): Sphere {
-  const land = landOf(p), air = airOf(p);
-  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
-}
 export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
   const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };

@@ -18,7 +18,7 @@ import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 
 export const handPage = value => typeof value === 'string' && /^(bare|app)(\?.*)?$/.test(value);
-export const pagePaths = { bare: 'index.html', app: 'old.html' };
+const paths = { bare: 'bare.html', app: 'index.html' };
 
 /** Frames into a texture of the page's own, as a script for the page before its own runs. */
 export async function offscreenScript() {
@@ -54,15 +54,14 @@ export async function startHand(flags, settings, on = 'soft') {
   };
   try {
     if (screen) {
-      if (kind !== 'bare') usage('The built page on screen is bare. Use --page bare');
-      if (!existsSync('dist/index.html')) usage('A film shows the built page. Run npm run build first');
-      if (newerThan('src', statSync('dist/index.html').mtimeMs)) usage('The built page is older than the source. Run npm run build first');
+      if (!existsSync('dist/bare.html')) usage('A film shows the built page. Run npm run build first');
+      if (newerThan('src', statSync('dist/bare.html').mtimeMs)) usage('The built page is older than the source. Run npm run build first');
       server = await preview({ configFile: false, logLevel: 'error', preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
     } else {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
-    const root = server.resolvedUrls.local[0], url = root + pagePaths[kind] + (query ? '?' + query : '');
+    const root = server.resolvedUrls.local[0], url = root + paths[kind] + (query ? '?' + query : '');
     if (screen) { visible = await screenBrowser(chromium, { width, height }); browser = visible.browser; }
     else browser = await (soft ? softBrowser : chipBrowser)(chromium);
     const context = await browser.newContext({ viewport: screen ? null : { width, height }, serviceWorkers: 'block', acceptDownloads: false });

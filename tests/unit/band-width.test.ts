@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { onLine, type Bands } from '../../src/core/bands';
+import { onLine, type Bands } from '../../src/engine/body/frame';
 import { channelBands, channelWidths } from '../../src/makers/galaxy/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
 

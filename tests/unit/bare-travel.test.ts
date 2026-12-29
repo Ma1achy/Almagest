@@ -1,13 +1,12 @@
 import { UniverseChanges } from '../../src/names/changes';
 import { expect, it, vi } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
-import { resolveStar } from '../../src/search/far';
+import { resolveStar } from '../../src/app/bench/resolve-star';
 import { cameraPlace, defaultCamera } from '../../src/core/camera';
 import { faceOf } from '../../src/core/cube';
 import { convert, type Vec3 } from '../../src/core/frames';
 import { drawnOf } from '../../src/engine/body/scene';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { DEBUG, PRESETS } from '../../src/engine/config';
 import { ownerBytes } from '../../src/engine/owner-bytes';
 import { makePage } from '../../src/kinds/planet/land/page';
 import { world as landWorld } from '../../src/kinds/planet/land/relief';

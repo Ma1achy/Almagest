@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { treeOf } from './parsed.mjs';
 
 const entry = 'src/app/bare.ts';
-const base = ['index.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
+const base = ['bare.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
 
 function photographic(file) {
   if (file.endsWith('.wgsl')) return !/^src\/engine\/shaders\/(flat|look-rows|look-paint|look-census)\.wgsl$/.test(file);

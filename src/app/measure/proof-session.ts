@@ -7,14 +7,13 @@ import { flyPose, loadUniversePlace } from '../bench/load-place';
 import { stillLoading, type PlaceId } from '../bench/places';
 import { OPTICS } from '../bench/scenarios';
 import { SessionEngine } from '../bench/session-engine';
-import { Unverified } from './proof';
-import { Missing } from './missing';
+import { Missing, Unverified } from './proof';
 import { ProofPlaces } from './proof-places';
 import { ProofSources } from './proof-sources';
 import { pixels } from './subject';
-import type { Picture } from './picture-data';
+import type { Picture } from './picture';
 import { Tap } from './tap';
-import { RATE } from './moves';
+import { RATE } from './scenes';
 
 export class Visit {
   capture?: (p: Picture) => void;

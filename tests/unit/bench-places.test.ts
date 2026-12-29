@@ -38,7 +38,7 @@ import {
 import SURFACE from '../../src/app/bench/surface-places.json';
 import { causesOn, meets } from '../../tools/bench/surface-places';
 import { SCENES as BENCH_SCENES } from '../../src/app/bench/scenarios';
-import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/moves';
+import { SCENES as MEASURE_SCENES, cameraAt } from '../../src/app/measure/scenes';
 
 const unit = (v: readonly number[]): [number, number, number] => {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1;

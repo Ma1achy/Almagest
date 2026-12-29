@@ -1,19 +1,28 @@
-import type { GroundJob } from './jobs';
 /** Makes a planet's slow map, its cloud pages and the clouds' lumps away from the frame. */
 import '../../../makers/alien/ossar-code';
 import { billowBlock } from '../data';
-import { madeHere, sheetHere, lightIn, type Asked } from '../../../makers/sea/plan';
+import { madeHere, sheetHere, lightIn, type Asked, type InWater } from '../../../makers/sea/plan';
 import { seaCore } from '../../../makers/sea/core';
 import { globeOf } from './relief';
 import { climateJobs } from './climate-work';
 import { answer } from '../../../engine/body/arrive-work';
 import { groundJobs } from '../land/work';
 import { planetPlan, type LifeAsk } from '../requests';
-import { cloudPages } from './weather';
+import { cloudPages, type CloudJob } from './weather';
+import type { Planet } from './record';
+import type { Land } from '../land/relief';
 import { landmarks } from '../land/landmarks';
 import { groundOf, groundSteps } from '../maps/ground';
-import { riverMaps } from '../../../makers/ground/core';
-import { riverOf } from './river';
+import type { MapNote } from './relief';
+import { riverMaps, type Maker } from '../../../makers/ground/core';
+import { riverOf } from './stream';
+
+/** `lumps`: the block of noise that all clouds share, and nothing else. */
+/** The landmarks of a world with ground, dry ones too, from its slow map where it has one. */
+export interface MarkJob { id: number; marks: { land: Land; radiusM: number; map: MapNote | null } }
+/** The ground of a whole world in one grid, for its maps. */
+export interface GroundJob { id: number; ground: { land: Land; radiusM: number; map: MapNote | null } }
+export type LifeJob = { id: number; planet: Planet; radiusM: number; pages?: CloudJob; lumps?: true; /** The sea it grows (sea-maker). */ sea?: Asked; /** The sheet its foam opens in. */ sheet?: true; /** The light of its water, by channel. */ light?: { water: InWater; shares: number[][] }; /** The surface of a river (stream.ts), and nothing else. */ river?: { maker: Maker; n: number; sideM: number } };
 
 const plans = planetPlan.jobs;
 type Surface = Omit<GroundJob['ground'], 'map'>;

@@ -9,20 +9,25 @@ import hydrogenWgsl from './shaders/star-hydrogen.wgsl?raw';
 import surfaceWgsl from './shaders/star-sun.wgsl?raw';
 import sunWgsl from './shaders/sun.wgsl?raw';
 import { steps, window, type Moment } from '../../universe/clock';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import { Chance } from '../../universe/systems/chance';
+import { DAY } from '../../universe/systems/record';
+import { onLine, type Bands, type BodyFrame } from '../../engine/body/frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
+import type { PartLayer, TracePart } from '../../engine/body/parts';
 import type { BodyScene, Sphere } from '../../engine/body/scene';
-import { ANGLES, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight, overDisc } from './star-light';
-import { FlareRows, FLARES, leaves } from './star';
-import { LAID, sunLike, sunStar, SUN_POLES, sunNow } from './sun-spots';
+import { ANGLES, lightTable, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight } from './star-light';
+import { FlareRows, FLARES, flaresAt, leaves, type Flare } from './star';
+import { groupsAt, LAID, sunLike, sunSpots, sunStar } from './sun-spots';
 export { sunLike, sunSpots, sunStar } from './sun-spots';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
+import { starNow } from '../../makers/field/star-poles';
 import { SOURCE, sunLaws, type SunNow } from '../../makers/field/sun-rows';
-import { PROMS, prominences } from './prominences';
-import { sunFlares } from './active-regions';
-import { lineShare } from './hydrogen';
+
+export const SUN_POLES = 1536, PROMS = 14;
+/** The red hydrogen line, um, and its width in ln(wavelength): the study's picture is the middle .05 nm of it. */
+export const H_ALPHA = .65628, LINE_WIDTH = 1.5e-4;
+/** Share of a channel that shows the line: all of it through a filter as narrow as the line, less through a wider one in proportion, as the surface beside the line comes in; none past 50 times its width or where the line is not in it [A]. */
+export const lineShare = (bands: Bands, c: number) => onLine(bands, c, H_ALPHA, 50 * LINE_WIDTH) ? Math.min(1, LINE_WIDTH / Math.max(bands.widths![c]!, 1e-9)) : 0;
 const each = (f: (c: number) => number): V3 => [f(0), f(1), f(2)], xyz = (v: V3) => ({ x: v[0], y: v[1], z: v[2] });
 /** Height of granules over the lanes, Mm: the study's. */
 const RELIEF = .35;
@@ -33,6 +38,28 @@ export const SunRows = new Table('SUN', {
 } as const);
 /** Hours for the patterns: over after 65536 turns of the granules' clock, 1.7 years on the Sun, or a float could not tell the minutes. */
 const hours = (t: Moment, life: number) => window(t, steps(2 * life * 3600 * 65536)).share * 2 * life * 65536;
+export function sunNow(s: Sphere, at: Moment): SunNow {
+  const now = starNow(sunStar(s), groupsAt(s, at));
+  // Should there be too many, the weakest go.
+  if (now.poles.length > SUN_POLES) now.poles = [...now.poles].sort((a, b) => Math.abs(b.q) - Math.abs(a.q)).slice(0, SUN_POLES);
+  return now;
+}
+/** The table over the mean of the even disc: 2 int I mu dmu at the star's own temperature is 1 in every channel. */
+export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array {
+  const t = lightTable(all, bands), n = 400;
+  for (let c = 0; c < 3; c++) { let mean = 0; for (let i = 0; i < n; i++) { const mu = (i + .5) / n; mean += 2 * mu / n * Math.exp(readLight(t, asks, kelvin, mu, c)); } const l = Math.log(mean); for (let i = c; i < t.length; i += 4) t[i]! -= l; }
+  return t;
+}
+export interface Prominence { mid: V3; ax: V3; long: number; high: number; wide: number; tilt: number; seed: number }
+/** Filaments and prominences (scenes.py, `proms`): mostly at middle latitudes, leaning as the old fields do. They stand for about a month of 27 days, then others; the chance is ours. */
+export function prominences(s: Sphere, t: Moment): Prominence[] {
+  const w = window(t, steps(27 * DAY)), c = new Chance(s.star!.seed >>> 0, Number(BigInt.asUintN(32, w.number)) ^ 0x7072_6f6d); let k = 0; const even = (a: number, b: number) => a + (b - a) * c.u(1, k++), n = () => c.n(2, k++);
+  return Array.from({ length: PROMS }, () => {
+    const lat = (c.u(1, k++) < .5 ? -1 : 1) * even(18, 62) * Math.PI / 180, lon = even(0, 2 * Math.PI), mid: V3 = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], e: V3 = [-Math.sin(lon), Math.cos(lon), 0], up: V3 = [mid[1] * e[2] - mid[2] * e[1], mid[2] * e[0] - mid[0] * e[2], mid[0] * e[1] - mid[1] * e[0]], a = .35 * n() - Math.sign(lat) * .3;
+    return { mid, ax: e.map((x, i) => x * Math.cos(a) + up[i]! * Math.sin(a)) as V3, long: even(.12, .5), high: even(.045, .11), wide: even(.006, .011), seed: 1 + Math.floor(9998 * c.u(1, k++)), tilt: .25 * n() };
+  });
+}
+export const sunFlares = (s: Sphere, t: Moment): Flare[] => flaresAt(s.star!, s.temperatureK, sunSpots(s, t), t);
 export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v: readonly number[]) => V3, asks: readonly SurfaceAsk[], light: Float32Array, bands: Bands, combed = false): Float32Array {
   const out = new Float32Array(LAYER_TEXELS * 4), w = now.laws, a = s.star!.axes, axis = (i: number) => { const v = view(a.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, from = 1 / asks[0]!.teff;
   SunRows.writeSome({ x: { ...axis(0), ball: row }, y: { ...axis(1), from }, z: { ...axis(2), step: (1 / asks[asks.length - 1]!.teff - from) / (asks.length - 1) }, m: { x: now.m[0], y: now.m[1], z: now.m[2], rss: SOURCE },

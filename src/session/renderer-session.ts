@@ -1,13 +1,3 @@
-import {
-  applyBandPalette as applyCameraBandPalette,
-  applyContinuousWavelength as applyCameraContinuousWavelength,
-  applySurveyPreset as applyCameraSurveyPreset,
-  observeBands as observeCameraBands,
-  syncInstrument as syncCameraInstrument,
-} from '../engine/camera/settings';
-import type { PageSession } from './page-session';
-import type { LinearReadbackOptions, ReadbackUnits, LinearReadback } from '../engine/camera/readback';
-import type { ChannelChoice } from '../engine/camera/channel-choice';
 import { mark } from '../core/start';
 import { bareParts } from './old-stage/parts';
 import { heard } from '../core/spawn';
@@ -19,7 +9,7 @@ import { GalaxyChanges } from './galaxy-changes';
 import { galaxyOf } from './galaxy-scene';
 import { universeWish } from './universe-wish';
 import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
-import type { BandColour } from '../engine/camera/observe/band-colours';
+import { leadBands, paletteProblems, type BandColour } from '../engine/camera/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
 import { isDisplaced } from '../makers/galaxy/scene/displaced';
 import { isGroup } from '../makers/galaxy/scene/galaxy-spec';
@@ -29,14 +19,14 @@ import { setFocalLength, optics } from '../engine/camera/optical-zoom';
 import { installIdeal, installLook } from '../engine/camera/graph/observe';
 import { DEFAULT_LOOK } from '../engine/camera/graph/looks';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
-import { bindCamera, placeTarget } from '../engine/camera/camera-state';
+import { bindCamera, instrumentFor, placeTarget } from '../engine/camera/camera-state';
 import { openedAs, pageFraming } from '../engine/drawn/first/page';
 import { luminosityDistanceMpc } from '../universe/scene-cosmology';
 import { flightFrames } from '../universe/scene-frames';
 import { systemFrames, type BodyScene } from '../engine/body/scene';
 import { StarSystemHost } from './star-system';
 import { galaxyScale, renderGrid } from '../makers/galaxy/scene/units';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
 // (main.ts, the lil-gui shell) and the headless entry (headless.ts, the batch tools) are both thin
@@ -45,20 +35,34 @@ import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
 // J1 moved this logic out of main.ts verbatim. Behaviour is pinned by the golden harness, so
 // anything here that looks wrong is reported, not fixed.
 
-import { defaultCamera, enterFlyFromOrbit, cameraEye, cameraViewKey, enterOrbitFromFly, jumped, ride, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../core/camera';
+import {
+  defaultCamera,
+  enterFlyFromOrbit,
+  cameraEye,
+  cameraViewKey,
+  enterOrbitFromFly,
+  jumped,
+  ride,
+  stepFlyCamera,
+  type CameraControlMode,
+  type CameraGeometryPolicy,
+  type CameraState,
+  type FlyInputState,
+} from '../core/camera';
 import { anyVectorOverlayActive } from '../engine/debug-overlay';
 import { viewCamera } from '../engine/film/camera';
 import { FramePerformanceMonitor } from '../engine/perf-monitor';
 import { InputSnapshot } from '../core/input-snapshot';
 import { findScenario, type GalaxyScenarioSpec } from '../makers/galaxy/presets';
 import { type CorePresetId } from '../makers/galaxy/procedural';
-import type { SessionLinearTap as LinearSceneStage } from '../engine/camera/observe/stages';
-import type { FrameTelemetry } from '../engine/frame-telemetry';
+import type { FrameTelemetry, LinearSceneStage } from '../engine/renderer';
 import { RendererOwner } from '../engine/renderer-owner';
 import { parseSceneConditioning } from '../makers/galaxy/scene-conditioning';
 import {
   isDynamicalMergerEnabled,
 } from '../makers/galaxy/sim/merger-sim';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../makers/galaxy/spectra';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../makers/galaxy/physics/spectrum/passband';
 import { tierBudgets } from '../makers/galaxy/subsystems/galaxy-field';
 import type {
   DebugOverlayConfig,
@@ -68,10 +72,14 @@ import type {
   SurveyPresetId,
 } from '../makers/galaxy/types';
 import {
+  continuousWavelengthTriplet,
   ensureParamDefaults,
   makeDefaultDebugConfig,
   makeDefaultObs,
 } from './defaults';
+
+/** One channel of `observeBands`. */
+export interface ChannelChoice { um: number; width?: number | null }
 
 export type BackendKind = Awaited<ReturnType<RendererOwner['init']>>;
 
@@ -80,6 +88,30 @@ export interface SessionState {
   params: ProceduralGalaxyParams;
   camera: CameraState;
   obs: ObsState;
+}
+
+export interface LinearReadbackOptions {
+  width?: number;
+  height?: number;
+  bandIds?: [string, string, string];
+  bandWavelengthsUm?: [number, number, number];
+  stage?: LinearSceneStage;
+  geometryPolicy?: CameraGeometryPolicy;
+  /** Angular size of one readback pixel, when the caller has fixed it by its framing. */
+  pixelScaleArcsec?: number;
+}
+
+export interface ReadbackUnits {
+  fluxUnit: 'nMgy/px' | 'dimensionless';
+  pixelScaleArcsec: number;
+  pixelScaleBasis: 'caller-declared' | 'camera';
+}
+
+export interface LinearReadback extends ReadbackUnits {
+  planar: Float32Array;
+  width: number;
+  height: number;
+  stage: LinearSceneStage;
 }
 
 /** Fly input with no keys held and no pointer motion. */
@@ -127,7 +159,7 @@ const CALLED_OFF = 'Another universe was asked for';
 /** All that a lens is: a scene sets some of it, and the next one starts from the defaults again. */
 const LENS = ['lensMode', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'lensLock', 'shearGamma', 'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ'] as const satisfies readonly (keyof ObsState)[];
 
-export class RendererSession implements PageSession {
+export class RendererSession {
   readonly params: ProceduralGalaxyParams;
   readonly camera: CameraState;
   readonly obs: ObsState;
@@ -472,7 +504,7 @@ export class RendererSession implements PageSession {
   // Commit the physical camera together with the graph, even when the GPU
   // queue is full and the next frame will be coalesced.
   syncInstrument(): void {
-    syncCameraInstrument(this.camera, this.params, this.obs);
+    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
   }
 
   setObs(patch: Partial<ObsState>): void {
@@ -526,7 +558,65 @@ export class RendererSession implements PageSession {
   private instrumentEditPending = false;
 
   applySurveyPreset(pid: SurveyPresetId): void {
-    applyCameraSurveyPreset(this, pid);
+    const obs = this.obs;
+    delete obs.pressProcessing;
+    delete obs.look;
+    delete obs.showAtRest;
+    obs.surveyPreset = pid;
+    delete obs.bandPalette;
+    delete obs.bandWhiteK; delete obs.bandTint;
+    delete obs.gainEPerAdu;
+    delete obs.surveyReplay;
+    if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
+      const s = SURVEY_PRESETS[pid];
+      obs.bandIds = [...s.bandIds] as [string, string, string];
+      obs.bandWavelengthsUm = [...s.wavelengthsUm] as [number, number, number];
+      obs.bandLabels = [...s.bandLabels] as [string, string, string];
+      obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
+      obs.luptonQ = s.luptonQ ?? 6.2;
+      // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
+      obs.meteringMode = 'matrix';
+      obs.cameraPreset = undefined;
+      obs.exposureProgram = 'Auto';
+      obs.autoExposure = false;
+      obs.surveyStretch = true;
+      obs.iso = undefined;
+      if (pid==='alexa65_rgb') {
+        obs.exposureProgram='Auto';
+        obs.iso=800;
+        obs.surveyStretch=undefined;
+        obs.autoExposure=false;
+      }
+      obs.apertureDiameterM = undefined;
+      obs.focalLengthM = undefined;
+      obs.exposureTimeSec = undefined;
+      obs.stackCount = s.stackCount;
+      obs.fullWellElectrons = undefined;
+      obs.readNoiseElectrons = undefined;
+      obs.skyMagArcsec2 = undefined;
+      if (s.defaultSpikeMode) {
+        obs.spikeMode = s.defaultSpikeMode;
+      }
+      this.customBands = [s.bandIds[0], s.bandIds[1], s.bandIds[2]];
+    } else if (pid === 'custom_bands') {
+      obs.halphaNarrowbandWeight = 0;
+      const findB = (id: string) =>
+        REGISTERED_BANDS.find((b) => b.id === id) ?? REGISTERED_BANDS[4]!;
+      const br = findB(this.customBands[0]);
+      const bg = findB(this.customBands[1]);
+      const bb = findB(this.customBands[2]);
+      obs.bandIds = [br.id, bg.id, bb.id];
+      obs.bandWavelengthsUm = [
+        br.effectiveWavelengthUm,
+        bg.effectiveWavelengthUm,
+        bb.effectiveWavelengthUm,
+      ];
+      obs.bandLabels = [
+        `${br.id} (${br.effectiveWavelengthUm.toFixed(2)} µm)`,
+        `${bg.id} (${bg.effectiveWavelengthUm.toFixed(2)} µm)`,
+        `${bb.id} (${bb.effectiveWavelengthUm.toFixed(2)} µm)`,
+      ];
+    }
     this.markDirty();
   }
 
@@ -535,15 +625,19 @@ export class RendererSession implements PageSession {
    * Returns what is wrong with them; then nothing has changed.
    */
   applyBandPalette(bands: readonly BandColour[]): string[] {
-    const wrong = applyCameraBandPalette(this, bands);
-    if (!wrong.length) this.markDirty();
-    return wrong;
+    const wrong = paletteProblems(bands);
+    if (wrong.length) return wrong;
+    this.customBands = leadBands(bands);
+    this.applySurveyPreset('custom_bands');
+    this.obs.bandPalette = bands.map((b) => ({ ...b }));
+    this.markDirty();
+    return [];
   }
 
   /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
-    const centre = applyCameraContinuousWavelength(this.obs, centerUm);
-    this.markDirty();
+    const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
+    this.observeBands(continuousWavelengthTriplet(centre).map((um) => ({ um })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
     return centre;
   }
 
@@ -554,7 +648,16 @@ export class RendererSession implements PageSession {
    * `whiteK`: the heat of a black body that shows as white in them; `tint`: the colour that white is printed in, as observatories print one band.
    */
   observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice], whiteK?: number, tint?: [number, number, number]): void {
-    observeCameraBands(this.obs, channels, whiteK, tint);
+    for (const { um, width } of channels) channelBand(um, width);
+    const obs = this.obs;
+    obs.surveyPreset = 'custom_lambda';
+    delete obs.bandPalette;
+    obs.bandWhiteK = whiteK; obs.bandTint = tint;
+    obs.halphaNarrowbandWeight = 0;
+    obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
+    obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
+    obs.bandWidths = channels.some((c) => c.width != null) ? channels.map((c) => c.width ?? null) as ObsState['bandWidths'] : undefined;
+    obs.bandLabels = channels.map((c) => wavelengthLabel(c.um)) as [string, string, string];
     this.markDirty();
   }
 

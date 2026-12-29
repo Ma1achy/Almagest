@@ -1,7 +1,7 @@
 import { attempt } from '../core/result';
 import { storageFault } from '../names/save-fault';
 import { validMoment } from '../universe/clock';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 
 export const LEFT = 'almagest.left';
 export interface Left { made: number; view: SavedView }

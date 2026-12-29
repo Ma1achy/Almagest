@@ -1,7 +1,5 @@
 import type { PhysicalCameraConfig, TonemapOperatorId } from '../camera-optics';
-import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
-import { SURVEY_PRESETS } from '../../../makers/galaxy/survey-presets.gen';
+import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS, SURVEY_PRESETS } from '../../config';
 import type { SurveyPresetConfig } from '../../../makers/galaxy/spectra';
 import type { STAGE_TAPS } from './stages';
 

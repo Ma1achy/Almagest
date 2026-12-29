@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { changeLevel } from '../../src/session/bare/change-level';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
@@ -21,6 +21,7 @@ import { UniverseClock } from '../../src/universe/clock';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { bodyOf } from '../../src/universe/systems/record';
 import { fake, KEPT } from './universe-fake';
+import { rig } from './interface/rig';
 
 function makeBareHost() {
   const camera = defaultCamera(320, 240);
@@ -67,24 +68,24 @@ it('audit row 1: change star A, open star B, open star A -> exact same edited re
 });
 
 it('audit row 15: multi-place edits and journal undo do not clobber edits in another system', () => {
-  const { travel, starA, starB, changes } = makeBareHost();
-  travel.stars.open({ ...starA, mass: 1, star: true });
-  const pA = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
-  travel.stars.edit({ [`${pA.id}.radius`]: pA.radius * 1.5 });
-  travel.stars.edit({ [`${pA.id}.name`]: 'World A' });
+  const { engine, history } = rig();
+  engine.loadScene('system:3');
+  const pA = engine.record!.bodies.find(b => b.kind === 'planet')!;
+  const sizeA = engine.valuesOf(pA.id).find(v => v.path.endsWith('radius'))!;
+  engine.setValue(sizeA, Number(sizeA.value) * 1.5);
+  engine.setValue(engine.valuesOf(pA.id)[0]!, 'World A');
 
-  travel.stars.open({ ...starB, mass: 1, star: true });
-  const pB = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
-  travel.stars.edit({ [`${pB.id}.name`]: 'World B' });
-  expect(bodyOf(travel.stars.system!, pB.id)!.name).toBe('World B');
+  engine.loadScene('system:4');
+  const pB = engine.record!.bodies.find(b => b.kind === 'planet')!;
+  engine.setValue(engine.valuesOf(pB.id)[0]!, 'World B');
+  expect(bodyOf(engine.record!, pB.id)!.name).toBe('World B');
 
-  expect(changes.undo()).toBe(true);
-  travel.stars.refresh();
-  expect(bodyOf(travel.stars.system!, pB.id)!.name).not.toBe('World B');
+  // Undoing the edit in system 4 undoes only that journal step; system 3's edits remain intact.
+  expect(history.undo()).toBe(true);
+  expect(bodyOf(engine.record!, pB.id)!.name).not.toBe('World B');
 
-  travel.stars.open({ ...starA, mass: 1, star: true });
-  expect(bodyOf(travel.stars.system!, pA.id)!.name).toBe('World A');
-  travel.leave();
+  engine.loadScene('system:3');
+  expect(bodyOf(engine.record!, pA.id)!.name).toBe('World A');
 });
 
 it('audit row 16: editing a catalogue galaxy keeps its address, record, and star seeds', async () => {

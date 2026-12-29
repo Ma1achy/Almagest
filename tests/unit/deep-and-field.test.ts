@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { sunNow } from '../../src/kinds/star/sun-spots';
+import { sunNow } from '../../src/kinds/star/sun';
 import { surfaceFieldSampleAt } from '../../src/makers/field/face';
 import { starField } from '../../src/makers/field/star-law';
 import { Lines } from '../../src/makers/star-life/arc';

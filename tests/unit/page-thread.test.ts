@@ -7,25 +7,14 @@ vi.mock('../../src/core/wasm', async whole => { const w = await whole<typeof imp
 
 vi.mock('../../src/makers/flora/sites/all', async whole => { const a = await whole<typeof import('../../src/makers/flora/sites/all')>(); return { ...a, livingPlace: (id: string) => { throw new Error(`The maker of '${id}' was asked on the page`); } }; });
 
-const { NAMED } = await import('../../src/ui/by-name'), { standingMist } = await import('../../src/kinds/standing-mist/world');
+const { NAMED } = await import('../../src/ui/by-name'), { standingMist } = await import('../../src/kinds/standing-mist');
 const { ALIENS } = await import('../../src/makers/alien/places');
 const { alienCamera, alienWorld } = await import('../../src/makers/alien/worlds');
-const { MADE, WORKS, systems, openNamed } = await (async () => {
-  const { livingSphere, systemFrames } = await import('../../src/engine/body/scene');
-  const { WORLDS } = await import('../../src/kinds/planet/living/record');
-  const { PICTURED, madeStage } = await import('../../src/makers/made/stage');
-  const { workNamed, workStage } = await import('../../src/makers/made/works/stage');
-  return {
-    MADE: await import('../../src/makers/made/pictures').then(m => m.PICTURES.filter(p => !m.TOO_LARGE.includes(p[0]))),
-    WORKS: (await import('../../src/makers/made/works/index')).WORKS,
-    systems: systemFrames,
-    openNamed: (id: string) => id.startsWith('made ') && PICTURED(id.slice(5)) ? madeStage(id.slice(5), (sid, at, radiusM) => livingSphere(WORLDS.wet, sid, at, radiusM)) : workNamed(id) ? workStage(workNamed(id)!, livingSphere) : null,
-  };
-})();
+const { MADE, WORKS, systems, systemOf } = await (async () => ({ MADE: await import('../../src/makers/made/pictures').then(m => m.PICTURES.filter(p => !m.TOO_LARGE.includes(p[0]))), WORKS: (await import('../../src/makers/made/works/index')).WORKS, systems: (await import('../../src/engine/body/scene')).systemFrames, systemOf: (await import('../../src/kinds/planet/living/scenes')).systemOf }))();
 vi.stubGlobal('document', {}); vi.stubGlobal('Worker', class {});
 
 it('buildings, streets, stations, craft and instruments', () => {
-  for (const id of [...MADE.map(p => `made ${p[0]}`), ...WORKS.map(w => `work ${w}`)]) { const s = openNamed(id); expect(s?.look, id).toBeTruthy(); expect(s!.look!.eye.every(Number.isFinite), id).toBe(true); expect(systems(s!).solid.length, id).toBeGreaterThan(0); }
+  for (const id of [...MADE.map(p => `made ${p[0]}`), ...WORKS.map(w => `work ${w}`)]) { const s = systemOf(id); expect(s?.look, id).toBeTruthy(); expect(s!.look!.eye.every(Number.isFinite), id).toBe(true); expect(systems(s!).solid.length, id).toBeGreaterThan(0); }
 });
 it('alien places, with those of other peoples', () => {
   for (const id of ALIENS) { const s = alienWorld({ id }), c = alienCamera(s, { id }); expect(c.flyPos!.every(Number.isFinite), id).toBe(true); expect(c.fovYDeg, id).toBeGreaterThan(0); }
