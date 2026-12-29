@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { parse, verbs, wordsOf } from '../../../../src/ui/verbs.mjs';
-import { sampleGrid } from '../../../../src/ui/field/sample-grid.dev';
+import { sampleGrid } from '../../../../src/ui/field/grid/sample.dev';
 import { surveySystems } from '../../../../src/ui/survey/systems.dev';
 import { bodyFaults } from '../../../../src/ui/inspect/body-faults.dev';
 import { findingsOf } from '../../../../tools/cli/answer.mjs';

@@ -275,6 +275,6 @@ it('finds ground well inside the galaxy when asked from outside it, and arrives 
   const eye = convert(cameraPlace(camera, session.flightFrames()), frame).offset, way = add(centre, eye, -1);
   expect(-(back[0]! * way[0] + back[1]! * way[1] + back[2]! * way[2]) / len(way)).toBeGreaterThan(.9);
 
-  const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = travel.nearestGroundedStar(rim)!;
+  const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = (await travel.nearestGroundedStar(rim))!;
   expect(Math.hypot(...next.at)).toBeGreaterThan(far[Math.floor(.95 * far.length)]!);
 });

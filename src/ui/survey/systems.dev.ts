@@ -2,7 +2,7 @@ import { companionShare, makeSystem } from '../../universe/systems/make';
 import { stars } from '../../universe/systems/record';
 import { quantile } from '../../app/measure/frame/stats.dev';
 import { bodyFaults, type Finding } from '../inspect/body-faults.dev';
-import { measureColumn } from '../field/sample-grid.dev';
+import { measureColumn } from '../field/grid/sample.dev';
 import { testCondition } from '../universe/conditions.dev';
 import { surveyWeb } from './web.dev';
 import { surveyWorlds } from './worlds.dev';

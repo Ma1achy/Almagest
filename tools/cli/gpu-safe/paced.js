@@ -66,10 +66,12 @@
   // ---------------------------------------------------------------- what the page records
   let cutting = false // a march is being drawn in pieces
   const plain = x => x === undefined ? x : ArrayBuffer.isView(x) ? x.slice() : Array.isArray(x) ? x.slice() : x
+  // A page may change a description between two passes: the browser reads it at the call, so what waits here is a copy.
+  const kept = x => Array.isArray(x) ? x.map(kept) : x && typeof x === 'object' && Object.getPrototypeOf(x)?.constructor?.name === 'Object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, kept(v)])) : plain(x)
   const ids = new WeakMap(); let lastId = 0
   const idOf = x => { if (!ids.has(x)) ids.set(x, ++lastId); return ids.get(x) }
   class Pass {
-    constructor(list, kind, desc) { this.list = list; this.kind = kind; this.desc = desc; this.ops = []; this.pipe = null; this.groups = new Map(); this.units = []; this.label = desc?.label ?? '' }
+    constructor(list, kind, desc) { this.list = list; this.kind = kind; this.desc = kept(desc); this.ops = []; this.pipe = null; this.groups = new Map(); this.units = []; this.label = desc?.label ?? '' }
     get compute() { return this.kind === 'compute' }
     setPipeline(p) { this.pipe = p; this.ops.push(['setPipeline', [p]]) }
     setBindGroup(i, ...a) { a = a.map(plain); this.groups.set(i, a); this.ops.push(['setBindGroup', [i, ...a]]) }
@@ -395,6 +397,7 @@
     for (let y = 0, o = 0; y < h; y++) for (let i = y * row, end = i + 4 * w; i < end; i += 4, o += 4) { out[o] = x[i + swap]; out[o + 1] = x[i + 1]; out[o + 2] = x[i + 2 - swap]; out[o + 3] = 255 }
     b.unmap(); b.destroy(); return out
   }
+  globalThis.paced.draws = canvas => canvases.has(canvas) && !!shown.get(canvas.getContext('webgpu'))?.tex
   globalThis.paced.idle = idle
   // The page's own loop waits too, or its frames would pile up.
   const raf = globalThis.requestAnimationFrame?.bind(globalThis), wish = new Map(); let next = 1

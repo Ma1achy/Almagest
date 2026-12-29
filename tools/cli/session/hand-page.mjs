@@ -4,12 +4,13 @@ import { existsSync, statSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { freePort } from '../browser/free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser.mjs';
-import { buildId, guardPage, judge } from '../gpu-safe/guard.mjs';
+import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
 import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
+import { recordDevice, watchPipelines } from '../inspect/record.mjs';
 
 export const handPage = value => typeof value === 'string' && /^bare(\?.*)?$/.test(value);
 export const pagePaths = { bare: 'index.html' };
@@ -54,7 +55,11 @@ export async function startHand(flags, settings, on = 'soft') {
     const context = await browser.newContext({ viewport: screen ? null : { width, height }, serviceWorkers: 'block', acceptDownloads: false });
     page = await context.newPage();
     const errors = [], events = [];
-    if (!soft) guard = await guardPage(page, { pace: !screen, march: false, probing: scale || false, job: process.env.GPU_JOB_NAME ?? 'hand ' + flags.page, build: buildId('src') });
+    if (soft) {
+      await page.addInitScript({ content: '(' + recordDevice.toString() + ')();(' + watchPipelines.toString() + ')(GPUDevice.prototype,globalThis.deviceRecord);' });
+      await softCanvas(page);
+    }
+    else guard = await guardPage(page, { pace: !screen, march: false, probing: scale || false, job: process.env.GPU_JOB_NAME ?? 'hand ' + flags.page, build: buildId('src') });
     const note = text => { if (errors.length < 40) errors.push(String(text).slice(0, 300)); };
     page.on('pageerror', e => note(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/websocket/i.test(m.text())) note(m.text()); });
@@ -93,7 +98,7 @@ export async function startHand(flags, settings, on = 'soft') {
       const reply = await page.evaluate(words => window.almagest.ask(words), pageWords({ name, args, flags }));
       return reply.value;
     };
-    return { run, close, page, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
+    return { run, close, page, ...soft && { profiled: page }, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
       onDeath: stop => { browser.on('disconnected', stop); page.on('crash', stop); } };
   } catch (error) { await close(); throw error; }
 }

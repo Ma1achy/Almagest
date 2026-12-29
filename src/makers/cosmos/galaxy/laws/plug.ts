@@ -42,7 +42,7 @@ export default {
     { order: 35, id: 'sums', label: 'Grouped regions', sentence: 'Count records of unresolved regions read from march lists.' },
   ],
   verbs: [{
-    name: 'galaxy-laws', words: 'at|field', inputs: 'action record x y z?', actions: { at: [4, 4], field: [3, 4] }, example: 'galaxy-laws at milky-way 8.2 0 0',
+    name: 'galaxy-laws', calculates: true, words: 'at|field', inputs: 'action record x y z?', actions: { at: [4, 4], field: [3, 4] }, example: 'galaxy-laws at milky-way 8.2 0 0',
     help: 'What a galaxy has at a place in kpc (at RECORD X Y Z), or one quantity on a slice (field RECORD QUANTITY face|edge [cells])',
     answer: async ({ args }) => {
       const { galaxyLawsAsk, sayLawsError } = await import('./fields'), answer = galaxyLawsAsk(args);

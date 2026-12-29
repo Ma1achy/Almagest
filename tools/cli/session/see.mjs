@@ -67,8 +67,27 @@ export function readThings() {
 }
 
 
-export function picture(page, timeout) {
-  return page.screenshot({ timeout, caret: 'initial', scale: 'css' });
+/** Runs in the page: under the chip's guard a canvas draws into a texture of its own, which a screenshot does not see. */
+async function showPacedCanvases() {
+  if (!globalThis.paced?.pixels) return 0;
+  let copied = 0;
+  for (const canvas of document.querySelectorAll('canvas:not([data-hand-copy])')) {
+    if (!globalThis.paced.draws(canvas)) continue;
+    const pixels = await globalThis.paced.pixels(canvas), copy = document.createElement('canvas'), box = canvas.getBoundingClientRect();
+    copy.width = canvas.width; copy.height = canvas.height;
+    copy.getContext('2d').putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
+    copy.dataset.handCopy = '';
+    copy.style.cssText = `position:absolute;left:${canvas.offsetLeft}px;top:${canvas.offsetTop}px;width:${box.width}px;height:${box.height}px;z-index:${getComputedStyle(canvas).zIndex};pointer-events:none`;
+    canvas.after(copy);
+    copied++;
+  }
+  return copied;
+}
+
+export async function picture(page, timeout) {
+  const copied = await page.evaluate(showPacedCanvases);
+  try { return await page.screenshot({ timeout, caret: 'initial', scale: 'css' }); }
+  finally { if (copied) await page.evaluate(() => { for (const copy of document.querySelectorAll('[data-hand-copy]')) copy.remove(); }); }
 }
 
 const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));

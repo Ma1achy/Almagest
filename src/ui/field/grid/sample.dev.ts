@@ -1,9 +1,9 @@
-import { rowSpectrum } from '../drawing/rows/spectrum.dev';
-import { failed, succeeded, type Result } from '../../core/result';
-import { direction } from '../../core/math/geometry/cube';
-import type { Vec3 as Vector3 } from '../../universe/interface';
-import type { Finding } from '../inspect/body-faults.dev';
-import { usage } from '../verbs.mjs';
+import { rowSpectrum } from '../../drawing/rows/spectrum.dev';
+import { failed, succeeded, type Result } from '../../../core/result';
+import { direction } from '../../../core/math/geometry/cube';
+import type { Vec3 as Vector3 } from '../../../universe/interface';
+import type { Finding } from '../../inspect/body-faults.dev';
+import { usage } from '../../verbs.mjs';
 
 export interface FieldSource {
   units: Record<string,string>;
@@ -12,7 +12,7 @@ export interface FieldSource {
   ceiling?:Record<string,number>;
   read(point: Vector3): Record<string,number | undefined>;
   source: string;
-  edge?: ReturnType<typeof import('../place/ground-edge.dev').groundEdge>;
+  edge?: ReturnType<typeof import('../../place/ground-edge.dev').groundEdge>;
 }
 
 export function measureColumn(values: number[], width: number) {

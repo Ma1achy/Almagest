@@ -37,9 +37,9 @@ export interface PageHost {
   state(s: BareSession): object;
   frameCounts(s: BareSession): object;
   placeOf(s: BareSession): { address: string | null; frame: number | null; moment: string; build: string; settings: object };
-  showView(s: BareSession, waits: Waits, name: string, mostMs: number): Promise<unknown>;
+  showView(s: BareSession, waits: Waits, name: string, mostMs?: number): Promise<unknown>;
   withinS(ask: Request): number;
-  lateMs(ask: Request): number;
+  lateMs(ask: Request): number | undefined;
 }
 
 export function pageVerbs({ state, frameCounts, placeOf, showView, withinS, lateMs }: PageHost): Readonly<Record<string, Verb>> {

@@ -18,6 +18,7 @@ import { readSystem, seedSystem, StarSystemHost, type SavedSystem } from '../sta
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
+import { nextTurn } from '../../core/workers/turn';
 import type { BareSession } from '../index';
 
 type BodyFault = { kind: 'body'; id: string; message: string };
@@ -125,12 +126,13 @@ export class BareTravel {
     return across ? [eye[0]! / across * half, eye[1]! / across * half, 0] : [half, 0, 0];
   }
 
-  nearestGroundedStar(eye: readonly number[]): SavedSystem | undefined {
+  async nearestGroundedStar(eye: readonly number[]): Promise<SavedSystem | undefined> {
     const how = commonIn(this.obs), own = this.stars.saved?.seed;
-    for (const star of this.stars.stars(this.placeAmongStars(eye), STARS_SEARCHED)) {
+    for (const star of this.stars.nearestFirst(this.placeAmongStars(eye), STARS_SEARCHED)) {
       if (star.seed === own) continue;
       const saved = this.stars.withElements({ ...star, mass: 1, star: true });
       const system = seedSystem(saved, how);
+      await nextTurn();
       if (system.bodies.some(body => hasGround(system, body))) return saved;
     }
   }

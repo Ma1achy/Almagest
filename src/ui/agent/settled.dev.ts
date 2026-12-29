@@ -19,7 +19,10 @@ export function lateness(session: BareSession) {
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed
 const STILL_TURNS = 3;
 
-export async function settled(session: BareSession, waits: Waits, mostMs = 30_000): Promise<Result<true, Late>> {
+// source: OURS, on the test Mac a picture in SwiftShader comes about once in three seconds, one on the chip in a fortieth
+const patienceMs = ({ gpu }: { gpu?: { adapter?: { info?: { architecture: string } } } }) => gpu?.adapter?.info?.architecture === 'swiftshader' ? 300_000 : 30_000;
+
+export async function settled(session: BareSession, waits: Waits, mostMs = patienceMs(session)): Promise<Result<true, Late>> {
   const began = performance.now();
   for (let still = 0;;) {
     await turnOf(waits);

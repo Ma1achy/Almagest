@@ -93,3 +93,5 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow, log: !!piece })};\n${code}` })
   return state
 }
+/** Before page.goto, in software: no chip to spare, only a canvas that can be read. SwiftShader on macOS gives a page no canvas texture. */
+export const softCanvas = page => page.addInitScript({ content: `globalThis.GPU_PACED = { pace: true, limit: 1e9, stop: 1e9, stall: 1e9 };\n${code}` })

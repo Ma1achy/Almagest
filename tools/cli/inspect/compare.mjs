@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'vite';
 import { pngBytes, readPng, writePng } from '../png.mjs';
 import { profileTimes } from '../profile/index.mjs';
@@ -45,6 +47,16 @@ export function strip(names,out) {
     });
     write(out,{width,height,data});
   });
+}
+export async function compareHeld(files) {
+  const folder = mkdtempSync(join(tmpdir(),'almagest-compare-')), pictures = files.every(f=>f.name.endsWith('.png'));
+  try {
+    const args = files.map(({name,bytes},i) => { const path = join(folder,i+(name.endsWith('.png') ? '.png' : '.json')); writeFileSync(path,bytes); return path; });
+    const found = await compare(args,{out:pictures ? join(folder,'difference.png') : undefined});
+    if (!pictures) return {value:{changes:found}};
+    const {out,...value} = found;
+    return {value,picture:readFileSync(out)};
+  } finally { rmSync(folder,{recursive:true}); }
 }
 export function compare(args, {out}) {
   if (args.length !== 2) usage('Give two JSON files or two PNGs');

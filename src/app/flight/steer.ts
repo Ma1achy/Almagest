@@ -18,6 +18,7 @@ import { add, dot, facing, len, looked, round, turned, hand, unit, upright, type
 import { EYES, footing, walked } from '../../ui/flight/walk';
 import { BareCourse, rowsOf } from './course';
 import { findFlight } from './pick';
+import { nextTurn } from '../../core/workers/turn';
 
 const NEAR_GROUND = .2;
 // source: a flight waits here for the first page of the ground, m over the ball
@@ -352,7 +353,8 @@ export class BareSteer {
       const eye = this.camera.mode === 'fly'
         ? convert(at, this.session.flightFrames().scene).offset
         : cameraEye(this.camera);
-      const star = travel.nearestGroundedStar(eye);
+      const star = await travel.nearestGroundedStar(eye);
+      await nextTurn();
       if (!star) {
         if (!travel.stars.system) this.session.leave();
         this.message = 'No world with ground found near';
@@ -373,6 +375,7 @@ export class BareSteer {
     const travel = this.travel;
     if (!travel) return;
     this.still();
+    this.message = '';
     const view = travel.galaxyView();
     this.fly({ at: view.at, rows: rowsOf(view.rows) }, [0, 0, 0], 0, () => {
       this.session.leave();

@@ -31,7 +31,7 @@ export default {
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'see works on the whole page: open with page bare' } }) },
     { order: 45, name: 'hand', words: 'action [what...]', help: 'Act by real input at a place x,y or on a thing by name or @ref: move press hold double drag wheel keys text choose tap swipe pinch pad size wait', example: 'hand press Fill', needs: 'open with page bare', options: ['within', 'size'], on: ['soft', 'chip', 'screen'],
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'hand works on the whole page: open with page bare' } }) },
-    { order: 46, name: 'faults', words: '[wide|upright]', help: 'Walk the controls and list faults of the interface', example: 'faults --within 900', needs: 'open with page bare', options: ['out', 'within', 'n', 'size'], on: ['soft'],
+    { order: 46, name: 'faults', words: '[wide|upright]', help: 'Walk the controls and list faults of the interface', example: 'faults --within 900', needs: 'open with page bare', options: ['out', 'within', 'n', 'size'], on: ['soft', 'chip'],
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'faults works on the whole page: open with page bare' } }) },
     { order: 54, name: 'mcp', words: '', help: 'Serve JSON-RPC on standard input and output. Add --attach to accept a code from the engine menu.', example: 'mcp', options: ['attach'], byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'mcp is answered by the tool' } }) },

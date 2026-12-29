@@ -16,6 +16,7 @@ import { settled, settledOrFail, turnOf, type Waits } from './settled.dev';
 import { keep } from '../page/actions-verbs.dev';
 import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
+import { askApart } from './apart.dev';
 import { viewWords } from '../../session/views/view-words.dev';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
@@ -44,9 +45,9 @@ export function frameCounts(session: BareSession) {
 const settingsOf = (session: BareSession) => session.travel?.obs ?? session.obs;
 export type Steers = () => Promise<BareSteer | undefined>;
 const withinS = (ask: Request) => Number(ask.flags.within ?? 60);
-const lateMs = (ask: Request) => Number(ask.flags.within ?? 30) * 1000;
+const lateMs = (ask: Request) => ask.flags.within ? Number(ask.flags.within) * 1000 : undefined;
 
-async function showView(s: BareSession, waits: Waits, name: string, mostMs: number) {
+async function showView(s: BareSession, waits: Waits, name: string, mostMs?: number) {
   const [verb = '', ...rest] = name.split(/\s+/);
   if (verb.toLowerCase() === 'fields') {
     const { fieldList, findFields } = await import('../../search/field/list.dev');
@@ -113,7 +114,7 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   const request: VerbAsk = { args, flags, how, seed: obs?.universeSeed ?? USUAL_UNIVERSE, moment: session.clock.now, address: placeOf(session).address,
     live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: facesFor(plugs, how)(plug),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
-  const told = await card.answer(request);
+  const told = await (card.calculates && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 

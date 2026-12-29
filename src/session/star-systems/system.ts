@@ -203,18 +203,28 @@ export class StarSystemHost {
     }
     return best && rivals.filter(x => x > .25 * most).length <= crowd ? best : null;
   }
-  stars(near: readonly number[], most = 4000): StarAt[] {
+  private heldNear(near: readonly number[], most: number) {
     const blocks = [...this.session.renderer.heldStars()], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
     for (const b of blocks) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
-    const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: StarAt[] = [], galaxy = this.galaxy, oldest = oldestStar(this.common); k = 0;
+    const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: { star: HeldStar; far: number }[] = []; k = 0;
     for (const b of blocks) {
       const words = new Uint32Array(b.buffer, b.byteOffset, b.length);
-      for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-        if (far[k++]! > limit) continue;
-        const s = starOf(galaxy, this.ctx, held(b, words, o)); if (s.light > 0) out.push(s);
-        const d = deadBeside(galaxy, s, oldest, this.ctx); if (d?.light) out.push(d);
-      }
+      for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS, k++) if (far[k]! <= limit) out.push({ star: held(b, words, o), far: far[k]! });
     }
+    return out;
+  }
+  private *shiningAt(stars: Iterable<{ star: HeldStar }>): Generator<StarAt> {
+    const galaxy = this.galaxy, oldest = oldestStar(this.common);
+    for (const { star } of stars) {
+      const s = starOf(galaxy, this.ctx, star); if (s.light > 0) yield s;
+      const d = deadBeside(galaxy, s, oldest, this.ctx); if (d?.light) yield d;
+    }
+  }
+  nearestFirst(near: readonly number[], most: number): Iterable<StarAt> {
+    return this.shiningAt(this.heldNear(near, most).sort((a, b) => a.far - b.far));
+  }
+  stars(near: readonly number[], most = 4000): StarAt[] {
+    const out = [...this.shiningAt(this.heldNear(near, most))];
     const distance = (s: StarAt) => Math.hypot(...s.at.map((v, i) => v - near[i]!));
     return out.map(s => ({ s, distance: distance(s) })).sort((a, b) => a.distance - b.distance || compareStars(a.s, b.s))
       .slice(0, most).map(x => x.s);

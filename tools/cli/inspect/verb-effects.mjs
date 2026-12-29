@@ -86,7 +86,7 @@ export const effects = {
   clear: d => positive(d.cleared) && d.cleared + ' lines removed',
   page: d => d.controls.length > 0 && d.controls.length + ' controls',
   see: (d, c) => c.png && positive(d.width) && d.width + ' px captured',
-  hand: d => d.pictureChanged && d.did === 'press Fill' && 'picture changed after press',
+  hand: (d, c) => d.did === 'press Fill' && c.debug.fill === true && 'fill read back on after the press',
   faults: d => list(d.faults) && !d.faults.length && positive(d.sizes.reduce((s,r) => s+r.pressed,0)) && 'controls pressed without faults',
   stamp: d => d.rows.length && d.rows.every(r => r.length === 3 && r.every(finite)) && d.rows.length + ' clock rows',
   buffer: d => d.rows.length > 0 && d.rows.length <= 4 && d.rows.length + ' buffer rows',
