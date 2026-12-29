@@ -14,9 +14,7 @@ const RAIN = { rainMmH: range(8, 0.5, 80, 'mm/h') };
 // source: Marshall and Palmer 1948: drops grow as the 0.21 power of the rain; a drop of 2 mm falls at 6.5 m/s (Gunn and Kinzer 1949).
 const DROP = { strikerKg: 4.2e-6, strikerRadiusM: 0.001, speedMs: 6.5, rateHz: 60, pitchSpread: 0.35 };
 const byRain = { rateHz: byPower('rainMmH', 8, 0.75), strikerKg: byPower('rainMmH', 8, 0.63), strikerRadiusM: byPower('rainMmH', 8, 0.21) };
-// source: PRIOR: the share of the motion of the drops on a square metre that is heard 1 m off; a millimetre an hour is 1 / 3600 kg each second on it.
-const RAIN_SOUND_SHARE = 8e-6;
-const spray = (peakHz: number): SoundPart => ({ name: 'spray', law: 'foliage', numbers: { peakHz, fallMs: DROP.speedMs, soundShare: RAIN_SOUND_SHARE, speedMs: 5, gustShare: 0.06 }, follows: { fallKgS: as('rainMmH', 1 / 3600) } });
+const spray = (peakHz: number, loudPa: number): SoundPart => ({ name: 'spray', law: 'foliage', numbers: { peakHz, loudPa, loudAtMs: 5, speedMs: 5, gustShare: 0.06 }, follows: { loudPa: byPower('rainMmH', 8, 0.55) } });
 const rainOn = (id: string, stuff: string, summary: string, shape: 'ground' | 'plate', body: Record<string, number>, hiss: SoundPart): SoundRecord => ({
   id, kind: 'weather', summary, medium: 'earth-air', heardAtM: 1, stuffs: { ground: stuff }, causes: RAIN, source: `${FROM_CAUSES} Spray: ${LIKELY}`,
   parts: [{ name: 'drops', law: 'strike', shape, struck: 'ground', numbers: { ...DROP, ...body }, follows: byRain }, hiss],
@@ -38,11 +36,11 @@ const LIST: readonly SoundRecord[] = [
     { name: 'cleft', law: 'hole', numbers: { sharpness: 7, loudPa: 0.0009, loudAtMs: 5, speedPower: 3, gustS: 4.1 }, follows: { ...inWind, depthM: as('rockM', 1.2) } },
   ] },
   { id: 'rain-water', kind: 'weather', summary: 'Rain on water', medium: 'earth-air', heardAtM: 1, causes: RAIN, source: LIKELY, parts: [
-    { name: 'bubbles', law: 'bubble', numbers: { radiusM: 0.0014, radiusOctaves: 0.75, rateHz: 60, loudPa: 0.012 }, follows: { rateHz: byPower('rainMmH', 8, 0.75), radiusM: byPower('rainMmH', 8, 0.21) } }, spray(3800),
+    { name: 'bubbles', law: 'bubble', numbers: { radiusM: 0.0014, radiusOctaves: 0.75, rateHz: 60, loudPa: 0.012 }, follows: { rateHz: byPower('rainMmH', 8, 0.75), radiusM: byPower('rainMmH', 8, 0.21) } }, spray(3800, 0.0042),
   ] },
-  rainOn('rain-rock', 'basalt', 'Rain on stone', 'ground', {}, spray(4600)),
-  rainOn('rain-soil', 'soil', 'Rain on earth', 'ground', {}, spray(2200)),
-  rainOn('rain-leaves', 'leaf', 'Rain on leaves', 'plate', { sizeM: 0.02, thicknessM: 0.00022, beddingLoss: 0.05, modeCount: 6 }, spray(3000)),
+  rainOn('rain-rock', 'basalt', 'Rain on stone', 'ground', {}, spray(4600, 0.0041)),
+  rainOn('rain-soil', 'soil', 'Rain on earth', 'ground', {}, spray(2200, 0.0025)),
+  rainOn('rain-leaves', 'leaf', 'Rain on leaves', 'plate', { sizeM: 0.02, thicknessM: 0.00022, beddingLoss: 0.05, modeCount: 6 }, spray(3000, 0.0035)),
   { id: 'stream', kind: 'weather', summary: 'A stream over stones', medium: 'earth-air', heardAtM: 1, causes: { flowMs: range(1.4, 0.2, 6, 'm/s') }, source: LIKELY, parts: [
     { name: 'bubbles', law: 'bubble', numbers: { radiusM: 0.0028, radiusOctaves: 0.9, rateHz: 95, loudPa: 0.013 }, follows: { rateHz: byPower('flowMs', 1.4, 1.3), loudPa: byPower('flowMs', 1.4, 1.1) } },
     { name: 'flow', law: 'turbulence', numbers: { peakHz: 420, loudPa: 0.0094, loudAtMs: 1.4, speedPower: 1.5, gustS: 1.4 }, follows: { speedMs: as('flowMs') } },
@@ -58,7 +56,7 @@ const LIST: readonly SoundRecord[] = [
   { id: 'footstep', kind: 'animals', summary: 'Steps by weight, sole and ground', medium: 'earth-air', heardAtM: 1, stuffs: { ground: 'gravel', sole: 'grey rubber' }, causes: { weightKg: range(75, 2, 5000, 'kg'), strideS: range(0.55, 0.2, 3, 's') }, source: FROM_CAUSES, parts: [
     { name: 'heel', law: 'strike', on: 'step', shape: 'ground', struck: 'ground', striker: 'sole', numbers: { strikerRadiusM: 0.03, speedMs: 0.35 },
       follows: { strikerKg: as('weightKg', 0.035), strikerRadiusM: byPower('weightKg', 75, 0.33), periodS: as('strideS') } },
-    { name: 'bed', law: 'tread', on: 'step', struck: 'ground', numbers: { footM: 0.07 }, follows: { loadKg: as('weightKg'), footM: byPower('weightKg', 75, 0.33), periodS: as('strideS'), stanceS: as('strideS', 1.1) } },
+    { name: 'grit', law: 'roll', on: 'step', shape: 'sphere', struck: 'ground', striker: 'sole', numbers: { speedMs: 0.45, touchM2: 0.015 }, follows: { touchM2: byPower('weightKg', 75, 0.67), periodS: as('strideS'), durationS: as('strideS', 0.24) } },
   ] },
   { id: 'footstep-boards', kind: 'animals', summary: 'Steps on a floor of boards that swings', medium: 'earth-air', heardAtM: 1, stuffs: { floor: 'planks', sole: 'grey rubber' }, causes: { weightKg: range(75, 2, 5000, 'kg'), strideS: range(0.55, 0.2, 3, 's') }, source: FROM_CAUSES, parts: [
     { name: 'heel', law: 'strike', on: 'step', shape: 'plate', struck: 'floor', striker: 'sole', numbers: { sizeM: 0.6, thicknessM: 0.022, beddingLoss: 0.08, strikerRadiusM: 0.03, speedMs: 0.35 }, follows: { strikerKg: as('weightKg', 0.035), strikerRadiusM: byPower('weightKg', 75, 0.33), periodS: as('strideS') } },
@@ -67,14 +65,14 @@ const LIST: readonly SoundRecord[] = [
     { name: 'knocks', law: 'strike', on: 'strike', shape: 'sphere', struck: 'rock', striker: 'rock', numbers: { strikerKg: 520, speedMs: 3, beddingLoss: 0.01, pitchSpread: 0.5 }, follows: { sizeM: as('boulderM'), strikerRadiusM: as('boulderM'), strikerKg: byPower('boulderM', 0.35, 3), rateHz: as('rocksPerS') } },
     { name: 'scree', law: 'roll', shape: 'sphere', struck: 'scree', striker: 'scree', numbers: { speedMs: 2.5, touchM2: 4 } },
   ] },
-  { id: 'fire', kind: 'world', summary: 'A fire of wood', medium: 'earth-air', heardAtM: 1, causes: { widthM: range(0.8, 0.1, 10, 'm'), powerKw: range(80, 2, 5000, 'kW') }, source: 'PRIOR: the share of the heat of each voice of the fire that is heard. The puffing goes as the root of the width (Cetegen and Ahmed 1993).', parts: [
-    { name: 'draught', law: 'turbulence', numbers: { peakHz: 95, soundShare: 4e-10, speedMs: 5, gustShare: 0.45, gustS: 0.6 }, follows: { heatKw: as('powerKw'), gustS: byPower('widthM', 0.8, 0.5) } },
-    { name: 'sap', law: 'crackle', numbers: { rateHz: 22, pushS: 0.0005, riseS: 8e-5, outwardShare: 0.65, soundShare: 3.3e-12 }, follows: { rateHz: byPower('powerKw', 80, 0.35), heatKw: as('powerKw') } },
-    { name: 'embers', law: 'foliage', numbers: { peakHz: 3200, soundShare: 3e-12, speedMs: 5, gustS: 0.8 }, follows: { heatKw: as('powerKw') } },
+  { id: 'fire', kind: 'world', summary: 'A fire of wood', medium: 'earth-air', heardAtM: 1, causes: { widthM: range(0.8, 0.1, 10, 'm'), powerKw: range(80, 2, 5000, 'kW') }, source: `${LIKELY} The puffing goes as the root of the width (Cetegen and Ahmed 1993).`, parts: [
+    { name: 'draught', law: 'turbulence', numbers: { peakHz: 95, loudPa: 0.032, speedMs: 5, gustShare: 0.45, gustS: 0.6 }, follows: { loudPa: byPower('powerKw', 80, 0.45), gustS: byPower('widthM', 0.8, 0.5) } },
+    { name: 'sap', law: 'crackle', numbers: { rateHz: 22, pushS: 0.0005, riseS: 8e-5, outwardShare: 0.65, loudPa: 0.05 }, follows: { rateHz: byPower('powerKw', 80, 0.35), loudPa: byPower('powerKw', 80, 0.35) } },
+    { name: 'embers', law: 'foliage', numbers: { peakHz: 3200, loudPa: 0.0028, speedMs: 5, gustS: 0.8 }, follows: { loudPa: byPower('powerKw', 80, 0.35) } },
   ] },
   { id: 'ship-hull', kind: 'craft', summary: 'Drive and hull of a ship, heard in its cabin', medium: 'earth-air', heardAtM: 1, insideHull: true, stuffs: { hull: 'aluminium' }, causes: { throttle: range(0.7, 0, 1.2, 'of full'), turnsPerMinute: range(1800, 200, 9000, '1/min') }, source: LIKELY, parts: [
     { name: 'drive', law: 'cycle', numbers: { firingsPerTurn: 3, overtones: 9, ringsAtHz: 84, ringsInSolid: 1, sharpness: 3.8, rumbleShare: 0.35, loudPa: 0.09 }, follows: { throttle: as('throttle'), turnsPerMinute: as('turnsPerMinute') } },
-    { name: 'creaks', law: 'rub', shape: 'plate', struck: 'hull', striker: 'hull', numbers: { sizeM: 0.8, thicknessM: 0.014, beddingLoss: 0.02, speedMs: 0.002, periodS: 6.5, durationS: 0.85, phase: 0.2 }, follows: { loadN: as('throttle', 1200) } },
+    { name: 'creaks', law: 'rub', shape: 'plate', struck: 'hull', striker: 'hull', numbers: { sizeM: 0.8, thicknessM: 0.014, beddingLoss: 0.02, speedMs: 0.002, periodS: 6.5, durationS: 0.85, phase: 0.2, loudPa: 0.004 }, follows: { loadN: as('throttle', 1200) } },
   ] },
   { id: 'rocket-air', kind: 'craft', summary: 'A rocket at work in air', medium: 'earth-air', heardAtM: 1, causes: { thrustN: range(2.4e6, 5e3, 7e7, 'N'), exhaustMs: range(3100, 1500, 5000, 'm/s'), nozzleM: range(1.5, 0.1, 6, 'm'), throttle: range(1, 0, 1.1, 'of full') }, source: 'Jet: NASA SP-8072. Crackle after Ffowcs Williams, Simson and Virchis 1975, its loudness against the jet PRIOR.', parts: [
     { name: 'jet', law: 'jet', numbers: { pumpHz: 720 }, follows: { thrustN: as('thrustN'), exhaustMs: as('exhaustMs'), nozzleM: as('nozzleM'), throttle: as('throttle') } },
@@ -84,11 +82,11 @@ const LIST: readonly SoundRecord[] = [
     { name: 'jet', law: 'jet', numbers: { exhaustMs: 2800, nozzleM: 0.9, pumpHz: 640 }, follows: { thrustN: as('thrustN') } },
     { name: 'legs', law: 'strike', on: 'touchdown', shape: 'plate', struck: 'leg', striker: 'ground', numbers: { sizeM: 0.8, thicknessM: 0.025, beddingLoss: 0.03, strikerRadiusM: 0.4 }, follows: { strikerKg: as('massKg', 0.01), speedMs: as('sinkMs') } },
   ] },
-  { id: 'insect-buzz', kind: 'animals', summary: 'Wings of a flying insect, by its mass', medium: 'earth-air', heardAtM: 1, causes: { bodyKg: range(1.2e-4, 5e-6, 0.01, 'kg') }, source: 'Beats by mass as in Byrne and others 1988, from memory; loudness from the weight the wings carry.', parts: [
-    { name: 'wings', law: 'cycle', numbers: { pitchHz: 185, overtones: 10, overtoneSlope: 1.15, ringsAtHz: 560, sharpness: 2.4, rumbleShare: 0.08 }, follows: { pitchHz: byPower('bodyKg', 1.2e-4, -0.28), liftKg: as('bodyKg') }, ranges: { overtoneSlope: { min: 0.9, max: 1.5, unit: 'power' } } },
+  { id: 'insect-buzz', kind: 'animals', summary: 'Wings of a flying insect, by its mass', medium: 'earth-air', heardAtM: 1, causes: { bodyKg: range(1.2e-4, 5e-6, 0.01, 'kg') }, source: 'Beats by mass as in Byrne and others 1988, from memory; loudness PRIOR.', parts: [
+    { name: 'wings', law: 'cycle', numbers: { pitchHz: 185, overtones: 10, overtoneSlope: 1.15, ringsAtHz: 560, sharpness: 2.4, rumbleShare: 0.08, loudPa: 0.002 }, follows: { pitchHz: byPower('bodyKg', 1.2e-4, -0.28), loudPa: byPower('bodyKg', 1.2e-4, 0.45) }, ranges: { overtoneSlope: { min: 0.9, max: 1.5, unit: 'power' } } },
   ] },
   { id: 'insect-chirp', kind: 'animals', summary: 'An insect that draws a file over its wing', medium: 'earth-air', heardAtM: 1, stuffs: { wing: 'horn' }, causes: { bodyKg: range(6e-4, 5e-5, 0.015, 'kg') }, source: LIKELY, parts: [
-    { name: 'file', law: 'rub', shape: 'plate', struck: 'wing', striker: 'wing', numbers: { sizeM: 0.003, thicknessM: 9e-5, speedMs: 0.6, periodS: 0.48, durationS: 0.12, soundShare: 0.01 }, follows: { sizeM: byPower('bodyKg', 6e-4, 0.33), loadKg: as('bodyKg') } },
+    { name: 'file', law: 'rub', shape: 'plate', struck: 'wing', striker: 'wing', numbers: { sizeM: 0.003, thicknessM: 9e-5, speedMs: 0.6, periodS: 0.48, durationS: 0.12, loudPa: 0.02 }, follows: { sizeM: byPower('bodyKg', 6e-4, 0.33) } },
   ] },
   { id: 'animal-call', kind: 'animals', summary: 'The call of an animal, by its mass', medium: 'earth-air', heardAtM: 1, causes: { bodyKg: range(45, 0.02, 6000, 'kg'), breath: range(0.2, 0.02, 0.9, 'of the voice'), open: range(0.55, 0, 1, 'of the mouth') }, source: `Folds and tract carry their sources. ${LIKELY}`, parts: [
     { name: 'voice', law: 'voice', on: 'call', numbers: { front: 0.45, glide: -0.14, periodS: 2.2, jitter: 0.05, loudPa: 0.06 }, follows: { bodyKg: as('bodyKg'), breath: as('breath'), open: as('open'), loudPa: byPower('bodyKg', 45, 0.35) }, ranges: { front: { min: 0.1, max: 0.9, unit: 'of the way' }, glide: { min: -0.3, max: 0.25, unit: 'of the pitch' } } },
@@ -101,7 +99,7 @@ const LIST: readonly SoundRecord[] = [
   ] },
   { id: 'stone-step', kind: 'world', summary: 'Heavy stone set down on basalt in dense carbon dioxide', medium: 'thick-co2', heardAtM: 1, stuffs: { ground: 'lava rock', foot: 'lava rock', grit: 'gravel' }, causes: { weightKg: range(1600, 200, 6000, 'kg'), strideS: range(0.9, 0.35, 3, 's') }, source: FROM_CAUSES, parts: [
     { name: 'foot', law: 'strike', on: 'step', shape: 'ground', struck: 'ground', striker: 'foot', numbers: { strikerRadiusM: 0.12, speedMs: 0.05 }, follows: { strikerKg: as('weightKg', 0.05), periodS: as('strideS') } },
-    { name: 'grit', law: 'tread', on: 'step', struck: 'grit', numbers: { footM: 0.2 }, follows: { loadKg: as('weightKg', 0.25), periodS: as('strideS'), stanceS: as('strideS', 0.65) } },
+    { name: 'grit', law: 'roll', on: 'step', shape: 'sphere', struck: 'grit', striker: 'foot', numbers: { speedMs: 0.05, touchM2: 0.05 }, follows: { periodS: as('strideS'), durationS: as('strideS', 0.22) } },
   ] },
 ];
 

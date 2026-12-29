@@ -1,8 +1,7 @@
-import type { LinearReadback } from '../../engine/camera/readback';
-import type { LoadedPlace } from '../bench/loaded-place';
-import type { Picture } from './picture-data';
-import { Unverified, type Result } from './proof';
-import { Missing } from './missing';
+import type { LinearReadback } from '../../session/renderer-session';
+import type { LoadedPlace } from '../bench/load-place';
+import type { Picture } from './picture';
+import { Missing, Unverified, type Result } from './proof';
 import { counters, transitions, type Counts } from './proof-counters';
 import { groundSample } from './proof-live';
 import { facingSun, paths, type RenderId, type Path } from './proof-paths';

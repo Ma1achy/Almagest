@@ -11,7 +11,7 @@ import { draw as sign } from './signs';
 import { follow, scrollBar } from './scroll-bar';
 import { BLACK, DIM, GREEN, GREY, WHITE, fit, measure, type Dots } from './screen';
 import { commonIn, type Common } from '../universe/common';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 
 /** Pages it draws itself. */
 const OWN: readonly PageId[] = ['menu', 'universe', 'causes', 'universes', 'made'];

@@ -1,14 +1,15 @@
 import '../style.css';
+import type { BareSession } from '../session/bare/session';
 import { Digicam } from '../ui/digicam';
 import { downloadBlob } from '../ui/download';
 import { Glass } from '../ui/glass';
 import { MenuPage } from '../ui/menu-page';
 import { UniversePage } from '../ui/universe-page';
 import { heard } from '../core/spawn';
-import type { BareWorld } from './bare-world';
-import { saysOfSave } from '../names/save-fault';
+import { BareWorld } from './bare-world';
 
-export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, store: Storage | undefined, world: BareWorld) {
+export function bareTitle(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, store: Storage | undefined) {
+  const world = new BareWorld(session, query, store, next => { location.assign('?' + next); });
   const root = document.getElementById('viewport-root')!, pick = document.createElement('input');
   pick.type = 'file'; pick.accept = 'application/json,.json'; pick.hidden = true; pick.ariaLabel = 'Open a file';
   root.append(pick);
@@ -24,12 +25,11 @@ export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, sto
     lockPointer: () => {},
   });
   digicam.bare = world;
-  world.shelf.hear = fault => { digicam.tell(saysOfSave(fault), 'amber', 8000); };
   digicam.menu = new MenuPage(digicam);
   digicam.universe = new UniversePage(digicam);
   pick.onchange = () => {
     const file = pick.files?.[0];
-    if (file) heard(file.text().then(text => { digicam.universe!.take(text); }), 'The file did not open');
+    if (file) heard(file.text().then(text => { if (!digicam.universe!.take(text)) digicam.tell('This file is not a universe', 'amber'); }), 'The file did not open');
     pick.value = '';
   };
   const glass = new Glass(root, canvas, digicam);
@@ -40,7 +40,7 @@ export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, sto
   const touched = digicam.onTouch;
   digicam.onTouch = () => { shows(); touched?.(); };
   addEventListener('pagehide', () => digicam.universe!.stamp());
-  world.resume(query);
+  world.turn(query.get('turn'));
   shows();
   let last = 0;
   return {

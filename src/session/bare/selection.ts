@@ -1,5 +1,5 @@
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
-import type { BareAnswer, BareRequest, ChangeMark } from '../../engine/bare-choice';
+import type { BareAnswer, BareRequest } from '../../engine/bare-choice';
 import type { BodyScene } from '../../engine/body/scene';
 import { debugGeometry } from '../../engine/debug-overlay';
 import { FlatScene } from '../../engine/flat-scene';
@@ -22,14 +22,11 @@ export class BareSelection {
   out = new FlatScene();
   private selection = new StarSelection();
   private bodies: BodyScene | null = null;
-  private changeMarks: readonly ChangeMark[] = [];
   private previous?: BareAnswer;
   private told?: FlatStars;
 
   constructor(public ground?: FlatBodies, public worlds?: OpenWorlds, public views?: FieldViews, public around?: Around) {}
 
-  get scene() { return this.bodies; }
-  about(key: string) { return this.worlds?.about(key); }
   get starCount() { return this.selection.marks; }
 
   memory(crew?: unknown) {
@@ -42,15 +39,14 @@ export class BareSelection {
     if (data.font) this.out = new FlatScene(data.font);
     if (data.bodies !== undefined) this.bodies = data.bodies;
     this.worlds?.begin(data);
-    if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
     const { out, around, bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
     around?.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
     views?.begin(data, this.bodies);
-    const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
+    const made = worldLevels(data, { around, selection, webSelection: web, bodies, ground, worlds, patches: views?.patches }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
     ground?.begin(data.ahead);
-    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look || debug.items);
+    const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.look);
     ground?.end();
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
@@ -72,7 +68,7 @@ export class BareSelection {
 
   private stands(data: BareRequest, last: BareAnswer) {
     return !(last.coarse || last.error || last.late || data.font || this.around?.news(data) || this.worlds?.news(data) || data.viewChanged ||
-      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.epoch === last.epoch && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
+      data.items || data.wake || data.look || data.bodies !== undefined) && data.epoch === last.epoch && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
   answer(data: BareRequest, coarse = false) {
@@ -96,7 +92,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure || data.look ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: performance.now() - start };

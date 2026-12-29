@@ -22,7 +22,7 @@ function asked([action = 'list', ...names]: Request['args'], flags: Request['fla
   const text = (flag: string) => flags[flag] === undefined ? undefined : String(flags[flag]);
   return { action, names, start: text('at') === undefined ? now : steps(number(text('at'), 'at', 0, -1e15, 1e15)), seconds: number(text('seconds'), 'seconds', 2, 0.01, MOST_SECONDS),
     seed: number(text('number'), 'number', 1, 0, 2 ** 32 - 1), causes: Object.fromEntries(pairs(text('change'), 'change').map(([name, value]) => [name, Number(value)])), stuffs: Object.fromEntries(pairs(text('stuff'), 'stuff')),
-    wet: number(text('wet'), 'wet', 0, 0, 1), medium: text('medium'), gravityMs2: text('pull') === undefined ? undefined : number(text('pull'), 'pull', 0, 0.001, 1000), many: number(text('many'), 'many', 24, 1, MOST_TOGETHER) };
+    wet: number(text('wet'), 'wet', 0, 0, 1), medium: text('medium'), many: number(text('many'), 'many', 24, 1, MOST_TOGETHER) };
 }
 export function soundFor(args: Request['args'], flags: Request['flags'], now: Moment) {
   const answer = inspectSound(asked(args, flags, now));

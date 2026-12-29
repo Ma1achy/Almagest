@@ -5,8 +5,7 @@ import { radii } from '../tools/instrument-audit/miri-apertures';
 import reference from './psf/reference.json' with { type: 'json' };
 import { compareOptical } from './psf/optical';
 import { check, miriDrift, opticalFailures } from './psf/compare';
-import { SURVEY_PRESETS } from '../src/makers/galaxy/survey-presets.gen';
-import { PHYSICAL_CAMERA_PRESETS } from '../src/engine/config/physical-cameras.gen';
+import { SURVEY_PRESETS, PHYSICAL_CAMERA_PRESETS } from '../src/engine/config';
 import { computeCameraPixelScaleArcsec } from '../src/engine/camera/camera-optics';
 import { referenceRays } from './psf/rays';
 

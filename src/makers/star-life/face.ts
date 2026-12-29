@@ -5,7 +5,7 @@ import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEner
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, atmosphericCarbonKg, evaluateHostSuitability, lawsWithDose, ruleStarOf, type HostSuitability, type StarHost } from './host';
 import { infection, type Phase, type Stage } from './rules';
 import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './spread';
-import type { Vec3 } from './surface-noise';
+import type { V3 } from './surface-noise';
 
 export interface StarLifeOriginInfo { readonly originSeed: number; readonly fromStarSeed: number | null; readonly stepsFromOrigin: number; readonly isHomeBalance: boolean }
 export interface StarLifeSourceWorldInfo { readonly index: number; readonly id: string; readonly orbitAu: number; readonly atmosphericCarbonKg: number }
@@ -40,10 +40,10 @@ export interface StarLifeFace {
   readonly dimmedLuminosityW: number;
   readonly energy: StarLifeEnergyBudget;
   readonly suitability: HostSuitability;
-  coverAt(directionOnStar: Vec3): number;
-  seenCoverFrom(observerDirection: Vec3): number;
+  coverAt(directionOnStar: V3): number;
+  seenCoverFrom(observerDirection: V3): number;
   hungerHeightRadii(fullness01: number): number;
-  transmittedLight(incidentFlux: number, wavelengthUm: number, observerDirection?: Vec3): number;
+  transmittedLight(incidentFlux: number, wavelengthUm: number, observerDirection?: V3): number;
 }
 
 // source: STAR-LIFE.md part 3: loose plasma, helices, splitting, part shells, within one to three thousand million years; the years between are ours
@@ -60,7 +60,7 @@ export function assembleStarLifeFace({ host, suitability, arrival, moment, letha
   const now = infection(ruleStarOf(host), course, life?.year ?? 0, lawsWithDose(lethalNitrogenBar));
   const kinds = suitability.imaginedEnabled && suitability.canHoldNakedAncestors ? ANCESTORS_BY_AGE.filter(([least]) => host.ageGyr >= least).map(([, id]) => id) : [];
   const turn = host.rotationPeriodS > 0 ? phase(moment, rate(host.rotationPeriodS)) : 0, pattern = ((course?.seed ?? 0) ^ host.starSeed) >>> 0;
-  const seen = (from: Vec3) => seenCoverFromDirection(from, now.cover, turn, pattern), source = suitability.quarryWorld;
+  const seen = (from: V3) => seenCoverFromDirection(from, now.cover, turn, pattern), source = suitability.quarryWorld;
   return {
     stage: now.stage, coverMean: now.cover, orbitalPlaneCover: seen([1, 0, 0]), polarCover: seen([0, 0, 1]), rotationTurn01: turn, ageYears: now.age,
     origin: course && { originSeed: course.line, fromStarSeed: course.steps ? course.from : null, stepsFromOrigin: course.steps, isHomeBalance: course.home },

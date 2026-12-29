@@ -1,4 +1,4 @@
-export function keepingDevice(vendor = 'twin') {
+export function keepingDevice() {
   const draws = [];
   const texture = (size = [1, 1], label = '') => ({ label, width: size[0], height: size[1], createView: () => ({}), destroy() {} });
   const buffer = ({ size, label, usage }) => {
@@ -11,7 +11,6 @@ export function keepingDevice(vendor = 'twin') {
       beginRenderPass(desc) {
         let pipe = '', rows = null;
         return {
-          setViewport() {}, setScissorRect() {},
           setPipeline(p) { pipe = p.label; },
           setBindGroup(_, group) { rows = group?.entries?.at(-1)?.resource?.buffer?.label ?? null; },
           draw(vertices, instances = 1) { list.push({ pass: desc.label, pipeline: pipe, rows, vertices, instances }); },
@@ -47,7 +46,7 @@ export function keepingDevice(vendor = 'twin') {
   };
   const gpu = {
     getPreferredCanvasFormat: () => 'bgra8unorm',
-    requestAdapter: async () => ({ limits, features, info: { vendor, architecture: 'no chip' }, requestDevice: async () => device }),
+    requestAdapter: async () => ({ limits, features, info: { vendor: 'twin', architecture: 'no chip' }, requestDevice: async () => device }),
   };
   return { gpu, device, draws, context: { configure() {}, unconfigure() {}, getCurrentTexture: () => texture() } };
 }

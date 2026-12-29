@@ -1,6 +1,4 @@
 import { elements } from '../universe/elements';
-import { starBodyAtAge } from '../universe/ages/stellar-track';
-import { elapsedGyr } from '../universe/now';
 import { granule, spotted, boilS, spotsAt } from '../kinds/star/spots';
 import { sunLike, sunSpots } from '../kinds/star/sun-spots';
 import { surfaceFieldSampleAt } from '../makers/field/face';
@@ -19,10 +17,6 @@ const interior = entries('star', 'sun', 'radial depth', 'one interior profile', 
 const magnetism = entries('star', 'sun', 'surface point', 'one multipole and spot field', 'buildFieldModel → fieldAtPoint');
 const inputs = ['star.temperature', 'star.gravity'];
 const live = (s: FieldSite) => !s.sun()!.gone && s.sun()!.temperature > 0;
-const trackAt = (s: FieldSite) => {
-  const ageTodayGyr = s.system()?.spec.age ?? s.star()?.age;
-  return ageTodayGyr === undefined ? null : starBodyAtAge(s.sun()!, ageTodayGyr, s.system()?.spec.metals ?? s.star()?.metals ?? 0, ageTodayGyr + elapsedGyr(s.time));
-};
 
 function starProfileOf(s: FieldSite) {
   const sun = s.sun();
@@ -76,9 +70,6 @@ export const starFields = [
     if (!sphere?.star) return null;
     return sunLike(sphere) ? sunSpots(sphere, s.time).length : spotsAt(sphere.star, sphere.temperatureK, s.time).spots.length;
   }, ['star.spots', 'star.gravity']),
-  star('physics', 'age', 'Stellar age at moment', 'Gyr', s => trackAt(s)?.ageGyr ?? null, ['system.age'], [0, 300]),
-  star('generation', 'stage', 'Evolutionary stage', 'kind', s => trackAt(s)?.stage ?? null, ['star.age', 'star.mass', 'star.metals']),
-  star('physics', 'massLoss', 'Mass loss rate', 'Msun/yr', s => trackAt(s)?.massLossSunsPerYr ?? null, ['star.age', 'star.mass', 'star.metals'], [0, 1]),
   {
     ...interior('chemistry', 'burning', 'Elements by depth and age', 'mass share', s => {
       const reading = starDepthReadingOf(s);

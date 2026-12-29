@@ -1,7 +1,6 @@
 import { renderPipeline } from '../gpu/pipelines';
 import type { AnyKind } from '../kind';
-import { cornersOf } from './draws';
-import type { Draw } from './draw';
+import { cornersOf, type Draw } from './draws';
 import { seeCode, type Pipes } from './pipes';
 
 export function byThing(draws: readonly Draw[]) {

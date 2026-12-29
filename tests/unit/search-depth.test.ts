@@ -1,9 +1,12 @@
 import { expect, it, vi } from 'vitest';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { FlatTransfer } from '../../src/session/old-stage/transfer';
+import { CatalogueMarks } from '../../src/session/old-stage/catalogue';
 import { SkyFlow } from '../../src/session/sky-flow';
 import { publish } from '../../src/session/sky-answer';
 import { SkySearch } from '../../src/session/sky-search';
 import { pickRows } from '../../src/universe/entries';
-import { FlatCatalogue, type FlatChange } from '../../src/universe/flat-catalogue';
+import { FlatCatalogue } from '../../src/universe/flat-catalogue';
 import { Found } from '../../src/universe/found';
 import { HOME } from '../../src/universe/home';
 import { ENTRY_BYTES, type FarEntries, type Vec3 } from '../../src/universe/interface';
@@ -119,36 +122,35 @@ it('keeps survey emission times over later companion and shipped rows in both fo
 });
 
 it('updates only changed slots when an earlier address arrives, and drops cleared markers', () => {
-  const e = entries(), store = new Found(at);
+  const e = entries(), store = new Found(at), marks = new CatalogueMarks(), scene = new FlatScene();
   const flow = new SkyFlow(() => {}), sent: string[] = [];
-  let previous: FlatCatalogue | undefined;
-  function diff() {
+  const transfer = new FlatTransfer(new FlatScene().marks, edit => {
+    sent.push(...edit.keys);
+    marks.stage(structuredClone(edit, { transfer: [edit.positions.buffer] }));
+  });
+  function draw() {
     const next = new FlatCatalogue(job => flow.enqueue(job), store.version, 'home', store.snapshot(), [], new Set(), eye, axes, 1);
-    const edits: FlatChange[] = [];
-    flow.enqueue(function* () {
-      for (const edit of next.changes(previous)) {
-        if (edit) { sent.push(...edit.keys); edits.push(edit); }
-        yield;
-      }
-    }());
-    while (flow.pending) flow.frame();
-    previous = next;
-    return { next, edits };
+    let action = transfer.choose(next);
+    while (!action && flow.pending) { flow.frame(); action = transfer.choose(next); }
+    expect(action).toBe('publish');
+    marks.publish();
+    scene.clear();
+    marks.draw(scene, 0);
+    return scene.marks.take();
   }
   store.add(pickRows(e, [1, 2]), eye);
-  expect(diff().edits.reduce((n, x) => n + x.keys.length, 0)).toBe(2);
+  expect(draw()!.count).toBe(2);
   store.add(pickRows(e, [0]), eye);
-  expect(diff().edits.reduce((n, x) => n + x.keys.length, 0)).toBe(1);
+  expect(draw()!.data.length).toBe(scene.marks.stride);
   expect(sent).toHaveLength(3);
   store.add(e, eye);
-  expect(diff().edits.reduce((n, x) => n + x.keys.length, 0)).toBe(1);
+  expect(draw()!.data.length).toBe(scene.marks.stride);
   store.add(e, eye);
-  expect(diff().edits).toHaveLength(0);
+  expect(draw()).toBeUndefined();
   expect(sent).toHaveLength(4);
   store.retain(1, { ...field, magnitude: 20 });
-  const retained = diff();
-  expect(retained.edits.reduce((n, x) => n + x.removed.length, 0)).toBe(3);
-  expect(retained.next.read()[0]).toBe(store.list[0]!.at[0]);
+  expect(draw()!.count).toBe(1);
+  expect(scene.marks.floats[0]).toBe(Math.fround(store.list[0]!.at[0]));
 });
 
 it('preserves a narrower answer when the budget shrinks after the wider search', () => {

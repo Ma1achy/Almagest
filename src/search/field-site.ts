@@ -47,7 +47,7 @@ export interface FieldPoint {
 }
 
 const climates = new WeakMap<World, WorldClimate>();
-export function climateOver(w: World, p: Planet): WorldClimate {
+function climateOver(w: World, p: Planet): WorldClimate {
   const had = climates.get(w);
   if (had) return had;
   const high = groundHeight(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };

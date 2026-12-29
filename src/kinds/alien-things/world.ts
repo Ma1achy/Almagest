@@ -2,7 +2,7 @@
  * What stands, grows, walks and hangs in the places of the old makers of alien worlds (src/makers/alien), as they made it and where they put it.
  * Imagined: only on worlds whose land says so.
  */
-import type { Mist } from '../../core/mist';
+import type { Mist } from '../../engine/surface/mist';
 import { madeCell } from '../../engine/made-land';
 import { type Copy, item, laidKind } from '../../makers/craft/laid/kind';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../makers/alien/maker';

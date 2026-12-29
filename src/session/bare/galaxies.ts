@@ -10,9 +10,9 @@ import { isComposed } from '../../makers/galaxy/scene/galaxy-spec';
 import { addressRow, keyOf, type Sky } from '../../universe/catalogue';
 import type { Address } from '../../universe/interface';
 import { galaxyIn } from '../galaxy-frame';
-import { addressOf } from '../galaxy-scene';
-import { STELLAR_RADIUS } from '../../engine/flat-view';
 
+/** Radius that holds nearly all of a galaxy's stars, in lengths of its own frame. source: makers/galaxy camera-starfield, whose discs end at 4.4 */
+const STARS_R = 4.4;
 const KEPT = 16, KEPT_FIRST = 600;
 const WHOLE_PX = 100;
 const LEFT = 30;
@@ -23,16 +23,10 @@ export class OpenGalaxies implements Galaxies {
   private readonly held = new Map<string, Held>();
   private readonly wanted = new Map<string, { address: Address; radiusPx: number }>();
   private picture = 0;
-  private own?: string;
   private readonly setbacks = new Setbacks();
   constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}) {}
 
-  begin(own?: string) { this.picture++; this.wanted.clear(); this.own = own; }
-
-  axes(key: string) {
-    const { frame, params } = this.held.get(key) ?? galaxyIn(this.sky, this.root, addressOf(key));
-    return { frame, params };
-  }
+  begin() { this.picture++; this.wanted.clear(); }
 
   open(tree: WebTree, number: number, radiusPx: number): OpenGalaxy | undefined {
     const row = tree.addressOf(number);
@@ -45,7 +39,7 @@ export class OpenGalaxies implements Galaxies {
   }
 
   get waiting() { return this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
-  private lacks(g: Held) { return g.seen === this.picture && !isComposed(g.params) && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
+  private lacks(g: Held) { return g.seen === this.picture && !isComposed(g.params) && (!g.first || !g.stars && g.radiusPx > WHOLE_PX); }
   get faults() { return this.setbacks.told; }
 
   make(ms: number): boolean {
@@ -54,7 +48,7 @@ export class OpenGalaxies implements Galaxies {
     for (const [key, { address, radiusPx }] of asked) {
       if (made && performance.now() > until) return true;
       const { params, frame } = galaxyIn(this.sky, this.root, address);
-      this.held.set(key, { address: key, frame, params, radiusM: STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
+      this.held.set(key, { address: key, frame, params, radiusM: STARS_R * frame.unitPc * 1000 / PC_PER_KM, seen: this.picture, radiusPx });
       this.wanted.delete(key);
       made = true;
     }

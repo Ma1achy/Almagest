@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { at, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../src/core/frames';
 import type { BareRequest } from '../../src/engine/bare-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { WebTree } from '../../src/engine/web-tree';
 import { OpenGalaxies } from '../../src/session/bare/galaxies';
 import { BareSelection } from '../../src/session/bare/selection';

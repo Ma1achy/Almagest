@@ -6,7 +6,6 @@
 // column (from memory). The halo barrier and the census were fitted at 0.8102, and
 // section 4 of docs/universe-architecture.md decided the same. 0.823 is not a rival
 // measurement: it is what the CMB branch's own Boltzmann code makes of A_s.
-import { FURTHEST_GYR } from './census/cosmos';
 import type { Cosmology } from './interface';
 import { cos, exp, log, pow, sin } from './det';
 import { firstLightKelvin as T0, hubbleOver100 as H, lightSpeedKmS, matterShare as OM, ordinaryMatterShare as OB, rippleStrength as S8, rippleTilt as NS } from './cosmic-numbers';
@@ -34,8 +33,6 @@ function seek(t: ArrayLike<number>, x: number) {
 // Everything against L = ln(1 + z), 0 to ln(1e6): distance, look-back time.
 const N = 8000, LTOP = log(1e6), DL = LTOP / N;
 const CHI = new Float64Array(N + 1), AGE = new Float64Array(N + 1), LND = new Float64Array(N + 1), RATE = new Float64Array(N + 1);
-const NF = 4000, UTOP = 6, DU = UTOP / NF;
-const FUTURE_CHI = new Float64Array(NF + 1), FUTURE_AGE = new Float64Array(NF + 1), FUTURE_LND = new Float64Array(NF + 1), FUTURE_RATE = new Float64Array(NF + 1);
 {
   // Simpson over each step
   const f = (l: number) => { const a = exp(l); return a / E(a - 1); }, g = (l: number) => 1 / E(exp(l) - 1);
@@ -48,16 +45,6 @@ const FUTURE_CHI = new Float64Array(NF + 1), FUTURE_AGE = new Float64Array(NF + 
   }
   const whole = AGE[N]! + GYR / (2 * E(1e6 - 1));
   for (let i = 0; i <= N; i++) AGE[i] = whole - AGE[i]!;
-  FUTURE_AGE[0] = AGE[0]!;
-  const ff = (u: number) => { const invA = exp(-u); return invA / E(invA - 1); };
-  const gf = (u: number) => 1 / E(exp(-u) - 1);
-  let ff0 = ff(0), gf0 = gf(0);
-  for (let i = 1; i <= NF; i++) {
-    const u = i * DU, ff1 = ff(u), gf1 = gf(u);
-    FUTURE_CHI[i] = FUTURE_CHI[i - 1]! + DH * DU / 6 * (ff0 + 4 * ff(u - DU / 2) + ff1);
-    FUTURE_AGE[i] = FUTURE_AGE[i - 1]! + GYR * DU / 6 * (gf0 + 4 * gf(u - DU / 2) + gf1);
-    ff0 = ff1; gf0 = gf1;
-  }
   // growth: D'' with radiation, from the Meszaros solution at a = 1e-5
   const M = N, x0 = log(1e-5), h = -x0 / M, xs = new Float64Array(M + 1), ds = new Float64Array(M + 1), fs = new Float64Array(M + 1);
   const rhs = (x: number, d: number, v: number) => {
@@ -74,34 +61,22 @@ const FUTURE_CHI = new Float64Array(NF + 1), FUTURE_AGE = new Float64Array(NF + 
     d += h / 6 * (a1 + 2 * a2 + 2 * a3 + a4); v += h / 6 * (b1 + 2 * b2 + 2 * b3 + b4);
     xs[i] = x0 + i * h; ds[i] = d; fs[i] = v / d;
   }
-  const dNow = d;
   for (let i = 0; i <= N; i++) {
     const u = Math.max(0, Math.min(M - 1e-9, (-i * DL - x0) / h)), k = Math.floor(u), w = u - k;
-    LND[i] = log(ds[k]!) * (1 - w) + log(ds[k + 1]!) * w - log(dNow); RATE[i] = fs[k]! * (1 - w) + fs[k + 1]! * w;
-  }
-  FUTURE_LND[0] = 0;
-  FUTURE_RATE[0] = v / dNow;
-  for (let i = 1; i <= NF; i++) {
-    const t = (i - 1) * DU;
-    const a1 = v, b1 = rhs(t, d, v), a2 = v + DU / 2 * b1, b2 = rhs(t + DU / 2, d + DU / 2 * a1, v + DU / 2 * b1);
-    const a3 = v + DU / 2 * b2, b3 = rhs(t + DU / 2, d + DU / 2 * a2, v + DU / 2 * b2), a4 = v + DU * b3, b4 = rhs(t + DU, d + DU * a3, v + DU * b3);
-    d += DU / 6 * (a1 + 2 * a2 + 2 * a3 + a4); v += DU / 6 * (b1 + 2 * b2 + 2 * b3 + b4);
-    FUTURE_LND[i] = log(d) - log(dNow);
-    FUTURE_RATE[i] = v / d;
+    LND[i] = log(ds[k]!) * (1 - w) + log(ds[k + 1]!) * w - log(d); RATE[i] = fs[k]! * (1 - w) + fs[k + 1]! * w;
   }
 }
 const at = (z: number) => log(1 + z) / DL;
-const futureAt = (z: number) => -log(Math.max(exp(-UTOP), 1 + z)) / DU;
 /** Comoving distance, Mpc. */
-export const chiAt = (z: number) => z >= 0 ? line(CHI, at(z)) : -line(FUTURE_CHI, futureAt(z));
-export const zAtChi = (chi: number) => chi >= 0 ? exp(seek(CHI, chi) * DL) - 1 : exp(-seek(FUTURE_CHI, -chi) * DU) - 1;
+export const chiAt = (z: number) => line(CHI, at(z));
+export const zAtChi = (chi: number) => exp(seek(CHI, chi) * DL) - 1;
 /** Gyr since the start. */
-export const ageAt = (z: number) => z >= 0 ? line(AGE, at(z)) : line(FUTURE_AGE, futureAt(z));
-export const growth = (z: number) => exp(z >= 0 ? line(LND, at(z)) : line(FUTURE_LND, futureAt(z)));
+export const ageAt = (z: number) => line(AGE, at(z));
+export const growth = (z: number) => exp(line(LND, at(z)));
 /** d ln D / d ln a. */
-export const growthRate = (z: number) => z >= 0 ? line(RATE, at(z)) : line(FUTURE_RATE, futureAt(z));
+export const growthRate = (z: number) => line(RATE, at(z));
 const LNDUP = Float64Array.from(LND, x => -x);
-export const zAtGrowth = (D: number) => D <= 1 ? exp(seek(LNDUP, -log(D)) * DL) - 1 : exp(-seek(FUTURE_LND, log(D)) * DU) - 1;
+export const zAtGrowth = (D: number) => exp(seek(LNDUP, -log(D)) * DL) - 1;
 /** Second order growth, -(3/7) D^2 Om(z)^(-1/143) (Bouchet et al. 1995, from memory; as the Python). */
 export const growth2 = (z: number) => { const a = 1 + z, e = E(z), D = growth(z); return -3 / 7 * D * D * pow(OM * a * a * a / (e * e), -1 / 143); };
 
@@ -109,12 +84,11 @@ export const growth2 = (z: number) => { const a = 1 + z, e = E(z), D = growth(z)
 export const ETA_NOW = CHI[N]! + DH / Math.sqrt(OR) / 1e6;
 export const etaOf = (z: number) => ETA_NOW - chiAt(z);
 export const zOfEta = (eta: number) => zAtChi(ETA_NOW - eta);
-// source: the catalogue's original inversion range, 0 ≤ redshift ≤ 40, extended into the future up to FURTHEST_GYR.
-const lookback = Float64Array.from(AGE, t => -t);
-export const zAtAge = (ageGyr: number) => ageGyr <= AGE[0]! ? Math.min(40, exp(seek(lookback, -ageGyr) * DL) - 1) : exp(-seek(FUTURE_AGE, Math.min(FURTHEST_GYR, ageGyr)) * DU) - 1;
-export const ETA_LAW_END = Math.floor(etaOf(zAtAge(FURTHEST_GYR)) - ETA_NOW) + ETA_NOW;
 /** Time is asked for in steps of 1 Mpc of conformal time (3.3 Myr today), so that the same galaxy asked for twice is the same to the last bit. */
-export const snap = (eta: number) => Math.min(ETA_LAW_END, Math.round(eta - ETA_NOW) + ETA_NOW);
+export const snap = (eta: number) => Math.min(ETA_NOW, Math.round(eta - ETA_NOW) + ETA_NOW);
+// source: the catalogue's original inversion range, 0 ≤ redshift ≤ 40.
+const lookback = Float64Array.from(AGE, t => -t);
+export const zAtAge = (ageGyr: number) => Math.min(40, exp(seek(lookback, -ageGyr) * DL) - 1);
 export const COSMOLOGY: Cosmology = {
   eta: a => etaOf(1 / a - 1), a: eta => 1 / (1 + zOfEta(eta)), age: a => ageAt(1 / a - 1), growth: a => growth(1 / a - 1),
   etaNow: ETA_NOW, chiMax: chiAt(1090),

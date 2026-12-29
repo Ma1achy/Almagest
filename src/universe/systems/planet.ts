@@ -18,7 +18,7 @@ export function ground(chance: number, m: number, radius: number, water: number,
   const air = shore < 1 ? 0 : Math.min(bare < 90 ? 1.25e4 * det.exp(830 * (1 / 63 - 1 / Math.max(bare, 10))) : Infinity, 1e5 * ten(clamp(1.1 * chance + .9 * lg(m) + .4 * Math.min(lg(shore), 3) - .2 + (bare > 300 ? 1.2 : bare < 200 ? -1 : 0), -3, 2.6)));
   return { air, make: surfaceAt(air, water, bare, cold) };
 }
-export function surfaceAt(pressurePa: number, water: number, bareK: number, cold: boolean): Make {
+function surfaceAt(pressurePa: number, water: number, bareK: number, cold: boolean): Make {
   if (pressurePa > 5e5 || pressurePa > 2e4 && bareK > 330) return 'cloud';
   if (water > 5e-5 && pressurePa > 2e4 && bareK > 235 && bareK < 330) return 'sea';
   return water > .05 || bareK < 170 && cold ? 'ice' : 'rock';

@@ -5,7 +5,7 @@ import {
   type TimelinePoint,
 } from '../../makers/star-life/debug';
 import type { StarLifeFace } from '../../makers/star-life/face';
-import type { Vec3 } from '../../makers/star-life/surface-noise';
+import type { V3 } from '../../makers/star-life/surface-noise';
 
 const COLOUR_UPPER_HUNGRY = 0xff7a66ff;
 const COLOUR_LOWER_FED = 0xff282040;
@@ -96,7 +96,7 @@ export interface StarLifeWorldMapDescriptor {
   readonly group: 'Life';
   readonly unit: string;
   readonly scale: { readonly of: 'amount'; readonly low: number; readonly high: number };
-  read(direction: Vec3): number;
+  read(direction: V3): number;
 }
 
 export function starLifeWorldMaps(

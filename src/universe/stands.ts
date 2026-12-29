@@ -1,6 +1,5 @@
 import type { LatticeCell, Vec3 } from './interface';
 import { TILE } from './interface';
-import { whole } from './det';
 import { COARSEST, spacing } from './field';
 import { DEEPEST } from './hosts';
 import { hashCell } from './noise';
@@ -33,15 +32,15 @@ export const standsSide = (level: number) => level >= DEEPEST ? 0 : level === DE
 // source: rms of an even draw from an interval over its width, 1 / sqrt(12)
 const EVEN = Math.sqrt(1 / 12);
 export const standsErrorMpc = (level: number) => EVEN * tileMpc(level) / 2 / Math.max(1, standsSide(level));
-export const standsPerOctant = (level: number) => whole(standsSide(level), 3);
+export const standsPerOctant = (level: number) => standsSide(level) ** 3;
 
 export function standNumber(level: number, at: readonly number[]) {
   const side = standsSide(level), [x, y, z] = at.map(v => Math.max(0, Math.min(2 * side - 1, Math.floor(v * 2 * side)))) as Vec3;
   const octant = (x >= side ? 4 : 0) + (y >= side ? 2 : 0) + (z >= side ? 1 : 0);
-  return octant * whole(side, 3) + ((x % side) * side + y % side) * side + z % side;
+  return octant * side ** 3 + ((x % side) * side + y % side) * side + z % side;
 }
 
-const FAMILY = 300, SPLIT = 65536;
+const FAMILY = 300, SPLIT = 2 ** 16;
 
 export function standShares(seed: number, { level, cell }: LatticeCell, octant: number, n: number): Vec3 {
   const side = standsSide(level), wide = 2 * side;

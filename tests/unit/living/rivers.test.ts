@@ -4,7 +4,7 @@ import { faceOf } from '../../../src/core/cube';
 import { sheet, world } from '../../../src/kinds/planet/land/relief';
 import { REACH } from '../../../src/kinds/planet/living/globe';
 import { globeOf, type LivingSheet } from '../../../src/kinds/planet/living/relief';
-import { livingScene } from '../../../src/kinds/planet/living/example';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
 
 it('every river of the map runs over the ground: a line across it meets its water', () => {
   const w = livingScene('wet').spheres.find(x => x.id === 'world')!, W = world(w.land!, w.radiusM), r = globeOf(w.planet!, w.radiusM).rivers, n = r.length / REACH, level = cellLevel(w.radiusM, 4000), N = 64 * 2 ** level, dry: number[] = [];

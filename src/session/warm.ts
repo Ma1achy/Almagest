@@ -16,7 +16,7 @@ import { starLight, surfacesOf } from '../kinds/star/star-light';
 import { sunLaws } from '../makers/field/sun-rows';
 import type { Address } from '../universe/interface';
 import { withLife, specIn, type Common } from '../universe/common';
-import { edited, type Edits } from '../universe/systems/edit';
+import { edited } from '../universe/systems/edit';
 import { bodyOf, type StarSystem } from '../universe/systems/record';
 import type { SavedSystem } from './star-system';
 import type { Universe } from './universe';
@@ -24,7 +24,7 @@ import type { Universe } from './universe';
 type Surface = Pick<Sphere, 'land' | 'planet' | 'radiusM'>;
 export type Destination =
   | { sphere: Sphere; record?: StarSystem | null; direction?: V3; columns?: CloudJob }
-  | { system: SavedSystem; edits?: Edits; how: Common; body?: string }
+  | { system: SavedSystem; how: Common; body?: string }
   | { universe: Pick<Universe, 'prepareVisit'>; galaxy: Address };
 export type Interest = Extract<Reason, 'going' | 'sheet' | 'marked' | 'preview' | 'perhaps'>;
 
@@ -62,11 +62,11 @@ export async function prepare(jobs: Jobs, address: Destination, reason: Interest
   if (signal.aborted) return;
   if ('galaxy' in address) return address.universe.prepareVisit(address.galaxy, signal);
   if ('system' in address) {
-    const { system, edits, how, body } = address;
+    const { system, how, body } = address;
     const spec = system.star ? specIn(system, how) : system;
     const record = await jobs.request<StarSystem>(systemJobs, 'record', spec, reason, signal);
     if (!body || signal.aborted) return;
-    const changed = withLife(edited(record, edits ?? {}), how), b = bodyOf(changed, body);
+    const changed = withLife(edited(record, system.edits ?? {}), how), b = bodyOf(changed, body);
     if (b && b.kind !== 'star') await terrain(jobs, surfaceOf(changed, b), reason, signal);
     return;
   }

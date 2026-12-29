@@ -29,16 +29,11 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     return jobs;
   };
   const web = new EndlessWeb(async (tile, signal, urgency) => workedTiles(await (crew ??= startCrew()), data.seed)(tile, signal, urgency), behind => { wake(undefined, behind); }, {}, data.seed, () => { galaxies.jobs?.turned(); });
-  const universe = new OpenUniverse(web, galaxies);
-  const selection = new BareSelection(undefined, worlds, undefined, universe);
+  const selection = new BareSelection(undefined, worlds, undefined, new OpenUniverse(web, galaxies));
   web.tree.addTile(near.key, near.rows);
 
   self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
     const { camera, frames } = request, first = !crew;
-    if (request.systemRecords?.size && !universe.charts) {
-      const { SystemCharts } = await untilLoaded('System orbits', () => import('./system-charts'));
-      universe.charts = new SystemCharts();
-    }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, nowS: request.nowS, seen: { camera, frames },
       about: (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };

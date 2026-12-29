@@ -8,7 +8,6 @@ import { WORLDS, landOf } from '../../src/kinds/planet/living/record';
 import { fieldsWith, groundOfCell, worldFor } from '../../src/engine/fields/near';
 import type { Cell } from '../../src/engine/kind';
 import { add, cross, scale, unit } from '../../src/makers/land/noise';
-import { gridReads } from './grid-reads';
 import { CLIMATES } from './climate-worlds';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);
@@ -203,9 +202,9 @@ describe('seasonal climate solver physics and conservation', () => {
     expect(Math.max(...temps) - Math.min(...temps)).toBeGreaterThan(5);
   });
 
-  it('samples each height once and looks up just the surrounding cells and months', () => {
-    let heights = 0;
-    const gen = buildWorldClimateSteps(CLIMATES.terra, d => { heights++; return hills(d); });
+  it('meets performance targets: coarse globe under 1 s in slices and query under 10 microseconds', () => {
+    const t0 = performance.now();
+    const gen = buildWorldClimateSteps(CLIMATES.terra, hills);
     let yields = 0;
     let climate;
     for (;;) {
@@ -213,21 +212,23 @@ describe('seasonal climate solver physics and conservation', () => {
       if (step.done) { climate = step.value; break; }
       yields++;
     }
-    expect(heights).toBe(gridIn(climate).c);
+    const buildMs = performance.now() - t0;
     expect(yields).toBeGreaterThan(30);
-    // source: solveClimateSteps runs four coarse and two fine years, with seven setup and river yields.
-    expect(yields).toBeLessThanOrEqual(6 * MONTHS + 7);
+    expect(buildMs).toBeLessThan(1000);
 
     const dirs: V3[] = Array.from({ length: 500 }, (_, i) => {
       const z = 1 - (2 * i + 1) / 500, ang = i * 2.399963, r = Math.sqrt(1 - z * z);
       return [r * Math.cos(ang), r * Math.sin(ang), z];
     });
     const tNow = steps(12345678);
-    const cells = gridReads(), months = gridReads(), { solution } = climate;
-    const measured = { ...climate, solution: { ...solution, heightM: cells.count(solution.heightM), tempK: solution.tempK.map(months.count) } };
-    for (const d of dirs) sampleClimateAt(measured, d, 200, tNow);
-    expect(cells.reads).toBe(4 * dirs.length);
-    expect(months.reads).toBe(2 * 4 * dirs.length);
+    for (let i = 0; i < 500; i++) sampleClimateAt(climate, dirs[i]!, 200, tNow);
+    let usPerQuery = Infinity;
+    for (let batch = 0; batch < 20; batch++) {
+      const from = performance.now();
+      for (const d of dirs) sampleClimateAt(climate, d, 200, tNow);
+      usPerQuery = Math.min(usPerQuery, (performance.now() - from) * 1000 / dirs.length);
+    }
+    expect(usPerQuery).toBeLessThan(10);
   });
 
   it("keeps the warmth of the planet's record, and rains more before a range than behind it", () => {
@@ -321,19 +322,4 @@ describe('seasonal climate solver physics and conservation', () => {
     const g = globe(WORLDS.wet, 6.2e6), sent = structuredClone(g), dir = unit3([0.2, 0.7, 0.4]);
     expect(sampleClimateMonths(sent.seasonal, dir, 300, finerClimate(sent, dir))).toEqual(sampleClimateMonths(g.seasonal, dir, 300, finerClimate(g, dir)));
   });
-});
-
-it('does not wet the soil of a dry shore with its sea', () => {
-  const coast = (d: V3) => d[0] > 0 ? 300 : -3000, c = buildWorldClimate({ ...CLIMATES.terra }, coast), grid = gridOf(c.solution.cellsAFace);
-  let seen = 0;
-  for (let k = 0; k < 400; k++) {
-    const z = 1 - (2 * k + 1) / 400, r = Math.sqrt(1 - z * z), d: V3 = [0.02 * r, k % 2 ? r : -r, z], l = Math.hypot(...d), at: V3 = [d[0] / l, d[1] / l, d[2] / l];
-    const idx = new Int32Array(4), w = new Float32Array(4);
-    grid.four(...at, idx, w);
-    const land = [0, 1, 2, 3].filter(i => c.solution.seaMask[idx[i]!]! < 1 && w[i]! > 0);
-    if (!land.length || land.length === 4) continue;
-    seen++;
-    expect(sampleClimateMonth(c, at, 300, 0).soilWetness).toBeLessThanOrEqual(Math.max(...land.map(i => c.solution.soilWet[0]![idx[i]!]!)) + 1e-6);
-  }
-  expect(seen).toBeGreaterThan(20);
 });

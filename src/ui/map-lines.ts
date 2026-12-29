@@ -1,5 +1,5 @@
 import type { OrbitLine } from '../session/system-map';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { behind, blockers } from './map-geometry';
 import { mapColours, trail } from './map-colours';
 import { toDots } from './over';

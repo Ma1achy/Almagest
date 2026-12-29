@@ -5,7 +5,7 @@
 import { facesOf } from '../../engine/solid/bodies';
 import { worldKind, type Made, type Quat } from '../../engine/kind';
 import { islesOver, ISLE_CELL } from '../../engine/isles-over';
-import type { Mist } from '../../core/mist';
+import type { Mist } from '../../engine/surface/mist';
 import { packNormal } from '../../engine/surface/ball';
 import { hash4 } from '../../makers/land/noise';
 import { type V3, mix, noise, sat, smooth } from '../../makers/flora/kit';

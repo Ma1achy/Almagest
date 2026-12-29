@@ -1,9 +1,7 @@
 import { sub3 } from '../engine/body/system';
 import { fieldOf, windAt } from '../kinds/aurora/field';
 import { broken, unhandled } from '../core/result';
-import { broadGroundM } from '../kinds/planet/living/broad-ground';
-import { finerClimate } from '../kinds/planet/living/globe';
-import { groundCauses } from '../kinds/planet/living/ground-causes';
+import { broad, finerClimate, large } from '../kinds/planet/living/globe';
 import { magnetOf } from '../kinds/planet/living/of-body';
 import { groundHeight, type World } from '../kinds/planet/land/relief';
 import { sampleClimateMonth } from '../makers/land/climate';
@@ -46,8 +44,16 @@ function magnetData(site: FieldSite): { readonly dipoleSurfaceT: number; readonl
 type Dir = readonly [number, number, number];
 
 function groundOf(site: FieldSite, dir: Dir): GroundCauses | undefined {
-  const living = site.living();
-  if (living) return groundCauses(living.planet, living.globe, dir);
+  const living = site.living(), climate = site.climate();
+  if (living && climate) {
+    const { land, range } = large(living.planet, [...dir]), { globe, planet } = living;
+    const heightM = broad({ land, range, rough: 0 }, globe.shore, planet);
+    const year = sampleClimateMonth(climate, dir, heightM, 0, finerClimate(globe, [...dir]));
+    return {
+      land: smooth(-60, 60, heightM), low: smooth(1500, 200, heightM), range,
+      dry: smooth(1.5, 4, year.dryness), ice: year.glacierIce,
+    };
+  }
   const world = site.world();
   if (!world) return undefined;
   const heightM = (heights.get(world) ?? heightOf(world))([...dir]);
@@ -86,7 +92,7 @@ function placeFor(site: FieldSite, dir: Dir | undefined = site.point.dir): Place
   const profile = dir && profileFor(site);
   if (!dir || !profile) return undefined;
   const living = site.living(), climate = site.climate();
-  const heightM = living ? broadGroundM(living.planet, living.globe, [...dir]) : 0;
+  const heightM = living ? broad(large(living.planet, [...dir]), living.globe.shore, living.planet) : 0;
   const year = climate && sampleClimateMonth(climate, dir, heightM, 0, living && finerClimate(living.globe, [...dir]));
   const sampled = placeMatter(profile, {
     dir, ...magnetData(site), ground: groundOf(site, dir),

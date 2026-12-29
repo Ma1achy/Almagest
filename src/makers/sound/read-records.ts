@@ -25,7 +25,7 @@ export function partOfWord(word: SoundWord, index: number, ownS: number): Result
   switch (word.what) {
     case 'hum': return succeeded({ name, law: 'cycle', numbers: { ...comes, pitchHz, overtones: 6, overtoneSlope: 1.4, ringsAtHz: 2 * pitchHz, ringsInSolid: 1, rumbleShare: 0.15, loudPa } });
     case 'rush': return succeeded({ name, law: 'turbulence', numbers: { ...comes, peakHz: pitchHz, loudPa } });
-    case 'creak': return succeeded({ name, law: 'rub', shape: 'bar', struck: 'frame', striker: 'frame', numbers: { ...comes, pitchHz, thicknessM: 0.025, speedMs: 0.125 * loud, loadN: 40 } });
+    case 'creak': return succeeded({ name, law: 'rub', shape: 'bar', struck: 'frame', striker: 'frame', numbers: { ...comes, pitchHz, thicknessM: 0.025, speedMs: 0.05, loadN: 40, loudPa } });
     case 'drip': return succeeded({ name, law: 'bubble', numbers: { periodS, phase, radiusM: MINNAERT_HZ_M / pitchHz, radiusOctaves: 0.08, loudPa } });
     case 'click': return succeeded({ name, law: 'strike', shape: 'bar', struck: 'metal', striker: 'metal', numbers: { ...struck, thicknessM: 0.008, modeCount: 3, strikerKg: 0.01, strikerRadiusM: 0.005 } });
     case 'ring': return succeeded({ name, law: 'strike', shape: 'bar', struck: 'bell', striker: 'frame', numbers: { ...struck, thicknessM: 0.012, strikerKg: 0.1 } });

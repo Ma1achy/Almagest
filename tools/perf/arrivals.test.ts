@@ -1,7 +1,7 @@
 import { arrival } from './arrival-work';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { globe } from '../../src/kinds/planet/living/globe';
 import { hold, keyOf } from '../../src/kinds/planet/living/relief';
 import { CLOUD_PAGES, cloudPages, weatherMap } from '../../src/kinds/planet/living/weather';

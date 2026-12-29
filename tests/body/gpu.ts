@@ -1,7 +1,6 @@
 /** The shader's own light_at and trace on a device, against the CPU's. Imported by a page served by vite (tools/body/check.mjs). */
 import { meterSubject } from '../../src/engine/camera/meter-subject';
-import { bodyFrame } from '../../src/engine/body/frame';
-import { lightAtPoint } from '../../src/engine/body/light-at-point';
+import { bodyFrame, lightAtPoint } from '../../src/engine/body/frame';
 import { bodyTraceCode } from '../../src/engine/body/pass';
 import { systemFrames, twoSuns, type BodyScene } from '../../src/engine/body/scene';
 import type { V3 } from '../../src/core/sunlight';

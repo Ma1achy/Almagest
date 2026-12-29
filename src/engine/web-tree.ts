@@ -6,7 +6,7 @@ import { ENTRY_BYTES, type FarEntries, type LatticeCell } from '../universe/inte
 import { FINEST } from '../universe/web';
 import { levelColour } from './flat-cells';
 import { Shape } from './flat-scene';
-import { EMERGE_SHAPE_BIT, GROW_S, growFrom, lightBits } from './growth';
+import { GROW_S, growFrom } from './growth';
 
 const KIND_COUNT = 9;
 export const MARK_STRIDE = 12;
@@ -15,6 +15,7 @@ const TOP_MASSIVE = 16;
 const DIRECT_LEAF_MAX = 24;
 export const STANDS_SLOT = 2 ** 30;
 // source: flat.wgsl Mark.shape bit 3 (8u) flags emerging web marks; bits 0..2 hold Shape
+export const EMERGE_SHAPE_BIT = 8;
 export type GrowsFrom = (address: Int32Array) => Vec3 | undefined;
 interface Growth { from: GrowsFrom; bornS: number }
 
@@ -96,7 +97,6 @@ function addMoments(into: Moments, from: Moments) {
 }
 
 interface SummaryMark {
-  readonly subIdx: number;
   readonly count: number;
   readonly middleMpc: Vec3;
   readonly spreadMpc: number;
@@ -662,7 +662,7 @@ export class WebTree {
     return grid;
   }
 
-  subIndexIn(node: WebNode, g: number): number {
+  private subIndexIn(node: WebNode, g: number): number {
     if (node.level === DEEPEST) return this.sub12[g]!;
     const shift = DEEPEST - 2 - node.level;
     const tx12 = this.tile12X[g]!, ty12 = this.tile12Y[g]!, tz12 = this.tile12Z[g]!;
@@ -758,9 +758,9 @@ export class WebTree {
   private writeMark(
     floats: Float32Array, words: Uint32Array, at: number, spaceIndex: number,
     xMpc: number, yMpc: number, zMpc: number, colour: number, sizePx: number, leastPx: number,
-    shape: number, lightSun: number, parentX: number, parentY: number, parentZ: number, parentErrorM: number,
+    shape: number, parentX: number, parentY: number, parentZ: number, parentErrorM: number,
   ) {
-    const scale = 1 / this.unitMpc, light = this.style === 'neighbours' ? 0 : lightBits(lightSun);
+    const scale = 1 / this.unitMpc;
     const x = xMpc * scale, y = yMpc * scale, z = zMpc * scale;
     const hx = Math.fround(x), hy = Math.fround(y), hz = Math.fround(z);
     floats[at] = hx; floats[at + 1] = hy; floats[at + 2] = hz;
@@ -772,7 +772,7 @@ export class WebTree {
       words[at + 7] = spaceIndex;
       floats[at + 8] = sizePx;
       floats[at + 9] = leastPx;
-      words[at + 10] = (shape | light | EMERGE_SHAPE_BIT) >>> 0;
+      words[at + 10] = shape | EMERGE_SHAPE_BIT;
       floats[at + 11] = parentErrorM;
     } else {
       floats[at + 4] = Math.fround(x - hx);
@@ -781,7 +781,7 @@ export class WebTree {
       words[at + 7] = spaceIndex;
       floats[at + 8] = sizePx;
       floats[at + 9] = leastPx;
-      words[at + 10] = (shape | light) >>> 0;
+      words[at + 10] = shape;
       floats[at + 11] = 0;
     }
   }
@@ -824,7 +824,7 @@ export class WebTree {
       const [colour, sizePx, leastPx, shape] = this.singleGalaxyStyle(g);
       const [px, py, pz, pErr] = this.parentOriginForGalaxy(node, g, resolved);
       this.writeMark(floats, words, i * MARK_STRIDE, spaceIndex,
-        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, this.lightSun[g]!, px, py, pz, pErr);
+        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, px, py, pz, pErr);
       this.writeGrowth(floats, words, i * MARK_STRIDE, g);
     }
     return { words, markCount, standsFor: markCount, summedLightSun, counts, summaries: [], spaceIndex };
@@ -845,7 +845,7 @@ export class WebTree {
     }
 
     const subPlaces = new Float64Array(64 * 4);
-    const summaries: SummaryMark[] = [];
+    const summaries: (SummaryMark & { subIdx: number })[] = [];
     const restForms = new Float64Array(KIND_COUNT);
 
     for (let s = 0; s < 64; s++) {
@@ -895,7 +895,7 @@ export class WebTree {
       const [colour, sizePx, leastPx, shape] = this.singleGalaxyStyle(g);
       const [px, py, pz, pErr] = this.parentOriginForGalaxy(node, g, false);
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, this.lightSun[g]!, px, py, pz, pErr);
+        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, px, py, pz, pErr);
       this.writeGrowth(floats, words, idx * MARK_STRIDE, g);
     }
 
@@ -907,7 +907,7 @@ export class WebTree {
       const leastPx = this.style === 'neighbours' ? 2 : s.sizePx;
       const [px, py, pz, pErr] = this.parentOriginForSub(node, s.subIdx, s.middleMpc);
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], s.colour, s.sizePx, leastPx, shape, s.summedLightSun, px, py, pz, pErr);
+        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], s.colour, s.sizePx, leastPx, shape, px, py, pz, pErr);
       idx++;
     }
     void topSet;

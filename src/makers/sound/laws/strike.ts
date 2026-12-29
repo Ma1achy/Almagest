@@ -28,19 +28,17 @@ function addGive(m: Making, struck: SoundSolid, startsAt: number, contact: numbe
 export function renderStrike(m: Making, kind: SoundEventKind): void {
   const { struck, striker, numbers } = m;
   if (!struck) return;
-  const { sizeM = 0.3, thicknessM = 0.03, tensionNm = 0, beddingLoss = 0, strikerKg = 0.1, strikerRadiusM = 0.02, speedMs = 1, pitchSpread = 0, pitchHz, bodyK, heldNsM } = numbers;
-  const body = m.shape === 'ground' ? undefined : { solid: struck, shape: m.shape, sizeM, thicknessM, tensionNm, beddingLoss, warmthK: bodyK, heldNsM }, modes = body ? strikeModes(m, pitchHz ? tunedTo(pitchHz, body) : body) : [];
+  const { sizeM = 0.3, thicknessM = 0.03, tensionNm = 0, beddingLoss = 0, strikerKg = 0.1, strikerRadiusM = 0.02, speedMs = 1, pitchSpread = 0, pitchHz } = numbers;
+  const body = m.shape === 'ground' ? undefined : { solid: struck, shape: m.shape, sizeM, thicknessM, tensionNm, beddingLoss }, modes = body ? strikeModes(m, pitchHz ? tunedTo(pitchHz, body) : body) : [];
   const longest = modes.reduce((most, x) => Math.max(most, ringOf(x)), 0.1);
   for (const { event, startsAt } of heardEvents(m, kind, longest)) {
-    const speed = speedMs * Math.sqrt(event.energyOverMean), contact = contactS({ struck, striker, strikerKg, radiusM: strikerRadiusM, speedMs: speed });
+    const speed = speedMs * Math.sqrt(event.energy), contact = contactS({ struck, striker, strikerKg, radiusM: strikerRadiusM, speedMs: speed });
     const pitch = 1 + (drawFour(event.seed, 'sound.strike', 0n)[0] - 0.5) * pitchSpread;
     addJolt(m.out, startsAt, contact * m.sampleRateHz, joltPa(m.medium, strikerRadiusM, speed, contact));
     if (!body) addGive(m, struck, startsAt, contact, strikerRadiusM, strikerKg * speed);
-    // source: two bodies that meet share the push by both masses (Goldsmith, Impact, chapter 2): J = v / (1 / m + sum of c^2 / M over the swings), c the swing's shape at the place struck.
-    const places = modes.map((_, k) => Math.cos(Math.PI * drawFour(event.seed, 'sound.strike-place', BigInt(k))[0])), gives = modes.reduce((sum, x, k) => sum + places[k]! ** 2 / x.movingKg, 0), impulse = strikerKg * speed / (1 + strikerKg * gives);
     modes.forEach((mode, k) => {
-      const turns = TWO_PI * mode.freqHz * pitch / m.sampleRateHz, fade = mode.decayPerS / m.sampleRateHz;
-      const loud = impulse * places[k]! * mode.pressurePerPush * pushAt(mode.freqHz * pitch, contact), rises = contact * m.sampleRateHz;
+      const where = drawFour(event.seed, 'sound.strike-place', BigInt(k))[0], turns = TWO_PI * mode.freqHz * pitch / m.sampleRateHz, fade = mode.decayPerS / m.sampleRateHz;
+      const loud = strikerKg * speed * Math.cos(Math.PI * where) * mode.pressurePerPush * pushAt(mode.freqHz * pitch, contact), rises = contact * m.sampleRateHz;
       const from = Math.max(0, startsAt), to = Math.min(m.out.length, startsAt + Math.floor(ringOf(mode) * m.sampleRateHz));
       for (let i = from; i < to; i++) {
         const since = i - startsAt, rise = since < rises ? 0.5 - 0.5 * Math.cos(Math.PI * since / rises) : 1;

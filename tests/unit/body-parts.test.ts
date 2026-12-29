@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyTraceCode } from '../../src/engine/body/pass';
-import { ORDER, partsKey, readyFor, withParts } from '../../src/engine/body/parts';
-import { PLACES, type Place } from '../../src/engine/body/trace-part.gpu';
+import { ORDER, PLACES, partsKey, readyFor, withParts, type Place } from '../../src/engine/body/parts';
 import { holePart } from '../../src/kinds/black-hole/layer';
 import { ringPart } from '../../src/kinds/ring/ring';
 import { starPart } from '../../src/kinds/star/star';

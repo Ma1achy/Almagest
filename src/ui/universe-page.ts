@@ -5,11 +5,7 @@
 import { mark } from '../core/start';
 import type { Digicam } from './digicam';
 import type { Picture, Row } from './rows';
-import { readFile, type Made } from './universes';
-import { copySave, deleteSave, fileOfSave, renameSave, takeSave } from './saves';
-import { saysOfSave, type SaveFault } from '../names/save-fault';
-import type { Result } from '../core/result';
-import { heard } from '../core/spawn';
+import type { Made } from './universes';
 import { WorldPreview, type MakeNear } from './world-preview';
 import { GROUPS, kindName, lawRow, READY, readyIndex } from './universe-causes';
 import { hasCode, readCode, universeCode } from './universe-code';
@@ -118,48 +114,21 @@ export class UniversePage {
     const drop = () => {
       if (!sure) { this.m.sure = 'made-' + u.id; this.m.sound('no'); this.m.touch(); return; }
       if (alone) for (const p of this.picturesOf(u)) { this.m.out.dropPicture(p.id); this.m.pictures = this.m.pictures.filter(x => x !== p); }
-      this.answer(deleteSave(e, u.id), 'Deleted'); this.m.sure = ''; this.m.esc(); this.m.sound('back');
+      S.drop(u.id); this.m.sure = ''; this.m.esc(); this.m.sound('back'); this.m.tell('Deleted');
     };
     return [
       { id: 'enter', name: 'Open', run: () => this.enter(u), does: 'Open', held: this.making },
-      ...(first ? [] : [{ id: 'rename', name: 'Rename', text: u.name, typed: u.name, type: (t: string) => !!t.trim() && this.rename(u, t) }]),
+      ...(first ? [] : [{ id: 'rename', name: 'Rename', text: u.name, typed: u.name, type: (t: string) => { if (!t.trim()) return false; u.name = t.trim().slice(0, 40); S.write(); return true; } }]),
       // The universe one is in follows at once; another one has them when it is opened.
       ...this.onlyWithEngine(first ? [] : e.madeHere() === u
         ? this.commonRows(e.common, how => this.m.engine!.setCommon(how))
         : this.commonRows(commonIn(u), how => { setCommon(u, how); S.write(); })),
 
       ...(first ? [] : [{ id: 'copy-code', name: 'Copy code', run: () => this.copyCode(u), does: 'Copy' }]),
-      { id: 'copy-made', name: 'Duplicate', run: () => this.duplicate(u), does: 'Copy' },
-      { id: 'made-file', name: 'Save as a file', run: () => this.saveFile(u), does: 'Save' },
+      { id: 'copy-made', name: 'Duplicate', run: () => { const c = S.add({ ...u, name: (u.name + ' 2').slice(0, 40) }); this.m.sound('ok'); this.m.tell('Copied', 'green'); this.m.page!.slot = String(c.id); this.m.touch(); }, does: 'Copy' },
+      { id: 'made-file', name: 'Save as a file', run: () => { this.m.out.download(new Blob([e.universes.toFile(u)], { type: 'application/json' }), `almagest-universe-${u.seed}.json`); this.m.sound('ok'); this.m.tell('Saved', 'green'); }, does: 'Save' },
       ...(first ? [] : [{ id: 'delete-made', name: 'Delete', ...(sure ? { text: n ? `With ${n} picture${n > 1 ? 's' : ''}?` : 'Sure?' } : {}), run: drop, does: 'Delete', apart: true }]),
     ];
-  }
-  private answer(work: Promise<Result<unknown, SaveFault>>, done: string) {
-    heard(work.then(result => {
-      if (result.ok) this.m.tell(done, 'green'); else { this.m.sound('no'); this.m.tell(saysOfSave(result.error), 'amber', 8000); }
-      this.m.touch();
-    }), 'The universe could not be saved');
-  }
-  private rename(u: Made, to: string): boolean {
-    const done = renameSave(this.m.world!.shelf, u.id, to);
-    if (!done.ok) this.m.tell(saysOfSave(done.error), 'amber', 8000);
-    return done.ok;
-  }
-  private duplicate(u: Made) {
-    const e = this.m.world!;
-    this.stamp();
-    const id = e.shelf.newId();
-    this.answer(copySave(e, u, u.name + ' 2', id), 'Copied');
-    if (e.shelf.of(id)) { this.m.sound('ok'); this.m.page!.slot = String(id); }
-    this.m.touch();
-  }
-  private saveFile(u: Made) {
-    const e = this.m.world!;
-    this.stamp();
-    this.answer(fileOfSave(e, u).then(file => {
-      if (file.ok) { this.m.out.download(new Blob([file.value], { type: 'application/json' }), `almagest-universe-${u.seed}.json`); this.m.sound('ok'); }
-      return file;
-    }), 'Saved');
   }
   private copyCode(u: Made) {
     const copied = (ok: boolean) => {
@@ -176,7 +145,7 @@ export class UniversePage {
     const u = e.shelf.of(Number(p.id === 'made' ? p.slot : /^made-(\d+)$/.exec(this.m.rows()[p.row]?.id ?? '')?.[1] ?? NaN)); return u && u.seed !== e.universe ? this.picturesOf(u).find(x => x.file) ?? null : null;
   }
   /** Notes where one is in the universe that is open, for the next time. Also when the page goes away. */
-  stamp() { const e = this.m.world, u = e?.madeHere(); if (!e || this.making || this.m.outside || e.leaving) return; const view = e.saved(); e.shelf.leave({ made: u?.id ?? 0, view }); if (u) { u.last = view; e.shelf.write(); } }
+  stamp() { const e = this.m.world, u = e?.madeHere(); if (!e || this.making || this.m.outside) return; const view = e.saved(); e.shelf.leave({ made: u?.id ?? 0, view }); if (u) { u.last = view; e.shelf.write(); } }
   /** Called with every change: a choice that rests for a moment is shown, and what was there before comes back when the page is left. */
   follow() {
     const m = this.m, d = this.draft; if (this.making || !m.engine) return;
@@ -205,9 +174,7 @@ export class UniversePage {
   private none(x: unknown, name = '') { const none = /Nothing like that within reach/.test(String(x)); if (!none) console.error(x); this.m.menu?.putBack(); this.m.sound('no'); this.m.tell(none ? 'No such galaxy near the middle. Try another start' : (name || 'It') + ' could not be made', 'amber', 8000); }
   /** Into what stands behind the page; it is made first where it is not there yet. */
   private create() {
-    const m = this.m, d = this.draft!, how = commonIn(d);
-    if (m.world!.shelf.full) { m.sound('no'); return m.tell(saysOfSave({ kind: 'too many saves' }), 'amber', 8000); }
-    const u: Omit<Made, 'id'> = { name: d.name || (d.words || 'Universe ' + d.seed), seed: d.seed, start: d.start }; setCommon(u, how);
+    const m = this.m, d = this.draft!, how = commonIn(d), u: Omit<Made, 'id'> = { name: d.name || (d.words || 'Universe ' + d.seed), seed: d.seed, start: d.start }; setCommon(u, how);
     if (!m.engine) return this.createBare(u);
     const e = m.engine;
     if (this.making) return m.sound('no'); this.follow(); if (!this.seen) return; mark('Create'); this.making = true; if (!this.seen.there) m.tell('Making ' + u.name, 'white', 120000);
@@ -217,36 +184,27 @@ export class UniversePage {
   }
   private createBare(u: Omit<Made, 'id'>) {
     const world = this.m.world!;
-    this.stamp();
-    const made = world.shelf.add(u);
-    if (world.shelf.fault?.kind === 'storage full') { world.shelf.drop(made.id); this.m.sound('no'); this.m.tell(saysOfSave({ kind: 'storage full' }), 'amber', 8000); return; }
-    this.draft = null; world.entered = made.id;
+    this.stamp(); this.draft = null; world.entered = world.shelf.add(u).id;
     this.m.tell('Making ' + u.name);
-    world.begin(u.seed, u.start).catch((x: unknown) => this.none(x, u.name));
+    void world.begin(u.seed, u.start);
   }
   private enter(u: Made) {
     const e = this.m.world!;
-    this.stamp();
     if (!this.m.engine) e.entered = u.id;
     if (!u.last) return this.goInto(u.name, u.seed, u.start, () => { e.entered = u.id; }, u);
-    const last = u.last, go = () => { if (e.restore({ ...last, universe: u.seed }, false, commonIn(u))) { e.entered = u.id; this.m.mode = e.mode; this.m.sound('ok'); this.m.tell(u.name, 'green'); } else this.goInto(u.name, u.seed, u.start, () => { e.entered = u.id; }, u); };
+    this.stamp(); const last = u.last, go = () => { if (e.restore({ ...last, universe: u.seed }, false, commonIn(u))) { e.entered = u.id; this.m.mode = e.mode; this.m.sound('ok'); this.m.tell(u.name, 'green'); } else this.goInto(u.name, u.seed, u.start, () => { e.entered = u.id; }, u); };
     if (this.m.out.hold) this.m.out.hold(go); else go();
   }
   /** The scene goes on until the first galaxy of the other universe is there. */
   private goInto(name: string, seed: number, start: Made['start'], then?: () => void, how: Settings = {}) {
     const e = this.m.world!; if (this.making) return this.m.sound('no');
-    this.making = true; this.m.sound('ok'); this.m.tell('Making ' + name, 'white', 120000);
+    this.stamp(); this.making = true; this.m.sound('ok'); this.m.tell('Making ' + name, 'white', 120000);
     e.begin(seed, start, how).then(() => { this.making = false; then?.(); this.m.menu!.leave(); this.m.mode = e.mode; this.m.sound('ok'); this.m.tell(name, 'green'); },
       (x: unknown) => { console.error(x); this.making = false; e.history.undo(); this.m.sound('no'); this.m.tell(/Nothing like that within reach/.test(String(x)) ? 'No such galaxy near the middle. Try another start' : name + ' could not be made', 'amber', 8000); });
   }
+  /** A universe from a file. False when it is none. */
   take(json: string): boolean {
-    const e = this.m.world; if (!e) return false;
-    const read = readFile(json);
-    if (!read.ok) { this.m.sound('no'); this.m.tell(saysOfSave(read.error), 'amber', 8000); return false; }
-    const id = e.shelf.newId(), taken = takeSave(e, read.value, id);
-    if (e.shelf.of(id)) { if (!this.m.outside) this.m.menu!.out(); this.m.open('universes', {}, true); this.m.open('made', { slot: String(id) }, true); }
-    const { refused, newerWorld } = read.value;
-    this.answer(taken, refused ? `Universe added. ${refused} ${refused === 1 ? 'change' : 'changes'} could not be read` : newerWorld ? 'Universe added. It is from a newer version; some changes may find no place' : 'Universe added');
-    return true;
+    const e = this.m.world, u = e?.universes.fromFile(json); if (!e || !u) return false;
+    const { id: _id, ...rest } = u; void _id; const made = e.shelf.add(rest); if (!this.m.outside) this.m.menu!.out(); this.m.open('universes', {}, true); this.m.open('made', { slot: String(made.id) }, true); this.m.tell('Universe added', 'green'); return true;
   }
 }

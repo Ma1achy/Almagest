@@ -6,7 +6,6 @@ import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
 import { tape } from '../../../core/tape';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../makers/land/noise';
 import type { Sheet } from '../land/relief';
-import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../makers/waters/inland';
 import type { V3 } from '../../../core/sunlight';
 import { daylight, A, LAKE, N, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, globe, lapse, large, readAt, shape, type Globe } from './globe';
 import { smoothAt, ventsNear, volcano } from './crust';
@@ -53,6 +52,8 @@ function fields(w: Living, d: V3, o: Float64Array, i: number): void {
 
 interface Reach { a: V3; ab: V3; l2: number; za: number; zb: number; qa: number; qb: number }
 interface Lake { c: V3; r: number; z: number; deep: number; seed: number }
+/** Half the width and the depth of a river, m, by its flow (Leopold and Maddock 1953). */
+const half = (q: number) => 2.4 * Math.sqrt(q), depth = (q: number) => 0.33 * q ** 0.38;
 
 export function livingSheet(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number): LivingSheet {
   const { sheet, fill, record } = livingPlaces(w, face, level, x0, y0, nx, ny);
@@ -95,16 +96,19 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
     if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
     let water = 0, damp = 0;
     if (reaches.length || lakes.length) {
+      // Rivers wind: the place is moved by waves of the sizes that bends have, and the straight reaches read there.
+      let b = q;
+      for (const [l, a, k] of [[31000, 3600, 0], [8300, 1300, 5], [2300, 380, 10], [610, 90, 15]] as const) { const c = shown(l, texel) * a; if (c > 0) b = add(b, [c * noise(q[0] / l, q[1] / l, q[2] / l, s + 700 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 701 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 702 + k)]); }
       let bed = 0, bank = -Infinity;
       // Ground and water may rise from the lowest water near by as a mountainside does, and no steeper. The water of a river or lake that would stand over that is not there, and its bank ends in that side: two
       // waters of unlike level side by side, each with a bank of its own, made a wall between them.
       let cap = Infinity; const nR = reaches.length, nL = lakes.length;
       // Back onto the sphere: the bends lift and sink the place too, and a river some 20 m wide was then hundreds of metres off, so that only its valley was left.
-      const b = bentPlaceM(q, texel, R, s);
+      b = scale(unit(b), R);
       // A reach runs over the ground, not straight through it: 77 km long, its middle would lie 118 m deep.
-      for (let k = 0; k < nR; k++) { const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2), W = riverHalfWidthM(e.qa + (e.qb - e.qa) * t); at_[3 * k] = t; at_[3 * k + 1] = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R))); at_[3 * k + 2] = W; cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(at_[3 * k + 1]! - W, 0)); }
+      for (let k = 0; k < nR; k++) { const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2), W = half(e.qa + (e.qb - e.qa) * t); at_[3 * k] = t; at_[3 * k + 1] = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R))); at_[3 * k + 2] = W; cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(at_[3 * k + 1]! - W, 0)); }
       // The ragged edge is read at the place itself: at the bent one, bends and edge stretched one another and the shore leapt 400 m in a texel.
-      for (let k = 0; k < nL; k++) { const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = lakeEdgeM(q, e.r, e.seed), o = 3 * (nR + k); at_[o] = far; at_[o + 1] = edge; cap = Math.min(cap, e.z + 1.6 + SLOPE * Math.max(far - edge, 0)); }
+      for (let k = 0; k < nL; k++) { const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = e.r * (1 + 0.22 * noise(q[0] / e.r / 0.8, q[1] / e.r / 0.8, q[2] / e.r / 0.8, e.seed)), o = 3 * (nR + k); at_[o] = far; at_[o + 1] = edge; cap = Math.min(cap, e.z + 1.6 + SLOPE * Math.max(far - edge, 0)); }
       // Where two waters cover a place the lower one has it: nothing hangs over it.
       const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
@@ -117,7 +121,7 @@ export function livingPlaces(w: Living, face: number, level: number, x0: number,
         damp = Math.max(damp, sat(1 - Math.max(off, 0) / (300 + 6 * W)));
         // The share of a texel that the river takes; seen in whole texels, its depth.
         const share = sat((W - far) / texel + 0.5) * Math.min(1, 2 * W / texel);
-        if (share > 0) { const deep = riverDepthM(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
+        if (share > 0) { const deep = depth(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = at_[3 * (nR + k)]!, edge = at_[3 * (nR + k) + 1]!, off = far - edge;
@@ -165,11 +169,11 @@ function near(w: Living, at: (x: number, y: number) => V3, x0: number, y0: numbe
   // happens to have on the ball, one had a lake and the next had not.
   for (const id of [...ids].sort((a, b) => a - b)) if (id < count) {
     const o = id * REACH, r = g.rivers, a = scale([r[o]!, r[o + 1]!, r[o + 2]!], R), b = scale([r[o + 3]!, r[o + 4]!, r[o + 5]!], R), ab = add(b, scale(a, -1)), l2 = Math.max(dot(ab, ab), 1), t = sat(dot(add(mid, scale(a, -1)), ab) / l2);
-    if (riverHalfWidthM(r[o + 9]!) < 0.03 * texel || len(add(mid, scale(add(a, scale(ab, t)), -1))) > reach + 16000 + 12 * riverHalfWidthM(r[o + 9]!)) continue;
+    if (half(r[o + 9]!) < 0.03 * texel || len(add(mid, scale(add(a, scale(ab, t)), -1))) > reach + 16000 + 12 * half(r[o + 9]!)) continue;
     reaches.push({ a, ab, l2, za: r[o + 6]!, zb: r[o + 7]!, qa: r[o + 8]!, qb: r[o + 9]! });
   } else {
     const o = (id - count) * LAKE, l = g.lakes, c = scale([l[o]!, l[o + 1]!, l[o + 2]!], R);
-    if (l[o + 3]! > 0.2 * texel && len(add(mid, scale(c, -1))) < reach + lakeReachM(l[o + 3]!)) lakes.push({ c, r: l[o + 3]!, z: l[o + 4]!, deep: l[o + 5]!, seed: lakeSeed(w.planet.seed, id - count) });
+    if (l[o + 3]! > 0.2 * texel && len(add(mid, scale(c, -1))) < reach + lakeReachM(l[o + 3]!)) lakes.push({ c, r: l[o + 3]!, z: l[o + 4]!, deep: l[o + 5]!, seed: w.planet.seed + 720 + (id - count) % 977 });
   }
   return { reaches, lakes };
 }

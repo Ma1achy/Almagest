@@ -1,4 +1,5 @@
 import type { BareRenderer } from '../engine/bare';
+import type { RendererSession } from '../session/renderer-session';
 import { GLYPHS } from '../ui/dots';
 
 export function pictureMode(query: URLSearchParams) {
@@ -28,7 +29,7 @@ export function bareReading(flat: BareRenderer) {
   ].join('\n');
 }
 
-export function barePanel(session: { renderer: { readonly flat?: BareRenderer } }) {
+export function barePanel(session: { renderer: Pick<RendererSession['renderer'], 'flat'> }) {
   let panel: HTMLOutputElement | undefined, previous: BareRenderer | undefined;
   let queued = false;
   const write = () => {
@@ -48,7 +49,7 @@ export function barePanel(session: { renderer: { readonly flat?: BareRenderer } 
       if (!flat) { panel?.remove(); panel = undefined; return; }
       if (!panel) {
         panel = document.createElement('output');
-        panel.style.cssText = 'position:fixed;top:auto;bottom:11em;left:8px;right:auto;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
+        panel.style.cssText = 'position:fixed;bottom:8px;right:8px;padding:8px;color:white;background:#000b;white-space:pre;font:12px/1.4 monospace;pointer-events:none';
         document.body.append(panel);
       }
       flat.host.onTime = show;
