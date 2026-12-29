@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { PRESETS } from './measured';
-import { evalYoungMidplaneZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { verticalAt } from '../../src/makers/galaxy/physics/gas/vertical';
-import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
-import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../src/makers/galaxy/physics/stellar-layers';
+import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
+import { verticalAt } from '../../src/photometric/physics/gas/vertical';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../src/photometric/physics/stellar-layers';
 
 const mw = generateProceduralSplats(findScenario('milky_way')!.params as never).structureCtx;
 const spiral = generateProceduralSplats(PRESETS.spiral as never).structureCtx;
@@ -41,7 +41,7 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
         const u = Math.min(62.999, Math.max(0, (a + .5) / n * 64 - .5)), q = Math.floor(u);
         const turn = m.params[16 + 8 * q + 3]! * (1 - u + q) + m.params[16 + 8 * (q + 1) + 3]! * (u - q);
         const phi = turn + (j + .5) / n * 2 * Math.PI;
-        const z = starLayers(ctx, 1, () => [r * Math.cos(phi), r * Math.sin(phi)])[0]!;
+        const z = starLayers(ctx, 1, () => [r * Math.cos(phi), r * Math.sin(phi)], 2 * Math.PI * r * k / n)[0]!;
         worst = Math.max(worst, Math.abs(z - m.aux[4 * (a * n + j)]!) * k * 1000);
       }
       expect(worst).toBeLessThan(3);   // pc

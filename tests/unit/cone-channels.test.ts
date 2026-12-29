@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { groundSent } from '../../src/makers/land/cloud-land';
-import { CONE_PARTS, CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES, coneSamples } from '../../src/makers/galaxy/physics/cones';
-import { radiance } from '../../src/core/planck';
-import { reflectance } from '../../src/kinds/planet/land/spectra';
-import { channelBands } from '../../src/makers/galaxy/spectra';
+import { groundSent } from '../../src/land-makers/cloud-land';
+import { CONE_PARTS, CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES, coneSamples } from '../../src/photometric/physics/cones';
+import { radiance } from '../../src/photometric/body/planck';
+import { reflectance } from '../../src/photometric/body/land/spectra';
+import { channelBands } from '../../src/photometric/spectra';
 import before from '../fixtures/channels/other-ways.json';
 import { lookIds, lookState, otherStates } from './channel-states';
 

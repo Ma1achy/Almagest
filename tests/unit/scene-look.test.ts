@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { installLook } from '../../src/engine/camera/graph/observe';
-import type { LookId } from '../../src/engine/camera/graph/looks';
-import { systemOf } from '../../src/kinds/planet/living/scenes';
-import type { ObsState } from '../../src/makers/galaxy/types';
+import { installLook } from '../../src/graph/observe';
+import type { LookId } from '../../src/graph/looks';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import type { ObsState } from '../../src/photometric/types';
 import { lookOf } from '../../src/ui/scene-look';
 
 const made = (look: LookId) => { const o = { distanceMpc: 7 } as ObsState; installLook(o, look); return o; };

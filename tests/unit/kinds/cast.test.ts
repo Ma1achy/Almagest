@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { grown } from '../../../src/makers/fauna/cast/cast';
+import { grown } from '../../../src/fauna/cast/cast';
 import old from './cast.old.json';
 
 /** Microraptor at a run, by the old program (cloud/dinosaurs, `dinosaurs casts/run.cast OUT coarse=100000`: the bare net of its skin, then eyes, horn and feathers). */

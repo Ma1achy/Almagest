@@ -1,4 +1,4 @@
-// The thin stuff that fills a maker's place: haze in a city that turns in space, or the sea round a base (src/makers/made/core, trace.rs `Murk`), line by line. It lies between the eye and what
+// The thin stuff that fills a maker's place: haze in a city that turns in space, or the sea round a base (src/made/core, trace.rs `Murk`), line by line. It lies between the eye and what
 // the makers built, and only there. Along the way four looks, placed as its thickness wants them: what each suns' light, the nearest lamps and the day from above send on to the eye.
 fn veil_v(o: u32) -> vec3f { return vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])); }
 fn veil_ahead(g: f32, c: f32) -> f32 { return (1.0 - g * g) / (12.5663706 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }

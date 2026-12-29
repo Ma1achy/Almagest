@@ -1,15 +1,15 @@
 /** The lands of cloud/land-kinds and the rock of cloud/rock-look as made ground, against what the old picture maker's tiles held (fixture: nodes of its bake, every width). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { makeCloud } from '../../src/makers/land/cloud';
-import { hasHanging } from '../../src/makers/land/hanging';
-import { LAND_KINDS, landKind } from '../../src/makers/land/land-kinds/place';
-import type { Painting } from '../../src/makers/land/site';
+import { makeCloud } from '../../src/land-makers/cloud';
+import { hasHanging } from '../../src/land-makers/hanging';
+import { LAND_KINDS, landKind } from '../../src/land-makers/land-kinds/place';
+import type { Painting } from '../../src/land-makers/site';
 import { SIDE, WORDS, columnsIn, mesh } from '../../src/kinds/hanging-rock/index';
-import { CELLS, STORE } from '../../src/core/cube';
-import { makePage } from '../../src/kinds/planet/land/page';
-import { world } from '../../src/kinds/planet/land/relief';
-import { LAND_VIEWS } from '../../src/kinds/planet/land/views';
+import { CELLS, STORE } from '../../src/photometric/body/land/cube';
+import { makePage } from '../../src/photometric/body/land/page';
+import { world } from '../../src/photometric/body/land/relief';
+import { LAND_VIEWS } from '../../src/photometric/body/land/views';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/kinds.json', import.meta.url), 'utf8')) as { id: string; at: [number, number, number, number][] }[];
 it.each(old)('$id: heights at every width', ({ id, at }) => {
@@ -29,5 +29,5 @@ it('close rock stands as columns cut small, and only where the old scene had bod
   expect(LAND_KINDS.filter(hasHanging).length).toBeGreaterThan(15); expect(hasHanging('kind-spring-ground')).toBe(false); expect(hasHanging('rock-balls')).toBe(false);
   const all = columnsIn('rock-granite', [-6, 2, 6, 14]), side = all[0]!.side, t = performance.now(), made = all.map(c => mesh(c, 20)), full = made.filter(m => m.index.length > 0).length, one = performance.now(), fine = mesh(all[all.length >> 1]!, 128);
   console.log('granite:', all.length, 'columns of', side, 'm,', full, 'with a face,', (one - t).toFixed(0), 'ms; one cut fine', (performance.now() - one).toFixed(0), 'ms,', fine.words.length / WORDS, 'corners'); expect(side).toBeLessThan(SIDE); expect(full).toBeGreaterThan(8);
-}, 300000);
+}, 120000);
 it('steams where its land did', () => { const c = makeCloud({ site: 'kind-geyser', sun: [0.6, 0.5, 0.62] }); console.log('geyser', [...c.words.slice(0, 3)].join('x'), 'thickest', c.most.toPrecision(3), 'at', c.at.map(x => x.toFixed(1)).join(' ')); expect(c.most).toBeGreaterThan(0.01); expect(c.at[2]).toBeGreaterThan(0); }, 120000);

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { SCENARIO_BY_ID, withGenerator } from '../../src/makers/galaxy/presets';
-import { NEAR_ROWS } from '../../src/makers/galaxy/subsystems/stellar-pattern';
-import { keep, NearGroups, nearInput, NearStars, pictureLimit, wholeSky } from '../../src/makers/galaxy/subsystems/near-groups';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { SCENARIO_BY_ID, withGenerator } from '../../src/photometric/presets';
+import { NEAR_ROWS } from '../../src/photometric/stellar-volume';
+import { keep, NearGroups, nearInput, NearStars, pictureLimit, wholeSky } from '../../src/photometric/subsystems/near-groups';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
 /** The flight through the disc: 756 x 472 pixels, 40 degrees high, towards the middle. */
@@ -11,11 +11,15 @@ const EYE = [.595, 0, .0216], WIDE = 756, HIGH = 472, FOCAL = .5 * HIGH / Math.t
 const VIEW = { eye: EYE, ahead: [-1, 0, 0], half: Math.atan(.5 * Math.hypot(WIDE, HIGH) / FOCAL), limit: pictureLimit((206264.8 / FOCAL) ** 2, 1e-30) };
 const made = (p: ProceduralGalaxyParams) => { const g = generateProceduralSplats(p); return { ctx: g.structureCtx, splats: g.splats, count: g.count }; };
 /** Listed stars in that frame: over the eye's height and under it. */
-function framed({ ctx, splats, count }: ReturnType<typeof made>) {
-  const near = new NearStars(nearInput(ctx, splats, count)!), { records: r, count: n } = near.list(VIEW), out = { above: 0, below: 0, older: near.older };
+function framed({ ctx, splats, count }: ReturnType<typeof made>, share?: number) {
+  const input = nearInput(ctx, splats, count)!, near = new NearStars({ ...input, share: share ?? input.share }), { records: r, count: n } = near.list(VIEW), out = { above: 0, below: 0, older: near.older, bright: 0 };
   for (let o = 0; o < n * STRIDE; o += STRIDE) {
     const [x, y, z] = EYE.map((e, i) => r[o + i]! - e) as [number, number, number];
-    if (x < 0 && Math.abs(y / x) * FOCAL <= WIDE / 2 && Math.abs(z / x) * FOCAL <= HIGH / 2) out[z > 0 ? 'above' : 'below']++;
+    if (x < 0 && Math.abs(y / x) * FOCAL <= WIDE / 2 && Math.abs(z / x) * FOCAL <= HIGH / 2) {
+      out[z > 0 ? 'above' : 'below']++;
+      // Over magnitude 4 in r, through the mean dust of the plane.
+      const kpc = Math.hypot(x, y, z) * input.kpcPerUnit; if (4.65 - 2.5 * Math.log10(Math.log1p(Math.exp(r[o + Word.log_amp]!)) * 1e6) + 5 * Math.log10(kpc * 100) + 1.2 * kpc < 4) out.bright++;
+    }
   }
   return out;
 }
@@ -28,10 +32,14 @@ describe('single stars near the eye in the accepted look', () => {
     expect(n.above + n.below).toBeGreaterThan(50);
     expect(n.above + n.below).toBeLessThanOrEqual(400);   // beside the catalogue's 500: about 900
     expect(n.above).toBeLessThanOrEqual(30);
+    // Any of the members, not the brightest: a tenth of the bright ones too.
+    const whole = framed(g, 1); console.log('all members', whole);
+    expect(n.bright).toBeLessThan(25); expect(Math.abs(n.bright / whole.bright - .1)).toBeLessThan(.06);
+    expect(Math.abs((n.above + n.below) / (whole.above + whole.below) - .1)).toBeLessThan(.02);
     // The glow gives up what the points bring and what is left out, and nothing of the older stars.
     let points = 0, taken = 0, all = 0, left = 0;
     for (let e = 0; e < 8; e++) {
-      const a = e * Math.PI / 4, eye = [1.1 * Math.cos(a), 1.1 * Math.sin(a), .01], input = nearInput(g.ctx, g.splats, g.count)!, near = new NearStars({ ...input, real: false }), list = near.list(wholeSky(eye, VIEW.limit)), k = keep(list.deep); left += near.left;
+      const a = e * Math.PI / 4, eye = [1.1 * Math.cos(a), 1.1 * Math.sin(a), .01], input = nearInput(g.ctx, g.splats, g.count)!, near = new NearStars({ ...input, real: false }), list = near.list(wholeSky(eye, VIEW.limit)), k = keep(list.limit); left += near.left;
       for (let o = 0; o < list.count * STRIDE; o += STRIDE) points += Math.log1p(Math.exp(list.records[o + Word.log_amp]!));
       for (const c of near.near) {
         const x = Math.sqrt(Math.hypot(c.x - eye[0]!, c.y - eye[1]!, c.z - eye[2]!) / input.reach) * (NEAR_ROWS - 1), i = Math.floor(x), p = c.logAge < 7 ? 1 : 2;
@@ -55,7 +63,7 @@ describe('single stars near the eye in the accepted look', () => {
       return kept / Math.max(all, 1e-30);
     };
     const home = [1.7346153846153847, 0, .0044], list = new NearStars(input).list({ ...VIEW, eye: home, limit: wide });
-    expect(list.deep).toBe(wide); expect(list.limit).toBeCloseTo(wide - 3, 6);
+    expect(list.limit).toBe(wide);
     for (const [name, eye, limit, box] of [['the Sun, whole frame', home, wide, [-1.17, 1.17, -.73, .73]], ['the Sun, above the plane', home, wide, [-1.17, 1.17, .1, .73]], ['flight, whole frame', EYE, VIEW.limit, [-.58, .58, -.36, .36]]] as [string, number[], number, number[]][])
       console.log(`${name}: share of the near groups' light that is glow`, glow(eye, limit, box).toFixed(3), 'and by the short list', glow(eye, limit - 3, box).toFixed(3));
     expect(glow(home, wide, [-1.17, 1.17, -.73, .73])).toBeLessThan(.65 * glow(home, wide - 3, [-1.17, 1.17, -.73, .73]));
