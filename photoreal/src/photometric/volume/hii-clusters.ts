@@ -1,0 +1,236 @@
+/**
+ * Young clusters that light a nebula, and the birth cloud around each.
+ *
+ * A star-forming complex (one slot of star-clusters.ts) forms a family of
+ * clusters. The Milky Way's brightest H II sources are such complexes, about
+ * 60 pc across (Murray & Rahman 2010 [R]); each cluster gets its own front.
+ */
+import { clump } from '../physics/gas/birthplace';
+import { random } from '../physics/gas/clouds';
+import type { DustFieldParams } from '../physics/dust/field';
+import type { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { clusterQ, MSUN_PC3_PER_H, spitzer, type GasDensity } from '../physics/nebular/front';
+import { verticalAt } from '../physics/gas/vertical';
+import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import type { ObRootDonor } from '../subsystems/star-clusters';
+
+type V3 = [number, number, number];
+/** Cluster masses follow dN/dM ~ M^-2 between these, Msun (upper end: the largest young Milky Way clusters) [recalled]. */
+export const CLUSTER_MIN = 100, CLUSTER_MAX = 1e5;
+/** Ionising light (photons/s at birth) below which a cluster stays in the smooth layer: about one O7 star. */
+export const HII_MIN_Q = 1e49;
+/** A complex keeps forming clusters over about this long, Myr [A]: a sound-speed crossing is longer, cloud life 14. */
+const SPREAD_MYR = 3;
+/** Scatter of clusters in a complex, pc [D from the 60 pc mean radius: 3D Gaussian of that rms radius]. */
+const COMPLEX_SIGMA = 60 / Math.sqrt(3);
+/**
+ * Peak density of the birth cloud, cm^-3: log-normal about 550, sigma 0.85, so 95% lie in 100-3000, the
+ * range that brackets the measured n_e D = 630 cm^-3 pc of Galactic regions (Hunt & Hirashita 2009 [R]).
+ */
+const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
+/**
+ * Share of a cluster's own clump that became stars: 0.1-0.3 for embedded clusters (Lada & Lada 2003 [M, recalled]).
+ * The far lower share of a whole giant cloud belongs to the field's gas around it, not to this clump.
+ */
+const CLUMP_EFFICIENCY = 0.2;
+/**
+ * The giant cloud a complex formed in, shared by its clusters: mean density 100 H per cm^3 (a 40 pc cloud of 100 Msun/pc^2
+ * [D]) and 0.05 of its mass in stars (Milky Way star-forming clouds 0.02-0.08, Murray 2011 [M, recalled]).
+ */
+export const CLOUD_N = 100;
+const CLOUD_EFFICIENCY = 0.05;
+/** A giant cloud ends this many of its sigmas out. */
+const CLOUD_SIGMAS = 3;
+/** Its hydrogen, H per cm^3 x pc^3: the integral of birthGas's shape is 14.6 sigma^3. */
+const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
+/** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
+const OFFSET = 1;
+
+interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number }
+export interface HiiCluster extends Cluster {
+  /** Stable over camera, detail and edits: slot, generation, rank in the complex. */
+  id: string;
+  /** Scene units. */
+  centre: V3;
+  massMsun: number; ageMyr: number;
+  /** Ionising photons/s emitted now. */
+  q: number;
+  logZ: number;
+  /** Birth cloud: peak density (cm^-3) and Gaussian sigma (pc). */
+  nPeak: number; sigmaPc: number;
+  /** Giant cloud of its complex: centre (scene units) and Gaussian sigma (pc). */
+  cloudAt: V3; cloudPc: number;
+  /** Its own random numbers: random(seed, key, lane). */
+  key: number;
+  /** Other clusters inside the same front; q and massMsun count them in. */
+  others: Cluster[];
+  /** Hydrogen (H per cm^3 x pc^3) of its complex's giant cloud and birth clumps, on the widest region, which draws the cloud. */
+  cloudGas?: number;
+}
+
+const normal = (seed: number, i: number, lane: number) =>
+  Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, lane)))) * Math.cos(2 * Math.PI * random(seed, i, lane + 1));
+
+/** k-th most massive cluster (k from 0) of a complex of mass M: exact inverse of the M^-2 law, so the list is a stable prefix. */
+export function clusterMass(total: number, k: number) {
+  const top = Math.min(CLUSTER_MAX, total);
+  if (top <= CLUSTER_MIN) return 0;
+  const A = total / Math.log(top / CLUSTER_MIN);
+  return 1 / ((k + 0.5) / A + 1 / top);
+}
+
+/**
+ * Ionising photons/s a region turns into lines: what its dust leaves (0.80 - 0.145 lg Q49) less what escapes
+ * through its open side, by age. Fits [M] to 52 unpicked front maps, within 5% on the mean; the maps
+ * themselves decide what each region shows, this only what is left for the diffuse gas.
+ */
+export function regionPhotons(c: { q: number; ageMyr: number }) {
+  return leftByDust(c.q) * (1 - escaping(c.ageMyr));
+}
+const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.145 * Math.log10(q / 1e49));
+const escaping = (ageMyr: number) => ageMyr < 0.7 ? 0.12 : ageMyr < 3 ? 0.2 : 0.75;
+/** ... and those it leaks to the diffuse gas around. */
+export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
+
+/** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own. massShare: the others' share of the young stars' mass. */
+export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; usedQ: number; mass: number; massShare: number }
+/** Clusters bright enough for a nebula of their own. */
+export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors: readonly ObRootDonor[]): HiiPopulation {
+  const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
+  const pc = 1 / (1000 * gas.kpcPerUnit);
+  let q = 0, smoothQ = 0, born = 0;
+  for (const d of donors) {
+    if (d.ageMyr > 12) continue;
+    born += d.birthMsun;
+    const slot = d.id.candidateIndex, key = 7919 * slot + 104729 * (d.id.generation ?? 0);
+    const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
+    const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
+    const here: HiiCluster[] = [];
+    let left = d.birthMsun, drawn = 0;
+    for (let k = 0; k < 400 && left > CLUSTER_MIN; k++) {
+      const m = Math.min(left, clusterMass(d.birthMsun, k));
+      if (clusterQ(m, 1) < HII_MIN_Q) break;
+      left -= m;
+      const i = 1e6 + 512 * key + k, age = d.ageMyr - SPREAD_MYR * random(seed, i, 0), now = clusterQ(m, age);
+      drawn += now;
+      if (now < 1e-3 * HII_MIN_Q) continue;
+      const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
+      const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+      const cloud = m / CLUMP_EFFICIENCY;
+      here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
+        centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
+        nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
+    }
+    // Fronts that run into each other make one region round the brightest cluster, as catalogues count them. In these
+    // clumpy clouds a front's mean radius is about twice the even-gas law's [M on 25 maps: 0.6-3.2].
+    here.sort((a, b) => b.q - a.q);
+    const regions: HiiCluster[] = [];
+    for (const c of here) {
+      const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < 2 * (spitzer(r.q, CLOUD_N, r.ageMyr) + spitzer(c.q, CLOUD_N, c.ageMyr)));
+      if (host) { host.q += c.q; host.massMsun += c.massMsun; host.others.push(c); } else regions.push(c);
+    }
+    const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
+    if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
+      + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
+    for (const r of regions) if (r.q >= HII_MIN_Q) clusters.push(r); else smoothQ += r.q;
+    const rest = clusterQ(left, d.ageMyr);
+    q += drawn + rest; smoothQ += rest;
+  }
+  const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
+  return { clusters, q, smoothQ, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+}
+
+/** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */
+export const CLUSTER_PC = 1;
+/** Single stars drawn per cluster at most; the rest of its light is a smooth core. */
+const CLUSTER_STARS = 24;
+/**
+ * A cluster's brightest living stars. Kroupa's mass function has one star above 8 Msun per 100 Msun formed and
+ * N(>m) ~ m^-1.35, so the k-th most massive follows from its rank; those past their lifetime
+ * (120 Msun: 3 Myr, then t ~ m^-0.75 [recalled, within 20% of Ekstroem+2012 over 15-120 Msun]) are gone.
+ * Red light ~ m^1.6 above 8 Msun and ~ m^3 below [A]: the stars below 8 Msun give 22.8 per star above it.
+ * share: part of the cluster's light in the stars listed.
+ */
+function starsOf(c: Cluster, massMsun: number, seed: number) {
+  const above8 = massMsun / 100, dead = Math.min(120, 120 * (Math.max(c.ageMyr, 3) / 3) ** (-1 / 0.75));
+  const stars: { at: V3; light: number }[] = [];
+  let sum = 0, total = 22.8 * above8;
+  for (let k = 0; k < above8 + 0.5 && k < 4000; k++) {
+    const m = 8 * (above8 / (k + 0.5)) ** (1 / 1.35);
+    if (m > dead) continue;
+    const light = Math.min(m, 120) ** 1.6;
+    total += light;
+    if (stars.length >= CLUSTER_STARS) continue;
+    sum += light;
+    stars.push({ light, at: [0, 1, 2].map(a => CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
+  }
+  return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
+}
+/** The same for all the clusters of a region: light as a share of the region's, places in pc from its centre. */
+export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number) {
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number }[] = [];
+  let share = 0;
+  for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
+    const part = starsOf(o, mass, seed), w = mass / c.massMsun;
+    share += w * part.share;
+    for (const s of part.stars) stars.push({ light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
+  }
+  return { stars, share };
+}
+
+/** Red light (1e6 Lsun r) of all the single stars above. */
+export function clusterStarLum(ctx: GalaxyStructureContext) {
+  if (!ctx.hii || !ctx.gas || ctx.params.enableCameraStars === false) return 0;
+  const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass, pc = 1000 * ctx.gas.kpcPerUnit;
+  return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed, pc).share, 0);
+}
+
+/** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */
+export type SceneField = (p: V3, footprint: number) => number;
+/** Mean density of the disc gas, cm^-3, at a scene point. */
+export type SceneMean = (p: V3) => number;
+
+/**
+ * Gas around a cluster: the scene's own field on the disc's mean gas plus two
+ * smooth Gaussians, the cluster's birth clump and its complex's giant cloud:
+ *   n = field x (mean + peak e^(-q/2) + giant (e^(-4.5 x^2) - e^-4.5)), x = distance / wide.
+ * They add no structure of their own; their gas is taken out of the disc's dense clouds (prepareGasMaps).
+ * The clump centre lies up the gradient of the gas, so the thin side opens.
+ * All offsets in pc from the star. kept: share of the clouds' gas the disc could give.
+ */
+export interface BirthCloud { at: V3; sigma: number; peak: number; giantAt: V3; giantPeak: number; wide: number }
+export function birthCloud(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean, kept = 1): BirthCloud {
+  const s = c.sigmaPc, u = 1 / pcPerUnit, g: V3 = [0, 0, 0];
+  const at = (o: V3): V3 => [c.centre[0] + o[0] * u, c.centre[1] + o[1] * u, c.centre[2] + o[2] * u];
+  for (let a = 0; a < 3; a++) for (const e of [-1, 1]) {
+    const d: V3 = [0, 0, 0]; d[a] = 2 * e * s;
+    g[a]! += e * Math.log(Math.max(1e-6, field(at(d), s * u) * mean(at(d))));
+  }
+  const n = Math.hypot(...g) || 1, cloud = g.map(x => x / n * OFFSET * s) as V3;
+  const giantAt = c.cloudAt.map((x, a) => (x - c.centre[a]!) * pcPerUnit) as V3;
+  // The peaks are densities of the clouds themselves, so the field's own height there is divided out.
+  const giantField = Math.max(1, field(at(giantAt), c.cloudPc * u)), wide = CLOUD_SIGMAS * c.cloudPc;
+  return { at: cloud, sigma: s, peak: kept * c.nPeak / Math.max(1, field(at(cloud), 2 * s * u)),
+    giantAt, giantPeak: kept * CLOUD_N / giantField, wide };
+}
+export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean) {
+  const b = birthCloud(c, pcPerUnit, field, mean), u = 1 / pcPerUnit;
+  const density: GasDensity = (d, r, width) => {
+    const p: V3 = [c.centre[0] + d[0] * r * u, c.centre[1] + d[1] * r * u, c.centre[2] + d[2] * r * u];
+    const from = (o: V3) => (d[0] * r - o[0]) ** 2 + (d[1] * r - o[1]) ** 2 + (d[2] * r - o[2]) ** 2, g = from(b.giantAt);
+    const x = g / b.wide ** 2;
+    return field(p, width * u) * (mean(p)
+      + b.peak * Math.exp(-0.5 * from(b.at) / b.sigma ** 2) + b.giantPeak * Math.max(0, Math.exp(-4.5 * x) - Math.exp(-4.5)) / (1 - Math.exp(-4.5)));
+  };
+  return { density, ...b };
+}
+
+/** Mean density of the disc's gas (H per cm^3), for `mean` above. */
+export function discMean(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean {
+  return p => {
+    const r = Math.hypot(p[0], p[1]) * gas.kpcPerUnit, phi = Math.atan2(p[1], p[0]), v = verticalAt(gas.tables.vertical, r);
+    const z = (p[2] - evalYoungMidplaneZ(ctx, r / gas.kpcPerUnit, phi)) * 1000 * gas.kpcPerUnit;
+    const layer = (sigma: number, h: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2);
+    return (layer(gas.sigma('H2', r, phi), v.H2.rms) + layer(gas.sigma('HI', r, phi), v.HI.rms)) / MSUN_PC3_PER_H;
+  };
+}
