@@ -14,7 +14,6 @@ const STATES: [string, (r: R) => void][] = [
   ['places', r => { r.m.act('places'); }], ['map', r => { sys(r); r.m.act('map'); r.run(20); r.m.wake(); r.m.ring = false; }], ['time', r => { sys(r); r.m.turn('time'); r.m.ring = false; }], ['look', r => { sys(r); r.m.turn('orbit'); r.m.act('look'); r.m.ring = false; }],
   ['keys', r => r.m.act('keys')],
   ['thumb', r => { sys(r); r.m.turn('fly'); r.m.ring = false; if (!old) (r.m as unknown as { stick: unknown }).stick = r.dots.h > 300 ? { x0: 52, y0: 390, x: 62, y: 362, reach: 37 } : { x0: 80, y0: 150, x: 92, y: 122, reach: 37 }; }],
-  ['held', r => { r.m.turn('make'); if (!old) (r.m as unknown as { sliding: string }).sliding = 'meter-' + r.m.rows()[1]!.id; }],
   ['tall', r => { r.m.act('settings'); r.m.tab(0, 1); if (r.m.page) (r.m.page as { step?: number }).step = 1; }],
 ];
 const only = process.env.ONLY?.split(' ');

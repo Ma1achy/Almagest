@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ALL_SEA, ALL_SEA_ANIMALS, PORTERS, allSeaScene, type AllSeaView } from '../../../src/makers/alien-seas/all-sea';
+import { ALL_SEA, ALL_SEA_ANIMALS, PORTERS, allSeaScene, type AllSeaView } from '../../../src/alien-seas/all-sea';
 import old from './all-sea.old.json';
 import { sameLife, type Told } from './sea-told';
 

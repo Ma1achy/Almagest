@@ -1,7 +1,7 @@
-/** Rows of a star of gas at a scene's camera, for draw-gas.py: node gas-rows OUT ID WIDTH HEIGHT LINES [light.f32]. LINES 0: its lines left out; 1: the first family in red, the second in green, each at 1, every black body at 1 as well; 2: those black bodies alone, to be taken off again. The last: the study's own table of light in place of ours. */
+/** Rows of a star of gas at a scene's camera, for draw-gas.py: node gas-rows OUT ID WIDTH HEIGHT LINES [light.f32]. LINES 0: its lines left out; 1: the first family in red, the second in green, each at 1. The last: the study's own table of light in place of ours. */
 import fs from 'node:fs';
-import { gasRows, GasRows } from '../../../src/kinds/star/gas-star';
-import { glowRows } from '../../../src/kinds/star/neutron';
+import { gasRows, GasRows } from '../../../src/photometric/body/gas-star';
+import { glowRows } from '../../../src/photometric/body/neutron';
 import { GASSY_PLACES } from '../../../src/ui/places';
 import { GASSY, gassySystem, type GassyName } from '../../../src/universe/systems/gassy';
 type V3 = [number, number, number];
@@ -11,8 +11,5 @@ const f = unit(look.map((x, i) => x - eye[i]!) as V3), r = unit(cross(f, up)), u
 const s = { id: 'A', position: [0, 0, 0] as V3, radiusM: b.radius, temperatureK: b.temperature, gassy: { gas: k.gas, seed: k.seed, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], mass: b.mass, day: b.day, t: k.t, since: 0n } };
 const rows = gasRows(s as never, 0, view, bands, 0n), glow = light ? new Float32Array(new Uint8Array(fs.readFileSync(light)).buffer) : glowRows(bands), at = GasRows.float('red');
 if (light) { rows.set([1, 1, 1], GasRows.float('hue')); rows.set(lines === '1' ? [1, 0, 0] : [0, 0, 0], at); rows.set(lines === '1' ? [0, 1, 0] : [0, 0, 0], GasRows.float('blue')); }
-// The study keeps a nebula's three lights apart and at 1: its lines, its lit side and the starlight it scatters.
-if (light && k.gas.kind === 'nebula') rows.set([1, 1], GasRows.float('a') + 2);
-if (light && (lines !== '0' || k.gas.kind === 'nebula')) glow.fill(0);      // its rows are logarithms
 fs.writeFileSync(`${out}/${id}.rows`, new Uint8Array(rows.buffer)); fs.appendFileSync(`${out}/${id}.rows`, new Uint8Array(glow.buffer, glow.byteOffset, glow.byteLength));
 const far = Math.hypot(...eye); fs.writeFileSync(`${out}/${id}.json`, JSON.stringify({ focal: W / (2 * Math.tan(fov * Math.PI / 360)), far, dir: view(eye.map(x => -x / far)), kelvin: k.kelvin }));

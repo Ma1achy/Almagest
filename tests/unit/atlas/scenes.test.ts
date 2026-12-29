@@ -1,15 +1,15 @@
 // Worlds of the atlas as scenes: the numbers of a record are the numbers of the scene, and each opens in sunlight.
 import { writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { ATLAS } from '../../../src/guide/atlas';
-import bodies from '../../../src/guide/atlas/bodies.json';
-import { gravity, light } from '../../../src/guide/atlas/laws';
-import { all } from '../../../src/guide/atlas/record';
-import { bodiesOf, missing, planetOf } from '../../../src/guide/atlas/world';
-import { AU_M } from '../../../src/engine/body/scene';
+import { ATLAS } from '../../../src/atlas';
+import bodies from '../../../src/atlas/bodies.json';
+import { gravity, light } from '../../../src/atlas/laws';
+import { all } from '../../../src/atlas/record';
+import { bodiesOf, missing, planetOf } from '../../../src/atlas/world';
+import { AU_M } from '../../../src/photometric/body/scene';
 import { fromUnixMs } from '../../../src/universe/clock';
-import { GROUND } from '../../../src/guide/atlas/colours';
-import { wordsOf } from '../../../src/guide/atlas/words';
+import { GROUND } from '../../../src/atlas/colours';
+import { wordsOf } from '../../../src/atlas/words';
 import { png, rig } from '../interface/rig';
 
 const ws = all(), now = fromUnixMs(Date.UTC(2026, 11, 25));

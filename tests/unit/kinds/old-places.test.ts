@@ -1,10 +1,10 @@
-import '../../../src/makers/alien/ossar-code';
+import '../../../src/alien/ossar-code';
 import { expect, it } from 'vitest';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
-import { LIVING, livingPlace } from '../../../src/makers/flora/sites/all';
-import { TREES } from '../../../src/makers/flora/trees/all';
-import { aboutPlace, castOf, groundAt, handLaid, MAKERS, PIECE, isRiver } from '../../../src/makers/ground/core';
-import { nicheOf } from '../../../src/makers/ground/niches';
+import { LIVING, livingPlace } from '../../../src/flora/sites/all';
+import { TREES } from '../../../src/flora/trees/all';
+import { aboutPlace, castOf, groundAt, handLaid, MAKERS, PIECE, isRiver } from '../../../src/ground/core';
+import { nicheOf } from '../../../src/ground/niches';
 import { matterOf } from '../../../src/kinds/tree/index';
 import { PLANT } from '../../../src/kinds/herb/plants';
 

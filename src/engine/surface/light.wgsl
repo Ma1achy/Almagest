@@ -3,9 +3,9 @@
 
 const FILM = 32768u;
 const FILM_LETS = 0.95;   // the mean over all thicknesses of what one film of soap water leaves
-struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 }   // pixels looked at, the strip's first row, the kind; pixels of a strip
+struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pixels looked at, the strip's first row, the kind
 @group(0) @binding(5) var<storage, read> pool: array<u32>;
-@group(0) @binding(7) var<storage, read_write> strip_light: array<u32>;   // two words a pixel of the strip: packed light, and what a sound meets there: how near, the last three bits the skin; then one a pixel, f32: how much of the light the strongest sun sent straight there, second band
+@group(0) @binding(7) var<storage, read_write> strip_light: array<u32>;   // packed, a word a pixel of the strip
 @group(0) @binding(8) var body_through: texture_2d<f32>;
 @group(0) @binding(9) var body_dist: texture_2d<f32>;
 @group(0) @binding(10) var seen_what: texture_multisampled_2d<u32>;
@@ -43,8 +43,6 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
   let passes = textureLoad(body_through, q, 0).rgb;
   let far = textureLoad(body_dist, q, 0).x;
   var sum = vec3f(0.0);
-  var heard = 0u;
-  var straight = 0.0;
   for (var s = 0; s < 4; s++) {
     if (what[s].x == 0u) { continue; }
     // Samples of one surface are lit once.
@@ -69,10 +67,8 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
     let hit = Hit(own, normal[s], unpack2x16float(form[s].z | (form[s].w << 16u)), what[s].y, f32(what[s].w & 255u) / 255.0, f32(what[s].w >> 8u) / 255.0);
     // Seen aslant a pixel covers more of it; the mean of both ways.
     let slant = max(abs(dot(it.x * normal[s].x + it.y * normal[s].y + it.z * normal[s].z, d)), 0.05);
-    heard_as = 0u;
     let m = K_matter(it, hit, along * len / (view.focal * sqrt(slant)));
     let t = along * len / 1000.0;
-    heard = max(heard, (~bitcast<u32>(t) & 0xfffffff8u) | heard_as);
     var light = item_light(it, m, p / 1000.0, it.rise_km + dot(own, it.up) / 1000.0, d);
     // Behind the spheres: what they let by, and what the water it stands in does.
     if (far > 0.0 && t >= far) { let u = under_at(vec2i(q)); light *= passes + u.lets * under_leaves(view.sea.rgb, (t - far) * 1000.0, u); }
@@ -86,16 +82,12 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, all: u32, pad: u32 } 
       let haze = air_on(b, -b.dir * b.dist, d, 0.0, t);
       light = light * haze.soft + haze.light;
     }
-    straight += weight * it.shown * min(item_sun.y, light.y);
     sum += weight * it.shown * light;
   }
-  let word = 2u * (u32(here.y) * u32(view.size.x) + q.x);
+  let word = u32(here.y) * u32(view.size.x) + q.x;
   let before = strip_light[word];
   sum *= view.omega / (len * len * len);
   // Cleared words are 0, which is no packed light.
   if (before != 0u) { sum += unpack_light(before); }
   strip_light[word] = pack_light(sum);
-  strip_light[word + 1u] = max(strip_light[word + 1u], heard);
-  let sunny = 2u * part.all + word / 2u;
-  strip_light[sunny] = bitcast<u32>(bitcast<f32>(strip_light[sunny]) + straight * view.omega / (len * len * len));
 }

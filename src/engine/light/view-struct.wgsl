@@ -10,7 +10,6 @@ struct SunView {
   z: vec3f, deep: f32,       // the way to it; half the depth held, m
   squares: array<vec4f, 3>,  // middle of each from the eye, m (x, y, z above); half its width
   most: vec4f,               // longest blocker distance looked for, m; row of the world the eye is by; 1: join.wgsl darkens its bare ground; how many lamps have a view
-  moon: vec4f,               // what stands before the source: place across it and half width, in half widths of the source (0: nothing), and how many places of the source to look at
   carried: array<Carried, 6>,
   lamps: array<LampView, 4>,
 }

@@ -1,19 +1,19 @@
 /** The sun view on the graphics card: when a square must be drawn anew, and with which things. */
-import type { BodyFrame } from '../body/body-frame';
-import type { BodyScene } from '../body/scene';
-import { retire } from '../gpu/retired';
+import type { BodyFrame } from '../../photometric/body/frame';
+import type { BodyScene } from '../../photometric/body/scene';
+import { retire } from '../../photometric/gpu/retired';
 import type { FramesNow, Seen } from '../items';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 import { groundOf } from '../surface/frame';
 import { CARRIED_BYTES } from './carried';
 import { FACE, FACES, LAMP_VIEW_BYTES, LAMP_VIEWS, lampWords, type LampView } from './lamp-view';
-import { SQUARES, SUN_STEP, TEXELS, VIEW_BYTES, dot, leftOf, middle, noView, sunAxes, viewWords, type Before, type SunAxes } from './view';
+import { SQUARES, SUN_STEP, TEXELS, VIEW_BYTES, dot, middle, noView, sunAxes, viewWords, type SunAxes } from './view';
 
 /** Farther than this from every ground the view hangs in the system's own frame, m. */
 const NEAR_GROUND = 1e5;
 
 /** For one picture: the light's axes and the squares' middles, in a frame named here. */
-export interface SunNow { frame: string; eyeM: V3; axes: SunAxes; middles: V3[]; onView: V3[]; wide: number; world: number; before: Before | null }
+export interface SunNow { frame: string; eyeM: V3; axes: SunAxes; middles: V3[]; onView: V3[]; wide: number; world: number }
 
 /** Null where there is no sun. `last`: of the picture before; its axes are kept while the sun has hardly moved. */
 export function sunNow(scene: BodyScene, f: BodyFrame, now: FramesNow, last: SunNow | null): SunNow | null {
@@ -25,15 +25,7 @@ export function sunNow(scene: BodyScene, f: BodyFrame, now: FramesNow, last: Sun
   if (!at) return null;
   const c = f.eyeKm[row]!, l = Math.hypot(...c), to = [0, 1, 2].map(i => (at.axes[0]![i]! * c[0] + at.axes[1]![i]! * c[1] + at.axes[2]![i]! * c[2]) / l) as unknown as V3;
   const same = last?.frame === frame && Math.hypot(...last.axes.z.map((x, i) => x - to[i]!)) < SUN_STEP, axes = same ? last.axes : sunAxes(to), eyeM = at.eye.map(x => x * at.metres) as unknown as V3;
-  const wide = Math.asin(Math.min(1, f.order[row]!.radiusM / 1e3 / l));
-  // The one dark ball that hides most of it.
-  let before: Before | null = null;
-  f.eyeKm.forEach((m, i) => {
-    const d = Math.hypot(...m), s = f.order[i]!; if (i === row || i === world || s.albedo === undefined || d >= l) return;
-    const off = m.map((x, k) => x / d - c[k]! / l), on = [0, 1, 2].map(k => at.axes[0]![k]! * off[0]! + at.axes[1]![k]! * off[1]! + at.axes[2]![k]! * off[2]!) as unknown as V3, b: Before = [dot(on, axes.x) / wide, dot(on, axes.y) / wide, Math.asin(Math.min(1, s.radiusM / 1e3 / d)) / wide];
-    if (dot(m as unknown as V3, c as unknown as V3) > 0 && leftOf(b) < (before ? leftOf(before) : 1)) before = b;
-  });
-  return { frame, eyeM, axes, middles: SQUARES.map(w => middle(eyeM, axes, w)), onView: at.axes, wide, world, before };
+  return { frame, eyeM, axes, middles: SQUARES.map(w => middle(eyeM, axes, w)), onView: at.axes, wide: Math.asin(Math.min(1, f.order[row]!.radiusM / 1e3 / l)), world };
 }
 /** Where a thing lies in a square: from its middle, on the light's axes. */
 export function inLight(s: Seen, sun: SunNow, square: number): V3 {
@@ -54,7 +46,7 @@ export class SunView {
   private drawn: string[] = [];
   /** What the shaders get of it now, without what the ground carries (view.ts `viewWords`). */
   words = noView();
-  /** The same for the trace of the spheres: with the lamps' views behind (engine/body/thingsun.ts). */
+  /** The same for the trace of the spheres: with the lamps' views behind (body/thingsun.ts). */
   told = new Float32Array(0);
   /** Squares, and layers of lamps, to be drawn in this picture. One counts as drawn when it is recorded, not before (`took`). */
   stale: { square: number; key: string }[] = [];
@@ -82,7 +74,7 @@ export class SunView {
     if (this.depth.width !== TEXELS || this.depth.depthOrArrayLayers < layers) { retire(this.device, this.depth); this.depth = this.make(TEXELS, layers); this.drawn = []; }
     this.on = true;
     const on = (v: V3): V3 => [dot(sun!.onView[0]!, v), dot(sun!.onView[1]!, v), dot(sun!.onView[2]!, v)], rows = lampWords(lamps);
-    this.words = sun && SQUARES.some((_, k) => casters[k]!.length) ? viewWords(0, sun.wide, sun.axes, sun.middles, sun.eyeM, on, sun.world, bare, sun.before) : noView(); this.words[27] = lamps.length; this.device.queue.writeBuffer(this.uniform, 0, this.words);
+    this.words = sun && SQUARES.some((_, k) => casters[k]!.length) ? viewWords(0, sun.wide, sun.axes, sun.middles, sun.eyeM, on, sun.world, bare) : noView(); this.words[27] = lamps.length; this.device.queue.writeBuffer(this.uniform, 0, this.words);
     this.told = new Float32Array([...this.words, ...rows]); if (lamps.length) this.device.queue.writeBuffer(this.uniform, VIEW_BYTES + CARRIED_BYTES, rows);
     this.stale = [...SQUARES, ...lamps].flatMap((_, square) => {
       if (square < SQUARES.length && !sun) return [];

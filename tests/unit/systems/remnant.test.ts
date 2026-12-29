@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { worldKind } from '../../../src/names/where';
-import { placed, systemFrame } from '../../../src/engine/body/system';
-import { sceneFrame } from '../../../src/universe/scene-frames';
+import { placed, systemFrame } from '../../../src/photometric/body/system';
+import { sceneFrame } from '../../../src/photometric/scene/frames';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { places } from '../../../src/universe/systems/orbit';
-import { BORN, feeding, left, lone, oldest, remnant, spunUp, steady, widowed } from '../../../src/universe/systems/remnant';
+import { BORN, left, lone, oldest, remnant, widowed } from '../../../src/universe/systems/remnant';
 import { lobe } from '../../../src/universe/systems/roche';
 import { trouble } from '../../../src/universe/systems/stable';
 import { AU, EARTH_KG, SUN_KG, SUN_M, gravity, periodOf, shortestDay, stars } from '../../../src/universe/systems/record';
@@ -44,43 +44,19 @@ describe('close to a living star', () => {
       else expect(g.radius).toBeLessThan(size);
     }
   });
-  it('feed as known pairs do: a hole of 6.6 suns and a small star in some 7 hours, slowly, and a swollen one over days, fast; and one as heavy as its eater does not last', () => {
-    const near = (m: number, r: number, m1: number) => feeding({ mass: m * SUN_KG, radius: r * SUN_M }, { mass: m1 * SUN_KG }, r * SUN_M) as { a: number; rate: number }, hours = (m: number, m1: number, a: number) => 2 * Math.PI * Math.sqrt(a ** 3 / (6.6743e-11 * (m + m1) * SUN_KG)) / 3600, YR = 31557600 / SUN_KG;
-    const small = near(.6, .65, 6.6), big = near(1, 6, 9); expect(hours(.6, 6.6, small.a)).toBeGreaterThan(5); expect(hours(.6, 6.6, small.a)).toBeLessThan(8); expect(hours(1, 9, big.a) / 24).toBeGreaterThan(4); expect(hours(1, 9, big.a) / 24).toBeLessThan(8);
-    expect(small.rate * YR).toBeGreaterThan(1e-10); expect(small.rate * YR).toBeLessThan(2e-8); expect(big.rate * YR).toBeGreaterThan(1e-9); expect(big.rate * YR).toBeLessThan(1e-8); expect(near(1.3, 1.3, .6)).toBe('merged'); expect(feeding({ mass: SUN_KG, radius: SUN_M }, { mass: SUN_KG }, 5 * SUN_M)).toBeNull();
-    // The pieces of the published curve meet at their ends, but for .7 suns, where one law follows on another.
-    for (const m of [.4342, .82, 1.17]) expect(steady(m + 1e-6)).toBeCloseTo(steady(m), 1); expect(steady(.3)).toBeCloseTo(2 / 3, 9); expect(steady(1)).toBeGreaterThan(1);
-  });
-  it('feeding buries the field of a neutron star and turns it up; a heavy giver has no time for that', () => {
-    const b = { mass: 1.4 * SUN_KG, radius: 12000, day: 8, gone: { kind: 'neutron star', born: 12, since: 5 }, compact: { kind: 'neutron star', field: 4e12, lean: .3, leanAt: 0, pole: 1e5, belt: 1e5, caps: [] } } as unknown as Parameters<typeof spunUp>[0], per = SUN_KG / 31557600;
-    const long = spunUp(b, .8 * SUN_KG, 1e-9 * per, .5, 3), short = spunUp(b, 12 * SUN_KG, 1e-4 * per, .5, 3), none = spunUp(b, .8 * SUN_KG, 1e-9 * per, 0, 3);
-    expect(long.compact!.field).toBeLessThan(1e10); expect(long.day).toBeGreaterThan(.0009); expect(long.day).toBeLessThan(.02); expect(long.mass / SUN_KG).toBeCloseTo(1.6, 6); expect(short.compact!.field).toBeGreaterThan(1e11); expect(short.day).toBeGreaterThan(.05); expect(none.day).toBe(8); expect(none.compact!.field).toBe(4e12); expect(none.mass).toBeCloseTo(b.mass, -20);
-  });
   it('have a field, and a neutron star the turning that goes with it', () => { for (const s of dead) for (const b of stars(s).filter(b => b.gone)) { expect(!!b.compact).toBe(b.gone!.kind !== 'black hole'); if (b.compact?.kind === 'neutron star') { expect(b.day).toBeGreaterThan(.01); expect(b.compact.field).toBeGreaterThan(1e10); } } });
 });
 describe('moons are worlds', () => {
   const moons = many.flatMap(s => s.bodies.filter(b => b.kind === 'moon').map(b => ({ s, b })));
-  it('uses the atmosphere the elements can supply for the surface of a planet or its twin', () => {
-    for (const system of many) for (const body of system.bodies) {
-      if (!body.mix) continue;
-      expect(body.air).toBe(body.mix.pressurePa);
-      expect(!!body.mix.climate).toBe(body.make === 'sea');
-      if (body.make === 'cloud' || body.make === 'sea') expect(body.air).toBeGreaterThan(2e4);
-      if (body.make !== 'sea') expect(body.mix.layers.sea.H).toBe(0);
-    }
-  });
   it('have air and warmth by the law of planets; seas only where light and tide keep them warm', () => {
     for (const { b } of moons) { if (b.make === 'sea') { expect(b.air).toBeGreaterThan(2e4); expect(b.warmth).toBeGreaterThan(200); expect(b.warmth).toBeLessThan(330); } if (b.air > 2e4) expect(b.mass).toBeGreaterThan(1e22); }
     expect(moons.some(m => (m.b.tide ?? 0) > .5)).toBe(true); console.log('MOONS', moons.length, 'air', moons.filter(m => m.b.air > 2e4 && !m.b.twin).length, 'sea', moons.filter(m => m.b.make === 'sea').map(m => (m.b.mass / EARTH_KG).toFixed(3) + (m.b.twin ? ' twin' : '')).join());
   });
-  it('icy ones with air are drawn with it: nitrogen and methane under a haze as deep as their gas, over ground of ice', () => {
+  it('icy ones with air are drawn with it: nitrogen and methane under a haze as deep as their gas', () => {
     const cold = moons.filter(m => m.b.make === 'ice' && m.b.air > 50 && m.b.air < 2e5 && m.b.warmth < 150); expect(cold.length).toBeGreaterThan(20); let last = [0, 0] as [number, number];
     for (const { s, b } of cold.sort((x, y) => x.b.air / gravity(x.b) - y.b.air / gravity(y.b)).slice(-30)) {
-      const f = systemFrame(s, sceneFrame(1), [0, 0, 0]), at = placed(s, f, 0n, null, 32, b.id).spheres.find(q => q.id === b.id)!, from = (radii: number) => placed(s, f, 0n, [at.position[0] + radii * b.radius, at.position[1], at.position[2]], 32, b.id).spheres.find(q => q.id === b.id)!, x = from(5);
-      expect(x.air!.pressurePa).toBe(b.air); expect(x.air!.dust.depth).toBeGreaterThan(0); expect(x.air!.dust.depth).toBeLessThanOrEqual(4.5); expect(x.planet).toBeUndefined();
-      // It has the ground that the law of ice gives it (engine/body/grown.ts), and no other grain, from any distance: how finely it is drawn is asked by its size on the picture.
-      expect(x.land!.made).toMatchObject({ grown: 'ice' }); expect(x.land!.close).toBeUndefined(); expect(from(800).land).toEqual(x.land);
-      expect(x.air!.dust.depth).toBeGreaterThanOrEqual(.999 * last[1]); last = [b.air, x.air!.dust.depth];
+      const f = systemFrame(s, sceneFrame(1), [0, 0, 0]), at = placed(s, f, 0n, null, 32, b.id).spheres.find(q => q.id === b.id)!, x = placed(s, f, 0n, [at.position[0] + 5 * b.radius, at.position[1], at.position[2]], 32, b.id).spheres.find(q => q.id === b.id)!;
+      expect(x.air!.pressurePa).toBe(b.air); expect(x.air!.dust.depth).toBeGreaterThan(0); expect(x.air!.dust.depth).toBeLessThanOrEqual(4.5); expect(x.land).toBeUndefined(); expect(x.planet).toBeUndefined(); expect(x.air!.dust.depth).toBeGreaterThanOrEqual(.999 * last[1]); last = [b.air, x.air!.dust.depth];
     }
   });
   it('twins turn one face to each other and are both planets', () => {

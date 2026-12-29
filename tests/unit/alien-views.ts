@@ -1,12 +1,10 @@
-/** The kept cameras and suns of the alien places (src/makers/alien/views.json) are those their makers give, so that none goes stale. A place takes seconds to minutes, so they are shared out over four files. */
+/** The kept cameras and suns of the alien places (src/alien/views.json) are those their makers give, so that none goes stale. A place takes seconds to minutes, so they are shared out over four files. */
 import { expect, it } from 'vitest';
-import kept from '../../src/makers/alien/views.json';
-import { ALIENS, alienSoon, type AlienId } from '../../src/makers/alien/places';
-import { isSea } from '../../src/makers/alien-seas/places';
+import kept from '../../src/alien/views.json';
+import { ALIENS, alienSoon, type AlienId } from '../../src/alien/places';
 import { camsOf, viewSaid } from '../../tools/alien/cams';
 
-/** The seas are kept in a file of their own, held to their maker in alien-seas-facts.test.ts. */
-export const VIEWS = ALIENS.filter(id => !isSea(id)).flatMap(id => camsOf(id).map(cam => ({ name: `${id}-${cam}`, id: id as AlienId, cam })));
+export const VIEWS = ALIENS.flatMap(id => camsOf(id).map(cam => ({ name: `${id}-${cam}`, id: id as AlienId, cam })));
 /** What differs, with its place in the view: numbers by more than a billionth part, for the last digit of a sine is another on another machine; all else at all. */
 export function differs(a: unknown, b: unknown, at = 'view'): string[] {
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a)) ? [] : [`${at}: ${a} and ${b}`];

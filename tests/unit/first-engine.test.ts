@@ -1,49 +1,30 @@
 /** The first engine's line work: its text gives its old numbers, and on this engine's galaxy it lies where our arms, bar, jet and streams are. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { curves } from '../../src/engine/drawn/first/curves';
-import { dustLanes } from '../../src/engine/drawn/first/lanes';
-import { ringROf, withDefaults, type Params } from '../../src/engine/drawn/first/params';
-import { firstParams, firstScene, firstVariation, FirstSky, standsBack, type FirstSheets } from '../../src/engine/drawn/first/scene';
-import { viewDesc, type Camera } from '../../src/engine/drawn/first/camera';
-import { coreInstances, describeParts, vectorRows } from '../../src/engine/drawn/first/parts';
-import { dotWidth, firstDot, firstDots } from '../../src/engine/drawn/first/dots';
-import { TEAR, sceneLines, stretchThin, torn } from '../../src/engine/drawn/first/tide';
-import { CpuShells, limbAlphas } from '../../src/engine/drawn/first/shells';
-import { ownCatalogue, skyItems } from '../../src/engine/drawn/first/sky';
-import { eyeOf, skyMarks, type Eye } from '../../src/engine/drawn/first/sky-marks';
-import { lensAsk } from '../../src/engine/drawn/first/lens-ask';
-import { openedAs, pageAsk, pageFraming, presetOf, settled } from '../../src/engine/drawn/first/page';
-import { PRESETS, presetParams } from '../../src/engine/drawn/first/whole/presets';
-import { pageOverrides } from '../../src/engine/drawn/first/whole/page-overrides';
-import { CpuMerger } from '../../src/engine/drawn/first/whole/cpu-merger';
-import { CpuShellScene } from '../../src/engine/drawn/first/whole/cpu-shells';
-import { buildShellScene } from '../../src/engine/drawn/first/whole/shell-scene';
-import { recalled, runName } from '../../src/engine/drawn/first/whole/kept';
-import { cameraOf } from '../../src/engine/drawn/first/camera';
-import { inkOf, rgbOf } from '../../src/engine/drawn/first/placed';
-import { PALETTES } from '../../src/engine/drawn/first/whole/palette';
-import { pageCamera } from '../../src/engine/drawn/first/page-camera';
-import { PagePicture } from '../../src/engine/drawn/first/page-picture';
-import { CpuStipple } from '../../src/engine/drawn/first/whole/cpu-stipple';
-import { buildScene } from '../../src/engine/drawn/first/whole/scene';
-import type { InkLayer } from '../../src/engine/drawn/first/whole/layers';
-import type { ObsState } from '../../src/makers/galaxy/types';
-import { packNoise } from '../../src/engine/drawn/first/noise';
-import { trailLine } from '../../src/engine/drawn/first/lens-marks';
-import { makeVariation, type DrawingsMeta } from '../../src/engine/drawn/first/variation';
-import { allRibbons, beadKey, beaded, beads, hatchRows, limbsOf, linesOf, repeats, ribbonRows } from '../../src/engine/drawn/ribbon';
-import { drawnScene } from '../../src/engine/drawn/anchors';
-import { drawPoints, inclKeep, penOf, type Drawings } from '../../src/engine/drawn/draw';
-import { InkPage } from '../../src/engine/drawn/page';
-import { SLIPPED } from '../../src/engine/drawn/first/plates';
-import { MODES, compose } from '../../src/engine/drawn/paper';
-import { drawnShader, drawnUniform } from '../../src/engine/drawn/stage';
-import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { ALL_SCENARIOS, findScenario } from '../../src/makers/galaxy/presets';
-import { bindCamera } from '../../src/engine/camera/camera-state';
-import { scenarioState } from './scenario-state';
-import { evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { curves } from '../../src/photometric/drawn/first/curves';
+import { dustLanes } from '../../src/photometric/drawn/first/lanes';
+import { ringROf, withDefaults, type Params } from '../../src/photometric/drawn/first/params';
+import { firstParams, firstScene, firstVariation, FirstSky, standsBack, type FirstSheets } from '../../src/photometric/drawn/first/scene';
+import { viewDesc, type Camera } from '../../src/photometric/drawn/first/camera';
+import { coreInstances, describeParts, vectorRows } from '../../src/photometric/drawn/first/parts';
+import { dotWidth, firstDot, firstDots } from '../../src/photometric/drawn/first/dots';
+import { TEAR, sceneLines, stretchThin, torn } from '../../src/photometric/drawn/first/tide';
+import { CpuShells, limbAlphas } from '../../src/photometric/drawn/first/shells';
+import { ownCatalogue, skyItems } from '../../src/photometric/drawn/first/sky';
+import { eyeOf, skyMarks, type Eye } from '../../src/photometric/drawn/first/sky-marks';
+import { packNoise } from '../../src/photometric/drawn/first/noise';
+import { trailLine } from '../../src/photometric/drawn/first/lens-marks';
+import { makeVariation, type DrawingsMeta } from '../../src/photometric/drawn/first/variation';
+import { allRibbons, beadKey, beaded, beads, hatchRows, limbsOf, linesOf, repeats, ribbonRows } from '../../src/photometric/drawn/ribbon';
+import { drawnScene } from '../../src/photometric/drawn/anchors';
+import { drawPoints, inclKeep, penOf, type Drawings } from '../../src/photometric/drawn/draw';
+import { InkPage } from '../../src/photometric/drawn/page';
+import { SLIPPED } from '../../src/photometric/drawn/first/plates';
+import { MODES, compose } from '../../src/photometric/drawn/paper';
+import { drawnShader, drawnUniform } from '../../src/photometric/drawn/stage';
+import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
+import { findScenario } from '../../src/photometric/presets';
+import { evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera';
 
 const read = (f: string) => JSON.parse(readFileSync(new URL('../../' + f, import.meta.url), 'utf8')), drawn = (n: string) => read(`public/drawn/${n}.json`), whole = (n: string) => read(`assets/drawings/${n}.json`);
@@ -114,7 +95,7 @@ describe('on this engine\'s galaxy', () => {
   });
   it('is the default of ink and chalk alone', () => { expect(['ink', 'chalk', 'pencil', 'observer'].map(m => linesOf(m))).toEqual(['scans', 'scans', 'grown', 'grown']); expect(linesOf('ink', 'grown')).toBe('grown'); });
   it('places its lines on the page as the card does, hatches at their size, and a disc on edge as a thin one', () => {
-    const W = 900, H = 700, D = { dots: { ...none, fill: [1] }, stars: none, first: { strokes: { ...none, meta: sheets.strokes }, pieces: none, knots: none, cores: none, sparks: none, penlines: sheets.penlines } } as unknown as Drawings, scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 2000, 256, 160, sheets);
+    const W = 900, H = 700, D = { dots: { ...none, fill: [1] }, stars: none, first: { strokes: { ...none, meta: sheets.strokes }, pieces: none, knots: none, cores: none, penlines: sheets.penlines } } as unknown as Drawings, scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 2000, 256, 160, sheets);
     for (const incl of [30, 88]) { const cam = { ...defaultCamera(W, H), inclDeg: incl, azDeg: 33, paDeg: 20 }, page = new Seen(W, H), u = drawnUniform(cam, { mode: 'ink' }, W, H, 10, 5, 512); drawPoints(page, (x, y, z) => projectPoint3DToScreen(cam, x, y, z), u[24]!, { ...scene, strands: [] }, new Float32Array(W * H), D, { mode: MODES.ink, pen: penOf(H), colour: false, own: 1, wobble: 1 });
       expect(page.lines.length).toBeGreaterThan(20); const px = u[15]! / u[24]!, far = page.lines.map(l => l.long).sort((a, b) => a - b).at(-1)!; expect(far).toBeGreaterThan(2 * px / 84); expect(far).toBeLessThan(40 * px / 84);
       if (incl === 88) { const [cx, cy] = projectPoint3DToScreen(cam, 0, 0, 0)!, n = [u[2]!, u[6]!], l = Math.hypot(...n), off = page.lines.map(q => Math.abs((q.x - cx) * n[0]! + (q.y - cy) * n[1]!) / l); expect(Math.max(...off)).toBeLessThan(.35 * px); } }
@@ -123,10 +104,10 @@ describe('on this engine\'s galaxy', () => {
 
 describe('what stands beside and before a galaxy', () => {
   const make = (p: object) => { const g = generateProceduralSplats(defaultParams(p)); return { g, f: firstScene(g.structureCtx, sheets) }; };
-  it('draws each small galaxy the record has where its stars are, and none it has not', async () => {
-    expect(make({ seed: 7, companions: 0 }).f.placed.pens.some(q => q.least < 0)).toBe(false); await new Promise(r => setTimeout(r)); const { g, f } = make({ seed: 7, companions: .9 }), at = new Map(f.placed.pens.concat(f.placed.stamps as never).filter(q => q.least < 0).map(q => [q.centre.join(), q])); expect(at.size).toBe(3);
+  it('draws each small galaxy the record has where its stars are, and none it has not', () => {
+    expect(make({ seed: 7, companions: 0 }).f.placed.pens.some(q => q.least < 0)).toBe(false); const { g, f } = make({ seed: 7, companions: .9 }), at = new Map(f.placed.pens.concat(f.placed.stamps as never).filter(q => q.least < 0).map(q => [q.centre.join(), q])); expect(at.size).toBe(3);
     for (const q of at.values()) { let n = 0; for (let i = 0; i < g.count; i++) n += Number(Math.hypot(g.splats[16 * i]! - q.centre[0], g.splats[16 * i + 1]! - q.centre[1], g.splats[16 * i + 2]! - q.centre[2]) < .5); expect(n).toBeGreaterThan(20); expect(Math.hypot(...q.normal)).toBeCloseTo(1, 4); }
-  }, 180000);
+  }, 60000);
   it('lays strokes along our shells, darkest where the eye grazes them', () => {
     expect(make({ seed: 7 }).f.ribbons.some(r => r.role === 'shell')).toBe(false); const { f } = make({ seed: 7, arms: 0, bulge: 1, tidalShells: 1, shellTime: 68 }), edge = f.ribbons.filter(r => r.role === 'shell'); const dots = f.placed.stamps.filter(q => q.group === 'base' && !q.board && q.wide > 0 && !q.grow); expect(dots).toHaveLength(6000); const far = dots.map(q => Math.hypot(...q.at)); expect(Math.max(...far)).toBeLessThan(6); expect(far.filter(r => r > 1).length).toBeGreaterThan(3000); expect(edge.length).toBeGreaterThan(15); expect(edge.length % 4).toBe(0); expect(edge.filter(r => r.limb).length).toBe(edge.length * 3 / 4);
     const list = allRibbons(f), rows = ribbonRows(list, sheets.strokes), limbs = limbsOf(list, sheets.strokes, rows)!, face = limbs.seen([0, 0, 1])!; expect(limbs.seen([0, 0, 1])).toBeUndefined(); const tipped = Float32Array.from(face.rows), side = limbs.seen([1, 0, 0])!; expect(side.rows).not.toEqual(tipped); expect(side.at + side.rows.byteLength).toBeLessThanOrEqual(rows.byteLength);
@@ -139,13 +120,6 @@ describe('what stands beside and before a galaxy', () => {
   }, 60000);
 });
 
-/** Its page's flags, and three of its lens scenes with the numbers of the old tree (368ede2b6~1) for seed 7 from 70 degrees. */
-const PAGE_ON = { dustAuto: 1, bulgeAuto: 1, starsAuto: 1, cosmicAuto: 1, strokesAuto: 1, lineWorld: 1, thinAuto: 1, armsAuto: 1, skyAuto: 1, lensAuto: 1, skyLit: 1, dynAuto: 1, orbitAuto: 1, discAuto: 1, barAuto: 1, barEnds: 1, typeAuto: 1, spiralLit: 1, mergerLit: 1, popAuto: 1, depthAuto: 1, lensLock: 2, occlAuto: 1, coreAuto: 1, mergeAuto: 1, shellAuto: 1, lensField: 1, nbody: 1, bubbles: 0 };
-const OLD_LENSES = [
-  [{ bulgeFlat: .85, sersicN: 4, re: 1, lensSrc: 0, lensShear: .02, lensR: 1.3, lensQ: .85, lensCore: .04, lensSize: .05, lensStars: 2500 }, 2662444720, 3216340241],
-  [{ bulgeFlat: .7, sersicN: 4, re: 1, lensSource: 'quasar', lensSrc: .05, lensSrcA: 40, lensShear: .03, lensR: 1.3, lensQ: .7, lensCore: .03, lensSize: .05, lensStars: 2500 }, 3940983227, 2231769759],
-  [{ bulgeFlat: .8, sersicN: 4, re: .6, lensSource: 'drawing', lensSrc: .3, lensSrcA: 50, lensShear: .05, lensR: 1.45, lensSize: .4, lensStars: 4200, field: .5 }, 2113915927, 4099541643],
-] as const;
 describe('the first engine\'s stars and sky', () => {
   const vectors = Object.fromEntries(['arms', 'whole', 'env', 'companions', 'sstars'].map(n => [n, whole(`vector/${n}`)])), meta = { dots: whole('bitmap/dots'), knots: { count: whole('bitmap/knots').n }, stars: { count: whole('bitmap/stars').n }, cores: whole('bitmap/cores'), strokes: whole('bitmap/strokes'), vectors } as unknown as DrawingsMeta;
   const hash = (xs: number[]) => { let h = 2166136261; for (const v of new Uint32Array(Float32Array.from(xs).buffer)) h = Math.imul(h ^ v, 16777619) >>> 0; return h; };
@@ -157,17 +131,6 @@ describe('the first engine\'s stars and sky', () => {
       const eye: Eye = { roll: [D.cos_pa!, D.sin_pa!], scale: D.scale!, wide: 800, high: 800, persp: true, near: p => p.k <= f(.8), turn, at(x, y, z) { const [a, b, c] = turn(x, y, z), depth = f(30 - c), k = f(30 / depth), s = f(D.scale! * k); return { q: [f(400 + f(f(f(a * D.cos_pa!) - f(b * D.sin_pa!)) * s)), f(400 + f(f(f(a * D.sin_pa!) + f(b * D.cos_pa!)) * s))], k, depth }; } };
       const M = skyMarks({ eye, cat, items, key: seed, thin: 1 + 2 * bulge, massive: bulge > .5, pool: Uint32Array.from([...V.knotPool.slice(0, 24), ...V.dotPool]), dotBase: new Float32Array(meta.dots.size.length).fill(1), wobble: 0, noise: packNoise() }); expect(M.dots.length / 5).toBe(dots); expect(hash(M.rows.flatMap(r => [...r.m, r.x, r.y]))).toBe(at); }
   }, 60000);
-  it('gives the old numbers of its lens pictures: the images of every mark and the field bent round the lens', () => {
-    const none = { n: 0, src: [], vec: [] }, full = { ...meta, penlines: whole('vector/penlines'), fgstars: { count: 40 }, vectors: { ...Object.fromEntries(['rings', 'bars', 'penlines'].map(n => [n, whole(`vector/${n}`)])), ...vectors, arcs: none, shells: none, trails: none, misc: none } } as unknown as DrawingsMeta;
-    const flat = (l: readonly InkLayer[]) => hash(l.flatMap(q => q.kind === 'sprites' ? q.instances.flatMap(i => [i.x, i.y, i.layer, i.alpha, ...i.m]) : q.kind === 'capsules' ? [...q.caps.subarray(0, 8 * q.count)] : [...q.segs]));
-    for (const [ask, lens, field] of OLD_LENSES) { const P = withDefaults({ ...PAGE_ON, arms: 0, bulge: 1, lines: 0, knots: 0, sparkle: 0, lensOn: 1, seed: 7, incl: 88, stars: 1, ...ask } as never), cam = { incl: 70, az: 12, pa: P.pa, winding: 1 as const, zoom: 1 }, v = new CpuStipple(buildScene(P, full, { lens: { home: { incl: 88, az: 0, w: 1 } } })).view(cam); expect(flat(Object.values(v.lens!.layers).flat())).toBe(lens); expect(flat(v.skyLayers)).toBe(field); }
-  }, 120000);
-  it('takes our lens and our eye, and hangs the picture before the reader', () => {
-    for (const [incl, az, pa] of [[40, 30, 0], [70, 200, 25], [0, 0, 0]] as const) { const cam = { ...defaultCamera(900, 600), inclDeg: incl, azDeg: az, paDeg: pa }, home = Math.hypot(...cameraEye(cam)), u = drawnUniform(cam, { mode: 'ink' }, 900, 600, 0, 0, 512), { cam: old } = pageCamera(u, 900, 600, home), D = viewDesc(old, 0, 0, 0), eye = eyeOf(u, 900, 600, home);
-      for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) { const a = v[0] * D.cos_az! - v[1] * D.sin_az!, b = v[0] * D.sin_az! + v[1] * D.cos_az!, y = b * D.cos_i! - v[2] * D.sin_i!, q = eye.turn(v[0], v[1], v[2]), want = [a * D.cos_pa! - y * D.sin_pa!, a * D.sin_pa! + y * D.cos_pa!, b * D.sin_i! + v[2] * D.cos_i!]; want.forEach((x, i) => expect(q[i]).toBeCloseTo(x, 4)); } expect(old.zoom).toBeCloseTo(eye.scale / 84, 5); }
-    const obs = { redshiftZ: 0, ...findScenario('einstein_lens').obsPatch } as ObsState; expect(lensAsk({ ...obs, enableLensing: false }, false)).toBeUndefined(); const { params } = scenarioState(800, 800, 'einstein_lens'), page = pageAsk(params, { ...obs, drawn: { mode: 'ink' } })!, radius = lensAsk(obs, false)!.radius, face = { incl: 35, az: 10, pa: 0, winding: 1 as const, zoom: 1 / page.k };
-    const p = new PagePicture(page, sheets, [], face).view(face, [0, 0], 1e4), r = p.stamps.filter(q => q.sheet === 'dots').map(q => Math.hypot(q.at[0], q.at[1])), ring = r.filter(v => Math.abs(v / radius - 1) < .15).length; expect(page.P.lensR * page.k).toBeCloseTo(radius, 6); expect(ring).toBeGreaterThan(600); expect(r.filter(v => v < .7 * radius && v > .4 * radius).length).toBeLessThan(ring / 3); expect(p.stamps.concat(p.pens as never).every(q => q.board === true && q.normal.every(v => !v))).toBe(true);
-  }, 120000);
   it('draws a lone star with its glare and nothing of a galaxy, and hangs its deep field on the page', () => {
     const g = generateProceduralSplats(findScenario('star_bright').params), s = drawnScene(g, 500, 32, 16, sheets), base = s.first!.placed.stamps.filter(q => q.group === 'base'); expect(base.length).toBeGreaterThan(6000); expect(s.strands).toHaveLength(0); expect(s.first!.ribbons).toHaveLength(0); expect([...s.back!].every(Boolean)).toBe(true); expect(s.first!.placed.pens.some(q => q.group === 'base')).toBe(true);
     const cam = { ...defaultCamera(900, 600), inclDeg: 40 }, home = Math.hypot(...cameraEye(cam)), u = drawnUniform(cam, { mode: 'ink' }, 900, 600, 0, 0, 512), eye = eyeOf(u, 900, 600, home), p = [1.3, -.7, .4] as const, [x, y] = projectPoint3DToScreen(cam, ...p)!, near = eyeOf(u, 900, 600, 29).at(...p).q; expect(near[0] * .75).toBeCloseTo(x, 3); expect(near[1] * .75).toBeCloseTo(y, 3);
@@ -177,60 +140,9 @@ describe('the first engine\'s stars and sky', () => {
   }, 60000);
 });
 
-/** Pages of the old tree (368ede2b6~1) for seed 7, every mark of every layer; mergers with 600 stars. */
-const OLD_PAGES: readonly (readonly [string, number])[] = [['Grand design', 1167087498], ['Hand-drawn arms', 4195974123], ['Layered: spiral beside a bright star', 1159291626], ['Shell galaxy', 1234044105], ['Layered: lensed merger', 1648363638]];
-describe('its page, whole', () => {
-  const none = { n: 0, src: [], vec: [] }, full = { dots: whole('bitmap/dots'), knots: { count: 160 }, stars: { count: 48 }, fgstars: { count: 40 }, cores: whole('bitmap/cores'), strokes: whole('bitmap/strokes'), penlines: whole('vector/penlines'), vectors: { ...Object.fromEntries(['arms', 'whole', 'env', 'rings', 'bars', 'penlines', 'companions', 'sstars'].map(n => [n, whole(`vector/${n}`)])), arcs: none, shells: none, trails: none, misc: none } } as unknown as DrawingsMeta, still = () => new Promise(r => setTimeout(r));
-  const hash = (xs: number[]) => { let h = 2166136261; for (const v of new Uint32Array(Float32Array.from(xs).buffer)) h = Math.imul(h ^ v, 16777619) >>> 0; return h; };
-  const flat = (l: readonly InkLayer[]) => hash(l.flatMap(q => q.kind === 'sprites' ? q.instances.flatMap(i => [i.x, i.y, i.layer, i.alpha, ...i.m]) : q.kind === 'capsules' ? [...q.caps.subarray(0, 8 * q.count)] : [...q.segs])), ask = (id: string, more: object = {}, drawn: ObsState['drawn'] = { mode: 'ink' }) => { const { params, obs } = scenarioState(800, 800, id); return pageAsk({ ...params, ...more }, { ...obs, drawn: openedAs(drawn, id) }); };
-  it('gives the old numbers of its galaxies, its stars beside them, its shells and its mergers', async () => {
-    for (const [name, old] of OLD_PAGES) { await still(); const P = { ...presetParams(name, 7, pageOverrides(name)), mStars: 600 }, home = { ...cameraOf(P), w: P.winding } as never, lens = P.lensOn ? { lens: { home } } : {}; let layers: readonly InkLayer[]; if (P.merger) layers = new CpuMerger({ ...P }, full, lens).view(1, 1).layers; else { const s = new CpuStipple(buildScene(P, full, { home, ...lens })); layers = s.view(cameraOf(P, 1)).layers; if (P.shellsOn) layers = [...layers, ...new CpuShellScene(buildShellScene(P, full, s.scene.variation)).view(1, cameraOf(P, 1)).layers]; } expect(flat(layers), name).toBe(old); }
-  }, 180000);
-  it('has a page for each of its 45 presets, and opens our scene of that name with it and our seed', () => {
-    const known = ALL_SCENARIOS.filter(s => presetOf(s.id) !== undefined); expect(new Set(known.map(s => presetOf(s.id))).size).toBe(Object.keys(PRESETS).length);
-    for (const s of known) { const name = presetOf(s.id)!, { P } = ask(s.id)!, want = { ...presetParams(name, s.params.seed >>> 0, pageOverrides(name)), incl: s.camera.inclDeg, az: s.camera.azDeg, pa: s.camera.paDeg }; expect(P, s.id).toEqual(name === 'Hand-drawn arms' ? { ...want, armStyle: 'drawn' } : want); }
-    expect(settled(openedAs({ mode: 'ink' }, 'plates_slipped')).slip).toBe(true); expect(settled(openedAs({ mode: 'ink' }, 'hand_drawn_arms')).sketch).toBe('arms'); expect(settled(openedAs({ mode: 'ink', slip: false }, 'plates_slipped')).slip).toBe(false); expect(settled(openedAs(openedAs({ mode: 'ink' }, 'plates_slipped'), 'spiral')).slip).toBe(false);
-  });
-  it('follows what the visitor changes, and stays away where this engine\'s own galaxy is drawn', () => {
-    expect(ask('spiral', { arms: 4, pitchDeg: 25 })!.P).toMatchObject({ arms: 4, pitch: 25 }); expect(ask('antennae_merger', { mStage: 1.7 })!.P).toMatchObject({ merger: 1, mStage: 1.7, mRatio: 1 }); expect(ask('spiral', { bulge: 1, sersicN: 4 })!.P).toMatchObject({ arms: 0, lines: 0, sersicN: 4 });
-    expect(ask('spiral', {}, { mode: 'ink', dots: 'light' })).toBeUndefined(); expect(ask('spiral', {}, { mode: 'oil' })).toBeUndefined(); expect(openedAs({ mode: 'ink', dots: 'first', scene: 'spiral' }, 'jellyfish_rps')).toEqual({ mode: 'ink' }); const { params, obs } = scenarioState(800, 800, 'spiral'); expect(pageAsk(params, { ...obs, drawn: { mode: 'ink' } })).toBeUndefined();
-  });
-  it('opens a scene as large on the sheet as it was, a ring by the page\'s own radius, and leaves the photograph and the paints their own camera', () => {
-    for (const s of ALL_SCENARIOS.filter(s => presetOf(s.id) !== undefined)) for (const [w, h] of [[960, 600], [600, 900]] as const) {
-      const at = (drawn?: ObsState['drawn']) => { const { params, obs, camera } = scenarioState(w, h, s.id); obs.drawn = drawn && openedAs(drawn, s.id); const c = { ...camera, deviceId: undefined, sensorShortMm: undefined, focalLength_mm: undefined, orbitDistance: undefined, digitalZoom: 1, zoom: s.camera.zoom }; pageFraming(c, obs, params); const z = c.zoom; bindCamera(c, params, obs); return { z, c, obs, params }; };
-      expect(at().z).toBe(s.camera.zoom); expect(at({ mode: 'oil' }).z).toBe(s.camera.zoom); const { c, obs, params } = at({ mode: 'ink' }), page = pageAsk(params, obs)!, { cam } = pageCamera(drawnUniform(c, { mode: 'ink' }, w, h, 0, 0, 512), w, h, Math.hypot(...cameraEye(c))); expect(page.k * cam.zoom, s.id).toBeCloseTo(1, 2);
-    }
-  });
-  it('hangs its marks where the page had them, in the disc, so that they turn with it', () => {
-    const W = 800, c = defaultCamera(W, W), page = ask('spiral')!, eye = { ...c, inclDeg: 30, azDeg: 25, paDeg: 40 }, far = Math.hypot(...cameraEye(eye)), { cam } = pageCamera(drawnUniform(eye, { mode: 'ink' }, W, W, 0, 0, 512), W, W, far), made = new PagePicture(page, sheets, [], cam), old = made.layers(cam, 1), p = made.view(cam, [0, 0], far), dots = old.layers.flatMap(l => l.kind === 'sprites' && l.atlas === 'dots' && old.depths.has(l) ? l.instances : []), loose = p.stamps.filter(q => !q.board && q.sheet === 'dots');
-    expect(dots.length).toBeGreaterThan(6000); const on = new Set(loose.map(q => { const [x, y] = projectPoint3DToScreen(eye, ...q.at)!; return `${Math.round(2 * x)},${Math.round(2 * y)}`; })); let near = 0; for (const q of dots) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (on.has(`${Math.round(2 * q.x) + i!},${Math.round(2 * q.y) + j!}`)) { near++; break; } expect(near / dots.length).toBeGreaterThan(.99);
-    // The bright stars before it are crosses drawn out of dots.
-    expect(new PagePicture(ask('barred')!, sheets, [], cam).view(cam, [0, 0], far).stamps.some(q => q.board === true && q.grow < 0)).toBe(true);
-    // Most of a disc's dots are near its plane, whatever the eye.
-    expect(loose.filter(q => Math.abs(q.at[2]) < .5).length / loose.length).toBeGreaterThan(.9); expect(p.quads!.length).toBeGreaterThan(300); expect(p.quads!.every(q => !q.board && q.p.every(v => Math.abs(v[2]) < 1e-6))).toBe(true);
-  }, 60000);
-  it('prints each group of stars in its own ink where the page had it so, and in the key ink else', () => {
-    const eye = { incl: 30, az: 0, pa: 0, winding: 1 as const, zoom: 1 }, inks = (id: string, drawn?: ObsState['drawn']) => { const page = ask(id, {}, drawn)!, p = new PagePicture(page, sheets, [], eye).view(eye, [0, 0], 1e4); return { page, own: p.stamps.map(q => q.own) }; }, light = inks('stellar_populations'), dark = inks('stellar_populations', { mode: 'chalk' });
-    expect(light.page.inks).toBe('light'); expect(dark.page.inks).toBe('dark'); expect(new Set(light.own).size).toBeGreaterThan(8); expect(light.own).toContain(inkOf(PALETTES.light.hii)); expect(dark.own).toContain(inkOf(PALETTES.dark.hii)); expect(new Set(inks('spiral').own)).toEqual(new Set([undefined])); expect(new Set(inks('stellar_populations', { mode: 'ink', colour: false }).own)).toEqual(new Set([undefined])); expect(settled(openedAs({ mode: 'ink' }, 'stellar_populations')).colour).toBe(true);
-    for (const c of Object.values(PALETTES.light.ramp)) rgbOf(inkOf(c)).forEach((v, i) => expect(v).toBeCloseTo(c[i]!, 2)); expect(Math.fround(inkOf([1, 1, 1]))).toBe(inkOf([1, 1, 1]));
-  }, 60000);
-  it('takes the end of a run that was made before for the same merger only', async () => {
-    const P = { ...ask('antennae_merger')!.P, mStars: 500 }, made = new CpuMerger({ ...P }, full); await still(); const ends = [made.stars.chosen, made.stars.horizon], step = Math.max(...ends.map(e => Math.max(...e.map(Math.abs)))) / 32767, n = made.stars.n, all = Int16Array.from(ends.flatMap(e => Array.from({ length: 3 * n }, (_, i) => Math.round(e[4 * Math.floor(i / 3) + i % 3]! / step)))), index = { [runName(P)]: { at: 0, stars: n, step } }, kept = recalled(P, index, all)!;
-    expect(recalled({ ...P, mStage: 1 }, index, all)).toBeUndefined(); const again = new CpuMerger({ ...P }, full, {}, undefined, kept), a = made.view(1, 1).layers, b = again.view(1, 1).layers; expect(again.stars.ran).toBe(false); const dots = (l: readonly InkLayer[]) => l.reduce((m, q) => m + (q.kind === 'sprites' ? q.instances.length : 0), 0); expect(Math.abs(dots(a) / dots(b) - 1)).toBeLessThan(.01); again.view(1, 1.5); expect(again.stars.ran).toBe(true);
-  }, 120000);
-  it('has its kept mergers beside its sheets, one for each merger of our scenes', () => { const index = drawn('mergers'); for (const s of ALL_SCENARIOS) { const P = presetOf(s.id) !== undefined && ask(s.id)!.P; if (P && P.merger) expect(index[runName(P)], s.id).toBeDefined(); } });
-  it('gives a disc a star field that follows the number of its stars', () => {
-    const g = generateProceduralSplats(findScenario('spiral').params), A = drawnScene(g, 160000, 256, 160, sheets).anchors, r = Array.from({ length: A.n }, (_, i) => Math.hypot(A.x[i]!, A.y[i]!)), part = (of: number[]) => of.filter(v => v > 2).length / of.length; expect(part(r)).toBeLessThan(.15); const field = r.filter((_, i) => A.stands![i]); expect(field.length).toBeGreaterThan(6500); expect(part(field)).toBeGreaterThan(.27); expect(part(field)).toBeLessThan(.4);
-  }, 60000);
-});
-
 describe('under a tide', () => {
   const line = { at: Float32Array.from(Array.from({ length: 21 }, (_, i) => [i / 10, 0, 0]).flat()), id: 5, k: 0, w: 1, a: 1, role: 'arm' as const, taper: true, stretch: false };
   it('thins a stroke that is stretched and tears one that is stretched too far', () => { expect(stretchThin(1)).toBe(1); expect(stretchThin(TEAR)).toBeCloseTo(.15); const same = torn(line, p => p, 1); expect(same).toHaveLength(1); expect([...same[0]!.thin!].every(v => v === 1)).toBe(true); const wide = torn(line, ([x, y, z]) => [1.4 * x, y, z], 1); expect(wide).toHaveLength(1); expect(wide[0]!.thin![9]).toBeCloseTo(stretchThin(1.4), 5); const apart = torn(line, ([x, y, z]) => [x > 1 ? x + 3 : x, y, z], 1); expect(apart).toHaveLength(2); expect(torn(line, ([x, y, z]) => [3 * x, y, z], 1)).toHaveLength(0); });
-  it('joins no two pieces of a tail that the tide took out apart', () => {
-    const g = generateProceduralSplats(structuredClone(findScenario('merger_three_arm').params)), tails = sceneLines(g.structureCtx.params, g.galaxies!.map(x => x.ctx), sheets, true).ribbons.filter(r => r.role === 'tail'), steps = tails.map(r => Array.from({ length: r.at.length / 3 - 1 }, (_, i) => Math.hypot(r.at[3 * i + 3]! - r.at[3 * i]!, r.at[3 * i + 4]! - r.at[3 * i + 1]!, r.at[3 * i + 5]! - r.at[3 * i + 2]!)).sort((a, b) => a - b));
-    expect(tails.length).toBeGreaterThan(0); expect(Math.max(...steps.map(d => d.at(-1)! / d[d.length >> 1]!))).toBeLessThan(6);
-  }, 60000);
   it('gives both galaxies of a merger their lines, in their own places', () => { const p = structuredClone(findScenario('antennae_merger').params), g = generateProceduralSplats(p); expect(g.galaxies!.length).toBe(2); const f = sceneLines(g.structureCtx.params, g.galaxies!.map(x => x.ctx), sheets, true), arms = f.ribbons.filter(r => r.role === 'arm' || r.role === 'arm-fibre'); expect(arms.length).toBeGreaterThan(4); expect(f.ribbons.every(r => r.at.every(Number.isFinite))).toBe(true);
     for (const q of g.galaxies!) expect(arms.some(r => Math.hypot(...[0, 1, 2].map(c => r.at[c]! - q.place.centre[c]!)) < 1.2 * q.place.scale)).toBe(true); }, 120000);
 });

@@ -4,13 +4,10 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import struct from '../../../src/engine/light/view-struct.wgsl?raw';
 import view from '../../../src/engine/light/view.wgsl?raw';
 import lampView from '../../../src/engine/light/lamp-view.wgsl?raw';
-import { beam, candelaOf, carriedLamps, colourOf, flashFires, lampReachM } from '../../../src/engine/light/carried-lamps';
-import { FLASH } from '../../../src/engine/light/flash';
+import { FLASH, beam, candelaOf, carriedLamps, colourOf, flashFires, lampReachM } from '../../../src/engine/light/carried-lamps';
 import { FACE, LAMP_VIEW_BYTES, inLamp, lampWords, lookAxes, slotsOf, type LampView } from '../../../src/engine/light/lamp-view';
-import { lampRows, lampsOf, viewed } from '../../../src/engine/surface/lamps';
-import { lineIn } from '../../../src/core/lamp-line';
-import type { Lamp } from '../../../src/core/lamp';
-import type { V3 } from '../../../src/core/matter-types';
+import { lampsOf, viewed, type Lamp } from '../../../src/engine/surface/lamps';
+import type { V3 } from '../../../src/engine/matter/types';
 
 /** Shares of a lamp at the points; a wall fills the plane x = `wall` for z over 0. The lamp's picture is that wall itself, looked at through its texel. */
 function shares(v: LampView, points: V3[], wall: number, wide: number, call = 'lamp_share(0u, points[id.x].xyz, vec3f(0.0, 1.0, 0.0), WIDE)'): number[] {
@@ -77,22 +74,6 @@ describe('the list of lamps', () => {
     const { list, views } = viewed(all, []); expect(views).toHaveLength(1); expect(list[0]!.at[0]).toBeCloseTo(32, 6); expect(list).toHaveLength(2);
   });
   it('stands a group where its strongest is, not at the mean', () => { const [g] = lampsOf([seen([{ p: [0, 0, 0], r: 0.1, i: [9, 9, 9] }, { p: [1, 0, 0], r: 0.1, i: [1, 1, 1] }], [64, 0.5, 0.5])]); expect(g!.at[0]).toBe(64); expect(g!.i[0]).toBe(10); });
-});
-
-describe('a lamp of one wavelength', () => {
-  const eye = { channels: [[[.61, .5], [.65, .5]], [[.55, 1]], [[.44, .3], [.465, .4], [.49, .3]]] as [number, number][][], z: 0 }, near = { channels: [[[.75, .2], [.85, .6], [.95, .2]], [[.85, 1]], [[1.6, 1]]] as [number, number][][], z: 0, widths: [null, .1, null] };
-  it('gives nothing to an eye, and all of its watts to a channel that holds it', () => {
-    expect([0, 1, 2].map(c => lineIn(eye, c, .85))).toEqual([0, 0, 0]); expect(lineIn(near, 2, .85)).toBe(0); expect(lineIn(near, 1, .85)).toBeCloseTo(1 / .085, 6);
-    // Over all of a channel's wavelengths the shares add up to one.
-    let sum = 0; for (let um = .6; um < 1.1; um += .001) sum += lineIn(near, 0, um) * .001; expect(sum).toBeCloseTo(1, 1);
-  });
-  it('is as strong beside the Sun as its watts are', () => {
-    const rows = (l: Parameters<typeof carriedLamps>[0]) => { const f = new Float32Array(65536); lampRows(f, carriedLamps(l, null, ''), near); return f; }, infra = rows({ watts: .5, um: .85, degrees: 40 }), white = rows({ lumens: 50, degrees: 40, kelvin: 5772 });
-    const at = infra.findIndex((v, i) => i > 3 && v !== 0), [a, b] = [infra[at + 5]!, white[at + 5]!]; expect(a).toBeGreaterThan(0);
-    // 50 lumens of sunlight are half a watt of the eye's 97.8 lm/W light, of which 0.96 / 1361 W a nanometre lie at 850 nm; the lamp has all of its half watt in a channel 85 nm wide.
-    expect(a / b).toBeGreaterThan(.5 / 85 / (50 / 97.8 * .96 / 1361) * .85); expect(a / b).toBeLessThan(.5 / 85 / (50 / 97.8 * .96 / 1361) * 1.15);
-    expect(rows({ watts: .5, um: .85, degrees: 40 })[at + 6]).toBe(0);
-  });
 });
 
 describe('the lamps of the camera', () => {
