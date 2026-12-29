@@ -16,8 +16,10 @@ import { boxMullerF32 } from '../../disc/rotation';
 import { evalDiscWarpZ, evalCorrugationZ } from '../../disc/warp';
 import { evalTngStellarPopulation } from '../../disc/features';
 import { SplatBufferWriter } from '../../writer';
-import { writePoint } from './points';
+import { stellarAgeLogYears, writePoint } from './points';
 import { BASE_STAR_STRIDE, DRAW_STRIDE, baseDraws, ensureBaseStarScratch, hangsOnBirths } from './draws';
+
+export const FIRST_FIELD_STAR = 200000;
 
 export const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
   packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
@@ -65,6 +67,7 @@ export function writeBaseStars(
     let age = 8.5;
     let logZ = 0.0;
     let comp: number = SplatComponent.DISC;
+    let cohortBorn = false;
 
     if (u0 < haloShare) {
       const sig = (.18 + 1.4 * u1) * (1 + .3 * (p.gcSwarm ?? 0));
@@ -246,7 +249,7 @@ export function writeBaseStars(
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
         const association = cohort && uHr < .58;
         if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
-        else if (association) age = 6 + Math.log10(1 + cohort.ageMyr);
+        else if (association) { age = 6 + Math.log10(1 + cohort.ageMyr); cohortBorn = true; }
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
         if (association && comp !== SplatComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
@@ -270,8 +273,10 @@ export function writeBaseStars(
     scratch[o + 0] = x;
     scratch[o + 1] = y;
     scratch[o + 2] = z;
+    const ageNow = stellarAgeLogYears(age, p.catalogueClock && !cohortBorn ? time : 0);
+    if (ageNow === undefined) w = 0;
     scratch[o + 3] = w;
-    scratch[o + 4] = age;
+    scratch[o + 4] = ageNow ?? -Infinity;
     scratch[o + 5] = logZ;
     scratch[o + 6] = comp;
     if (i < nShared) wSum += w;
@@ -283,11 +288,12 @@ export function writeBaseStars(
     for (let i = 0; i < nStars; i++) {
       const o = i * BASE_STAR_STRIDE;
       const age = scratch[o + 4] ?? 9.2;
+      if (age === -Infinity) continue;
       const w = scratch[o + 3] ?? 0;
       const finalLum = w * scaleNorm;
       const component = scratch[o + 6]!;
       writePoint(writer, scratch[o]!, scratch[o + 1]!, scratch[o + 2]!,
-        finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, 200000 + i);
+        finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, FIRST_FIELD_STAR + i);
     }
   }
 }

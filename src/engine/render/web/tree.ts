@@ -4,6 +4,7 @@ import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { COARSEST } from '../../../universe/address/field';
 import { EMERGE_SHAPE_BIT } from '../../run/level/growth';
 import { CellMarks, DIRECT_LEAF_MAX, MARK_STRIDE, membersOf, type BuiltMarks } from './cell-marks';
+import { starsWithinM } from '../level/galaxies';
 import { WebEntries, mpcToMetres, tileKey30 } from '../../simulate/web/entries';
 
 // source: 16 most massive haloes kept individually per cell; cells of <= 24 galaxies draw directly without 64-subcell summaries
@@ -17,6 +18,7 @@ export interface WebNode extends MomentCell {
   hiX: number; hiY: number; hiZ: number;
   midX: number; midY: number; midZ: number;
   halfX: number; halfY: number; halfZ: number;
+  reachMpc: number;
   radiusMpc: number;
   radiusM: number;
   errorMpc: number;
@@ -47,7 +49,7 @@ export interface WebCell {
 
 const ANEW_MARKS = 4_000_000;
 
-interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number; drawn: number }
+interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number; drawn: number; rows: Map<number, Uint32Array> }
 
 export class WebTree extends WebEntries<WebNode> {
   private readonly marks = new CellMarks(this, this.writeGrowth.bind(this));
@@ -102,7 +104,7 @@ export class WebTree extends WebEntries<WebNode> {
       const mask = new Uint8Array(Math.max(2 * needed, 64));
       if (state) mask.set(state.mask);
       else for (const slot of sent) if (slot >= 0 && slot < mask.length) mask[slot] = 1;
-      this.sentSets.set(sent, state = state ? { ...state, mask } : { mask, epoch: this.epoch, cursor: this.retired.length, marks: 0, drawn: 0 });
+      this.sentSets.set(sent, state = state ? { ...state, mask } : { mask, epoch: this.epoch, cursor: this.retired.length, marks: 0, drawn: 0, rows: new Map() });
     }
     return state;
   }
@@ -121,13 +123,25 @@ export class WebTree extends WebEntries<WebNode> {
     return state.mask;
   }
 
+  reuseRows(sent: Set<number>, slot: number, words: Uint32Array) {
+    const state = this.sentState(sent), before = state.rows.get(slot);
+    if (!before || before.length !== words.length || before !== words && !words.every((value, i) => before[i] === value)) return false;
+    state.mask[slot] = 1;
+    sent.add(slot);
+    return true;
+  }
+
+  noteRows(sent: Set<number>, slot: number, words: Uint32Array) {
+    this.sentState(sent).rows.set(slot, words);
+  }
+
   crowded(sent: Set<number>) {
     const { marks, drawn } = this.sentState(sent);
     return marks > ANEW_MARKS && marks > 2 * drawn;
   }
   noteSent(sent: Set<number>, marks: number, drawn: number, anew: boolean) {
     const state = this.sentState(sent);
-    if (anew) { sent.clear(); state.mask.fill(0); state.marks = 0; }
+    if (anew) { sent.clear(); state.mask.fill(0); state.rows.clear(); state.marks = 0; }
     state.marks += marks;
     state.drawn = drawn;
   }
@@ -206,6 +220,7 @@ export class WebTree extends WebEntries<WebNode> {
       topLen = this.heaviest(topBuf, topLen, g);
     }
     const node = this.node(DEEPEST, k, leaf.cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, [], topBuf.slice(0, topLen));
+    node.reachMpc = leaf.members.reduce((most, g) => Math.max(most, starsWithinM(this.haloMassSun[g]!)), 0) / mpcToMetres(1);
     node.own = leaf.members;
     node.octants = octants;
     node.sub64 = sub64;
@@ -236,7 +251,10 @@ export class WebTree extends WebEntries<WebNode> {
       for (let j = 0; j < c.top.length; j++) topLen = this.heaviest(topBuf, topLen, c.top[j]!);
     }
     const node = this.node(level, k, cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, children, topBuf.slice(0, topLen));
-    for (const c of children) c.parent = node;
+    for (const c of children) {
+      c.parent = node;
+      node.reachMpc = Math.max(node.reachMpc, c.reachMpc);
+    }
     return this.withError(node);
   }
 
@@ -248,7 +266,7 @@ export class WebTree extends WebEntries<WebNode> {
     return {
       index: this.freeIndices.pop() ?? this.indices++, level, cell: [...cell], key,
       loX, loY, loZ, hiX, hiY, hiZ, midX: 0.5 * (loX + hiX), midY: 0.5 * (loY + hiY), midZ: 0.5 * (loZ + hiZ), halfX, halfY, halfZ,
-      radiusMpc, radiusM: mpcToMetres(radiusMpc), errorMpc: 0, errorM: 0,
+      reachMpc: 0, radiusMpc, radiusM: mpcToMetres(radiusMpc), errorMpc: 0, errorM: 0,
       firstDelivery, lastDelivery, moments, children, top,
     };
   }
@@ -322,9 +340,10 @@ export class WebTree extends WebEntries<WebNode> {
       built = resolved ? (node.openMarks = this.marks.buildDirectMarks(node, spaceIndex, true))
         : this.marks.buildClosedMarks(node, spaceIndex);
     } else if (built.spaceIndex !== spaceIndex) {
-      const { words } = built;
+      const words = built.words.slice();
       for (let i = 7; i < words.length; i += MARK_STRIDE) words[i] = spaceIndex;
-      built.spaceIndex = spaceIndex;
+      built = { ...built, words, spaceIndex };
+      if (resolved) node.openMarks = built; else node.closedMarks = built;
     }
     return built;
   }

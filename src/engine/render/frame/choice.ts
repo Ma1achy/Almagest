@@ -1,3 +1,6 @@
+import type { Result } from '../../../core/result';
+import type { RecordFault } from '../../../universe/interface';
+import type { DarkTime } from '../../../universe/time/now';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { WebDraw } from '../level/web';
@@ -35,7 +38,8 @@ export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
-  | { readonly of: 'galaxy'; readonly at?: readonly [number, number] };
+  | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
+  | { readonly of: 'galaxy-address'; readonly address: string };
 
 export interface BareRequest {
   inquire?: Inquiry;
@@ -61,7 +65,12 @@ export interface BareRequest {
   depthBar?: number;
   cause?: CauseChain;
 }
+export type GalaxyTime = Result<GalaxyAxes & { epoch: number }, RecordFault>;
+
 export interface BareAnswer {
+  galaxyTime?: GalaxyTime;
+  epoch?: number;
+  timeFault?: DarkTime;
   told?: unknown;
     coarse: boolean;
   reading: FrameReading;

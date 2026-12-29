@@ -86,9 +86,9 @@ export async function hands({ page, context, errors, events, timeout, only = fal
   const look = () => page.evaluate(readThings);
   const wait = seconds => page.waitForTimeout(seconds * 1000);
   /** Two pictures on, and until what the eye asked for has come. */
-  const settle = async () => {
+  const settle = async (mostMs = 60000) => {
     await wait(.25); await page.evaluate(frames);
-    await page.waitForFunction(() => !window.almagestPlace?.()?.busy, null, { timeout: Math.min(timeout, 60000), polling: 250 }).catch(() => {});
+    await page.waitForFunction(() => !window.almagestPlace?.()?.busy, null, { timeout: Math.min(timeout, mostMs), polling: 250 }).catch(() => {});
   };
   const where = async word => {
     if (word === undefined) usage('Give a place x,y, a name or a @ref');

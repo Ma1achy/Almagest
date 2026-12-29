@@ -2,7 +2,8 @@ import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { galaxy, haloPath, growthSpeed, arrivals, arrivalAt } from '../../../../src/universe/census/galaxy';
 import { family, memberAt, momentAt, T_NOW } from '../../../../src/universe/catalogue/members';
-import { commonIn, galaxiesOf, type GalaxyCauses } from '../../../../src/universe/common';
+import { commonIn } from '../../../../src/universe/common';
+import { galaxiesOf, type GalaxyCauses } from '../../../../src/universe/census/causes';
 
 const names = Array.from({ length: 80 }, (_, lo) => ({ hi: 1, lo }));
 const path = (how: GalaxyCauses, n = names[0]!) => haloPath(1e12, 0, growthSpeed(n), galaxiesOf(commonIn(how)));

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { tidalFluxWm2 } from '../../../../../src/core/physics/orbits/tides';
 import { surfaceHeat } from '../../../../../src/makers/cosmos/interiors/heat';
 import { SOLAR_SYSTEM_PRESETS } from '../../../../../src/makers/cosmos/interiors/presets';
 
@@ -26,4 +27,17 @@ it('loses the ocean or melt enhancement when eccentricity cannot sustain it', ()
     expect(heat(orbit.eccentricity / 10)).toBeLessThan(heat(orbit.eccentricity) / 100);
     expect(surfaceHeat({ ...moon, tidalPowerW: 0 }).tidalW).toBe(0);
   }
+});
+
+it('keeps a compressed icy moon on the solid-core heating branch', () => {
+  const massKg = 3e23;
+  const orbit = { hostMassKg: 2e27, semiMajorAxisM: 5e8, eccentricity: .01 };
+  const flux = (densityKgM3: number) => tidalFluxWm2({
+    massKg, radiusM: Math.cbrt(3 * massKg / (4 * Math.PI * densityKgM3)),
+    waterShare: .55, ironShare: .15, surfaceWarmthK: 100,
+  }, orbit);
+
+  const before = flux(1800), after = flux(1980);
+  expect(after).toBeGreaterThan(0);
+  expect(after / before).toBeCloseTo(1, 2);
 });

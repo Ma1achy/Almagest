@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { type CrewCall, AHEAD_MS, workerCrew, type CrewReply, READY } from '../../../../../src/engine/run/jobs/crew';
 import { Jobs, jobKey, type JobSource, PERHAPS_PX, type Slice, type Crew } from '../../../../../src/engine/run/jobs/queue';
-import { later } from './turn';
-import { simulateFrames } from '../../render/gpu/frames';
+import { later, simulateDeadlines } from './turn';
 import { template } from '../../../../../src/kinds/shared/template/world';
 import type { AnyKind, Cell } from '../../../../../src/engine/run/things/kind';
 import { type NearGround, cellMiddle, Placer, placing } from '../../../../../src/engine/run/things/place';
@@ -128,7 +127,7 @@ describe('workers', () => {
     expect(w.every(x => x.gone)).toBe(true);
   });
   it('are lost three times over one job, no more, and the job then says why', async () => {
-    vi.useFakeTimers(); simulateFrames();
+    vi.useFakeTimers(); const deadline = simulateDeadlines();
     try {
       const { crew, made: w } = crewWith(), out: string[] = [];
       crew.run('s', 'j', 0, 1).then(() => out.push('made'), (e: Error) => out.push(e.message));
@@ -137,10 +136,10 @@ describe('workers', () => {
       w[i - 1]!.onmessage!({ data: READY as never });
       await vi.advanceTimersByTimeAsync(20001); }
       expect(out).toEqual(['no answer after 20000 ms']); expect(w).toHaveLength(3); crew.stop();
-    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+    } finally { deadline.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('have two minutes to load, which count for no job, and are all started when asked', async () => {
-    vi.useFakeTimers(); simulateFrames();
+    vi.useFakeTimers(); const deadline = simulateDeadlines();
     try {
       const { crew, made: w } = crewWith(), out: string[] = [];
       crew.open!(); expect(w).toHaveLength(2);
@@ -149,15 +148,15 @@ describe('workers', () => {
       w[0]!.onmessage!({ data: READY as never }); await vi.advanceTimersByTimeAsync(19000); expect(w[0]!.gone).toBe(false);
       w[0]!.onmessage!({ data: { id: w[0]!.sent[0]!.id, made: {} } }); await vi.advanceTimersByTimeAsync(1); expect(out).toEqual(['made']);
       await vi.advanceTimersByTimeAsync(41000); expect(w.map(x => x.gone)).toEqual([false, true]); crew.stop();
-    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+    } finally { deadline.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('are not lost because this thread stood still', async () => {
-    vi.useFakeTimers(); simulateFrames();
+    vi.useFakeTimers(); const deadline = simulateDeadlines();
     try {
       const { crew, made: w } = crewWith(); void crew.run('s', 'j', 0, 1).catch(() => {}); w[0]!.onmessage!({ data: READY as never });
       const now = performance.now(), clock = vi.spyOn(performance, 'now').mockReturnValue(now + 30000);
       await vi.advanceTimersByTimeAsync(20001); expect(w[0]!.gone).toBe(false); clock.mockRestore(); crew.stop();
-    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+    } finally { deadline.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
   it('begin a paused job anew when the one that held its half is lost', async () => {
     const { crew, made: w } = crewWith(), out: unknown[] = []; let slice: Slice | undefined;
@@ -169,6 +168,24 @@ describe('workers', () => {
     await later();
     expect(out).toEqual([{ v: 1 }]);
     crew.stop();
+  });
+  it.each(['transferred', 'published'])('refuses to replay a lost slice that has %s data', async state => {
+    const { crew, made: w } = crewWith();
+    let slice: Slice | undefined;
+    const buffer = new ArrayBuffer(8), out: unknown[] = [];
+    const work = crew.run('s', 'j', buffer, 1, undefined, undefined, state === 'transferred' ? [buffer] : undefined,
+      paused => { slice = paused; }).then(made => out.push(made), (error: Error) => out.push(error.message));
+    if (state === 'transferred') structuredClone(buffer, { transfer: [buffer] });
+    w[0]!.onmessage!({ data: { id: w[0]!.sent[0]!.id, paused: true, ...(state === 'published' ? { part: { count: 1 } } : {}) } as never });
+    w[0]!.onerror!({ message: 'lost sliced work' });
+    await later();
+    const afterLoss = [...out];
+    slice!.resume();
+    const workers = w.length;
+    crew.stop();
+    await work;
+    expect(afterLoss).toEqual(['lost sliced work']);
+    expect(workers).toBe(1);
   });
   it('send all work of a maker too large for more than one worker to the same one', () => {
     const { crew, made: w } = crewWith(); for (let i = 0; i < 5; i++) void crew.run('s', 'j', i, 1, i % 2 ? undefined : 'large').catch(() => {});

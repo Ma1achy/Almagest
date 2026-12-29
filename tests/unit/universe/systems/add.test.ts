@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { begin, placeFor, unsettled, type Added } from '../../../../src/universe/systems/add';
-import { edited, readEdits } from '../../../../src/universe/systems/edit';
+import { applyEdits, edited, readEdits } from '../../../../src/universe/systems/edit';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { bodyOf, stars } from '../../../../src/universe/systems/record';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
@@ -35,4 +35,19 @@ it('refuses what cannot be: a second B, a moon of nothing, a taken place, nonsen
   for (const e of [{ '+A': 'star' }, { '+C': 'star' }, { '+A99-a': 'moon' }, { ['+' + near]: 'planet' }, { '+A50': 'sun' }, { '+A~9': 'belt' }, { '+__proto__': 'planet' }, { '+': 'planet' }]) expect(edited(s, readEdits(e)), JSON.stringify(e)).toEqual(s);
   expect(placeFor(two, 'star', near)).toBeNull(); expect(edited(two, { '+B': 'star' }).bodies).toHaveLength(two.bodies.length);
   const out = edited(s, { '+B': 'star', 'AB.orbit.a': 1.5e14 }); expect(stars(out)).toHaveLength(2); expect(out.pairs[0]).toMatchObject({ id: 'AB', members: ['A', 'B'], orbit: { a: 1.5e14 } }); expect(trouble(out)).toEqual(trouble(s));
+});
+
+it('replays the allocated companion and additions around it by their saved kind', () => {
+  const base = spec(7);
+  const { system, unplaced } = applyEdits(base, { '+B#1#2': 'planet', '+B#1': 'star' });
+  expect(unplaced).toEqual([]);
+  expect(bodyOf(system, 'B#1')?.kind).toBe('star');
+  expect(bodyOf(system, 'B#1#2')).toMatchObject({ kind: 'planet', about: 'B#1' });
+  expect(system.pairs[0]?.members).toEqual(['A', 'B#1']);
+});
+
+it('replays an allocated planet around a native B without treating it as a star', () => {
+  const { system, unplaced } = applyEdits(spec(7, 2), { '+B#1': 'planet' });
+  expect(unplaced).toEqual([]);
+  expect(bodyOf(system, 'B#1')).toMatchObject({ kind: 'planet', about: 'B' });
 });

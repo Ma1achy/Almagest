@@ -37,7 +37,8 @@ export function tidalFluxWm2(moon: MoonInterior, orbit: TidalOrbitInput): number
   if (moon.waterShare > 0 && surfaceWarmthK < 273.15) {
     // source: Choblet et al. 2017, Nature Astronomy 1, 841–847, porous core (20–30% voids).
     // source: Effective weak-core shear 10 MPa is an estimate calibrated to Howett et al. 2011, 15.8 ± 3.1 GW.
-    const voids = (1 / densityKgM3 - volume.total) / (1 / densityKgM3 - volume.water);
+    const volumeM3Kg = 1 / densityKgM3;
+    const voids = volumeM3Kg > volume.total ? (volumeM3Kg - volume.total) / (volumeM3Kg - volume.water) : 0;
     const shearPa = voids >= 0.2 ? 1e7 : 4e9;
     const oceanWm2 = forcingWm2 * 1.5 / ((1 + rigidity(shearPa)) * 45);
     const waterDepthM = radiusM * (1 - volume.rockTop);

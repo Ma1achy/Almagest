@@ -6,6 +6,7 @@ import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene'
 import { patchOf, reads, TEXEL_PX, type GroundView } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { heatColour } from '../../../../../src/engine/render/level/system';
+import { simulateDeadlines } from '../../run/jobs/turn';
 import { FlatGround, SIDE, type Patch } from '../../../../../src/session/things/ground';
 
 const flat: PageMaker<Patch> = {
@@ -84,6 +85,7 @@ it('takes the colours of a field from the ground in the picture alone, and a fin
 
 it('lets the patch above stand where one fails, makes all others, and never stops trying', () => {
   vi.useFakeTimers();
+  const deadlines = simulateDeadlines();
   try {
     let broken = true, tries = 0, woken = 0;
     const maker: PageMaker<Patch> = { ...flat, ask: (job, done, failed) => {
@@ -107,5 +109,5 @@ it('lets the patch above stand where one fails, makes all others, and never stop
     vi.advanceTimersByTime(30001); look(); look();
     expect(ground.late).toBe(0); expect(ground.faults).toEqual([]);
     ground.close();
-  } finally { vi.useRealTimers(); }
+  } finally { deadlines.mockRestore(); vi.useRealTimers(); }
 });

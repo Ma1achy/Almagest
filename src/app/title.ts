@@ -8,7 +8,7 @@ import { heard } from '../core/workers/spawn';
 import type { BareWorld } from './world';
 import { saysOfSave } from '../names/saving/fault';
 
-export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, store: Storage | undefined, world: BareWorld) {
+export function bareTitle(canvas: HTMLCanvasElement, store: Storage | undefined, world: BareWorld) {
   const root = document.getElementById('viewport-root')!, pick = document.createElement('input');
   pick.type = 'file'; pick.accept = 'application/json,.json'; pick.hidden = true; pick.ariaLabel = 'Open a file';
   root.append(pick);
@@ -35,7 +35,6 @@ export function bareTitle(canvas: HTMLCanvasElement, query: URLSearchParams, sto
   const touched = digicam.onTouch;
   digicam.onTouch = () => { shows(); touched?.(); };
   addEventListener('pagehide', () => digicam.universe!.stamp());
-  world.resume(query);
   shows();
   let last = 0;
   return {

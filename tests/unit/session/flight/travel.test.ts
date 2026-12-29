@@ -22,8 +22,9 @@ import type { BareSession } from '../../../../src/session/index';
 import { BareTravel } from '../../../../src/session/flight/travel';
 import { wordOf } from '../../../../src/universe/address/index';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue/index';
-import { UniverseClock } from '../../../../src/universe/time/clock';
+import { steps, UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
+import { momentAtCosmicGyr } from '../../../../src/universe/ages/cosmic-time';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 function visit() {
@@ -107,4 +108,20 @@ it('refuses an unknown body before changing target or moving the camera', () => 
   expect(trip.target).toEqual(target);
   expect(session.camera).toEqual(before);
   trip.leave();
+});
+
+it('withholds open systems outside cosmic time or before the first stars and resumes them later', () => {
+  const { trip, star, session } = visit();
+  trip.stars.open({ ...star, star: true, mass: 1 });
+  expect(trip.stars.system).toBeTruthy();
+  session.clock.now = steps(-5e17);
+  trip.syncClock();
+  expect(trip.stars.system).toBeNull();
+  expect(session.gpu.bodies).toBeNull();
+  session.clock.now = momentAtCosmicGyr(.1);
+  trip.syncClock();
+  expect(trip.stars.system).toBeNull();
+  session.clock.now = 0n;
+  trip.syncClock();
+  expect(trip.stars.system?.spec.seed).toBe(star.seed);
 });

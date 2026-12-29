@@ -88,3 +88,36 @@ it('a row of the save list says name, when, where and how much was changed', () 
   expect(one.changes).toBe(1);
   expect(one.bytes).toBeGreaterThan(empty.bytes);
 });
+
+it('keeps the new universe draft when storage refuses and opens it after a successful retry', async () => {
+  const disk = new Map<string, string>();
+  let refused = true;
+  const store = {
+    getItem: (key: string) => disk.get(key) ?? null,
+    setItem(key: string, value: string) {
+      if (refused) throw new DOMException('Refused in test', 'SecurityError');
+      disk.set(key, value);
+    },
+  };
+  const go = vi.fn(), tell = vi.fn();
+  const world = new BareWorld({} as BareSession, new URLSearchParams(), store, go);
+  const page = new UniversePage({ world, page: { id: 'universe' }, outside: true, sound: vi.fn(), tell, touch: vi.fn() } as unknown as Digicam);
+  const draft = page.draft = { name: 'Try again', seed: 7, start: 'spiral', words: '', planets: 0 };
+  const create = page.rows().find(row => row.id === 'create')!.run!;
+  create();
+  await Promise.resolve();
+  expect(go).not.toHaveBeenCalled();
+  expect(tell).toHaveBeenCalledWith(expect.stringContaining('does not let this page save'), 'amber', 8000);
+  expect(page.draft).toBe(draft);
+  expect(world.shelf.list).toEqual([]);
+  expect(world.entered).toBe(0);
+
+  refused = false;
+  create();
+  await vi.waitFor(() => expect(go).toHaveBeenCalledOnce());
+  const id = Number(new URLSearchParams(go.mock.calls[0]?.[0]).get('save'));
+  expect(new BareWorld({} as BareSession, new URLSearchParams(), store, go).shelf.of(id)).toMatchObject({
+    name: draft.name, seed: draft.seed, planets: 0,
+  });
+  expect(page.draft).toBeNull();
+});

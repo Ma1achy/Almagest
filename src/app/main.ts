@@ -1,14 +1,17 @@
 import { keepWork } from '../engine/run/jobs/index';
+import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
 import { workStore } from './work-store';
 import { recovery } from './recovery';
 import { visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
-import { USUAL_UNIVERSE } from '../core/random/universe';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
-import { read } from '../universe/time/clock';
+import { read, type Moment } from '../universe/time/clock';
+import { litNowAt, timeLimitWords } from '../universe/time/now';
+import { NONE } from '../universe/common';
 import { attempt } from '../core/result';
-import { readLeft } from '../ui/saving/left';
+import { holdEye, readEye } from './flight/eye';
+import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
 import { pictureMode } from './picture-mode';
 import { barePlace } from './place-reading';
 
@@ -20,63 +23,79 @@ const cache = workStore(globalThis);
 if (cache.ok) keepWork(cache.value);
 else noteFault('This browser cannot keep finished work for another visit', String(cache.error.cause));
 const startsOutside = !location.search;
-const query = new URLSearchParams(location.search || readLeft(store)?.view.hash);
+const { shelf, fault } = openingSaves(location.search, store);
+if (fault) noteFault('The list of saves could not be read', fault.kind);
+const query = worldQuery(location.search, shelf);
 const { font, uncapped } = pictureMode(query);
-const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
-const asked = query.get('how'), how = asked ? (await import('./settings')).howOf(asked) : undefined;
-const session = new BareSession(canvas, { at: query.get('at'), seed, ...how?.ok && how.value && { how: how.value } }, font, text => { status.value = text; }, recovery(store));
-session.uncapped = uncapped;
-let kept = '';
-session.onStores = shelf => {
-  const database = import('./change-db').then(({ keepChanges }) => keepChanges(shelf, words => { kept = words; session.markDirty(); }, () => session.changesMoved()));
-  shelf.waitFor(database);
-  heard(database, 'Changes are not being saved');
-};
-Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
-let title: ReturnType<typeof import('./title').bareTitle> | undefined;
-const visit = visitControls(session, canvas, query, () => !!title?.digicam.outside, () => { title?.enter(); });
+const destination = worldDestination(query, shelf), time = read(query.get('time') ?? '0');
+if (!destination.ok) status.value = destination.error.why;
+else if (!time.ok) status.value = time.error.message;
+else launch(destination.value, time.value);
 
-async function open() {
-  if (!navigator.gpu) { status.value = 'WebGPU is unavailable'; return; }
-  if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/capture/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
-  if (!startsOutside) await visit.enter();
-  const ticks = query.get('time');
-  if (ticks !== null) {
-    const time = read(ticks);
-    if (!time.ok) { status.value = time.error.message; return; }
-    session.clock.now = time.value;
+function launch(place: import('../session/workers/address').Destination, time: Moment) {
+  const session = new BareSession(canvas, { ...place, time }, font, text => { status.value = text; }, recovery(store));
+  session.uncapped = uncapped;
+  const slot = saveFor(query, shelf)?.id ?? 0;
+  session.saveOf = () => slot;
+  const eye = readEye(query.get('eye'));
+  if (eye) holdEye(session, eye);
+  let kept = '';
+  session.onStores = shelf => {
+    const database = import('./change-db').then(({ keepChanges }) => keepChanges(shelf, words => { kept = words; session.markDirty(); }, () => session.changesMoved()));
+    shelf.waitFor(database);
+    heard(database, 'Changes are not being saved');
+  };
+  Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
+  let title: ReturnType<typeof import('./title').bareTitle> | undefined;
+  let saved: Promise<void> | undefined;
+  const loadTitle = () => saved ??= Promise.all([import('./title'), import('./world')]).then(([{ bareTitle }, { openBareWorld }]) => {
+    const world = openBareWorld(session, query, store, next => { location.assign('?' + next); }, eye);
+    title = bareTitle(canvas, store, world);
+    if (startsOutside) title.open();
+  });
+  const showTitle = () => { if (!saved) heard(loadTitle(), 'The title screen could not be loaded'); };
+  window.addEventListener(ENGINE_EVENT, event => {
+    if ((event as CustomEvent<EngineNews>).detail.state === 'stopped') showTitle();
+  });
+  const visit = visitControls(session, canvas, query, () => !!title?.digicam.outside, () => {
+    heard(loadTitle().then(() => { title?.enter(); }), 'The title screen could not be opened');
+  });
+
+  async function open() {
+    if (!navigator.gpu) { showTitle(); status.value = 'WebGPU is unavailable'; return; }
+    if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/capture/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
+    if (!startsOutside) await visit.enter();
+    runFrameLoop(session, canvas, now => {
+      if (title && !title.digicam.outside) visit.show();
+      visit.frame(now);
+      title?.frame(now);
+      session.look?.frame(now);
+      const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
+      visit.drawn(!!frame);
+      const flat = session.flat, answer = flat?.answer;
+      if (frame || flat?.numbers.error) showTitle();
+      const epoch = litNowAt(place.how ?? NONE, session.clock.now);
+      if (!epoch.ok) status.value = timeLimitWords(epoch.error);
+      else if (answer?.galaxyTime && !answer.galaxyTime.ok && answer.reading.eye.address === session.address) {
+        status.value = answer.galaxyTime.error.kind === 'merged' ? 'This galaxy has merged, so its last position is kept.' :
+          'This galaxy has no place at this time, so its last position is kept.';
+      }
+      else if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
+      else if (kept) status.value = kept;
+      else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
+    }, undefined, () => performance.now());
+    await session.gpu.connect();
   }
-  runFrameLoop(session, canvas, now => {
-    if (title && !title.digicam.outside) visit.show();
-    visit.frame(now);
-    title?.frame(now);
-    session.look?.frame(now);
-    const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
-    visit.drawn(!!frame);
-    const flat = session.flat;
-    if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
-    else if (kept) status.value = kept;
-    else if (frame) status.value = frame.held ? 'Making the galaxy' : flat?.answer?.reading.eye.address ?? '';
-  }, undefined, () => performance.now());
-  if (how && !how.ok) { status.value = how.error.why; return; }
-  await session.gpu.connect();
+  window.almagest = {
+    get ready() { return !!session.flat?.answer; },
+    console: { entries: [] },
+    run: async line => (await import('../ui/agent/console-answer.dev')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),
+    ask: async (words, signal, waits?: { turn?(): Promise<void> }) => {
+      signal?.throwIfAborted();
+      await loadTitle();
+      await visit.enter();
+      return (await import('../ui/agent/serve.dev')).askBare(session, words, visit.steer, waits);
+    },
+  };
+  open().catch((error: unknown) => { showTitle(); status.value = String(error); noteFault('The universe could not open', String(error)); });
 }
-const saved = import('./world').then(({ openBareWorld }) => openBareWorld(session, query, store, next => { location.assign('?' + next); }));
-heard(saved, 'The saves could not be loaded');
-const titled = Promise.all([import('./title'), saved]).then(([{ bareTitle }, world]) => {
-  title = bareTitle(canvas, query, store, world);
-  if (startsOutside) title.open();
-});
-heard(titled, 'The title screen could not be loaded');
-window.almagest = {
-  get ready() { return !!session.flat?.answer; },
-  console: { entries: [] },
-  run: async line => (await import('../ui/agent/console-answer.dev')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),
-  ask: async (words, signal, waits?: { turn?(): Promise<void> }) => {
-    signal?.throwIfAborted();
-    await saved;
-    await visit.enter();
-    return (await import('../ui/agent/serve.dev')).askBare(session, words, visit.steer, waits);
-  },
-};
-open().catch((error: unknown) => { status.value = String(error); noteFault('The universe could not open', String(error)); });

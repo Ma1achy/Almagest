@@ -117,10 +117,10 @@ function nearId(pool: ChoicePool, a: number, b: number) {
 }
 
 function importantId(pool: ChoicePool, a: number, b: number) {
-  const e = pool.errorPx[b]! - pool.errorPx[a]!;
-  if (e !== 0) return e;
-  const r = pool.radiusPx[b]! - pool.radiusPx[a]!;
-  if (r !== 0) return r;
+  const errorA = pool.errorPx[a]!, errorB = pool.errorPx[b]!;
+  if (errorA !== errorB) return errorB > errorA ? 1 : -1;
+  const radiusA = pool.radiusPx[a]!, radiusB = pool.radiusPx[b]!;
+  if (radiusA !== radiusB) return radiusB > radiusA ? 1 : -1;
   return nearId(pool, a, b);
 }
 

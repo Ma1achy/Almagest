@@ -69,8 +69,8 @@ export async function startHand(flags, settings, on = 'soft') {
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(root).origin ? route.continue() : route.abort());
     const open = async () => {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
-      await page.waitForFunction(() => (!window.almagest || window.almagest.ready) &&
-        !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
+      await page.waitForFunction(() => !window.almagest || window.almagest.ready, null, { timeout, polling: 100 });
+      if (soft) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
       // The first picture of a page that is still making its shaders can take a minute: it is paid here, not by the first press.
       if (soft) await picture(page, timeout);
     };
@@ -92,7 +92,7 @@ export async function startHand(flags, settings, on = 'soft') {
         return { ...page.viewportSize(), out };
       }
       if (name === 'hand') return hand.act(args, flags);
-      if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events });
+      if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events, on });
       // Every other verb is the page's own to answer, where it can.
       if (!await page.evaluate(() => !!window.almagest?.ask)) usage(name + ' is not in yet on this page. Use see and hand');
       const reply = await page.evaluate(words => window.almagest.ask(words), pageWords({ name, args, flags }));

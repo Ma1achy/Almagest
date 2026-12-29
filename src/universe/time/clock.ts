@@ -5,7 +5,10 @@ export type Moment = bigint;
 const PART = 32;
 export const SECOND: Moment = 1n << 32n;
 export const ZERO_UNIX_MS = Date.UTC(2026, 0, 1);
+// source: IAU Julian year of 365.25 days of 86,400 SI seconds.
 export const YEAR_S = 31557600;
+// source: IAU Julian year of 365.25 days of 86,400 SI seconds.
+export const YEAR_STEPS = BigInt(YEAR_S) * SECOND;
 const MOST = (1n << 95n) - 1n;
 
 export function moment(steps: bigint): Moment {
@@ -81,6 +84,7 @@ export class UniverseClock {
     this.elapsed = this.correction = 0;
   }
   pass(realS: number, pace: number) {
+    if (realS === 0 || pace === 0) return;
     const changed = pace !== this.pace;
     let base = changed ? this.base + scaled(this.elapsed, this.pace) : this.base;
     const wholeS = Math.trunc(realS);

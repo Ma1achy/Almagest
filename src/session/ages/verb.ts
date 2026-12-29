@@ -5,34 +5,37 @@ import { momentFromDeltaGyr } from '../../universe/ages/cosmic-time';
 import { stateAt, type AgeAddress, type AgeFault, type AgeState } from '../../universe/ages/face';
 import { kinOf, type Kin } from '../../universe/ages/galaxy';
 import { seenAt } from '../../universe/ages/seen';
-import { openCatalogue, type Sky } from '../../universe/catalogue';
+import { catalogueKey, openCatalogue, type Sky } from '../../universe/catalogue';
 import { written, type Moment } from '../../universe/time/clock';
-import { elapsedGyr } from '../../universe/time/now';
+import { elapsedGyr, timeLimitWords } from '../../universe/time/now';
+import { NONE, type Common } from '../../universe/common';
+import { galaxiesOf } from '../../universe/census/causes';
 import type { Address } from '../../universe/interface';
 import { AU, SUN_KG } from '../../universe/systems/record';
 
 const MOST_GYR = 290;
-const skies = new Map<number, Sky>();
-function skyOf(seed: number): Sky {
-  let sky = skies.get(seed);
-  if (!sky) skies.set(seed, sky = openCatalogue({ seed }));
+const skies = new Map<string, Sky>();
+function skyOf(seed: number, how: Common): Sky {
+  const causes = galaxiesOf(how), key = catalogueKey(seed, causes);
+  let sky = skies.get(key);
+  if (!sky) skies.set(key, sky = openCatalogue({ seed, causes }));
   return sky;
 }
-export function galaxyAt(seed: number, address: string): Kin | null {
-  const at = catalogueAddress(address), kin = at.ok && kinOf(skyOf(seed), at.value);
+export function galaxyAt(seed: number, address: string, how: Common = NONE): Kin | null {
+  const at = catalogueAddress(address), kin = at.ok && kinOf(skyOf(seed, how), at.value);
   return kin && kin.ok ? kin.value : null;
 }
 
 function saysOf(error: AgeFault): string {
   switch (error.kind) {
-    case 'before-beginning': return 'That is before the universe began';
-    case 'beyond-law': return `The laws here hold from ${error.validFromGyr.toPrecision(3)} to ${error.validToGyr.toPrecision(3)} billion years`;
+    case 'before-beginning':
+    case 'beyond-law': return timeLimitWords(error);
     case 'not-in-yet': return `Not in yet: ${error.what}`;
     case 'address-not-found': return error.why;
     case 'body-not-found': return `There is no body ${error.body} here`;
   }
 }
-const NOT_IN = ['what this page draws stands at today\'s age: these states are told, not drawn'];
+const NOT_IN = ['full stellar evolution tracks in the picture'];
 
 function plain({ born, changes, star, body, system, galaxy, ...state }: AgeState, address: string, now: bigint) {
   const g = galaxy?.record?.galaxy, dates = changes.map(({ what, moment, why }) => ({ what, inGyr: elapsedGyr(moment - now), moment: written(moment), why }));
@@ -68,8 +71,8 @@ export function agesAsked(ask: VerbAsk): Result<object, VerbFault> {
   if (galaxy) {
     const at = catalogueAddress(ask.address ?? '');
     if (!at.ok) return refusedWith('No galaxy is shown yet. Ask again');
-    if (question === 'seen') return seenFrom(skyOf(seed), at.value, ask, first!);
-    return tell({ sky: skyOf(seed), address: at.value, how }, ask.address!, now, later);
+    if (question === 'seen') return seenFrom(skyOf(seed, how), at.value, ask, first!);
+    return tell({ sky: skyOf(seed, how), address: at.value, how }, ask.address!, now, later);
   }
   return system ? tell({ spec: system.spec, ...body && { body } }, `system-${system.spec.seed}${body ? `/${body}` : ''}`, now, later) : refusedWith('Visit a star first with go star, or ask ages galaxy');
 }

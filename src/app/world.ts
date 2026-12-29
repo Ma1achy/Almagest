@@ -8,6 +8,9 @@ import { heard, noteFault } from '../core/workers/spawn';
 import { validMoment } from '../universe/time/clock';
 import type { SaveFault } from '../names/saving/fault';
 import { eyeOf, holdEye, readEye, visitEye, type Eye } from './flight/eye';
+import { commonIn, NONE, type Common } from '../universe/common';
+import { startOf, type Start } from '../session/galaxy/start';
+import { howOf, howText } from './settings';
 import { universeOf } from '../core/random/universe';
 
 const DRIFT_DEG_PER_S = 2;
@@ -21,9 +24,10 @@ export class BareWorld implements PageWorld {
   private pending?: Eye;
   private visiting = false;
 
-  constructor(private readonly session: BareSession, private readonly query: URLSearchParams, store: Pick<Storage, 'getItem' | 'setItem'> | undefined, private readonly go: (query: string) => void) {
-    this.shelf = new Universes(store);
+  constructor(private readonly session: BareSession, private readonly query: URLSearchParams, store: Universes | Pick<Storage, 'getItem' | 'setItem'> | undefined, private readonly go: (query: string) => void, eye?: Eye) {
+    this.shelf = store instanceof Universes ? store : new Universes(store);
     this.entered = Number(query.get('save')) || 0;
+    this.pending = eye;
     session.saveOf = () => this.madeHere()?.id ?? 0;
   }
   changeShelf() { return this.session.keeping().then(kept => kept.shelf); }
@@ -40,14 +44,25 @@ export class BareWorld implements PageWorld {
     const at = this.address(), eye = this.pending ?? eyeOf(this.session), time = String(this.session.clock.now);
     if (this.before !== null && !this.pending) eye.camera.azDeg = this.before;
     const hash = new URLSearchParams({ seed: String(this.universe), ...at ? { at } : {}, time, eye: JSON.stringify(eye) });
+    const id = this.madeHere()?.id;
+    if (id) hash.set('save', String(id));
+    this.recipe(hash, commonIn(this.session.obs), this.session.start ?? startOf(this.query.get('start')));
     return { hash: hash.toString(), universe: this.universe, moment: time, name: this.name(), when: Date.now() };
   }
 
-  restore(view: SavedWorldView): boolean {
+  restore(view: SavedWorldView, slot?: number): boolean {
     const kept = new URLSearchParams(view.hash), seed = Number(kept.get('seed'));
     if (!seed) return false;
+    const id = slot ?? (kept.has('save') ? Number(kept.get('save')) : this.entered);
+    const made = this.shelf.of(id);
+    if (made?.seed === seed && made.id) this.recipe(kept, commonIn(made), made.start);
+    const how = howOf(kept.get('how'));
+    if (!how.ok) { noteFault(how.error.why); return false; }
     const at = kept.get('at');
-    if (seed !== this.universe || at && at !== this.address()) {
+    this.entered = made?.seed === seed ? made.id : 0;
+    if (seed !== this.universe || at && at !== this.address() ||
+        howText(how.value ?? NONE) !== howText(commonIn(this.session.obs)) ||
+        startOf(kept.get('start')) !== (this.session.start ?? startOf(this.query.get('start')))) {
       this.open(kept);
       return true;
     }
@@ -58,27 +73,33 @@ export class BareWorld implements PageWorld {
     const time = kept.get('time'), eye = readEye(kept.get('eye'));
     if (validMoment(time)) this.session.clock.now = BigInt(time);
     else if (time !== null) noteFault('The saved time is outside the universe clock');
-    this.pending = eye?.star ? eye : undefined;
+    this.pending = eye;
     if (eye) holdEye(this.session, eye);
   }
   resume(query: URLSearchParams) {
-    const last = this.madeHere()?.last;
-    if (last) this.restore(last); else this.hold(query);
+    this.hold(query);
   }
   private visit() {
     const eye = this.pending;
-    if (!eye || this.visiting || !this.session.flat?.answer) return;
+    if (!(eye?.star || eye?.position) || this.visiting || !this.session.flat?.answer) return;
     this.visiting = true;
-    heard(visitEye(this.session, eye).finally(() => { this.visiting = false; if (this.pending === eye) this.pending = undefined; }), 'The star could not be visited again');
+    heard(visitEye(this.session, eye).then(done => { if (!done.ok) noteFault(done.error.message); }).finally(() => { this.visiting = false; if (this.pending === eye) this.pending = undefined; }), 'The star could not be visited again');
   }
   private open(kept: URLSearchParams) {
     const query = new URLSearchParams(kept);
-    if (this.entered) query.set('save', String(this.entered));
+    if (this.entered) query.set('save', String(this.entered)); else query.delete('save');
     this.leaving = true;
     this.go(query.toString());
   }
+  private recipe(query: URLSearchParams, how: Common, start: Start) {
+    const laws = howText(how);
+    if (laws) query.set('how', laws); else query.delete('how');
+    if (start !== 'spiral') query.set('start', start); else query.delete('start');
+  }
   begin(seed: number): Promise<void> {
-    this.open(new URLSearchParams({ seed: String(seed) }));
+    const query = new URLSearchParams({ seed: String(seed) }), made = this.shelf.of(this.entered);
+    if (made?.seed === seed) this.recipe(query, commonIn(made), made.start);
+    this.open(query);
     return Promise.resolve();
   }
   keep(): Result<void, SaveFault> {
@@ -91,8 +112,14 @@ export class BareWorld implements PageWorld {
   enter(id: number): Result<{ reloads: boolean }, SaveFault> {
     const made = this.shelf.of(id);
     if (!made) return failed({ kind: 'no such save' });
-    this.entered = made.id;
-    if (made.last) this.restore(made.last); else heard(this.begin(made.seed), 'The universe could not be opened');
+    if (made.last) {
+      const kept = new URLSearchParams(made.last.hash);
+      kept.set('seed', String(made.seed));
+      if (!this.restore({ ...made.last, hash: kept.toString() }, made.id)) return failed({ kind: 'damaged file' });
+    } else {
+      this.entered = made.id;
+      heard(this.begin(made.seed), 'The universe could not be opened');
+    }
     return succeeded({ reloads: this.leaving });
   }
 
@@ -114,8 +141,8 @@ export class BareWorld implements PageWorld {
   }
 }
 
-export function openBareWorld(session: BareSession, query: URLSearchParams, store: Pick<Storage, 'getItem' | 'setItem'> | undefined, go: (query: string) => void) {
-  const world = new BareWorld(session, query, store, go);
+export function openBareWorld(session: BareSession, query: URLSearchParams, store: Universes | Pick<Storage, 'getItem' | 'setItem'> | undefined, go: (query: string) => void, eye?: Eye) {
+  const world = new BareWorld(session, query, store, go, eye);
   savesOf.set(session, world);
   return world;
 }

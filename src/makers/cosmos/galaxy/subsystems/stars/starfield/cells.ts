@@ -24,7 +24,7 @@ import { SplatBufferWriter } from '../../writer';
 import { ownedByCatalogue } from '../../../scene/stellar/solar-neighbourhood';
 import { u32ToF01 } from './draws';
 import { evalLocalGalaxyDensity3D } from './sampling';
-import { EMPTY_CELL_F32, writePoint } from './points';
+import { EMPTY_CELL_F32, stellarAgeLogYears, writePoint } from './points';
 import { StarfieldModel } from './model';
 
 const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
@@ -172,6 +172,7 @@ export class StarfieldCells extends StarfieldModel {
       ]);
     }
 
+    const elapsedMyr = p.catalogueClock ? p.stellarTimeMyr ?? 0 : 0;
     const maxTrials = fieldTargetStars * 3;
     let starsEmitted = 0;
     for (let trial = 0; trial < maxTrials && starsEmitted < fieldTargetStars; trial++) {
@@ -222,6 +223,8 @@ export class StarfieldCells extends StarfieldModel {
       } else if (uPop > 0.68) {
         age = 9.55 + 0.52 * (uPop - 0.68);
       }
+      const ageNow = stellarAgeLogYears(age, elapsedMyr);
+      if (ageNow === undefined) continue;
       let lum: number;
       if (localLF) {
         lum = sampleLocalStar(uLum, levelLumScale);
@@ -229,15 +232,15 @@ export class StarfieldCells extends StarfieldModel {
         const supergiantTail =
           uLum > 0.964 ? 26.0 * Math.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
         const giantBranch = 3.2 * Math.pow(uLum, 6.2);
-        const physCeil = maxPhysicalStarLum1e6LsunR(age) * 3.4;
+        const physCeil = maxPhysicalStarLum1e6LsunR(ageNow) * 3.4;
         const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
         const rEdd = rawLum / Math.max(physCeil, 1e-12);
         lum = physCeil * (rEdd / (1.0 + rEdd));
       }
 
       const primary = Math.max(lum, 1e-10);
-      writePoint(writer, x, y, z, primary, age, logZ, .00015,
-        dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
+      writePoint(writer, x, y, z, primary, ageNow, logZ, .00015,
+        dynamicMeta[metaOffset + +(ageNow < 7.6)]!, cellHash + trial);
       starsEmitted++;
 
       if (level >= binaryLevel && u32ToF01(h3 ^ h4) < (age < 7.8 ? 0.55 : 0.34)) {
@@ -245,12 +248,14 @@ export class StarfieldCells extends StarfieldModel {
         const angB = 2.0 * Math.PI * u32ToF01(h1 ^ h4);
         const qB = 0.28 + 0.62 * u32ToF01(h2 ^ h5);
         const ageB = Math.min(10.05, age + 0.45 * (1.0 - qB));
+        const companionAge = stellarAgeLogYears(ageB, elapsedMyr);
+        if (companionAge === undefined) continue;
         const bx = x + sepB * Math.cos(angB);
         const by = y + sepB * Math.sin(angB);
         const bz = z + sepB * binaryVerticalScale * (uPop - 0.5);
         const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
-        writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
-          dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + companionRank + trial);
+        writePoint(writer, bx, by, bz, companion, companionAge, logZ, .00015,
+          dynamicMeta[metaOffset + +(companionAge < 7.6)]!, cellHash + companionRank + trial);
       }
     }
 

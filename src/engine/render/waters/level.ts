@@ -17,7 +17,7 @@ export function seaLevel(sea: WebSea, space: FlatSpace, camera: CameraState, sel
     *here(_, eye) {
       frustum = webFrustum(camera, eye.frames, space, sea.originCell);
       for (const tile of sea.shown) {
-        if (tile.covered === WHOLE) continue;
+        if (tile.covered === WHOLE || !sea.density(tile.level)) continue;
         const octants: number[] = [];
         for (let octant = 0; octant < 8; octant++)
           if (!(tile.covered >> octant & 1) && classifyFrustum(sea.box(tile, octant), frustum) > 0) octants.push(octant);

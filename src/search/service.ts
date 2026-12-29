@@ -8,7 +8,8 @@ import type { StarAt } from '../names/place/where';
 import type { FieldRequest, fieldService } from './field/service';
 import type { FieldPage } from './field/page';
 import type { AskFar } from './distance/far.worker';
-import { galaxiesOf, sameSky, NONE } from '../universe/common';
+import { sameSky, NONE } from '../universe/common';
+import { galaxiesOf } from '../universe/census/causes';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
 

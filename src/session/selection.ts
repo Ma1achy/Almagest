@@ -1,3 +1,4 @@
+import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
@@ -18,6 +19,7 @@ import type { OpenWorlds } from './plug/worlds';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them
 const LIMITS = { errorPx: 1, budget: 8192 };
+const UNLIT = { roots: [], levels: {} };
 
 export class BareSelection {
   overlay?: typeof import('../engine/render/views/debug/overlay.dev').debugGeometry;
@@ -39,13 +41,23 @@ export class BareSelection {
     return ownerBytes({ workerRows: out, universe: around.held, bodies, workerMaps: ground?.maps, ground, crew, things: undefined, ...worlds?.held, selection: previous });
   }
 
-  select(data: BareRequest, shot?: BareShot, coarse = false) {
+  select(data: BareRequest, shot?: BareShot, coarse = false, timeFault?: DarkTime) {
     const { camera, debug, frames, address, time } = data;
     if (data.font) this.out = new FlatScene(data.font);
     if (data.bodies !== undefined) this.bodies = data.bodies;
-    this.worlds?.begin(data);
     if (data.changeMarks !== undefined) this.changeMarks = data.changeMarks;
     const { out, around, bodies, ground, worlds, views } = this, selection = this.selection = new StarSelection();
+    if (timeFault) {
+      this.told = undefined;
+      const reading = makeFrame(UNLIT, data, LIMITS, out);
+      const error = timeLimitWords(timeFault);
+      reading.faults.push(error);
+      const web = emptyWebSelection();
+      web.update = { drawn: new Uint32Array(0) };
+      return { reading, tree: undefined, stats: undefined, visited: 0, open: selection.open, late: 0, groundLate: 0, error,
+        count: 0, patches: 0, galaxies: 0, standsFor: 0, web, byKind: undefined, finish() {} };
+    }
+    this.worlds?.begin(data);
     around.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
     views?.begin(data, this.bodies);
@@ -80,20 +92,24 @@ export class BareSelection {
       data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
   }
 
-  answer(data: BareRequest, coarse = false) {
+  answer(data: BareRequest, coarse = false, timeFault?: DarkTime) {
     const start = profileMs(), last = this.previous;
-    if (last && !coarse && this.stands(data, last)) {
+    if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
       return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: profileMs() - start }, transfer: [] };
     }
-    const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, finish } = this.select(data, undefined, coarse);
+    const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
     finish();
-    const transfer: ArrayBuffer[] = [], { out } = this, shown = this.selection.open.find(g => g.galaxy.address === data.address)?.stars, stars = shown instanceof FlatStars ? shown : undefined, fresh = !!stars && stars !== this.told;
+    const transfer: ArrayBuffer[] = [], { out } = this;
+    const addressed = open.find(g => g.galaxy.address === data.address);
+    const stars = addressed?.stars instanceof FlatStars ? addressed.stars : undefined;
+    const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
     const edits = out.take(transfer);
     const base = fresh ? stars.base.baseStars.slice() : undefined;
-    const dynamic = stars && (fresh || data.viewChanged && stats?.splatsChanged) ?
-      stars.dynamic.slice(0, (stats?.dynamicPrimCount ?? 0) * RADIATIVE_SPLAT_3D_FLOATS) : undefined;
+    const starStats = addressed?.stats;
+    const dynamic = stars && (fresh || starStats?.splatsChanged) ?
+      stars.dynamic.slice(0, (starStats?.dynamicPrimCount ?? 0) * RADIATIVE_SPLAT_3D_FLOATS) : undefined;
     if (base) transfer.push(base.buffer);
     if (dynamic) transfer.push(dynamic.buffer);
     if (web.update) {
@@ -101,7 +117,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer = { coarse, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer = { coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: profileMs() - start };

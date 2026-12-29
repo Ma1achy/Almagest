@@ -3,7 +3,7 @@ import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { spawn, noteFault } from '../../../core/workers/spawn';
 import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
-import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type Inquiry, type Opening } from './choice';
+import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type GalaxyTime, type Inquiry, type Opening } from './choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import { SystemRecords } from '../../run/worlds/records';
 import { FlatScene } from '../debug-picture/scene';
@@ -54,6 +54,7 @@ export class BareRenderer {
   look = false;
   private readonly questions = new BareQuestions(() => this.gpu.onOpticsReady?.());
   memory?: Record<string, number>;
+  onGalaxyTime?: (address: string, time: GalaxyTime) => void;
   onOpen?: (opening: Opening) => void;
   private failed = false;
   private wake?: 'now' | 'behind';
@@ -179,6 +180,13 @@ export class BareRenderer {
   }
 
   private accept(data: BareAnswer, start: number) {
+    const time = data.galaxyTime, before = this.answer?.galaxyTime;
+    if (data.timeFault || (time ? !time.ok || before?.ok && before.value.epoch !== time.value.epoch :
+      this.answer && data.epoch !== this.answer.epoch)) {
+      this.base = this.dynamic = new Float32Array(0);
+      this.structure = this.starFrame = undefined;
+    }
+    if (time) this.onGalaxyTime?.(data.reading.eye.address, time);
     this.answer = data;
     if (data.told !== undefined) this.questions.answer(data.told);
     const { scene, numbers, telemetry } = this;

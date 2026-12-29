@@ -5,11 +5,11 @@ import type { FlatFirstStars, FlatStars } from '../debug-picture/stars';
 import type { FlatSpace } from '../debug-picture/scene';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { type WebCell, type WebTree } from '../web/tree';
-import type { Eye, WorldLevel } from './world';
+import type { Cell, Eye, WorldLevel } from './world';
 import type { StarHome } from '../star-life/level';
 
 /** Radius on the picture from which a galaxy is more than its mark, px. source: tools/measure/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
-const OPEN_PX = 8;
+export const OPEN_PX = 8;
 export const marksFor = (radiusPx: number, perPx2: number) => perPx2 * Math.max(0, radiusPx ** 2 - OPEN_PX ** 2);
 const metresOf = (unitPc: number) => unitPc * 1000 / PC_PER_KM;
 
@@ -29,7 +29,7 @@ export function starsWithinM(haloMassSun: number) {
 }
 export const opensM = (haloMassSun: number) => starsWithinM(haloMassSun) / OPEN_PX;
 
-export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin }: FlatSpace, camera: CameraState): WorldLevel<StarHome, WebCell> {
+export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin }: FlatSpace, camera: CameraState, resident?: OpenGalaxy): WorldLevel<StarHome, Cell> {
   let eyeMpc: number[] | undefined, rows: Vec3[] | undefined;
   const inPicture = (d: Vec3, radius: number, eye: Eye) => {
     const [right, down, back] = (rows ??= viewAxes(eye.camera, eye.frames, frame)) as [Vec3, Vec3, Vec3], along = (a: Vec3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
@@ -40,17 +40,27 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
     const { cell, offset } = convert(eye.at, frame);
     return eyeMpc ??= offset.map((x, i) => ((cell[i]! - origin[i]!) * (frame.cellSize || 0) + x) * tree.unitMpc);
   };
+  const home = (galaxy: OpenGalaxy, eye: Eye): StarHome => ({
+    address: galaxy.address, galaxy, radiusM: galaxy.radiusM, camera,
+    distanceM: metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset),
+  });
   return {
     steady: true,
     *here(cell, eye) {
+      if (!('node' in cell)) {
+        if (resident?.first || resident?.stars) {
+          const local = home(resident, eye);
+          if (local.radiusM * eye.focalPx > OPEN_PX * local.distanceM) yield local;
+        }
+        return;
+      }
       const [x, y, z] = eyeIn(eye) as [number, number, number];
-      for (const number of tree.galaxiesOf(cell)) {
+      for (const number of tree.galaxiesOf(cell as WebCell)) {
         const d: Vec3 = [tree.xMpc[number]! - x, tree.yMpc[number]! - y, tree.zMpc[number]! - z], awayM = mpcToMetres(Math.hypot(...d));
         const boundM = starsWithinM(tree.haloMassSun[number]!), widePx = boundM * eye.focalPx / awayM;
         const galaxy = widePx > OPEN_PX && inPicture(d, boundM / mpcToMetres(1), eye) ? source.open(tree, number, widePx) : undefined;
-        if (!galaxy?.first && !galaxy?.stars) continue;
-        const distanceM = metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset);
-        yield { address: galaxy.address, galaxy, distanceM, radiusM: galaxy.radiusM, camera };
+        if (galaxy === resident || !galaxy?.first && !galaxy?.stars) continue;
+        yield home(galaxy, eye);
       }
     },
     size: ({ distanceM, radiusM }) => ({ distanceM, radiusM, errorM: radiusM / OPEN_PX }),

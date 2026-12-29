@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest';
+import { cross, dot, type Vector3 } from '../../../src/core/math/vec';
+import type { Sphere } from '../../../src/engine/simulate/worlds/scene';
+import { outward, placed } from '../../../src/session/star-systems/scene';
+import { makeSystem } from '../../../src/universe/systems/make';
+import { places, turnOf } from '../../../src/universe/systems/orbits/orbit';
+import { steps } from '../../../src/universe/time/clock';
+import { sceneFrame } from '../../../src/universe/time/scene-frames';
+
+const systemSpec = { seed: 1, mass: 1, age: 5, metals: 0 };
+
+const row = (axes: readonly number[], i: number): Vector3 => [axes[i]!, axes[i + 1]!, axes[i + 2]!];
+const determinant = (axes: readonly number[]) => dot(cross(row(axes, 0), row(axes, 3)), row(axes, 6));
+
+it.each([
+  [{ compact: 'pulsar-young' }, (s: Sphere) => s.compact?.axes],
+  [{ compact: 'pulsar-young' }, (s: Sphere) => s.compact?.still],
+  [{ compact: 'brown-dwarf' }, (s: Sphere) => s.gassy?.axes],
+] as const)('places %j with a right-handed drawing frame', (spec, axesOf) => {
+  const system = makeSystem({ ...systemSpec, ...spec });
+  const picture = placed(system, sceneFrame(7), 0n, null), sphere = picture.spheres[0]!;
+  const axes = axesOf(sphere);
+  expect(axes).toBeDefined();
+  expect(determinant(axes!)).toBeCloseTo(1, 12);
+  expect(sphere.position).toEqual(outward(system)(places(system, 0n).get(sphere.id)!));
+});
+
+it('keeps the usual planet’s orientation and apparent spin direction', () => {
+  const system = makeSystem({ ...systemSpec, stars: 1 }), frame = sceneFrame(7);
+  const first = placed(system, frame, 0n, null).spheres.find(s => s.spin)!;
+  const body = system.bodies.find(b => b.id === first.id)!;
+  const t = steps(Math.abs(body.day) / 100);
+  const later = placed(system, frame, t, null).spheres.find(s => s.id === body.id)!;
+  const flip = outward(system), [x, y, z] = turnOf(system, body, t).map(flip);
+  expect(later.spin!.axes).toEqual([...x!, ...y!.map(v => -v), ...z!]);
+  expect(later.spin!.way).toBe(body.day < 0 ? 1 : -1);
+});
+
+it('mirrors a young disc and a feeding stream together with the orbits, so that both turn the way their neighbours go', () => {
+  for (const [spec, axesOf] of [[{ birth: 'young' }, (s: Sphere) => s.birth?.axes], [{ compact: 'dwarf-nova' }, (s: Sphere) => s.eats?.axes]] as const) {
+    const system = makeSystem({ ...systemSpec, ...spec }), axes = axesOf(placed(system, sceneFrame(7), 0n, null).spheres[0]!)!;
+    const flip = outward(system), mirrored = determinant([[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap(flip));
+    expect(determinant(axes)).toBeCloseTo(mirrored, 12);
+  }
+});

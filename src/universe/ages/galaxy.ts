@@ -9,7 +9,7 @@ import { NONE, type Common } from '../common';
 import type { Address, GalaxyRecord } from '../interface';
 import { memberAt, momentAt, T_NOW } from '../catalogue/members';
 import { nowAt, type TimeLimitFault } from '../time/now';
-import { cosmicGyrAt } from './cosmic-time';
+import { cosmicGyrAt } from '../time/now';
 
 const cosmos = defaultCosmology();
 

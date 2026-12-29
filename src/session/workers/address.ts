@@ -5,41 +5,46 @@ import type { Opening } from '../../engine/render/frame/choice';
 import { isUniverse, USUAL_UNIVERSE } from '../../core/random/universe';
 import { keyOf, openCatalogue, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
 import { HOME } from '../../universe/address/home';
-import type { Common } from '../../universe/common';
+import { NONE, type Common } from '../../universe/common';
+import { galaxiesOf } from '../../universe/census/causes';
 import type { Address } from '../../universe/interface';
-import { TODAY } from '../../universe/time/now';
-import { firstGalaxy } from '../galaxy/start';
+import type { Moment } from '../../universe/time/clock';
+import { TODAY, litNowAt, timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
+import { firstGalaxy, type Start } from '../galaxy/start';
 import { webCentreMpc } from '../flight/web';
 import { galaxyIn } from '../galaxy/frame';
 import { catalogueAddress } from '../galaxy/scene';
 
-export interface Destination { at: string | null; seed: number; how?: Common }
+export interface Destination { at: string | null; seed: number; how?: Common; start?: Start; time?: Moment }
 
-function atGalaxy(sky: Sky, address: Address, start: number, root: ReturnType<typeof universeFrame>, galaxy: Extract<ReturnType<typeof galaxyIn>, { ok: true }>['value']) {
+function atGalaxy(sky: Sky, address: Address, start: number, root: ReturnType<typeof universeFrame>, now: Now, galaxy: Extract<ReturnType<typeof galaxyIn>, { ok: true }>['value']) {
   const { record, params, frame } = galaxy;
-  const key = webTileOf(address, record.galaxy.halo), near = { key, rows: sky.tileRows(key) };
+  const key = webTileOf(address, record.galaxy.halo);
+  const near = { key, rows: sky.tileRows(key, now), places: sky.tileStands(key, now) };
   const opened: Opening = { address: keyOf(address), params, frames: { scene: frame, known: [frame] }, catalogueMs: { record: profileMs() - start } };
-  return { opened, sky, root, near };
+  return { opened, sky, root, near, now };
 }
 type OpeningFault = { kind: 'seed'; seed: number; message: string } | { kind: 'address'; at: string; message: string }
-  | { kind: 'galaxy'; address: Address; cause: unknown; message: string } | import('../galaxy/start').StartFault;
-export async function openAddress({ at, seed }: Destination): Promise<Result<ReturnType<typeof atGalaxy>, OpeningFault>> {
+  | { kind: 'galaxy'; address: Address; cause: unknown; message: string } | (DarkTime & { message: string }) | import('../galaxy/start').StartFault;
+export async function openAddress({ at, seed, start: starting = 'spiral', how = NONE, time = 0n }: Destination): Promise<Result<ReturnType<typeof atGalaxy>, OpeningFault>> {
   const start = profileMs();
   if (!isUniverse(seed)) return failed({ kind: 'seed', seed, message: 'Enter a universe seed' });
-  const sky = openCatalogue({ seed });
+  const epoch = litNowAt(how, time);
+  if (!epoch.ok) return failed({ ...epoch.error, message: timeLimitWords(epoch.error) });
+  const now = epoch.value, causes = galaxiesOf(how), sky = openCatalogue({ seed, causes });
   let address: Address;
   if (at !== null) {
     const named = catalogueAddress(at);
     if (!named.ok) return failed({ kind: 'address', at, message: 'Choose a galaxy in the catalogue' });
     address = named.value;
-  } else if (seed === USUAL_UNIVERSE) address = HOME;
+  } else if (seed === USUAL_UNIVERSE && starting === 'spiral' && now === TODAY && !causes) address = HOME;
   else {
-    const found = await firstGalaxy('spiral', TODAY, wish => sky.pick(wish, placeOf(webCentreMpc)), () => false);
+    const found = await firstGalaxy(starting, now, wish => sky.pick(wish, placeOf(webCentreMpc)), () => false);
     if (!found.ok) return found;
     address = found.value;
   }
-  const root = universeFrame(), found = galaxyIn(sky, root, address);
+  const root = universeFrame(), found = galaxyIn(sky, root, address, now);
   if (!found.ok) return failed({ kind: 'galaxy', address, cause: found.error, message: 'Could not open this galaxy. ' + found.error.message });
-  return attempt(() => atGalaxy(sky, address, start, root, found.value),
+  return attempt(() => atGalaxy(sky, address, start, root, now, found.value),
     cause => ({ kind: 'galaxy', address, cause, message: 'Could not open this galaxy. ' + String(cause) } as const));
 }

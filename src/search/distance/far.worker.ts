@@ -3,7 +3,8 @@ import { isAddress, type StarAt, type Vector3 } from '../../names/place/where';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { StarPlace } from '../../universe/address';
 import type { Now } from '../../universe/time/now';
-import { galaxiesOf, type Common } from '../../universe/common';
+import { type Common } from '../../universe/common';
+import { galaxiesOf } from '../../universe/census/causes';
 import { openCatalogue } from '../../universe/catalogue';
 import { FarStars } from './far';
 

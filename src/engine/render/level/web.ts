@@ -82,14 +82,14 @@ const WEB_BRANCH: readonly string[] = ['web'];
 const GALAXY_BRANCH: readonly string[] = ['web', 'galaxies'];
 const sharedExtent = { distanceM: 0, radiusM: 0, errorM: 0 };
 
-export type Box = Pick<WebNode, 'midX' | 'midY' | 'midZ' | 'halfX' | 'halfY' | 'halfZ'>;
+export type Box = Pick<WebNode, 'midX' | 'midY' | 'midZ' | 'halfX' | 'halfY' | 'halfZ'> & { readonly reachMpc?: number };
 export function classifyFrustum(node: Box, { eyeMpc, planes }: Frustum): -1 | 1 | 2 {
   const dx = node.midX - eyeMpc[0], dy = node.midY - eyeMpc[1], dz = node.midZ - eyeMpc[2];
   let state: 1 | 2 = 2;
   for (let i = 0; i < planes.length; i++) {
     const p = planes[i]!;
     const dist = dx * p.nx + dy * p.ny + dz * p.nz;
-    const extent = node.halfX * p.ax + node.halfY * p.ay + node.halfZ * p.az;
+    const extent = node.halfX * p.ax + node.halfY * p.ay + node.halfZ * p.az + (node.reachMpc ?? 0);
     if (dist + extent < 0) return -1;
     if (dist - extent < 0) state = 1;
   }
@@ -184,14 +184,18 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   }
 
   private finish() {
-    const { sent, newSpans, anew, selection: { stands = [] } } = this;
+    const { sent, newSpans, newChunks, anew, selection: { stands = [] } } = this;
     if (!sent) return undefined;
     for (const { slot, words, count } of stands) this.show(slot, count, words, !anew && sent.has(slot));
     this.tree.noteSent(sent, this.newWordCount / 12, this.selection.drawnMarks, anew);
     const mask = this.tree.sentMaskFor(sent);
     for (let i = 0; i < newSpans.length; i += 2) {
-      if (newSpans[i]! < STANDS_SLOT) mask[newSpans[i]!] = 1;
-      sent.add(newSpans[i]!);
+      const slot = newSpans[i]!;
+      if (slot < STANDS_SLOT) {
+        mask[slot] = 1;
+        this.tree.noteRows(sent, slot, newChunks[i / 2]!);
+      }
+      sent.add(slot);
     }
     let words: Uint32Array<ArrayBuffer> | undefined;
     let spans: Uint32Array<ArrayBuffer> | undefined;
@@ -199,7 +203,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
       spans = new Uint32Array(this.newSpans);
       words = new Uint32Array(this.newWordCount);
       let offset = 0;
-      for (const chunk of this.newChunks) {
+      for (const chunk of newChunks) {
         words.set(chunk, offset);
         offset += chunk.length;
       }
@@ -287,7 +291,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
     const { sent, sentMask, selection } = this;
     const alreadySent = sentMask !== undefined && sentMask[slot] === 1;
     const cached = alreadySent ? (item.resolved ? item.node.openMarks : item.node.closedMarks) : undefined;
-    const built = cached ?? this.tree.marksFor(item, this.spaceIndex);
+    const built = cached?.spaceIndex === this.spaceIndex ? cached : this.tree.marksFor(item, this.spaceIndex);
     selection.drawnMarks += built.markCount;
     selection.standsFor += built.standsFor;
     selection.chosenCells.push(item);
@@ -311,7 +315,8 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
       return;
     }
 
-    this.show(slot, built.markCount, built.words, alreadySent);
+    const had = cached === built || !this.anew && this.tree.reuseRows(sent, slot, built.words);
+    this.show(slot, built.markCount, built.words, had);
   }
 
   private show(slot: number, count: number, words: Uint32Array, had: boolean) {

@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import { BareChanges } from '../../../../src/session/saving/kept-changes';
+import { succeeded } from '../../../../src/core/result';
+import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
@@ -7,7 +9,7 @@ import { changeLevel } from '../../../../src/session/saving/change-level';
 import type { ProceduralGalaxyParams } from '../../../../src/makers/cosmos/galaxy/types';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { makeGroundTile } from '../../../../src/names/place/ground-tile';
-import { buildSave, openSave, packSave } from '../../../../src/names/saving/write';
+import { buildSave, openSave, packSave, saveToJson } from '../../../../src/names/saving/write';
 import type { StarAt } from '../../../../src/names/place/where';
 import { bareChangeList, ChangeMarks } from '../../../../src/session/saving/changes';
 import type { BareSession } from '../../../../src/session/index';
@@ -162,4 +164,68 @@ it('marks every change of what is in view, lists them with fly-there and undo, a
   expect(bodyOf(travel.stars.system!, bodyId)!.name).not.toBe('Marked World');
   expect(openSave(packSave(buildSave({ changes, moment: session.clock.now })))!.changes.entries()).toHaveLength(2);
   travel.leave();
+});
+
+it('uses a custom universe recipe for the change slot and for exported JSON', async () => {
+  const session = {
+    address: '', obs: { imagined: .4 }, clock: new UniverseClock(), saveOf: () => 0,
+    changesMoved() {},
+  } as unknown as BareSession;
+  const changed = new BareChanges(session, 42);
+  const recipe = { imagined: .4 };
+  const changes = new UniverseChanges({ seed: 42, recipe });
+  const saved = saveToJson(buildSave({ changes, moment: 0n }));
+  expect(changed.store.key).toBe(changes.key);
+  expect(changed.store.key).not.toBe('42');
+  expect(changed.save().imagined).toBe(.4);
+  expect(await changed.open(saved)).toMatchObject({ ok: true, value: { save: { imagined: .4 } } });
+});
+
+it('restores an orbit from exported JSON', async () => {
+  const { session } = makeBareHost();
+  const changed = new BareChanges(Object.assign(session, { obs: {}, saveOf: () => 0, changesMoved() {} }) as unknown as BareSession, 1);
+  Object.assign(session.camera, { mode: 'orbit', azDeg: 29, inclDeg: 30, orbitDistance: 17, panGal: [1, 2, 3] });
+  const saved = saveToJson(changed.save());
+  Object.assign(session.camera, { mode: 'fly', azDeg: 12, orbitDistance: 42, panGal: [0, 0, 0] });
+  await changed.open(saved);
+  expect(session.camera).toMatchObject({ mode: 'orbit', azDeg: 29, inclDeg: 30, orbitDistance: 17, panGal: [1, 2, 3] });
+});
+
+it('opens a changed star in a second galaxy through the session before targeting its body', async () => {
+  const { starA, galaxy } = makeBareHost(), other = KEPT[1]!.at;
+  const visit = vi.fn(async () => ({ stars: { open: vi.fn() }, go: vi.fn(() => true) }));
+  const openAddress = vi.fn(async (_at: string) => succeeded(undefined));
+  const session = { address: keyOf(galaxy), obs: {}, clock: new UniverseClock(), saveOf: () => 0, visit, openAddress };
+  const changed = new BareChanges(session as unknown as BareSession, 1);
+  changed.store.set({ galaxy: other, star: starA, body: 'A1' }, 'name', 'Second galaxy');
+  expect(await changed.flyTo(changed.store.entries()[0]!.key)).toBe(true);
+  expect(openAddress).toHaveBeenCalledWith(keyOf(other));
+  expect(visit).toHaveBeenCalledTimes(1);
+  expect(openAddress.mock.invocationCallOrder[0]).toBeLessThan(visit.mock.invocationCallOrder[0]!);
+});
+
+it('keeps fractional ground-frame offsets in an exported view', async () => {
+  const { session, travel, starA } = makeBareHost();
+  const host = Object.assign(session, {
+    obs: {}, saveOf: () => 0, travel, visit: async () => travel, changesMoved() {},
+  }) as unknown as BareSession;
+  travel.stars.open({ ...starA, mass: 1, star: true });
+  const planet = travel.targets.find(body => !!travel.ground(body.id))!;
+  expect(travel.go(planet.id)).toBe(true);
+  const frame = travel.ground(planet.id)!;
+  const offset: [number, number, number] = [12.0000001, 38.0000002, 74.0000003], cell: [number, number, number] = [0, 0, 0];
+  session.camera.place = { at: { frame, offset, cell }, flyPos: [...session.camera.flyPos!] };
+  const changed = new BareChanges(host, 1), saved = changed.save();
+  expect(saved.view?.camera).toMatchObject({ frame: frame.id, offset, cell });
+  session.camera.place = undefined;
+  expect((await changed.open(saveToJson(saved))).ok).toBe(true);
+  expect(cameraPlace(session.camera, travel.flightFrames())).toMatchObject({ frame: { id: frame.id }, offset, cell });
+  expect(travel.target).toBe(planet.id);
+});
+
+it('assigns a distinct unsaved slot to a zero-valued law', () => {
+  const session = { obs: { planets: 0 }, clock: new UniverseClock(), saveOf: () => 0 } as unknown as BareSession;
+  const changed = new BareChanges(session, 42);
+  expect(changed.store.key).not.toBe('42');
+  expect(changed.save().planets).toBe(0);
 });

@@ -5,7 +5,8 @@ import { cameraEye, cameraPlace, cameraRotationMatrix, computeAdaptiveNearClipHr
 import { convert, type Frame } from '../../core/physics/frames/coordinates';
 import { commonIn, KINDS, NONE, oldestStar, sameLaws, share, specIn, withLife, type Common } from '../../universe/common';
 import { origins, type Law, type Origin } from '../../universe/web/origins';
-import { lawsAt, nowIn } from '../../universe/time/now';
+import { elapsedGyr, lawsAt, litNowAt, type DarkTime } from '../../universe/time/now';
+import { succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, placeOf, type StarPlace } from '../../universe/address/index';
 import { seedOf as universeSeed } from '../../core/random/universe';
 import { compareStars, isCrowd } from '../../names/place/where';
@@ -19,7 +20,7 @@ import type { Edits } from '../../universe/systems/edit';
 import { applySystem, editSystem } from '../../names/change/system';
 import type { UniverseChanges } from '../../names/change/updates';
 import { systemOf } from '../../engine/run/worlds/work';
-import type { Moment } from '../../universe/time/clock';
+import { validMoment, type Moment } from '../../universe/time/clock';
 import { places } from '../../universe/systems/orbits/orbit';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
 import { isSun } from '../../universe/systems/stars/suns';
@@ -48,6 +49,7 @@ export interface SavedSystem extends Spec {
   star?: boolean;
   bent?: Bent;
   imagined?: Share;
+  observedAt?: string;
 }
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -61,7 +63,7 @@ export function readSystem(x: unknown): SavedSystem | null {
   const bent = s.bent === undefined ? undefined : readBent(s.bent);
   if (bent === null) return null;
   if (s.in !== undefined && !isPlace(s.in)) return null;
-  return { ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
+  return { ...validMoment(s.observedAt) && { observedAt: s.observedAt }, ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}) };
 }
 export const seedSystem = (saved: SavedSystem, how: Common) => systemOf(saved.star ? specIn(saved, how) : saved);
 export interface Visit {
@@ -107,26 +109,31 @@ export class StarSystemHost {
     return elements ? { ...saved, elements } : saved;
   }
   open(saved: SavedSystem): void {
-    saved = this.withElements(saved);
-    this.make(saved); this.most = saved.most ?? MOST;
-    this.openAddress = this.addressOf(saved);
-    this.saved = saved; this.key = ''; this.all.balls = [];
-    this.build();
+    this.openAddress = null;
+    const now = this.session.clock.now;
+    this.saved = saved.observedAt !== undefined || now === 0n ? saved : { ...saved, observedAt: String(now) };
+    this.most = saved.most ?? MOST;
+    this.made = null; this.key = ''; this.all.balls = [];
+    this.update();
   }
   get edits(): Edits { return !this.plain && this.openAddress && this.session.changes.systemEdits(this.openAddress.galaxy, this.openAddress.star) || {}; }
   get address() { return this.openAddress; }
   private plain = false;
-  asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.saved) this.build(); } }
+  asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.system) this.build(); } }
   close(): void {
     if (!this.saved) return;
     this.saved = this.system = this.made = this.frame = this.scene = this.openAddress = null; this.shown = false; this.plain = false; this.key = '';
     this.session.setBodies(null);
   }
   private how: Common = NONE;
-  private make(saved: SavedSystem): void { this.how = this.common; this.made = seedSystem(saved, this.how); }
-  private get common(): Common { const base = commonIn(this.session.obs), how = lawsAt(base, nowIn(base, this.session.clock.now)), own = share(this.saved?.imagined); return own > how.imagined ? { ...how, imagined: own } : how; }
+  private common(): Result<Common, DarkTime> {
+    const base = commonIn(this.session.obs), epoch = litNowAt(base, this.session.clock.now);
+    if (!epoch.ok) return epoch;
+    const how = lawsAt(base, epoch.value), own = share(this.saved?.imagined);
+    return succeeded(own > how.imagined ? { ...how, imagined: own } : how);
+  }
   private build(): void {
-    this.all.balls = []; this.how = this.common;
+    this.all.balls = [];
     const at = this.openAddress!, next = this.plain ? this.made! : applySystem(this.session.changes, at.galaxy, at.star, this.made!).system;
     this.system = withLife(next, this.how);
     this.frame = systemFrame(this.system, this.session.flightFrames().scene, this.saved!.at);
@@ -134,7 +141,7 @@ export class StarSystemHost {
     this.key = ''; this.update();
   }
   private built = '';
-  refresh(): void { if (this.saved) this.build(); }
+  refresh(): void { if (this.system) this.build(); }
   edit(changes: Record<string, number | string | undefined>, drag = false): void {
     if (!this.openAddress) return;
     this.plain = false;
@@ -146,8 +153,27 @@ export class StarSystemHost {
   setMost(n: number): void { this.most = Math.min(MOST_EVER, Math.max(2, Math.round(n))); if (this.saved) this.saved.most = this.most; this.key = ''; this.update(); }
 
   update(): void {
-    if (!this.system || !this.frame) return;
-    const how = this.common, other = !sameLaws(how, this.how); if (other || KINDS.some(k => how[k] !== this.how[k])) { if (other) this.make(this.saved!); this.build(); return; }
+    if (!this.saved) return;
+    const common = this.common();
+    const time = this.session.clock.now, observed = BigInt(this.saved.observedAt ?? '0');
+    if (!common.ok || this.saved.age + elapsedGyr(time - observed) <= 0) {
+      const shown = !!this.frame;
+      this.system = this.made = this.frame = this.scene = this.openAddress = null;
+      this.shown = false;
+      if (shown) this.session.setBodies(null);
+      return;
+    }
+    const how = common.value, other = !sameLaws(how, this.how);
+    if (!this.made || other || KINDS.some(k => how[k] !== this.how[k])) {
+      if (!this.made) {
+        this.saved = this.withElements(this.saved);
+        this.openAddress = this.addressOf(this.saved);
+      }
+      if (!this.made || other) this.made = seedSystem(this.saved, how);
+      this.how = how;
+      this.build();
+      return;
+    }
     if (this.built !== this.session.changes.key + this.session.changes.version) { this.build(); return; }
     const { camera, clock } = this.session, eye = this.eye(), key = JSON.stringify([String(clock.now), eye, this.most, cameraFocalPx(camera), camera.flyQuat, camera.mode]);
     if (key === this.key) return;
@@ -187,6 +213,7 @@ export class StarSystemHost {
   ball(id: string): Sphere | undefined { return this.balls()?.find(b => b.id === id); }
 
   starAt(px: number, py: number, reach = 12, crowd = Infinity): HeldStar | null {
+    if (!this.common().ok) return null;
     const c = this.session.camera, e = cameraEye(c), r = cameraRotationMatrix(c), f = cameraFocalPx(c) * (c.digitalZoom ?? 1); let best: HeldStar | null = null, most = 0; const rivals: number[] = [];
     for (const block of this.session.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
       const x = block[o]! - e[0]!, y = block[o + 1]! - e[1]!, z = block[o + 2]! - e[2]!, w = -(r[6]! * x + r[7]! * y + r[8]! * z);
@@ -214,7 +241,9 @@ export class StarSystemHost {
     return out;
   }
   private *shiningAt(stars: Iterable<{ star: HeldStar }>): Generator<StarAt> {
-    const galaxy = this.galaxy, oldest = oldestStar(this.common);
+    const how = this.common();
+    if (!how.ok) return;
+    const galaxy = this.galaxy, oldest = oldestStar(how.value);
     for (const { star } of stars) {
       const s = starOf(galaxy, this.ctx, star); if (s.light > 0) yield s;
       const d = deadBeside(galaxy, s, oldest, this.ctx); if (d?.light) yield d;
@@ -235,7 +264,7 @@ export class StarSystemHost {
   origins(law: Law, at: readonly number[], reachPc: number, agoS: number): Origin[] { const pc = 1000 * galaxyScale(this.session.params); return origins(this.galaxy, law, [at[0]! * pc, at[1]! * pc, at[2]! * pc], reachPc, this.session.clock.now, agoS, commonIn(this.session.obs)); }
   private found: { saved: SavedSystem; place: StarPlace | null } | null = null;
   get star(): StarAt | undefined {
-    const s = this.saved; if (!s?.star || !s.light) return undefined;
+    const s = this.saved; if (!this.system || !s?.star || !s.light) return undefined;
     if (this.found?.saved !== s) this.found = { saved: s, place: s.in ?? placeOf(this.galaxy, s.seed, s.at) };
     const { place } = this.found; return { seed: s.seed, at: s.at, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.crowd !== undefined ? { crowd: s.crowd } : {}), ...(s.dead ? { dead: s.dead } : {}), ...(place ? { in: place } : {}) };
   }

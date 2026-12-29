@@ -52,3 +52,10 @@ it('explains missing downloads and damaged first sky headers', async () => {
     expect(await firstSky()).toMatchObject({ ok: false, error: { kind: 'response', status: 404 } });
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('picks the requested starting place even for the usual seed', async () => {
+  const usual = await openAddress({ seed: 1, at: null });
+  const barred = await openAddress({ seed: 1, at: null, start: 'barred' });
+  expect(usual.ok && barred.ok).toBe(true);
+  if (usual.ok && barred.ok) expect(barred.value.opened.address).not.toBe(usual.value.opened.address);
+});

@@ -24,7 +24,9 @@ import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from
 import { family, memberAt, momentAt, orbit, type Member, type Moment } from './members';
 import { release } from '../kernels';
 import { massOfRung } from '../web/peaks';
-import { standShares, standsPerOctant, tileMpc } from '../web/stands';
+import { standShares, standsPerOctant, tileMpc, type Stood } from '../web/stands';
+import { galaxiesOf, type GalaxyCauses } from '../census/causes';
+import { TODAY, type Now } from '../time/now';
 import { FINEST, Web } from '../web/tree';
 
 const cosmos = defaultCosmology();
@@ -86,16 +88,22 @@ const SLACK_MPC = 0.25, TURN_RAD = 0.05;
 
 export interface Options { seed?: number; causes?: Path['causes'];   hostRoom?: number; fieldRoom?: number }
 
+export function catalogueKey(seed: number, causes?: GalaxyCauses): string {
+  const laws = causes && galaxiesOf(causes);
+  return laws ? seed + '/' + JSON.stringify(laws) : String(seed);
+}
+
 export class Sky implements Catalogue {
   readonly cosmology = COSMOLOGY;
   readonly web: Web;
+  readonly key: string;
   readonly tiles = new Map<string, HostTile>();
   readonly families = new Map<HostTile, Map<number, Family>>();
   private hostBytes = 0; private litBytes = 0;
   private changes = new Map<string, Edit>();
   private readonly seed: number; private readonly room: number;
   private missing = 0;
-  constructor(private readonly o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
+  constructor(private readonly o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); this.key = catalogueKey(this.seed, o.causes); }
 
   knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): Result<HostTile, CellFault> {
@@ -382,7 +390,8 @@ export class Sky implements Catalogue {
     const rows = this.candidates(g, null, {}, least, true, 0, cell);
     if (!cell) return this.finish(rows, g, null);
   }
-  tileRows({ level, cell }: LatticeCell): FarEntries {
+  tileRows({ level, cell }: LatticeCell, now: Now = TODAY): FarEntries {
+    const clock = { ...NOW, etaNow: now.eta };
     this.trim();
     const x: Vec3 = [0, 0, 0], found: Found[] = [], made = this.web.made;
     const least = webFloor(level), below = level > COARSEST ? webFloor(level - 1) : Infinity;
@@ -393,7 +402,7 @@ export class Sky implements Catalogue {
       for (let i = 0; i < t.count; i++) {
         if (pow10(t.logM[i]!) < least) break;
         if (cell.some((c, a) => Math.floor(t.lattice[3 * i + a]! * down / TILE) !== c)) continue;
-        const m = this.seen(t, i, NOW, x);
+        const m = this.seen(t, i, clock, x);
         if (!m) continue;
         const eta = snapOf(m);
         for (const l of this.light(t, i, m, eta, least)) {
@@ -403,16 +412,22 @@ export class Sky implements Catalogue {
       }
     }
     if (this.web.made > made) release();
-    return this.finish(found, { from: [0, 0, 0], axis: [0, 0, 1], cos: -1, near: 0, far: Infinity, clock: NOW, aCam: 1 }, null);
+    return this.finish(found, { from: [0, 0, 0], axis: [0, 0, 1], cos: -1, near: 0, far: Infinity, clock, aCam: now.a }, null);
   }
-  tileStands({ level, cell }: LatticeCell): Float32Array<ArrayBuffer> {
+  tileStands({ level, cell }: LatticeCell, now: Now = TODAY): Float32Array<ArrayBuffer> {
     const each = standsPerOctant(level), out = new Float32Array(24 * each), law = level >= FINEST;
     if (!each) return out;
     const down = two(Math.max(0, level - FINEST)), k = this.web.knot(Math.min(level, FINEST), cell.map(c => Math.floor(c / down)) as Vec3);
     const field = law ? k.calm : k.total, cells = TILE / down / (law ? 2 : 1), wide = tileMpc(level);
+    const epoch = momentOf(now.eta), second = growth2At(epoch) - D2_NOW;
+    const tideScale = spacing(law ? FINEST - 1 : level) / spacing(Math.min(k.level, TIDE));
     for (let octant = 0, at = 0; octant < 8; octant++) for (let n = 0; n < each; n++, at += 3) {
       const share = standShares(this.seed, { level, cell }, octant, n), [x, y, z] = share.map((v, a) => (v + cell[a]!) * cells) as Vec3;
-      for (let a = 0; a < 3; a++) out[at + a] = share[a]! * wide + sample(field, a + 1, x, y, z);
+      for (let a = 0; a < 3; a++) {
+        const pull = sample(field, a + 1, x, y, z), atToday = share[a]! * wide + pull;
+        out[at + a] = now.eta === TODAY.eta ? atToday
+          : atToday + pull * (epoch.D - 1) + second * sample(k.tide, a, x * tideScale, y * tideScale, z * tideScale);
+      }
     }
     return out;
   }
@@ -511,6 +526,11 @@ export class Sky implements Catalogue {
   }
   private census?: SkyMean;
   private get sky() { return this.census ??= new SkyMean(this.o.causes); }
+  standPopulation(now: Now): readonly Stood[] | undefined {
+    if (now.eta === TODAY.eta && !this.o.causes) return undefined;
+    const floors = Array.from({ length: DEEPEST + 1 }, (_, level) => webFloor(level));
+    return this.sky.stands(momentOf(now.eta), this.seed, floors);
+  }
   sampleAt(k: number) { return this.sky.sampleAt(k, this.seed); }
   mean(cut: Cut, distance?: number) { return this.sky.mean(cut, this.seed, distance); }
 

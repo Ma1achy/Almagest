@@ -16,7 +16,9 @@ export type { ChangeOp, ChangeRecord, ChangeValue, UnplacedChange } from './reco
 
 export const MOST_STEPS = 200;
 export function universeKey(seed: number, recipe: Settings = {}): string {
-  const how = Object.entries(commonIn(recipe)).filter(([, v]) => v).sort(([a], [b]) => a < b ? -1 : 1);
+  const settings: Settings = {};
+  setCommon(settings, commonIn(recipe));
+  const how = Object.entries(settings).sort(([a], [b]) => a < b ? -1 : 1);
   return how.length ? `${seed}|${JSON.stringify(how)}` : String(seed);
 }
 export const saveKey = (save: number): string => `save:${save}`;

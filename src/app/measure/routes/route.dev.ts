@@ -1,3 +1,4 @@
+import { noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, succeeded } from '../../../core/result';
 import { unit } from '../../../engine/simulate/solid/geometry/vec';
 import { universeFrame } from '../../../core/physics/frames/coordinates';
@@ -121,7 +122,8 @@ export async function bench({ session, request: { live, args, flags, seed, how }
     clock.now = instant;
     for (const key of Object.keys(camera) as (keyof typeof camera)[]) if (!(key in start)) delete camera[key];
     Object.assign(camera, start);
-    await visitEye(session, saved);
+    const restored = await visitEye(session, saved);
+    if (!restored.ok) noteFault(restored.error.message);
     session.uncapped = capped;
     session.markDirty();
   }

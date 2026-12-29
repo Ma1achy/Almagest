@@ -4,7 +4,7 @@ import * as det from '../../core/math/det';
 import { discTransmission, GAS_TO_DISC } from './attenuation';
 import { FURTHEST_GYR } from '../time/limit';
 import { defaultCosmology } from '../../core/physics/cosmology';
-import type { GalaxyCauses } from '../common';
+import type { GalaxyCauses } from './causes';
 import { coldGas, h2DepleteGyr } from './gas';
 import { child, poisson, flicker, normal, uniform, wave, type Name } from './chance';
 import { BAND_NAMES, lightSince, METALS, BAND_COUNT, METALLICITY_COUNT, REDDENING, type Band } from './starlight';

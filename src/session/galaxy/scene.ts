@@ -1,3 +1,4 @@
+import { TODAY, TODAY_COSMIC_GYR } from '../../universe/time/now';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { isCellIndex } from '../../universe/rows';
 import { COARSEST } from '../../universe/address/field';
@@ -17,9 +18,13 @@ export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['
   q.qualityTier = tier; q.nStellar = b.nStellarMacro; q.nDustEmit = q.dust > 0.01 ? b.nDustMacro : 0;
   return q;
 }
-export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = defaultCosmology().etaNowMpc) => {
+export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = TODAY.eta) => {
   const params = tiered(drawnParams(g, undefined, seed), tier);
-  if (eta !== defaultCosmology().etaNowMpc) params.stellarTimeMyr = (defaultCosmology().ageGyr(defaultCosmology().redshiftAtEtaMpc(eta)) - defaultCosmology().ageGyr(0)) * 1000;
+  if (eta !== TODAY.eta) {
+    const cosmos = defaultCosmology();
+    params.stellarTimeMyr = (cosmos.ageGyr(cosmos.redshiftAtEtaMpc(eta)) - TODAY_COSMIC_GYR) * 1000;
+    params.catalogueClock = true;
+  }
   return params;
 };
 export function catalogueAddress(key: string): Result<Address, { kind: 'not a galaxy of the catalogue'; key: string }> {
