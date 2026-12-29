@@ -5,7 +5,7 @@
 import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../makers/alien/systems';
 import { alienCamera, alienWorld } from '../makers/alien/worlds';
 import { ATLAS } from '../guide/atlas';
-import { auroraWorlds } from '../kinds/aurora/planet-views';
+import { AURORA_WORLDS } from '../kinds/aurora/scenes';
 import { mat3ToQuat, type CameraState } from '../core/camera';
 import { PC_PER_KM, childFrame, convert, convertVector } from '../core/frames';
 import { inFrame, standing } from '../engine/stand';
@@ -23,8 +23,9 @@ import { isFungi, isLiving, type Maker } from '../makers/ground/makers';
 import { direction } from '../core/cube';
 import type { V3 } from '../core/sunlight';
 import { type Planet, WORLDS } from '../kinds/planet/living/record';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../engine/body/scene';
-import { moonBefore } from '../engine/body/eclipse';
+import { livingSphere } from '../kinds/planet/living/scenes';
+import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../engine/body/scene';
+import { moonBefore } from '../engine/body/many-suns';
 import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../makers/galaxy/milky-way';
 import { flightFrames, sceneFrame } from '../universe/scene-frames';
 import type { Moment } from '../universe/clock';
@@ -122,7 +123,7 @@ export const NAMED: readonly Named[] = [
     ...FUNGI_IDS.map(m => place(m.startsWith('m-') ? 'green' : 'fungi', m, async () => {}, m.slice(2))),
     ...SMALL_IDS.map((m): Named => { const p = place('small', m, async () => {}, m.slice(2)); return { ...p, name: `Small animals: ${m.slice(2).replaceAll('-', ' ')}`, make: t => ({ ...p.make(t), seenIn: 'eye' }) }; }),
     ...Object.entries(EFFECTS).map(([n, e]) => effect(n, e)),
-    ...auroraWorlds(WORLDS),
+    ...AURORA_WORLDS,
     { id: UNDER_CRESCENT.id, name: UNDER_CRESCENT.name, soon: async () => {}, make: crescentWood, up: upOver, camera: (s, k) => placeCamera(s, UNDER_CRESCENT.on, k, undefined, floorOf(keptOf(UNDER_CRESCENT.on))) },
   ] satisfies Named[]).map((n): Named => ({ ...n, make: t => ({ seenIn: 'eye', ...n.make(t) }) })),
   ...ATLAS.map((a): Named => ({ ...a, soon: async () => {}, up: () => [0, 0, 1] })),

@@ -9,20 +9,18 @@ import { AirBuffer } from '../body/air-buffer';
 import type { FumeNow } from '../body/fume';
 import { fumesNow } from './fume';
 import { type Group, lampRows, lampsOf, viewed } from './lamps';
-import { carriedLamps } from '../light/carried-lamps';
-import type { Torch } from '../../core/torch';
+import { type Torch, carriedLamps } from '../light/carried-lamps';
 import { inLamp, lampTexel, type LampView } from '../light/lamp-view';
 import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../body/body-frame';
+import type { Bands, BodyFrame } from '../body/frame';
 import { airFor } from '../body/air-for';
 import type { BodyPass } from '../body/pass';
 import type { BodyScene } from '../body/scene';
 import { carriedGround, nearGrounds } from './near-grounds';
 import { retire } from '../gpu/retired';
 import { Builds } from '../builds';
-import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange, asPoint } from '../choose';
+import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange } from '../choose';
 import type { Fields } from '../fields/index';
 import { LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
@@ -35,17 +33,15 @@ import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
 import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
-import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, pictureCorners, sizeOf } from './draws';
-import type { Draw } from './draw';
+import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, pictureCorners, sizeOf, type Draw } from './draws';
 import { around, boxOf, cut, headOf, worldOf, type Box, type SoilAt } from './frame';
 import { HEAD } from './head';
 import { POOL_MOST_WORDS } from './pool';
 import { Visible, packLevels } from './visible';
 import { LEVEL_ROWS, Pipes } from './pipes';
 import { Planes, type Layer } from './planes';
-import { Points, whiteOf, type Far } from './points';
-import { Residents } from './residents';
-import type { Resident } from './resident';
+import { Points, asPoint, whiteOf, type Far } from './points';
+import { Residents, type Resident } from './residents';
 
 /** Most that made meshes may bring to the graphics card in one frame, bytes; for builds, ms. */
 const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
@@ -208,7 +204,7 @@ export class ItemHost {
     if (sun || lamps.length) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time || d.seen.entry.kind.joints || d.seen.entry.item.place.way)) ? String(scene.time) : '', bare, lamps);
 
     this.touching = !!sun && this.casters.some(c => c.length) ? pipes.touch : null;
-    const panes = this.draws.some(x => x.seen.entry.kind.gpu!.panes || x.seen.entry.kind.gpu!.gloss);
+    const panes = this.draws.some(x => x.seen.entry.kind.gpu.panes || x.seen.entry.kind.gpu.gloss);
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height || panes && !this.planes.panes) {
       if (this.planes) retire(this.device, ...this.planes.all());
       this.planes = new Planes(this.device, this.body.light.width, this.body.light.height, panes);

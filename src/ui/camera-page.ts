@@ -1,6 +1,9 @@
-import { noteFault } from '../core/spawn';
+/**
+ * The camera in the hand: the viewfinder, a short column of what is set, and one slider for the value that is lit. While a slider is held all
+ * else leaves the picture. Behind Menu a grid of the settings that matter, and the groups with all of them. It comes with the engine.
+ */
 import { currentGraph } from '../engine/camera/graph/observe';
-import type { WhiteTorch } from '../core/torch';
+import type { WhiteTorch } from '../engine/light/carried-lamps';
 import { TORCH } from '../engine/export';
 import { ChoosePage } from './choose-page';
 import { OwnCameras } from './own-cameras';
@@ -8,7 +11,6 @@ import { CameraValues, plainStrip, type Metered, type Turn, type ValueId } from 
 import type { Digicam, Dir, Duty, Page } from './digicam';
 import type { Icon } from './dots';
 import { ROW, room, type Frame, type Laid } from './paint';
-import { WHEEL } from './form';
 import { rowOf, textOf, type Row } from './rows';
 import { grouped } from './say';
 import type { Control, Value } from './schema';
@@ -16,8 +18,10 @@ import { BLACK, FAINT, GREEN, GREY, WHITE, fit, measure, type Box, type Dots } f
 import { strip } from './strip';
 
 const WEAR = ['filmDust', 'filmHair', 'filmScratches'];
+/** One line of the column, one cell of the menu. */
 interface Line { id: string; icon?: Icon; name: string; text: string; auto?: boolean; tail?: string; turn?: Turn; run?: () => void; step?: (d: number) => void }
 const COLS = 4;
+/** What a group begins with; the rest stands behind All. */
 const FIRST: Record<string, readonly string[]> = {
   Exposure: ['program', 'meteringMode', 'filmIndex', 'filmTracking', 'stackCount', 'filmLong', 'alexaLong', 'cineFrame'],
   Lens: ['slot-lens', 'slot-body', 'imaxLens', 'focalLength_mm', 'filmAperture', 'apertureDiameterM', 'zoomLens', 'digitalZoom', 'unlockOptics', 'motionBlurStrength'],
@@ -30,20 +34,22 @@ export class CameraPage {
   readonly values: CameraValues;
   readonly mine: OwnCameras;
   readonly list: ChoosePage;
+  /** The value in the hand: since when nothing else is shown, and what the meter said before. */
   private held: { id: string; before: Metered | null; drag: boolean } | null = null;
   private pressed = { id: '', at: -1e9, share: 0 };
   private helps = { histogram: false, grid: false };
-  private light: { bins: number[]; at: number; asked: boolean } = { bins: [], at: -1e9, asked: false };
+  /** How much of the picture is dark to bright, in 24 steps. */ private light: { bins: number[]; at: number; asked: boolean } = { bins: [], at: -1e9, asked: false };
   constructor(private readonly m: Digicam) {
     this.mine = new OwnCameras(m.out.store); this.values = new CameraValues(m.engine!, this.mine); this.list = new ChoosePage(m, this); m.camRow = 1;
-    try { Object.assign(this.helps, (JSON.parse(m.out.store?.getItem(KEPT) ?? '{}') as { helps?: object }).helps); } catch (e) { noteFault('The camera page\'s settings could not be read', String(e)); }
+    try { Object.assign(this.helps, (JSON.parse(m.out.store?.getItem(KEPT) ?? '{}') as { helps?: object }).helps); } catch { /* none of them */ }
   }
-  get open() { return false; }
+  /** The choice used to stand beside the column; it has a page of its own. */ get open() { return false; }
   metered(x: Metered | null) { const was = this.values.metered; this.values.metered = x; if (JSON.stringify(was) !== JSON.stringify(x)) this.m.touch(); }
-  alone(_f: Frame) { const m = this.m; return m.awake && !!this.held && (m.mode === 'camera' && !m.page || m.page?.id === 'quick' || m.page?.id === 'gear'); }
-  byTouch(f: Frame) { const m = this.m; return m.hand === 'touch' && m.mode === 'camera' && m.awake && !m.page && !m.measure && f.form !== 'wide'; }
-  ownFoot(f: Frame) { const id = this.m.page?.id; return this.m.hand === 'touch' && f.form !== 'wide' && (id === 'quick' || id === 'films' || id === 'devices'); }
+  /** Whether wheel and bottom line leave the picture to the slider that is held. */ alone(_f: Frame) { const m = this.m; return m.awake && !!this.held && (m.mode === 'camera' && !m.page || m.page?.id === 'quick' || m.page?.id === 'gear'); }
+  /** Held in the hand and used with a finger: no wheel and no line of words here, but a button to press. */ byTouch(f: Frame) { const m = this.m; return m.hand === 'touch' && m.mode === 'camera' && m.awake && !m.page && !m.measure && f.form !== 'wide'; }
+  /** The menu and the sheet of pictures take the room of the wheel. */ ownFoot(f: Frame) { const id = this.m.page?.id; return this.m.hand === 'touch' && f.form !== 'wide' && (id === 'quick' || id === 'films' || id === 'devices'); }
 
+  // ---------------------------------------------------------------- what stands there
 
   private device(): Line { const m = this.m, e = m.engine!, S = e.session, film = e.film.onFilm(S), n = this.values.changed().length; return { id: 'device', icon: 'small-body', name: 'Camera', text: S.obs.ownCamera ? S.obs.ownCamera.slice(0, 40) : film ? e.film.partName(S, 'body').replace(/ (·|\().*$/, '') : e.film.deviceInUse(S), tail: n ? 'Changed' : undefined, run: () => this.choose('devices') }; }
   private part(slot: 'lens' | 'stock', name: string, icon: Icon): Line { const m = this.m, e = m.engine!; return { id: 'slot-' + slot, icon, name, text: e.film.partName(e.session, slot).replace(/^(Kodak|Fujifilm|Canon) /, '').replace(/ ?ƒ.*$/, ''), run: () => slot === 'stock' ? this.choose('films') : this.choose('parts', slot) }; }
@@ -52,14 +58,17 @@ export class CameraPage {
   private choose(id: 'devices' | 'films' | 'parts', slot?: string) {
     const m = this.m; m.open(id, slot ? { slot } : {}, !!m.page); this.list.follow(); if (!this.list.on) m.page!.row = Math.max(0, m.rows().findIndex(r => r.lit)); m.touch();
   }
+  /** The column. */
   lines(): Line[] {
     const m = this.m, e = m.engine!, S = e.session, film = e.film.onFilm(S), some = (...l: (Line | null)[]) => l.filter((x): x is Line => !!x), v = (id: ValueId) => this.value(id), drawn = m.drawing!.line().map((r): Line => ({ id: r.id, icon: 'small-film', name: r.name, text: r.text ?? '', run: r.run }));
     const body = film ? some(v('focal'), v('aperture'), v('time'), this.part('stock', 'Film', 'small-film'), v('exposure')) : some(v('focal'), v('aperture'), v('focal') ? null : this.filters(), v('time'), v('iso'), v('iso') ? null : v('stack'), v('exposure'), v('zoom'));
     return [this.device(), ...body, ...drawn, { id: 'all', name: 'Menu', text: 'Menu', run: () => m.open('quick', { row: 0 }) }];
   }
+  /** For whoever reads the column as rows. */
   rows(): Row[] { return this.lines().map(l => ({ id: l.id, name: l.name, text: l.text, run: l.run, share: l.turn?.share, step: l.turn?.step, set: l.turn?.set })); }
   get at() { return this.m.camRow % this.lines().length; }
   get now(): Row | undefined { return this.rows()[this.at]; }
+  /** The menu: a dozen settings, and the groups. */
   cells(): Line[] {
     const m = this.m, e = m.engine!, S = e.session, film = e.film.onFilm(S), v = (id: ValueId) => this.value(id), row = (r: Row | undefined, icon: Icon): Line | null => r ? { id: r.id, icon, name: r.name, text: r.text ?? '', step: r.step && (d => r.step!(d)) } : null;
     const lamp = this.lamp()[0], tracking = m.from(['filmTracking'])[0], drawn = m.from(['drawn'])[0];
@@ -67,11 +76,14 @@ export class CameraPage {
     return [this.device(), kept, film ? this.part('lens', 'Lens', 'small-lens') : this.filters(), film ? this.part('stock', 'Film', 'small-film') : null, row(m.programRow(), 'small-mode'), v('focal'), v('aperture'), v('time'), v('iso'), v('exposure'), v('white'),
       row(m.from(['meteringMode'])[0], 'small-meter'), row(lamp, 'small-lamp'), v('stack'), v('zoom'), row(tracking, 'small-turn'), row(drawn, 'small-film')].filter((x): x is Line => !!x).slice(0, 16);
   }
+  /** The lines of the menu for the page: the cells, then the groups. */
   menuRows(): Row[] { return [...this.cells().map((l): Row => ({ id: 'cell-' + l.id, name: l.name, text: l.text, run: () => this.use(l) })), ...this.groups().map((g, i): Row => ({ id: 'group-' + g, name: g, run: () => this.m.open('gear', { tab: i }, true) }))]; }
   private use(l: Line) { const p = this.m.page!; if (l.turn) p.more = !p.more; else if (l.run) l.run(); else l.step?.(1); }
 
+  // ---------------------------------------------------------------- the groups
 
   groups(): string[] { const e = this.m.engine!, film = e.film.onFilm(e.session); return ['Exposure', 'Lens', film ? 'Film' : 'Sensor', 'Look', 'Bands', ...this.lamp().length ? ['Lamps'] : [], 'Helps'].filter(g => this.all(g).length); }
+  /** Every line of a group. */
   private all(group: string): Row[] {
     const m = this.m, e = m.engine!, S = e.session, film = e.film.onFilm(S), of = (test: (c: Control) => boolean) => e.controls.filter(c => test(c) && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, m.edits)), stage = (...names: string[]) => of(c => c.tab === 'observation' && names.includes(c.section));
     const slot = (s: 'lens' | 'body' | 'stock' | 'reader', name: string): Row[] => film ? [{ id: 'slot-' + s, name, text: e.film.partName(S, s), run: () => { if (s === 'stock') this.choose('films'); else m.open('parts', { slot: s }, true); }, does: 'List' }] : [];
@@ -92,6 +104,7 @@ export class CameraPage {
     if (few.length >= all.length - 1) return all;
     return [...p.more ? [...few, ...all.filter(r => !few.includes(r))] : few, { id: 'all-of', name: p.more ? 'Fewer' : 'All', text: p.more ? undefined : String(all.length), run: () => { p.more = !p.more; if (!p.more) p.row = 0; this.m.touch(); }, does: p.more ? 'Fewer' : 'All' }];
   }
+  /** What was changed of the preset, and the way to keep it: a name, back to the preset, and each value with what it was. */
   own(): Row[] {
     const m = this.m, e = m.engine!, S = e.session, off = this.values.changed(), known = this.mine.of(S.obs.ownCamera), name = known?.name ?? this.mine.fresh(this.device().text), p = this.values.preset();
     const save = (n: string) => { const c = m.out.small?.() as HTMLCanvasElement | undefined, ok = this.mine.save(S, n, c?.toDataURL?.('image/jpeg', .8)); m.sound(ok ? 'saved' : 'no'); m.tell(ok ? 'Camera kept' : 'Not kept on this device', ok ? 'green' : 'amber'); e.changed(); m.closePage(); m.touch(); return true; };
@@ -105,6 +118,7 @@ export class CameraPage {
     }
     return rows;
   }
+  /** All as the preset, or the own camera, has it. */
   private back() { const e = this.m.engine!, S = e.session, own = this.mine.of(S.obs.ownCamera), chosen = S.obs.lookChosen; if (own) this.mine.use(S, own); else { e.film.useDevice(S, currentGraph(S.obs).device); S.obs.lookChosen = chosen; } S.customBands = [...S.obs.bandIds]; }
   /** The first of the films: none of them, each scene in its own. */
   automatic(): Row {
@@ -120,20 +134,24 @@ export class CameraPage {
     return [{ id: 'torch', name: 'Flashlight', text: t ? 'On' : 'Off', step: flip, run: flip, does: t ? 'Off' : 'On' },
       ...t ? [...white ? [line('lumens', 'Brightness', grouped(white.lumens) + ' lm', true, .05)] : [], line('degrees', 'Width', t.degrees + '°', false, .04), { id: 'torch-colour', name: 'Bulb', text: !white ? 'Infrared' : white.kelvin < 4000 ? 'Warm' : 'White', step: other, run: other, does: '' } as Row] : []];
   }
+  /** Dust, hair and scratches together; each has its own line behind All. */
   private wear(): Row[] {
     const m = this.m, e = m.engine!, all = WEAR.map(id => e.control(id)).filter(c => c && (c.visibleWhen?.() ?? true)); if (all.length < WEAR.length) return [];
     const now = all.reduce((s, c) => s + Number(c!.read!()), 0) / all.length, put = (v: number) => { const to = Math.round(20 * Math.min(1, Math.max(0, v))) / 20; e.history.edit(() => { for (const c of all) c!.write!(to); }); e.changed(); m.touch(); };
     return [{ id: 'wear', name: 'Wear', text: Math.round(100 * now) + ' %', share: now, step: d => put(now + d * .05), set: put }];
   }
-  private keep() { try { this.m.out.store?.setItem(KEPT, JSON.stringify({ helps: this.helps })); } catch (e) { noteFault('The camera page\'s settings could not be kept', String(e)); } }
+  private keep() { try { this.m.out.store?.setItem(KEPT, JSON.stringify({ helps: this.helps })); } catch { /* for this visit */ } }
 
+  // ---------------------------------------------------------------- the hands
 
   private hold(id: string, drag: boolean, ms = 0) {
     const m = this.m; if (this.held?.id !== id) this.held = { id, before: this.values.metered, drag }; this.held.drag = drag;
     m.later('camera-hold', drag ? 60_000 : ms, () => { this.held = null; }); m.touch();
   }
+  /** By a key, a button or the wheel of a mouse: to the next stop. */
   private stepped(t: Turn, d: number, again: boolean) { this.hold(t.id, false, 1100); this.m.later('camera-glide', 0, () => {}); t.step(d, again); }
   private near(t: Turn, share: number, dots: number, w: number) { return t.stops.filter(s => Math.abs(s.at - share) * w <= dots).sort((a, b) => Math.abs(a.at - share) - Math.abs(b.at - share))[0]; }
+  /** Goes there in a few steps, softly at the end; at once where motion is unwelcome. */
   private glide(id: ValueId, to: number) {
     const m = this.m, from = this.values.get(id)?.share; if (from === undefined) return;
     if (m.engine!.still || Math.abs(from - to) < .01) { this.values.get(id)?.set(to, true); return; }
@@ -146,11 +164,13 @@ export class CameraPage {
       if (twice && t.home) { m.later('camera-glide', 0, () => {}); t.home(); m.sound('ok'); return; }
       t.set(t.share, false); this.glide(id, this.near(t, share, 6, w)?.at ?? share); m.sound('gauge'); return;
     }
+    // A finger that only rests does not break the way to where it was put down.
     if (Math.abs(share - this.pressed.share) * w < 1.5) return; this.pressed.at = -1e9; m.later('camera-glide', 0, () => {});
     const stop = this.near(t, share, 2, w), to = stop?.at ?? share, was = t.share; if (Math.abs(to - was) < 1e-4) return;
     this.pressed.share = -1; t.set(to, true); if (t.stops.some(s => s.at > Math.min(was, to) && s.at < Math.max(was, to) || s === stop)) { m.sound('gauge'); m.out.buzz?.(8); }
   }
   private let(t: ValueId, w: number) { const x = this.values.get(t); if (x && !x.auto) { const s = this.near(x, x.share, 5, w); if (s && Math.abs(s.at - x.share) > 1e-4) this.glide(t, s.at); } this.hold(t, false, 700); }
+  /** What was typed in place of a value. */
   enter(): boolean { const m = this.m, t = this.typing(); if (!t) return false; const ok = t.type?.(m.typing!.text) ?? false; if (ok) m.typing = null; m.sound(ok ? 'ok' : 'no'); m.touch(); return true; }
   private typing(): Turn | null { const id = this.m.typing?.id; return id?.startsWith('value-') ? this.values.get(id.slice(6) as ValueId) : null; }
 
@@ -160,6 +180,7 @@ export class CameraPage {
     return { up: m.observe!.on ? ['Night', () => m.turn('time')] : ['', go(-1)], down: ['Next', go(1)], left: step(-1), right: step(1),
       set: m.typing ? ['Set', () => m.enter()] : l.id === 'all' ? ['Open', () => l.run!()] : ['Take', () => m.heard(m.shoot(), 'No picture')] };
   }
+  /** In the menu the arrows go from cell to cell; the middle takes a value into the hand, and then left and right turn it. */
   menuDuty(): Record<Dir, Duty> {
     const m = this.m, p = m.page!, cells = this.cells(), n = cells.length, g = this.groups().length, c = cells[p.row], to = (i: number) => () => { p.row = i; p.more = false; m.sound('move'); m.touch(); }, t = c?.turn, last = Math.floor((n - 1) / COLS) * COLS;
     if (m.typing) return { up: ['', null], down: ['', null], left: ['', null], right: ['', null], set: ['Set', () => m.enter()] };
@@ -169,14 +190,13 @@ export class CameraPage {
       set: [t ? 'Turn' : c?.step ? 'Change' : 'Open', () => m.runRow()] };
   }
 
+  // ---------------------------------------------------------------- drawing
 
+  /** Where the slider lies: over the bottom line, in the middle; on a narrow screen as wide as that. */
   private lies(f: Frame): [x: number, y: number, w: number] {
     if (this.ownFoot(f)) return f.form === 'upright' ? [14, f.H - f.inset.b - 76, f.W - 28] : [Math.round(f.W / 2) - 140, f.H - f.inset.b - 62, 280];
     if (this.byTouch(f)) return f.form === 'upright' ? [14, f.H - f.inset.b - 94, f.W - 28] : [Math.round(f.W / 2) - 140, f.H - f.inset.b - 44, 280];
-    if (f.form === 'upright') return [12, f.cy - 130, f.W - 24];
-    const low = f.form === 'low',
-    end = f.sheet ? f.W - 12 : f.cx - (f.form === 'wide' ? 98 : WHEEL + 6), w = Math.min(low ? 270 : 300, end - 12);
-    return [Math.max(12, Math.min(Math.round(f.W / 2) - 150, end - w)), f.H - (low ? 100 : 90), w];
+    return (f.form === 'upright') ? [12, f.cy - 130, f.W - 24] : f.form === 'low' ? [Math.round(f.W / 2) - 150, f.H - 80, 270] : [Math.round(f.W / 2) - 150, f.H - 90, 300];
   }
   private lay(d: Dots, f: Frame, laid: Laid, t: Turn) {
     const m = this.m, [x, y, w] = this.lies(f), held = this.held?.id === t.id, typing = m.typing?.id === 'value-' + t.id, at = strip(d, t, x, y, w, held, typing ? m.typing!.text : undefined), b = at.band, deep = m.hand === 'touch' ? 6 : 3;
@@ -188,6 +208,7 @@ export class CameraPage {
     if (held) this.along(d, x, y - 40, w, t.id);
   }
   private rolled = 0;
+  /** What the camera moved because of what is turned. */
   private along(d: Dots, x: number, y: number, w: number, id: ValueId) {
     const before = this.held?.before, bits: [Icon, string, string][] = [];
     for (const other of ['aperture', 'time', 'iso'] as const) if (other !== id && (id === 'aperture' || id === 'time' || id === 'iso' || id === 'exposure')) {
@@ -196,11 +217,13 @@ export class CameraPage {
     let X = Math.round(x + (w - bits.reduce((a, b) => a + 15 + measure(b[1]) + (b[2] ? measure(b[2]) + 12 : 0) + 16, -16)) / 2);
     for (const [icon, a, b] of bits) { d.icon(icon, X, y - 2, GREY); X = d.text(a, X + 15, y, GREY); if (b) { d.icon('tri-right', X + 3, y + 1, GREY); X = d.text(b, X + 11, y, WHITE); } X += 16; }
   }
+  /** Every second or so while it is shown: the last picture, in 24 steps from dark to bright. */
   private histogram(d: Dots, x: number, y: number) {
     const m = this.m, L = this.light, now = m.now();
     if (now - L.at > 400 && !L.asked && m.out.peek) { L.asked = true; m.out.peek(small => { L.asked = false; L.at = m.now(); const c = small as HTMLCanvasElement, p = c.getContext('2d', { willReadFrequently: true })?.getImageData(0, 0, c.width, c.height).data; if (!p) return; const n = new Array<number>(24).fill(0); for (let i = 0; i < p.length; i += 4) n[Math.min(23, Math.floor((.2126 * p[i]! + .7152 * p[i + 1]! + .0722 * p[i + 2]!) / 256 * 24))]!++; const top = Math.max(1, ...n.slice(1)); L.bins = n.map(v => Math.min(1, v / top)); m.touch(); }); }
     if (!L.bins.length) return; L.bins.forEach((v, i) => { const h = Math.round(v * 14); if (h) d.rect(x + i * 2, y + 14 - h, 2, h, WHITE); }); d.rect(x - 1, y + 15, 50, 1, WHITE);
   }
+  /** The viewfinder and what is set. */
   draw(d: Dots, f: Frame, laid: Laid) {
     const m = this.m, touch = this.byTouch(f), c = m.taking ? GREEN : WHITE, X1 = f.W - 13, Y1 = f.H - 13, held = this.held, lines = this.lines(), lit = lines[this.at]!, t = lit.turn, mx = Math.round(f.W / 2), my = Math.round(f.H / 2) - (f.form === 'low' ? 24 : 0);
     if (!touch) for (const [x, y, a, b] of [[12, 12, 1, 1], [X1, 12, -1, 1], [12, Y1, 1, -1], [X1, Y1, -1, -1]] as const) { d.line(x, y, x + 10 * a, y, c); d.line(x, y, x, y + 10 * b, c); }
@@ -208,6 +231,7 @@ export class CameraPage {
     const light = this.helps.histogram || !!held && ['aperture', 'time', 'iso', 'exposure'].includes(held.id); if (light) this.histogram(d, (f.form === 'upright') ? f.W - 64 : f.W - 76, 24);
     if (!m.page && !(held && held.id === 'focal')) for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(mx + a * 24, my + b * 17, mx + a * 17, my + b * 17, held ? GREEN : c); d.line(mx + a * 24, my + b * 17, mx + a * 24, my + b * 10, held ? GREEN : c); }
     if (m.page?.id === 'quick') { this.menu(d, f, laid); return; }
+    // The wheel is up for a moment: it has the lower corner to itself.
     if (touch && m.ring) return;
     if (t) this.lay(d, f, laid, t);
     if (held && t) return;
@@ -223,8 +247,10 @@ export class CameraPage {
       laid.zones.push({ id: 'quick-' + l.id, label: l.name + (l.text && l.text !== l.name ? ', ' + l.text : ''), x: left - 3, y: y - 5, w: w + 26, h: ROW - 1, on, act: () => { const again = this.at === i; m.camRow = i; this.held = null; if (l.run && (again || l.id === 'all')) l.run(); m.touch(); } });
     });
   }
+  /** For fingers: the settings in one row over the slider, and a button that takes the picture. */
   private fingers(d: Dots, f: Frame, laid: Laid, lines: Line[]) {
     const m = this.m, [x0, y0, w0] = this.lies(f), y = y0 - 48, short = (l: Line, on: boolean) => on || l.turn || !l.icon ? fit(l.text || l.name, 80) : '', signed = (l: Line, on: boolean) => !!l.icon && (on || !l.turn), wide = (l: Line) => { const on = l === lines[this.at], t = short(l, on); return (signed(l, on) ? 11 : 0) + (signed(l, on) && t ? 4 : 0) + (t ? measure(t) : 0); }, gap = 13, all = lines.reduce((a, l) => a + wide(l) + gap, -gap), at = this.at;
+    // Too long for the screen: the lit one comes to the middle.
     let before = 0; for (let i = 0; i < at; i++) before += wide(lines[i]!) + gap; let x = all <= w0 ? Math.round(x0 + (w0 - all) / 2) : Math.round(Math.min(x0, Math.max(x0 + w0 - all, x0 + w0 / 2 - before - wide(lines[at]!) / 2)));
     lines.forEach((l, i) => {
       const on = i === at, w = wide(l), text = short(l, on), sign = signed(l, on), X = x; x += w + gap; if (X < x0 - 4 || X + w > x0 + w0 + 4) return;
@@ -250,6 +276,7 @@ export class CameraPage {
     this.groups().forEach((g, i) => { const w = measure(g), on = p.row === cells.length + i; if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(g, x, y, BLACK); } else d.text(g, x, y); laid.zones.push({ id: 'group-' + g, label: g, x: x - 4, y: y - 6, w: w + 9, h: 19, act: () => m.open('gear', { tab: i }, true) }); x += w + ((f.form === 'upright') ? 7 : 12); });
     laid.areas.push(room({ x: x0, y: top, w: COLS * cw, h }));
   }
+  /** Under a group: the slider of the line that is lit. */
   under(d: Dots, f: Frame, laid: Laid) {
     const m = this.m, r = m.rows()[m.page!.row]; if (m.page?.id !== 'gear' || !r?.set || r.share === undefined || f.form === 'low' || (f.form === 'upright')) return;
     const own = ({ focalLength_mm: 'focal', filmAperture: 'aperture', apertureDiameterM: 'aperture', filmSeconds: 'time', exposureTimeSec: 'time', iso: 'iso', whiteKelvin: 'white', stackCount: 'stack', digitalZoom: 'zoom', displayGainMult: 'exposure', filmIndex: 'exposure' } as Partial<Record<string, ValueId>>)[r.id], t = own && this.values.get(own); if (t) { this.lay(d, f, laid, t); return; }

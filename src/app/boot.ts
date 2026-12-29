@@ -1,5 +1,4 @@
 import { mark } from '../core/start';
-import { keepChanges } from './change-db';
 import { keepWork } from '../engine/work';
 import { browserShelf } from '../engine/shelf';
 import { liveView } from '../engine/view-choice';
@@ -20,7 +19,7 @@ import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
 import { layOver, renderDebugOverlay } from './debug-overlay';
 import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
 import { installViewerApi } from './viewer-api';
 import { installBenchmark } from '../ui/benchmark';
@@ -130,7 +129,6 @@ export async function boot(ui: Interface): Promise<void> {
   });
   const history = createHistory(session, schema, changed, fromHash, engine);
   engine.connect(schema, history);
-  keepChanges(session.changeShelf, words => { digicam.tell(words, 'amber', 8000); }, () => { session.changesMoved(); changed(); });
   if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
@@ -230,27 +228,15 @@ export async function boot(ui: Interface): Promise<void> {
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
-    // The view shown, whatever the size of the picture; what is drawn over a new picture follows it.
-    const shown = session.shownCamera ?? camera;
-    const key = [cameraViewKey({ ...shown, width: 1000, height: 1000 }), shown.digitalZoom, shown.width / shown.height].join('/');
-    glass.follow(key !== view || !!tel && !tel.held && (engine.mapped || !!digicam.mapPick));
+    // The view, whatever the size of the picture.
+    const key = cameraViewKey({ ...camera, width: 1000, height: 1000 });
+    glass.follow(key !== view);
     view = key;
     glass.suit(now, key, !!tel && !tel.held, session.atRest(now), !fade.busy && !picture && !engine.previews.busy && !engine.trip);
     glass.settle();
-    if (tel && !session.scriptedRafActive) flight?.frame(now, !tel.held);
+    if (import.meta.hot && tel && !session.scriptedRafActive) flight?.frame(now, !tel.held);
     return tel;
   };
-  const bench = () => import('./workbench.dev').then(m => { const made = m.workbench(session, ui, engine, canvas, tick); flight = made; return made; });
-  if (import.meta.hot) said(Promise.all([bench(), import('../../tools/page/workbench-live')]).then(([made, m]) => m.live(session, made)), 'Development tools did not start');
-  else if (['workbench', 'fault', 'uncapped'].some(name => new URLSearchParams(location.search).has(name))) said(bench(), 'The tools did not start');
-  else {
-    const first = (e: KeyboardEvent) => {
-      if (!e.altKey || e.code !== 'KeyK' || e.repeat || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      window.removeEventListener('keydown', first, true);
-      said(bench().then(made => made.keep()), 'The tools did not start');
-    };
-    window.addEventListener('keydown', first, true);
-  }
+  if (import.meta.hot) said(import('./workbench.dev').then(m => { flight = m.workbench(session, ui, engine, canvas, tick); }), 'Development tools did not start');
   runFrameLoop(session, canvas, now => { if (!session.scriptedRafActive) tick(now); }, () => digicam.settings.frames);
 }

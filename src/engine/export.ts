@@ -1,7 +1,7 @@
-import { commonIn, KINDS, LAW_KEYS, setCommon } from '../universe/common';
+import { commonIn, setCommon } from '../universe/common';
 import { defects } from './film/parameters';
 import { graphLink, restoreGraph } from './camera/graph/link';
-import { markWhole } from './link-fields';
+import { markWhole } from './old-links';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from './camera/camera-state';
 import { luminosityDistanceMpc } from '../universe/scene-cosmology';
@@ -49,7 +49,7 @@ const observationFields = [
   'darkMatter', 'darkMatterMix', 'darkMatterRange', 'darkMatterQuantity', 'darkMatterPlace', 'darkMatterClumps', 'darkMatterGas', 'darkMatterLegend', 'darkMatterExposure',
   'numbers', 'numbersElement', 'numbersPhase', 'numbersForm', 'numbersMix', 'numbersRamp', 'numbersLow', 'numbersHigh', 'numbersLight', 'numbersLegend', 'numbersDetail',
   'sense', 'senseAt', 'senseCold', 'senseWarm', 'senseLegend', 'night',
-  'enableDeepField','skyBudgetBytes','skyBudgetMs', 'universeSeed', ...KINDS, ...LAW_KEYS, 'universeAt', 'farSky',
+  'enableDeepField','skyBudgetBytes','skyBudgetMs', 'universeSeed', 'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'universeAt', 'farSky',
   'firstLight', 'firstLightGain', 'firstLightToGo', 'firstLightMatched', 'firstLightSheet', 'firstLightLimit', 'firstLightPolarised', 'firstLightCluster', 'firstLightPatch', 'firstLightSeed', 'firstLightMotion', 'firstLightQuality', 'web', 'webRedshift', 'webGone', 'webMoment', 'webAge', 'webGrow', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',

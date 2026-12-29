@@ -18,7 +18,7 @@ import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, world
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
-export interface Hit { ringed?: true; moons?: number; earths?: number; kelvin?: number; name: string; full: string; /** As one reads it out; null in a built-in scene. */ number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
+export interface Hit { /** It has a ring that is seen. */ ringed?: true; /** Of a world: its moons, its size in Earths; of a star: its warmth, K. What tells it from its neighbours in a list. */ moons?: number; earths?: number; kelvin?: number; name: string; full: string; /** As one reads it out; null in a built-in scene. */ number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
 /** Something the page should say beside the results. */
 export interface Told { note: string }
 /** How many of each kind, and among how many stars or galaxies. */

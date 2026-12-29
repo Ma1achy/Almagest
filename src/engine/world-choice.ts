@@ -338,7 +338,6 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
         for (let i = 0; i < groups.length; i++) groups[i]!.discardAfter(before[i]!);
         fault(reading, level, item, error);
       }
-      reading.made?.push({ level, address: item.address, ends: groups.map(rows => rows.count) });
     }
   } finally {
     pool.release();

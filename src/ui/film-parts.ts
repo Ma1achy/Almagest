@@ -12,7 +12,7 @@ import { catalogue, check, filmName, item, rigId, rigOf, swap, type Slot } from 
 import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import { shutter } from '../engine/camera/observe/exposure';
 import { instrumentFor } from '../engine/camera/camera-state';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { choices, films } from './device-picker';
 
 const names = new Map<string, string>(Object.entries(films).map(([name, id]) => [id, name]));
@@ -49,6 +49,7 @@ export function parts(s: RendererSession, slot: Slot): Part[] {
   }).filter(p => p.film);
 }
 const fitting = new Map<FilmId, { film: FilmId; f: number }[]>();
+/** The lenses that go on this body with this film as it is, the shortest first. */
 export function lensesFor(s: RendererSession): { film: FilmId; f: number; inUse: boolean }[] {
   const id = current(s), rig = rigOf(id); let all = fitting.get(id);
   if (!all) fitting.set(id, all = catalogue().filter(i => i.slot === 'lens' && !check({ ...rig, lens: i.id }).some(x => !x.note)).map(i => ({ film: rigId({ ...rig, lens: i.id }), f: i.focal ?? 50 })).sort((a, b) => a.f - b.f));
@@ -71,6 +72,7 @@ export function devices(s: RendererSession): { device: Device; name: string; gro
 }
 /** How many different filters a telescope's picture is made of. */
 export const bandsOf = (d: Device) => 'film' in d ? 0 : new Set(SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? []).size;
+/** The bands a device brings: those of its own hardware where it has no survey's. */
 export const bandsFor = (d: Device): readonly string[] => 'film' in d ? [] : d.instrument && d.instrument in hardware ? hardware[d.instrument as keyof typeof hardware] : SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? [];
 /** The visitor's own choice: from then on no scene changes it. */
 export function useDevice(s: RendererSession, d: Device) { delete s.obs.ownCamera; if ('film' in d) useFilm(s, d.film); else compile(graph(d)).install(s); s.obs.lookChosen = true; }

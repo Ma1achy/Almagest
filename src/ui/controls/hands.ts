@@ -239,6 +239,7 @@ export class Hands {
           x += gx; y += gy;
           if (o && !dry) { o[0] -= gx; o[1] -= gy; if (!o[0] && !o[1]) this.owed.delete(a.id); }
         }
+        // There and back again before the step: nothing is owed, and the hands are at rest.
         else if (o && !dry) this.owed.delete(a.id);
       }
       const to = isAmount(a) ? AMOUNT : LEVEL; x = round(x, to); y = round(y, to);

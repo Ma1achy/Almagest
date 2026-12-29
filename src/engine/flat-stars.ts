@@ -26,7 +26,6 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
 }
 
 const OLD_STAR = 0xffffd8ad;
-const NEAR_STAR = 0xffa0a0ff;
 
 /** What an open galaxy shows before all of it is made: some of its own stars, at their places. */
 export class FlatFirstStars {
@@ -50,9 +49,9 @@ export class FlatStars {
   private readonly reserved: number;
   /** How many stars every eye sees. */ readonly catalogue: number;
   private readonly order: Uint32Array;
-  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number };
+  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number };
 
-  constructor(scene: Frame, { data, middles, stars, order }: GalaxyMade) {
+  constructor(scene: Frame, { data, stars, order }: GalaxyMade) {
     const { params } = data.structureCtx;
     this.data = data;
     this.base = this.stars.setModel('', data.structureCtx, data.resolvedStarLum1e6LsunR, stars);
@@ -61,7 +60,7 @@ export class FlatStars {
     const capacity = this.base.baseCount ? tierBudgets(params.qualityTier).octreeDynamicCap : 0;
     this.weights = new Float32Array(capacity);
     this.dynamic = new Float32Array(capacity * stride);
-    this.tree = new FlatTree(scene, data, middles);
+    this.tree = new FlatTree(scene, data);
     this.catalogue = this.rows.length + this.base.baseCount;
     this.order = order;
   }
@@ -80,25 +79,26 @@ export class FlatStars {
 
   /** Of the stars that every eye sees at most so many, evenly among all. While their rows stand where the last pass left them they are not written again. */
   drawCatalogue(out: FlatScene, frame: number, most: number) {
-    const { marks } = out, { fixed, data, base, order, catalogue } = this, shown = Math.min(most, catalogue), first = marks.count;
-    if (fixed?.out === out && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
+    if (most < this.catalogue) {
+      starList(out, frame, this.base.baseStars, Math.min(most, this.order.length), OLD_STAR, this.order);
+      starList(out, frame, this.data.splats, Math.max(0, most - this.order.length), 0xffffffff, this.rows);
+      return;
+    }
+    const { marks } = out, { fixed, data, base } = this;
+    if (fixed?.out === out && fixed.frame === frame && fixed.first === marks.count && fixed.pass + 1 === marks.pass) {
       marks.count = fixed.end;
       fixed.pass = marks.pass;
       return;
     }
-    if (shown < catalogue) {
-      starList(out, frame, base.baseStars, Math.min(shown, order.length), OLD_STAR, order);
-      starList(out, frame, data.splats, Math.max(0, shown - order.length), 0xffffffff, this.rows);
-    } else {
-      starList(out, frame, data.splats, this.rows.length, 0xffffffff, this.rows);
-      starList(out, frame, base.baseStars, base.baseCount, OLD_STAR);
-    }
-    this.fixed = { out, frame, first, end: marks.count, pass: marks.pass, shown };
+    const first = marks.count;
+    starList(out, frame, data.splats, this.rows.length, 0xffffffff, this.rows);
+    starList(out, frame, base.baseStars, base.baseCount, OLD_STAR);
+    this.fixed = { out, frame, first, end: marks.count, pass: marks.pass };
   }
 
   /** The near stars of one cell of the cut. */
   drawCell(out: FlatScene, frame: number, start: number, end: number) {
-    starList(out, frame, this.dynamic, end - start, NEAR_STAR, undefined, this.weights, start);
+    starList(out, frame, this.dynamic, end - start, 0xff9bf4b1, undefined, this.weights, start);
   }
 
   /** The rest of its light as points for this eye. */

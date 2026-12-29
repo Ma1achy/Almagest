@@ -4,11 +4,10 @@ import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { at, move, sameFrame, separationPc, universeFrame, UNIVERSE_CELL_PC, type Frame, type Vec3 } from '../../src/core/frames';
 import type { BareRequest } from '../../src/engine/bare-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { WebTree } from '../../src/engine/web-tree';
 import { OpenGalaxies } from '../../src/session/bare/galaxies';
 import { BareSelection } from '../../src/session/bare/selection';
-import { OpenUniverse } from '../../src/session/bare/universe';
 import { galaxyIn } from '../../src/session/galaxy-frame';
 import { webRoute } from '../../src/session/flight-web';
 import { keyOf, NOW, openCatalogue } from '../../src/universe/catalogue';
@@ -26,12 +25,12 @@ function eyeAt(mpc: number): CameraState {
   return { ...defaultCamera(WIDTH, HEIGHT), mode: 'fly', winding: 1, fovYDeg: 60, digitalZoom: 1, flyPos, flyQuat: [0, 0, 0, 1], place: { at: here, flyPos: [...flyPos] } };
 }
 function visitor() {
-  const galaxies = new OpenGalaxies(sky, root), universe = new OpenUniverse({ tree, space: { frame: root, cell: group.galaxy.place.cell as Vec3 } }, galaxies);
-  const world = new BareSelection(undefined, undefined, undefined, universe);
+  const world = new BareSelection(), universe = { tree, space: { frame: root, cell: group.galaxy.place.cell as Vec3 }, galaxies: new OpenGalaxies(sky, root) };
+  world.universe = universe;
   return (mpc: number) => {
-    const request: BareRequest = { address: 'web', time: 0n, camera: eyeAt(mpc), frames: { scene: root, known: [root, goal.frame] }, bodies: null, viewChanged: true, debug: { ...DEBUG, showAxesAndDustBox: false, showOctree: false } };
+    const request: BareRequest = { address: 'web', epoch: 0, time: 0n, camera: eyeAt(mpc), frames: { scene: root, known: [root, goal.frame] }, bodies: null, viewChanged: true, empty: true, debug: { ...DEBUG, showAxesAndDustBox: false, showOctree: false } };
     let selected = world.select(request);
-    while (galaxies.make(Infinity)) selected = world.select(request);
+    while (universe.galaxies.make(Infinity)) selected = world.select(request);
     expect(selected.error).toBe('');
     expect(selected.reading.over).toBe(0);
     const open = selected.open.map(({ galaxy, marks, radiusPx }) => ({ address: galaxy.address, frame: galaxy.frame, marks, radiusPx }));

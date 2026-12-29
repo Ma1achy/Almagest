@@ -20,7 +20,7 @@ it('carries the whole table in single precision, and small', () => {
 
 it('registers the HLL kernel and conserves the periodic column', () => {
   const t = whole;
-  expect(t.sha256).toBe(createHash('sha256').update(readFileSync('tools/gas/roberts-table.ts', 'utf8').replace(/^import .*\n/gm, ''))
+  expect(t.sha256).toBe(createHash('sha256').update(readFileSync('tools/gas/roberts-table.ts'))
     .update(readFileSync('tools/gas/hll.cpp')).digest('hex'));
   expect(t.rows.length).toBe(24 * 12 * 3 * 3 * 6);
   expect(t.massError).toBeLessThan(1e-10);

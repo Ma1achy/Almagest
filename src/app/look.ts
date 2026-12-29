@@ -1,5 +1,3 @@
-import { broken } from '../core/result';
-import { Engine } from '../ui/engine';
 import { isSnapshot, viewByName } from '../engine/debug-views';
 import { selectedView } from '../engine/view-choice';
 import { environmentOf } from '../ui/commands';
@@ -22,9 +20,7 @@ export function levelCounts(cells: Iterable<{ level: number; missing?: boolean }
 
 /** The chosen view as a picture taken now has it: laid over the photograph where a canvas is given, and its numbers. */
 export async function layView(m: Digicam, over?: CanvasRenderingContext2D) {
-  const e = m.engine;
-  if (!(e instanceof Engine)) return broken("The debug view needs the page engine");
-  const s = e.session, view = viewByName(selectedView(s))!;
+  const e = m.engine!, s = e.session, view = viewByName(selectedView(s))!;
   const painted = document.getElementById('view-picture') as HTMLCanvasElement, lines = document.getElementById('debug-overlay') as HTMLCanvasElement;
   const lay = (canvas: HTMLCanvasElement) => { over?.drawImage(canvas, 0, 0, over.canvas.width, over.canvas.height); };
   let numbers: unknown;

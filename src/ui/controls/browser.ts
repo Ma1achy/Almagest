@@ -13,12 +13,13 @@ export function writes(t: EventTarget | null): 'text' | 'dial' | undefined {
 }
 export interface Options {
   hands: Hands; layout: Layout; context: () => Context;
-  thumb?: (u: number, v: number) => boolean;
-  stick?: (at: { x0: number; y0: number; x: number; y: number; reach: number } | null) => void;
-  flies?: () => boolean;
-  began?: () => void;
+  /** Whether a finger that comes down here moves one instead of turning the view: shares of the picture across and down. */ thumb?: (u: number, v: number) => boolean;
+  /** Where that thumb came down and where it is, in points of the window; null when it has gone. */ stick?: (at: { x0: number; y0: number; x: number; y: number; reach: number } | null) => void;
+  /** One flies: two fingers that spread push one on, and do not turn a ring. */ flies?: () => boolean;
+  /** A finger has begun to move the picture. */ began?: () => void;
   /** Pixels of the picture for a place on the screen. */ place?: (x: number, y: number) => readonly [number, number];
 }
+/** Points a finger may tremble before it moves anything, and how long it rests to be a hold. */
 export const SLOP = 7, HOLD_MS = 550;
 /** Pointer, wheel and fingers on one element. */
 export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<Options, 'thumb' | 'place' | 'stick' | 'began' | 'flies'> = {}): () => void {
@@ -29,8 +30,10 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
   const buttons = (at: number, now: number) => { for (let i = 0; i < 5; i++) if ((now ^ down) >> i & 1) say({ at, kind: now >> i & 1 ? 'down' : 'up', input: `mouse:${BUTTON[i]}` }); down = now; };
   const free = () => [...fingers.values()].filter(f => !f.thumb);
   const spread = () => { const l = free(), a = l[0]!, b = l[1]!; return { d: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  /** The push of a pinch in flight, as a stick: how fast the fingers spread, and nothing once they rest. */
   const onward = (at: number, by: number) => { clearTimeout(resting); if (!by && !pushed) return; pushed = by; say({ at, kind: 'stick', input: 'touch:push', x: 0, y: -by }); if (by) resting = window.setTimeout(() => onward(performance.now(), 0), 90); };
   let before = 0;
+  /** All fingers are gone, or are no longer ours: nothing goes on by itself. */
   const forget = (at: number) => { clearTimeout(held); if (!fingers.size) return; fingers.clear(); pinch = undefined; live = false; clearTimeout(resting); pushed = 0; o.stick?.(null); say({ at, kind: 'gone', device: 'touch' }); };
   const short = () => Math.min(el.clientWidth, el.clientHeight) || 1;
   const off: (() => void)[] = [], on = <K extends keyof HTMLElementEventMap>(t: HTMLElement | Window | Document, k: K | string, f: (e: never) => void, opt?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, opt); off.push(() => t.removeEventListener(k, f as EventListener, opt)); };
@@ -61,6 +64,7 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
     const f = fingers.get(e.pointerId); if (!f) return;
     let dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; way += Math.abs(dx) + Math.abs(dy);
     if (f.thumb) { const s = 0.16 * short(), l = Math.max(1, Math.hypot(f.x - f.x0, f.y - f.y0) / s); o.stick?.({ x0: f.x0, y0: f.y0, x: f.x, y: f.y, reach: s }); say({ at: e.timeStamp, kind: 'stick', input: 'touch:thumb', x: (f.x - f.x0) / s / l, y: (f.y - f.y0) / s / l }); return; }
+    // A finger that only rests or taps trembles by a few points: that moves nothing. What goes beyond them counts from there, so that a quick stroke is not lost.
     const past = (v: number) => Math.sign(v) * Math.min(Math.abs(v), SLOP);
     if (!live) {
       if (free().length >= 2 && pinch) {
@@ -92,8 +96,10 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
     say({ at: e.timeStamp, kind: 'tap', input: again ? 'touch:double' : 'touch:tap' });
   };
   on(window, 'pointerup', (e: PointerEvent) => lift(e, false)); on(window, 'pointercancel', (e: PointerEvent) => lift(e, true));
+  // Some systems take a finger away without a word (a call, a swipe from the edge, a window that comes over this one). The count of touches tells.
   for (const k of ['touchstart', 'touchend', 'touchcancel'] as const) on(window, k, (e: TouchEvent) => { if (e.touches.length < fingers.size) queueMicrotask(() => { if (e.touches.length < fingers.size) forget(e.timeStamp); }); }, { passive: true });
   on(window, 'blur', () => forget(performance.now())); on(document, 'visibilitychange', () => { if (document.hidden) forget(performance.now()); });
+  // Safari enlarges the whole page by its own gesture.
   on(document, 'gesturestart', (e: globalThis.Event) => e.preventDefault(), { passive: false });
   // A held pointer points at the middle of the picture.
   on(document, 'pointerlockchange', () => { if (!locked()) return; skip = 2; const r = el.getBoundingClientRect(); point(performance.now(), r.left + r.width / 2, r.top + r.height / 2); });

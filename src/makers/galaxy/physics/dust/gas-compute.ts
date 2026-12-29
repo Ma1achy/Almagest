@@ -92,7 +92,7 @@ export interface GasTextures {
   destroy(): void;
 }
 
-function upload(device: GPUDevice, values: Float32Array, usage: GPUBufferUsageFlags = GPUBufferUsage.STORAGE) {
+function upload(device: GPUDevice, values: Float32Array, usage = GPUBufferUsage.STORAGE) {
   const buffer = device.createBuffer({ label: 'gas map input', size: values.byteLength, usage, mappedAtCreation: true });
   new Float32Array(buffer.getMappedRange()).set(values);
   buffer.unmap();

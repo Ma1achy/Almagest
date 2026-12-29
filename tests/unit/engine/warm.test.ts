@@ -9,7 +9,7 @@ import { warmBody, forgetWarm } from '../../../src/ui/warm';
 import { groundPort } from '../../../src/ui/planet-port';
 import type { Engine } from '../../../src/ui/engine';
 import { lightTable, starLight, surfacesOf, type SurfaceAsk } from '../../../src/kinds/star/star-light';
-import { sunLaws } from '../../../src/makers/field/sun-rows';
+import { sunLaws } from '../../../src/kinds/star/sun-rows';
 import { sunStar } from '../../../src/kinds/star/sun';
 import { atOnce } from '../../../src/makers/galaxy/slices';
 import { DAY, SUN_M } from '../../../src/universe/systems/record';
@@ -41,7 +41,7 @@ const memory = () => new Memory(memoryBytes(false), 60000, () => 0);
 const later = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 it('leaves cores free, including two on mobile, and uses the remaining cores', () => {
-  expect([1, 4, 8, 11].map(n => handCount(n, false))).toEqual([1, 3, 6, 7]);
+  expect([1, 4, 8, 10].map(n => handCount(n, false))).toEqual([1, 3, 6, 8]);
   expect([2, 4, 8].map(n => handCount(n, true))).toEqual([1, 2, 6]);
 });
 
@@ -157,9 +157,9 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../src/kinds/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = await layMap({ file, radiusKm: 60268, steep: STEEP });
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
-  // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
+  // source: unsliced globe and Saturn levels before optimisation, in array order
   expect(values).toEqual([
-    '517604298141fbc8dc1a596fcd7bbc4c6abf6f20515641d073c4bdb0be1e9f8e',
+    '9031c9dc47b54aaca8db11350a096ee30d6a9fd3ec5d86719aacc4bd29b1c3c7',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });

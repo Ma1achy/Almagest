@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { COMMANDS, environmentOf, execute, runCommand } from '../../src/ui/commands';
 import { parse, verbs } from '../../src/ui/verbs.mjs';
-import { testCondition } from '../../src/ui/conditions';
+import { testCondition } from '../../src/ui/inspect';
 import { residentLevel } from '../../src/ui/view-picture';
 import { PageTable } from '../../src/kinds/planet/land/table';
 import { lightPixels } from '../../src/engine/view-pixels';

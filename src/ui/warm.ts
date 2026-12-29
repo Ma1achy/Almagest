@@ -6,11 +6,11 @@ import { specOf } from '../search/find';
 import { galaxyOf } from '../session/galaxy-scene';
 import { warm, type Destination, type Interest } from '../session/warm';
 import type { Engine } from './engine';
-import type { Row } from './rows';
+import type { Row, Form, Sign } from './rows';
 
 export function savedStar(e: Engine, w: Where) {
   const star = w.star!;
-  const saved = { ...specOf(star), at: star.at, ...star.in && { in: star.in }, star: true };
+  const saved = { ...specOf(star), at: star.at, ...star.in && { in: star.in }, star: true, edits: e.own.of(w.galaxy, star) };
   return isAddress(w.galaxy) && galaxyKey(w.galaxy) !== galaxyKey(galaxyOf(e.session))
     ? saved : e.session.starSystem.withElements(saved);
 }
@@ -47,7 +47,11 @@ export function warmBody(e: Engine, id: string | undefined, reason: Interest, di
 
 export function warmRow(e: Engine, row?: Row) {
   const w = row?.where, universe = e.session.universe;
-  if (w?.star) show(e, { system: savedStar(e, w), edits: e.session.changes.systemEdits(w.galaxy, w.star), how: e.laws, body: w.body }, 'preview');
+  if (w?.star) show(e, { system: savedStar(e, w), how: e.laws, body: w.body }, 'preview');
   else if (w && isAddress(w.galaxy) && universe?.ready) show(e, { universe, galaxy: w.galaxy }, 'preview');
   else warmBody(e, row?.goal, 'preview');
+}
+
+export function hitSign(kind: string, star: boolean, forms: Record<string, Form>, ringed?: boolean): Sign {
+  return star ? /dwarf|star/.test(kind) ? { kind: 'star', heat: kind } : { kind: /moon/.test(kind) ? 'moon' : /gas|hot giant/.test(kind) ? 'giant' : /ice giant/.test(kind) ? 'neptune' : /ocean/.test(kind) ? 'sea' : /ice/.test(kind) ? 'ice' : /lava/.test(kind) ? 'lava' : /comet/.test(kind) ? 'comet' : 'rock', ...ringed ? { ring: true } : {} } : { kind: 'galaxy', form: forms[kind.replace(/ galaxy$/, '')] ?? forms.spiral! };
 }

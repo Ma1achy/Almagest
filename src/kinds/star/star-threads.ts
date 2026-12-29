@@ -4,7 +4,6 @@
  * a length of 1, ln of the heat. Everything is a function of the star, its poles and the hour; work of seconds, done by the shared crew (corona.ts).
  */
 import type { V3 } from '../../core/sunlight';
-import { starFieldPacked } from '../../makers/field/star-law';
 
 export interface Region { plus: V3; minus: V3; area: number; uid: number }
 export interface ThreadAsk {
@@ -32,7 +31,10 @@ export class Lines {
     this.q = Float64Array.from(a.poles); const r = a.region, d = dice(a.seed ^ r.uid * 7919), p = unit(r.plus), n = unit(r.minus), sep = len(go(p, -1, n)), mid = unit(go(p, 1, n)), ax = unit(go(p, -1, n)), sd = cross(mid, ax), way = () => d.u() < .5 ? -1 : 1;
     this.twists.push({ k: mid, angle: way() * d.even(.5, 1.25), wide: .75 * sep, high: .35 * sep }); for (let i = 0; i < 2; i++) this.twists.push({ k: unit(go(go(mid, .5 * sep * d.n(), ax), .5 * sep * d.n(), sd)), angle: way() * d.even(.6, 1.6), wide: .28 * sep, high: .16 * sep });
   }
-  field(x: number, y: number, z: number): V3 { return starFieldPacked(this.a.m, this.a.rss, this.q, x, y, z); }
+  field(x: number, y: number, z: number): V3 {
+    const { m, rss } = this.a, r2 = x * x + y * y + z * z, r = Math.sqrt(r2), a = 3 * (x * m[0] + y * m[1] + z * m[2]) / (r2 * r2 * r), c = 1 / (r2 * r) - 1 / rss ** 3, q = this.q; let bx = x * a - m[0] * c, by = y * a - m[1] * c, bz = z * a - m[2] * c;
+    for (let i = 0; i < q.length; i += 4) { const X = x - q[i]!, Y = y - q[i + 1]!, Z = z - q[i + 2]!, l = X * X + Y * Y + Z * Z, w = q[i + 3]! / (l * Math.sqrt(l)); bx += w * X; by += w * Y; bz += w * Z; } return [bx, by, bz];
+  }
   up(n: V3): number { return dot(this.field(...n), n); }
   private turn(p: V3, sign: 1 | -1): V3 {
     const t = this.twists; for (let j = 0; j < t.length; j++) { const w = t[sign < 0 ? j : t.length - 1 - j]!, c = dot(p, w.k); if (c <= 0) continue; const rho2 = Math.max(dot(p, p) - c * c, 0); if (rho2 > 9 * w.wide ** 2) continue; const u = Math.max(c - 1, 0) / w.high, a = sign * w.angle * Math.exp(-rho2 / w.wide ** 2) * u / (1 + u * u); if (Math.abs(a) < 1e-4) continue; const cs = Math.cos(a), sn = Math.sin(a), k = cross(w.k, p), e = c * (1 - cs); p = [p[0] * cs + k[0] * sn + w.k[0] * e, p[1] * cs + k[1] * sn + w.k[1] * e, p[2] * cs + k[2] * sn + w.k[2] * e]; } return p;

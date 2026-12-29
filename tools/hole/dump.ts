@@ -2,12 +2,10 @@
 import fs from 'node:fs';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { bodyFrame } from '../../src/engine/body/frame';
-import type { Bands } from '../../src/core/bands';
+import { bodyFrame, type Bands } from '../../src/engine/body/frame';
 import { discOf, gravityM, makeTables, useCore } from '../../src/kinds/black-hole/index';
 import { DISCS, type DiscState } from '../../src/universe/systems/hole';
-import { CELLS, fillCode, HoleLayer, marchCode, SLICES } from '../../src/kinds/black-hole/layer';
-import { planckRows } from '../../src/engine/light/lens/planck-rows';
+import { CELLS, fillCode, HoleLayer, marchCode, planckRows, SLICES } from '../../src/kinds/black-hole/layer';
 import lookWgsl from '../../src/kinds/black-hole/shaders/look.wgsl?raw';
 import type { V3 } from '../../src/core/sunlight';
 import { fedHole, systemFrames } from '../../src/engine/body/scene';

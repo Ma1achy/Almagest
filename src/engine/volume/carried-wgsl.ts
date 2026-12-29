@@ -1,4 +1,4 @@
-import { withPart, type MarkedPart } from '../shader-part';
+import { withPart, type MarkedPart } from './marks';
 
 /** Carried gas (carried.ts) in the march: a scene without it compiles the plain text. `module`: engine/volume/shaders/carried.wgsl. */
 const carriedPart = (module: string): MarkedPart => ({ id: 'carried gas', module, at: {

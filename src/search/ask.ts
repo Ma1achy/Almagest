@@ -24,8 +24,11 @@ const N = `(${NUMBERS.join('|')}|\\d{1,3})`, V = '(-?\\d{1,9}(?:\\.\\d{1,6})?(?:
 const UNIT: Record<string, number> = { ly: .306601, 'light years': .306601, 'light year': .306601, pc: 1, parsec: 1, parsecs: 1, kpc: 1e3, mpc: 1e6 };
 const plural = (w: string) => w === 'galaxy' || w.endsWith(' galaxy') ? `${w.slice(0, -1)}(?:y|ies)` : w.endsWith('dwarf') ? `${w.slice(0, -1)}(?:f|fs|ves)` : `${w}s?`;
 
+/** What a world has, said after it: `planet with seas`, `moon with ice`. */
 const HAS: readonly (readonly [string, WorldKind])[] = [['(?:an? )?(?:seas?|oceans?|water)', 'ocean world'], ['ice', 'ice world'], ['lava', 'lava world'], ['(?:thick )?clouds?', 'cloud world']];
+/** Every word that is understood here, for those that were nearly typed right. */
 const KNOWN: ReadonlySet<string> = new Set([...Object.keys(AIMS), ...Object.keys(ORDERS), 'planets worlds moons stars suns comets galaxies giants dwarfs dwarves holes seas oceans water clouds rings ringed ring double binary with near nearby within between than more less warmer hotter colder cooler heavier lighter bigger larger wider smaller light years parsecs kelvin celsius earth earths least most'].flatMap(x => x.split(' ')));
+/** The text with its misspelt words put right, where only one can be meant. */
 export const spelled = (text: string): string => text.toLowerCase().replace(/[a-z]+/g, w => meant(w, KNOWN));
 
 /** `rest`: words that were not understood. question null: it names no kind of thing. */
@@ -54,6 +57,7 @@ export function read(text: string): { question: Question | null; rest: string } 
   if ((aim as Aim | null)?.of === 'galaxy') take(/ galax(?:y|ies) /);
   for (let i = 0; i < 8; i++) if (!take(/ (?:the|a|an|find|show|me|any|all|with|to|my|of|here|in|is|are|and|that|which) /)) break;
   if (!aim && (ringed || has)) aim = { of: 'world' };
+  // `planet with seas` names no kind of its own, so what it has says which.
   const of = aim as Aim | null; if (has && of?.of === 'world' && !of.kinds) aim = { ...of, kinds: [has] };
   return { question: aim ? { aim, order, range, ...ringed ? { ringed } : {} } : null, rest: t.trim() };
 }

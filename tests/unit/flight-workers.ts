@@ -3,7 +3,6 @@ import { answer, type CrewCall, type CrewNews } from '../../src/engine/crew';
 import { GROUND_MAP } from '../../src/engine/fields/near';
 import { galaxyJobs } from '../../src/engine/galaxy-work';
 import { placing } from '../../src/engine/place';
-import { webTileJobs } from '../../src/engine/web-work';
 import { growing } from '../../src/engine/skeleton';
 import type { KINDS } from '../../src/kinds';
 import { takeMap, type MapNote } from '../../src/kinds/planet/living/relief';
@@ -12,7 +11,7 @@ import { planetJobs } from '../../src/kinds/planet/living/work';
 export function localWorkers(kinds: typeof KINDS) {
   let started!: () => void;
   const placingStarted = new Promise<void>(resolve => { started = resolve; });
-  const run = answer([placing(kinds), growing(kinds), galaxyJobs, webTileJobs, planetJobs]);
+  const run = answer([placing(kinds), growing(kinds), galaxyJobs, planetJobs]);
   const placements = new Map<string, ReturnType<typeof run>['reply']>();
   const patches = new Map<string, ReturnType<typeof run>['reply']>();
   // One maker: all of them would share this thread, and each wait for the others' work.

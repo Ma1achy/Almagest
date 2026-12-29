@@ -176,6 +176,7 @@ export class FilmPass {
   private pending = false;
   private nextPoll = 0;
   reading = '';
+  /** The same in numbers: f-number, seconds, and what the meter had to do (see exposureText). */
   metered: readonly [f: number, seconds: number, status: number] | null = null;
   /** What automatic exposure came to, by steadySeconds; 0 before the first reading. */
   seconds = 0;

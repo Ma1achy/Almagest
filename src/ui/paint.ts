@@ -16,16 +16,17 @@ export interface Zone extends Box {
   /** Pressed over and over while it is held. */ again?: true;
   /** Held down and let go, with event timestamp ms (touch jump/down). */ hold?: (on: boolean, at: number) => void;
   /** A field to type in. */ field?: { text: string; hint: string };
-  done?: () => void;
-  turn?: (delta: number) => void;
-  now?: readonly [number | null, number | null];
-  held?: () => void;
-  folds?: true;
+  /** Told when a slide is let go. */ done?: () => void;
+  /** The wheel of a mouse over it, in its own amounts. */ turn?: (delta: number) => void;
+  /** Where its value stands now, shares across and down: a finger that takes hold of it anywhere moves it from there. */ now?: readonly [number | null, number | null];
+  /** A finger has rested on it for half a second: this instead of its press. */ held?: () => void;
+  /** While it slides, the rest of its sheet is out of the way. */ folds?: true;
 }
 interface Walked extends Box { walk: (by: number) => void }
-export interface Laid { /** Lines the list in view goes on by. */ scroll?: (by: number) => void; /** Rows of tabs. */ bars?: Walked[]; /** Where the interface stands: what a hand begins here is never the scene's. */ areas: Box[]; zones: Zone[]; list: Box | null; fits?: number; count?: number; sheet?: ReturnType<typeof sheetOf>; pulls?: { box: Box; by: (dx: number) => void }[]; wheel?: [number, number]; /** What a screen reader is told. */ said: string }
+export interface Laid { /** Lines the list in view goes on by. */ scroll?: (by: number) => void; /** Rows of tabs. */ bars?: Walked[]; /** Where the interface stands: what a hand begins here is never the scene's. */ areas: Box[]; zones: Zone[]; list: Box | null; /** Lines in view, and all there are. */ fits?: number; count?: number; /** The sheet, and the strip by which it is drawn. */ sheet?: ReturnType<typeof sheetOf>; /** Strips of a sheet that a finger slides sideways; told how far, in dots. */ pulls?: { box: Box; by: (dx: number) => void }[]; /** Middle of a wheel that a thumb turns. */ wheel?: [number, number]; /** What a screen reader is told. */ said: string }
 
 const RING = 40;
+/** A field for a few words, dots. */
 const SHORT = 170;
 export { frameOf, ROW, type Frame } from './form';
 
@@ -39,7 +40,7 @@ function drawConsole(d: Dots, m: Digicam, f: Frame, laid: Laid, onlyErrors = fal
 }
 
 export function paint(d: Dots, m: Digicam): Laid {
-  d.clear(); d.pale = !!m.engine?.pale; d.edgeText = !!m.engine?.mapped;
+  d.clear(); d.pale = !!m.engine?.pale;
   const laid: Laid = { zones: [], areas: [], list: null, said: '' }, menu = m.menu?.shown ? m.menu : null, plain = frameOf(d.w, d.h, m.hold, m.engine?.mapped || m.camera?.open ? null : m.page), f = menu ? menu.frame(plain) : plain, e = m.engine;
   if (m.opening && !m.fault) { opens(d, m, laid); drawConsole(d, m, f, laid, true); d.finish(); return laid; }
   if (m.running) { running(d, m, f, laid); drawConsole(d, m, f, laid); d.finish(); return laid; }
@@ -47,8 +48,8 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (m.hidden) { const k = m.sign('hide'), end = f.line.to, y = f.line.y, w = measure('Show') + (k ? measure(k) + 10 : 0); laid.zones.push({ id: 'show', label: 'Show the interface', x: end - w - 6, y: y - 8, w: w + 12, h: 24, act: () => m.act('hide') }); drawConsole(d, m, f, laid); d.finish(); return laid; }
   if (menu && m.page && menu.draw(d, f, laid)) { drawConsole(d, m, f, laid); d.finish(); return laid; }
   if (e) {
-    if (e.mapped) e.chart(d, m, e, f, laid);
-    else { if (m.mapPick && !m.page && !m.measure) e.lays.skyMark(d, m, e); if (m.settings.marks && (m.awake || !m.settings.hiding[4]) && (e.trip || m.mode === 'fly' || m.mode === 'orbit' && e.system) && !m.page) e.lays.marks(d, m, e, f); if (m.corners && !m.page) e.lays.corners(d, e); }
+    if (e.mapped) e.chart(d, m, e, f);
+    else { if (m.settings.marks && (m.awake || !m.settings.hiding[4]) && (e.trip || m.mode === 'fly' || m.mode === 'orbit' && e.system) && !m.page) e.lays.marks(d, m, e, f); if (m.corners && !m.page) e.lays.corners(d, e); }
     if (m.measure) m.rule!.draw(d, e, f, laid);
     if (m.page?.id === 'body' || m.page?.id === 'edit') m.changes!.draw(d, e, laid);
     if (m.awake && m.mode === 'camera' && (!m.page || m.page.id === 'quick') && !m.measure && !m.fresh && !e.mapped || m.page?.id === 'quick' && !e.mapped) m.camera!.draw(d, f, laid);
@@ -57,7 +58,7 @@ export function paint(d: Dots, m: Digicam): Laid {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
-    if (m.page?.id === 'find') m.search!.mark(d, e, f);
+    if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
     if (m.awake && e.riden && !m.page) m.journey!.riding(d, e, f);
     if (m.awake) m.observe!.draw(d, f, laid);
     if (m.looking) m.facts!.draw(d, e, f, laid);
@@ -70,27 +71,28 @@ export function paint(d: Dots, m: Digicam): Laid {
   const listed = laid.zones.length;
   if (m.page && ['picture', 'share', 'when'].includes(m.page.id)) {
     for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
+    // The sign that the place is inside.
     if (m.placeInside && m.page.id !== 'when') { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
   }
   if (m.page?.id === 'leaf') m.guide!.draw(d, f, laid);
   else if (m.page?.id === 'maps') m.worlds!.draw(d, f, laid);
-  else if (m.page && !['strip', 'quick', 'films', 'devices'].includes(m.page.id) && !m.lettered(f.W, f.H)) {
+  else if (m.page && !['strip', 'quick', 'films', 'devices'].includes(m.page.id) && !e?.mapped && !m.lettered(f.W, f.H)) {
     if (f.sheet) headOf(d, m, f, laid);
     list(d, m, f, laid);
+    // From the title to the last line, as wide as the lines may get.
     const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
     if (!f.sheet) laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
-  } else if (begun && !e?.mapped) laid.areas.push(room(round(laid.zones.slice(0, begun))));
+  } else if (begun) laid.areas.push(room(round(laid.zones.slice(0, begun))));
   if (e && m.hand === 'touch' && !menu && e.mode === 'fly' && !m.page && !m.measure && !e.mapped && f.form === 'wide') e.lays.touchMove(d, m, f, laid);
   if (e && m.page?.id === 'gear' && !e.mapped) m.camera!.under(d, f, laid);
   if (e && m.camera?.list.on && !e.mapped) m.camera.list.draw(d, f, laid);
   if (e) m.photos?.draw(d, e, f, laid);
-  const wheels = laid.zones.length, mapSheet = !!e?.mapped && e.mapInput.bottomSheet(m, f.W, f.H);
+  const wheels = laid.zones.length;
+  // A slider in the hand has the picture to itself.
   const alone = !!e && !e.mapped && !!m.camera?.alone(f);
-  if (!menu && !mapSheet && !f.sheet && !alone && !m.camera?.ownFoot(f)) { (f.form === 'wide' ? wheel : thumbWheel)(d, m, f, laid); if (laid.zones.length > wheels) laid.areas.push(room(round(laid.zones.slice(wheels)))); }
-  if (!mapSheet) {
-    if (m.stick) e?.lays.thumbRing(d, m); else if (!alone) bottom(d, m, e && m.camera?.ownFoot(f) ? { ...f, line: { y: f.H - f.inset.b - 18, from: Math.max(10, f.inset.l), to: f.W - Math.max(10, f.inset.r) } } : f, laid);
-    drawConsole(d, m, f, laid);
-  }
+  if (!menu && !f.sheet && !alone && !m.camera?.ownFoot(f)) { (f.form === 'wide' ? wheel : thumbWheel)(d, m, f, laid); if (laid.zones.length > wheels) laid.areas.push(room(round(laid.zones.slice(wheels)))); }
+  if (m.stick) e?.lays.thumbRing(d, m); else if (!alone) bottom(d, m, e && m.camera?.ownFoot(f) ? { ...f, line: { y: f.H - f.inset.b - 18, from: Math.max(10, f.inset.l), to: f.W - Math.max(10, f.inset.r) } } : f, laid);
+  drawConsole(d, m, f, laid);
   laid.said = [m.console.latest()?.text, ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;
@@ -118,6 +120,7 @@ export function meter(d: Dots, x: number, y: number, share: number, held: boolea
 export function round(l: readonly Box[]): Box { const x = Math.min(...l.map(b => b.x)), y = Math.min(...l.map(b => b.y)); return { x, y, w: Math.max(...l.map(b => b.x + b.w)) - x, h: Math.max(...l.map(b => b.y + b.h)) - y }; }
 /** With the margin a hand needs. */
 export const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
+/** Over an opened picture, in the map and in Find only the present mode stays. */
 const covered = (m: Digicam, f: Frame) => !!m.fault || !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body', 'settings', 'devices', 'parts', 'gear', 'quick', 'camera', 'films', 'places', 'leaf', 'maps', 'colours', 'keys', 'date'].includes(m.page?.id ?? '') || !!m.measure || m.looking || !!m.photos?.alone || m.mode === 'camera' && !!m.fresh || m.beginning && !m.quiet && f.form === 'wide' || !!m.engine?.mapped && !m.page);
 const shut = (m: Digicam, id: string) => { const e = m.engine; return !e && id !== 'settings' || id === 'time' && !!e && e.time().kind === 'none'; };
 const signOf = (m: Digicam, mode: Icon, letters: boolean): Icon => { const id: Icon = mode === 'fly' && m.engine?.walking ? 'walk' : mode; return m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : { edit: 'make', body: 'make', settings: 'settings', keys: letters ? id : 'settings', gear: 'camera', quick: 'camera', camera: 'camera', films: 'camera', devices: 'camera', parts: 'camera', colours: 'light', date: 'time' }[m.page?.id as 'edit'] as Icon | undefined ?? id; };
@@ -141,14 +144,34 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     z.push({ id: 'pad-' + dir, label: duty[dir][0] || name, x: cx + x - 9, y: cy + y - 9, w: 18, h: 18, act: () => m.press(dir) });
   }
   if (letters) return e!.lays.letters(d, m, f, signs);
-  if (e && (!opened || e.mapped || m.beginning)) e.lays.tools(d, m, f, laid, lit, opened);
+  if (!e || opened && !e.mapped && !m.beginning) return;
+  // Measure and Map stand outside the wheel.
+  const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
+  const x = cx - 58;
+  if (lit || e.mapped || m.measure) out.slice(0, opened ? 1 : 2).forEach(([id, icon, name, on], i) => {
+    const y = cy - 48 + i * 24;
+    if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7);
+    z.push({ id: 'tool-' + id, label: name, x: x - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
+  });
+  // Find and Places are always at hand, the wheel lit or not.
+  if (!opened || m.beginning) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
+    const y = cy - 48 + i * 24, X = x - 24;
+    if (on) { d.rect(X - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], X - 7, y - 7, BLACK); } else d.icon(icon, X - 7, y - 7);
+    z.push({ id: 'tool-' + id, label: name, x: X - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
+  }
 }
 
-export const lampOf = (d: Dots, icon: Icon, x: number, y: number, on: boolean, c = WHITE) => { if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7, c); };
+const lampOf = (d: Dots, icon: Icon, x: number, y: number, on: boolean, c = WHITE) => { if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7, c); };
+/** Which mode lies under a thumb on the ring, by the way it points; null in the middle and outside. */
 export function modeAt(m: Digicam, x: number, y: number): number | null { const r = Math.hypot(x, y); if (r < 20 || r > 1.6 * WHEEL) return null; const at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)); const n = MODES.length; return (Math.round(Math.atan2(x, -y) / (2 * Math.PI / n)) + at + n) % n; }
+/**
+ * The wheel of a phone: the same eight signs in the same places, each with the room a thumb needs, and its middle a button. No arrows: what they do is done with the fingers
+ * on the picture, or stands as a word on the line. At the other side the things one takes up: picture, Find, Places, Map, Measure.
+ */
 function thumbWheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy, finger: F } = f, z = laid.zones, e = m.engine, h = F >> 1, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode));
   if (!m.awake) { if (!m.settings.hiding[3] && m.settings.hiding[0] !== 2) d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 20, y: cy - 20, w: 40, h: 40, act: () => m.wake() }); return; }
+  // The camera brings its own shutter and slider: beside them only its sign stays, in the corner away from the shutter, and opens the wheel.
   const bare = !!m.camera?.byTouch?.(f) && !m.ring; if (bare) { const X = f.side === 'right' ? f.inset.l + 6 + h : f.W - f.inset.r - 6 - h, Y = f.H - f.inset.b - h - 1; lampOf(d, 'camera', X, Y, true); z.push({ id: 'mode-camera', label: 'Modes', x: X - h, y: Y - h, w: F, h: F, on: true, act: () => m.ringUp() }); return; }
   if (e && !m.page && !m.measure && !e.mapped && m.mode === 'fly') e.lays.flying(d, m, f, laid);
   if (m.stick) return;
@@ -159,11 +182,19 @@ function thumbWheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     z.push({ id: 'mode-' + id, label: name, x: x - h, y: y - h, w: F, h: F, on: !k, act: () => m.turn(id) });
   });
   const set = m.duty().set; if (set[1]) { const c = m.lit === 'set' ? GREEN : WHITE; d.ring(cx, cy, 11, c); d.icon('tri-set', cx - 2, cy - 2, c); z.push({ id: 'pad-set', label: set[0] || 'Middle', x: cx - 15, y: cy - 15, w: 31, h: 31, act: () => m.press('set') }); }
-  if (e && (!opened || e.mapped)) e.lays.thumbTools(d, m, f, laid, lit, opened);
+  if (!e || opened && !e.mapped) return;
+  const near = f.side === 'right', tools: [ActionId, Icon, string, boolean][] = [['find', 'find', 'Find', false], ['places', 'places', 'Places', false], ['map', 'map', 'Map', e.mapped], ['shutter', 'camera', 'Take picture', false], ['measure', 'measure', 'Measure', !!m.measure]];
+  if (lit || e.mapped || m.measure) for (const [i, [id, icon, name, on]] of tools.entries()) {
+    if (opened && !on) continue;
+    const col = i % 3, x = near ? f.inset.l + 6 + h + col * F : f.W - f.inset.r - 6 - h - col * F, y = cy + (i < 3 ? -h : h + 1) + 14;
+    if (id === 'shutter') { d.ring(x, y, 8, WHITE); for (let r = 0; r < 5; r += .5) d.ring(x, y, r, WHITE); } else lampOf(d, icon, x, y, on);
+    z.push({ id: 'tool-' + id, label: name, x: x - h, y: y - h, w: F, h: F, on, act: () => m.act(id) });
+  }
 }
 
 // ---------------------------------------------------------------- the bottom line
 
+/** What the fingers do on the picture itself, or a sign beside the wheel says, needs no word on a phone. */
 const BY_HAND = new Set(['Turn', 'Faster', 'Slower', 'Look up', 'Look down', 'Shorter', 'Longer', 'Map']);
 function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const touch = f.form !== 'wide', edge = f.line.to, y = f.line.y, e = m.engine;
@@ -184,6 +215,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const alone = !!m.photos?.alone || m.mode === 'camera' && !!m.fresh && !m.page;
   if (m.fault || !m.quiet && !(m.beginning && f.W >= 330 && f.H >= 330)) {
     const duty = m.duty();
+    // A line of a list is pressed itself; words stay for what a press cannot do: a little less, a little more, a number typed.
     const r = m.page && m.rows()[m.page.row], turns = !!r && (r.share !== undefined || !!r.step && !r.run), by: Partial<Record<Dir, boolean>> | null = f.sheet && m.byFinger && laid.fits !== undefined ? { left: turns, right: turns, set: !!r?.type && !r.run } : null;
     // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
     if (!(m.photos?.dropped || m.photos?.going)) for (const dir of (m.camera?.ownFoot(f) ? ['set'] : touch && m.page ? f.sheet ? ['left', 'right', 'set'] : ['left', 'right', 'up', 'down', 'set'] : ['left', 'right', 'up', 'down', 'set']) as Dir[]) {
@@ -215,9 +247,11 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   for (const b of bits) { b.draw(x, y); if (b.zone) laid.zones.push({ ...b.zone, x: x - 3, y: y - 5, w: b.w + 6, h: 17 }); x += b.w + gap; }
 }
 
+/** The line of a phone: what is said at one end, what can be done at the other, each word with room for a finger. What has no room goes to a line above it, never away. */
 function wordsOf(f: Frame, laid: Laid, all: { w: number; draw: (x: number, y: number) => void; zone?: Omit<Zone, 'x' | 'y' | 'w' | 'h'> }[]) {
   const F = f.finger, { from, to } = f.line, wide = to - from, y0 = f.line.y, said = all.filter(b => !b.zone), done = all.filter(b => b.zone && !(f.sheet && b.zone.id.startsWith('line-stop'))), GAP = 13;
   const lines: (typeof all)[] = [[]]; let used = said.reduce((w, b) => w + b.w + GAP, 0); if (said.length && done.length && used + done[0]!.w > wide) { lines.unshift([]); used = 0; }
+  // Words that act stand at the right, the lowest line first.
   for (const b of done) { const l = lines.at(-1)!; if (l.length && used + b.w + GAP > wide) { lines.push([b]); used = b.w + GAP; } else { l.push(b); used += b.w + GAP; } }
   const n = lines.length;
   lines.forEach((l, i) => {
@@ -230,6 +264,7 @@ function wordsOf(f: Frame, laid: Laid, all: { w: number; draw: (x: number, y: nu
 // ---------------------------------------------------------------- lists
 
 export const METER = 38;
+/** What stands over an open page of a phone: the way back, its name, and the arrow by which it is drawn up. The letters stand on the picture itself, as everywhere. */
 function headOf(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const s = f.sheet!, F = f.finger, up = f.form === 'upright', l = inside(f).left, y = f.top - HEAD, p = m.page!;
   laid.areas.push(s); laid.sheet = sheetOf(f, s); if (m.sliding) return;
@@ -242,32 +277,36 @@ function headOf(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   }
   if (p.id !== 'find' && !(!up && m.tabs().length)) d.textEnd(fit(NAMES[p.id] ?? m.title(), free), f.right, y + 15);
 }
+/** Pages that have no name of their own in the wide form, where their tabs say it. */
 const NAMES: Partial<Record<string, string>> = { date: 'Date', when: 'Then or now' };
+/** Whether any line of this page wants a word under it: a little less or more, a number to type, what can be done with pictures. */
 const wordy = (m: Digicam, rows: readonly Row[]) => !!m.typing || !m.byFinger || ['find', 'places', 'when', 'date', 'edit', 'body'].includes(m.page!.id) || rows.some(r => r.share !== undefined || !!r.type || !!r.step && !r.run);
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, sheet = !!f.sheet, P = f.pitch, half = (P - 8) >> 1, most = sheet ? f.right - inside(f).left : Math.min(250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
   if (!sheet && !['settings', 'places', 'find', 'picture', 'share', 'date', 'when'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
+  /** Tabs and the field; returns where the lines begin. On a sheet it is drawn over lines that are pushed up under it. */
   const head = (z: Zone[]): number => {
     if (sheet) {
       let y = f.top; const beside = f.form === 'low' && tabs.length > 0 && p.id !== 'find';
-      if (p.id === 'find') { if (!m.search?.chips.field(d, f.right, y - HEAD + 13, most - 54, z, f.finger)) field(d, f, y - HEAD + 13, most - 54, p.q ?? '', 'Name, kind, place or date', z, 'find-field', () => {}); if (p.letter !== undefined) y = m.search!.pen.draw(d, f, y, z); }
-      if (tabs.length) { bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), beside ? y - HEAD + 15 : y + half, 'tab', f, beside ? most - 40 : most, z, (by, to) => m.tab(by, to), p.id === 'find' && (!!p.q || !!m.search?.chips.on))); if (!beside) y += P; }
+      if (p.id === 'find') { field(d, f, y - HEAD + 13, most - 54, p.q ?? '', 'Name, kind, place or date', z, 'find-field', () => {}); if (p.letter !== undefined) y = m.search!.pen.draw(d, f, y, z); }
+      if (tabs.length) { bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), beside ? y - HEAD + 15 : y + half, 'tab', f, beside ? most - 40 : most, z, (by, to) => m.tab(by, to), p.id === 'find' && !!p.q)); if (!beside) y += P; }
       if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, y + half - 2, 'sub', f, most, z, (by, to) => m.sub(by, to))); y += P - 2; }
+      // Under the tabs: the sheet's own name stands where Find has its field.
       if (p.id === 'settings') { field(d, f, y + 6, Math.min(most, SHORT), p.q ?? '', 'Find a setting', z, 'settings-field', () => {}); y += 32; }
-      if (p.id === 'find' && m.search && p.letter === undefined) y = m.search.chips.lines(d, f.right, y - half, most, 1, z, f.finger) + half;
       return y + half;
     }
-    if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 18, 'tab', f, most, z, (by, to) => m.tab(by, to), p.id === 'find' && (!!p.q || !!m.search?.chips.on)));
+    if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 18, 'tab', f, most, z, (by, to) => m.tab(by, to), p.id === 'find' && !!p.q));
     // The first line: under the tabs, or in their place where there are neither tabs nor a title.
     let top = f.top + (tabs.length ? 1 : p.id === 'date' ? -17 : 0);
     if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, top, 'sub', f, most, z, (by, to) => m.sub(by, to))); top += 20; }
     if (p.id !== 'find' && (tabs.length || ['picture', 'when', 'share'].includes(p.id))) top += tabs.length ? 6 : 7;
-    if (p.id === 'find') { if (!m.search?.chips.field(d, f.right, top + 4, most, z, 0)) field(d, f, top + 4, most, p.q ?? '', 'Name, kind, place or date', z, 'find-field', () => {}); top += 25; if (p.letter !== undefined) top = m.search!.pen.draw(d, f, top, z); else if (m.search) top = m.search.chips.lines(d, f.right, top - 3, most, f.form === 'wide' && f.H > 300 ? 2 : 1, z, 0) + 3; }
+    if (p.id === 'find') { field(d, f, top + 4, most, p.q ?? '', 'Name, kind, place or date', z, 'find-field', () => {}); top += 25; if (p.letter !== undefined) top = m.search!.pen.draw(d, f, top, z); }
     else if (p.id === 'settings') { field(d, f, top + 4, Math.min(most, SHORT), p.q ?? '', 'Find a setting', z, 'settings-field', () => {}); top += 25; }
     return top;
   };
+  // While a slider is held, nothing else stands on the picture.
   const alone = sheet ? m.sliding : null, top = head(alone ? [] : z); if (alone) d.rect(f.sheet!.x, f.sheet!.y, f.sheet!.w, f.H - f.sheet!.y, 0);
   const foot = sheet && !wordy(m, rows) ? f.foot!.y + f.foot!.h - 2 : f.bottom, slip = sheet ? p.slip ?? 0 : 0;
   laid.list = { x: left - 4, y: top - 6, w: most + 16, h: foot - top };
@@ -298,6 +337,7 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (r.chosen !== undefined) { const c = r.chosen ? GREEN : WHITE, x = f.right - 9; d.frame(x, y - 1, 9, 9, c); if (r.chosen) { d.line(x + 2, y + 3, x + 3, y + 5, c); d.line(x + 4, y + 4, x + 6, y + 1, c); } z.push({ id: 'box-' + r.id, label: r.name + (r.chosen ? ', off' : ', on'), x: x - (sheet ? 14 : 3), y: y - half, w: sheet ? P : 15, h: P - 1, on: r.chosen, act: () => { m.choose(i); m.press('set'); } }); }
   }
   if (!sheet) return;
+  // A finger hits the line anywhere along it, and only where it is seen.
   const a = top - half, b = foot;
   for (const q of z.slice(push)) { if (q.id.startsWith('row-')) { const right = q.x + q.w; q.x = f.sheet!.x; q.w = Math.max(right, rows.find(r => 'row-' + r.id === q.id)?.share === undefined ? f.sheet!.x + f.sheet!.w : right) - q.x; } if (!q.slide) { q.y = Math.max(q.y, a); } if (q.y + q.h > b) q.h = Math.max(0, b - q.y); }
   if (slip && !alone) {
@@ -311,6 +351,7 @@ export function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: nu
   // As many as fit, the present one among them.
   let a = now, b = now, total = w[a]!;
   for (;;) { const r = b + 1 < tabs.length ? w[b + 1]! + gap : Infinity, l = a > 0 ? w[a - 1]! + gap : Infinity; if (r <= l && total + r <= most - 20) { b++; total += r; } else if (l < Infinity && total + l <= most - 20) { a--; total += l; } else if (r < Infinity && total + r <= most - 20) { b++; total += r; } else break; }
+  // On a phone held up they begin at the left, as the lines do.
   let x = f.form === 'upright' && f.sheet ? f.right - most + (a > 0 ? 10 : 0) : f.right - total - (b < tabs.length - 1 ? 8 : 0);
   if (b < tabs.length - 1) { d.icon('tri-right', f.right - 4, y + 1, GREY); z.push({ id: id + 's-on', label: 'Next tab', x: f.right - (F ? 18 : 8), y: y - up, w: F || 16, h: high, act: () => go(1) }); }
   if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: id + 's-back', label: 'Tab before', x: x - (F ? 26 : 18), y: y - up, w: F ? 19 : 14, h: high, act: () => go(-1) }); }
@@ -331,7 +372,7 @@ function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: s
   d.rect(end + 2, y - 1, 4, 9, GREEN);
   z.push({ id, label: 'Find', x, y: y - (f.sheet ? 9 : 5), w, h: f.sheet ? f.finger : 18, act, field: { text, hint } });
 }
-function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[], column: number | null, P = ROW, L = METER, spread = false) {
+function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[], column: number | null, P = ROW, L = METER, /** On a phone the name begins at the left, and what it says stands at the right. */ spread = false) {
   if (spread) end = r.share !== undefined ? right - L - 8 : end;
   const half = (P - 8) >> 1, apart = column !== null && column > left + 20 ? column : null;
   if (r.head && spread) { d.text(fit(r.name, end - left), left, y + 2, GREY); return; }

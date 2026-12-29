@@ -1,71 +1,44 @@
-import { bareCamera } from './galaxy-eye';
-import { cameraIn } from '../../core/view-axes';
-import { enterOrbitFromFly } from '../../core/camera';
+import { defaultCamera } from '../../core/camera';
 import { BareRenderer } from '../../engine/bare';
-import type { ChangeMark, GalaxyAxes, Opening } from '../../engine/bare-choice';
-import { DEBUG } from '../../engine/config/debug-overlay';
+import type { Opening } from '../../engine/bare-choice';
+import { DEBUG } from '../../engine/config';
 import type { ViewHost } from '../../engine/view-choice';
 import type { BitmapFont } from '../../engine/flat-scene';
 import { GpuContext } from '../../engine/gpu/context';
 import { PictureHosts } from '../../engine/picture-hosts';
-import type { ChangeShelf } from '../../names/change-shelf';
-import type { UniverseChanges } from '../../names/changes';
 import { UniverseClock } from '../../universe/clock';
-import { heard } from '../../core/spawn';
-import type { BareChanges } from './kept-changes';
-import type { Settings } from '../../universe/common';
-import type { BareLook } from './look';
-import { freshViewing } from './look-words';
 import type { BareTravel } from './travel';
 import type { Destination } from './address';
+import type { BareWeb } from './web';
 
-const NO_MARKS: ChangeMark[] = [];
-
-/** The bare page's own session: a universe and a camera in it, without the photograph and what belongs to it. */
+/** The bare page's own session: one galaxy of the universe, without the photograph and what belongs to it. */
 export class BareSession {
   readonly bare = true;
   readonly clock = new UniverseClock();
-  readonly camera = bareCamera();
+  readonly camera = defaultCamera();
   readonly debug = { ...DEBUG };
-  readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
+  readonly obs: ViewHost['obs'] & { universeSeed?: number } = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private opening?: Opening;
   private dirty = true;
-  private later = false;
   readonly scriptedRafActive = false;
   readonly timelinePlaying = false;
   uncapped = false;
-  /** Stopped: a frame is made only when one is asked for. */ held = false;
   onWake?: () => void;
+  readonly paramsEpoch = 0;
   get params() { return this.opening!.params; }
-  get address() { return this.opening?.address ?? ''; }
-  get structure() { return this.flat?.starFrame === this.address ? this.flat.structure : undefined; }
+  get address() { return this.opening!.address; }
   travel?: BareTravel;
-  look?: BareLook;
-  readonly viewing = freshViewing();
+  web?: BareWeb;
+  private webAsked = false;
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
-  orbitIn({ frame, params }: GalaxyAxes) {
-    Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), frame));
-    this.opening = { ...this.opening!, address: frame.id, params, frames: { scene: frame, known: [frame] } };
-    enterOrbitFromFly(this.camera);
-    this.markDirty();
-  }
-
   /** The visit to a star system: what knows of systems is fetched with the first one. */
-  async survey() {
-    const { BareTravel } = await import('./travel');
-    const travel = new BareTravel(this, this.destination.seed);
-    Object.assign(travel.obs, this.destination.how);
-    return travel;
-  }
-
-  async visit(found?: BareTravel) {
-    await this.keeping();
+  async visit() {
     if (!this.travel) {
-      const travel = found ?? await this.survey();
-      this.travel ??= travel;
+      const { BareTravel } = await import('./travel');
+      this.travel ??= new BareTravel(this, this.destination.seed);
     }
     return this.travel;
   }
@@ -75,23 +48,6 @@ export class BareSession {
     this.travel = undefined;
     this.markDirty();
   }
-
-  saveOf: () => number = () => 0;
-  kept?: BareChanges;
-  private asked?: Promise<BareChanges>;
-  onStores?: (shelf: ChangeShelf) => void;
-  keeping(): Promise<BareChanges> {
-    return this.asked ??= import('./kept-changes').then(({ BareChanges }) => {
-      this.kept = new BareChanges(this, this.destination.seed);
-      this.onStores?.(this.kept.shelf);
-      this.markDirty();
-      return this.kept;
-    });
-  }
-  get changes(): UniverseChanges { return this.kept!.store; }
-  changeMarks(): ChangeMark[] { return this.kept?.marks() ?? NO_MARKS; }
-  changesMoved(): void { this.travel?.stars.refresh(); this.markDirty(); }
-
   get renderer() { return this; }
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
@@ -99,12 +55,11 @@ export class BareSession {
   constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void) {
     const start = performance.now();
     this.obs.universeSeed = destination.seed;
-    Object.assign(this.obs, destination.how);
     this.hosts = new PictureHosts({
       font,
       worker() {
         const worker = new Worker(new URL('./address.worker.ts', import.meta.url), { type: 'module' });
-        worker.postMessage(destination);
+        worker.postMessage({ ...destination, web: true } satisfies Destination);
         return worker;
       },
       learn: news => { this.travel?.learn(news); },
@@ -119,21 +74,31 @@ export class BareSession {
       }
     }, () => {
       this.leave();
+      this.web?.destroy();
+      this.web = undefined;
+      this.webAsked = false;
       this.hosts.destroy();
       this.opening = undefined;
     }, notice, notice);
-    this.gpu.onOpticsReady = behind => {
-      if (!behind) { this.markDirty(); return; }
-      this.later = true;
-      this.onWake?.();
-    };
+    this.gpu.onOpticsReady = () => this.markDirty();
   }
 
   markDirty() { this.dirty = true; this.onWake?.(); }
 
-  get changed() { return !this.held && this.dirty; }
-
-  wantsFrame() { return !this.held && (this.dirty || this.later || this.uncapped && !!this.flat?.ready); }
+  /** Nothing of it is fetched or made before the first picture is up. */
+  private followWeb() {
+    const { flat, web } = this;
+    if (web) web.follow(this.camera, this.flightFrames());
+    else if (flat && flat.numbers.firstMs !== null && !this.webAsked) {
+      this.webAsked = true;
+      void import('./web').then(({ BareWeb }) => {
+        if (this.flat !== flat) return;
+        this.web = new BareWeb(this.destination.seed, flat.host.catalogue, () => this.markDirty());
+        this.markDirty();
+      });
+    }
+  }
+  wantsFrame() { return this.dirty || this.uncapped && !!this.flat?.ready; }
 
   frame(width: number, height: number) {
     const began = performance.now(), { flat, camera, opening } = this;
@@ -143,12 +108,10 @@ export class BareSession {
       this.dirty = true;
     }
     if (!this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
-    this.travel?.syncClock();
-    const behind = !this.dirty && this.later;
-    this.dirty = this.later = false;
+    this.dirty = false;
     if (!opening) return;
-    const drawn = flat.render(this, this.uncapped, began, behind);
-    if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
+    const drawn = flat.render(this, this.uncapped, began);
+    this.followWeb();
     return drawn;
   }
 }

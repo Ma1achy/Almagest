@@ -5,11 +5,9 @@ import { buildGalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { evenly } from '../core/evenly';
 import type { JobSource } from './jobs';
-import { midplanesOf } from './volume/galaxy-midplanes';
 
 export interface GalaxyMade {
   data: GeneratedSplatBuffers;
-  middles: Float32Array[];
   /** The stars that every eye sees beside those of `data`. */ stars: Float32Array<ArrayBuffer>;
   /** Rows of `stars`: first those that `firstStars` has, in its order, then the others. */ order: Uint32Array<ArrayBuffer>;
 }
@@ -39,7 +37,7 @@ export function madeGalaxy(params: ProceduralGalaxyParams): GalaxyMade {
   ctx.params = params;
   const stars = new CameraStarfieldRefiner(false, 0, 0).setModel('', ctx, data.resolvedStarLum1e6LsunR).baseStars, all = stars.length / stride;
   const first = lasting(all - regionStars(ctx).count, !!ctx.gas), had = new Set(first);
-  return { data, middles: midplanesOf(data), stars, order: Uint32Array.from([...first, ...spread(Array.from({ length: all }, (_, i) => i).filter(i => !had.has(i)))]) };
+  return { data, stars, order: Uint32Array.from([...first, ...spread(Array.from({ length: all }, (_, i) => i).filter(i => !had.has(i)))]) };
 }
 
 // source: tools/perf on a busy machine: 0.1 to 0.6 s for the first stars, 2 to 8 s for all of a galaxy
