@@ -1,11 +1,11 @@
 import { reviveGas } from '../engine/volume/revive';
 import { browserShelf } from '../engine/shelf';
-import { gasLayerInputs } from '../engine/volume/gas-inputs';
+import { gasLayerInputs } from '../engine/volume/gas';
 import { MAX_SYSTEMS } from '../engine/volume/scene';
 import { startCatalogue } from '../makers/galaxy/catalogue-work';
 import { findScenario } from '../makers/galaxy/presets';
 import { ensureParamDefaults } from '../session/defaults';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 import { recordBuild } from '../core/build';
 
 startCatalogue(scenario => ensureParamDefaults(structuredClone(findScenario(scenario ?? INITIAL_SCENARIO).params)),

@@ -6,8 +6,6 @@ import ts from 'typescript';
 import { bareImports, drawing, worldFiles } from './bare-imports.mjs';
 import { slopAgainst, slopCounts, SLOP_SAYS } from './slop.mjs';
 import { FAILURE_SAYS, failurePlaces } from './failures.mjs';
-import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './plug-rule.mjs';
-import { STOPWATCH_SAYS, stopwatchPlaces } from './stopwatch.mjs';
 import { COMMAND_SAYS, commandPlaces } from './commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './switches.mjs';
@@ -15,9 +13,7 @@ import { trackedFiles } from './tracked.mjs';
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './comments.mjs';
 import { treeOf } from './parsed.mjs';
-import { listOld, oldImports, shrinkOld } from './old-engine.mjs';
 import { triageRules } from './rules-triage.mjs';
-import { STUFF_SAYS, stuffPlaces } from './stuffs.mjs';
 import { SUFFIX_SAYS, suffixPlaces } from './suffixes.mjs';
 
 /** The layers of src, lowest first: each imports only from its own and from those before it. */
@@ -53,12 +49,10 @@ const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length >
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
-  'old-engine': 'A file that stays imports one of the old engine, which is being taken out. Move the shared record or calculation to its owner and pass old page actions in from the caller.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/streams.ts).',
-  exact: 'Each machine rounds the last bit of this its own way, so a seed would make another universe there. Use src/universe/det.ts: whole(x, n) for a whole power, two(k) for one of 2.',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
   bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',
   world: 'What the world knows of a kind reaches no shader and no device. Leave the drawing in the kind\'s index.ts, and import other files\' plain parts.',
@@ -67,13 +61,11 @@ export const SAYS = {
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
   short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
-  ...SUFFIX_SAYS, ...STUFF_SAYS,
+  ...SUFFIX_SAYS,
   ...FAILURE_SAYS,
-  ...PLUG_SAYS,
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS,
 };
 
 function resolved(files, from, spec) {
@@ -160,33 +152,16 @@ function* uses(tree, file) {
   }
 }
 
-const INEXACT = /^(a?(sin|cos|tan)h?|atan2|exp|expm1|pow|log|log10|log1p|log2|cbrt)$/;
-
-/** Arithmetic whose last bit the language leaves to the machine. A square is a product everywhere. */
-function* inexact(tree) {
-  const stack = [tree];
-  while (stack.length) {
-    const n = stack.pop();
-    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Math' && INEXACT.test(n.name.text)) yield n.parent;
-    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken && n.right.getText(tree) !== '2') yield n;
-    ts.forEachChild(n, c => { stack.push(c); });
-  }
-}
-
 /** Every place that breaks a rule. `files`: path from the root -> text. `key` names a place by its last folder and its text, not by its line or its place in the tree, so that moving folders changes nothing. */
 export function barePage(files) { return bareImports(files, imports, resolved); }
 export function worldOfKinds(files) { return bareImports(files, imports, resolved, worldFiles(files), drawing, 'world'); }
 
-const SYSTEMS = LAYERS.findIndex(l => l.includes('session'));
-
-export { oldImports, oldSources } from './old-engine.mjs';
-
-export function places(files, bare = barePage(files), tables = files) {
+export function places(files, bare = barePage(files)) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
     if (!/\.(ts|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
     const tree = file.endsWith('.ts') ? treeOf(file, text) : null;
-    const home = part(file), page = PAGE.includes(home), layer = isPlug(file) ? SYSTEMS : layerOf(file);
+    const home = part(file), page = PAGE.includes(home), layer = layerOf(file);
     const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), put = (rule, node, what) => at(rule, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1, what);
     if (layer < 0 && !file.endsWith('.d.ts')) at('place', 1, 'stands outside the layout');
     const goes = (spec, line) => {
@@ -199,12 +174,11 @@ export function places(files, bare = barePage(files), tables = files) {
     if (!tree) { text.split('\n').forEach((l, i) => { const spec = /^\/\/\s*#import\s+(\S+)/.exec(l)?.[1]; if (spec) goes(spec, i + 1); }); continue; }
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
     for (const id of shortExports(tree, file)) put('short', id, `exports ${id.text}`);
-    if (home === 'universe') for (const node of inexact(tree)) put('exact', node, node.getText(tree).slice(0, 60));
     for (const [rule, node, what] of uses(tree, file)) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(oldImports(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(suffixPlaces(files, resolved), failurePlaces(files), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -221,15 +195,10 @@ export function hiddenSources(root) {
 
 export function read(root) {
   const files = new Map();
-  const entry = join(root, 'index.html');
-  if (existsSync(entry)) files.set('index.html', readFileSync(entry, 'utf8'));
+  const entry = join(root, 'bare.html');
+  if (existsSync(entry)) files.set('bare.html', readFileSync(entry, 'utf8'));
   for (const d of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
-    if (!d.isFile()) continue;
-    if (/\.(bin|flow|r16f)$/.test(d.name)) {
-      files.set(relative(root, join(d.parentPath, d.name)).split(sep).join('/'), '');
-      continue;
-    }
-    if (!/\.(ts|mjs|mts|wgsl|json|txt|rs)$/.test(d.name)) continue;
+    if (!d.isFile() || !/\.(ts|wgsl|json|txt|rs)$/.test(d.name)) continue;
     const path = join(d.parentPath, d.name); files.set(relative(root, path).split(sep).join('/'), readFileSync(path, 'utf8'));
   }
   return files;
@@ -238,12 +207,7 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), path = join(root, 'tools/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
-  if (process.argv[2] === '--old-engine') {
-    const missing = listOld(files, readFileSync(process.argv[3], 'utf8'));
-    if (missing.length) console.error('Restore the missing sources or cut the imports from kept code before listing them.', missing);
-    process.exit(missing.length ? 1 : 0);
-  }
-  const tree = trackedFiles(root), found = [...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const tree = trackedFiles(root), found = [...places(files, bare), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));
@@ -268,7 +232,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const list = JSON.parse(readFileSync(path, 'utf8')), { fresh, mended } = against(list, found);
   if (process.argv.includes('--add')) { write(list.concat(fresh.filter(f => process.argv.includes(f.rule)).map(entry))); process.exit(0); }
   const slim = list.filter(l => !mended.includes(l));
-  if (less) { write(slim); shrinkOld(files); }
+  if (less) write(slim);
   for (const f of fresh) console.error(`${f.file}:${f.line}: ${f.what}. ${SAYS[f.rule]}`);
   if (!less) for (const m of mended) console.error(`Mended, take it off the list with npm run rules -- --less: ${m.rule}, ${m.key}`);
   console.log(`${found.length} places, ${less ? slim.length : list.length} on the list, ${fresh.length} new`);

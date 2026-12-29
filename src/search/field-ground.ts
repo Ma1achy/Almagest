@@ -127,5 +127,8 @@ export const groundFields = [
   roots('generation', 'snow', 'Snow cover', 'share', s => s.forest()?.here.snow, ['ground.warmth', 'ground.slope'], share),
   roots('generation', 'whole', 'Unbroken wood and daylight', 'weight', s => s.forest()?.here.whole, [], share),
   ...crustFields,
+  ...missing('ground', 'ground', 'chemistry', 'Weathered soil has no local balance yet', {
+    elements: 'Soil elements',
+  }),
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
 ];

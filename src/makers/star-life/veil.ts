@@ -1,7 +1,7 @@
 import { phase, rate, type Moment, type Rate } from '../../universe/clock';
 import { PcgGenerator } from './random';
-import { KEPT, POINTS, WAY, type Strand } from './strand';
-import type { Vec3 } from './surface-noise';
+import { KEPT, POINTS, WAY, type Strand } from './arc';
+import type { V3 } from './surface-noise';
 
 // source: cloud/star-life veil.ts close-range stream ribbon geometry (folds, sways, gusts, streaks, blazes).
 export const VEIL = {
@@ -66,7 +66,7 @@ export function makeCloths(waySets: readonly (readonly Strand[])[]): Cloths {
       for (let ptIdx = 0; ptIdx < POINTS; ptIdx++) {
         const meanPos = [0, 1, 2].map(
           axis => members.reduce((acc, strand) => acc + strand.W[ptIdx * KEPT]![axis]!, 0) / members.length,
-        ) as Vec3;
+        ) as V3;
         const spread = Math.sqrt(
           members.reduce(
             (acc, strand) => acc + strand.W[ptIdx * KEPT]!.reduce((sq, coord, axis) => sq + (coord - meanPos[axis]!) ** 2, 0),
@@ -191,7 +191,7 @@ export function rowsFor(
   readonly at: Float32Array<ArrayBuffer>;
   readonly near: number;
   readonly f: number;
-  readonly flow: Vec3;
+  readonly flow: V3;
 } {
   const subdivisions = 8;
   const cumulative: number[] = [0];

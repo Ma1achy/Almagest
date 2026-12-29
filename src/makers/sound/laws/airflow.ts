@@ -1,8 +1,7 @@
 import type { SoundEventKind } from '../events';
-import { highestHz, type Making, type Numbers } from '../making';
+import { highestHz, type Making } from '../making';
 import { REFERENCE_AIR, type SoundMedium } from '../medium';
 import { addNoise, shareOfPower } from '../noise';
-import { pascalAt1m, powerInW } from '../power';
 import { comesAndGoes } from '../schedule';
 import { wandering } from '../time';
 
@@ -14,9 +13,7 @@ export const eddyHz = (speedMs: number, widthM: number): number => STROUHAL * sp
 export const holeHz = (medium: SoundMedium, depthM: number): number => medium.soundMps / (4 * depthM);
 
 // source: Curle 1955, Proc. R. Soc. A 231, 505: a body in a stream sends p ~ rho U^3 / c, so U^6 in power; for leaves the exponent is that of the record.
-export function flowPa(speedMs: number, medium: SoundMedium, numbers: Numbers): number {
-  const { loudPa = 0, loudAtMs = 5, speedPower = 3, soundShare = 0 } = numbers, inW = powerInW(numbers);
-  if (inW !== undefined) return pascalAt1m(soundShare * inW, medium) * (speedMs / (numbers.speedMs ?? 5)) ** speedPower;
+export function flowPa(speedMs: number, medium: SoundMedium, { loudPa = 0, loudAtMs = 5, speedPower = 3 }: Readonly<Record<string, number>>): number {
   return loudPa * medium.densityKgM3 / REFERENCE_AIR.densityKgM3 * REFERENCE_AIR.soundMps / medium.soundMps * (speedMs / loudAtMs) ** speedPower;
 }
 

@@ -186,7 +186,6 @@ export const herb = worldKind({
     ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
   ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
-    counts: item => item.pieces!.length,
     tally: function* (ctx, cell) {
       const band = (cell.layer ?? 0) - MADE, body = ctx.body;
       if (!body || band < 0 || band >= BANDS.length) return null;

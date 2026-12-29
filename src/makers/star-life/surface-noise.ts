@@ -1,17 +1,14 @@
-import { starField } from '../field/star-law';
 import keptStar from './kept-star.json';
 
-import type { Vec3 } from '../../core/frames';
-
-export type { Vec3 };
+export type V3 = [number, number, number];
 
 export interface MagneticPole {
-  readonly at: Vec3;
+  readonly at: V3;
   readonly q: number;
 }
 
 export interface SurfaceMagneticField {
-  readonly m: Vec3;
+  readonly m: V3;
   readonly rss: number;
   readonly poles: readonly MagneticPole[];
 }
@@ -99,7 +96,7 @@ export function starGradientNoise(posX: number, posY: number, posZ: number, seed
   return 5.2 * lerp(sliceAt(0), sliceAt(1), quintic(fracZ));
 }
 
-export function starNoiseVector(point: Vec3, frequency: number, seed: number): Vec3 {
+export function starNoiseVector(point: V3, frequency: number, seed: number): V3 {
   const sx = point[0] * frequency;
   const sy = point[1] * frequency;
   const sz = point[2] * frequency;
@@ -158,4 +155,24 @@ export function supergranuleCellAt(posX: number, posY: number, posZ: number, see
 export const supergranuleWall = (posX: number, posY: number, posZ: number, seed: number, cellClock: number): number =>
   supergranuleCellAt(posX, posY, posZ, seed, cellClock).wall;
 
-export const surfaceMagneticFieldAt = (field: SurfaceMagneticField, point: Vec3): Vec3 => starField(field, point);
+// source: potential-field source-surface magnetic vector B(p) with dipole m, source surface rss, and subsurface active-region monopoles.
+export function surfaceMagneticFieldAt(field: SurfaceMagneticField, point: V3): V3 {
+  const radiusSq = point[0] ** 2 + point[1] ** 2 + point[2] ** 2;
+  const radius = Math.sqrt(radiusSq);
+  const dipoleRadial = 3 * (point[0] * field.m[0] + point[1] * field.m[1] + point[2] * field.m[2]) / (radiusSq * radiusSq * radius);
+  const dipoleTerm = 1 / (radiusSq * radius) - 1 / field.rss ** 3;
+  let bx = point[0] * dipoleRadial - field.m[0] * dipoleTerm;
+  let by = point[1] * dipoleRadial - field.m[1] * dipoleTerm;
+  let bz = point[2] * dipoleRadial - field.m[2] * dipoleTerm;
+  for (const pole of field.poles) {
+    const dx = point[0] - pole.at[0];
+    const dy = point[1] - pole.at[1];
+    const dz = point[2] - pole.at[2];
+    const distSq = dx * dx + dy * dy + dz * dz;
+    const weight = pole.q / (distSq * Math.sqrt(distSq));
+    bx += weight * dx;
+    by += weight * dy;
+    bz += weight * dz;
+  }
+  return [bx, by, bz];
+}

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import type { BareAnswer, BareRequest } from '../../src/engine/bare-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { FlatHost } from '../../src/engine/flat';
 import { FlatScene } from '../../src/engine/flat-scene';
 import { GLYPHS } from '../../src/ui/dots';

@@ -4,12 +4,9 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import struct from '../../../src/engine/light/view-struct.wgsl?raw';
 import view from '../../../src/engine/light/view.wgsl?raw';
 import lampView from '../../../src/engine/light/lamp-view.wgsl?raw';
-import { beam, candelaOf, carriedLamps, colourOf, flashFires, lampReachM } from '../../../src/engine/light/carried-lamps';
-import { FLASH } from '../../../src/engine/light/flash';
+import { FLASH, beam, candelaOf, carriedLamps, colourOf, flashFires, lampReachM } from '../../../src/engine/light/carried-lamps';
 import { FACE, LAMP_VIEW_BYTES, inLamp, lampWords, lookAxes, slotsOf, type LampView } from '../../../src/engine/light/lamp-view';
-import { lampRows, lampsOf, viewed } from '../../../src/engine/surface/lamps';
-import { lineIn } from '../../../src/core/lamp-line';
-import type { Lamp } from '../../../src/core/lamp';
+import { lampRows, lampsOf, lineIn, viewed, type Lamp } from '../../../src/engine/surface/lamps';
 import type { V3 } from '../../../src/core/matter-types';
 
 /** Shares of a lamp at the points; a wall fills the plane x = `wall` for z over 0. The lamp's picture is that wall itself, looked at through its texel. */

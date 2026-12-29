@@ -1,7 +1,11 @@
-import type { PhotographFrame } from './photograph-frame';
-import type { RenderResources } from './renderer';
+import type { FrameTelemetry, RenderResources } from './renderer';
 import type { GpuContext } from './gpu/context';
 import type { Host } from './hosts';
+
+export interface PhotographFrame {
+  args: Parameters<RenderResources['render']>;
+  result?: FrameTelemetry;
+}
 
 export class Photograph implements Host<PhotographFrame> {
   readonly name = 'photograph';

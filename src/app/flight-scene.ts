@@ -17,7 +17,6 @@ import { supplyKinds } from '../session/bare/kind-crew';
 import { BareSelection } from '../session/bare/selection';
 import { CROWN, LEAF, WOOD } from '../session/bare/skeletons';
 import { FlatThings } from '../session/bare/things';
-import { OpenWorlds } from '../session/plug/worlds';
 import { makeDefaultDebugConfig } from '../session/defaults';
 import { flightOverlay } from '../session/flight-label';
 import { mpcOf } from '../universe/catalogue';
@@ -69,7 +68,7 @@ export class FlightScene {
     this.views = new FieldViews(work, asker(), wake, true);
     const galaxies = this.galaxies = new OpenGalaxies(film.sky, film.route.root, work(), wake);
     this.universe = new OpenUniverse({ tree: film.webTree, space: web, sent: new Set() }, galaxies);
-    this.selection = new BareSelection(new FlatBodies(wake, () => pageMaker(SIDE)), new OpenWorlds({ things: new FlatThings(work(), wake) }), this.views, this.universe);
+    this.selection = new BareSelection(new FlatBodies(wake, () => pageMaker(SIDE)), new FlatThings(work(), wake), this.views, this.universe);
   }
 
   private told = '';

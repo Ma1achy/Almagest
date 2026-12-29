@@ -1,7 +1,7 @@
 /** The scene's one studied nebula on the card: its prim in the tree, its numbers and its maps, in the places of the stored flows, which such a scene does not have. */
 import { retire } from '../gpu/retired';
 import { VtPrimKind } from '../volume/layout';
-import { fineCentre, type VtPrimSource } from '../volume/prim-source';
+import { fineCentre, type VtPrimSource } from '../volume/prims';
 import { deviceMemoryBudget } from '../gpu/memory-budget';
 import { studyBuild, type StudyId } from './index';
 import { makeEdge } from './edge';

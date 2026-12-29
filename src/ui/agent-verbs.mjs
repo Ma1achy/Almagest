@@ -13,7 +13,7 @@ export function pageUrl(name) {
 }
 
 const pageCommands=new Set(['help','state','where','read','check','go','goto','turn','lens','orbit','walk','tp','speed','time',
-  'changes','undo','redo','watch','record','seed','view','views','set','near','lod','frame','pixel','gen','physics','doctor','survey','dump','look','stats','fps']);
+  'watch','record','seed','view','views','set','near','lod','frame','pixel','gen','physics','doctor','survey','dump','look','stats','fps']);
 export function pageRequest(words) {
   if (!Array.isArray(words) || !words.length || words.some(w=>typeof w!=='string' || w.length>65536)) usage('Give a verb and string arguments');
   const ask=parse(words), {name,args,flags}=ask;

@@ -1,5 +1,4 @@
 import { mark } from '../core/start';
-import { keepChanges } from './change-db';
 import { keepWork } from '../engine/work';
 import { browserShelf } from '../engine/shelf';
 import { liveView } from '../engine/view-choice';
@@ -20,7 +19,7 @@ import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
 import { layOver, renderDebugOverlay } from './debug-overlay';
 import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
 import { installViewerApi } from './viewer-api';
 import { installBenchmark } from '../ui/benchmark';
@@ -130,7 +129,6 @@ export async function boot(ui: Interface): Promise<void> {
   });
   const history = createHistory(session, schema, changed, fromHash, engine);
   engine.connect(schema, history);
-  keepChanges(session.changeShelf, words => { digicam.tell(words, 'amber', 8000); }, () => { session.changesMoved(); changed(); });
   if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };

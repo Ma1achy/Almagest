@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as C from '../../src/makers/star-life/constants';
 import { deadlyHoleM, grainThatOpensM, lightYears, meanWayM, reachM } from '../../src/makers/star-life/dust';
-import { CRUISE_PUSH_MPS2, legInSystem, rapidityOf, voyage } from '../../src/makers/star-life/flight';
-import { BOOK, bookRate, bookStart, bookSurvival, chooseQuarry, course, grown, infection, outbreak, OWNERS, reachPc, SOL, type Laws, type RuleStar } from '../../src/makers/star-life/rules';
-import { approvedArc, flownAlong, longerThanStraight, placeAt, straightFlightS } from '../../src/makers/star-life/flown';
-import { strands } from '../../src/makers/star-life/arc';
-import { KEPT_ARC_FIELD, type Vec3 } from '../../src/makers/star-life/surface-noise';
+import { legInSystem, rapidityOf, turnHeightM, voyage } from '../../src/makers/star-life/flight';
+import { chooseQuarry, course, grown, infection, outbreak, OWNERS, reachPc, SOL, type Laws, type RuleStar } from '../../src/makers/star-life/rules';
+import type { V3 } from '../../src/makers/star-life/surface-noise';
+import { placeOnWay, pushDirection, wayBack, wayOut, type WayAsk } from '../../src/makers/star-life/way';
 
 const A = C.ASTROPHAGE_CELL, SUN = C.SOLAR, LY = C.PHYSICS.lightYearM, PC = C.PHYSICS.parsecM / LY, GAS = 0.1;
 const withCell = (change: Partial<C.CellKind>): C.CellKind => ({ ...A, ...change });
@@ -49,11 +48,11 @@ describe('a base number moved by a tenth moves what hangs on it, as its law says
 });
 
 describe('energy is spent against thrust', () => {
-  const leg = legInSystem({ fullness: 1, durationS: 2.3e5, starMassKg: SUN.massKg, starRadiusM: SUN.radiusM });
+  const leg = legInSystem({ fullness: 1, stretchesM: [1.08e11], starMassKg: SUN.massKg, starRadiusM: SUN.radiusM });
   it('what a leg spends is what is missing after it', () => { expect(leg.fullnessLeft).toBeCloseTo(1 - leg.spentJ / A.storeJ, 12); });
-  it('no less than the momentum gained costs, m v c over the grip', () => { expect(leg.spentJ).toBeGreaterThan(0.95 * C.cellMassKg(1, A) * CRUISE_PUSH_MPS2 * leg.durationS * C.PHYSICS.speedOfLightMps / C.DRIVE_GRIP); });
+  it('no less than the momentum gained costs, m v c over the grip', () => { expect(leg.spentJ).toBeGreaterThan(0.95 * C.cellMassKg(1, A) * 2 * leg.peakSpeedMps * C.PHYSICS.speedOfLightMps / C.DRIVE_GRIP); });
   it('two go home on what one brought', () => { const r = cycleOf(A); expect(2 * r.fullBack + (r.outJ + 2 * r.backJ) / A.storeJ).toBeCloseTo(1, 9); });
-  it('the light lost by the star is stored, given off as heat or spent on the way', () => { const c = course(SOL, 0, 77, -1, 0, 5, OWNERS)!, now = infection(SOL, c, 270, OWNERS); expect(now.arc.powerOut + now.arc.powerBack).toBeLessThan(0.1 * now.cover * SUN.luminosityW); });
+  it('the light lost by the star is stored, given off as heat or spent on the way', () => { const c = course(SOL, 0, 77, -1, 0, 5, OWNERS)!, now = infection(SOL, c, 178, OWNERS); expect(now.arc.powerOut + now.arc.powerBack).toBeLessThan(0.1 * now.cover * SUN.luminosityW); });
 });
 
 const able = (id: number, ly: number, more: Partial<RuleStar> = {}): RuleStar => ({ ...SOL, id, x: ly / PC, y: 0, z: 0, ...more });
@@ -84,40 +83,25 @@ describe('from star to star', () => {
   });
 });
 
-describe('the way: the approved arc, flown', () => {
-  const place = { field: KEPT_ARC_FIELD, radiusM: SUN.radiusM, seed: 5, strands: 12, planet: 0.4, au: 0.723, planetM: 6.052e6, yearDays: 224.7 }, ask = approvedArc(place, 1, 1, 1, 1);
-  const drawn = [true, false].flatMap(out => strands(ask, out)), flown = drawn.map(s => flownAlong(s.W, SUN.radiusM)), STEP_S = 600;
-  it('flies the very points that are drawn', () => {
-    flown.forEach((f, k) => { f.atM.forEach((p, i) => { p.forEach((v, axis) => expect(v / SUN.radiusM).toBeCloseTo(drawn[k]!.W[i]![axis]!, 9)); }); });
-    for (const f of flown) for (let i = 0; i < f.atM.length; i += 37) { const on = placeAt(f, f.timeS[i]!); expect(Math.hypot(...on.atM.map((v, a) => v - f.atM[i]![a]!))).toBeLessThan(1e-6 * f.lengthM); }
+describe('the way: led by light, along the field, by its own push', () => {
+  const ask: WayAsk = { luminosityW: SUN.luminosityW, radiusM: SUN.radiusM, fieldG: 5, pole: [0, 0, 1], orbitM: 0.723 * C.PHYSICS.astronomicalUnitM, planetAngleRad: 0.4, yearS: 224.7 * 86400, side: 1 };
+  const out = wayOut(ask), end = out.at(-1)!, back = wayBack(ask);
+  it('straight up from the pole, then sharply across, and it meets the planet where that has gone', () => {
+    const top = out.find(p => p.atM[2] >= turnHeightM(ask.luminosityW) * (1 - 1e-9))!;
+    expect(Math.hypot(top.atM[0], top.atM[1])).toBeLessThan(1);
+    const a = ask.planetAngleRad + 2 * Math.PI * end.timeS / ask.yearS;
+    expect(Math.hypot(end.atM[0] - ask.orbitM * Math.cos(a), end.atM[1] - ask.orbitM * Math.sin(a), end.atM[2])).toBeLessThan(1e6);
+    near(end.timeS / 86400, cycleOf(A).flight, 0.01);
   });
-  it('is drawn over the straight flight, as when it was approved', () => expect(ask.flight).toBeCloseTo(207999.28895657312, 6));
-  it('never stands still under way and never leaps', () => {
-    for (const f of flown) {
-      for (let i = 1; i < f.speedMps.length - 1; i++) expect(f.speedMps[i]).toBeGreaterThan(0);
-      for (let t = STEP_S; t < f.durationS - STEP_S; t += STEP_S) expect(Math.abs(placeAt(f, t).speedMps - placeAt(f, t - STEP_S).speedMps)).toBeLessThan(1.001 * CRUISE_PUSH_MPS2 * STEP_S);
-    }
+  it('home straight to the star', () => { for (const t of [0.2, 0.5, 0.9]) { const p = placeOnWay(back, t * back.at(-1)!.timeS); expect(p[2]).toBe(0); expect(Math.atan2(p[1], p[0])).toBeCloseTo(ask.planetAngleRad, 9); } });
+  it('a star without an ordered field gives no line: they go straight from where they are', () => { expect(wayOut({ ...ask, fieldG: 0 }).every(p => Math.abs(p.atM[2]) < 1e6)).toBe(true); });
+  it('hungry to the star, full away from it and then to carbon dioxide; no light, no way', () => {
+    const starFlux: V3 = [0, 0, -5], carbonFlux: V3 = [3, 0, -1], high = 1.01 * turnHeightM(SUN.luminosityW), at = (fullness: number, heightM: number, light: V3 = starFlux) => pushDirection({ starFlux: light, carbonFlux, fullness, heightM }, SUN.luminosityW);
+    expect(at(0.3, 0)).toEqual([0, 0, -1]);
+    expect(at(1, 1e9)![2]).toBeCloseTo(1);
+    expect(at(1, high)![0]).toBeGreaterThan(0.9);
+    expect(at(0.3, 0, [0, 0, 0])).toBeUndefined();
   });
-  it('turns nowhere by more than its bound, and slows for its bends', () => {
-    for (const { W } of drawn) for (let i = 2; i < W.length; i++) { const [a, b, c] = [W[i - 2]!, W[i - 1]!, W[i]!], p = b.map((v, k) => v - a[k]!), q = c.map((v, k) => v - b[k]!); expect(p.reduce((sum, v, k) => sum + v * q[k]!, 0) / Math.hypot(...p) / Math.hypot(...q)).toBeGreaterThan(Math.cos(65 * Math.PI / 180)); }
-    const circle = flownAlong(Array.from({ length: 2000 }, (_, i): Vec3 => [100 * Math.cos(i / 1000), 100 * Math.sin(i / 1000), 0]), SUN.radiusM);
-    near(Math.max(...circle.speedMps), Math.sqrt(CRUISE_PUSH_MPS2 * 100 * SUN.radiusM), 0.02);
-  });
-  it('slows ahead of a bend between two straight runs', () => {
-    const QUARTER = Math.PI / 2, WIDE = 20, run = Array.from({ length: 400 }, (_, i) => i / 2);
-    const bend = flownAlong([...run.map((x): Vec3 => [x - 200, 0, 0]), ...Array.from({ length: 64 }, (_, i): Vec3 => [WIDE * Math.sin(i / 64 * QUARTER), WIDE * (1 - Math.cos(i / 64 * QUARTER)), 0]), ...run.map((y): Vec3 => [WIDE, WIDE + y, 0])], SUN.radiusM);
-    near(bend.speedMps[432]!, Math.sqrt(CRUISE_PUSH_MPS2 * WIDE * SUN.radiusM), 0.02);
-    expect(Math.max(...bend.speedMps)).toBeGreaterThan(1.5 * bend.speedMps[432]!);
-  });
-  it('a straight line takes twice the root of way over push', () => { const line = flownAlong(Array.from({ length: 400 }, (_, i): Vec3 => [i, 0, 0]), SUN.radiusM); near(line.durationS, 2 * Math.sqrt(399 * SUN.radiusM / CRUISE_PUSH_MPS2), 0.002); });
-  it('the round takes its days from those strands', () => { const r = cycleOf(A); expect([r.flight, r.flightBack]).toEqual([longerThanStraight().out, longerThanStraight().back].map(k => k * straightFlightS(0.723 * C.PHYSICS.astronomicalUnitM) / 86400)); expect(r.flight).toBeGreaterThan(r.flightBack); });
-});
-
-describe('the pace is the book\'s', () => {
-  const sun = { ...course(SOL, 0, 77, -1, 0, 5, OWNERS)!, first: bookStart(), K: BOOK.crowd };
-  it('1 % dimmer after 9 years and 5 % after 20', () => { expect(infection(SOL, sun, 9, OWNERS).cover).toBeCloseTo(0.01, 12); expect(infection(SOL, sun, 20, OWNERS).cover).toBeCloseTo(0.05, 12); });
-  it('by what survives a round, which is a share', () => { const s = bookSurvival(); expect(s).toBeGreaterThan(0.5); expect(s).toBeLessThan(1); expect(OWNERS.live).toEqual([s, s]); });
-  it('another star keeps the share, not the years', () => { const cool = OWNERS.round({ ...SOL, L: 0.5 }, SOL.worlds[1]!, bookSurvival(), OWNERS); expect(cool.rate).toBeLessThan(0.6 * bookRate()); });
 });
 
 it('a star by its light, its size and a carbon world', () => { expect(chooseQuarry(SOL, OWNERS)).toBe(1); expect(reachPc(SOL) * PC).toBeCloseTo(8, 1); expect(grown(1e-19, 0.25, 0.24, 0.01)).toBeGreaterThan(150); });

@@ -1,6 +1,6 @@
 import { noteFault } from '../core/spawn';
 import { currentGraph } from '../engine/camera/graph/observe';
-import type { WhiteTorch } from '../core/torch';
+import type { WhiteTorch } from '../engine/light/carried-lamps';
 import { TORCH } from '../engine/export';
 import { ChoosePage } from './choose-page';
 import { OwnCameras } from './own-cameras';

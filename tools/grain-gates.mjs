@@ -51,9 +51,7 @@ try {
     const { fluctuationGrid } = await import('/src/makers/galaxy/scene/stellar-luminosity.ts');
     const { makeDefaultObs } = await import('/src/session/defaults.ts');
     const { detectorUniforms, idealCamera } = await import('/src/engine/camera/observe/detector.ts');
-    const { PHYSICAL_CAMERA_PRESETS } = await import('/src/engine/config/physical-cameras.gen.ts');
-    const { PRESETS } = await import('/src/makers/galaxy/galaxy-presets.ts');
-    const { SURVEY_PRESETS } = await import('/src/makers/galaxy/survey-presets.gen.ts');
+    const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/engine/config.ts');
     const { skyAndLensingShaderCode } = await import('/src/engine/light/sky/sky-and-lensing-shader.ts');
     const size=512, n=size**2;
     function stats(a,b=a,lag=1) {

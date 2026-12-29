@@ -1,4 +1,4 @@
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import { retire } from '../gpu/retired';
 import { groundTrace, shortTrace, sortCode, TILE_KINDS, TILE_LIST } from './tile-code';
 

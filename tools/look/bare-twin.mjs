@@ -2,25 +2,19 @@
 import { resolve } from 'node:path';
 import { keepingDevice } from './bare-device.mjs';
 import { fakePage } from './bare-dom.mjs';
-import { bareQuery } from './bare-query.mjs';
 import { bundle } from './twin.mjs';
 import { pageHost } from './remote.mjs';
 import { pageWords } from '../../src/ui/agent-verbs.mjs';
 
 const workers = [
   ['/search/worker.ts', 'src/search/worker.ts'],
-  ['/star.worker.ts', 'src/session/bare/star.worker.ts'],
   ['/address.worker.ts', 'src/session/bare/address.worker.ts'], ['/crew.worker.ts', 'src/session/bare/crew.worker.ts'],
   ['kinds/worker.ts', 'src/kinds/worker.ts'], ['/stage.worker.ts', 'src/session/old-stage/stage.worker.ts'],
 ];
 
-// Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.
-let opened = 0;
-const anew = () => `\n/* ${++opened} */`;
-
-export async function bareTwin(flags, define, graphics = keepingDevice()) {
+export async function bareTwin(flags, define) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
-  const page = fakePage(graphics.context, width, height);
+  const graphics = keepingDevice(), page = fakePage(graphics.context, width, height);
   const due = [], faults = [], scopes = [], live = new Set();
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
@@ -49,8 +43,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
       scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
       this.waiting = waiting;
       flying++;
-      bundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
-        'worker ' + (id + 1) + ' ' + found[1])
+      bundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;`)
         .then(() => { for (const data of waiting) this.send(data); this.waiting = null; })
         .catch(e => { faults.push(e.message); this.onerror?.({ message: e.message, preventDefault() {} }); })
         .finally(() => { flying--; });
@@ -65,7 +58,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
   set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
   set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
-  set('location', { search: bareQuery(flags), hash: '', href: 'twin:/index.html' });
+  set('location', { search: '?menu=0' + (flags.view ? '&view=' + encodeURIComponent(flags.view) : ''), hash: '', href: 'twin:/bare.html' });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   set('MessageChannel', class { port1 = { onmessage: null }; port2 = { postMessage: () => { due.push(() => this.port1.onmessage?.()); } }; });
   set('requestAnimationFrame', f => due.push(f)); set('cancelAnimationFrame', () => {});
@@ -86,11 +79,10 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
     console.error = say;
     live.clear();
     for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
-    globalThis.requestAnimationFrame ??= () => 0;
   };
   try {
     // The page's own naps and waits do not hold a command that has its answer.
-    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };` + anew(), 'page');
+    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };`);
     const until = performance.now() + 60_000;
     while (!window.almagest?.ready && !faults.length && performance.now() < until) await turn();
     if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));
@@ -100,9 +92,6 @@ export async function bareTwin(flags, define, graphics = keepingDevice()) {
         return window.almagest.ask(pageWords(ask), undefined, { turn });
       },
     }, { graphics: false, engine: 'bare' });
-    // A step of the mouse wheel on the picture, as the page hears it.
-    const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
-      clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
-    return { ...host, bare: true, faults, turn, wheel, directory: resolve('.') };
+    return { ...host, bare: true, faults, turn, directory: resolve('.') };
   } catch (error) { close(); throw error; }
 }

@@ -3,7 +3,7 @@ import { DAY, SUN_K } from '../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../universe/systems/chance';
 import { seconds, steps, window, type Moment } from '../../universe/clock';
 import type { V3 } from '../../core/sunlight';
-import { spotSet, type Draw, type SpotLaw } from '../../makers/field/sun-groups';
+import { spotSet, type Draw, type SpotLaw } from './sun-groups';
 import type { StarLook } from './star';
 
 /** The study's red dwarf has 1415 (cloud/stars-look-3, spots.py). */

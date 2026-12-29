@@ -19,9 +19,12 @@ export function awayMpc({ level, cell }: LatticeCell, at: readonly number[]) {
   return Math.sqrt(sum);
 }
 
-export interface Wanted extends LatticeCell { name: string }
+export interface Wanted extends LatticeCell {
+  name: string;
+  /** Lowest is made first: nearest in widths of its own, and of those the coarse ones. */ rank: number;
+}
 
-/** The tiles within reach of a place, and of the places one will be, coarse before fine. */
+/** The tiles within reach of a place, and of the place one will be, the first to make first. */
 export function tilesRound(places: readonly Vec3[], reach = REACH, from = COARSEST): Wanted[] {
   const found = new Map<string, Wanted>();
   for (let level = from; level < from + reach.length; level++) {
@@ -31,10 +34,15 @@ export function tilesRound(places: readonly Vec3[], reach = REACH, from = COARSE
       const lo = at.map(x => Math.floor((x - far) / w)), hi = at.map(x => Math.floor((x + far) / w));
       if ([...lo, ...hi].some(i => (Math.abs(i) + 1) * TILE >= 2 ** 31)) continue;
       for (let x = lo[0]!; x <= hi[0]!; x++) for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) {
-        const tile = { level, cell: [x, y, z] as Vec3 }, name = tileName(tile);
-        if (!found.has(name) && awayMpc(tile, at) <= far) found.set(name, { ...tile, name });
+        const tile = { level, cell: [x, y, z] as Vec3 }, away = awayMpc(tile, at);
+        if (away > far) continue;
+        // The tiles the place is in, then ring by ring.
+        const widths = away / w, rank = (away ? 1 + Math.floor(widths) : 0) + (level - from) / 8 + (widths % 1) / 64, name = tileName(tile);
+        const had = found.get(name);
+        if (!had) found.set(name, { ...tile, name, rank });
+        else if (rank < had.rank) had.rank = rank;
       }
     }
   }
-  return [...found.values()];
+  return [...found.values()].sort((a, b) => a.rank - b.rank || (a.name < b.name ? -1 : 1));
 }

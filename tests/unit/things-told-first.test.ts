@@ -11,8 +11,7 @@ import { treesIn, treeTally } from '../../src/kinds/tree/sown';
 import { atOnce } from '../../src/makers/galaxy/slices';
 import { filmGround } from './engine/film-ground';
 import { defaultCamera } from '../../src/core/camera';
-import { FlatThings } from '../../src/session/bare/things';
-import type { ByKind } from '../../src/engine/open-world';
+import { FlatThings, type ByKind } from '../../src/session/bare/things';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };

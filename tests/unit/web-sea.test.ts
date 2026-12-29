@@ -59,16 +59,16 @@ it('has at every place the marks of one level, whatever tiles have come: number 
   const web = new EndlessWeb(tile => new Promise(done => { held.push(() => { done({ rows: testRows(tile), places: sky.tileStands(tile).fill(0) }); }); }), () => {}, { reach: [0, 0, 0, 0, 0, 0, 0], hands: 4 });
   const at: FramePosition = { frame: universeFrame(), cell: [70, 90, 40], offset: [0, 0, 0] };
   const volume = (skipFrom: number) => [...web.sea.shown].reduce((sum, t) => sum + (t.level > skipFrom ? 0 : [0, 1, 2, 3, 4, 5, 6, 7].filter(o => !(t.covered >> o & 1)).length * (t.wide / 2) ** 3), 0);
-  web.look(at, { nowS: 1 });
+  web.look(at, undefined, 1);
   const whole = volume(11);
-  for (let nowS = 2; web.coming && nowS < 200; nowS++) {
+  for (let nowS = 2; web.late && nowS < 200; nowS++) {
     held.reverse().splice(0).forEach(done => { done(); });
     await new Promise(done => setTimeout(done, 0));
-    web.look(at, { nowS });
+    web.look(at, undefined, nowS);
     const twelve = [...web.sea.shown].filter(t => t.level === 12).length * tileMpc(12) ** 3;
     expect((volume(11) + twelve) / whole).toBeCloseTo(1, 12);
   }
-  expect(web.coming).toBe(0);
+  expect(web.late).toBe(0);
   web.destroy();
 }, 120000);
 

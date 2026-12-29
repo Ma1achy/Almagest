@@ -3,14 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
 import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { params } from '../../src/makers/galaxy/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
-const maker = readFileSync(join(__dirname, 'roberts-table.ts'), 'utf8').replace(/^import .*\n/gm, '');
-const sha256 = createHash('sha256').update(maker)
+const sha256 = createHash('sha256').update(readFileSync(join(__dirname, 'roberts-table.ts')))
   .update(readFileSync(source)).digest('hex');
 const exe = join(mkdtempSync(join(tmpdir(), 'roberts-')), 'hll');
 execFileSync('c++', ['-std=c++17', '-O3', '-ffp-contract=fast', '-mcpu=native', source, '-o', exe]);

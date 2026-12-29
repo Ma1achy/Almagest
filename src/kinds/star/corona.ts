@@ -12,29 +12,45 @@ import keepWgsl from './shaders/threads-keep.wgsl?raw';
 import { computePipeline, renderPipeline } from '../../engine/gpu/pipelines';
 import { retire } from '../../engine/gpu/retired';
 import { Chance } from '../../universe/systems/chance';
-import { seconds, steps, window } from '../../universe/clock';
-import { BallRows } from '../../engine/body/ball-rows';
-import type { Bands } from '../../core/bands';
-import type { BodyFrame } from '../../engine/body/body-frame';
+import { seconds, steps, window, type Moment } from '../../universe/clock';
+import { BallRows, type Bands, type BodyFrame } from '../../engine/body/frame';
 import type { V3 } from '../../core/sunlight';
-import type { PartLayer, TracePart } from '../../engine/body/trace-part.gpu';
+import { lineShare } from '../../engine/body/line-light';
+import type { PartLayer, TracePart } from '../../engine/body/parts';
 import type { BodyScene, Sphere } from '../../engine/body/scene';
 import { fibrils, spicules, type Curves } from './star-curves';
 import { makeThreads, NUMBERS, POINTS, type ThreadAsk, type ThreadsMade } from './star-threads';
 import { flaresAt } from './star';
 import { PIECES_A_PASS, ThreadRows } from './thread-rows';
-import { lineShare as hydrogenShare } from './hydrogen';
-import { SUN_POLES, sunNow } from './sun-spots';
-import { sunLike, sunSpots, sunStar } from './sun';
-import { SOURCE, type SunNow } from '../../makers/field/sun-rows';
+import { lineShare as hydrogenShare, SUN_POLES, sunLike, sunNow, sunSpots, sunStar } from './sun';
+import { SOURCE, type SunNow } from './sun-rows';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
 import { covered, eruptionsAt, fewer, frontRows, LINE_LAYERS, lineJobs, ropeThreads, WHITE_LAYERS, type LineAsk, type LinesMade } from './white-corona';
-import { showsHot, showsLine, familyLight, COLUMN } from './coronal-lines';
-import { keptFlare, threadAsks } from './active-regions';
+
+/** The five families of lines the study's telescopes see: 30.4, 17.1, 19.3, 21.1 and 9.4 nm, um. */
+export const FAMILIES = [.0304, .0171, .0193, .0211, .0094] as const;
 export const CoronaRows = new Table('CORONA', { x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z'], z: ['x', 'y', 'z'], own: ['mm', 'seed', 't', 'sort'], more: ['super', 'heat', 'poles', 'unit'], line: 5, white: ['from', 'to', 'fronts'], front: 6, pole: SUN_POLES } as const);
 export const threadJobs: JobSource & { jobs: { loops: { estimateMs: number; run(r: ThreadAsk): ThreadsMade } } } = { id: 'star-threads', jobs: { loops: { estimateMs: 9000, run: makeThreads } } };
+/** Light of a column of 1, nMgy per steradian at 17.1 nm: 1e5 erg s-1 cm-2 sr-1 spread over a filter 14 % wide. The quiet corona is then some 300, as measured. */
+export const COLUMN = 100 / (299792458 / .0171e-6 * .14) / 3.631e-32;
+/** What each family gives the three channels, over 17.1 nm's: a filter gets as much of a line whatever its place, but a hertz is worth more where waves are long. */
+export const familyLight = (bands: Bands): V3[] => FAMILIES.map(um => lineShare(bands, [[um, um / .0171]]));
+/** Is any of the hot gas in these bands? */
+export const showsHot = (bands: Bands) => familyLight(bands).some(v => Math.max(...v) > .02);
+export const showsLine = (bands: Bands) => [0, 1, 2].some(c => hydrogenShare(bands, c) > .2);
 /** Loops of a star go by the poles it has in this quarter of an hour. */
-const LAID = steps(900);
+const LAID = steps(900), MOST_REGIONS = 14;
+/** The jobs of a star's regions: the largest that face the eye. `near`: seen from so near that single threads show. */
+export function threadAsks(s: Sphere, now: SunNow, hours: number, eye: V3, near: boolean, flare?: ThreadAsk['flare']): ThreadAsk[] {
+  const len = (v: readonly number[]) => Math.hypot(...v), mid = (p: { plus: V3; minus: V3 }): V3 => { const a = p.plus.map((x, i) => x + p.minus[i]!) as V3, l = len(a); return a.map(x => x / l) as V3; }, e = len(eye), facing = (m: V3) => (m[0] * eye[0] + m[1] * eye[1] + m[2] * eye[2]) / e, sep = (p: { plus: V3; minus: V3 }) => len(p.plus.map((x, i) => x - p.minus[i]!));
+  const poles = now.poles.slice(0, SUN_POLES).flatMap(p => [...p.at, p.q].map(x => Number(x.toPrecision(7)))), fast = s.temperatureK < 4000, all = now.pairs.filter(p => sep(p) > .022 && facing(mid(p)) > -.35).sort((a, b) => b.area - a.area || a.uid - b.uid).slice(0, MOST_REGIONS);
+  return all.map((p, i) => ({ seed: s.star!.seed % 1e6, mm: now.laws.mm, hours, m: now.m, rss: SOURCE, poles, peak: now.laws.bpeak, region: { plus: p.plus, minus: p.minus, area: p.area, uid: p.uid }, others: all.filter(q => q !== p).map(mid), sort: fast ? 'steady' as const : 'sun' as const, bundles: Math.trunc(Math.min(170, Math.max(18, 1500 * sep(p)))), per: near && i < 2 ? 26 : 9, storm: near ? 1 : .55, ...(flare && i === 0 ? { flare } : {}) }));
+}
+/** The flare of a kept record: over the widest group, as wide as .75 of what lies between its poles (scenes.py, `v_flare`); in steps of three minutes, a day long. */
+function keptFlare(s: Sphere, now: SunNow, t: Moment): ThreadAsk['flare'] {
+  const p = [...now.pairs].sort((a, b) => b.area - a.area)[0], age = s.star!.flare! + seconds(t - (s.star!.since ?? 0n)) / 3600; if (!p || age < 0 || age > 24) return undefined;
+  const m = p.plus.map((x, i) => x + p.minus[i]!), l = Math.hypot(...m); return { at: m.map(x => x / l) as V3, age: Math.round(20 * age) / 20, size: .75 * Math.hypot(...p.plus.map((x, i) => x - p.minus[i]!)), strength: 1 };
+}
 export const coronaPart: TracePart = { id: 'corona', shares: [noiseWgsl], module: coronaWgsl, tables: 1 + WHITE_LAYERS, at: {
   surface: 'if (b.star > 0.5 && co_sort() == 3.0 && co_here(b)) { let g = co_white(b, d, m, sin_t, cos_t, id.xy); if (g.w >= 0.0) { light += through * g.xyz; through *= 1.0 - g.w; if (co_row(10u).y > 0.0 || sin_t * b.dist > b.radius) { continue; } } } else if (b.star > 0.5 && co_sort() == 1.0 && co_here(b)) { let g = co_look(b, d, m, sin_t, cos_t, pixel, id.xy); light += through * g.xyz; if (g.w > 0.5) { if (dist == 0.0) { dist = b.dist - b.radius; } through = vec3f(0.0); } continue; }',
   // Jets and fibrils: x their depth, y that times their light over the disc's middle; rows 5: the bands that show the line, times that light.

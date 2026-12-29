@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SUBSTANCES, substance } from '../../../src/engine/matter/substances';
+import { STEEL } from '../../../src/engine/matter/bodies';
 import type { RingingShape, SoundSolid } from '../../../src/makers/sound/making';
 import { listed } from '../../../src/makers/sound/events';
 import { bubbleDecay, bubbleHz } from '../../../src/makers/sound/laws/bubbles';
@@ -13,8 +13,6 @@ import type { SoundRecord } from '../../../src/makers/sound/records/form';
 import { loudestHz, middleHz } from '../../../src/makers/sound/spectrum';
 import { db, heard, medium, solid, spectrum } from './ask';
 
-const STEEL = SUBSTANCES[substance('steel')]!.body;
-
 const steel: SoundSolid = { ...STEEL, asperityM: 1e-4, looseShare: 0 }, air = medium('earth-air')!;
 const modes = (shape: RingingShape, sizeM: number, thicknessM: number, of: SoundSolid = steel, where = air) => modesOf({ solid: of, shape, sizeM, thicknessM, tensionNm: 600, beddingLoss: 0 }, where, 8).map(m => m.freqHz);
 
@@ -27,7 +25,7 @@ describe('bodies ring as known ones do', () => {
   it('steel in water rings lower by a third to two thirds', () => { const ratio = modes('plate', 0.15, 0.005, steel, medium('water')!)[0]! / modes('plate', 0.15, 0.005)[0]!; expect(ratio).toBeGreaterThan(1 / 3); expect(ratio).toBeLessThan(2 / 3); });
   it('is heard at the pitch worked out', () => {
     const bar: SoundRecord = { id: 'bar', kind: 'world', summary: '', medium: 'earth-air', heardAtM: 1, stuffs: { bar: 'steel' }, causes: {}, source: 'test', parts: [{ name: 'bar', law: 'strike', on: 'strike', shape: 'bar', struck: 'bar', striker: 'bar', numbers: { sizeM: 0.1, thicknessM: 0.01, strikerKg: 0.01, strikerRadiusM: 0.005 } }] };
-    const samples = heard(bar, { events: listed([{ at: 0n, kind: 'strike', energyOverMean: 1, seed: 4 }]) }), pitches = modes('bar', 0.1, 0.01, solid('steel'));
+    const samples = heard(bar, { events: listed([{ at: 0n, kind: 'strike', energy: 1, seed: 4 }]) }), pitches = modes('bar', 0.1, 0.01, solid('steel'));
     expect(Math.min(...pitches.map(f => Math.abs(loudestHz(spectrum(samples)) / f - 1)))).toBeLessThan(0.01);
   });
 });
@@ -67,7 +65,7 @@ describe('drops, wind, thunder, jets', () => {
     const sent = near.reduce((sum, c, i) => sum + 4 * Math.PI * ways[i]! ** 2 * c.loudPa ** 2 * 0.25 * c.pushS / impedance(air), 0), channel = 3200 * energy;
     expect(sent / channel).toBeGreaterThan(0.0009); expect(sent / channel).toBeLessThan(0.0027);
     expect(Math.min(...near.map(c => c.delayS))).toBeCloseTo(1200 / air.soundMps, 0);
-    const clap = heard('thunder', { count: 48000 * 14, start: 0n, events: listed([{ at: 0n, kind: 'burst', energyOverMean: 1, seed: 3 }]) });
+    const clap = heard('thunder', { count: 48000 * 14, start: 0n, events: listed([{ at: 0n, kind: 'burst', energy: 1, seed: 3 }]) });
     expect(clap.slice(0, 48000 * 2).every(x => x === 0)).toBe(true);
     // source: Holmes and others 1971: thunder peaks below some 200 Hz.
     expect(loudestHz(spectrum(clap))).toBeGreaterThan(15); expect(loudestHz(spectrum(clap))).toBeLessThan(200);
