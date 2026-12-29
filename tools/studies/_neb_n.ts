@@ -1,2 +1,0 @@
-const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;
-for(const h of [false,true]){const L=generateProceduralSplats({...findScenario('milky_way')!.params,regionHistory:h}).structureCtx.hii!.clusters as any[];console.log(h,L.length,[1,.3,.1,.03].map(q=>`>${q}: ${L.filter(x=>x.q>q*1e49).length}`).join(' '));}
