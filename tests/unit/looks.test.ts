@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { currentGraph, installIdeal, installLook, library } from '../../src/engine/camera/graph/observe';
-import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../src/engine/camera/graph/looks';
-import { EYE_BANDS, eyeBands, HYDROGEN, coneBands } from '../../src/makers/galaxy/physics/cones';
-import { bandMean, lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
-import { bandRedshift, compileBandLut, transportKey } from '../../src/makers/galaxy/spectra';
-import { BAND_LUT_HEADER_VEC4S } from '../../src/makers/galaxy/band-table';
-import { displayLevels, lookLevel } from '../../src/engine/camera/observe/tone';
-import { scenarioState } from './scenario-state';
+import { currentGraph, installIdeal, installLook, library } from '../../src/graph/observe';
+import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../src/graph/looks';
+import { EYE_BANDS, EYE_HA_BANDS, HALPHA_GAIN, coneBands } from '../../src/photometric/physics/cones';
+import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
+import { bandRedshift, compileBandLut, transportKey } from '../../src/photometric/spectra';
+import { BAND_LUT_HEADER_VEC4S } from '../../src/photometric/generated/config';
+import { LOOK_FLOATS, lookUniform } from '../../src/photometric/gpu/look';
+import { displayLevels, lookLevel } from '../../src/photometric/observe/tone';
+import { defaultSessionState } from '../../src/session/renderer-session';
 
 const ids = Object.keys(LOOKS) as LookId[];
 // Mean f_nu of a black body through the cones.
@@ -35,7 +36,7 @@ describe('developed looks', () => {
   });
 
   it('show the scene at rest in a look only, and leave its flux and every instrument alone', () => {
-    const obs = (patch: object) => { const o = structuredClone(scenarioState(800, 500).obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
+    const obs = (patch: object) => { const o = structuredClone(defaultSessionState(800, 500).obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
     const at = obs({}); installLook(at, 'signature');
     const moving = { ...at, showAtRest: false }, still = { ...at, redshiftZ: 0 };
     const lut = (o: typeof at) => Array.from(compileBandLut(o).lut);
@@ -57,10 +58,8 @@ describe('developed looks', () => {
     expect(oiii[1]!).toBeGreaterThan(0); expect(oiii[2]!).toBeGreaterThan(.3*oiii[1]!);
     expect(ha[0]!).toBeGreaterThan(3); expect(Math.max(ha[1]!, ha[2]!)).toBeLessThan(.2);
     // The extra hydrogen exposure keeps the line's hue and touches no other line.
-    for (const gain of HYDROGEN) {
-      line(656.3, eyeBands(gain)).forEach((v, i) => expect(v).toBeCloseTo(gain*line(656.3)[i]!, 10));
-      expect(line(500.7, eyeBands(gain))).toEqual(line(500.7));
-    }
+    line(656.3, EYE_HA_BANDS).forEach((v, i) => expect(v).toBeCloseTo(HALPHA_GAIN*line(656.3)[i]!, 10));
+    expect(line(500.7, EYE_HA_BANDS)).toEqual(line(500.7));
   });
 
   it('sample the cones on a coarse spectral grid without losing light', () => {
@@ -77,14 +76,16 @@ describe('developed looks', () => {
   });
 
   it('install as devices, identify themselves and leave without a trace', () => {
-    const { obs } = scenarioState(800, 500);
+    const { obs } = defaultSessionState(800, 500);
     installIdeal(obs);
     expect(lookFor(obs)).toBeUndefined();
     expect(lookLevel(obs)).toEqual([0, 0, 0, 0]);
+    expect(lookUniform(undefined, 500, 1)).toEqual(new Float32Array(LOOK_FLOATS));
     for (const id of ids) {
       installLook(obs, id);
       expect(currentGraph(obs).device.name).toBe(LOOKS[id].name);
       expect(displayLevels(obs)[2]).toBe(LOOKS[id].margin);
+      expect(lookUniform(lookFor(obs), 500, 1)[3]).toBeCloseTo(1+LOOKS[id].rolloff, 5);
     }
     installIdeal(obs);
     expect(currentGraph(obs).device.name).toBe('Ideal space camera');
@@ -94,5 +95,6 @@ describe('developed looks', () => {
 
   it('open a fresh session with the gallery look', () => {
     expect(DEFAULT_LOOK).toBe('gallery');
+    expect(defaultSessionState(800, 500).obs.look).toBe('gallery');
   });
 });

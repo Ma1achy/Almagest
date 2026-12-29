@@ -1,13 +1,39 @@
 import { describe, expect, test } from 'vitest';
-import { gamerFormula, gamerLutR16 } from '../../src/makers/galaxy/physics/dust/gamer-lut';
-import { defaultDustFieldParams, dustField, type DustFieldParams } from '../../src/makers/galaxy/physics/dust/field';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
+import { readFileSync } from 'node:fs';
+import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
+import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
+import { anchorWgsl } from './anchor-wgsl';
+import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  gamerMeanKey, gamerRow, gamerTable, GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerMean,
+  GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
   gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RG,
-} from '../../src/makers/galaxy/physics/dust/gamer';
+} from '../../src/photometric/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
 const G = GAMER_DEFAULTS;
+
+// The LUT is a texture; the interpreter cannot sample one. This stub returns
+// the clamped coordinate, so gamer_ln_phi = u checks the mapping exactly.
+const STUB_WGSL = `fn dust_tile(u: vec3f, lod: f32) -> vec4f { return vec4f(u, 0.0); }`;
+
+function runWgsl(body: (i: number) => string, n: number) {
+  const u = Array.from(dustFieldUniform(P, G));
+  const v4 = (o: number) => `vec4f(${u.slice(o, o + 4).map(x => x.toExponential(9)).join(', ')})`;
+  const code = `${field}
+    ${STUB_WGSL}
+    fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+    ${anchorWgsl(dustAnchor(u, null, [0, 0, 0]))}
+    const u_dust_field = DustFieldParams(${v4(0)}, ${v4(4)}, ${v4(8)}, array<vec4f, 4>(${v4(12)}, ${v4(16)}, ${v4(20)}, ${v4(24)}), ${v4(28)});
+    @group(0) @binding(0) var<storage, read_write> result: array<f32>;
+    @compute @workgroup_size(1) fn main() {
+      ${Array.from({ length: n }, (_, i) => body(i)).join('\n')}
+    }`;
+  const result = new Float32Array(2 * n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [result] });
+  return result;
+}
 
 function lcg(seed: number) {
   let s = seed >>> 0;
@@ -15,9 +41,31 @@ function lcg(seed: number) {
 }
 
 describe('GAMER dust field', () => {
-  test('LUT band count and octave lacunarity hold', () => {
+  // gamer_hash relies on u32 wrap-around, which the WGSL interpreter does
+  // not implement (its products overflow to doubles); hash, noise and
+  // gamer_sum parity is checked on a real GPU by tests/dust-gamer.spec.ts.
+
+  test('gamer_ln_phi reads the LUT at the CPU coordinate', () => {
+    const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
+    const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = gamer_ln_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u);`; }, cases.length);
+    cases.forEach((c, i) => {
+      const [u] = gamerLutCoord({ zr: c[0], su: c[1] }, c[2]);
+      const lo = 0.5 / LUT_N;
+      expect(gpu[2 * i]).toBeCloseTo(Math.min(1 - lo, Math.max(lo, u)), 5);
+    });
     expect(LUT_NA).toBe(GAMER_BANDS);
+  });
+
+  test('the first unresolved octave bounds the whole band at the shader cutoff', () => {
     expect(1.04 * Math.min(...GAMER_LACUNARITY)).toBeGreaterThanOrEqual(1);
+    const gpu = runWgsl(() => `
+      let p = vec3f(0.6, -0.4, 0.01);
+      let fp = u_dust_field.scale.x * 0.5 / dust_frame(p).w;
+      let phi = dust_pair(p, vec2f(fp, 2.0 * fp));
+      result[0] = phi.x;
+      result[1] = phi.y;
+    `, 1);
+    expect([...gpu]).toEqual([1, 1]);
   });
 
   test('single-octave rms is measured, not assumed', () => {
@@ -87,10 +135,13 @@ describe('GAMER dust field', () => {
     void r;
   });
 
-  test('E[Phi] = 1 within 0.2% per band and in total at every footprint, through the f16 LUT', () => {
+  test('E[Phi] = 1 within 0.2% per band and in total at every footprint, through the shipped LUT as the shader reads it', () => {
+    // Exact, not sampled: the distribution of each band's pair of sums is known
+    // from its octaves (gamerLengthMass), so the mean of
+    // exp(read) is a quadrature with no Monte Carlo error. The read is the
+    // shader's: f16 texels, bilinear in (u, sigma_u) between rows as well as on them.
     const f16 = (h: number) => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 2 ** -24 : s * (1 + m / 1024) * 2 ** (e - 15); };
-    const fresh = gamerLutR16();
-    const lut = Float64Array.from(fresh, f16);
+    const lut = Float64Array.from(new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0)), f16);
     const read = (zr: number, su: number, b: number) => {
       const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
       const x = Math.min(LUT_N - 1, Math.max(0, u * LUT_N - 0.5)), y = Math.min(LUT_N - 1, Math.max(0, su * (LUT_N - 1)));
@@ -111,7 +162,19 @@ describe('GAMER dust field', () => {
       worst = Math.max(worst, Math.abs(prod - 1));
     }
     expect(worst).toBeLessThan(2e-3);
+  });
+
+  test('the shipped LUT asset is the bake of the calibrated parameters', () => {
+    const meta = JSON.parse(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.json', import.meta.url), 'utf8'));
+    expect(meta).toEqual({ ...GAMER_LUT_ASSET_PARAMS, formula: gamerFormula(), table: digest(new Uint8Array(gamerLutR16().buffer)) });
+    // Another transform must give another name.
     expect(gamerFormula({ ...GAMER_DEFAULTS, floor: .11 })).not.toBe(gamerFormula());
+    const asset = new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0));
+    const fresh = gamerLutR16();
+    expect(asset.length).toBe(fresh.length);
+    let diff = 0;
+    for (let i = 0; i < fresh.length; i++) if (asset[i] !== fresh[i]) diff++;
+    expect(diff).toBe(0);
   }, 60000);
 
   test('each octave matrix is a rotation', () => {
@@ -123,13 +186,3 @@ describe('GAMER dust field', () => {
     }
   });
 });
-
-test('ships the means of the filter as they are measured, and makes a row as gamerG gives it', async () => {
-  const baked = (await import('../../src/makers/galaxy/physics/data/gamer-mean.json')).default;
-  for (let b = 0; b < GAMER_BANDS; b++) {
-    const g = gamerBandOf(GAMER_DEFAULTS, b), table = gamerTable(g, 2, b);
-    expect(baked.of[b]).toBe(gamerMeanKey(g, 2));
-    table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(Math.log(baked.mean[b]![j]!)); });
-    for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RG, su, g)), 10); }
-  }
-}, 60_000);

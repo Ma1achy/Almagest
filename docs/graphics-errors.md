@@ -1,0 +1,50 @@
+# What happens when the graphics go wrong
+
+The rule: **only the browser's own `device.lost` is a loss.** Everything else happens on a healthy device, which is kept. WebKit gives a page no second device once it had one, so throwing one away ourselves forced a reload.
+
+Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each kind), `gpu/last-picture.ts` (what is shown meanwhile), `gpu/recovery.ts` (what outlives the page). Tests: `tests/unit/graphics-errors.test.ts`, on a device that refuses commands as the standard says.
+
+## Every road
+
+"Before" is the state up to a730ed58d. There, each of the first eleven rows ended in `fail()`, `release()`, `device.destroy()` and a full new start: adapter, device, all pipelines, all bakes. The fourth in a row, or the same exception twice, stopped the viewer for good.
+
+| Cause | Before | Now |
+|---|---|---|
+| A pass is refused (validation, internal) | device destroyed | The frame is missing. The next frames send each pass alone in its own error scopes, so the next refusal names its pass and costs only that. Twice: the pass is left out until the scene or a setting changes, then gets one more try |
+| An uncaptured error from work beside the frame (maps, stores) | device destroyed | said once in the console; careful frames follow |
+| An exception in a pass | device destroyed; the second time the viewer stopped | the frame is given up before it touches the canvas; the second time the pass is left out |
+| An exception in a frame outside every pass | the same | twice: drawing stops for this view, with a sentence and a button. Another view or setting is tried, at most twice a second |
+| A failed readback map | device destroyed | the reader gets the error, nothing else happens |
+| A refused readback | device destroyed | the reader gets an error in place of old contents; what the work was to leave behind is made again |
+| Out of memory (scope, uncaptured, or a failed array) | device destroyed, one quality tier down for the page's life | caches go in a fixed order, one step an error: pages and copies of the dust march, film preview, dark matter view, earlier scenes, transfer plans; ground pages but one layer; film planes. Then all resources again on the same device, one tier down, at most two |
+| More memory held than meant for the machine (three quarters of `memory-budget.ts`: 3 GB on a desktop, 1.1 GB on a phone) | nothing watched it | the same steps, one a frame, before anything is refused; quality stays |
+| A refused sort pipeline | device destroyed | resources again on the same device with smaller sort groups |
+| HDR canvas or display pipeline refused | device destroyed | SDR from the next frame |
+| The resources cannot be made (exception, a table that does not load) | device destroyed | again on the same device up to three times, then a sentence and a button |
+| Making the resources takes more than 15 s | "connection timed out", device destroyed, three more tries, then "Graphics unavailable" | the clock covers only the browser's answer. After 15 s the page goes on and says that it waits; it does not ask twice, and takes a device that comes late. After 60 s there is a button |
+| No adapter, or no device, at the start | four tries, then a button | unchanged |
+| `device.lost`, unexplained | new device; one tier down for the page's life; area divided by 2.25 and stored without a date, in fact for every later build too, since the build's name was the package version | new device, last picture on screen, scene, camera and settings untouched. Area divided by 2.25 (never under 960 x 600), for this build, three days, or ten minutes of good drawing. A tier only for a second loss within ten minutes. Neither when an error of ours came less than 10 s before, or the tab was hidden |
+| `device.lost`, reason "destroyed" (a test, a tool) | new device | the same, nothing learned |
+| The browser refuses a new adapter | up to three reloads in five minutes | after the third refusal one reload in ten minutes, with the view and the picture kept. Then a sentence and a Reload button |
+| `memorypressure` event | as out of memory | as out of memory |
+| The viewer closes | device destroyed | unchanged |
+
+A frame refused as a whole takes with it what later frames count on: spawned packets, bricks, maps, sums. `RenderResources.forget()` has all of it made again.
+
+## For an interface
+
+One window event, `almagest:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help. `renderer.gpu.engine` holds the latest for listeners that come later.
+
+## In normal running
+
+A frame goes in as many submissions as the budget asks for (`gpu/submit-budget.ts`). A piece that holds one pass is finished and sent in an error scope of its own (`gpu/pieces.ts`), so its refusal names the pass; the whole frame counts as missing even so, and the clock learns nothing from it. The pieces after a refused one still run: until the browser reports the refusal, and the last picture covers the canvas, that frame can be seen without the pass. A frame in one submission has no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.
+
+## Other machines
+
+Read from the code, not tried on one: a PC with an RTX 2080 SUPER (8 GB of its own, Chrome on Direct3D 12).
+
+- **Asked of the device:** nothing beyond the standard's own minimum but larger buffers where the adapter has them (at most 256 MB, bindings 128 MB). Two optional features, `timestamp-query` and `float32-blendable`; the engine draws without either. No half floats in shaders (`f16`), no subgroups, no filtering of 32-bit textures.
+- **Time limit of the driver.** Windows resets it after about 2 s in one piece of work. The march is cut from the first frame on by an assumed cost (that of a phone) to 120 ms, and the passes round it go one to a submission until eight frames were quick. Not divided further, so without a proven most: a very crowded tile in the raster, the whole telescope transform, dark matter columns that cover the picture (`docs/gpu-work.json`).
+- **First compile** is slower there than on a Mac. It runs in the background; what is still made on the spot is listed in `docs/start.md`.
+- **Timestamps** come in steps of 100 microseconds in Chrome. They only refine the estimate; a pass timed as 0 is ignored.
+- **Not checked:** differences in rounding and in what a shader makes of infinities, colours on that screen, and any speed. `?record` gives a file with the machine's limits, frame times and errors.

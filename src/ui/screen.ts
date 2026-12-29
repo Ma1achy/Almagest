@@ -9,19 +9,13 @@ export const ink = (hex: string, opacity = 1): number => {
   const n = parseInt(hex.slice(1), 16);
   return ((Math.round(opacity * 255) << 24) | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0;
 };
-export const WHITE = ink('#ffffff'), GREEN = ink('#7dff6a'), AMBER = ink('#ffc94a'), RED = ink('#ff6b5a'), GREY = ink('#c3cbc8'), DIM = ink('#8f9a98'), BLACK = ink('#0b1013');
-/** Scales a colour's opacity by `opacity` (0 to 1). */
-export const withAlpha = (c: number, opacity: number): number => (((Math.round(((c >>> 24) * Math.max(0, Math.min(1, opacity)))) & 255) << 24) | (c & 0x00ffffff)) >>> 0;
-/** The approved drawings' edge (D02-pages, filter `fw`): one dot all round every lit one, nearly black. */
-export const EDGE = ink('#050a0d', .98);
-/** Behind it a soft shade, and in it the light of the letters themselves. Spreads in dots; the shade begins half a dot beyond the edge. */
-const SHADE = { sigma: 2.5, most: .88, colour: [5, 10, 13] }, LIGHT = { sigma: 2 }, REACH = 7;
-const bell = (sigma: number) => { const l = Array.from({ length: 2 * REACH - 1 }, (_, i) => Math.exp(-.5 * ((i - REACH + 1) / sigma) ** 2)), all = l.reduce((a, b) => a + b, 0); return Float32Array.from(l, v => v / all); };
-const SHADED = bell(SHADE.sigma), LIT = bell(LIGHT.sigma);
+export const WHITE = ink('#ffffff'), GREEN = ink('#7dff6a'), AMBER = ink('#ffc94a'), GREY = ink('#c3cbc8'), DIM = ink('#8f9a98'), BLACK = ink('#0b1013');
+/** Round every lit dot, so that white reads on white. */
+const EDGE = ink('#0b1013', .72);
 /** Lines that must not catch the eye. */
 export const FAINT = ink('#c3cbc8', .55);
 /** On paper the same picture is put down in dark ink. */
-const ON_PAPER = new Map([[WHITE, ink('#14181a')], [BLACK, ink('#f6f0e2')], [GREY, ink('#3a4245')], [DIM, ink('#6a7173')], [GREEN, ink('#17701a')], [AMBER, ink('#94500a')], [RED, ink('#b8241c')], [EDGE, ink('#f6f0e2', .9)], [FAINT, ink('#3a4245', .5)]]);
+const ON_PAPER = new Map([[WHITE, ink('#14181a')], [BLACK, ink('#f6f0e2')], [GREY, ink('#3a4245')], [DIM, ink('#6a7173')], [GREEN, ink('#17701a')], [AMBER, ink('#94500a')], [EDGE, ink('#f6f0e2', .8)], [FAINT, ink('#3a4245', .5)]]);
 
 const PLAIN: Record<string, string> = {'’': "'", '‘': "'", '“': '"', '”': '"', '″': '"', '′': "'", '–': '-', '—': '-', '−': '−', 'ƒ': 'f', '…': '.', 'μ': 'µ', '•': '·', '⌥': '', '⌘': '', '↗': '', '₀': '0', '₁': '1', '₂': '2', '⊙': ''};
 /** Every sign a text is made of; what the face does not have is shown by its nearest relative. */
@@ -34,8 +28,6 @@ function signs(text: string): string[] {
   }
   return out;
 }
-/** The text in signs that the face has. */
-export const plain = (text: string) => signs(text).join('');
 const rows = new Map<string, string[]>();
 const art = (s: string) => rows.get(s) ?? rows.set(s, s.split('/')).get(s)!;
 const across = new Map<string, number>();
@@ -52,23 +44,16 @@ export function fit(text: string, most: number): string {
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** A small picture shown in the field, itself drawn in dots. */
-export interface Inset extends Box { image: CanvasImageSource; /** Only so much of it, from the top. */ part?: number; from?: number; to?: number; fine?: boolean }
+export interface Inset extends Box { image: CanvasImageSource }
 
 export class Dots {
   data: Uint32Array<ArrayBuffer>;
   insets: Inset[] = [];
-  spanW: number;
-  spanH: number;
-  edgeText = false;
-  /** Set by a tool that wants to read what is written: each text with the dot it begins at. */ written?: { text: string; x: number; y: number }[];
   /** The scene is drawn on something pale. */ pale = false;
   /** First and last lit dot of each row. */
   private from: Int32Array;
   private to: Int32Array;
-  /** For the edge: kept, so that nothing is made anew with every picture. */ private soft?: Record<'edge' | 'light' | 'r' | 'g' | 'b', Float32Array>;
   constructor(public w: number, public h: number) {
-    this.spanW = w;
-    this.spanH = h;
     this.data = new Uint32Array(w * h);
     this.from = new Int32Array(h).fill(w);
     this.to = new Int32Array(h).fill(-1);
@@ -77,8 +62,9 @@ export class Dots {
     for (let y = 0; y < this.h; y++) {
       const b = this.to[y]!;
       if (b < 0) continue;
-      const a = Math.max(0, this.from[y]! - REACH), z = Math.min(this.w, b + REACH + 1);
-      for (let k = Math.max(0, y - REACH); k <= Math.min(this.h - 1, y + REACH); k++) this.data.fill(0, k * this.w + a, k * this.w + z);
+      this.data.fill(0, y * this.w + Math.max(0, this.from[y]! - 1), y * this.w + Math.min(this.w, b + 2));
+      if (y) this.data.fill(0, (y - 1) * this.w + Math.max(0, this.from[y]! - 1), (y - 1) * this.w + Math.min(this.w, b + 2));
+      if (y < this.h - 1) this.data.fill(0, (y + 1) * this.w + Math.max(0, this.from[y]! - 1), (y + 1) * this.w + Math.min(this.w, b + 2));
     }
     this.from.fill(this.w);
     this.to.fill(-1);
@@ -127,24 +113,17 @@ export class Dots {
     const n = Math.max(8, Math.ceil(7 * r));
     for (let i = 0; i < n; i++) this.dot(x + r * Math.cos(i / n * 2 * Math.PI), y + r * Math.sin(i / n * 2 * Math.PI), c);
   }
-  /** `k`: so many dots wide is each of the drawing's own. */
-  rows(s: string, x: number, y: number, c: number, k = 1) {
-    art(s).forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') { if (k === 1) this.dot(x + i, y + j, c); else this.rect(x + i * k, y + j * k, k, k, c); } });
+  rows(s: string, x: number, y: number, c: number) {
+    art(s).forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') this.dot(x + i, y + j, c); });
   }
   icon(name: Icon, x: number, y: number, c = WHITE) { this.rows(ICONS[name], x, y, c); }
   /** `y` is the top of the capitals. Returns where the next text may begin. */
-  text(text: string, x: number, y: number, c = WHITE, k = 1): number {
-    this.written?.push({ text, x: x + measure(text) * k / 2, y: y + 3 * k });
+  text(text: string, x: number, y: number, c = WHITE): number {
     for (const s of signs(text)) {
-      if (s === ' ') { x += 4 * k; continue; }
+      if (s === ' ') { x += 4; continue; }
       const g = GLYPHS[s]!;
-      if (this.edgeText && c !== BLACK) {
-        art(g).forEach((r, j) => {
-          for (let i = 0; i < r.length; i++) if (r[i] === '#') this.rect(x + i * k - 1, y + j * k - 1, k + 2, k + 2, EDGE);
-        });
-      }
-      this.rows(g, x, y, c, k);
-      x += (widthOf(g) + 1) * k;
+      this.rows(g, x, y, c);
+      x += widthOf(g) + 1;
     }
     return x;
   }
@@ -155,39 +134,26 @@ export class Dots {
     return at;
   }
   textMid(text: string, x: number, y: number, c = WHITE) { return this.text(text, Math.round(x - measure(text) / 2), y, c); }
-  /** How strongly the letters shine on what is round them, 0 to 1. */ glow = .6;
-  /** The edge, the shade behind it and the light of the letters, last. Only what lies near a lit dot costs anything. */
+  /** The dark edge, last. Only rows with something in them cost anything. */
   finish() {
-    const { w, h, data } = this, K = REACH - 1, near = this.soft ??= { edge: new Float32Array(w * h), light: new Float32Array(w * h), r: new Float32Array(w * h), g: new Float32Array(w * h), b: new Float32Array(w * h) };
-    const span = this.span(); if (!span) return; const [top, end] = span, glow = this.pale ? 0 : this.glow;
-    // The edge first: it is what the shade spreads from.
-    for (let y = Math.max(0, top); y < end; y++) for (let k = -1; k <= 1; k++) {
-      const j = y + k; if (j < 0 || j >= h || this.to[j]! < 0) continue;
-      for (let x = this.from[j]!, z = this.to[j]!; x <= z; x++) { const c = data[j * w + x]!; if (c && c !== EDGE) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (!data[y * w + i]) data[y * w + i] = EDGE; }
-    }
-    // Sideways: every lit dot and every edge spreads over its row.
-    const wide = Math.ceil(w / 16), used = new Uint8Array(wide * h);
-    for (let y = top; y < end; y++) for (let x = 0, o = y * w; x < w; x++) {
-      const c = data[o + x]!; if (!c) continue; used[y * wide + (Math.max(0, x - K) >> 4)] = 1; used[y * wide + (Math.min(w - 1, x + K) >> 4)] = 1;
-      const lit = c !== EDGE && c !== BLACK && glow > 0, share = (c >>> 24) / 255, r = (c & 255) * share, g = (c >> 8 & 255) * share, b = (c >> 16 & 255) * share;
-      for (let k = -K; k <= K; k++) { const i = x + k; if (i < 0 || i >= w) continue; near.edge[o + i]! += SHADED[k + K]!; if (lit) { const v = LIT[k + K]!; near.light[o + i]! += v * share; near.r[o + i]! += v * r; near.g[o + i]! += v * g; near.b[o + i]! += v * b; } }
-    }
-    const S = SHADE.colour, pale = [246, 240, 226];
-    // Sixteen dots at a time, where a row close by has any.
-    for (let y = top; y < end; y++) for (let n = 0, o = y * w, from = Math.max(top, y - K), to = Math.min(end - 1, y + K); n < wide; n++) { let any = 0; for (let k = from; k <= to && !any; k++) any = used[k * wide + n]!; if (any) for (let x = 16 * n, z = Math.min(w, x + 16); x < z; x++) {
-      if (data[o + x]) continue;
-      let e = 0, l = 0, r = 0, g = 0, b = 0;
-      for (let k = Math.max(-K, top - y), m = Math.min(K, end - 1 - y); k <= m; k++) {
-        const i = o + x + k * w, v = near.edge[i]!; if (!v) continue; e += SHADED[k + K]! * v;
-        const u = near.light[i]!; if (u) { const q = LIT[k + K]!; l += q * u; r += q * near.r[i]!; g += q * near.g[i]!; b += q * near.b[i]!; }
+    const {w, h, data} = this;
+    const edge = (y: number, near: number) => {
+      const a = Math.max(0, this.from[near]! - 1), b = Math.min(w - 1, this.to[near]! + 1);
+      for (let x = a; x <= b; x++) {
+        const at = y * w + x;
+        if (data[at]) continue;
+        for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) {
+          const n = data[near * w + i]!;
+          if (n && n !== EDGE) { data[at] = EDGE; break; }
+        }
       }
-      if (e < .02) continue;
-      // The light lies over the shade.
-      const dark = Math.min(1, 1.1 * e) * SHADE.most, shine = Math.min(1, l * glow), left = dark * (1 - shine), all = shine + left, c = this.pale ? pale : S, mix = (v: number, own: number) => Math.min(255, Math.round((v * glow + own * left) / all));
-      data[o + x] = ((Math.round(255 * all) << 24) | (mix(b, c[2]!) << 16) | (mix(g, c[1]!) << 8) | mix(r, c[0]!)) >>> 0;
-    } }
-    for (const f of [near.edge, near.light, near.r, near.g, near.b]) f.fill(0, top * w, end * w);
-    if (this.pale) { const s = this.span(); if (s) for (let i = s[0] * w; i < s[1] * w; i++) { const c = data[i]!; if (c) { const m = ON_PAPER.get(c); if (m !== undefined) data[i] = m; else { const solid = ON_PAPER.get((c | 0xff000000) >>> 0); if (solid !== undefined) data[i] = ((c & 0xff000000) | (solid & 0x00ffffff)) >>> 0; } } } }
+    };
+    for (let y = 0; y < h; y++) if (this.to[y]! >= 0) {
+      if (y) edge(y - 1, y);
+      edge(y, y);
+      if (y < h - 1) edge(y + 1, y);
+    }
+    if (this.pale) { const s = this.span(); if (s) for (let i = s[0] * w; i < s[1] * w; i++) if (data[i]) data[i] = ON_PAPER.get(data[i]!) ?? data[i]!; }
   }
   /** Rows that hold anything, with their edge: [first, one past the last], or null. */
   span(): [number, number] | null {
@@ -195,6 +161,6 @@ export class Dots {
     while (a < this.h && this.to[a]! < 0) a++;
     if (a === this.h) return null;
     while (this.to[b - 1]! < 0) b--;
-    return [Math.max(0, a - REACH), Math.min(this.h, b + REACH)];
+    return [Math.max(0, a - 1), Math.min(this.h, b + 1)];
   }
 }

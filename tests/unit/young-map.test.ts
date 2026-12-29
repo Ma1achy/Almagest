@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { PRESETS } from '../../src/makers/galaxy/procedural';
-import { SECH2_RMS, youngHeight } from '../../src/makers/galaxy/physics/stellar-layers';
-import { evalYoungMidplaneZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
-import { youngFace, youngPolar, youngSources } from '../../src/makers/galaxy/scene/young-map';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { PRESETS } from '../../src/photometric/procedural';
+import { SECH2_RMS, youngHeight } from '../../src/photometric/physics/stellar-layers';
+import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
+import { SCENARIO_BY_ID } from '../../src/photometric/presets';
+import { youngFace, youngPolar, youngSources } from '../../src/photometric/volume/young-map';
 
 const place = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] as [number, number, number], tidal: false };
 
@@ -32,7 +32,7 @@ it('keeps the light and the places of the associations on both maps', () => {
 });
 
 it('stands the groups of young stars at their own heights, and together in the layer', () => {
-  const { structureCtx: ctx } = generateProceduralSplats({ ...SCENARIO_BY_ID.get('milky_way')!.params, generator: 'measured' }), rows = ctx!.young!, stars = ctx!.youngStars!, stand = ctx!.youngStand!;
+  const { structureCtx: ctx } = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params), rows = ctx!.young!, stars = ctx!.youngStars!, stand = ctx!.youngStand!;
   const height = youngHeight(ctx!), n = rows.length / 5, sum = [0, 0, 0], near = [0, 0], far = [0, 0];
   for (let i = 0; i < n; i++) {
     const x = rows[5 * i]!, y = rows[5 * i + 1]!, r = Math.hypot(x, y), z = stand[2 * i]!;

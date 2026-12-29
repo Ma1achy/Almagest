@@ -1,14 +1,13 @@
-import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
-import { stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
-import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
+import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
+import { findScenario } from '../../src/photometric/presets';
 import {
   INEXPRESSIBLE, M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, discOrientation, skyOffsetArcsec, type MeasuredGalaxy,
-} from '../../src/makers/galaxy/real-galaxies';
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { defaultSessionState } from '../../src/session/renderer-session';
+} from '../../src/photometric/real-galaxies';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
+import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 import { emittedObservables, engineGas, engineSfr } from '../../tools/real-galaxies/observables';
 
 // Measured inputs, copied from the cited papers in real-galaxies.ts. A change
@@ -87,7 +86,7 @@ const LOCKED: Record<string, {
 
 const emitted = new Map<string, ReturnType<typeof emittedObservables>>();
 const observe = (id: string) => {
-  if (!emitted.has(id)) emitted.set(id, emittedObservables(withGenerator(findScenario(id).params, 'measured')));
+  if (!emitted.has(id)) emitted.set(id, emittedObservables(findScenario(id).params));
   return emitted.get(id)!;
 };
 
@@ -104,7 +103,7 @@ const axisDiff = (a: number, b: number) => Math.abs(((a - b) % 180 + 270) % 180 
 
 describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
   const s = findScenario(id);
-  const p = withGenerator(s.params, 'measured');
+  const p = s.params;
   const kpc = galaxyScale(p);
 
   it('is registered under its own id with the measured inputs', () => {
@@ -212,7 +211,8 @@ describe('real galaxies', () => {
   });
 
   it('returns the default distance when another scenario follows a real galaxy', () => {
-    const session = fakeSession('spiral', 640, 480);
+    const session: RendererSession = Object.assign(Object.create(RendererSession.prototype),
+      defaultSessionState(640, 480, 'spiral'), { activeScenario: findScenario('spiral'), scenarioSky: {}, qualityTier: 'desktop_96k', renderer: { freshScene() {} } });
     const initial = { ...defaultSessionState(640, 480, 'spiral').obs };
     session.applyPreset('real_m31');
     expect(session.obs.distanceMpc).toBe(M31.distanceMpc);
