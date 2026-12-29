@@ -31,5 +31,21 @@
   { "id": "festoons", "old": "festoons" },
   { "id": "jupiter-south-pole", "old": "jupiter-south-pole" },
   { "id": "jupiter-north-pole", "old": "jupiter-north-pole" },
-  { "id": "saturn-hexagon", "old": "saturn-hexagon" }
+  { "id": "saturn-hexagon", "old": "saturn-hexagon" },
+  { "id": "young-debris", "old": "young-debris" },
+  { "id": "h10km", "old": "h10km" },
+  { "id": "h1km", "old": "h1km" },
+  { "id": "h100m", "old": "h100m" },
+  { "id": "h100m-b", "old": "h100m-b" },
+  { "id": "h10m", "old": "h10m" },
+  { "id": "sun-behind", "old": "sun-behind" },
+  { "id": "sun-side", "old": "sun-side" },
+  { "id": "sun-ahead", "old": "sun-ahead" },
+  { "id": "planet-from-among", "old": "planet-from-among" },
+  { "id": "c-ring", "old": "c-ring" },
+  { "id": "division", "old": "division" },
+  { "id": "a-unlit", "old": "a-unlit" },
+  { "id": "close-frost", "old": "close-frost" },
+  { "id": "jupiter-tops-low-star", "old": "jupiter-tops-low-star" },
+  { "id": "jupiter-between-decks", "old": "jupiter-between-decks" }
 ]

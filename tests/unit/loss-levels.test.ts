@@ -1,10 +1,10 @@
 // What a lower level after a loss draws: less, but the same galaxy, with its brightest regions and stars where they were.
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { RendererOwner } from '../../src/engine/renderer-owner';
-import { catalogueKey, type RenderResources } from '../../src/engine/renderer';
-import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { RendererOwner } from '../../src/photometric/renderer-owner';
+import { catalogueKey, type RenderResources } from '../../src/photometric/renderer';
+import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { INITIAL_SCENARIO } from '../../src/photometric/generated/config';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -25,7 +25,7 @@ it('draws the same galaxy on every level, on fewer pixels', async () => {
 });
 
 it('counts another place as a moment nobody sees', async () => {
-  const { owner } = await made(), back = vi.spyOn(owner.gpu, 'giveBack'); owner.freshScene(); expect(back).toHaveBeenCalledOnce();
+  const { owner } = await made(), unseen = vi.spyOn(owner.gpu, 'unseen'); owner.freshScene(); expect(unseen).toHaveBeenCalledOnce();
 });
 
 it('keeps the twenty brightest regions of the start scene where they are', async () => {

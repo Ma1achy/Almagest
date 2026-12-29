@@ -1,11 +1,11 @@
 /** The old pictures of buildings as places of the engine: their land levelled under the walls, their things where the maker put them, every material with its law. */
-import { country } from '../../../src/makers/made/old/living-places/land.ts';
+import { country } from '../../../src/made/old/living-places/land.ts';
 import { expect, it } from 'vitest';
-import { broadAt, fullAt } from '../../../src/makers/ground/makers';
-import { livingPlace } from '../../../src/makers/flora/sites/all';
-import { WORKS, recordOf, worksMaker, worksOf } from '../../../src/makers/made/works/index';
-import { workStage } from '../../../src/makers/made/works/stage';
-import { livingSphere } from '../../../src/engine/body/scene';
+import { broadAt, fullAt } from '../../../src/ground/makers';
+import { livingPlace } from '../../../src/flora/sites/all';
+import { WORKS, recordOf, worksMaker, worksOf } from '../../../src/made/works/index';
+import { workStage } from '../../../src/made/works/stage';
+import { livingSphere } from '../../../src/photometric/body/living/scenes';
 import { alienThings } from '../../../src/kinds/alien-things/index';
 import { oldWorks } from '../../../src/kinds/old-works/index';
 
@@ -27,7 +27,7 @@ it('has the sea where the old sheet of it lay', () => { const place = livingPlac
 it('stands in the world with the old camera and sun, and only there', () => {
   const scene = workStage('b-cottage', livingSphere), at = scene.spheres[1]!, up = scene.look!.eye.map((x, i) => (x - at.position[i]!) / at.radiusM), sun = scene.spheres[0]!.position.map((x, i) => x - scene.look!.eye[i]!), l = Math.hypot(...sun), view = worksOf({ view: 'b-cottage' }).record.view as { sun: number[] };
   expect((Math.hypot(...up) - 1) * at.radiusM).toBeGreaterThan(50); expect((Math.hypot(...up) - 1) * at.radiusM).toBeLessThan(500); expect(Math.asin(sun.reduce((a, x, i) => a + x / l * up[i]!, 0)) * 180 / Math.PI).toBeCloseTo(view.sun[1]!, 1);
-  expect(oldWorks.wanted!(scene)).not.toBeNull(); expect(alienThings.wanted!(scene)).toBeNull(); expect(WORKS.length).toBe(33 + 14 + 12);
+  expect(oldWorks.wanted!(scene)).not.toBeNull(); expect(alienThings.wanted!(scene)).toBeNull(); expect(WORKS.length).toBe(33 + 14);
 }, 120_000);
 it('has the snow and the rain of its picture on the walls and on the land', () => {
   const built = (view: string) => worksMaker.scene({ view }).materials.filter(m => m.kind === 20), lit = (id: string) => { const v = livingPlace(id as never).ground(9, -7, 0.5).sent; return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };

@@ -1,11 +1,11 @@
-// The mirror of the old sea in the trace (old-water.wgsl `old_mirror`) beside the Rust it was written from (makers/sea/core/src/render.rs `water`).
+// The mirror of the old sea in the trace (old-water.wgsl `old_mirror`) beside the Rust it was written from (sea-maker/core/src/render.rs `water`).
 // A trap of the interpreter (wgsl_reflect): a parameter overwrites a variable of the caller that has its name while the other arguments are still being worked out: with `let c = 2.0`,
 // `f(50.0, 1.0 + c)` of `fn f(c: f32, d: f32)` gets 51 for d. Real compilers do not. Names in what is tested here are kept apart.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import water from '../../../src/kinds/planet/living/shaders/old-water.wgsl?raw';
-import world from '../../../src/kinds/planet/living/shaders/world.wgsl?raw';
-import { answer, seaCore } from '../../../src/makers/sea/core';
+import water from '../../../src/shaders/photometric/body/living/old-water.wgsl?raw';
+import world from '../../../src/shaders/photometric/body/living/world.wgsl?raw';
+import { answer, seaCore } from '../../../src/sea-maker/core';
 
 const take = (text: string, name: string) => { const i = text.indexOf(`fn ${name}(`); return text.slice(i, text.indexOf('\n}', i) + 2); };
 it('mirrors the same share and throws the same glitter', () => {
