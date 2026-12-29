@@ -6,17 +6,14 @@ import { ENTRY_BYTES, type FarEntries, type LatticeCell } from '../universe/inte
 import { FINEST } from '../universe/web';
 import { levelColour } from './flat-cells';
 import { Shape } from './flat-scene';
-import { EMERGE_SHAPE_BIT, GROW_S, growFrom, lightBits } from './growth';
 
 const KIND_COUNT = 9;
-export const MARK_STRIDE = 12;
+const MARK_STRIDE = 12;
 // source: 16 most massive haloes kept individually per cell; cells of <= 24 galaxies draw directly without 64-subcell summaries
 const TOP_MASSIVE = 16;
 const DIRECT_LEAF_MAX = 24;
-export const STANDS_SLOT = 2 ** 30;
 // source: flat.wgsl Mark.shape bit 3 (8u) flags emerging web marks; bits 0..2 hold Shape
-export type GrowsFrom = (address: Int32Array) => Vec3 | undefined;
-interface Growth { from: GrowsFrom; bornS: number }
+export const EMERGE_SHAPE_BIT = 8;
 
 const FORM_COLOURS = Array.from({ length: KIND_COUNT }, (_, i) => levelColour(i, 0, KIND_COUNT - 1));
 // source: flight-marks.ts minimum light and logarithmic halo-mass floor/ceiling from universe/hosts.ts
@@ -32,11 +29,11 @@ function haloStrength(haloMassSun: number) {
   return Math.min(1, Math.log1p(haloMassSun / LEAST[2]) / Math.log1p(LEAST[0] / LEAST[2]));
 }
 
-export function lightStrength(lightSun: number) {
+function lightStrength(lightSun: number) {
   return Math.min(1, Math.log1p(lightSun / LIGHT_FLOOR_SUN) / Math.log1p(LIGHT_TOP_SUN / LIGHT_FLOOR_SUN));
 }
 
-export function packFormColour(form: number, strength: number) {
+function packFormColour(form: number, strength: number) {
   const ink = FORM_COLOURS[form] ?? FORM_COLOURS[0]!;
   const bright = DIMMEST + (1 - DIMMEST) * strength;
   const channel = (shift: number) => Math.round(((ink >> shift) & 255) * bright) << shift;
@@ -96,7 +93,6 @@ function addMoments(into: Moments, from: Moments) {
 }
 
 interface SummaryMark {
-  readonly subIdx: number;
   readonly count: number;
   readonly middleMpc: Vec3;
   readonly spreadMpc: number;
@@ -196,7 +192,7 @@ export class WebTree {
   sub12 = new Uint8Array(0);
   delivery = new Int32Array(0);
   /** Of each delivery that is held: its galaxies' numbers, and their addresses, 7 numbers each (universe/interface.ts FarEntries). */
-  private readonly blocks = new Map<number, { first: number; count: number; address?: Int32Array; tile: string; growth?: Growth }>();
+  private readonly blocks = new Map<number, { first: number; count: number; address?: Int32Array; tile: string }>();
   private readonly tiles = new Map<string, number[]>();
   /** Numbers that are free, as runs in order. */ private spare: { first: number; count: number }[] = [];
 
@@ -314,40 +310,12 @@ export class WebTree {
     return fresh.length === rows.count ? rows : pickRows(rows, fresh);
   }
 
-  private rewrite(blocks: Iterable<{ first: number; count: number }>) {
-    const seen = new Set<WebNode>();
-    for (const { first, count } of blocks) for (let g = first; g < first + count; g++) {
-      let node = this.at[DEEPEST]!.get(tileKey30(this.tile12X[g]!, this.tile12Y[g]!, this.tile12Z[g]!));
-      for (; node && !seen.has(node); node = node.parent) {
-        seen.add(node);
-        node.closedMarks = node.openMarks = undefined;
-        this.retire(node);
-      }
-    }
-  }
-
-  private readonly growing = new Set<{ first: number; count: number; growth?: Growth }>();
-
-  settle(nowS: number) {
-    const done = [...this.growing].filter(({ growth }) => growth!.bornS > 0 && nowS - growth!.bornS > GROW_S);
-    for (const block of done) { block.growth = undefined; this.growing.delete(block); }
-    if (done.length) this.rewrite(done);
-  }
-
-  growTile({ level, cell }: LatticeCell, from: GrowsFrom, bornS: number) {
-    const blocks = (this.tiles.get(`${level}/${cell[0]}/${cell[1]}/${cell[2]}`) ?? []).map(d => this.blocks.get(d)!);
-    for (const block of blocks) { block.growth = { from, bornS }; this.growing.add(block); }
-    this.rewrite(blocks);
-  }
-
-  addTile(key: LatticeCell, came: FarEntries, growth?: Growth) {
+  addTile(key: LatticeCell, came: FarEntries) {
     const deliveryIndex = this.deliveries++;
     const tile = `${key.level}/${key.cell[0]}/${key.cell[1]}/${key.cell[2]}`, rows = this.unheld(tile, came), n = rows.count;
     if (!n) return;
     const first = this.take(n);
-    const block = { first, count: n, address: rows.address, tile, growth };
-    this.blocks.set(deliveryIndex, block);
-    if (growth) this.growing.add(block);
+    this.blocks.set(deliveryIndex, { first, count: n, address: rows.address, tile });
     const had = this.tiles.get(tile);
     if (had) had.push(deliveryIndex); else this.tiles.set(tile, [deliveryIndex]);
     const words = new DataView(rows.gpu);
@@ -383,8 +351,7 @@ export class WebTree {
       this.dirty.set(k, leaf.cell);
     }
     for (const d of gone) {
-      const block = this.blocks.get(d)!, { first, count } = block;
-      this.growing.delete(block);
+      const { first, count } = this.blocks.get(d)!;
       this.blocks.delete(d);
       this.release(first, count);
       this.count -= count;
@@ -403,7 +370,6 @@ export class WebTree {
     for (const [k, leaf] of this.leaves) this.dirty.set(k, leaf.cell);
     this.leaves.clear();
     this.blocks.clear();
-    this.growing.clear();
     this.tiles.clear();
     this.spare = [];
     this.count = this.high = 0;
@@ -477,7 +443,7 @@ export class WebTree {
     const state = this.sentState(sent);
     if (state.epoch !== this.epoch || sent.size === 0) {
       state.mask.fill(0);
-      for (const slot of sent) if (slot < STANDS_SLOT) sent.delete(slot);
+      sent.clear();
     } else for (let i = state.cursor; i < this.retired.length; i++) {
       sent.delete(this.retired[i]!);
       state.mask[this.retired[i]!] = 0;
@@ -662,7 +628,7 @@ export class WebTree {
     return grid;
   }
 
-  subIndexIn(node: WebNode, g: number): number {
+  private subIndexIn(node: WebNode, g: number): number {
     if (node.level === DEEPEST) return this.sub12[g]!;
     const shift = DEEPEST - 2 - node.level;
     const tx12 = this.tile12X[g]!, ty12 = this.tile12Y[g]!, tz12 = this.tile12Z[g]!;
@@ -758,9 +724,9 @@ export class WebTree {
   private writeMark(
     floats: Float32Array, words: Uint32Array, at: number, spaceIndex: number,
     xMpc: number, yMpc: number, zMpc: number, colour: number, sizePx: number, leastPx: number,
-    shape: number, lightSun: number, parentX: number, parentY: number, parentZ: number, parentErrorM: number,
+    shape: number, parentX: number, parentY: number, parentZ: number, parentErrorM: number,
   ) {
-    const scale = 1 / this.unitMpc, light = this.style === 'neighbours' ? 0 : lightBits(lightSun);
+    const scale = 1 / this.unitMpc;
     const x = xMpc * scale, y = yMpc * scale, z = zMpc * scale;
     const hx = Math.fround(x), hy = Math.fround(y), hz = Math.fround(z);
     floats[at] = hx; floats[at + 1] = hy; floats[at + 2] = hz;
@@ -772,7 +738,7 @@ export class WebTree {
       words[at + 7] = spaceIndex;
       floats[at + 8] = sizePx;
       floats[at + 9] = leastPx;
-      words[at + 10] = (shape | light | EMERGE_SHAPE_BIT) >>> 0;
+      words[at + 10] = shape | EMERGE_SHAPE_BIT;
       floats[at + 11] = parentErrorM;
     } else {
       floats[at + 4] = Math.fround(x - hx);
@@ -781,17 +747,9 @@ export class WebTree {
       words[at + 7] = spaceIndex;
       floats[at + 8] = sizePx;
       floats[at + 9] = leastPx;
-      words[at + 10] = (shape | light) >>> 0;
+      words[at + 10] = shape;
       floats[at + 11] = 0;
     }
-  }
-
-  private writeGrowth(floats: Float32Array, words: Uint32Array, at: number, g: number) {
-    if (!this.growing.size) return;
-    const { first, address, growth } = this.blocks.get(this.delivery[g]!)!;
-    const from = growth && address && growth.from(address.subarray(7 * (g - first), 7 * (g - first) + 7));
-    if (!from) return;
-    growFrom(floats, words, at, from.map((x, a) => (x - this.originCell[a]!) / this.unitMpc) as Vec3, growth!.bornS);
   }
 
   private singleGalaxyStyle(g: number): [number, number, number, number] {
@@ -824,8 +782,7 @@ export class WebTree {
       const [colour, sizePx, leastPx, shape] = this.singleGalaxyStyle(g);
       const [px, py, pz, pErr] = this.parentOriginForGalaxy(node, g, resolved);
       this.writeMark(floats, words, i * MARK_STRIDE, spaceIndex,
-        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, this.lightSun[g]!, px, py, pz, pErr);
-      this.writeGrowth(floats, words, i * MARK_STRIDE, g);
+        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, px, py, pz, pErr);
     }
     return { words, markCount, standsFor: markCount, summedLightSun, counts, summaries: [], spaceIndex };
   }
@@ -845,7 +802,7 @@ export class WebTree {
     }
 
     const subPlaces = new Float64Array(64 * 4);
-    const summaries: SummaryMark[] = [];
+    const summaries: (SummaryMark & { subIdx: number })[] = [];
     const restForms = new Float64Array(KIND_COUNT);
 
     for (let s = 0; s < 64; s++) {
@@ -895,8 +852,7 @@ export class WebTree {
       const [colour, sizePx, leastPx, shape] = this.singleGalaxyStyle(g);
       const [px, py, pz, pErr] = this.parentOriginForGalaxy(node, g, false);
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, this.lightSun[g]!, px, py, pz, pErr);
-      this.writeGrowth(floats, words, idx * MARK_STRIDE, g);
+        this.xMpc[g]!, this.yMpc[g]!, this.zMpc[g]!, colour, sizePx, leastPx, shape, px, py, pz, pErr);
     }
 
     const shape = this.style === 'neighbours' ? Shape.diamond : Shape.square;
@@ -907,7 +863,7 @@ export class WebTree {
       const leastPx = this.style === 'neighbours' ? 2 : s.sizePx;
       const [px, py, pz, pErr] = this.parentOriginForSub(node, s.subIdx, s.middleMpc);
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], s.colour, s.sizePx, leastPx, shape, s.summedLightSun, px, py, pz, pErr);
+        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], s.colour, s.sizePx, leastPx, shape, px, py, pz, pErr);
       idx++;
     }
     void topSet;

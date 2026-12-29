@@ -2,12 +2,12 @@ import type { CameraState } from '../core/camera';
 import type { Slot } from './controls/actions';
 import { Capture } from './controls/capture';
 import { deviceOf, type Binding, type Device } from './controls/inputs';
-import { Pilot, moveOf, moves, type Flown } from './controls/pilot';
+import { Pilot, moves, type Flown } from './controls/pilot';
 import type { Digicam, Dir, Duty } from './digicam';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import type { Picture } from './rows';
 
-export { moveOf, moves };
+export { moves };
 export const makePilot = (flown: Flown, camera: () => CameraState) => new Pilot(flown, camera);
 
 const fileName = (p: Picture) => `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${Math.abs(p.id)}.png`;
@@ -56,18 +56,14 @@ export async function savePicture(m: Digicam) {
 
 export function openPicture(m: Digicam, p: SavedView, jump = false, fades = true) {
   const e = m.engine!, go = () => {
-    let less = ''; const before = e.unix(); m.dates?.leave(fades ? m.out.small?.() : undefined);
-    if (!e.restore(p, !jump, undefined, x => { less = x; })) { m.dates?.been.shift(); m.sound('no'); m.tell('This place cannot be opened', 'amber'); return; }
+    const before = e.unix(); m.dates?.leave(fades ? m.out.small?.() : undefined);
+    if (!e.restore(p, !jump)) { m.dates?.been.shift(); m.sound('no'); m.tell('This place cannot be opened', 'amber'); return; }
     m.sound('ok'); m.page = null; m.back = []; m.mode = e.mode; m.ring = false; m.photos?.left(p, before);
-    if (less) m.tell(less, 'amber', 6000); else if (!p.system || Math.abs(e.unix() - before) < 60000) { if (!e.trip) m.tell('Back at ' + (p.name || e.name()), 'green'); } else m.told = null;
+    if (!p.system || Math.abs(e.unix() - before) < 60000) { if (!e.trip) m.tell('Back at ' + (p.name || e.name()), 'green'); } else m.told = null;
   };
   if (m.out.hold && fades) m.out.hold(go); else go();
 }
 
-export function jumpToPicture(m: Digicam) { const p = m.page, x = m.pictureOf(), P = m.photos; if (!p || !x || !P || p.id !== 'picture' && p.id !== 'when') return m.sound('no'); m.openPicture(p.id === 'when' && p.row === 1 ? P.now(x) : x, true); }
-export function albumStep(m: Digicam, row: number, d: number): number | null { const l = m.albumLines(), y = l.findIndex(x => x.at.includes(row)), to = l[y + d]; return y < 0 || !to ? null : to.at[Math.min(to.at.length - 1, l[y]!.at.indexOf(row))]!; }
-export function turnLeaf(m: Digicam, d: number) { const p = m.page!, to = m.pictures[m.pictures.findIndex(x => x.id === Number(p.slot)) + d]; if (to) { p.slot = String(to.id); m.sound('move'); m.touch(); } else m.sound('no'); }
-export async function runCommand(m: Digicam, line: string): Promise<string> { const commands = await import('./commands'); return commands.runCommand(line, commands.environmentOf(m)); }
 export function comeDown(m: Digicam) {
   const e = m.engine!; if (e.trip || !e.landable) return m.sound('no');
   if (e.comeDown()) { m.mode = 'fly'; m.tell('Down'); return; }

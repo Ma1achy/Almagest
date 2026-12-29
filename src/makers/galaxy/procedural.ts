@@ -55,8 +55,8 @@ import {
   type ProceduralGalaxyParams,
 } from './types';
 
-import { PRESETS, type CorePresetId } from './galaxy-presets';
-export { PRESETS, type CorePresetId };
+import { PRESETS } from '../../engine/config';
+export { PRESETS, type CorePresetId } from '../../engine/config';
 
 export function defaultParams(
   overrides: Partial<ProceduralGalaxyParams> = {},

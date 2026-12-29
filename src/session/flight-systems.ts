@@ -9,8 +9,7 @@ import { specOf } from '../search/find';
 import { makeSystem } from '../universe/systems/make';
 import { worldSeed, type Body, type StarSystem } from '../universe/systems/record';
 import type { FlightGalaxy } from './flight-galaxies';
-import { landing } from '../journey/landing';
-import { overPlanet } from './flight-landing';
+import { landing, overPlanet } from './flight-landing';
 
 export interface FlightSystem {
   star: StarAt;

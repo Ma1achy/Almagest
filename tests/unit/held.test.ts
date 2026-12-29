@@ -1,7 +1,7 @@
 /** What is held on the graphics card at its highest, moves included, 400x250. A larger picture adds its planes and more pages of ground. Clouds are not counted here: they are made in a worker. */
 import { expect, it, vi } from 'vitest';
 import { listed, mb, page } from './held';
-import { INITIAL_SCENARIO } from '../../src/engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../../src/engine/config';
 import { twoSuns } from '../../src/engine/body/scene';
 import { STORE } from '../../src/core/cube';
 import type { Page as Ground } from '../../src/kinds/planet/land/page';

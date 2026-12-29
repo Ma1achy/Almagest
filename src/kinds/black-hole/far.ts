@@ -3,7 +3,7 @@
  * thin disc go as (feeding rate / mass)^1/4, so one table serves every mass and every band. For the usual disc, hole without spin.
  */
 import { radiance } from '../../core/planck';
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../../engine/body/frame';
 import type { HoleDisc } from './index';
 import { LOW, TABLE } from '../../generated/hole-far-table';
 

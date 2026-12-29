@@ -34,7 +34,7 @@ export class NightPass {
   encode(enc: GPUCommandEncoder, target: () => GPUTextureView, format: GPUTextureFormat, o: NightLight) {
     this.pending = false; if (this.failed) return;
     const pipes = this.ready(format), { device: dev } = this; if (!pipes) { this.pending = true; return; }
-    const row = nightRow(o.obs, o.width, o.height, o.focalPx, o.arcsec2, o.wide, o.packed, o.clock), size: [number, number] = [Math.ceil(o.width / row[2]!), Math.ceil(o.height / row[2]!)];
+    const row = nightRow(o.obs, o.width, o.height, o.focalPx, o.arcsec2, o.wide, o.packed, o.clock), size = [Math.ceil(o.width / row[2]!), Math.ceil(o.height / row[2]!)] as const;
     dev.queue.writeBuffer(this.row, 0, row);
     if (this.coarse?.width !== size[0] || this.coarse.height !== size[1]) { retire(dev, this.coarse); this.coarse = dev.createTexture({ label: 'night vision, coarse', size, format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }); }
     const view = this.coarse.createView(), buffer = (binding: number, b: GPUBuffer) => ({ binding, resource: { buffer: b } }), p = enc.beginComputePass({ label: 'night_shrink' });

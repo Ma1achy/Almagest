@@ -3,9 +3,10 @@ import { sampleGrid } from './sample-grid';
 import { fieldSource } from './field-source';
 import { surveySystems } from './survey-systems';
 import { generate, physics } from './inspect-world';
+import { gotoTarget } from './commands-engine';
 import { usage, type Request } from './verbs.mjs';
 import type { CommandEnv } from './commands';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 
 const bodyUnits={mass:'kg',radius:'m',day:'s',temperature:'K',warmth:'K',air:'Pa',tide:'W/m²',tilt:'rad',lean:'rad',turn:'rad',
   'orbit.a':'m','orbit.e':'ratio','orbit.inc':'rad','orbit.node':'rad','orbit.peri':'rad','orbit.phase':'turn',positionM:'m',accelerationMps2:'m/s²'};
@@ -15,7 +16,7 @@ export function inspectData(e: Engine, env: CommandEnv, ask: Request) {
   if (name==='survey') return surveySystems(ask);
   const kind=args[0]!, address=args[name==='doctor'?0:1];
   if (address && address!=='here') {
-    const move=e.inspection.gotoTarget(address);
+    const move=gotoTarget(e,address);
     if (!move.ok) usage(move.text);
   }
   if (name==='doctor') return doctor(e,env);

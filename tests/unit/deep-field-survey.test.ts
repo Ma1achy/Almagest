@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import { detectionLimit } from '../../src/makers/galaxy/subsystems/cluster-frame';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
@@ -137,6 +137,12 @@ it('takes the surroundings of every guest from the catalogue at its address, eve
     expect(u.catalogue().list.map(s=>s.key).sort()).toEqual(KEPT.map(s=>keyOf(s.at)).sort());
     u.close();
   }
+});
+
+it('puts profile centres at the same projected pixels as their marks when lensing is off', () => {
+  const source = readFileSync('src/engine/light/sky/sky-layers.wgsl','utf8');
+  expect(source).toContain('cone_field(p_px-alpha_px,pitch)');
+  expect(source).not.toMatch(/weak_lens|weak_deflection/);
 });
 
 it('does not move a galaxy across the exposure cut when packing the first sky', () => {

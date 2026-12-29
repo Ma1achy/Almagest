@@ -1,5 +1,4 @@
 import { mark } from '../core/start';
-import { keepChanges } from './change-db';
 import { keepWork } from '../engine/work';
 import { browserShelf } from '../engine/shelf';
 import { liveView } from '../engine/view-choice';
@@ -20,7 +19,7 @@ import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
 import { layOver, renderDebugOverlay } from './debug-overlay';
 import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
-import { INITIAL_SCENARIO } from '../engine/config/initial-scenario';
+import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
 import { installViewerApi } from './viewer-api';
 import { installBenchmark } from '../ui/benchmark';
@@ -130,7 +129,6 @@ export async function boot(ui: Interface): Promise<void> {
   });
   const history = createHistory(session, schema, changed, fromHash, engine);
   engine.connect(schema, history);
-  keepChanges(session.changeShelf, words => { digicam.tell(words, 'amber', 8000); }, () => { session.changesMoved(); changed(); });
   if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
@@ -185,12 +183,12 @@ export async function boot(ui: Interface): Promise<void> {
     if (renderer.bare || digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
     readAt = now;
     const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); glass.ask(); } };
-    if (onFilm(session)) { const n = renderer.filmMetered; digicam.camera?.metered(n && { f: n[0], seconds: n[1] }); return show(renderer.filmReading ?? ''); }
-    if (!session.obs.exposureProgram) { digicam.camera?.metered(null); return show(''); }
+    if (onFilm(session)) return show(renderer.filmReading ?? '');
+    if (!session.obs.exposureProgram) return show('');
     reading = true;
     // Shorter than the body can: a grey filter of whole stops is in front of the lens.
     const least = exposureLimits(instrumentFor(session.obs)).min, grey = (t: number) => instrumentFor(session.obs).lens && t < .99 * least ? Math.ceil(Math.log2(least / t) - .01) : 0;
-    void renderer.readExposurePlan().then(([t, n, , iso, count]) => { digicam.camera?.metered({ f: n, seconds: t * 2 ** grey(t), iso, count }); show([(count > 1 ? Math.round(count) + ' × ' : '') + duration(t * 2 ** grey(t)) + (grey(t) ? ' ND ' + grey(t) : ''), 'f/' + n.toFixed(1), ['ideal_space', 'alexa65'].includes(instrumentFor(session.obs).presetId) ? 'ISO ' + Math.round(iso) : ''].filter(Boolean).join('  ')); })
+    void renderer.readExposurePlan().then(([t, n, , iso, count]) => show([(count > 1 ? Math.round(count) + ' × ' : '') + duration(t * 2 ** grey(t)) + (grey(t) ? ' ND ' + grey(t) : ''), 'f/' + n.toFixed(1), ['ideal_space', 'alexa65'].includes(instrumentFor(session.obs).presetId) ? 'ISO ' + Math.round(iso) : ''].filter(Boolean).join('  ')))
       .catch(() => {}).finally(() => { reading = false; });
   };
   const fade = new Fade(canvas, () => session.markDirty(), () => !!engine.trip);

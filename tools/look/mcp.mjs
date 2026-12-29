@@ -2,7 +2,6 @@ import { createInterface } from 'node:readline';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { filmPath } from './batch.mjs';
 import { jobs } from './jobs.mjs';
-import { endWithCaller } from './owner.mjs';
 import { randomBytes } from 'node:crypto';
 import { parse, usage, verbs } from '../../src/ui/verbs.mjs';
 import { answerFor, engineFailure, localBuild } from './answer.mjs';
@@ -15,11 +14,12 @@ const string={type:'string'}, args={type:'array',items:string};
 export const left={
   mcp:'It is this server', open:'The open tool does it', close:'The close tool does it', help:'The help tool does it',
   look:'The look tool does it',   copy:'It writes the clipboard of the person; export returns the text',
+  export:'Not in yet: it downloads a file to the person',
 };
 export const names=verbs.filter(v=>v.on.length && !Object.hasOwn(left,v.name)).map(v=>v.name);
 const tool=(name,description,properties={},required=[])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}});
 export const tools=[
-  tool('open','Open a private visit, of the bare engine with bare (then also a seed, and settings as change: imagined=1,peoples=1), or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},bare:{type:'boolean'},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string}),
+  tool('open','Open a private visit, of the bare engine with bare, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},bare:{type:'boolean'},page:string,scene:string,size:string,view:string,code:string}),
   tool('do','Run a verb. Supply arguments as individual command line words. Use --schema for the answer form.',{verb:{enum:names},args},['verb']),
   tool('look','Capture the picture and its numbers.',{args}),
   tool('read','Read bytes from a returned file. Continue with the next offset. Contents are base64.',{file:string,offset:{type:'integer',minimum:0},count:{type:'integer',minimum:1,maximum:maxPartBytes}},['file']),
@@ -54,15 +54,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
   const files=new Map(), long=jobs(spawnJob);
   const register=(file,raw)=>files.set(file,raw);
   let engine,phase='new';
-  const close=async()=>{
-    const old=engine;
-    engine=undefined;
-    long.close();
-    await old?.close();
-    // What was handed back goes with the visit.
-    for (const file of files.keys()) try { unlinkSync(file); } catch (e) { if (e.code!=='ENOENT') throw e; }
-    files.clear();
-  };
+  const close=async()=>{ const old=engine; engine=undefined; long.close(); await old?.close(); };
   async function call(name,input) {
     checked(name,input);
     let words=[name],temp;
@@ -74,12 +66,10 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (name==='job') {
         const state=long.read(input.id,input.stop);
         if (!state) usage('Unknown job. Use the handle that do returned');
-        const strip=state.state==='done' && state.file && files.get(state.file);
-        return content(await answerFor({name,flags:{}},words,engine,undefined,state),strip);
+        return content(await answerFor({name,flags:{}},words,engine,undefined,state));
       }
       // A film is long: it runs beside the server, in software.
       if (name==='do' && input.verb==='film') {
-        if (!engine) usage('Open a visit first: the film is of the engine that is open');
         const [text,...options]=input.args ?? [];
         let entries;
         try { entries=JSON.parse(text); } catch { usage('Give the film as a JSON list of commands, then --strip or --size'); }
@@ -88,14 +78,11 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         if (Object.keys(ask.flags).some(k=>!['strip','size','settled'].includes(k))) usage('A film takes --strip, --size and --settled');
         const stem='.almagest-'+randomBytes(16).toString('hex');
         writeFileSync(stem+'.json',JSON.stringify(entries),{flag:'wx',mode:0o600});
-        const bare=engine.bare ? ['--bare'] : [];
-        const job=long.begin(['film',stem+'.json','--on','soft','--out',stem+'.png',...bare,...options],ended=>{
+        const job=long.begin(['film',stem+'.json','--on','soft','--out',stem+'.png',...options],ended=>{
           unlinkSync(stem+'.json');
           if (ended.state==='done' && existsSync(stem+'.png')) register(stem+'.png',readFileSync(stem+'.png'));
         });
-        job.file=stem+'.png';
-        return content(await answerFor({name:'job',flags:{}},words,engine,undefined,{job:job.id,state:job.state,file:job.file,
-          engine:engine.bare ? 'bare' : 'old',on:'soft',from:'a fresh visit, not the one that is open'}));
+        return content(await answerFor({name:'job',flags:{}},words,engine,undefined,{job:job.id,state:job.state,file:stem+'.png'}));
       }
       if (name==='help') {
         words=['help',...input.verb?[input.verb]:[],input.schema?'--schema':'--json'];
@@ -115,7 +102,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           const channel=await pageHost(pair.open(input.code));
           engine={...await start(parse(['open','--on','soft']),channel),on:'visitor'};
         } else {
-          for (const key of ['on','page','scene','size','view','seed','change']) {
+          for (const key of ['on','page','scene','size','view']) {
             const value=input[key] ?? flags[key];
             if (value) words.push('--'+key,value);
           }
@@ -134,7 +121,6 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
       if (!engine) usage('Open a visit first');
-      if (ask.name==='export' && !engine.bare) usage('The old engine hands its history to the person as a download. Open with bare');
       if (['session','out','with','previous','page','scene','on','march'].some(key=>key in ask.flags))
         usage('Choose the device and scene at open. Files are assigned by the server');
       if (ask.name==='shader' && ask.args[0]==='run' || ask.name==='gen' && ask.args[0]==='diff' && ask.args.slice(1).some(x=>!/^\d+$/.test(x)))
@@ -159,7 +145,6 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           return content(await answerFor(ask,words,engine,register,await analyse(inputs)));
         }
       }
-      if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
       const texture=ask.name==='texture' && ask.args[0]==='read';
       // The bare page hands a picture back in the answer itself.
       if (engine.bare) {
@@ -167,11 +152,6 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         if (bytes) {
           delete value.png;
           value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
-          value.out=value.artifact.file;
-        }
-        if (value?.wav) {
-          value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);
-          delete value.wav;
           value.out=value.artifact.file;
         }
         return content(await answerFor(ask,words,engine,register,value ?? null),bytes);
@@ -231,11 +211,7 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
 export async function serveMcp(flags) {
   const pair=flags.attach ? await (await import('./pair.mjs')).listenForTab(flags.page) : undefined;
   const server=mcp({flags,pair});
-  // The caller may go in any way: its end of the pipes closes, or it is killed while a long call runs.
-  const gone=endWithCaller(async()=>{ pair?.close(); await server.close(); });
   const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
-  process.stdin.once('error',gone);
-  process.stdout.once('error',gone);
   const write=response=>{ if (response) process.stdout.write(encode(response)+'\n'); };
   // What needs the engine goes one after another; help, files, jobs and the list are answered meanwhile.
   let turn=Promise.resolve();
@@ -254,5 +230,6 @@ export async function serveMcp(flags) {
       } else if (/"initialize"|"notifications\/initialized"/.test(line)) write(await server.request(line));
       else turn=turn.then(()=>server.request(line)).then(write);
     }
-  } finally { gone(); }
+    await Promise.all([turn,...meanwhile]);
+  } finally { pair?.close(); await server.close(); }
 }

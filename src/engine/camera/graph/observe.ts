@@ -11,7 +11,7 @@ import { defaultSpikeModeForCameraPreset, PHYSICAL_CAMERA_PRESETS } from '../cam
 import { SURVEY_PRESETS } from '../../../makers/galaxy/spectra';
 import { instrumentFor } from '../camera-state';
 import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
-import type { CameraSettings } from '../settings';
+import type { RendererSession } from '../../../session/renderer-session';
 
 // Visible broad bands approximate photopic RGB. Avoid the ACS near-IR
 // channel and the illustrative narrow-band hydrogen overlay.
@@ -220,7 +220,7 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<CameraSettings,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'syncInstrument'>) {
+  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'syncInstrument'>) {
     const o=session.obs, d=g.device;
     delete o.zoomLens;
     delete o.unlockOptics;

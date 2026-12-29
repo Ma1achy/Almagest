@@ -1,7 +1,9 @@
+/** Reading steps of a making: what each held, what is wrong in it, and where two makings part first. */
 import type { Step } from '../core/tape';
 
 const isArray = (v: unknown): v is ArrayLike<number> => ArrayBuffer.isView(v) || Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number');
 
+/** Small enough to read: arrays by their reach, long lists by their first. */
 export function summary(value: unknown, depth = 3): unknown {
   if (typeof value === 'bigint' || typeof value === 'number' && !Number.isFinite(value)) return String(value);
   if (value === null || typeof value !== 'object') return value;
@@ -19,6 +21,7 @@ export function summary(value: unknown, depth = 3): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, summary(v, depth - 1)]));
 }
 
+/** The first place where two values differ, or null. */
 export function parts(a: unknown, b: unknown, path = ''): { path: string; a: unknown; b: unknown } | null {
   if (Object.is(a, b)) return null;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return { path, a: summary(a, 1), b: summary(b, 1) };
@@ -30,6 +33,7 @@ export function parts(a: unknown, b: unknown, path = ''): { path: string; a: unk
   return null;
 }
 
+/** The first step at which two makings part, or null when they never do. Times are not compared. */
 export function firstParting(a: readonly Step[], b: readonly Step[]) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const x = a[i], y = b[i];
@@ -42,6 +46,7 @@ export function firstParting(a: readonly Step[], b: readonly Step[]) {
   return null;
 }
 
+/** Numbers that are none. Chance from outside the seed shows when one thing is made twice. */
 export function faultsOf(steps: readonly Step[]) {
   const faults: { step: string; fault: string }[] = [];
   const bad = (v: unknown, path: string): string | null => {
@@ -60,4 +65,5 @@ export function faultsOf(steps: readonly Step[]) {
   return faults;
 }
 
+/** Addresses read more than once within a step. Harmless where one use reads twice; a fault where two uses share one number. */
 export const againOf = (steps: readonly Step[]) => steps.flatMap(s => Object.entries(s.draws).flatMap(([stream, d]) => d.again.map(address => ({ step: s.name, stream, address }))));

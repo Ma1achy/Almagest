@@ -16,11 +16,11 @@ import { mixes, parts, smoky, tileKernels } from '../../tests/unit/engine/trace-
 import { withFume, fumePart } from '../../src/engine/body/fume';
 
 const files = import.meta.glob<string>(['../../src/engine/camera/shaders/telescope*.wgsl', '../../src/engine/camera/shaders/meter-bins.wgsl',
-  '../../src/engine/volume/shaders/light-planes*.wgsl', '../../src/engine/volume/shaders/dust-depths.wgsl', '../../src/engine/shaders/scene-records.wgsl'],
+  '../../src/engine/volume/shaders/light-planes*.wgsl', '../../src/engine/volume/shaders/dust-knots.wgsl', '../../src/engine/shaders/scene-buffers.wgsl'],
 { eager: true, query: '?raw', import: 'default' });
 const sources = { ...SKY_AND_LENSING_SOURCES, ...Object.fromEntries(Object.entries(files).map(([path, code]) => [path.slice('../../src/'.length), code])) };
 const telescope = (name: string, packed = false) => resolveWgslModule('engine/camera/shaders/telescope' + name + '.wgsl', packed ?
-  { ...sources, 'engine/volume/shaders/light-planes-float.wgsl': sources['engine/volume/shaders/light-planes-packed.wgsl']! } : sources);
+  { ...sources, 'engine/volume/shaders/light-planes.wgsl': sources['engine/volume/shaders/light-planes-packed.wgsl']! } : sources);
 
 export function traceParts(key: string) {
   return key === 'bare' ? [] : key.split('+').map(id => {

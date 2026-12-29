@@ -89,8 +89,6 @@ async function serve(engine, idleSeconds) {
   process.send(await answerFor(parse(argv),argv,engine,undefined,{ session, idleSeconds, pid: process.pid, ...engine.info }));
 }
 async function main() {
-  // A long run that the server started ends with the server (look/jobs.mjs).
-  if (process.env.ALMAGEST_OWNED) (await import('./look/owner.mjs')).endWithCaller(() => {});
   const ask = parse(argv), { flags, name } = ask;
   if (flags.schema || name==='help') {
     const reply=await answerFor(ask,argv);

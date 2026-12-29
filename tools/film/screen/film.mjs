@@ -1,6 +1,6 @@
 /**
  * Films the page while a journey is made through it, and checks the film.
- *   node tools/film/screen/film.mjs JOURNEY.json OUT [--on screen|chip|soft] [--size 1512x945] [--at GALAXY] [--without-recorder] [--owner-agreed]
+ *   node tools/film/screen/film.mjs JOURNEY.json OUT [--on screen|chip|soft] [--size 1512x945] [--without-recorder] [--owner-agreed]
  * The journey is a list of MCP verbs, each with its words. Nothing but the MCP speaks to the page: real mouse and keys, no scripted eye.
  * On `screen` the recorder (recorder.swift) takes the window off the Mac's screen from outside; the page's own log of the pictures it showed comes
  * through the MCP, and check.py compares both. `--without-recorder` makes the same journey alone, for what the recorder costs.
@@ -18,7 +18,7 @@ const here = import.meta.dirname, words = process.argv.slice(2);
 const option = (name, otherwise) => { const i = words.indexOf('--' + name); return i < 0 ? otherwise : words.splice(i, 2)[1]; };
 const flag = name => words.includes('--' + name) && !!words.splice(words.indexOf('--' + name), 1);
 const alone = flag('without-recorder'), agreed = flag('owner-agreed');
-const on = option('on', 'screen'), size = option('size', '1512x945'), at = option('at', ''), [file, folder] = words;
+const on = option('on', 'screen'), size = option('size', '1512x945'), [file, folder] = words;
 if (!file || !folder || !['screen', 'chip', 'soft'].includes(on)) throw Error('Use film.mjs JOURNEY.json OUT [--on screen|chip|soft] [--size 1512x945] [--without-recorder]');
 /** A journey is written for a page of this size; places in it are scaled to the size asked for, so that a probe at a quarter makes the same journey. */
 const WRITTEN_FOR = [1512, 945], [width, height] = size.split('x').map(Number);
@@ -109,7 +109,7 @@ if (on === 'screen') {
 const { tool, end } = await visit(), made = [];
 let stop, told;
 try {
-  const opened = await tool('open', { on, page: 'bare?stamp=1' + (at && '&at=' + at), size }), began = performance.now();
+  const opened = await tool('open', { on, page: 'bare?stamp=1', size }), began = performance.now();
   if (on === 'screen' && !alone) stop = await record(opened.pid, 1800);
   for (const [verb, ...args] of steps) {
     const at = performance.now() - began;

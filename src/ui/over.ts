@@ -1,7 +1,7 @@
 /** What lies over the scene once the engine runs: marks of flight and the ball, the gauge of the light, the way of the light, the album. It comes with the engine. */
 import type { ActionId } from './controls/actions';
 import type { Digicam } from './digicam';
-import type { PageEngine as Engine } from './page-engine';
+import type { Engine } from './engine';
 import { brackets, toDots } from './map-mark';
 export { brackets, skyMark, toDots } from './map-mark';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
@@ -9,11 +9,9 @@ import type { Row } from './rows';
 import { follow, scrollBar } from './scroll-bar';
 import * as say from './say';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
-import { needle, outline } from './strip';
 import { add, cross, dot, len, unit, type V3 } from './travel';
-export { flying, thumbRing, touchMove } from './flight-signs';
-export { tools, thumbTools } from './tool-signs';
-export { SheetHand } from './sheet';
+export { albumLines, deviceRow, editTabNames, engineRows, fromControls, nextDevice, pageRows, pathRow, pictureRows, programRow, sceneRows, shareRows } from './engine-rows';
+export { aimAt, awaitInput, comeDown, drawAgain, engineDeeds, goAim, goPick, makePilot, moves, openPicture, pointAt, savePicture, shoot, toggleMap } from './engine-deeds';
 
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
@@ -41,7 +39,7 @@ export function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, f
 
 /** The picture just taken, small at the lower left with how its light is spread, its number and its time. */
 export function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
-  const p = m.fresh!, x = f.from + (f.narrow ? 8 : 25), y = (f.form !== 'wide' ? f.bottom - 4 : f.H - 28) - 48, w = 77, h = 48, X = x + w + 5;
+  const p = m.fresh!, x = f.narrow ? 8 : 25, y = (f.narrow ? f.bottom - 4 : f.H - (f.H < 330 ? 38 : 28)) - 48, w = 77, h = 48, X = x + w + 5;
   if (y < 20) return;
   if (p.small) d.insets.push({ image: p.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2, part: m.freshPart });
   d.frame(x, y, w, h, WHITE);
@@ -112,18 +110,18 @@ export function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid, bare
     // One unbroken line, in the right half: the left one is for the colours.
     const now = Math.round(x + w / 2 + 3 + 4 * Math.sin(turn)); d.rect(Math.min(was, now), y + j, Math.abs(now - was) + 1, 1, WHITE); was = now;
   }
-  const box = { x, y, w, h }; outline(d, box);
+  d.frame(x - 1, y - 1, w + 2, h + 2, WHITE);
   const film = e.session.obs.filmDevice && e.session.obs.filmDevice !== 'telescope', seen = e.channels();
-  const um = seen[1]!.um, mark = at(height(um)), ends = seen.map(c => [c.um * Math.exp(-c.width / 2), c.um * Math.exp(c.width / 2)] as const);
+  const um = seen[1]!.um, needle = at(height(um)), ends = seen.map(c => [c.um * Math.exp(-c.width / 2), c.um * Math.exp(c.width / 2)] as const);
   if (!bare) d.textEnd(film ? 'Film' : say.region(um) + ' ' + say.wavelength(um), f.right, y - 20);
   d.text('Gamma', x + w + 5, y + 1); d.text('Radio', x + w + 5, y + h - 8);
   if (!film) {
     // Inside, at the left: which colour of the picture stands for which light.
     const from = Math.min(...ends.map(v => at(height(v[0])))), to = Math.max(...ends.map(v => at(height(v[1])))); d.rect(x, from - 1, 8, to - from + 3, BLACK);
     seen.forEach((_, i) => { const a = at(height(ends[i]![0])), b = at(height(ends[i]![1])); d.rect(x + 1 + i * 2, Math.min(a, b), 2, Math.max(2, Math.abs(b - a) + 1), [RED, LEAF, BLUE][i]!); });
-    needle(d, box, height(um), true);
+    d.rect(x - 5, needle, w + 10, 1, WHITE); d.rect(x + w + 4, needle - 1, 1, 3, WHITE);
     // The shortest and the longest light that is seen, clear of each other.
-    const least = Math.min(...ends.map(v => v[0])), most = Math.max(...ends.map(v => v[1])), a = Math.min(at(height(least)), mark - 8), b = Math.max(at(height(most)), mark + 8);
+    const least = Math.min(...ends.map(v => v[0])), most = Math.max(...ends.map(v => v[1])), a = Math.min(at(height(least)), needle - 8), b = Math.max(at(height(most)), needle + 8);
     if (!bare) { d.textEnd(say.wavelength(least), x - 9, a - 3); d.textEnd(say.wavelength(most), x - 9, b - 3); }
   }
   let last = -1;

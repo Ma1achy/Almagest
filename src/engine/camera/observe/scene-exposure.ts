@@ -6,7 +6,7 @@
 import { DEFAULT_LOOK, LUMA, OLD_FILMS, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type OldFilm, type White } from '../graph/looks';
 import type { ObsState } from '../../../makers/galaxy/types';
 import { observer } from '../../../makers/galaxy/physics/cones';
-import type { Bands } from '../../../core/bands';
+import type { Bands } from '../../body/frame';
 import { radiance } from '../../../core/planck';
 import type { V3 } from '../../../core/sunlight';
 import type { BodyScene } from '../../body/scene';

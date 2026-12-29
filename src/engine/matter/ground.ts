@@ -2,7 +2,7 @@
  * The materials of a world's ground: for each soil its pages can name (kinds/planet/land/relief.ts) one row, from what that place does to rock and sand. The soils
  * themselves, where each lies and how much, come from the ground's history; here is only how each of them is built.
  */
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../body/frame';
 import { matterAt, matterCode } from './compose';
 import { FAMILIES } from './families/index';
 import { KINDS, made } from './kinds';

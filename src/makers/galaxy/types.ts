@@ -39,9 +39,8 @@ export function packSplatFlags(opts: {
   return withFrame(m, opts.frameId ?? 0) >>> SHIFT_FLAGS;
 }
 
-import type { SurveyPresetId } from './instrument-ids.gen';
-import type { QualityTierId } from './quality-tiers';
-export type { SurveyPresetId, QualityTierId };
+import type { SurveyPresetId, QualityTierId } from '../../engine/config';
+export type { SurveyPresetId, QualityTierId } from '../../engine/config';
 
 export type DiffractionSpikeMode =
   | 'jwst_6plus2'
@@ -74,7 +73,7 @@ export type ViewSurveyModeId =
  */
 export type ModeATelescopeOpticsId = 'off' | 'hst' | 'jwst' | 'roman';
 
-export type CameraPresetSelectionId = import('./instrument-ids.gen').PhysicalCameraPresetId;
+export type CameraPresetSelectionId = import('../../engine/config').PhysicalCameraPresetId;
 
 /**
  * GPU shader inspection modes:
@@ -100,8 +99,6 @@ export interface FieldChoice {
 }
 export interface DebugOverlayConfig {
   fields?: FieldChoice;
-  system?: string;
-  items?: boolean;
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
   showOctree: boolean;
@@ -109,7 +106,6 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   /** The bare engine leaves the catalogue's galaxies out. */
   hideGalaxies?: boolean;
-  allFar?: boolean;
   showCriticalCaustics?: boolean;
 }
 
@@ -124,7 +120,7 @@ export interface ProceduralGalaxyParams {
    */
   localIsm?: number;
   /** Stored flows placed in the scene (engine/volume/flow.ts). They do not change the galaxy's catalogue. */
-  flows?: import('./flow-spec').FlowSpec[];
+  flows?: import('../../engine/volume/flow').FlowSpec[];
   /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
   jets?: number;
   /** One studied nebula beside the galaxy (engine/study/index.ts), by its name. */
@@ -392,7 +388,6 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Three changes to every picture, each on unless set to false, so that before and after can be compared one at a time: exposure and
    *  display levels follow the light over time; the meter goes by area, so small bright things count less; wide wings round light far above white. */
   /** The visitor chose the camera or look in use: no scene changes it. */ lookChosen?: boolean;
-  ownCamera?: string;
   exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
   /** Three changes to pictures of worlds that a sun lights, each off unless set, to be judged one at a time (docs/ports/port-engine-light.md): the shadows of land and
    *  clouds in the haze; exposure for the lit subject, with the sun's glare left out and the sky counted for less; the film curve in place of the look's. */
@@ -467,7 +462,7 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
   /** Fires with a photo, never in the live picture; absent: off. Slow: the shutter stays open as long as without it. */
   flash?: 'auto' | 'on' | 'slow';
   /** A flashlight in the hand; absent: off. `degrees`: the whole width of its bright middle. */
-  torch?: import('../../core/torch').Torch;
+  torch?: { lumens: number; degrees: number; kelvin: number } | { watts: number; um: number; degrees: number };
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
@@ -581,7 +576,6 @@ export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLi
 }
 
 export interface PersistentGalaxyState {
-  whole?: 1;
   version:
     | 'galaxy-jepa-s0-v2'
     | 'galaxy-jepa-s0-v3'

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { makeDefaultObs, ensureParamDefaults } from '../../src/session/defaults';
 import { HOME, Universe, type Host } from '../../src/session/universe';
-import { PRESETS } from '../../src/makers/galaxy/galaxy-presets';
+import { PRESETS } from '../../src/engine/config';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { commonIn, NONE } from '../../src/universe/common';
 import { drawnSeed, galaxySeed } from '../../src/universe/address';

@@ -1,8 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { VtTree } from '../../src/engine/volume/tree';
-import { attachPrims } from '../../src/engine/volume/prims';
-import type { VtPrimSource } from '../../src/engine/volume/prim-source';
+import { attachPrims, type VtPrimSource } from '../../src/engine/volume/prims';
 import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind, VtPrimRows } from '../../src/engine/volume/layout';
 import halo from '../../src/engine/volume/shaders/sample/halo.wgsl?raw';
 import gather from '../../src/engine/volume/shaders/gather.wgsl?raw';

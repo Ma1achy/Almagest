@@ -3,10 +3,6 @@ import type { View } from '../engine/debug-views';
 import { groundColour } from '../engine/flat-cells';
 import { planetColour } from '../engine/level-system';
 import { forms } from '../session/flight-marks';
-import { beltColour, moonColour, orbitColour, shipColour } from '../session/bare/system-ink';
-import type { LookReading } from '../session/bare/look';
-import { lookKey } from './bare-look-page';
-import { scaleOnBare, sentenceOnBare } from './bare-views';
 
 export interface Key { label: string; colour?: string }
 
@@ -14,12 +10,10 @@ export interface Key { label: string; colour?: string }
 const css = (abgr: number) => `rgb(${abgr & 255} ${abgr >> 8 & 255} ${abgr >> 16 & 255})`;
 
 /** What the colours and signs of the picture stand for. `levels`: ground pages in the picture, by level. */
-export function viewKey(view: View, levels: Record<number, number> = {}, readings: readonly LookReading[] = []): Key[] {
+export function viewKey(view: View, levels: Record<number, number> = {}): Key[] {
   const pages = Object.entries(levels).sort(([a], [b]) => Number(a) - Number(b))
     .map(([level, count]) => ({ label: `Ground level ${level}: ${count} pages`, colour: css(groundColour(Number(level))) }));
   if (view.id === 'patches') return pages.length ? pages : [{ label: 'No ground in the picture' }];
-  if (view.onBare?.look) return [{ label: sentenceOnBare(view) }, { label: scaleOnBare(view) }, ...lookKey(readings)];
-  if (view.onBare?.panel || view.onBare?.field) return [{ label: sentenceOnBare(view) }];
   // The cells write their own key on the picture.
   if (view.channel) return [{ label: view.sentence }];
   return [
@@ -28,13 +22,8 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
     // source: engine/flat-stars.ts, the colours of its three lists
     { label: 'Star of the catalogue', colour: css(0xffffffff) },
     { label: 'Star every eye sees', colour: css(0xffffd8ad) },
-    { label: 'Near star of one cell', colour: css(0xffa0a0ff) },
-    { label: 'Sun (cross), coloured by heat' },
-    { label: 'Planet (disc)', colour: css(planetColour) },
-    { label: 'Moon (diamond)', colour: css(moonColour) },
-    { label: 'Ship or station (square)', colour: css(shipColour) },
-    { label: 'Orbit', colour: css(orbitColour) },
-    { label: 'Belt edges', colour: css(beltColour) },
+    { label: 'Near star of one cell', colour: css(0xff9bf4b1) },
+    { label: 'Planet or moon; a sun has the colour of its heat', colour: css(planetColour) },
     ...pages,
   ];
 }

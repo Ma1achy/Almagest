@@ -1,10 +1,13 @@
-import { separationPc, settle, type Frame } from '../core/frames';
-import { across, angle, cross, ease, len } from '../journey/vec';
+import { commonFrame, convertVector, move, separationPc, settle, type Frame, type FramePosition } from '../core/frames';
+import { across, angle, cross, ease, len, scale, spin, unit, type V3 } from '../journey/vec';
 import type { Where } from '../names/where';
 import { filmMoment, type Moment } from '../universe/clock';
 import type { FlightGalaxy } from './flight-galaxies';
 import type { FlightSystem } from './flight-systems';
-import { type Point, type Rows, upright, between } from '../journey/flight-path';
+import { gone } from '../journey/gone';
+
+export type Rows = [V3, V3, V3];
+export interface Point { eye: FramePosition; back: V3; nearPc: number }
 export interface Cue {
   stage: string;
   views: readonly string[];
@@ -14,6 +17,35 @@ export interface Cue {
 }
 type Motion = (t: number, moment: Moment) => Point;
 interface Leg extends Cue { first: number; last: number; startRows: Rows; motion: Motion }
+
+export function directionIn(v: V3, from: Frame, to: Frame) {
+  return unit(convertVector(v, from, to));
+}
+
+export function arc(from: V3, to: V3, t: number, pole = across(from)) {
+  const normal = cross(from, to);
+  return spin(from, len(normal) > 0 ? unit(normal) : pole, angle(from, to) * t);
+}
+
+function upright([right, , back]: Rows, next: V3): Rows {
+  const normal = cross(back, next);
+  const x = spin(right, len(normal) > 0 ? unit(normal) : right, angle(back, next));
+  const down = unit(cross(next, x));
+  return [cross(down, next), down, next];
+}
+
+function between(a: Point, b: Point, t: number): Point {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const deltaPc = separationPc(a.eye, b.eye), distancePc = len(deltaPc);
+  const frame = commonFrame(a.eye.frame, b.eye.frame);
+  const reverse = t > .5, start = reverse ? b : a, end = reverse ? a : b;
+  const wayPc = gone(reverse ? 1 - t : t, distancePc, start.nearPc, end.nearPc);
+  const shiftPc = distancePc ? scale(deltaPc, (reverse ? -1 : 1) * wayPc / distancePc) : deltaPc;
+  const eye = move(start.eye, convertVector(scale(shiftPc, 1 / frame.unitPc), frame, start.eye.frame));
+  const nearPc = Math.min(start.nearPc + wayPc, end.nearPc + distancePc - wayPc);
+  return { eye, nearPc, back: arc(a.back, b.back, t) };
+}
 
 export class FlightCourse {
   readonly legs: Leg[] = [];

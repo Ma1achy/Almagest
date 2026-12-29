@@ -2,7 +2,7 @@ import { erf } from '../../../core/erf';
 export { erf };
 import { applyEffective, effectiveProfile } from './effective';
 import { bandCamera } from './telescope';
-import { REGISTERED_BANDS } from '../../../makers/galaxy/bands.gen';
+import { REGISTERED_BANDS } from '../../config';
 import {
   computeCameraPixelScaleArcsec,
   computeEffectiveCollectingAreaM2,

@@ -44,7 +44,7 @@ it('submits one draw per kind, stays still, uploads one changed mark and only th
   write.mockClear();
   camera.width++;
   expect(render(1)).toBe(true);
-  expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ label: 'Flat view' }), 0, expect.any(ArrayBuffer), 0, 96);
+  expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ label: 'Flat view' }), 0, expect.any(ArrayBuffer), 0, 80);
   expect(buffers).toHaveBeenCalledTimes(5);
   host.destroy();
 });

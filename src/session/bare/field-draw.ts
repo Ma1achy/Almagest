@@ -3,7 +3,7 @@ import { outward } from '../../engine/body/system';
 import { groundColour } from '../../engine/flat-cells';
 import { SCREEN, Shape, type FlatScene } from '../../engine/flat-scene';
 import type { FieldPage } from '../../search/field-page';
-import { inkAt, reading, say, type FieldScale } from './field-scale';
+import { reading, say, type FieldScale } from './field-scale';
 import type { FieldPointer } from './field-pointer';
 
 /** Where a page is drawn: in a frame, round a place of it, and how its field stands among the chosen. */
@@ -37,7 +37,7 @@ export function cells(stand: Stand, page: FieldPage, place: (i: number) => Vec3)
     const a = y * side + x, corners = [a, a + 1, a + side, a + side + 1];
     const values = corners.map(i => reading(page, i));
     if (values.some(v => v === null)) continue;
-    const colour = inkAt(page, a, scale, values[0]!);
+    const colour = scale.colour(values[0]!);
     scene.triangle(frame, points[a]!, points[a + 1]!, points[a + side]!, colour);
     scene.triangle(frame, points[a + side]!, points[a + 1]!, points[a + side + 1]!, colour);
     corners.forEach((i, k) => pointer.see(scene, frame, points[i]!, told(stand, values[k]!)));
@@ -119,26 +119,12 @@ export function beside(stand: Stand, page: FieldPage, line: number, radiusM: num
 
 /** One face of a ball's own field, just over the ball; several fields stand side by side. */
 export function face(stand: Stand, page: FieldPage, radiusM: number, sideStep: number, raise?: Raise) {
-  const place = (i: number) => {
+  cells(stand, page, i => {
     const r = radiusM * (1.002 + LIFT / 3 * lift(raise, i));
     const p = [0, 1, 2].map(k => stand.centre[k]! + page.positions[3 * i + k]! * r) as Vec3;
     p[0] += sideStep * UNDERSIDE * radiusM;
     return p;
-  };
-  cells(stand, page, place);
-  if (page.flow) ticks(stand, page, place);
-}
-
-function ticks({ scene, frame, scale }: Stand, page: FieldPage, place: (i: number) => Vec3) {
-  const { side, flow } = page, step = Math.max(1, (side - 1) >> 2);
-  if (!(scale.fastest > 0)) return;
-  const apart = Math.hypot(...place(step).map((x, k) => x - place(0)[k]!));
-  for (let y = 0; y < side; y += step) for (let x = 0; x < side; x += step) {
-    const i = y * side + x;
-    if (reading(page, i) === null || !Math.hypot(flow![3 * i]!, flow![3 * i + 1]!, flow![3 * i + 2]!)) continue;
-    const p = place(i);
-    scene.line(frame, p, p.map((v, k) => v + flow![3 * i + k]! / scale.fastest * apart) as Vec3, 0xfff7f3eb);
-  }
+  });
 }
 
 /** A patch of ground: coloured by the field where it has come, else as the ground itself. */
@@ -154,18 +140,10 @@ export function patch(stand: Stand | undefined, scene: FlatScene, frame: number,
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const a = y * (side + 1) + x, b = a + side + 1;
     const value = page && stand ? reading(page, a) : null;
-    const colour = value === null ? groundColour(level) : inkAt(page!, a, stand!.scale, value);
+    const colour = value === null ? groundColour(level) : stand!.scale.colour(value);
     scene.triangle(frame, moved[a]!, moved[a + 1]!, moved[b]!, colour);
     scene.triangle(frame, moved[b]!, moved[a + 1]!, moved[b + 1]!, colour);
     if (value !== null) stand!.pointer.see(scene, frame, moved[a]!, told(stand!, value));
-  }
-}
-
-export function outline(scene: FlatScene, frame: number, points: Vec3[]) {
-  const side = Math.sqrt(points.length) - 1, at = (x: number, y: number) => points[y * (side + 1) + x]!;
-  for (let i = 0; i < side; i++) for (const edge of [0, side]) {
-    scene.line(frame, at(edge, i), at(edge, i + 1), 0xff392718);
-    scene.line(frame, at(i, edge), at(i + 1, edge), 0xff392718);
   }
 }
 
