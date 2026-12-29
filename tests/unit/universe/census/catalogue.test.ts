@@ -5,7 +5,8 @@ import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { probit, uniform } from '../../../../src/universe/census/chance';
 import { addLight, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { drawnParams } from '../../../../src/makers/cosmos/galaxy/catalogue/census-drawn';
-import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../../../src/universe/census/galaxy';
+import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, type Galaxy } from '../../../../src/universe/census/galaxy';
+import { ladderOf } from '../../../../src/universe/census/ladder';
 import { pathOf, sampleSpace, showcase, trueDraw } from '../../../../src/universe/census/population';
 import { stellarBudget, galaxyInput } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { generateSurpriseGalaxy } from '../../../../src/makers/cosmos/galaxy/surprise';
@@ -60,7 +61,7 @@ describe('one galaxy', () => {
     for (let i = 0; i < 20; i++) {
       const p = newPast(), g = galaxy({ name: name(i), path: pathOf(name(i), 2e12, 0), t: cosmos.ageGyr(0), past: p });
       let s = 0;
-      for (let k = 0; k < p.steps; k++) s += p.rate[k]! * (1 - LAW.returned) * (TIMES[k + 1]! - TIMES[k]!) * 1e9 + p.brought[k]!;
+      for (let k = 0; k < p.steps; k++) s += p.rate[k]! * (1 - LAW.returned) * (p.times[k + 1]! - p.times[k]!) * 1e9 + p.brought[k]!;
       expect(s / g.stars).toBeCloseTo(1, 2);
     }
   });
@@ -78,7 +79,7 @@ describe('one galaxy', () => {
     }
   });
   it('takes growth from a table as well as from the closed form', () => {
-    const h = haloPath(1e12, 0, 1), times = Array.from(TIMES).slice(1), g = { name: name(4), t: cosmos.ageGyr(0) };
+    const h = haloPath(1e12, 0, 1), times = Array.from(ladderOf().T).slice(1), g = { name: name(4), t: cosmos.ageGyr(0) };
     const a = galaxy({ ...g, path: h }), b = galaxy({ ...g, path: tablePath(times, times.map(t => Math.log10(h.mass(cosmos.redshiftAtAgeGyr(t))))) });
     expect(b.stars / a.stars).toBeCloseTo(1, 1); expect(b.halo / a.halo).toBeCloseTo(1, 6);
   });

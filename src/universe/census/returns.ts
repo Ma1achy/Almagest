@@ -1,5 +1,5 @@
 import * as det from '../../core/math/det';
-import { AGE_EDGES, TIMES, type Past } from './galaxy';
+import { AGE_EDGES, type Past } from './galaxy';
 import { FURTHEST_GYR } from '../time/limit';
 
 export interface BirthStep {
@@ -11,7 +11,7 @@ export interface BirthStep {
 }
 export const births = (past: Past, nowGyr: number, stretch: number) =>
   Array.from({ length: past.steps }, (_, i) => ({
-    oldGyr: nowGyr - TIMES[i]!, youngGyr: Math.max(0, nowGyr - TIMES[i + 1]!),
+    oldGyr: nowGyr - past.times[i]!, youngGyr: Math.max(0, nowGyr - past.times[i + 1]!),
     rateSunsYr: past.rate[i]!, scaleKpc: past.disc[i]! * stretch, oxygen: past.oxygen[i]!,
   })).filter(step => step.rateSunsYr > 0);
 
