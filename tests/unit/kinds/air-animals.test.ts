@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { aloft } from '../../../src/makers/fauna/aloft/aloft';
-import { KINDS } from '../../../src/makers/fauna/aloft/kinds';
-import { pose, record, relative, skinNumbers } from '../../../src/makers/fauna/aloft/maker';
+import { aloft } from '../../../src/fauna/aloft/aloft';
+import { KINDS } from '../../../src/fauna/aloft/kinds';
+import { pose, record, relative, skinNumbers } from '../../../src/fauna/aloft/maker';
 import old from './air-animals.old.json';
 
 const OLD = old as unknown as Record<string, [size: number, record: string, pose: string, puff: string, skins: string, length: number]>, print = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);

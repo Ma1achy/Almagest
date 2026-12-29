@@ -2,7 +2,7 @@
  * STAND-IN. Maps of a world with ground, coarse (160 x 80), from its state alone. The real ones come from the planet's own generators; the finder
  * in places.ts only knows the type `Ground`. Good enough to ask where water falls and which crater is oldest; not good enough to look at.
  */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { cos, exp, log, pow, sin } from '../../universe/det';
 import type { State } from './world';
 

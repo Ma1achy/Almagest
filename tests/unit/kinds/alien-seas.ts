@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { SEAS, type SeaLife, type SeaPlace, seaLife } from '../../../src/makers/alien-seas/seas';
+import { SEAS, type SeaLife, type SeaPlace, seaLife } from '../../../src/alien-seas/seas';
 import old from './alien-seas.old.json';
 import { sameLife, type Told } from './sea-told';
 

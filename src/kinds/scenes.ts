@@ -20,7 +20,7 @@ import { scenes as herb } from './herb/scenes';
 import { scenes as laidBuilding } from './laid-building/scenes';
 import { scenes as looseStones } from './loose-stones/scenes';
 import { scenes as madeThing } from './made-thing/scenes';
-import { madeScenes } from '../makers/made/scenes';
+import { madeScenes } from '../made/scenes';
 import { scenes as oldWorks } from './old-works/scenes';
 import { scenes as oldTown } from './old-town/scenes';
 import { scenes as rockPlace } from './rock-place/scenes';
@@ -33,9 +33,6 @@ import { scenes as seaLife } from './sea-life/scenes';
 import { scenes as tree } from './tree/scenes';
 import { scenes as template } from './template/scenes';
 
-const examples = import.meta.glob<readonly KindScene[]>('./*/examples.ts', { eager: true, import: 'scenes' });
-const registered = Object.fromEntries(Object.entries(examples).map(([path, scenes]) => [path.split('/')[1]!, scenes]));
-
-export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'ground-pieces': groundPieces, 'laid-building': laidBuilding, tree, 'far-wood': farWood, fern, 'space-station': spaceStation, 'space-ship': spaceShip, fungi, 'rock-roof': rockRoof, 'place-things': placeThings, herb, 'rock-wall': rockWall, 'beech-wood': beechWood, 'floating-isle': floatingIsle, 'standing-mist': standingMist, 'alien-things': alienThings, 'alien-wild': alienWild, 'alien-animal': alienAnimal, 'hanging-rock': hangingRock, 'thrown-melt': thrownMelt, 'laid-things': laidThings, animal, 'rock-place': rockPlace, 'small-life': smallLife, 'sea-life': seaLife, 'sea-isle': seaIsle, 'old-town': oldTown, 'made-thing': madeThing, 'old-works': oldWorks, ...registered };
+export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'ground-pieces': groundPieces, 'laid-building': laidBuilding, tree, 'far-wood': farWood, fern, 'space-station': spaceStation, 'space-ship': spaceShip, fungi, 'rock-roof': rockRoof, 'place-things': placeThings, herb, 'rock-wall': rockWall, 'beech-wood': beechWood, 'floating-isle': floatingIsle, 'standing-mist': standingMist, 'alien-things': alienThings, 'alien-wild': alienWild, 'alien-animal': alienAnimal, 'hanging-rock': hangingRock, 'thrown-melt': thrownMelt, 'laid-things': laidThings, animal, 'rock-place': rockPlace, 'small-life': smallLife, 'sea-life': seaLife, 'sea-isle': seaIsle, 'old-town': oldTown, 'made-thing': madeThing, 'old-works': oldWorks };
 /** Scenes too heavy to try with every test: grown when asked for. */
 export const MORE: Readonly<Record<string, () => readonly KindScene[]>> = { 'made-thing': madeScenes };

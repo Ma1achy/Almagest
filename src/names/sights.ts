@@ -1,10 +1,10 @@
 // The nebulae of a galaxy that one would go and look at, with their names. They are the ones the picture holds: the glowing regions round young
 // clusters, the shells of dead stars and the planetary nebulae, each with the shape its own record gives it, so that a plain name is a true one.
-import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
-import { planetaryNebulae, PN_FLOATS } from '../makers/galaxy/physics/planetary/population';
-import { nebulaClass } from '../makers/galaxy/physics/planetary/shape';
-import { ShellKind } from '../kinds/remnant/population';
-import { mix } from './mix';
+import type { GalaxyStructureContext } from '../photometric/subsystems/galaxy-field';
+import { planetaryNebulae, PN_FLOATS } from '../photometric/physics/planetary/population';
+import { nebulaClass } from '../photometric/physics/planetary/shape';
+import { ShellKind } from '../photometric/volume/remnants';
+import { mix } from './sounds';
 import { NEBULA, NEBULA_HOW } from './words';
 import type { V3 } from './where';
 
