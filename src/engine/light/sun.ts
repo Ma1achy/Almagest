@@ -1,9 +1,9 @@
 /** The sun view on the graphics card: when a square must be drawn anew, and with which things. */
-import type { BodyFrame } from '../body/body-frame';
-import type { BodyScene } from '../body/scene';
-import { retire } from '../gpu/retired';
+import type { BodyFrame } from '../../photometric/body/frame';
+import type { BodyScene } from '../../photometric/body/scene';
+import { retire } from '../../photometric/gpu/retired';
 import type { FramesNow, Seen } from '../items';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 import { groundOf } from '../surface/frame';
 import { CARRIED_BYTES } from './carried';
 import { FACE, FACES, LAMP_VIEW_BYTES, LAMP_VIEWS, lampWords, type LampView } from './lamp-view';
@@ -54,7 +54,7 @@ export class SunView {
   private drawn: string[] = [];
   /** What the shaders get of it now, without what the ground carries (view.ts `viewWords`). */
   words = noView();
-  /** The same for the trace of the spheres: with the lamps' views behind (engine/body/thingsun.ts). */
+  /** The same for the trace of the spheres: with the lamps' views behind (body/thingsun.ts). */
   told = new Float32Array(0);
   /** Squares, and layers of lamps, to be drawn in this picture. One counts as drawn when it is recorded, not before (`took`). */
   stale: { square: number; key: string }[] = [];

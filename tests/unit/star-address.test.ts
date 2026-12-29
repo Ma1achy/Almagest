@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { vtCellSize } from '../../src/universe/lattice';
+import { vtCellSize } from '../../src/photometric/volume/lattice';
 import { DEAD, placeOf, starPlace, starSeed, wordOf, type StarPlace } from '../../src/universe/address';
 
 it('finds a companion by word and by system seed across a cell corner', () => {

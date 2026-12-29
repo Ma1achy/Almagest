@@ -1,14 +1,13 @@
-import type { Torch } from '../../core/torch';
-import { FLASH } from './flash';
 /**
  * The two lamps that go with the camera: a flashlight that stays on, and the flash that fires with a photo. Both are lamps of the engine's one list (surface/lamps.ts), told on the view's axes: right, up, back.
  */
-import type { ObsState } from '../../makers/galaxy/types';
-import type { V3 } from '../../core/matter-types';
-import { type Group, pointed } from '../surface/lamps';
-import type { Lamp } from '../../core/lamp';
+import type { ObsState } from '../../photometric/types';
+import type { V3 } from '../matter/types';
+import { type Group, type Lamp, pointed } from '../surface/lamps';
+
+export type Torch = NonNullable<ObsState['torch']>;
 /** The one with a white light, which its rows set. */
-export type WhiteTorch = Exclude<Torch, { watts: number }>;
+export type WhiteTorch = Extract<Torch, { lumens: number }>;
 /** Light on a face turned to the Sun over the Earth's air, lux: the 19.6 of a lamp's scale (surface/lamps.ts). 1361 W m-2 at 97.8 lm W-1 for its spectrum. */
 const SUN_LUX = 1.331e5, SUN = 19.6;
 const NM = [610, 550, 465] as const, LUMA = [0.2126, 0.7152, 0.0722] as const;
@@ -23,6 +22,8 @@ export function candelaOf(lumens: number, hot: number, edge: number): number { l
 const HAND: V3 = [0.24, -0.16, 0.02], MEETS = 9;
 /** Over the lens, as on a small camera. */
 const SHOE: V3 = [0.012, 0.045, 0];
+/** Of a small camera: guide number in metres at ISO 100, 12; so 246 candela seconds (GN squared over 0.0585 ISO with metres). Colour of its xenon, K; a beam that fills the picture of a wide lens; how long it takes with the shutter at its shortest for it, s. */
+export const FLASH = { candelaS: 12 ** 2 / (0.00585 * 100), kelvin: 5600, hot: 0.75, edge: 1.17, seconds: 1 / 60 } as const;
 const toward = (at: V3, far: number): V3 => { const d = [-at[0], -at[1], -far - at[2]], l = Math.hypot(...d); return [d[0]! / l, d[1]! / l, d[2]! / l]; };
 /** `pose`: another text whenever the camera stands or looks otherwise. `flashS`: for a picture with the flash, how long its shutter is open, s; else null. */
 export function carriedLamps(torch: Torch | undefined, flashS: number | null, pose: string): Group[] {

@@ -2,7 +2,7 @@
  * A guide written by hand: the same record as a generated one, as plain JSON. Facts go through the same bank of words; `lines` are the designer's own
  * sentences and stand first. What is left out is filled in: seed from the id, the usual rule and truth 'made'. Throws with every fault it finds.
  */
-import type { Name } from '../universe/census/chance';
+import type { Name } from '../photometric/census/chance';
 import { faults, LAYERS, READINGS, VERSION, type Fact, type Guide, type Layer, type Line, type Page, type Rule } from './record';
 import { BANK } from './text/bank';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import OLD from './sea.json';
-import { brine } from '../../../src/kinds/small/brine';
-import { onGlass, openWater, phage, plankton } from '../../../src/kinds/small/sea';
+import { brine } from '../../../src/small/brine';
+import { onGlass, openWater, phage, plankton } from '../../../src/small/sea';
 
 // sea.json: sea.py and water.cpp of cloud/inner-zoom at 64 by 48, forty places of each picture; the box after forty sweeps.
 const MAKE = { water: openWater, grazer: (w: Parameters<typeof openWater>[0]) => plankton(w, 'grazer'), pasture: (w: Parameters<typeof openWater>[0]) => plankton(w, 'pasture'), box: (w: Parameters<typeof openWater>[0]) => plankton(w, 'box'), glass: onGlass, phage };

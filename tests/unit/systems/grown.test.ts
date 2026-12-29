@@ -1,8 +1,8 @@
-/** Ground of worlds that a seed made (engine/body/grown.ts, kinds/planet/land/inside.ts): each has the law of its causes, laid out by its own seed. */
+/** Ground of worlds that a seed made (body/grown.ts, land/inside.ts): each has the law of its causes, laid out by its own seed. */
 import { expect, it } from 'vitest';
-import { groundLaw, noon, tide } from '../../../src/engine/body/grown';
-import { FIRST, insideOf } from '../../../src/kinds/planet/land/inside';
-import { world, sheet, BOTTOM_M, TOP_M } from '../../../src/kinds/planet/land/relief';
+import { groundLaw, noon, tide } from '../../../src/photometric/body/grown';
+import { FIRST, insideOf } from '../../../src/photometric/body/land/inside';
+import { world, sheet, BOTTOM_M, TOP_M } from '../../../src/photometric/body/land/relief';
 import { places, turnOf } from '../../../src/universe/systems/orbit';
 import { makeSystem } from '../../../src/universe/systems/make';
 import type { Body, StarSystem } from '../../../src/universe/systems/record';

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { childOf } from '../../src/core/chain';
-import { FIRST, insideOf } from '../../src/kinds/planet/land/inside';
-import { BOTTOM_M, TOP_M, sheet, world } from '../../src/kinds/planet/land/relief';
+import { FIRST, insideOf } from '../../src/photometric/body/land/inside';
+import { BOTTOM_M, TOP_M, sheet, world } from '../../src/photometric/body/land/relief';
 
 const worlds = Array.from({ length: 400 }, (_, i) => insideOf(childOf(7, 'world', i), 3.71)), land = { seed: 4, gravity: 3.71, oldestGyr: 3.85 };
 /** Heights, m, of the first dry world as it was before others had volcanoes of their own: 24 of whole faces, 6 close by. To the centimetre: processors differ in the last bits. */

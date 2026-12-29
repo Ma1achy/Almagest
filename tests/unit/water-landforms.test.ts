@@ -2,15 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import worldWgsl from '../../src/kinds/planet/living/shaders/world.wgsl?raw';
-import { waterPlace } from '../../src/makers/land/landforms-water/place';
-import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene';
-import { CELLS, STORE, faceOf, texelM } from '../../src/core/cube';
-import { lawOf, onOld } from '../../src/kinds/planet/land/made';
-import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
-import { makePage } from '../../src/kinds/planet/land/page';
-import { world } from '../../src/kinds/planet/land/relief';
-import type { V3 } from '../../src/core/sunlight';
+import worldWgsl from '../../src/shaders/photometric/body/living/world.wgsl?raw';
+import { waterPlace } from '../../src/land-makers/landforms-water/place';
+import { EAST, NORTH, PLACE } from '../../src/land-makers/landforms/scene';
+import { CELLS, STORE, faceOf, texelM } from '../../src/photometric/body/land/cube';
+import { lawOf, onOld } from '../../src/photometric/body/land/made';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import { makePage } from '../../src/photometric/body/land/page';
+import { world } from '../../src/photometric/body/land/relief';
+import type { V3 } from '../../src/photometric/body/light';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/water.json', import.meta.url), 'utf8')) as { id: string; at: number[][] }[];
 it.each(old)('$id: the same heights, shore and colours', ({ id, at }) => {
@@ -33,11 +33,11 @@ it('lies in the pages where the plane says, with its water', () => {
   expect(shown).toBeGreaterThan(0); expect(dry).toBeGreaterThan(0);
 }, 120000);
 it('gives the methane rivers a mirror of their own, and leaves water as it was', () => {
-  const s = landScene(LAND_VIEWS.find(v => v.id === 'water-titan-air')!), p = s.spheres[1]!.planet!; expect(p.liquid).toEqual({ index: 1.28, freezes: 90.7 }); expect(p.warmth).toBeGreaterThan(p.liquid!.freezes + 2); expect(s.spheres[1]!.air).toBeDefined();
-  expect(lawOf(s.spheres[1]!.land!)).toEqual({ surge: 1, width: -1, hot: 0 }); expect(landScene(LAND_VIEWS.find(v => v.id === 'water-meander-air')!).spheres[1]!.planet!.liquid).toBeUndefined();
+  const s = systemOf('water-titan-air')!, p = s.spheres[1]!.planet!; expect(p.liquid).toEqual({ index: 1.28, freezes: 90.7 }); expect(p.warmth).toBeGreaterThan(p.liquid!.freezes + 2); expect(s.spheres[1]!.air).toBeDefined();
+  expect(lawOf(s.spheres[1]!.land!)).toEqual({ surge: 1, width: -1, hot: 0 }); expect(systemOf('water-meander-air')!.spheres[1]!.planet!.liquid).toBeUndefined();
 });
 it('mirrors by the old law of the methane rivers, at every look down', () => {
-  // The old picture maker's (makers/land/landforms-water/view.ts, liquid), for its liquid of 1.28.
+  // The old picture maker's (landforms-water/view.ts, liquid), for its liquid of 1.28.
   const n = 1.28, was = (c: number) => { const st = Math.sqrt(Math.max(0, 1 - (1 - c * c) / (n * n))), s = (c - n * st) / (c + n * st), p = (n * c - st) / (n * c + st); return Math.max((s * s + p * p) / 2, 0.8 * ((n - 1) / (n + 1)) ** 2); };
   const at = worldWgsl.indexOf('fn fresnel_('), code = worldWgsl.slice(at, worldWgsl.indexOf('\n}', at) + 2), look = Array.from({ length: 40 }, (_, i) => 0.03 + 0.97 * i / 39), out = new Float32Array(40);
   new WgslExec(new WgslParser().parse(`${code}
