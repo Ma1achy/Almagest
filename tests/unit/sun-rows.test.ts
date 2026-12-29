@@ -1,8 +1,8 @@
 /** The rows of a magnetic star against those the study's own `Look` filled for four stars (data-sun-rows.json, cloud/stars-look-3). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { rand, type Draw } from '../../src/makers/field/sun-groups';
-import { sunAt, SOURCE, type SunLaws } from '../../src/makers/field/sun-rows';
+import { rand, type Draw } from '../../src/photometric/body/sun-groups';
+import { sunAt, SOURCE, type SunLaws } from '../../src/photometric/body/sun-rows';
 type Known = Record<'mass' | 'seed' | 'teff' | 'logg' | 'lum' | 'radius' | 'hours' | 'period' | 'rss' | 'quiet' | 't0' | 'poles' | 'pairs' | 'flux', number> & Omit<SunLaws, 'teff' | 'period'> & { m: number[] };
 const known = JSON.parse(readFileSync(new URL('./data-sun-rows.json', import.meta.url), 'utf8')) as Known[];
 const chance = (uid: number): Draw => { let k = 0; return { u: () => rand(uid, 1, k++), n: () => Math.sqrt(-2 * Math.log(Math.max(rand(uid, 2, k++), 1e-9))) * Math.cos(2 * Math.PI * rand(uid, 3, k)) }; };

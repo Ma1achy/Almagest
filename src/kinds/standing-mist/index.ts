@@ -1,6 +1,49 @@
-export * from './world';
-import { standingMist as world } from './world';
-import { drawnKind } from '../../engine/kind';
+/**
+ * The even mist of a living place's old picture, as its record has it (`mist`: light lost for each metre): in a ball about the eye of that picture, as far as the old program followed it
+ * (living-ground/draw main.rs `beam`, 160 m). And the low fog of those that have one (`fog`, `fogged`). It has no body of its own to see; the march of the air takes it in (engine/surface/mist.ts).
+ */
+import { kind, type Item } from '../../engine/kind';
+import { madeCell } from '../../engine/made-land';
+import { isLiving, type Maker } from '../../ground/makers';
+import { keptOf } from '../../ground/kept';
+import { substance } from '../../engine/matter/substances';
+import { materialRow } from '../../engine/matter/types';
+import type { V3 } from '../../engine/matter/types';
+import type { Mist } from '../../engine/surface/mist';
 import wgsl from './mist.wgsl?raw';
 
-export const standingMist = drawnKind(world, { wgsl });
+/** The even mist goes so far; the low fog as far as a visitor sees it as a layer: the old one had no end. */
+export const MIST_M = 160, FOG_M = 4000;
+/** `loss`: of light, for each metre; `ahead`: how much of what it throws goes on ahead, 0 to 1. */
+export interface Standing { loss: number; ahead: number; /** Low fog: light lost for each metre up to `upTo`, m from here, and e times less for each `falls` metres above. */ low?: { loss: number; upTo: number; falls: number } }
+/** Null where the record has none. A record with three numbers has one for each colour: their mean, as the old program took its steps. */
+export function mistOfPlace(maker: string): Standing | null {
+  const { eye, sky: { mist, mistg, fog } = {} } = keptOf(maker as Maker), each = typeof mist === 'number' ? [mist] : mist ?? [0], loss = each.reduce((a, b) => a + b, 0) / each.length;
+  return loss > 0 || fog ? { loss, ahead: mistg ?? 0.72, ...fog && { low: { loss: fog[0]!, upTo: fog[1]! - eye[2], falls: Math.max(0.1, fog[2]!) } } } : null;
+}
+
+const GREY = materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
+export const standingMist = kind({
+  id: 'standing-mist',
+  under: ['body'],
+  wanted: s => s.spheres.some(x => { const m = x.land?.place?.maker; return !!m && isLiving(m) && !!mistOfPlace(m); }) ? {} : null,
+  place: {
+    layers: [{ cellM: 600, reachM: 1200 }],
+    *items(ctx, cell): Iterable<Item<Standing, never>> {
+      const made = ctx.body && madeCell(ctx.body, cell);
+      if (!made || !isLiving(made.maker)) return;
+      const mist = mistOfPlace(made.maker), eye = made.there(...keptOf(made.maker).eye);
+      // It belongs to the cell its middle lies in.
+      if (mist && made.uv(eye)) yield { n: 0, place: { frame: cell.frame, offset: [eye[0], eye[1], eye[2]], turn: made.turn }, data: mist };
+    },
+  },
+  reachM: ({ data: m }) => m.low ? FOG_M : MIST_M,
+  mist: (m: Standing): Mist[] => [
+    ...m.loss > 0 ? [{ is: 'even' as const, at: [0, 0, 0] as V3, half: [MIST_M, MIST_M, MIST_M] as V3, loss: m.loss, g: m.ahead }] : [],
+    ...m.low ? [{ is: 'low' as const, at: [0, 0, m.low.upTo] as V3, half: [FOG_M, FOG_M, Math.max(12, 6 * m.low.falls)] as V3, loss: m.low.loss, falls: m.low.falls }] : [],
+  ],
+  levels: [{ error: () => ({ lengthM: 0.001, light: 0 }), corners: 3, bytes: () => 0 }],
+  row: { fixed: { mat: 'material' } },
+  fixed: () => ({ mat: GREY }),
+  gpu: { wgsl },
+});

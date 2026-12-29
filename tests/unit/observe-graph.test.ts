@@ -1,21 +1,16 @@
-import { FIRST_LIGHT_KEYS } from '../../src/kinds/early/settings';
-import { WEB_KEYS } from '../../src/kinds/early/web-view';
-import {filmCamera} from '../../src/engine/film/camera';
-import {filmDevice} from '../../src/engine/film/device';
+import {filmDevice} from '../../src/photometric/film/device';
 import {choices} from '../../src/ui/device-picker';
 import {createSchema} from '../../src/ui/schema';
-import {cameraEye,cameraFocalPx} from '../../src/core/camera';
-import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/engine/camera/camera-state';
-import {hardware} from '../../src/engine/camera/graph/hardware';
+import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/core/camera';
+import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/core/camera-state';
+import {hardware} from '../../src/graph/hardware';
 import {expect,it} from 'vitest';
-import {compile,currentGraph,graph,library,stageFor} from '../../src/engine/camera/graph/observe';
-import {cameraSettings} from './camera-settings';
-import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/engine/export';
-import {makeDefaultDebugConfig} from '../../src/session/defaults';
-import {scenarioState} from './scenario-state';
+import {compile,currentGraph,graph,library,stageFor} from '../../src/graph/observe';
+import {RendererSession,defaultSessionState} from '../../src/session/renderer-session';
+import {parseGalaxyState,decodeStateFromHash, encodeStateToHash,snapshotViewportState} from '../../src/photometric/export';
 
-function session() {
-  return cameraSettings(scenarioState(640,480,'spiral'));
+function session():RendererSession {
+  return Object.assign(Object.create(RendererSession.prototype),defaultSessionState(640,480,'spiral'));
 }
 
 for (const device of library) it('lowers and restores '+device.name,()=>{
@@ -50,6 +45,41 @@ it('restores the active meter from older film and telescope links',()=>{
   expect(film).not.toHaveProperty('filmMeter');
 });
 
+it('reuses the optical frame for metering and development, invalidating on coalesced edits',()=>{
+  const s=session();
+  const frames:unknown[]=[];
+  Object.assign(s,{
+    debug:{}, dirty:true, paramsEpoch:1,
+    renderer:{
+      isGpuQueueSaturated:()=>false,
+      render:(...args:unknown[])=>{
+        frames.push(args[9]);
+        return {hierarchy:{spawnsThisFrame:0},starfield:{}};
+      },
+    },
+    perfMonitor:{recordRenderedRafFrame:()=>{},notifyIdleTick:()=>{}},
+  });
+  const first=s.frame(0);
+  expect(first).toBeTruthy();
+  expect(s.wantsFrame(16)).toBe(false); // The telescope meters the current optical image once.
+  s.setObs({meteringMode:'spot'});
+  s.frame(20);
+  s.setObs({meteringMode:'centre',detectorFrame:77});
+  s.frame(40);
+  s.setObs({meteringMode:'matrix'});
+  s.setCamera({azDeg:s.camera.azDeg+10});
+  s.frame(60);
+  s.setObs({filmDevice:'instant',filmAutomatic:true,filmProgram:'Auto',filmDevelopmentMin:5});
+  const instant=s.frame(80);
+  s.setObs({filmDevelopmentMin:10});
+  s.frame(5000);
+  // Processing a settled frame must not start another adaptation loop.
+  expect(s.frame(5020)).toBeNull();
+  s.setObs({filmDevelopmentMin:15,filmCrop:1.2});
+  s.frame(5040);
+  expect(frames).toEqual([null,first,null,null,null,instant,null]);
+});
+
 it('checks inputs before committing edits and lowers the direct route',()=>{
   const g=graph(library[0]!);
   const optics=g.nodes[2]!;
@@ -77,22 +107,21 @@ it('keeps presentation after detection and clears it when replacing the device',
     expect(s.obs.stackCount).toBeGreaterThan(1);
     expect(s.obs.bandWavelengthsUm[0]).toBeGreaterThan(s.obs.bandWavelengthsUm[1]);
     expect(s.obs.bandWavelengthsUm[1]).toBeGreaterThan(s.obs.bandWavelengthsUm[2]);
+    expect(s.obs.compactBackground).toBe(true);
     s.applySurveyPreset(d.survey);
     expect(s.obs.pressProcessing).toBeUndefined();
   }
 });
 
-it('leaves the visitor\'s own view and resets the creative look when leaving Cinematic',()=>{
+it('frames the field and resets the creative look when leaving Cinematic',()=>{
   const s=session();
-  Object.assign(s.camera,{mode:'fly',flyPos:[1,2,5],digitalZoom:3,panGal:[1,2,3]});
+  Object.assign(s.camera,{mode:'fly',digitalZoom:3,panGal:[1,2,3]});
   Object.assign(s.obs,{autoExposure:true,enableDeepField:false,presentMode:2});
   const select=(name:string)=>compile(graph(library.find(d=>d.name===name)!)).install(s);
-  const view=structuredClone(s.camera);
   select('Cinematic');
-  expect(s.camera).toMatchObject({mode:'fly',zoom:view.zoom,digitalZoom:3,panGal:[1,2,3]});
-  expect(cameraEye(s.camera)).toEqual(cameraEye(view));
+  expect(s.camera).toMatchObject({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
   expect(s.obs).toMatchObject({cameraPreset:'ideal_space',exposureProgram:"Auto",
-    stackCount:64,enableDeepField:false,presentMode:1,autoExposure:false,
+    stackCount:64,enableDeepField:true,deepFieldDensity:0.35,presentMode:1,autoExposure:false,
     tonemapMode:'cinematic_asinh'});
   select('Ideal space camera');
   expect(s.obs).toMatchObject({exposureProgram:'Auto',autoExposure:false,meteringMode:'matrix',displayGainMult:1});
@@ -103,18 +132,16 @@ it('leaves the visitor\'s own view and resets the creative look when leaving Cin
   expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
-it('assigns the 41 inventory controls once and omits merged and retired widgets',()=>{
+it('assigns the 42 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const budget = ['skyBudgetBytes', 'skyBudgetMs'] as const;
-  const added=[...budget,'whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','farSky',...FIRST_LIGHT_KEYS,...WEB_KEYS,'enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','compactBackground','universeSky','farSky','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
-  expect(moved).toHaveLength(41);
-  expect(new Set(moved).size).toBe(41);
+  expect(moved).toHaveLength(42);
+  expect(new Set(moved).size).toBe(42);
   for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode','adaptationTimeSec'])
     expect(ids).not.toContain(key);
   for (const device of library) {
     const keys=graph(device).nodes.flatMap(n=>n.controls);
-    for (const key of budget) expect(keys.filter(id => id === key)).toHaveLength(1);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.includes('filmSeconds')).toBe('film' in device);
     expect(keys.includes('exposureTimeSec')).toBe('survey' in device);
@@ -131,41 +158,45 @@ for (const instrument of Object.keys(hardware) as (keyof typeof hardware)[]) {
   });
 }
 
-it('leaves the eye where it is under a film, far, close and in flight, and takes the long lens only from afar',()=>{
-  const s=session(), own=filmDevice('portra').lens.focalMm!;
+it('frames distant film subjects and retains close and fly positions',()=>{
+  const s=session();
   const plan=compile(graph({name:'AE-1',film:'portra'}));
-  const seen=()=>cameraFocalPx(filmCamera(s.camera,'portra'));
   s.camera.orbitDistance=20000;
-  const before=cameraFocalPx(s.camera)*(s.camera.digitalZoom ?? 1);
   plan.install(s);
-  expect(s.camera.orbitDistance).toBe(20000);
-  expect(s.camera.filmFocalMm).toBeGreaterThan(8*own);
-  expect(seen()/before).toBeCloseTo(1,9);
-  // Close by, its own lens will do.
-  Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4],fovYDeg:45,focalLength_mm:undefined,sensorShortMm:undefined});
+  expect(s.camera.orbitDistance).toBeCloseTo((50/24)*256/(s.camera.baseScale256*s.camera.zoom));
+  s.camera.orbitDistance=18;
+  plan.install(s);
+  expect(s.camera.orbitDistance).toBe(18);
+  Object.assign(s.camera,{mode:'fly',flyPos:[2,3,4]});
   plan.install(s);
   expect(s.camera.flyPos).toEqual([2,3,4]);
-  expect(s.camera.filmFocalMm).toBeUndefined();
-  expect(filmCamera(s.camera,'portra').focalLength_mm).toBe(own);
 });
 
-it('replaces JWST filters by the eye\'s, and sees from the same place under the same angle',()=>{
+it('replaces JWST filters and fits the distant overview to native retinal samples',()=>{
   const s=session();
   s.applySurveyPreset('jwst_feast_rgb');
   bindCamera(s.camera,s.params,s.obs);
-  const original=structuredClone(s.camera);
-  compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset})).install(s);
+  const original=s.camera.orbitDistance;
+  const before=cameraScalePx(s.camera);
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  plan.install(s);
   expect(s.obs.bandWavelengthsUm.every(w=>w>.4 && w<.7)).toBe(true);
   expect(currentGraph(s.obs).device.name).toBe('Human eye');
   expect(s.customBands).toEqual(s.obs.bandIds);
   expect(s.camera.deviceId).toBe('human_eye');
-  expect(cameraEye(s.camera)).toEqual(cameraEye(original));
-  expect(cameraFocalPx(s.camera)).toBeCloseTo(cameraFocalPx(original),6);
+  expect(cameraScalePx(s.camera)).toBeCloseTo(before);
+  expect(s.camera.framingCrop).toBeCloseTo(1);
   const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
   expect(saved.orbitDistance).toBeCloseTo(s.camera.orbitDistance!);
   s.customBands[0]='sdss.r';
   s.applySurveyPreset('custom_bands');
   expect(currentGraph(s.obs).device.name).toBe('Custom channels');
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(saved.orbitDistance).toBeCloseTo(original!);
+  s.camera.orbitDistance=18;
+  bindCamera(s.camera,s.params,s.obs);
+  expect(s.camera.orbitDistance).toBeCloseTo(18);
 });
 
 it('opens the matching hardware recipe and retains explicitly edited channels',()=>{
@@ -184,6 +215,35 @@ it('opens the matching hardware recipe and retains explicitly edited channels',(
   s.applySurveyPreset('custom_bands');
   pick('hst_acs');
   expect(s.obs.bandIds[0]).toBe('sdss.r');
+});
+
+it('fits and restores the same off-axis retinal view when switching devices in Fly or Orbit',()=>{
+  const s=session();
+  s.applySurveyPreset('jwst_feast_rgb');
+  s.camera.panGal=[.4,-.1,.03];
+  bindCamera(s.camera,s.params,s.obs);
+  const original=structuredClone(s.camera);
+  const scale=cameraFocalPx(original)/cameraFrame(original).axial;
+  const plan=compile(graph({name:'Human eye',instrument:'human_eye',survey:s.obs.surveyPreset}));
+  const orbit=session();
+  Object.assign(orbit.camera,original);
+  plan.install(orbit);
+  enterFlyFromOrbit(s.camera);
+  plan.install(s);
+  expect(s.camera.mode).toBe('fly');
+  expect(s.camera.framingCrop).toBeCloseTo(1,10);
+  expect(cameraFocalPx(s.camera)/cameraFrame(s.camera).axial).toBeCloseTo(scale,10);
+  cameraEye(s.camera).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(orbit.camera)[i]!,10));
+
+  const saved=restoreCamera(migrateCameraV1(s.camera,s.params,s.obs));
+  s.applySurveyPreset('jwst_feast_rgb');
+  bindCamera(saved,s.params,s.obs);
+  expect(cameraFocalPx(saved)).toBeCloseTo(cameraFocalPx(original),6);
+  cameraEye(saved).forEach((x,i)=>expect(x).toBeCloseTo(cameraEye(original)[i]!,8));
+
+  s.camera.flyPos=[2,3,4];
+  bindCamera(s.camera,s.params,s.obs);
+  expect(cameraEye(s.camera)).toEqual([2,3,4]);
 });
 
 it('snapshots the shared age and only declared spread multipliers for history and links',()=>{
@@ -210,7 +270,7 @@ it('offers a visit angle only on rotator-equipped devices',()=>{
 it('has a place for every control: the page builds its panel at once and stops at one without',()=>{
   // The engine behind the panel is a stand-in that answers everything with itself.
   const anything:any=new Proxy(()=>anything,{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:anything});
-  const controls=createSchema(Object.assign(session(),{debug:makeDefaultDebugConfig(),renderer:anything}) as any,anything);
+  const controls=createSchema(Object.assign(session(),{renderer:anything}),anything);
   const drawn=controls.find(c=>c.id==='drawn');
   expect(drawn?.section).toBe('Display');
   expect(controls.filter(c=>!c.section).map(c=>c.id)).toEqual([]);
