@@ -48,16 +48,17 @@ function rules(b: Body): Record<string, Rule> {
 const planetNumber = (p: Body) => /(\d+)$/.exec(p.name)?.[1] ?? /(\d+)$/.exec(p.id)?.[1] ?? '';
 function addable(s: StarSystem, id: string, v: unknown): boolean {
   if (bodyOf(s, id) || s.belts.some(b => b.id === id) || s.bodies.length > 80) return false;
+  if (v === 'star') return (id === 'B' || /^B#[1-9]\d*$/.test(id)) && !s.spec.fed && s.bodies.filter(b => b.kind === 'star').length === 1;
   const planet = PLANET.exec(id), moon = MOON.exec(id), belt = BELT.exec(id), sun = (h: string) => !!pairOf(s, h) || bodyOf(s, h)?.kind === 'star';
   if (planet) return v === 'planet' && sun(planet[1]!);
   if (moon) return (v === 'moon' || v === 'twin') && bodyOf(s, moon[1]!)?.kind === 'planet';
   if (belt) return typeof v === 'number' && v > 1e-3 * AU && v < 2e4 * AU && sun(belt[1]!);
-  return (id === 'B' || /^B#[1-9]\d*$/.test(id)) && v === 'star' && !s.spec.fed && s.bodies.filter(b => b.kind === 'star').length === 1;
+  return false;
 }
 function add(s: StarSystem, id: string, v: number | string): void {
   const orbit = (a: number, like?: { inc: number; node: number }) => ({ a, e: 0, inc: like?.inc ?? 0, node: like?.node ?? 0, peri: 0, phase: (s.bodies.length + s.belts.length) * .381966 % 1 });
   const body = (b: Partial<Body> & Pick<Body, 'kind' | 'make' | 'mass' | 'radius' | 'name'>): Body => ({ id, about: null, orbit: null, temperature: 0, day: DAY, tilt: 0, lean: 0, turn: 0, locked: false, warmth: 0, air: 0, ...b });
-  if (id === 'B' || id.startsWith('B#')) {
+  if (v === 'star') {
     const a = s.bodies.find(b => b.kind === 'star')!, m = Math.max(.08, .5 * a.mass / SUN_KG), d = dwarf(m); if (a.name === 'Star') a.name = 'Star A';
     s.bodies.push(body({ kind: 'star', make: 'star', name: 'Star B', mass: m * SUN_KG, radius: d.radius * SUN_M, temperature: d.temperature, warmth: d.temperature, day: 25 * DAY }));
     s.pairs.push({ id: a.id + id, members: [a.id, id], about: null, orbit: orbit(100 * AU) }); return;
@@ -73,9 +74,9 @@ function add(s: StarSystem, id: string, v: number | string): void {
 }
 const read = (o: object, path: string): unknown => path.split('.').reduce<unknown>((x, k) => (x as Record<string, unknown> | undefined)?.[k], o);
 
-function addOrder(ids: string[]): string[] {
-  const rank = (id: string) => id === 'B' || /^B#\d+$/.test(id) ? 0 : id.includes('-') ? 2 : id.includes('~') ? 3 : 1;
-  return ids.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true }));
+function addOrder(paths: string[], edits: Edits): string[] {
+  const rank = (path: string) => edits[path] === 'star' ? 0 : path.includes('-') ? 2 : path.includes('~') ? 3 : 1;
+  return paths.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true }));
 }
 export function seedValue(from: StarSystem, path: string): number | string | undefined {
   if (!path || path[0] === '+' || path[0] === '-') return undefined;
@@ -116,7 +117,7 @@ function describeUnplaced(s: StarSystem, path: string): string {
 export function applyEdits(from: StarSystem, edits: Edits): { system: StarSystem; unplaced: UnplacedEdit[] } {
   if (!Object.keys(edits).length) return { system: from, unplaced: [] };
   let s: StarSystem = structuredClone(from);
-  const keys = Object.keys(edits), adds = addOrder(keys.filter(k => k[0] === '+').map(k => k.slice(1))).map(id => '+' + id);
+  const keys = Object.keys(edits), adds = addOrder(keys.filter(k => k[0] === '+'), edits);
   const paths = [...adds, ...keys.filter(k => k[0] === '-').sort(), ...keys.filter(k => k[0] !== '+' && k[0] !== '-').sort()], taken: string[] = [], takenSet = new Set<string>(), unplaced: UnplacedEdit[] = [];
   const away: string[] = [], isAway = (id: string) => away.some(a => a === id || hangsOn(id, a));
   for (const path of paths) {

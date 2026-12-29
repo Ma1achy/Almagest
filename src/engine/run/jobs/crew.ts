@@ -1,6 +1,6 @@
 import { noteFault, spawn } from '../../../core/workers/spawn';
 import { attempt } from '../../../core/result';
-import { frameAction } from '../../../core/workers/frame-action';
+import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
@@ -16,6 +16,7 @@ export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
 interface Call {
   lost?: number;
+  sentPart?: boolean;
   hungMs?: number;
   sector?: number;
   source: string;
@@ -43,7 +44,7 @@ interface Hand {
   holds: Set<string>;
   ready?: boolean;
   gone?: boolean;
-  deadline: ReturnType<typeof frameAction> }
+  deadline: ReturnType<typeof deadlineAction> }
 
 const EACH = 2;
 /** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
@@ -61,25 +62,35 @@ export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4
 export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = profileMs): Crew {
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1, started = 0;
+  const mayRestart = (call: Call) => !call.move?.length && !call.sentPart;
   const lose = (h: Hand, why: string) => {
+    if (h.gone) return;
     h.deadline.cancel(); h.worker.terminate(); h.gone = true;
     const at = all.indexOf(h); if (at >= 0) all.splice(at, 1);
     const [first, ...rest] = h.calls.values();
     h.calls.clear();
+    for (const [id, call] of h.paused) {
+      if (mayRestart(call)) continue;
+      h.paused.delete(id);
+      call.no(new Error(why));
+    }
     if (first) {
       first.lost = (first.lost ?? 0) + 1;
-      if (first.lost < MOST_LOST && !first.move?.length) {
+      if (first.lost < MOST_LOST && mayRestart(first)) {
         noteFault('A worker stopped. Trying the work again.', why);
         give(first);
       }
       else first.no(new Error(why));
     }
-    for (const c of rest) give(c);
+    for (const call of rest) {
+      if (mayRestart(call)) give(call);
+      else call.no(new Error(why));
+    }
   };
   const watch = (h: Hand) => {
     h.deadline.cancel();
     const c = h.calls.values().next().value;
-    if (!c && h.ready || typeof requestAnimationFrame !== 'function') return;
+    if (!c && h.ready) return;
     const ms = h.ready ? c!.hungMs ?? Math.max(LONGEST_MS, 20 * c!.estimateMs) : START_MS, due = nowMs() + ms;
     h.deadline.at(due, () => {
       if (nowMs() - due > LATE_MS) watch(h);
@@ -89,7 +100,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const start = (): Hand => {
     let h!: Hand;
     const worker = spawn('maker worker', make, why => lose(h, why));
-    h = { number: ++started, worker, deadline: frameAction(), paused: new Map(), calls: new Map(), holds: new Set() };
+    h = { number: ++started, worker, deadline: deadlineAction(nowMs), paused: new Map(), calls: new Map(), holds: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewMessage>) => {
       const first = !h.ready;
       h.ready = true;
@@ -99,6 +110,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       if (!c) return;
       if ('paused' in r && c.pause) {
         const id = r.id;
+        c.sentPart ||= r.part !== undefined;
         h.paused.set(id, c);
         const send = (step: CrewStep['step']) => {
           if (!h.paused.delete(id)) return;

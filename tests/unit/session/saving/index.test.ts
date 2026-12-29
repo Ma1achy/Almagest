@@ -5,10 +5,11 @@ import { ChangeShelf } from '../../../../src/names/change/shelf';
 import { packSave, unpackSave, buildSave } from '../../../../src/names/saving/write';
 import { saysOfSave } from '../../../../src/names/saving/fault';
 import { applySystem, editSystem } from '../../../../src/names/change/system';
+import { makeGroundTile } from '../../../../src/names/place/ground-tile';
 import { HOME } from '../../../../src/session/universe';
 import { copySave, deleteSave, fileOfSave, newSave, renameSave, takeSave, type SaveDoors } from '../../../../src/ui/saving/saves';
 import { universesVerb, type SavesFace } from '../../../../src/ui/universe/verb.dev';
-import { fromFile, MOST_SAVES, readFile, Universes, type Made } from '../../../../src/ui/universe/list';
+import { fromFile, MOST_SAVES, readFile, toFile, Universes, type Made } from '../../../../src/ui/universe/list';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarAt } from '../../../../src/names/place/where';
 
@@ -45,7 +46,7 @@ function page(disk = storage(), data = database()) {
   return { doors, shelf, changes, store, name, named, said, disk, data, again: () => page(disk, data) };
 }
 const value = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => { if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.value; };
-const make = async (p: ReturnType<typeof page>, name: string, seed = 7) => value(await newSave(p.doors, { name, seed, start: 'spiral' }));
+const make = async (p: ReturnType<typeof page>, name: string, seed = 7) => value(newSave(p.doors, { name, seed, start: 'spiral' }));
 
 describe('each save has its own changes', () => {
   it('two of one seed share nothing', async () => {
@@ -125,7 +126,7 @@ describe('what goes wrong has a name and is said', () => {
     const p = page(), a = await make(p, 'a'), heard: string[] = [];
     p.shelf.hear = f => heard.push(f.kind);
     p.disk.state.full = true;
-    expect(await newSave(p.doors, { name: 'b', seed: 1, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'storage full' } });
+    expect(newSave(p.doors, { name: 'b', seed: 1, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'storage full' } });
     p.disk.state.full = false;
     p.disk.state.refused = true;
     expect(renameSave(p.shelf, a.id, 'z')).toEqual({ ok: false, error: { kind: 'storage refused' } });
@@ -155,10 +156,12 @@ describe('what goes wrong has a name and is said', () => {
     const disk = storage(new Map([['almagest.universes', '[{"name":"cut']])), shelf = new Universes(disk.store);
     expect(shelf.fault).toEqual({ kind: 'damaged list' });
     disk.state.full = true;
-    shelf.add({ name: 'n', seed: 2, start: 'spiral' });
+    const draft = { name: 'n', seed: 2, start: 'spiral' } as const;
+    expect(shelf.add(draft)).toEqual({ ok: false, error: { kind: 'storage full' } });
     expect(disk.kept.get('almagest.universes')).toBe('[{"name":"cut');
+    expect(shelf.list).toEqual([]);
     disk.state.full = false;
-    expect(shelf.write().ok).toBe(true);
+    expect(shelf.add(draft).ok).toBe(true);
     expect(disk.kept.get('almagest.universes.damaged.1')).toBe('[{"name":"cut');
     expect(new Universes(disk.store).list.map(m => m.name)).toEqual(['n']);
   });
@@ -167,14 +170,14 @@ describe('what goes wrong has a name and is said', () => {
     const newer = { id: 5, format: 2, name: 'new', seed: 3, start: 'spiral', more: 1 }, disk = storage(new Map([['almagest.universes', JSON.stringify([newer, { odd: true }])]]));
     const shelf = new Universes(disk.store);
     expect(shelf.list).toEqual([]);
-    shelf.add({ name: 'n', seed: 2, start: 'spiral' });
+    value(shelf.add({ name: 'n', seed: 2, start: 'spiral' }));
     expect(JSON.parse(disk.kept.get('almagest.universes')!).slice(1)).toEqual([newer, { odd: true }]);
   });
 
   it('a full list takes no more, and drops none', async () => {
     const p = page();
-    for (let i = 0; i < MOST_SAVES; i++) p.shelf.add({ name: 'n' + i, seed: 2, start: 'spiral' });
-    expect(await newSave(p.doors, { name: 'x', seed: 1, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'too many saves' } });
+    for (let i = 0; i < MOST_SAVES; i++) value(p.shelf.add({ name: 'n' + i, seed: 2, start: 'spiral' }));
+    expect(newSave(p.doors, { name: 'x', seed: 1, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'too many saves' } });
     expect(new Universes(p.disk.store).list).toHaveLength(MOST_SAVES);
   });
 
@@ -190,10 +193,10 @@ describe('what goes wrong has a name and is said', () => {
 });
 
 it('two tabs keep each other\'s saves, names and deletions', () => {
-  const disk = storage(), a = new Universes(disk.store), first = a.add({ name: 'first', seed: 2, start: 'spiral' });
-  const b = new Universes(disk.store), second = b.add({ name: 'second', seed: 3, start: 'spiral' });
+  const disk = storage(), a = new Universes(disk.store), first = value(a.add({ name: 'first', seed: 2, start: 'spiral' }));
+  const b = new Universes(disk.store), second = value(b.add({ name: 'second', seed: 3, start: 'spiral' }));
   renameSave(b, first.id, 'renamed');
-  const third = a.add({ name: 'third', seed: 4, start: 'spiral' });
+  const third = value(a.add({ name: 'third', seed: 4, start: 'spiral' }));
   expect(new Universes(disk.store).list.map(m => m.name).sort()).toEqual(['renamed', 'second', 'third']);
   b.drop(second.id);
   a.write();
@@ -235,4 +238,24 @@ it('the verb does each action and answers once it is written', async () => {
   await expect(ask('delete', '0')).rejects.toThrow('stays as it is');
   await expect(ask('open', '12345')).rejects.toThrow('no such universe');
   await expect(ask('take', 'nonsense')).rejects.toThrow('not an Almagest universe');
+});
+
+it('imports and persists all validated ground tiles from a universe file', async () => {
+  const p = page();
+  const tiles = Array.from({ length: 65 }, (_, i) => makeGroundTile({
+    ...body, ground: { face: 0, level: 4, i: i % 16, j: Math.floor(i / 16) },
+  }, [{ x: 0, y: 0, deltaM: i + 1 }], 2));
+  const read = value(readFile(toFile({ id: 1, name: 'Ground', seed: 7, start: 'spiral', tiles })));
+  expect(read.refused).toBe(0);
+  const imported = value(await takeSave(p.doors, read));
+  const kept = (await p.again().store(imported)).folded().tiles;
+  expect(kept).toHaveLength(tiles.length);
+  expect(kept.map(tile => tile.deltas[0]).sort((a, b) => a! - b!)).toEqual(tiles.map(tile => tile.deltas[0]));
+});
+
+it('returns a storage refusal without leaving a save in the shelf', () => {
+  const disk = storage(), shelf = new Universes(disk.store);
+  disk.state.refused = true;
+  expect(shelf.add({ name: 'Denied', seed: 2, start: 'spiral' })).toEqual({ ok: false, error: { kind: 'storage refused' } });
+  expect(shelf.list).toEqual([]);
 });

@@ -6,6 +6,7 @@ import { buildGalaxyScene, groupMembers, type GalaxyScene } from '../../scene/ga
 import { galaxyScale } from '../../scene/units';
 import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths } from '../../sim/group';
 import { MERGER_TIME_UNIT_MYR } from '../../sim/merger/dynamics/collisions';
+import { MERGER_DEFAULT_STAGE, mergerStage } from '../../sim/merger/settings';
 import type { ProceduralGalaxyParams } from '../../types';
 import type { GalaxyLawsError, Kiloparsecs, Megayears, SolarMasses, Vec3KmS, Vec3Kpc } from '../types';
 
@@ -81,9 +82,9 @@ export function sceneAtMyr(context: MeetingContext, elapsedMyr: Megayears): Gala
     return buildGalaxyScene({ ...p, groupTimeMyr: clamped });
   }
   if (p.mergerActive) {
-    const baseStage = p.mStage ?? 2.4;
+    const baseStage = p.mStage ?? MERGER_DEFAULT_STAGE;
     const stageShift = (elapsedMyr - context.baseTimeMyr) / MERGER_TIME_UNIT_MYR;
-    return buildGalaxyScene({ ...p, mStage: Math.max(-2.5, Math.min(16, baseStage + stageShift)) });
+    return buildGalaxyScene({ ...p, mStage: mergerStage(baseStage + stageShift) });
   }
   return buildGalaxyScene(p);
 }
@@ -122,7 +123,7 @@ export function openMeetingContext(
   const baseTimeMyr = (params.groupMembers ?? 0) >= 3
     ? (params.groupTimeMyr ?? 600)
     : params.mergerActive
-      ? (params.mStage ?? 2.4) * MERGER_TIME_UNIT_MYR
+      ? (params.mStage ?? MERGER_DEFAULT_STAGE) * MERGER_TIME_UNIT_MYR
       : 0;
   return {
     galaxyAddress,

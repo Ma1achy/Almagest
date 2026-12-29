@@ -1,3 +1,4 @@
+import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';
@@ -50,8 +51,8 @@ it('makes a universe of the typed seed, keeps it in the list and goes there', ()
 
 it('opens a kept universe under its own save', () => {
   const kept = new Map<string, string>(), first = page('', kept);
-  first.world.shelf.add({ name: 'Autumn', seed: 7, start: 'spiral' });
-  first.world.shelf.add({ name: 'Autumn 2', seed: 7, start: 'spiral' });
+  valueOf(first.world.shelf.add({ name: 'Autumn', seed: 7, start: 'spiral' }));
+  valueOf(first.world.shelf.add({ name: 'Autumn 2', seed: 7, start: 'spiral' }));
   const p = page('', kept), copy = p.world.shelf.list[0]!;
   p.m.menu!.begin(); p.m.open('made', { slot: String(copy.id) }, true); p.row('enter').run!();
   expect(p.gone).toEqual([`seed=7&save=${copy.id}`]);

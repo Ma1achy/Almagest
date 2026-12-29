@@ -6,6 +6,12 @@ import { invSoftplusF32, SplatBufferWriter } from '../../writer';
 
 export const EMPTY_CELL_F32 = new Float32Array(0);
 
+export function stellarAgeLogYears(ageLogYears: number, elapsedMyr: number): number | undefined {
+  if (elapsedMyr === 0) return ageLogYears;
+  const years = 10 ** ageLogYears + elapsedMyr * 1e6;
+  return years > 0 ? Math.log10(years) : undefined;
+}
+
 export function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
   lum: number, age: number, logZ: number, scale: number, meta: number, seed: number) {
   const j = writer.count++ * RADIATIVE_SPLAT_3D_FLOATS;

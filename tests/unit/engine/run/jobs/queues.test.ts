@@ -6,8 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { wanted, inPixels, choose, pick, inView } from '../../../../../src/engine/run/level/choose';
 import { type Crew, Jobs, jobKey, madeBytes } from '../../../../../src/engine/run/jobs/queue';
 import { answer } from '../../../../../src/engine/run/jobs/crew';
-import { later } from './turn';
-import { simulateFrames } from '../../render/gpu/frames';
+import { later, simulateDeadlines } from './turn';
 import { type NearGround, cellsRound, cellMiddle, inCell, placing, Placer } from '../../../../../src/engine/run/things/place';
 import { groundHeight, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { groundOfCell } from '../../../../../src/engine/run/fields/near';
@@ -213,7 +212,7 @@ describe('one queue for several askers', () => {
 });
 
 it('work that failed is asked for again after a while, and is there once it comes off', async () => {
-  vi.useFakeTimers(); simulateFrames();
+  vi.useFakeTimers(); const deadline = simulateDeadlines();
   try {
     let broken = true, runs = 0;
     const source = { id: 's', jobs: { j: { estimateMs: 1, run: () => ({}) } } };
@@ -229,7 +228,7 @@ it('work that failed is asked for again after a while, and is there once it come
     expect(runs).toBe(3);
     expect(jobs.faults).toHaveLength(1);
     broken = false; await vi.advanceTimersByTimeAsync(4000); await ask(); expect(runs).toBe(4); expect(jobs.faults).toEqual([]); jobs.stop();
-  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  } finally { deadline.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
 
 describe('placing', () => {

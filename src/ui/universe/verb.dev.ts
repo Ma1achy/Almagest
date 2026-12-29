@@ -40,7 +40,7 @@ export async function universesVerb(world: SavesFace, args: string[]): Promise<u
   if (action === 'new') {
     const seed = Number(at);
     if (!isUniverse(seed)) usage('Use universes new SEED [name], with a seed from 1 to 2,147,483,647');
-    return { id: had(await newSave(world, { name: words.join(' ').trim().slice(0, 40) || 'Universe ' + seed, seed, start: 'spiral' })).id };
+    return { id: had(newSave(world, { name: words.join(' ').trim().slice(0, 40) || 'Universe ' + seed, seed, start: 'spiral' })).id };
   }
   if (action === 'take') {
     const read = had(readFile(args.slice(1).join(' ')));

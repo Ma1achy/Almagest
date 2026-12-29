@@ -1,9 +1,10 @@
+import { turnWithGround } from './ground-axes';
 import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mat3ToQuat, quatSlerp, quatToRowMajorCam } from '../../../../core/physics/frames/rotation';
 import { broken } from '../../../../core/result';
 import { CAMERA } from './defaults';
 import { above, onGround } from '../../../simulate/solid/ground-contact';
-import { positionAt, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from '../../../../core/physics/frames/coordinates';
+import { positionAt, convert, sameFrame, separationPc, settle, type FramePosition } from '../../../../core/physics/frames/coordinates';
 
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';
@@ -249,10 +250,11 @@ function flyFocalPx(cam: CameraState) {
 
 export const TOO_SHORT = 8;
 const LEGACY_DISTANCE = 1e5;
+export const orbitDistance = (cam: CameraState) => cam.orbitDistance ?? LEGACY_DISTANCE;
 export function cameraEye(cam: CameraState): [number,number,number] {
   if (cam.mode === 'fly' && cam.flyPos) return cam.flyPos;
   const r = cameraRotationMatrix(cam);
-  const d = cam.orbitDistance ?? LEGACY_DISTANCE;
+  const d = orbitDistance(cam);
   return cam.panGal.map((x,i)=>x+d*r[i+6]!) as typeof cam.panGal;
 }
 
@@ -307,19 +309,11 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
   cam.place = { at: to, flyPos: [...flyPos] };
 }
 
-function sameAxes(a: Frame | null, b: Frame | null): boolean {
-  return a === b || !!a && !!b && a.rotation.every((x, i) => x === b.rotation[i]) && sameAxes(a.parent, b.parent);
-}
-
 export function ride(cam: CameraState, frames: FlightFrames): void {
   if (cam.mode !== 'fly' || !cam.place) return;
   const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
   if (!now || now === p.frame) return;
-  if (!sameAxes(p.frame, now)) {
-    const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
-      convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
-    cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
-  }
+  turnWithGround(cam, () => cameraRotationMatrix(cam), p.frame, now, frames.scene);
   const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };

@@ -1,3 +1,4 @@
+import { scale } from '../../core/math/vec';
 import { largest } from '../../engine/run/level/visible';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { childFrame, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
@@ -105,7 +106,7 @@ export function surfaceOf(s: StarSystem, b: Body): Pick<Sphere, 'land' | 'planet
 const ovals = new WeakMap<Body, { key: string; made: OwnGlobe | null }>();
 function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly number[] | null, [x, y, z]: readonly [Vector3, Vector3, Vector3]): Partial<Sphere> {
   if (!to || !suns.length || !mayShine(b)) return {};
-  const way = [x, y.map(v => -v), z].map(r => r[0]! * to[0]! + r[1]! * to[1]! + r[2]! * to[2]!), turn = Math.round(Math.atan2(way[1]!, way[0]!) / Math.PI * 12), up = Number(way[2]!.toFixed(2)), key = `${turn},${up}`, had = ovals.get(b); if (had?.key === key) return had.made ? { aurora: { globe: had.made } } : {};
+  const way = [x, y, z].map(r => r[0]! * to[0]! + r[1]! * to[1]! + r[2]! * to[2]!), turn = Math.round(Math.atan2(way[1]!, way[0]!) / Math.PI * 12), up = Number(way[2]!.toFixed(2)), key = `${turn},${up}`, had = ovals.get(b); if (had?.key === key) return had.made ? { aurora: { globe: had.made } } : {};
   const a = turn * Math.PI / 12, r = Math.sqrt(Math.max(0, 1 - up * up)), watts = suns.reduce((q, k) => q + luminosity(k), 0), made = ovalOf(magnetOf(s, b, watts, Math.hypot(...to) / AU_M), [r * Math.cos(a), r * Math.sin(a), up]);
   ovals.set(b, { key, made }); return made ? { aurora: { globe: made } } : {};
 }
@@ -125,6 +126,7 @@ function youngOf(b: Body) { let d = discs.get(b); if (!d && isDisc(b.birth)) dis
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
 export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 | null, most = MOST, kept?: string, view?: { focalPx: number; before: readonly Sphere[] }): BodyScene {
   const flip = outward(s), where = places(s, time), suns = s.bodies.filter(b => b.kind === 'star'), pos = (id: string) => flip(where.get(id)!);
+  const basisInScene = ([x, y, z]: [Vector3, Vector3, Vector3]): [Vector3, Vector3, Vector3] => [flip(x), scale(flip(y), -1), flip(z)];
   const far = (b: Body) => { const p = pos(b.id); return eye ? len([p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]]) : AU_M; };
   const all = s.bodies.filter(b => b.kind !== 'star').map(b => {
     const p = where.get(b.id)!, d = far(b), lit = suns.reduce((a, x) => { const q = where.get(x.id)!; return a + luminosity(x) / Math.max(1, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); }, 0);
@@ -146,12 +148,12 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
   const at = close[0], life = at ? lives(s, at.b) : null;
   const omittedGrounds = 0, omittedAir = 0;
   const spheres: Sphere[] = suns.filter(b => b.fed || b.gone?.kind !== 'black hole' || suns.some(x => x.feeds?.to === b.id)).map(b => {
-    const [x, y, z] = turnOf(s, b, time).map(flip) as [Vector3, Vector3, Vector3];
-    if (b.fed) return holeSphere(b.id, pos(b.id), discOf(b.fed.disc ?? 'thin', b.mass / SUN_KG, b.fed.eddington, s.spec.seed % 65536), [...x, -y[0], -y[1], -y[2], ...z]);
+    const [x, y, z] = basisInScene(turnOf(s, b, time));
+    if (b.fed) return holeSphere(b.id, pos(b.id), discOf(b.fed.disc ?? 'thin', b.mass / SUN_KG, b.fed.eddington, s.spec.seed % 65536), [...x, ...y, ...z]);
     if (b.birth && isDisc(b.birth)) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, birth: { disc: youngOf(b), axes: [...flip([1, 0, 0]), ...flip([0, 1, 0]), ...flip([0, 0, 1])], since: s.spec.since ? BigInt(s.spec.since) : 0n } };
     if (b.compact) {
-      const s0 = turnOf(s, { ...b, day: Infinity, turn: 0 }, time).map(flip) as [Vector3, Vector3, Vector3];
-      return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, compact: { star: b.compact, seed: ownSeed(s, b), day: Math.abs(b.day), mass: b.mass, axes: [...x, ...y, ...z], still: [...s0[0], ...s0[1], ...s0[2]], since: s.spec.since ? BigInt(s.spec.since) : 0n }, ...(b.shell ? { shell: { ...b.shell, power: shellPower(b.shell.years), axes: [...s0[0], ...s0[1], ...s0[2]] } } : {}) };
+      const still = basisInScene(turnOf(s, { ...b, day: Infinity, turn: 0 }, time)).flat();
+      return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, compact: { star: b.compact, seed: ownSeed(s, b), day: Math.abs(b.day), mass: b.mass, axes: [...x, ...y, ...z], still, since: s.spec.since ? BigInt(s.spec.since) : 0n }, ...(b.shell ? { shell: { ...b.shell, power: shellPower(b.shell.years), axes: still } } : {}) };
     }
     if (b.make === 'hole') return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature };
     if (b.gone) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature };
@@ -159,7 +161,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
     if (gas) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, gassy: { gas, seed: b.pattern?.seed ?? own, axes: [...x, ...y, ...z], mass: b.mass, day: Math.abs(b.day), t: b.pattern?.t ?? 0, since: s.spec.since ? BigInt(s.spec.since) : 0n } };
     const now = beat(b, own, time);
     return { id: b.id, position: pos(b.id), radiusM: b.radius * now.wide, temperatureK: b.temperature * now.heat,
-      star: { ...s.spec.elements && { elements: s.spec.elements }, seed: faceSeed(s, b), gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
+      star: { ...s.spec.elements && { elements: s.spec.elements }, seed: faceSeed(s, b), gravity: gravity(b), day: Math.abs(b.day), axes: [...x, ...y, ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
   });
   for (const b of suns) {
     const to = b.feeds && suns.find(x => x.id === b.feeds!.to), at = to && spheres.find(x => x.id === to.id), pair = to && s.pairs.find(p => p.members.includes(b.id) && p.members.includes(to.id)); if (!to || !at || !pair) continue;
@@ -168,17 +170,17 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
     const shell = to.compact?.kind === 'white dwarf' && novaShell(b.feeds!.rate, seed, at.eats.axes, time); if (shell) at.shell = shell;
   }
   for (const { b } of rest) {
-    const [x, y, z] = turnOf(s, b, time).map(flip) as [Vector3, Vector3, Vector3];
+    const [x, y, z] = basisInScene(turnOf(s, b, time));
     const small = isSmallBody(b) ? smallBodyOf(s, b) : null;
     const table = small ? small.reflects : colour(b);
     const lies = pos(b.id);
     if (small) {
-      const rows = [x, [-y[0], -y[1], -y[2]] as Vector3, z];
+      const rows = [x, y, z];
       small.form.mass.forEach((m, k) => { for (let q = 0; q < 3; q++) lies[q]! -= m * b.radius * rows[k]![q]!; });
     }
     const { land, air, planet } = surfaceOf(s, b);
     spheres.push({ id: b.id, moon: b.kind === 'moon', position: lies, radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
-      spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], way: b.day < 0 ? 1 : -1 },
+      spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, ...y, ...z], way: b.day < 0 ? 1 : -1 },
       ...(small ? { inertia: STUFF[small.stuff].inertia } : b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
       ...(b.ring && b.ring.depth > 0 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),
       ...(land ? { land } : {}), ...(air ? { air } : {}), ...(planet ? { planet } : {}), ...(at?.b === b && at.d < 30 * b.radius ? aurora(s, b, suns, sub3(pos, b, suns), [x, y, z]) : {}) });

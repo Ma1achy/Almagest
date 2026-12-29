@@ -7,8 +7,8 @@ export function galaxyDistance(camera: CameraState) {
   return 4 * STELLAR_RADIUS * cameraFocalPx(camera) / Math.min(camera.width, camera.height);
 }
 
-export function bareCamera() {
-  const camera = defaultCamera();
+export function bareCamera(width?: number, height?: number) {
+  const camera = defaultCamera(width, height);
   // source: owner's opening view, 50 degrees high and 50 degrees from the pole
   camera.inclDeg = camera.fovYDeg = 50;
   const lens = { ...camera, mode: 'fly' as const };

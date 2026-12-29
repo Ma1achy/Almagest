@@ -1,11 +1,14 @@
+import { valueOf } from '../../names/value';
 import { failed, succeeded } from '../../../../src/core/result';
 import { workerFaults } from '../../../../src/core/workers/spawn';
 import { expect, it } from 'vitest';
+import { openingSaves, worldDestination, worldQuery } from '../../../../src/app/destination';
 import { BareWorld } from '../../../../src/app/world';
 import type { BareSession } from '../../../../src/session/index';
 import { Digicam } from '../../../../src/ui/camera/digicam';
 import { MenuPage } from '../../../../src/ui/page/menu';
 import { UniversePage } from '../../../../src/ui/universe/page';
+import { SHELF } from '../../../../src/ui/universe/shelf';
 
 const SYSTEM = { seed: 101, mass: 1, age: 4.6, metals: 0, at: [.1, .2, .3], star: true };
 const ROWS = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -70,11 +73,11 @@ it('keeps the star one was at and visits it again once the first picture stands'
 
 it('a copy opened beside the save it was made from keeps its own place, and changes go by the save one is in', () => {
   const kept = new Map<string, string>(), p = page('seed=7', kept);
-  const a = p.world.shelf.add({ name: 'A', seed: 7, start: 'spiral' });
+  const a = valueOf(p.world.shelf.add({ name: 'A', seed: 7, start: 'spiral' }));
   p.world.entered = a.id;
   p.session.camera.azDeg = 20;
   p.world.keep();
-  const b = p.world.shelf.add({ ...a, name: 'B' });
+  const b = valueOf(p.world.shelf.add({ ...a, name: 'B' }));
   p.session.camera.azDeg = 80;
   p.m.menu!.out(); p.m.menu!.goOn();
   p.m.open('made', { slot: String(b.id) }, true); p.row('enter').run!();
@@ -84,7 +87,7 @@ it('a copy opened beside the save it was made from keeps its own place, and chan
 });
 
 it('on the way to another universe nothing of the old view is written into the new save', () => {
-  const p = page('seed=7'), b = p.world.shelf.add({ name: 'B', seed: 8, start: 'spiral' });
+  const p = page('seed=7'), b = valueOf(p.world.shelf.add({ name: 'B', seed: 8, start: 'spiral' }));
   p.world.enter(b.id);
   expect(p.gone).toEqual([`seed=8&save=${b.id}`]);
   expect(p.world.leaving).toBe(true);
@@ -103,7 +106,7 @@ it('what an address says of the eye is held to its kind', () => {
 
 it('on the way to another galaxy of the same universe the old view is not written into the save one goes to', () => {
   const p = page('seed=7'), last = { hash: 'seed=7&at=9%2F0%2F0%2F0%2F1&time=0', universe: 7, moment: '0', name: 'x', when: 1 };
-  const b = p.world.shelf.add({ name: 'B', seed: 7, start: 'spiral', last });
+  const b = valueOf(p.world.shelf.add({ name: 'B', seed: 7, start: 'spiral', last }));
   p.world.enter(b.id);
   expect(p.gone).toHaveLength(1);
   p.m.universe!.stamp();
@@ -116,4 +119,63 @@ it('reports malformed saved time and keeps the previous clock', () => {
   world.resume(new URLSearchParams('time=broken'));
   expect(session.clock.now).toBe(50n);
   expect(workerFaults).toContain('The saved time is outside the universe clock');
+});
+
+it('reopens a same-seed save when its laws or starting place differ', () => {
+  const p = page('seed=7');
+  const last = p.world.saved();
+  const made = valueOf(p.world.shelf.add({ name: 'Void', seed: 7, start: 'void', planets: 0, last }));
+  p.world.enter(made.id);
+  expect(p.gone).toHaveLength(1);
+  const next = new URLSearchParams(p.gone[0]);
+  expect(next.get('start')).toBe('void');
+  expect(next.get('how')).toBe('planets=0');
+});
+
+it('keeps the slot in the view and gives an explicit time precedence over the last saved view', () => {
+  const before = page('seed=7');
+  const made = valueOf(before.world.shelf.add({ name: 'A', seed: 7, start: 'spiral' }));
+  before.world.entered = made.id;
+  before.session.clock.now = 30n;
+  before.world.keep();
+  const query = new URLSearchParams(before.world.shelf.left!.view.hash);
+  query.set('time', '55');
+  const after = page(query.toString(), before.kept);
+  after.world.resume(query);
+  expect({ slot: after.session.saveOf(), time: after.session.clock.now, redirects: after.gone })
+    .toEqual({ slot: made.id, time: 55n, redirects: [] });
+});
+
+it('honours an explicit view over the saved view for the same slot', () => {
+  const before = page('seed=7&at=old');
+  const made = valueOf(before.world.shelf.add({ name: 'A', seed: 7, start: 'spiral' }));
+  before.world.entered = made.id;
+  before.world.keep();
+  const next = page(`seed=7&save=${made.id}&at=new&time=55`, before.kept);
+  next.world.resume(new URLSearchParams(`seed=7&save=${made.id}&at=new&time=55`));
+  expect(next.gone).toEqual([]);
+  expect(next.session.clock.now).toBe(55n);
+});
+
+it('uses the left slot for an older view with no slot in its hash', () => {
+  const { world } = page('seed=7');
+  const made = valueOf(world.shelf.add({ name: 'A', seed: 7, start: 'spiral' }));
+  valueOf(world.shelf.leave({ made: made.id, view: world.saved() }));
+  expect(worldQuery('', world.shelf).get('save')).toBe(String(made.id));
+});
+
+it('opens a saved address, time and eye with the same recipe the shelf shows', () => {
+  const eye = JSON.stringify({ camera: { azDeg: 45 } });
+  const hash = new URLSearchParams({ at: 'kept', time: '42', eye }).toString();
+  const kept = new Map([[SHELF, JSON.stringify([
+    { id: 1, name: 'First', seed: 8 },
+    { format: 999, id: 2, name: 'Newer', seed: 8 },
+    { name: 'Old', seed: 7, start: 'barred', gas: 0.5, last: { hash, moment: '42' } },
+  ])]]);
+  const { world } = page('', kept), store = { getItem: (key: string) => kept.get(key) ?? null };
+  const { shelf: headers } = openingSaves('?save=2', store);
+  const query = worldQuery('?save=2', headers);
+  expect(Object.fromEntries(query)).toEqual({ save: '2', at: 'kept', time: '42', eye });
+  expect(valueOf(worldDestination(query, headers))).toMatchObject({ at: 'kept', seed: 7, start: 'barred', how: { gas: 0.5 } });
+  expect(valueOf(worldDestination(query, headers))).toEqual(valueOf(worldDestination(query, world.shelf)));
 });

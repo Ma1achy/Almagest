@@ -109,10 +109,15 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     bar.append(made);
     return made;
   };
-  button('Fill', () => { debug.fillCells = !debug.fillCells; });
-  button('Axes', () => { debug.showAxesAndDustBox = !debug.showAxesAndDustBox; });
-  button('Far galaxies', () => { debug.allFar = !debug.allFar; });
-  button('Uncapped', () => { session.uncapped = !session.uncapped; });
+  const toggles: (() => void)[] = [];
+  const toggle = (label: string, isOn: () => boolean, press: () => void) => {
+    const made = button(label, press);
+    toggles.push(() => { const on = String(isOn()); if (made.ariaPressed !== on) made.ariaPressed = on; });
+  };
+  toggle('Fill', () => !!debug.fillCells, () => { debug.fillCells = !debug.fillCells; });
+  toggle('Axes', () => !!debug.showAxesAndDustBox, () => { debug.showAxesAndDustBox = !debug.showAxesAndDustBox; });
+  toggle('Far galaxies', () => !!debug.allFar, () => { debug.allFar = !debug.allFar; });
+  toggle('Uncapped', () => session.uncapped, () => { session.uncapped = !session.uncapped; });
   button('Memory', () => { session.flat?.measureMemory(); });
   button('Inspect', () => { heard(import('./inspect.dev').then(m => m.toggleInspect()), 'The panel did not open'); });
   button('Agent', () => { heard(import('../agent-tab.dev').then(m => m.shareTab()), 'The agent door did not open'); });
@@ -121,6 +126,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   const fieldShown = new Option('', 'field');
   fieldShown.disabled = true;
   const view = () => {
+    for (const show of toggles) show();
     const id = selectedView(session), names = debug.fields?.list.map(f => f.name).join(', ');
     if (names) {
       if (fieldShown.text !== names) fieldShown.text = names;

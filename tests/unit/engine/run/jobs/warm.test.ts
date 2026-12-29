@@ -1,5 +1,5 @@
+import { simulateDeadlines } from './turn';
 import { valueOf } from '../../../names/value';
-import { simulateFrames } from '../../render/gpu/frames';
 import { systemJobs, systemOf } from '../../../../../src/engine/run/worlds/work';
 import { READY, handCount, workerCrew, type CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { arraysOf, Jobs, madeBytes } from '../../../../../src/engine/run/jobs/queue';
@@ -65,7 +65,7 @@ it('joins a frame to a preview and takes a warm result through the ordinary fram
 });
 
 it('replaces a hung hand, ignores its late reply and gives its work to another', async () => {
-  vi.useFakeTimers(); simulateFrames();
+  vi.useFakeTimers(); const deadline = simulateDeadlines();
   try {
     const made: { sent: CrewCall[]; terminate: ReturnType<typeof vi.fn>; onmessage?: (e: unknown) => void }[] = [];
     const crew = workerCrew(() => {
@@ -93,7 +93,7 @@ it('replaces a hung hand, ignores its late reply and gives its work to another',
       expect(await (seed === 1 ? stuck : after)).toEqual({ m: 10 * seed });
     }
     jobs.stop();
-  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  } finally { deadline.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
 
 it('counts aliased buffers once, drops by use and age, and transfers every nested result', () => {

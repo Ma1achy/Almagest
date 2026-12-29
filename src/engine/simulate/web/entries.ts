@@ -11,6 +11,7 @@ export const LIGHT_TOP_SUN = 4e9;
 
 export type GrowsFrom = (address: Int32Array) => Vec3 | undefined;
 interface Growth { from: GrowsFrom; bornS: number }
+export interface TileBounds { loMpc: Vec3; hiMpc: Vec3 }
 
 const pcToMetres = (lengthPc: number) => lengthPc * 1000 / PC_PER_KM;
 export const mpcToMetres = (lengthMpc: number) => pcToMetres(lengthMpc * UNIVERSE_CELL_PC);
@@ -35,9 +36,9 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
   count = 0;
   private high = 0;
   deliveries = 0;
-  xMpc = new Float32Array(0);
-  yMpc = new Float32Array(0);
-  zMpc = new Float32Array(0);
+  xMpc = new Float64Array(0);
+  yMpc = new Float64Array(0);
+  zMpc = new Float64Array(0);
   private placesMpc = new Float64Array(0);
   haloMassSun = new Float32Array(0);
   lightSun = new Float32Array(0);
@@ -81,9 +82,9 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
       arr.set(old.subarray(0, wide * this.high) as never);
       return arr;
     };
-    this.xMpc = grow(this.xMpc, Float32Array);
-    this.yMpc = grow(this.yMpc, Float32Array);
-    this.zMpc = grow(this.zMpc, Float32Array);
+    this.xMpc = grow(this.xMpc, Float64Array);
+    this.yMpc = grow(this.yMpc, Float64Array);
+    this.zMpc = grow(this.zMpc, Float64Array);
     this.placesMpc = grow(this.placesMpc, Float64Array, 3);
     this.haloMassSun = grow(this.haloMassSun, Float32Array);
     this.lightSun = grow(this.lightSun, Float32Array);
@@ -191,10 +192,15 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
     const had = this.tiles.get(tile);
     if (had) had.push(deliveryIndex); else this.tiles.set(tile, [deliveryIndex]);
     const words = new DataView(rows.gpu);
+    const loMpc: Vec3 = [Infinity, Infinity, Infinity], hiMpc: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < n; i++) {
       const at = first + i, gpuOff = i * ENTRY_BYTES;
-      this.place(at, words.getInt32(gpuOff, true) + rows.offset[3 * i]!, words.getInt32(gpuOff + 4, true) + rows.offset[3 * i + 1]!,
-        words.getInt32(gpuOff + 8, true) + rows.offset[3 * i + 2]!);
+      const x = words.getInt32(gpuOff, true) + rows.offset[3 * i]!;
+      const y = words.getInt32(gpuOff + 4, true) + rows.offset[3 * i + 1]!;
+      const z = words.getInt32(gpuOff + 8, true) + rows.offset[3 * i + 2]!;
+      this.place(at, x, y, z);
+      loMpc[0] = Math.min(loMpc[0], x); loMpc[1] = Math.min(loMpc[1], y); loMpc[2] = Math.min(loMpc[2], z);
+      hiMpc[0] = Math.max(hiMpc[0], x); hiMpc[1] = Math.max(hiMpc[1], y); hiMpc[2] = Math.max(hiMpc[2], z);
       this.haloMassSun[at] = rows.rank[i]!;
       this.lightSun[at] = Math.max(rows.light[8 * i + 4]!, 1);
       this.form[at] = (words.getUint16(gpuOff + 18, true) >> 4) & 15;
@@ -204,6 +210,20 @@ export abstract class WebEntries<Node extends { parent?: Node }> {
         lagrangian12(gLevel, rows.address[addrOff + 3]!, hash >>> 2));
     }
     this.count += n;
+    return { loMpc, hiMpc };
+  }
+
+  replaceTile(key: LatticeCell, rows: FarEntries, growth?: Growth) {
+    const tile = `${key.level}/${key.cell.join('/')}`, previous = new Map<string, Vec3>();
+    if (growth) for (const delivery of this.tiles.get(tile) ?? []) {
+      const { first, count, address } = this.blocks.get(delivery)!;
+      for (let i = 0; i < count; i++) {
+        const at = 3 * (first + i);
+        previous.set(address!.subarray(7 * i, 7 * i + 7).join(), [this.placesMpc[at]!, this.placesMpc[at + 1]!, this.placesMpc[at + 2]!]);
+      }
+    }
+    this.dropTile(key);
+    return this.addTile(key, rows, growth && { ...growth, from: address => previous.get(address.join()) ?? growth.from(address) });
   }
 
   dropTile(key: LatticeCell) {

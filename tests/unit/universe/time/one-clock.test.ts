@@ -63,3 +63,14 @@ it('uses the same age before the catalogue begins and for every catalogue member
 it('holds visits at the first catalogue age while the physical clock continues earlier', () => {
   expect(nowIn(NONE, -100n * billion)).toEqual(nowIn(NONE, steps((cosmos.ageGyr(40) - cosmos.ageGyr(0)) * YEAR_S * 1e9)));
 });
+
+it('keeps the same ticks through rate changes that advance no time', () => {
+  const steady = new UniverseClock(), paused = new UniverseClock(), pace = 1e9;
+  for (let i = 0; i < 60; i++) {
+    steady.pass(1 / 60, pace);
+    paused.pass(1 / 60, pace);
+    paused.pass(0, -pace);
+    paused.pass(1 / 60, 0);
+  }
+  expect(paused.now).toBe(steady.now);
+});

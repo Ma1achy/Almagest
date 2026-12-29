@@ -63,7 +63,14 @@ export function keepStore(store: UniverseChanges, db: ChangeDb, hooks: KeeperHoo
   store.log = { append: e => { queue.push(structuredClone(e)); next(flush); } };
   next(async () => {
     store.lane = await db.lane();
-    const kept = await db.read(store.key);
+    let kept = await db.read(store.key);
+    if (kept.snapshot === undefined && !kept.entries.length) {
+      await db.compact(store.key, current => {
+        kept = current;
+        if (current.snapshot !== undefined || current.entries.length) return undefined;
+        return writeSnapshot({ v: 1, world: store.world, items: [], undo: [], redo: [] });
+      });
+    }
     if (newer(kept)) { refuse({ kind: 'newer format' }); return; }
     const { snapshot, entries, lost } = parsed(kept);
     since = entries.length;
@@ -71,7 +78,6 @@ export function keepStore(store: UniverseChanges, db: ChangeDb, hooks: KeeperHoo
     if (snapshot && snapshot.world !== WORLD) hooks.say('These changes were made under another version of the world: some may find no place');
     if (lost) hooks.say(`${lost} kept ${lost === 1 ? 'change' : 'changes'} could not be read`);
     read = true;
-    if (!kept.snapshot && !kept.entries.length) await db.compact(store.key, () => writeSnapshot({ v: 1, world: store.world, items: [], undo: [], redo: [] }));
     hooks.moved();
     await flush();
   });

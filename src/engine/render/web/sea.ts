@@ -25,13 +25,15 @@ const nameOf = ({ level, cell }: LatticeCell) => `${level}/${cell.join('/')}`;
 // source: hosts.ts STRAY and the pulls of seed 1, no halo lies further than this from its early place, Mpc
 const PULL_MPC = 40;
 
-const looks = new Map<number, Stood & { sizePx: number; strength: number; light: number }>();
-function lookOf(level: number) {
-  let look = looks.get(level);
+type SeaLook = Stood & { sizePx: number; strength: number; light: number };
+const looks = new Map<number, SeaLook>();
+function lookOf(level: number, stood: Stood, cache: Map<number, SeaLook>) {
+  let look = cache.get(level);
   if (!look) {
-    const stood = stoodFor(level), each = stood.number * (tileMpc(level) / 2 / standsSide(level)) ** 3;
-    looks.set(level, look = { ...stood, strength: lightStrength(stood.lightSun / stood.number),
-      light: lightBits(stood.lightSun / stood.number * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
+    const each = stood.number * (tileMpc(level) / 2 / standsSide(level)) ** 3;
+    const meanLightSun = stood.number ? stood.lightSun / stood.number : 0;
+    cache.set(level, look = { ...stood, strength: lightStrength(meanLightSun),
+      light: lightBits(meanLightSun * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
   }
   return look;
 }
@@ -39,8 +41,24 @@ function lookOf(level: number) {
 export class WebSea {
   private readonly tiles = new Map<string, SeaTile>();
   private slots = STANDS_SLOT;
+  private population?: readonly Stood[];
+  private readonly evolved = new Map<number, SeaLook>();
   constructor(readonly seed: number, readonly unitMpc: number, public originCell: Vec3 = [0, 0, 0]) {}
 
+  usePopulation(population: readonly Stood[] | undefined) {
+    if (this.population === population) return;
+    this.population = population;
+    this.evolved.clear();
+    for (const tile of this.tiles.values()) tile.blocks = [];
+  }
+
+  private look(level: number) {
+    const census = this.population?.[level];
+    const cache = census ? this.evolved : looks;
+    return cache.get(level) ?? lookOf(level, census ?? stoodFor(level), cache);
+  }
+
+  density(level: number) { return this.look(level).number; }
   get shown(): Iterable<SeaTile> { return this.tiles.values(); }
   has(tile: LatticeCell) { return this.tiles.has(nameOf(tile)); }
   holdsUp(tile: LatticeCell) { return !!standsSide(tile.level) && !!this.tiles.get(nameOf(tile))?.covered; }
@@ -105,7 +123,7 @@ export class WebSea {
   block(tile: SeaTile, octant: number, space: number): SeaBlock {
     const had = tile.blocks[octant];
     if (had?.space === space) return had;
-    const { level, bornS } = tile, count = standsPerOctant(level), look = lookOf(level), volume = (tile.wide / 2) ** 3;
+    const { level, bornS } = tile, look = this.look(level), count = look.number ? standsPerOctant(level) : 0, volume = (tile.wide / 2) ** 3;
     const words = new Uint32Array(MARK_STRIDE * count), floats = new Float32Array(words.buffer), parent = bornS === undefined ? undefined : this.tiles.get(nameOf(parentOf(tile)));
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     const inUnits = (at: Vec3) => at.map((x, a) => (x - this.originCell[a]!) / this.unitMpc) as Vec3;
@@ -138,7 +156,9 @@ export class WebSea {
       const { level, corner, wide } = tile, bits = [octant >> 2, octant >> 1 & 1, octant & 1];
       const nearest = Math.hypot(...bits.map((bit, a) => Math.max(0, corner[a]! + bit * wide / 2 - PULL_MPC - eye[a]!, eye[a]! - corner[a]! - (bit + 1) * wide / 2 - PULL_MPC)));
       if (nearest > radiusMpc) continue;
-      const each = standsPerOctant(level), look = lookOf(level), share = (wide / 2) ** 3 / each;
+      const look = this.look(level);
+      if (!look.number) continue;
+      const each = standsPerOctant(level), share = (wide / 2) ** 3 / each;
       for (let n = 0; n < each; n++) if (Math.hypot(...this.place(tile, octant, n).map((x, a) => x - eye[a]!)) <= radiusMpc) {
         number += look.number * share;
         lightSun += look.lightSun * share;

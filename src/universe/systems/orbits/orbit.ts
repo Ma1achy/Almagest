@@ -52,7 +52,8 @@ export function orbitAxes(s: StarSystem, about: string | null, o: Pick<Orbit, 'i
 }
 export function equator(s: StarSystem, b: Body): [Vector3, Vector3, Vector3] {
   const [p, q, z] = orbitAxes(s, b.about, b.orbit ?? LEVEL), { s: st, c: ct } = turn(b.tilt / TAU), { s: sl, c: cl } = turn(b.lean / TAU);
-  const pole = direction(add(mix(p, st * cl, q, st * sl), z, ct)), x = direction(add(p, pole, -dot(p, pole)));
+  const pole = direction(add(mix(p, st * cl, q, st * sl), z, ct));
+  const x = ct === 0 && sl === 0 ? mix(p, 0, z, -st) : direction(add(p, pole, -dot(p, pole)));
   return [x, cross(pole, x), pole];
 }
 export const poleOf = (s: StarSystem, b: Body): Vector3 => equator(s, b)[2];

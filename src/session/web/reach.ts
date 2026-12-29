@@ -1,4 +1,5 @@
 import { COARSEST, spacing } from '../../universe/address/field';
+import type { TileBounds } from '../../engine/simulate/web/entries';
 import { TILE, type LatticeCell, type Vec3 } from '../../universe/interface';
 
 type TileWidths = number;
@@ -10,10 +11,14 @@ export const widthMpc = (level: number) => TILE * spacing(level);
 export const reachMpc = (level: number, reach = REACH) => reach[level - COARSEST]! * widthMpc(level);
 export const tileName = ({ level, cell }: LatticeCell) => `${level}/${cell[0]}/${cell[1]}/${cell[2]}`;
 
-export function awayMpc({ level, cell }: LatticeCell, at: readonly number[]) {
+export function awayMpc({ level, cell }: LatticeCell, at: readonly number[], bounds?: TileBounds) {
   const w = widthMpc(level);
   let sum = 0;
-  for (let a = 0; a < 3; a++) sum += Math.max(0, cell[a]! * w - at[a]!, at[a]! - (cell[a]! + 1) * w) ** 2;
+  for (let a = 0; a < 3; a++) {
+    const low = Math.min(cell[a]! * w, bounds?.loMpc[a] ?? Infinity);
+    const high = Math.max((cell[a]! + 1) * w, bounds?.hiMpc[a] ?? -Infinity);
+    sum += Math.max(0, low - at[a]!, at[a]! - high) ** 2;
+  }
   return Math.sqrt(sum);
 }
 

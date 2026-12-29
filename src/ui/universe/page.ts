@@ -105,43 +105,30 @@ export class UniversePage {
       copied(result.ok && result.value);
     }), 'Could not show the result of copying the code');
   }
-  stamp() { const e = this.m.world, u = e?.madeHere(); if (!e || this.making || this.m.outside || e.leaving) return; const view = e.saved(); e.shelf.leave({ made: u?.id ?? 0, view }); if (u) { u.last = view; e.shelf.write(); } }
+  stamp() {
+    const { world } = this.m;
+    if (this.making || this.m.outside || world.leaving) return;
+    const kept = world.keep();
+    if (!kept.ok) this.m.tell(saysOfSave(kept.error), 'amber', 8000);
+  }
   private create() {
     const m = this.m, d = this.draft!, how = commonIn(d);
-    if (m.world.shelf.full) { m.sound('no'); return m.tell(saysOfSave({ kind: 'too many saves' }), 'amber', 8000); }
     const u: Omit<Made, 'id'> = { name: d.name || (d.words || 'Universe ' + d.seed), seed: d.seed, start: d.start }; setCommon(u, how);
-    const world = this.m.world;
-    this.stamp();
-    const made = world.shelf.add(u);
-    if (world.shelf.fault?.kind === 'storage full') { world.shelf.drop(made.id); this.m.sound('no'); this.m.tell(saysOfSave({ kind: 'storage full' }), 'amber', 8000); return; }
-    this.draft = null; world.entered = made.id;
-    this.m.tell('Making ' + u.name);
-    heard(world.begin(u.seed), 'The universe could not be opened');
+    const made = m.world.shelf.add(u);
+    if (!made.ok) { m.sound('no'); m.tell(saysOfSave(made.error), 'amber', 8000); return; }
+    this.draft = null;
+    this.enter(made.value);
   }
 
   private enter(u: Made) {
-    const e = this.m.world;
-    if (this.making) return this.m.sound('no');
+    const m = this.m;
+    if (this.making) return m.sound('no');
     this.stamp();
-    e.entered = u.id;
-    if (u.last && e.restore({ ...u.last, universe: u.seed })) {
-      this.m.sound('ok');
-      this.m.tell(u.name, 'green');
-      return;
-    }
-    this.making = true;
-    this.m.sound('ok');
-    this.m.tell('Making ' + u.name);
-    heard(e.begin(u.seed).then(() => {
-      this.making = false;
-      this.m.menu!.leave();
-      this.m.sound('ok');
-      this.m.tell(u.name, 'green');
-    }, (cause: unknown) => {
-      this.making = false;
-      this.m.sound('no');
-      this.m.tell(String(cause), 'amber');
-    }), 'The universe could not be opened');
+    const entered = m.world.enter(u.id);
+    if (!entered.ok) { m.sound('no'); m.tell(saysOfSave(entered.error), 'amber', 8000); return; }
+    m.sound('ok');
+    if (entered.value.reloads) m.tell('Making ' + u.name);
+    else m.tell(u.name, 'green');
   }
   take(json: string): boolean {
     const e = this.m.world; if (!e) return false;

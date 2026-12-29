@@ -1,5 +1,7 @@
 import { type Recovery } from '../engine/render/gpu/recovery/restore';
 import { profileMs } from '../core/tape/profile';
+import { Reframed, samePlacement } from '../core/physics/frames/reframe';
+import { GalaxyRide } from '../engine/render/camera/flight/follow';
 import { bareCamera } from './flight/galaxy-eye';
 import { cameraIn } from '../engine/render/camera/flight/view-axes';
 import { enterOrbitFromFly } from '../engine/render/camera/flight/state';
@@ -13,6 +15,9 @@ import { PictureHosts } from '../engine/render/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
+import { failed, succeeded, type Result } from '../core/result';
+import type { RecordFault } from '../universe/interface';
+import { timeLimitWords } from '../universe/time/now';
 import { heard } from '../core/workers/spawn';
 import type { BareChanges } from './saving/kept-changes';
 import type { Settings } from '../universe/common';
@@ -24,19 +29,22 @@ import type { Destination } from './workers/address';
 const NO_MARKS: ChangeMark[] = [];
 
 export class BareSession {
-  readonly clock = new UniverseClock();
+  readonly clock: UniverseClock;
   readonly camera = bareCamera();
   readonly debug = { ...DEBUG };
   readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private opening?: Opening;
+  private readonly galaxyRide = new GalaxyRide();
+  private workerOpened = false;
   private readonly opens: (() => void)[] = [];
   private dirty = true;
   private later = false;
   uncapped = false;
     held = false;
   onWake?: () => void;
+  get start() { return this.destination.start ?? 'spiral'; }
   get params() { return this.opening!.params; }
   get address() { return this.opening?.address ?? ''; }
   get structure() { return this.flat?.starFrame === this.address ? this.flat.structure : undefined; }
@@ -45,11 +53,42 @@ export class BareSession {
   readonly viewing = freshViewing();
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
-  orbitIn({ frame, params }: GalaxyAxes) {
-    Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), frame));
+  orbitIn({ frame, params }: GalaxyAxes, fromHere = true) {
+    if (fromHere) {
+      Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), frame));
+      enterOrbitFromFly(this.camera);
+    } else Object.assign(this.camera, bareCamera(this.camera.width, this.camera.height), { place: undefined });
     this.opening = { ...this.opening!, address: frame.id, params, frames: { scene: frame, known: [frame] } };
-    enterOrbitFromFly(this.camera);
     this.markDirty();
+  }
+
+  private followGalaxy({ frame, params }: GalaxyAxes) {
+    const opening = this.opening!;
+    if (samePlacement(opening.frames.scene, frame)) {
+      this.opening = { ...opening, params };
+      return;
+    }
+    const moved = new Reframed(frame);
+    Object.assign(this.camera, this.galaxyRide.move(this.camera, this.flightFrames(), moved));
+    this.opening = { ...opening, params, frames: moved.flight(opening.frames) };
+    this.travel?.followGalaxy(moved);
+  }
+
+  async openAddress(address: string): Promise<Result<void, { kind: 'galaxy visit'; message: string }>> {
+    if (address === this.address) return succeeded(undefined);
+    const { flat } = this;
+    if (!flat) return failed({ kind: 'galaxy visit', message: 'Waiting for the picture' });
+    const reply = await flat.inquire({ of: 'galaxy-address', address });
+    if (!reply.ok) return failed({ kind: 'galaxy visit', message: reply.error.say });
+    const found = reply.value as Result<GalaxyAxes, RecordFault | { kind: 'not a galaxy of the catalogue' }> | null;
+    if (!found) {
+      const fault = flat.answer?.timeFault;
+      return failed({ kind: 'galaxy visit', message: fault ? timeLimitWords(fault) : 'The galaxy could not be opened' });
+    }
+    if (!found.ok) return failed({ kind: 'galaxy visit', message: 'message' in found.error ? found.error.message : 'Choose a galaxy in the catalogue' });
+    this.leave();
+    this.orbitIn(found.value, false);
+    return succeeded(undefined);
   }
 
   async survey() {
@@ -96,15 +135,16 @@ export class BareSession {
   get flat(): BareRenderer | undefined { return this.hosts.flat; }
   get ready() { return this.gpu.phase === 'ready' && !this.gpu.paused; }
 
-  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void, recovery: Recovery) {
+  constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, readonly notice: (why: string) => void, recovery: Recovery) {
     const start = profileMs();
+    this.clock = new UniverseClock(destination.time);
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
     this.hosts = new PictureHosts({
       font,
-      worker() {
+      worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
-        worker.postMessage(destination);
+        worker.postMessage({ ...destination, at: this.opening?.address ?? destination.at, time: this.clock.now });
         return worker;
       },
       learn: news => { this.travel?.learn(news); },
@@ -119,15 +159,18 @@ export class BareSession {
       if (lease.active && this.flat) {
         this.flat.openedAt(start);
         this.flat.onOpen = data => {
-          this.opening = data;
+          this.opening ??= data;
+          this.workerOpened = true;
           for (const done of this.opens.splice(0)) done();
+        };
+        this.flat.onGalaxyTime = (address, time) => {
+          if (time.ok && address === this.address) this.followGalaxy(time.value);
         };
         this.flat.start();
       }
     }, () => {
-      this.leave();
+      this.workerOpened = false;
       this.hosts.destroy();
-      this.opening = undefined;
     }, notice, notice, recovery);
     this.gpu.onOpticsReady = behind => {
       if (!behind) { this.markDirty(); return; }
@@ -143,17 +186,16 @@ export class BareSession {
   wantsFrame() { return !this.held && (this.dirty || this.later || this.uncapped && !!this.flat?.ready); }
 
   frame(width: number, height: number) {
-    const began = profileMs(), { flat, camera, opening } = this;
+    const began = profileMs(), { flat, camera } = this;
     if (width !== camera.width || height !== camera.height) {
       camera.width = width;
       camera.height = height;
       this.dirty = true;
     }
-    if (!this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
+    if (!this.workerOpened || !this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
     this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;
-    if (!opening) return;
     const drawn = flat.render(this, this.uncapped, began, behind);
     if (!this.asked && flat.numbers.firstMs !== null) heard(this.keeping(), 'Changes could not be read');
     return drawn;

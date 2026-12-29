@@ -109,3 +109,47 @@ it('refuses a missing canvas and keeps the previous picture when the rows exceed
   expect(host.prepare(frame)).toBe(true);
   host.destroy();
 });
+
+it('draws equal-sized catalogue replacements in a still view', async () => {
+  const { device, canvas, submit } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas));
+  const scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
+  scene.space(frames.scene);
+  const { stride } = scene.marks;
+  const words = new Uint32Array(2 * stride);
+  host.webMarks.update({ spans: Uint32Array.of(1, 1, 2, 1), words, drawn: Uint32Array.of(1) }, stride);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  expect(host.draw(scene, camera, frames)).toBe(false);
+
+  host.webMarks.update({ drawn: Uint32Array.of(2) }, stride);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  expect(submit).toHaveBeenCalledTimes(2);
+
+  host.webMarks.update({ spans: Uint32Array.of(2, 1), words: new Uint32Array(stride), drawn: Uint32Array.of(2) }, stride);
+  expect(host.draw(scene, camera, frames)).toBe(true);
+  expect(submit).toHaveBeenCalledTimes(3);
+  host.destroy();
+});
+
+it.each([false, true])('reports the marks drawn by each replay pass (selected slices: %s)', async selected => {
+  const { device, canvas, draw } = simulated();
+  const host = valueOf(await FlatHost.create(device, canvas)), scene = new FlatScene();
+  const stride = scene.marks.stride, words = new Uint32Array(500_001 * stride);
+  if (selected) {
+    const split = 499_999 * stride;
+    host.webMarks.update({ spans: Uint32Array.of(1, 499_999), words: words.subarray(0, split), drawn: Uint32Array.of(1) }, stride);
+    host.webMarks.update({ spans: Uint32Array.of(2, 2), words: words.subarray(split), drawn: Uint32Array.of(1, 2) }, stride);
+  } else {
+    host.webMarks.add(words, stride);
+    host.webMarks.count = 500_001;
+  }
+  host.draw(scene, defaultCamera(), flightFrames(1));
+  draw.mockClear();
+
+  expect(host.replay(scene, {} as GPUTextureView, {} as GPUTextureView)).toEqual([
+    { name: 'Catalogue marks 0', rows: 500_000 },
+    { name: 'Catalogue marks 1', rows: 1 },
+  ]);
+  expect(draw.mock.calls.map(([, count]) => count)).toEqual(selected ? [499_999, 1, 1] : [500_000, 1]);
+  host.destroy();
+});

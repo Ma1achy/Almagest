@@ -2,10 +2,15 @@ import type { BareAnswer, BareRequest, Inquiry } from '../../engine/render/frame
 import { existingWork } from '../../engine/run/jobs/index';
 import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
+import { catalogueAddress } from '../galaxy/scene';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
   if (ask.of === 'late') return async (result: BareAnswer) => waiting(selection, result);
+  if (ask.of === 'galaxy-address') return async () => {
+    const address = catalogueAddress(ask.address);
+    return address.ok ? selection.around.axesAt(address.value) : address;
+  };
   const out = selection.out;
   out.owners = new Map();
   out.beside = [];

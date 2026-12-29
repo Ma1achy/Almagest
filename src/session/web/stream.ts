@@ -4,23 +4,27 @@ import { convert, universeFrame, type FramePosition } from '../../core/physics/f
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
+import type { TileBounds } from '../../engine/simulate/web/entries';
 import { WebTree } from '../../engine/render/web/tree';
 import { GROW_S } from '../../engine/run/level/growth';
 import { classifyFrustum, webFrustum, type Box } from '../../engine/render/level/web';
 import { WebSea } from '../../engine/render/web/sea';
 import { webTileJobs, type WebTile, type WebTileAsk } from '../../engine/simulate/web/work';
+import type { GalaxyCauses } from '../../universe/common';
+import { TODAY, type Now } from '../../universe/time/now';
 import { COARSEST } from '../../universe/address/field';
 import { DEEPEST } from '../../universe/catalogue/hosts';
 import type { LatticeCell, Vec3 } from '../../universe/interface';
-import { parentOf, STANDS_FROM, standsErrorMpc, stoodFor } from '../../universe/web/stands';
+import { parentOf, STANDS_FROM, standsErrorMpc, stoodFor, type Stood } from '../../universe/web/stands';
 import { awayMpc, REACH, reachMpc, SEA_REACH, tileName, tilesRound, widthMpc, type Wanted } from '../web/reach';
 
-export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number) => Promise<WebTile>;
+export type WebTiles = (tile: LatticeCell, signal: AbortSignal, urgency: () => number, now: Now) => Promise<WebTile>;
 
-export const workedTiles = (jobs: Jobs, seed: number): WebTiles => ({ level, cell }, signal, urgency) =>
-  jobs.request<WebTile>(webTileJobs, 'tile', { seed, level, cell } satisfies WebTileAsk, 'going', signal, urgency);
+export const workedTiles = (jobs: Jobs, seed: number, causes?: GalaxyCauses): WebTiles => ({ level, cell }, signal, urgency, now) =>
+  jobs.request<WebTile>(webTileJobs, 'tile', { seed, level, cell, now, causes } satisfies WebTileAsk, 'going', signal, urgency);
 
 export interface WebRule {
+  population?: (epoch: Now) => readonly Stood[] | undefined;
   reach?: readonly number[];
     most?: number;
     hands?: number;
@@ -45,11 +49,13 @@ const LEAST_EXPECTED = .1;
 const FINER = Array.from({ length: DEEPEST + 1 }, (_, level) => stoodFor(level - 1).number);
 
 export interface Look {
+  epoch?: Now;
   about?: FramePosition;
   ahead?: readonly FramePosition[];
   nowS?: number;
   seen?: { camera: CameraState; frames: FlightFrames };
 }
+interface HeldTile extends LatticeCell { galaxies: number; eta: number; bounds?: TileBounds }
 interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; seen: boolean; here: boolean; late: boolean }
 
 const ratedOf = (tile: Wanted, origin: Vec3): Rated => {
@@ -66,12 +72,16 @@ export class EndlessWeb {
   private wanted: Wanted[] = [];
   private names = new Set<string>();
   private rated = new Map<string, Rated>();
-  private readonly had = new Map<string, LatticeCell & { galaxies: number }>();
+  private readonly had = new Map<string, HeldTile>();
   private readonly asked = new Map<string, AbortController>();
   private came: { tile: Wanted; made: WebTile }[] = [];
-  private readonly leaving = new Map<string, LatticeCell & { galaxies?: number; untilS: number }>();
+  private readonly leaving = new Map<string, LatticeCell & Partial<HeldTile> & { untilS: number }>();
   private coarse = new Map<string, Wanted>();
   private nowS?: number;
+  private epoch = TODAY;
+  private populationEta?: number;
+  private readonly population?: WebRule['population'];
+  private finer = FINER;
   readonly sea: WebSea;
   growsUntilS?: number;
   private readonly setbacks = new Setbacks();
@@ -84,6 +94,7 @@ export class EndlessWeb {
 
   constructor(private readonly tiles: WebTiles, private readonly wake: (behind: boolean) => void = () => {}, rule: WebRule = {}, seed = 1, private readonly turned = () => {}) {
     this.sea = new WebSea(seed, this.tree.unitMpc);
+    this.population = rule.population;
     this.reach = rule.reach ?? REACH;
     // source: 1.1 million galaxies lie within the reaches above at the catalogue's mean of 0.4 per Mpc^3 (150 Mpc: 6.07 million)
     this.most = rule.most ?? 4_000_000;
@@ -94,14 +105,40 @@ export class EndlessWeb {
   get late() { let n = 0; for (const { late } of this.rated.values()) if (late) n++; return n; }
   get coming() { return this.rated.size; }
   get tilesHeld(): Iterable<LatticeCell> { return this.had.values(); }
+  hasTile(tile: LatticeCell, eta: number) { return this.had.get(tileName(tile))?.eta === eta; }
   get tilesAsked() { return this.asked.size; }
   get faults() { return this.setbacks.told.map(why => `web tile ${why}`); }
 
-  look(eye: FramePosition, { about, ahead = [], nowS, seen }: Look = {}) {
+  prime(tile: LatticeCell, { rows, places }: WebTile, now: Now) {
+    this.epoch = now;
+    const bounds = this.tree.addTile(tile, rows);
+    this.sea.put(tile, places);
+    this.hold(tileName(tile), { ...tile, galaxies: rows.count, eta: now.eta, bounds });
+  }
+
+  cancelWork() {
+    for (const abort of this.asked.values()) abort.abort();
+    this.asked.clear();
+    this.came = [];
+    this.setbacks.clear();
+  }
+
+  look(eye: FramePosition, { about, ahead = [], nowS, seen, epoch = TODAY }: Look = {}) {
     this.nowS = nowS;
     if (nowS !== undefined) this.tree.settle(nowS);
     const nearest = [eye, ...about ? [about] : []], places = [...nearest, ...ahead].map(p => this.mpc(p));
-    if (places.length !== this.places.length || places.some((p, i) => Math.hypot(...p.map((x, a) => x - this.places[i]![a]!)) >= STEP_MPC)) this.want(places);
+    const changed = epoch.eta !== this.epoch.eta;
+    if (changed) {
+      this.cancelWork();
+      this.epoch = epoch;
+    }
+    if (this.population && this.populationEta !== epoch.eta) {
+      this.populationEta = epoch.eta;
+      const population = this.population(epoch);
+      this.sea.usePopulation(population);
+      this.finer = population ? FINER.map((usual, level) => population[level - 1]?.number ?? usual) : FINER;
+    }
+    if (changed || places.length !== this.places.length || places.some((p, i) => Math.hypot(...p.map((x, a) => x - this.places[i]![a]!)) >= STEP_MPC)) this.want(places);
     this.drop();
     for (const [name, tile] of [...this.leaving].sort(([, a], [, b]) => b.level - a.level))
       if (nowS === undefined || nowS >= tile.untilS) this.finishLeaving(name, tile);
@@ -123,11 +160,12 @@ export class EndlessWeb {
     let turned = false;
     for (const one of this.rated.values()) {
       const { tile, wide, box, late } = one;
+      const bounds = this.had.get(tile.name)?.bounds;
       let away = Infinity;
-      for (const at of this.places) away = Math.min(away, awayMpc(tile, at));
+      for (const at of this.places) away = Math.min(away, awayMpc(tile, at, bounds));
       one.here = false;
-      for (const at of looked) one.here ||= awayMpc(tile, at) === 0;
-      const expected = FINER[tile.level]! * wide * Math.min(wide ** 2, solidAngle * (awayMpc(tile, looked[0]!) + wide / 2) ** 2);
+      for (const at of looked) one.here ||= awayMpc(tile, at, bounds) === 0;
+      const expected = this.finer[tile.level]! * wide * Math.min(wide ** 2, solidAngle * (awayMpc(tile, looked[0]!, bounds) + wide / 2) ** 2);
       one.seen = one.here || expected > LEAST_EXPECTED && (!frustum || classifyFrustum(box, frustum) > 0);
       one.errorPx = one.errorMpc * focalPx / Math.max(NEAREST_MPC, away);
       one.late = one.here || one.seen && one.errorPx > ERROR_PX;
@@ -151,12 +189,22 @@ export class EndlessWeb {
     this.wanted = tilesRound(places, this.reach);
     this.roam(places);
     this.names = new Set(this.wanted.map(t => t.name));
-    this.rated = new Map(this.wanted.filter(t => !this.had.has(t.name)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
+    for (const [name, tile] of this.had) {
+      if (!tile.bounds || this.names.has(name) || !places.some(at => awayMpc(tile, at, tile.bounds) <= reachMpc(tile.level, this.reach))) continue;
+      this.names.add(name);
+      this.wanted.push({ level: tile.level, cell: tile.cell, name });
+    }
+    this.rated = new Map(this.wanted.filter(t => this.lacks(t.name)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
     for (const [name, abort] of this.asked) if (!this.names.has(name)) { abort.abort(); this.asked.delete(name); }
     this.came = this.came.filter(c => this.names.has(c.tile.name));
   }
 
-  private widths(tile: LatticeCell) { return Math.min(...this.places.map(at => awayMpc(tile, at))) / widthMpc(tile.level); }
+  private lacks(name: string) {
+    const held = this.had.get(name);
+    return !held || held.eta !== this.epoch.eta;
+  }
+
+  private widths(tile: LatticeCell & { bounds?: TileBounds }) { return Math.min(...this.places.map(at => awayMpc(tile, at, tile.bounds))) / widthMpc(tile.level); }
 
   private roam(places: Vec3[]) {
     const wanted = tilesRound(places, SEA_REACH, STANDS_FROM), first = !this.coarse.size;
@@ -175,7 +223,7 @@ export class EndlessWeb {
     }
   }
 
-  private leave(name: string, tile: LatticeCell & { galaxies?: number }) {
+  private leave(name: string, tile: LatticeCell & Partial<HeldTile>) {
     const { nowS } = this, leaving = { ...tile, untilS: nowS === undefined ? -Infinity : nowS + GROW_S };
     this.leaving.set(name, leaving);
     if (nowS !== undefined) this.turn(tile, -nowS);
@@ -202,7 +250,7 @@ export class EndlessWeb {
     this.sea.drop(tile);
   }
 
-  private remove(name: string, tile: LatticeCell & { galaxies: number }) {
+  private remove(name: string, tile: HeldTile) {
     this.had.delete(name);
     const wanted = this.names.has(name) && this.wanted.find(t => t.name === name);
     if (wanted) this.rated.set(name, ratedOf(wanted, this.tree.originCell));
@@ -223,32 +271,37 @@ export class EndlessWeb {
     if (count <= this.most) return;
     for (const [name, tile] of [...this.had].sort(([, a], [, b]) => this.widths(b) - this.widths(a) || b.level - a.level)) {
       if (count <= this.most) break;
+      if (tile.eta !== this.epoch.eta && this.names.has(name)) continue;
       if (tile.galaxies) { this.remove(name, tile); count -= tile.galaxies; }
     }
   }
 
   private parentIn(tile: LatticeCell) {
     const parent = tileName(parentOf(tile));
-    return !this.names.has(parent) || this.had.has(parent);
+    return !this.names.has(parent) || !this.lacks(parent);
   }
 
   private take() {
     let put = 0;
-    for (let i = 0; i < this.came.length && put < this.perLook && this.tree.count < this.most;) {
+    for (let i = 0; i < this.came.length && put < this.perLook;) {
       const { tile: { name, level, cell }, made: { rows, places } } = this.came[i]!, tile = { level, cell }, { nowS } = this;
-      if (!this.parentIn(tile)) { i++; continue; }
+      const held = this.had.get(name);
+      if (!this.parentIn(tile) || (!held && this.tree.count >= this.most)) { i++; continue; }
       this.came.splice(i, 1);
       i = 0;
-      this.tree.addTile(tile, rows, nowS === undefined ? undefined : { from: this.sea.growsFrom(tile), bornS: nowS });
+      const growth = nowS === undefined ? undefined : { from: this.sea.growsFrom(tile), bornS: nowS };
+      const bounds = held && held.eta !== this.epoch.eta
+        ? this.tree.replaceTile(tile, rows, growth)
+        : this.tree.addTile(tile, rows, growth);
       this.sea.put(tile, places, nowS);
       if (nowS !== undefined) this.growsUntilS = nowS + GROW_S;
-      this.hold(name, { level, cell, galaxies: rows.count });
+      this.hold(name, { level, cell, galaxies: rows.count, eta: this.epoch.eta, bounds });
       put += rows.count;
     }
-    if (put && this.came.length && this.tree.count < this.most) this.wake(!this.late);
+    if (put && this.came.length) this.wake(!this.late);
   }
 
-  private hold(name: string, tile: LatticeCell & { galaxies: number }) {
+  private hold(name: string, tile: HeldTile) {
     this.had.set(name, tile);
     this.rated.delete(name);
   }
@@ -257,6 +310,7 @@ export class EndlessWeb {
     let best: Rated | undefined;
     for (const one of this.rated.values()) {
       const { name } = one.tile;
+      if (this.tree.count >= this.most && !this.had.has(name) && !this.leaving.has(name)) continue;
       if ((!best || before(one, best) < 0) && !this.asked.has(name) && !waiting.has(name) && !this.setbacks.waits(name)) best = one;
     }
     return best;
@@ -264,14 +318,18 @@ export class EndlessWeb {
 
   private ask() {
     const waiting = new Set(this.came.map(c => c.tile.name));
-    for (let one = this.next(waiting); one && this.tree.count < this.most; one = this.next(waiting)) {
+    for (let one = this.next(waiting); one; one = this.next(waiting)) {
       const { tile, tile: { name, level, cell } } = one;
       if (this.widths(tile) > 0 && (this.asked.size >= this.hands || waiting.size >= MOST_WAITING)) return;
       const back = this.stay(name);
-      if (back) { this.hold(name, { level, cell, galaxies: back.galaxies ?? 0 }); continue; }
+      if (back?.eta !== undefined) {
+        const held = { level, cell, galaxies: back.galaxies!, eta: back.eta, bounds: back.bounds };
+        if (held.eta === this.epoch.eta) { this.hold(name, held); continue; }
+        this.had.set(name, held);
+      }
       const abort = new AbortController();
       this.asked.set(name, abort);
-      this.tiles({ level, cell }, abort.signal, () => this.urgency(name)).then(made => {
+      this.tiles({ level, cell }, abort.signal, () => this.urgency(name), this.epoch).then(made => {
         if (abort.signal.aborted || this.stopped) return;
         this.asked.delete(name);
         this.setbacks.over(name);
@@ -291,9 +349,6 @@ export class EndlessWeb {
 
   destroy() {
     this.stopped = true;
-    this.setbacks.clear();
-    for (const abort of this.asked.values()) abort.abort();
-    this.asked.clear();
-    this.came = [];
+    this.cancelWork();
   }
 }

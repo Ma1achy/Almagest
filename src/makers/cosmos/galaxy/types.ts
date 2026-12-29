@@ -115,6 +115,7 @@ export interface ProceduralGalaxyParams {
   drivingB?: number;
   lookbackGyr?: number;
   stellarTimeMyr?: number;
+  catalogueClock?: true;
   tidalProgenitor?: boolean;
   discBreak?: number;
   discBreakRadius?: number;

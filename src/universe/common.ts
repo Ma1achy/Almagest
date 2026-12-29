@@ -5,7 +5,7 @@ import { worldSeed, type Body, type Spec, type StarSystem } from './systems/reco
 export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];
 // source: oldestStar, the first stars shone some 200 million years after the beginning.
-const FIRST_STARS_GYR = .2;
+export const FIRST_STARS_GYR = .2;
 export interface Law { name: string; unit: string; usual: number; least: number; most: number; step: number; none(v: number): string | null }
 export type LawKey = 'planets' | 'wet' | 'metals' | 'began' | 'mergers' | 'gas' | 'cooling' | 'giants' | 'multiples';
 export interface OrderedLaw extends Law { readonly order: number }

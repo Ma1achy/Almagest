@@ -128,6 +128,7 @@ export class FlatHost implements Host<FlatFrame> {
   present() { this.targets?.present(this.context); }
   onTime?: () => void;
   externalTiming = false;
+  private seenWebRevision = 0;
   prepare({ scene, camera, frames, force }: FlatFrame) {
     const start = profileMs(), stats = this.stats, { device, canvas } = this;
     const { width, height } = camera;
@@ -135,7 +136,8 @@ export class FlatHost implements Host<FlatFrame> {
     this.view.update(camera, frames, scene.spaces);
     if (this.look) this.seen = { camera, frames };
     const views = this.view.rows;
-    let changed = this.webMarks.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
+    let changed = this.webMarks.revision !== this.seenWebRevision || this.webMarks.count + scene.marks.count !== stats.marks
+      || force || resize || this.redirected || views.changed;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
     if (!changed) { stats.written = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
@@ -167,6 +169,7 @@ export class FlatHost implements Host<FlatFrame> {
         ],
       });
     }
+    this.seenWebRevision = this.webMarks.revision;
     stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
     stats.uploadMs = profileMs() - upload;
@@ -212,9 +215,9 @@ export class FlatHost implements Host<FlatFrame> {
           pass.end();
           pass = attach.begin(encoder, p, passes, time);
         }
-        this.webMarks.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
+        const rows = this.webMarks.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
         n++;
-        told?.({ name: 'Catalogue marks ' + p, rows: this.webMarks.count });
+        told?.({ name: 'Catalogue marks ' + p, rows });
       }
       const count = scene.groups[i]!.count;
       if (!count || n >= upTo) continue;

@@ -12,10 +12,7 @@ export class MenuPage {
 
   begin() {
     const e = this.m.world, left = e.shelf.left;
-    if (left && e.restore(left.view)) {
-      e.entered = left.made && e.shelf.of(left.made) ? left.made : 0;
-      this.was = true;
-    }
+    if (left && e.restore(left.view, left.made)) this.was = true;
     this.show();
   }
   out() { this.m.universe?.stamp(); this.was = this.inside = true; this.show(); this.m.sound('back'); }

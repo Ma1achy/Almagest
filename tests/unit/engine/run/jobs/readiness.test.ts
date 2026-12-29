@@ -5,24 +5,32 @@ import { Setbacks } from '../../../../../src/engine/run/jobs/setbacks';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('retires retries on success, supersession and shutdown without polling by timer', () => {
-  let callback!: FrameRequestCallback, now = 0;
-  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { callback = f; return 1; });
-  const cancelled = vi.fn(), wake = vi.fn();
-  vi.stubGlobal('cancelAnimationFrame', cancelled);
+it('retires retries on success, supersession and shutdown', () => {
+  let now = 0;
+  const expiries: AbortController[] = [], wake = vi.fn();
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const expiry = new AbortController();
+    expiries.push(expiry);
+    return expiry.signal;
+  });
   const failures = new Setbacks(() => now);
   failures.add('old', 'first', wake);
   failures.over('old');
-  expect(cancelled).toHaveBeenCalledOnce();
+  now = 1000;
+  expiries[0]!.abort();
+  expect(wake).not.toHaveBeenCalled();
   failures.add('live', 'first', wake);
   failures.add('live', 'second', wake);
-  callback(now = 1000);
+  now = 2000;
+  expiries[1]!.abort();
   expect(wake).not.toHaveBeenCalled();
-  callback(now = 2000);
+  now = 3000;
+  expiries[2]!.abort();
   expect(wake).toHaveBeenCalledOnce();
   failures.add('live', 'third', wake);
   failures.clear();
-  callback(now = 7000);
+  now = 7000;
+  expiries[3]!.abort();
   expect(wake).toHaveBeenCalledOnce();
 });
 
@@ -52,15 +60,41 @@ it('tells of the lost worker before passing the work to another', async () => {
   await expect(made).rejects.toThrow('Crew stopped');
 });
 
-it('reports failure to a message-driven host and checks the deadline on its next request', () => {
+it('wakes a message-driven host when a retry actually becomes eligible', () => {
   vi.stubGlobal('requestAnimationFrame', undefined);
+  const expiry = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal);
   let now = 0;
-  const failures = new Setbacks(() => now), wake = vi.fn();
+  const failures = new Setbacks(() => now), wake = vi.fn(() => failures.waits('ground'));
   const delay = failures.add('ground', 'no room', wake);
-  expect(wake).toHaveBeenCalledOnce();
+  expect(wake).not.toHaveBeenCalled();
+  expect(timeout).toHaveBeenCalledWith(delay);
   expect(failures.waits('ground')).toBe(true);
   now += delay;
-  expect(failures.waits('ground')).toBe(false);
+  expiry.abort();
+  expect(wake).toHaveBeenCalledOnce();
+  expect(wake).toHaveReturnedWith(false);
   failures.over('ground');
   expect(failures.retries).toEqual([]);
+});
+
+it.each(['starting', 'running'])('enforces a %s worker deadline without animation frames', async state => {
+  vi.stubGlobal('requestAnimationFrame', undefined);
+  const expiry = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal);
+  let now = 0;
+  const port = { postMessage() {}, terminate: vi.fn() } as import('../../../../../src/engine/run/jobs/crew').CrewPort;
+  const crew = workerCrew(() => port, 1, () => now);
+  const pending = crew.run('land', 'rock', null, 1, undefined, undefined, [new ArrayBuffer(8)]);
+  const settled = pending.then(() => 'made', (error: Error) => error.message);
+  if (state === 'running') port.onmessage!({ data: { id: 0, ready: true } } as MessageEvent);
+  const deadlineMs = state === 'running' ? 20_000 : 120_000;
+  const requested = timeout.mock.lastCall?.[0];
+  now = deadlineMs;
+  expiry.abort();
+  const terminated = vi.mocked(port.terminate).mock.calls.length;
+  crew.stop();
+  expect(requested).toBe(deadlineMs);
+  expect(await settled).toContain(state === 'running' ? 'no answer' : 'did not start');
+  expect(terminated).toBe(1);
 });

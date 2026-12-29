@@ -1,8 +1,10 @@
 import { valueOf } from '../../names/value';
 import { recovery } from '../../../../src/app/recovery';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import { FlatView } from '../../../../src/engine/render/debug-picture/view';
+import { positionAt } from '../../../../src/core/physics/frames/coordinates';
+import type { WebTile } from '../../../../src/engine/simulate/web/work';
 import { WebTree } from '../../../../src/engine/render/web/tree';
 import { webMarkAddress } from '../../../../src/engine/render/web/mark-address';
 import { openAddress } from '../../../../src/session/workers/address';
@@ -10,6 +12,8 @@ import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { galaxyAt } from '../../../../src/session/inquiry/galaxy';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSession } from '../../../../src/session/index';
+import { EndlessWeb } from '../../../../src/session/web/stream';
+import { awayMpc } from '../../../../src/session/web/reach';
 import { OpenUniverse } from '../../../../src/session/world';
 import { addressRow, keyOf } from '../../../../src/universe/rows';
 import { markPositions } from '../../engine/render/debug-picture/mark-positions';
@@ -79,4 +83,19 @@ it('keys individual rows and leaves marks representing a group without a galaxy 
   }
   expect(groups).toBeGreaterThan(0);
   expect(singles).toBeGreaterThan(0);
+});
+
+it('keeps the displaced opening tile without asking to make it again', async () => {
+  const { opened, near, now } = valueOf(await openAddress(destination));
+  const { scene } = opened.frames, eye = positionAt(scene, [0, 0, 0]);
+  const positionMpc = scene.cell.map((cell, axis) => cell + scene.offset[axis]! / scene.parent!.cellSize);
+  expect(awayMpc(near.key, positionMpc)).toBeGreaterThan(0);
+  const ask = vi.fn(() => new Promise<WebTile>(() => {}));
+  const web = new EndlessWeb(ask, undefined, { reach: [0, 0, 0, 0, 0, 0, 0] });
+  web.prime(near.key, near, now);
+  web.look(eye, { epoch: now });
+  expect(web.tree.count).toBe(near.rows.count);
+  expect(ask).toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalledWith(near.key, expect.anything(), expect.anything(), expect.anything());
+  web.destroy();
 });

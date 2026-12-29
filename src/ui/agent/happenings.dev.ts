@@ -55,8 +55,9 @@ export interface HappeningsFault { readonly kind: 'nowhere' | CalendarFault['kin
 export function happeningsAsked(session: BareSession, [question = 'now', what]: readonly string[], here = false): Result<object, HappeningsFault> {
   const { travel } = session, now = session.clock.now;
   if (!travel?.stars.system || !travel.stars.scene) return failed({ kind: 'nowhere', says: 'Visit a star first with go star' });
-  const { address, laws, missing, onGround } = lawsAt(travel), galaxy = galaxyAt(travel.obs.universeSeed ?? USUAL_UNIVERSE, session.address);
-  if (galaxy) laws.push(joinings(galaxy, commonIn(travel.obs)));
+  const { address, laws, missing, onGround } = lawsAt(travel), how = commonIn(travel.obs);
+  const galaxy = galaxyAt(travel.obs.universeSeed ?? USUAL_UNIVERSE, session.address, how);
+  if (galaxy) laws.push(joinings(galaxy, how));
   const calendar = new HappeningCalendar(laws), days = travel.target ? calendarOf(travel.stars.system, travel.target) : null;
   const area: Area | undefined = here && onGround ? { middle: onGround, radiusM: NEAR_M } : undefined;
   const plain = (h: Happening) => ({ ...h, start: written(h.start), peak: written(h.peak), end: written(h.end), inS: seconds(h.start - now) });

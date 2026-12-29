@@ -1,6 +1,7 @@
 import type { MergerGalaxyType, ProceduralGalaxyParams } from '../../types';
 import { type MergerProgenitorInputs, type MergerEvalOptions } from './records';
 import { clamp } from './dynamics/gravity';
+import { MERGER_DEFAULT_STAGE, mergerStage } from './settings';
 
 export function mergerProgenitorInputs(
   p: ProceduralGalaxyParams,
@@ -29,7 +30,7 @@ export function mergerInputs(p: ProceduralGalaxyParams, opts: MergerEvalOptions)
   const [in1, in2] = mergerProgenitorInputs(p);
   const q = in2.mass;
   const rp = clamp(p.mPeri ?? 0.95, 0.32, 3.2);
-  const mStage = clamp(p.mStage ?? 2.4, -2.5, 16.0);
+  const mStage = mergerStage(p.mStage ?? MERGER_DEFAULT_STAGE);
   const spin1 = p.mSpin1 ?? 25;
   const spin2 = p.mSpin2 ?? 55;
   const node1 = p.mNode1Deg ?? -28;

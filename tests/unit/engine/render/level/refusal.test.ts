@@ -23,3 +23,20 @@ it.each([false, true])('keeps the parent when a child repeats it, using slots %s
   expect(reading.faults).toContain('land invalid — Supply non-negative distances in metres');
   expect(reading.faults).toContain('land home — A child returned to its parent');
 });
+
+it.each([0, 1])('breaks equal infinite projections by address (error in metres: %s)', errorM => {
+  const address = (ids: string[]) => {
+    const world: World = { roots: ['land'], levels: { land: {
+      here: () => ids.map(address => ({ address })),
+      size: () => ({ distanceM: 0, radiusM: 1, errorM }),
+      children: () => [], flat: () => {},
+    } } };
+    const reading = emptyReading({ ...makeTestEye(universeFrame(), [0, 0, 0], 0n), focalPx: 1 });
+    const roots = ask(world, reading, { address: 'root' }, world.roots);
+    const chosen = choose(world, reading, roots, { budget: 1, errorPx: 1 });
+    make(world, reading, chosen, new FlatScene());
+    return reading.choices.map(choice => choice.address);
+  };
+  expect(address(['a', 'b'])).toEqual(['a']);
+  expect(address(['b', 'a'])).toEqual(['a']);
+});

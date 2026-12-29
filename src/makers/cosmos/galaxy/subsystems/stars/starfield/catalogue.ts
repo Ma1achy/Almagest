@@ -1,9 +1,10 @@
 import { copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, SplatProvenance, Word } from '../../../types';
 import { placeBaseCatalogue, type DeformationMap } from '../../../scene/deformation';
+import type { GalaxyScene } from '../../../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../../../scene/stellar/populations';
 import { galaxyScale } from '../../../scene/units';
 import { regionMembers } from '../../../scene/regions/region-members';
-import { smoothstep01, tierBudgets, type GalaxyStructureContext } from '../../galaxy-field';
+import { buildGalaxyStructureContext, smoothstep01, tierBudgets, type GalaxyStructureContext } from '../../galaxy-field';
 import { SplatBufferWriter } from '../../writer';
 import { SUN_POSITION } from '../../../catalogue/milky-way';
 import { CATALOGUE_LOG_Z, catalogueStars } from '../../../scene/stellar/solar-neighbourhood';
@@ -60,6 +61,12 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
   part.count = part.buf.length / RADIATIVE_SPLAT_3D_FLOATS;
   if (map) placeBaseCatalogue(part.buf, part.count, map);
   return part;
+}
+
+export function composedStarCatalogue(scene: GalaxyScene, budget: number) {
+  const contexts = scene.galaxies.map(({ spec }) => buildGalaxyStructureContext(spec.params, !scene.dynamics));
+  const stars = joinStars(scene.galaxies.map(({ map }, i) => placedStars(contexts[i]!, map, budget)));
+  return { contexts, stars };
 }
 
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {

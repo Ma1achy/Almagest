@@ -113,3 +113,41 @@ it('what is done with a store waits until what was kept of it is read; a link op
   expect(store.clashes()).toHaveLength(1);
   expect(store.folded().changes.map(c => c.value)).toEqual(['Mine']);
 });
+
+it('keys non-default zero laws separately from the usual universe', () => {
+  const shelf = new ChangeShelf(), usual = shelf.of(1);
+  expect(usual.key).toBe('1');
+  expect(shelf.of(1, { planets: 1, wet: 1, metals: 0 })).toBe(usual);
+  const dry = shelf.of(1, { wet: 0 });
+  const noPlanets = shelf.of(1, { planets: 0 });
+  expect(new Set([usual.key, dry.key, noPlanets.key]).size).toBe(3);
+  expect(new UniverseChanges({ seed: 1, recipe: { planets: 0 } }).universe).toBe(noPlanets.universe);
+  expect(noPlanets.universe).not.toBe(usual.universe);
+});
+
+it('keeps a committed edit when another tab finishes opening from an empty read', async () => {
+  const { db, state } = memory();
+  let sawEmpty!: () => void, resume!: () => void;
+  const readEmpty = new Promise<void>(done => { sawEmpty = done; });
+  const mayOpen = new Promise<void>(done => { resume = done; });
+  const delayed = open({
+    ...db,
+    async read(key) {
+      const kept = await db.read(key);
+      sawEmpty();
+      await mayOpen;
+      return kept;
+    },
+  });
+  await readEmpty;
+  const first = await open(db);
+  name(first.store, 0, 'Kept by the first tab');
+  await first.keeper.settled();
+  expect(state.log.get('1')).toHaveLength(1);
+
+  resume();
+  const second = await delayed;
+  const reloaded = await open(db);
+  expect(named(reloaded.store, 0)).toBe('Kept by the first tab');
+  expect(named(second.store, 0)).toBe('Kept by the first tab');
+});

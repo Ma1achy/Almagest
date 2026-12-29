@@ -2,13 +2,14 @@ import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, orbitRotationMatrix, ride } from '../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import type { Reframed } from '../../core/physics/frames/reframe';
 import { type FlightFrames } from '../../core/physics/frames/flight';
 import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { surfaceOf } from '../star-systems/scene';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
-import { systemOfFrame } from '../../engine/run/worlds/records';
+import { recordSystem, systemOfFrame } from '../../engine/run/worlds/records';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { cross, dot, len, spin, unit } from '../../core/math/vec';
 import type { Body, StarSystem } from '../../universe/systems/record';
@@ -41,7 +42,7 @@ export class BareTravel {
   private frames: FlightFrames;
   private frameTime?: BodyScene['time'];
   private body = '';
-  private readonly outside;
+  private outside: FlightFrames;
   get camera() { return this.session.camera; }
   get clock() { return this.session.clock; }
   get params() { return this.session.params; }
@@ -75,8 +76,23 @@ export class BareTravel {
 
   flightFrames() { return this.frames; }
 
+  followGalaxy(moved: Reframed) {
+    this.outside = moved.flight(this.outside);
+    this.frames = moved.flight(this.frames);
+    const { frame, scene, system } = this.stars;
+    if (!frame || !system) return;
+    this.stars.frame = recordSystem(moved.frame(frame), system);
+    if (!scene) return;
+    this.stars.scene = { ...scene, frame: moved.frame(scene.frame) };
+    if (this.session.gpu.bodies === scene) this.session.gpu.bodies = this.stars.scene;
+  }
+
+  private checkedTime?: BodyScene['time'];
   syncClock() {
-    if (this.frameTime !== undefined && this.frameTime !== this.clock.now) this.stars.update();
+    const time = this.clock.now;
+    if (this.checkedTime === time) return;
+    this.checkedTime = time;
+    this.stars.update();
   }
 
   showSystem(scene: BodyScene, shown: boolean) {
@@ -101,7 +117,7 @@ export class BareTravel {
   visitSaved(saved: unknown): boolean {
     const star = readSystem(saved);
     if (star) this.stars.open(star);
-    return !!star;
+    return !!star && !!this.stars.system;
   }
 
   find(xPx: number, yPx: number) {

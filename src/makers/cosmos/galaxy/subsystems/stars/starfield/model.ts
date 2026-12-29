@@ -5,9 +5,9 @@ import { EditCache } from '../../../scene/edit-cache';
 import { buildGalaxyScene, isComposed } from '../../../scene/galaxy-spec';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../types';
 import { clusterStarLum } from '../../../scene/regions/hii-clusters';
-import { buildGalaxyStructureContext, type ClusterNebulaAnchor, type GalaxyStructureContext } from '../../galaxy-field';
+import type { ClusterNebulaAnchor, GalaxyStructureContext } from '../../galaxy-field';
 import type { CameraStarfieldStats } from './stats';
-import { generateBaseStars, placedStars, regionStars, joinStars } from './catalogue';
+import { composedStarCatalogue, generateBaseStars, regionStars, joinStars } from './catalogue';
 import { type MergerDensityVolume, buildSceneDensityVolume, sceneDensityVolumeFor } from './volume';
 import { starInputs } from './key';
 
@@ -163,11 +163,10 @@ export class StarfieldModel {
     }
     if (merger) {
       const scene = buildGalaxyScene(p);
-      const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
+      const { contexts, stars } = composedStarCatalogue(scene, p.nStellar);
       this.volume = null;
-      this.buildVolume = () => buildSceneDensityVolume(scene, ctxs);
-      this.baseStarsBuf = joinStars(scene.galaxies.map((g, gi) =>
-        placedStars(ctxs[gi]!, g.map, p.nStellar)));
+      this.buildVolume = () => buildSceneDensityVolume(scene, contexts);
+      this.baseStarsBuf = stars;
       this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
       this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
       return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };

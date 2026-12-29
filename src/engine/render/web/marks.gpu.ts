@@ -15,6 +15,7 @@ export class WebMarks {
   private camera?: GPUBuffer;
   private loaded = 0;
   count = 0;
+  revision = 0;
 
   constructor(private readonly device: GPUDevice) {}
 
@@ -105,6 +106,7 @@ export class WebMarks {
     }
     this.selectedPasses = selected;
     this.count = total;
+    this.revision++;
   }
 
   private bind(pipe: GPURenderPipeline, camera: GPUBuffer, batch: Batch) {
@@ -124,7 +126,7 @@ export class WebMarks {
     }
     pass.setPipeline(pipe);
     if (this.selectedPasses) {
-      let bound: Batch | undefined;
+      let bound: Batch | undefined, rows = 0;
       for (const { batch, first, count } of this.selectedPasses[index]!) {
         if (batch !== bound) {
           pass.setBindGroup(0, this.bind(pipe, camera, batch));
@@ -132,10 +134,12 @@ export class WebMarks {
         }
         if (first) pass.draw(4, count, 0, first);
         else pass.draw(4, count);
+        rows += count;
       }
-      return;
+      return rows;
     }
-    let left = this.count - index * MARKS_PER_PASS;
+    const rows = Math.min(MARKS_PER_PASS, this.count - index * MARKS_PER_PASS);
+    let left = rows;
     for (const batch of this.passes[index]!) {
       if (!left) break;
       pass.setBindGroup(0, this.bind(pipe, camera, batch));
@@ -143,6 +147,7 @@ export class WebMarks {
       pass.draw(4, n);
       left -= n;
     }
+    return rows - left;
   }
 
   sourceOf(buffer: GPUBuffer, instance: number) {

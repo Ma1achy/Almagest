@@ -2,6 +2,8 @@ export const MERGER_GAS_JITTER_KEY = 1835364967;
 export const MERGER_DT = 0.028;
 export const MERGER_MAX_STEPS = 1200;
 export const MERGER_FUTURE_TIME = 7.8;
+export const MERGER_DEFAULT_STAGE = 2.4;
+export const mergerStage = (stage: number) => Math.max(-2.5, Math.min(16, stage));
 export const MERGER_F0 = -2.18;
 export const SAT_HALO_EXCESS = 4.0;
 export const MINOR_RATIO = 0.34;

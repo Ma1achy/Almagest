@@ -1,4 +1,4 @@
-import { succeeded } from '../../core/result';
+import { attemptAsync, succeeded, type Result } from '../../core/result';
 import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/run/jobs/crew';
 import { galaxyJobs } from '../../engine/render/web/galaxy-work';
 import { webTileJobs } from '../../engine/simulate/web/work';
@@ -7,6 +7,9 @@ import { pluggedJobs, pluggedNews, type Run } from '../plug/jobs';
 
 const always = [galaxyJobs, webTileJobs], run = slices(always);
 const ofSystems = pluggedJobs(), newsOfSystems = pluggedNews(), running = new Map<number, Run>();
+
+type NewsFault = { kind: 'news'; topic: string; cause: unknown };
+let news: Promise<Result<void, NewsFault>> = Promise.resolve(succeeded(undefined));
 
 const runOf = (source: string, job: string) =>
   always.some(s => s.id === source) ? succeeded(run) : ofSystems(source, job) ?? succeeded(run);
@@ -21,7 +24,20 @@ async function answer(call: CrewCall | CrewStep) {
 }
 
 self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) => {
-  if ('topic' in data) { await newsOfSystems(data.topic, data.value); return; }
+  if ('topic' in data) {
+    const { topic, value } = data;
+    news = news.then(previous => previous.ok
+      ? attemptAsync(() => newsOfSystems(topic, value), (cause): NewsFault => ({ kind: 'news', topic, cause }))
+      : previous);
+    const applied = await news;
+    if (!applied.ok) globalThis.reportError(new Error(`Could not apply worker news for ${applied.error.topic}`, { cause: applied.error.cause }));
+    return;
+  }
+  const applied = await news;
+  if (!applied.ok) {
+    self.postMessage({ id: data.id, error: `Could not apply worker news for ${applied.error.topic}` });
+    return;
+  }
   try {
     const result = await answer(data);
     if (result) self.postMessage(result.reply, { transfer: result.move });

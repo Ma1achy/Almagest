@@ -10,6 +10,7 @@ export const STARTS = {
   void: { density: [0, .3], logStars: [9.5, 11], satellite: false },
 } as const satisfies Record<string, { readonly [K in keyof Wish]: Wish[K] extends (infer T)[] | undefined ? readonly T[] : Wish[K] }>;
 export type Start = keyof typeof STARTS;
+export const startOf = (value: string | null): Start => value && Object.hasOwn(STARTS, value) ? value as Start : 'spiral';
 export type StartFault = PickFault | { kind: 'catalogue'; message: string; cause: unknown };
 export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => Promise<Result<Address, PickFault>>,
   stopped: () => boolean): Promise<Result<Address, StartFault>> {
@@ -26,7 +27,7 @@ export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => P
   let answer = await request(wish);
   if (now !== TODAY) for (const lower of [9.5, 7.5]) {
     if (!answer.ok || answer.value.ok || stopped()) break;
-    answer = await request({ logStars: [lower, 12.5], satellite: false });
+    answer = await request({ ...wish, logStars: [lower, wish.logStars?.[1] ?? 12.5] });
   }
   return answer.ok ? answer.value : answer;
 }

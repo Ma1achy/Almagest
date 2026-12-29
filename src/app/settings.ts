@@ -9,3 +9,11 @@ export function howOf(text: string | null): Result<Common | undefined, NoSetting
   if (bad) return failed({ kind: 'no-setting', why: `No setting ${bad[0]}. There are ${[...own].join(', ')} and SYSTEM.CAUSE of a plugged one` });
   return succeeded(commonIn({ ...Object.fromEntries(given.filter(([key]) => own.has(key))), systems: Object.fromEntries(given.filter(([key]) => !own.has(key))) }));
 }
+
+export function howText(how: Common): string {
+  return [
+    ...KINDS.flatMap(key => how[key] ? [[key, how[key]]] : []),
+    ...LAW_KEYS.flatMap(key => how[key] === undefined ? [] : [[key, how[key]]]),
+    ...Object.entries(how.systems ?? {}),
+  ].map(([key, value]) => key + '=' + value).join(',');
+}

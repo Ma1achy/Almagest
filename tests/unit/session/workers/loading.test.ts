@@ -25,6 +25,7 @@ it('loads under 130 kB before the first picture, without the photograph, the ste
   console.log('first load, gzip bytes:', gzipBytes);
   expect(gzipBytes).toBeLessThan(130 * 1024);
   const modules = [...first].flatMap(c => c.moduleIds);
+  expect(modules.filter(id => /src\/(?:ui\/universe\/list|names\/saving\/write)\.ts$/.test(id))).toEqual([]);
   expect(modules.filter(id => /src\/engine\/(renderer\.ts|photograph|volume\/host|body\/pass)|(?:src\/app\/flight\/hands|src\/app\/flight\/steer)|(?:session\/bare\/web\.ts|session\/flight\/travel\.ts)|session\/plug\/|(?:ui\/engine\.ts|ui\/camera\/digicam\.ts)|src\/engine\/render\/frame\/photograph/.test(id))).toEqual([]);
 });
 

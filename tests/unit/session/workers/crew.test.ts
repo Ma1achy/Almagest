@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { succeeded } from '../../../../src/core/result';
 import type { CrewCall, CrewReply } from '../../../../src/engine/run/jobs/crew';
 import { planetPlan } from '../../../../src/kinds/land/planet/requests';
 import { WORLDS } from '../../../../src/makers/land/planet-sites/living/record';
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 it('knows in the page\'s own workers what the ground of a world with weather needs', async () => {
   const said: unknown[] = [], scope = { onmessage: undefined as ((event: { data: unknown }) => Promise<void>) | undefined, postMessage: (data: unknown) => { said.push(data); } };
@@ -19,4 +20,26 @@ it('knows in the page\'s own workers what the ground of a world with weather nee
     const reply = await ask(job, null);
     if ('error' in reply) expect(reply.error).not.toMatch(/No job/);
   }
+});
+
+it('applies earlier worker news before starting a dependent job', async () => {
+  let finish!: () => void;
+  const received = new Promise<void>(done => { finish = done; });
+  let ready = false;
+  const plugs = await import('../../../../src/session/plug/jobs');
+  vi.spyOn(plugs, 'pluggedNews').mockReturnValue(async () => { await received; ready = true; });
+  vi.spyOn(plugs, 'pluggedJobs').mockReturnValue(async () => succeeded(async () => ({
+    reply: { id: 1, made: { ready } }, move: [],
+  })));
+  const postMessage = vi.fn(), scope = { onmessage: undefined as ((event: { data: unknown }) => Promise<void>) | undefined, postMessage };
+  vi.stubGlobal('self', scope);
+  await import('../../../../src/session/workers/crew.worker');
+  const news = scope.onmessage!({ data: { topic: 'map', value: {} } });
+  const work = scope.onmessage!({ data: { id: 1, source: 'test', job: 'sample', data: null } satisfies CrewCall });
+  await new Promise(done => setImmediate(done));
+  const beforeNews = postMessage.mock.calls.length;
+  finish();
+  await Promise.all([news, work]);
+  expect(beforeNews).toBe(1);
+  expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ id: 1, made: { ready: true } });
 });

@@ -15,24 +15,29 @@ export function signature(seen, place, href) {
 /** Controls a single press says nothing about: a list opens a window of the system's own, a field waits for letters, the scene is for dragging. */
 const untried = t => ['combobox', 'textbox', 'picture', 'surface', 'file'].includes(t.role);
 
-export async function faults({ page, hand, args: [which], flags, events }) {
+// source: OURS, a control shows what it does within two seconds on the chip; far galaxies go on arriving for minutes
+const REST_MS = 2000;
+
+export async function faults({ page, hand, args: [which], flags, events, on }) {
   if (which && !SIZES[which]) usage('Use faults, faults wide or faults upright');
   const most = Number(flags.n ?? 60), until = performance.now() + 1000 * Number(flags.within ?? 600);
+  const rest = () => hand.settle(on === 'chip' ? REST_MS : undefined);
   const was = page.viewportSize(), result = { faults: [], sizes: [] };
   const read = async () => ({ seen: await hand.look(), place: await hand.place(), href: page.url(), shot: await picture(page, 120000) });
   const names = seen => seen.things.filter(t => t.presses).map(key).sort().join('\n');
   for (const size of which ? [which] : Object.keys(SIZES)) {
     const [width, height] = flags.size && which ? flags.size.split('x').map(Number) : SIZES[size];
     await page.setViewportSize({ width, height });
-    await hand.open(); await hand.settle();
+    await hand.open(); await rest();
     const note = fault => { if (!result.faults.some(f => f.size === size && f.fault === fault.fault && (f.role === 'status' ? String(f.at) === String(fault.at) : f.name === fault.name) && f.role === fault.role && f.other === fault.other)) result.faults.push({ size, ...fault }); };
     const done = new Set(), queue = [[]], notTried = new Set(), left = new Set();
     let presses = 0, reloads = 0;
-    const click = async t => { await page.mouse.click(t.point[0], t.point[1]); await hand.settle(); };
+    const click = async t => { await page.mouse.click(t.point[0], t.point[1]); await rest(); };
     /** Back to where `path` leads, from the page opened anew. */
     const goBack = async path => {
-      await hand.open(); await hand.settle(); reloads++;
+      await hand.open(); await rest(); reloads++;
       for (const step of path) {
+        if (performance.now() > until) return false;
         const t = (await hand.look()).things.find(t => key(t) === step);
         if (!t?.point) return false;
         await click(t);
@@ -48,11 +53,11 @@ export async function faults({ page, hand, args: [which], flags, events }) {
       for (const control of state.things.filter(t => t.presses)) {
         const id = key(control);
         if (done.has(id)) continue;
-        if (untried(control)) { notTried.add(id); continue; }
+        if (untried(control) || on === 'chip' && control.name === 'Uncapped') { notTried.add(id); continue; }
         if (presses >= most || performance.now() > until) { left.add(id); continue; }
         let now = await hand.look();
         if (names(now) !== names(state)) {
-          await page.keyboard.press('Escape'); await hand.settle();
+          await page.keyboard.press('Escape'); await rest();
           now = await hand.look();
           if (names(now) !== names(state)) { await goBack(path); now = await hand.look(); }
         }

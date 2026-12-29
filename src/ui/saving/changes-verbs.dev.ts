@@ -36,7 +36,7 @@ export async function changeVerb(doors: ChangeDoors, name: string, args: string[
     if (at === undefined || !entry) usage('Run changes for their numbers');
     if (action === 'undo') { store.revert(entry.key); doors.moved(); }
     else if (!doors.fly) usage('Flying to a change is not in yet on this engine');
-    else if (!await doors.fly(entry.key)) usage('No way there from here: it lies in another galaxy or is gone');
+    else if (!await doors.fly(entry.key)) usage('The changed place could not be reached');
   } else if (action !== undefined) usage('Use changes, changes undo N, changes fly N, changes keep or changes drop');
   return list(store);
 }

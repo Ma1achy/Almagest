@@ -15,10 +15,11 @@ import type { GalaxyAt } from '../../universe/address/index';
 import type { StarAt } from '../place/where';
 import { attempt } from '../../core/result';
 import type { SaveFault } from './fault';
+import { SAVE_FORMAT } from './format';
 
 export { packSave, readSaveHash, saveHash, unpackSave };
 
-export const SAVE_FORMAT = 1;
+export { SAVE_FORMAT };
 const STARTS: readonly Start[] = ['spiral', 'barred', 'elliptical', 'cluster', 'void'];
 
 export interface SaveView {

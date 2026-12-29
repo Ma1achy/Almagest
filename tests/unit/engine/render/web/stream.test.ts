@@ -1,11 +1,12 @@
 import { recording } from '../gpu/recording';
 import { valueOf } from '../../../names/value';
 import { describe, expect, it, vi } from 'vitest';
-import { universeFrame, type FramePosition } from '../../../../../src/core/physics/frames/coordinates';
+import { universeFrame, UNIVERSE_CELL_PC, type FramePosition } from '../../../../../src/core/physics/frames/coordinates';
 import { WebMarks } from '../../../../../src/engine/render/web/marks.gpu';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { emptyWebSelection, webLevel } from '../../../../../src/engine/render/level/web';
 import type { WebTile } from '../../../../../src/engine/simulate/web/work';
+import { MARK_STRIDE } from '../../../../../src/engine/render/web/cell-marks';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { cameraPlace, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { type FlightFrames } from '../../../../../src/core/physics/frames/flight';
@@ -136,6 +137,24 @@ describe('a tree that gains and loses tiles', () => {
     got.sort((a, b) => a - b).forEach((x, i) => expect(x).toBeCloseTo(want[i]!, 5));
   });
 
+  it('keeps two marks a parsec apart before and after rebasing the web', () => {
+    const farMpc = 1500, tree = new WebTree([0, 0, 0], UNIVERSE_CELL_PC);
+    tree.setPositions(Float64Array.of(farMpc + 1 / UNIVERSE_CELL_PC, 0, 0, farMpc + 2 / UNIVERSE_CELL_PC, 0, 0), 2);
+    const markPositionsMpc = () => {
+      tree.ensureBuilt();
+      return tree.roots.flatMap(root => {
+        const { words, markCount } = tree.marksFor(tree.cellOf(root), 0);
+        const rows = new Float32Array(words.buffer);
+        return Array.from({ length: markCount }, (_, i) => rows[i * MARK_STRIDE]! + rows[i * MARK_STRIDE + 4]!);
+      }).sort((a, b) => a - b);
+    };
+    const [firstFar, secondFar] = markPositionsMpc();
+    tree.rebase([farMpc, 0, 0]);
+    const [firstNear, secondNear] = markPositionsMpc();
+    expect((secondNear! - firstNear!) * UNIVERSE_CELL_PC).toBeCloseTo(1, 5);
+    expect((secondFar! - firstFar!) * UNIVERSE_CELL_PC).toBeCloseTo(1, 5);
+  });
+
   it('sends again what has changed, and tells the page to drop all when it holds too many', () => {
     const tree = new WebTree(), sent = new Set<number>(), space = { frame: universeFrame(), cell: [0, 0, 0] as Vec3 };
     tree.addTile(tiles[0]!, testRows(tiles[0]!, 10));
@@ -158,6 +177,28 @@ describe('a tree that gains and loses tiles', () => {
     expect(again.anew).toBe(true);
     expect(again.spans!.length).toBe(2 * tree.roots.length);
     expect(draw().anew).toBeUndefined();
+  });
+
+  it('reuses the sent rows when rebuilding a cell produces the same bytes', () => {
+    const tree = new WebTree(), sent = new Set<number>(), space = { frame: universeFrame(), cell: [0, 0, 0] as Vec3 };
+    const key = tiles[0]!, rows = testRows(key, 10);
+    const draw = () => {
+      const selection = emptyWebSelection(), level = webLevel({ tree, space, camera: defaultCamera(320, 240), selection, sent });
+      const out = new FlatScene();
+      level.flat(tree.cellOf(tree.roots[0]!), undefined as never, out, 0, 0);
+      return selection.finish!()!;
+    };
+    tree.addTile(key, rows);
+    const first = draw();
+    tree.replaceTile(key, rows);
+    const identical = draw();
+    expect(identical.drawn).toEqual(first.drawn);
+    expect(identical.spans).toBeUndefined();
+    for (let i = 0; i < rows.offset.length; i += 3) rows.offset[i]! += 0.25;
+    tree.replaceTile(key, rows);
+    const changed = draw();
+    expect(changed.spans).toEqual(first.spans);
+    expect(changed.words).not.toEqual(first.words);
   });
 
   it('drops the page’s buffers when told', () => {
