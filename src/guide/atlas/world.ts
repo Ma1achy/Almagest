@@ -27,12 +27,12 @@ export function planetOf(w: Bodies): Planet {
   return { ...!giant && ground ? { ground } : {}, seed: w.seed, gravity: gravity(b.mass, b.radius), age: b.age, water: giant || !sea ? 0 : w.liquid.cover, warmth: w.T + 273.15, pressure, gases,
     haze: giant || pressure < 50 ? 0 : tar || has('haze') ? .4 : has('dust') ? .5 : has('mist') ? .25 : .1, hazeKind: tar ? 'tar' : dust ? 'dust' : 'salt', day: b.day * 3600, tilt: b.tilt * Math.PI / 180, ...giant ? { giant: true } : {}, ...b.locked ? { still: true } : {} };
 }
-export function atlasScene(w: Bodies, time: Moment, id = `atlas-${w.id}`): BodyScene {
+export function atlasScene(w: Bodies, time: Moment, id = `atlas-${w.id}`, planet = planetOf(w)): BodyScene {
   const why = missing(w); if (why) broken(`${w.name}: ${why}`, RangeError);
   const pc = 5.2, dir = galacticDirection(140, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), far = w.stars[0]!.far * AU_M, at: Vector3 = [far, 0, 0], radiusM = w.body.radius * RE;
   const beside = (d: number, turn: number): Vector3 => [at[0] - Math.cos(turn) * d, Math.sin(turn) * d, .05 * d];
   const suns = w.stars.map((s, i): Sphere => ({ id: `sun ${'abc'[i] ?? i}`, position: i ? [0, s.far * AU_M, 0] : [0, 0, 0], radiusM: SUN_RADIUS_M * Math.sqrt(s.lum) / (s.teff / 5772) ** 2, temperatureK: s.teff }));
-  const world = livingSphere(planetOf(w), 'world', at, radiusM); world.albedo = w.body.albedo;
+  const world = livingSphere(planet, 'world', at, radiusM); world.albedo = w.body.albedo;
   const rings = (r: number): Sphere['ring'] => ({ inner: 1.25 * r, outer: 2.27 * r, depth: 1.1, ice: .93, seed: w.seed % 1000, kelvin: 95 });
   if (w.rings) world.ring = rings(radiusM);
   const spheres: Sphere[] = [...suns, world, ...w.moons.map((m, i): Sphere => ({ id: i ? `moon ${i + 1}` : 'moon', position: beside(m.far * 1e6, .93 + 1.7 * i), radiusM: m.radius * RE, temperatureK: 0, albedo: .12, spin: { pole: [0, 0, 1], periodS: 2.36e6 } }))];
