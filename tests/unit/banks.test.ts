@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
-import { grownAt } from '../../src/makers/flora/sites/all';
-import { hasBank } from '../../src/makers/flora/sites/bank';
-import { MAKERS, aboutPlace, bankAt, isRiver } from '../../src/makers/ground/core';
+import { grownAt } from '../../src/flora/sites/all';
+import { hasBank } from '../../src/flora/sites/bank';
+import { MAKERS, aboutPlace, bankAt, isRiver } from '../../src/ground/core';
 
 /** The nearest place with turf well over the water, looked for ring by ring. */
 function ashore(m: Parameters<typeof bankAt>[0], ex: number, ey: number): [number, number] {
   for (let r = 0; r < 200; r += 2) { const at = Array.from({ length: r ? 32 : 1 }, (_, i) => [ex + r * Math.cos(i * Math.PI / 16), ey + r * Math.sin(i * Math.PI / 16)] as [number, number]), b = bankAt(m, at.flat()), k = at.findIndex((_, i) => b[3 * i + 1]! > 0.6 && b[3 * i + 2]! > 0.4); if (k >= 0) return at[k]!; }
   throw Error(`${m} has no bank`);
 }
-/** The plants of the banks of cloud/rivers-lakes (src/makers/flora/sites/bank.ts). */
+/** The plants of the banks of cloud/rivers-lakes (src/flora/sites/bank.ts). */
 it('grows trees on turf and reeds in the shallows, and nothing under deep water', () => {
   for (const m of MAKERS.filter(m => isRiver(m) && hasBank(m))) {
     const p = grownAt(m)!, [ex, ey] = aboutPlace(m).eye, box = (r: number) => [x - r, y - r, x + r, y + r] as const, /* Three of the old cameras hang over the middle of the planet's river: the bank is asked where it is nearest. */ [x, y] = m.startsWith('river planet') ? ashore(m, ex, ey) : [ex, ey], over = (at: readonly { x: number; y: number }[]) => bankAt(m, at.flatMap(s => [s.x, s.y])), trees = [...p.trees(...box(60))], stand = over(trees), count: Record<string, number> = {};

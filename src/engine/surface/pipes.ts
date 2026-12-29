@@ -1,14 +1,14 @@
 /** The host's shaders: two that serve everybody, and three for each kind, made in the background when the kind is first near. */
-import airTablesWgsl from '../body/shaders/air.wgsl?raw';
-import seaWgsl from '../../kinds/planet/living/shaders/sea.wgsl?raw';
-import mistWgsl from '../body/shaders/mist.wgsl?raw';
-import bodyLightWgsl from '../body/shaders/light.wgsl?raw';
-import packedLightWgsl from '../volume/shaders/packed-light.wgsl?raw';
-import { withFume } from '../body/fume';
-import { computePipeline, renderPipeline } from '../gpu/pipelines';
+import airTablesWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import seaWgsl from '../../shaders/photometric/body/sea.wgsl?raw';
+import mistWgsl from '../../shaders/photometric/body/mist.wgsl?raw';
+import bodyLightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
+import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
+import { withFume } from '../../photometric/body/fume';
+import { computePipeline, renderPipeline } from '../../photometric/gpu/pipelines';
 import { kindCode, layoutsOf } from '../compose';
 import kindWgsl from '../kind.wgsl?raw';
-import { LOOSE_WORDS } from '../../makers/ground/effects/index';
+import { LOOSE_WORDS } from '../../ground/effects/index';
 import { matterCode } from '../matter/compose';
 import { wgslName, type AnyKind } from '../kind';
 import shadeWgsl from '../light/shade.wgsl?raw';
@@ -17,7 +17,7 @@ import carriedWgsl from '../light/carried.wgsl?raw';
 import underWgsl from './under.wgsl?raw';
 import viewWgsl from '../light/view.wgsl?raw';
 import lampViewWgsl from '../light/lamp-view.wgsl?raw';
-import { LAMP_SHADES } from '../body/thingsun';
+import { LAMP_SHADES } from '../../photometric/body/thingsun';
 import { itemWith, lightWith, mirrorWith, seeWith, shadeWith } from './more';
 import groundWgsl from './ground.wgsl?raw';
 import { HEAD, headCode } from './head';
@@ -32,7 +32,6 @@ import { rayRowCode } from './rays';
 import raysWgsl from './rays.wgsl?raw';
 import { DEPTH, FORM, SAMPLES, WHAT } from './planes';
 import panesWgsl from './panes.wgsl?raw';
-import touchWgsl from './touch.wgsl?raw';
 import noPointsWgsl from './no-points.wgsl?raw';
 import { LIGHTS, pointCode } from './points';
 import drawWgsl from './points-draw.wgsl?raw';
@@ -54,11 +53,11 @@ const pieceCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${
 export const hasFilms = (k: AnyKind): boolean => /\bposed_film\b/.test(kindCode(k));
 /** Its two stages stand round the usual ones, which are then plain functions. A pane keeps the samples that more.ts gives it. */
 const throughFilms = (text: string, panes: boolean): string => `${text.replace('@vertex fn see_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32)', 'fn see_corner(v: u32, i: u32)').replace('@fragment fn see_pixel(', 'fn see_pixel(')}\n${panes ? seeFilmWgsl.replace('select(15u,', 'select(s.mask,') : seeFilmWgsl}`;
-export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu!, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu!.panes) : text}`; };
+export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu.panes) : text}`; };
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}\n${lampViewWgsl}\n${carriedWgsl}`;
-export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu!, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu!, itemLightWgsl)}\n${underWgsl}\n${k.gpu!.veil ?? ''}\n${named(k, lightWith(k.gpu!, lightWgsl))}`;
+export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu, itemLightWgsl)}\n${underWgsl}\n${k.gpu.veil ?? ''}\n${named(k, lightWith(k.gpu, lightWgsl))}`;
 export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${points ? `${HEAD_WORDS}\n${headCode()}\n${pointsJoinWgsl}` : noPointsWgsl}\n${underWgsl}\n${joinWgsl}`;
 /** Things so far that they are points of light (points.ts): lit, and drawn. */
 export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;
@@ -67,8 +66,6 @@ export const spotsCode = (): string => `${headCode()}\n${pointCode()}\n${drawWgs
 export const looseCode = (): string => `const LOOSE_WORDS = ${LOOSE_WORDS}u;\nconst LOOSE_MOST = ${LOOSE_MOST}u;\nconst LOOSE_OPEN = ${LOOSE_OPEN};\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${matterCode()}\n${looseWgsl}`;
 export const looseDrawCode = (): string => looseDrawWgsl;
 /** What still water mirrors, after the join. */
-/** Contact shadows, walked in the joined picture. */
-export const touchCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${touchWgsl}`;
 /** What the panes of a strip mirror, set beside what the water does. */
 export const panesCode = (): string => panesWgsl;
 /** `panes`: for windows too. */
@@ -83,7 +80,7 @@ const texture = (binding: number, visibility: number, sampleType: GPUTextureSamp
 const sun = (view: number, depth: number, near: number): Entry[] => [uniform(view, C), { binding: depth, visibility: C, texture: { sampleType: 'depth', viewDimension: '2d-array' } }, { binding: near, visibility: C, sampler: { type: 'comparison' } }];
 const store = (binding: number, format: GPUTextureFormat): Entry => ({ binding, visibility: C, storageTexture: { format, access: 'write-only' } });
 
-const JOIN: Entry[] = [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), texture(4, C, 'uint', true), texture(5, C, 'depth', true), store(6, 'r32uint'), store(7, 'rgba8unorm'), store(8, 'r32float'), storage(9, C), texture(13, C, 'uint'), store(14, 'r32float')];
+const JOIN: Entry[] = [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), texture(4, C, 'uint', true), texture(5, C, 'depth', true), store(6, 'r32uint'), store(7, 'rgba8unorm'), store(8, 'r32float'), storage(9, C), texture(13, C, 'uint')];
 /** Every binding of the host, written once. */
 export const LAYOUTS = {
   see: [uniform(0, V | F), storage(1, V)],
@@ -98,11 +95,8 @@ export const LAYOUTS = {
   suns: [...[1, 2, 3, 4].map(b => storage(b, C)), ...sun(0, 5, 6)],
   /** The mirror's two groups: what lights a thing, with the list of rays; and the picture. */
   mirrorLit: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
-  mirror: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'uint'), store(4, 'r32uint'), texture(5, C, 'unfilterable-float'), texture(6, C, 'uint')],
-  /** Contact shadows: the strip with what the sun's part of a pixel is worked out from; and the picture. */
-  touchLit: [uniform(0, C), uniform(12, C), ...[1, 2, 3, 4, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
-  touch: [texture(0, C, 'uint'), texture(1, C, 'unfilterable-float'), texture(2, C, 'unfilterable-float'), store(3, 'r32uint'), texture(4, C, 'unfilterable-float')],
-  panes: [uniform(0, C), storage(1, C), texture(2, C, 'uint'), store(3, 'rg32uint'), store(4, 'r32uint')],
+  mirror: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'uint'), store(4, 'r32uint'), texture(5, C, 'unfilterable-float')],
+  panes: [uniform(0, C), storage(1, C), texture(2, C, 'uint'), store(3, 'rg32uint')],
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
   drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
@@ -126,18 +120,7 @@ export class Pipes {
     this.layout = Object.fromEntries(Object.entries(LAYOUTS).map(([k, entries]) => [k, device.createBindGroupLayout({ label: `items, ${k}`, entries: [...entries] })])) as typeof this.layout;
   }
   /** For the pictures from now on: with fire and smoke in the air before things, or without. */
-  private request = '';
-  private readonly retry = new Set<() => void>();
-  with(fume: boolean, scene = '', edits = 0): this {
-    const key = scene + '/' + edits;
-    if (key !== this.request) {
-      this.request = key;
-      for (const reset of this.retry) reset();
-      this.retry.clear();
-    }
-    this.fume = fume;
-    return this;
-  }
+  with(fume: boolean): this { this.fume = fume; return this; }
   private fume = false; private readonly fumed = new Map<string, GPUComputePipeline | 'made'>();
   /** The shaders of a kind, or null while they are being made or when they were refused. */
   of(k: AnyKind): KindPipes | null {
@@ -145,25 +128,25 @@ export class Pipes {
     const had = this.kinds.get(k.id);
     if (had) return typeof had !== 'object' ? null : this.fume ? this.inFume(k, had) : had;
     this.kinds.set(k.id, 'made');
-    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }), () => this.kinds.delete(k.id));
+    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }));
     return null;
   }
   /** The same with fire and smoke in the air; until that is made, or where it was refused, without. */
   private inFume(k: AnyKind, plain: KindPipes): KindPipes {
     const had = this.fumed.get(k.id), label = `light ${k.id}, fume`, d = this.device;
-    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); }), () => this.fumed.delete(k.id)); }
+    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); })); }
     return this.both.get(k.id) ?? plain;
   }
   private readonly both = new Map<string, KindPipes>();
   /** The shaders of the points of light; null while they are being made or when they were refused. */
   get points(): PointPipes | null {
     this.ask();
-    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; }), () => { this.far = null; }); }
+    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; })); }
     return this.far === 'made' ? null : this.far;
   }
   /** The shaders of loose things on the wind; null while they are being made or when they were refused. */
   get loose(): LoosePipes | null {
-    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; }), () => { this.blown = null; }); }
+    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; })); }
     return this.blown === 'made' ? null : this.blown;
   }
   private blown: LoosePipes | 'made' | null = null;
@@ -171,26 +154,16 @@ export class Pipes {
   mirror(panes: boolean): { mirror: GPUComputePipeline; panes?: GPUComputePipeline } | null {
     const at = panes ? 1 : 0, had = this.still[at], d = this.device; if (had) return had === 'made' ? null : had;
     this.still[at] = 'made'; const label = panes ? 'mirror in water and panes' : 'water mirror', make = (l: string, groups: GPUBindGroupLayout[], code: string) => computePipeline(d, l, { label: l, layout: d.createPipelineLayout({ bindGroupLayouts: groups }), compute: { module: d.createShaderModule({ label: l, code }) } });
-    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }), () => { this.still[at] = null; });
+    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }));
     return null;
   }
   private readonly still: ({ mirror: GPUComputePipeline; panes?: GPUComputePipeline } | 'made' | null)[] = [null, null];
-  /** The shader of contact shadows; null while it is being made or when it was refused. */
-  get touch(): GPUComputePipeline | null {
-    if (!this.near) { this.near = 'made'; const d = this.device, label = 'contact shadows'; this.wait(label, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.touchLit, this.layout.touch] }), compute: { module: d.createShaderModule({ label, code: touchCode() }) } }).then(p => { this.near = p; }), () => { this.near = null; }); }
-    return this.near === 'made' ? null : this.near;
-  }
-  private near: GPUComputePipeline | 'made' | null = null;
-  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; }), () => { this.asked = false; }); } }
+  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
   get idle(): boolean { return this.busy === 0; }
 
-  private wait(what: string, p: Promise<void>, reset: () => void): void {
-    const request = this.request;
+  private wait(what: string, p: Promise<void>): void {
     this.busy++;
-    void p.catch((e: unknown) => {
-      if (this.request === request) this.retry.add(reset); else reset();
-      console.error('Cannot draw ' + what, e);
-    }).finally(() => { this.busy--; this.onReady(); });
+    void p.catch((e: unknown) => console.error(`The shaders for ${what} cannot be used; they are left out.`, e)).finally(() => { this.busy--; this.onReady(); });
   }
   private async makeShared() {
     const d = this.device, ground = d.createShaderModule({ label: 'items, ground', code: groundCode() });

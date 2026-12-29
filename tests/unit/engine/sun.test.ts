@@ -8,13 +8,13 @@ import carried from '../../../src/engine/light/carried.wgsl?raw';
 import { DEEP_M, SQUARES, TEXELS, inSquare, leftOf, middle, type Before, noView, sunAxes, viewWords } from '../../../src/engine/light/view';
 import { CARRIED_BYTES, carriedWords } from '../../../src/engine/light/carried';
 import { cellsRound } from '../../../src/engine/place';
-import type { V3 } from '../../../src/core/matter-types';
+import type { V3 } from '../../../src/engine/matter/types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Shares at `points` under a plate `high` m above the plane z = 0 that covers x < 0, the sun straight above. The depth lookups run on that plate itself. */
 function shares(points: V3[], wide: number, high: number, src = 0, words?: Float32Array<ArrayBuffer>): Float32Array {
   const a = sunAxes([0, 0, 1]), eye: V3 = [0, 0, 0], u = words ?? viewWords(0, wide, a, SQUARES.map(w => middle(eye, a, w)), eye, v => v, 0, false), out = new Float32Array(points.length);
-  const code = view.replace(/textureLoad\(sun_depth, t, i32\(k\), 0\)/, 'plate((vec2f(t) + 0.5) / SUN_TEXELS, k)').replace(/textureSampleCompareLevel\(sun_depth, sun_near, (.*), i32\(k\), depth\)/g, 'compare($1, k, depth)');
+  const code = view.replace(/textureLoad\(sun_depth, t, i32\(k\), 0\)/, 'plate((vec2f(t) + 0.5) / SUN_TEXELS, k)').replace(/textureSampleCompareLevel\(sun_depth, sun_near, (.*), i32\(k\), depth\)/, 'compare($1, k, depth)');
   expect(code).not.toMatch(/\((sun_depth|sun_near)/);
   new WgslExec(new WgslParser().parse(`${struct}
 @group(0) @binding(0) var<storage, read> words: array<u32>;

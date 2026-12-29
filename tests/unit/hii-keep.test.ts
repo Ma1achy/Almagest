@@ -1,10 +1,9 @@
 // A galaxy that stays when the scene changes keeps the maps of its regions, and what the card found of their fronts.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { HII_TABLE_ROWS, hiiScene, VtHii } from '../../src/kinds/nebula/hii-gpu';
-import type { HiiScene } from '../../src/engine/volume/hii-scene';
-import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { HII_TABLE_ROWS, hiiScene, VtHii, type HiiScene } from '../../src/photometric/volume/hii-gpu';
+import { HiiRows, VT_HII_ROWS } from '../../src/photometric/volume/layout';
 import { madeUpGpu } from './made-up-gpu';
 
 it('keeps the maps and fronts of a galaxy that stays, wherever its rows and number go, and builds none of them again', async () => {

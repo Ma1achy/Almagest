@@ -1,22 +1,22 @@
-// Studied nebulae (engine/study/): objects of the old branches as the engine draws them. Their light against the old programs is held by
+// Studied nebulae (photometric/study/): objects of the old branches as the engine draws them. Their light against the old programs is held by
 // tools/study/lab.mjs, which needs a browser (docs/ports/port-nebulae.md has its numbers); here are the parts that run without one.
 import { describe, expect, it } from 'vitest';
-import { gridBytes, planetaryGrid } from '../../src/engine/study/planetary-make';
-import { edgeShape } from '../../src/engine/study/edge-gas';
-import { e5, EDGE_GRID, edgeTexels } from '../../src/engine/study/edge';
-import { hash } from '../../src/engine/study/debris';
-import { STUDIES, studyBuild, type StudyId } from '../../src/engine/study/index';
-import { drawWhole, gridKnots, knotList, nebulaRows } from '../../src/engine/study/planetary';
-import measured from '../../src/engine/study/planetary.json';
-import { studyPlace } from '../../src/engine/study/place';
-import { isShellStudy, shellLook, shellStudy } from '../../src/engine/study/shells';
-import { StudyRows, STUDY_CHANNELS, STUDY_OWN_ROWS } from '../../src/engine/study/rows';
-import { NEBULAE, REGIONS, sceneRegion } from '../../src/engine/study/scenes';
-import { studyPower, studyUniform } from '../../src/engine/study/uniform';
-import { paletteProblems } from '../../src/engine/camera/observe/band-colours';
+import { gridBytes, planetaryGrid } from '../../src/photometric/study/planetary-make';
+import { edgeShape } from '../../src/photometric/study/edge-gas';
+import { e5, EDGE_GRID, edgeTexels } from '../../src/photometric/study/edge';
+import { hash } from '../../src/photometric/study/debris';
+import { STUDIES, studyBuild, type StudyId } from '../../src/photometric/study/index';
+import { drawWhole, gridKnots, knotList, nebulaRows } from '../../src/photometric/study/planetary';
+import measured from '../../src/photometric/study/planetary.json';
+import { studyPlace } from '../../src/photometric/study/place';
+import { isShellStudy, shellLook, shellStudy } from '../../src/photometric/study/shells';
+import { StudyRows, STUDY_CHANNELS, STUDY_OWN_ROWS } from '../../src/photometric/study/rows';
+import { NEBULAE, REGIONS, sceneRegion } from '../../src/photometric/study/scenes';
+import { studyPower, studyUniform } from '../../src/photometric/study/uniform';
+import { paletteProblems } from '../../src/photometric/observe/band-colours';
 import { studies } from './engine/shaders';
-import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
-import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../src/makers/galaxy/spectra';
+import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
+import { compileBandLut, haPerMillionLsunR, nebularGroupLight, nebulaUnit, NEBULA_LOG_AGE, studyLight } from '../../src/photometric/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const ids = Object.keys(STUDIES) as StudyId[], dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
@@ -110,7 +110,7 @@ describe('the old programs\' draws', () => {
 });
 
 it('no map is larger than the buffer a browser clears it through', () => {
-  // The renderer asks for buffers of 256 MB (engine/gpu/context.ts). A map over that lost the device.
+  // The renderer asks for buffers of 256 MB (gpu/context.ts). A map over that lost the device.
   const most = 256 * 2 ** 20;
   for (const room of [1e8, 1e9, 1e10]) expect(gridBytes(...planetaryGrid(room, most))).toBeLessThanOrEqual(most);
   expect(planetaryGrid(1e10, most)).toEqual([384, 192]); expect(planetaryGrid(1e10, 2 ** 30)).toEqual([512, 256]);

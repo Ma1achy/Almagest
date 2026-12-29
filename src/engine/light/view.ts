@@ -2,7 +2,7 @@
  * The sun view: a picture of the things near the eye as the strongest source sees them, three squares about the eye, each eight times as wide as the one before.
  * `view_share` (view.wgsl) reads it. A square lies still on axes fixed to the ground and moves on in whole texels, so an edge of a shadow never crawls with the eye.
  */
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 
 export const TEXELS = 1024, SQUARES = [32, 256, 2048] as const, DEEP_M = 4096;
 /** The farthest a blocker is looked for when the blur is guessed, m. */

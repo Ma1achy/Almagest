@@ -3,7 +3,6 @@ fn rock_roof_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.3), 0u, 0.3, 0.0); }
   let o = it.made + v * 5u;
   let c = unpack4x8unorm(pool[o + 4u]);
-  corner_sky = c.a;
   return Vertex(vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])), unfolded(unpack2x16snorm(pool[o + 3u])), c.rg, 0u, c.b, 0.0);
 }
 

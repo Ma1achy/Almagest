@@ -1,13 +1,11 @@
 /** A star like the Sun keeps its flares on the study's surface (sun.ts): the record and clock of star.ts, over the spots that are drawn. */
 import { expect, it } from 'vitest';
-import type { Sphere } from '../../src/engine/body/scene';
-import { FlareRows, flaresAt, nextFlare, spotsSeen } from '../../src/kinds/star/star';
-import { LAM, MU } from '../../src/kinds/star/atmosphere';
-import { surfacesOf } from '../../src/kinds/star/star-light';
-import { sunFlares } from '../../src/kinds/star/active-regions';
-import { sunLike, sunPart, SunRows, sunRows, sunSpots, sunStar } from '../../src/kinds/star/sun';
-import { sunNow } from '../../src/kinds/star/sun-spots';
-import { sunLaws } from '../../src/makers/field/sun-rows';
+import type { Sphere } from '../../src/photometric/body/scene';
+import { FlareRows, flaresAt, nextFlare, spotsSeen } from '../../src/photometric/body/star';
+import { LAM, MU } from '../../src/photometric/body/atmosphere';
+import { surfacesOf } from '../../src/photometric/body/star-light';
+import { sunFlares, sunLike, sunNow, sunPart, SunRows, sunRows, sunSpots, sunStar } from '../../src/photometric/body/sun';
+import { sunLaws } from '../../src/photometric/body/sun-rows';
 import { PLACES } from '../../src/ui/places';
 import { steps } from '../../src/universe/clock';
 import { makeSystem } from '../../src/universe/systems/make';

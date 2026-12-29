@@ -1,11 +1,12 @@
-// Night vision (src/engine/camera/senses/night.ts): how many electrons a dark place frees, how the gain sets itself, and that its noise is chance of the right kind and the same for the same picture.
+// Night vision (src/senses/night.ts): how many electrons a dark place frees, how the gain sets itself, and that its noise is chance of the right kind and the same for the same picture.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../../src/engine/camera/shaders/night.wgsl?raw';
-import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../src/engine/camera/senses/night';
+import shader from '../../../src/shaders/photometric/night.wgsl?raw';
+import { EYES, LAMP, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../src/senses/night';
 import { makeDefaultObs } from '../../../src/session/defaults';
-import fields from '../../../src/engine/export.ts?raw';
-import { resolveBandWavelengthsUm } from '../../../src/makers/galaxy/spectra';
+import fields from '../../../src/photometric/export.ts?raw';
+import { channelBands, channelWidths, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
+import { lineIn } from '../../../src/engine/surface/lamps';
 import { SECOND } from '../../../src/universe/clock';
 
 const W = 1056, H = 704, FOCAL = H / 2 / Math.tan(20 * Math.PI / 180), OMEGA = (648000 / Math.PI / FOCAL) ** 2;
@@ -19,6 +20,11 @@ describe('night vision', () => {
     resolveBandWavelengthsUm(seen).forEach((um, c) => { const [a, b] = EYES.goggles.um[c]!; expect(um).toBeGreaterThan(a); expect(um).toBeLessThan(b); });
     // The filters meet without a gap, 500 to 900 nm and 400 to 1000.
     for (const [e, a, b] of [[EYES.goggles, .5, .9], [EYES.camcorder, .4, 1]] as const) { expect(e.um[2]![0]).toBe(a); expect(e.um[0]![1]).toBe(b); expect(e.um[0]![0]).toBe(e.um[1]![1]); expect(e.um[1]![0]).toBe(e.um[2]![1]); }
+  });
+  it('has a lamp that only it sees, in the longest of its filters', () => {
+    const o = { ...makeDefaultObs(), sense: 'night' as const, torch: { lumens: 300, degrees: 20, kelvin: 5000 } }; expect(nightObs(o).torch).toEqual(o.torch);
+    for (const kind of ['goggles', 'camcorder'] as const) { const seen = nightObs({ ...o, night: { kind, lamp: true as const } }); expect(seen.torch).toEqual(LAMP); expect(EYES[kind].um.map(([a, b]) => LAMP.um > a && LAMP.um < b)).toEqual([true, false, false]);
+      const bands = { channels: channelBands(seen), z: 0, widths: channelWidths(seen) }; expect([0, 1, 2].map(c => lineIn(bands, c, LAMP.um) > 0), kind).toEqual([true, false, false]); }
   });
   it('counts single electrons under the stars', () => {
     // A sky of 21.5 mag/arcsec2 in every filter: a few in a picture for each element of the tube, as goggles sparkle by starlight.

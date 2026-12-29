@@ -1,11 +1,11 @@
 /** The layer of bent and moving skies: every kind binds what its shader names, draws once, and draws nothing again while nothing moved; the balls it draws are not drawn straight too. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { bentScene, LENS_PLACES } from '../../../src/engine/light/lens/places';
-import { BentLayer, viewCode, type SkyStars } from '../../../src/engine/light/lens/view';
-import type { BodyFrame } from '../../../src/engine/body/body-frame';
-import { fedHole } from '../../../src/engine/body/scene';
+import { bentScene, LENS_PLACES } from '../../../src/photometric/lens/places';
+import { BentLayer, viewCode, type SkyStars } from '../../../src/photometric/lens/view';
+import type { BodyFrame } from '../../../src/photometric/body/frame';
+import { fedHole } from '../../../src/photometric/body/scene';
 import { skyStandIn } from '../engine/sky-stand-in';
-import type { Bent } from '../../../src/engine/light/lens/scene';
+import type { Bent } from '../../../src/photometric/lens/scene';
 
 beforeAll(() => { for (const [k, v] of Object.entries({ GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8, STORAGE: 128 }, GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDING: 4 }, GPUBuffer: class {} })) vi.stubGlobal(k, v); });
 const bands = { channels: [[[.63, 1]], [[.532, 1]], [[.465, 1]]] as [number, number][][], z: 0 };

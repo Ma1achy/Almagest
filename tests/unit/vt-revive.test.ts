@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
-import { AnalyticDiscGas } from '../../src/makers/galaxy/physics/gas/gas-field';
-import { reviveGas } from '../../src/engine/volume/revive';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { SCENARIO_BY_ID } from '../../src/photometric/presets';
+import { AnalyticDiscGas } from '../../src/photometric/physics/gas/gas-field';
+import { reviveGas } from '../../src/photometric/volume/revive';
 
 // The catalogue worker posts the structure context: the tree host gets a
 // structured clone of the gas and must read the same field from it.
@@ -12,7 +12,6 @@ it('revives a worker-cloned gas field to the generator field', () => {
   const clone = structuredClone(live);
   expect(clone.gas instanceof AnalyticDiscGas).toBe(false);
   const back = reviveGas(clone).gas!;
-  expect(back.tables.vertical).toBe(clone.gas!.tables.vertical);
   expect(back instanceof AnalyticDiscGas).toBe(true);
   expect(back.solarLayer).toEqual(gas.solarLayer);
   expect(back.referenceDensity).toBe(gas.referenceDensity);

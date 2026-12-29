@@ -1,5 +1,5 @@
 /** Pages of a star system: its suns, planets, moons, rings and belts, from the system record. Everything is worked out from masses, distances and light; nothing is drawn here but the belt. */
-import { child, uniform, type Name } from '../../universe/census/chance';
+import { child, uniform, type Name } from '../../photometric/census/chance';
 import { log, pow } from '../../universe/det';
 import type { System, World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
