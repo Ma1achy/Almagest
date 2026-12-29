@@ -23,10 +23,10 @@ function told({ world: w, land, gravityMS2 }: Met) {
 
 function meetings(ask: VerbAsk, wanted: string | undefined, tries = 4000) {
   for (let k = 0; k < tries; k++) {
-    const system: StarSystem = makeSystem({ seed: Math.floor(laidDraw(ask.seed, 'meet', k) * 1e9), mass: 1, age: 4.6, metals: 0 });
+    const system: StarSystem = makeSystem({ seed: Math.floor(laidDraw(ask.seed, 'meet', k) * 1e9), mass: 0.15 + 1.25 * laidDraw(ask.seed, 'meet-mass', k), age: 4.6, metals: 0 });
     for (const body of system.bodies) {
       const met = atlasOn(system, body, ask.how);
-      if (met && (!wanted || met.world.id === wanted)) return { system: system.spec.seed, body: body.id, tried: k + 1, ...told(met) };
+      if (met && (!wanted || met.world.id === wanted)) return { system: system.spec.seed, starMassSun: system.spec.mass, body: body.id, tried: k + 1, ...told(met) };
     }
   }
   return null;
