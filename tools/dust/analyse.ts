@@ -1,8 +1,8 @@
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
+import { galaxyScale } from '../../src/photometric/scene/units';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from './dust-metrics';
-import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from '../../src/photometric/dust-metrics';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 
 const out = process.argv[2]!;
 const catalogues: Record<string, ReturnType<typeof catalogueMetrics> & { gas: ReturnType<typeof gasMetrics> }> = {};
