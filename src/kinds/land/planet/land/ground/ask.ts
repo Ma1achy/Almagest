@@ -1,4 +1,4 @@
-import { direction, texelM } from '../../../../../core/math/geometry/cube';
+import { direction, directionInto, texelM } from '../../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
@@ -24,9 +24,15 @@ export function reads(v: GroundView, radius: number, floor: number, texelPx: num
   return fine(Math.max(texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2))));
 }
 export function patchOf(radiusKm: number, face: number, level: number, i: number, j: number): Pick<Patch, 'mid' | 'reach'> {
-  const at = (a: number, b: number) => direction(face, 2 * (i + a) / 2 ** level - 1, 2 * (j + b) / 2 ** level - 1), mid = at(0.5, 0.5);
-  return { mid, reach: radiusKm * Math.max(...[at(0, 0), at(1, 0), at(0, 1), at(1, 1)].map(c => Math.hypot(...c.map((x, k) => x - mid[k]!)))) };
+  const wide = 2 ** level, mid = direction(face, 2 * (i + 0.5) / wide - 1, 2 * (j + 0.5) / wide - 1);
+  let reach = 0;
+  for (let corner = 0; corner < 4; corner++) {
+    const c = directionInto(CORNER, face, 2 * (i + (corner & 1)) / wide - 1, 2 * (j + (corner >> 1)) / wide - 1);
+    reach = Math.max(reach, Math.hypot(c[0] - mid[0], c[1] - mid[1], c[2] - mid[2]));
+  }
+  return { mid, reach: radiusKm * reach };
 }
+const CORNER: Vector3 = [0, 0, 0];
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function fitted(texelPx: number, read: number, room: number): number {

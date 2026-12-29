@@ -1,4 +1,4 @@
-import { len, unit, type Vector3 } from '../vec';
+import { len, type Vector3 } from '../vec';
 
 export const CELLS = 64, STORE = CELLS + 4;
 export const axisOf = (face: number) => face >> 1;
@@ -8,9 +8,13 @@ export function onFace(face: number, u: number, v: number): Vector3 {
   d[a] = face & 1 ? -1 : 1; d[(a + 1) % 3] = u; d[(a + 2) % 3] = v;
   return d;
 }
-export function direction(face: number, u: number, v: number): Vector3 {
-  const d = onFace(face, u, v);
-  return unit(d, len(d));
+export const direction = (face: number, u: number, v: number): Vector3 => directionInto([0, 0, 0], face, u, v);
+export function directionInto(d: Vector3, face: number, u: number, v: number): Vector3 {
+  const a = axisOf(face);
+  d[a] = face & 1 ? -1 : 1; d[(a + 1) % 3] = u; d[(a + 2) % 3] = v;
+  const length = len(d);
+  d[0] /= length; d[1] /= length; d[2] /= length;
+  return d;
 }
 export function faceOf(d: Vector3): { face: number; u: number; v: number } {
   const m = d.map(Math.abs), a = m[0]! >= m[1]! && m[0]! >= m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2;

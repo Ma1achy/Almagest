@@ -201,8 +201,8 @@ export class WebTree extends WebEntries<WebNode> {
     const topBuf = new Int32Array(TOP_MASSIVE);
     let topLen = 0;
     const moments = emptyMoments();
-    const sub64 = leaf.members.length > DIRECT_LEAF_MAX ? Array.from({ length: 64 }, emptyMoments) : undefined;
-    const octants = Array.from({ length: 8 }, emptyMoments);
+    const sub64 = leaf.members.length > DIRECT_LEAF_MAX ? new Array<Moments | undefined>(64) : undefined;
+    const octants = new Array<Moments | undefined>(8);
     for (const g of leaf.members) {
       const x = xMpc[g]!, y = yMpc[g]!, z = zMpc[g]!;
       if (x < loX) loX = x; if (x > hiX) hiX = x;
@@ -214,9 +214,9 @@ export class WebTree extends WebEntries<WebNode> {
       const light = lightSun[g]!, f = form[g]!;
       addGalaxyMoment(moments, x, y, z, light, f);
       const s64 = sub12[g]!;
-      if (sub64) addGalaxyMoment(sub64[s64]!, x, y, z, light, f);
+      if (sub64) addGalaxyMoment(sub64[s64] ??= emptyMoments(), x, y, z, light, f);
       const oct = (((s64 >> 5) & 1) << 2) | (((s64 >> 3) & 1) << 1) | ((s64 >> 1) & 1);
-      addGalaxyMoment(octants[oct]!, x, y, z, light, f);
+      addGalaxyMoment(octants[oct] ??= emptyMoments(), x, y, z, light, f);
       topLen = this.heaviest(topBuf, topLen, g);
     }
     const node = this.node(DEEPEST, k, leaf.cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, [], topBuf.slice(0, topLen));

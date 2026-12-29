@@ -20,6 +20,18 @@ import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open
 import type { NearGround } from '../../engine/run/things/place';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
+const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
+
+function along([x, y, z]: Vec3, { axes }: Seen, i: number) { return x || y || z ? x * axes[0][i]! + y * axes[1][i]! + z * axes[2][i]! : 0; }
+
+function markAt(out: FlatScene, frame: number, [x, y, z]: Readonly<Vec3>, offset: Readonly<Vec3>, own: readonly Readonly<Vec3>[], metres: number, heightM: number, heightPx: number, colour: number) {
+  const [a, b, c] = own as [Vec3, Vec3, Vec3];
+  for (let i = 0; i < 3; i++) FOOT[i] = offset[i]! + (x * a[i]! + y * b[i]! + z * c[i]!) / metres;
+  out.mark(frame, FOOT[0], FOOT[1], FOOT[2], colour, PIN_PX, 2, Shape.pin);
+  if (heightPx <= PIN_PX) return;
+  for (let i = 0; i < 3; i++) TOP[i] = FOOT[i]! + c[i]! * heightM / metres;
+  out.line(frame, FOOT, TOP, colour);
+}
 
 export class FlatThings implements OpenWorld {
   readonly roots = ['things'];
@@ -105,36 +117,26 @@ export class FlatThings implements OpenWorld {
       if (item) candidates.push(item);
     }
     const { items } = pick(candidates, camera, focal);
-    const plants: Plant[] = [], marks = new Map<Plant, () => void>();
+    const plants: Plant[] = [], marks = new Map<Plant, number>();
     let count = 0;
-    for (const { entry, offset, at, axes, own } of items) {
-      const { kind, item } = entry;
+    for (const one of items) {
+      const { entry, offset, at, own } = one, { kind, item } = entry;
       const frame = out.space(now.frame(item.place.frame)!);
       out.by = entry.key;
       const row = byKind.get(kind.id) ?? { count: 0, colour: levelColour(WORLD_KINDS.indexOf(kind), 0, WORLD_KINDS.length - 1) };
       const metres = now.in(item.place.frame)!.metres;
       const pin = (at0: Vec3, piece?: object) => {
-        const [x, y, z] = at0, delta = (basis: Seen['own'], i: number) => x*basis[0][i]! + y*basis[1][i]! + z*basis[2][i]!;
-        const depthM = -at[2] - delta(axes, 2), heightM = kind.heightM?.(item.data, piece) ?? 0;
+        const depthM = -at[2] - along(at0, one, 2), heightM = kind.heightM?.(item.data, piece) ?? 0;
         if (depthM <= 0) return;
-        const pxPerM = focal / depthM, besidePx = Math.abs(at[0] + delta(axes, 0)) * pxPerM - camera.width / 2, overPx = Math.abs(at[1] + delta(axes, 1)) * pxPerM - camera.height / 2;
+        const pxPerM = focal / depthM, besidePx = Math.abs(at[0] + along(at0, one, 0)) * pxPerM - camera.width / 2, overPx = Math.abs(at[1] + along(at0, one, 1)) * pxPerM - camera.height / 2;
         const heightPx = heightM * pxPerM, outPx = Math.max(besidePx, overPx), inPicture = outPx <= 0;
         if (inPicture) { row.count++; count++; }
         const grown = heightPx >= MARK_PX && outPx < heightPx && kind.grows?.of(item.data, piece);
         if (grown) {
           const plant = { ...grown, by: entry.key, kind, at: at0, heightM, pxPerM, frame, offset, axes: own, metres };
           plants.push(plant);
-          if (inPicture) marks.set(plant, () => mark(at0, heightM, heightPx));
-        } else if (inPicture) mark(at0, heightM, heightPx);
-      };
-      const mark = ([x, y, z]: Vec3, heightM: number, heightPx: number) => {
-        out.by = entry.key;
-        const position = (i: number) => offset[i]! + (x*own[0][i]! + y*own[1][i]! + z*own[2][i]!) / metres;
-        out.mark(frame, position(0), position(1), position(2), row.colour, PIN_PX, 2, Shape.pin);
-        if (heightPx > PIN_PX) {
-          const top = (i: number) => position(i) + own[2]![i]! * heightM / metres;
-          out.line(frame, [position(0), position(1), position(2)], [top(0), top(1), top(2)], row.colour);
-        }
+          if (inPicture) marks.set(plant, row.colour);
+        } else if (inPicture) { out.by = entry.key; markAt(out, frame, at0, offset, own, metres, heightM, heightPx, row.colour); }
       };
       if (item.pieces && kind.piece?.row.fixed?.at === 'vec3f') {
         for (const piece of item.pieces) {
@@ -143,7 +145,12 @@ export class FlatThings implements OpenWorld {
       } else pin([0, 0, 0]);
       if (row.count) byKind.set(kind.id, row);
     }
-    for (const plant of this.skeletons.draw(out, plants)) marks.get(plant)?.();
+    for (const plant of this.skeletons.draw(out, plants)) {
+      const colour = marks.get(plant), { frame, at, offset, axes, metres, heightM, pxPerM } = plant;
+      if (colour === undefined) continue;
+      out.by = plant.by ?? '';
+      markAt(out, frame, at, offset, axes, metres, heightM, heightM * pxPerM, colour);
+    }
     out.by = '';
     this.standIns(out, camera, now, byKind);
     return count;

@@ -13,7 +13,7 @@ export const LAWS: Readonly<Record<string, readonly Law[]>> = {
   stars: [['colour, place and size', 'src/engine/render/star-life/level.ts', read(() => import('../../engine/render/star-life/level.ts?raw')), 'flat(item, _, out) {']],
   sea: [['light, place and size', 'src/engine/render/web/sea.ts', read(() => import('../../engine/render/web/sea.ts?raw')), 'block(tile: SeaTile, octant: number, space: number)']],
   web: [['colour, place and size', 'src/engine/render/level/web.ts', read(() => import('../../engine/render/level/web.ts?raw')), 'flat(item: WebCell']],
-  things: [['pin colour', 'src/session/things/index.ts', things, 'colour: levelColour('], ['place and size', 'src/session/things/index.ts', things, 'const mark = ('],
+  things: [['pin colour', 'src/session/things/index.ts', things, 'colour: levelColour('], ['place and size', 'src/session/things/index.ts', things, 'function markAt('],
     ['grown lines', 'src/session/skeletons.ts', read(() => import('../skeletons.ts?raw')), 'private one(out']],
 };
 

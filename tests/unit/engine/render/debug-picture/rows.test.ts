@@ -81,3 +81,15 @@ it('has room for a quarter more than it is first asked for, so that a few more m
   rows.reserve(42000);
   expect(rows.allocatedBytes).toBe(allocatedBytes);
 });
+
+it('sends many small changes near each other in few writes', () => {
+  const rows = new FlatRows(8), writes: number[] = [];
+  const queue = recording<GPUQueue>({ writeBuffer(...[, at]: unknown[]) { writes.push(at as number); } });
+  for (let i = 0; i < 100_000; i++) rows.next();
+  rows.upload(queue, {} as GPUBuffer, true);
+  writes.length = 0;
+  for (let i = 0; i < 100_000; i += 10) { rows.words[8 * i] = 1; rows.dirty(8 * i); }
+  rows.dirty(0);
+  rows.upload(queue, {} as GPUBuffer, false);
+  expect(writes).toEqual([0]);
+});

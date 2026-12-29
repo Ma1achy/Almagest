@@ -139,11 +139,18 @@ export function onLand(w: LandWay, t: Moment): { at: Metres3; heading: Radians; 
   return { at: of(h), heading: heading(face), speed: fast / (l.long * w.periodS) };
 }
 
-export function placeAt(p: Place, t: Moment, metres: number): { offset: Vector3; own: [Vector3, Vector3, Vector3] } {
-  const w = p.way;
+interface Standing { readonly offset: Vector3; readonly own: [Vector3, Vector3, Vector3] }
+const still = new WeakMap<Place, Standing>();
+export function placeAt(p: Place, t: Moment, metres: number): Standing {
+  const w = p.way, known = w ? undefined : still.get(p);
+  if (known) return known;
   const each = (f: (v: Vector3) => Vector3): [Vector3, Vector3, Vector3] => [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])];
   const lies = (v: Vector3) => inFrame(p.turn, v);
-  if (!w) return { offset: p.offset, own: each(lies) };
+  if (!w) {
+    const at: Standing = { offset: p.offset, own: each(lies) };
+    still.set(p, at);
+    return at;
+  }
   if (w.way === 'land') {
     const { at, heading: h } = onLand(w, t);
     const c = Math.cos(h);

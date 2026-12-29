@@ -7,10 +7,10 @@ export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
-const ZERO: Vec3 = [0, 0, 0];
+const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
 
-function position(rows: FlatRows, at: number, frame: number, x: number, y: number, z: number, colour: number) {
-  const f = rows.floats, u = rows.words;
+function position(rows: FlatRows, at: number, frame: number, p: ArrayLike<number>, from: number, colour: number) {
+  const f = rows.floats, u = rows.words, x = p[from]!, y = p[from + 1]!, z = p[from + 2]!;
   colour >>>= 0;
   const a = Math.fround(x), b = Math.fround(y), c = Math.fround(z);
   const dx = Math.fround(x - a), dy = Math.fround(y - b), dz = Math.fround(z - c);
@@ -87,7 +87,8 @@ export class FlatScene {
   mark(frame: number, x: number, y: number, z: number, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc, diameterM = 0) {
     const r = this.marks, i = r.next(), f = r.floats;
     if (this.owners) this.own(r, i);
-    const changed = position(r, i, frame, x, y, z, colour);
+    MARK[0] = x; MARK[1] = y; MARK[2] = z;
+    const changed = position(r, i, frame, MARK, 0, colour);
     if (!changed && f[i + 8] === Math.fround(sizePx) && f[i + 9] === Math.fround(leastPx) &&
         r.words[i + 10] === shape && f[i + 11] === Math.fround(diameterM)) return;
     f[i + 8] = sizePx; f[i + 9] = leastPx; r.words[i + 10] = shape; f[i + 11] = diameterM;
@@ -103,7 +104,7 @@ export class FlatScene {
   private vertex(rows: FlatRows, frame: number, p: FlatPoint, colour: number) {
     const i = rows.next();
     if (this.owners) this.own(rows, i);
-    if (position(rows, i, frame, p[0], p[1], p[2], colour)) rows.dirty(i);
+    if (position(rows, i, frame, p, 0, colour)) rows.dirty(i);
   }
 
   line(frame: number, a: FlatPoint, b: FlatPoint, colour: number) {
@@ -124,7 +125,7 @@ export class FlatScene {
     for (let k = 0; k < indices.length; k++) {
       const i = r.next(), o = indices[k]! * stride;
       if (this.owners) this.own(r, i);
-      if (position(r, i, frame, xyz[o]!, xyz[o + 1]!, xyz[o + 2]!, colour)) r.dirty(i);
+      if (position(r, i, frame, xyz, o, colour)) r.dirty(i);
     }
   }
 
@@ -149,7 +150,7 @@ export class FlatScene {
       if (!g) broken('Supply the bitmap font to FlatScene before writing letters');
       const i = r.next(), f = r.floats, u = r.words;
       if (this.owners) this.own(r, i);
-      const changed = position(r, i, frame, p[0], p[1], p[2], colour);
+      const changed = position(r, i, frame, p, 0, colour);
       const size = g.width | (g.height << 8);
       if (changed || f[i + 8] !== Math.fround(xPx) || f[i + 9] !== Math.fround(yPx) || f[i + 10] !== Math.fround(dotPx) ||
           u[i + 11] !== size || u[i + 12] !== g.bits[0] || u[i + 13] !== g.bits[1] || u[i + 14] !== g.bits[2] || u[i + 15] !== g.bits[3]) {
