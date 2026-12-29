@@ -5,7 +5,7 @@ import { faceOf } from '../../src/core/cube';
 import type { Vec3 } from '../../src/core/frames';
 import { TURN_ROOM, type BareRequest } from '../../src/engine/bare-choice';
 import { answer, type CrewCall, type CrewNews } from '../../src/engine/crew';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 import { GROUND_MAP } from '../../src/engine/fields/near';
 import { placing } from '../../src/engine/place';
 import { growing } from '../../src/engine/skeleton';
@@ -20,7 +20,6 @@ import { FlatBodies } from '../../src/session/bare/bodies';
 import { SIDE, type FlatGround } from '../../src/session/bare/ground';
 import { BareSelection } from '../../src/session/bare/selection';
 import { FlatThings } from '../../src/session/bare/things';
-import { OpenWorlds } from '../../src/session/plug/worlds';
 import { eyesAhead } from '../../src/session/flight-ahead';
 import { flightFrame } from '../../src/session/flight-frame';
 import { destination, universeFlight } from '../../src/session/universe-flight';
@@ -98,15 +97,15 @@ it('says how the ground and the things fill in while one comes down, at the flig
     const leg = path.legs[first]!, arrived = leg.last, end = Math.min(path.totalFrames, path.legs.slice(first).find(l => l.stage === 'climb')?.first ?? path.totalFrames);
     const bodies = new FlatBodies(() => {}, () => KIND ? pageMaker(KIND) : pageMaker());
     const placed = new FlatThings(work(), () => {}), marks = placed as unknown as Marks;
-    const world = new BareSelection(bodies, new OpenWorlds({ things: placed })), rows: Record<string, number | string | null>[] = [];
+    const world = new BareSelection(bodies, placed), rows: Record<string, number | string | null>[] = [];
     const steps: number[] = [];
     let sent = true, next = leg.first, doneS: number | null = null, coarse = 0, patchesNow = 0;
     now = 1000 * leg.first / FPS;
     const from = now, wall = performance.now();
     while (now * FPS / 1000 < end + Number(process.env.FILLING_AFTER_S ?? 12) * FPS) {
       const index = Math.min(end, Math.floor(now * FPS / 1000)), eye = flightFrame(route, path.step(index), WIDTH, HEIGHT), { camera, frames, galaxy, bodies: scene } = eye;
-      const request: BareRequest = { address: 'spot', time: scene!.time, camera, frames, bodies: scene!, viewChanged: true, room: TURN_ROOM, ahead: ahead?.(index),
-        ...sent && { font: GLYPHS }, debug: { ...DEBUG, showAxesAndDustBox: false } };
+      const request: BareRequest = { address: 'spot', epoch: 1, time: scene!.time, camera, frames, bodies: scene!, viewChanged: true, empty: true, room: TURN_ROOM, ahead: ahead?.(index),
+        ...sent && { params: galaxy, font: GLYPHS }, debug: { ...DEBUG, showAxesAndDustBox: false } };
       sent = false;
       asideMs = 0;
       const start = performance.now(), selected = world.select(request, { view: path.step(index).view, things: eye.things });

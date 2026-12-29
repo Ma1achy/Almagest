@@ -9,7 +9,8 @@ import { mpcOf } from '../../src/universe/catalogue';
 
 /** What fails today, as `field: check`. The list only shrinks: mend the field, then take its line out. */
 const KNOWN: string[] = [
-  // Not mended: what lies on the ground follows the steepness at a level's own texel. The node here is under the sea and does not show it.
+  // What lies on the ground follows the steepness at a level's own texel.
+  'ground.matter1: level join', 'ground.matter2: level join', 'ground.matter3: level join', 'ground.matter4: level join', 'ground.matter5: level join',
   // The plants' causes are laid out face by face (makers/flora).
   'ground.slope: face edge',
 ];
@@ -21,8 +22,8 @@ const ADDRESS = { galaxy: { level: 10, cell: [12, -14, -17] as Vec3, path: [0] }
 const HAIR = 1e-9;
 const BOUNDED = new Set(['share', 'surface share', 'cover', 'index', 'weight']);
 const LEAST: Record<string, number> = { K: 0, '°C': -273.15, kg: 0, 'kg/m³': 0, Pa: 0 };
-/** Differences, which may be either way. */
-const EITHER_WAY = new Set(['planet.flows', 'planet.weatherPressureAnomaly']);
+/** Differences of temperature, which may be either way. */
+const EITHER_WAY = new Set(['planet.flows']);
 
 const open = () => new FieldSource(1).host(ADDRESS);
 

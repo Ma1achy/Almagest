@@ -3,7 +3,6 @@
  * (shapes from cloud/planet-land-2, planet-surfaces/worlds.ts and height.ts). Nothing here needs a liquid or ice.
  */
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../core/cube';
-import { tape } from '../../../core/tape';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from './craters';
 import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../makers/land/noise';
 import type { Substance } from './spectra';
@@ -16,56 +15,21 @@ import type { V3 } from '../../../core/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from './made';
 import { madeHeights } from './made-page';
 import type { Planet } from '../living/record';
-import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type LivingSheet } from '../living/relief';
-import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../makers/small-bodies/form';
-import { STUFF, type Stuff } from '../../../makers/small-bodies/stuff';
-
-export interface SmallLand { body: SmallBody; stuff: Stuff }
+import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
 /** What a sphere's land is made from; everything else follows. */
-export interface Land { crust?: import('../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number; /** The world's seed in the chain (core/chain.ts), from which its swells, volcanoes and rift come. Left out: those of the first dry world. */ inside?: number; /** Drawn with the grain of its soils close by (close.ts), as every world is whose ground no maker laid by hand (kinds/planet/living/record.ts `landOf`, system.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: kinds/planet/living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind; /** The old ground close by, all over it: whose causes are this world's (strewn.ts). */ strewn?: Strewn; /** What its planet's maps call for grows all over it (makers/flora/sites/grown.ts). */ grown?: boolean; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/makers/ground/isles). Left out: none floats. */ floats?: number; small?: SmallLand }
+export interface Land { crust?: import('../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number; /** The world's seed in the chain (core/chain.ts), from which its swells, volcanoes and rift come. Left out: those of the first dry world. */ inside?: number; /** Drawn with the grain of its soils close by (close.ts), as every world is whose ground no maker laid by hand (kinds/planet/living/record.ts `landOf`, system.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: kinds/planet/living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind; /** The old ground close by, all over it: whose causes are this world's (strewn.ts). */ strewn?: Strewn; /** What its planet's maps call for grows all over it (makers/flora/sites/grown.ts). */ grown?: boolean; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/makers/ground/isles). Left out: none floats. */ floats?: number }
 /** Whether what its maps call for grows all over it. A place made by hand has its land to itself, and what lies round it stays as its picture had it. */
 export const grows = (land: Pick<Land, 'grown' | 'place'> | undefined): boolean => !!land?.grown && !land.place;
-export interface SmallWorldState { body: SmallBody; stuff: Stuff; form: Form; far: (d: V3) => number; fastFar: (d: V3) => number; topM: number; bottomM: number }
-export interface World extends Omit<Land, 'made' | 'inside' | 'small'> { inside: Inside; made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living; small?: SmallWorldState }
-/** Bounds of the height, m: the shell in which a ray looks for the ground. */
-export const TOP_M = 23000, BOTTOM_M = -12000;
-export function endsOf(land: Pick<Land, 'small'> | undefined, radiusM: number): { top: number; bottom: number } {
-  if (!land?.small) return { top: TOP_M, bottom: BOTTOM_M };
-  const f = formOf(land.small.body);
-  const { lowM, highM } = boundsOf(f, radiusM);
-  return { top: highM, bottom: lowM };
-}
-export function unevenOf(land: Pick<Land, 'small'> | undefined, radiusM: number): boolean {
-  if (!land?.small) return false;
-  const { top, bottom } = endsOf(land, radiusM);
-  return Math.max(Math.abs(top), Math.abs(bottom)) > 0.05 * radiusM;
-}
+export interface World extends Omit<Land, 'made' | 'inside'> { inside: Inside; made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
 export function world(land: Land, radiusM: number): World {
-  if (land.small) {
-    const { body, stuff } = land.small;
-    const form = formOf(body);
-    const far = (d: V3) => radiusM * formReach(form, d);
-    const N = 32, W = N + 1, table = new Float64Array(6 * W * W);
-    for (let f = 0, k = 0; f < 6; f++) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++, k++) {
-      table[k] = far(direction(f, 2 * i / N - 1, 2 * j / N - 1));
-    }
-    const fastFar = (d: V3) => {
-      const { face, u, v } = faceOf(d), x = (u + 1) / 2 * N, y = (v + 1) / 2 * N;
-      const i = Math.min(Math.floor(x), N - 1), j = Math.min(Math.floor(y), N - 1), s = x - i, q = y - j, k = (face * W + j) * W + i;
-      return (table[k]! * (1 - s) + table[k + 1]! * s) * (1 - q) + (table[k + W]! * (1 - s) + table[k + W + 1]! * s) * q;
-    };
-    const { lowM, highM } = boundsOf(form, radiusM);
-    const law: CraterLaw = { g: Math.max(land.gravity, 1e-5), mars: false, wear: 0.6, dmin: 0 };
-    return settled({ ...land, made: undefined, radiusM, law, inside: FIRST, low: FIRST.low, basins: [], weathered: weathered(climateOf(land)), small: { body, stuff, form, far, fastFar, topM: highM, bottomM: lowM } });
-  }
   if (land.made) return { ...land, radiusM, made: madeWorld(land.made, radiusM, land.seed) } as unknown as World;
   if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } } as unknown as World);
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
   const inside = land.inside === undefined ? FIRST : insideOf(land.inside, land.gravity);
   // What digs the widest basins ran out early, on every body we know: none is younger than 3.7 billion years.
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
-  return settled({ ...land, made: undefined, small: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(climateOf(land)) });
+  return settled({ ...land, made: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(climateOf(land)) });
 }
 /** With the place made by hand, if there is one. */
 function settled(w: World): World {
@@ -73,6 +37,8 @@ function settled(w: World): World {
   if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
 }
+/** Bounds of the height, m: the shell in which a ray looks for the ground. */
+export const TOP_M = 23000, BOTTOM_M = -12000;
 
 /** What varies over tens of km and more. */
 const M = { h: 0, relief: 1, age: 2, sand: 3, rift: 4, low: 5 }, FIELDS = 6;
@@ -89,19 +55,18 @@ const warp = (d: V3, f: number, a: number, s: number): V3 => {
 
 function macro(w: World, d: V3, o: Float64Array, i: number): void {
   const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
-  const small = Math.min(1, w.radiusM / 2.5e5);
   const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);           // old highlands and young lowlands
-  let h = (mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01)) * small;
+  let h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01);
   let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
   let bulge = 0;
-  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b * small; bulge = Math.max(bulge, b); }
+  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b; bulge = Math.max(bulge, b); }
   age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
   for (const v of w.inside.shields) {
     const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
     if (t > 1.25) continue;
     // The foot runs out into the plain: no edge in the height.
     const up = 0.5 * (1 - t + Math.sqrt((1 - t) ** 2 + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * up ** 0.85, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
-    h += (Math.min(cone, v.height * 0.86 ** 0.85) - pit) * small; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
+    h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
   }
   // A great rift, running away from the swell along a gentle arc.
   let cut = 0; const r = w.inside.rift;
@@ -109,7 +74,7 @@ function macro(w: World, d: V3, o: Float64Array, i: number): void {
     const along = Math.atan2(dot(d, r.ahead), dot(d, r.from)), off = Math.asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
     const half = r.wide * smooth(r.begins, r.begins + 0.25, along) * smooth(r.ends, r.closes, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
     cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
-    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along) * small; age = mix(age, exposure(0.7), cut);
+    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along); age = mix(age, exposure(0.7), cut);
     relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
   }
   o[i] = h; o[i + M.relief] = relief; o[i + M.age] = age; o[i + M.rift] = cut; o[i + M.low] = low;
@@ -169,7 +134,7 @@ function cratersRound(w: World, texel: number, c: V3, r: number): Round {
 const rounds = new WeakMap<World, Round>();
 /** Gathers once for many small sheets in a rectangle of nodes: they are the same as each by itself. */
 export function gatherFor(w: World, face: number, level: number, x0: number, y0: number, wide: number): void {
-  if (w.made || w.living || w.small) return;
+  if (w.made || w.living) return;
   const R = w.radiusM, at = (x: number, y: number) => scale(direction(face, nodeAt(level, x), nodeAt(level, y)), R), c = at(x0 + wide / 2, y0 + wide / 2);
   const r = 1.02 * Math.max(...[[0, 0], [wide, 0], [0, wide], [wide, wide]].map(([a, b]) => len(add(at(x0 + a!, y0 + b!), scale(c, -1)))));
   rounds.set(w, cratersRound(w, texelM(R, level), c, r));
@@ -187,14 +152,8 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h, (s as Partial<LivingSheet>).water);
   return s;
 }
-export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
-  if (!w.living || w.made || w.strewn || w.placed || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
-  const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
-  return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
-}
 /** Without what was put there by hand. */
 function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  if (w.small) return smallSheet(w, w.small, face, level, x0, y0, nx, ny);
   if (w.made) return madeHeights(w.made, face, level, x0, y0, nx, ny);
   if (w.living) return livingSheet(w.living, face, level, x0, y0, nx, ny);
   const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
@@ -226,8 +185,6 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
     if (u < 0.55 * len(blows)) tails.push({ k, to, side: cross(c, to), long: 3 + (WAKE - 3) * u / 0.55 });
   }
   tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
-  // The height after each stage, while the recorder runs.
-  const broadly = tape && new Float64Array(n), cratered = tape && new Float64Array(n);
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
     const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
@@ -238,9 +195,7 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
         const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
         if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, age);
       }
-      if (broadly) { broadly[i] = out.m[o]!; cratered![i] = out.m[o]! + g.h; }
-      const small = Math.min(1, R / 2.5e5);
-      out.h[i] = out.m[o]! + g.h + (ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01)) * small;
+      out.h[i] = out.m[o]! + g.h + ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01);
       out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
       out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = g.rubble;
       let clear = 1, dry = 1;
@@ -255,12 +210,6 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
       }
       out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
-  }
-  if (tape) {
-    const rough = (values: Float64Array) => ({ kind: 'height' as const, width: nx, height: ny, values });
-    tape.step('plates: highlands, swells, rift', { inside: w.inside }, { height: broadly }, rough(broadly!));
-    tape.step('craters', { gathered: craters.length, oldestGyr: w.oldestGyr, law: w.law }, { height: cratered }, rough(cratered!));
-    tape.step('wear: ridges, fine relief and wind', { tails: tails.length }, { height: out.h, sand: out.held, wake: out.wake }, rough(out.h.slice()));
   }
   return out;
 }
@@ -285,68 +234,9 @@ const LIES = new Float64Array(4);
 /** Share of a normal distribution below x. */
 const below = (x: number) => 1 / (1 + Math.exp(-1.7 * x));
 
-function smallSheet(w: World, s: SmallWorldState, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  const n = nx * ny, R = w.radiusM, texel = texelM(R, level);
-  const out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
-  const at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
-  const surfAt = (x: number, y: number) => { const d = at(x, y); return scale(d, s.far(d)); };
-  const mid = surfAt(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2);
-  let rad = texel;
-  for (const [dx, dy] of [[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]]) {
-    rad = Math.max(rad, len(add(surfAt(x0 + dx!, y0 + dy!), scale(mid, -1))));
-  }
-  const oldest = exposure(Math.min(4.1, s.body.ageGyr));
-  const craters: Crater[] = [];
-  const maxD = 0.25 * R;
-  if (2 * texel < maxD) {
-    gather(mid, rad * 1.15, R, oldest, w.law, w.seed + 901, Math.max(2 * texel, 0.05), craters, REACH, s.fastFar);
-    for (let i = craters.length - 1; i >= 0; i--) if (2 * craters[i]!.R > maxD) craters.splice(i, 1);
-    craters.sort((a, b) => b.R - a.R || a.id - b.id);
-  }
-  const roughScale = Math.min(R * 0.015, Math.max(0.25, R * 0.008 * (0.4 + s.form.blocks)));
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y), r0 = s.far(d), p = scale(d, r0);
-    lost.v = 0;
-    const g: Ground = { h: 0, n1: oldest, fresh: 0, rubble: 0, cover: [] };
-    for (const k of craters) {
-      const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
-      if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, oldest);
-    }
-    const fine = fbm(p, Math.max(R * 0.08, 2), roughScale, 0.78, texel, w.seed + 130, 0.01);
-    const baseH = r0 - R;
-    out.m[o] = baseH;
-    out.m[o + M.relief] = 0.4 + s.form.blocks;
-    out.m[o + M.age] = oldest;
-    out.h[i] = Math.max(baseH + g.h + fine, -0.95 * R);
-    out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
-    out.age[i] = g.n1;
-    out.fresh[i] = sat(g.fresh);
-    out.rubble[i] = sat(Math.max(g.rubble, s.form.blocks));
-  }
-  return out;
-}
-
 /** What lies at a place, from where it is in space, which way and how steeply the ground rises there and what has happened to it. */
 export function matter(w: World, d: V3, s: Sheet, i: number, rise: V3, texel: number, out: Matter): void {
   if (w.living) return livingMatter(w.living, d, s as LivingSheet, i, rise, texel, out);
-  if (w.small) {
-    const tan = len(rise), fresh = sat(0.75 * s.fresh[i]!), rubble = s.rubble[i]!;
-    const steepRock = smooth(0.45, 0.9, tan);
-    const bare = sat(Math.max(steepRock, fresh, 0.25 * rubble));
-    const dark = 1 - STUFF[w.small.stuff].albedo;
-    const q = out.share;
-    q.fill(0);
-    q[0] = bare * (0.65 + 0.35 * dark);
-    q[1] = bare * (0.35 - 0.35 * dark);
-    q[2] = (1 - bare) * (0.35 + 0.35 * (1 - dark));
-    q[3] = (1 - bare) * 0.25 * dark;
-    q[4] = Math.max(0, 1 - q[0] - q[1] - q[2] - q[3]);
-    out.loose = sat(1 - bare);
-    const k = clamp(w.small.form.blocks * (1 - 0.4 * steepRock) + 0.2 * fresh, 0.01, 0.55);
-    const over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
-    out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
-    return;
-  }
   const o = i * FIELDS, m = s.m, h = s.h[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM), tan = len(rise), blows = wind(d, seed), rubble = s.rubble[i]!;
   // Rock shows where the ground is steeper than dust can lie, 30 degrees or so: the share of the slopes in the texel that are.
   const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), wall = below((tan - 0.5) / spread), rift = m[o + M.rift]!, low = m[o + M.low]!, fresh = 0.75 * s.fresh[i]!;
@@ -375,13 +265,4 @@ export function matter(w: World, d: V3, s: Sheet, i: number, rise: V3, texel: nu
   // Counts from landers, Golombek and Rapp 1997: ground under rocks wider than D is k exp(-(1.79 + 0.152 / k) D). k grows about young craters and under walls.
   const k = clamp(0.045 * Math.exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
   out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
-}
-
-export function heightsOf(w: World, radiusM: number): (d: V3, cellM: number) => number {
-  const kept = new Map<string, Float64Array>(), side = CELLS + 1;
-  return (d, cellM) => {
-    const level = Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / cellM))), n = CELLS / 2 * 2 ** level, { face, u, v } = faceOf(d), x = Math.min((u + 1) * n, 2 * n - 1e-6), y = Math.min((v + 1) * n, 2 * n - 1e-6), i = Math.floor(x / CELLS), j = Math.floor(y / CELLS), key = `${level}/${face}/${i}/${j}`;
-    let h = kept.get(key); if (!h) kept.set(key, h = sheet(w, face, level, i * CELLS, j * CELLS, side, side).h as Float64Array);
-    const p = Math.floor(x) - i * CELLS, q = Math.floor(y) - j * CELLS, a = x - Math.floor(x), b = y - Math.floor(y), o = q * side + p; return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
-  };
 }

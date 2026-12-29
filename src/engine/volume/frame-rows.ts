@@ -1,6 +1,5 @@
 /** Rows of a frame: what its bands see of each galaxy, and the infrared and nebula tables of its filters. */
-import { DIR_BLOCKS, DIR_ROWS, dustIrTable } from './dust-ir';
-import { DUST_Q_PAH_DEFAULT, dustIrFluxScale } from './dust-power';
+import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtFrameRow, VtFrameRows, VtSysRows } from './layout';
 import { KPC, TAU_V_PER_H } from '../../core/spectrum-domain';
 import { hiiFrameRow } from '../../kinds/nebula/hii-gpu';

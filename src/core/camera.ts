@@ -1,6 +1,6 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
-import { CAMERA } from './camera-defaults';
+import { CAMERA } from '../engine/config';
 import { above, onGround } from './ground-contact';
 import { at, convert, convertVector, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
@@ -77,7 +77,7 @@ export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
-  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; top?: number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
+  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
   /** Small things with a frame of their own in `known`: the way to them from a place in it, in its units, which the flying speed follows too, and how near an eye comes to their face. */
   near?: readonly { frame: Frame; way: (p: [number, number, number]) => number; least: number }[];
 }

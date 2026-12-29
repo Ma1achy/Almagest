@@ -1,11 +1,8 @@
-import { UniverseChanges } from '../../src/names/changes';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../src/app/bench/places';
-import { resolveStar } from '../../src/search/far';
+import { resolveStar } from '../../src/app/bench/resolve-star';
 import { defaultCamera } from '../../src/core/camera';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
-import { universeFrame } from '../../src/core/frames';
-import { WebTree } from '../../src/engine/web-tree';
+import { DEBUG, PRESETS } from '../../src/engine/config';
 import { workerCrew } from '../../src/engine/crew';
 import { SCREEN } from '../../src/engine/flat-scene';
 import { Jobs } from '../../src/engine/jobs';
@@ -20,17 +17,14 @@ import { world as landWorld, type Land } from '../../src/kinds/planet/land/relie
 import type { PageName } from '../../src/kinds/planet/land/table';
 import { FlatBodies } from '../../src/session/bare/bodies';
 import { FieldViews } from '../../src/session/bare/field-view';
-import { OpenGalaxies } from '../../src/session/bare/galaxies';
-import { OpenUniverse } from '../../src/session/bare/universe';
-import { galaxyIn } from '../../src/session/galaxy-frame';
 import { BareSelection } from '../../src/session/bare/selection';
 import type { BareSession } from '../../src/session/bare/session';
 import { BareTravel } from '../../src/session/bare/travel';
-import { LEAST } from '../../src/universe/hosts';
 import { wordOf } from '../../src/universe/address';
-import { keyOf, NOW, openCatalogue } from '../../src/universe/catalogue';
+import { keyOf, openCatalogue } from '../../src/universe/catalogue';
 import { UniverseClock } from '../../src/universe/clock';
 import { NONE } from '../../src/universe/common';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { fieldCommand } from '../../src/ui/commands-fields';
 import { GLYPHS } from '../../src/ui/dots';
 
@@ -60,7 +54,7 @@ it('answers the console and the command line by one verb', () => {
 });
 
 const place = findPlace('ground');
-const sky = openCatalogue({ seed: place.seed }), star = resolveStar(place, sky, NONE)!;
+const star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
 const address = keyOf(place.where.galaxy);
 
 function world(asked: FieldRequest[], failures: string[] = []) {
@@ -68,11 +62,8 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   record.set(star.at);
   new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
-  const { frame: scene, params, record: { place: stands } } = galaxyIn(sky, universeFrame(), place.where.galaxy), tree = new WebTree([...stands.cell]);
-  sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
-  const galaxies = new OpenGalaxies(sky, universeFrame());
-  const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
-    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
+  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address,
+    flightFrames: () => flightFrames(1), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
   const service = fieldService();
@@ -83,18 +74,16 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   }, () => {});
   const maker = { stop() {}, ask: ({ land, radiusM, face, level, i, j }: PageName & { land: Land; radiusM: number }, done: (page: Page) => void) =>
     queueMicrotask(() => done(makePage(landWorld(land, radiusM), face, level, i, j))) };
-  const selection = new BareSelection(new FlatBodies(() => {}, () => maker as unknown as PageMaker<Page>), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
+  const selection = new BareSelection(new FlatBodies(() => {}, () => maker as unknown as PageMaker<Page>), undefined, views);
   let first = true, sent: unknown;
   const frame = (text: string | undefined, bodies = false) => {
-    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? chooseFields(text) : undefined },
-      address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
-      ...first && { font: GLYPHS } };
+    const data = { epoch: 0, camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? chooseFields(text) : undefined },
+      address, time: session.clock.now, empty: false, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
+      ...first && { params: PRESETS.spiral, font: GLYPHS } };
     first = false;
     // As the page does: the bodies go only when they change.
     if (bodies) sent = trip.stars.scene;
-    let { result } = selection.answer(data);
-    while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, font: undefined }));
-    return result;
+    return selection.answer(data).result;
   };
   /** Frames until every page asked for has come. */
   const settle = async (text: string, bodies = false) => {

@@ -52,7 +52,7 @@ export function fit(text: string, most: number): string {
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** A small picture shown in the field, itself drawn in dots. */
-export interface Inset extends Box { image: CanvasImageSource; /** Only so much of it, from the top. */ part?: number; from?: number; to?: number; fine?: boolean }
+export interface Inset extends Box { image: CanvasImageSource; /** Only so much of it, from the top. */ part?: number }
 
 export class Dots {
   data: Uint32Array<ArrayBuffer>;
@@ -60,7 +60,6 @@ export class Dots {
   spanW: number;
   spanH: number;
   edgeText = false;
-  /** Set by a tool that wants to read what is written: each text with the dot it begins at. */ written?: { text: string; x: number; y: number }[];
   /** The scene is drawn on something pale. */ pale = false;
   /** First and last lit dot of each row. */
   private from: Int32Array;
@@ -134,7 +133,6 @@ export class Dots {
   icon(name: Icon, x: number, y: number, c = WHITE) { this.rows(ICONS[name], x, y, c); }
   /** `y` is the top of the capitals. Returns where the next text may begin. */
   text(text: string, x: number, y: number, c = WHITE, k = 1): number {
-    this.written?.push({ text, x: x + measure(text) * k / 2, y: y + 3 * k });
     for (const s of signs(text)) {
       if (s === ' ') { x += 4 * k; continue; }
       const g = GLYPHS[s]!;

@@ -73,10 +73,3 @@ export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'h
   }
   return { items: kept.sort(near), small, over };
 }
-
-export const unit = (x: number) => Math.min(Math.max(x, 0), 1);
-export function asPoint(s: Seen, focalPx: number): number {
-  if (!s.entry.kind.point) return 0;
-  const x = unit((POINT_PX.point - s.entry.reachM * focalPx / Math.max(s.originM, 1e-9)) / (POINT_PX.point - POINT_PX.mesh));
-  return x * x * (3 - 2 * x);
-}

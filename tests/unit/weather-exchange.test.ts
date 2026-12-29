@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { freeRetired } from '../../src/engine/gpu/retired';
 import { takeTurn, turnFree } from '../../src/engine/gpu/turns';
-import { mapBytes, WeatherLayer } from '../../src/kinds/weather/layer';
-import type { Eye } from '../../src/engine/body/weather-view';
+import { mapBytes, WeatherLayer, type Eye } from '../../src/kinds/weather/layer';
 import { placed, shareFor } from '../../src/kinds/weather/place';
 import { skyWords, marchWords, WIDE_WORD } from '../../src/kinds/weather/march/sky';
 import { ROOM } from '../../src/kinds/weather/columns/maps';

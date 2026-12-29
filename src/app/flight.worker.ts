@@ -25,7 +25,7 @@ async function answer(data: FlightRequest) {
   if ('fps' in data) {
     const { live } = data;
     const film = await prepareFlight(openCatalogue(), data.width, data.height, data.fps, 'Bare worker', now,
-      progress => { if (live) send({ progress }); });
+      undefined, progress => { if (live) send({ progress }); });
     scene = new FlightScene(film, film.webSpace, data.font, live);
     send({ last: film.last, route: film.route });
     return;

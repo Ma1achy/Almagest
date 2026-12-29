@@ -1,4 +1,3 @@
-import { two } from './det';
 import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, checkTile, compareAddress, keyOf } from './rows';
@@ -11,21 +10,20 @@ export { addressRow, keyOf } from './rows';
 // lie in the region asked about. So a far view needs the coarse levels alone.
 import { judgeOf, SkyMean, Z_STOP, type Judge } from './sky-mean';
 import type { Name } from './census/chance';
-import { expansion, FURTHEST_GYR, HUBBLE_GYR } from './census/cosmos';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
 import { type Galaxy, type Path } from './census/galaxy';
 import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
-import { COSMOLOGY, ETA_NOW, etaOf, growth, growth2, radiusOf, snap, zAtAge, zOfEta } from './cosmology';
-import { COARSEST, sample, spacing, TIDE } from './field';
+import { COSMOLOGY, ETA_NOW, etaOf, growth, growth2, radiusOf, snap, zOfEta } from './cosmology';
+import { COARSEST, spacing, TIDE } from './field';
 import { squeeze, type PullTile } from './squeeze';
 import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from './interface';
 import { atLimit as fadeOf } from './units';
 import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from './light';
-import { family, memberAt, momentAt, orbit, type Member, type Moment } from './members';
+import { family, memberAt, momentAt, orbit, T_NOW, type Member, type Moment } from './members';
 import { release } from './kernels';
 import { massOfRung } from './peaks';
-import { standShares, standsPerOctant, tileMpc } from './stands';
 import { FINEST, Web } from './web';
 
 const PC = 1e6;
@@ -44,7 +42,7 @@ const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? ma
 const moments = new Map<number, Moment>();
 function momentOf(eta: number): Moment {
   let m = moments.get(eta);
-  if (!m) { if (moments.size > 4000) moments.clear(); moments.set(eta, m = momentAt(zOfEta(eta))); }
+  if (!m) { if (moments.size > 4000) moments.clear(); moments.set(eta, m = momentAt(Math.max(0, zOfEta(eta)))); }
   return m;
 }
 
@@ -192,7 +190,7 @@ export class Sky implements Catalogue {
   private addressOf(t: HostTile, i: number, slots: number[]): Address { return { level: t.level, cell: [t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!], path: [t.slot[i]!, ...slots] }; }
   private velocity(t: HostTile, i: number, m: Moment): Vec3 {
     // dx/dt of the two pulls: comoving km/s times a
-    const z2 = m.z >= 0 ? Math.max(0, m.z - 0.01) : Math.max(-0.99, m.z - 0.01), z1 = m.z + 0.01, dt = (momentAt(z2).t - momentAt(z1).t), k = m.a * 977.792 / dt, d1 = growth(z2) - growth(z1), d2 = growth2(z2) - growth2(z1);
+    const z2 = Math.max(0, m.z - 0.01), z1 = m.z + 0.01, dt = (momentAt(z2).t - momentAt(z1).t), k = m.a * 977.792 / dt, d1 = growth(z2) - growth(z1), d2 = growth2(z2) - growth2(z1);
     return [0, 1, 2].map(a => k * (t.pull[3 * i + a]! * d1 + t.pull2[3 * i + a]! * d2)) as Vec3;
   }
   /** Members of host i down to halo mass `least`, with their light. Kept until its time changes. */
@@ -407,38 +405,6 @@ export class Sky implements Catalogue {
     const rows = this.candidates(g, null, {}, least, true, 0, cell);
     if (!cell) return this.finish(rows, g, null);
   }
-  tileRows({ level, cell }: LatticeCell): FarEntries {
-    this.trim();
-    const x: Vec3 = [0, 0, 0], found: Found[] = [], made = this.web.made;
-    const least = webFloor(level), below = level > COARSEST ? webFloor(level - 1) : Infinity;
-    for (let from = COARSEST; from <= level; from++) {
-      const down = 2 ** (level - from), t = this.hosts(from, cell.map(c => Math.floor(c / down)) as Vec3);
-      for (let i = 0; i < t.count; i++) {
-        if (10 ** t.logM[i]! < least) break;
-        if (cell.some((c, a) => Math.floor(t.lattice[3 * i + a]! * down / TILE) !== c)) continue;
-        const m = this.seen(t, i, NOW, x);
-        if (!m) continue;
-        const eta = snapOf(m);
-        for (const l of this.light(t, i, m, eta, least)) {
-          if (l.halo < least || from < level && l.halo >= below) continue;
-          found.push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0, order: 0 });
-        }
-      }
-    }
-    if (this.web.made > made) release();
-    return this.finish(found, { from: [0, 0, 0], axis: [0, 0, 1], cos: -1, near: 0, far: Infinity, clock: NOW, aCam: 1 }, null);
-  }
-  tileStands({ level, cell }: LatticeCell): Float32Array<ArrayBuffer> {
-    const each = standsPerOctant(level), out = new Float32Array(24 * each), law = level >= FINEST;
-    if (!each) return out;
-    const down = two(Math.max(0, level - FINEST)), k = this.web.knot(Math.min(level, FINEST), cell.map(c => Math.floor(c / down)) as Vec3);
-    const field = law ? k.calm : k.total, cells = TILE / down / (law ? 2 : 1), wide = tileMpc(level);
-    for (let octant = 0, at = 0; octant < 8; octant++) for (let n = 0; n < each; n++, at += 3) {
-      const share = standShares(this.seed, { level, cell }, octant, n), [x, y, z] = share.map((v, a) => (v + cell[a]!) * cells) as Vec3;
-      for (let a = 0; a < 3; a++) out[at + a] = share[a]! * wide + sample(field, a + 1, x, y, z);
-    }
-    return out;
-  }
   async within(at: Place, radius: number, clock: Clock, leastHalo?: number) { return this.around(at, radius, clock, leastHalo); }
   async *ahead(path: Cone[], max = Infinity): AsyncGenerator<FarEntries & { leg: number }> {
     const had = new Set<string>();
@@ -456,7 +422,6 @@ export class Sky implements Catalogue {
     for (let i = 0; i < t.count; i++) if (t.slot[i] === at.path[0] && t.lattice[3 * i] === at.cell[0] && t.lattice[3 * i + 1] === at.cell[1] && t.lattice[3 * i + 2] === at.cell[2]) return { t, i };
     return null;
   }
-  kinAt(at: Address): { name: Name; path: Path } | null { const h = this.hostAt(at); return h && { name: this.nameOf(h.t, h.i), path: this.pathOf(h.t, h.i) }; }
   recordNow(at: Address, eta: number, follow = false): GalaxyRecord {
     const h = this.hostAt(at);
     if (!h) throw new RangeError('No halo at that address');
@@ -487,9 +452,9 @@ export class Sky implements Catalogue {
     if (mine.length) best = all.find(q => q.slots.join() === key);
     else for (const q of all) if (q.slots.length === 1 && q.from!.ratio > 0.05 && (!best || q.from!.merges < best.from!.merges)) { best = q; other = q.slots; }
     if (!best?.from) return null;
-    const a = best.from, span = Math.min(a.merges) - m.t, orbitNow = new Float32Array(96);
+    const a = best.from, span = Math.min(a.merges, T_NOW) - m.t, orbitNow = new Float32Array(96);
     for (let i = 0; i < 32; i++) { const t = m.t + span * i / 31, z = zAtAge(t); orbitNow.set(orbit(a, best.into!, { ...momentAt(z), t }), 3 * i); }
-    return { other: { ...at, path: [at.path[0]!, ...other] }, ratio: a.ratio, etaMerge: a.merges > FURTHEST_GYR ? Infinity : etaOf(zAtAge(a.merges)), orbit: orbitNow };
+    return { other: { ...at, path: [at.path[0]!, ...other] }, ratio: a.ratio, etaMerge: a.merges > T_NOW ? Infinity : etaOf(zAtAge(a.merges)), orbit: orbitNow };
   }
   async locate(name: Name, hint?: LatticeCell): Promise<Address | null> {
     const look = (t: HostTile): Address | null => {
@@ -610,17 +575,10 @@ export class Sky implements Catalogue {
   forget(all = false) { this.last = undefined; this.web.forget(); this.families.clear(); this.litBytes = 0; if (all) { this.tiles.clear(); this.hostBytes = 0; } }
 }
 
-// source: hosts.ts, level 9's peaks begin at 2.6e12 Suns, each coarser level at 8 times that; below, the law's least masses
-export const webFloor = (level: number) => level <= FINEST ? 2.6e12 * 8 ** (FINEST - level) : LEAST[level - FINEST - 1]!;
-export function webTileOf({ level: from, cell }: Pick<Address, 'level' | 'cell'>, haloMassSun: number): LatticeCell {
-  let level = from;
-  while (level < DEEPEST && haloMassSun < webFloor(level)) level++;
-  return { level, cell: cell.map(c => Math.floor(c * 2 ** (level - from) / TILE)) as Vec3 };
-}
-
 const growths = new WeakMap<Moment, number>();
 const growth2At = (m: Moment) => { let v = growths.get(m); if (v === undefined) growths.set(m, v = growth2(m.z)); return v; };
 const etas = new WeakMap<Moment, number>();
 const snapOf = (m: Moment) => { let v = etas.get(m); if (v === undefined) etas.set(m, v = snap(etaOf(m.z))); return v; };
+function zAtAge(t: number) { let a = 0, b = 60; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (momentAt(m).t > t) a = m; else b = m; } return (a + b) / 2; }
 export const openCatalogue = (o: Options = {}) => new Sky(o);
 export { lightAt };

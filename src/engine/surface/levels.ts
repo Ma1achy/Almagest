@@ -1,8 +1,7 @@
 import { ERROR_PX, inPixels, wanted } from '../choose';
 import type { Seen } from '../items';
 import { projectView, type LevelAnswer, type LevelMark, type Screen } from '../level';
-import { NEAR_M, cornersOf, parts } from './draws';
-import type { Draw } from './draw';
+import { NEAR_M, cornersOf, parts, type Draw } from './draws';
 import { POINT, type Far } from './points';
 
 export function thingLevel(s: Seen, level: number, focalPx: number, allowedPx: number, corners: number): LevelAnswer {

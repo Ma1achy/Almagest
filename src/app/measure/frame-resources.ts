@@ -1,7 +1,9 @@
-import type { FrameReport, Resource, Repeated } from './frame-report';
 import { textureBytes } from '../../engine/gpu/memory-tracker';
-import type { FrameRecord, PassRecord } from './frame-record';
+import type { FrameRecord, PassRecord } from './tap';
+
+interface Resource { name: string; bytes: number; format: string; size: number[] }
 interface Upload { offset: number; bytes: Uint8Array }
+interface Repeated { name: string; offset: number; bytes: number }
 export class FrameResources {
   private restore: (() => void)[] = [];
   remove() { for (const undo of this.restore.splice(0)) undo(); }
@@ -75,7 +77,7 @@ export class FrameResources {
     this.now.set(buffer, [...writes.filter(w => !overlaps(w)), { offset, bytes: values.slice() }]);
   }
 
-  report(frame: FrameRecord): FrameReport {
+  report(frame: FrameRecord) {
     const passes = frame.passes.map(p => {
       const seen = this.bound.get(p), resources = [...seen ?? []].filter((r): r is Resource => !!r);
       return { name: p.name, pipelines: p.pipelines, dispatches: p.dispatches, draws: p.draws, resources,

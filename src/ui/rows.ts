@@ -1,7 +1,7 @@
 /** A list's lines, and how one of the engine's controls becomes a line. */
 import type { Where } from '../names/where';
 import type { Control, Value } from './schema';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import * as say from './say';
 
 /** A galaxy as its scene has it (makers/galaxy/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
@@ -27,9 +27,8 @@ export interface Row {
   picture?: Picture;
   /** A word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
   /** How large or high it is: on the bottom line while it is lit. */ size?: string;
-  group?: string; differs?: string;
   /** Said to those who hear the page. */ says?: string;
-  /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; /** What Right does, where the line cannot be turned. */ right?: [name: string, go: () => void]; spot?: [lat: number, lon: number];
+  /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; /** What Right does, where the line cannot be turned. */ right?: [name: string, go: () => void]; spot?: [lat: number, lon: number]; /** Comes down on `spot` at once: for where a place is typed or pressed on a map of the world, not chosen in Find. */ land?: () => void;
   /** While several are chosen: whether this one is. */ chosen?: boolean;
   /** How many lights a telescope tells apart: a strip of their colours. */ bands?: number;
   /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;

@@ -1,5 +1,5 @@
 /** What a giant sends out by itself besides warmth: its aurora, one long exposure of its lightning (bands.py `night` of cloud/planet-giants), and the air it loses to its star (beyond.py `tail_light`). */
-import type { Bands } from '../../../core/bands';
+import type { Bands } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { radiance } from '../../../core/planck';
 import { Dice } from './dice';

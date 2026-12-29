@@ -1,6 +1,6 @@
 /** The dark world of dense air (cloud/rock-world, rock-draw): its places, as their pictures had them, by their own maker in Rust (old/rock-world/core), as laid scenes. Only where its record allows it and the switch for imagined life is on (makers/alien/old/rock-world/world.ts, `livesHere`). */
 import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, V3 } from '../craft/laid/scene';
-import type { Lamp } from '../../core/lamp';
+import type { Lamp } from '../../engine/surface/lamps';
 import { wasmCore } from '../../core/wasm';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; stand(name: number, fine: number): number; land(name: number): void; high(x: number, y: number, fine: number): number; moves(frames: number, fps: number): number; tone(x: number, y: number, z: number, gx: number, gy: number, fine: number): void }

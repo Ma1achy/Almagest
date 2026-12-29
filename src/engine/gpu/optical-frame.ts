@@ -1,5 +1,5 @@
 import { cameraViewKey, type CameraState } from '../../core/camera';
-import type { FrameTelemetry } from '../frame-telemetry';
+import type { FrameTelemetry } from '../renderer';
 
 export function opticalView(camera: CameraState, obs: { freezeDetectorNoise?: boolean; shaderDebugMode?: number }, share: number, time?: bigint, epoch?: number, flashS?: number | null,
   written: (settings: object) => string = JSON.stringify) {
