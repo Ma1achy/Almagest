@@ -2,8 +2,7 @@
  * The one buffer that every kind's rows, pieces and made meshes lie in. A copy is kept here, so that it can grow, and be made again after the device was
  * lost, without asking anybody. Sizes are in words of 32 bits.
  */
-/** As much as every graphics card binds at once. It grows only as things ask. */
-export const POOL_MOST_WORDS = 32 * 2 ** 20;   // 128 MB
+export const POOL_MOST_WORDS = 32 * 2 ** 18;   // 32 MB
 const FIRST_WORDS = 2 ** 18, GAP = 4096;
 
 /** Free places by first fit. */
@@ -40,7 +39,7 @@ export class Pool {
   private dirty: { from: number; to: number }[] = [];
 
   /** `kept`: words at the front that nobody may take. */
-  constructor(private readonly device: GPUDevice, kept: number, private most = POOL_MOST_WORDS) {
+  constructor(private readonly device: GPUDevice, kept: number, private readonly most = POOL_MOST_WORDS) {
     const size = Math.max(FIRST_WORDS, 2 ** Math.ceil(Math.log2(kept + 1)));
     this.words = new Uint32Array(Math.min(size, most));
     this.room = new Room(kept, this.words.length);
@@ -56,8 +55,6 @@ export class Pool {
     }
     return at;
   }
-  /** How large it may grow. What it has already it keeps. */
-  allow(words: number): void { this.most = Math.max(words, this.words.length); }
   give(at: number, words: number): void { this.room.give(at, words); }
   /** These words were changed. */
   touch(at: number, words: number): void {
@@ -79,7 +76,5 @@ export class Pool {
   }
   get usedWords(): number { return this.words.length - this.room.left; }
   get mostWords(): number { return this.most; }
-  /** Of all it may ever have. */
-  get freeWords(): number { return this.most - this.usedWords; }
   destroy(): void { this.buffer?.destroy(); this.buffer = null; }
 }

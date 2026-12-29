@@ -1,16 +1,16 @@
-import { KAPPA_D } from '../../src/makers/galaxy/physics/gas/metallicity';
-import { emitFractalDustSubsystem } from '../../src/makers/galaxy/subsystems/fractal-dust';
-import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
-import { MIN_VOLUME_SIGMA } from '../../src/core/dynamics-units';
-import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/makers/galaxy/procedural';
-import { catalogueMetrics } from '../../tools/dust/dust-metrics';
-import { columnArea } from '../../src/makers/galaxy/physics/dust-budget';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, SplatArchetype, metaArchetype } from '../../src/makers/galaxy/types';
+import { KAPPA_D } from '../../src/photometric/physics/gas/metallicity';
+import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
+import { MIN_VOLUME_SIGMA } from '../../src/photometric/physics/units';
+import { expect, it, vi } from 'vitest';
+import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/photometric/procedural';
+import { catalogueMetrics } from '../../src/photometric/dust-metrics';
+import { columnArea } from '../../src/photometric/physics/dust-budget';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, SplatArchetype, metaArchetype } from '../../src/photometric/types';
 
-vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true,
+vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: true,
 }));
 
 // Isolate cascade 0 with the local camera volume outside the galaxy.
@@ -72,9 +72,6 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
   expect(Math.abs(recovered - 1)).toBeLessThan(.02);
 });
 
-// These tests calculate for most of a minute without a pause. The runner waits 60 s for an answer from this thread: let it answer between them.
-afterEach(() => new Promise<void>(done => { setTimeout(done, 20); }));
-
 it('replays every packed dust and stellar byte', () => {
   const draw = () => Buffer.from(generateProceduralSplats(PRESETS.spiral).splats.buffer);
   expect(draw().equals(draw())).toBe(true);
@@ -133,8 +130,8 @@ it.each([PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps])(
     expect(scene.galaxies.reduce((t, g) => t + g.spec.params.intrinsicLum1e6LsunR, 0)).toBeCloseTo(p.intrinsicLum1e6LsunR, 6);
   });
 
-import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { galaxyScale } from '../../src/photometric/scene/units';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 
 it('shares the S0 grid with both generated and saved physical gas discs', () => {
   for (const p of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {

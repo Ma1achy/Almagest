@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/makers/galaxy/presets';
+import { findScenario } from '../../src/photometric/presets';
 
-type Sim = typeof import('../../src/makers/galaxy/sim/merger-sim');
+type Sim = typeof import('../../src/photometric/sim/merger-sim');
 
 // Each import after resetModules gets its own simulation cache.
 async function freshSim(): Promise<Sim> {
   vi.resetModules();
-  return import('../../src/makers/galaxy/sim/merger-sim');
+  return import('../../src/photometric/sim/merger-sim');
 }
 
 function digest(state: ReturnType<Sim['evaluateDynamicalMerger']>) {

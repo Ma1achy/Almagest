@@ -2,8 +2,7 @@
  * The engine's files, fetched before they are asked for as modules, so that the way they have come is known. The build writes their list
  * into the page (tools/page/file-list.ts); without one (a development server) there is nothing to count.
  */
-import { tellProgress } from './progress';
-import type { Progress } from '../core/progress';
+import { tellProgress, type Progress } from '../progress';
 
 /** [file, bytes unpacked, bytes as sent, 1 when the first picture needs it, name in the source] */
 export type Listed = [file: string, bytes: number, sent: number, first: 0 | 1, name: string];
@@ -63,7 +62,7 @@ export class Files {
       const r = await this.get(url, { signal: stop.signal, credentials: 'same-origin' });
       if (!r.ok || /html/.test(r.headers.get('content-type') ?? '')) throw new Error(`Answer ${r.status}`);
       // The browser would not keep it: it comes once, when the module is asked for.
-      if (/no-store/.test(r.headers.get('cache-control') ?? '') || !r.body) { r.body?.cancel().catch(() => { /* It is not wanted in any case. */ }); return; }
+      if (/no-store/.test(r.headers.get('cache-control') ?? '') || !r.body) { void r.body?.cancel(); return; }
       const from = r.body.getReader();
       for (let n = 0; ;) { const { done, value } = await from.read(); if (done) return; alive(); count(n += value.length); }
     } finally { clearTimeout(timer); }

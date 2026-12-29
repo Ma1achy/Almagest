@@ -1,10 +1,10 @@
 /** Offline canonical scene recipe and source-only catalogue. No renderer import. */
 import { createHash } from 'node:crypto';
-import { SCENARIO_BY_ID } from '../src/makers/galaxy/presets';
-import { generateProceduralSplats } from '../src/makers/galaxy/procedural';
-import { tierBudgets } from '../src/makers/galaxy/subsystems/galaxy-field';
-import type { ObRootDonor } from '../src/makers/galaxy/subsystems/star-clusters';
-import type { ProceduralGalaxyParams, QualityTierId } from '../src/makers/galaxy/types';
+import { SCENARIO_BY_ID } from '../src/photometric/presets';
+import { generateProceduralSplats } from '../src/photometric/procedural';
+import { tierBudgets } from '../src/photometric/subsystems/galaxy-field';
+import type { ObRootDonor } from '../src/photometric/subsystems/star-clusters';
+import type { ProceduralGalaxyParams, QualityTierId } from '../src/photometric/types';
 
 // Bump the generator contract when source-affecting model or identity semantics
 // changes even if the canonical request and its normalized numbers are unchanged.
@@ -139,8 +139,8 @@ export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): Ca
     nStellar: budget.nStellarMacro,
     nDustEmit: edited.dust > 0.01 ? budget.nDustMacro : 0,
   }));
-  const identityParams = { ...canonicalParams };
-  Reflect.deleteProperty(identityParams, 'photometricLit');
+  // This flag belongs to the viewer and is unused by the macro donor allocation.
+  const { photometricLit: _photometricLit, ...identityParams } = canonicalParams;
   const digest = createHash('sha256')
     .update(JSON.stringify([RECIPE_VERSION, GENERATOR_SEMANTICS, preset.id, identityParams]))
     .digest('hex');

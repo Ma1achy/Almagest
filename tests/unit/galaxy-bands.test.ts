@@ -1,10 +1,10 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
-import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
-import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/makers/galaxy/spectra';
-import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtSysRow, VtSysRows } from '../../src/engine/volume/layout';
-import { LUT_FLUX } from '../../src/makers/galaxy/band-table';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
+import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
+import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/photometric/spectra';
+import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtSysRow } from '../../src/photometric/volume/layout';
+import { LUT_FLUX } from '../../src/photometric/generated/config';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const source = field + march;
@@ -24,26 +24,20 @@ describe('each galaxy is seen through the picture\'s bands at its own redshift',
     k.forEach((x, s) => { tables.set([...x, 1], 4 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.bands)); bits.set(gas[s]!, 32 * s); });
     const code = `
       alias Light = vec3f;
-      ${VtSysRows.wgsl()}
-      ${VtBandRows.wgsl()}
-       const DV_CROSS: u32 = 24u;
+      const VT_SYS_BANDS: u32 = ${VtSysRow.bands}u; const DV_CROSS: u32 = 24u;
       @group(0) @binding(0) var<storage, read> vt_tables: array<vec4f>;
       @group(0) @binding(1) var<storage, read> peak: array<u32>;
       @group(0) @binding(2) var<storage, read_write> result: array<vec4f>;
-      struct TestSystem { tables: vec4u }
-      var<private> vt_systems: array<TestSystem, 2>;
       var<private> m_sys: u32 = 0xFFFFFFFFu; var<private> m_ext: vec3f;
-      ${march.match(/var<private> m_(?:shade|neb_\w+): [^;]+;/g)!.join('\n')}
       var<private> gas_hii: Light; var<private> gas_dig: Light; var<private> gas_hi: Light;
       var<private> m_tau: f32; var<private> m_trans: Light; var<private> m_emis: Light;
       var<private> m_cross: array<f32, 24>; var<private> m_k: u32; var<private> m_threshold: f32;
       var<private> m_start: f32; var<private> m_finish: f32; var<private> m_tail_m: f32; var<private> m_tail_c: f32;
-      var<private> dv_cross_first: f32 = 0.002; var<private> dv_cross_ratio: f32 = 1.5;
+      var<private> dv_mom: vec3f; var<private> dv_ref: f32; var<private> dv_cross_first: f32 = 0.002; var<private> dv_cross_ratio: f32 = 1.5;
       fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[${VT_FRAME_ROWS}u + ${VT_SYSTEM_ROWS}u * sys + VT_SYS_BANDS + k]; }
-      ${['l_peak', 'l_mul', 'l_each', 'l_any', 'l_show', 'b_attn', 'b_self', 'l_attn', 'l_self', 'l_ext', 'l_nebula_of', 'l_rim_of', 'm_enter', 'dv_cross_level'].map(fn).join('\n')}
+      ${['l_peak', 'l_mul', 'l_each', 'l_any', 'l_show', 'b_attn', 'b_self', 'l_attn', 'l_self', 'l_ext', 'm_enter', 'dv_lum', 'dv_moment', 'dv_cross_level'].map(fn).join('\n')}
       ${fn('m_interval').replace(/if \(!stars_inline[\s\S]*?\n  \}\n/, '').replace(/\n\s*sg_\w+\(.*\);/g, '')}
       @compute @workgroup_size(1) fn main() {
-        vt_systems[0].tables.x = ${VT_FRAME_ROWS}u; vt_systems[1].tables.x = ${VT_FRAME_ROWS + VT_SYSTEM_ROWS}u;
         m_trans = vec3f(1.0); m_threshold = 0.002;
         m_enter(0u); m_interval(1.0, 2.0, 0.7, gas_hii, 1.5, true, 1.0);
         m_enter(1u); m_interval(5.0, 6.0, 0.4, gas_hii, 5.5, true, 1.0);

@@ -3,16 +3,16 @@
 // anchor rows; tests/noise-origin.spec.ts holds the same on a GPU in f32.
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
-import { SAMPLE_WGSL as sample } from '../../src/engine/volume/sample-wgsl';
-import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/makers/galaxy/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/makers/galaxy/physics/dust/field';
-import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/makers/galaxy/physics/dust/gamer';
-import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/engine/volume/layout';
-import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/engine/volume/origin';
-import { sceneFrame } from '../../src/universe/scene-frames';
-import { VtTree } from '../../src/engine/volume/tree';
+import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
+import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
+import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
+import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/photometric/physics/dust/gamer';
+import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
+import { sceneFrame } from '../../src/photometric/scene/frames';
+import { VtTree } from '../../src/photometric/volume/tree';
 import { cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
 import { lcg } from './vt-fixture';
 
@@ -89,11 +89,10 @@ describe('noise anchor', () => {
         const code = `${field.replace(/^\/\/\s*#import.*$/gm, '')}
           @group(0) @binding(0) var<storage, read_write> result: array<f32>;
           @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
-          ${VtSysRows.wgsl()}
+          const VT_SYS_ANCHOR: u32 = ${VtSysRow.anchor}u;
           var<private> vt_sys_row: u32 = 0u;
           var<private> u_dust_field: DustFieldParams;
-          fn dust_mid(mid: f32) -> f32 { return mid; }
-fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
+          fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
           ${shear}
           @compute @workgroup_size(1) fn main() {
             dust_anchor_set = ${set ? 'DUST_ANCHOR_SET' : '0u'};
@@ -153,13 +152,12 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
         @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
         @group(0) @binding(2) var<storage, read_write> asked: array<f32>;
         @group(0) @binding(3) var<storage, read> given: array<f32>;
-        ${VtSysRows.wgsl()}
+        const VT_SYS_ANCHOR: u32 = ${VtSysRow.anchor}u;
         var<private> vt_sys_row: u32 = 0u;
         var<private> count: u32 = 0u;
         var<private> octave: u32 = 0u;
         var<private> u_dust_field: DustFieldParams;
-        fn dust_mid(mid: f32) -> f32 { return mid; }
-fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
+        fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
         ${sample.match(/fn dust_anchor[\s\S]*?\n\}\n(?=\n)/)![0]}
         @compute @workgroup_size(1) fn main() {
           ${cases.map((c, i) => `{ dust_anchor_set = ${c.set}u * DUST_ANCHOR_SET; u_dust_field.scale = vt_tables[0]; u_dust_field.scale.z *= ${PARTS[c.set]}; u_dust_field.shape = vt_tables[1];
