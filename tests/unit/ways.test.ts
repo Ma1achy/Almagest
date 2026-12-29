@@ -695,7 +695,7 @@ describe('flat debug drawing, WorldLevel LOD choice and verb inspector', () => {
       asked: 0,
       choices: [],
       chosen: {},
-      late: [], coming: 0,
+      late: [],
       faults: [],
       over: 0,
       bytes: 0,

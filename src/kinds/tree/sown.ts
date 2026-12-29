@@ -5,7 +5,6 @@ import type { V3 } from '../../core/matter-types';
 import { grownCell, madeCell, madeShare } from '../../engine/made-land';
 import { inCell } from '../../engine/place';
 import { cellLevel } from '../../engine/strewn';
-import type { Box } from '../../makers/flora/sites/box';
 import { cellMiddle } from '../../engine/place';
 import { canopyOf } from '../../makers/flora/sites/canopy';
 import { sharedForm } from '../../makers/flora/old/place';
@@ -71,11 +70,11 @@ type Sowing = { amount: number; sorts: string };
 /** All trees whose foot is in a cell, in an order that does not change. Cells of any width give the same ones. `large`: without the young ones, for where they would not be seen under the others. */
 /** source: sharedForm() gives bushes age 0.8, zero crowd and at most 1.25 times their shared height. */
 const bushFromM = (large: boolean, fromM: number, gravity: number) => large ? Math.min(fromM, 20) / (1.25 * (Math.max(1, Math.round(gravity / 0.981)) / 10) ** -0.33) : 0;
-export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, within?: Box): Generator<undefined, void> {
+export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0): Generator<undefined, void> {
   const body = ctx.body;
   if (!body) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
-  if (made?.grown) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
+  if (made?.grown) yield* made.grown.ready(made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
 }
 const LOOKS = 4;
 export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
@@ -122,14 +121,14 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM
 }
 /** Farther from the middle of its place no stem is large enough in a picture for the sky at its foot to be worked out, m. */
 const SHADED_M = 250;
-export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity, within?: Box): Iterable<Standing> {
+export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity): Iterable<Standing> {
   const body = ctx.body;
   if (!body) return;
   // A place made by hand has its own trees, each grown as its maker says.
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
   const g = Math.max(1, Math.round(body.gravity / 0.981));
   const minimumBushM = bushFromM(large, fromM, body.gravity);
-  const maker = made?.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...within ?? made.box, large, minimumBushM, (species, t) => {
+  const maker = made?.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...made.box, large, minimumBushM, (species, t) => {
     const heightM = tallOf({ species, g, as: t.E, stand: t.variant }) * t.size;
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];

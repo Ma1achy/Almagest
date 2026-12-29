@@ -231,7 +231,7 @@ export class Growth {
   stand(face: number, large = false, minimumBushM = 0): Stems<Fallen> {
     const k = `${face},${large},${minimumBushM}`; let s = this.stems.get(k);
     const mixing = (x0: number, y0: number, x1: number, y1: number) => this.mixing(face, x0, y0, x1, y1, large, minimumBushM);
-    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), standTileM(large), 14, mixing));
+    if (!s) this.stems.set(k, s = new Stems<Fallen>((x0, y0, x1, y1) => atOnce(mixing(x0, y0, x1, y1)), large ? 288 : 96, 14, mixing));
     return s;
   }
   /** Share of the sky that the trees leave open, evenly between the maker's cells of a metre. */
@@ -296,7 +296,6 @@ export const herbNeeds = (name: string, h: Here, light: number) => { const W = W
 export interface Level { high(x: number, y: number): number; deep(x: number, y: number): number }
 /** One face's growth as the kinds and the ground's pages ask a place (places.ts `Living`): points on the world's lattice, heights over its zero. */
 const LOOSE = { much: 0.5 };
-export const standTileM = (large: boolean): number => large ? 288 : 96;
 export function thrown(name: string, band: number): { few: boolean; fat: number; per: number } {
   const dens = WANTS[name]!.n, few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9;
   return { few, fat, per: few ? dens * 1.5 : dens / (fat * fat) * 1.25 };

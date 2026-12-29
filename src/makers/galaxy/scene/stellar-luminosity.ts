@@ -2,8 +2,7 @@ import { hash } from './stellar-tree';
 import sed from '../../../generated/default_sed_v2.json';
 import { stellarML } from '../physics/galaxy-model';
 import { stellarColours } from '../stellar-spectra';
-import { REGISTERED_BANDS } from '../bands.gen';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_AGE } from '../band-table';
+import { REGISTERED_BANDS, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_AGE } from '../../../engine/config';
 
 export function maxPhysicalStarLum1e6LsunR(logAge: number): number {
   if (logAge >= 9.35) return 0.014;

@@ -1,13 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { layoutsOf } from '../../../src/engine/compose';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
 import { growthOf } from '../../../src/makers/flora/sites/grown';
 import { treesIn } from '../../../src/kinds/tree/sown';
 import { cellsRound, placeContext, settingsOf, type Placed } from '../../../src/engine/place';
-import { herb } from '../../../src/kinds/herb/world';
-import { tree } from '../../../src/kinds/tree/world';
-import { farWood } from '../../../src/kinds/far-wood/world';
+import { herb } from '../../../src/kinds/herb';
+import { tree } from '../../../src/kinds/tree';
+import { farWood } from '../../../src/kinds/far-wood';
 import { filmGround } from './film-ground';
 import { start, program } from './placing-worker';
 
@@ -39,10 +40,10 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
       let hash: string | undefined, exact: string | undefined;
       for (const pass of ['cold', 'warm']) {
         const { items, ms, parts } = await ask(true);
-        const startRows = performance.now();
+        const startRows = performance.now(), { row, piece } = layoutsOf(kind), words = new Uint32Array(row.words + piece.words);
         for (const item of items) {
-          kind.fixed(item.data);
-          for (const part of item.pieces!) kind.piece!.values(part);
+          row.write(kind.fixed(item.data), words, 0, () => 1);
+          for (const part of item.pieces!) piece.write(kind.piece!.values(part), words, row.words, () => 1);
         }
         console.log(kind.id, layer, pass, JSON.stringify({ ms, ...parts, rowsMs: performance.now() - startRows }));
         expect(items.length).toBeGreaterThan(0);
@@ -62,13 +63,12 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
             expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
             return { ...item, data: bed };
           });
-          const sum = digest(beds);
-          if (sum !== 'e6f3ab5031d5371260f01571b45d82301b4e4dc206d480d3d2cfca20a3a92cda')
-            console.log('ticket same-bits, another machine gives other herbs:', beds.length, beds.map((b, i) => `${i} ${JSON.stringify(b, tenDigits).slice(0, 300)}`).join('\n'));
+          expect(digest(beds)).toBe('2f913897013740fdcad2b54307543fa7e10deee13351feaa1bde57bf945a707c');
+          expect(hash).toBe('5db25723312aa2449cccf0c9d4aab09d59ba4bb50f384284c047322850f0d4d2');
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('b67df4fcc6a1d0c0719009bef83c4d816c56e764757bc8fe9d28d9ad562523c2');
+          expect(digest(full.items)).toBe('6cd34fbd1426f87a1cc189c61d2a79b90ad1b55d8f67de655c4f4f30765cf55c');
           expect(digest(positions(items))).toBe(digest(positions(full.items)));
           expect(items.some(t => t.whole)).toBe(true);
         }
@@ -79,8 +79,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
 
 it('shares the ground across layers and filters by height before reading tree feet', () => {
   const { ground: g } = filmGround(), land = g.land!, radiusM = g.radiusM;
-  const cells = cellsRound(g, 130, 600).map(c => ({ ...c, layer: 5 }));
-  const cell = cells.find(c => treesIn(placeContext(tree, c, g, fieldsWith([tree], groundOfCell(land, radiusM, c)), settingsOf(tree)), c, true, 28, 60)[Symbol.iterator]().next().value)!;
+  const cell = { ...cellsRound(g, 130, 600)[0]!, layer: 5 };
   const page = groundOfCell(land, radiusM, cell);
   expect(groundOfCell(structuredClone(land), radiusM, { ...cell, layer: 1 })).toBe(page);
   expect(groundOfCell({ ...land, grown: false }, radiusM, cell)).not.toBe(page);

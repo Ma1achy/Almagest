@@ -3,11 +3,9 @@
  * that ../tree shows near by, its leaves gathered into few blades with the same area together, and a trunk. The smaller it is on the screen, the fewer and wider its
  * blades. At ten times its height a tree comes over from ../tree blade by blade. Farther on still, the tallest of each square of ground bears the leaves of all.
  */
-import { unrested, worldKind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext, type Share } from '../../engine/kind';
+import { unrested, worldKind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext } from '../../engine/kind';
 import type { MaterialRow, V3 } from '../../core/matter-types';
-import { grownCell, madeCell } from '../../engine/made-land';
-import { standTileM } from '../../makers/flora/sites/grown';
-import { partsOfBox, type Box } from '../../makers/flora/sites/box';
+import { grownCell } from '../../engine/made-land';
 import { crowns } from '../../makers/flora/sites/canopy';
 import { cellMiddle } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
@@ -78,26 +76,17 @@ export function patchesAt(n: number, place: Item<Wood>['place'], trees: readonly
 
 /** Leaf that a tree bears, for the sharing out: as its crown is wide. */
 const leafy = (t: Standing) => TREES[t.set.species]!.lai * (TREES[t.set.species]!.R / TREES[t.set.species]!.H * t.tallM) ** 2;
-const TEMPORARY = -(2 ** 30);
-function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Wood, FarTree> | Share<Item<Wood, FarTree>> | undefined> {
+function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Wood, FarTree> | undefined> {
   const body = ctx.body, layer = cell.layer ?? 0;
   if (!body || layer === 3 && !body.land?.place?.alien) return;
   const middle = cellMiddle(cell, body.radiusM).dir, turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, base = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir: middle, radiusM: body.radiusM }), origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
   const own = (v: V3): V3 => { const d = [v[0] - origin[0], v[1] - origin[1], v[2] - origin[2]]; return axes.map(a => d[0]! * a[0] + d[1]! * a[1] + d[2]! * a[2]) as unknown as V3; };
   // Which way a tree looks, on the patch's axes: its own x there.
   const about = (t: Pick<Standing, 'up' | 'turn'>) => { const x = inFrame(standing(t.up, t.turn), [1, 0, 0]), a = axes[0], b = axes[1]; return Math.atan2(x[0] * b[0] + x[1] * b[1] + x[2] * b[2], x[0] * a[0] + x[1] * a[1] + x[2] * a[2]); };
-  let temporary = TEMPORARY;
-  const early = (trees: Parameters<typeof patches>[2], gather: 1 | 2, seenM: number) => {
-    const list = patches(temporary, { frame: cell.frame, offset: [...origin], turn }, trees, gather, seenM);
-    temporary += list.length;
-    return list;
-  };
   const made = layer === 2 && grownCell(body, cell, ctx.fields);
   if (made) {
     const g = Math.max(1, Math.round(body.gravity / 0.981));
-    const trees: Parameters<typeof patches>[2][number][] = [];
-    let shared = 0;
-    const share = () => { const from = shared; shared = trees.length; return early(trees.slice(from), 2, FAR_M); };
+    const trees = [];
     yield* made.grown.of.causes.ready(made.grown.face, ...made.box);
     for (const t of crowns(made.grown, made.box, SQUARE, ctx.chance)) {
       const { species, form, own: tone } = t, p = made.there(t.x, t.y, t.heightM - 0.05);
@@ -106,34 +95,21 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
       const turn = about({ up, turn: made.heading + t.turn });
       trees.push({ at: own(p), turn, size: form.f, far: form.far, own: tone,
         more: Math.min(MOST_MORE, t.count), tallM, set: { species, style: 'tree' as const, g }, bare: 0, turned: 0 });
-      if (!(trees.length & 15)) yield { share };
+      if (!(trees.length & 15)) yield undefined;
     }
     yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, trees, 2, FAR_M);
     return;
   }
-  const large = layer > 0, fromM = layer === 1 ? TALL : 0, gather = layer >= 2 ? 2 : 1, seenM = layer === 3 ? AFLOAT_M : layer === 2 ? FAR_M : 0;
-  const here = (t: Standing) => layer === 3 ? !!t.afloat : layer === 2 ? !t.afloat : layer === 0 ? t.tallM <= TALL : t.tallM > TALL;
-  const drawn = ({ t, at, more }: { t: Standing; at: V3; more: number }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned });
-  const wood = !madeCell(body, cell) && grownCell(body, cell, ctx.fields);
-  if (wood) {
-    const ready: Box[] = [];
-    const share = () => early(ready.splice(0).flatMap(part => [...treesIn(ctx, cell, large, fromM, Infinity, part)].filter(here).map(t => drawn({ t, at: own(t.at), more: 1 }))), gather, seenM);
-    for (const part of partsOfBox(wood.box, standTileM(large))) {
-      yield* readyTrees(ctx, cell, large, fromM, part);
-      ready.push(part);
-      yield { share };
-    }
-  }
-  yield* readyTrees(ctx, cell, large, fromM);
+  yield* readyTrees(ctx, cell, layer > 0, layer === 1 ? TALL : 0);
   const all: { t: Standing; at: V3; more: number }[] = [];
-  for (const t of treesIn(ctx, cell, large, fromM)) { all.push({ t, at: own(t.at), more: 1 }); if (!(all.length & 15)) yield undefined; }
-  let shown = all.filter(x => here(x.t));
+  for (const t of treesIn(ctx, cell, layer > 0, layer === 1 ? TALL : 0)) { all.push({ t, at: own(t.at), more: 1 }); if (!(all.length & 15)) yield undefined; }
+  let shown = all.filter(x => layer === 3 ? x.t.afloat : layer === 2 ? !x.t.afloat : layer === 0 ? x.t.tallM <= TALL : x.t.tallM > TALL);
   if (layer >= 2) {
     const squares = new Map<string, { x: (typeof all)[number]; sum: number }>();
     for (const x of all) { const k = `${Math.floor(x.at[0] / SQUARE)},${Math.floor(x.at[1] / SQUARE)}`, s = squares.get(k), w = leafy(x.t); if (!s) squares.set(k, { x, sum: w }); else { s.sum += w; if (x.t.tallM > s.x.t.tallM || x.t.tallM === s.x.t.tallM && x.t.own > s.x.t.own) s.x = x; } }
     shown = [...squares.values()].map(({ x, sum }) => ({ ...x, more: Math.min(MOST_MORE, sum / Math.max(leafy(x.t), 1e-6)) }));
   }
-  yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(drawn), gather, seenM);
+  yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(({ t, at, more }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned })), layer >= 2 ? 2 : 1, layer === 3 ? AFLOAT_M : layer === 2 ? FAR_M : 0);
 }
 
 /** All forms of a set: for each its crown and trunk, m, and its blades. A pause after each tree: a set of a rich species takes many seconds, and what is near does not wait so long. */
@@ -163,8 +139,7 @@ export const farWood = worldKind({
   // The same settings as ../tree has: it is given those.
   settings: { amount: { default: 1, range: [0, 1], help: 'As for trees.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'As for trees.' } },
   place: { layers: LAYERS, items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
-    tally: function* (ctx, cell) { const layer = cell.layer ?? 0; return layer === 3 ? null : yield* treeTally(ctx, cell, layer === 1 ? TALL : 0, layer === 0 ? TALL : Infinity); },
-    counts: item => item.pieces!.reduce((n, tree) => n + tree.more, 0) },
+    tally: function* (ctx, cell) { const layer = cell.layer ?? 0, told = layer === 3 ? null : yield* treeTally(ctx, cell, layer === 1 ? TALL : 0, layer === 0 ? TALL : Infinity); return told && { ...told, inPieces: true }; } },
   reachM: item => item.data.reachM,
   heightM: (wood, tree) => tree?.tallM ?? wood.tallM,
   grows: { of: (wood, tree) => tree ? { from: grownIn(wood.set)[tree.far]!, size: tree.size, turn: [0, 0, Math.sin(tree.turn / 2), Math.cos(tree.turn / 2)] } : null, grow: (k: FormKey) => skeletonOf(grownOf(k)) },

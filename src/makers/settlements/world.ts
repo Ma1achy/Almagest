@@ -1,5 +1,5 @@
 import { childOf, draw } from '../../core/chain';
-import { buildOrbitalNets, type OrbitalCivilisationNets } from './orbit-nets';
+import { buildOrbitalNets, type NeighbourBody, type OrbitalCivilisationNets } from './orbit-nets';
 import {
   deriveWorldPeople,
   evaluateCivilisationAt,
@@ -54,6 +54,7 @@ export interface WorldBuildOptions {
   readonly halfExtentM?: Metres;
   readonly maxSitesPerRegion?: number;
   readonly surfaceFactory: (regionSeed: number, centreDir: UnitDir3, causes: WorldCauses) => SurfaceQuery;
+  readonly neighbours?: readonly NeighbourBody[];
   readonly waysFactory?: (centreDir: UnitDir3, radiusM: Metres) => WayFinder;
 }
 
@@ -101,7 +102,7 @@ export function buildWorldCivilisation(
   const regions: WorldRegionPatch[] = [];
   let totalWorldPopulationCount = 0;
   let totalWorldFoodCapacityHeads = 0;
-  const orbital = buildOrbitalNets(causes, snapshot);
+  const orbital = buildOrbitalNets(causes, record, snapshot, currentMoment, options.neighbours);
 
   const rawGrids: RegionGrid[] = [];
   const rawSettlements: RegionSettlements[] = [];

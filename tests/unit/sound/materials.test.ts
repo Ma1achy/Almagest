@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SUBSTANCES, substance } from '../../../src/engine/matter/substances';
+import { STEEL } from '../../../src/engine/matter/bodies';
 import { material } from '../../../src/engine/matter/endless';
 import { KINDS } from '../../../src/engine/matter/kinds';
 import { AS_IT_LIES, solidOf } from '../../../src/engine/matter/solid';
+import { SUBSTANCES, substance } from '../../../src/engine/matter/substances';
 import { contactS } from '../../../src/makers/sound/contact';
 import { loudestHz, middleHz } from '../../../src/makers/sound/spectrum';
 import { listed } from '../../../src/makers/sound/events';
 import { steps } from '../../../src/universe/clock';
 import { db, heard, record, solid, spectrum } from './ask';
-
-const STEEL = SUBSTANCES[substance('steel')]!.body;
 
 const onGround = (ground: string, wet = 0) => heard('footstep', { count: 4 * 48000, stuffs: { ground }, ground: { ...AS_IT_LIES, wet } });
 const speedOfShear = (s: { youngPa: number; poisson: number; densityKgM3: number }) => Math.sqrt(s.youngPa / (2 * (1 + s.poisson) * s.densityKgM3));
@@ -18,7 +17,7 @@ describe('one material for light and for sound', () => {
   it('gives every substance and every named material a body that can be struck', () => {
     for (const name of [...SUBSTANCES.map(s => s.id), ...Object.keys(KINDS)]) {
       const s = solid(name);
-      expect(s.densityKgM3 > 40 && s.densityKgM3 < 20000 && s.youngPa > 1e4 && s.youngPa < 2e12 && s.poisson >= 0 && s.poisson < 0.5 && s.lossFactor > 0 && s.lossFactor < 1 && s.asperityM > 0, name).toBe(true);
+      expect(s.densityKgM3 > 40 && s.densityKgM3 < 20000 && s.youngPa > 1e4 && s.youngPa < 1e12 && s.poisson >= 0 && s.poisson < 0.5 && s.lossFactor > 0 && s.lossFactor < 1 && s.asperityM > 0, name).toBe(true);
     }
     for (const { id, body } of SUBSTANCES) expect(body.source.length, id).toBeGreaterThan(10);
   });
@@ -61,13 +60,13 @@ describe('what meets', () => {
     expect(db(hard!)).toBeGreaterThan(db(soft!) + 3); expect(middleHz(spectrum(hard!))).toBeGreaterThan(1.5 * middleHz(spectrum(soft!)));
   });
   it('ring by the stuff that is struck', () => {
-    const strike = (plate: string) => loudestHz(spectrum(heard({ ...record('stone-knock'), medium: 'earth-air' }, { stuffs: { plate }, events: listed([{ at: 0n, kind: 'strike', energyOverMean: 1, seed: 3 }]) })));
+    const strike = (plate: string) => loudestHz(spectrum(heard({ ...record('stone-knock'), medium: 'earth-air' }, { stuffs: { plate }, events: listed([{ at: 0n, kind: 'strike', energy: 1, seed: 3 }]) })));
     expect(strike('worn steel') / strike('copper')).toBeGreaterThan(1.2);
   });
-  it('sound the heel and the bed at the step the world gives, and nothing before', () => {
-    const samples = heard('footstep', { count: 2 * 48000, events: listed([{ at: steps(0.5), kind: 'step', energyOverMean: 1, seed: 5 }]) });
+  it('sound the heel and the grit at the step the world gives, and nothing before', () => {
+    const samples = heard('footstep', { events: listed([{ at: steps(0.5), kind: 'step', energy: 1, seed: 5 }]) });
     expect(samples.slice(0, 23000).every(x => x === 0)).toBe(true);
     expect(samples.slice(24000, 27000).some(x => Math.abs(x) > 1e-4)).toBe(true);
-    expect(samples.slice(Math.ceil((0.5 + 0.75 * 0.605 + 0.2) * 48000)).every(x => x === 0)).toBe(true);
+    expect(samples.slice(36000).every(x => x === 0)).toBe(true);
   });
 });

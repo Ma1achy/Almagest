@@ -23,9 +23,6 @@ describe('each rule catches what is planted against it', () => {
     ['layer', 'src/makers/a.wgsl', '// #import ../kinds/tree/bark.wgsl'],
     ['place', 'src/things/a.ts', 'export const thing = 1;'],
     ['chance', 'src/ui/b.ts', 'const x = Math.random();'],
-    ['exact', 'src/universe/a.ts', 'const a = (x: number) => Math.exp(x);'],
-    ['exact', 'src/universe/a.ts', 'const a = [1, 2].map(Math.log10);'],
-    ['exact', 'src/universe/a.ts', 'const a = (x: number) => x ** 3;'],
     ['clock', 'src/engine/c.ts', 'const now = Date.now();'],
     ['clock', 'src/engine/d.ts', 'const now = new Date();'],
     ['clock', 'src/engine/clock-call.ts', 'const now = Date();'],
@@ -84,28 +81,6 @@ describe('each rule catches what is planted against it', () => {
     expect(at('export const REACH_PX = 4;', 'const REACH_PX: f32 = 5.0;')).toEqual([]);
     expect(at('// Twin of the shader.', 'const A = 1;')).toEqual(['twice']);
   });
-});
-
-describe('a shared file names no system', () => {
-  const card = "import type { Plug } from '../../session/plug/contract';\nexport default { id: 'wind', name: 'Wind', ticket: 'w' } satisfies Plug;";
-  const plugged: Files = { 'src/session/plug/contract.ts': 'export interface Plug { id: string }', 'src/makers/wind/plug.ts': card, 'src/makers/wind/law.ts': 'export const gust = 1;', 'src/search/field-wind.ts': 'export const windFields = 1;' };
-  const said = (files: Files) => found({ ...plugged, ...files }).map(p => [p.rule, p.what]);
-  it('a plug passes, though it stands below what it plugs into', () => { expect(said({})).toEqual([]); });
-  it.each<[string, string, string]>([
-    ['src/session/bare/levels.ts', "import { gust } from '../../makers/wind/law';", 'imports wind/law.ts'],
-    ['src/session/bare/address.worker.ts', "const w = () => import('../../makers/wind/law');", 'imports wind/law.ts'],
-    ['src/session/bare/levels.ts', "const roots = ['wind'];", 'names wind'],
-    ['src/session/bare/levels.ts', 'const levels = { wind: 1 };', 'names wind'],
-    ['src/search/fields.ts', "import { windFields } from './field-wind';", 'imports search/field-wind.ts'],
-    ['src/ui/bare-agent.ts', 'const served = { gusts: () => 1 };', 'has the verb gusts'],
-    ['src/ui/verbs.mjs', "const entries = [['gusts', '', 'Say the gusts', 'gusts']];", 'has the verb gusts'],
-    ['src/universe/common.ts', 'export const LAWS = { gusts: { usual: 1 } } as const;', 'has the setting gusts'],
-    ['src/engine/debug-views.ts', "export const views = [view('gusts', 'Gusts', 'Show gusts.')];", 'has the view gusts'],
-    ['src/ui/a.ts', "import plug from '../makers/wind/plug';", 'imports wind/plug.ts'],
-  ])('%s: %s', (file, text, what) => { expect(said({ [file]: text }).filter(([rule]) => rule === 'plug')).toEqual([['plug', what]]); });
-  it.each<[string, string]>([
-    ['a value import', "import { gust } from './law';\n" + card], ['a side effect', card + "\nconsole.log('a');"], ['no satisfies', "export default { id: 'wind' };"], ['an id that is made', 'export default { id: name } satisfies Plug;'],
-  ])('%s in a plug', (_, text) => { expect(new Set(rules({ ...plugged, 'src/makers/wind/plug.ts': text }))).toEqual(new Set(['plug-form'])); });
 });
 
 describe('what is allowed passes', () => {

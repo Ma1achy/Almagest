@@ -1,6 +1,5 @@
 import { pageWords, pageUrl } from '../../src/ui/agent-verbs.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
-import { bareQuery } from './bare-query.mjs';
 import { writeFileSync } from 'node:fs';
 
 export async function pageHost(channel, info={}) {
@@ -32,7 +31,7 @@ export async function pageHost(channel, info={}) {
 }
 
 export async function published(page, url, flags, close) {
-  const target=pageUrl(url), path=flags.bare ? 'index.html'+bareQuery({seed:flags.seed,change:flags.change}) : '?menu=0&scenario=spiral';
+  const target=pageUrl(url), path=flags.bare ? 'bare.html?menu=0' : '?menu=0&scenario=spiral';
   const timeout=1000*Number(flags.within ?? 180);
   await page.goto(target+path,{waitUntil:'domcontentloaded',timeout});
   if (new URL(page.url()).origin!==new URL(target).origin) usage('The build changed origin');

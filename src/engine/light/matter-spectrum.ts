@@ -3,8 +3,7 @@ import type { Substance } from '../../core/matter-types';
 import { evOfNu, umOfNu } from '../../core/spectrum-domain';
 import type { Moment } from '../../universe/clock';
 import { SUBSTANCES, hasSubstance, substance } from '../matter/substances';
-import type { Torch } from '../../core/torch';
-import { FLASH } from './flash';
+import { FLASH, type Torch } from './carried-lamps';
 import { kleinNishina, pairOnAtom } from '../../makers/galaxy/physics/spectrum/opacity';
 import {
   STEFAN_BOLTZMANN_W_M2_K4,

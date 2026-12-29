@@ -96,7 +96,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
       for (let i = 0; i < 20 && jobs.length; i++) await jobs.shift()!();
       session.markDirty();
       session.frame(width, height);
-      const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.some(what => what.startsWith('web')) && !late.includes('galaxies');
+      const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.includes('web') && !late.includes('galaxies');
       // The answer under way at the start may be of the eye before.
       if (whole && numbers.replies >= before + 2) return;
       if (whole && idle && numbers.requests === numbers.replies) still++; else still = 0;
@@ -104,16 +104,14 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     }
   }
 
-  function picture(every = 1) {
+  function picture() {
     draws = [];
     session.flat!.host.draw(session.flat!.scene, session.camera, session.flightFrames(), true);
     const bySpace = new Map<number, number>();
     let onScreen = 0;
     for (const { views, rows, first, count } of draws) {
-      const many = Math.ceil(count / every), shown = new Uint32Array(12 * many);
-      for (let n = 0; n < many; n++) shown.set(rows.subarray(12 * (first + n * every), 12 * (first + n * every + 1)), 12 * n);
-      const at = markPositions(views, shown);
-      for (let n = 0; n < many; n++) {
+      const shown = rows.slice(12 * first, 12 * (first + count)), at = markPositions(views, shown);
+      for (let n = 0; n < count; n++) {
         const x = at[4 * n]!, y = at[4 * n + 1]!, w = at[4 * n + 3]!, frame = shown[12 * n + 7]!;
         if (!(w >= 1e-3) || !(Math.abs(x) <= w) || !(Math.abs(y) <= w)) continue;
         onScreen++;

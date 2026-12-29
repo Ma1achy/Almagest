@@ -10,6 +10,7 @@ export type Watts = number;
 export type WattsPerSquareMetre = number;
 export type Kelvin = number;
 export type Years = number;
+export type Radians = number;
 export type Ratio = number;
 export type PopulationCount = number;
 export type Parsec = number;

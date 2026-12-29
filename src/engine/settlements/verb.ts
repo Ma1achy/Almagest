@@ -155,6 +155,11 @@ export function runSettlementsVerb(
         ok: true,
         action: 'orbit',
         data: {
+          stations: world.orbital.stations,
+          relays: world.orbital.relays,
+          telescopes: world.orbital.telescopes,
+          fleets: world.orbital.fleets,
+          outposts: world.orbital.outposts,
           swarm: world.orbital.swarm,
           emissions: {
             nightLightPowerW: world.orbital.emissions.nightLightPowerW,
@@ -164,7 +169,7 @@ export function runSettlementsVerb(
             thermalExcessW: world.orbital.emissions.thermalExcessW,
           },
         },
-        why: [world.orbital.swarm.why, 'stations are told by the verb of space works'],
+        why: [world.orbital.swarm.why, ...world.orbital.stations.map(s => `${s.id}: ${s.why}`)],
       };
 
     case 'why': {

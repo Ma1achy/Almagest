@@ -9,7 +9,7 @@ import {
   supergranuleWall,
   surfaceMagneticFieldAt,
   type SurfaceMagneticField,
-  type Vec3,
+  type V3,
 } from './surface-noise';
 
 export interface MatStar {
@@ -39,9 +39,9 @@ export const MAT = {
   seed: 5,
 } as const;
 
-const dot3 = (left: Vec3, right: Vec3): number => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+const dot3 = (left: V3, right: V3): number => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
 
-function normalize3(vec: Vec3): Vec3 {
+function normalize3(vec: V3): V3 {
   const invLen = 1 / Math.sqrt(dot3(vec, vec));
   return [vec[0] * invLen, vec[1] * invLen, vec[2] * invLen];
 }
@@ -79,7 +79,7 @@ function surfaceStreamPsi(posX: number, posY: number, posZ: number, seed: number
 
 const FLOW_FD_STEP = 0.004;
 
-function advectBackStep(point: Vec3, sampleAt: Vec3, seed: number, days: number, dt: number): Vec3 {
+function advectBackStep(point: V3, sampleAt: V3, seed: number, days: number, dt: number): V3 {
   const [sx, sy, sz] = sampleAt;
   const awayFromPole = Math.abs(sz) < 0.9;
   let eastX = awayFromPole ? -sy : 0;
@@ -111,7 +111,7 @@ function advectBackStep(point: Vec3, sampleAt: Vec3, seed: number, days: number,
   ]);
 }
 
-export function matField(star: MatStar, form: MatForm, direction: Vec3, footprintRadii: number): number {
+export function matField(star: MatStar, form: MatForm, direction: V3, footprintRadii: number): number {
   let traced = direction;
   const stepCount = 26;
   const dt = MAT.stir / stepCount;
@@ -130,7 +130,7 @@ export function matField(star: MatStar, form: MatForm, direction: Vec3, footprin
       fbm3(traced[0] * 46, traced[1] * 46, traced[2] * 46, form.seed + 17, 3, 0.7) *
       smoothStep(0.3 * superSize, 0.1 * superSize, footprintRadii);
   }
-  const cellCoords: Vec3 = [direction[0] / superSize, direction[1] / superSize, direction[2] / superSize];
+  const cellCoords: V3 = [direction[0] / superSize, direction[1] / superSize, direction[2] / superSize];
   const warp = starNoiseVector(cellCoords, 1.3, star.seed + 21);
   const wallDist = supergranuleWall(
     (cellCoords[0] + warp[0] * 0.22) * 0.8,
@@ -153,7 +153,7 @@ export function matField(star: MatStar, form: MatForm, direction: Vec3, footprin
 
   if (form.rot > 0) {
     const jitter = starNoiseVector(traced, 21, form.seed + 31);
-    const warped: Vec3 = [traced[0] + jitter[0] * 0.018, traced[1] + jitter[1] * 0.018, traced[2] + jitter[2] * 0.018];
+    const warped: V3 = [traced[0] + jitter[0] * 0.018, traced[1] + jitter[1] * 0.018, traced[2] + jitter[2] * 0.018];
     const coarseHole = supergranuleCellAt(warped[0] * 13, warped[1] * 13, warped[2] * 13, form.seed + 32, 0);
     const fineHole = supergranuleCellAt(warped[0] * 34, warped[1] * 34, warped[2] * 34, form.seed + 33, 0);
     const radius1 = 0.50 * coarseHole.id * form.rot;
@@ -169,7 +169,7 @@ export function matField(star: MatStar, form: MatForm, direction: Vec3, footprin
 export function matNearField(
   star: MatStar,
   form: MatForm,
-  direction: Vec3,
+  direction: V3,
   footprintRadii: number,
   radiusMm: number,
   swirl = 0,
@@ -177,7 +177,7 @@ export function matNearField(
   const scale = 1 / (1.6 * star.super);
   const seed = form.seed + 40;
   const eps = 0.012 / scale;
-  const smallPsi = (pt: Vec3): number => {
+  const smallPsi = (pt: V3): number => {
     const x = pt[0] * scale + 0.3 * swirl;
     const y = pt[1] * scale - 0.2 * swirl;
     const z = pt[2] * scale + 0.5 * swirl;
@@ -191,13 +191,13 @@ export function matNearField(
   let traced = direction;
   for (let step = 0; step < 24; step++) {
     const east = normalize3(Math.abs(traced[2]) < 0.9 ? [-traced[1], traced[0], 0] : [0, -traced[2], traced[1]]);
-    const north: Vec3 = [
+    const north: V3 = [
       traced[1] * east[2] - traced[2] * east[1],
       traced[2] * east[0] - traced[0] * east[2],
       traced[0] * east[1] - traced[1] * east[0],
     ];
     const center = smallPsi(traced);
-    const slopeAlong = (tangent: Vec3): number =>
+    const slopeAlong = (tangent: V3): number =>
       (smallPsi(normalize3([traced[0] + tangent[0] * eps, traced[1] + tangent[1] * eps, traced[2] + tangent[2] * eps])) - center) /
       (eps * scale);
     const dNorth = slopeAlong(north);
@@ -223,8 +223,8 @@ export function matDepth(fieldValue: number, cut: number, softness: number): num
 }
 
 // source: Fibonacci spherical lattice for uniform spherical quadrature.
-export function evenly(count: number): Vec3[] {
-  return Array.from({ length: count }, (_, index): Vec3 => {
+export function evenly(count: number): V3[] {
+  return Array.from({ length: count }, (_, index): V3 => {
     const z = 1 - 2 * (index + 0.5) / count;
     const azimuth = Math.PI * (1 + Math.sqrt(5)) * (index + 0.5);
     const ring = Math.sqrt(1 - z * z);

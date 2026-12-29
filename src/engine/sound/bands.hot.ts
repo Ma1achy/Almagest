@@ -52,7 +52,7 @@ export function weightsInto(split: Splitter, target: Float64Array, out: Float64A
     for (let k = 0; k < BANDS; k++) {
       let sumRe = 0, sumIm = 0;
       for (let b = 0; b < BANDS; b++) { sumRe += re[k * BANDS + b]! * found[b]!; sumIm += im[k * BANDS + b]! * found[b]!; }
-      const size = Math.sqrt(sumRe * sumRe + sumIm * sumIm);
+      const size = Math.hypot(sumRe, sumIm);
       wanted[k] = size > 0 ? sumRe * target[k]! / size : target[k]!;
     }
     solve(split, wanted);

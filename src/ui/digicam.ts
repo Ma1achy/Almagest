@@ -3,16 +3,13 @@ import { MapSelection } from './map-state';
  * The interface as a state: what is open, what the four arrows and the middle do, what each list holds. No page, no canvas, no clock of
  * its own; `paint.ts` draws it and `hands.ts` feeds it keys, pointers and pads.
  */
-import { NOT_CHANGES } from '../session/galaxy-changes';
 import { ACTIONS, slot, type ActionId, type Context, type Slot } from './controls/actions';
 import type { Device } from './controls/inputs';
 import { Hands } from './controls/hands';
 import { Layout, hintFor, words } from './controls/names';
 import type { Family, Learn } from './controls/pads';
 import { PLACE, Profile, type Feel } from './controls/profile';
-import type { PageEngine as Engine } from './page-engine';
-import type { SavedWorldView as SavedView } from '../session/world-face';
-import type { MapPick } from './map-targets';
+import type { Engine, MapPick, SavedView } from './engine';
 import type { UniversePage } from './universe-page';
 import type { MenuPage } from './menu-page';
 import type { PageWorld } from './page-world';
@@ -37,10 +34,10 @@ import { SILENT, soundSettings, type SoundId, type SoundSettings } from './sound
 import * as say from './say';
 import { Wait } from './wait';
 import { BARE, type Hold } from './form';
-import type { Progress } from '../core/progress';
+import type { Progress } from '../app/progress';
 import { Console } from './console';
 import { buildName } from '../core/build';
-import type { PageInstruments as Instruments } from './page-instruments';
+import type { Instruments } from '../app/instruments';
 import type { V3 } from './travel';
 import type { HeldStar } from '../session/star-system';
 
@@ -74,7 +71,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export interface Tools { on: boolean; graph: boolean; stages: boolean }
 export interface Outside {
   store?: Store;
-  inspection?(reading: import('../engine/reading').Reading | null): void;
+  inspection?(reading: import('../engine/inspect-view').Reading | null): void;
   sound(id: SoundId): void;
   copy(text: string): Promise<boolean>;
   /** Copies plain text directly to the clipboard without changing the page URL. */
@@ -473,7 +470,7 @@ export class Digicam {
   get edits(): Edits {
     const e = this.engine!;
     return {
-      write: (c, v, again) => { this.before(false); const go = () => e.holding(c.id, () => c.write!(v)); if (c.scope === 'params' && !c.transient && !NOT_CHANGES.has(c.id)) e.changeParams(c.id, () => c.write!(v), again); else if (again || c.transient) go(); else e.history.edit(go); this.deleted = null; e.changed(); this.clampRow(); },
+      write: (c, v, again) => { this.before(false); const go = () => e.holding(c.id, () => c.write!(v)); if (again || c.transient) go(); else e.history.edit(go); this.deleted = null; e.changed(); this.clampRow(); },
       act: c => { this.before(false); if (c.transient) c.action!(); else e.history.edit(c.action!); e.changed(); this.sound('ok'); this.clampRow(); },
       choose: c => this.open('choice', { control: c.id }, true),
       was: c => c.given?.() === false ? undefined : e.was(c),

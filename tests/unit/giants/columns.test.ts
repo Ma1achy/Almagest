@@ -1,9 +1,10 @@
 /** The light of giants is that of the old solved columns: points of any place, star and eye, as scene.py `globe_light` of cloud/ringed-giants gives them (tests/giants/old.json, `seen`). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { columnsSoon, flatOf, kindOf, heatOf } from '../../../src/kinds/planet/giants/look';
-import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } from '../../../src/kinds/planet/giants/columns';
+import { columnsSoon, flatOf, kindOf } from '../../../src/kinds/planet/giants/look';
+import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../src/kinds/planet/giants/columns';
 import { KINDS } from '../../../src/kinds/planet/giants/kinds';
+import { heatOf, LIGHT, TILES } from '../../../src/kinds/planet/giants/store';
 import { LAM } from '../../../src/kinds/ring/systems';
 import { livingPart } from '../../../src/kinds/planet/living/compose';
 import { WORLDS } from '../../../src/kinds/planet/living/record';

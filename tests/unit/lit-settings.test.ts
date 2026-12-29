@@ -11,7 +11,7 @@ import { LOOKS, type Look } from '../../src/engine/camera/graph/looks';
 import { LOOK_FLOATS, lookUniform } from '../../src/engine/gpu/look';
 import { UNLIT, litUse } from '../../src/engine/body/develop';
 import { BodyPass } from '../../src/engine/body/pass';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
+import type { BodyFrame } from '../../src/engine/body/frame';
 import type { BodyScene } from '../../src/engine/body/scene';
 import { BUDGET, PIECES, PIECE_LINES, SUN_CELLS, SUN_SHEETS, SUN_VIEWS, SunViews, sunviewPart, turns } from '../../src/engine/body/sunview';
 import type { CameraState, FlightFrames } from '../../src/core/camera';

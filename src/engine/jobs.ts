@@ -33,7 +33,6 @@ export interface Crew {
   run(source: string, job: string, data: unknown, estimateMs: number, alone?: string, sector?: number, move?: ArrayBuffer[], pause?: (slice: Slice, part?: object) => void, hungMs?: number): Promise<object>;
   stop(): void;
 }
-export interface AskedJob { source: string; job: string; state: 'running' | 'waiting'; why: string; errorPx: number; estimateMs: number }
 export interface Done<M extends object = object> { key: string; made: M; part?: true }
 const urgency = { standing: 6, screen: 5, going: 4, sheet: 3, marked: 2, preview: 1, perhaps: 0 };
 export type Reason = keyof typeof urgency;
@@ -43,7 +42,6 @@ interface Wish {
   sector?: number; slice?: Slice; priority?: number; waiters: Set<Waiter>;
   late?: boolean;
   /** It may wait at a worker behind others. */ short: boolean;
-  since?: number;
 }
 /** Jobs of at most so many ms are handed out ahead, to wait at the workers. */
 export const SHORT_MS = 10;
@@ -73,8 +71,6 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
-const SHORTS_SHARE = 4;
-
 export class Jobs {
   private readonly asked = new Map<string, Wish>();
   private readonly pending = new Map<string, Wish>();
@@ -88,7 +84,6 @@ export class Jobs {
   private readonly done = new Map<string, Done[]>();
   private readonly hear = new Set<() => void>();
   private stopped = false;
-  private nowMs?: number;
   /** Whether any short job was ever asked for. */
   private short = false;
   readonly count = { made: 0, failed: 0 };
@@ -108,7 +103,7 @@ export class Jobs {
     const plan = source.jobs![job]!;
     const alone = plan.alone?.(data), short = !!this.crew.ahead && plan.estimateMs <= SHORT_MS && alone === undefined;
     this.short ||= short;
-    return { key, source, job, data, plan, alone, short, sector: plan.sector?.(data), waiters: new Set(), since: this.nowMs };
+    return { key, source, job, data, plan, alone, short, sector: plan.sector?.(data), waiters: new Set() };
   }
 
   peek<T extends object>(source: Plan, job: string, data: unknown): T | undefined {
@@ -197,7 +192,6 @@ export class Jobs {
     this.reorder(w);
   }
   private reorder(w: Wish): void { if (w.short) this.shorts = undefined; else this.longs = undefined; }
-  turned() { this.shorts = this.longs = undefined; }
   private rest(w: Wish): void {
     if (this.running.get(w.key) !== w) return;
     this.running.delete(w.key);
@@ -212,17 +206,11 @@ export class Jobs {
     const list = this.longs ??= this.pendingOf(false);
     while (list.length && this.busy < this.hands) {
       const i = this.turn(list);
-      if (i < 0 || this.hands === 1 && this.outranked(list[i]!)) break;
+      if (i < 0) break;
       this.start(list.splice(i, 1)[0]!);
     }
     this.crew.spare?.(this.hands - this.long - this.longNext());
   }
-  private outranked(w: Wish): boolean {
-    if (this.shortsDue <= 0) return false;
-    const [first] = this.shorts ??= this.pendingOf(true);
-    return !!first && compare(first, w) < 0;
-  }
-  private shortsDue = 0;
   private startShort(): void {
     if (this.stopped || !this.waiting) return;
     const list = this.shorts ??= this.pendingOf(true);
@@ -236,7 +224,7 @@ export class Jobs {
   private start(w: Wish): void {
     const id = w.source.id, { keep, estimateMs, hungMs, move } = w.plan;
     this.pending.delete(w.key);
-    if (w.short) { this.waiting--; this.shortsDue -= estimateMs; } else { this.long++; this.shortsDue = SHORTS_SHARE * ('steps' in w.plan ? Math.min(estimateMs, SHORT_MS) : estimateMs); }
+    if (w.short) this.waiting--; else this.long++;
     this.running.set(w.key, w);
     if (w.slice) {
       const slice = w.slice;
@@ -360,26 +348,8 @@ export class Jobs {
   /** What goes on failing. */
   get faults() { return this.setbacks.told; }
   get active(): number { return this.running.size + this.pending.size; }
-  stamp(nowMs: number) {
-    this.nowMs = nowMs;
-    for (const map of [this.running, this.pending]) for (const w of map.values()) w.since ??= nowMs;
-  }
-  *wishes() {
-    const now = this.nowMs ?? 0;
-    for (const [running, map] of [[true, this.running], [false, this.pending]] as const) for (const w of map.values())
-      yield { key: w.key, short: w.short, source: w.source.id, job: w.job, data: w.data, waitedMs: now - (w.since ?? now), askedPx: lack(w), askedBy: [...w.waiters].map(a => a.reason),
-        state: running ? 'at a worker' : !w.slice ? 'waiting for a hand' : w.slice.ready() ? 'resting, its worker free' : 'resting, its worker busy' };
-  }
-  get retries() { return this.setbacks.retries; }
   status() {
     return { waiting: this.pending.size, running: this.running.size, requested: this.asked.size, ...this.count };
-  }
-  list(): AskedJob[] {
-    const say = (wish: Wish, state: AskedJob['state']): AskedJob => {
-      const reasons = Array.from(wish.waiters, w => w.reason).sort((a, b) => urgency[b] - urgency[a]);
-      return { source: wish.source.id, job: wish.job, state, why: reasons[0] ?? 'soon', errorPx: lack(wish), estimateMs: wish.plan.estimateMs };
-    };
-    return [...Array.from(this.running.values(), w => say(w, 'running')), ...Array.from(this.pending.values(), w => say(w, 'waiting'))];
   }
   idle(source: JobSource): boolean {
     return ![...this.pending.values(), ...this.running.values()].some(w => w.source.id === source.id) && !this.done.get(source.id)?.length;

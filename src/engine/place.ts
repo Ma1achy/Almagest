@@ -98,16 +98,10 @@ export const placing = (kinds: readonly AnyKind[]): JobSource => {
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = performance.now();
       const { place, ctx } = told(a), items: Placed['items'] = [];
-      let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
-      for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
-        if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
-        if (performance.now() - since >= REST_MS) {
-          const early = shares ? share?.() ?? [] : items.slice(sent);
-          sent = items.length;
-          share = undefined;
-          yield early.length ? { items: early } : undefined;
-          since = performance.now();
-        }
+      let sent = 0;
+      for (const item of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
+        if (item) items.push(item);
+        if (performance.now() - since >= REST_MS) { yield items.length > sent ? { items: items.slice(sent) } : undefined; sent = items.length; since = performance.now(); }
       }
       return { items };
     },
@@ -232,7 +226,7 @@ export class Placer {
       h.failed = false;
       if (h.far >= 1) { h.made = made; continue; }
       h.made = undefined;
-      this.index.put(h.cell, h.kind, made, this.first || h.stale || h.some ? -Infinity : clock, h.ask.ground.seed);
+      this.index.put(h.cell, h.kind, made, this.first || h.stale ? -Infinity : clock, h.ask.ground.seed);
       h.there = changed = true;
       h.stale = false;
       h.some = undefined;
@@ -246,7 +240,7 @@ export class Placer {
   standIns(): { kind: AnyKind; cell: Cell; tally: Counted }[] {
     return [...this.held.values()].flatMap(h => {
       if (h.there || h.far >= 1 || !h.tally) return [];
-      const stand = [...h.some?.values() ?? []].reduce((n, item) => n + (h.kind.place!.counts?.(item) ?? 1), 0);
+      const stand = [...h.some?.values() ?? []].reduce((n, item) => n + (h.tally!.inPieces ? item.pieces?.length ?? 1 : 1), 0);
       return h.tally.count - stand >= 1 ? [{ kind: h.kind, cell: h.cell, tally: { ...h.tally, count: h.tally.count - stand } }] : [];
     });
   }

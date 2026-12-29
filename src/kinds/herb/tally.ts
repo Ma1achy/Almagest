@@ -25,5 +25,5 @@ export function* herbTally(ground: Ground, [x0, y0, x1, y1]: readonly [number, n
   const all = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]), count = all.reduce((sum, [, n]) => sum + n, 0);
   if (!count) return null;
   const tallM = all.reduce((sum, [q, n]) => { const name = ground.herbs[q]!; return sum + n * PLANT[name as keyof typeof PLANT].high * (WANTS[name]!.s ?? 1) * thrown(name, band).fat; }, 0) / count;
-  return { count, what: ground.herbs[all[0]![0]]!, tallM };
+  return { count, what: ground.herbs[all[0]![0]]!, tallM, inPieces: true };
 }

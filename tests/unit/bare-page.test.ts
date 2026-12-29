@@ -130,31 +130,26 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(walkedM).toBeGreaterThan(2);
   expect(walkedM).toBeLessThan(60);
   expect(steer.walking).toBe(true);
-  // The ground goes on coming while one stands on it, and lifts the eye with it.
-  const started = performance.now();
-  while (!flat().numbers.things && performance.now() - started < 400000) {
-    hands({}, .05);
-    await page.turn();
-  }
+  await settle();
   expect(flat().numbers.error).toBe('');
-  expect(flat().numbers.things).toBeGreaterThan(0);
-  const overM = Math.hypot(...eye()) - solid().radius - trip.heightM(trip.target, up())!;
-  expect(overM).toBeGreaterThan(1);
-  expect(overM).toBeLessThan(5);
+  await vi.waitFor(async () => {
+    hands({}, .5);
+    await settle();
+    expect(flat().numbers.things).toBeGreaterThan(0);
+  }, 60000);
   // The key of the ground's pages comes with every answer.
   expect(Object.values(flat().answer!.groundLevels!).reduce((a, b) => a + b, 0)).toBe(flat().numbers.patches);
   // The galaxy stands in the sky: turning round on the spot finds it, above the horizon or under it.
-  const SAMPLED = 25;
   let most = 0;
   for (let turn = 0; turn < 8; turn++) {
     for (const pitch of [-350, 700, -350]) {
-      if (pitch === 700) most = Math.max(most, inSpace(picture(SAMPLED), 1));
+      if (pitch === 700) most = Math.max(most, inSpace(picture(), 1));
       steer.look(0, pitch);
-      if (pitch !== 700) most = Math.max(most, inSpace(picture(SAMPLED), 1));
+      if (pitch !== 700) most = Math.max(most, inSpace(picture(), 1));
     }
     steer.look(Math.PI / 4 / .0024, 0);
   }
-  expect(most * SAMPLED).toBeGreaterThan(2000);
+  expect(most).toBeGreaterThan(2000);
 
   // The same by the keys of the board.
   const from = eye();

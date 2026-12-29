@@ -3,7 +3,7 @@ import type { Vec3 } from '../../core/frames';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ask';
 import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/choose';
 import type { Page } from '../../kinds/planet/land/pack';
-import { endsOf, unevenOf, type Land } from '../../kinds/planet/land/relief';
+import type { Land } from '../../kinds/planet/land/relief';
 import type { PageMaker } from '../../kinds/planet/land/page-maker';
 import type { Patch } from '../../kinds/planet/land/patch';
 import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/table';
@@ -43,12 +43,12 @@ export interface PatchView {
 }
 
 /** Pixels that each small square of a patch covers in the picture; none where it lies beside it, behind the eye or beyond the horizon. */
-export function squaresPx(points: readonly Vec3[], { eye, axes, focalPx, widthPx, heightPx }: GroundView, uneven = false) {
+export function squaresPx(points: readonly Vec3[], { eye, axes, focalPx, widthPx, heightPx }: GroundView) {
   const [right, down, back] = axes, side = SIDE + 1, out = new Float64Array(SIDE * SIDE), xy = new Float64Array(2 * points.length).fill(NaN);
   points.forEach((p, i) => {
     const d = p.map((x, k) => x / 1000 - eye[k]!), z = -(d[0]! * back[0] + d[1]! * back[1] + d[2]! * back[2]);
     // The ground's up there points away from the eye: it is seen from below.
-    if (z <= 0 || !uneven && p[0] * d[0]! + p[1] * d[1]! + p[2] * d[2]! >= 0) return;
+    if (z <= 0 || p[0] * d[0]! + p[1] * d[1]! + p[2] * d[2]! >= 0) return;
     xy[2 * i] = focalPx * (d[0]! * right[0] + d[1]! * right[1] + d[2]! * right[2]) / z;
     xy[2 * i + 1] = focalPx * (d[0]! * down[0] + d[1]! * down[1] + d[2]! * down[2]) / z;
   });
@@ -71,9 +71,7 @@ function seen(squares: Float64Array, covered: number) {
 
 export class FlatGround {
   private readonly table = new PageTable(KEPT);
-  private readonly uneven: boolean;
-  private readonly footM: number;
-  private readonly heights: { low: Float32Array; high: Float32Array; uneven: boolean; unmadeKm?: number };
+  private readonly heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT) };
   private readonly points: Vec3[][] = [];
   private readonly fields: (Patch | undefined)[] = [];
   private readonly under = new Underlay(KEPT);
@@ -96,13 +94,7 @@ export class FlatGround {
   count = 0;
   beneath = 0;
   constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (pages?: GroundDelivery[]) => void,
-    private readonly maker: PageMaker<Page | Patch>, readonly depthBar?: number) {
-    this.uneven = unevenOf(land, radiusM);
-    const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
-    // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
-    this.footM = this.uneven ? Math.max(0.01 * radiusM, radiusM + lowestM) : radiusM - 2 * texelsM;
-    this.heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, ...this.uneven && { unmadeKm: lowestM / 1000 } };
-  }
+    private readonly maker: PageMaker<Page | Patch>, readonly depthBar?: number) {}
 
   /** Everything of one view at once. */
   draw(out: FlatScene, frame: number, view: GroundView, patches?: PatchView) {
@@ -139,8 +131,7 @@ export class FlatGround {
     this.lower(pages, widthKm);
     for (const { name, slot } of pages) {
       const { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
-      const overKm = this.uneven && slot >= 0 ? (this.heights.low[slot]! + this.heights.high[slot]!) / 2 : 0;
-      const awayKm = Math.hypot(...mid.map((x, k) => x * (radiusKm + overKm) - view.eye[k]!)), distanceKm = slot < 0 ? Math.max(awayKm - reach, .001) : awayKm;
+      const awayKm = Math.hypot(...mid.map((x, k) => x * radiusKm - view.eye[k]!)), distanceKm = slot < 0 ? Math.max(awayKm - reach, .001) : awayKm;
       (slot < 0 ? lacking : shown).push({ name, slot, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     return [...shown, ...lacking.sort((a, b) => a.distanceM - b.distanceM)];
@@ -170,7 +161,7 @@ export class FlatGround {
   flat(out: FlatScene, frame: number, { name, slot }: GroundPatch, errorPx: number, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
       const points = this.under.mesh(slot, this.points[slot]!), covered = this.under.covered[slot]!;
-      if (patches) patches.add(frame, points, name.level, this.fields[slot]!, seen(squaresPx(points, view, this.uneven), covered));
+      if (patches) patches.add(frame, points, name.level, this.fields[slot]!, seen(squaresPx(points, view), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
       this.wallEdges(out, frame, name, points);
       if (covered === 15) this.beneath++;
@@ -179,8 +170,8 @@ export class FlatGround {
     }
     // source: kinds/planet/land/choose.ts UNMADE_KM, deeper than any ground; of a small ball, the width of a face's texel
     if (!name.level) {
-      const lowM = this.uneven ? this.footM - this.radiusM : -Math.min(-UNMADE_KM * 1000, texelKm(this.radiusM / 1000)(0) * 1000);
-      const points = this.unmade[name.face] ??= patchMesh(this.radiusM, name, { heightM: new Float64Array((SIDE + 1) ** 2).fill(lowM) } as Patch);
+      const depthM = Math.min(-UNMADE_KM * 1000, texelKm(this.radiusM / 1000)(0) * 1000);
+      const points = this.unmade[name.face] ??= patchMesh(this.radiusM, name, { heightM: new Float64Array((SIDE + 1) ** 2).fill(-depthM) } as Patch);
       grid(out, frame, points, SIDE, groundColour(0));
       this.wallEdges(out, frame, name, points);
     }
@@ -190,7 +181,8 @@ export class FlatGround {
 
   private wallEdges(out: FlatScene, frame: number, { level, i, j }: PageName, points: Vec3[]) {
     if (this.wanted <= 6 && (!this.late || this.late === this.wanted)) return;
-    for (const edge of cubeEdges(level, i, j)) wall(out, frame, edge.map(k => points[k]!), this.footM, groundColour(level));
+    // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
+    for (const edge of cubeEdges(level, i, j)) wall(out, frame, edge.map(k => points[k]!), this.radiusM - 2 * texelKm(this.radiusM / 1000)(0) * 1000, groundColour(level));
   }
 
   private ask(name: PageName, errorPx: number, ahead: boolean) {

@@ -1,16 +1,14 @@
 import { expect, it } from 'vitest';
 import { viewKey } from '../../src/app/bare-key';
-import { bareView, notInYet, viewCards, viewOptions } from '../../src/app/bare-views';
-import { viewByName, views } from '../../src/engine/debug-views';
+import { bareView, viewOptions } from '../../src/app/bare-views';
+import { views } from '../../src/engine/debug-views';
 import { selectedView, selectView, type ViewHost } from '../../src/engine/view-choice';
-import { DEBUG } from '../../src/engine/config/debug-overlay';
+import { DEBUG } from '../../src/engine/config';
 
 it('offers every view of the one list, those it cannot draw as not in yet', () => {
   const options = viewOptions();
   expect(options.map(o => o.id).sort()).toEqual(views.map(v => v.id).sort());
-  const drawn = options.filter(o => o.drawn).map(o => o.id);
-  expect(drawn).toEqual(expect.arrayContaining(['bare', 'gas', 'ionised', 'patches', 'stars', 'tree', 'volume', 'depth', 'normals', 'overdraw', 'seams', 'waits', 'lag']));
-  for (const id of drawn) expect(viewByName(id)!.onBare?.waits).toBeUndefined();
+  expect(options.filter(o => o.drawn).map(o => o.id).sort()).toEqual(['bare', 'gas', 'ionised', 'patches', 'stars', 'tree', 'volume']);
   for (const { label, drawn } of options) expect(label.endsWith(': not in yet')).toBe(!drawn);
   expect(bareView('dust')).toBeUndefined();
   expect(() => bareView('no such view')).toThrow('Choose a view');
@@ -27,11 +25,4 @@ it('keeps each drawn view chosen on the bare session, with its key', () => {
   expect(viewKey(bareView('bare')!).map(k => k.label)).toContain('Star of the catalogue');
   expect(viewKey(bareView('patches')!, { 4: 2, 1: 6 }).map(k => k.label)).toEqual(['Ground level 1: 6 pages', 'Ground level 4: 2 pages']);
   expect(viewKey(bareView('patches')!)).toEqual([{ label: 'No ground in the picture' }]);
-});
-
-it('tells an agent the same: what is drawn, with its words here, and what each of the others waits for', () => {
-  const cards = viewCards([]);
-  expect(cards.map(c => c.id).sort()).toEqual(viewOptions().filter(o => o.drawn).map(o => o.id).sort());
-  expect(cards).toContainEqual(expect.objectContaining({ id: 'overdraw', sentence: 'Count how often each pixel is painted, before anything hides anything.' }));
-  expect(notInYet(viewByName('dust')!)).toBe('Dust depth: not in yet. It waits for gas and dust in the new picture');
 });

@@ -3,32 +3,23 @@ import { failed, succeeded, type Result } from '../core/result';
 import { surfaceOf } from '../engine/body/system';
 import { held } from '../kinds/planet/living/relief';
 import { quakeMapOf, volcanoesOf } from '../kinds/planet/living/unrest';
-import { formations } from '../makers/happenings/births';
 import { HappeningCalendar, type CalendarFault } from '../makers/happenings/calendar';
 import { eruptions, falls, quakes } from '../makers/happenings/ground';
-import { joinings, lives } from '../makers/happenings/lives';
 import { novae } from '../makers/happenings/novae';
 import type { Area, Happening, HappeningLaw } from '../makers/happenings/record';
 import { eclipses, tides } from '../makers/happenings/sky';
-import { galaxyAt } from '../session/ages/verb';
 import type { BareSession } from '../session/bare/session';
 import { hasGround, type BareTravel } from '../session/bare/travel';
-import { USUAL_UNIVERSE } from '../names/universe';
-import { systemAt } from '../universe/births/face';
 import { calendarOf } from '../universe/calendar';
 import { seconds, steps, written, YEAR_S, type Moment } from '../universe/clock';
-import { commonIn } from '../universe/common';
 import { stars, worldSeed } from '../universe/systems/record';
 
 const SPANS: Readonly<Record<string, number>> = { hour: 3600, day: 86400, year: YEAR_S }, MOST_LISTED = 50, NEAR_M = 1e6;
-const NOT_IN = ['fronts, storms and lightning (the weather makes them)', 'flares', 'what other stars of the galaxy do', 'what animals and peoples do', 'changes by people'];
+const NOT_IN = ['fronts, storms and lightning (the weather makes them)', 'flares', 'supernovae and mergers', 'what animals and peoples do', 'changes by people'];
 
 function lawsAt(travel: BareTravel): { address: string; laws: HappeningLaw[]; missing: string[]; onGround?: V3 } {
   const system = travel.stars.system!, scene = travel.stars.scene!, own = system.bodies.find(b => b.id === travel.target) ?? stars(system)[0]!, address = scene.frame.id, missing: string[] = [];
-  const laws: HappeningLaw[] = [novae(address, system), ...lives(address, system.spec)];
-  const past = systemAt(system.spec, 0n);
-  if (past.ok) laws.push(formations(address, () => past.value.events));
-  else missing.push('how it came to be: ' + past.error.say);
+  const laws: HappeningLaw[] = [novae(address, system)];
   if (own.kind === 'star') return { address, laws, missing };
   const world = { address: `${address}/${own.id}`, system, world: own }, ground = travel.ground(own.id);
   laws.push(eclipses(world));
@@ -55,9 +46,7 @@ export interface HappeningsFault { readonly kind: 'nowhere' | CalendarFault['kin
 export function happeningsAsked(session: BareSession, [question = 'now', what]: readonly string[], here = false): Result<object, HappeningsFault> {
   const { travel } = session, now = session.clock.now;
   if (!travel?.stars.system || !travel.stars.scene) return failed({ kind: 'nowhere', says: 'Visit a star first with go star' });
-  const { address, laws, missing, onGround } = lawsAt(travel), galaxy = galaxyAt(travel.obs.universeSeed ?? USUAL_UNIVERSE, session.address);
-  if (galaxy) laws.push(joinings(galaxy, commonIn(travel.obs)));
-  const calendar = new HappeningCalendar(laws), days = travel.target ? calendarOf(travel.stars.system, travel.target) : null;
+  const { address, laws, missing, onGround } = lawsAt(travel), calendar = new HappeningCalendar(laws), days = travel.target ? calendarOf(travel.stars.system, travel.target) : null;
   const area: Area | undefined = here && onGround ? { middle: onGround, radiusM: NEAR_M } : undefined;
   const plain = (h: Happening) => ({ ...h, start: written(h.start), peak: written(h.peak), end: written(h.end), inS: seconds(h.start - now) });
   const told = (value: object) => succeeded({ address, now: written(now), dayS: days?.from.day ?? null, ...value, missing, notIn: NOT_IN });

@@ -5,13 +5,13 @@
  */
 import type { Region } from './surface/cluster-levels';
 import type { SurfaceError } from './surface/measure';
-import type { Lamp } from '../core/lamp';
-import type { Mist } from '../core/mist';
-import type { Fume } from '../core/fume';
+import type { Lamp } from './surface/lamps';
+import type { Mist } from './surface/mist';
+import type { Fume } from './surface/fume';
 import type { Land } from '../kinds/planet/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
 import type { BodyScene } from './body/scene';
-import type { Bands } from '../core/bands';
+import type { Bands } from './body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
@@ -20,7 +20,7 @@ import type { Joints } from './joints';
 import type { MaterialRow } from '../core/matter-types';
 import type { Solid } from './solid/bodies';
 import type { Way } from './way';
-import type { BlockValues, RowSpec } from '../core/row-spec';
+import type { BlockValues, RowSpec } from './rows';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
 
@@ -78,8 +78,7 @@ export interface Setting { default: number | boolean | string; range?: readonly 
 export type SettingsSpec = Readonly<Record<string, Setting>>;
 export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default'] extends boolean ? boolean : T[K]['default'] extends number ? number : string };
 
-export interface Tally { count: number; what: string; tallM: number }
-export interface Share<T> { share(): readonly T[] }
+export interface Tally { count: number; what: string; tallM: number; inPieces?: true }
 export interface MadeParts { groups: PieceGroup[]; pieces: object[]; reachM: number }
 /** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
 export interface Made { parts?: MadeParts; /** May be empty: then `corners` are drawn for each piece, 0 to corners - 1. */ index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer>; corners?: number; error?: SurfaceError; regions?: Region[] }
@@ -156,8 +155,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
    * cells near by, large ones in large cells far out. `cell.layer` says which one is asked for.
    */
   place?: { layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
-    steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
-    counts?(item: Item<R, P>): number;
+    steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | undefined>;
     tally?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Generator<undefined, Tally | null> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
@@ -208,7 +206,7 @@ export type DrawnKind<S extends RowSpec = RowSpec, R extends object = object, P 
 
 export type AnyKind = Kind<any, any, any, any>;
 export type AnyDrawnKind = AnyKind & { gpu: GpuPart };
-export function* unrested<T extends object>(steps: Iterable<T | Share<T> | undefined>): Iterable<T> { for (const x of steps) if (x && !('share' in x)) yield x; }
+export function* unrested<T extends object>(steps: Iterable<T | undefined>): Iterable<T> { for (const x of steps) if (x) yield x; }
 
 const refuse = (id: string, why: string): never => { throw new Error(`Kind '${id}': ${why}`); };
 /** Checks a kind and lets TypeScript work out its types from what is written. */

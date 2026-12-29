@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SUN_POSITION, galacticDirection } from '../../../src/makers/galaxy/milky-way';
-import { ChangeShelf } from '../../../src/names/change-shelf';
-import { namedBy, namesOf } from '../../../src/names/own';
+import { OwnNames } from '../../../src/names/own';
 import { serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
 import { Universe } from '../../../src/session/universe';
 import { keyOf } from '../../../src/universe/sky';
@@ -96,11 +95,10 @@ it('keeps the name that a person gave, and the same names each time', () => {
 it('finds a word nowhere without a fault, on a phone too', async () => {
   const r = begun('system:1719', 234, 506); shot(r, 'phone'); r.m.typed('zzzzqqq'); await rest(200); r.draw(); expect(r.m.rows().filter(x => !x.head).every(x => x.goal)).toBe(true);
 });
-it('tells the names that a person gave from the store that holds them', () => {
-  const star = { seed: 5, at: [1, 2, 3] as [number, number, number], light: 1, age: 4, metals: 0 }, galaxy = { scene: 'milky_way', seed: 1 }, store = new ChangeShelf().of(1);
-  store.set({ galaxy, star, body: 'A2' }, 'name', 'Home'); store.set({ galaxy, star, body: 'A' }, 'name', 'Lamp');
-  expect(namesOf(store, galaxy, star)).toEqual({ 'A2.name': 'Home', 'A.name': 'Lamp' });
-  expect(namedBy(store)).toHaveLength(2);
+it('keeps own names on the device and takes nothing ill formed from there', () => {
+  let kept: string | null = null; const store = { getItem: () => kept, setItem: (_: string, v: string) => { kept = v; } }, star = { seed: 5, at: [1, 2, 3] as [number, number, number], light: 1, age: 4, metals: 0 }, galaxy = { scene: 'milky_way', seed: 1 }, own = new OwnNames(store);
+  own.set(galaxy, star, 'A2', 'Home'); own.set(galaxy, star, 'A2', 'Old home'); own.set(galaxy, star, 'A', 'Lamp'); expect(new OwnNames(store).of(galaxy, 5)).toEqual({ 'A2.name': 'Old home', 'A.name': 'Lamp' }); expect(own.of({ scene: 'spiral', seed: 1 }, 5)).toEqual({});
+  for (const bad of ['{', '3', '[null, 7, {"name":"x"}]', JSON.stringify([{ name: 'x', body: '../a', galaxy, star }, { name: 'x', body: 'A', galaxy, star: { seed: 'a' } }])]) { kept = bad; expect(new OwnNames(store).list()).toEqual([]); }
 });
 it('lifts a place under the ground onto it, and takes the height that Look gives back to the same place', () => {
   const r = begun('dry-world'); r.engine.land(12, 30, 500); r.run(200); r.m.act('find'); if (r.m.page?.id !== 'find') r.m.act('find'); const ground = r.engine.groundAt(12.4, 63)!, spot = (t: string) => { r.m.typed(t); return r.m.rows().find(x => x.id === 'spot'); }; expect(ground).not.toBeNull();

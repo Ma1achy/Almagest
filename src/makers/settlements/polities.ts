@@ -106,7 +106,7 @@ export function starAt(scene: PolityScene, star: StarWorlds, moment: Moment): St
 export interface SeenStar { readonly answer: StarAnswer; readonly lightYears: number; readonly dimmedShare: number; readonly heatW: Watts; readonly heatK: number; readonly nightLightW: Watts; readonly radioW: Watts }
 export function starSeenFrom(scene: PolityScene, star: StarWorlds, fromPc: SpacePoint3Pc, moment: Moment): SeenStar {
   const farPc = spaceDistance3Pc(star.atPc, fromPc), answer = starAt(scene, star, moment - lightTravelTicksForPc(farPc)), { record, snapshot } = answer;
-  const nets = record && snapshot ? buildOrbitalNets(record.causes, snapshot) : null;
+  const nets = record && snapshot ? buildOrbitalNets(record.causes, record, snapshot) : null;
   return { answer, lightYears: farPc * LIGHT_YEARS_PER_PC, dimmedShare: nets?.swarm.collectedShare ?? 0, heatW: nets?.swarm.collectedPowerW ?? 0, heatK: nets?.swarm.wasteHeatK ?? 0,
     nightLightW: nets?.emissions.nightLightPowerW ?? 0, radioW: nets?.emissions.radioPowerW ?? 0 };
 }

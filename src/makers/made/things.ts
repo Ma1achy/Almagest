@@ -1,10 +1,10 @@
 /** From a maker's scene to things of the engine: a run of a shape's triangles is one item, and each place where the shape stands is a piece of it. */
 import { at as along, mean3 } from '../../engine/matter/table';
 import type { Item, PieceGroup, Place } from '../../engine/kind';
-import type { Fume } from '../../core/fume';
-import type { Lamp } from '../../core/lamp';
+import type { Fume } from '../../engine/surface/fume';
+import type { Lamp } from '../../engine/surface/lamps';
 import type { V3 } from '../../core/matter-types';
-import type { Bands } from '../../core/bands';
+import type { Bands } from '../../engine/body/frame';
 import { sunIn } from '../../engine/surface/sunlight';
 import { firesIn, lampsIn } from './fire';
 import { packNormal } from '../../engine/surface/ball';

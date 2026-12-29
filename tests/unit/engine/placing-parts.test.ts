@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest';
+import { ItemIndex } from '../../../src/engine/items';
+import { jobKey } from '../../../src/engine/jobs';
 import { meshKey, packLevel, unpackLevel } from '../../../src/engine/surface/prebuilt';
-import { tree, treeAt } from '../../../src/kinds/tree/world';
+import { Residents } from '../../../src/engine/surface/residents';
+import { tree, treeAt } from '../../../src/kinds/tree';
 import * as flora from '../../../src/makers/flora/grow';
+import { BANDS, device } from './stage';
 
 const place: Parameters<typeof treeAt>[1] = { frame: 'w', offset: [1, 2, 3], turn: [0, 0, 0, 1] };
 
@@ -12,9 +16,22 @@ it('keeps the same tree when its timber and leaf groups arrive', () => {
   expect(item.data.crown).toEqual(grown.data.crown);
   expect(item.pieces).toHaveLength(2);
   expect(grown.pieces!.length).toBeGreaterThan(2);
+  const index = new ItemIndex();
+  index.put({ frame: 'w', at: [0, 1, 2], level: 3 }, tree, [item]);
+  const entry = [...index.all()][0]!;
+  const residents = new Residents(device().dev, 1, () => 1);
+  const first = residents.item(entry, 0n, BANDS, '')!;
+  expect(first.pieces).toBe(2);
   const timber = tree.jobs!.wood1!.run(form);
+  expect(residents.take(jobKey(tree, 'wood1', form), structuredClone(timber))).toBe(true);
   expect(timber.error!.lengthM).toBeGreaterThan(0);
-  expect(tree.refine!(item, timber.parts!)).toEqual(grown);
+  expect(residents.error(jobKey(tree, 'wood1', form))).toEqual(timber.error);
+  const next = residents.item(entry, 0n, BANDS, '')!;
+  expect(next.serial).not.toBe(first.serial);
+  expect(entry.item).toEqual(grown);
+  expect(entry.reachM).toBe(tree.reachM(grown));
+  expect(next.pieces).toBe(grown.pieces!.length);
+  expect(residents.item(entry, 0n, BANDS, '')).toBe(next);
 });
 
 it('grows a deferred form once and shares its measured timber with the crown and prepared levels', () => {

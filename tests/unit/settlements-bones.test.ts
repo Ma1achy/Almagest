@@ -91,7 +91,7 @@ function emptyReading(eye: Eye): FrameReading {
     asked: 0,
     choices: [],
     chosen: {},
-    late: [], coming: 0,
+    late: [],
     faults: [],
     over: 0,
     bytes: 0,
@@ -294,13 +294,20 @@ describe('settlements bones', () => {
     const record = deriveWorldPeople(causes, { peoplesRarity: 1 }, { forcePresent: true, originMoment: origin, development: { choosesToStay: false } })!;
 
     const earlySnap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 200));
-    const earlyOrbit = buildOrbitalNets(causes, earlySnap);
+    const earlyOrbit = buildOrbitalNets(causes, record, earlySnap);
+    expect(earlyOrbit.stations.length).toBe(0);
     expect(earlyOrbit.swarm.active).toBe(false);
     expect(earlyOrbit.emissions.radioPowerW).toBe(0);
 
     const lateSnap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, record.plan.steps.swarm.firstReachedYears! + 100));
-    const lateOrbit = buildOrbitalNets(causes, lateSnap);
+    const moon = { address: 'a real moon', kind: 'moon', distanceM: 3e8 } as const, lateOrbit = buildOrbitalNets(causes, record, lateSnap, undefined, [moon]);
     expect(lateSnap.alive).toBe(true);
+    expect(buildOrbitalNets(causes, record, lateSnap).outposts).toEqual([]);
+    expect(lateOrbit.outposts.map(o => [o.targetBody, o.distanceFromHostM])).toEqual([[moon.address, moon.distanceM]]);
+    expect(lateOrbit.stations.length).toBeGreaterThan(0);
+    expect(lateOrbit.relays.length).toBeGreaterThan(0);
+    expect(lateOrbit.telescopes.length).toBeGreaterThan(0);
+    expect(lateOrbit.fleets.length).toBeGreaterThan(0);
     expect(lateOrbit.swarm.active).toBe(true);
     expect(lateOrbit.swarm.collectedPowerW).toBeGreaterThan(0);
     expect(lateOrbit.emissions.nightLightPowerW).toBeGreaterThan(0);

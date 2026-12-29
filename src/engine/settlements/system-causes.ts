@@ -1,5 +1,5 @@
 import type { WorldCauses } from '../../makers/settlements/people';
-import { AU, EARTH_KG, EARTH_M, gravity, looseMassKg, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
+import { AU, EARTH_KG, EARTH_M, gravity, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 import { growthShare } from './world-ground';
 
 const EARTH_LAND_M2 = 1.49e14, EARTH_AGE_GYR = 4.567;
@@ -10,7 +10,7 @@ const EARTH_HEAT_WM2 = 0.087, HEAT_HALVES_GYR = 2.5;
 // source: Weisskopf 1975, rock carries heights as 1/g; mean height of Earth's land 840 m
 const EARTH_RELIEF_M = 840;
 // source: OURS on the scale where Earth has 0.6
-const EARTH_ORE = 0.6;
+const EARTH_ORE = 0.6, SMALL_KG = 1e22;
 
 export interface GroundTold { readonly waterShare: number; readonly oxygenFraction: number; readonly rainMYr: number; readonly plants: boolean; readonly woods: boolean }
 
@@ -30,7 +30,7 @@ export function causesOfBody(system: StarSystem, body: Body, address: string, un
       heatFlowWm2: EARTH_HEAT_WM2 * (body.mass / EARTH_KG) / (body.radius / EARTH_M) ** 2 * Math.pow(2, (EARTH_AGE_GYR - system.spec.age) / HEAT_HALVES_GYR),
       reliefM: EARTH_RELIEF_M * 9.81 / g,
       neighbours: others.length + system.belts.length,
-      feedstockKg: looseMassKg(system, body),
+      feedstockKg: system.belts.reduce((sum, b) => sum + b.mass, 0) + others.reduce((sum, b) => sum + (b.mass < SMALL_KG ? b.mass : 0), 0),
     },
   };
 }

@@ -177,13 +177,12 @@ const LIFT_KG = 1.5e6, EARTH_PAYLOAD = payloadShare(Math.sqrt(9.81 * 6.371e6) + 
 // source: O'Neill 1974: 5e8 kg for the first town in space; Glaser 1977: 5 GW for a power station there
 const FIRST_TOWN_KG = 5e8, FIRST_STATION_W = 5e9;
 // source: OURS, 1 kg of collector to a m2
-export const COLLECTOR_KG_M2 = 1;
-const SWARM_MOST = 0.9;
+const COLLECTOR_KG_M2 = 1, SWARM_MOST = 0.9;
 // source: Bond & Martin 1978, Daedalus: 0.12 c; Forward 1984: light pushes a sail to 0.5 c. OURS: 1e9 kg, a two-thousandth of the power for thirty years
 const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = 0.05, SHIP_KG = 1e9, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
 const fleetPowerW = (c: number) => 0.5 * SHIP_KG * (c * SPEED_OF_LIGHT_MS) ** 2 / (SHIP_SHARE * SHIP_YEARS * YEAR_S);
 // source: Shkadov 1987: a mirror over a third of the star moves it
-export const MOVES_STAR_SHARE = 0.3;
+const MOVES_STAR_SHARE = 0.3;
 
 const headsIn = ({ from, heads, most, perYear }: HeadsPiece, years: Years) => most / (1 + (most / heads - 1) * exp(-perYear * (years - from)));
 function livedIn(piece: HeadsPiece, years: Years): number {
