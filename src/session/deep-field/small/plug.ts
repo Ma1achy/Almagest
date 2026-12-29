@@ -5,6 +5,7 @@ export default {
   name: 'Small and dark things',
   ticket: 'small-bodies',
   reads: ['ages', 'small-bodies'],
+  fields: { open: async () => (await import('./field')).ringEdgeFields },
   doctor: ({ address, seed, how, moment }, take) => {
     if (!address || !take || !/>thing (ring )?\d+$/.test(address)) return;
     return import('./doctor').then(m => m.checkSmall({ address, seed, how, moment, take }));
