@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Sphere } from '../../../../../../src/engine/simulate/worlds/scene';
 import { spotsSeen } from '../../../../../../src/kinds/cosmos/star/flares';
-import { FlareRows, flaresAt, nextFlare } from '../../../../../../src/kinds/cosmos/star/flares';
+import { FlareRows } from '../../../../../../src/kinds/cosmos/star/flares';
+import { flaresAt, nextFlare } from '../../../../../../src/kinds/cosmos/star/flare-law';
 import { LAM, ANGLE_COSINES } from '../../../../../../src/kinds/cosmos/star/atmosphere';
 import { surfacesOf } from '../../../../../../src/kinds/cosmos/star/sun/light';
 import { sunFlares } from '../../../../../../src/kinds/cosmos/star/corona/active-regions';

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { StarLayer } from '../../../../../src/kinds/cosmos/star/layer.gpu';
-import { boil, granule, POLES, spotsAt, spotsSeen, spotted, FLARES, flaresAt, HEATS, heatRow, hotGas, leaves, STAR_ROWS, starRows, STARS } from '../../../../../src/kinds/cosmos/star/flares';
+import { boil, granule, POLES, spotsAt, spotsSeen, spotted, FLARES, HEATS, heatRow, hotGas, leaves, STAR_ROWS, starRows, STARS } from '../../../../../src/kinds/cosmos/star/flares';
+import { flaresAt } from '../../../../../src/kinds/cosmos/star/flare-law';
 import { spotLight, type StarLook } from '../../../../../src/makers/cosmos/magnetism/star/look';
 import { radiance } from '../../../../../src/core/physics/light/planck';
 import { twoSuns } from '../../../../../src/engine/simulate/worlds/scene';
