@@ -1,4 +1,4 @@
-import { scale, unit } from '../../../core/math/vec';
+import { len, scale, unit } from '../../../core/math/vec';
 import { byName } from '../../../core/random/chain';
 import { matterAt } from './contact-world';
 import { heard, placedM, quiet, saidOf, type Around, type Layer } from './here';
@@ -15,7 +15,7 @@ export function stepLayer(here: Around): Layer {
   if (!hit.ok) return quiet('steps', saidOf(hit.error));
   if (!hit.value) return quiet('steps', 'there is nothing under the feet');
   const { stuff, stuffId, what, atM } = hit.value;
-  const matter = matterAt(here, atM, stuffId, stuff);
+  const matter = matterAt(here.substances, len(atM) - here.radiusM, atM, stuffId, stuff);
   if (!matter.ok) return quiet('steps', saidOf(matter.error));
   const ground = matter.value.row;
   const wet = waters.ok ? waters.value.at({ direction: up, cellM: 1 }) : undefined;

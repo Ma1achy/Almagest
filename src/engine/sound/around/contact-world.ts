@@ -11,16 +11,17 @@ import { surfaceOf, type Surface } from '../room/surface';
 import { standingFrame } from '../room';
 import type { SoundWorld, RayHit } from '../world';
 import type { Around } from './here';
+import type { Substances } from '../../../session/substances/gives';
 
 // source: PRIOR: a ray of sound is followed no farther than this, and past it the way is open.
 const MOST_RAY_M = 200;
 
-export function matterAt({ substances, radiusM }: Around, atM: Vec3, stuffId: string, stuff?: MaterialRow | string): Answer<{ readonly row: MaterialRow; readonly wet: number }> {
+export function matterAt(substances: Answer<Substances>, heightM: number, atM: Vec3, stuffId: string, stuff?: MaterialRow | string): Answer<{ readonly row: MaterialRow; readonly wet: number }> {
   if (typeof stuff === 'object') return succeeded({ row: stuff, wet: 0 });
   if (!substances.ok) return substances;
   const named = substances.value.material(stuffId);
   if (named.ok) return succeeded({ row: named.value, wet: 0 });
-  const under = substances.value.at({ direction: unit(atM), heightM: len(atM) - radiusM, cellM: 1 });
+  const under = substances.value.at({ direction: unit(atM), heightM, cellM: 1 });
   return under.ok ? succeeded({ row: under.value.recipe, wet: under.value.wet }) : under;
 }
 
@@ -29,7 +30,7 @@ export function contactWorld(here: Around): SoundWorld {
   const known = new BoundedMap<string, Surface | null>(512), media = new BoundedMap<string, LayeredMedium | null>(512);
 
   const surface = (what: string, atM: Vec3, stuffId: string, stuff?: MaterialRow | string): Surface | undefined => {
-    const made = matterAt(here, atM, stuffId, stuff), key = made.ok ? JSON.stringify(made.value) : `${what} ${stuffId}`;
+    const made = matterAt(here.substances, len(atM) - radiusM, atM, stuffId, stuff), key = made.ok ? JSON.stringify(made.value) : `${what} ${stuffId}`;
     const had = known.get(key);
     if (had !== undefined) return had ?? undefined;
     const solid = made.ok ? surfaceOf(solidOf(made.value.row, { ...AS_IT_LIES, wet: made.value.wet })) : null;
