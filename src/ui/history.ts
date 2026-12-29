@@ -1,13 +1,10 @@
-import type { PageEngine as Engine } from './page-engine';
-import { commonIn, setCommon } from '../universe/common';
-import { validMoment } from '../universe/clock';
-import { MOST_STATE } from '../names/place-text';
 import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../engine/export';
 import type { PersistentGalaxyState } from '../makers/galaxy/types';
-import type { UniverseChanges } from '../names/changes';
-import type { PageSession as RendererSession } from '../session/page-session';
+import type { RendererSession } from '../session/renderer-session';
 import { MERGER_DEFAULT_MTIME } from '../makers/galaxy/sim/merger-sim';
-import { fillOld } from '../engine/link-fields';
+import { cameraPlace } from '../core/camera';
+import { read as readMoment, written } from '../universe/clock';
+import type { SavedView } from './engine';
 import type { Control, Value } from './schema';
 
 type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };
@@ -23,20 +20,32 @@ export const migration = {
 
 const AT = '&at=';
 
+export function viewPosition(session: RendererSession, system: SavedView['system'], walking: boolean) {
+  const moment = written(session.clock.now);
+  if (system === undefined) return { moment };
+  const { frame, offset } = cameraPlace(session.camera, session.flightFrames());
+  return { moment, system, walking, place: { frame: frame.id, offset: [...offset] as typeof offset } };
+}
+
+export function savedMoment(text: unknown) {
+  if (typeof text !== 'string' || !/^-?\d{1,30}$/.test(text)) return;
+  try { return readMoment(text); } catch { return; }
+}
+
 /** What a link says beside the scene: the star system, its time and the place in it. */
-function besideLink(text: string) {
+export function besideLink(hash: string): unknown {
+  const at = hash.indexOf(AT);
+  if (at < 0) return undefined;
   try {
-    const extra: unknown = JSON.parse(atob(text.replace(/-/g, '+').replace(/_/g, '/')));
+    const extra = JSON.parse(atob(hash.slice(at + AT.length).replace(/-/g, '+').replace(/_/g, '/')));
     if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return;
-    if ('moment' in extra && !validMoment(extra.moment)) return;
+    if ('moment' in extra && savedMoment(extra.moment) === undefined) return;
     return extra;
   } catch { return; }
 }
 export function readLink(hash: string, notice?: (message: string) => void): Link | null {
   if (!hash.startsWith('#state=')) return null;
-  const at = hash.indexOf(AT);
-  const extra = at >= 0 && hash.length <= MOST_STATE ? besideLink(hash.slice(at + AT.length)) : undefined;
-  const state: Link | null = hash.length <= MOST_STATE && (at < 0 || extra) ? decodeStateFromHash(hash) : null;
+  const state = hash.length <= 1024 * 1024 && (!hash.includes(AT) || besideLink(hash)) ? decodeStateFromHash(hash) : null;
   if (!state?.params || !state.camera || !state.obs ||
       ![state.params, state.camera, state.obs].every(v => typeof v === 'object' && !Array.isArray(v)) ||
       (state.obs.bandIds !== undefined && !Array.isArray(state.obs.bandIds)) ||
@@ -45,18 +54,16 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
     return null;
   }
   const {params} = state;
-  if (!fillOld(state)) notice?.('Some values were not kept');
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
-  state.extra = extra;
   return state;
 }
 
 export type ViewerHistory = ReturnType<typeof createHistory>;
 
 export function createHistory(session: RendererSession, schema: Control[], refresh: () => void, link: Link | null,
-  engine: Engine) {
+  more: { save(): unknown; load(extra: unknown): void } = { save: () => undefined, load: () => {} }) {
   const {params, camera, obs, debug} = session;
-  const undo: Entry[] = [], redo: Entry[] = [];
+  const undo: Link[] = [], redo: Link[] = [];
   const bindings = schema.filter(c => c.scope);
   const extras = schema.filter(c => c.scope === 'debug' || c.restore);
   function snapshot(): Link {
@@ -74,7 +81,7 @@ export function createHistory(session: RendererSession, schema: Control[], refre
       }
     }
     const controls = Object.fromEntries(extras.map(c => [c.id, c.read!()]));
-    return structuredClone({ ...scene, camera, controls }) as Link;
+    return {...scene, camera:structuredClone(camera), controls} as Link;
   }
   function restoreExtras(state: Link) {
     for (const c of extras) {
@@ -86,39 +93,15 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
-  type WithPlayer = <T>(run: () => T) => T;
-  let withPlayer: WithPlayer = run => run();
-  const held = () => withPlayer(() => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() }));
-  type Step = ReturnType<typeof held>;
-  type Entry = { kind: 'view'; step: Step } | { kind: 'change'; store: UniverseChanges; id: string; step?: Step };
-  function move(from: Entry[], to: Entry[], forward: boolean): boolean {
-    const entry = from.pop();
-    if (!entry) return false;
-    if (entry.kind === 'change') {
-      const { store, id } = entry;
-      if ((forward ? store.redoId : store.undoId) !== id) return move(from, to, forward);
-      const now = entry.step && held(), step = entry.step;
-      if (step) withPlayer(() => show(step));
-      if (forward) store.redo(); else store.undo();
-      to.push({ ...entry, ...now ? { step: now } : {} });
-      session.changesMoved();
-      refresh();
-      return true;
-    }
-    to.push({ kind: 'view', step: held() });
-    const step = entry.step;
-    withPlayer(() => show(step));
+  const held = () => ({...snapshot(), extra: more.save()});
+  function move(from: Link[], to: Link[]) {
+    const state = from.pop();
+    if (!state) return false;
+    to.push(held());
+    put(state);
+    more.load(state.extra);
     refresh();
     return true;
-  }
-  function show(state: Step) {
-    put(state);
-    const saved = state.universe;
-    if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
-      engine.entered = saved.id;
-      setCommon(obs, commonIn(saved));
-    } else engine.entered = 0;
-    engine.putExtra(state.extra);
   }
   function put(state: Link) {
     session.timelinePlaying = false;
@@ -137,44 +120,36 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     session.markModelDirty();
   }
   return {
-    snapshot,
-    withPlayer(fn: WithPlayer) { withPlayer = fn; },
     edit(change: () => void) {
-      undo.push({ kind: 'view', step: held() });
+      undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       change();
-    },
-    editChange(change: () => void, view?: 'else' | 'also') {
-      const store = session.changes, before = store.undoId, was = view ? held() : undefined;
-      change();
-      const id = store.undoId;
-      if (!id || id === before) { if (was) { undo.push({ kind: 'view', step: was }); redo.length = 0; } return; }
-      undo.push({ kind: 'change', store, id, ...view === 'also' ? { step: was } : {} });
-      if (undo.length > 50) undo.shift();
-      redo.length = 0;
     },
     /** The last step is none that somebody took. */
     forget() { undo.pop(); },
-    undo: () => move(undo, redo, false),
-    redo: () => move(redo, undo, true),
-    /** Open a link as one step that can be undone. `notice` hears what could not be brought back. */
-    open(hash: string, restore?: { before(): void; after(): void }, notice?: (message: string) => void): boolean {
-      const state = readLink(hash, notice);
+    undo: () => move(undo, redo),
+    redo: () => move(redo, undo),
+    /** Open a link as one step that can be undone. */
+    open(hash: string): boolean {
+      const state = readLink(hash);
       if (!state) return false;
-      restore?.before();
-      undo.push({ kind: 'view', step: held() });
+      undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       put(state);
-      if (restore) restore.after(); else engine.putExtra(state.extra as ReturnType<Engine['extra']>);
+      more.load(besideLink(hash));
       refresh();
       return true;
     },
     get steps() { return undo.length; },
     hash: () => {
-      const scene = encodeStateToHash(snapshot(), true), extra = engine.carried();
-      const json = JSON.stringify(extra).replace(/[\u0080-\uffff]/g, x => '\\u' + x.charCodeAt(0).toString(16).padStart(4, '0'));
+      const extra = more.save();
+      const beside = extra && typeof extra === 'object' &&
+        ('system' in extra ? extra : 'moment' in extra && { moment: extra.moment });
+      const scene = encodeStateToHash(snapshot(), true);
+      if (!beside) return scene;
+      const json = JSON.stringify(beside).replace(/[^\x00-\xff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
       return scene + AT + btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },
   };

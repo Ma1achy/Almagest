@@ -1,18 +1,18 @@
 // The engine as a subject. `@engine` is the checkout that is measured, which may be another one than this file's.
 // Every benchmark scene is a real place in the one universe (app/bench/load-place.ts).
-import type { Instrument, MeasuredSession } from './instrument.gpu';
-import type { LoadedPlace } from '../bench/loaded-place';
+import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '@engine/session/renderer-session';
+import { loadUniversePlace, type LoadedPlace } from '@engine/app/bench/load-place';
 import { drawnResolution, stillLoading } from '@engine/app/bench/places';
 import type { CameraState } from '@engine/core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '@engine/makers/galaxy/types';
-import { RATE, cameraAt, editAt, type Move, type Scene } from './moves';
-import type { Drawn, Subject, Switch } from './measured.gpu';
+import { RATE, cameraAt, editAt, type Move, type Scene } from './scenes';
+import { pixels, type Drawn, type Subject, type Switch } from './subject';
 
 type Patch = { obs?: Partial<ObsState>; params?: Partial<ProceduralGalaxyParams>; bodies?: false };
 /** Modules and terms that a setting can take away. Once kinds carry their own settings, the list comes from them. */
 const SWITCHES: Record<string, { what: string; off: Patch }> = {
   dust: { what: 'All dust', off: { obs: { enableDust: false } } },
-  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0 } } },
+  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0, godRayStrength: 0 } } },
   'deep field': { what: 'Background galaxies', off: { obs: { enableDeepField: false } } },
   'foreground stars': { what: 'Foreground stars', off: { obs: { enableForegroundStars: false } } },
   cirrus: { what: 'Cirrus', off: { obs: { cirrusStrength: 0 } } },
@@ -33,16 +33,13 @@ export class Engine implements Subject {
   private base: { obs: ObsState; params: ProceduralGalaxyParams } | null = null;
   private patch: Record<string, unknown> = {}; private readonly off = new Set<string>();
   private edited = false; private posed = '';
-  private savedSystem: MeasuredSession['starSystem']['saved'] = null;
-  private constructor(private readonly session: MeasuredSession, readonly canvas: HTMLCanvasElement, private readonly instrument: Instrument) {}
+  private savedSystem: ReturnType<RendererSession['starSystem']['saved'] extends infer T ? () => T : never> = null;
+  private constructor(private readonly session: RendererSession, readonly canvas: HTMLCanvasElement) {}
 
-  static async open(session: MeasuredSession, canvas: HTMLCanvasElement, instrument: Instrument): Promise<Engine> {
+  static async open(canvas: HTMLCanvasElement, width: number, height: number): Promise<Engine> {
+    const session = await RendererSession.create(canvas, () => defaultSessionState(width, height));
     if (session.backend !== 'webgpu' || !session.renderer.device) throw Error(`no graphics device: ${session.renderer.gpu.lastError || session.backend}`);
-    if (session.renderer.flat) {
-      session.renderer.flat.host.externalTiming = true;
-      session.renderer.flat.host.offscreen = true;
-    }
-    session.scriptedRafActive = true; session.continuousRender = false; return new Engine(session, canvas, instrument);
+    session.scriptedRafActive = true; session.continuousRender = false; return new Engine(session, canvas);
   }
   get device() { const d = this.session.renderer.device; if (!d) throw Error(`the graphics device is gone: ${this.session.renderer.gpu.lastLoss}`); return d; }
 
@@ -58,12 +55,12 @@ export class Engine implements Subject {
     const s = this.session, { width, height } = s.camera;
     this.scene = scene; this.off.clear(); this.edited = false; this.posed = '';
     try {
-      this.loaded = await this.instrument.load(scene);
+      this.loaded = await loadUniversePlace(s, scene);
     } catch (e) { return (e as Error).message; }
     s.scriptedRafActive = true;
     s.setObs(FIXED);
     s.setCamera({ width, height });
-    s.advance(0, this.instrument.still, true);
+    s.advance(0, NO_FLY_INPUT, true);
     this.savedSystem = s.starSystem.saved ? structuredClone(s.starSystem.saved) : null;
     this.from = structuredClone(this.loaded.start);
     this.to = structuredClone(this.loaded.to);
@@ -97,14 +94,11 @@ export class Engine implements Subject {
   draw(): Drawn {
     const s = this.session;
     if (!s.renderer.ready) throw Error(`the renderer stopped: ${s.renderer.gpu.lastError}`);
-    s.advance(1 / RATE, this.instrument.still, true);
+    s.advance(1 / RATE, NO_FLY_INPUT, true);
     const wanted = s.wantsFrame(this.time());
     return s.frame(this.time()) ? 'drawn' : wanted ? 'busy' : 'nothing to draw';
   }
-  picture() {
-    const frame = this.session.renderer.flat?.host.latest;
-    return frame ? this.instrument.readTexture(this.device, frame) : this.instrument.pixels(this.canvas);
-  }
+  picture() { return pixels(this.canvas); }
   async settle(maxMs: number): Promise<number | null> {
     const s = this.session, real = Date.now(), ready = () => stillLoading(s).length === 0 && !s.wantsFrame(this.time());
     let quiet = 0; this.step(undefined); s.markDirty();
@@ -120,7 +114,7 @@ export class Engine implements Subject {
     await this.settle(120000); const s = this.session;
     // One frame of all samples: it does not depend on what was drawn before.
     for (let k = 0; k < 500; k++) {
-      if (s.frame(this.time(), true)) { const p = await this.picture(); await this.device.queue.onSubmittedWorkDone(); return p; }
+      if (s.frame(this.time(), true)) { const p = await pixels(this.canvas); await this.device.queue.onSubmittedWorkDone(); return p; }
       await this.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 10));
     }
     throw Error('no settled frame: the queue stayed busy');
@@ -151,34 +145,16 @@ export class Engine implements Subject {
   turn(name: string, on: boolean) { if (!SWITCHES[name]) throw Error(`no switch '${name}'`); if (on) this.off.delete(name); else this.off.add(name); this.apply(); }
   settings(patch: Record<string, unknown>) { this.patch = patch; if (this.base) this.apply(); }
   async counters() {
-    const flat = this.session.renderer.flat;
-    if (flat) {
-      const { error, firstMs, ...counts } = flat.numbers;
-      if (error) throw new Error(error);
-      return { ...counts, ...flat.host.stats, ...firstMs === null ? {} : { firstMs } };
-    }
     const s = this.session, r = await s.renderer.marchReport(async () => { s.markDirty(); for (let k = 0; k < 200 && this.draw() !== 'drawn'; k++) { await this.device.queue.onSubmittedWorkDone(); await new Promise(f => setTimeout(f, 5)); } }), t = s.telemetry, out: Record<string, number> = {};
     if (r) Object.assign(out, { rays: r.rays, 'march steps': (r as { steps?: number }).steps ?? 0, spans: r.spans, 'field reads': r.samples, 'content missing on the chip': r.contentMiss, 'pages asked for and missed': r.cpuMissed, 'rays cut short': r.walkCut + r.singleCut + r.stepCut, galaxies: r.galaxies });
     if (t) Object.assign(out, { 'points drawn': t.activeSplatCount, 'points made this frame': t.hierarchy.spawnsThisFrame }); return out;
   }
-  async replay() {
-    this.session.markDirty();
-    this.session.frame(this.time());
-    await this.device.queue.onSubmittedWorkDone();
-  }
+  /** Only a build with tools/measure/heat-hook.mjs knows it: the march's counters are then followed by two words a ray. */
   async heat() {
-    if (await this.settle(120000) === null) return null;
-    const { marchWork } = await import('../../engine/volume/march-work');
-    const { marchPicture } = await this.instrument.marchView();
-    try {
-      const data = await this.session.renderer.inspectMarch({ timing: true });
-      const work = marchWork(data), steps = marchPicture(data, 'steps', work);
-      const time = work.slowest ? marchPicture(data, 'time', work) : null;
-      return { width: data.width, height: data.height, unit: 'march steps', values: Uint32Array.from(steps.values), rows: work.rows, time };
-    } catch (e) {
-      if (e instanceof RangeError) return null;
-      throw e;
-    }
+    const volume = (this.session.renderer as unknown as { resources?: { dustVolume?: { halfW: number; halfH: number; vt?: { stats: GPUBuffer } } } }).resources?.dustVolume, stats = volume?.vt?.stats; if (!volume || !stats || stats.size < 1000) return null;
+    await this.settle(120000); await this.counters(); const d = this.device, size = stats.size, b = d.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder(); e.copyBufferToBuffer(stats, 0, b, 0, size); d.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ);
+    const all = new Uint32Array(b.getMappedRange().slice(48)), across = 2048, width = Math.min(volume.halfW, across), height = Math.min(volume.halfH, 1024), steps = new Uint32Array(width * height); b.destroy();
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) steps[y * width + x] = all[y * across + x]!; return { width, height, unit: 'march steps', values: steps };
   }
   memory() { const m = this.session.renderer.gpu.memory; return m?.active ? { liveBytes: m.liveBytes, peakBytes: m.peakBytes } : null; }
   boot() { const b = this.session.boot; return { firstMs: b.firstFrameMs, settledMs: b.settledMs }; }

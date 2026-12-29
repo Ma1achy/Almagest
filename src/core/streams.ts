@@ -18,3 +18,5 @@ export const PhotoStream = {
   noise: STREAM_PHOTO_NOISE,
   fgstars: STREAM_PHOTO_FGSTARS,
 } as const;
+
+export type PhotoStreamName = keyof typeof PhotoStream;

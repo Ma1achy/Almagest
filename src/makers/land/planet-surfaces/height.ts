@@ -1,7 +1,8 @@
 // The height function: large-scale maps plus every finer layer, for one page (or one point) at a time.
 // `open` collects the craters, cracks, rivers and rocks that can touch a patch; `at` evaluates a point of it.
-import { type V3, NOISE_G2, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mad, mix, ng, noise, sat, scale, shown, sector, smooth, su, sub, sv, unit } from './core.ts';
-import { type Crater, type Ground, basins, exposure, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
+import { type V3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mad, mix, noise, sat, scale, shown, sector, smooth, su, sub, sv, unit } from './core.ts';
+import { ridges as ridgeHeight } from '../noise';
+import { type Crater, type Ground, basins, exposure, impactsNear, lostCraterSlope, stamp } from './craters.ts';
 import { Rivers, toSegment, type Node } from './network.ts';
 import { type Ground as MapGround, ground } from '../planet-land/sample.ts';
 import { Land } from '../planet-land/land.ts';
@@ -15,7 +16,7 @@ import { cell2, cells2, crust, plain } from '../planet-land/lavafield.ts';
 import { type Floor, floorAt, top as FLOOR } from '../terrain/floor.ts';
 import { flat } from '../terrain/noise.ts';
 import { bedAt, column, fold } from '../planet-land/beds.ts';
-import { F, FIELDS, type World, macro, prepare, relief } from './worlds.ts';
+import { F, FIELDS, type World, macro, prepare, relief, settlementM } from './worlds.ts';
 
 /** Channels of a page texel beside the height. */
 export const C = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5, tint: 6, crystal: 7, ice: 8, fresh: 9, stone: 10, damp: 11 } as const;
@@ -45,22 +46,8 @@ const MG: MapGround = { h: 0, A: 0, water: 0, arm: 0, ice: 0, fresh: 0, Aw: 0, b
 const LEVELS = 6;
 const RELIEF = [1500, 1300, 850, 520, 300, 170];                       // m of valley depth per level on full mountains at 1 g (ours)
 
-/** Ridged octaves whose finer parts fade on steep ground: sharp crests, smooth valley floors. */
-function ridges(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
-  let s = 0, a = a0, l = l0, gx = 0, gy = 0, gz = 0;
-  const q = 2 ** -H;
-  for (let o = 0; o < 24 && l >= lmin; o++, l *= 0.49, a *= q) {
-    const w = shown(l, texel), damp = 1 / (1 + 1.6 * (gx * gx + gy * gy + gz * gz));
-    if (w > 0) {
-      const f = 1 / l, n = noise(p[0] * f + o * 0.7, p[1] * f + o * 0.3, p[2] * f, seed + o * 57), r = Math.sqrt(n * n + 0.01), sg = -n / r * a / l;
-      s += w * damp * a * (0.8 - r);
-      gx += sg * ng[0]; gy += sg * ng[1]; gz += sg * ng[2];
-    }
-    if (w < 1) lost.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2 * 0.45;
-    if (w === 0 && l < texel / 8) break;
-  }
-  return s;
-}
+const ridges = (p: V3, wideM: number, rmsM: number, exponent: number, texelM: number, seed: number, fineM: number) =>
+  ridgeHeight(p, wideM, rmsM, exponent, texelM, seed, fineM, undefined, lost);
 
 /** Double ridge across its axis: two crests, a notch between them, a shallow moat outside. t in half widths. */
 const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t - 1.75) / 0.45; return Math.exp(-a * a) - 0.4 * Math.exp(-b * b) - 0.1 * Math.exp(-c * c); };
@@ -77,10 +64,7 @@ export class Patch {
     const c = scale(centre, w.R / len(centre));
     if (w.craters) {
       let b = big.get(w); if (!b) { b = basins(w.R, exposure(w.age), w.craters, w.seed + 900); big.set(w, b); }
-      for (const k of b) if (len(sub(k.c, c)) < rad + 3.1 * k.R) this.craters.push(k);
-      gather(c, rad, w.R, exposure(w.age), w.craters, w.seed + 901, 2 * texel, this.craters);
-      const many = this.craters.length; for (let i = 0; i < many; i++) secondaries(this.craters[i]!, w.craters, w.R, c, rad, 2 * texel, this.craters);
-      this.craters.sort((x, y) => y.R - x.R);
+      this.craters = impactsNear(c, rad, w.R, exposure(w.age), w.craters, w.seed, texel, b);
     }
     if (w.kind === 'mars') {
       const r = riverOf(w), top = 4; void LEVELS;
@@ -89,7 +73,7 @@ export class Patch {
     if (w.kind === 'ice') this.cracks(c, rad);
     if (w.kind === 'earth') this.cones = volcanoes(w).filter(k => len(sub(k.c, c)) < rad + 1.2 * k.r);
     const o = new Float64Array(FIELDS); macro(w, unit(c), o);
-    this.stones(c, rad, o);
+    if (!w.composed) this.stones(c, rad, o);
   }
 
   /** Arcs of every size: a few that cross the globe, then lattice cells down to small cracks. Youngest last. */
@@ -139,7 +123,7 @@ export class Patch {
       let k = 0;
       for (let l = 9e4; l > 700; l /= 3.1, k++) { const u = shown(l, texel) * l * 0.055, f = 1 / l; if (u > 0) { V[0] += u * noise(p[0] * f, p[1] * f, p[2] * f, s + 200 + k); V[1] += u * noise(p[0] * f + 9, p[1] * f, p[2] * f, s + 220 + k); V[2] += u * noise(p[0] * f, p[1] * f + 9, p[2] * f, s + 240 + k); } }
     }
-    const g: Ground = { h: 0, n1: m[F.n1]!, fresh: 0, cover: [] };
+    const g: Ground = { h: 0, n1: m[F.n1]!, fresh: 0, rubble: 0, cover: [] };
     const plainAge = w.kind === 'moon' && m[F.flood]! > 0.001 ? m[F.aux]! : 0, hit = (from: number, to: number) => { for (const k of this.craters) { if (k.n1 <= from || k.n1 > to) continue;
       const dx = p[0] - k.c[0], dy = p[1] - k.c[1], dz = p[2] - k.c[2], q = dx * dx + dy * dy + dz * dz;
       if (q < 9 * k.R * k.R) stamp(k, Math.sqrt(q), [dx, dy, dz], texel, g, m[F.n1]!);
@@ -218,11 +202,11 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         let mare = 0; h += g.h;
         if (plainAge > 0) {
           // lava stood at one level: it fills what lies lower, older craters with it, and leaves their rims as islands
-          const lv = m[F.sand]!, soft = Math.max(12, texel * 0.05); mare = smooth(-soft, soft, lv - h) * smooth(0.02, 0.1, m[F.flood]!); const sunk = 45 * (1 - Math.exp(-Math.max(0, lv - h) / 900)) * mare;     // settled over deep fill
+          const lv = m[F.sand]!, soft = Math.max(12, texel * 0.05); mare = smooth(-soft, soft, lv - h) * smooth(0.02, 0.1, m[F.flood]!); const sunk = settlementM(lv - h) * mare;     // settled over deep fill
           h = mix(h, lv - sunk, mare); if (mare > 0) h += mare * 120 * smooth(0.5, 0, Math.abs(noise(p[0] / 1.6e5, p[1] / 1.6e5, p[2] / 1.6e5, s + 70)) * 4) * (1 + 0.4 * noise(p[0] / 9000, p[1] / 9000, p[2] / 9000, s + 72)) * shown(2e4, texel);      // wrinkle ridges
           g.h = 0; g.fresh *= 1 - mare; g.cover.length = 0; g.n1 = mix(g.n1, plainAge, mare); hit(-1, plainAge); h += g.h;
         }
-        h += fbm(p, w.kind === 'rock' ? 900 : 9000, w.kind === 'rock' ? 14 : mix(60, 7, mare), 0.92, texel, s + 100, 1) + fbm(p, 1, 0.012, 0.75, texel, s + 130, 0.004);
+        h += fbm(p, w.kind === 'rock' ? 900 : 9000, w.kind === 'rock' ? 14 : mix(60, 7, mare), 0.92, texel, s + 100, 1) + (w.composed ? 0 : fbm(p, 1, 0.012, 0.75, texel, s + 130, 0.004));
         lost.v += lostCraterSlope(texel, g.n1, w.craters!);
         stone = w.kind === 'rock' ? 0.64 : 0.07 + 0.9 * sat(g.fresh); c[C.a] = mare; c[C.b] = sat(g.fresh); c[C.e] = g.n1; break;
       }
@@ -261,12 +245,12 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
           let raft = 0, lift = 0; const edgeWob = 0.05 * slow(900, 414) * shown(900, texel);
           for (const [S, k, keep] of [[7600, 0, 0.42], [2900, 1, 0.3]] as const) {
             const v = shown(S * 0.7, texel); if (v <= 0 || raft > 0.5) continue; cells(p[0] / S + k * 7.3, p[1] / S, p[2] / S, s + 412 + k); const id = cell.id, e = cell.edge + edgeWob; if ((id & 255) / 255 > keep + 0.35 * smooth(0.9, 0.3, chaos)) continue;
-            const on = smooth(0.045, 0.075, e) * v, cx2 = -dot(cell.toMiddle, new Rand(id).dir()); raft = on; lift = 45 + 95 * ((id >>> 8) & 255) / 255 + 0.02 * S * cx2 * (((id >>> 16) & 255) / 255) + (0.02 * S) * smooth(0.075, 0.04, e) * -0.5;
+            const on = smooth(0.045, 0.075, e) * v, q = unit(cross(d, new Rand(id).dir())); raft = on; const cx2 = dot(cell.offset, q); lift = 45 + 95 * ((id >>> 8) & 255) / 255 + 0.02 * S * cx2 * (((id >>> 16) & 255) / 255) + (0.02 * S) * smooth(0.075, 0.04, e) * -0.5;
           }
           const mat = -70 + 0.75 * ridges(p, 1500, 55, 0.62, texel, s + 415, 4) + 40 * Math.max(0, slow(3800, 416)) * shown(3800, texel);
           const plain = h - m[F.h]!; h = mix(h, m[F.h]! + mix(mat, lift + plain, raft), chaos); stain = mix(stain, mix(0.8 + 0.12 * slow(2500, 417), stain, raft), chaos); if (raft === 0 && texel > 3000) lost.v += 0.03 * chaos;
         }
-        h += ridges(p, 260, 2.2, 0.85, texel, s + 420, 2) * (1 - 0.7 * band) + fbm(p, 2, 0.016, 0.8, texel, s + 430, 0.01);
+        h += ridges(p, 260, 2.2, 0.85, texel, s + 420, 2) * (1 - 0.7 * band) + (w.composed ? 0 : fbm(p, 2, 0.016, 0.8, texel, s + 430, 0.01));
         lost.v += 0.004; stone = 0.24; c[C.a] = sat(stain * (0.82 + 0.18 * slow(4e4, 425))); c[C.b] = chaos; c[C.c] = band; break;
       }
       case 'lava': {
@@ -275,10 +259,12 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         const LS = 45e3; cells(p[0] / LS, p[1] / LS, p[2] / LS, s + 90); const lid = cell.id, lr = LS * (0.035 + 0.075 * ((lid >>> 8) & 255) / 255), ld = cell.f1 * LS * (1 + 0.13 * noise(p[0] / 5000, p[1] / 5000, p[2] / 5000, s + 91)) / lr, chance = Math.min(1, 0.15 + 0.9 * rel), sv0 = shown(lr * 1.5, texel), has = (lid & 255) / 255 < chance ? sv0 : 0;
         const pool = has * smooth(1.03, 0.97, ld);
         const fv = shown(6e4, texel), flow = fv * noise(p[0] / 6e4, p[1] / 6e4, p[2] / 6e4, s + 80), lobe = noise(p[0] / 2100 + flow, p[1] / 2100, p[2] / 2100, s + 81);
-        h += (1 - melt) * (ridges(p, 26000, 420 * rel, 0.85, texel, s + 100, 50) + fbm(p, 30, 0.22, 0.8, texel, s + 130, 0.01) + 6 * smooth(0, 0.35, lobe) * shown(700, texel));
+        h += (1 - melt) * (ridges(p, 26000, 420 * rel, 0.85, texel, s + 100, 50) + (w.composed ? 0 : fbm(p, 30, 0.22, 0.8, texel, s + 130, 0.01)) + 6 * smooth(0, 0.35, lobe) * shown(700, texel));
         // cold crust close up (makers/land/planet-land/lavafield.ts)
-        let rubble = 0; if (melt < 0.99) { const f = sector(d), X = su * w.R, Y = sv * w.R; void f; plain(X, Y, texel, s + 185); const on = 1 - melt; h += on * crust.h; lost.v += on * crust.lost; rubble = on * (crust.block + 0.3 * crust.slab + 0.012); c[C.tint] = on * (crust.tone + 0.2 * crust.ropy - 0.15 * crust.block); c[C.damp] = on * crust.crack; }
+        let rubble = 0;
+        if (!w.composed && melt < 0.99) { const f = sector(d), X = su * w.R, Y = sv * w.R; void f; plain(X, Y, texel, s + 185); const on = 1 - melt; h += on * crust.h; lost.v += on * crust.lost; rubble = on * (crust.block + 0.3 * crust.slab + 0.012); c[C.tint] = on * (crust.tone + 0.2 * crust.ropy - 0.15 * crust.block); c[C.damp] = on * crust.crack; }
         if (has > 0) { h += has * (1 - melt) * (ld < 1.03 ? 0 : 160 * ld ** -2.2 * smooth(6, 2, ld)); h = mix(h, m[F.h]! - 240, pool); melt = Math.max(melt, pool); }
+        if (w.composed) c[C.fresh] = 1 - melt;
         // crust in plates of three sizes; walls between plates are where the melt shows
         let gap = 0, old = 0, wsum = 0, mean = 0;
         for (const [S, wd, sh] of [[2600, 0.03, 1], [240, 0.035, 0.75], [17, 0.045, 0.5]] as [number, number, number][]) {

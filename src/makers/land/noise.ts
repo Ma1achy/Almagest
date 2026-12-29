@@ -1,5 +1,4 @@
 /** Hashed gradient noise and random streams for the ground, in doubles (from cloud/planet-land-2, planet-surfaces/core.ts). */
-import { tape } from '../../core/tape';
 import type { V3 } from '../../core/sunlight';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -29,11 +28,8 @@ export class Rand {
     let h = this.s;
     h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
     h = Math.imul(h ^ (h >>> 15), 0x4cf5ad43);
-    const v = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-    return tape ? tape.draw('rand', String(this.s), v) : v;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
-  /** As if `u` had been asked so often. */
-  skip(times: number): void { for (let k = 0; k < times; k++) this.s = Math.imul(this.s, 0x2c9277b5) + 0x3c6ef35f | 0; }
   n(): number { return Math.sqrt(-2 * Math.log(1 - this.u())) * Math.cos(2 * Math.PI * this.u()); }
   dir(): V3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
   poisson(m: number): number {
@@ -85,12 +81,21 @@ export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, see
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l /= 2, a *= q) {
     const w = shown(l, texel);
     if (w > 0) s += w * a * noise(p[0] / l + 0.37 * o, p[1] / l + 0.71 * o, p[2] / l + 0.13 * o, seed + o * 131);
-    if (w < 1) lost.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2;
+    if (w < 1) {
+      const variance = NOISE_G2 * (a / l) ** 2;
+      lost.v += (1 - w * w) * variance;
+      if (!w) {
+        // source: planet-surfaces/core.ts, geometric sum of the remaining slope variances.
+        const n = Math.floor(Math.log2(l / lmin)), ratio = 4 ** (1 - H);
+        lost.v += variance * (ratio === 1 ? n : ratio * (ratio ** n - 1) / (ratio - 1));
+        break;
+      }
+    }
   }
   return s;
 }
 /** Ridged octaves whose finer parts fade on steep ground: sharp crests, smooth valley floors. */
-export function ridges(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
+export function ridges(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number, rise?: V3, variance = lost): number {
   const q = 2 ** -H;
   let s = 0, gx = 0, gy = 0, gz = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l *= 0.49, a *= q) {
@@ -98,9 +103,11 @@ export function ridges(p: V3, l0: number, a0: number, H: number, texel: number, 
     if (w > 0) {
       const n = noise(p[0] / l + o * 0.7, p[1] / l + o * 0.3, p[2] / l, seed + o * 57), r = Math.sqrt(n * n + 0.01), g = -n / r * a / l;
       s += w * damp * a * (0.8 - r);
+      // source: derivative of the resolved ridges above the 260 m gully scale (planet-land/detail.ts).
+      if (rise && l >= 260) for (let k = 0; k < 3; k++) rise[k]! += w * damp * g * slope[k]!;
       gx += g * slope[0]; gy += g * slope[1]; gz += g * slope[2];
     }
-    if (w < 1) lost.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2 * 0.45;
+    if (w < 1) variance.v += (1 - w * w) * NOISE_G2 * (a / l) ** 2 * 0.45;
   }
   return s;
 }

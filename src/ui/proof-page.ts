@@ -1,6 +1,5 @@
-import type { RendererSession } from '../session/renderer-session';
 import type { Digicam } from './digicam';
-import { proofTable, type TourResult } from '../app/measure/proof';
+import { PROOFS, proofTable, type Result } from '../app/measure/proof';
 import { QUESTIONS, TOLERANCES } from '../app/measure/proof-picture';
 import { TOUR, runTour } from '../app/measure/proof-tour';
 
@@ -24,16 +23,13 @@ const css = `
 #proof-tour b[data-state=fail] {color:#ff8f88}
 #proof-tour b[data-state=pass] {color:#8ae3bf}
 #proof-tour textarea {width:100%; height:7em}
-#proof-tour canvas {display:block;width:100%;max-width:100%;height:auto}
-#proof-tour details {font-size:12px;overflow-wrap:anywhere;white-space:pre-line}
-#proof-tour summary {cursor:pointer}
 #proof-tour [hidden] {display:none}
 @media(max-width:600px) {#proof-tour {inset:auto 3vw 1vh; max-height:42dvh}}
 `;
 
-export function openProof(menu: Digicam, session: RendererSession) {
-  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement | null;
-  if (!menu.engine || !canvas || document.getElementById('proof-tour')) return;
+export function openProof(menu: Digicam) {
+  const session = menu.engine?.session, canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement | null;
+  if (!session || !canvas || document.getElementById('proof-tour')) return;
   menu.menu?.leave();
   menu.console.close();
   menu.rest();
@@ -55,15 +51,13 @@ export function openProof(menu: Digicam, session: RendererSession) {
   table.readOnly = true;
   table.hidden = copy.disabled = true;
   const list = add(panel, 'section'), buttons = [all];
-  const results = new Map<string, TourResult>();
-  const show = new Map<string, (state: string, text: string, sources?: string[]) => void>();
-  let grid: HTMLCanvasElement;
+  const results = new Map<string, Result>();
+  const show = new Map<string, (state: string, text: string) => void>();
   let task: AbortController | undefined;
   let back: (() => void) | undefined;
   async function run(only?: string) {
     if (task) return;
     const controller = task = new AbortController();
-    if (!only || only === 'lens') grid.hidden = true;
     table.hidden = true;
     close.textContent = 'Stop';
     buttons.forEach(b => { b.disabled = true; });
@@ -73,16 +67,7 @@ export function openProof(menu: Digicam, session: RendererSession) {
     }
     copy.disabled = !results.size;
     try {
-      const rows = await runTour(session, canvas!, { only, signal: task.signal, note: text => { note.textContent = text; },
-        grid(picture) {
-          grid.width = picture.width;
-          grid.height = picture.height;
-          const context = grid.getContext('2d')!;
-          const image = context.createImageData(grid.width, grid.height);
-          image.data.set(picture.data);
-          context.putImageData(image, 0, 0);
-          grid.hidden = false;
-        },
+      const rows = await runTour(session!, canvas!, { only, signal: task.signal, note: text => { note.textContent = text; },
         review: () => new Promise<void>(resolve => {
           close.textContent = 'Back';
           back = resolve;
@@ -90,12 +75,12 @@ export function openProof(menu: Digicam, session: RendererSession) {
         }),
         result(row) {
           results.set(row.id, row);
-          show.get(row.id)!(row.status, row.measured, row.sources);
+          show.get(row.id)!(row.status, row.measured);
           note.textContent = row.name + ' · ' + row.status;
           copy.disabled = false;
         } });
       const count = (key: string) => rows.filter(row => row.status === key).length;
-      note.textContent = `${count('pass')} passed · ${count('fail')} failed · ${count('missing')} missing · ${count('cannot judge')} cannot judge · ${count('not in yet')} not in yet`;
+      note.textContent = `${count('pass')} passed · ${count('fail')} failed · ${count('missing')} missing · ${count('cannot judge')} cannot judge`;
     } catch (e) {
       note.textContent = task.signal.aborted ? 'Stopped' : String(e);
     } finally {
@@ -108,7 +93,7 @@ export function openProof(menu: Digicam, session: RendererSession) {
   const start = (only?: string) => menu.heard(run(only), 'The proof stopped');
   for (const [i, item] of TOUR.entries()) {
     if (!i) add(list, 'h3', 'Foundations');
-    if (item.id === 'dust') {
+    if (i === PROOFS.length) {
       add(list, 'h3', 'Rendering');
       add(list, 'small', QUESTIONS.join(' · ') + '. ' + TOLERANCES);
     }
@@ -116,26 +101,12 @@ export function openProof(menu: Digicam, session: RendererSession) {
     button.title = item.debug;
     buttons.push(button);
     const state = add(button, 'b'), detail = add(list, 'small');
-    if (item.id === 'lens') {
-      grid = add(list, 'canvas');
-      grid.setAttribute('aria-label', item.debug);
-      grid.hidden = true;
-    }
-    const provenance = add(list, 'details');
-    show.set(item.id, (key, text, sources = []) => {
-      provenance.replaceChildren();
-      const extra = sources.filter(source => source !== text);
-      provenance.hidden = !extra.length;
-      if (extra.length) {
-        add(provenance, 'summary', 'Sources');
-        add(provenance, 'small', extra.join('\n'));
-      }
+    detail.hidden = true;
+    show.set(item.id, (key, text) => {
       state.dataset.state = state.textContent = key;
       detail.textContent = text;
       detail.hidden = !text;
     });
-    if (typeof item.view === 'object') show.get(item.id)!('not in yet', item.view.unavailable);
-    else show.get(item.id)!('', item.id === 'lens' ? item.debug : '');
     button.onclick = () => start(item.id);
   }
   all.onclick = () => start();

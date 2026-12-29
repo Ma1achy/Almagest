@@ -4,11 +4,10 @@
  */
 import type { AuroraOver } from '../../kinds/aurora/index';
 import type { OrbitWay } from '../way';
-import type { Fell } from '../../core/ejecta';
+import type { Fell } from './fall';
 import type { SenseObs } from '../camera/senses/sense';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
-import type { StarPlace } from '../../universe/address';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/frames';
 import { LADDERS } from '../../kinds/small/ladder';
 import { onSheet, smallFrame, wayTo, type SmallThing } from '../../kinds/small/thing';
@@ -18,18 +17,18 @@ import { sceneFrame } from '../../universe/scene-frames';
 import { thinAir, type Air } from './air';
 import { radiance } from '../../core/planck';
 import type { V3 } from '../../core/sunlight';
-import type { Lamp } from './lamp';
+import type { Lamp } from './lamps';
 import type { StarLook } from '../../kinds/star/star';
 import type { CompactLook } from '../../kinds/star/neutron';
-import type { ShellLook } from '../../universe/systems/nova';
-import type { FeedingLook } from '../../universe/systems/feeding-look';
-import type { GasStarLook } from '../../universe/systems/gas-star-look';
+import type { ShellLook } from '../../kinds/star/nova-shell';
+import type { FeedingLook } from '../../kinds/star/feeding';
+import type { GasStarLook } from '../../kinds/star/gas-star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
-import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../universe/systems/hole-disc';
-import { BELTS, type BeltKind } from '../../universe/systems/belts';
-import { FIELDS, isField, type FieldKind } from '../../universe/systems/field-discs';
+import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../kinds/black-hole/index';
+import { BELTS, type BeltKind } from '../../kinds/young-disc/belts';
+import { FIELDS, isField, type FieldKind } from '../../kinds/young-disc/field';
 import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../kinds/young-disc/record';
-import type { SystemDust } from './system-dust';
+import type { SystemDust } from './zodiac';
 import type { Bent } from '../light/lens/scene';
 import type { Ring } from '../../universe/systems/record';
 import type { Tilted } from '../../kinds/ring/tilted';
@@ -37,12 +36,11 @@ import { finestLevel } from '../../core/cube';
 import { waitsForPlace } from '../../kinds/planet/land/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from '../../kinds/planet/land/held';
 import { inWorker } from '../../kinds/planet/land/made';
-import { endsOf, groundHeight, unevenOf, world, type Land } from '../../kinds/planet/land/relief';
-import { airOf, landOf, type Planet } from '../../kinds/planet/living/record';
+import { groundHeight, natural, world, type Land } from '../../kinds/planet/land/relief';
+import type { Planet } from '../../kinds/planet/living/record';
 import { waitsForMap } from '../../kinds/planet/living/relief';
 
 export interface Sphere {
-  moon?: boolean;
   id: string;
   position: V3;
   radiusM: number;
@@ -90,11 +88,6 @@ export interface Sphere {
 /** Things of a whole scene that an old maker laid (src/makers/made): plain words, made in a worker by the kind they name. */
 export interface LaidRecord { kind: string; /** What the maker is asked. */ line: string; /** The sphere they stand on or over. */ body: string; /** Where the scene's origin lies, m from the sphere's middle on the axes of its ground, and how its axes lie there (engine/stand.ts). */ offset: V3; turn: readonly [number, number, number, number]; /** Words of the pool it may use where all of it is near; absent: as any other. */ poolWords?: number; /** It goes round its world (engine/way.ts), in the world's frame that does not turn with it. */ way?: OrbitWay; /** That way is round the system's sun, in the system's own frame; `body` is then only the world that is asked for it, the nearest. */ alone?: true; /** A small find of a world (src/guide/nods/stand.ts): its place on the ground is sought by the kind that makes it; `offset` and `turn` say nothing. */ find?: { id: string; address: string } }
 export interface BodyScene {
-  /** Where its star stands in the galaxy; absent for a system somebody set up. */
-  of?: StarPlace;
-  omittedBalls?: number;
-  omittedGrounds?: number;
-  omittedAir?: number;
   laid?: readonly LaidRecord[];
   frame: Frame;
   /** The moment shown, on the universe's clock: what repeats asks for its phase, never for seconds in a double. After a change the camera must `ride` to it (core/camera.ts). */
@@ -143,10 +136,6 @@ export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
 
 /** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
-export function livingSphere(p: Planet, id: string, position: V3, radiusM: number): Sphere {
-  const land = landOf(p), air = airOf(p);
-  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
-}
 export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
   const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
@@ -186,13 +175,10 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
-  const reachM = s.land && unevenOf(s.land, s.radiusM)
-    ? Math.max(GROUND * s.radiusM, 1.15 * (s.radiusM + endsOf(s.land, s.radiusM).top))
-    : GROUND * s.radiusM;
-  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.spin.axes });
+  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   const turned = [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z];
-  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
 }
 
 /** The same turning ground with its third axis on the pole it turns about: a living planet's climate goes by latitude, and latitude is told from that axis. Without it the ice
@@ -204,15 +190,7 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 
 const heights = new WeakMap<Land, (d: V3) => number>();
 /** Where only a worker can say it, from the pages that came. */
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => {
-  let fn = heights.get(land);
-  if (!fn) {
-    let resolved: ((d: V3) => number) | undefined;
-    fn = d => (resolved ??= inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM)))(d);
-    heights.set(land, fn);
-  }
-  return fn;
-};
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 const drawns = new WeakMap<Land, ReturnType<typeof drawnHeight>>();
 /** The ground as it is drawn now (kinds/planet/land/held.ts), and whether the page itself knows the true height. Null while no page of it is there. */
@@ -225,9 +203,7 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
     const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
-    const uneven = !!s.land && unevenOf(s.land, s.radiusM);
-    const top = uneven ? endsOf(s.land, s.radiusM).top + 0.05 * s.radiusM : undefined;
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...top !== undefined ? { top } : {}, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   const sheets = (scene.small ?? []).flatMap(thing => {
     const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as V3;
@@ -246,12 +222,22 @@ export function twoSuns(): BodyScene {
   const world: V3 = [1.7 * AU_M, 0, 0], a: V3 = [0.09 * AU_M, 0.1 * AU_M, 0], b: V3 = [-0.18 * AU_M, -0.2 * AU_M, 0];
   // On the line to the first sun: its shadow falls on the world.
   const to = a.map((x, i) => x - world[i]!), d = Math.hypot(...to);
-  return { frame, detailed: 2, time: 0n, spheres: [
+  const suns = [
     { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
+  ];
+  // source: Stefan–Boltzmann, as in grown.ts sunOver, summed at the planet.
+  const fluxWm2 = suns.reduce((total, sun) => total + 5.670374419e-8 * sun.temperatureK ** 4 *
+    (sun.radiusM / Math.hypot(...sun.position.map((v, i) => v - world[i]!))) ** 2, 0);
+  const periodS = 86164;
+  const land = natural({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, {
+    pressurePa: thinAir.pressurePa, temperatureK: thinAir.temperatureK, molarKg: thinAir.molarKg,
+    dayS: periodS, starK: suns[0]!.temperatureK, fluxWm2, tideWm2: 0,
+  });
+  return { frame, detailed: 2, time: 0n, spheres: [...suns,
     { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 0, albedo: 0.2, air: thinAir, gravity: 3.71,
-      land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
-    { id: 'moon', moon: true, position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
+      land, spin: { pole: [0, 0.4, 0.917], periodS } },
+    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
       // One face always towards the world.
       spin: { pole: [0, 0, 1], periodS: 7.7e6 } },
   ] };

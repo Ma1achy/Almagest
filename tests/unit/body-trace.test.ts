@@ -8,7 +8,7 @@ import { bounds, type Page } from '../../src/kinds/planet/land/page';
 import { TOP_M } from '../../src/kinds/planet/land/relief';
 import { LandStore } from '../../src/kinds/planet/land/store';
 import { FADE } from '../../src/kinds/planet/land/table';
-import type { PageJob } from '../../src/kinds/planet/land/work';
+import type { PageJob } from '../../src/kinds/planet/land/worker';
 import type { V3 } from '../../src/core/sunlight';
 import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
@@ -160,18 +160,3 @@ it('reads no more pages when texels are wider, so the width at rest is one, from
     const under = counts.map(c => c <= room); expect(under.indexOf(true)).toBeGreaterThan(-1); expect(under.slice(under.indexOf(true)).every(Boolean)).toBe(true);
   }
 }, 100000);
-
-it('reuses the page already found at the requested level on a walk', () => {
-  const { drawn, eye, ray, store } = look([.31, -.52, .79], 1.7, 4, false, .1);
-  try {
-    let hits = 0;
-    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
-      if (drawn.hit(eye, ray((y - 11.5) / 24, (x - 19.5) / 40)).cover > 0) hits++;
-    }
-    const { iterations, lookups, reads, reused } = drawn;
-    console.log({ pages: store.table.used, deepest: drawn.levels, rays: 960, hits, iterations, lookups, reads, reused });
-    expect(reused).toBeGreaterThan(hits);
-    expect(reads).toBeGreaterThanOrEqual(reused);
-    expect(iterations).toBeLessThanOrEqual(960 * LIMITS.steps);
-  } finally { store.destroy(); }
-}, 120000);

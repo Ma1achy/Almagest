@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import paints from '../../../src/core/paints.json';
-import { back, slabOf } from '../../../src/makers/stuffs/leaves';
+import { back, slabOf } from '../../../src/engine/matter/growing';
 import { fieldsWith } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
 import { PLANTS } from '../../../src/makers/flora/herbs/plants';

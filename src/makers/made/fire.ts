@@ -1,6 +1,6 @@
 /** What burns, smokes and shines in a maker's scene, for the engine: its fires with a ball round each, its lamps as lights of three colours. */
-import type { Fume } from '../../core/fume';
-import type { Lamp } from '../../core/lamp';
+import type { Fume } from '../../engine/surface/fume';
+import type { Lamp } from '../../engine/surface/lamps';
 import type { V3 } from '../../core/matter-types';
 import { radiance } from '../../core/planck';
 import { fumesOf, lampsOf, type Line } from './core';

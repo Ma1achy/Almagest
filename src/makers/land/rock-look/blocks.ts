@@ -31,11 +31,43 @@ const bottom = (C: Cut, k: number) => { let q = 0; while (q < 4 && gone(C, k)) {
 /** Joints of bed k run on from the bed below or above in two cases of three, so lines go through several beds before they shift. */
 const rowSeed = (C: Cut, k: number, set: number) => hash((k + set * 7) >> (bit(hash(k >> 2, set, C.seed), 0) < 0.6 ? 2 : 0), set, C.seed + 1);
 export const hardness = (C: Cut, k: number) => bit(hash(k, 11, C.seed), 10);
+// source: the nearest centre is within sqrt(3) * (.5 + .35). Including the .10 bevel and .35 jitter
+// puts contributing cell centres within two pitches on each axis, at most four per axis.
+const distances = new Float64Array(4 ** 3), heights = new Float64Array(4 ** 3);
+const nearestFirst = [0, -1, 1, -2, 2];
+const bound = (x: number) => Math.max(0, Math.abs(x) - .35) ** 2;
 /** Height of a surface broken into flat facets about l wide, each tilted its own way (slope up to `lean`), meeting in low steps (`step`, of its tilt). */
 export function facets(x: number, y: number, z: number, l: number, lean: number, s: number, step = 0.7): number {
-  const X = x / l, Y = y / l, Z = z / l, i0 = Math.floor(X - 0.5), j0 = Math.floor(Y - 0.5), k0 = Math.floor(Z - 0.5); let a = 1e9, b = 1e9, ha = 0, hb = 0;
-  for (let q = 0; q < 8; q++) { const i = i0 + (q & 1), j = j0 + ((q >> 1) & 1), k = k0 + (q >> 2), h = hash3(i, j, k, s), u = X - i - 0.5 - 0.7 * (bit(h, 0) - 0.5), v = Y - j - 0.5 - 0.7 * (bit(h, 10) - 0.5), w = Z - k - 0.5 - 0.7 * (bit(h, 20) - 0.5), d = u * u + v * v + w * w; if (d >= b) continue; const g = hash(h, 1, s), t = ((bit(g, 0) - 0.5) * u + (bit(g, 10) - 0.5) * v + (bit(g, 20) - 0.5) * w) * 2 + step * (bit(g, 5) - 0.5); if (d < a) { b = a; hb = ha; a = d; ha = t; } else { b = d; hb = t; } }
-  const e = smooth(0.0, 0.10, b - a); return l * lean * (0.5 * (ha + hb) + 0.5 * e * (ha - hb));
+  const X = x / l, Y = y / l, Z = z / l, bevel = .10;
+  let best = 3 * .85 ** 2, count = 0;
+  for (const dk of nearestFirst) {
+    const k = Math.floor(Z) + dk, dz = Z - k - .5, z2 = bound(dz);
+    if (z2 > best + bevel) continue;
+    for (const dj of nearestFirst) {
+      const j = Math.floor(Y) + dj, dy = Y - j - .5, yz2 = z2 + bound(dy);
+      if (yz2 > best + bevel) continue;
+      for (const di of nearestFirst) {
+        const i = Math.floor(X) + di, dx = X - i - .5;
+        if (yz2 + bound(dx) > best + bevel) continue;
+        const h = hash3(i, j, k, s);
+        const u = dx - .7 * (bit(h, 0) - .5), v = dy - .7 * (bit(h, 10) - .5), w = dz - .7 * (bit(h, 20) - .5);
+        const d = u * u + v * v + w * w;
+        if (d > best + bevel) continue;
+        best = Math.min(best, d);
+        const g = hash(h, 1, s);
+        distances[count] = d;
+        heights[count++] = ((bit(g, 0) - .5) * u + (bit(g, 10) - .5) * v + (bit(g, 20) - .5) * w) * 2 + step * (bit(g, 5) - .5);
+      }
+    }
+  }
+  let height = 0, total = 0;
+  for (let i = 0; i < count; i++) {
+    // source: the two planes meet with shares (1 + e)/2 and (1 - e)/2. Use the same ratio at triple joints.
+    const e = smooth(0, bevel, distances[i]! - best), weight = (1 - e) / (1 + e);
+    height += heights[i]! * weight;
+    total += weight;
+  }
+  return l * lean * height / total;
 }
 /** Where a block is cut by the face of the cliff it parts along flat planes, not along a smooth skin. */
 const part = (C: Cut, X: number, Y: number, Z: number) => { const L = C.bed; return 0.147 * C.ragged * n3(X / (3.1 * L), Y / (3.1 * L), Z / (2.2 * L), C.seed + 95) + facets(X, Y, Z, 1.3 * L, 0.45, C.seed + 96); };

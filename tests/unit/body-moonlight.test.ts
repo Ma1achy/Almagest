@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { ballPhase } from '../../src/engine/body/moonlight';
-import { bodyFrame } from '../../src/engine/body/frame';
-import { lightAtPoint } from '../../src/engine/body/light-at-point';
-import type { Bands } from '../../src/core/bands';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { ballPhase, bodyFrame, lightAtPoint, type Bands } from '../../src/engine/body/frame';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
 import type { V3 } from '../../src/core/sunlight';
 import { flightFrames } from '../../src/universe/scene-frames';

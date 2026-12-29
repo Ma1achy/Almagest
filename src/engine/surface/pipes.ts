@@ -54,11 +54,11 @@ const pieceCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${
 export const hasFilms = (k: AnyKind): boolean => /\bposed_film\b/.test(kindCode(k));
 /** Its two stages stand round the usual ones, which are then plain functions. A pane keeps the samples that more.ts gives it. */
 const throughFilms = (text: string, panes: boolean): string => `${text.replace('@vertex fn see_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32)', 'fn see_corner(v: u32, i: u32)').replace('@fragment fn see_pixel(', 'fn see_pixel(')}\n${panes ? seeFilmWgsl.replace('select(15u,', 'select(s.mask,') : seeFilmWgsl}`;
-export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu!, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu!.panes) : text}`; };
+export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu.panes) : text}`; };
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}\n${lampViewWgsl}\n${carriedWgsl}`;
-export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu!, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu!, itemLightWgsl)}\n${underWgsl}\n${k.gpu!.veil ?? ''}\n${named(k, lightWith(k.gpu!, lightWgsl))}`;
+export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu, itemLightWgsl)}\n${underWgsl}\n${k.gpu.veil ?? ''}\n${named(k, lightWith(k.gpu, lightWgsl))}`;
 export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${points ? `${HEAD_WORDS}\n${headCode()}\n${pointsJoinWgsl}` : noPointsWgsl}\n${underWgsl}\n${joinWgsl}`;
 /** Things so far that they are points of light (points.ts): lit, and drawn. */
 export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;
@@ -126,18 +126,7 @@ export class Pipes {
     this.layout = Object.fromEntries(Object.entries(LAYOUTS).map(([k, entries]) => [k, device.createBindGroupLayout({ label: `items, ${k}`, entries: [...entries] })])) as typeof this.layout;
   }
   /** For the pictures from now on: with fire and smoke in the air before things, or without. */
-  private request = '';
-  private readonly retry = new Set<() => void>();
-  with(fume: boolean, scene = '', edits = 0): this {
-    const key = scene + '/' + edits;
-    if (key !== this.request) {
-      this.request = key;
-      for (const reset of this.retry) reset();
-      this.retry.clear();
-    }
-    this.fume = fume;
-    return this;
-  }
+  with(fume: boolean): this { this.fume = fume; return this; }
   private fume = false; private readonly fumed = new Map<string, GPUComputePipeline | 'made'>();
   /** The shaders of a kind, or null while they are being made or when they were refused. */
   of(k: AnyKind): KindPipes | null {
@@ -145,25 +134,25 @@ export class Pipes {
     const had = this.kinds.get(k.id);
     if (had) return typeof had !== 'object' ? null : this.fume ? this.inFume(k, had) : had;
     this.kinds.set(k.id, 'made');
-    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }), () => this.kinds.delete(k.id));
+    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }));
     return null;
   }
   /** The same with fire and smoke in the air; until that is made, or where it was refused, without. */
   private inFume(k: AnyKind, plain: KindPipes): KindPipes {
     const had = this.fumed.get(k.id), label = `light ${k.id}, fume`, d = this.device;
-    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); }), () => this.fumed.delete(k.id)); }
+    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); })); }
     return this.both.get(k.id) ?? plain;
   }
   private readonly both = new Map<string, KindPipes>();
   /** The shaders of the points of light; null while they are being made or when they were refused. */
   get points(): PointPipes | null {
     this.ask();
-    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; }), () => { this.far = null; }); }
+    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; })); }
     return this.far === 'made' ? null : this.far;
   }
   /** The shaders of loose things on the wind; null while they are being made or when they were refused. */
   get loose(): LoosePipes | null {
-    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; }), () => { this.blown = null; }); }
+    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; })); }
     return this.blown === 'made' ? null : this.blown;
   }
   private blown: LoosePipes | 'made' | null = null;
@@ -171,26 +160,22 @@ export class Pipes {
   mirror(panes: boolean): { mirror: GPUComputePipeline; panes?: GPUComputePipeline } | null {
     const at = panes ? 1 : 0, had = this.still[at], d = this.device; if (had) return had === 'made' ? null : had;
     this.still[at] = 'made'; const label = panes ? 'mirror in water and panes' : 'water mirror', make = (l: string, groups: GPUBindGroupLayout[], code: string) => computePipeline(d, l, { label: l, layout: d.createPipelineLayout({ bindGroupLayouts: groups }), compute: { module: d.createShaderModule({ label: l, code }) } });
-    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }), () => { this.still[at] = null; });
+    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }));
     return null;
   }
   private readonly still: ({ mirror: GPUComputePipeline; panes?: GPUComputePipeline } | 'made' | null)[] = [null, null];
   /** The shader of contact shadows; null while it is being made or when it was refused. */
   get touch(): GPUComputePipeline | null {
-    if (!this.near) { this.near = 'made'; const d = this.device, label = 'contact shadows'; this.wait(label, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.touchLit, this.layout.touch] }), compute: { module: d.createShaderModule({ label, code: touchCode() }) } }).then(p => { this.near = p; }), () => { this.near = null; }); }
+    if (!this.near) { this.near = 'made'; const d = this.device, label = 'contact shadows'; this.wait(label, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.touchLit, this.layout.touch] }), compute: { module: d.createShaderModule({ label, code: touchCode() }) } }).then(p => { this.near = p; })); }
     return this.near === 'made' ? null : this.near;
   }
   private near: GPUComputePipeline | 'made' | null = null;
-  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; }), () => { this.asked = false; }); } }
+  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
   get idle(): boolean { return this.busy === 0; }
 
-  private wait(what: string, p: Promise<void>, reset: () => void): void {
-    const request = this.request;
+  private wait(what: string, p: Promise<void>): void {
     this.busy++;
-    void p.catch((e: unknown) => {
-      if (this.request === request) this.retry.add(reset); else reset();
-      console.error('Cannot draw ' + what, e);
-    }).finally(() => { this.busy--; this.onReady(); });
+    void p.catch((e: unknown) => console.error(`The shaders for ${what} cannot be used; they are left out.`, e)).finally(() => { this.busy--; this.onReady(); });
   }
   private async makeShared() {
     const d = this.device, ground = d.createShaderModule({ label: 'items, ground', code: groundCode() });

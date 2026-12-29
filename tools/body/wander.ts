@@ -1,9 +1,8 @@
-/** How far the light of the sky has wandered, for the air of this Earth, into src/engine/body/eclipse-light.json: bundled and run by node, `wander.ts FILE [paths]`. */
+/** How far the light of the sky has wandered, for the air of this Earth, into src/engine/body/wander.json: bundled and run by node, `wander.ts FILE [paths]`. */
 import { writeFileSync } from 'node:fs';
-import { channelsOf } from '../../src/engine/body/air';
-import { gasScaleM } from '../../src/core/gas-scale';
+import { channelsOf, gasScaleM } from '../../src/engine/body/air';
 import { airOf, WORLDS } from '../../src/kinds/planet/living/record';
-import { HEIGHTS_DEG, wander } from '../../src/engine/body/eclipse-light';
+import { HEIGHTS_DEG, wander } from '../../src/engine/body/wander';
 
 const p = { ...WORLDS.wet, gravity: 9.81 }, air = airOf(p)!, bands = { channels: [0.61, 0.55, 0.465].map((um): [number, number][] => [[um, 1]]), z: 0 }, [out, paths = '1200000'] = process.argv.slice(2);
 const C = channelsOf(air, p.gravity, bands), H = gasScaleM(air, p.gravity), kinds: number[][][][] = [[], []];

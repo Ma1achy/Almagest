@@ -17,6 +17,7 @@ test('keeps the S5 dust lane dense without directional streaks', async ({ page }
       autoExposure: false,
       exposureProgram: 'Auto',
       freezeDetectorNoise: true,
+      adaptationTimeSec: .05,
       displayGainMult: 1,
       motionBlurStrength: 0,
     });

@@ -1,3 +1,4 @@
+import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
 import { describe, expect, it } from 'vitest';
 import {
   BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
@@ -117,6 +118,30 @@ describe('continuous wavelength', () => {
     for (const id of ['sdss_opt', 'jwst_miri'] as const) {
       const p = SURVEY_PRESETS[id], o = { ...obs([1, 1, 1]), surveyPreset: id, bandIds: p.bandIds, bandWavelengthsUm: p.wavelengthsUm } as ObsState;
       expect(channelNotes(o)).toEqual([null, null, null]);
+    }
+  });
+});
+
+describe('march depth of the drawn bands', () => {
+  // The WGSL rule, evaluated here: 24 levels, unchanged for every dust band.
+  const src = MARCH_WGSL;
+  const levels = (k: number) => {
+    const s = Math.max(k / 6, 1);
+    return Array.from({ length: 24 }, (_, j) => 0.002 / s * (s > 1 ? 1.5 * s ** (1 / 23) : 1.5) ** j);
+  };
+  it('is the rule in the shader', () => {
+    expect(src).toContain('const DV_BAND_K_DUST: f32 = 6.0;');
+    expect(src).toContain('dv_cross_first = 0.002 / s;');
+    expect(src).toContain('1.5 * pow(s, 1.0 / 23.0)');
+    expect(src.match(/dv_cross_begin\(\);/g)).toHaveLength(2);
+    expect(src.match(/m_threshold = dv_cross_level\(0u\);/g)).toHaveLength(2);
+  });
+  it('starts at the same depth in the most opaque band and still reaches tau_V 22', () => {
+    for (const um of [0.0913, 0.15, 0.55, 2.2, 100]) expect(grainK(um)).toBeLessThan(6);
+    expect(levels(3)).toEqual(levels(1));
+    for (const k of [6, 60, 5600]) {
+      expect(levels(k)[0]! * k).toBeCloseTo(0.012, 6);
+      near(levels(k)[23]!, 0.002 * 1.5 ** 23, 1e-9);
     }
   });
 });

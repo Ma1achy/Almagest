@@ -4,7 +4,9 @@
  * neighbouring pages hold the same numbers. Their colours are shares of substances: `Colour` is linear in its spectra, so unit vectors in their place give the shares.
  * Their axes are right-handed and the scene's are not (engine/stand.ts): longitudes run the other way here.
  */
-import { CHANNELS, Patch } from '../../../makers/land/planet-surfaces/height.ts';
+import { composer, type Coverage, type GroundCauses } from '../../../makers/land/surface';
+import { sat, scale } from '../../../makers/land/noise';
+import { C, CHANNELS, Patch } from '../../../makers/land/planet-surfaces/height.ts';
 import { Colour } from '../../../makers/land/planet-surfaces/colour.ts';
 import { SPECTRA, sample, type Material } from '../../../makers/land/planet-surfaces/materials.ts';
 import { waterColour } from '../../../makers/land/planet-surfaces/sea.ts';
@@ -33,7 +35,7 @@ export interface GrownWorld { grown: 'ice' | 'moon' | 'lava' | 'io' | 'magma'; r
 export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true; /** It has water, whose colour from below is painted; and its air, where it is not thin as on Mars or none. */ wet?: true; /** Some of it glows. */ hot?: true; air?: 'earth' | 'dusty' | 'titan' | 'thick' | 'mars' }
 /** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
 interface Piece { focus(d: V3, rad: number): void; at(d: V3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: V3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
-export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: V3 }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Pick<Colour, 'ground'> }
+export interface MadeWorld { kind: MadeKind; causes?: GroundCauses; record?: Coverage; seed?: number; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Pick<Colour, 'ground'> }
 const isFirst = (k: MadeKind): k is FirstKind => typeof k === 'string' && k.startsWith('first-') && k !== 'first-earth';
 /** Which sort of world it is, whichever version of the maker says its ground. */
 const isGrown = (k: MadeKind): k is GrownWorld => typeof k === 'object' && 'grown' in k;
@@ -82,7 +84,7 @@ export function lawOf(land: { made?: MadeKind; place?: { maker: string } }): { s
 const worlds = new Map<string, MadeWorld>();
 /** Its size, seed and star in the old program. */
 const isLava = (k: MadeKind): k is WorldKind => typeof k === 'string' && k in LAVA_WORLDS;
-const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
+const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, composed: true, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
 export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind === 'first-earth' ? FIRST.earth : isFirst(kind) ? FIRST[sortOf(kind) as SoilKind] : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);
@@ -122,6 +124,8 @@ const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * 
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {
   const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
   const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CH), map: new Float32Array(n) };
+  const finish = isGrown(m.kind) && m.causes ? composer(m.causes, texel, m.record) : undefined;
+  if (finish) out.rubble = new Float32Array(n);
   const mid = at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), away = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const rad = 1.06 * R * Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([x, y]) => away(at(x0 + x!, y0 + y!), mid)), texel / R), patch = m.piece(mid, rad, texel);
   const coarse = texel * CELLS > R / 160, gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, K = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, L = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy;
@@ -146,7 +150,23 @@ export function madeSheet(m: MadeWorld, face: number, level: number, x0: number,
         if (f[6]! > 1) f[6] = 1; if (f[7]! > 1) f[7] = 1; if (f[5]! > 1) f[5] = 1;
       }
       patch.at(d, f, one);
-      const o = y * nx + x; out.h[o] = one.h; out.lost[o] = one.c[0]!; out.c.set(one.c, o * CH); out.map[o] = f[0]!;
+      const o = y * nx + x;
+      if (finish) {
+        const broken = sat(one.c[C.stone]!);
+        const point = finish({
+          pM: scale(d, R), up: d, rise: [0, 0, 0], heightM: one.h, sand: 0, layers: 0,
+          lostSlope: one.c[C.slope]!, raft: w.kind === 'lava' ? 1 - one.c[C.b]! : 0,
+          broken, bare: broken, runoff: 0, dry: 0, solid: w.kind === 'lava' ? one.c[C.fresh]! : 1,
+        });
+        one.h = point.heightM;
+        if (w.kind === 'lava') {
+          one.c[C.tint] = point.tone ?? 0;
+          one.c[C.damp] = point.crack ?? 0;
+          one.c[C.stone] = point.broken;
+        }
+        one.c[C.slope] = point.lostSlope!; out.rubble[o] = point.broken;
+      }
+      out.h[o] = one.h; out.lost[o] = one.c[0]!; out.c.set(one.c, o * CH); out.map[o] = f[0]!;
     }
   }
   return out;

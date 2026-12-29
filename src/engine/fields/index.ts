@@ -11,7 +11,7 @@ export interface FieldTypes {
   /** m over the zero of the body. */
   'land.height': number;
   /** What the ground is, how wet, and how much broken rock lies on it, 0 to 1. */
-  'land.matter': { material: MaterialRow; wet: number; broken: number };
+  'land.matter': { material: MaterialRow; wet: number; broken: number; stoneCover?: number };
   /** m over the zero of the body; null: no water here. */
   'water.level': number | null;
   /** m of water over the ground here; 0: none. `land.height` over fresh water is the water's own surface, over the sea its floor. */

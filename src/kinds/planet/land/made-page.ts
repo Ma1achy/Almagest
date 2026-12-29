@@ -3,6 +3,7 @@
  * state.y: how much of the sky over the slope other ground hides, 0 none to 255 all (planet-surfaces/render.ts, open); and on a world that glows by its own melt
  * state.z: root of the share that lies open, height.y: warmth of the crust, K, and cover.x: root of the slopes' spread, which stands in height.y elsewhere.
  */
+import { composer } from '../../../makers/land/surface';
 import { C } from '../../../makers/land/planet-surfaces/height.ts';
 import { crustT } from '../../../makers/land/planet-surfaces/heat.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../../makers/land/planet-lava/globe.ts';
@@ -12,7 +13,7 @@ import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/cube';
 import { coastal, grains, groundSent } from '../../../makers/land/cloud-land.ts';
 import { BRIGHT, geologyOf, lawOf, madeList, madeSheet, onOld, painted, siteOf, type MadeWorld } from './made';
 import { PAINTED, PAINT_UM } from './paint';
-import { add, clamp, cross, len, sat, scale, unit } from '../../../makers/land/noise';
+import { add, clamp, cross, len, sat, scale, smooth, unit } from '../../../makers/land/noise';
 import { HALF, DIRECTIONS, bounds, packShares, type Page } from './pack';
 import type { V3 } from '../../../core/sunlight';
 import type { Sheet } from './relief';
@@ -88,7 +89,20 @@ const globeOf = (m: MadeWorld) => typeof m.kind === 'object' && 'grown' in m.kin
 const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
   const s = plain(x0, y0, nx, ny), n = nx * ny, px = texelM(m.old.R, level) / m.old.R, sent = new Float32Array(3 * n), warm = new Float32Array(n), second = new Float32Array(n);
   const mid = each(face, level, x0, y0, nx, Math.floor(ny / 2) * nx + Math.floor(nx / 2)), reach = Math.max(...[0, nx - 1, (ny - 1) * nx, ny * nx - 1].map(o => { const d = each(face, level, x0, y0, nx, o); return Math.hypot(d[0] - mid[0], d[1] - mid[1], d[2] - mid[2]); })), law = nearBy(globeOf(m), mid, 1.2 * reach * m.old.R + 1);
-  for (let o = 0; o < n; o++) { const q = lavaPlace(law, each(face, level, x0, y0, nx, o), px); s.h[o] = q.h; sent.set([q.r, q.g, q.b], 3 * o); warm[o] = q.T; second[o] = Math.sqrt(sat(q.cl / CLOUD_DEEP)); }
+  const finish = typeof m.kind === 'object' && 'grown' in m.kind && m.causes && composer(m.causes, texelM(m.old.R, level), m.record);
+  if (finish) s.rubble = new Float32Array(n);
+  for (let o = 0; o < n; o++) {
+    const d = each(face, level, x0, y0, nx, o), q = lavaPlace(law, d, px);
+    // source: planet-lava/globe.ts solidus and liquidus.
+    const point = finish && finish({
+      pM: scale(d, m.old.R), up: d, rise: [0, 0, 0], heightM: q.h, sand: 0, layers: 0,
+      broken: 0, bare: 0, runoff: 0, dry: 0, solid: smooth(1470, 1405, q.T),
+    });
+    if (point) s.rubble[o] = point.broken;
+    s.h[o] = point ? point.heightM : q.h;
+    s.lost[o] = point ? point.lostSlope! : 0;
+    sent.set([q.r, q.g, q.b], 3 * o); warm[o] = q.T; second[o] = Math.sqrt(sat(q.cl / CLOUD_DEEP));
+  }
   return { ...s, sent, warm, second };
 };
 /** Deepest rock cloud a page can say. */

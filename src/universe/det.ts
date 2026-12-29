@@ -30,34 +30,6 @@ export function log(x: number): number {
   return k * LN2_A + (2 * s * p + k * LN2_B);
 }
 export const pow = (x: number, y: number): number => x === 0 ? 0 : exp(y * log(x));
-export const log10 = (x: number) => log(x) * 0.4342944819032518;
-export const cbrt = (x: number) => Math.sign(x) * pow(Math.abs(x), 1 / 3);
-export function whole(x: number, n: number) {
-  let product = 1;
-  for (let i = Math.abs(n); i > 0; i--) product *= x;
-  return n < 0 ? 1 / product : product;
-}
-export function expm1(x: number) {
-  if (Math.abs(x) > 0.5) return exp(x) - 1;
-  let s = 1;
-  for (let i = 14; i > 1; i--) s = 1 + s * x / i;
-  return s * x;
-}
-export function log1p(x: number) {
-  if (Math.abs(x) > 0.4) return log(1 + x);
-  const s = x / (2 + x), z = s * s;
-  let p = 0;
-  for (let i = 23; i > 0; i -= 2) p = p * z + 1 / i;
-  return 2 * s * p;
-}
-export function sinh(x: number) {
-  const e = expm1(Math.abs(x));
-  return Math.sign(x) * (e + e / (1 + e)) / 2;
-}
-export function asinh(x: number) {
-  const a = Math.abs(x), square = a * a;
-  return Math.sign(x) * log1p(a + square / (1 + Math.sqrt(1 + square)));
-}
 /** sin and cos of a turn (1 is the full circle). */
 export function turn(t: number, out: { s: number; c: number }) {
   t -= Math.floor(t);

@@ -6,7 +6,7 @@ import { type CraterLaw, exposure } from './craters.ts';
 
 export type Kind = 'earth' | 'mars' | 'moon' | 'ice' | 'lava' | 'ocean' | 'rock';
 export interface World {
-  kind: Kind; name: string; R: number; g: number; seed: number;
+  kind: Kind; composed?: boolean; name: string; R: number; g: number; seed: number;
   /** Sea level is height 0 where there is a sea. */ sea: boolean; wind: number;
   star: { T: number; flux: number; radius: number };       // starlight W/m2 at the body; angular radius, rad
   craters: CraterLaw | null; age: number;                  // oldest surface, Gyr
@@ -25,7 +25,7 @@ export const WORLDS: Record<Kind, World> = {
   earth: { ...base, kind: 'earth', name: 'Earth-like', R: 6.371e6, g: 9.81, seed: 21, sea: true, wind: 7, star: SUN, craters: null, age: 0.3, top: 9000, bottom: -11000,
     climate: { flux: 1361, tilt: 0.409, A: 203.3, B: 2.09, D: 0.6, ocean: 0.71, clouds: 0.6, spin: 1 } },
   mars: { ...base, kind: 'mars', name: 'Mars-like', R: 3.3895e6, g: 3.71, seed: 4, star: { T: 5772, flux: 589, radius: 0.00305 },
-    craters: { g: 3.71, ice: false, mars: true, wear: 6, dmin: 6 }, age: 3.85, top: 23000, bottom: -10000, axis: unit([0.25, -0.1, 0.95]) },
+    craters: { g: 3.71, ice: false, mars: true, icyEjecta: true, wear: 6, dmin: 6 }, age: 3.85, top: 23000, bottom: -10000, axis: unit([0.25, -0.1, 0.95]) },
   moon: { ...base, kind: 'moon', name: 'Moon-like', R: 1.7374e6, g: 1.62, seed: 9, star: SUN, craters: { g: 1.62, ice: false, mars: false, wear: 1, dmin: 0 }, age: 4.07, top: 11000, bottom: -10000, axis: unit([0.8, -0.55, 0.2]) },
   ice: { ...base, kind: 'ice', name: 'Icy moon', R: 1.5608e6, g: 1.314, seed: 12, star: { T: 5772, flux: 50.3, radius: 0.00089 }, craters: { g: 1.314, ice: true, mars: false, wear: 1, dmin: 0 }, age: 0.06, top: 1600, bottom: -1600 },
   lava: { ...base, kind: 'lava', name: 'Lava world', R: 8.0e6, g: 13, seed: 30, star: { T: 5200, flux: 3.18e5, radius: 0.0874 }, craters: null, age: 0.05, top: 7000, bottom: -4000, axis: [1, 0, 0] },
@@ -33,6 +33,8 @@ export const WORLDS: Record<Kind, World> = {
     climate: { flux: 1500, tilt: 0.3, A: 215, B: 2.0, D: 0.55, ocean: 1, clouds: 0.62, spin: 0.8 } },
   rock: { ...base, kind: 'rock', name: 'Small irregular body', R: 9000, g: 0.006, seed: 3, star: SUN, craters: { g: 0.5, ice: false, mars: false, wear: 0.6, dmin: 0 }, age: 3.6, top: 9000, bottom: -6000 },
 };
+// source: planet-surfaces/height.ts, subsidence of the lunar plains after the lava cools.
+export const settlementM = (depthM: number) => 45 * (1 - Math.exp(-Math.max(0, depthM) / 900));
 export const relief = (g: number) => 9.81 / g;          // h g = constant: ceilings scale by this
 
 const warpV = (d: V3, f: number, a: number, s: number): V3 => {
@@ -185,7 +187,10 @@ export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
         if (t < 1) { h += 4200 * (r / 0.08) * (Math.min((1 - t) ** 1.1, 0.88)) - 700 * smooth(0.11, 0.08, t); aux = Math.max(aux, smooth(0.1, 0.075, t)); }
       }
       const melt = smooth(1340, 1400, T + 40 * noise(d[0] * 13, d[1] * 13, d[2] * 13, s + 10));
-      flood = Math.max(melt, smooth(-650, -750, h) * 0.999); h = mix(h, Math.min(h, -700), flood); if (flood > 0.5) h = -700; aux = Math.max(aux, flood); rel *= 1 - flood; break;
+      const levelM = -700, basin = smooth(-650, -750, h);
+      flood = Math.max(melt, basin);
+      h = mix(h, levelM - (1 - melt) * basin * settlementM(levelM - h), flood);
+      aux = Math.max(aux, flood); rel *= 1 - flood; break;
     }
     case 'ocean': h = -12000; T = zonalT(w.zonal!, d[2]) + 2.5 * noise(d[0] * 4, d[1] * 4, d[2] * 4, s + 90); rain = zonalRain(d[2], 0.8); break;
     case 'rock': {

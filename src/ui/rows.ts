@@ -1,7 +1,6 @@
 /** A list's lines, and how one of the engine's controls becomes a line. */
-import type { Where } from '../names/where';
 import type { Control, Value } from './schema';
-import type { SavedWorldView as SavedView } from '../session/world-face';
+import type { SavedView } from './engine';
 import * as say from './say';
 
 /** A galaxy as its scene has it (makers/galaxy/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
@@ -9,7 +8,7 @@ export interface Form { arms: number; armStrength: number; pitchDeg: number; flo
 /** `sun`: where the light comes from in the picture: right, down, towards the eye. */
 export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'nebula' | 'picture'; ring?: boolean; heat?: string; /** Of a galaxy: its own form. */ form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
-  id: string; name: string; text?: string; where?: Where;
+  id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;
   /** What it was before it was changed, and where that stood in its range. */ was?: { text: string; share?: number };
   /** The text is these keys, drawn as caps. `none`: a key was taken away here. `wait`: the next one pressed is taken. */ caps?: string[]; none?: boolean; wait?: boolean;
@@ -27,7 +26,6 @@ export interface Row {
   picture?: Picture;
   /** A word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
   /** How large or high it is: on the bottom line while it is lit. */ size?: string;
-  group?: string; differs?: string;
   /** Said to those who hear the page. */ says?: string;
   /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; /** What Right does, where the line cannot be turned. */ right?: [name: string, go: () => void]; spot?: [lat: number, lon: number];
   /** While several are chosen: whether this one is. */ chosen?: boolean;

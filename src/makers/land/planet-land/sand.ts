@@ -56,5 +56,5 @@ export function sea(X: number, Y: number, L: number, turn: number, texel: number
     if (o.lee > 0) { const v = shown(1.1, texel); if (v > 0) h += v * o.lee * 0.035 * flat(X / 7, Y / 1.1, s + 57); }
   }
   if (texel > 0.03) o.lost += 0.006 * f * (1 - shown(0.1, texel) ** 2);
-  o.h = h - 0.32 * RISE * L;
+  o.h = h - w1 * 0.32 * RISE * L;
 }

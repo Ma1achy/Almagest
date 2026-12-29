@@ -38,6 +38,7 @@ export const FRAME_RESOURCES = {
   obs: upload(),
   skyExtra: upload(),
   fieldTable: upload(),
+  volUniform: upload(),
   camOptics: upload(),
   autoExpUniform: upload(),
   bandLut: upload(),
@@ -68,7 +69,7 @@ export const FRAME_RESOURCES = {
   sunView: persistent('texture'),
   layerFront: persistent('texture'),
   fgEmission: pass(),
-  overdraw: pass(),
+  fgTrans: pass(),
   autoExpHist: pass(),
 
   autoExpState: persistent(),
@@ -208,7 +209,7 @@ export const layerFrontPass: FramePass = {
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
   without: 'none',
-  reads: ['obs', 'splats', 'lodWeights', 'dustEmit', 'turb3d'],
+  reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'turb3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
   encode: (enc, ctx) => {
@@ -330,7 +331,7 @@ export const rasterTilesPass: FramePass = {
     'dustVolume',
     'layer',
   ],
-  writes: ['fgEmission', 'overdraw', 'tileCursors', 'tileEntries'],
+  writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(12, ctx.tsOn) });
@@ -401,7 +402,7 @@ const COMPOSE_READS: readonly R[] = [
   'skyExtra',
   'fieldTable',
   'fgEmission',
-  'overdraw',
+  'fgTrans',
   'turb3d',
   'camOptics',
   'layer',

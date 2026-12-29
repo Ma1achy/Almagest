@@ -9,8 +9,8 @@
  *           For the light of the sky and far shadow only. Its steps are wider than a sun, so a sun half set is a march's work.
  */
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../core/cube';
-import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from './relief';
-import { add, cross, len, mix, scale, smooth, unit } from '../../../makers/land/noise';
+import { FIELDS, listOf, matter, sheet, steep, type Matter, type Sheet, type World } from './relief';
+import { add, cross, mix, scale, smooth, unit } from '../../../makers/land/noise';
 import { PAINTED, PAINT_UM, paint, paints } from './placed';
 import { reflectance, type Substance } from './spectra';
 import { LIVE, type LivingSheet } from '../living/relief';
@@ -99,13 +99,7 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
 /** Spread of slope of the maker's soils, all of them (core/src/draw.rs, Oren and Nayar: 0.22), as the shader halves it. */
 const ROUGH = 0.44;
 
-/** The way the ground rises at a node, as long as the tangent of the slope, over the two nodes on each side. */
-export function steep(w: World, face: number, level: number, s: Sheet, x: number, y: number): V3 {
-  const at = (a: number, b: number) => scale(direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b)), w.radiusM), h = (a: number, b: number) => s.h[b * s.nx + a]!;
-  const along = add(at(x + 1, y), scale(at(x - 1, y), -1)), across = add(at(x, y + 1), scale(at(x, y - 1), -1)), a = len(along), b = len(across);
-  const p = (h(x + 1, y) - h(x - 1, y)) / a, q = (h(x, y + 1) - h(x, y - 1)) / b, c = (along[0] * across[0] + along[1] * across[1] + along[2] * across[2]) / (a * b);
-  return add(scale(along, (p - c * q) / (a * (1 - c * c))), scale(across, (q - c * p) / (b * (1 - c * c))));
-}
+export { steep };
 
 /** The eight directions about a place: east first, then towards north. */
 export function compass(d: V3): V3[] {

@@ -8,7 +8,6 @@ export const LIQUID = {
   methane: { freeze: 90.7, crit: 190.6, triple: 11700, rho: 450, visc: 1.8e-4, Lv: 5.1e5, M: 0.016, solvent: 0.02 },
 } satisfies Record<string, Liquid>;
 export interface World {
-  crust?: import('../../../universe/elements').Inventory;
   /** m/s2 */ g: number; /** surface pressure Pa, 0 for none */ p: number; /** mean molar mass of the air, kg/mol */ mu: number; /** share of free oxygen */ o2: number;
   /** mean surface temperature K, and its swing from day to night and over the year on dry open ground (half of peak to peak), K */ T: number; dT: number; yT: number;
   /** length of a solar day and a year, s. Infinity: one face always to the star */ day: number; year: number; /** light at the ground at noon over Earth's */ sun: number; /** starlight temperature K */ star: number;
@@ -33,8 +32,8 @@ export const airColumn = (w: World): number => w.p / w.g;
 export function stands(w: World, T: number, l = w.liquid): boolean { if (!l || w.p <= l.triple || T < l.freeze || T > l.crit) return false; return w.p > boilP(l, T); }
 export const boilP = (l: Liquid, T: number): number => l.triple * Math.exp(-l.Lv * l.M / GAS * (1 / T - 1 / l.freeze));
 /** A world from what is truly free: gravity, air, light, liquid, length of day and age. The rest follows (each rule fitted to the worlds we know, DERIVED; errors within a factor of two there). */
-export function derive(a: { g: number; p: number; mu: number; sun: number; star: number; liquid: Liquid | null; age: number; day: number; o2?: number; life?: number; albedo?: number; greenhouse?: number }): World {
-  const teq = 278.5 * (a.sun * (1 - (a.albedo ?? 0.25))) ** 0.25, T = teq * (1 + (a.greenhouse ?? 0.13) * (a.p / 1e5) ** 0.35), col = a.p / a.g, rho = a.p * a.mu / (GAS * T);
+export function derive(a: { g: number; p: number; mu: number; sun: number; star: number; liquid: Liquid | null; age: number; day: number; o2?: number; life?: number; temperatureK?: number; albedo?: number; greenhouse?: number }): World {
+  const teq = 278.5 * (a.sun * (1 - (a.albedo ?? 0.25))) ** 0.25, T = a.temperatureK ?? teq * (1 + (a.greenhouse ?? 0.13) * (a.p / 1e5) ** 0.35), col = a.p / a.g, rho = a.p * a.mu / (GAS * T);
   // swing: 140 K with no air, about 9 under Earth's 10 t/m2, 50 under Mars's 0.2; slow days swing more
   const dT = 140 / (1 + (col / 80) ** 0.55) * Math.min(3, (a.day / DAY) ** 0.25) * a.sun ** 0.5;
   // strong wind: the star's heat over the weight of the air, cube root. Gives 0.7 Earth, 2.3 Mars (1.9 used), 0.05 Venus, 0.04 Titan
