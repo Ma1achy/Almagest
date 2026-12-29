@@ -1,6 +1,6 @@
-/** A world whose record gives its ground a colour (kinds/planet/living/record.ts, `ground`). */
+/** A world whose record gives its ground a colour (living/record.ts, `ground`). */
 import { expect, it } from 'vitest';
-import { groundSent, reflectance } from '../../src/kinds/planet/land/spectra';
+import { groundSent, reflectance } from '../../src/photometric/body/land/spectra';
 
 const RUST = [0.35, 0.084, 0.032] as const;
 it('has that colour, and darker soils stay darker', () => {

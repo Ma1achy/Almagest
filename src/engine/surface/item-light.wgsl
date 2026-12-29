@@ -20,7 +20,7 @@ fn seen_rise(mu: f32, dip: f32) -> f32 {
   return (middle + wide) * (middle + wide) / (4.0 * wide);
 }
 
-// Light just under the surface of the sea over a place, as the trace has it (kinds/planet/living/shaders/water.wgsl), but for the clouds, which things do not know of.
+// Light just under the surface of the sea over a place, as the trace has it (living/water.wgsl), but for the clouds, which things do not know of.
 fn item_deep(body: u32, up: vec3f) -> DeepLight {
   var o: DeepLight;
   let b = balls[body];
@@ -75,6 +75,39 @@ fn item_gloss(s: Skin, even: vec3f, out: vec3f) {
   gloss_even = gloss_share * even / 3.14159265;
   gloss_n = s.n;
 }
+// Light of the lamps with a view that walls and things about send on, on a face: from the places where it lands (light/lamp-lands.wgsl), and what goes about after that by the same share. What stands between such a
+// place and this one is known only where the lamp sees it: two looks on the way, so that a room beside a lit one gets little. The light has the colour of the matter where it lands;
+// what goes about after that is taken as grey, ITEM_GIVES of it.
+// COUNTS a lamp near by: 32 places, and 2 reads of those that face this one.
+const ITEM_GIVES = 0.45;       // as in the hollows of surface/more.ts
+fn item_back(p: vec3f, n: vec3f) -> vec3f {
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < min(u32(sun_view.most.w), 4u); i++) {
+    let v = sun_view.lamps[i];
+    var got = vec3f(0.0);
+    // The number is read, not written here: a compiler that knows it may lay the loop out as so many copies.
+    let end = i * LAMP_BACKS + min(u32(sun_view.backs[i * LAMP_BACKS].many), LAMP_BACKS);
+    for (var k = i * LAMP_BACKS; k < end; k++) {
+      let b = sun_view.backs[k];
+      let to = b.at - p;
+      let far2 = max(dot(to, to), 1e-6);
+      let faced = max(dot(n, to), 0.0) * max(-dot(b.n, to), 0.0) * b.gives;
+      if (faced <= 0.0) { continue; }
+      var open = 0.0;
+      for (var j = 0u; j < 2u; j++) {
+        let s = lamp_place(v, lamp_axes(v, p + to * select(0.2, 0.5, j == 0u) - v.at));
+        if (s.layer < 0) { open += 0.5; continue; }
+        // What stands before it takes it away by and by, not at once, and less toward the picture's edge, past which nothing is known.
+        let d = textureLoad(sun_depth, vec2i(clamp(s.uv, s.lo, s.hi) * SUN_TEXELS), s.layer, 0);
+        let rim = select(1.0, 1.0 - smoothstep(0.8, 1.0, 2.0 * max(abs(s.uv.x - 0.5), abs(s.uv.y - 0.5))), v.tan_half > 0.0);
+        open += 0.5 * (1.0 - rim * smoothstep(1.0, 1.14, d / s.depth));
+      }
+      got += open * faced / (far2 * (far2 + b.wide2)) * b.tint;
+    }
+    sum += got * air.lamps[2u * i + 1u].rgb;
+  }
+  return sum / (1.0 - ITEM_GIVES * (1.0 - corner_sky));
+}
 // The only light a kind's surface gets. p: km from the eye on the view's axes; h: km over the sphere.
 fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   item_sun = vec3f(0.0);
@@ -84,7 +117,9 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   var skin = matter_skin(m);
   skin.n = normalize(it.x * m.n.x + it.y * m.n.y + it.z * m.n.z);
   let out = -d;
-  skin.n = select(skin.n, -skin.n, dot(skin.n, out) < 0.0);
+  // A thin leaf is seen from both sides; a smooth normal that has turned a little past the edge is bent back.
+  let turned = dot(skin.n, out);
+  if (turned < -0.3) { skin.n = -skin.n; } else if (turned < 0.0) { skin.n = normalize(skin.n - 1.01 * turned * out); }
   if (tissue.front > 0.0) { skin.front = tissue.front; }
   if (any(tissue.soft > vec3f(0.0))) { let q = normalize(it.x * tissue.plain.x + it.y * tissue.plain.y + it.z * tissue.plain.z); tissue.plain = select(q, -q, dot(q, out) < 0.0); }
   if (any(tissue.strand != vec3f(0.0))) { tissue.strand = normalize(it.x * tissue.strand.x + it.y * tissue.strand.y + it.z * tissue.strand.z); }
@@ -153,7 +188,10 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   if (airy || air.top <= 0.0) { for (var i = 0u; i < lamp_count(); i++) { let l = lamp_at(i, p * 1000.0); let lit = l.light * matter_sun(skin, l.way, 0.0, out); if (any(lit > vec3f(0.0))) { sum += lit * lamp_share(i, p * 1000.0, skin.n, air.lamps[2u * i].w); } } }
   let thrown = select(select(b.albedo, it.soil.rgb * it.soil.rgb, known), vec3f(0.0), b.star > 0.5) * select(ground + sky, ground, above > 0.0);
   let even = sky * tilt + thrown * (1.0 - tilt) * dip * dip;
-  sum += matter_sky(skin, even, out);
+  // A mirror is told of the sky alone: what else it shows is put in from the picture.
+  var back = vec3f(0.0);
+  if (airy || air.top <= 0.0) { back = item_back(p * 1000.0, skin.n); }
+  sum += matter_sky(skin, even + back, out);
   item_gloss(skin, even, out);
   if (any(skin.through > vec3f(0.0))) { sum += matter_sky_behind(skin, sky * (1.0 - tilt) + thrown * tilt * dip * dip, out); }
   return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0)) + matter_lamp(m) + maker_glow;

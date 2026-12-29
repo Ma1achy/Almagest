@@ -1,4 +1,4 @@
-// Fungi and the wood floor they stand in, as src/makers/flora/fungi made them. A made part (door.rs `made`): how many materials; those, FUNGI_MAT words each; then its corners: place 3, normal,
+// Fungi and the wood floor they stand in, as src/flora/fungi made them. A made part (door.rs `made`): how many materials; those, FUNGI_MAT words each; then its corners: place 3, normal,
 // two pigments, then the third with water, sky and thickness. Lengths in it are mm. The laws of the surfaces are those of the old tracer (trace.rs); the light is the engine's.
 fn fungi_float(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn fungi_three(o: u32) -> vec3f { return vec3f(fungi_float(o), fungi_float(o + 1u), fungi_float(o + 2u)); }

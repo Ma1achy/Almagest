@@ -1,11 +1,10 @@
 /** All tables of a feeding pair at a scene's camera, for draw-pair.py: node pair-rows OUT WIDTH [light.f32|-] [flow.u8|-] ID... The study's own table of light and its own flow may stand in place of ours, so that the drawing alone is compared. */
 import fs from 'node:fs';
-import { AT, askFlow, FeedingRows, feedingRows } from '../../../src/kinds/star/feeding';
-import { pairOf } from '../../../src/kinds/star/feeding-pair';
-import { makeFlow, packFlow } from '../../../src/kinds/star/feeding-flow';
-import { makeStar } from '../../../src/kinds/star/feeding-star';
-import { glowRows } from '../../../src/kinds/star/neutron';
-import { LAYER_TEXELS, layers } from '../../../src/engine/body/tables';
+import { AT, askFlow, feedingRows, layers, pairOf } from '../../../src/photometric/body/feeding';
+import { makeFlow, packFlow } from '../../../src/photometric/body/feeding-flow';
+import { makeStar } from '../../../src/photometric/body/feeding-star';
+import { glowRows } from '../../../src/photometric/body/neutron';
+import { LAYER_TEXELS } from '../../../src/photometric/body/tables';
 import { PAIR_PLACES } from '../../../src/ui/places';
 import { feedsOf, pairSystem } from '../../../src/universe/systems/feeding';
 type V3 = [number, number, number];
@@ -19,7 +18,6 @@ for (const id of ids) {
   const all = new Float32Array(4 * LAYER_TEXELS * AT.all), at = (l: number) => 4 * LAYER_TEXELS * l, km = pair.a / 1e5;
   const g = light !== '-' ? new Float32Array(read(light!).buffer) : glowRows(bands), b2 = bands;
   all.set(feedingRows(pair, { giver: 'B', feeds: f, seed, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], period: s.bodies[1]!.day }, [0, 1], view, view(eye.map(x => -x * km)), b2, 0n, 2), 0); all.set(g, at(AT.light)); all.set(layers(pair.near, 3), at(AT.near)); all.set(layers(star.warm, 4), at(AT.warm)); all.set(layers(star.skin, 49), at(AT.skin)); all.set(gas, at(AT.flow));
-  if (light !== '-') { [2.9, .3, .75].forEach((x, i) => { all[FeedingRows.float('level') + 4 * i + 3] = x; });      // the study's colour of the hydrogen lines, where ours takes the bands'
-    /* the wind's light in the study's unit */ const r0 = pair.light, tab = (T: number, c: number) => { if (T < 500) return 0; const x = Math.log(T / 500) / Math.log(2e7) * 2700, i = Math.floor(x); return Math.exp(g[4 * i + c]! * (1 - x + i) + g[4 * i + 4 + c]! * (x - i)); }; for (let c = 0; c < 3; c++) { let w = 0; for (let i = 1; i < 512; i++) w += .5 * (tab(r0.T[i]!, c) * r0.r[i]! + tab(r0.T[i - 1]!, c) * r0.r[i - 1]!) * (r0.r[i - 1]! - r0.r[i]!); all[28 + c] = w * 2 * Math.PI ** 2 / pair.a ** 2; } }
+  if (light !== '-') { /* the wind's light in the study's unit */ const r0 = pair.light, tab = (T: number, c: number) => { if (T < 500) return 0; const x = Math.log(T / 500) / Math.log(2e7) * 2700, i = Math.floor(x); return Math.exp(g[4 * i + c]! * (1 - x + i) + g[4 * i + 4 + c]! * (x - i)); }; for (let c = 0; c < 3; c++) { let w = 0; for (let i = 1; i < 512; i++) w += .5 * (tab(r0.T[i]!, c) * r0.r[i]! + tab(r0.T[i - 1]!, c) * r0.r[i - 1]!) * (r0.r[i - 1]! - r0.r[i]!); all[28 + c] = w * 2 * Math.PI ** 2 / pair.a ** 2; } }
   fs.writeFileSync(`${out}/${id}.rows`, new Uint8Array(all.buffer)); fs.writeFileSync(`${out}/${id}.json`, JSON.stringify({ W, H, focal: W / (2 * Math.tan(fov * Math.PI / 360)) })); console.log(id, 'star', Math.round(t1 - t0), 'ms, flow', Math.round(t2 - t1), 'ms'); console.log(JSON.stringify({ ...pair.set, watts: pair.watts, sky: undefined }));
 }

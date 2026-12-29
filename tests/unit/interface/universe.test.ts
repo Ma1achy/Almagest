@@ -11,16 +11,16 @@ function begun(answer: () => Promise<void> = () => Promise.resolve()) {
   const r = rig(720, 450), asked: [number, string][] = []; r.m.attach(r.engine);
   r.m.universe = r.engine.universePage(r.m, r.m.out.store);
   Object.assign(r.session, { beginUniverse: (start: string) => { asked.push([r.engine.universe, start]); return answer(); } });
-  r.m.settings.first = false; r.m.menu!.out(); r.m.open('universe', {}, true); const row = (id: string) => r.m.rows().find(x => x.id === id)!;
+  r.m.wake(); r.m.open('universe'); const row = (id: string) => r.m.rows().find(x => x.id === id)!;
   return { ...r, asked, row };
 }
 const settled = () => new Promise(done => setTimeout(done, 10));
 afterEach(() => vi.restoreAllMocks());
 
 it('makes a universe from words, and the same words are the same universe for everybody', async () => {
-  const { m, engine, row, asked } = begun();
+  const { m, engine, row, asked } = begun(); expect(m.tabs()).toEqual(['New', 'Saved 1']);
   expect(row('universe-seed').type!('Rainy  Tuesday')).toBe(true); expect(m.universe!.draft!.seed).toBe(819124411); expect(universeOf('rainy tuesday')).toBe(819124411);
-  row('name').type!('Autumn'); row('start-in').step!(1); row('create').run!(); expect(m.universe!.making).toBe(true); expect(m.outside).toBe(true); expect(m.told?.text).toBe('Making Autumn'); await settled();
+  row('name').type!('Autumn'); row('start-in').step!(1); row('create').run!(); expect(m.universe!.making).toBe(true); expect(m.told?.text).toBe('Making Autumn'); await settled();
   expect(asked).toEqual([[819124411, 'barred']]); expect(engine.shelf.list.map(u => [u.name, u.seed, u.start])).toEqual([['Autumn', 819124411, 'barred']]);
   expect(engine.universe).toBe(819124411); expect(engine.saved().universe).toBe(819124411); expect(m.universe!.making).toBe(false);
   expect(JSON.stringify(engine.shelf.list)).not.toMatch(/tuesday/i);
@@ -38,7 +38,7 @@ it('stays where it was when a universe cannot be made', async () => {
 it('comes back to the last place of a saved universe, and pictures lead into theirs', async () => {
   const { m, engine, row, asked } = begun(); m.rows(); m.universe!.draft!.seed = 20713; row('create').run!(); await settled(); m.universe!.stamp(); const kept = engine.saved();
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(1); expect(asked).toHaveLength(2);
-  m.open('made', { slot: String(engine.shelf.list[0]!.id) }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(asked).toHaveLength(2);
+  m.open('made', { slot: '1' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(asked).toHaveLength(2);
   engine.begin(1, 'spiral'); expect(engine.restore(kept)).toBe(true); expect(engine.universe).toBe(20713);
 });
 it('holds how common life is in its record; its last view, a copy and a step back only follow', async () => {
@@ -46,7 +46,7 @@ it('holds how common life is in its record; its last view, a copy and a step bac
   // Changed on its page while one is elsewhere: the view it kept says .3, the record .8.
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); expect(engine.common).toEqual({ imagined: 0, peoples: 0 }); a.imagined = .8; a.peoples = .1;
   m.open('made', { slot: String(a.id) }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(engine.common).toEqual({ imagined: .8, peoples: .1 });
-  engine.history.edit(() => { engine.session.obs.displayGainMult = 3; }); engine.setCommon({ peoples: 0 }); expect(engine.history.undo()).toBe(true); expect(engine.common).toEqual({ imagined: .8, peoples: 0 }); expect(engine.history.steps).toBeGreaterThanOrEqual(0);
+  engine.history.edit(() => { engine.session.obs.exposureScale = 3; }); engine.setCommon({ peoples: 0 }); expect(engine.history.undo()).toBe(true); expect(engine.common).toEqual({ imagined: .8, peoples: 0 }); expect(engine.history.steps).toBeGreaterThanOrEqual(0);
   const b = engine.shelf.add({ ...a, name: 'B' }); m.open('made', { slot: String(b.id) }); row('enter').run!(); await settled(); engine.setCommon({ imagined: .5 }); expect([a.imagined, b.imagined]).toEqual([.8, .5]);
   // The first universe has no record: there it is a step like any other.
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); engine.setCommon({ imagined: 1 }); expect(engine.common.imagined).toBe(1); engine.history.undo(); expect(engine.common.imagined).toBe(0);
@@ -54,7 +54,7 @@ it('holds how common life is in its record; its last view, a copy and a step bac
 it('asks before it deletes, and leaves the pictures of a copy with the same seed', async () => {
   const { m, engine, row } = begun(), dropped: number[] = []; m.out.dropPicture = id => { dropped.push(id); };
   const a = engine.shelf.add({ name: 'A', seed: 7, start: 'spiral' }), v = engine.saved(); m.pictures = [{ ...v, id: 1, universe: 7 }, { ...v, id: 2 }];
-  m.open('universes'); m.open('made', { slot: String(a.id) }, true); row('copy-made').run!(); const copy = Number(m.page!.slot); expect(copy).not.toBe(a.id);
+  m.open('universe', { tab: 1 }); m.open('made', { slot: String(a.id) }, true); row('copy-made').run!(); const copy = Number(m.page!.slot); expect(copy).not.toBe(a.id);
   row('delete-made').run!(); expect(row('delete-made').text).toBe('Sure?'); row('delete-made').run!(); expect(dropped).toEqual([]); expect(engine.shelf.list.map(u => u.id)).toEqual([a.id]);
   m.open('made', { slot: String(a.id) }); row('delete-made').run!(); expect(row('delete-made').text).toBe('With 1 picture?'); row('delete-made').run!(); expect(dropped).toEqual([1]); expect(m.pictures.map(p => p.id)).toEqual([2]);
   m.open('made', { slot: String(FIRST.id) }); expect(m.rows().map(r => r.id)).toEqual(['enter', 'copy-made', 'made-file']);
@@ -82,11 +82,11 @@ it('sets how common imagined life and peoples are: in a new one, in the one that
   m.open('made', { slot: '0' }); expect(m.rows().some(r => r.id.startsWith('common-'))).toBe(false);
 });
 it('fits a phone and a low window', () => {
-  for (const [w, h] of [[234, 506], [506, 234]] as const) { const r = rig(w, h); r.m.attach(r.engine); r.m.settings.first = false; r.m.menu!.out(); r.m.open('universe'); const l = r.draw(); for (const z of l.zones.filter(z => z.id.startsWith('row-'))) { expect(z.x).toBeGreaterThanOrEqual(0); expect(z.x + z.w).toBeLessThanOrEqual(w + 4); } if (process.env.SHEETS) writeFileSync(`${process.env.SHEETS}/universe-${w}.png`, png(r.dots)); }
+  for (const [w, h] of [[234, 506], [506, 234]] as const) { const r = rig(w, h); r.m.attach(r.engine); r.m.settings.first = false; r.m.wake(); r.m.open('universe'); const l = r.draw(); for (const z of l.zones.filter(z => z.id.startsWith('row-'))) { expect(z.x).toBeGreaterThanOrEqual(0); expect(z.x + z.w).toBeLessThanOrEqual(w + 4); } if (process.env.SHEETS) writeFileSync(`${process.env.SHEETS}/universe-${w}.png`, png(r.dots)); }
 });
 it('leads nowhere when the page is left out', () => {
-  const { m, engine } = begun(); m.menu!.goOn(); expect(m.found('main menu').some(r => r.id === 'main-menu')).toBe(true); m.open('places', { tab: 1 }); expect(m.rows()[0]!.id).toBe('main-menu');
-  m.universe = m.menu = null; m.touch(); expect(m.rows().some(r => r.id === 'main-menu')).toBe(false); expect(m.found('main menu').some(r => r.id === 'main-menu')).toBe(false);
+  const { m, engine } = begun(); expect(m.found('universe').some(r => r.id === 'universe')).toBe(true); m.open('places', { tab: 1 }); expect(m.rows()[0]!.id).toBe('universe');
+  m.universe = null; m.touch(); expect(m.rows().some(r => r.id === 'universe')).toBe(false); expect(m.found('universe').some(r => r.id === 'universe')).toBe(false);
   m.open('universe'); expect(m.rows()).toEqual([]); expect(engine.shelf.list).toEqual([]);
 });
-it('is there for visitors only when the switch says so', () => { const { m, engine } = rig(720, 450); m.attach(engine); expect(!!m.universe).toBe(UNIVERSES); expect(!!m.menu).toBe(UNIVERSES); });
+it('is there for visitors only when the switch says so', () => { const { m, engine } = rig(720, 450); m.attach(engine); expect(!!m.universe).toBe(UNIVERSES); });

@@ -1,12 +1,12 @@
 /** The sun view on the graphics card: when a square must be drawn anew, and with which things. */
-import type { BodyFrame } from '../body/body-frame';
-import type { BodyScene } from '../body/scene';
-import { retire } from '../gpu/retired';
+import type { BodyFrame } from '../../photometric/body/frame';
+import type { BodyScene } from '../../photometric/body/scene';
+import { retire } from '../../photometric/gpu/retired';
 import type { FramesNow, Seen } from '../items';
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 import { groundOf } from '../surface/frame';
 import { CARRIED_BYTES } from './carried';
-import { FACE, FACES, LAMP_VIEW_BYTES, LAMP_VIEWS, lampWords, type LampView } from './lamp-view';
+import { FACE, FACES, LAMP_BACK_BYTES, LAMP_VIEW_BYTES, LAMP_VIEWS, lampWords, type LampView } from './lamp-view';
 import { SQUARES, SUN_STEP, TEXELS, VIEW_BYTES, dot, leftOf, middle, noView, sunAxes, viewWords, type Before, type SunAxes } from './view';
 
 /** Farther than this from every ground the view hangs in the system's own frame, m. */
@@ -42,6 +42,8 @@ export function inLight(s: Seen, sun: SunNow, square: number): V3 {
   return [sun.axes.x, sun.axes.y, sun.axes.z].map((a, i) => dot(v, a) + dot(sun.eyeM, a) - m[i]!) as unknown as V3;
 }
 
+/** Where in the buffer the places begin on which the lamps' light lands (lamp-lands.wgsl writes them). */
+export const BACKS_AT = VIEW_BYTES + CARRIED_BYTES + LAMP_VIEW_BYTES;
 /** `stamp`: another number whenever its rows or its level are others. */
 export interface Caster { stamp: number }
 
@@ -54,13 +56,13 @@ export class SunView {
   private drawn: string[] = [];
   /** What the shaders get of it now, without what the ground carries (view.ts `viewWords`). */
   words = noView();
-  /** The same for the trace of the spheres: with the lamps' views behind (engine/body/thingsun.ts). */
+  /** The same for the trace of the spheres: with the lamps' views behind (body/thingsun.ts). */
   told = new Float32Array(0);
   /** Squares, and layers of lamps, to be drawn in this picture. One counts as drawn when it is recorded, not before (`took`). */
   stale: { square: number; key: string }[] = [];
 
   constructor(private readonly device: GPUDevice) {
-    this.uniform = device.createBuffer({ label: 'sun view', size: VIEW_BYTES + CARRIED_BYTES + LAMP_VIEW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.uniform = device.createBuffer({ label: 'sun view', size: BACKS_AT + LAMP_BACK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.squares = SQUARES.map((_, i) => this.square(i, 0, 0));
     this.sampler = device.createSampler({ label: 'sun view', compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' });
     this.depth = this.make(1, SQUARES.length);
@@ -98,6 +100,8 @@ export class SunView {
     const w = words ?? new Uint32Array(CARRIED_BYTES / 4), key = w.join();
     if (key !== this.carriedNow) { this.carriedNow = key; this.device.queue.writeBuffer(this.uniform, VIEW_BYTES, w); }
   }
+  /** What a layer was last drawn from. */
+  drawnAs(square: number): string { return this.drawn[square] ?? ''; }
   /** This square has been recorded. */
   took(s: { square: number; key: string }): void { this.drawn[s.square] = s.key; }
   /** What was drawn is gone or was refused. */

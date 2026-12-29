@@ -2,11 +2,13 @@
  * Views from lamps: what stands between a place and one of the few strongest lamps near the eye, seen from that lamp. Each has one layer of the sun view's depth array behind the sun's squares: a lamp that
  * points somewhere fills it with one picture, one that shines all round has six, a face of a cube each. lamp-view.wgsl reads them; lamps without a view throw no shadow.
  */
-import type { V3 } from '../../core/matter-types';
+import type { V3 } from '../matter/types';
 import { SQUARES, TEXELS, dot } from './view';
 
 /** Most lamps with a view, and vec4 a lamp in the shaders' lists. */
 export const LAMP_VIEWS = 4, LAMP_ROWS = 4, LAMP_VIEW_BYTES = LAMP_VIEWS * LAMP_ROWS * 16;
+/** Places where a lamp's light lands and goes on, of each lamp, and bytes of all of them (lamp-lands.wgsl). */
+export const LAMP_BACKS = 32, LAMP_BACK_BYTES = LAMP_VIEWS * LAMP_BACKS * 48;
 /** Texels across a face of a lamp that shines all round: three across, two down. */
 export const FACE = Math.floor(TEXELS / 3), FACES = 6;
 /** Farther than this from a lamp nothing throws its shadow, m; and no lamp farther than this from the eye has a view. */

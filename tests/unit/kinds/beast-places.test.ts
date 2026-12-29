@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { CASES } from '../../../src/makers/alien/old/alien-beasts/cases';
-import { camera, poseOf } from '../../../src/makers/alien/old/alien-beasts/scenes';
-import { Scene } from '../../../src/makers/alien/old/living-ground/kit';
+import { CASES } from '../../../src/alien/old/alien-beasts/cases';
+import { camera, poseOf } from '../../../src/alien/old/alien-beasts/scenes';
+import { Scene } from '../../../src/alien/old/living-ground/kit';
 import old from './beast-places.old.json';
 
 /** Written by the old program (cloud/alien-beasts): of each animal of a place its seed, size, all numbers of its form, mass, where it stands and turns, all numbers of its stance; and the three cameras. */
