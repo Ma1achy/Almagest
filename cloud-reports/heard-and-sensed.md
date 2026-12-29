@@ -69,4 +69,4 @@ Nothing.
 
 ## Checks
 
-`validate:wgsl`, `promises` and `help` pass. `rules` and `tsc` report the same as the base branch and nothing new. UNITLINE
+`validate:wgsl`, `promises` and `help` pass. `rules` and `tsc` report the same as the base branch and nothing new. The whole unit suite does not finish within 50 minutes here. In the part that ran, and in the files that read this work, the failing tests are the same ones, by name, as on the base branch (93 and 11); they are not mended here.
