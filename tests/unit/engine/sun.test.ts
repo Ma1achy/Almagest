@@ -8,7 +8,7 @@ import carried from '../../../src/engine/light/carried.wgsl?raw';
 import { DEEP_M, SQUARES, TEXELS, inSquare, leftOf, middle, type Before, noView, sunAxes, viewWords } from '../../../src/engine/light/view';
 import { CARRIED_BYTES, carriedWords } from '../../../src/engine/light/carried';
 import { cellsRound } from '../../../src/engine/place';
-import type { V3 } from '../../../src/core/matter-types';
+import type { V3 } from '../../../src/engine/matter/types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Shares at `points` under a plate `high` m above the plane z = 0 that covers x < 0, the sun straight above. The depth lookups run on that plate itself. */

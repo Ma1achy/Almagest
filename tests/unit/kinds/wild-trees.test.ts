@@ -1,12 +1,12 @@
-/** Species that no list holds (makers/flora/trees/wild.ts): drawn from an address, of one family, fit to stand. */
+/** Species that no list holds (flora/trees/wild.ts): drawn from an address, of one family, fit to stand. */
 import { expect, it } from 'vitest';
 import { childOf } from '../../../src/core/chain';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
-import { leafMix, paintMix } from '../../../src/makers/stuffs/wild';
-import { leafColour } from '../../../src/core/pigment';
-import { half } from '../../../src/makers/flora/old/leaf';
-import { TREES } from '../../../src/makers/flora/trees/all';
-import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../src/makers/flora/trees/wild';
+import { leafMix, paintMix } from '../../../src/engine/matter/wild';
+import { leafColour } from '../../../src/engine/matter/pigment';
+import { half } from '../../../src/flora/old/leaf';
+import { TREES } from '../../../src/flora/trees/all';
+import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../src/flora/trees/wild';
 import { matterOf } from '../../../src/kinds/tree/index';
 import { crown, formOf, leaves, timber } from '../../../src/kinds/tree/form';
 

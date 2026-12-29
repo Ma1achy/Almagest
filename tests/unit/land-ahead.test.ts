@@ -1,7 +1,7 @@
-// A still lake below hills (kinds/planet/land/shaders/land-about.wgsl, land_ahead): where rays off the water meet land, against the same rays walked in steps of a metre. The shader's own text runs in the wgsl_reflect interpreter.
+// A still lake below hills (body/land-about.wgsl, land_ahead): where rays off the water meet land, against the same rays walked in steps of a metre. The shader's own text runs in the wgsl_reflect interpreter.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import aboutWgsl from '../../src/kinds/planet/land/shaders/land-about.wgsl?raw';
+import aboutWgsl from '../../src/shaders/photometric/body/land-about.wgsl?raw';
 
 const R = 6371;
 /** Hills of up to 500 m about a basin, m; the lake lies at 0. */

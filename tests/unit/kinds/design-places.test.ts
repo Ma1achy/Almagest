@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
-import { animalsOf } from '../../../src/makers/alien/animals';
-import { alienScene, type AnimalPlace } from '../../../src/makers/alien/places';
-import { planOf, standing } from '../../../src/makers/fauna/plans/words';
+import { animalsOf } from '../../../src/alien/animals';
+import { alienScene, type AnimalPlace } from '../../../src/alien/places';
+import { planOf, standing } from '../../../src/fauna/plans/words';
 import old from './design-places.old.json';
 
 /** Written by the old programs (cloud/aliens-2, cloud/aliens-vesper): of each animal of a place its design, all numbers of its plan, sums of where its limbs' stations are, how many, seed of its coat, wet, dust, and its matrix; lamps; the camera. */

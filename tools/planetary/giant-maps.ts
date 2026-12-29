@@ -1,9 +1,9 @@
 /** Makes the weather maps of the known giants with the engine's own maker and writes them as files: node giant-maps.mjs OUT ROWS kind [kind ...] (esbuild first). With FLOWS=FOLDER the flow is taken from FOLDER/kind.flow, the kept days of the old flow.py (giant-flow.py), whose numbers the solver here holds (tests/unit/giants/weather.test.ts); solving it takes a quarter of an hour. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { FLOWS, KINDS, type KindName } from '../../src/kinds/planet/giants/kinds';
-import type { Run } from '../../src/kinds/planet/giants/flow';
-import { giantMap, PIECES, pieceMap } from '../../src/kinds/planet/giants/paint';
-import { pack, packPiece, quantized } from '../../src/kinds/planet/giants/pack';
+import { FLOWS, KINDS, type KindName } from '../../src/photometric/body/giants/kinds';
+import type { Run } from '../../src/photometric/body/giants/flow';
+import { giantMap, PIECES, pieceMap } from '../../src/photometric/body/giants/paint';
+import { pack, packPiece, quantized } from '../../src/photometric/body/giants/pack';
 
 const [out, rows, ...kinds] = process.argv.slice(2) as [string, string, ...KindName[]];
 // A piece for close views by its name (paint.ts PIECES); ROWS is then km a texel, 0 for the piece's own.

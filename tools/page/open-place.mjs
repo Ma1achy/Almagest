@@ -20,7 +20,7 @@ try {
     const page = await browser.newPage(); page.on('pageerror', e => console.log(`  ${id}: ${e.message}`.slice(0, 300)));
     await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })); await page.goto(url);
     const got = await page.evaluate(async id => {
-      const [{ namedPlace, stands }, { LivingStore }, { deepAt, fullAt }, { systemFrames }, { oldView }, { keptOf }, { waitsForMap, mapNote }, { holdPage }, { CELLS, STORE, faceOf, texelM }] = await Promise.all(['/src/ui/by-name.ts', '/src/kinds/planet/living/living.ts', '/src/makers/ground/makers.ts', '/src/engine/body/scene.ts', '/src/makers/alien/places.ts', '/src/makers/ground/kept.ts', '/src/kinds/planet/living/relief.ts', '/src/kinds/planet/land/held.ts', '/src/core/cube.ts'].map(x => import(x)));
+      const [{ namedPlace, stands }, { LivingStore }, { deepAt, fullAt }, { systemFrames }, { oldView }, { keptOf }, { waitsForMap, mapNote }, { holdPage }, { CELLS, STORE, faceOf, texelM }] = await Promise.all(['/src/ui/by-name.ts', '/src/photometric/body/living/living.ts', '/src/ground/makers.ts', '/src/photometric/body/scene.ts', '/src/alien/places.ts', '/src/ground/kept.ts', '/src/photometric/body/living/relief.ts', '/src/photometric/body/land/held.ts', '/src/photometric/body/land/cube.ts'].map(x => import(x)));
       const adapter = await navigator.gpu.requestAdapter(), device = await adapter.requestDevice(), n = namedPlace(id); if (!n) return { error: 'no such name' };
       await n.soon(); const from = performance.now(), scene = n.make(0n), up = n.up(scene), c = n.camera(scene, 1), pageMs = performance.now() - from;
       const w = scene.spheres.find(s => s.id === 'world'), waited = !stands(scene), eye = w.position.map((x, i) => x + up[i] * (w.radiusM + 3e4)), living = new LivingStore(device, () => {}), g = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground')), l = Math.hypot(...c.place.at.offset), d = c.place.at.offset.map(x => x / l);
@@ -29,7 +29,7 @@ try {
       await new Promise(r => setTimeout(r, 1500)); const alone = stands(scene), at = performance.now();
       living.choose({ order: scene.spheres, eyeKm: scene.spheres.map(s => s.position.map((x, i) => (x - eye[i]) / 1e3)) });
       while (waitsForMap(w.land, w.radiusM)) { if (performance.now() - at > 180000) return { waited, alone, error: 'its map did not come in 180 s' }; await new Promise(r => setTimeout(r, 50)); }
-      const mapS = (performance.now() - at) / 1e3, begun = performance.now(), maker = new Worker('/src/kinds/planet/land/work.ts?worker_file&type=module', { type: 'module' }), note = mapNote(w.land, w.radiusM); if (note) maker.postMessage(note);
+      const mapS = (performance.now() - at) / 1e3, begun = performance.now(), maker = new Worker('/src/photometric/body/land/worker.ts?worker_file&type=module', { type: 'module' }), note = mapNote(w.land, w.radiusM); if (note) maker.postMessage(note);
       const ask = at => new Promise((done, no) => { maker.onerror = e => no(Error(e.message || 'the ground worker broke')); maker.onmessage = ({ data }) => { if (data.error) no(Error(data.error)); else { holdPage(w.land, w.radiusM, at, data.page); done(data.page); } }; maker.postMessage({ id: 1, job: { land: w.land, radiusM: w.radiusM, ...at } }); });
       for (let face = 0; face < 6; face++) await ask({ face, level: 0, i: 0, j: 0 });
       if (!stands(scene)) return { waited, alone, error: 'its ground does not stand with six faces there' };

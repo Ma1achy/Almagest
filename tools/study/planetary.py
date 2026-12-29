@@ -1,10 +1,10 @@
 """Numbers of the old pictures of planetary nebulae that only a whole picture gives: python3 tools/study/planetary.py WORKDIR SEED ...
 Runs tools/planetary/pn.cpp (unchanged but for one line that prints its `skin`) at 300 pixels on a 256 x 128 grid and writes them, with those already
-there, to src/engine/study/planetary.json. About ten seconds a nebula."""
+there, to src/photometric/study/planetary.json. About ten seconds a nebula."""
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-here = os.path.dirname(os.path.abspath(__file__)); out = sys.argv[1]; os.makedirs(out, exist_ok=True); exe = os.path.join(out, "pn-skin"); to = os.path.join(here, "../../src/engine/study/planetary.json")
+here = os.path.dirname(os.path.abspath(__file__)); out = sys.argv[1]; os.makedirs(out, exist_ok=True); exe = os.path.join(out, "pn-skin"); to = os.path.join(here, "../../src/photometric/study/planetary.json")
 text = open(os.path.join(here, "../planetary/pn.cpp")).read(); mark = "skin = *mid; }"; assert text.count(mark) == 1
 open(exe + ".cpp", "w").write(text.replace(mark, mark + ' fprintf(stderr, "%.6g\\n", skin);')); subprocess.run(["g++", "-O3", "-march=native", "-fopenmp", "-o", exe, exe + ".cpp"], check=True)
 R = lambda x: float("%.5g" % x)

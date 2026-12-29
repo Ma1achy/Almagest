@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { groundOf } from '../../../src/kinds/planet/maps/ground';
-import { mapSoon } from '../../../src/kinds/planet/giants/look';
-import { toward } from '../../../src/kinds/planet/maps/flat';
-import { addMaps } from '../../../src/kinds/planet/maps/record';
-import { worldPictures } from '../../../src/engine/gpu/world-map';
+import { groundOf } from '../../../src/photometric/body/maps/ground';
+import { mapSoon } from '../../../src/photometric/body/giants/look';
+import { toward } from '../../../src/photometric/body/maps/flat';
+import { addMaps } from '../../../src/photometric/body/maps/record';
+import { worldPictures } from '../../../src/photometric/gpu/world-map';
 import { MapsNear, type GroundPort } from '../../../src/ui/maps-near';
 import { png, rig } from './rig';
 
@@ -23,14 +23,14 @@ it('stands as one line in the info view, closed, and opens and closes by key', (
   for (const n of ['Slope', 'Temperature', 'Rain', 'Wind', 'Currents', 'Rivers and lakes', 'River basins', 'Depth', 'Sea temperature', 'Dryness', 'Climate zones', 'Sunlight', 'Day and night now', 'Length of day', 'Soil', 'Snow']) { row(r, n); shot(r, 'wet-' + n.toLowerCase().replaceAll(' ', '-')); }
   r.m.press('up'); expect(r.m.rows()[r.m.page!.row]!.name).toBe('Climate zones'); r.m.esc(); expect(r.m.page).toBeNull(); expect(r.m.looking).toBe(true); r.m.act('maps'); r.m.act('maps'); expect(r.m.page).toBeNull();
 }, 120000);
-it('tells the number under the pointer, and marks the place clicked without coming down', () => {
+it('tells the number under the pointer, and goes there by a click', () => {
   const r = begun('wet-world'); r.m.look(); r.m.act('maps'); r.draw(); r.give(); row(r, 'Temperature'); const z = () => r.draw().zones.find(x => x.id === 'world-map')!; z().over!(.25, .5); expect(r.m.worlds!.over).toEqual([0, -90]); shot(r, 'pointer'); z().over!(null); expect(r.m.worlds!.over).toBeNull();
-  const gone: number[][] = []; r.engine.land = ((lat: number, lon: number) => { gone.push([lat, lon]); }) as never; z().at!(.75, .25, false); expect(r.engine.mapped).toBe(true); expect(r.m.mapPick!.spot).toMatchObject({ latDeg: 45, lonDeg: 90 }); expect(gone).toEqual([]); expect(r.m.page).toBeNull();
+  const gone: number[][] = []; r.engine.land = ((lat: number, lon: number) => { gone.push([lat, lon]); }) as never; z().at!(.75, .25, false); expect(gone).toEqual([[45, 90]]); expect(r.m.page).toBeNull();
 }, 120000);
 it('works with the arrows, and with a finger in two taps', () => {
   const r = begun('wet-world'); r.m.look(); r.m.act('maps'); r.draw(); r.give(); r.draw(); const gone: number[][] = []; r.engine.land = ((lat: number, lon: number) => { gone.push([lat, lon]); }) as never; const w = r.m.worlds!; expect(r.m.duty().set[0]).toBe('Place'); r.m.press('set'); expect(w.picking).toBe(true); const at = [...w.mark!];
-  r.m.press('right'); r.m.press('up'); r.m.press('up', true); expect(w.mark![0]).toBeCloseTo(at[0]! + 8, 6); expect(((w.mark![1] - at[1]! + 540) % 360) - 180).toBeCloseTo(2, 6); shot(r, 'mark'); r.m.esc(); expect(w.picking).toBe(false); expect(r.m.page!.id).toBe('maps'); r.m.press('set'); r.m.press('left'); const to = w.mark!; r.m.press('set'); expect(r.engine.mapped).toBe(true); expect(r.m.mapPick!.spot!.latDeg).toBeCloseTo(to[0], 1); expect(r.m.mapPick!.spot!.lonDeg).toBeCloseTo(to[1], 1); expect(gone).toEqual([]);
-  r.m.act('map'); r.run(60); r.m.look(); r.m.act('maps'); r.m.hands.use('touch'); const z = () => r.draw().zones.find(x => x.id === 'world-map')!; r.m.mapPick = null; z().at!(.5, .5, true); expect(r.m.mapPick).toBeNull(); expect(w.mark).toEqual([0, 0]); z().at!(.505, .5, true); expect(r.m.mapPick!.spot).toMatchObject({ latDeg: 0, lonDeg: 0 }); expect(gone).toEqual([]);
+  r.m.press('right'); r.m.press('up'); r.m.press('up', true); expect(w.mark![0]).toBeCloseTo(at[0]! + 8, 6); expect(((w.mark![1] - at[1]! + 540) % 360) - 180).toBeCloseTo(2, 6); shot(r, 'mark'); r.m.esc(); expect(w.picking).toBe(false); expect(r.m.page!.id).toBe('maps'); r.m.press('set'); r.m.press('left'); const to = w.mark!; r.m.press('set'); expect(gone[0]![0]).toBeCloseTo(to[0], 1); expect(gone[0]![1]).toBeCloseTo(to[1], 1);
+  r.m.look(); r.m.act('maps'); r.m.hands.use('touch'); const z = () => r.draw().zones.find(x => x.id === 'world-map')!; z().at!(.5, .5, true); expect(gone).toHaveLength(1); expect(w.mark).toEqual([0, 0]); z().at!(.505, .5, true); expect(gone[1]).toEqual([0, 0]);
 }, 120000);
 it('fits a phone, a low window and a wide one, for a dry and an icy world too', () => {
   for (const [w, h] of [[234, 506], [506, 234], [960, 600]] as const) { const r = begun('wet-world', w, h); r.m.look(); r.m.act('maps'); r.draw(); r.give(); row(r, 'Wind'); const l = r.draw(), z = l.zones.find(x => x.id === 'world-map')!; expect(z.x).toBeGreaterThanOrEqual(0); expect(z.w / z.h).toBe(2); for (const x of l.zones.filter(x => /^(row-map|pad|mode|line)-/.test(x.id))) expect(x.x < z.x + z.w - 2 && z.x < x.x + x.w - 2 && x.y + 3 < z.y + z.h && z.y + 3 < x.y + x.h, `${w}: ${x.id}`).toBe(false); expect(l.said).toContain('World'); shot(r, `${w}`); }
@@ -43,7 +43,7 @@ it('opens one group at a time: by its name, by the sides, and by walking on past
 }, 120000);
 it('lays the lines of one map over another', () => {
   const r = begun('wet-world'); r.m.look(); r.m.act('maps'); r.draw(); r.give(); const w = r.m.worlds!, seen = () => r.draw().zones.filter(z => z.id.startsWith('row-show-')), dots = () => { r.draw(); return Uint32Array.from(r.dots.data); }, plain = dots();
-  r.m.press('left'); expect(w.now!.name).toBe('Height'); r.draw().zones.find(z => z.id === 'maps-show')!.act(); expect(w.now!.name).toBe('Height'); expect(seen().map(z => z.label)).toEqual(['On the globe', 'Both poles', 'Wind', 'Rivers and lakes', 'Sea currents', 'Waves']); for (let i = 0; i < 3; i++) r.m.press('down'); expect(r.m.duty().set[0]).toBe('On'); r.m.press('set'); expect([...w.pinned]).toEqual(['waters']); expect(r.m.duty().set[0]).toBe('Off'); expect(w.picking).toBe(false); shot(r, 'rivers-over-height');
+  r.m.press('left'); expect(w.now!.name).toBe('Height'); r.draw().zones.find(z => z.id === 'maps-show')!.act(); expect(w.now!.name).toBe('Height'); expect(seen().map(z => z.label)).toEqual(['On the globe', 'Both poles', 'Wind', 'Rivers and lakes']); for (let i = 0; i < 3; i++) r.m.press('down'); expect(r.m.duty().set[0]).toBe('On'); r.m.press('set'); expect([...w.pinned]).toEqual(['waters']); expect(r.m.duty().set[0]).toBe('Off'); expect(w.picking).toBe(false); shot(r, 'rivers-over-height');
   r.draw().zones.find(z => z.id === 'maps-ground')!.act(); const over = dots(); expect(over.reduce((n, v, i) => n + Number(v !== plain[i]), 0)).toBeGreaterThan(200); row(r, 'Rain'); expect([...w.pinned]).toEqual(['waters']); r.draw().zones.find(z => z.id === 'maps-show')!.act(); seen()[3]!.act(); expect(w.pinned.size).toBe(0); seen()[2]!.act(); shot(r, 'wind-over-rain'); expect(w.now!.name).toBe('Rain'); r.draw().zones.find(z => z.id === 'maps-ground')!.act(); seen(); expect(dots().some((v, i) => v !== plain[i])).toBe(true);
 }, 120000);
 it('lays the lit map on the globe and keeps it there, and shows both poles', async () => {

@@ -3,7 +3,7 @@
  * A page holds facts, never sentences: `text/` turns facts into words, and may say nothing that is not a fact here.
  * Docs: docs/field-guide.md.
  */
-import type { Name } from '../universe/census/chance';
+import type { Name } from '../photometric/census/chance';
 
 /** From the widest to the closest. A page knows its parent, and so does a guide. */
 export const LAYERS = ['universe', 'system', 'world', 'life', 'people'] as const;

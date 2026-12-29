@@ -1,8 +1,8 @@
 /** The Sun's table of light by temperature and angle against the study's (cloud/stars-look-3, stars-close/star.py, Table), at three wavelengths. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { lightTable, readLight, starLight, surfacesOf } from '../../src/kinds/star/star-light';
-import { sunLaws } from '../../src/makers/field/sun-rows';
+import { lightTable, readLight, starLight, surfacesOf } from '../../src/photometric/body/star-light';
+import { sunLaws } from '../../src/photometric/body/sun-rows';
 const k = JSON.parse(readFileSync(new URL('./data-star-light.json', import.meta.url), 'utf8')) as { teff: number; logg: number; lum: number; radius: number; period: number; seed: number; um: number[]; T: number[]; mu: number[]; light: number[][][]; surfaces: number[] };
 it('gives the light the study gives, from umbra to faculae and from the middle to the edge', () => {
   const asks = surfacesOf(sunLaws(k), k.logg); asks.forEach((a, i) => expect(Math.abs(a.teff - k.surfaces[i]!)).toBeLessThan(.06));
