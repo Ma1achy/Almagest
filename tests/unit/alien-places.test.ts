@@ -2,25 +2,25 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../src/core/frames';
-import { alienGround } from '../../src/makers/alien/ground';
-import { alienLaid, alienMaker, laidScene } from '../../src/makers/alien/maker';
-import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/makers/alien/places';
-import { build, height, landOf } from '../../src/makers/alien/old/studio-worlds/stage.ts';
-import { field, readPlace, shot } from '../../src/makers/alien/old/studio-life/place.ts';
-import type { Scene } from '../../src/makers/alien/old/living-ground/kit.ts';
-import { type IsleView, isleHigh, isleScene } from '../../src/makers/alien-seas/isles';
-import { tableScene, type TableView } from '../../src/makers/alien/sky-isles';
-import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/makers/alien/rock-world';
-import { rockColour } from '../../src/makers/alien/rock';
-import { alienWorld, planetOf } from '../../src/makers/alien/worlds';
-import { WILD, wild } from '../../src/makers/alien/old/wild-worlds/record.ts';
-import { planet } from '../../src/makers/alien/old/living-ground/sites.ts';
-import { PLACES } from '../../src/makers/alien/old/wild-worlds/places.ts';
-import { LEVELS, item, wordsOf } from '../../src/makers/craft/laid/kind';
-import { WORDS } from '../../src/makers/craft/laid/mesh';
+import { alienGround } from '../../src/alien/ground';
+import { alienLaid, alienMaker, laidScene } from '../../src/alien/maker';
+import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/alien/places';
+import { build, height, landOf } from '../../src/alien/old/studio-worlds/stage.ts';
+import { field, readPlace, shot } from '../../src/alien/old/studio-life/place.ts';
+import type { Scene } from '../../src/alien/old/living-ground/kit.ts';
+import { type IsleView, isleHigh, isleScene } from '../../src/alien-seas/isles';
+import { tableScene, type TableView } from '../../src/alien/sky-isles';
+import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../src/alien/rock-world';
+import { rockColour } from '../../src/alien/rock';
+import { alienWorld, planetOf } from '../../src/alien/worlds';
+import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
+import { planet } from '../../src/alien/old/living-ground/sites.ts';
+import { PLACES } from '../../src/alien/old/wild-worlds/places.ts';
+import { LEVELS, item, wordsOf } from '../../src/craft/laid/kind';
+import { WORDS } from '../../src/craft/laid/mesh';
 import { inFrame, standing } from '../../src/engine/stand';
-import { direction } from '../../src/core/cube';
-import { systemFrames } from '../../src/engine/body/scene';
+import { direction } from '../../src/photometric/body/land/cube';
+import { systemFrames } from '../../src/photometric/body/scene';
 
 /** Of an old scene: heights (and colours) at points; how many copies, the sum of their places, the eye. */
 interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[]; lamps?: number; fog?: number; lays?: number }

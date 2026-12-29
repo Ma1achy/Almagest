@@ -19,7 +19,7 @@ const option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.sp
 const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900), frames = +option('--frames', 0);
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
-// This browser can compute and not show (app/measure/offscreen.ts), so the page draws into a texture of its own.
+// This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
 // The light on the dust is worked out in slices of 5 to 12 ms, hundreds of frames of them: a processor has no picture to hold up, so longer ones here.
 const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { if (id.split('?')[0].endsWith('/volume/starlight.ts')) return code.replace('SLICE_MS = 5, LOADING_SLICE_MS = 12', 'SLICE_MS = 1500, LOADING_SLICE_MS = 1500'); return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
 const server = await createServer({ root, configFile: false, envFile: false, plugins: [patient], cacheDir: join(tmpdir(), `vite-sky-${process.pid}`), worker: { format: 'es' }, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }), __ALMAGEST_VERSION__: '"0"' },
@@ -69,7 +69,7 @@ try {
       if (s.camera) g.setCamera(s.camera);
     }, s);
     if (s.universe) {
-      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.last.magnitude >= u.goal); }, s.depth ?? 12, { polling: 500 });
+      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.depth === Infinity); }, s.depth ?? 12, { polling: 500 });
       if (s.fly) await page.evaluate(async ([key, share]) => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }, share); }, [s.fly, s.share ?? 1]);
       if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
     }

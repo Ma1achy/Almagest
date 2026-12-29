@@ -1,11 +1,11 @@
 /** How long the first engine's deep field takes for one turn of the eye, on the processor: node tools/drawn/run.mjs tools/drawn/sky-time.ts */
-import { FirstSky, type FirstSheets } from '../../src/engine/drawn/first/scene';
-import { firstDots } from '../../src/engine/drawn/first/dots';
-import { penRows, stampRows } from '../../src/engine/drawn/first/placed';
-import { eyeOf } from '../../src/engine/drawn/first/sky-marks';
-import { drawnUniform } from '../../src/engine/drawn/stage';
+import { FirstSky, type FirstSheets } from '../../src/photometric/drawn/first/scene';
+import { firstDots } from '../../src/photometric/drawn/first/dots';
+import { penRows, stampRows } from '../../src/photometric/drawn/first/placed';
+import { eyeOf } from '../../src/photometric/drawn/first/sky-marks';
+import { drawnUniform } from '../../src/photometric/drawn/stage';
 import { cameraEye, defaultCamera } from '../../src/core/camera';
-import { findScenario } from '../../src/makers/galaxy/presets';
+import { findScenario } from '../../src/photometric/presets';
 import { readFileSync } from 'node:fs';
 const json = (n: string) => JSON.parse(readFileSync(`public/drawn/${n}.json`, 'utf8')), sheets: FirstSheets = { strokes: json('strokes'), penlines: json('penlines'), dots: firstDots(json('dots')), cores: json('cores'), sketches: json('sketches') };
 for (const [w, h] of [[1512, 860], [3024, 1890]] as const) for (const [name, field] of [['spiral', .35], ['deep_field', 1]] as const) {

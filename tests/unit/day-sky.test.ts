@@ -1,13 +1,12 @@
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { thinAir, type Air } from '../../src/engine/body/air';
-import { airOverGalaxy, outshone } from '../../src/engine/body/daylight';
-import { bodyFrame } from '../../src/engine/body/frame';
-import type { Bands } from '../../src/core/bands';
-import { systemFrames, twoSuns, type BodyScene } from '../../src/engine/body/scene';
-import { flightFrames } from '../../src/universe/scene-frames';
-import type { V3 } from '../../src/core/sunlight';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
+import { thinAir, type Air } from '../../src/photometric/body/air';
+import { airOverGalaxy, outshone } from '../../src/photometric/body/day-sky';
+import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
+import { systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import type { V3 } from '../../src/photometric/body/light';
 import { cross, place, sphere, unit } from '../body/poses';
 
 const of = (...um: number[]): Bands => ({ channels: um.map(x => [[x, 1]]), z: 0 }), eye = of(0.63, 0.53, 0.45);
