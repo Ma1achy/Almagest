@@ -72,7 +72,7 @@ export function layoutFaults(files, moves, read) {
     if (!fixedNames.has(path) && parts.some((part, i) => i && !wholeNames.has(part) && part.split('-').includes(parts[i - 1])))
       faults.push('Drop the repeated folder name: ' + path);
   }
-  const written = paths.filter(path => !/\.(gen|twin)\.\w+$|\.d\.mts$/.test(path));
+  const written = paths.filter(path => !/\.(gen|twin)\.\w+$|\.d\.mts$|^src\/.*\/(?:plug|gives)\.ts$/.test(path));
   for (const [dir, all] of Map.groupBy(written, dirname)) {
     if (!caseFolders.has(dir) && crateOf(projected, all[0])) continue;
     if (all.length > 12) faults.push('Split by subject to keep at most twelve files in ' + dir);
