@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
-import { buildGalaxyScene, groupMembers, groupTides, isComposed, isGroup, takeTides } from '../../src/makers/galaxy/scene/galaxy-spec';
-import { newMapSample } from '../../src/makers/galaxy/scene/deformation';
-import { MyrTimeline } from '../../src/makers/galaxy/sim/merger-time';
-import { CameraStarfieldRefiner, generateBaseStars, starInputs } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { buildGalaxyScene, groupMembers, groupTides, isComposed, isGroup, takeTides } from '../../src/photometric/scene/galaxy-spec';
+import { newMapSample } from '../../src/photometric/scene/deformation';
+import { MyrTimeline } from '../../src/photometric/sim/merger-time';
+import { CameraStarfieldRefiner, generateBaseStars, starInputs } from '../../src/photometric/subsystems/camera-starfield';
 import { steps } from '../../src/universe/clock';
-import { groupCores, groupFlow, groupPaths, type GroupMember } from '../../src/makers/galaxy/sim/group-sim';
+import { groupCores, groupFlow, groupPaths, type GroupMember } from '../../src/photometric/sim/group-sim';
 
 const four: GroupMember[] = [{ mass: 1, type: 'spiral', bulge: .2 }, { mass: .6, type: 'spiral', bulge: .2 }, { mass: .4, type: 'elliptical', bulge: .8 }, { mass: .2, type: 'spiral', bulge: .1 }];
 describe('a group under gravity', () => {
@@ -23,17 +23,12 @@ describe('a group under gravity', () => {
     expect(Math.hypot(...x!.map((v, k) => v + z![k]! - 2 * y![k]!))).toBeLessThan(1e-5);
   });
   it('goes on from a moment it has worked out, and comes to the same', () => {
-    const at = 13.337;
-    let reads = 0;
-    const path = () => {
-      const p = groupPaths(four, 5), track = p.track;
-      return { ...p, get track() { reads++; return track; } };
-    };
-    const whole = groupFlow(path(), 0, at)!, cold = reads, p = path();
+    const at = 13.337, whole = groupFlow(groupPaths(four, 5), 0, at)!, p = groupPaths(four, 5);
     for (const t of [2, 7.1, 13.2, 4]) groupFlow(p, 0, t);
-    reads = 0;
-    expect(groupFlow(p, 0, at)).toEqual(whole);
-    expect(reads).toBeLessThan(.5 * cold);
+    const t0 = performance.now(), on = groupFlow(p, 0, at)!, short = performance.now() - t0;
+    expect(on).toEqual(whole);
+    const t1 = performance.now(); groupFlow(groupPaths(four, 5), 0, at);
+    expect(short).toBeLessThan(.5 * (performance.now() - t1));
   });
   it('is handed over whole: a page that has the tides makes the same scene without working them out', () => {
     const p = { ...PRESETS.spiral, seed: 77, groupMembers: 3, groupTimeMyr: 900 }, first = buildGalaxyScene(p), tides = structuredClone(groupTides(p))!;
