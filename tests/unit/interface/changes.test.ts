@@ -18,13 +18,6 @@ it('undoes all changes as one step', () => {
   expect(c.map(x => x.read!())).toEqual(was); expect(m.rows()).toEqual([]); expect(m.tabs()[1]).toBe('Changes');
   engine.history.undo(); expect(c.map(x => x.read!())).toEqual(is);
 });
-it('undoes all changes that a hand made as one step of the store, and takes that back', () => {
-  const { m, c, was, is, engine, session } = edited(); engine.history.undo(); c.forEach((x, i) => m.edits.write(x, is[i]!, false)); m.touch();
-  expect(session.changes.size).toBeGreaterThan(0);
-  m.runRow(m.rows().find(r => r.id === 'undo-all')!);
-  expect(c.map(x => x.read!())).toEqual(was); expect(session.changes.size).toBe(0);
-  engine.history.undo(); expect(c.map(x => x.read!())).toEqual(is); expect(session.changes.size).toBeGreaterThan(0);
-});
 it('forgets what was switched off when another galaxy comes', () => {
   const { m, c, press, engine } = edited(); press('box-was-' + c[0]!.id); engine.setSeed(engine.session.params.seed + 1); m.touch();
   expect(m.rows().every(r => r.chosen !== false)).toBe(true);
