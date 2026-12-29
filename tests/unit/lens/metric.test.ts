@@ -1,8 +1,8 @@
 /** Every space-time of the metrics study against that study's own tracer (tools/lens/truth_metrics.py): the same ends, ways, frequency ratios and meetings with the disc. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { general, HITS, ROW, spaceRays, SPACES, STUDIES, type SpaceView } from '../../../src/engine/light/lens/metric';
-import type { V3 } from '../../../src/engine/light/lens/path';
+import { general, HITS, ROW, spaceRays, SPACES, STUDIES, type SpaceView } from '../../../src/photometric/lens/metric';
+import type { V3 } from '../../../src/photometric/lens/path';
 
 interface Case { name: string; kind: number; p: number[]; flat: boolean; dirs: 'near' | 'wide'; x: V3; status: number[]; dir: number[][]; g: number[]; hits: number[][]; disc: number[][] | null }
 const old = JSON.parse(readFileSync(new URL('./metric.json', import.meta.url), 'utf8')) as { near: number[][]; wide: number[][]; cases: Case[] };

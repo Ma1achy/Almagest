@@ -1,12 +1,13 @@
 /** The light of giants is that of the old solved columns: points of any place, star and eye, as scene.py `globe_light` of cloud/ringed-giants gives them (tests/giants/old.json, `seen`). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { columnsSoon, flatOf, kindOf, heatOf } from '../../../src/kinds/planet/giants/look';
-import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } from '../../../src/kinds/planet/giants/columns';
-import { KINDS } from '../../../src/kinds/planet/giants/kinds';
-import { LAM } from '../../../src/kinds/ring/systems';
-import { livingPart } from '../../../src/kinds/planet/living/compose';
-import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { columnsSoon, flatOf, kindOf } from '../../../src/photometric/body/giants/look';
+import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../src/photometric/body/giants/columns';
+import { KINDS } from '../../../src/photometric/body/giants/kinds';
+import { heatOf, LIGHT, TILES } from '../../../src/photometric/body/giants/store';
+import { LAM } from '../../../src/photometric/body/rings/systems';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { WORLDS } from '../../../src/photometric/body/living/record';
 import XYZ from '../../giants/xyz.json';
 
 type Row = [cloud: number, dye: number, star: number, eye: number, between: number, X: number, Y: number, Z: number];

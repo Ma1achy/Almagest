@@ -2,25 +2,25 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
-import { cloudLand, grains, groundSent } from '../../src/makers/land/cloud-land';
-import { WORLDS } from '../../src/makers/land/planet-surfaces/worlds';
-import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/core/cube';
-import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../src/kinds/planet/land/made';
-import { madePage } from '../../src/kinds/planet/land/made-page';
-import { scale } from '../../src/makers/land/noise';
-import { makePage, shareOf } from '../../src/kinds/planet/land/page';
-import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
-import { SUBSTANCES } from '../../src/kinds/planet/land/spectra';
-import type { V3 } from '../../src/core/sunlight';
+import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
+import { cloudLand, grains, groundSent } from '../../src/land-makers/cloud-land';
+import { WORLDS } from '../../src/land-makers/planet-surfaces/worlds';
+import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../src/photometric/body/land/made';
+import { madePage } from '../../src/photometric/body/land/made-page';
+import { scale } from '../../src/photometric/body/land/noise';
+import { makePage, shareOf } from '../../src/photometric/body/land/page';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { LAND_VIEWS } from '../../src/photometric/body/land/views';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import { SUBSTANCES } from '../../src/photometric/body/land/spectra';
+import type { V3 } from '../../src/photometric/body/light';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
   places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
-// source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 /** What cloud/planet-surfaces, the first version, says itself at the same places. */
 const first = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 /** As the old maker reads its tables: straight in the wavelength. */
@@ -78,7 +78,7 @@ it('sends light back by the old law, from the shader\'s own text', () => {
 });
 /** How far the eye of an old view stands over its ground, m, and the seconds that took: all of it, from the world's making to the first answer. `bare`: over the ground of its planet, without the place worked out finer. */
 function stands(v: typeof LAND_VIEWS[number], bare = false): number {
-  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
+  const from = performance.now(), scene = systemOf(v.id)!, w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
   const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as V3);
   console.log(v.id, 'over the', bare ? 'planet' : 'ground', over.toFixed(1), 'm; made and asked in', ((performance.now() - from) / 1e3).toFixed(1), 's');
   return over;

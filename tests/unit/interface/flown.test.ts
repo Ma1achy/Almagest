@@ -1,10 +1,10 @@
 /** The view moves in steps of 1/120 s: the same way as before, smooth on every screen, and it can be flown again. */
 import { expect, it } from 'vitest';
-import { Hands, STEP_MS, type Event } from '../../../src/ui/controls/hands';
-import { Pilot, STILL, same, type Move } from '../../../src/ui/controls/pilot';
-import { isFlight, quiet, read, write, type Track } from '../../../src/ui/controls/track';
-import { Profile } from '../../../src/ui/controls/profile';
-import { pair, type Said } from '../../../src/ui/controls/hands';
+import { Hands, STEP_MS, type Event } from '../../../src/controls/hands';
+import { Pilot, STILL, same, type Move } from '../../../src/controls/pilot';
+import { isFlight, quiet, read, write, type Track } from '../../../src/controls/track';
+import { Profile } from '../../../src/controls/profile';
+import { pair, type Said } from '../../../src/controls/hands';
 import { cameraEye, cameraRotationMatrix } from '../../../src/core/camera';
 import { rig } from './rig';
 

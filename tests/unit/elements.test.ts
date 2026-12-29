@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import data from '../../src/makers/galaxy/physics/data/elements.json';
-import { ALL_ELEMENTS, debris, dyingStar, elementIndex, layerMasses, layerWeights, mixture, nickelChain, perHydrogen, sourcesFrom } from '../../src/makers/galaxy/physics/elements';
+import data from '../../src/photometric/physics/data/elements.json';
+import { ALL_ELEMENTS, debris, dyingStar, elementIndex, layerMasses, layerWeights, mixture, nickelChain, perHydrogen, sourcesFrom } from '../../src/photometric/physics/elements';
 
 const sum = (x: ArrayLike<number>) => Array.from(x).reduce((a, b) => a + b, 0);
 describe('elements from sources and layers', () => {

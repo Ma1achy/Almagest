@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inFrame } from '../../../src/engine/stand';
-import { branch, stood } from '../../../src/kinds/small/branch';
-import { LEAF_HIGH_M, thingAt } from '../../../src/kinds/small/scene-thing';
+import { branch, stood } from '../../../src/small/branch';
+import { LEAF_HIGH_M, thingAt } from '../../../src/small/scenes';
 
 it('hangs the leaf at the rim of an oak, with the way to the eye and to the sun clear', () => {
   const b = branch({ highM: LEAF_HIGH_M }), t = thingAt('leaf'), unit = (v: readonly number[]) => { const l = Math.hypot(...v); return v.map(x => x / l) as [number, number, number]; }, up = unit(t.up), front = unit(t.front), leaf = up.map(x => x * 6.2e6) as [number, number, number];

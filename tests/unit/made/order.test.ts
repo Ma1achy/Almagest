@@ -1,8 +1,8 @@
 /** A thing is its line and nothing else: one scene of every maker in the core, grown in two orders, comes out the same to the bit. In a file of its own, so that the first is grown in a fresh core. */
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { aboutScene, fumesOf, lampsOf, placesOf, pointsOf, runsOf, shapesOf, stuffOf, sunsOf, trianglesOf, turnsOf, worldsOf } from '../../../src/makers/made/core';
-import { PICTURES } from '../../../src/makers/made/scenes';
+import { aboutScene, fumesOf, lampsOf, placesOf, pointsOf, runsOf, shapesOf, stuffOf, sunsOf, trianglesOf, turnsOf, worldsOf } from '../../../src/made/core';
+import { PICTURES } from '../../../src/made/scenes';
 
 const line = (n: string) => PICTURES.find(p => p[0] === n)![1];
 const LINES = [line('coast'), line('water'), line('conch'), line('bead'), line('small-station'), `${line('crew-outside')} fine=3`];

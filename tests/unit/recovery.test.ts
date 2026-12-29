@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AREA_STEP, LEAST_AREA, UNSAFE_DAYS, forgetUnsafe, MAX_RECOVERY_RELOADS, RELOAD_WINDOW_MS, allowReload, deviceSignature, keepState, markUnsafe, safeArea, takeState } from '../../src/engine/gpu/recovery';
+import { AREA_STEP, LEAST_AREA, UNSAFE_DAYS, forgetUnsafe, MAX_RECOVERY_RELOADS, RELOAD_WINDOW_MS, allowReload, deviceSignature, keepState, markUnsafe, safeArea, takeState } from '../../src/photometric/gpu/recovery';
 import { browserOf } from '../../src/core/browser';
-import { viewport } from '../../src/engine/gpu/context';
+import { viewport } from '../../src/photometric/gpu/context';
 
 function store() {
   const map = new Map<string, string>();

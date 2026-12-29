@@ -5,7 +5,7 @@ OLD.npy: the same of views.py, [H, W, 3]. Prints how far apart the two are over 
 import json, pathlib, re, subprocess, sys
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]; name, W, H = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); out = pathlib.Path(sys.argv[1]).resolve() / name; out.mkdir(parents=True, exist_ok=True)
-subprocess.run([str(root / 'node_modules/.bin/esbuild'), str(here / 'giant-dump.ts'), '--bundle', '--platform=node', '--format=esm', '--loader:.wgsl=text', '--define:import.meta.url=__here', '--banner:js=const __here = %s;' % json.dumps((root / 'src/kinds/planet/giants/look.ts').as_uri()), '--log-level=error', f'--outfile={out}/dump.mjs'], check=True)
+subprocess.run([str(root / 'node_modules/.bin/esbuild'), str(here / 'giant-dump.ts'), '--bundle', '--platform=node', '--format=esm', '--loader:.wgsl=text', '--define:import.meta.url=__here', '--banner:js=const __here = %s;' % json.dumps((root / 'src/photometric/body/giants/look.ts').as_uri()), '--log-level=error', f'--outfile={out}/dump.mjs'], check=True)
 subprocess.run(['node', str(out / 'dump.mjs'), str(out), name, str(W), str(H)], check=True, cwd=root); d = json.loads((out / 'dump.json').read_text()); ring = d['ringed']
 t = (out / 'trace.wgsl').read_text() + '''
 var<private> got: vec4f;

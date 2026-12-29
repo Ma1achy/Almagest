@@ -5,7 +5,7 @@ const root = new URL('../..', import.meta.url).pathname, o = JSON.parse(readFile
 // B_nu in the old program's units, at its three wavelengths
 const code = `@group(0) @binding(0) var<storage, read> ways: array<vec4f>;\n@group(0) @binding(1) var<uniform> S: Station;\n@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
 fn heat(T: f32) -> vec3f { let um = vec3f(${o.um}); let x = 14387.769 / (um * T); return 3.9728917e-4 / (um * um * um) / (exp(min(x, vec3f(80.0))) - 1.0); }
-${wgsl(root + 'src/engine/light/lens/shaders/station.wgsl')}
+${wgsl(root + 'src/shaders/photometric/lens/station.wgsl')}
 @compute @workgroup_size(4) fn main(@builtin(global_invocation_id) i: vec3u) { if (i.x < ${n}u) { let w = ways[i.x]; out[i.x] = station_light(S, S.eye, w.xyz, S.back.w, w.w); } }`;
 const [b] = await runWgsl([{ code, entry: 'main', groups: [Math.ceil(n / 4), 1, 1], out: { binding: 2, bytes: 16 * n }, buffers: [{ binding: 0, data: Float32Array.from(o.ways.flat()) }, { binding: 1, uniform: true, data: Float32Array.from([...o.eye, o.light, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, o.pixel, ...o.sun, 0, ...o.um, 0]) }] }]);
 const v = new Float32Array(b); let sum = 0, off = 0, met = 0, other = 0, far = 0;

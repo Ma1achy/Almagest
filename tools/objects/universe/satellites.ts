@@ -1,5 +1,5 @@
 /** How many satellites the universe gives galaxies, beside the SAGA survey (Mao and others 2024, arXiv 2404.14498): hosts of 10^10 to 10^11 suns in stars that stand alone, satellites from 10^7.5 suns within 300 kpc on the sky. */
-import type { Galaxy } from '../../../src/universe/census/galaxy';
+import type { Galaxy } from '../../../src/photometric/census/galaxy';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import { LEAST, pathFor } from '../../../src/universe/hosts';
 import type { Vec3 } from '../../../src/universe/interface';
