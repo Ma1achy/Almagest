@@ -2,34 +2,33 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
-import { cloudLand, grains, groundSent } from '../../src/makers/land/cloud-land';
-import { WORLDS } from '../../src/makers/land/planet-surfaces/worlds';
-import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/core/cube';
-import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../src/kinds/planet/land/made';
-import { madePage } from '../../src/kinds/planet/land/made-page';
-import { scale } from '../../src/makers/land/noise';
-import { makePage, shareOf } from '../../src/kinds/planet/land/page';
-import { groundHeight, world } from '../../src/kinds/planet/land/relief';
-import { LAND_VIEWS, landScene } from '../../src/kinds/planet/land/views';
-import { SUBSTANCES } from '../../src/kinds/planet/land/spectra';
-import type { V3 } from '../../src/core/sunlight';
+import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
+import { cloudLand, grains, groundSent } from '../../src/land-makers/cloud-land';
+import { CHANNELS } from '../../src/land-makers/planet-surfaces/height';
+import { WORLDS } from '../../src/land-makers/planet-surfaces/worlds';
+import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { BRIGHT, lawOf, madeList, madeSheet, madeWorld, oldWorld, onOld, type MadeKind } from '../../src/photometric/body/land/made';
+import { madePage } from '../../src/photometric/body/land/made-page';
+import { scale } from '../../src/photometric/body/land/noise';
+import { makePage, shareOf } from '../../src/photometric/body/land/page';
+import { groundHeight, world } from '../../src/photometric/body/land/relief';
+import { LAND_VIEWS } from '../../src/photometric/body/land/views';
+import { systemOf } from '../../src/photometric/body/living/scenes';
+import { SUBSTANCES } from '../../src/photometric/body/land/spectra';
+import type { V3 } from '../../src/photometric/body/light';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
   places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
-// source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
-/** What cloud/planet-surfaces, the first version, says itself at the same places. */
-const first = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 /** As the old maker reads its tables: straight in the wavelength. */
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2], sent = (name: keyof typeof SUBSTANCES, um: number) => { let i = 0; while (um > UM[i + 1]!) i++; const t = SUBSTANCES[name].sent; return t[i]! + (t[i + 1]! - t[i]!) * (um - UM[i]!) / (UM[i + 1]! - UM[i]!); };
 
-it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the old ground of %s, soil by soil', kind => {
-  const w = madeWorld(kind, oldWorld(kind).R), CHANNELS = w.channels, list = madeList(kind), bad: string[] = [];
+it.each(['mars', 'moon', 'ice', 'lava'] as const)('raises the old ground of %s, soil by soil', kind => {
+  const w = madeWorld(kind, WORLDS[kind].R), list = madeList(kind), bad: string[] = [];
   let worst = 0;
-  for (const p of [...old.places, ...first].filter(q => q.kind === kind)) {
+  for (const p of old.places.filter(q => q.kind === kind)) {
     const i = Math.min(Math.floor(p.x / CELLS), 2 ** p.level - 1), j = Math.min(Math.floor(p.y / CELLS), 2 ** p.level - 1), s = madeSheet(w, p.face, p.level, i * CELLS - 2, j * CELLS - 2, STORE + 2, STORE + 2), o = (p.y - s.y0) * s.nx + p.x - s.x0, texel = texelM(w.old.R, p.level);
     // Broad fields are read between every eighth node, as the old pages did, and not at the place itself: hence the room, a hundredth of a texel and 2 mm, more where that is steep.
     const off = Math.abs(s.h[o]! - p.h) / texel; worst = Math.max(worst, off);
@@ -76,29 +75,13 @@ it('sends light back by the old law, from the shader\'s own text', () => {
   console.log('light off by at most', worst.toPrecision(2));
   expect(worst).toBeLessThan(2e-3);
 });
-/** How far the eye of an old view stands over its ground, m, and the seconds that took: all of it, from the world's making to the first answer. `bare`: over the ground of its planet, without the place worked out finer. */
-function stands(v: typeof LAND_VIEWS[number], bare = false): number {
-  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
-  const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as V3);
-  console.log(v.id, 'over the', bare ? 'planet' : 'ground', over.toFixed(1), 'm; made and asked in', ((performance.now() - from) / 1e3).toFixed(1), 's');
-  return over;
-}
-it('stands each old view over its ground, where the page itself asks for it', () => { for (const v of LAND_VIEWS) if (!inWorker(v)) expect(stands(v), v.id).toBeGreaterThan(1); }, 120000);
-/**
- * Only the ground's worker makes these on the page, one planet at a time, kept while its places change; the page reads their heights from the pages that came (held.ts). A planet
- * takes 10 to 25 s, and each place on it 15 to 150 s more (its water, ice and rock worked out finer), so: an eye higher than any crust is over it without a world made, one this far over
- * its planet's own ground is over the finer ground too, and the few near the ground have their place made.
- */
-const HIGHEST = 1e5, CLEAR = 2000, places = LAND_VIEWS.filter(v => geologyOf(v.made) && Math.hypot(...v.eye) - oldWorld(v.made).R < HIGHEST), planets = [...new Set(places.map(v => { const g = geologyOf(v.made)!; return `${g.geology} ${g.cells}`; }))];
-it.each(planets)('stands the old views of the planet %s over its ground', async name => {
-  for (const v of places) {
-    const g = geologyOf(v.made)!; if (`${g.geology} ${g.cells}` !== name) continue;
-    // The runner wants to hear from a long test before each making.
-    await new Promise(r => setTimeout(r, 200)); if (stands(v, true) > CLEAR) continue;
-    await new Promise(r => setTimeout(r, 200)); expect(stands(v), v.id).toBeGreaterThan(1);
+it('stands each old view over its ground, and its ground is quick enough to ask', () => {
+  for (const v of LAND_VIEWS) {
+    const scene = systemOf(v.id)!, w = scene.spheres[1]!, H = groundHeight(world(w.land!, w.radiusM), finestLevel(w.radiusM)), p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), t = performance.now(), h = H(p.map(x => x / far) as V3), ms = performance.now() - t;
+    console.log(v.id, 'over the ground', (far - w.radiusM - h).toFixed(1), 'm; asked in', ms.toFixed(0), 'ms');
+    expect(far - w.radiusM - h).toBeGreaterThan(1);
   }
-  // Measured on a full desk machine: eight places of the largest planet in 540 s; GitHub's machines were twice as fast at the same work.
-}, 900000);
+}, 120000);
 it('makes pages in like time at every depth', () => {
   for (const kind of ['mars', 'moon', 'ice', 'lava'] as const) { const w = world({ seed: WORLDS[kind].seed, gravity: 1, oldestGyr: 1, made: kind }, WORLDS[kind].R), all: string[] = []; for (const l of [0, 3, 6, 10, 14, 18, 21]) { const n = 2 ** l; makePage(w, 2, l, Math.floor(.53 * n), Math.floor(.41 * n)); const t = performance.now(); makePage(w, 2, l, Math.floor(.55 * n), Math.floor(.4 * n)); all.push(`${l}: ${Math.round(performance.now() - t)}`); } console.log(kind, 'ms a page by level', all.join(' ')); }
 }, 240000);

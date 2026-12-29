@@ -1,7 +1,0 @@
-export * from './world';
-import { rockRoof as world } from './world';
-import { drawnKind } from '../../engine/kind';
-import { substance } from '../../engine/matter/substances';
-import wgsl from './roof.wgsl?raw';
-
-export const rockRoof = drawnKind(world, { sky: true, wgsl: `const ROOF_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\n${wgsl}` });

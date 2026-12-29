@@ -1,22 +1,19 @@
 // Parts of a picture that take the graphics card long: which are on the screen, how they are cut, and how they are left out.
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
-import { filmCamera } from '../../src/engine/film/camera';
-import { bodyFrame, withoutDiscs } from '../../src/engine/body/frame';
-import { pixelsOf } from '../../src/engine/body/apparent';
-import { BallRows, SourceRows } from '../../src/engine/body/ball-rows';
-import type { BodyFrame } from '../../src/engine/body/body-frame';
-import { fedHole, systemFrames, type BodyScene } from '../../src/engine/body/scene';
-import { SYSTEMS } from '../../src/kinds/planet/living/scenes';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
-import { flightFrames } from '../../src/universe/scene-frames';
+import { filmCamera } from '../../src/photometric/film/camera';
+import { BallRows, SourceRows, bodyFrame, pixelsOf, type BodyFrame } from '../../src/photometric/body/frame';
+import { fedHole, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
+import { SYSTEMS } from '../../src/photometric/body/living/scenes';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
+import { flightFrames } from '../../src/photometric/scene/frames';
 import { place } from '../body/poses';
-import { LivingPass } from '../../src/kinds/planet/living/pass';
-import type { Part } from '../../src/engine/gpu/losses';
-import { RendererOwner } from '../../src/engine/renderer-owner';
-import type { RenderResources } from '../../src/engine/renderer';
-import type { ObsState } from '../../src/makers/galaxy/types';
-import { compile, graph, library } from '../../src/engine/camera/graph/observe';
+import { LivingPass } from '../../src/photometric/body/living/pass';
+import type { Part } from '../../src/photometric/gpu/losses';
+import { RendererOwner } from '../../src/photometric/renderer-owner';
+import type { RenderResources } from '../../src/photometric/renderer';
+import type { ObsState } from '../../src/photometric/types';
+import { compile, graph, library } from '../../src/graph/observe';
 import { useFilm } from '../../src/ui/film-parts';
 import { fakeSession } from './interface/rig';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -33,10 +30,9 @@ async function made() {
 }
 
 it('sends waves and clouds of a living planet apart, and nothing where there are none', () => {
-  const run = (waves: boolean, showing: boolean, river = false) => { const did: string[] = [];
-    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, stream: { encode: () => { if (river) did.push('river'); return river; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
+  const run = (waves: boolean, showing: boolean) => { const did: string[] = [];
+    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
   expect(run(true, true)).toBe('waves | clouds |'); expect(run(false, true)).toBe('clouds |'); expect(run(true, false)).toBe('waves |'); expect(run(false, false)).toBe('');
-  expect(run(false, true, true)).toBe('river | clouds |');
 });
 
 it('knows which spheres are in the picture', () => {
@@ -98,7 +94,7 @@ it('leaves a shutter set by hand alone on a page that opens without the dark mat
   expect(draw({ darkMatter: true })).toMatchObject({ darkMatter: undefined, exposureProgram: 'Auto', exposureTimeSec: undefined });
 });
 
-it.each([['black hole', fedHole()], ...SYSTEMS.filter(x => x.make().spheres.some(s => s.planet)).map(x => ['living planet', x.make()] as const)] as [Part, BodyScene][])('what stands in place of a %s is lit as it should be, under the same meter', async (part, scene) => {
+it.each([['black hole', fedHole()], ...SYSTEMS.filter(x => x.make().spheres.some(s => s.planet)).map(x => ['living planet', x.make()] as const)] as [Part, BodyScene][])('a plain ball in place of a %s gives light, under the same meter', async (part, scene) => {
   const { owner, drawn } = await made(), s = fakeSession(); owner.gpu.bodies = scene; compile(graph(library.find(d => d.name === 'Ideal space camera')!)).install(s);
   owner.render(s.params, s.camera, s.obs); const before = drawn.at(-1)!; owner.gpu.leftOut.leave([part], owner.gpu.parts); owner.render(s.params, s.camera, s.obs);
   expect(owner.gpu.leftOut.parts).toEqual([part]); expect(drawn.at(-1)).toEqual(before); expect(before.exposureProgram).toBe('Auto');
@@ -106,7 +102,6 @@ it.each([['black hole', fedHole()], ...SYSTEMS.filter(x => x.make().spheres.some
   const it_ = scene.spheres.find(x => x.hole ?? x.planet)!, sun = scene.spheres.find(x => x.albedo === undefined && x !== it_), to = sun ? sun.position.map((x, i) => x - it_.position[i]!) : [1, 0, .3], l = Math.hypot(...to), eye = it_.position.map((x, i) => x + 4 * it_.radiusM * to[i]! / l) as [number, number, number];
   const f = bodyFrame(scene, Object.assign(defaultCamera(800, 500), place(scene, K, eye, to.map(x => -x / l) as [number, number, number], [0, 0, 1], 45)), flightFrames(K, systemFrames(scene)), { channels: [[[.62, 1]], [[.55, 1]], [[.45, 1]]], z: 0 });
   const row = f.order.indexOf(it_), at = (x: number) => Array.from(f.balls.subarray(row * BallRows.rows * 4 + x, row * BallRows.rows * 4 + x + 3)); expect(pixelsOf(f, row)).toBeGreaterThan(50);
-  // A hole without its disc is black (body-hole.test.ts), and what the disc lights keeps its light.
-  if (it_.hole) { const flux = f.sources.slice(); withoutDiscs(f, -1, false); expect(at(BallRows.float('glow', 'r'))).toEqual([0, 0, 0]); expect(f.sources).toEqual(flux); expect(Math.max(...flux)).toBeGreaterThan(0); }
+  if (it_.hole) { expect(at(BallRows.float('glow', 'star'))[0]).toBe(1); for (const v of at(BallRows.float('glow', 'r'))) expect(v).toBeGreaterThan(0); }
   else { for (const v of at(BallRows.float('albedo', 'r'))) expect(v).toBeGreaterThan(.02); for (let k = 0; k < 3; k++) expect(f.sources[SourceRows.float('flux', 'r') + k]).toBeGreaterThan(0); }
 });

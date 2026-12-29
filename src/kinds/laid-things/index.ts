@@ -1,7 +1,0 @@
-export * from './world';
-import { laidThings as world } from './world';
-import { drawnKind } from '../../engine/kind';
-import { LEAF_M, substance } from '../../engine/matter/substances';
-import wgsl from './things.wgsl?raw';
-
-export const laidThings = drawnKind(world, { wgsl: `const LAID_LEAF = vec4u(${[1, 2, 3].map(k => `${substance(`maker leaf colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\nconst LAID_STONE = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\nconst LAID_THIN = ${LEAF_M};\n${wgsl}` });
