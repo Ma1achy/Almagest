@@ -4,9 +4,9 @@ export default {
   id: 'world-sound',
   name: 'Physical sound',
   ticket: 'sound',
-  reads: ['sound', 'contact', 'weather', 'waters', 'happenings', 'substances'],
+  reads: ['sound', 'contact', 'weather', 'waters', 'happenings', 'substances', 'ground', 'life', 'peoples', 'vehicles'],
   gives: { sound: {
-    from: ['contact', 'weather', 'waters', 'happenings', 'substances'],
+    from: ['contact', 'weather', 'waters', 'happenings', 'substances', 'ground', 'life', 'peoples', 'vehicles'],
     open: async (take, { seed }) => (await import('./addressed')).openSound(take, seed),
   } },
   verbs: [{

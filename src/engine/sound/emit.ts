@@ -6,7 +6,9 @@ import { spectrumOf } from '../../makers/shared/sound/wave/spectrum';
 import { SAMPLE_RATE_HZ } from '../../makers/shared/sound/time';
 import { moment, SECOND, type Moment } from '../../universe/time/clock';
 import type { Path, Source } from './room/faces';
-import { hear, soundNamed, type SoundFault } from './hear';
+import { hear, soundNamed, solidsFor, type SoundFault } from './hear';
+import { renderFarSum, sumOf, type FarSum } from '../../makers/shared/sound/far-sum';
+import { BoundedMap } from '../../core/memory/cache';
 import { hashString32, type Strip, type StripAt } from './mix/protocol';
 import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './mix/strips.hot';
 
@@ -41,12 +43,43 @@ export function stripsFor(sources: readonly Source[], paths: readonly Path[], ro
 const EDGE_S = 0.005;
 
 export type Emit = (source: Source, start: Moment, count: number, medium: SoundMedium) => Result<Float32Array<ArrayBuffer>, SoundFault>;
-function renderMake(make: Source['make'], start: Moment, count: number, medium: SoundMedium) {
-  const record = soundNamed(make.law);
+// source: PRIOR: from eight out of step the powers have met and their waves are a noise of the same spectrum.
+const SUMMED_FROM = 8;
+const sums = new BoundedMap<string, FarSum>(128);
+const nameOf = (make: Source['make'], medium: SoundMedium): string =>
+  JSON.stringify([make, medium], (_, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
+
+function renderOne(make: Source['make'], start: Moment, count: number, medium: SoundMedium) {
+  const record = make.record ? succeeded(make.record) : soundNamed(make.law);
   if (!record.ok) return record;
   const { seed, numbers: causes, stuffs, ground, gravityMs2, events } = make;
   return hear(record.value, { seed, start, count, sampleRateHz: SAMPLE_RATE_HZ, causes, stuffs, events: events && listed(events) },
     { outside: medium, cabin: medium, ground, gravityMs2 });
+}
+
+function summed(make: Source['make'], many: number, medium: SoundMedium): Result<FarSum, SoundFault> {
+  const name = nameOf(make, medium), had = sums.get(name);
+  if (had) return succeeded(had);
+  const record = make.record ? succeeded(make.record) : soundNamed(make.law);
+  if (!record.ok) return record;
+  const stuffs = solidsFor(record.value, make.stuffs ?? {}, make.ground);
+  if (!stuffs.ok) return stuffs;
+  const sum = sumOf<SoundFault>({ id: record.value.id, members: [{ record: record.value, count: many, causes: make.numbers }], swellS: 5, swellDepth: 0.1 }, make.seed, SAMPLE_RATE_HZ,
+    (member, seed, lengthS) => hear(member.record, { seed, start: 0n, count: Math.round(lengthS * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: member.causes, stuffs: make.stuffs },
+      { outside: medium, cabin: medium, ground: make.ground, gravityMs2: make.gravityMs2 }));
+  if (sum.ok) sums.set(name, sum.value);
+  return sum;
+}
+
+function renderMake(make: Source['make'], start: Moment, count: number, medium: SoundMedium) {
+  const many = make.count ?? 1;
+  if (many >= SUMMED_FROM && !make.events) {
+    const sum = summed(make, many, medium);
+    return sum.ok ? succeeded(renderFarSum(sum.value, make.seed, start, count, SAMPLE_RATE_HZ)) : sum;
+  }
+  const one = renderOne(make, start, count, medium);
+  if (!one.ok || many === 1) return one;
+  return succeeded({ ...one.value, pressurePa: one.value.pressurePa.map(p => p * Math.sqrt(many)) });
 }
 
 export const emit: Emit = ({ make }, start, count, medium) => {

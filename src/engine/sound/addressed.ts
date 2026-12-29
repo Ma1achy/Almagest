@@ -10,6 +10,7 @@ import { localMedium } from './local-medium';
 import { keeps } from './medium';
 import { waterSources } from './water-sources';
 import { surfaceOf, thrownBack } from './room/surface';
+import { openAround } from './around/open';
 
 function rayFrom(contact: Answer<Contact>, asked: SoundRay): Answer<SoundHit | null> {
   const { fromM, direction, reachM, cellM } = asked;
@@ -65,6 +66,7 @@ export function openSound(take: Take, seed: number): Face<Sound> {
         },
         happenings: (span, kind) => happenings.ok ? happenings.value.between(span, kind) : happenings,
         sources: (spot, reachM, most) => waterSources(waters, ray, asked, seed, spot, reachM, most),
+        around: walker => openAround(take, seed, asked, walker),
       });
     },
   };

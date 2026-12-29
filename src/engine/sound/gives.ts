@@ -8,6 +8,7 @@ import type { Stopped } from '../simulate/solid/gives';
 import type { LayeredMedium } from './medium';
 import type { SoundMake } from './room/faces';
 import type { SoundWorld } from './world';
+import type { Around, Walker } from './around/here';
 
 export interface SoundSource { readonly address: string; readonly record: SoundRecord; readonly atM: Vec3; readonly powerW: number; readonly make: SoundMake }
 export interface SoundSpot extends Spot { readonly areaM2?: number; readonly worldRadiusM?: number }
@@ -27,6 +28,7 @@ export interface Sound {
   watersAt(spot: Spot): Answer<SoundWaterReading>;
   happenings(span: Span, kind?: string): Answer<Told>;
   sources(spot: SoundSpot, radiusM: number, most: number): Answer<readonly SoundSource[]>;
+  around(walker: Walker): Promise<Answer<Around>>;
 }
 
 declare module '../../universe/address/faces' {
