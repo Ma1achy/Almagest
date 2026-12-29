@@ -1,7 +1,7 @@
 import { arrival } from './arrival-work';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { livingScene } from '../../src/kinds/planet/living/example';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
 import { globe } from '../../src/kinds/planet/living/globe';
 import { hold, keyOf } from '../../src/kinds/planet/living/relief';
 import { CLOUD_PAGES, cloudPages, weatherMap } from '../../src/kinds/planet/living/weather';
@@ -15,7 +15,7 @@ import { pastIce, sumsOf } from '../../src/kinds/ring/bands';
 import { ACROSS } from '../../src/kinds/ring/ring';
 import { tree } from '../../src/kinds/tree';
 import { lightTable, starLight, surfacesOf } from '../../src/kinds/star/star-light';
-import { sunLaws } from '../../src/makers/field/sun-rows';
+import { sunLaws } from '../../src/kinds/star/sun-rows';
 import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import sun from '../../tests/unit/data-star-light.json';
 

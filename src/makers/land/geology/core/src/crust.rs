@@ -30,7 +30,7 @@ fn whole(cr: &mut Crust) {
     let c = cr.owner.len(); let mut seen = vec![false; c];
     for i in 0..c { if seen[i] { continue } seen[i] = true; let p = cr.owner[i]; let mut patch = vec![i]; let mut k = 0; let mut round = vec![0u32; cr.plates.len()];
         while k < patch.len() { for q in cr.g.nb[patch[k]] { let q = q as usize; if cr.owner[q] != p { round[cr.owner[q] as usize] += 1 } else if !seen[q] { seen[q] = true; patch.push(q) } } k += 1 }
-        if patch.len() < SLIVER { let to = (0..round.len()).max_by_key(|&z| (round[z], std::cmp::Reverse(z))).expect("a patch of cells has plates round it"); if round[to] > 0 { for &z in &patch { cr.owner[z] = to as u16 } } } }
+        if patch.len() < SLIVER { let to = (0..round.len()).max_by_key(|&z| (round[z], std::cmp::Reverse(z))).unwrap(); if round[to] > 0 { for &z in &patch { cr.owner[z] = to as u16 } } } }
 }
 /// `coarse`: cells a sector the plates move on; `fine`: cells a sector their edges are read on, and across a face of the map; `every`: steps of 4 Myr between the earlier times kept, 0 none.
 pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
@@ -44,7 +44,7 @@ pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
     if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0 + s.sea; break } } }
     if turn == 3 || rc.sea <= 0.0 { break }
-    let mut flat: Vec<f32> = (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect(); if flat.is_empty() { break } flat.sort_by(|a, b| a.partial_cmp(b).expect("heights of cells are finite")); let over = flat[flat.len() / 2] - 320.0; if over < 20.0 { break }
+    let mut flat: Vec<f32> = (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect(); if flat.is_empty() { break } flat.sort_by(|a, b| a.partial_cmp(b).unwrap()); let over = flat[flat.len() / 2] - 320.0; if over < 20.0 { break }
     for i in 0..c { s.float[i] -= over * smooth(14.0, 30.0, s.thick[i]) * (1.0 - 0.7 * smooth(3.0, 14.0, s.strain[i])) }
     }
     // edges: what the two plates do to each other there

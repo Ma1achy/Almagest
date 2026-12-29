@@ -3,9 +3,8 @@ import { sub3 } from '../engine/body/system';
 import { sunOver, tide } from '../engine/body/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../kinds/aurora/field';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../kinds/planet/giants/profile';
-import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../kinds/planet/living/crust';
-import { A, N, LAKE, REACH, readAt } from '../kinds/planet/living/globe';
-import { broadGroundM, mountainsAt } from '../kinds/planet/living/broad-ground';
+import { CELLS_ACROSS, plateMotionMmYr, plateNode } from '../kinds/planet/living/crust';
+import { A, N, LAKE, REACH, broad, large, readAt } from '../kinds/planet/living/globe';
 import { magnetOf, hasPlants } from '../kinds/planet/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../kinds/planet/living/record';
 import { waterOf } from '../kinds/planet/living/water';
@@ -33,10 +32,6 @@ const crustAt = (s: FieldSite) => s.living()?.globe.crust;
 const gasSample = (s: FieldSite) => {
   const p = s.planet();
   return p?.giant && s.point.dir ? gasAt(p, s.point.dir, s.point.depthBar ?? DEFAULT_DEPTH_BAR) : undefined;
-};
-const plateFlow = (s: FieldSite) => {
-  const c = crustAt(s), b = s.body();
-  return c && b ? plateVelocityMmYr(c, b.radius, s.point.dir!) : null;
 };
 const BOUNDARIES = ['none', 'parting', 'meeting', 'sliding'] as const;
 const company = entries('planet', 'body', 'one planet', 'one formation record', 'satelliteChances → moons and rings');
@@ -127,10 +122,10 @@ export const planetFields = [
   body('generation', 'lakes', 'Lakes', 'count', s => s.living() && s.living()!.globe.lakes.length / LAKE),
   body('generation', 'volcanoes', 'Dry shield volcanoes', 'count', s => s.world()?.inside?.shields.length),
   body('generation', 'basins', 'Large impact basins', 'count', s => s.world()?.basins?.length),
-  globe('generation', 'range', 'Mountain belt', 'weight', s => { const l = s.living(); return l && mountainsAt(l.planet, l.globe, s.point.dir!); }),
+  globe('generation', 'range', 'Mountain belt', 'weight', s => s.living() && large(s.planet()!, s.point.dir!).range),
   globe('physics', 'height', 'Broad height', 'm', s => {
     const l = s.living();
-    return l && broadGroundM(l.planet, l.globe, s.point.dir!);
+    return l && broad(large(l.planet, s.point.dir!), l.globe.shore, l.planet);
   }, ['planet.range', 'planet.gravity', 'planet.ocean']),
   ...climateRows.map(([key, name, unit]) => climate('physics', key, name, unit, s => {
     const l = s.living();
@@ -150,16 +145,16 @@ export const planetFields = [
   ...(['n2', 'o2', 'co2', 'ch4', 'h2', 'he', 'so2'] as const).map(g => column('chemistry', 'profile' + g,
     (g === 'n2' ? 'Nitrogen' : gasNames[g]) + ' at height', 'molecule share', s => above(s)?.[g],
     ['planet.profile', 'planet.' + g], log, true)),
-  { ...tectonic('generation', 'plate', 'Tectonic plate', 'id', s => {
+  tectonic('generation', 'plate', 'Tectonic plate', 'id', s => {
     const c = crustAt(s);
     return c ? c.plate[plateNode(c.n, s.point.dir!)] : null;
-  }, ['planet.heat', 'planet.gravity', 'planet.ocean']), kinds: true, flow: plateFlow },
-  { ...tectonic('physics', 'plates', 'Plate motion speed', 'mm/yr', s => {
+  }, ['planet.heat', 'planet.gravity', 'planet.ocean']),
+  tectonic('physics', 'plates', 'Plate motion speed', 'mm/yr', s => {
     const c = crustAt(s), b = s.body();
     if (!c || !b) return null;
     const [e, n] = plateMotionMmYr(c, b.radius, s.point.dir!);
     return Math.hypot(e, n);
-  }, ['planet.plate']), flow: plateFlow },
+  }, ['planet.plate']),
   tectonic('physics', 'plateEast', 'Plate east velocity', 'mm/yr', s => {
     const c = crustAt(s), b = s.body();
     return c && b ? plateMotionMmYr(c, b.radius, s.point.dir!)[0] : null;
@@ -205,13 +200,14 @@ export const planetFields = [
   gasLayer('physics', 'depthBar', 'Sampled pressure depth', 'bar', s => gasSample(s)?.depthBar, ['planet.kind'], log),
   gasLayer('generation', 'bands', 'Gas cloud band cover', 'share', s => gasSample(s)?.bands,
     ['planet.mean', 'planet.day', 'planet.depthBar'], share),
-  { ...gasLayer('physics', 'gasWind', 'Zonal wind at depth', 'm/s', s => gasSample(s)?.windEastMS,
-    ['planet.day', 'planet.gravity', 'planet.depthBar']), flow: (s: FieldSite) => gasSample(s)?.windVecMS },
+  gasLayer('physics', 'gasWind', 'Zonal wind at depth', 'm/s', s => gasSample(s)?.windEastMS,
+    ['planet.day', 'planet.gravity', 'planet.depthBar']),
   gasLayer('physics', 'gasWarmth', 'Gas temperature at depth', 'K', s => gasSample(s)?.warmthK,
     ['planet.mean', 'planet.depthBar']),
   gasLayer('physics', 'cloudHeight', 'Cloud top height over depth', 'km', s => gasSample(s)?.cloudHeightKm,
     ['planet.mean', 'planet.gravity', 'planet.molar', 'planet.depthBar']),
   ...missing('planet', 'globe', 'physics', 'No local catalogue reading', {
-    stress: 'Crust stress',
+    stress: 'Crust stress', currents: 'Sea velocity', tides: 'Tide height',
+    iceSheet: 'Ice thickness', cosmic: 'Cosmic rays', turbulence: 'Air turbulence',
   }),
 ];

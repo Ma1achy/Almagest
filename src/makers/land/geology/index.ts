@@ -13,7 +13,7 @@ export interface GeoWorld { geology: Geology; /** Cells a side of a cube's face.
 export const GEO = { h: 0, sent: 1, warm: 4, melt: 5, water: 6, deep: 7, crack: 8, all: 10 } as const;
 
 interface Core extends Maker { open(which: number, n: number): void; site(halves: number, cells: number, steps: number, arch: number, spring: number): void; crust(coarse: number, fine: number, every: number): void; crust_part(k: number): void; heights(n: number, fp: number): void; sheet(nx: number, ny: number, fp: number): void }
-const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), 'fc38e4f83f09');
+const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), 'e565eb70b3b3');
 let world = '', place = '';
 /** One world is held; one of 512 cells takes some 200 MB and ten to forty seconds. A place on it takes up to a minute more, and another place on the same world does not make the world again. */
 function ask<T>(w: GeoWorld, f: (c: Core) => T): T {
@@ -34,7 +34,7 @@ export const geoHeights = (w: GeoWorld, dirs: ArrayLike<number>, fp: number): Fl
 export const geoSheet = (w: GeoWorld, dirs: ArrayLike<number>, nx: number, ny: number, fp: number): Float32Array => ask(w, c => { giveMaker(c, dirs); c.sheet(nx, ny, fp); return madeBy(c); });
 
 /** What a grown world's crust is worked out from (makers/land/geology/core/src/record.rs). Gyr, W/m2, K, m of rain a year, bar. */
-export interface CrustCauses { seed: number; radiusM: number; gravity: number; age: number; heat: number; warmth: number; /** K from equator to pole. */ swing: number; /** Shares of the surface under the sea, and of thick crust. */ sea: number; land: number; /** Low: one great land. High: many. */ grain: number; ice?: boolean; rain: number; air: number; pull: number }
+export interface CrustCauses { seed: number; radiusM: number; gravity: number; age: number; heat: number; warmth: number; /** K from equator to pole. */ swing: number; /** Shares of the surface under the sea, and of thick crust. */ sea: number; land: number; /** Low: one great land. High: many. */ grain: number; ice?: boolean; rain: number; air: number; /** Plates at the Earth's heat and size, mm a year; the world's own heat and size say the rest. */ pull: number }
 /** Numbers for each node, plate, volcano and line between plates, in the order of makers/land/geology/core/src/crust.rs. */
 export const CRUST = { h: 0, thickKm: 1, floorAge: 2, strain: 3, built: 4, plate: 5, edge: 6, speed: 7, edgeKm: 8, heat: 9, quakes: 10, uplift: 11, fold: 12, all: 13 } as const;
 export const PLATE_ROW = 8, VENT_ROW = 8, EDGE_ROW = 8;

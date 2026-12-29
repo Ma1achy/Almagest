@@ -11,7 +11,7 @@ export const diagnostics = [
   ['watch','','Read consecutive engine frames, optionally selecting named metrics','watch --n 10 --fields counts.bodies','n fields out'],
   ['record','','Save consecutive frames and their named metrics','record --n 60 --out frames.json','n fields out'],
   ['diff','first second','Compare recorded medians against measured variation','diff before.json after.json','out'],
-  ['survey','KIND','Measure generated systems, worlds or cosmic web tile seams','survey worlds --n 500 --fail-if impossible>0','n seeds fail-if out'],
+  ['survey','KIND','Measure generated systems or worlds (system, worlds)','survey worlds --n 500 --fail-if impossible>0','n seeds fail-if out'],
   ['sheet','files...','Put PNGs or saved answers and their keys on a printable page','sheet a.png b.png --out sheet.html','out'],
   ['doctor','[address]','Check the frame, camera and generated bodies. Start here.','doctor system:42','out'],
   ['mcp','','Serve JSON-RPC on standard input and output. Add --attach to accept a code from the engine menu.','mcp','attach'],
@@ -38,7 +38,7 @@ export function validateDiagnostics(name,args,flags,usage) {
     usage('Use compare --a live --b local [--verb "doctor system:42"]');
   if (flags.previous && !flags.describe) usage('Use --previous with --describe');
   if (flags.page && flags.page !== true) {
-    if (flags.session || flags.on === 'twin' || flags.march) usage('Use --page with --on soft, chip or screen when starting a page');
-    flags.on ??= 'soft';
+    if (flags.session || flags.on && flags.on !== 'soft' || flags.march) usage('Use --page with --on soft when starting a page');
+    flags.on = 'soft';
   }
 }

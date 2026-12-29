@@ -6,7 +6,7 @@
 import { bellDraw, draw } from '../../core/chain';
 import * as det from '../det';
 import { steps, window, words, YEAR_S, type Moment } from '../clock';
-import { acos, clamp, ten } from './chance';
+import { clamp, ten } from './chance';
 import { SUN_KG, type Body, type Spec, type StarSystem } from './record';
 
 /** A round spot; with `cut`, what is left of it when a second circle is taken away, a crescent. Directions: colatitude and longitude on the star's own axes, radians, as all angles here. */
@@ -31,20 +31,20 @@ export function spinOf(seed: number, since: number): { day: number; field: numbe
 /** Heat of the crust at an age, K: a smooth way through 100 eV at ten thousand years and 60 at half a million, then fast down (neutron.py, `cooling_kt_ev`). */
 export const crustHeat = (years: number) => { const t = Math.max(years, 1); return KEV * .15 * det.pow(t / 1e3, -.12) / Math.sqrt(1 + det.pow(t / 7e5, 1.4)); };
 /** Radius of the patch whose field lines never close (neutron.py, `polar_cap`), radians. */
-export const openCap = (radiusM: number, day: number) => { const s = Math.min(1, Math.sqrt(2 * Math.PI * radiusM / (C * day))); return Math.PI / 2 - acos(s); };
+export const openCap = (radiusM: number, day: number) => { const s = Math.min(1, Math.sqrt(2 * Math.PI * radiusM / (C * day))); return Math.asin(s); };
 /** Light it loses by turning, W: a magnet of 1e38 kg m2. */
-export const spinPower = (day: number, field: number) => 4 * Math.PI ** 2 * 1e38 * (field / 3.2e19) ** 2 / det.whole(day, 4);
+export const spinPower = (day: number, field: number) => 4 * Math.PI ** 2 * 1e38 * (field / 3.2e19) ** 2 / day ** 4;
 
 export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: number; radius: number; /** K, of a white dwarf */ temperature?: number; /** Gyr */ since: number; /** seconds a turn */ day: number; field?: number }, seed: number): Compact {
-  const u = (use: string) => draw(seed, `compact.${use}`), lean = acos(1 - 2 * u('lean')) , leanAt = 2 * Math.PI * u('lean-at');
+  const u = (use: string) => draw(seed, `compact.${use}`), lean = Math.acos(1 - 2 * u('lean')) , leanAt = 2 * Math.PI * u('lean-at');
   if (b.kind === 'white dwarf') {
     // One in five is a magnet of 1 to 1000 million gauss (cloud/compact-look-4, compact-objects.md 4); on the others 1000 gauss is a ceiling [A].
     const T = b.temperature ?? 1e4, field = b.field ?? (u('magnet') < .2 ? ten(6 + 3 * u('field')) : ten(3 * u('field')));
     return { kind: b.kind, field, lean: Math.min(lean, Math.PI - lean), leanAt, pole: T, belt: T, caps: [] };
   }
-  const field = b.field ?? spinOf(seed, b.since).field, years = b.since * 1e9, T = crustHeat(years) * (1 + .5 * clamp((det.log10(field) - 14) / .5, 0, 1)), patch = openCap(b.radius, b.day), power = spinPower(b.day, field), tilt = Math.min(lean, Math.PI - lean);
+  const field = b.field ?? spinOf(seed, b.since).field, years = b.since * 1e9, T = crustHeat(years) * (1 + .5 * clamp((Math.log10(field) - 14) / .5, 0, 1)), patch = openCap(b.radius, b.day), power = spinPower(b.day, field), tilt = Math.min(lean, Math.PI - lean);
   // The stronger the field, the colder its belt: two thirds of the pole for a common one, a third for the strongest [A between the study's stars].
-  const cold = clamp(.65 - .16 * (det.log10(field) - 12.5), .3, .85), mean = det.pow((1 + det.pow(cold, 4) * 2) / 3, .25), caps: Cap[] = [];
+  const cold = clamp(.65 - .16 * (Math.log10(field) - 12.5), .3, .85), mean = det.pow((1 + det.pow(cold, 4) * 2) / 3, .25), caps: Cap[] = [];
   // Alive as a pulsar (pulsar.py, `alive`): what falls back on the feet of the open lines, a thousandth of the power, heats them.
   if (field / b.day ** 2 > 1.7e11) for (let i = 0; i < 2; i++) {
     const r = clamp(patch * ten(.18 * bellDraw(seed, 'compact.cap', i)), .012, .4), hot = clamp(det.pow(5e-4 * power / (Math.PI * (r * b.radius) ** 2 * 5.670374e-8), .25), 1.15 * T / mean, 4e6), off = .35 * bellDraw(seed, 'compact.cap-off', i);
@@ -54,12 +54,12 @@ export function compactOf(b: { kind: 'neutron star' | 'white dwarf'; mass: numbe
     else caps.push({ at, radius: r, kelvin: hot, edge });
   }
   // Where the drift in the crust has wound the field up: young strong ones, and one in three of the other slow ones [A].
-  const wound = field > 1e11 && (field > 1e13 && years < 1e6 || u('wound') < 1 / 3), a: [number, number] = [acos(1 - 2 * (.1 + .8 * u('slip'))), 2 * Math.PI * u('slip-at')];
+  const wound = field > 1e11 && (field > 1e13 && years < 1e6 || u('wound') < 1 / 3), a: [number, number] = [Math.acos(1 - 2 * (.1 + .8 * u('slip'))), 2 * Math.PI * u('slip-at')];
   return { kind: b.kind, field, lean: tilt, leanAt, pole: T / mean, belt: T / mean * cold, caps, ...wound ? { buried: { lean: tilt, leanAt, floor: Math.max(.44, cold * .68), slip: [a, [clamp(a[0] + .8 * (u('slip-to') - .5), .1, 3), a[1] + 1.05]] } } : {} };
 }
 
 /** Heat a slip of the crust brings up, of the upright places' own, so many days after: the study shows the tenth day (star2.py, FAULT .55); how it comes and goes is chosen here [A]. */
-export const slipHeat = (days: number) => days <= 0 ? 0 : .55 * (1 - det.exp(-days / 5)) * det.exp(-days / 90) / ((1 - det.exp(-2)) * det.exp(-1 / 9));
+export const slipHeat = (days: number) => days <= 0 ? 0 : .55 * (1 - Math.exp(-days / 5)) * Math.exp(-days / 90) / ((1 - Math.exp(-2)) * Math.exp(-1 / 9));
 /** The last glitch of a young pulsar: one in some years; none in old ones. */
 export function slipAt(c: Compact, seed: number, day: number, t: Moment): number {
   if (!c.buried || day > 1 || day < .02) return 0;
@@ -74,7 +74,7 @@ export const FLARE_S = 380;
 export function plasmaAt(p: Plasma, age: number): Plasma | null {
   const left = 1 - age / FLARE_S, then = 1 - p.age / FLARE_S; if (age < 0 || left <= 0) return null;
   // Light goes as the skin, size^2, times heat^4: half of the loss from each [A].
-  const x = left / then; return { ...p, age, size: 1 + (p.size - 1) * det.pow(x, .375), core: p.core * det.pow(x, .1875) };
+  const x = left / then; return { ...p, age, size: 1 + (p.size - 1) * Math.pow(x, .375), core: p.core * Math.pow(x, .1875) };
 }
 /** The flare a magnetar is in at a moment, if any: a field over 1e14 G, one in eighty years [A; three were seen in forty years on some thirty of them]. */
 export function flareAt(c: Compact, seed: number, t: Moment): Plasma | null {

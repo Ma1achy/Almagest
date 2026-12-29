@@ -3,13 +3,13 @@
  * from the record; the pages of the ground, the clouds and the shaders only read it. Nodes lie on the edges of the cube's faces, and every value
  * is a function of the node's place, so neighbours agree there.
  *
- * Climate: makers/land/climate, twelve months solved; its means over the year are laid finer here by the slopes that face the wind.
+ * Climate: the balances of cloud/planet-climate (docs/objects/planet-climate.md) cut down to what a fifth of a second gives: warmth by
+ * latitude and height, belts of wind whose edge goes with spin^-0.4 (Kaspi and Showman 2015), vapour carried with the wind, and rain
+ * exp(11.4 (r - 0.522)) mm a day with r the vapour over what the column holds (Bretherton, Peters and Back 2004).
  */
-import { tape } from '../../../core/tape';
 import { atOnce } from '../../../makers/galaxy/slices';
 import { direction } from '../../../core/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../../makers/land/noise';
-import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../../makers/land/climate';
 import type { V3 } from '../../../core/sunlight';
 import { wet, type Planet } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
@@ -90,32 +90,38 @@ export interface Globe {
   /** Rivers and lakes by the cell of a grid of B across a face: where each cell's list starts, and the lists; lakes count from the end of the rivers. */
   start: Uint32Array; list: Uint32Array;
   crust?: Crust; basins?: Basins;
-  seasonal: WorldClimate;
   ms: number;
 }
 export const B = 64;
-export const finerClimate = (g: Globe, d: V3): FinerMaps => ({ seaLevelKelvin: readAt(g.warmth, A, d), annualRainMYr: readAt(g.rain, A, d) });
 
-const afar = new WeakMap<Planet, WarmthFromAfar>();
-function bandsOf(p: Planet): WarmthFromAfar {
-  const had = afar.get(p);
-  if (had) return had;
-  const made = warmthFromAfar(climateRecordFromPlanet(p, 6.371e6, { lapseKM: lapse(p), hasWater: wet(p) }), p.warmth);
-  afar.set(p, made);
-  return made;
+/** Warmth at sea level by the sine of the latitude: heat shared more evenly by thick air and slow turning (after Williams and Kasting 1997). */
+export function level(p: Planet, sin: number): number {
+  const even = clamp((p.pressure / 101325) ** 0.5 * (p.day / 86164) ** 0.25, 0.3, 6), swing = 46 / (0.35 + 0.65 * even) * (1 - 0.35 * sat(p.tilt / 0.9));
+  return p.warmth + swing * (1 / 3 - sin * sin);
 }
-export const level = (p: Planet, sin: number): number => warmthAcross(bandsOf(p), sin);
 /** Sine of the star's height over a place of a world that keeps one face to it: it stands over the first axis (orbit.ts `turnOf`), give or take some degrees on an oval orbit. */
 const starUp = (d: V3) => d[0];
 /** Share of daylight that leaves can live by: none on the side of such a world that never sees its star; on every other, all of it. */
 export const daylight = (p: Planet, d: V3): number => p.still ? smooth(-0.03, 0.1, starUp(d)) : 1;
-export const levelAt = (p: Planet, d: V3): number => level(p, p.still ? starUp(d) : d[2]);
+/** Warmth at sea level by the star's height on such a world, the far side in the dark as cold as its air lets it be. PRIOR: some 85 K between the two under the Earth's air, less under thicker (climate models of worlds of red dwarfs), the same mean. */
+export function levelAt(p: Planet, d: V3): number {
+  if (!p.still) return level(p, d[2]);
+  const even = clamp((p.pressure / 101325) ** 0.5 * (p.day / 86164) ** 0.25, 0.3, 6); return p.warmth + 85 / (0.35 + 0.65 * even) * (Math.max(starUp(d), 0) - 0.25);
+}
 /** Warmth at sea level in even shares of the surface, `u` from 0 to 1: for means over a whole world. */
-export const levelOver = (p: Planet, u: number): number => level(p, p.still ? 2 * u - 1 : u);
+export const levelOver = (p: Planet, u: number): number => p.still ? levelAt(p, [2 * u - 1, 0, 0]) : level(p, u);
 /** K lost for each metre up: less in air heavy with vapour. */
 export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
+/** kg/m2 of vapour in a full column at this warmth: doubles every 10 K or so. */
+const holds = (T: number) => 34 * Math.exp(5400 * (1 / 290 - 1 / Math.max(T, 180)));
 export const cellEdge = (p: Planet) => clamp(30 * (86164 / p.day) ** -0.4, 14, 80) * Math.PI / 180;
 
+/** Mean wind, m/s, to the east and north: trades, westerlies and polar easterlies, bent by wide standing waves. */
+export function meanWind(p: Planet, d: V3): [number, number] {
+  const lat = Math.asin(clamp(d[2], -1, 1)), x = Math.abs(lat) / cellEdge(p), sign = Math.sign(lat), s = p.seed + 400;
+  const e = x < 1 ? -6.5 * Math.sin(Math.PI * Math.min(x * 1.05, 1)) - 0.8 : x < 2.1 ? 8 * Math.sin(Math.PI * (x - 1) / 1.1) : -3 * Math.sin(Math.PI * Math.min((x - 2.1) / 0.9, 1)), n = x < 1 ? -2.6 * sign * Math.sin(Math.PI * x) : x < 2.1 ? 1.6 * sign * Math.sin(Math.PI * (x - 1) / 1.1) : -1.2 * sign;
+  return [e + 2.4 * noise(d[0] * 2.1, d[1] * 2.1, d[2] * 2.1, s), n + 2.4 * noise(d[0] * 2.1, d[1] * 2.1, d[2] * 2.1, s + 1)];
+}
 export const eastOf = (d: V3): V3 => { const l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
 
 export function globe(p: Planet, radiusM: number): Globe { return atOnce(globeSteps(p, radiusM)); }
@@ -135,13 +141,10 @@ export function* globeSteps(p: Planet, radiusM: number): Generator<void, Globe> 
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
-  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: N + 1, values: h.slice() });
   yield;
-  const air = yield* climate(p, radiusM, h);
-  tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
+  const air = yield* climate(p, h);
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
-  tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: performance.now() - t0 };
 }
 
@@ -161,45 +164,78 @@ function* crustedSteps(p: Planet, radiusM: number): Generator<void, Globe> {
   }
   const around = nodes(dirs), basins = settle(h, deep, around);
   yield;
-  const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
+  const air = yield* climate(p, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: performance.now() - t0 };
 }
 
-function* climate(p: Planet, radiusM: number, h: Float32Array) {
-  const n = NODES(A), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p);
-  const seasonal = yield* buildWorldClimateSteps(climateRecordFromPlanet(p, radiusM, { lapseKM: lapse(p), hasWater: wetWorld }), d => readAt(h, N, d), { n: 16 });
-  const sol = seasonal.solution, grid = gridOf(sol.cellsAFace);
+/** How much warmer or colder than its latitude the sea is for the currents of its basin, K. Winds turn the water of a basin round: what runs away from the
+ *  equator hugs the shore on the west of the basin, warm; what comes back lies along the shore on its east, cold, and colder still where water wells up there
+ *  (Stommel 1948). Poleward of the storms' belt it is the other way about. Land counts by how near it lies, so nothing jumps. Without turning there are none. */
+export function currents(p: Planet, h: Float32Array, d: V3): number {
+  const spun = clamp(86164 / Math.abs(p.day), 0, 1.5), r = Math.hypot(d[0], d[1]), x = Math.abs(Math.asin(clamp(d[2], -1, 1))) / cellEdge(p);
+  if (spun < 0.05 || r < 0.2) return 0;
+  // Along three circles of latitude side by side: along one alone every cape draws a stripe over the sea.
+  const lon = Math.atan2(d[1], d[0]), lat = Math.asin(clamp(d[2], -1, 1)), STEP = 0.045, REACH_RAD = 0.2;
+  const side = (way: number) => { let near = 0, all = 0; for (const [off, much] of [[-0.05, 1], [0, 2], [0.05, 1]] as const) { const c = Math.cos(lat + off), z = Math.sin(lat + off); if (c < 0.15) continue; for (let i = 1; i <= 13; i++) { const a = lon + way * i * STEP / c, w = much * Math.exp(-i * STEP / REACH_RAD); all += w; near += w * sat(readAt(h, N, [c * Math.cos(a), c * Math.sin(a), z]) / 150); } } return all ? near / all : 0; };
+  const west = side(-1), east = side(1), turn = smooth(0.05, 0.3, x) * smooth(1.55, 1.2, x), back = smooth(1.45, 1.9, x) * smooth(2.9, 2.4, x);
+  return Math.min(spun, 1) * (turn * (5 * west - 8 * east) + back * (5 * east - 4 * west));
+}
+
+function* climate(p: Planet, h: Float32Array) {
+  const n = NODES(A), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), at = Array.from({ length: n }, (_, i) => place(A, i)), sea = at.map(d => readAt(h, N, d) < 0), H = at.map(d => Math.max(readAt(h, N, d), 0));
+  const from: V3[] = [], rise = f(), slopes = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p), edge = cellEdge(p);
   for (let i = 0; i < n; i++) {
-    const d = place(A, i), E = eastOf(d), M = cross(d, E);
-    const dx = d[0], dy = d[1], dz = d[2];
-    const e = grid.read(sol.meanWindEastMS, dx, dy, dz), v = grid.read(sol.meanWindNorthMS, dx, dy, dz);
-    east[i] = e;
-    north[i] = v;
-    warmth[i] = grid.read(sol.meanSeaLevelK, dx, dy, dz);
-    const rHum = sat(grid.read(sol.meanHumidity, dx, dy, dz));
-    moist[i] = rHum;
+    const d = at[i]!, [e, v] = meanWind(p, d), E = eastOf(d), M = cross(d, E);
+    warmth[i] = levelAt(p, d) + (sea[i] ? 1.5 : 3 * (1 - Math.abs(d[2]) * 2)) + 2.2 * noise(d[0] * 1.6, d[1] * 1.6, d[2] * 1.6, p.seed + 440);
     if (wetWorld) {
-      let land = 0;
-      for (let k = 0; k < 8; k++) land += smooth(-60, 60, readAt(h, N, unit(add(d, add(scale(E, 0.03 * Math.cos(k * Math.PI / 4)), scale(M, 0.03 * Math.sin(k * Math.PI / 4))))))) / 8;
-      shores[i] = land;
-      flows[i] = grid.read(sol.currentWarmingK, dx, dy, dz) * (1 - land);
-      // source: sub-grid orographic windward lift and lee drying along the solved wind (Smith & Barstad 2004)
-      const upwind = unit(add(d, add(scale(E, -0.0069 * e), scale(M, -0.0069 * v))));
-      const hHere = Math.max(readAt(h, N, d), 0), hUp = Math.max(readAt(h, N, upwind), 0);
-      const upSlope = clamp((hHere - hUp) / 700, -0.7, 0.9);
-      const lee = 1 - 0.65 * sat(-upSlope), lift = Math.max(upSlope, 0);
-      rain[i] = Math.max(0, grid.read(sol.annualRainMYr, dx, dy, dz) * Math.exp(0.95 * upSlope));
-      heaps[i] = clamp((grid.read(sol.meanHeaps, dx, dy, dz) + 0.14 * lift * rHum) * lee, 0.01, 0.55);
-      decks[i] = clamp((grid.read(sol.meanDecks, dx, dy, dz) + 0.40 * lift * rHum) * lee, 0, 0.88);
-      high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
-    } else {
-      high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
+      // Share of land round about: 1 far inland, 0 far out, half at a shore.
+      let land = 0; for (let k = 0; k < 8; k++) land += smooth(-60, 60, readAt(h, N, unit(add(d, add(scale(E, 0.03 * Math.cos(k * Math.PI / 4)), scale(M, 0.03 * Math.sin(k * Math.PI / 4))))))) / 8; shores[i] = land;
+      flows[i] = currents(p, h, d) * (1 - land); warmth[i]! += flows[i]!;
+    }
+    east[i] = e; north[i] = v;
+    // A step of the air: some 350 km at 8 m/s on the Earth, as an angle.
+    from.push(unit(add(d, add(scale(E, -0.0069 * e), scale(M, -0.0069 * v)))));
+    const x = Math.abs(Math.asin(d[2])) / edge;
+    // Rising air at the equator and in the storms, sinking at the cells' edge; and up the slopes that face the wind.
+    rise[i] = 0.55 * Math.exp(-((x / 0.28) ** 2)) - 0.42 * Math.exp(-(((x - 0.92) / 0.3) ** 2)) + 0.3 * Math.exp(-(((x - 1.75) / 0.5) ** 2)) + (slopes[i] = clamp((H[i]! - Math.max(readAt(h, N, from[i]!), 0)) / 700, -0.6, 0.9));
+  }
+  if (!wetWorld) { for (let i = 0; i < n; i++) high[i] = p.pressure > 3000 ? 0.12 : 0.03; return { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores }; }
+  let q = f().map((_, i) => sea[i] ? 0.6 * holds(warmth[i]!) : 0.2 * holds(warmth[i]!)), next = f();
+  const total = f(), saturation = new Float64Array(n), evaporation = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const T = warmth[i]! - lapse(p) * H[i]!;
+    saturation[i] = holds(T);
+    evaporation[i] = Math.exp(0.06 * clamp(T - 288, -40, 20));
+  }
+  const ROUNDS = 60;
+  for (let k = 0; k < ROUNDS; k++) {
+    for (let i = 0; i < n; i++) {
+      const full = saturation[i]!, was = readAt(q, A, from[i]!), dry = sat(1 - was / full), damp = sea[i] ? 1 : 0.25 + 0.45 * sat(rain[i]! / 1.2);
+      // Half a day a step: kg/m2 taken up by the sea, less where the air is full, and what falls.
+      const up = 7 * damp * dry * evaporation[i]!, r = clamp((was + up) / full + 0.22 * rise[i]!, 0, 1.05), fall = Math.min(0.5 * Math.min(Math.exp(11.4 * (r - 0.6)), 40), 0.7 * (was + up));
+      next[i] = Math.max(was + up - fall, 0.02 * full);
+      if (k >= ROUNDS / 2) total[i]! += fall;
+    }
+    [q, next] = [next, q];
+    if (k % 6 === 5) {
+      for (let i = 0; i < n; i++) rain[i] = k >= ROUNDS / 2 ? total[i]! / (k + 1 - ROUNDS / 2) * 2 * 365 / 1000 : 0.8;
+      yield;
     }
   }
-  return { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores, seasonal };
+  for (let i = 0; i < n; i++) {
+    const T = warmth[i]! - lapse(p) * H[i]!, r = moist[i] = q[i]! / saturation[i]!, wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
+    // Heaps over warm wet ground and trades, most over the land behind a shore, where the sea's wind rises, and few over the water before it; high ice where it rains.
+    // Layers in the storms' belts, and over cold currents under sinking air (Klein and Hartmann 1993). Air that climbs a range hangs its cloud there and comes down clear.
+    const up = Math.max(slopes[i]!, 0), lee = 1 - 0.9 * sat(-slopes[i]!), shore = 4 * shores[i]! * (1 - shores[i]!), cold = sat(-flows[i]! / 4);
+    heaps[i] = clamp((0.05 + 0.3 * r * smooth(276, 296, T) + (sea[i] ? 0.03 : 0) - 0.1 * smooth(0.5, 0.2, r) + 0.1 * shore * (shores[i]! - 0.4) * 2 * r + 0.12 * up * r) * lee * (1 - 0.6 * cold), 0.01, 0.5);
+    decks[i] = clamp((0.48 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? Math.exp(-(((x - 0.85) / 0.4) ** 2)) * (0.62 * cold + 0.12 * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460))) : 0) + 0.3 * smooth(1.6, 2.6, x) + 0.45 * up * r) * lee, 0, 0.85);
+    high[i] = clamp(0.06 + 0.42 * wetness + 0.16 * Math.exp(-(((x - 1.6) / 0.6) ** 2)), 0, 0.7);
+  }
+  return { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores };
 }
+const d2 = (d: V3) => Math.asin(clamp(d[2], -1, 1));
 
 function nodes(dirs: Float32Array): Nodes & { dir(i: number): V3 } {
   const w = N + 1, n = dirs.length / 3, same = new Int32Array(n);

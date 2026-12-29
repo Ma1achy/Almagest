@@ -47,7 +47,7 @@ pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
     for st in 0..steps {
         now += dt;
         // a plate that has grown too wide keeps in the heat below it and tears: one half goes on under the number of a plate that is gone (Anderson 1982)
-        if rc.pull > 0.0 && st % 8 == 5 && now < end - 40.0 { let mut share = vec![0f64; np]; for i in 0..cells { share[owner[i] as usize] += g.area[i] as f64 / 12.566 } let p = (0..np).max_by(|&a, &b| share[a].partial_cmp(&share[b]).expect("shares of area are finite")).expect("a world has plates"); let k = (0..np).min_by(|&a, &b| share[a].partial_cmp(&share[b]).expect("shares of area are finite")).expect("a world has plates");
+        if rc.pull > 0.0 && st % 8 == 5 && now < end - 40.0 { let mut share = vec![0f64; np]; for i in 0..cells { share[owner[i] as usize] += g.area[i] as f64 / 12.566 } let p = (0..np).max_by(|&a, &b| share[a].partial_cmp(&share[b]).unwrap()).unwrap(); let k = (0..np).min_by(|&a, &b| share[a].partial_cmp(&share[b]).unwrap()).unwrap();
             if share[p] > 0.16 && share[k] < 0.004 { let mut m = [0f64; 3]; for i in 0..cells { if owner[i] as usize == p { for z in 0..3 { m[z] += (g.dir[i][z] * g.area[i]) as f64 } } } let m = dunit(m); let c = dunit(dcross(m, q.dir())); let r = plates[p].r; let way = dcross(c, m);
                 let mut half = vec![Cell::default(); cells]; for z in 0..cells { if !plates[p].c[z].on { continue } let d = turn(&r, d3(g.dir[z])); if ddot(d, c) + 0.16 * lump(f3(d), 2.2, rc.seed + 400 + st as u32) as f64 > 0.0 { half[z] = plates[p].c[z]; plates[p].c[z].on = false } }
                 for i in 0..cells { if owner[i] as usize == p { let z = g.cell(f3(back(&r, d3(g.dir[i])))); if half[z].on { owner[i] = k as u16 } } }

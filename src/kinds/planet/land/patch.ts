@@ -1,17 +1,20 @@
 import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
 import type { V3 } from '../../../core/sunlight';
-import { len } from '../../../makers/land/noise';
+import { len, sat, scale } from '../../../makers/land/noise';
+import { C } from '../../../makers/land/planet-surfaces/height.ts';
 import { STEFAN } from '../../../universe/systems/record';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../giants/profile';
 import { plateNode, plateVelocityMmYr } from '../living/crust';
 import { readAt } from '../living/globe';
 import { wet, type Planet } from '../living/record';
 import { growing, type LivingSheet } from '../living/relief';
-import { sortOf } from './made';
+import { BRIGHT, onOld, painted, sortOf, type MadeSheet } from './made';
 import { steep } from './page';
-import { dryRockWarmthK, madeMatter } from './made-matter';
-import { gatherFor, listOf, matter, sheet, type Matter, type World } from './relief';
-import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, riverFlowAt, volcanicHeatAt, waterDepthAt } from './surface-fields';
+import { listOf, matter, sheet, type Matter, type World } from './relief';
+import {
+  biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, madeWarmthK,
+  riverFlowAt, volcanicHeatAt, waterDepthAt,
+} from './surface-fields';
 import type { PageJob } from './work';
 
 export interface Patch {
@@ -20,7 +23,6 @@ export interface Patch {
   highM: number;
   names: readonly string[];
   shares: Float32Array;
-  waters: Float32Array;
   slope?: Float32Array;
   warmthK?: Float32Array;
   rainMYear?: Float32Array;
@@ -73,7 +75,7 @@ export function sampleGasPatch(
     cloudHeightKm[n] = g.cloudHeightKm;
   }
   return {
-    heightM, lowM: 0, highM: 0, names: [], shares: new Float32Array(0), waters: new Float32Array(count),
+    heightM, lowM: 0, highM: 0, names: [], shares: new Float32Array(0),
     depthBar: actualDepth, bands, windMS, windVecMS, warmthK, cloudHeightKm,
   };
 }
@@ -83,7 +85,6 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const count = (side + 1) ** 2, texel = texelM(w.radiusM, level) * CELLS / side;
   const heightM = new Float64Array(count), names = listOf(w);
   const shares = new Float32Array(count * names.length);
-  const waters = new Float32Array(count);
   const slope = new Float32Array(count);
   const soilArr = new Float32Array(count);
   const biome = new Uint8Array(count);
@@ -107,9 +108,11 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const waterDepthM = isWet ? new Float32Array(count) : undefined;
   const riverFlowM3S = isWet && globe!.rivers.length > 0 ? new Float32Array(count) : undefined;
   const ice = hasIce ? new Float32Array(count) : undefined;
+
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
+  const alb = w.made?.colour ? new Float64Array(Math.max(1, names.length - 1)) : undefined;
   let lowM = Infinity, highM = -Infinity;
-  gatherFor(w, face, level, i * CELLS - 1, j * CELLS - 1, CELLS + 2);
+
   for (let y = 0, n = 0; y <= side; y++) for (let x = 0; x <= side; x++, n++) {
     const a = i * CELLS + x * CELLS / side, b = j * CELLS + y * CELLS / side;
     const up = direction(face, nodeAt(level, a), nodeAt(level, b));
@@ -120,15 +123,51 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     slope[n] = tan;
     lowM = Math.min(lowM, h);
     highM = Math.max(highM, h);
-    let T: number, R = 0, wood = 0, grass = 0, lavaShare = 0, wDepth = 0;
+
+    let T = 215, R = 0, wood = 0, grass = 0, lavaShare = 0, wDepth = 0;
     let ch: Float64Array | undefined;
     let chOff = 0;
 
     if (w.made) {
-      ({ warmthK: T, lavaShare, ch, chOff } = madeMatter(w, w.made, page, up, h, tan, texel, names, soil));
+      if (w.made.colour && 'c' in page && !painted(w.made)) {
+        const ms = page as MadeSheet;
+        ch = ms.c;
+        chOff = 4 * w.made.channels;
+        alb!.fill(0);
+        const dOld = onOld(up);
+        const g = w.made.colour.ground(scale(dOld, w.radiusM + h), dOld, h, tan, ch.subarray(chOff, chOff + w.made.channels), texel, alb!);
+        let dark = 1;
+        for (let q = 0; q < names.length - 1; q++) {
+          const v = Math.max(alb![q]!, 0) / BRIGHT;
+          soil.share[q] = v;
+          dark -= v;
+        }
+        soil.share[names.length - 1] = Math.max(dark, 0);
+        soil.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
+        T = madeWarmthK(w.made, dOld, ch, chOff);
+        if (isMadeLava) lavaShare = sat(ch[chOff + C.b]!);
+      } else {
+        const pWarm = (page as { warm?: Float32Array }).warm;
+        const pSent = (page as { sent?: Float32Array }).sent;
+        T = pWarm?.[4] ?? (isMadeLava ? 1200 : 200);
+        lavaShare = isMadeLava ? sat((T - 700) / 900) : 0;
+        soil.share.fill(0);
+        if (pSent) {
+          const r = sat(pSent[12]!), g = sat(pSent[13]!), bl = sat(pSent[14]!);
+          const sum = r + g + bl || 1;
+          soil.share[0] = (1 - lavaShare) * (r / sum);
+          if (names.length > 1) soil.share[1] = (1 - lavaShare) * (g / sum);
+          if (names.length > 2) soil.share[2] = (1 - lavaShare) * (bl / sum);
+          if (names.length > 3) soil.share[3] = lavaShare;
+        } else {
+          soil.share[0] = 1;
+        }
+        soil.loose = sat(1 - Math.min(1, tan));
+      }
+      shares.set(soil.share, n * names.length);
     } else {
       matter(w, up, page, 4, rise, texel, soil);
-      waters[n] = soil.water ?? 0;
+      shares.set(soil.share, n * names.length);
       if (living) {
         const climate = growing(living, up, page as LivingSheet, 4, rise, texel);
         T = climate.T;
@@ -138,9 +177,12 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
         if (rainMYear) rainMYear[n] = R;
         if (waterDepthM) waterDepthM[n] = wDepth = waterDepthAt(h, (page as LivingSheet).water[4]!);
         if (riverFlowM3S) riverFlowM3S[n] = riverFlowAt(globe!, w.radiusM, up);
-      } else T = dryRockWarmthK(up);
+      } else {
+        // source: radiative balance of dry cratered rock vs latitude
+        const cosLat = Math.sqrt(Math.max(0, 1 - up[2] * up[2]));
+        T = 150 + 100 * cosLat ** 0.5;
+      }
     }
-    shares.set(soil.share, n * names.length);
 
     warmthK[n] = T;
     soilArr[n] = soil.loose;
@@ -165,7 +207,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   }
 
   return {
-    heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
+    heightM, lowM, highM, names, shares, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount: crust.plates.length / 8 } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,
     waterDepthM, riverFlowM3S, ice, soil: soilArr, biome, life,

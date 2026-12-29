@@ -18,6 +18,7 @@ export const LIFE_LEVELS = ['None', 'Microbial', 'Grass', 'Forest'] as const;
 // source: Triple point of water 611.657 Pa
 const WATER_TRIPLE_PA = 611.657;
 
+/** Discharge (m³/s) of the nearest river reach within its valley influence at direction d, 0 if none. */
 export function riverFlowAt(globe: Globe, radiusM: number, d: V3): number {
   const R = globe.rivers, count = R.length / REACH;
   if (!count || !globe.list.length) return 0;
@@ -43,6 +44,7 @@ export function riverFlowAt(globe: Globe, radiusM: number, d: V3): number {
   return best;
 }
 
+/** Water depth (m) at a place on a wet world: ocean depth below sea level, or fresh water depth from LivingSheet.water. */
 export function waterDepthAt(h: number, freshCode: number): number {
   if (h < 0) return -h;
   if (freshCode <= 0.02) return 0;
@@ -50,6 +52,7 @@ export function waterDepthAt(h: number, freshCode: number): number {
   return DEEP_M * (2 * freshCode - 1) ** 2;
 }
 
+/** Surface temperature (K) for a made world (ice, moon, lava, rock) at direction d. */
 export function madeWarmthK(m: MadeWorld, d: V3, ch: ArrayLike<number>, offset: number): number {
   const k = sortOf(m.kind);
   if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: m.kind }).hot > 0) {
@@ -64,6 +67,7 @@ export function madeWarmthK(m: MadeWorld, d: V3, ch: ArrayLike<number>, offset: 
   return Math.max(20, meanK * (0.65 + 0.5 * cosLat ** 0.5));
 }
 
+/** Volcanic / internal heat flux (W/m²) on worlds that have volcanism, crusts, or shield volcanoes. */
 export function volcanicHeatAt(w: World, d: V3, ch?: ArrayLike<number>, offset = 0): number | undefined {
   if (w.living?.globe.crust) return readAt(w.living.globe.crust.heat, w.living.globe.crust.n, d);
   if (w.made) {
@@ -91,6 +95,7 @@ export function volcanicHeatAt(w: World, d: V3, ch?: ArrayLike<number>, offset =
   return undefined;
 }
 
+/** Crater exposure (per km² for craters > 1 km) on cratered worlds. */
 export function craterAgeAt(w: World, s: Sheet, i: number, ch?: ArrayLike<number>, offset = 0): number | undefined {
   if (w.living) return undefined;
   if (w.made) {
@@ -102,6 +107,7 @@ export function craterAgeAt(w: World, s: Sheet, i: number, ch?: ArrayLike<number
   return s.age[i]!;
 }
 
+/** Surface ice/snow cover share (0..1) on worlds that can hold ice or snow. */
 export function iceShareAt(w: World, soil: Matter, ch?: ArrayLike<number>, offset = 0): number | undefined {
   if (w.living) {
     const p = w.living.planet;
@@ -115,6 +121,7 @@ export function iceShareAt(w: World, soil: Matter, ch?: ArrayLike<number>, offse
   return undefined;
 }
 
+/** Categorical biome index into BIOMES. */
 export function biomeIndexAt(
   w: World, h: number, warmthK: number, waterDepthM: number, iceShare: number,
   wood: number, grass: number, loose: number, lavaShare = 0,
@@ -138,6 +145,7 @@ export function biomeIndexAt(
   return BIOMES.indexOf('Bare rock');
 }
 
+/** Categorical habitability index into LIFE_LEVELS (0 None, 1 Microbial, 2 Grass, 3 Forest). */
 export function lifeIndexAt(
   p: Planet | undefined, d: V3, warmthK: number, waterDepthM: number,
   rainMYr: number, wood: number, grass: number,

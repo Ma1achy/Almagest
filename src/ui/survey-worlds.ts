@@ -5,8 +5,8 @@ import { REACH, globe } from '../kinds/planet/living/globe';
 import { wet } from '../kinds/planet/living/record';
 import { makeSystem } from '../universe/systems/make';
 import { EARTH_KG, EARTH_M, SUN_KG, gravity, massOf, type Body, type Make, type StarSystem } from '../universe/systems/record';
-import { bodyFaults, type Finding } from './body-faults';
-import { testCondition } from './conditions';
+import { bodyFaults, type Finding } from './diagnosis';
+import { testCondition } from './inspect';
 import { usage, type Request } from './verbs.mjs';
 
 interface RangeStats { min: number; p50: number; max: number }
@@ -71,6 +71,7 @@ function checkAirRetention(s: StarSystem, b: Body): string | null {
 function checkRiversUphill(s: StarSystem, b: Body): { checked: boolean; uphill: number; worstRiseM: number } {
   const { planet } = surfaceOf(s, b);
   if (!planet || !wet(planet)) return { checked: false, uphill: 0, worstRiseM: 0 };
+  // Survey runs fast globe hydrology without the 7s tectonic WASM pass per world.
   const g = globe({ ...planet, tectonics: undefined }, b.radius);
   let uphill = 0, worstRiseM = 0;
   for (let o = 0; o < g.rivers.length; o += REACH) {

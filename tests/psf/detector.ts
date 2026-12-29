@@ -2,7 +2,7 @@ import detector from '../../src/engine/light/sky/detector.wgsl?raw';
 import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
 import { detectorUniforms } from '../../src/engine/camera/observe/detector';
 import type { OpticalGrid } from '../../src/engine/camera/observe/psf';
-import { REGISTERED_BANDS } from '../../src/makers/galaxy/bands.gen';
+import { REGISTERED_BANDS } from '../../src/engine/config';
 
 // Compile the native pixel integration and exposure path up to the mean
 // source charge. No well, brighter-fatter, random draws, ADC or sky pedestal.

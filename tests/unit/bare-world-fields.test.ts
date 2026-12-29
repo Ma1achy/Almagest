@@ -9,21 +9,9 @@ import { crustCause } from '../../src/kinds/planet/living/crust';
 import { WORLDS, type Planet } from '../../src/kinds/planet/living/record';
 import { sampleGasPatch, samplePatch, type Patch } from '../../src/kinds/planet/land/patch';
 import type { Land, World } from '../../src/kinds/planet/land/relief';
-import { drawCausePanel, formatCauseLines } from '../../src/session/bare/cause-panel';
-import { causeChainAt } from '../../src/session/bare/causes';
-import * as draw from '../../src/session/bare/field-draw';
-import { FieldPointer } from '../../src/session/bare/field-pointer';
-import { FieldScale } from '../../src/session/bare/field-scale';
-import { SIDE } from '../../src/session/bare/ground';
-import { faceOf } from '../../src/core/cube';
-import { defaultCamera } from '../../src/core/camera';
-import { fieldsWith, groundOfCell } from '../../src/engine/fields/near';
-import { causeLevel } from '../../src/kinds/planet/living/causes';
-import { growthOf } from '../../src/makers/flora/sites/grown';
-import { fieldOf, readField } from '../../src/search/fields';
-import { fieldPage } from '../../src/search/field-page';
-import { fieldSite, type FieldHost } from '../../src/search/field-site';
-import { sceneFrame } from '../../src/universe/scene-frames';
+import { causeChainAt, drawCausePanel, formatCauseLines } from '../../src/session/bare/causes';
+import { FlatFields, availableFields } from '../../src/session/bare/fields';
+import { SIDE, patchMesh } from '../../src/session/bare/ground';
 import { GLYPHS } from '../../src/ui/dots';
 import { makeSystem } from '../../src/universe/systems/make';
 import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem } from '../../src/universe/systems/record';
@@ -86,36 +74,6 @@ function findMatchingFaceEdges(side: number) {
 
 const FACE_EDGES = findMatchingFaceEdges(SIDE);
 
-const SOLID = ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.rain', 'ground.matter', 'ground.exposure',
-  'planet.plate', 'planet.plates', 'planet.age', 'ground.volcanicHeat', 'ground.water', 'ground.riverFlow', 'ground.ice',
-  'ground.loose', 'ground.biome', 'ground.life'];
-const GAS = ['planet.bands', 'planet.gasWind', 'planet.gasWarmth', 'planet.cloudHeight'];
-
-/** What the register asks of a host, for a body that is in no catalogue. */
-function hostOf(system: StarSystem, body: Body, world?: World, planet?: Planet, land?: Land): FieldHost {
-  const ground = (dir: V3, level = causeLevel(body.radius)) => {
-    const { face, u, v } = faceOf(dir), side = 2 ** level, cell = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
-    const made = groundOfCell(land, body.radius, { frame: body.id, level, at: [face, cell(u), cell(v)] });
-    return { fields: fieldsWith([], made), point: { body: body.id, radiusM: body.radius, dir } };
-  };
-  return {
-    address: { seed: 1, ticks: '0' }, system: () => system, body: () => body, world: () => world, living: () => world?.living,
-    climate: () => world?.living?.globe.seasonal,
-    planet: () => planet, land: () => land, plants: () => world?.living?.grown ? growthOf(world.living) : undefined,
-    disc: () => undefined, ground,
-  } as unknown as FieldHost;
-}
-
-/** One field on the six faces of a ball, drawn as the views draw it. */
-function drawn(host: FieldHost, id: string, depthBar?: number) {
-  const pages = [0, 1, 2, 3, 4, 5].map(face => fieldPage(host, id, { side: SIDE + 1, face, centre: { depthBar } }));
-  const scale = new FieldScale(), scene = new FlatScene(GLYPHS), frame = scene.space(sceneFrame(1));
-  const pointer = new FieldPointer(defaultCamera(640, 480), { scene: sceneFrame(1), known: [] } as never, 0n);
-  for (const page of pages) scale.add(page);
-  for (const page of pages) draw.face({ scene, frame, centre: [0, 0, 0], scale, pointer, name: id, unit: fieldOf(id).unit }, page, 1, 0);
-  return { pages, scale, scene };
-}
-
 function fixtureWorlds(): { system: StarSystem; bodies: Record<string, Body> } {
   const base = makeSystem({ seed: 11, mass: 1, age: 4.6, metals: 0 });
   const sun = base.bodies.find(b => b.kind === 'star')!;
@@ -134,7 +92,7 @@ function fixtureWorlds(): { system: StarSystem; bodies: Record<string, Body> } {
   return { system: { ...base, bodies: [sun, ...Object.values(bodies)] }, bodies };
 }
 
-describe('all world kinds through the one register and patch sampler', () => {
+describe('all world kinds through the one field list and patch sampler', () => {
   const { system, bodies } = fixtureWorlds();
   let crustedWorld: World;
   let crustedPlanet: Planet;
@@ -147,16 +105,46 @@ describe('all world kinds through the one register and patch sampler', () => {
   }, 120000);
 
   it('produces order-independent, seam-free patches across all 6 faces, levels, and poles for solid worlds', () => {
-    const solidCases: { name: string; world: World; body: Body; has: string[]; lacks: string[] }[] = [
-      { name: 'crusted ocean world', world: crustedWorld, body: bodies.sea!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.rain', 'planet.plate', 'planet.plates', 'planet.age', 'ground.volcanicHeat', 'ground.water', 'ground.riverFlow', 'ground.ice'], lacks: ['ground.exposure'] },
-      { name: 'dry rock', world: worldFor(surfaceOf(system, bodies.dry!).land!, bodies.dry!.radius), body: bodies.dry!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow', 'planet.age'] },
-      { name: 'airless moon', world: worldFor(surfaceOf(system, bodies.moon!).land!, bodies.moon!.radius), body: bodies.moon!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'ice world', world: worldFor(surfaceOf(system, bodies.ice!).land!, bodies.ice!.radius), body: bodies.ice!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure', 'ground.ice'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'cloud/lava world', world: worldFor(surfaceOf(system, bodies.cloud!).land!, bodies.cloud!.radius), body: bodies.cloud!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.volcanicHeat'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'soot comet', world: worldFor(surfaceOf(system, bodies.soot!).land!, bodies.soot!.radius), body: bodies.soot!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
+    const solidCases: { name: string; world: World; expectFields: string[]; forbidFields: string[] }[] = [
+      {
+        name: 'crusted ocean world',
+        world: crustedWorld,
+        expectFields: ['height', 'slope', 'warmth', 'rain', 'matter', 'plates', 'plateMotion', 'floorAge', 'volcanicHeat', 'waterDepth', 'riverFlow', 'ice', 'soil', 'biome', 'life'],
+        forbidFields: ['craterAge', 'bands', 'wind', 'cloudHeight'],
+      },
+      {
+        name: 'dry rock',
+        world: worldFor(surfaceOf(system, bodies.dry!).land!, bodies.dry!.radius),
+        expectFields: ['height', 'slope', 'warmth', 'matter', 'craterAge', 'soil', 'biome', 'life'],
+        forbidFields: ['rain', 'plates', 'plateMotion', 'floorAge', 'waterDepth', 'riverFlow', 'bands', 'wind', 'cloudHeight'],
+      },
+      {
+        name: 'airless moon',
+        world: worldFor(surfaceOf(system, bodies.moon!).land!, bodies.moon!.radius),
+        expectFields: ['height', 'slope', 'warmth', 'matter', 'craterAge', 'soil', 'biome', 'life'],
+        forbidFields: ['rain', 'plates', 'waterDepth', 'riverFlow', 'bands', 'wind', 'cloudHeight'],
+      },
+      {
+        name: 'ice world',
+        world: worldFor(surfaceOf(system, bodies.ice!).land!, bodies.ice!.radius),
+        expectFields: ['height', 'slope', 'warmth', 'matter', 'craterAge', 'ice', 'soil', 'biome', 'life'],
+        forbidFields: ['rain', 'plates', 'waterDepth', 'riverFlow', 'bands', 'wind', 'cloudHeight'],
+      },
+      {
+        name: 'cloud/lava world',
+        world: worldFor(surfaceOf(system, bodies.cloud!).land!, bodies.cloud!.radius),
+        expectFields: ['height', 'slope', 'warmth', 'matter', 'volcanicHeat', 'soil', 'biome', 'life'],
+        forbidFields: ['rain', 'plates', 'waterDepth', 'riverFlow', 'bands', 'wind', 'cloudHeight'],
+      },
+      {
+        name: 'soot comet',
+        world: worldFor(surfaceOf(system, bodies.soot!).land!, bodies.soot!.radius),
+        expectFields: ['height', 'slope', 'warmth', 'matter', 'craterAge', 'soil', 'biome', 'life'],
+        forbidFields: ['rain', 'plates', 'waterDepth', 'riverFlow', 'bands', 'wind', 'cloudHeight'],
+      },
     ];
 
-    for (const { name, world, body, has, lacks } of solidCases) {
+    for (const { name, world, expectFields, forbidFields } of solidCases) {
       // 1. Order independence across faces
       const forward = [0, 1, 2, 3, 4, 5].map(face => samplePatch(world, { face, level: 0, i: 0, j: 0 }, SIDE));
       const reverse = [5, 4, 3, 2, 1, 0].map(face => samplePatch(world, { face, level: 0, i: 0, j: 0 }, SIDE)).reverse();
@@ -175,23 +163,10 @@ describe('all world kinds through the one register and patch sampler', () => {
         for (let i = 0; i < p.heightM.length; i++) expect(world.radiusM + p.heightM[i]!, `${name} positive radius`).toBeGreaterThan(0);
       }
 
-      // 2. The register has a value where the world has one, and none where it has not; on ground, the patches' own.
-      const land = world.living ? { seed: crustedPlanet.seed, gravity: crustedPlanet.gravity, oldestGyr: 3.9, close: true, planet: crustedPlanet } : surfaceOf(system, body).land!;
-      const host = hostOf(system, { ...body, radius: world.radiusM }, world, world.living?.planet, land);
-      const at = [0, 1, 2, 3, 4, 5].flatMap(face => [0, 1, 2, 3, 4].map(k => fieldSite(host, { dir: direction(face, k / 3 - .6, .7 - k / 2.9), groundLevel: 0 })));
-      const valued = (id: string) => at.some(site => readField(fieldOf(id), site) !== null);
-      for (const id of has) expect(valued(id), `${name} ${id}`).toBe(true);
-      for (const id of [...lacks, ...GAS]) expect(valued(id), `${name} ${id}`).toBe(false);
-      for (let n = 1; n < SIDE; n++) {
-        const site = fieldSite(host, { dir: direction(0, nodeAt(0, n * CELLS / SIDE), nodeAt(0, n * CELLS / SIDE)), groundLevel: 0 });
-        const i = n * (SIDE + 1) + n, p = forward[0]!;
-        expect(readField(fieldOf('ground.surfaceWarmth'), site) as number, `${name} warmth at a node`).toBeCloseTo(p.warmthK![i]!, 3);
-        expect(readField(fieldOf('ground.loose'), site) as number, `${name} loose at a node`).toBeCloseTo(p.soil![i]!, 3);
-        // The patches hand the law of what lies there their own spacing, the register the level's: the names agree, not always the largest.
-        const mix = fieldOf('ground.matter').mix!(site)!;
-        expect(mix.names).toEqual(p.names);
-        expect(mix.names).toContain(readField(fieldOf('ground.matter'), site));
-      }
+      // 2. Availability filtering: fields without values on this world are not offered
+      const offered = availableFields(forward).map(f => f.view);
+      for (const req of expectFields) expect(offered, `${name} should offer ${req}`).toContain(req);
+      for (const bad of forbidFields) expect(offered, `${name} should NOT offer ${bad}`).not.toContain(bad);
 
       // 3. No seam between the 6 faces
       for (const e of FACE_EDGES) {
@@ -228,16 +203,18 @@ describe('all world kinds through the one register and patch sampler', () => {
         expect(Number.isFinite(p.warmthK![mid]!)).toBe(true);
       }
 
-      // 6. A ball's own field carries its range, a kind its names, a plate the way it moves.
-      if (world.living) {
-        const plates = drawn(host, 'planet.plate'), speed = drawn(host, 'planet.plates');
-        expect(plates.scale.labels.length, 'a colour a plate').toBeGreaterThan(1);
-        expect(speed.scale.high).toBeGreaterThan(speed.scale.low);
-        for (const { scale, scene } of [plates, speed]) {
-          expect(scale.fastest).toBeGreaterThan(0);
-          expect(scene.lines.count).toBeGreaterThan(6);
+      // 6. FlatFields renders with unit, range, and legend for every offered field
+      for (const view of offered) {
+        const scene = new FlatScene(GLYPHS);
+        const fields = new FlatFields();
+        const squares = new Float64Array(SIDE * SIDE).fill(100);
+        for (let face = 0; face < 6; face++) {
+          const pts = patchMesh(world.radiusM, { ball: 0, face, level: 0, i: 0, j: 0 }, forward[face]!);
+          fields.add(0, pts, 0, forward[face]!, squares);
         }
-        expect(drawn(host, 'planet.age').scene.lines.count).toBe(0);
+        fields.draw(scene, view);
+        expect(fields.key.length, `${name} ${view} legend`).toBeGreaterThan(0);
+        expect(scene.patches.count, `${name} ${view} patches`).toBeGreaterThan(0);
       }
     }
   }, 60000);
@@ -259,11 +236,9 @@ describe('all world kinds through the one register and patch sampler', () => {
       expect(deep[0]!.warmthK![0]!).toBeGreaterThan(shallow[0]!.warmthK![0]! * 1.5);
       expect(deep[0]!.cloudHeightKm![0]!).toBeGreaterThan(shallow[0]!.cloudHeightKm![0]!);
 
-      // Only the gas fields have values
-      const host = hostOf(system, b, undefined, planet);
-      const site = fieldSite(host, { dir: direction(0, .2, .3), depthBar: 10, groundLevel: 0 });
-      for (const id of GAS) expect(readField(fieldOf(id), site), id).not.toBeNull();
-      for (const id of SOLID) expect(readField(fieldOf(id), site), id).toBeNull();
+      // Only gas fields are offered
+      const offered = availableFields(deep).map(f => f.view);
+      expect(offered).toEqual(['bands', 'wind', 'gasWarmth', 'cloudHeight']);
 
       // Zero seam across all 6 faces
       for (const e of FACE_EDGES) {
@@ -298,15 +273,20 @@ describe('all world kinds through the one register and patch sampler', () => {
         }
       }
 
-      // The register's pages say the pressure they were read at, and draw the winds as lines.
-      for (const id of GAS) {
-        const { pages, scale, scene } = drawn(host, id, 10);
-        expect(scale.depthBar).toBe(10);
-        expect(pages[0]!.depthBar).toBe(10);
+      // FlatFields renders with depth in legend and wind motion lines
+      for (const view of offered) {
+        const scene = new FlatScene(GLYPHS);
+        const fields = new FlatFields();
+        const squares = new Float64Array(SIDE * SIDE).fill(100);
+        for (let face = 0; face < 6; face++) {
+          const pts = patchMesh(b.radius, { ball: 0, face, level: 0, i: 0, j: 0 }, deep[face]!);
+          fields.add(0, pts, 0, deep[face]!, squares);
+        }
+        fields.draw(scene, view);
+        expect(fields.key.some(k => k.label.includes('10 bar'))).toBe(true);
         expect(scene.patches.count).toBeGreaterThan(0);
-        expect(scene.lines.count > 0, id).toBe(id === 'planet.gasWind');
+        if (view === 'wind') expect(scene.lines.count).toBeGreaterThan(6 * SIDE * 4);
       }
-      expect(drawn(host, 'planet.gasWarmth', 10).scale.low).toBeGreaterThan(drawn(host, 'planet.gasWarmth', .2).scale.high);
     }
   });
 

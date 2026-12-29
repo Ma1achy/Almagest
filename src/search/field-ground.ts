@@ -1,14 +1,15 @@
 import { crustFields } from './field-crust';
 import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../core/cube';
-import { len } from '../makers/land/noise';
+import { len, sat, scale } from '../makers/land/noise';
+import { C } from '../makers/land/planet-surfaces/height.ts';
 import { STEFAN } from '../universe/systems/record';
 import { density } from '../kinds/planet/land/craters';
-import { dryRockWarmthK, madeMatter } from '../kinds/planet/land/made-matter';
+import { BRIGHT, onOld, painted, sortOf, type MadeSheet } from '../kinds/planet/land/made';
 import { steep } from '../kinds/planet/land/page';
 import { listOf, matter, sheet, type Matter } from '../kinds/planet/land/relief';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
-  riverFlowAt, volcanicHeatAt, waterDepthAt,
+  madeWarmthK, riverFlowAt, volcanicHeatAt, waterDepthAt,
 } from '../kinds/planet/land/surface-fields';
 import { growing, LIVE, type LivingSheet } from '../kinds/planet/living/relief';
 import { wet } from '../kinds/planet/living/record';
@@ -25,7 +26,7 @@ const at = (s: FieldSite) => s.ground(s.point.dir!, s.point.groundLevel);
 type Material = Matter & {
   exposure?: number; fresh?: number; held?: number;
   slope: number; surfaceK: number; riverFlow?: number; volcanicHeat?: number;
-  ice?: number; biome: string; life: string; waterDepth?: number; rain?: number; names: readonly string[];
+  ice?: number; biome: string; life: string; waterDepth?: number;
 };
 const made = new WeakMap<FieldSite, Material>();
 function material(s: FieldSite) {
@@ -42,28 +43,45 @@ function material(s: FieldSite) {
   const names = listOf(w);
   const result: Material = {
     share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0],
-    slope: tan, surfaceK: 215, biome: 'Bare rock', life: 'None', names,
+    slope: tan, surfaceK: 215, biome: 'Bare rock', life: 'None',
   };
   let T = 215, R = 0, wood = 0, grass = 0, lavaShare = 0, wDepth = 0;
   let ch: Float64Array | undefined, chOff = 0;
   if (w.made) {
-    const made = madeMatter(w, w.made, page, d, h, tan, texel, names, result);
-    ({ warmthK: T, lavaShare, ch, chOff } = made);
+    const isMadeLava = ['lava', 'io', 'magma'].includes(String(sortOf(w.made.kind)));
+    if (w.made.colour && 'c' in page && !painted(w.made)) {
+      const ms = page as MadeSheet;
+      ch = ms.c; chOff = 4 * w.made.channels;
+      const alb = new Float64Array(Math.max(1, names.length - 1)), dOld = onOld(d);
+      const g = w.made.colour.ground(scale(dOld, w.radiusM + h), dOld, h, tan, ch.subarray(chOff, chOff + w.made.channels), texel, alb);
+      let dark = 1;
+      for (let q = 0; q < names.length - 1; q++) { const val = Math.max(alb[q]!, 0) / BRIGHT; result.share[q] = val; dark -= val; }
+      result.share[names.length - 1] = Math.max(dark, 0);
+      result.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
+      T = madeWarmthK(w.made, dOld, ch, chOff);
+      if (isMadeLava) lavaShare = sat(ch[chOff + C.b]!);
+    } else {
+      const pWarm = (page as { warm?: Float32Array }).warm;
+      T = pWarm?.[4] ?? (isMadeLava ? 1200 : 200);
+      lavaShare = isMadeLava ? sat((T - 700) / 900) : 0;
+      result.share[0] = 1;
+      result.loose = sat(1 - Math.min(1, tan));
+    }
     result.exposure = craterAgeAt(w, page, 4, ch, chOff);
-    result.volcanicHeat = volcanicHeatAt(w, d, ch, chOff) ?? (made.lava ? STEFAN * T ** 4 : undefined);
+    result.volcanicHeat = volcanicHeatAt(w, d, ch, chOff) ?? (isMadeLava ? STEFAN * T ** 4 : undefined);
   } else {
     matter(w, d, page, 4, rise, texel, result);
     if (!w.living) {
       result.exposure = page.age[4]!;
       result.fresh = page.fresh[4]!;
       result.held = page.held[4]!;
-      T = dryRockWarmthK(d);
+      const cosLat = Math.sqrt(Math.max(0, 1 - d[2] * d[2]));
+      T = 150 + 100 * cosLat ** 0.5;
       result.volcanicHeat = volcanicHeatAt(w, d);
     } else {
       const climate = growing(w.living, d, page as LivingSheet, 4, rise, texel);
       T = climate.T; R = climate.R; wood = climate.wood; grass = climate.grass;
       if (wet(w.living.planet)) {
-        result.rain = R;
         wDepth = result.waterDepth = waterDepthAt(h, (page as LivingSheet).water[4]!);
         if (w.living.globe.rivers.length > 0) result.riverFlow = riverFlowAt(w.living.globe, w.radiusM, d);
       }
@@ -107,11 +125,6 @@ export const groundFields = [
   ...['over 2 m', '0.5–2 m', '0.125–0.5 m', 'under 0.125 m'].map((width, i) =>
     node('generation', 'grain' + i, 'Loose pieces ' + width, 'cover', s => material(s)?.cover[i], [], share)),
   node('physics', 'surfaceWarmth', 'Surface temperature', 'K', s => material(s)?.surfaceK, ['planet.mean']),
-  node('physics', 'rain', 'Rain on the ground', 'm/yr', s => material(s)?.rain, ['planet.rain'], log),
-  { ...node('chemistry', 'matter', 'Surface materials', 'share', s => {
-    const m = material(s);
-    return m && m.names[m.share.reduce((best, x, i) => x > m.share[best]! ? i : best, 0)];
-  }), mix: (s: FieldSite) => material(s) },
   node('physics', 'riverFlow', 'River discharge', 'm³/s', s => material(s)?.riverFlow, ['ground.water'], log),
   node('physics', 'volcanicHeat', 'Volcanic heat flux', 'W/m²', s => material(s)?.volcanicHeat, ['planet.gravity'], log),
   node('physics', 'ice', 'Surface ice and snow', 'share', s => material(s)?.ice, ['ground.surfaceWarmth'], share),
@@ -127,5 +140,8 @@ export const groundFields = [
   roots('generation', 'snow', 'Snow cover', 'share', s => s.forest()?.here.snow, ['ground.warmth', 'ground.slope'], share),
   roots('generation', 'whole', 'Unbroken wood and daylight', 'weight', s => s.forest()?.here.whole, [], share),
   ...crustFields,
+  ...missing('ground', 'ground', 'chemistry', 'Weathered soil has no local balance yet', {
+    elements: 'Soil elements',
+  }),
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
 ];

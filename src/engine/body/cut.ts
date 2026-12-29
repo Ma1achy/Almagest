@@ -2,7 +2,7 @@
  * Parts whose text stands among another's: where a scene has none of what they draw, their few entries are left empty, so that the graphics driver has nothing of them to compile. Such a part has no
  * text of its own, only its name in the set. Nothing in the picture changes by it: without a ball of gas, a tilted ring or a body of mist these functions are never reached, or give nothing.
  */
-import type { PartLayer, TracePart } from './trace-part.gpu';
+import type { PartLayer, TracePart } from './parts';
 import type { BodyScene } from './scene';
 
 const EMPTY: Readonly<Record<string, Readonly<Record<string, string>>>> = {

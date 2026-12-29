@@ -97,7 +97,7 @@ export function atAge(c: Crust, d: V3, ago: number): { plate: number; h: number 
   for (let q = 0; q < a.turn.length / 9; q++) {
     const A = a.turn, B = b.turn, o = 9 * q, D = [0, 1, 2].flatMap(i => [0, 1, 2].map(j => B[o + 3 * i]! * A[o + 3 * j]! + B[o + 3 * i + 1]! * A[o + 3 * j + 1]! + B[o + 3 * i + 2]! * A[o + 3 * j + 2]!)), x = [D[7]! - D[5]!, D[2]! - D[6]!, D[3]! - D[1]!], l = Math.hypot(x[0]!, x[1]!, x[2]!), angle = Math.atan2(l, D[0]! + D[4]! + D[8]! - 1);
     const t = angle > .6 ? 0 : -angle * s, u = l > 1e-9 ? x.map(v => v / l) : [0, 0, 1], C = Math.cos(t), S = Math.sin(t), f = (u[0]! * d[0] + u[1]! * d[1] + u[2]! * d[2]) * (1 - C), w = [u[1]! * d[2] - u[2]! * d[1], u[2]! * d[0] - u[0]! * d[2], u[0]! * d[1] - u[1]! * d[0]];
-    const turned = (v: 0 | 1 | 2) => d[v] * C + w[v]! * S + u[v]! * f, i = plateNode(n, [turned(0), turned(1), turned(2)]); if (a.plate[i] !== q) continue;
+    const i = plateNode(n, [0, 1, 2].map(v => d[v]! * C + w[v]! * S + u[v]! * f) as unknown as V3); if (a.plate[i] !== q) continue;
     const h = a.h[i]! - (a.sea + (b.sea - a.sea) * s); if (h > best.h) best = { plate: q, h };
   }
   if (best.plate < 0) { const i = plateNode(n, d); best = { plate: b.plate[i]!, h: b.h[i]! - b.sea }; }
