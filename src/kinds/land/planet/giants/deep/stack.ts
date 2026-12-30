@@ -1,10 +1,11 @@
 import * as det from '../../../../../core/math/det';
 import { interp } from '../../../../../core/math/table';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
+import { giantWarmthAtBar } from '../../../../../makers/land/weather/giant-mean';
 import { cloudDecks, JUPITER_METALS, type GiantCloudDeck } from '../../../../../makers/land/weather/giant-decks';
 import type { Falling } from '../fall/fall';
 import { airOf } from '../fall/air';
-import { densityAt, warmthAtBar } from '../fall/column';
+import { densityAt } from '../fall/column';
 
 export interface Stack {
   readonly decks: readonly GiantCloudDeck[];
@@ -19,7 +20,7 @@ const PER_DECADE = 40, HIGHEST_DECADE = -5, DEEPEST_DECADE = 7;
 
 export function stackAt({ record, world, profile }: Falling, direction: Vector3): Stack {
   const air = airOf(world), bars: number[] = [], heights: number[] = [];
-  const warmth = (bar: number) => warmthAtBar(record, air, direction, bar);
+  const warmth = (bar: number) => giantWarmthAtBar(record, air, direction, bar);
   const rise = (from: number, step: number) => {
     const mid = det.pow10(from + step / 2);
     // source: hydrostatic balance, dz = -dP / (rho g), with dP = P ln 10 dlog10 P.

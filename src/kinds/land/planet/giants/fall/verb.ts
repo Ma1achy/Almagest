@@ -9,7 +9,7 @@ import type { AnswerFault, Take } from '../../../../../universe/address/faces';
 import type { Moment } from '../../../../../universe/time/clock';
 import { weatherWorldFromPlanet } from '../../living/air/weather-climate';
 import { giantMedium, giantPlaceAt } from '../deep/medium';
-import { kindOf, mapSoon } from '../look';
+import { kindOf, mapOwn } from '../look';
 import { KINDS, type KindName } from '../kinds';
 import { giantRecordOf } from '../profile';
 import { descent, PROBE } from './descent';
@@ -55,7 +55,7 @@ export async function fallAsked(asked: Asked): Promise<Result<object, AskedFault
   const direction = directionOf(latitude, longitude);
   const decks = decksAt(falling.value, direction, asked.moment);
   if (bar !== undefined) {
-    const map = await mapSoon(falling.value.kind, falling.value.world.radiusM);
+    const map = await mapOwn(falling.value.kind, falling.value.world.radiusM);
     if (!map.ok) return failed({ kind: 'part-not-in-yet', what: 'the weather map of this giant: ' + map.error.message });
     const at = fallSampleAt(falling.value, direction, bar, asked.moment);
     const place = giantPlaceAt({ falling: falling.value, map: map.value, kind: KINDS[falling.value.kind] }, direction, FOOTPRINT_M, asked.moment);

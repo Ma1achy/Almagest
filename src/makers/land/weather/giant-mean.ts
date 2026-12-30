@@ -1,3 +1,4 @@
+import * as det from '../../../core/math/det';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { interp } from '../../../core/math/table';
 import { clamp, noise, sat } from '../terrain/noise';
@@ -78,3 +79,7 @@ export function giantMeanAt(record: GiantRecord, air: GiantAir, d: Vector3, dept
   const windVecMS: Vector3 = across > 1e-6 ? [-d[1] / across * windEastMS, d[0] / across * windEastMS, 0] : [0, 0, 0];
   return { depthBar: pressureBar, bands, windEastMS, windVecMS, warmthK, cloudHeightKm, deckBar };
 }
+
+// source: the mean weather ends at its deepest bar; under it the dry adiabat goes on.
+export const giantWarmthAtBar = (record: GiantRecord, air: GiantAir, d: Vector3, bar: number): number =>
+  giantMeanAt(record, air, d, Math.min(bar, MAX_DEPTH_BAR)).warmthK * det.pow(Math.max(bar / MAX_DEPTH_BAR, 1), KAPPA);

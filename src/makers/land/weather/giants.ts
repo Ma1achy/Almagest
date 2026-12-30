@@ -2,7 +2,7 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { interp } from '../../../core/math/table';
 import * as det from '../../../core/math/det';
 import { phase, rate, steps, window, type Moment } from '../../../universe/time/clock';
-import { clampDepthBar, giantMeanAt, giantScaleHeightM, jetByDepth, type GiantAir } from './giant-mean';
+import { clampDepthBar, giantMeanAt, giantScaleHeightM, giantWarmthAtBar, jetByDepth, type GiantAir } from './giant-mean';
 import {
   advectedSpherePatch,
   clamp01,
@@ -191,7 +191,7 @@ export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vec
 
   const temperatureK = Math.max(25, mean.warmthK + 2.5 * eddyVal);
   const cover = clamp01(mean.bands + vortexCloudBoost + 0.14 * eddyVal + 0.5 * activeStormCover);
-  const cloudDecksHere = cloudDecks(air, { metals: giant.metals ?? JUPITER_METALS }, at => giantMeanAt(giant, air, dir, at).warmthK, at => -scaleM * det.log(at), cover, activeStormCover);
+  const cloudDecksHere = cloudDecks(air, { metals: giant.metals ?? JUPITER_METALS }, at => giantWarmthAtBar(giant, air, dir, at), at => -scaleM * det.log(at), cover, activeStormCover);
 
   const totalCloud = clamp01(mean.bands + vortexCloudBoost + 0.12 * eddyVal + 0.45 * activeStormCover);
   const dominantCloudKind = activeStormCover > 0.35
