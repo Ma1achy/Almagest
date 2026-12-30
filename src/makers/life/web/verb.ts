@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { AnswerFault, Spot, Take } from '../../../universe/address/faces';
+import type { AnswerFault, Spot } from '../../../universe/address/faces';
+import type { Question } from '../../../universe/address/question';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
-import type { Moment } from '../../../universe/time/clock';
 import { swingsOf } from '../biospheres/habitat/swings';
 import type { PlaceWeb } from '../biospheres/web';
 import { dealingsOf } from './dealings';
@@ -9,14 +9,7 @@ import { balances, roundsOf } from './rounds';
 import { sicknessIn } from './sickness';
 import { wanderingAcross } from './wandering';
 
-export interface Asked {
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly seed: number;
-  readonly moment: Moment;
-  readonly address: string | null;
-  readonly take: Take;
-}
+export type Asked = Omit<Question, 'how'>;
 type VerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 const usage = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say } as const);
 

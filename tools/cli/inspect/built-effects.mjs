@@ -19,6 +19,12 @@ export const builtEffects = {
     ['mill', 'workshop'].includes(s.use) && Array.isArray(s.direction) && s.direction.length === 3 &&
     s.direction.every(finite) && finite(s.heightM) && typeof s.built === 'string' && /^-?\d+$/.test(s.built) &&
     s.why) && d.length + ' dated machine sites',
+  dwellers: d => !!d?.address && !!d.town && count(d.number) && finite(d.ageYears) && d.ageYears >= 0 && ['female', 'male'].includes(d.sex) &&
+    count(d.home) && Array.isArray(d.kin) && d.kin.every(count) && !!d.role && !!d.dress && Array.isArray(d.tools) && !!d.doing &&
+    d.atM?.length === 2 && d.atM.every(finite) && d.role + ' of ' + Math.round(d.ageYears) + ' years, at ' + d.doing,
+  goods: (d, c) => !!d?.address && d.address === c.args?.[c.args.indexOf('--address') + 1] && positive(d.heads) && positive(d.towns) &&
+    Object.values(d.madeKgDay ?? {}).some(positive) && [d.madeKgDay, d.usedKgDay, d.consumedKgDay, d.drawnKgDay].every(kg => Object.values(kg).every(x => finite(x) && x >= 0)) &&
+    positive(d.massBalance?.inKg) && Math.abs(d.massBalance.outKg / d.massBalance.inKg - 1) < 1e-4 && d.heads + ' heads, as much matter out as in',
   settlements: d => d?.action === 'sites' && d.data?.regionAddress && count(d.data.totalPopulationCount) &&
     Array.isArray(d.data.sites) && d.data.sites.every(s => s.address && count(s.populationCount) && s.why) &&
     d.data.sites.length + ' settlement sites',

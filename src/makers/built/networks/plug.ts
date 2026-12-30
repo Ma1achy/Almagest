@@ -11,7 +11,7 @@ export default {
     name: 'infrastructure', calculates: true, words: 'summary|net [KIND]|trace NODE|cut LINK [LINK...]|close LINK|years|slots|why|trade RATION',
     inputs: 'action input?:string', actions: { summary: [0, 0], net: [0, 1], trace: [1, 1], cut: [1], close: [1, 1], years: [0, 0], slots: [0, 0], why: [0, 0], trade: [1, 1] },
     help: 'Read water, power and other networks at the date of the visit, inspect a cut, or close one link on this visit. Trade uses a ration in kilograms per person per day.',
-    flags: { address: 'body address', scope: 'network scope address' }, example: 'infrastructure summary',
+    flags: { address: 'body address', scope: 'network scope address' }, needs: 'peoples in this universe (open --change peoples=1)', example: 'infrastructure summary --address 10/35/-9/-16/0>9/0/1/1/69>A1',
     answer: ask => import('../../../engine/simulate/networks/asked').then(m => m.infrastructureAsked(ask)),
   }],
   gives: { networks: {

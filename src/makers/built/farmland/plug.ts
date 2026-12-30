@@ -18,7 +18,7 @@ export default {
     inputs: 'action address?:string mover?:string',
     actions: { summary: [0, 0], fields: [1, 1], crop: [1, 1], food: [1, 1], access: [2, 2], water: [1, 1], why: [1, 1], proof: [1, 1] },
     help: 'Read fields in square metres, crop seasons, food stores in grams, routes and water in litres per second, or compare a region through time.',
-    flags: { address: 'world address' }, example: 'farmland summary',
+    flags: { address: 'world address' }, needs: 'peoples in this universe (open --change peoples=1)', example: 'farmland summary --address 10/35/-9/-16/0>9/0/1/1/69>A1',
     answer: ask => import('../../../engine/simulate/farmland/asked').then(module => module.farmlandAsked(ask)),
   }],
   doctor: (ask, take) => import('../../../engine/simulate/farmland/asked').then(module => module.farmlandDoctor(ask, take)),

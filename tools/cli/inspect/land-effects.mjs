@@ -1,6 +1,23 @@
 import { count, finite, positive, ticks } from './effect-numbers.mjs';
 
+const share = x => finite(x) && x >= 0 && x <= 1;
+const NEEDS = ['solvent', 'energy', 'stuff', 'time'];
+
 export const landEffects = {
+  'air-ray': (d, c) => !!d?.address && d.address === c.args?.[0] && d.heightM === 50 && d.cellM === 500 && ticks(d.momentTicks) &&
+    d.bandsUm?.length > 0 && [d.radianceWm2SrUm, d.transmission].every(row => row?.length === d.bandsUm.length) &&
+    d.radianceWm2SrUm.some(positive) && d.radianceWm2SrUm.every(x => finite(x) && x >= 0) && d.transmission.every(share) &&
+    positive(d.pressurePa) && d.why?.length > 0 && d.bandsUm.length + ' bands of sky under ' + Math.round(d.pressurePa) + ' Pa',
+  elsewhere: (d, c) => Array.isArray(d) && d.length === Number(c.args?.[1]) && d.every(({ kind, seed, verdict }) => kind && count(seed) &&
+    verdict?.outcome && verdict.why && verdict.tried?.length > 0 && verdict.tried.every(({ chem, needs, could }) => chem &&
+      NEEDS.every(of => needs.some(need => need.of === of && need.why)) && could === needs.every(need => need.met))) &&
+    d.length + ' places judged by solvent, energy, stuff and time',
+  rounds: d => d?.dealings?.length > 0 && d.dealings.every(deal => deal.kind && deal.fromId && deal.toId && share(deal.share) && deal.why) &&
+    Array.isArray(d.burdens) && d.burdens.every(b => b.hostId && [b.takenGM2Yr, b.grownGM2Yr, b.breathedGM2Yr].every(x => finite(x) && x >= 0)) &&
+    Array.isArray(d.byWind) && d.dealings.length + ' dealings between kinds',
+  tree: (d, c) => d?.ageGyr === Number(c.args?.[1]) && d.changes?.some(change => change.kind === 'light' && change.factor === 0.9 && change.sinceGyr === 4.2) &&
+    d.steps?.length > 0 && d.steps.every(step => step.of && step.what && step.why && step.before !== step.after) &&
+    d.steps[0].of === 'star' && d.steps.length + ' steps from less light to living kinds',
   atlas: d => d?.world === 'ambry' && !!d.name && positive(d.land?.radiusM) && positive(d.land.gravityMS2) &&
     positive(d.land.warmthK) && finite(d.land.pressurePa) && d.land.pressurePa >= 0 &&
     d.world + ', ' + Math.round(d.land.warmthK) + ' K',

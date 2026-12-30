@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { barePage, places, read } from '../../../tools/checks/rules.mjs';
 
@@ -26,7 +27,7 @@ it('follows scripts in the page itself', () => {
   expect(barePage(new Map([['index.html', page]])).violations).toMatchObject([{ file: 'index.html', line: 1 }]);
 });
 
-const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|picture|volume|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/(?:srgb|phase)\.wgsl$)/;
+const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|picture|volume|views|matter|waters)|simulate\/matter\/families)\/|engine\/render\/shaders\/(?:srgb|phase)\.wgsl$)/;
 it('loads flat stellar band transport without opening the film stock catalogue', () => {
   const info = barePage(read('.'));
   expect(info.files).toContain('src/makers/cosmos/galaxy/spectrum/transport.ts');
@@ -43,6 +44,16 @@ it('opens the ground maker on demand while keeping to the flat shader, its views
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
   expect(files.get('src/session/workers/address.worker.ts')).toContain("import('./crew')");
+});
+
+it('opens the water pass late, by the same door as every other picture host', () => {
+  const files = read('.'), pass = 'src/engine/render/waters/pass.gpu.ts';
+  const door = /^  picture: \{ host: '(\w+)', open: async lease => \(await import\('([^']+)'\)\)\.\w+\(lease\) \},$/m;
+  const doors = [...files].filter(([file]) => file.endsWith('/plug.ts')).flatMap(([file, text]) => { const found = door.exec(text); return found ? [{ host: found[1], opens: posix.join(posix.dirname(file), found[2]!) + '.ts' }] : []; });
+  expect(doors).toContainEqual({ host: 'water', opens: pass });
+  expect(doors.length).toBeGreaterThan(1);
+  const others = [...files].filter(([file, text]) => file !== 'src/session/waters/plug.ts' && file.endsWith('.ts') && text.includes('waters/pass.gpu'));
+  expect(others).toEqual([]);
 });
 
 it('counts each live file once and ignores erased types', () => {

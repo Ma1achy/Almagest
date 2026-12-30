@@ -55,7 +55,7 @@ async function runRegions(req: GalaxyRegionsAsk): Promise<GalaxyRegionsResult> {
 }
 
 export const regionsKey = (req: GalaxyRegionsAsk): string =>
-  `${req.seed}|${req.revision}|regions|${req.address}@${req.ticks}`;
+  `${galaxyCacheKey(req.seed, req.how, req.address, req.ticks, req.revision)}|regions`;
 
 async function runMatter(req: GalaxyMatterAsk): Promise<GalaxyMatterResult> {
   const moment = read(req.ticks);
@@ -66,7 +66,7 @@ async function runMatter(req: GalaxyMatterAsk): Promise<GalaxyMatterResult> {
 }
 
 export const matterKey = (req: GalaxyMatterAsk): string =>
-  `${req.seed}|${req.revision}|matter|${req.address}@${req.ticks}|${req.side}|${req.shadowed}`;
+  `${galaxyCacheKey(req.seed, req.how, req.address, req.ticks, req.revision)}|matter|${req.side}|${req.shadowed}`;
 
 export const interstellarJobs = {
   id: INTERSTELLAR_JOB_ID,
@@ -74,13 +74,14 @@ export const interstellarJobs = {
     matter: {
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
+      keep: 'galaxy-matter-1',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,
     },
     regions: {
       estimateMs: 400,
-      keep: 'interstellar-regions-1',
+      keep: 'interstellar-regions-2',
       remember: true,
       key: regionsKey,
       piece: (req: GalaxyRegionsAsk) => ({

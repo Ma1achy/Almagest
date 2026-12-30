@@ -113,7 +113,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
   const key = piece ? JSON.stringify([place, piece.level, piece.span, piece.inputs, piece.parent]) : place;
   return `${source.id}|${job}${version}|${key}`;
 }
-const refused = (made: object) => 'ok' in made && made.ok === false;
+const no = (answer: unknown) => !!answer && typeof answer === 'object' && 'ok' in answer && answer.ok === false;
+const refused = (made: object) => no(made) || 'result' in made && no(made.result);
 const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 

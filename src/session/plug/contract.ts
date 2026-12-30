@@ -12,8 +12,9 @@ import type { JobSource } from '../../engine/run/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
-import type { Common, Law, OrderedLaw } from '../../universe/common';
+import type { Law, OrderedLaw } from '../../universe/common';
 import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '../../universe/address/faces';
+import type { Question } from '../../universe/address/question';
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
@@ -48,18 +49,11 @@ export interface FaceRoom {
   elsewhere(seed: number): Take;
   png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
 }
-export interface VerbAsk {
+export interface VerbAsk extends Question {
   readonly room?: FaceRoom;
   readonly live?: Live;
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly seed: number;
-  readonly how: Common;
-  readonly moment: Moment;
-  readonly address: string | null;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
-  readonly take: Take;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }

@@ -23,7 +23,7 @@ export default {
   ],
   doctor: (asked, take) => import('./reserve-tools').then(m => m.mineralsDoctor(asked, take)),
   verbs: [{
-    name: 'minerals', calculates: true, words: 'LAT LON|map [WHAT]|hill [WHAT]|reserves|resources LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'minerals 10 20', needs: 'a visited body or --address', options: ['kind', 'grid'],
+    name: 'minerals', calculates: true, words: 'LAT LON|map [WHAT]|hill [WHAT]|reserves|resources LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'minerals 10 20 --address 10/273/448/247/0>11/0/0/0/39>A1', options: ['kind', 'grid'],
     flags: {
       address: 'body address for a point reading',
       cell: 'metres',

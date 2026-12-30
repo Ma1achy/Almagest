@@ -32,7 +32,7 @@ export default {
     if (!address || !take) return { of: 'light-within', state: 'late', says: 'Choose a surface to inspect scattered light.' };
     const face = await take('within');
     const result = face.ok ? await face.value.of({ address, moment }) : face;
-    if (!result.ok) return { of: 'light-within', state: 'late', says: (await import('../../../../universe/address/faces')).sayFault(result.error) };
+    if (!result.ok) return { of: 'light-within', state: 'late', says: (await import('../../../../session/plug/register')).sayFault(result.error) };
     return { of: 'light-within', state: 'healthy', says: 'Surface and lighting inputs opened.', next: 'light-within why 1 0 0 1 ' + address };
   },
 } satisfies Plug;

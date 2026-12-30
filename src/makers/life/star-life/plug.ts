@@ -15,7 +15,7 @@ export default {
   fields: { science: 'life', open: async () => (await import('./fields')).starLifeFields },
   doctor: async () => (await import('./health')).checkStarLife(),
   verbs: [{
-    name: 'star-life', words: 'star|particle|inspect|history|light [ADDRESS]', inputs: 'action address?', actions: { star: [0, 0], particle: [0, 0], inspect: [0, 1], history: [0, 0], light: [0, 0] }, example: 'star-life particle',
+    name: 'star-life', words: 'star|particle|inspect|history|light [ADDRESS]', inputs: 'action address?', actions: { star: [0, 0], particle: [0, 0], inspect: [0, 1], history: [0, 0], light: [0, 0] }, needs: 'imagined life in this universe (open --change imagined=1)', example: 'star-life particle',
     flags: { years: 'years from the first landing', points: 'how many dates to tell', um: 'wavelength in micrometres' },
     help: 'Read the cell design, check whether Astrophage could live here, inspect an outbreak at the clock date, tell what one landed cell would do to the star and its wet worlds over --years, or how a cell takes in and gives off light at --um. Outbreaks require imagined life.',
     answer: async ({ args: [action, target], flags, system, how, take, address, moment }) => {

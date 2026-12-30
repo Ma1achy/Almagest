@@ -1,6 +1,21 @@
 import { count, finite, positive, ticks, vector } from './effect-numbers.mjs';
 
+const within = x => finite(x) && x > 0 && x < 1;
+
 export const skyEffects = {
+  'galaxy-volume': (d, c) => !!d?.address && d.address === c.args?.[0] && vector(d.positionKpc) && d.positionKpc.every((x, i) => x === Number(c.args[i + 1])) &&
+    positive(d.circularSpeedKmS) && positive(d.stellarMassMsun) && d.haloMassMsun > d.stellarMassMsun && finite(d.dustExtinctionPerKpc) && d.dustExtinctionPerKpc >= 0 &&
+    vector(d.kExt) && d.kExt.every(positive) && vector(d.albedo) && d.albedo.every(within) && count(d.nebulaCount) && d.dustExtinctionPerKpc + ' of dust a kpc',
+  'light-picture': d => ['pixels', 'tiles', 'passes', 'samples', 'primitiveCount', 'matterUploadedBytes'].every(key => count(d?.[key])) && positive(d.stride) &&
+    ['pageLightMs', 'gatherMs', 'packMs', 'uploadMs'].every(key => finite(d[key]) && d[key] >= 0 && d.units?.[key] === 'ms') &&
+    typeof d.exact === 'boolean' && typeof d.settled === 'boolean' && d.samples + ' samples in ' + d.tiles + ' tiles',
+  'light-within': d => d?.thicknessM === 0.002 && d.packets === 4096 && positive(d.events) && vector(d.absorbed) &&
+    d.absorbed.every((held, band) => Math.abs(held + [d.front, d.rear].reduce((sum, side) => sum + side.ballistic[band] + side.single[band] + side.multiple[band], 0) - 1) < 1e-6) &&
+    'all light of ' + d.packets + ' packets thrown back, let through or held',
+  optics: d => d?.thicknessM === 0.004 && d.angleDeg === 35 && d.index === 1.52 && within(d.surfaceReflectance) &&
+    Math.abs(d.pathLengthM - d.thicknessM / Math.sqrt(1 - (Math.sin(d.angleDeg * Math.PI / 180) / d.index) ** 2)) < 1e-9 &&
+    Math.abs(Math.sin(d.criticalAngleDeg * Math.PI / 180) * d.index - 1) < 1e-9 && vector(d.beamTransmittance) && d.beamTransmittance.every(within) &&
+    d.units?.pathLengthM === 'm' && d.pathLengthM + ' m through the slab',
   camera: (d, c) => d?.focalLengthMm === 50 && d.sensorShortMm === 24 && positive(d.focalPx) &&
     positive(c.cameraBefore?.focalPx) && d.focalPx !== c.cameraBefore.focalPx && d.focalPx === c.camera?.focalPx &&
     d.fovYDeg === c.camera.fovYDeg && d.fovYDeg + ' degrees read back',

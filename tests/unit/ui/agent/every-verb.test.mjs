@@ -134,6 +134,40 @@ it('checks queue measurements, climate shade difference and dated machine sites'
   expect(judged('sight', { ...sight, sight: 'everywhere' }, { args: ['light-running'] }).holds).toBe(false);
 });
 
+it('checks sky, light and life answers against the laws they state', () => {
+  const holds = (name, answer, args = []) => judged(name, answer, { args }).holds;
+  const refuses = (name, answer, args, broken) => {
+    expect(holds(name, answer, args), name).toBe(true);
+    for (const change of broken) expect(holds(name, { ...answer, ...change }, args), name + ' ' + JSON.stringify(change)).toBe(false);
+  };
+  const world = 'g>s>A1', galaxy = '10/273/448/247/0';
+  refuses('air-ray', { address: world, momentTicks: '5', heightM: 50, cellM: 500, pressurePa: 36556, bandsUm: [0.43, 0.56], radianceWm2SrUm: [38, 63], transmission: [0.45, 0.49], why: ['Gas'] },
+    [world], [{ address: 'g>s>A2' }, { transmission: [0.45, 1.2] }, { radianceWm2SrUm: [0, 0] }, { radianceWm2SrUm: [38] }]);
+  refuses('galaxy-volume', { address: galaxy, positionKpc: [8.2, 0, 0.02], circularSpeedKmS: 210, haloMassMsun: 1.9e12, stellarMassMsun: 5e10, dustExtinctionPerKpc: 0.7, kExt: [0.9, 1, 1.2], albedo: [0.6, 0.6, 0.6], nebulaCount: 47184 },
+    [galaxy, '8.2', '0', '0.02'], [{ positionKpc: [8.2, 0, 0] }, { haloMassMsun: 1e10 }, { albedo: [0.6, 1.1, 0.6] }]);
+  const needs = ['solvent', 'energy', 'stuff', 'time'].map(of => ({ of, met: true, why: of }));
+  const place = tried => [{ kind: 'ice-sea', seed: 7, verdict: { outcome: 'small', why: 'began', tried } }];
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs, could: true }]), ['places', '1'])).toBe(true);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs, could: true }]), ['places', '2'])).toBe(false);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs: needs.slice(1), could: true }]), ['places', '1'])).toBe(false);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs: [{ ...needs[0], met: false }, ...needs.slice(1)], could: true }]), ['places', '1'])).toBe(false);
+  const deal = { kind: 'seed', fromId: 'horse', toId: 'moss', share: 0.02, why: 'carried' };
+  refuses('rounds', { dealings: [deal], burdens: [{ hostId: 'horse', takenGM2Yr: 3, grownGM2Yr: 1, breathedGM2Yr: 2 }], byWind: ['moss'] },
+    ['dealings'], [{ dealings: [] }, { dealings: [{ ...deal, share: 1.5 }] }, { byWind: undefined }]);
+  const step = { of: 'star', what: 'starlight', before: '1.000', after: '0.900', why: 'less light' };
+  refuses('tree', { ageGyr: 4.5, changes: [{ kind: 'light', factor: 0.9, sinceGyr: 4.2 }], steps: [step] },
+    ['knock', '4.5'], [{ ageGyr: 4 }, { changes: [] }, { steps: [{ ...step, after: step.before }] }]);
+  const side = share => ({ ballistic: [share, share, share], single: [0.1, 0.1, 0.1], multiple: [0.2, 0.2, 0.2] });
+  refuses('light-within', { thicknessM: 0.002, packets: 4096, events: 9, front: side(0.1), rear: side(0.05), absorbed: [0.25, 0.25, 0.25] },
+    ['slab'], [{ absorbed: [0.25, 0.25, 0.2] }, { packets: 1 }]);
+  const sent = Math.sin(35 * Math.PI / 180) / 1.52;
+  refuses('optics', { thicknessM: 0.004, angleDeg: 35, index: 1.52, surfaceReflectance: 0.0457, pathLengthM: 0.004 / Math.sqrt(1 - sent ** 2), criticalAngleDeg: Math.asin(1 / 1.52) * 180 / Math.PI, beamTransmittance: [0.77, 0.81, 0.78], units: { pathLengthM: 'm' } },
+    ['slab'], [{ pathLengthM: 0.004 }, { criticalAngleDeg: 45 }, { beamTransmittance: [0.77, 0.81, 1.78] }]);
+  const ms = { pageLightMs: 1, gatherMs: 0, packMs: 0, uploadMs: 0 };
+  refuses('light-picture', { pixels: 4, tiles: 1, passes: 1, samples: 9, primitiveCount: 2, matterUploadedBytes: 64, stride: 1, exact: false, settled: true, ...ms, units: Object.fromEntries(Object.keys(ms).map(key => [key, 'ms'])) },
+    ['status'], [{ gatherMs: -1 }, { samples: 1.5 }, { units: {} }]);
+});
+
 it('reads a bare page picture through MCP and refuses a file outside that visit', async () => {
   const picture = Buffer.alloc(70000, 5);
   let temp;

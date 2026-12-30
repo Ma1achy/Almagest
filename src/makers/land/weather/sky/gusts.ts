@@ -62,8 +62,7 @@ export function kaimalBandVariance(lambdaLowM: number, lambdaHighM: number, alti
   return Math.max(0, cdf(lambdaLowM) - cdf(lambdaHighM));
 }
 
-// source: OURS. Windows of time cut by the local wind would slide from place to place, further with every year of the clock.
-// Eddies live by the two doublings of speed round the wind; as separate draws their shares add in variance.
+// source: OURS, separate draws at the two doublings round the wind add in variance. Windows cut by the wind itself would slide from place to place, further with every year of the clock
 export function lifeRungs(speedMS: number): readonly { readonly rung: number; readonly share: number }[] {
   const doublings = Math.log2(speedMS), rung = Math.floor(doublings), turn = smoothRange(0, 1, doublings - rung) * Math.PI / 2;
   return [{ rung, share: Math.cos(turn) }, { rung: rung + 1, share: Math.sin(turn) }].filter(({ share }) => share > 0);

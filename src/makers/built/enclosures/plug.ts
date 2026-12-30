@@ -32,7 +32,7 @@ export default {
       say: 'Give both --toward and --cell for an enclosure sample.',
     }],
     help: 'Survey a body or walk from shell to street. Proof repeats the walk 500 years after departure. Power is in watts and distances in metres.',
-    example: 'enclosures summary',
+    needs: 'peoples in this universe (open --change peoples=1)', example: 'enclosures summary',
     answer: ask => import('./inspect').then(module => module.enclosureVerb(ask)),
   }],
 } satisfies Plug;
