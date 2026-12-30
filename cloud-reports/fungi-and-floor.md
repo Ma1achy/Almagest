@@ -43,7 +43,7 @@ if (got.ok) for (const part of got.value.parts) bodyMesh(got.value, part.part, 2
 - Nothing on the page calls `fungusBody` yet.
 - The `f-*` scene ids, their fixed suns and cameras are still in `fungi.ts`. The page and `kinds/life/fungi` stand on them.
 - The season by date and rain is in `fungi/src/sites/place.rs` (`season`, `fruit`) and is reached only through a whole scene. It needs a door of its own.
-- A body takes about 2 s natively in WebAssembly on the test machine, and a whole one can reach 3.1 million triangles (a bracket). Ask on a worker, and draw levels 0 to 2 except very near.
+- A body takes about 2 s to build in Node on the test machine, and a whole one can reach 3.1 million triangles (a bracket). Ask on a worker, and draw levels 0 to 2 except very near.
 
 ## Needs
 
@@ -53,7 +53,7 @@ if (got.ok) for (const part of got.value.parts) bodyMesh(got.value, part.part, 2
 
 ## Look at
 
-- `npm run rules` reports 27 places off the list, the same as on the branch this started from. `tsc` and `tests/unit/dead.test.ts` also fail there; none of the failures names these folders.
+- `npm run rules` reports 27 places off the list, the same as on the branch this started from. `tsc` and `tests/unit/dead.test.ts` report faults too, none in these folders.
 - `askFungi`, `partsOf` and `meshOf` in `fungi.ts` now serve both scenes and single bodies.
 
 ## Gone
