@@ -12,6 +12,7 @@ const overrides = {
   time: 'time step 1', view: 'view patches', what: 'what 160 120', pixel: 'pixel 160 120 --why', until: 'until late>=0 --within 1',
   dump: 'dump web --grid 3 --fields density --as png', hunt: 'hunt edge --budget 1 --n 1',
   // source: seed 1, the first turning world with forests and more than five bodies beside it, outward from the galaxy's middle
+  // source: the same world, by its address
   go: 'go UnS 4P6B EHH4-KV-A1-Y --arrive', sound: 'sound list', survey: 'survey systems --n 2', watch: 'watch --n 10',
   look: 'look', see: 'see', close: 'close', record: 'record --seconds 2',
 };
@@ -24,7 +25,7 @@ export function examples(on, page) {
   return asked.filter(name => byName.has(name)).map(name => {
     const card = byName.get(name);
     if (name === 'film') return [name, '["time step 1","turn 20 -10"]', '--strip'];
-    if (name === 'open') return [name, '--on', on, '--seed', '1', ...page || on === 'screen' || on === 'soft' ? ['--page',page ?? 'bare?stamp=1',...on === 'soft' ? ['--size','480x300'] : []] : ['--size','320x240']];
+    if (name === 'open') return [name, '--on', on, '--seed', '1', '--change', 'imagined=1,peoples=1', ...page || on === 'screen' || on === 'soft' ? ['--page',page ?? 'bare?stamp=1',...on === 'soft' ? ['--size','480x300'] : []] : ['--size','320x240']];
     return wordsOf(overrides[name] ?? card.bareExample ?? card.example);
   });
 }
