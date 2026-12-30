@@ -17,7 +17,7 @@ const NEB_WIND: u32 = 5u;
 const NEB_GRAINS: u32 = 12u;
 const NEB_SCATTERS: u32 = 13u;
 
-// source: e0d9805e3 kinds/remnant/march.wgsl rm_reach2, a blurred light ends 5.5 of its widths out
+// source: e0d9805e3 kinds/remnant/march.wgsl rm_reach2, a blurred light ends 5.5 of its widths ray
 const NEB_BLUR2: f32 = 30.25;
 struct NebPieces { from_m: f32, to_m: f32, count: u32, lit: u32, emission: array<vec3f, NEB_PIECES>, extinction: array<vec3f, NEB_PIECES> }
 
@@ -59,11 +59,11 @@ fn neb_stir(base: u32, u: vec3f, layer: u32) -> vec4f {
 }
 fn neb_edge(ray: NebPieces, k: u32) -> f32 { return ray.from_m + f32(k) * ((ray.to_m - ray.from_m) / f32(ray.count)); }
 fn neb_begin(from_m: f32, to_m: f32, count: u32) -> NebPieces {
-  var out: NebPieces;
-  out.count = count;
-  out.from_m = from_m;
-  out.to_m = to_m;
-  out.lit = select(0u, 1u, to_m > from_m);
-  return out;
+  var ray: NebPieces;
+  ray.count = count;
+  ray.from_m = from_m;
+  ray.to_m = to_m;
+  ray.lit = select(0u, 1u, to_m > from_m);
+  return ray;
 }
 fn neb_cdf(x: f32, width: f32) -> f32 { return 0.5 + 0.5 * erf(x / (1.414213562 * width)); }

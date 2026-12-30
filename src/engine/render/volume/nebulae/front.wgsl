@@ -173,7 +173,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
   let from_t = max(ts - h, 0.0);
   let to_t = ts + h;
   if (to_t <= from_t) { return neb_begin(0.0, 0.0, 1u); }
-  var out = neb_begin(from_t * size.x, to_t * size.x, NEB_PIECES);
+  var lit = neb_begin(from_t * size.x, to_t * size.x, NEB_PIECES);
   let piece = (to_t - from_t) / f32(NEB_PIECES);
   let edge = neb_row(off, NEB_DUST);
   let star = neb_group(off, NEB_WIND);
@@ -216,7 +216,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
     let share = ds / piece;
     if (glow > 0.0) {
       let s = 1.0 - used * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
-      out.emission[at] += neb_colour(off, hii_layers(s, rs / R, edge)) * (glow * share);
+      lit.emission[at] += neb_colour(off, hii_layers(s, rs / R, edge)) * (glow * share);
     }
     let W = max(0.5 * (A.wall + B.wall), a);
     let e = W / R;
@@ -231,11 +231,11 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
       let mu = dot(middle / rs, -d);
       let sigma = dust * wall;
       let flux = (star / (rs * rs) + all / (rs * rs + 0.5 * R * R)) * exp(-min(dust * through, vec3f(60.0)));
-      out.extinction[at] += sigma * (share / size.x);
-      out.emission[at] += sigma * scatters.xyz * flux * (phase_cs(clamp(mu, -1.0, 1.0), scatters.w) * share);
+      lit.extinction[at] += sigma * (share / size.x);
+      lit.emission[at] += sigma * scatters.xyz * flux * (phase_cs(clamp(mu, -1.0, 1.0), scatters.w) * share);
     }
     t = u;
     A = B;
   }
-  return out;
+  return lit;
 }

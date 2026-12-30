@@ -47,22 +47,22 @@ fn neb_filled(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
   let to_t = ts + wide;
   if (to_t <= from_t) { return neb_begin(0.0, 0.0, 1u); }
   let count = select(1u, NEB_PIECES, show >= 1.0);
-  var out = neb_begin(from_t * grid_m, to_t * grid_m, count);
+  var lit = neb_begin(from_t * grid_m, to_t * grid_m, count);
   let all = neb_colour(off, vec4f(1.0));
   let piece = (to_t - from_t) / f32(count);
   if (show < 1.0 && dd < NEB_BLUR2 * sigma2) {
     let flat_light = (1.0 - show) * exp(-0.5 * dd / sigma2) / (6.2831853 * sigma2) / (to_t - from_t);
-    for (var k = 0u; k < count; k++) { out.emission[k] += all * flat_light; }
+    for (var k = 0u; k < count; k++) { lit.emission[k] += all * flat_light; }
   }
-  if (show <= 0.0 || dd >= 1.0) { return out; }
+  if (show <= 0.0 || dd >= 1.0) { return lit; }
   if (n <= 0.0) {
     let volume = 4.18879 * (1.0 - PN_INNER * PN_INNER * PN_INNER);
     for (var k = 0u; k < count; k++) {
       let ta = from_t + f32(k) * piece;
       let len = pn_inside(ts, 1.0 - dd, ta, ta + piece) - pn_inside(ts, PN_INNER * PN_INNER - dd, ta, ta + piece);
-      out.emission[k] += all * (show * len / (volume * piece));
+      lit.emission[k] += all * (show * len / (volume * piece));
     }
-    return out;
+    return lit;
   }
   let t0 = max(ts - h, 0.0);
   let t1 = ts + h;
@@ -88,7 +88,7 @@ fn neb_filled(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
       e *= mix(1.0, 0.45 + 1.96 * exp(-w.w * w.w / 0.18), show_eddy);
     }
     let k = min(u32((t - from_t) / piece), count - 1u);
-    out.emission[k] += neb_colour(off, e) * (show * dt / piece);
+    lit.emission[k] += neb_colour(off, e) * (show * dt / piece);
   }
-  return out;
+  return lit;
 }

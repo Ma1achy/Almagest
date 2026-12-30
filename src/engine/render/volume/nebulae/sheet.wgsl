@@ -170,21 +170,21 @@ fn neb_sheet(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
   let to_t = ts + wide;
   if (to_t <= from_t) { return neb_begin(0.0, 0.0, 1u); }
   let count = select(1u, NEB_PIECES, show >= 1.0);
-  var out = neb_begin(from_t * size.x, to_t * size.x, count);
+  var lit = neb_begin(from_t * size.x, to_t * size.x, count);
   let piece = (to_t - from_t) / f32(count);
   if (show < 1.0 && nn < NEB_BLUR2 * sigma2) {
     let flat_light = (1.0 - show) * exp(-0.5 * nn / sigma2) / (6.2831853 * sigma2) / (to_t - from_t);
-    for (var i = 0u; i < count; i++) { out.emission[i] += (neb_colour(off, vec4f(1.0)) + hot) * flat_light; }
+    for (var i = 0u; i < count; i++) { lit.emission[i] += (neb_colour(off, vec4f(1.0)) + hot) * flat_light; }
   }
   let wide2 = RM_WIND + 0.25 * px * px;
   if (blows && nn < NEB_BLUR2 * wide2) {
     let column = exp(-0.5 * nn / wide2) / (6.2831853 * wide2);
     for (var i = 0u; i < count; i++) {
       let a = from_t + f32(i) * piece;
-      out.emission[i] += wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
+      lit.emission[i] += wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
     }
   }
-  if (show <= 0.0 || nn >= hi * hi) { return out; }
+  if (show <= 0.0 || nn >= hi * hi) { return lit; }
   let lo = max(size.y - room - select(0.0, RM_HOT, any(hot > vec3f(0.0))), 0.0);
   let h0 = sqrt(max(lo * lo - nn, 0.0));
   for (var half = 0u; half < 2u; half++) {
@@ -195,8 +195,8 @@ fn neb_sheet(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
     let first = min(u32((ta - from_t) / piece + 0.001), count - 1u);
     let last = min(u32(max((tb - from_t) / piece - 0.001, 0.0)), count - 1u);
     for (var i = first; i <= last; i++) {
-      out.emission[i] += (neb_colour(off, light.sum.yxzw) * 0.079577472 + hot * (light.hot / RM_HOT_VOLUME)) * (show / (piece * f32(last - first + 1u)));
+      lit.emission[i] += (neb_colour(off, light.sum.yxzw) * 0.079577472 + hot * (light.hot / RM_HOT_VOLUME)) * (show / (piece * f32(last - first + 1u)));
     }
   }
-  return out;
+  return lit;
 }
