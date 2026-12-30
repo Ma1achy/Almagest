@@ -7,7 +7,7 @@ use crate::{
     noise::*,
     weather::{dot, frame, V},
 };
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seed {
     pub d: V,
     pub base: f32,

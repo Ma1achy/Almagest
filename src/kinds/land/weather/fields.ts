@@ -5,6 +5,7 @@ import { surfaceFault } from '../../../engine/simulate/matter/surface/fault';
 import { standingWater } from '../../../makers/shared/particles/cover';
 import type { Field, Sample } from '../../../search/field';
 import { gravity } from '../../../universe/systems/record';
+import type { CloudColumn } from '../../../engine/render/volume/clouds/gives';
 import { overhead } from '../../../engine/render/volume/clouds/shadow';
 import { cloudAt, overSurface } from './probe';
 
@@ -13,36 +14,32 @@ const common = {
   finest: 'ground cell', cost: 'one weather column', source: 'Dated weather and surface at the requested footprint',
 } as const;
 
-export const cloudFields: Field[] = [{
-  ...common, id: 'planet.cloudDepth', name: 'Cloud optical depth', unit: '1', reads: ['clouds'], faces: ['clouds'],
-  async from(asked, take) {
-    const field = await atPlace(take, 'clouds', asked);
-    if (!field.ok) return field;
-    const sample: Sample = ({ point, body }) => {
-      const world = body();
-      if (!world || !point.dir) return;
-      const cellM = texelM(world.radius, point.groundLevel ?? 0);
-      const sky = field.value.column({ direction: point.dir, cellM });
-      if (!sky.ok) return surfaceFault(sky.error);
-      const path = overhead(sky.value, 0, sky.value.up, 0);
-      return path.ok ? path.value.opticalDepth : surfaceFault(path.error);
-    };
-    return succeeded(sample);
-  },
-}, {
-  ...common, id: 'planet.weatherFog', name: 'Fog depth', unit: 'm', reads: ['weather'], faces: ['weather'],
-  async from(asked, take) {
-    const air = await atPlace(take, 'weather', asked);
-    if (!air.ok) return air;
-    const sample: Sample = ({ point, body }) => {
-      const world = body();
-      if (!world || !point.dir) return;
-      const reading = air.value.at({ direction: point.dir, heightM: 0, cellM: texelM(world.radius, point.groundLevel ?? 0) }, 'sustained');
-      return reading.ok ? reading.value.sky.fog.depthM : surfaceFault(reading.error);
-    };
-    return succeeded(sample);
-  },
-}, ...(['poolDepthM', 'floodOffsetM'] as const).map((key): Field => ({
+function columnField(id: string, name: string, unit: string, read: (column: CloudColumn) => number | string): Field {
+  return {
+    ...common, id, name, unit, reads: ['clouds'], faces: ['clouds'],
+    async from(asked, take) {
+      const clouds = await atPlace(take, 'clouds', asked);
+      if (!clouds.ok) return clouds;
+      const sample: Sample = ({ point, body }) => {
+        const world = body();
+        if (!world || !point.dir) return;
+        const cellM = texelM(world.radius, point.groundLevel ?? 0);
+        const sky = clouds.value.column({ direction: point.dir, cellM });
+        return sky.ok ? read(sky.value) : surfaceFault(sky.error);
+      };
+      return succeeded(sample);
+    },
+  };
+}
+
+export const cloudFields: Field[] = [
+  columnField('planet.cloudDepth', 'Cloud optical depth', '1', sky => {
+    const path = overhead(sky, 0, sky.up, 0);
+    return path.ok ? path.value.opticalDepth : surfaceFault(path.error);
+  }),
+  columnField('planet.weatherFog', 'Fog depth', 'm', sky =>
+    sky.fogDepthM ?? surfaceFault({ kind: 'part-not-in-yet', what: 'fog depth' })),
+  ...(['poolDepthM', 'floodOffsetM'] as const).map((key): Field => ({
   ...common, id: key === 'poolDepthM' ? 'planet.poolDepth' : 'planet.floodOffset',
   name: key === 'poolDepthM' ? 'Puddle depth' : 'Flood level change', unit: 'm', cost: 'one water column',
   reads: ['waters'], faces: ['waters'],

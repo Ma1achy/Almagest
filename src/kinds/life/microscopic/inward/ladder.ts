@@ -1,5 +1,6 @@
 import { STEP } from '../../../../makers/shared/small/ladder';
 import { failed, succeeded, type Result } from '../../../../core/result';
+import { atomicMassKg } from '../../../../core/physics/constants';
 import type { StuffElement } from '../../../../core/physics/matter/substances/tables/elements';
 import type { AnswerFault } from '../../../../universe/address/faces';
 import type { Moment } from '../../../../universe/time/clock';
@@ -173,7 +174,7 @@ function massKgForStep(profile: InwardProfile, step: InwardStep, sizeM: number, 
   if (step === 'atom' || step === 'nucleus') return atomMassKgOf(element);
   if (step === 'molecule') {
     const sumU = profile.molecule.elements.reduce((acc, el) => acc + elementPhysics(el).atomicMassU, 0);
-    return Math.max(atomMassKgOf(element), sumU * 1.66053906660e-27);
+    return Math.max(atomMassKgOf(element), sumU * atomicMassKg);
   }
   const volumeM3 = (4 / 3) * Math.PI * (0.5 * sizeM) ** 3;
   const density = profile.medium === 'water' ? 1050 : profile.medium === 'air' ? 1.2 : profile.stuff.density.value;
@@ -220,6 +221,32 @@ function lawForStep(profile: InwardProfile, step: InwardStep): string {
   }
 }
 
+function motionForStep(
+  profile: InwardProfile,
+  step: InwardStep,
+  sizeM: number,
+  element: ReturnType<typeof activeElementFor>,
+  seed: number,
+  moment: Moment,
+  swimmerIndex: number,
+) {
+  const massKg = massKgForStep(profile, step, sizeM, element);
+  const swimmerKind = profile.subject === 'water' && step === 'cell' && profile.microbesPerMl > 0
+    ? (swimmerIndex % 3 === 0 ? 'rod' : swimmerIndex % 3 === 1 ? 'whip' : 'ciliate')
+    : undefined;
+  return inwardMotionAt({
+    seed,
+    moment,
+    radiusM: 0.5 * sizeM,
+    massKg,
+    temperatureK: profile.temperatureK,
+    medium: profile.medium,
+    soundSpeedMS: profile.stuff.sound.speedMps.value,
+    densityKgM3: profile.stuff.density.value,
+    ...swimmerKind && { swimmerKind },
+  });
+}
+
 export function stepAt(
   profile: InwardProfile,
   sizeM: number,
@@ -241,21 +268,7 @@ export function stepAt(
   const phys = elementPhysics(element);
   const structure = structureFor(profile, step);
   const seed = seedForInward(profile.seed, address);
-  const massKg = massKgForStep(profile, step, sizeM, element);
-  const swimmerKind = profile.subject === 'water' && step === 'cell' && profile.microbesPerMl > 0
-    ? (activeSegments[activeSegments.length - 1]!.index % 3 === 0 ? 'rod' : activeSegments[activeSegments.length - 1]!.index % 3 === 1 ? 'whip' : 'ciliate')
-    : undefined;
-  const motion = inwardMotionAt({
-    seed,
-    moment,
-    radiusM: 0.5 * sizeM,
-    massKg,
-    temperatureK: profile.temperatureK,
-    medium: profile.medium,
-    soundSpeedMS: profile.stuff.sound.speedMps.value,
-    densityKgM3: profile.stuff.density.value,
-    ...swimmerKind && { swimmerKind },
-  });
+  const motion = motionForStep(profile, step, sizeM, element, seed, moment, activeSegments[activeSegments.length - 1]!.index);
   const eye = eyeForScale(sizeM, profile.subject);
   const errorM = 0.05 * sizeM;
   const parentOffsetM = profile.solid && step !== 'atom' && step !== 'nucleus' ? errorM : 0;
@@ -342,21 +355,7 @@ export function childrenOf(
     const element = (nextStep === 'atom' || nextStep === 'nucleus')
       ? item.id as StuffElement
       : activeElementFor(profile, segs);
-    const massKg = massKgForStep(profile, nextStep, childSizeM, element);
-    const swimmerKind = profile.subject === 'water' && nextStep === 'cell' && profile.microbesPerMl > 0
-      ? (index % 3 === 0 ? 'rod' : index % 3 === 1 ? 'whip' : 'ciliate')
-      : undefined;
-    const motion = inwardMotionAt({
-      seed,
-      moment,
-      radiusM: 0.5 * childSizeM,
-      massKg,
-      temperatureK: profile.temperatureK,
-      medium: profile.medium,
-      soundSpeedMS: profile.stuff.sound.speedMps.value,
-      densityKgM3: profile.stuff.density.value,
-      ...swimmerKind && { swimmerKind },
-    });
+    const motion = motionForStep(profile, nextStep, childSizeM, element, seed, moment, index);
     return {
       address,
       step: nextStep,

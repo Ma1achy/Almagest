@@ -24,6 +24,7 @@ const crystal = ['scatter', 0, .3, .2, Math.PI, .15, 64] as const;
 const beds = ['ridges', .45, .3, .25, .25, .2, 24] as const;
 const ripple = ['ridges', 0, .4, .3, Math.PI, .2, 16] as const;
 const courses = ['rows', .8, .15, .08, .04, .12, 8] as const;
+const cobble = ['rows', .45, .32, .22, .12, .25, 8] as const;
 const exact = ['rows', 1, 0, 0, 0, .03, 8] as const;
 const coat = ['scatter', 0, .3, .3, Math.PI, .1, 12] as const;
 type Choice = readonly [Repetition['pattern'], number, number, number, number, number, number];
@@ -62,7 +63,7 @@ export const choices = {
   'blue ice': [crystal, 'Pressure leaves sparse trains of bubbles.'],
   ashlar: [exact, 'Cut faces make straight joints across different stones.'],
   'rubble wall': [loose, 'Uncut blocks fit into uneven spaces.'],
-  cobbles: [courses, 'Stones follow courses with uneven ends.'],
+  cobbles: [cobble, 'Stones follow courses with uneven ends.'],
   'white tiles': [exact, 'A square grid carries independently stained glaze.'],
   'blue tiles': [exact, 'The grid is fixed while glaze varies between tiles.'],
   'heat tiles': [exact, 'The thermal joints have a fixed pitch.'],

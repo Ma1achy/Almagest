@@ -2,7 +2,7 @@ import type { Sources } from './deposits';
 import type { Stuff } from '../../core/physics/matter/substances/tables/numbers';
 import type { SurfaceRecipe } from '../../engine/simulate/matter/patterns';
 import type { RoughSolid } from '../../engine/simulate/matter/surface/solid';
-import type { Answer, Spot } from '../../universe/address/faces';
+import type { Answer, PlaceAsked, Spot } from '../../universe/address/faces';
 
 export interface StuffAsked { readonly id: string; readonly temperatureK?: number; readonly pressurePa?: number }
 export interface GroundSample {
@@ -24,6 +24,8 @@ export interface Substances {
   at(spot: Spot): Answer<GroundSample>;
   stuff(asked: StuffAsked): Answer<Stuff>;
   material(name: string): Answer<SurfaceRecipe>;
+  atDeposits?(asked: PlaceAsked): Promise<Answer<Substances>>;
+  withEdits?(asked: PlaceAsked): Promise<Answer<Substances>>;
 }
 
 declare module '../../universe/address/faces' {

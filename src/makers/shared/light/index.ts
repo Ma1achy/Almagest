@@ -15,3 +15,4 @@ export * from './inspect/pointer';
 export * from './inspect/matrix';
 export * from './sources/records';
 export { sourcesForPlace } from './sources/place';
+export * from './tree';

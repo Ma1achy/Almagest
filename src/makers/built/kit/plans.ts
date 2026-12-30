@@ -1,14 +1,17 @@
-import { failed } from '../../../core/result';
+import { failed, type Result } from '../../../core/result';
 import { workshop } from './workshop';
-import { build } from './build';
-import type { Bearing, BuildAt, Fitting, Role } from './parts';
+import { build, type FitFault } from './build';
+import type { VehicleAge } from './life';
+import type { Assembly, Bearing, BuildAt, Fitting, Role } from './parts';
 
 export interface Plan {
   readonly name: string;
   readonly parts: readonly (Role | Bearing)[];
 }
 
-export function makePlan<Shape>(plan: Plan, stock: ReadonlyMap<string, Fitting<Shape>>, at: BuildAt) {
+export function makePlan<Shape>(
+  plan: Plan, stock: ReadonlyMap<string, Fitting<Shape>>, at: BuildAt,
+): Result<Assembly<Shape> & { readonly service: ReadonlyMap<string, VehicleAge> }, FitFault> {
   const parts: Fitting<Shape>[] = [];
   for (const key of plan.parts) {
     const part = stock.get(key);

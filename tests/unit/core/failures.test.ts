@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { attempt, attemptAsync, broken, failed, succeeded, unhandled, type Result } from '../../../src/core/result';
 import { places } from '../../../tools/checks/rules.mjs';
 
@@ -40,9 +41,28 @@ describe('each planted failure is caught', () => {
   it('in a call from another file', () => {
     expect(rules({ 'src/engine/a.ts': "export function load(): Result<number, Late> { return failed({ kind: 'late' }); }", 'src/engine/b.ts': "import { load } from './a';\nload();" })).toEqual(['result-unread']);
   });
+  it('checks the imported function when another module uses the same name', () => {
+    const faults = places(new Map([
+      ['src/app/notice.mjs', 'export function tell(message) { throw Error(message); }'],
+      ['src/app/notice.d.mts', 'export function tell(message: string): never;'],
+      ['src/app/measure.ts', "export function tell(): Result<number, Late> { return failed({ kind: 'late' }); }"],
+      ['src/app/page.ts', "import { tell } from './notice.mjs';\ntell('Give a number');"],
+      ['src/app/read.ts', "import { tell } from './measure';\ntell();"],
+    ])).filter(place => place.rule === 'result-unread');
+    expect(faults.map(place => place.file)).toEqual(['src/app/read.ts']);
+  });
 });
 
 describe('what is dealt with passes', () => {
+  it.each([
+    'src/search/distance/addressed.ts', 'src/search/distance/catalogue.ts', 'src/search/distance/tree.ts',
+    'src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks.ts',
+    'src/engine/simulate/particles/face.ts', 'src/session/surface/picture.ts',
+    'src/makers/shared/light/sources/design.ts', 'src/makers/shared/light/sources/travel.ts',
+  ])('declares which answers can fail in %s', file => {
+    const faults = rules({ [file]: readFileSync(file, 'utf8') });
+    expect(faults).not.toContain('result-type');
+  });
   it.each([
     "try { go(); } catch (e) { noteFault('Going', String(e)); }",
     "function f(): Result<number, Late> { try { return succeeded(go()); } catch { return failed({ kind: 'late' }); } }",

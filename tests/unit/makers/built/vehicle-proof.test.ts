@@ -131,6 +131,8 @@ it('refuses one planted fault for each vehicle law', () => {
     buoyancy: { ...sea, mission: { ...sea.mission, cargoKg: 900_000 } },
     draught: { ...sea, site: { ...sea.site, water: { ...wet, depthM: 0.001 } } },
     pressure: { ...submarine, support: { kind: 'pressure-hull', depthM: 7, maxBallastKg: 40_000, collapsePressurePa: 1 } },
+    buckling: { ...balloon, support: { ...balloon.support as Extract<Support, { kind: 'envelope' }>,
+      filling: { kind: 'vacuum', youngPa: 1e6, poisson: 0.3, densityKgM3: 2700 } } },
     air: { ...light, mission: { ...light.mission, occupants: 0 }, site: { ...light.site, air: undefined } },
     lift: { ...plane, mission: { ...plane.mission, cruiseMps: 1 } },
     wind: { ...sailor, site: { ...sailor.site, air: { ...sailor.site.air!, windAlongMps: 0 } } },

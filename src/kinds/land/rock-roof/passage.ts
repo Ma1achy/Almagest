@@ -64,7 +64,7 @@ export function passageMesh(tile: PassageTile, step: number, groundM = heightsOf
     lo: [-end, -edge, -edge], hi: [end, edge, 2 * edge + cell], cell, mat: 0, rough: top + edge,
   });
   const words = new Uint32Array(mesh.nv * 5), floats = new Float32Array(words.buffer);
-  const pigment = blend(STONES.limestone.of);
+  const pigment = blend(STONES[passage.lining].of);
   const colour = pigment.reduce((bits, c, i) => bits | Math.round(255 * Math.sqrt(c)) << (8 * i), 0);
   for (let i = 0; i < mesh.nv; i++) {
     const [x, y, z] = mesh.at(i);

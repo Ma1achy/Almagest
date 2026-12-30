@@ -7,6 +7,9 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../../makers/land/planet-sites/living/record';
+import { giantDriftedAt } from '../../../../makers/land/weather/giants';
+import type { GiantRecord, WeatherWorld } from '../../../../makers/land/weather/records';
+import type { Moment } from '../../../../universe/time/clock';
 import { LAM, sumsOf, type Sends } from '../../../../engine/simulate/light/visible-bands';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { readColumns, seen, tile, type Columns } from './columns';
@@ -95,9 +98,12 @@ export function giantLook(s: Sphere): GiantLook {
 
 export const heatOf = (p: Planet): [number, number] => [.5 * p.warmth, Math.max(1.6 * p.warmth + 400 * Number(p.warmth > 380), p.warmth + 60)];
 export const CLOSE_KM = 110;
-export function pieceNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: string | null): string | null {
+export function piecesAt(record: GiantRecord, world: WeatherWorld, moment: Moment): typeof NEAR {
+  return NEAR.map(n => ({ ...n, at: giantDriftedAt(record, world, n.at, moment) }));
+}
+export function pieceNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: string | null, pieces: typeof NEAR = NEAR): string | null {
   let best: string | null = null, least = Infinity;
-  for (const n of NEAR) {
+  for (const n of pieces) {
     if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
 
     if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }

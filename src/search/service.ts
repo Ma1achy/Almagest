@@ -121,6 +121,6 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     if (m.do === 'open' || m.do === 'changes' || m.do === 'field') {
       return fieldLine = fieldLine.then(() => answer(m));
     }
-    return answer(m);
+    return fieldLine.then(() => answer(m));
   };
 }

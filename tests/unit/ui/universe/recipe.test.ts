@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cosmologyOf, today } from '../../../../src/core/physics/cosmology';
 import { BareWorld } from '../../../../src/app/world';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import type { BareSession } from '../../../../src/session/index';
 import { plugs } from '../../../../src/session/plug/cards';
 import type { Plug } from '../../../../src/session/plug/contract';
@@ -12,6 +13,7 @@ import { MenuPage } from '../../../../src/ui/page/menu';
 import { hasCode, readCode, universeCode } from '../../../../src/ui/universe/code';
 import { UniversePage } from '../../../../src/ui/universe/page';
 import { commonIn, cosmologyIn, NONE, sameCosmology, sameSky } from '../../../../src/universe/common';
+import { sessionFor } from '../../engine/render/frame/session';
 
 function setupPage(extraPlugs: readonly Plug[] = []) {
   const kept = new Map<string, string>();
@@ -137,7 +139,7 @@ describe('recipe face and recipe verb', () => {
   });
 
   it('answers recipe show and recipe compare on the bare engine', async () => {
-    const session = { obs: { universeSeed: 42 }, clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {} } as unknown as Parameters<typeof askBare>[0];
+    const session = sessionFor(42, defaultCamera(1, 1));
     const noSteer: Parameters<typeof askBare>[2] = () => Promise.resolve(undefined);
     const shown = await askBare(session, ['recipe', 'show'], noSteer);
     expect(shown.value).toMatchObject({ seed: 42, ageGyr: expect.any(Number) });

@@ -13,7 +13,10 @@ interface Cost {
 
 export function workshop<T extends Offer, Built extends Cost, E extends Fault>(
   offers: readonly T[], built: Moment, fit: (offer: T) => Result<Built, E>,
-) {
+): Result<
+  { readonly assembly: Built; readonly offer: string; readonly rejected: { offer: string; reason: E }[] },
+  { readonly kind: 'no-workshop' } | { readonly kind: 'no-working-assembly'; readonly rejected: { offer: string; reason: E }[] }
+> {
   const available = offers.filter(offer => offer.since <= built).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   if (!available.length) return failed({ kind: 'no-workshop' });
   const rejected: { offer: string; reason: E }[] = [];

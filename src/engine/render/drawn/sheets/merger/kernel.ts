@@ -1,6 +1,6 @@
 // source: app23.js L340–376 and L390–397, leapfrog and snapAt (ADR 0009, 0011).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
-import { packHalf2, unpackHalf2 } from '../marks/f16';
+import { packHalf2, unpackHalf2 } from '../../../../../core/memory/f16';
 import { randF32 } from '../../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';
 import type { MergerDesc, SnapSelect } from './sim';

@@ -9,6 +9,10 @@ import { colourOf, withPixels, replayFrame } from '../../picture/replay.gpu';
 import { base64Of, pngOf } from '../../picture/png.dev';
 import { usage } from '../../verbs.mjs';
 import { readRows, depthGrey } from './values.dev';
+import { poseOf } from '../../flight/moves.dev';
+import { addressOfVisit } from '../../../session/inquiry/visit-address';
+import { selectedView } from '../../../engine/render/views/view-choice.dev';
+import { USUAL_UNIVERSE } from '../../../core/random/universe';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
 interface Held { isApart: boolean; passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
@@ -210,7 +214,10 @@ export async function look(s: BareSession, waits: Waits, mostMs?: number) {
   }
   const { late } = lateness(s), taken = replayed(s);
   try {
+    const capture = !isHeld ? { seed: s.obs.universeSeed ?? USUAL_UNIVERSE, moment: String(s.clock.now), address: addressOfVisit(s),
+      camera: poseOf(s), exposure: { displayGain: flatOf(s).host.light.gain }, view: s.debug.system || selectedView(s) } : undefined;
     return { width: taken.size[0], height: taken.size[1], held: isHeld, late, draws: taken.draws, ...await colourPng(taken),
+      ...capture && { capture },
       ...isHeld && { summary: { held: true, late: late.length ? late.join(', ') : 'nothing' },
         findings: late.length ? [{ severity: 'warning', text: 'The held frame as it stood. Late then: ' + late.join(', '), value: late.length, next: 'run' }] : [] } };
   } finally { taken.drop(); }

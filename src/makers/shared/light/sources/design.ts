@@ -1,3 +1,4 @@
+import type { Answer } from '../../../../universe/address/faces';
 import { dot } from '../../../../core/math/vec';
 import { radiance } from '../../../../core/physics/light/planck';
 import { failed, succeeded } from '../../../../core/result';
@@ -5,7 +6,7 @@ import type { Moment } from '../../../../universe/time/clock';
 import type { AirWindowsRecord } from '../records';
 import type { OccluderSphere } from '../sources';
 import { lampChannels } from './channels';
-import type { Lamp, WithDaylight } from './daylight';
+import type { Illumination, Lamp, WithDaylight } from './daylight';
 import { surfaceBeams } from './incident';
 
 export interface DesignSky {
@@ -21,7 +22,7 @@ declare module '../gives' {
 }
 
 export function overDesign(moment: Moment, { radiusM, air, stars }: DesignSky) {
-  return surfaceBeams(moment, radiusM, air, bands => {
+  return surfaceBeams(moment, radiusM, air, (bands): Answer<Illumination> => {
     const lamps: Lamp[] = [];
     if (!stars.length) return failed({ kind: 'part-not-in-yet', what: 'illuminating star in the design' });
     for (const { temperatureK, ...disc } of stars) {

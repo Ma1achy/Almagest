@@ -1,9 +1,9 @@
-import { stuffById } from '../../../core/physics/matter/substances/face';
+import { grainM, grainSize, structureOf, stuffById } from '../../../core/physics/matter/substances/face';
 import { broken } from '../../../core/result';
 import { hasSubstance, substance, SUBSTANCES } from '../../../core/physics/matter/substances';
 import { NONE } from '../../../core/physics/matter/types';
 import { LOOSE_GRAINS } from './families/grains';
-import { family } from './families';
+import { FAMILIES, family } from './families';
 import { KINDS } from './kinds';
 import { made } from './mixture';
 import { patterned, type SurfaceRecipe } from './patterns';
@@ -20,33 +20,20 @@ export function constituentGrainM(id: number) {
   return grainSize(material.id);
 }
 
-function structureOf(name: string) {
-  const found = stuffById(name);
-  if (!found.ok) return broken('Include the parent substance ' + name);
-  return found.value.structure;
-}
-
-function grainSize(name: string) {
-  const size = structureOf(name).grainM;
-  return size.known ? size.value : undefined;
-}
-
-export function grainM(name: string) {
-  return grainSize(name) ?? broken('Give the grain size of ' + name + ' in metres');
-}
-
 const bubbles = {
   poreM: grainM('bubbly ice'),
   voidShare: structureOf('bubbly ice').pores.value,
 };
 
 // source: design priors for cleavage, cavity diameter, volume and shell spacing. The parent beds and crystals retain their specimen dimensions.
+const shellM = .012;
 export const structures: Record<string, { cleavage?: number; poreM?: number; voidShare?: number; shellM?: number; rind?: number; grainM?: number; bandM?: number }> = {
   ice: bubbles, 'blue ice': bubbles,
   slate: { cleavage: .75 }, shale: { cleavage: .58 },
   sandstone: { grainM: grainM('sandstone'), cleavage: .15 },
-  limestone: { shellM: .012, cleavage: .1 },
-  basalt: { poreM: .006, voidShare: .12 },
+  'seabed sand': { shellM, grainM: grainM('beach sand') },
+  limestone: { shellM, cleavage: .1 },
+  basalt: { poreM: 3 * grainM('basalt'), voidShare: structureOf('basalt').pores.value + KINDS.basalt().share[3] },
   flint: { rind: substance('chalk') },
   gneiss: { cleavage: .35, bandM: .016 },
 };
@@ -59,7 +46,7 @@ const gneiss = patterned(made('crystal', {
 
 // source: silica design priors. Quartz grain size from substances/tables/base, vein width from the marble design. Flint matrix below visible grain size.
 const flint = patterned(made('crystal', {
-  of: [['flint', 1]], rough: .32, relief: .006, piece: [grainM('flint'), 0, 0, 0], own: [0, 0, .08, .06, .024, 0, .16],
+  of: [['flint', 1]], rough: .32, relief: .006, piece: [grainM('flint'), 0, 0, 0], own: [0, 0, .16, .06, .024, 0, .16],
 }), 'flint');
 const quartz = patterned(made('crystal', {
   exposure: 'veins', of: [['quartz', .94], ['albite', .06]], rough: .36, relief: .008,
@@ -91,9 +78,21 @@ export function fragments(rock: typeof gneiss): SurfaceRecipe {
   return { ...bed, parent: rock, sub: [rock.sub[0], NONE, NONE, bed.sub[3]], share: [1,0,0,0] };
 }
 
+export function sectionStructure(row: SurfaceRecipe) {
+  const recorded = structures[row.design ?? ''];
+  const grainM = row.family === family('crystal') ? row.piece.length : looseGrainM(row);
+  return { grainM, ...recorded, filmGrainM: constituentGrainM(row.film) };
+}
+
+export function recipeFacts(row: SurfaceRecipe) {
+  const names = FAMILIES[row.family]!.numbers;
+  const parameters = Object.fromEntries(names.slice(0, row.own.length).map((name, i) => [name, row.own[i]]));
+  return { structure: sectionStructure(row), parameters };
+}
+
 export function sectionFacts(recipe: SurfaceRecipe) {
   return sourcesOf(recipe).flatMap((rock, slot) => rock ? [{
-    slot, design: rock.design, structure: structures[rock.design ?? ''], piece: rock.piece,
+    slot, design: rock.design, ...recipeFacts(rock), piece: rock.piece,
     constituents: rock.sub.flatMap((id, i) => id === NONE ? [] : [{ id: SUBSTANCES[id]!.id, share: rock.share[i] }]),
   }] : []);
 }

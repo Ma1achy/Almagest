@@ -21,6 +21,7 @@ export class FlightSystems {
     this.target = key;
     this.hosts.set(key, host);
     host.open(saved);
+    return host;
   }
 
   get size() { return this.hosts.size; }

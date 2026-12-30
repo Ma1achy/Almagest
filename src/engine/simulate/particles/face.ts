@@ -16,8 +16,8 @@ import { cellMiddle, cellsRound, MOST_CELLS } from '../../run/things/place';
 import { coma } from './coma';
 import { fallsAt } from './fall';
 
-const missing = (what: string) => failed({ kind: 'part-not-in-yet', what });
-const invalid = (says: string) => failed({ kind: 'outside-law', law: 'particle sources', says });
+const missing = (what: string): Answer<never> => failed({ kind: 'part-not-in-yet', what });
+const invalid = (says: string): Answer<never> => failed({ kind: 'outside-law', law: 'particle sources', says });
 
 type Read = NonNullable<Particles['at']>;
 function sampled(read: Read): Answer<Particles> {

@@ -162,6 +162,7 @@ export function runSpaceWorksVerb(
           massBudget: {
             builtKg: systemWorks.totalBuiltMassKg,
             availableKg: systemWorks.availableSystemMassKg,
+            uncommittedKg: systemWorks.uncommittedSystemMassKg,
           },
           lightAndHeat: {
             naturalStarLuminosityW: systemWorks.naturalStarLuminosityW,

@@ -162,6 +162,15 @@ fn crystals(w: &World, t: f32, p: f32) -> f32 {
     let rho = p / (w.gas * t);
     (1.5 * 0.05 * q * rho * 1e3 / 40.0 * 1e3).clamp(0.02, 6.0)
 }
+pub(crate) fn fibres(ice: f32, lifted: f32, shear: f32) -> f32 {
+    ice * mix(0.9, 0.55, lifted) * smooth(0.3e-3, 2.2e-3, shear).max(0.35)
+}
+
+pub(crate) fn fall_trail(ice: f32, below: [f32; 2], far: f32, deep: f32) -> [f32; 2] {
+    let fall_v = if ice > 0.5 { 0.8 } else { 0.35 };
+    below.map(|v| (v / fall_v * far / (0.8 * deep).max(0.2) * 0.5).clamp(-9.0, 9.0))
+}
+
 fn layer(w: &World, a: &Air, damp: f32, z0: f32, z1: f32, lifted: f32, key: u32) -> Sheet {
     let deep = w.deep();
     let zm = 0.5 * (z0 + z1);
@@ -183,7 +192,6 @@ fn layer(w: &World, a: &Air, damp: f32, z0: f32, z1: f32, lifted: f32, key: u32)
     let loose = smooth(1.25, 0.88, above / ml.max(1e-6));
     let cell = (3.1 * thick.min(0.55 * deep)).clamp(0.10, 2.4) * mix(1.0, 0.55, ice);
     let wind = [a.read(&a.u, zm), a.read(&a.v, zm)];
-    let fall_v = if ice > 0.5 { 0.8 } else { 0.35 };
     let under = a.read(&a.rh, z0 - 0.5 * deep);
     let below = [a.read(&a.u, z0 - 0.8 * deep) - wind[0], a.read(&a.v, z0 - 0.8 * deep) - wind[1]];
     let cold = smooth(-6.0, -14.0, tc);
@@ -191,7 +199,7 @@ fn layer(w: &World, a: &Air, damp: f32, z0: f32, z1: f32, lifted: f32, key: u32)
         * mix(0.10, 1.9, smooth(0.30, 0.85, under))
         * smooth(0.10, 0.45, thick / deep).max(0.75 * ice)
         * deep;
-    let threads = ice * mix(0.9, 0.55, lifted) * smooth(0.3e-3, 2.2e-3, sh).max(0.35);
+    let threads = fibres(ice, lifted, sh);
     let rolls = smooth(0.0016, 0.0050, sh) * (1.0 - 0.5 * loose);
     let cover = rh_cover(damp);
     let sink = a.read(&a.w, zm);
@@ -227,11 +235,7 @@ fn layer(w: &World, a: &Air, damp: f32, z0: f32, z1: f32, lifted: f32, key: u32)
             * smooth(0.55, 0.9, cover)
             * smooth(0.7, 0.35, thick / deep)
             * (1.0 - lifted),
-        trail: [
-            below[0] / fall_v * far / (0.8 * deep).max(0.2) * 0.5,
-            below[1] / fall_v * far / (0.8 * deep).max(0.2) * 0.5,
-        ]
-        .map(|x| x.clamp(-9.0, 9.0)),
+        trail: fall_trail(ice, below, far, deep),
         threads,
         holes,
         breaking: billow,

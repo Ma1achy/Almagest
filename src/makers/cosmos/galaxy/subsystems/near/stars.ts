@@ -96,14 +96,14 @@ export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ 
 
 export const pictureLimit = (pixel: number, detected: number) => Math.min(LIMIT - 2.5 * Math.log10(pixel / PIXEL ** 2), 22.5 - 2.5 * Math.log10(Math.max(detected, 1e-30)));
 
-export function nearInput(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0): NearInput | undefined {
+export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean | Float32Array, _count = 0): NearInput | undefined {
   const t = ctx?.gas?.tables;
   if (!ctx?.young || !ctx.youngStars || !t || ctx.params.scaffoldOnly) return undefined;
   const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
   const how = nearStars(ctx.params);
   return { rows: ctx.young, stars: ctx.youngStars, light: [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]],
     seed: ctx.params.seed, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood,
-    short: how.short, field: how.older && splats ? fieldInput(ctx, splats, count) : undefined };
+    short: how.short, field: how.older && includeOlder ? fieldInput(ctx) : undefined };
 }
 
 export interface NearList { omitted: number; records: Float32Array<ArrayBuffer>; count: number; limit: number;   deep: number }

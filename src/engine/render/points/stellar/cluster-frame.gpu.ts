@@ -2,7 +2,7 @@ import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type Cam
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../../makers/cosmos/galaxy/types';
-import { associationOffset, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from '../../../../makers/cosmos/galaxy/subsystems/stars/cluster-king';
+import { associationOffset, clusterSources, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from '../../../../makers/cosmos/galaxy/subsystems/stars/cluster-king';
 import { smoothstep01, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../../../makers/cosmos/galaxy/subsystems/writer';
 import { DARK_MARGIN, foreground, detectionLimit, clusterLuminosityFunction, memberRankStep } from '../../../../makers/cosmos/galaxy/subsystems/stars/members';
@@ -88,9 +88,16 @@ export class ClusterFrame {
   }
   private uploadedBuffer?: GPUBuffer;
 
-  constructor(splats: Float32Array, ctx?: GalaxyStructureContext, groups = false) {
-    if (ctx) this.integrate = foreground(ctx);
-    this.sources = clusterUnresolvedSources(splats).filter(s => !groups || s.concentration === 1.5);
+  constructor(source: GalaxyStructureContext | readonly ClusterUnresolvedSource[] | Float32Array, ctx?: GalaxyStructureContext, groups = false) {
+    const isContext = !(source instanceof Float32Array) && !Array.isArray(source);
+    const context = isContext ? (source as GalaxyStructureContext) : ctx;
+    if (context) this.integrate = foreground(context);
+    const list = isContext
+      ? clusterSources(source as GalaxyStructureContext)
+      : source instanceof Float32Array
+        ? (ctx?.clusters?.length ? clusterSources(ctx) : clusterUnresolvedSources(source))
+        : (source as readonly ClusterUnresolvedSource[]).map(s => ({ ...s }));
+    this.sources = list.filter(s => !groups || s.concentration === 1.5);
     this.totals = this.sources.map(s => s.lum1e6LsunR);
     this.functions = this.sources.map(s => clusterLuminosityFunction(s.lum1e6LsunR, s.logAgeYr));
     this.members = new SplatBufferWriter(this.sources.length ? CAPACITY : 1);
@@ -275,7 +282,7 @@ export class ClusterFrame {
   }
 
   writeWeights(weights: Float32Array, offset: number) {
-    this.sources.forEach((s,i) => { weights[s.slot] = s.lum1e6LsunR / this.totals[i]!; });
+    this.sources.forEach((s, i) => { if (s.slot < offset) weights[s.slot] = s.lum1e6LsunR / this.totals[i]!; });
     weights.fill(1,offset,offset+this.members.count);
   }
 }

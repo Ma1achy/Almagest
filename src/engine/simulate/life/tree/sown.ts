@@ -7,8 +7,6 @@ import { inCell } from '../../../run/things/place';
 import { cellLevel } from '../../../run/things/strewn';
 import type { Box } from '../../../../makers/life/flora/sites/box';
 import { cellMiddle } from '../../../run/things/place';
-import { canopyOf } from '../../../../makers/life/flora/sites/wood/canopy';
-import { sharedForm } from '../../../../makers/life/flora/places/place';
 import { sizeAt } from '../../../../makers/life/flora/grow';
 import { noise, smooth } from '../../../../makers/life/flora/kit';
 import { grownAt } from '../../../../makers/life/flora/sites/all';
@@ -88,7 +86,7 @@ export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false
   if (made?.grown) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
 }
 const LOOKS = 4;
-export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
+export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, large: boolean, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return null;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), sorts = new Map<string, { count: number; tallM: number }>();
@@ -97,26 +95,12 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM
     const s = sorts.get(species) ?? { count: 0, tallM: 0 };
     sorts.set(species, { count: s.count + count, tallM: s.tallM + count * tallM });
   };
-  const looks = Array.from({ length: LOOKS * LOOKS }, (_, i) => [(i % LOOKS + 0.5) / LOOKS, (Math.floor(i / LOOKS) + 0.5) / LOOKS] as const);
   if (made?.grown) {
-    const ground = made.grown, { of, face } = ground, [x0, y0, x1, y1] = made.box, square = (x1 - x0) * (y1 - y0) / looks.length, g = Math.max(1, Math.round(body.gravity / 0.981));
-    yield* of.causes.ready(face, ...made.box);
-    for (const [u, v] of looks) {
-      yield;
-      const x = x0 + u * (x1 - x0), y = y0 + v * (y1 - y0), h = of.causes.at(face, x, y);
-      if (h.bank < 0 || ground.base(x, y) < 0 || ground.deep(x, y) > 0) continue;
-      const open = of.open(h) * (1 - of.claimed(face, x, y, h));
-      if (!open) continue;
-      for (const part of of.steps(face, x, y, h)) {
-        const company = canopyOf(part.step, ground);
-        for (const tree of company.trees) {
-          const form = sharedForm({ ...tree, id: 0, crowd: company.crowd, bush: false, T: h.T, wet: h.wet }, 1, {});
-          add(tree.S.name, tallOf({ species: tree.S.name, stand: form.v, g, as: form.E }) * form.f, tree.perHa * part.share * square * of.causes.crowds(face, x, y) * open / 1e4);
-        }
-      }
-    }
+    yield* made.grown.ready(made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity) });
+    for (const tree of treesIn(ctx, cell, large, fromM, toM, made.box, false)) add(tree.set.species, tree.tallM, 1);
   } else if (made) return null;
   else {
+    const looks = Array.from({ length: LOOKS * LOOKS }, (_, i) => [(i % LOOKS + 0.5) / LOOKS, (Math.floor(i / LOOKS) + 0.5) / LOOKS] as const);
     // source: `lattice`: one tree a square of ROOM a side, where a number falls below the share of cover.
     const squares = 2 * cellMiddle(cell, body.radiusM).reachM ** 2 / ROOM ** 2 / looks.length, g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
     for (const [u, v] of looks) {
@@ -131,7 +115,7 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM
   return count ? { count, what: all[0]![0], tallM: all.reduce((m, [, s]) => m + s.tallM, 0) / count } : null;
 }
 const SHADED_M = 250;
-export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity, within?: Box): Iterable<Standing> {
+export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity, within?: Box, shade = true): Iterable<Standing> {
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
@@ -142,7 +126,7 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
-  const shaded = (t: { x: number; y: number }) => grown && grown.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
+  const shaded = (t: { x: number; y: number }) => shade && grown?.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = each(i => p[i]! / l);
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;

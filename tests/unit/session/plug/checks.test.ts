@@ -77,7 +77,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
   levels.ground!.attached!({ address: 'ground' } as Cell, {} as Eye);
   expect(worlds.late).toContain('things');
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
-  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
+  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems', 'things', 'inward'].sort() });
   expect(worlds.faults).toEqual([]);
 });
 

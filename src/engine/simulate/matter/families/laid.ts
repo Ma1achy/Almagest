@@ -24,6 +24,7 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   var grey = 1.0;
   var slope = vec3f(0.0);
   var own = vec3f(0.0);
+  var extraRough = r.rough;
   let bevel = clamp(r.own[2], 0.0, 0.3 * min(l, h));
   let deep = 0.7 * r.piece.z / max(r.piece.z + joint, 1e-5);
   if (area > 0.0) {
@@ -66,12 +67,57 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
     made = one_of(r.share, 3u, mr(id, 1), area);
     let mineral = one_of(r.share, 3u, mr(id, 1), 1.0);
     let parent = parentRock(r, mineral);
-    section = Section(parent, id, (1.0 - gap) * area, mineral, p - n * gap * r.piece.z, min(l, h), c.age * r.ages.x);
-    grey += select(r.own[0], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 2) - 1.0) * f;
+    section = Section(parent, id, (1.0 - gap) * area, mineral, p - n * gap * r.piece.z, min(l, h), c.age * r.ages.x, 0.0);
+    let cSpread = select(r.own[0], pieces.colourSpread, pieces.spacingM > 0.0);
+    grey += cSpread * (2.0 * mr(id, 2) - 1.0) * f;
     own = vec3f(mr(id, 5), mr(id, 6), mr(id, 7));
     let lean = vec2f(mr(id, 3), mr(id, 4)) - 0.5;
     let s = worn + lean * (2.0 * r.own[1]);
     slope = (at.u * s.x + at.v * s.y) * f;
+    if (r.layers > 0u && !heightOnly) {
+      if (scattered && r.own[7] > 0.5) {
+        // source: secondary hairline desiccation fractures and silty crust tone inside drying mud plates
+        let subM = 0.44 * min(l, h);
+        let subSeen = shows(subM, fp);
+        if (subSeen > 0.0) {
+          let sub = cells2(q / (0.44 * vec2f(l, h)), r.seed + 19u);
+          let hair = line_of(sub.edge * subM, 0.25 * joint, fp) * subSeen * (1.0 - gap);
+          slope -= (at.u * sub.to.x + at.v * sub.to.y) * (0.65 * hair);
+          grey *= 1.0 - 0.32 * hair + 0.08 * (mr(sub.id, 0) - 0.5) * subSeen * (1.0 - gap);
+        }
+      } else if (scattered && r.piece.z == 0.0 && bevel > 0.05) {
+        // source: crusty crystalline evaporative salt ridges along polygon rims
+        let rimBand = (1.0 - smoothstep(0.0, 1.4 * bevel, d - 0.5 * joint)) * f;
+        let crustM = 0.03 * min(l, h);
+        let crustSeen = shows(crustM, fp);
+        if (crustSeen > 0.0 && rimBand > 0.02) {
+          let cr = wave3(p / crustM, r.seed + 21u);
+          slope += cr.xyz * (0.38 * rimBand * crustSeen);
+          if (cr.w > 0.35) {
+            surfaceOptics.glint = max(surfaceOptics.glint, 0.65 * rimBand * crustSeen);
+            surfaceOptics.glintRough = 0.05;
+            surfaceOptics.glintN = normalize(n + cr.xyz * 1.4);
+          }
+        }
+      } else if (!scattered && cSpread > 0.05) {
+        // source: kiln firing mottling on brick and cut masonry plus crown traffic polish on domed cobbles
+        let mottleM = 0.55 * min(l, h);
+        let ms = shows(mottleM, fp);
+        if (ms > 0.0) {
+          let mt = wave3((p + own * 2.0) / mottleM, r.seed + 22u).w;
+          grey += 0.38 * cSpread * mt * ms * (1.0 - gap);
+        }
+        if (r.form == 1u && bevel >= 0.025) {
+          let crown = smoothstep(0.0, 1.5 * bevel, d - 0.5 * joint) * f * (1.0 - gap);
+          extraRough = mix_rough(extraRough, 0.22, 0.45 * crown * clamp(c.age, 0.2, 1.0));
+        }
+      }
+      if (gap > 0.15 && joint > 0.002) {
+        let gritM = 0.25 * joint;
+        let gs = shows(gritM, fp);
+        if (gs > 0.0) { slope += wave3(p / gritM, r.seed + 23u).xyz * (0.28 * gs * gap); }
+      }
+    }
   }
   let pore = patches_of(p + own, max(r.own[6], 1e-3), r.own[5], 0.03, fp, r.seed + 6u);
   let pit = pore.w;
@@ -88,7 +134,7 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   }
   m.share = mix(made, slot(r, 3u), gap);
   m.n = bend(n, b.xyz + slope * (1.0 - gap));
-  m.rough = lose(r.rough, b.w + (1.0 - f * f) * (0.667 * r.own[1] * r.own[1] + 0.5 * bevel / min(l, h)));
+  m.rough = lose(extraRough, b.w + (1.0 - f * f) * (0.667 * r.own[1] * r.own[1] + 0.5 * bevel / min(l, h)));
   m.shade = mix(grey, 1.0, gap) * (1.0 - 0.15 * pit);
   m.open = (1.0 - deep * gap) * (1.0 - 0.5 * pit);
   return throughRock(section, m, at, n, fp, c);
@@ -163,22 +209,39 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let slant = heart - vec2f(y - 0.5 * h, 0.0);
   let along = select(at.u, at.v, stands);
   let across = select(at.v, at.u, stands);
-  let annual = wave3(vec3f(q.x * 1.4 + own.x, q.y * 6.0, 0.0), r.seed + 1u);
-  let radial = -slant.x / max(length(slant), 1e-6);
-  // source: the gradient of radius on the saw plane, including the curvature of the trunk and variation in annual growth
-  let rings = wave3(vec3f(length(slant) / ring, 0, 0), id);
-  let spread = repeatLayer(r, 0u).sizeSpread;
-  let gradient = vec2f(0.0, radial * (1.0 + spread * rings.x)) + 0.012 * annual.xy * vec2f(1.4, 6.0);
-  let acrossM = pixelSpanM(along * gradient.x + across * gradient.y, fp);
-  var f = shows(ring * min(length(slant) / max(abs(slant.x), 1e-5), 12.0), fp);
-  if (r.layers > 0u) { f = shows(ring, max(acrossM, fp / 12.0)); }
-  if (f > 0.0) {
+  var f = 0.0;
+  var gradient = vec2f(0.0);
+  var grainShade = 0.0;
+  if (shows(ring * 12.0, fp) > 0.0) {
+    let annual = wave3(vec3f(q.x * 1.4 + own.x, q.y * 6.0, 0.0), r.seed + 1u);
+    let radial = -slant.x / max(length(slant), 1e-6);
+    // source: the gradient of radius on the saw plane, including the curvature of the trunk and variation in annual growth
+    let rings = wave3(vec3f(length(slant) / ring, 0, 0), id);
+    let spread = repeatLayer(r, 0u).sizeSpread;
+    gradient = vec2f(0.0, radial * (1.0 + spread * rings.x)) + 0.012 * annual.xy * vec2f(1.4, 6.0);
+    let acrossM = pixelSpanM(along * gradient.x + across * gradient.y, fp);
+    f = shows(ring * min(length(slant) / max(abs(slant.x), 1e-5), 12.0), fp);
+    if (r.layers > 0u) { f = shows(ring, max(acrossM, fp / 12.0)); }
     let d = length(slant) + annual.w * 0.012 + bulge + spread * ring * rings.w;
-    let t = d / ring;
-    let phase = t - floor(t);
-    late = mix(late, smoothstep(0.55, 0.95, phase) * (1.0 - smoothstep(0.95, 1.0, phase)), f);
-    heightM -= (1.0 - gap) * 0.5 * years * f * ring * cos(6.2831853 * phase) / 6.2831853;
-    ridge = 0.5 * years * f * sin(6.2831853 * phase) * sign(-slant.x);
+    if (f > 0.0) {
+      let t = d / ring;
+      let phase = t - floor(t);
+      late = mix(late, smoothstep(0.55, 0.95, phase) * (1.0 - smoothstep(0.95, 1.0, phase)), f);
+      heightM -= (1.0 - gap) * 0.5 * years * f * ring * cos(6.2831853 * phase) / 6.2831853;
+      ridge = 0.5 * years * f * sin(6.2831853 * phase) * sign(-slant.x);
+      if (r.layers > 0u && !heightOnly) {
+        grainShade += 0.14 * sin(6.2831853 * phase) * f;
+      }
+    }
+    if (r.layers > 0u && !heightOnly) {
+      // source: multi-year heartwood growth bands remain visible across cathedral arches at middle distance
+      let bandM = 3.2 * ring;
+      let fb = shows(bandM, max(acrossM, fp / 12.0));
+      if (fb > 0.0) {
+        let bandWave = sin(6.2831853 * (d / bandM)) * 0.65 + 0.35 * annual.w;
+        grainShade += 0.16 * bandWave * fb;
+      }
+    }
   }
   let wood = mix(mix(slot(r, 0u), slot(r, 1u), late), slot(r, 2u), knot);
   m.share = mix(wood, slot(r, 3u), gap);
@@ -193,6 +256,7 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let opening = max(0.0, -strand.w) * (1.0 - late) * (1.0 - knot) * ff;
       heightM -= (1.0 - gap) * fibre * opening * opening;
       g += vec2f(strand.x / 30.0, strand.y) * (2.0 * opening * (1.0 - late) * (1.0 - knot) * ff);
+      if (!heightOnly) { grainShade += 0.08 * strand.w * ff; }
     }
     heightM += (1.0 - gap) * strand.w * fibre * r.own[4] * ff;
   }
@@ -203,7 +267,13 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let b = bumps(p, r.relief, 0.3, fp, r.seed + 9u);
   m.n = bend(n, b.xyz + (at.u * s.x + at.v * s.y) * (1.0 - gap));
   m.rough = lose(r.rough, b.w + (1.0 - ff * ff) * 0.59 * r.own[4] * r.own[4] + (1.0 - fh * fh) * 0.333 * r.own[2] * r.own[2] + 0.125 * years * years * (1.0 - f * f));
-  m.shade = 1.0 + r.own[1] * (2.0 * mr(id, 3) - 1.0) * fh * (1.0 - gap);
+  if (r.layers > 0u && !heightOnly && r.rough < 0.65 && gap < 0.5) {
+    // source: silky specular sheen along wood tracheid fibres
+    surfaceOptics.glint = max(surfaceOptics.glint, 0.22 * (1.0 - gap) * (1.0 - years * 0.6));
+    surfaceOptics.glintRough = 0.22;
+    surfaceOptics.glintN = m.n;
+  }
+  m.shade = (1.0 + (r.own[1] * (2.0 * mr(id, 3) - 1.0) * fh + grainShade) * (1.0 - gap));
   // Weather takes the soft early wood first: late wood stands proud.
   let sunk = 0.45 * years * (1.0 - late);
   m.open = (1.0 - 0.85 * gap) * (1.0 - sunk);

@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { C, c2, f2, n2, n3, wave } from '../lib.ts'; import { MINERAL, blend, waterTable, wetter, wx } from '../light.ts'; import { Place, bake, blank, levelOf, makeTiles, read } from '../tiles.ts'; import { ROCK, bodyColour, rock, sand } from '../matter.ts';
-import { live, mats } from '../lands/springs.ts'; import { TR, terrace } from '../lands/springs2.ts'; import { EARTH, type Env, FAR, biomeAt, farAt, leafFor, takeUp } from '../biomes.ts'; import { LANDS } from '../scenes.ts'; import { type Land, Renderer } from '../render.ts'; import { sky } from '../light.ts';
+import { live, mats } from '../lands/springs.ts'; import { TR, terrace } from '../lands/springs2.ts'; import { LANDS } from '../scenes.ts'; import { type Land, Renderer } from '../render.ts'; import { sky } from '../light.ts';
+import { EARTH, type Env, FAR, biomeAt, farAt, leafFor, takeUp } from '../../../../../src/makers/land/terrain/patterns/biomes.ts';
 const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 let q = 1; const rnd = () => (q = (q * 48271) % 2147483647) / 2147483647;
 const flat: Land = { sky: { kind: 'none' }, sun: [45, 0], cam: { x: 0, y: 0, up: 2, yaw: 90, pitch: -30, fov: 50 }, base: (x, y) => 0.3 * x + 0.5 * n2(x / 7, y / 7, 1), matter: (Q, S) => rock(ROCK.granite!, Q, S, 3) };

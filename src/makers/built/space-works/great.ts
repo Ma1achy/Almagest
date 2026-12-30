@@ -98,6 +98,8 @@ export interface GreatWorkRecord {
   readonly builtShareAt?: (moment: Moment) => Ratio;
   readonly swarmShells?: readonly SwarmShellPlan[];
   readonly standing: StandingVerdict;
+  readonly cable?: { readonly footSectionM2: SquareMetres; readonly footWorkingTensionN: Newtons; readonly footPretensionN: Newtons };
+  readonly interior?: { readonly floorRadiusM: Metres; readonly floorWidthM: Metres; readonly floorAreaM2: SquareMetres };
   readonly imagined: boolean;
   readonly brokenRule?: string;
   readonly why: string;
@@ -180,6 +182,7 @@ export function solveOrbitalLift(system: StarSystem, body: Body, site: Site): Re
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: 'orbital-lift', name: `${body.name} lift`, hostBodyId: body.id, massNeededKg, radiusM: body.radius, topRadiusM: topM, spanM: topM - body.radius, fullDimmedStarlightW: 0, fullHeatOutW: 1.6e7, wasteHeatTempK: 315,
     anchorLongitudeRad: FULL_TURN_RAD * draw(byName(people.seed, 'individual', body.id), 'lift.lon'),
+    cable: { footSectionM2: footM2, footWorkingTensionN: footM2 * workingStressPa, footPretensionN: footM2 * workingStressPa },
     standing: { stands: true, materialId: material.id, workingStressPa, materialLimitPa: workingStressPa, note: `the same stress all the way, ${taper.toFixed(2)} times thicker over the turning height of ${Math.round((syncM - body.radius) / 1000)} km` },
     why: `${material.name} bears its own weight here`,
   });
@@ -227,6 +230,7 @@ export function solveRingWorld(system: StarSystem, site: Site, radiusM: Metres, 
   const massNeededKg = areaM2 * (loadKgM2 + hoopM * material.densityKgM3), fluxWm2 = irradianceWm2(SOLAR_LUMINOSITY_W, ASTRONOMICAL_UNIT_M), takenW = 2 * radiusM * wideM * fluxWm2;
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
     kind: 'ring-world', name: `${star.name} ring`, hostBodyId: star.id, massNeededKg, radiusM, topRadiusM: radiusM, spanM: 2 * radiusM, fullDimmedStarlightW: Math.min(lightW, takenW), fullHeatOutW: Math.min(lightW, takenW), wasteHeatTempK: temperatureKFromFlux(takenW / (2 * areaM2)),
+    interior: { floorRadiusM: radiusM, floorWidthM: wideM, floorAreaM2: areaM2 },
     standing: { stands: true, materialId: material.id, workingStressPa: stressPa, materialLimitPa: material.workingStressPa, note: `${(stressPa / 1e9).toFixed(1)} GPa from its own turning, ${hoopM.toFixed(1)} m of hoop for its ground` }, why: `ground for them inside a turning hoop of ${Math.round(radiusM / 1000)} km`,
   });
 }

@@ -1,6 +1,6 @@
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { type Moment, seconds } from '../../../../universe/time/clock';
-import { type Flare, flaresAt } from '../flares';
+import { type Flare, flaresAt } from '../flare-law';
 import { sunSpots, SUN_POLES } from '../sun/sunspots';
 import { type SunNow, SOURCE } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';

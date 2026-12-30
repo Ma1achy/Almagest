@@ -11,6 +11,7 @@ import { holeLight } from '../adapters/system';
 import { galaxyRecordOf } from '../resolve';
 import { recordLight } from './answer';
 import { systemLight } from './system';
+import { builtLight } from './works';
 
 import type { Moment } from '../../../../universe/time/clock';
 import type { FirstLightRecord } from '../records';
@@ -22,7 +23,7 @@ export function skyLight(moment: Moment, how: Common): Result<FirstLightRecord, 
   return succeeded({ kind: 'first-light', address: WHOLE_UNIVERSE, areaM2: 1, redshiftZ, observerBeta: 0 });
 }
 
-export function openLight(take: Take, { how }: UniverseAsked): Face<LightOf> {
+export function openLight(take: Take, { how }: UniverseAsked, includeWorks = false): Face<LightOf> {
   return { async of(asked): Promise<Result<LightOf, AnswerFault>> {
     const { address, moment } = asked;
     if (address === WHOLE_UNIVERSE) {
@@ -43,7 +44,12 @@ export function openLight(take: Take, { how }: UniverseAsked): Face<LightOf> {
     if (!dated.ok) return dated;
     const { phase, system, galaxy } = dated.value;
     if (phase === 'not yet' || phase === 'gone') return failed({ kind: 'nothing-there', address, what: 'source at this date' });
-    if (parts.star && system) return systemLight(asked, parts, system, take);
+    if (parts.star && system) {
+      if (!includeWorks) return systemLight(asked, parts, system, take);
+      const built = await builtLight(take, parts, moment, system.system.bodies);
+      if (!built.ok) return built;
+      return systemLight(asked, parts, system, take, built.value);
+    }
     if (!parts.star && galaxy?.record) {
       const region = galaxyRecordOf(address, galaxy.record);
       const params = region.galaxyParams!;

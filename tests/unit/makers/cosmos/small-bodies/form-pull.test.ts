@@ -8,7 +8,7 @@ import {
 } from '../../../../../src/makers/cosmos/small-bodies/form';
 import { pullForSmall, pullOf, slopeAgainstPull, surfaceNormal } from '../../../../../src/makers/cosmos/small-bodies/pull';
 import { shortestDay } from '../../../../../src/universe/systems/record';
-import { STUFF, stuffOf } from '../../../../../src/makers/cosmos/small-bodies/stuff';
+import { STUFF, stuffOf } from '../../../../../src/makers/cosmos/small-bodies/substance';
 import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 
 const G = 6.6743e-11;

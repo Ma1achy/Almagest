@@ -1,3 +1,7 @@
+import type { Picture } from '../picture/target';
+import type { Channels } from '../picture/bands';
+import type { LightScene } from '../picture/contract';
+import type { Answer } from '../../../universe/address/faces';
 import type { PointPass } from '../debug-picture/points.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
 import { succeeded, type Result } from '../../../core/result';
@@ -25,6 +29,8 @@ type Need<F> = F extends unknown ? keyof F : never;
 export interface Host<F> {
   readonly name: HostName;
   readonly needs: readonly Need<F>[];
+  illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
+  giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
   prepare(frame: F): boolean;
   draw(frame: F): boolean;
   destroy(): void;
@@ -71,6 +77,24 @@ export class Hosts<F> {
       if (!opened && generation === this.generation) this.destroy();
     }
   }
+
+  illuminate(frame: F, picture: Picture, channels: Channels): Answer<void> {
+    for (const { host } of this.active) if (host.illuminate) {
+      const sent = host.illuminate(frame, picture, channels);
+      if (!sent.ok) return sent;
+    }
+    return succeeded(undefined);
+  }
+
+  giveLight(frame: F, scene: LightScene, channels: Channels): Answer<void> {
+    for (const { host } of this.active) if (host.giveLight) {
+      const sent = host.giveLight(frame, scene, channels);
+      if (!sent.ok) return sent;
+    }
+    return succeeded(undefined);
+  }
+
+  get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight)); }
 
   prepare(frame: F) {
     for (let i = 0; i < this.active.length; i++) {

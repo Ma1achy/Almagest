@@ -2,7 +2,7 @@ import { it, expect, describe } from 'vitest';
 import { buildWorldInfrastructure, solveNetFlow, type Net, NET_KIND_RECORDS, type StarSectorFace, type SolvedNet } from '../../../../../src/makers/built/networks';
 import { sayInfrastructureFault, buildInfrastructureWorldMaps, runInfrastructureVerb } from '../../../../../src/engine/render/networks';
 import { makeSimpleNode, makeSimpleLink, checkNetConservation } from '../../simulate/networks/flow';
-import { sampleCauses, yearOf, peopleOf, LAND, spaceFor } from '../../simulate/networks/town';
+import { sampleCauses, yearOf, peopleOf, LAND, networkStar, spaceFor } from '../../simulate/networks/town';
 import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
 import { SECOND } from '../../../../../src/universe/time/clock';
 
@@ -120,8 +120,8 @@ describe('civilisation infrastructure', () => {
     const starSector: StarSectorFace = {
       sectorAddress: 'u:101/g:0/sector:0',
       stars: [
-        { starAddress: 'u:101/g:0/s:7', positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 8e9, hasSwarm: true, swarmShare: 0.12, settledYear: 0, alive: true },
-        { starAddress: 'u:101/g:0/s:8', positionPc: [1.4, 0.5, 0], luminosityW: 1.9e26, populationCount: 5e7, hasSwarm: false, swarmShare: 0, settledYear: inSpace - 50, alive: true },
+        { starAddress: networkStar(7), positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 8e9, hasSwarm: true, swarmShare: 0.12, settledYear: 0, alive: true },
+        { starAddress: networkStar(8), positionPc: [1.4, 0.5, 0], luminosityW: 1.9e26, populationCount: 5e7, hasSwarm: false, swarmShare: 0, settledYear: inSpace - 50, alive: true },
       ],
     };
 

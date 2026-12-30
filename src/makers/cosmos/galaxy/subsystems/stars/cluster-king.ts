@@ -2,6 +2,7 @@ import { f16BitsToF32 } from '../../presets/procedural/half';
 import { splatLum1e6LsunR } from './starfield/points';
 import { metaArchetype } from '../../../../../generated/abi.gen';
 import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../../types';
+import type { GalaxyStructureContext } from '../galaxy-field';
 
 /**
  * King (1962) clusters. Members are point stars placed by the 3D King
@@ -94,7 +95,13 @@ export interface ClusterUnresolvedSource {
   readonly logZSolar: number;
 }
 
-export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolvedSource[] {
+export function clusterSources(ctx?: Pick<GalaxyStructureContext, 'clusters'>): ClusterUnresolvedSource[] {
+  return (ctx?.clusters ?? []).map(source => ({ ...source }));
+}
+
+export function clusterUnresolvedSources(source: Float32Array | Pick<GalaxyStructureContext, 'clusters'>): ClusterUnresolvedSource[] {
+  if (!(source instanceof Float32Array)) return clusterSources(source);
+  const splats = source;
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const out: ClusterUnresolvedSource[] = [];
   for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= splats.length; o += RADIATIVE_SPLAT_3D_FLOATS) {

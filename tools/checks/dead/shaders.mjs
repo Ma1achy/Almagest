@@ -20,6 +20,7 @@ export function shaderUses(files, nodes) {
       symbols.push(symbol);
       const stage = /@(compute|vertex|fragment)\b/.exec(code)?.[1];
       if (stage) {
+        symbol.stage = stage;
         if (!stages.has(name)) stages.set(name, []);
         stages.get(name).push(symbol);
         if (!entries.has(stage)) entries.set(stage, []);

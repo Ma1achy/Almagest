@@ -149,6 +149,28 @@ it('follows the address of a sound worker', () => {
   expect(rows.find(r => r.file === 'src/ears.worker.ts')?.launchedBy).toEqual(['page']);
 });
 
+it.each([
+  ['src/core/physics/cosmology/index.ts', ['expansion']],
+  ['src/makers/cosmos/galaxy/spectrum/spectra.ts', ['VISIBLE_WEIGHTS']],
+  ['src/makers/cosmos/galaxy/spectrum/transport.ts', ['VISIBLE_WEIGHTS']],
+  ['src/engine/simulate/settlements/life-history.ts', ['LifeWithHistory', 'MineralsWithReserves']],
+  ['src/observe/gives.ts', ['LensEvent', 'SkyEvents']],
+] as const)('keeps redundant exports out of %s', (file, names) => {
+  const rows = run({ [file]: readFileSync(file, 'utf8') });
+  const retired: readonly string[] = names;
+  expect(rows.filter(row => row.file === file && row.name && retired.includes(row.name))).toEqual([]);
+});
+
+it('reaches both biome surveys from the study that checks their climates', () => {
+  const biomes = 'src/makers/land/terrain/patterns/biomes.ts';
+  const study = 'tools/studies/objects/land-kinds/tests/land-kinds.test.ts';
+  const rows = run(Object.fromEntries([biomes, study].map(file => [file, readFileSync(file, 'utf8')])));
+  for (const name of ['biomeAt', 'farAt']) {
+    const row = rows.find(row => row.file === biomes && row.name === name);
+    expect(row).toMatchObject({ dead: false, from: [study] });
+  }
+});
+
 it('requires a worker constructor to be used and follows URLs held in a variable', () => {
   const rows = run({
     'src/main.ts': `import W from './idle.ts?worker';

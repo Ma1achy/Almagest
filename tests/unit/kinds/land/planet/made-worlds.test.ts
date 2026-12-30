@@ -8,12 +8,16 @@ import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { BRIGHT, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../../src/makers/land/planet-sites/made/index';
 import { onOld } from '../../../../../src/makers/land/planet-sites/site-place';
-import { madePage } from '../../../../../src/makers/land/planet-sites/made/page';
 import { scale } from '../../../../../src/makers/land/terrain/noise';
 import { makePage, shareOf } from '../../../../../src/kinds/land/planet/land/page/index';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { SUBSTANCES } from '../../../../../src/makers/land/planet-sites/land/spectra';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
+
+function terrainOf(made: MadeKind) {
+  const { seed, g, age, R } = oldWorld(made);
+  return world({ seed, gravity: g, oldestGyr: age, made }, R);
+}
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
@@ -41,7 +45,7 @@ it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice',
 });
 
 it('sees as much of the sky from a slope', () => {
-  const off = old.sky.map(p => { const w = madeWorld(p.kind, oldWorld(p.kind).R), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = madePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
+  const off = old.sky.map(p => { const w = terrainOf(p.kind), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = makePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
   console.log('open sky, ours less the old', off.map(x => x.toFixed(3)).join(' '));
   for (const kind of ['mars', 'moon', 'ice']) { const of = off.filter((_, k) => old.sky[k]!.kind === kind); expect(Math.abs(of.reduce((a, x) => a + x / of.length, 0)), kind).toBeLessThan(kind === 'ice' ? 0.05 : 0.005); }
 });
@@ -79,8 +83,13 @@ it('is the land under the old clouds, to the bit, and its ground without light',
   const map = cloudLand(64), at = [...old.cloud.map].map(([i, x]) => [x, map[i!]!]);
   for (const [want, got] of at) expect(got).toBe(want);
   for (const q of old.cloud.ground) { const [a, b] = grains(q.d, 6371, q.foot); expect(a).toBeCloseTo(q.n[0]!, 5); expect(b).toBeCloseTo(q.n[1]!, 5); groundSent(q.h, q.sea, q.wet, a, b, [0.61, 0.55, 0.465]).forEach((v, c) => expect(v).toBeCloseTo(q.sent[c]!, 5)); }
-  const w = madeWorld('first-earth', oldWorld('first-earth').R), p = madePage(w, 1, 5, 14, 17), r = madePage(w, 1, 5, 15, 17);
+  const w = terrainOf('first-earth'), p = makePage(w, 1, 5, 14, 17), r = makePage(w, 1, 5, 15, 17);
   let off = 0; for (let y = 0; y <= CELLS; y++) off = Math.max(off, Math.abs(p.midM + p.height[2 * ((y + 1) * STORE + 65)]! - r.midM - r.height[2 * ((y + 1) * STORE + 1)]!));
   expect(off).toBeLessThan(0.01);
 });
 it('has a law for its own worlds only', () => { expect(lawOf({})).toEqual({ surge: 0, width: 0, hot: 0 }); expect(lawOf({ made: 'lava' }).hot).toBeCloseTo(1514, 0); });
+
+it('reads melt from the material record for a grown or original world', async () => {
+  const { molten } = await import('../../../../../src/makers/land/planet-sites/made/index');
+  expect((['first-lava', 'lava', 'io', 'magma', 'young', 'ice'] as const).map(molten)).toEqual([true, true, true, true, false, false]);
+});

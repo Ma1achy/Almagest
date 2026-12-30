@@ -22,6 +22,22 @@ export interface BuildingService {
   readonly abandoned?: Moment;
 }
 
+interface StageTransition {
+  readonly from: readonly BuildingStage[];
+  readonly atBuilt?: true;
+  readonly refresh?: true;
+  readonly abandon?: true;
+  readonly rebuild?: true;
+}
+
+const TRANSITIONS: Readonly<Record<BuildingStage, StageTransition>> = {
+  building: { from: ['use'], atBuilt: true },
+  use: { from: ['building', 'repair', 'rebuilding'], refresh: true },
+  repair: { from: ['use', 'repair'], refresh: true },
+  ruin: { from: ['building', 'use', 'repair', 'ruin', 'rebuilding'], abandon: true },
+  rebuilding: { from: ['ruin'], rebuild: true },
+};
+
 export function serviceAt(built: Moment, fall: Moment | undefined, moment: Moment, records: Changes['records']): Answer<BuildingService> {
   const events: { moment: Moment; order: number; work: BuildingStage }[] = [];
   for (const record of records) {
@@ -39,26 +55,13 @@ export function serviceAt(built: Moment, fall: Moment | undefined, moment: Momen
   let stage: BuildingStage = 'use';
   let maintained = built, abandoned: Moment | undefined;
   for (const event of events) {
-    switch (event.work) {
-      case 'building':
-        if (event.moment !== built || stage !== 'use') return failed(invalid);
-        break;
-      case 'use':
-        if (stage !== 'building' && stage !== 'repair' && stage !== 'rebuilding') return failed(invalid);
-        maintained = event.moment;
-        break;
-      case 'repair':
-        if (stage !== 'use' && stage !== 'repair') return failed(invalid);
-        maintained = event.moment;
-        break;
-      case 'ruin':
-        abandoned ??= event.moment;
-        break;
-      case 'rebuilding':
-        if (stage !== 'ruin') return failed(invalid);
-        built = maintained = event.moment;
-        abandoned = undefined;
-        break;
+    const rule = TRANSITIONS[event.work];
+    if (!rule.from.includes(stage) || rule.atBuilt && event.moment !== built) return failed(invalid);
+    if (rule.refresh) maintained = event.moment;
+    if (rule.abandon) abandoned ??= event.moment;
+    if (rule.rebuild) {
+      built = maintained = event.moment;
+      abandoned = undefined;
     }
     stage = event.work;
   }

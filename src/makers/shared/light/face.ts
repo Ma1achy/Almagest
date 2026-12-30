@@ -1,22 +1,15 @@
 import { unhandled, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { airGives, airTakes } from './adapters/air';
+import { emitterGives, emitterTakes, isEmitterRecord } from './adapters/emit';
 import { deadStarGives, deadStarTakes } from './adapters/sky/dead-stars';
 import { dustGives, dustTakes } from './adapters/sky/dust';
-import { fireGives, fireTakes } from './adapters/fires';
 import { firstLightGives, firstLightTakes } from './adapters/sky/first-light';
 import { gasTakes } from './adapters/sky/absorption';
 import { gasGives } from './adapters/sky/gas';
-import { groundGives, groundTakes } from './adapters/ground';
 import { holeJetGives, holeJetTakes } from './adapters/sky/holes-jets';
-import { livingBodyGives, livingBodyTakes } from './adapters/living-bodies';
-import { seaGives, seaTakes } from './adapters/seas';
-import { shipGives, shipTakes } from './adapters/ships';
 import { starGives, starTakes } from './adapters/sky/stars';
-import { swarmGives, swarmTakes } from './adapters/swarms';
-import { townGives, townTakes } from './adapters/towns';
 import { webGives, webTakes } from './adapters/sky/web';
-import { worldGives, worldTakes } from './adapters/worlds';
 import {
   FULL_SPECTRUM_BAND,
   TWELVE_BANDS,
@@ -80,6 +73,7 @@ function dispatchGives(
   moment: Moment,
   band: SpectralBand,
 ): Result<GivesReading, LightFault> {
+  if (isEmitterRecord(record)) return emitterGives(record, moment, band);
   switch (record.kind) {
     case 'stars-and-corona':
       return starGives(record, moment, band);
@@ -91,24 +85,8 @@ function dispatchGives(
       return gasGives(record, moment, band);
     case 'dust':
       return dustGives(record, moment, band);
-    case 'worlds-day-night':
-      return worldGives(record, moment, band);
     case 'air-windows':
       return airGives(record, moment, band);
-    case 'seas':
-      return seaGives(record, moment, band);
-    case 'ground':
-      return groundGives(record, moment, band);
-    case 'living-bodies':
-      return livingBodyGives(record, moment, band);
-    case 'towns':
-      return townGives(record, moment, band);
-    case 'fires':
-      return fireGives(record, moment, band);
-    case 'ships':
-      return shipGives(record, moment, band);
-    case 'swarms':
-      return swarmGives(record, moment, band);
     case 'the-web':
       return webGives(record, moment, band);
     case 'first-light':
@@ -122,6 +100,7 @@ function dispatchTakes(
   record: PhysicalLightRecord,
   band: SpectralBand,
 ): Result<TakesReading, LightFault> {
+  if (isEmitterRecord(record)) return emitterTakes(record, band);
   switch (record.kind) {
     case 'stars-and-corona':
       return starTakes(record, band);
@@ -133,24 +112,8 @@ function dispatchTakes(
       return gasTakes(record, band);
     case 'dust':
       return dustTakes(record, band);
-    case 'worlds-day-night':
-      return worldTakes(record, band);
     case 'air-windows':
       return airTakes(record, band);
-    case 'seas':
-      return seaTakes(record, band);
-    case 'ground':
-      return groundTakes(record, band);
-    case 'living-bodies':
-      return livingBodyTakes(record, band);
-    case 'towns':
-      return townTakes(record, band);
-    case 'fires':
-      return fireTakes(record, band);
-    case 'ships':
-      return shipTakes(record, band);
-    case 'swarms':
-      return swarmTakes(record, band);
     case 'the-web':
       return webTakes(record, band);
     case 'first-light':

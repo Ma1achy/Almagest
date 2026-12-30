@@ -128,14 +128,19 @@ function buildMoistureLayer(
     iceExtinctionPerKm(world, t, p) * lerpValue(1, 1.7, smoothRange(500, 3000, thickM)),
     iceShare,
   );
+  const wavelengthM = clampValue(2160 * depthScale * clampValue(shear / 0.012, 0.4, 1.5), 600, 6000);
   const billowHeightM = richardson < 0.55 && thickM > 60
-    ? 0.34 * clampValue(2160 * depthScale * clampValue(shear / 0.012, 0.4, 1.5), 600, 6000)
+    ? 0.34 * wavelengthM
       * smoothRange(0.55, 0.22, richardson)
     : 0;
   const cavumPits = (1 - iceShare) * smoothRange(-11, -16, tempOverFreeze)
     * smoothRange(0.55, 0.9, cover) * smoothRange(700, 350, thickM / depthScale) * (1 - liftedShare);
 
+  const belowMS = (values: Float64Array) => readProfile(col.heightsM, values, baseM - 800 * depthScale)
+    - readProfile(col.heightsM, values, midM);
   const partial: Omit<CloudLayer, 'kindName'> = {
+    structure: { lifted: liftedShare, shearPerS: shear, depthScale, wavelengthM: billowHeightM > 0 ? wavelengthM : 0,
+      belowEastMS: belowMS(col.windEastMS), belowNorthMS: belowMS(col.windNorthMS) },
     baseM,
     topM,
     cover,
@@ -373,6 +378,8 @@ export function diagnoseSky(
         extinctionPerKm: lerpValue(14, 3, waveIce),
         iceShare: waveIce,
         cellWidthM: col.ridgeWavelengthM,
+        wave: { eastMS: readProfile(col.heightsM, col.windEastMS, waveBaseM),
+          northMS: readProfile(col.heightsM, col.windNorthMS, waveBaseM) },
         lumpiness: 0.1,
         rolls: 0.8,
         turrets: 0,

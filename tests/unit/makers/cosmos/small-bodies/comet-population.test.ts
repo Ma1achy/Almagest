@@ -15,7 +15,7 @@ import { cometNow } from '../../../../../src/makers/cosmos/small-bodies/comet-no
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';
 import { movingBody, roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
 import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
-import { STUFF } from '../../../../../src/makers/cosmos/small-bodies/stuff';
+import { STUFF } from '../../../../../src/makers/cosmos/small-bodies/substance';
 import { fieldAnswer } from '../../../../../src/search/fields';
 import { FieldSource } from '../../../../../src/search/field/site';
 

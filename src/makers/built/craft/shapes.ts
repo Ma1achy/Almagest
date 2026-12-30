@@ -1,5 +1,6 @@
-import { failed, succeeded, unhandled } from '../../../core/result';
+import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/matter/types';
+import type { Made } from '../../shared/records/things';
 import type { Assembly } from '../kit/parts';
 import { cooler, hull, port, tank, wing, type Hull } from './parts';
 import { Chance, Solid, type Frame3 } from './solid';
@@ -27,7 +28,9 @@ function form(solid: Solid, shape: Shape) {
   }
 }
 
-export function solidAt(assembly: Assembly<readonly Shape[]>, cellM: number) {
+export function solidAt(
+  assembly: Assembly<readonly Shape[]>, cellM: number,
+): Result<Made, { readonly kind: 'invalid-cell'; readonly cellM: number } | { readonly kind: 'part-not-in-yet'; readonly what: string }> {
   if (!(Number.isFinite(cellM) && cellM > 0)) return failed({ kind: 'invalid-cell', cellM });
   const solid = new Solid(cellM);
   for (const part of assembly.parts) {

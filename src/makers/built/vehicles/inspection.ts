@@ -1,7 +1,24 @@
 import { failed, succeeded } from '../../../core/result';
-import type { PlaceAsked, Take } from '../../../universe/address/faces';
+import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
+import type { Fitting } from '../kit/parts';
+import type { VehicleAge } from './life';
 
-export async function inspectFittings(asked: PlaceAsked, take: Take) {
+export async function inspectFittings(asked: PlaceAsked, take: Take): Promise<Answer<{
+  readonly address: PlaceAsked['address'];
+  readonly offer: string;
+  readonly age: VehicleAge;
+  readonly parts: readonly Fitting[];
+  readonly rated: {
+    readonly massKg: number;
+    readonly inputW: number;
+    readonly workW: number;
+    readonly heatW: number;
+    readonly contactPa?: number;
+    readonly liftN?: number;
+    readonly draughtM?: number;
+    readonly lampInputW: number;
+  };
+}>> {
   const face = await take('vehicles');
   if (!face.ok) return face;
   const opened = await face.value.of(asked);

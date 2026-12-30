@@ -16,8 +16,8 @@ export async function askSpectrum(ask: SpectrumAsk, bands: readonly SpectralBand
   }
   if (action === 'composite' && !filter && bands.length !== 3) return failed({ kind: 'usage', say: 'Choose three bands in RGB order.' });
   if (action === 'legend') return succeeded({ bands, unit: 'W', densityUnit: 'W/Hz' });
-  if (!action || !['at', 'composite', 'doctor', 'pointer', 'why', 'takes', 'sources', 'twelve'].includes(action)) {
-    return failed({ kind: 'usage', say: 'Choose at, doctor, pointer, why, takes, sources, twelve, filters, composite or legend.' });
+  if (!action || !['at', 'composite', 'doctor', 'pointer', 'why', 'takes', 'sources', 'lamps', 'twelve'].includes(action)) {
+    return failed({ kind: 'usage', say: 'Choose at, doctor, pointer, why, takes, sources, lamps, twelve, filters, composite or legend.' });
   }
   const address = key === 'sky' ? WHOLE_UNIVERSE : key ?? ask.address;
   if (address === null || address.startsWith('sample:')) {
@@ -29,6 +29,8 @@ export async function askSpectrum(ask: SpectrumAsk, bands: readonly SpectralBand
   const opened = await face.value.of({ address, moment });
   if (!opened.ok) return opened;
   const light = opened.value;
+  if (action === 'lamps' || (action === 'why' || action === 'doctor') && ask.flags.pixel !== undefined)
+    return (await import('./lamps')).inspectLamps(ask, address, light, bands);
   if (action === 'doctor') {
     for (const band of bands) {
       const emission = light.gives(band);

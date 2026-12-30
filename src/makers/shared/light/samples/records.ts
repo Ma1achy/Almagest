@@ -8,7 +8,17 @@ import { places } from '../../../../universe/systems/orbits/orbit';
 import { AU, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M, bodyOf, stars } from '../../../../universe/systems/record';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import type { PhysicalLightRecord } from '../records';
-import { JUPITER_KG } from '../adapters/worlds';
+import {
+  JUPITER_KG,
+  fireEmitter,
+  groundEmitter,
+  livingBodyEmitter,
+  seaEmitter,
+  shipEmitter,
+  swarmEmitter,
+  townEmitter,
+  worldEmitter,
+} from '../adapters/emit';
 import { sampleGalaxy } from './galaxy';
 
 function resolveGeneratedSystem(systemSeed: number, how: Common) {
@@ -24,8 +34,7 @@ function generatedWorld(address: string, rest: string, moment: Moment, how: Comm
   if (!body || !primary || body.make === 'star' || body.make === 'hole') return failed({ kind: 'unknown-target', address, missing: `world '${bodyId}' with a star` });
   const pos = places(sys, moment), at = pos.get(body.id), sun = pos.get(primary.id);
   if (!at || !sun) return failed({ kind: 'unknown-target', address, missing: 'place of the world at that moment' });
-  return succeeded({
-    kind: 'worlds-day-night',
+  return succeeded(worldEmitter({
     address,
     seed: body.seed ?? sysSeed,
     worldMake: body.make,
@@ -40,7 +49,7 @@ function generatedWorld(address: string, rest: string, moment: Moment, how: Comm
     starDistanceM: Math.max(primary.radius * 2, Math.hypot(at[0] - sun[0], at[1] - sun[1], at[2] - sun[2])),
     starAgeGyr: sys.spec.age,
     tidalHeatWm2: body.tide,
-  });
+  }));
 }
 
 export function resolveSample(trimmed: string, moment: Moment, seed: number, how: Common): Result<PhysicalLightRecord, LightFault> {
@@ -130,8 +139,7 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
       if (rest.includes(':')) return generatedWorld(trimmed, rest, moment, how);
       if (rest !== 'earth' && rest !== 'giant') return unknownSample();
       const isGiant = rest === 'giant';
-      return succeeded({
-        kind: 'worlds-day-night',
+      return succeeded(worldEmitter({
         address: trimmed,
         seed: seed + 41,
         worldMake: isGiant ? 'giant' : 'sea',
@@ -145,7 +153,7 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         starRadiusM: SUN_M,
         starDistanceM: isGiant ? 5.2 * AU : AU,
         gases: isGiant ? { h2: 0.86, he: 0.138, ch4: 0.002 } : { o2: 0.21, co2: 0.0004 },
-      });
+      }));
     }
     case 'air': {
       if (rest !== 'ground' && rest !== 'orbit') return unknownSample();
@@ -165,8 +173,7 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
     }
     case 'sea':
       if (rest !== 'water' && rest !== 'methane' && rest !== 'lava') return unknownSample();
-      return succeeded({
-        kind: 'seas',
+      return succeeded(seaEmitter({
         address: trimmed,
         areaM2: 1.0,
         depthM: 200,
@@ -174,24 +181,23 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         liquid: rest,
         incidentIrradianceWm2: 500,
         incidentStarK: SUN_K,
-      });
-    case 'ground':
+      }));
+    case 'ground': {
       const material = (['basalt', 'sand', 'snow'] as const).find(x => x === rest);
       if (!material) return unknownSample();
-      return succeeded({
-        kind: 'ground',
+      return succeeded(groundEmitter({
         address: trimmed,
         areaM2: 1.0,
         material,
         temperatureK: 290,
         incidentIrradianceWm2: 400,
         incidentStarK: SUN_K,
-      });
+      }));
+    }
     case 'living': {
       if (rest !== 'canopy' && rest !== 'animal') return unknownSample();
       const animal = rest === 'animal';
-      return succeeded({
-        kind: 'living-bodies',
+      return succeeded(livingBodyEmitter({
         address: trimmed,
         organism: animal ? 'warm-animal' : 'plant-canopy',
         areaM2: animal ? 1.8 : 4.0,
@@ -199,13 +205,12 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         temperatureK: animal ? 304 : 291,
         incidentIrradianceWm2: animal ? 0 : 450,
         incidentStarK: SUN_K,
-      });
+      }));
     }
     case 'town': {
       const pop = Number(rest);
       if (rest === '' || !(pop >= 0 && Number.isFinite(pop))) return unknownSample();
-      return succeeded({
-        kind: 'towns',
+      return succeeded(townEmitter({
         address: trimmed,
         areaM2: 3.6e7,
         population: pop,
@@ -215,12 +220,11 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         radioLeakageShare: 2.5e-4,
         incidentIrradianceWm2: 220,
         incidentStarK: SUN_K,
-      });
+      }));
     }
     case 'fire':
       if (rest !== 'wild' && rest !== 'lava') return unknownSample();
-      return succeeded({
-        kind: 'fires',
+      return succeeded(fireEmitter({
         address: trimmed,
         fireKind: rest === 'lava' ? 'lava-fissure' : 'wildfire',
         areaM2: 100,
@@ -228,11 +232,10 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         emberTemperatureK: 1020,
         sootOpticalDepthV: 1.4,
         smokeColumnTauV: 2.5,
-      });
+      }));
     case 'ship': {
       if (rest !== 'coasting' && rest !== 'chemical' && rest !== 'fusion' && rest !== 'pion') return unknownSample();
-      return succeeded({
-        kind: 'ships',
+      return succeeded(shipEmitter({
         address: trimmed,
         hullAreaM2: 450,
         hullMaterial: 'aluminium',
@@ -243,19 +246,18 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         thrustPowerW: rest === 'coasting' ? 0 : 5e8,
         searchlightLumens: 12000,
         radarWatts: 1500,
-      });
+      }));
     }
     case 'swarm': {
       const cov = Number(rest);
       if (rest === '' || !(cov >= 0 && cov <= 1)) return unknownSample();
-      return succeeded({
-        kind: 'swarms',
+      return succeeded(swarmEmitter({
         address: trimmed,
         coverageFraction: cov,
         orbitRadiusM: AU,
         starTemperatureK: SUN_K,
         starRadiusM: SUN_M,
-      });
+      }));
     }
     default:
       return unknownSample();

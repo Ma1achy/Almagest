@@ -37,3 +37,15 @@ it.runIf(able)('keeps broad slopes visible after the last facet disappears and d
     }
   }
 });
+
+it('holds each beach specimen fixed from a hand lens to the shore under both suns', () => {
+  const low = SHEETS.details!;
+  const high = SHEETS.cuts!;
+  expect(low?.panels).toHaveLength(120);
+  expect(high.panels).toEqual(low.panels.map(panel => ({ ...panel, highSun: true })));
+  for (let i = 0; i < low.panels.length; i += 10) {
+    const first = low.panels[i]!;
+    expect(low.panels.slice(i, i + 10)).toEqual([.03,.1,1,8,60].flatMap(widthM =>
+      [0,1].map(wet => ({ ...first, label: expect.any(String), widthM, wet }))));
+  }
+});

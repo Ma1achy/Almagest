@@ -5,16 +5,15 @@ import { inSpace } from '../../../../../../../core/random/chain';
 import { broken } from '../../../../../../../core/result';
 import { vtCellSize, vtRootLevel, VT_LEVEL_MAX, VT_INTERIOR } from '../../../../../../../universe/web/lattice';
 import type { GalaxyLaws } from '../../../../laws/face';
-import { starTreePopulationAt } from '../../../../laws/local/matter';
-import { footprint } from '../../../../physics/gas/footprint';
-import { inKiloparsecs } from '../../../../physics/reading';
+import { stellarCell } from '../../../../scene/stellar/cell';
+import type { Moment } from '../../../../../../../universe/time/clock';
 import { binomial } from '../../../../scene/stellar/tree';
 import type { StarCell, StellarBranches, StellarSum, TreeStar } from '../../gives';
 import { cellDrifter, resolveBlock, totalOf, type StarBlocks } from './blocks';
 import { individuals } from './individuals';
 
 export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, total: StellarSum,
-  drifter: StellarBranches['drifter'], bright: readonly TreeStar[]) {
+  drifter: StellarBranches['drifter'], bright: readonly TreeStar[], moment: Moment) {
   const upperMassSun = heaviestLivingMsun(laws.record.causes.cosmicTimeGyr);
   const split = (level: number, start: Vec3, parent: StellarSum, resolved: readonly TreeStar[]): StarCell[] => {
     const edgePc = vtCellSize(level) * field.unitPc;
@@ -29,14 +28,9 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
     const children = Array.from({ length: 8 }, (_, i) => {
       const cell = start.map((n, axis) => n + ((i >> axis) & 1)) as Vec3;
       const atPc = cell.map(n => (n + 0.5) * edgePc) as Vec3;
-      const point = inKiloparsecs(atPc);
-      let density = 0, brightness = 0;
-      for (const { pointKpc, share } of footprint(laws.record.shape, point, vtCellSize(level) * laws.structure.units.kpcPerUnit, false)) {
-        const part = starTreePopulationAt(laws, pointKpc);
-        if (!part.ok) return broken('Every finite stellar subcell has a population: ' + part.error.kind);
-        density += share * part.value.starsPerPc3;
-        brightness += share * part.value.lightLsunPc3;
-      }
+      const part = stellarCell(laws, moment, atPc, edgePc, false);
+      if (!part.ok) return broken('Every finite stellar subcell has a population: ' + part.error.kind);
+      const { starsPerPc3: density, lightLsunRPc3: brightness } = part.value;
       const seed = inSpace(laws.record.seed, 'place', level, ...cell);
       return { cell, atPc, density, brightness, seed, count: 0, light: 0, rows: buckets[i]! };
     });
@@ -78,7 +72,7 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
           if (!leaf) return [];
           if (members) return members;
           const found = draw();
-          return members = individuals(galaxy, laws, { ...node, ...found.rest }).concat(rows, found.rows);
+          return members = individuals(galaxy, laws, { ...node, ...found.rest }, moment).concat(rows, found.rows);
         },
       };
       return node;

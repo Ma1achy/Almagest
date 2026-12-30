@@ -10,7 +10,9 @@ import type { PeopleSmallFace } from './design/people-face';
 import { rocketFittings, solveRocketBudget, type SolvedRocketBudget } from './design/propulsion';
 import { availableDrivesFor } from './design/propulsion/drives';
 import { describeSpaceWorkFault, unavailableWorkMaterial, type SpaceWorkFault } from './faults';
-import type { Kelvin, Kilograms, MetersPerSecond, Seconds } from './units';
+import type { Kelvin, Kilograms, Metres, MetersPerSecond, Seconds } from './units';
+import { jetPowerW } from '../kit/power';
+import type { Answer } from '../../../universe/address/faces';
 
 export interface ShipNeed {
   readonly from: PlaceKey;
@@ -27,23 +29,41 @@ export interface TransferDemand {
   readonly sinkTempK: Kelvin;
 }
 
-interface FlightPoint {
+export interface FlightPoint {
   readonly moment: Moment;
   readonly positionM: Vector3;
   readonly velocityMps: Vector3;
   readonly piece: string;
 }
 
-interface ShipConstruction extends ShipNeed, TransferDemand {
+export interface TransferLeg {
+  readonly from: { readonly bodyId: string; readonly heightM?: Metres; readonly surface: boolean };
+  readonly toBodyId: string;
+  readonly reference: PlaceKey;
+  readonly departure: FlightPoint;
+  readonly arrival: FlightPoint;
+  readonly burnDeltaVMs: number;
+  readonly peakMeanAccelerationMs2: number;
+  at(moment: Moment): Answer<FlightPoint>;
+}
+
+export interface ShipConstruction extends ShipNeed, TransferDemand {
   readonly design: Pick<SpaceDesignBase, 'id' | 'name' | 'recipe' | 'author'>;
   readonly material: StructuralMaterial;
   readonly budget: SolvedRocketBudget;
+  readonly exhaustEnergyJ: number;
 }
 
 export interface ShipFlight extends ShipConstruction {
   readonly departure: FlightPoint;
   readonly arrival: FlightPoint;
   readonly reference: PlaceKey;
+}
+
+export interface ShipRoundTrip {
+  readonly carrier: ShipConstruction;
+  readonly outbound: TransferLeg;
+  readonly inbound: TransferLeg;
 }
 
 export function sizeShip(need: ShipNeed, leg: TransferDemand, people: PeopleSmallFace, at: Moment, imagined: boolean): Result<ShipConstruction, SpaceWorkFault> {
@@ -72,5 +92,7 @@ export function sizeShip(need: ShipNeed, leg: TransferDemand, people: PeopleSmal
   }
   if (!budget) return failed({ kind: 'no-transfer-drive', deltaVMs: leg.burnDeltaVMs, refusals });
   const { id, name, recipe, author } = base.value;
-  return succeeded({ ...need, ...leg, design: { id, name, recipe, author }, material, budget });
+  const meanThrustN = budget.deliveredMomentumNs / leg.burnDurationS;
+  const exhaustEnergyJ = jetPowerW(meanThrustN, budget.exhaustVelocityMs) * leg.burnDurationS;
+  return succeeded({ ...need, ...leg, design: { id, name, recipe, author }, material, budget, exhaustEnergyJ });
 }

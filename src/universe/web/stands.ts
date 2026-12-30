@@ -4,6 +4,7 @@ import { whole } from '../../core/math/det';
 import { COARSEST, spacing } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { hashCell } from '../noise';
+import { coarseBandForLevel, coarseWebField } from './coarse-field';
 
 export const STANDS_FROM = 3;
 // source: catalogue of seed 1, tiles of each level at 60 places within 13 Gpc, errors 1 to 3 % from level 7 on; galaxies and r-band Suns after dust per comoving Mpc^3 of early matter, levels 6 to 12
@@ -18,6 +19,12 @@ const FORMS = [
 
 export interface Stood { number: number; lightSun: number; forms: readonly number[] }
 
+export interface StoodSample extends Stood {
+  readonly displacedMpc: Vec3;
+  readonly delta: number;
+  readonly densityWeight: number;
+}
+
 export function stoodFor(level: number): Stood {
   let number = 0, lightSun = 0;
   const forms = FORMS[0]!.map(() => 0);
@@ -27,6 +34,18 @@ export function stoodFor(level: number): Stood {
     FORMS[i]!.forEach((share, f) => { forms[f]! += share * LIGHT_SUN[i]!; });
   }
   return { number, lightSun, forms: forms.map(light => lightSun ? light / lightSun : 0) };
+}
+
+export function stoodAt(seed: number, level: number, qMpc: Vec3, growth = 1, base = stoodFor(level)): StoodSample {
+  const sample = coarseWebField(seed).sampleAt(qMpc, coarseBandForLevel(level), growth);
+  return {
+    number: base.number * sample.densityWeight,
+    lightSun: base.lightSun * sample.densityWeight,
+    forms: base.forms,
+    displacedMpc: sample.displacedMpc,
+    delta: sample.delta,
+    densityWeight: sample.densityWeight,
+  };
 }
 
 export const standsSide = (level: number) => level >= DEEPEST ? 0 : level === DEEPEST - 1 ? 4 : 6;

@@ -25,17 +25,20 @@ export interface LitBrick {
 }
 export interface CloudSpace extends FlatSpace { readonly cloudBricks: LitBrick[] }
 
-export function litBrick(column: CloudColumn, leastM: Vector3, edgeM: number, eyeM: Vector3, bands: Bands, slot?: number, sideLimit: number = VT_INTERIOR): Answer<LitBrick> {
+export function litBrick(column: CloudColumn, leastM: Vector3, edgeM: number, eyeM: Vector3, bands: Bands, slot?: number, sideLimit: number = slot === undefined ? 1 : VT_INTERIOR): Answer<LitBrick> {
   if (!Number.isSafeInteger(sideLimit) || sideLimit < 1)
     return failed({ kind: 'outside-law', law: 'cloud grid', says: 'Give a positive whole number of cells across the brick.' });
-  const { up, surfaceM, boundariesM } = column;
-  const lowM = len(each(i => Math.max(leastM[i]!, -leastM[i]! - edgeM, 0))) - surfaceM;
-  const highM = len(each(i => Math.max(Math.abs(leastM[i]!), Math.abs(leastM[i]! + edgeM)))) - surfaceM;
+  const { up } = column;
   const layers: number[] = [], densities: number[] = [];
-  const side = slot === undefined ? 1 : Math.min(sideLimit, Math.max(1, Math.ceil(edgeM / column.cellM)));
+  const side = Math.min(sideLimit, Math.max(1, Math.ceil(edgeM / column.cellM)));
   const voxelM = edgeM / side;
   const axis = axisOf(faceOf(up).face);
-  const fine = sweep(column, eyeM, bands, leastM, axis, side * 2, voxelM / 2);
+  const opened = sweep(column, eyeM, bands, leastM, axis, side * 2, voxelM / 2);
+  if (!opened.ok) return opened;
+  const fine = opened.value;
+  const { surfaceM, boundariesM } = fine;
+  const lowM = len(each(i => Math.max(leastM[i]!, -leastM[i]! - edgeM, 0))) - surfaceM;
+  const highM = len(each(i => Math.max(Math.abs(leastM[i]!), Math.abs(leastM[i]! + edgeM)))) - surfaceM;
   const lands = lowM <= 0 && highM >= 0;
   if (lands) {
     const ground = fine.slice(0, 0);
@@ -45,7 +48,7 @@ export function litBrick(column: CloudColumn, leastM: Vector3, edgeM: number, ey
   for (let i = 1; i < boundariesM.length; i++) {
     const baseM = Math.max(lowM, boundariesM[i - 1]!);
     const topM = Math.min(highM, boundariesM[i]!);
-    if (topM <= baseM || column.empty?.(baseM, topM)) continue;
+    if (topM <= baseM || (!column.varying && column.empty?.(baseM, topM))) continue;
     const levels = Math.min(side, Math.ceil((topM - baseM) / voxelM));
     const thicknessM = (topM - baseM) / levels;
     const planes = [];

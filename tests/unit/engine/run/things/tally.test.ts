@@ -82,7 +82,7 @@ it('tallies a wood from its causes near to what is then sown', () => {
   const told = { count: 0, tall: 0 }, sown = { count: 0, tall: 0 }, species = new Set<string>(), toldSpecies = new Set<string>();
   for (const at of cellsRound(g, l.cellM, 900).slice(0, 12)) {
     const cell = { ...at, layer: 2 }, fields = fieldsWith(on, groundOfCell(g.land, g.radiusM, cell)), ctx = placeContext(farWood, cell, g, fields, settingsOf(farWood));
-    const tally = atOnce(treeTally(ctx, cell, 8)), trees = [...treesIn(ctx, cell, true, 8)];
+    const tally = atOnce(treeTally(ctx, cell, true, 8)), trees = [...treesIn(ctx, cell, true, 8)];
     if (tally) { told.count += tally.count; told.tall += tally.count * tally.tallM; toldSpecies.add(tally.what); }
     for (const t of trees) { sown.count++; sown.tall += t.tallM; species.add(t.set.species); }
   }
@@ -92,6 +92,7 @@ it('tallies a wood from its causes near to what is then sown', () => {
   expect(told.count / sown.count).toBeLessThan(2);
   expect(told.tall / told.count / (sown.tall / sown.count)).toBeGreaterThan(0.75);
   expect(told.tall / told.count / (sown.tall / sown.count)).toBeLessThan(1.33);
+  expect(told.count).toBe(sown.count);
   for (const s of toldSpecies) expect(species).toContain(s);
 });
 

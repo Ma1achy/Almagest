@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { places } from '../../../../../tools/checks/rules.mjs';
 
 it('keeps the card readable alone and leaves session types and loaders at the edge', () => {
-  const paths = ['src/makers/shared/light', 'src/engine/render/light/sky', 'src/core/physics/light', 'src/engine/simulate/light'];
+  const paths = ['src/makers/shared/light', 'src/engine/render/light/sky', 'src/engine/render/light/lamps', 'src/core/physics/light', 'src/engine/simulate/light'];
   const files = new Map();
   for (const dir of paths) {
     for (const name of readdirSync(dir, { recursive: true })) {

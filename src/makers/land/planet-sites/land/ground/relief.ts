@@ -22,15 +22,18 @@ import type { Edits } from './edits';
 import type { Strewn } from '../../made/strewn';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
-import { madeHeights } from '../../made/page';
+import { madeHeights } from '../../made/heights';
 import type { Planet } from '../../living/record';
 import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type LivingSheet } from '../../living/ground/relief';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
-import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/stuff';
+import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
 
 export interface SmallLand { body: SmallBody; stuff: Stuff }
 
-export interface Land { skins?: readonly Skin[]; passages?: readonly PlacedPassage[]; edits?: Edits; crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
+export interface Land {
+  elapsedGyr?: number;
+  reliefSites?: readonly import('../../../terrain/landforms/erosion/profiles').ReliefSite[];
+  skins?: readonly Skin[]; passages?: readonly PlacedPassage[]; edits?: Edits; crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
 export interface SmallWorldState { body: SmallBody; stuff: Stuff; form: Form; far: (d: Vector3) => number; fastFar: (d: Vector3) => number; topM: number; bottomM: number }
 export interface World extends Omit<Land, 'made' | 'inside' | 'small'> {
   traces?: import('./traces').Traces;
@@ -121,6 +124,7 @@ const TWO32 = two(32);
 
 export interface Sheet {
   skin?: Surface;
+  paint?: ReturnType<typeof import('../../made/placed').paint>;
   x0: number; y0: number; nx: number; ny: number;
   h: Float64Array;
   lost: Float32Array; age: Float32Array; fresh: Float32Array; m: Float64Array;
@@ -180,7 +184,7 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   return out;
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
-  if (!w.living || w.made || w.strewn || w.placed || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
+  if (!w.living || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
   const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
   return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
 }
@@ -275,13 +279,17 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
   return out;
 }
 
+function between(h: Float64Array, o: number, side: number, a: number, b: number): number {
+  return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
+}
+
 export function groundHeight(w: World, level: number): (d: Vector3) => number {
   const n = CELLS / 2 * two(level), last = [-1, -1, -1];
   let h: Float64Array;
   return d => {
     const { face, u, v } = faceOf(d), x = (u + 1) * n, y = (v + 1) * n, i = Math.min(Math.floor(x), 2 * n - 1), j = Math.min(Math.floor(y), 2 * n - 1), a = x - i, b = y - j;
     if (face !== last[0] || i !== last[1] || j !== last[2]) { h = sheet(w, face, level, i, j, 2, 2).h; last.splice(0, 3, face, i, j); }
-    return (h[0]! * (1 - a) + h[1]! * a) * (1 - b) + (h[2]! * (1 - a) + h[3]! * a) * b;
+    return between(h, 0, 2, a, b);
   };
 }
 
@@ -347,6 +355,7 @@ export function heightsOf(w: World, radiusM: number): (d: Vector3, cellM: number
   return (d, cellM) => {
     const level = Math.max(0, Math.round(log2(texelM(radiusM, 0) / cellM))), n = CELLS / 2 * two(level), { face, u, v } = faceOf(d), x = Math.min((u + 1) * n, 2 * n - 1e-6), y = Math.min((v + 1) * n, 2 * n - 1e-6), i = Math.floor(x / CELLS), j = Math.floor(y / CELLS), key = `${level}/${face}/${i}/${j}`;
     let h = kept.get(key); if (!h) kept.set(key, h = sheet(w, face, level, i * CELLS, j * CELLS, side, side).h as Float64Array);
-    const p = Math.floor(x) - i * CELLS, q = Math.floor(y) - j * CELLS, a = x - Math.floor(x), b = y - Math.floor(y), o = q * side + p; return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
+    const p = Math.floor(x) - i * CELLS, q = Math.floor(y) - j * CELLS, a = x - Math.floor(x), b = y - Math.floor(y), o = q * side + p;
+    return between(h, o, side, a, b);
   };
 }

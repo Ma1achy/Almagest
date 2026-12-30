@@ -1,0 +1,124 @@
+export interface FlatEdits {
+  count: number;
+  spans: Uint32Array<ArrayBuffer>;
+  data: Uint32Array<ArrayBuffer>;
+}
+
+const WITH_ROOM = 1.25;
+// source: OURS, 64 KB; copying what lies between two changes costs less than one more write
+const JOINED_WORDS = 16_384;
+
+export class FlatRows {
+  words = new Uint32Array(0);
+  floats = new Float32Array(0);
+  count = 0;
+  pass = 0;
+  allocatedBytes = 0;
+  private sent = 0;
+  private known = 0;
+  private spans = new Uint32Array(16);
+  private end = 0;
+  constructor(readonly stride: number, capacity = 0) { this.reserve(capacity); }
+
+  reserve(rows: number) {
+    const need = rows * this.stride;
+    if (need <= this.words.length) return;
+    const words = new Uint32Array(this.stride * Math.max(Math.ceil(rows * WITH_ROOM), 2 * this.words.length / this.stride, 16));
+    this.allocatedBytes += words.byteLength;
+    words.set(this.words);
+    this.words = words;
+    this.floats = new Float32Array(words.buffer);
+  }
+
+  get changed() {
+    if (this.sent !== this.count) return true;
+    for (let i = 0; i < this.end; i += 2) if (this.spans[i]! < this.count * this.stride) return true;
+    return false;
+  }
+  get bytes() { return this.count * this.stride * 4; }
+  clear() { this.count = 0; this.pass++; }
+  next() {
+    const at = this.count++ * this.stride;
+    if (at >= this.words.length) this.reserve(this.count);
+    return at;
+  }
+
+  dirty(at: number, limit = at + this.stride) {
+    if (this.end && at === this.spans[this.end - 1]) { this.spans[this.end - 1] = limit; return; }
+    if (this.end === this.spans.length) {
+      const more = new Uint32Array(2 * this.end);
+      more.set(this.spans);
+      this.spans = more;
+    }
+    this.spans[this.end++] = at;
+    this.spans[this.end++] = limit;
+  }
+
+  discardAfter(count: number) {
+    this.pass++;
+    this.count = count;
+  }
+
+  clean() { this.sent = this.count; this.end = 0; }
+
+  take(): FlatEdits | undefined {
+    if (!this.changed) return;
+    const spans = this.spans.slice(0, this.end);
+    let size = 0;
+    for (let i = 0; i < this.end; i += 2) size += spans[i + 1]! - spans[i]!;
+    const data = new Uint32Array(size);
+    for (let i = 0, offset = 0; i < this.end; i += 2) {
+      const a = spans[i]!, b = spans[i + 1]!;
+      data.set(this.words.subarray(a, b), offset);
+      offset += b - a;
+    }
+    this.clean();
+    return { count: this.count, spans, data };
+  }
+
+  apply({ count, spans, data }: FlatEdits) {
+    this.count = count;
+    this.known = spans.reduce((most, at) => Math.max(most, at), this.known);
+    if (!this.words.length && spans.length === 2 && spans[0] === 0 && data.byteLength === this.bytes) {
+      this.words = data;
+      this.floats = new Float32Array(data.buffer);
+      this.dirty(0, data.length);
+      return;
+    }
+    this.reserve(Math.max(count, Math.ceil(this.known / this.stride)));
+    for (let i = 0, offset = 0; i < spans.length; i += 2) {
+      const a = spans[i]!, b = spans[i + 1]!;
+      if (spans.length === 2) this.words.set(data, a);
+      else for (let k = a; k < b; k++) this.words[k] = data[offset++]!;
+      this.dirty(a, b);
+    }
+  }
+
+  flush(fresh: boolean, send: (fromWord: number, toWord: number) => void) {
+    const limit = this.count * this.stride;
+    if (fresh) {
+      this.end = 0;
+      this.dirty(0, Math.max(limit, this.known));
+    }
+    let bytes = 0, owed = 0, from = 0, to = 0;
+    const write = () => {
+      if (to > from) send(from, to);
+      bytes += 4 * (to - from);
+    };
+    for (let i = 0; i < this.end; i += 2) {
+      const a = this.spans[i]!, b = this.spans[i + 1]!, end = Math.min(b, limit);
+      if (end > a) {
+        if (a >= from && a <= to + JOINED_WORDS && to > from) to = Math.max(to, end);
+        else { write(); from = a; to = end; }
+      }
+      if (b > limit) {
+        this.spans[owed++] = Math.max(a, limit);
+        this.spans[owed++] = b;
+      }
+    }
+    write();
+    this.sent = this.count;
+    this.end = owed;
+    return bytes;
+  }
+}

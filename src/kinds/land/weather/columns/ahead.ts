@@ -1,0 +1,56 @@
+import { attemptAsync } from '../../../../core/result';
+import { heard } from '../../../../core/workers/spawn';
+import { jobKey, type Jobs } from '../../../../engine/run/jobs/queue';
+import type { UniverseAsked } from '../../../../universe/address/faces';
+import { written, type Moment } from '../../../../universe/time/clock';
+import { cloudJobs, type BrickRequest, type MadeBrick } from './jobs';
+import type { Fill } from './fill';
+
+interface Entry {
+  address: string;
+  used: boolean;
+  stop: AbortController;
+  made?: MadeBrick;
+}
+
+export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>, wake: () => void) {
+  const entries = new Map<string, Entry>();
+  let revision = 0;
+  async function send(entry: Entry, request: BrickRequest, errorPx: number) {
+    const answer = await attemptAsync(() => jobs.request<MadeBrick>(cloudJobs, 'brick', request, 'screen',
+      entry.stop.signal, () => errorPx), why => ({ kind: 'not-loaded', face: 'clouds', why: String(why) } as const));
+    if (entry.stop.signal.aborted) return;
+    entry.made = answer.ok ? answer.value : { result: answer, fillMs: 0 };
+    wake();
+  }
+  return {
+    begin() {
+      for (const [key, entry] of entries) {
+        if (!entry.used) {
+          entry.stop.abort();
+          entries.delete(key);
+        }
+        entry.used = false;
+      }
+    },
+    moved() {
+      revision++;
+      for (const entry of entries.values()) entry.stop.abort();
+      entries.clear();
+    },
+    get late() { return [...entries.values()].filter(e => e.used && !e.made).map(e => e.address); },
+    get held() { return entries; },
+    need(address: string, body: string, moment: Moment, box: Fill, errorPx: number) {
+      const request = { seed: universe.seed, how: universe.how, ticks: written(moment), address: body, revision, box };
+      const key = jobKey(cloudJobs, 'brick', request);
+      const previous = entries.get(key);
+      if (previous) {
+        previous.used = true;
+        return previous.made;
+      }
+      const entry = { address, used: true, stop: new AbortController() };
+      entries.set(key, entry);
+      heard(send(entry, request, errorPx), 'Cloud brick at ' + address);
+    },
+  };
+}

@@ -2,12 +2,10 @@ import { atPlace } from '../../engine/run/fields/addressed';
 import { succeeded } from '../../core/result';
 import type { PlaceAsked, Spot, Take } from '../../universe/address/faces';
 
-export async function sources(take: Take, asked: PlaceAsked) {
-  const [rock, air, water, web, terrain] = await Promise.all([
+export async function depositSources(take: Take, asked: PlaceAsked) {
+  const [rock, air, water] = await Promise.all([
     atPlace(take, 'minerals', asked), atPlace(take, 'climate', asked), atPlace(take, 'waters', asked),
-    atPlace(take, 'life', asked), atPlace(take, 'ground', asked),
   ]);
-
   const samples = (spot: Spot) => ({
     strata: rock.ok ? rock.value.at(spot) : rock,
     sky: air.ok ? air.value.at(spot) : air,
@@ -32,12 +30,19 @@ export async function sources(take: Take, asked: PlaceAsked) {
         swashDepthM: liquid.value.wave.swashDepthM, saltGKg: liquid.value.saltGKg, riverDischargeM3S: liquid.value.riverDischargeM3S }) : liquid,
     };
   };
+  return { samples, deposits };
+}
+
+export async function sources(take: Take, asked: PlaceAsked) {
+  const [base, web, terrain] = await Promise.all([
+    depositSources(take, asked), atPlace(take, 'life', asked), atPlace(take, 'ground', asked),
+  ]);
   const life = (spot: Spot) => web.ok ? web.value.web(spot) : web;
   const evidence = (spot: Spot) => {
     const living = life(spot);
     const ground = terrain.ok ? terrain.value.at(spot) : terrain;
-    return { ...deposits(spot), ground, life: living.ok ? succeeded(living.value.cover) : living };
+    return { ...base.deposits(spot), ground, life: living.ok ? succeeded(living.value.cover) : living };
   };
-  return { samples, life, deposits, evidence };
+  return { ...base, life, evidence };
 }
 export type Sources = Awaited<ReturnType<typeof sources>>;

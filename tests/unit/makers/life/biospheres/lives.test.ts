@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { wildOn } from '../../../../../src/kinds/life/alien-plants/index';
 import { herb } from '../../../../../src/kinds/life/herb/index';
 import { livingPlanet, plantsOn } from '../../../../../src/makers/land/planet-sites/living/of-body';
+import { landPlantEra } from '../../../../../src/makers/life/flora/sites/era';
 import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import * as common from '../../../../../src/universe/common';
@@ -17,6 +18,16 @@ const systems = systemsOf();
 function sceneAt(s: StarSystem, b: Body) { const p = outward(s)(places(s, 0n).get(b.id)!), eye: Vector3 = [p[0] + 4 * b.radius, p[1], p[2]]; return placed(s, systemFrame(s, sceneFrame(1), [1, 1, 1]), 0n, eye); }
 
 describe('what lives where', () => {
+  it('does not name land plants where the world is still in its marine era', () => {
+    const seas = systems.flatMap(s => s.bodies.filter(b => b.make === 'sea').map(b => ({ s, b, planet: livingPlanet(s, b) })));
+    const site = seas.find(({ planet }) => plantsOn(planet).green === true && !landPlantEra(planet));
+    expect(site).toBeDefined();
+    const { s, b } = site!;
+    expect(lifeOn(s, b, NONE)?.ordinary).toBeUndefined();
+    const ball = sceneAt(s, b).spheres.find(sphere => sphere.id === b.id)!;
+    expect(herb.wanted!({ spheres: [ball] } as never)).toBeNull();
+  });
+
   it('is what the engine puts there, for worlds with and without', () => {
     const sea = systems.flatMap(s => s.bodies.filter(b => b.make === 'sea' || b.make === 'rock' && b.warmth > 240 && b.warmth < 330).map(b => ({ s, b })));
     const sample = every(sea, 150);

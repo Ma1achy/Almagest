@@ -1,0 +1,114 @@
+use super::{now, Fault};
+use crate::{
+    clouds::thermal::{Air, Nursery},
+    kinds::{fall_trail, fibres, Sheet, Storm},
+    shapes::Stuff,
+    weather::{dot, V},
+};
+
+enum Parcel {
+    Mist { depth: f32, wind: [f32; 2], ext: f32, ice: f32 },
+    Layer(Sheet),
+    Rising(Air),
+}
+
+fn record(words: &[f32], key: u32) -> Result<Parcel, Fault> {
+    let &[base, top, width, cover, east, north, u, v, ref parts @ ..] = words else {
+        return Err(Fault::InvalidRecord);
+    };
+    if !words.iter().all(|v| v.is_finite()) || top <= base || width <= 0.0 || cover <= 0.0 || cover > 1.0 {
+        return Err(Fault::InvalidRecord);
+    }
+    if let &[ext, ice] = parts {
+        return Ok(Parcel::Mist { depth: top, wind: [east, north], ext, ice });
+    }
+    if let &[ext, ice, lumpy, rolls, turrets, fray, fall, holes, pits, wave, height, lifted, shear, deep, du, dv] = parts {
+        let threads = fibres(ice, lifted, shear);
+        let dir = if threads > 0.4 { east.atan2(north).to_degrees() } else { u.atan2(v).to_degrees() + 90.0 };
+        return Ok(Parcel::Layer(Sheet {
+            base, top, cover, ext, ice, cell: width, lumpy, rolls, dir, turrets, fray, fall, threads,
+            trail: fall_trail(ice, [du, dv], fall, deep), holes, breaking: [wave, height], pits,
+            key: key & 0xffff, ..Sheet::default()
+        }));
+    }
+    let &[freeze, frozen, street, world_km, ref tower @ ..] = parts else { return Err(Fault::InvalidRecord) };
+    if world_km <= 0.0 { return Err(Fault::InvalidRecord); }
+    let radius = width * 0.5;
+    let storm = match *tower {
+        [] => None,
+        [on, roof, reach, rise, shear, turn, wall, funnel, gust, shelf, roll, pouches, cap, rain, hail, flashes] => Some(Storm {
+            base, top, on, wide: radius, ice_from: freeze, roof, reach, rise, shear, turn, wall,
+            funnel, gust, shelf, roll, pouches, cap, rain, hail, flashes, ..Storm::default()
+        }),
+        _ => return Err(Fault::InvalidRecord),
+    };
+    Ok(Parcel::Rising(Air { world_km, base, top, radius, cover, street, drift: [east, north], shear: [u, v], freeze, frozen, storm }))
+}
+
+impl Parcel {
+    fn sample(self, nursery: &mut Nursery, p: V, z: f32, foot: f32, age: f64, key: u32) -> Stuff {
+        match self {
+            Self::Mist { depth, wind, ext, ice } => {
+                let wet = ext * crate::clouds::wisps::wisps(p, z, foot, age, depth, wind, key);
+                [0.0, wet * ice, wet * (1.0 - ice), 0.0]
+            }
+            Self::Layer(sheet) => {
+                let r = dot(p, p).sqrt();
+                let x = p[1].atan2(p[0]) * r;
+                let y = p[2].atan2(p[0].hypot(p[1])) * r;
+                sheet.at([x as f32, y as f32, z], foot, age as f32, None).0
+            }
+            Self::Rising(air) => nursery.sample(air, p, z, foot, age, key),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn parcel(key: u32, x: f64, y: f64, z: f64, height: f32, foot: f32, age: f64) -> i32 {
+    let state = now();
+    let parcel = match record(&state.input, key) {
+        Ok(parcel) => parcel,
+        Err(fault) => return fault as i32,
+    };
+    state.out.clear();
+    if foot == 0.0 {
+        let (low, high) = match parcel {
+            Parcel::Mist { depth, .. } => (0.0, depth),
+            Parcel::Layer(sheet) => sheet.span(),
+            // source: shapes.rs, shelf and rain to ground, anvil reaches 1.6 km above the lid at top - 0.5.
+            Parcel::Rising(air) if air.storm.is_some() => (0.0, air.top + 1.1),
+            Parcel::Rising(air) => (air.base, air.top),
+        };
+        state.out.extend([low, high]);
+    } else {
+        let p = [x, y, z];
+        if !(dot(p, p) > 0.0 && foot > 0.0 && height.is_finite() && age.is_finite() && p.iter().all(|q| q.is_finite())) {
+            return Fault::InvalidRecord as i32;
+        }
+        let value = parcel.sample(&mut state.nursery, p, height, foot, age, key);
+        state.out.extend(value);
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuse_short_or_malformed_parts() {
+        assert!(record(&[1.0; 7], 0).is_err());
+        assert!(record(&[1.0; 11], 0).is_err());
+        assert!(record(&[f32::NAN; 24], 0).is_err());
+    }
+
+    #[test]
+    fn from_generated_to_sheet() {
+        let words = [1.0, 2.0, 3.0, 0.8, 4.0, 5.0, 1.0, 2.0, 6.0, 0.7, 0.2, 0.1, 0.6, 0.8,
+            0.3, 0.2, 0.5, 2.0, 0.4, 0.2, 0.003, 1.0, 0.5, -0.7];
+        let Ok(Parcel::Layer(sheet)) = record(&words, 77) else { panic!("expected a sheet") };
+        assert_eq!(sheet.breaking, [2.0, 0.4]);
+        assert!(sheet.fibrous() && sheet.span().0 < 1.0 && sheet.span().1 > 2.4);
+        assert_eq!(sheet.key, 77);
+    }
+}

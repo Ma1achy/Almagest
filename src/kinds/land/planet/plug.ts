@@ -1,6 +1,6 @@
 import type { UniverseAsked } from '../../../universe/address/faces';
 import type { MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
-import type { Plug } from '../../../session/plug/contract';
+import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
   id: 'planet',
@@ -11,9 +11,11 @@ export default {
     imaginedLand: { name: 'Floating land', unit: 'field strength', usual: 0, least: 0, most: 9, step: 0.05 },
   },
   reads: ['ground', 'landforms', 'crust', 'changes', 'minerals', 'climate', 'waters'],
+  doctor: async (ask, take) => (await import('./land/doctor')).groundDoctor(ask, take),
   verbs: [{
+    flags: { relief: 'flag' },
     name: 'landforms', words: 'ADDRESS X Y Z CELL_M', inputs: 'address:string x:number y:number z:number cell:number:m',
-    help: 'Read landforms, their shares and causes at a direction and cell size in metres',
+    help: 'Read landforms, their shares and causes at a direction and cell size in metres. Use --relief for the sum of signed height changes.',
     example: 'landforms 10/273/448/247/0>8/12/3/0/17>A1 1 0 0 8',
     answer: ask => import('./land/verb').then(m => m.landformsVerb(ask)),
   }],
@@ -25,12 +27,13 @@ export default {
   fields: {
     order: -1,
     open: async () => {
-      const [{ planetFields }, { layerFields }, { groundFields }] = await Promise.all([
+      const [{ planetFields }, { layerFields }, { groundFields }, { reliefField }] = await Promise.all([
         import('../../../search/field/world/planet'),
         import('../../../search/field/world/layers'),
         import('../../../search/field/world/ground'),
+        import('./land/relief'),
       ]);
-      return [...planetFields, ...layerFields, ...groundFields];
+      return [...planetFields, ...layerFields, ...groundFields, reliefField];
     },
   },
   views: [

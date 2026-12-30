@@ -105,7 +105,7 @@ export async function describeLook(result,flags,host) {
 const escapeText=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function sheet(files,out='sheet.html') {
   const panels=files.flatMap(input=>{
-    const result=input.endsWith('.json') ? JSON.parse(readFileSync(input,'utf8')) : {pictures:[{file:input,legend:input}]};
+    const result=typeof input==='string' ? input.endsWith('.json') ? JSON.parse(readFileSync(input,'utf8')) : {pictures:[{file:input,legend:input}]} : input;
     if (!result.pictures?.length) usage('Save a look or a PNG dump answer to include its legend');
     return result.pictures.map(({file,legend})=>{
       const type=file.endsWith('.svg')?'svg+xml':'png';

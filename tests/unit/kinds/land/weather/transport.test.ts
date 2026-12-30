@@ -41,6 +41,9 @@ it('uses the drop size and index, casts a slant shadow and admits secondary beam
     return answer.value;
   }
   const high = lit(999, 1);
+  expect(high.firstNmgySr[0]).toBeGreaterThan(lit(999, -1).firstNmgySr[0]);
+  expect(high.diffuseNmgySr).toEqual(lit(999, -1).diffuseNmgySr);
+  expect(high.sourceNmgySr[0]).toBeCloseTo(high.firstNmgySr[0] + high.diffuseNmgySr[0], 12);
   expect(high.sourceNmgySr[0]).toBeGreaterThan(lit(999, -1).sourceNmgySr[0]);
   expect(high.sourceNmgySr[0]).toBeGreaterThan(lit(0, 1).sourceNmgySr[0]);
   const low = lit(0, 1, { ...beam, sun: [Math.sqrt(0.75), 0, 0.5] });
@@ -49,6 +52,8 @@ it('uses the drop size and index, casts a slant shadow and admits secondary beam
   expect(lit(0, 1, night).sourceNmgySr).toEqual([0, 0, 0]);
   expect(lit(0, 1, { ...night, others: [beam] }).sourceNmgySr).toEqual(lit(0, 1).sourceNmgySr);
   const bounce = { ...night, surroundings: { groundNmgy: [0, 1, 0] } };
+  expect(lit(0, 1, bounce).firstNmgySr).toEqual([0, 0, 0]);
+  expect(lit(0, 1, bounce).diffuseNmgySr[1]).toBeGreaterThan(0);
   expect(lit(0, 1, bounce).sourceNmgySr[1]).toBeGreaterThan(0);
   const flash = { ...night, internalNmgySr: [1, 2, 3] };
   expect(lit(0, 1, flash).sourceNmgySr).toEqual([1, 2, 3]);

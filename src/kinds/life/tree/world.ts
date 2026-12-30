@@ -69,7 +69,10 @@ export const tree = worldKind({
     layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to) })),
     items: (ctx, cell) => unrested(sow(ctx, cell)),
     steps: sow,
-    tally: (ctx, cell) => treeTally(ctx, cell, BANDS[cell.layer ?? 0]!.from, BANDS[cell.layer ?? 0]!.to),
+    tally: (ctx, cell) => {
+      const band = BANDS[cell.layer ?? 0]!;
+      return treeTally(ctx, cell, band.from >= 20, band.from, band.to);
+    },
   },
   refine: (item, parts) => treeAt(item.n, item.place, item.data.form, item.data.size, item.data.own, item.data.turned, item.data.open, false, parts as ReturnType<typeof partsOf>),
   rangeM: t => [0, t.seenM],

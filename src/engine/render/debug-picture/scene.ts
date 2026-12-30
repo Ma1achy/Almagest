@@ -2,7 +2,7 @@ import { SOIL_WORDS } from '../matter/surface/soil';
 import { Spectra } from './spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
-import { FlatRows, type FlatEdits } from './rows.gpu';
+import { FlatRows, type FlatEdits } from './rows';
 
 export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];

@@ -1,4 +1,4 @@
-import { cloudForms } from '../../../../makers/land/weather/sky/forms';
+import { parcels, type ParcelReader } from './parcels';
 import { len, scale, unit } from '../../../../core/math/vec';
 import { failed, succeeded } from '../../../../core/result';
 import type { CloudColumn } from '../../../../engine/render/volume/clouds/gives';
@@ -10,10 +10,11 @@ import type { Answer, Spot } from '../../../../universe/address/faces';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { diffuseReflection } from '../../../../engine/render/volume/clouds/scattering';
 import { reflectedBeams } from './echoes';
+import { overRelief } from './relief';
 import { condensate } from './condensate';
 
 export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answer<LightOf>, seed: number, spot: Spot,
-  nearby: NonNullable<CloudColumn['nearby']>): Answer<CloudColumn> {
+  nearby: NonNullable<CloudColumn['nearby']>, read?: ParcelReader): Answer<CloudColumn> {
   const { direction, cellM } = spot;
   const distance = len(direction);
   if (!(distance > 0 && cellM > 0 && Number.isFinite(distance + cellM)))
@@ -33,7 +34,9 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
     if (surfacePresent && liquidRecord) surfaceReflection = diffuseReflection(liquidRecord.refractiveIndex) * (1 - iceCoverShare);
   }
   const surfaceM = radiusM + groundM;
-  const forms = cloudForms(air.value);
+  const local = overRelief(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM);
+  if (!local.ok) return local;
+  const forms = parcels(local.value, read);
   const spans = forms.map(({ baseM, topM }) => [baseM, topM] as const);
   const { precipitation } = sky;
   if (precipitation.kind !== 'none' || precipitation.virga) spans.push([0, precipitation.cloudBaseM]);
@@ -44,6 +47,8 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
   const echoes = new WeakMap<Bands, ReturnType<typeof reflectedBeams>>();
   return succeeded({
     surfaceReflection, up, surfaceM, topM, cellM, boundariesM,
+    fogDepthM: local.value.sky.fog.depthM,
+    varying: !!read || !!sky.fog.flow || sky.sheets.some(sheet => sheet.wave),
     nearby,
     floorM: !giant && sky.fog.depthM > 0 && waters.ok ? spot => {
       const local = waters.value.at(spot);
@@ -51,7 +56,7 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
     } : undefined,
     empty: (lowM, highM) => !spans.some(([base, top]) => lowM < top && highM > base),
     sample: (lowM, highM, direction = up, widthM = cellM) =>
-      condensate(air.value, { seed, cellM: widthM, surfaceM: scale(direction, surfaceM) }, lowM, highM, forms),
+      condensate(local.value, { seed, cellM: widthM, surfaceM: scale(direction, surfaceM) }, lowM, highM, forms),
     incident(heightM, bands, eyeM) {
       if (!light.ok) return light;
       const incident = light.value.incident({ direction: up, cellM, heightM: heightM + groundM, eyeM }, bands);

@@ -1,21 +1,9 @@
 import { astronomicalUnitM, solarLuminosityW, solarMassKg, solarRadiusM } from '../../../core/physics/constants';
-import { placeKey } from '../../../universe/address/place-key';
 import { KEPT } from '../../../universe/systems/kept';
 import { EARTH_KG, EARTH_M, type Body, type StarSystem } from '../../../universe/systems/record';
-import type { KeptPlaceSummary } from './gives';
-import { HOME_GALAXY_KEY } from './real-sky';
-
-export interface KeptRecordEntry {
-  readonly summary: KeptPlaceSummary;
-  readonly source: string;
-  readonly author: string;
-  readonly replaces: readonly string[];
-  readonly leavesToSeed: readonly string[];
-  readonly system: StarSystem;
-}
+import type { LaidHome } from './gives';
 
 const DEG = Math.PI / 180;
-const keptAddress = (slot: number) => placeKey({ galaxy: HOME_GALAXY_KEY, star: [0, 3, 0, 0, slot] });
 
 function frozenSystem(key: string, specSeed: number, mass: number, age: number, light?: number): StarSystem | undefined {
   const raw = KEPT[key];
@@ -69,51 +57,41 @@ function world4546System(): StarSystem {
   return { spec: { seed: 4546, mass: 0.94, age: 4.4, metals: 0, stars: 1, light: 0.78 * solarLuminosityW / solarLuminosityW }, bodies, pairs: [], belts: [] };
 }
 
-let builtKept: readonly KeptRecordEntry[] | undefined;
+const WORLD_LEFT = ['ground-relief', 'weather', 'sky-background'] as const;
 
-export function keptEntries(): readonly KeptRecordEntry[] {
-  if (builtKept) return builtKept;
-  const rows: KeptRecordEntry[] = [];
-  const addFrozen = (slot: number, id: string, name: string, kind: string, key: string, seed: number, mass: number, age: number, light?: number) => {
-    const system = frozenSystem(key, seed, mass, age, light);
-    if (!system) return;
-    rows.push({
-      summary: { id, name, kind, address: keptAddress(slot), status: 'laid' },
-      source: 'src/universe/systems/kept.json (frozen 2026-12-25)',
-      author: 'owner',
-      replaces: ['system-bodies', 'system-belts'],
-      leavesToSeed: ['ground-relief', 'weather', 'sky-background'],
-      system,
-    });
-  };
-  addFrozen(1, 'sun-like-star', 'Sun-like star', 'Star', '[7,1,4.6,0,1,null]', 7, 1, 4.6);
-  addFrozen(2, 'red-dwarf-flare', 'Red dwarf with a flare', 'Star', '[15,0.2,0.02,0,1,null]', 15, 0.2, 0.02);
-  addFrozen(3, 'red-giant', 'Red giant', 'Star', '[5,1,1,0,1,1500]', 5, 1, 1, 1500);
-  addFrozen(4, 'red-supergiant', 'Red supergiant', 'Star', '[21,1,0.02,0,1,50000]', 21, 1, 0.02, 50000);
-  addFrozen(5, 'kept-system-1', 'Kept sea system', 'System', '[1,1,4.6,0,1,null]', 1, 1, 4.6);
-  addFrozen(6, 'kept-system-54', 'Kept six-world system', 'System', '[54,1,4.6,0,1,null]', 54, 1, 4.6);
-  rows.push({
-    summary: { id: 'little-system', name: 'The little system', kind: 'System', address: keptAddress(7), status: 'laid', credit: 'Squad, Kerbal Space Program (2015)' },
+function frozen(id: string, name: string, kind: string, key: string, seed: number, mass: number, age: number, light?: number): LaidHome[] {
+  if (!KEPT[key]) return [];
+  return [{
+    id, name, kind,
+    source: 'src/universe/systems/kept.json (frozen 2026-12-25)',
+    author: 'owner',
+    replaces: ['system-bodies', 'system-belts'],
+    leavesToSeed: WORLD_LEFT,
+    system: () => frozenSystem(key, seed, mass, age, light)!,
+  }];
+}
+
+export const KEPT_HOMES: readonly LaidHome[] = [
+  ...frozen('sun-like-star', 'Sun-like star', 'Star', '[7,1,4.6,0,1,null]', 7, 1, 4.6),
+  ...frozen('red-dwarf-flare', 'Red dwarf with a flare', 'Star', '[15,0.2,0.02,0,1,null]', 15, 0.2, 0.02),
+  ...frozen('red-giant', 'Red giant', 'Star', '[5,1,1,0,1,1500]', 5, 1, 1, 1500),
+  ...frozen('red-supergiant', 'Red supergiant', 'Star', '[21,1,0.02,0,1,50000]', 21, 1, 0.02, 50000),
+  ...frozen('kept-system-1', 'Kept sea system', 'System', '[1,1,4.6,0,1,null]', 1, 1, 4.6),
+  ...frozen('kept-system-54', 'Kept six-world system', 'System', '[54,1,4.6,0,1,null]', 54, 1, 4.6),
+  {
+    id: 'little-system', name: 'The little system', kind: 'System', credit: 'Squad, Kerbal Space Program (2015)',
     source: 'Squad, Kerbal Space Program (2015), real-scale orbital record',
     author: 'owner',
     replaces: ['system-bodies'],
-    leavesToSeed: ['ground-relief', 'weather', 'sky-background'],
-    system: littleRocketSystem(),
-  });
-  rows.push({
-    summary: { id: 'world-4546b', name: '4546B', kind: 'Ocean world', address: keptAddress(8), status: 'laid', credit: 'Unknown Worlds, Subnautica (2018)' },
+    leavesToSeed: WORLD_LEFT,
+    system: littleRocketSystem,
+  },
+  {
+    id: 'world-4546b', name: '4546B', kind: 'Ocean world', credit: 'Unknown Worlds, Subnautica (2018)',
     source: 'Unknown Worlds, Subnautica (2018)',
     author: 'owner',
     replaces: ['system-bodies'],
-    leavesToSeed: ['ground-relief', 'weather', 'sky-background'],
-    system: world4546System(),
-  });
-  return builtKept = rows;
-}
-
-export const publicKeptPlaces = (): readonly KeptPlaceSummary[] => keptEntries().map(entry => entry.summary);
-
-export function keptAtAddress(address: string): KeptRecordEntry | undefined {
-  return keptEntries().find(entry => entry.summary.address === address || `kept:${entry.summary.id}` === address);
-}
-
+    leavesToSeed: WORLD_LEFT,
+    system: world4546System,
+  },
+];

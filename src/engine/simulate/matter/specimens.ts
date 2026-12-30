@@ -1,9 +1,10 @@
+import { grainM } from '../../../core/physics/matter/substances/face';
 import { substance } from '../../../core/physics/matter/substances';
 import { GROWS } from './age';
 import { exposureForms } from './mixture';
 import { isRecipe, KINDS, RECIPES } from './kinds';
 import type { SurfaceRecipe } from './patterns';
-import { fragments, grainM, sections } from './sections';
+import { fragments, sections } from './sections';
 
 const clay = KINDS['dry mud']();
 export const shoreSpecimens = new Map<string, SurfaceRecipe>([

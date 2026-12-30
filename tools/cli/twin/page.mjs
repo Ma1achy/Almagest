@@ -39,6 +39,25 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     if (!before.has(name)) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
+  let nextFrame = 0;
+  const schedule = call => {
+    const key = ++nextFrame;
+    if (!closed) due.set(key, call);
+    return key;
+  };
+  class TwinPort {
+    onmessage = null;
+    closed = false;
+    peer = null;
+    postMessage(data) {
+      if (this.closed || !this.peer || this.peer.closed) return;
+      const copy = structuredClone(data);
+      const target = this.peer;
+      schedule(() => { if (!target.closed) target.onmessage?.({ data: copy }); });
+    }
+    close() { this.closed = true; }
+  }
+  const isPort = value => value instanceof TwinPort;
   class Worker {
     constructor(url) {
       const found = workers.find(([end]) => String(url).endsWith(end));
@@ -65,7 +84,29 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
         .finally(() => { flying--; });
     }
     postMessage(data, transfer) {
-      const copy = structuredClone(data, transfer ? { transfer: Array.isArray(transfer) ? transfer : transfer.transfer } : undefined);
+      const list = Array.isArray(transfer) ? transfer : transfer?.transfer ?? [];
+      const kept = new Map();
+      const strip = value => {
+        if (isPort(value)) { const key = kept.size; kept.set(key, value); return { __twinPort: key }; }
+        if (Array.isArray(value)) return value.map(strip);
+        if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+          const out = {};
+          for (const [k, v] of Object.entries(value)) out[k] = strip(v);
+          return out;
+        }
+        return value;
+      };
+      const restore = value => {
+        if (value && typeof value === 'object' && '__twinPort' in value && Object.keys(value).length === 1) return kept.get(value.__twinPort);
+        if (Array.isArray(value)) return value.map(restore);
+        if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+          for (const k of Object.keys(value)) value[k] = restore(value[k]);
+        }
+        return value;
+      };
+      const realTransfer = list.filter(item => !isPort(item));
+      const prepared = list.some(isPort) ? strip(data) : data;
+      const copy = restore(structuredClone(prepared, realTransfer.length ? { transfer: realTransfer } : undefined));
       if (this.waiting) this.waiting.push(copy); else this.send(copy);
     }
     terminate() { live.delete(this); }
@@ -92,13 +133,14 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
   set('fetch', fetchWithFiles(globalThis.fetch));
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
-  let nextFrame = 0;
-  const schedule = call => {
-    const key = ++nextFrame;
-    if (!closed) due.set(key, call);
-    return key;
+  window.MessageChannel = class {
+    constructor() {
+      this.port1 = new TwinPort();
+      this.port2 = new TwinPort();
+      this.port1.peer = this.port2;
+      this.port2.peer = this.port1;
+    }
   };
-  window.MessageChannel = class { port1 = { onmessage: null }; port2 = { postMessage: () => { schedule(() => this.port1.onmessage?.()); } }; };
   window.requestAnimationFrame = schedule;
   window.cancelAnimationFrame = key => { due.delete(key); };
   for (const name of ['MessageChannel', 'requestAnimationFrame', 'cancelAnimationFrame']) set(name, window[name]);

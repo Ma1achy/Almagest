@@ -1,4 +1,6 @@
+var<private> scratchBright: f32;
 fn scratchCuts(at: Flat, fp: f32, seed: u32, pitchM: f32, widthM: f32, steep: f32, used: f32) -> vec4f {
+  scratchBright = 0.0;
   var s = pitchM;
   var g = vec3f(0.0);
   var lost = 0.0;
@@ -16,10 +18,12 @@ fn scratchCuts(at: Flat, fp: f32, seed: u32, pitchM: f32, widthM: f32, steep: f3
       let e = vec2f(-t.y, t.x) * (steep * (2.0 * mr(k.id, 2) - 1.0) * there * f);
       // source: symmetric V cut, mean depth half the peak across its width
       let halfM = 0.5 * wide;
-      let profileM = mix(0.5 * halfM, max(halfM - abs(d) * s, 0.0), shows(wide, acrossM));
+      let resolvedWide = shows(wide, acrossM);
+      let profileM = mix(0.5 * halfM, max(halfM - abs(d) * s, 0.0), resolvedWide);
       heightM -= profileM * length(e);
-      let slope = -sign(d) * length(e) * shows(wide, acrossM);
+      let slope = -sign(d) * length(e) * resolvedWide;
       g += (at.v * t.x - at.u * t.y) * slope;
+      scratchBright = max(scratchBright, there * f * resolvedWide);
     }
     lost += (1.0 - shows(wide, fp) * f) * part * 0.333 * steep * steep;
     s *= 0.37;

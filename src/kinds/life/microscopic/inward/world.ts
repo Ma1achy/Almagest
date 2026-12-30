@@ -1,6 +1,6 @@
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import { magnitude, sub } from '../../../../core/math/vec';
-import { Shape, type FlatPoint, type FlatScene } from '../../../../engine/render/debug-picture/scene';
+import { Shape, type FlatPoint, type FlatScene, type MarkShape } from '../../../../engine/render/debug-picture/scene';
 import type { BareRequest } from '../../../../engine/render/frame/choice';
 import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
 import type { Cell, Eye, WorldLevel } from '../../../../engine/render/level/world';
@@ -61,20 +61,18 @@ function profileForCell(host: WorldHost, address: string): InwardProfile | null 
   });
 }
 
-function shapeForStructure(structure: InwardChild['structure']) {
-  switch (structure) {
-    case 'grain':
-    case 'crystal':
-    case 'pebble':
-      return Shape.square;
-    case 'molecule':
-      return Shape.diamond;
-    case 'nucleus':
-      return Shape.cross;
-    default:
-      return Shape.disc;
-  }
-}
+export const structureShape = {
+  atom: Shape.disc,
+  cell: Shape.disc,
+  crystal: Shape.square,
+  fibre: Shape.disc,
+  grain: Shape.square,
+  microbe: Shape.disc,
+  molecule: Shape.diamond,
+  nucleus: Shape.cross,
+  organelle: Shape.disc,
+  pebble: Shape.square,
+} satisfies Record<InwardChild['structure'], MarkShape>;
 
 function drawInwardSchematic(out: FlatScene, cell: InwardCell): void {
   const { frame, reading, kids } = cell;
@@ -89,7 +87,7 @@ function drawInwardSchematic(out: FlatScene, cell: InwardCell): void {
     const py = (child.positionM[1] + child.motion.displacementM[1]) * invScale;
     const pz = (child.positionM[2] + child.motion.displacementM[2]) * invScale;
     points.push([px, py, pz]);
-    out.mark(row, px, py, pz, colour, 6, 2, shapeForStructure(child.structure), child.sizeM);
+    out.mark(row, px, py, pz, colour, 6, 2, structureShape[child.structure], child.sizeM);
   }
   for (let i = 1; i < points.length; i++) {
     out.line(row, points[i - 1]!, points[i]!, colour);

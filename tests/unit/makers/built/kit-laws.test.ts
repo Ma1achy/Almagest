@@ -79,7 +79,7 @@ it('catches planted equations and name dispatch but admits a call to the shared 
 it('keeps the legacy list closed across built makers, their adapters and drawing kinds', () => {
   const roots = ['src/makers/built', 'src/makers/life/alien/machines', 'src/kinds/built', 'src/engine/simulate/ways',
     'src/engine/simulate/space-works'];
-  const paths = ['src/makers/shared/light/adapters/ships.ts'];
+  const paths: string[] = [];
   for (const root of roots) for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
     if (/\.(?:ts|wgsl|rs|py)$/.test(file) && !file.includes('target/')) paths.push(join(root, file));
   }

@@ -2,16 +2,17 @@ import { failed, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { galaxyScene, tiered } from '../../session/galaxy/scene';
+import type { Answer } from '../../universe/address/faces';
 import { openCatalogue } from '../../universe/catalogue';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
 import { cosmologyIn, oldestStar, type Common } from '../../universe/common';
 import type { Moment } from '../../universe/time/clock';
 import { lawsAt, nowIn } from '../../universe/time/now';
-import { sharedField } from './members';
+import { sharedField, type CatalogueField } from './members';
 import { readDraw } from './service';
 
-export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Moment, seed: number) {
+export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Moment, seed: number): Promise<Answer<CatalogueField>> {
   const law = cosmologyIn(how), now = nowIn(how, moment, law);
   const home = catalogueAddress(laws.record.address);
   const galaxy = laws.record.address, galaxySeed = laws.record.seed >>> 0;

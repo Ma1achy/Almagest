@@ -1,1 +1,1 @@
-export { ageVehicle, type Exposure, type LifeEvent, type VehicleHistory, type VehicleAge } from '../kit/life';
+export { ageVehicle, type VehicleHistory, type VehicleAge } from '../kit/life';

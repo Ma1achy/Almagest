@@ -3,34 +3,32 @@ import { cos, hypot, log2, sin, two } from '../../../../../core/math/det';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { add, cross, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
-import { PAINTED, PAINT_UM, paint, paints } from '../../../../../makers/land/planet-sites/made/placed';
+import { PAINTED, PAINT_UM, type paint } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
 import { LIVE, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { Ground, growthOf } from '../../../../../makers/life/flora/sites/grown';
 import { CROWNS_M } from '../../../../../makers/life/flora/sites/places';
-import { COLOUR_M, strewnPaint } from '../../../../../makers/land/planet-sites/made/strewn';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { madePage } from '../../../../../makers/land/planet-sites/made/page';
-import { DIRECTIONS, HALF, bounds, packShares, type Page } from '../../../../../makers/land/planet-sites/land/pack';
+import { dressMade } from '../../../../../makers/land/planet-sites/made/page';
+import { DIRECTIONS, HALF, packHeight, packShares, type Page } from '../../../../../makers/land/planet-sites/land/pack';
 
-export { DIRECTIONS, HALF, bounds, type Page };
+export { DIRECTIONS, HALF, type Page };
 const RINGS = 8, REACH_CELLS = 5;
 
 export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k + c]! : p.state[4 * k + 3]!) / 255;
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
-  if (w.made && !w.placed) return madePage(w.made, face, level, i, j, w);
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
-  const at = (k: number) => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)));
-  const by = w.placed && paints(w.place!, texel) ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at) ?? grownOn(w, texel, s, face, level) ?? s.skin;
-  if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
-  const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
-    horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3, 4], rest: new Float32Array(listOf(w).length) };
+  const page = packHeight(s, R, face, level, i, j, listOf(w).length);
+  if (w.made && !w.placed) return dressMade(page, s, w.made, face, level, i, j, w);
+  horizons(w, face, level, i, j, s, page.horizon);
+  const by = s.paint ?? grownOn(w, texel, s, face, level) ?? s.skin;
+  if (by?.share.some(x => x > 0)) return painted(page, w, face, level, i, j, s, by);
   const K = listOf(w).length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
     matter(w, d, s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
-    page.height[2 * k] = s.h[o]! - page.midM; page.height[2 * k + 1] = s.lost[o]!;
+    page.height[2 * k + 1] = s.lost[o]!;
     shares.set(one.share, k * K);
     one.share.forEach((v, q) => { sum[q]! += v; });
     page.state[4 * k] = Math.round(255 * one.loose);
@@ -40,12 +38,6 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   packShares(page, shares, sum);
   return page;
 }
-function strewnOn(w: World, texel: number, s: Sheet, n: number, at: (k: number) => Vector3): ReturnType<typeof paint> | null {
-  if (!w.strewn || texel >= COLOUR_M[0]) return null;
-  const p = strewnPaint(w.strewn, w.seed, w.radiusM, texel, n, at);
-  return { share: new Float32Array(n).fill(p.colour), h: Float64Array.from(s.h, (h, k) => h + p.more[k]!), sent: p.sent, way: p.way, water: new Float32Array(n) };
-}
-
 function grownOn(w: World, texel: number, s: Sheet, face: number, level: number): ReturnType<typeof paint> | null {
   if (!w.living?.grown || texel >= CROWNS_M[1]) return null;
   const g = growthOf(w.living), W = s.nx, n = W * s.ny, soils = soilsOf(listOf(w)), leaf = LIVE.indexOf('leaves'), snow = LIVE.indexOf('snow'), one: Matter = { share: new Float64Array(LIVE.length), loose: 0, cover: [0, 0, 0, 0] }, view = new Ground(g, face, { high: () => 0, deep: () => 0 });
@@ -62,15 +54,14 @@ function grownOn(w: World, texel: number, s: Sheet, face: number, level: number)
 
 const SOILS = new Map<string, number[][]>();
 const soilsOf = (list: readonly Substance[]): number[][] => { const key = list.join(); return SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!; };
-function painted(w: World, face: number, level: number, i: number, j: number, s: Sheet, by: ReturnType<typeof paint>): Page {
-  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, h = Float64Array.from(s.h, (x, k) => by.share[k]! > 0 ? mix(x, by.h[k]!, by.share[k]!) : x), list = listOf(w), K = list.length;
-  const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
-    horizon: horizons(w, face, level, i, j, { ...s, h }), ...bounds(R, face, level, i, j, (x, y) => h[(y + 2) * W + x + 2]!), names: [PAINTED, 0, 0, 0, 0], rest: new Float32Array(K) };
+function painted(page: Page, w: World, face: number, level: number, i: number, j: number, s: Sheet, by: ReturnType<typeof paint>): Page {
+  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, list = listOf(w), K = list.length;
+  page.names = [PAINTED, 0, 0, 0, 0];
   const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, soils = soilsOf(list);
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, p = by.share[o]!;
     if (p < 1 || w.living) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
-    page.height[2 * k] = h[o]! - page.midM; page.height[2 * k + 1] = mix(s.lost[o]!, ROUGH, p);
+    page.height[2 * k + 1] = mix(s.lost[o]!, ROUGH, p);
     for (let c = 0; c < 3; c++) { let sent = 0; if (p < 1) one.share.forEach((v, q) => { sent += v * soils[q]![c]!; }); page.share[4 * k + c] = Math.round(255 * Math.sqrt(Math.min(mix(sent, by.sent[3 * o + c]!, p), 1))); }
     page.share[4 * k + 3] = by.way[o]! * 16;
     page.state[4 * k] = 255;
@@ -99,8 +90,8 @@ export function compass(d: Vector3): Vector3[] {
   return COMPASS_DIRS.map(([c, s]) => add(scale(e, c), scale(n, s)));
 }
 
-function horizons(w: World, face: number, level: number, i: number, j: number, own: Sheet): Int8Array {
-  const R = w.radiusM, texel = texelM(R, level), rings = [own], out = new Int8Array(HALF * HALF * DIRECTIONS), far = Math.min(Math.sqrt(2 * R * 2.5e4), 0.35 * R);
+function horizons(w: World, face: number, level: number, i: number, j: number, own: Sheet, out: Int8Array): void {
+  const R = w.radiusM, texel = texelM(R, level), rings = [own], far = Math.min(Math.sqrt(2 * R * 2.5e4), 0.35 * R);
   for (let k = 1; k <= Math.min(RINGS, level); k++) {
     const a = two(k), x0 = Math.floor(i * CELLS / a) - REACH_CELLS, y0 = Math.floor(j * CELLS / a) - REACH_CELLS;
     rings.push(sheet(w, face, level - k, x0, y0, Math.floor((i + 1) * CELLS / a) + REACH_CELLS + 3 - x0, Math.floor((j + 1) * CELLS / a) + REACH_CELLS + 3 - y0));
@@ -128,7 +119,6 @@ function horizons(w: World, face: number, level: number, i: number, j: number, o
       out[(y * HALF + x) * DIRECTIONS + q] = Math.round(127 * Math.sign(top) * Math.sqrt(Math.abs(top)));
     }
   }
-  return out;
 }
 const clampTo = (x: number, n: number) => Math.min(Math.max(x, 0), n - 1.0001);
 export { FIELDS };

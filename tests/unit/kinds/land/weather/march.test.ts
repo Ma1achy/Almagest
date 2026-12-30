@@ -34,12 +34,13 @@ function measure(heightM: number, sign: number, width: number) {
 @compute @workgroup_size(1) fn testRay() {
   let r = cloudRay(bricks[0], vec3f(0.0, 0.0, ${sign}.0));
   output[0] = vec4f(r.light.x, r.transmission, r.firstM, f32(r.samples));
+  output[1] = vec4f(f32(r.reads));
 }`;
-  const out = new Float32Array(4);
+  const out = new Float32Array(8);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('testRay', 1, {
     0: { 4: data[0]!, 5: data[1]!, 6: data[2]!, 7: data[3]!, 8: out },
   });
-  return { light: out[0]!, transmission: out[1]!, firstM: out[2]!, samples: out[3]!, ground: brick.groundPass };
+  return { light: out[0]!, transmission: out[1]!, firstM: out[2]!, samples: out[3]!, reads: out[4]!, ground: brick.groundPass };
 }
 
 it('marches the packed weather brick from orbit and inside, clips at ground and counts the samples', () => {
@@ -47,9 +48,14 @@ it('marches the packed weather brick from orbit and inside, clips at ground and 
   expect(outside.firstM).toBeCloseTo(100, 3);
   expect(outside.transmission / outside.ground).toBeCloseTo(Math.exp(-4.5), 5);
   expect(outside.samples).toBeGreaterThanOrEqual(10);
+  // source: emulated 100 m crossing, ten bilinear samples, two neighbouring planes and the ground.
+  expect(outside.samples).toBe(10);
+  expect(outside.reads).toBe(4 * (outside.samples + 2 + 1));
   expect(outside.light).toBeGreaterThan(0);
   expect(measure(200, -1, 32)).toEqual(outside);
   const inside = measure(50, 1, 16);
+  expect(inside.samples).toBe(5);
+  expect(inside.reads).toBe(4 * inside.samples);
   expect(inside.firstM).toBe(0);
   expect(inside.transmission).toBeCloseTo(Math.exp(-2.25), 5);
   expect(inside.samples).toBeLessThan(outside.samples);

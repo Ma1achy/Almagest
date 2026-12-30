@@ -1,7 +1,7 @@
 import { attempt, succeeded } from '../../../../core/result';
 import { compiled, renderPipeline } from '../../gpu/pipelines.gpu';
 import type { FlatHost } from '../../debug-picture/pass.gpu';
-import type { FlatRows } from '../../debug-picture/rows.gpu';
+import type { FlatRows } from '../../debug-picture/rows';
 import { NEAR_M } from '../../debug-picture/view';
 import flat from '../../debug-picture/pass.wgsl?raw';
 import readings from './reading.wgsl?raw';

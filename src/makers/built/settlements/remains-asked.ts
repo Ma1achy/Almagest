@@ -1,10 +1,16 @@
 import { failed, succeeded } from '../../../core/result';
-import type { VerbAsk } from '../../../session/plug/contract';
-import type { Answer } from '../../../universe/address/faces';
+import type { Answer, Take } from '../../../universe/address/faces';
+import type { Moment } from '../../../universe/time/clock';
 import { formerTownAt } from './ruin';
 import { elapsedYearsBetween } from './units';
 
-export async function remainsAsked({ args, address, flags, moment, take }: VerbAsk): Promise<Answer<unknown>> {
+export async function remainsAsked({ args, address, flags, moment, take }: {
+  readonly args: readonly string[];
+  readonly address: string | null;
+  readonly flags: Readonly<Record<string, string>>;
+  readonly moment: Moment;
+  readonly take: Take;
+}): Promise<Answer<unknown>> {
   const worldAddress = flags.address ?? address, siteAddress = args[1];
   const count = flags.many === undefined ? 8 : Number(flags.many);
   if (!worldAddress || !siteAddress || !Number.isSafeInteger(count) || count < 0) {

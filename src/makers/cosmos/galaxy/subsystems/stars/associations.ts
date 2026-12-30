@@ -24,7 +24,7 @@ export function barShear(ctx: GalaxyStructureContext, radius: number): number {
 
 let obScratchCap = 0;
 let obF32 = new Float32Array(0);
-export const OB_STRIDE = 17;
+export const OB_STRIDE = 16;
 
 export function ensureObScratch(n: number): Float32Array {
   if (n > obScratchCap) {

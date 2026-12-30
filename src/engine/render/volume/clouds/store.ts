@@ -20,11 +20,11 @@ export class CloudSlots {
     this.systems.push({ store, system });
   }
 
-  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<LitBrick>) {
+  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<LitBrick | undefined>) {
     const slot = store.res.pool.alloc('dust', false);
     const result = fill(slot?.slot);
     if (slot) {
-      if (result.ok && result.value.layers.length) {
+      if (result.ok && result.value?.layers.length) {
         store.tree.setWord(node, VtNodeWord.dust, packSlotWord(slot.slot, { resident: true }));
         this.leased.push({ store, slot });
       } else store.res.pool.free(slot);

@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import { packHalf2, toHalf } from '../drawn/sheets/marks/f16';
+import { packHalf2, toHalf } from '../../../core/memory/f16';
 import { NONE, NONE16, type Answers, type MaterialRow } from '../../../core/physics/matter/types';
 
 export const MATERIAL_WORDS = 16;

@@ -1,4 +1,5 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
+import { levelForCellM } from '../../../../../core/math/geometry/cube';
 import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../../../makers/land/climate';
 import { airProperties } from '../../../../../makers/land/climate/record';
 import { add, cross, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
@@ -72,11 +73,14 @@ function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): Clim
   };
 }
 
-export const climateFromGlobe = (planet: Planet, globe: Globe): ClimateMean => climateMean(globe.seasonal, {
-  heightM: dir => broadGroundM(planet, globe, dir),
-  range: dir => mountainsAt(planet, globe, dir),
-  inland: dir => smooth(0, 1, readAt(globe.inland, CLIMATE_SIDE, dir)),
-}, globe);
+export function climateFromGlobe(planet: Planet, globe: Globe): ClimateMean {
+  const level = levelForCellM(globe.seasonal.record.radiusM, SLOPE_REACH_M);
+  return climateMean(globe.seasonal, {
+    heightM: dir => broadGroundM(planet, globe, dir, level),
+    range: dir => mountainsAt(planet, globe, dir),
+    inland: dir => smooth(0, 1, readAt(globe.inland, CLIMATE_SIDE, dir)),
+  }, globe);
+}
 
 export const climateOverDryGround = (climate: WorldClimate, heightM: (dir: Vector3) => number): ClimateMean =>
   climateMean(climate, { heightM, range: () => 0, inland: () => 1 });

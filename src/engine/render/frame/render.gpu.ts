@@ -22,6 +22,7 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
+import { pictureMode } from '../picture/mode';
 import type { FrameTelemetry } from './telemetry';
 
 export const makeForecast = () => new Forecast<CameraState>({ cameraPlace, flyBy, jumped, extrapolateCamera });
@@ -43,7 +44,8 @@ export class BareRenderer {
   readonly scene = new FlatScene();
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, coming: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
     answeredAtMs: 0, answerMs: 0,
-    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0 };
+    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
+    lightPixels: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0 };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseSplatCount: 0, activeSplatCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -163,7 +165,7 @@ export class BareRenderer {
 
   get seenMs() { return this.nowS * 1000; }
   get ready() { return !!this.answer && !this.failed; }
-  get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting); }
+  get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting); }
   get saturated() { return this.pending >= 2; }
   private readonly records = new SystemRecords();
   *heldStars(address?: string) {
@@ -257,7 +259,8 @@ export class BareRenderer {
     const { bodies, population: things } = this.gpu, edits = things?.edits ?? 0, systemRecords = this.records.changes(frames.known);
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
     const picture = this.host.picture.needs('reading');
-    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, !picture && debug.items, debug.system, debug.fields && JSON.stringify(debug.fields)].join('/');
+    const litMode = pictureMode(debug.system);
+    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, !picture && debug.items, debug.system, litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields)].join('/');
     const changed = key !== this.sent || this.plan !== visit.forecast;
     const look = this.look || !!this.questions.next;
     if (!this.measure && !look && !this.wake && !changed && !systemRecords && bodies === this.bodies &&
@@ -268,9 +271,10 @@ export class BareRenderer {
     const ahead = this.forecast.next(camera, frames, this.nowS, request.viewChanged, this.workMs, visit.forecast);
     if (this.forecast.search) request.search = this.forecast.search;
     if (ahead.length) request.ahead = ahead;
-    if (picture) request.picture = true;
-    if (debug.fields || picture) request.seed = visit.obs?.universeSeed;
-    if (this.host.picture.needs('points')) request.litStars = true;
+    if (picture || litMode) request.picture = true;
+    if (debug.fields || picture || litMode) request.seed = visit.obs?.universeSeed;
+    if (this.host.picture.needs('points') || litMode) request.litStars = true;
+    if (litMode) request.pictureBands = this.host.light.bands;
     if (jobTimes.log) request.profile = true;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
@@ -300,6 +304,7 @@ export class BareRenderer {
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
     this.host.layers = visit.debug.layers;
+    this.host.lightMode = pictureMode(visit.debug.system);
     if (this.host.light.observe(visit.travel?.obs)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
@@ -322,7 +327,14 @@ export class BareRenderer {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
-    if (this.host.picture.waiting) numbers.late++;
+    const lightStats = this.host.lightMode ? this.host.lightStats : undefined;
+    numbers.lightPixels = lightStats?.lightPixels ?? 0;
+    numbers.raySamples = lightStats?.raySamples ?? 0;
+    numbers.maxRaySamples = lightStats?.maxRaySamples ?? 0;
+    numbers.referenceWm2Sr = lightStats?.referenceWm2Sr ?? 0;
+    numbers.lightTiles = lightStats?.lightTiles ?? 0;
+    numbers.lightPasses = lightStats?.lightPasses ?? 0;
+    if (this.host.picture.waiting || this.host.lightWaiting) numbers.late++;
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
     if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
@@ -342,7 +354,7 @@ export class BareRenderer {
     if (behind) this.pendingBehind++;
     const finished = () => { if (behind) this.pendingBehind--; this.finished(); };
     void done.then(finished, finished);
-    this.gpu.submitted(done, true, whole && !this.host.picture.waiting);
+    this.gpu.submitted(done, true, whole && !this.host.picture.waiting && !this.host.lightWaiting);
     return done;
   }
 

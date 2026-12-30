@@ -6,7 +6,7 @@ import type { WeatherSample } from '../../../../makers/land/weather/sky/column';
 import { extinctionPerKm } from '../../../../makers/land/weather/sky/clouds';
 import { rainExtinctionPerKm } from '../../../../makers/land/weather/sky/precip';
 import type { Footprint } from '../../../../makers/shared/particles/cover';
-import { cloudForms } from '../../../../makers/land/weather/sky/forms';
+import { parcels } from './parcels';
 import { parcelAt } from './billows';
 
 function shower(air: WeatherSample, place: Footprint, lowM: number, highM: number) {
@@ -18,10 +18,10 @@ function shower(air: WeatherSample, place: Footprint, lowM: number, highM: numbe
   return rainExtinctionPerKm(rate * precipitationShare(air.sky, place)) * (top - bottom) / (highM - lowM);
 }
 
-export function condensate(air: WeatherSample, place: Footprint, lowM: number, highM: number, forms = cloudForms(air), samples: 1 | 2 = 1) {
+export function condensate(air: WeatherSample, place: Footprint, lowM: number, highM: number, forms = parcels(air), samples: 1 | 2 = 1) {
   const { sky: { dust }, lift } = air;
   let waterKgM3 = 0, iceKgM3 = 0, extinction = 0, radiusSum = 0, indexSum = 0, clear = 1;
-  const rainPerKm = shower(air, place, lowM, highM);
+  let rainPerKm = forms.some(form => form.read && form.tower) ? 0 : shower(air, place, lowM, highM);
   function add(baseM: number, topM: number, perKm: number, ice: number, radiusUm: number, substance: VapourRecord = air.vapour) {
     const spanM = Math.min(highM, topM) - Math.max(lowM, baseM);
     if (!(spanM > 0 && perKm > 0)) return;
@@ -49,14 +49,28 @@ export function condensate(air: WeatherSample, place: Footprint, lowM: number, h
   for (const form of forms) {
     const bottomM = Math.max(lowM, form.baseM), endM = Math.min(highM, form.topM);
     if (bottomM >= endM) continue;
-    let covered = 0, density = 0;
+    let covered = 0, density = 0, ice = 0, rain = 0;
     for (let i = 0; i < samples; i++) {
       const heightM = (bottomM + endM) / 2 + (endM - bottomM) * ((i + 0.5) / samples - 0.5);
+      if (form.read) {
+        const parts = form.read(place, heightM);
+        density += parts.liquid;
+        ice += parts.ice;
+        rain += parts.rain;
+        covered += parts.cover;
+        continue;
+      }
       const { share, wet } = parcelAt(form, place, heightM, air.moment);
       covered += share;
       density += share * wet;
     }
     clear *= 1 - covered / samples;
+    if (form.read) {
+      add(bottomM, endM, density / samples, 0, form.radiusUm, form.condensate);
+      add(bottomM, endM, ice / samples, 1, form.radiusUm, form.condensate);
+      rainPerKm += rain / samples * (endM - bottomM) / (highM - lowM);
+      continue;
+    }
     const perKm = form.extinctionPerKm * density / samples;
     if (form.iceShare === undefined) rising(bottomM, endM, perKm);
     else add(bottomM, endM, perKm, form.iceShare, form.radiusUm, form.condensate);

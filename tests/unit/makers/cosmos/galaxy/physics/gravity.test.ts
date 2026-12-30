@@ -4,6 +4,7 @@ import { facesFor } from '../../../../../../src/session/plug/faces';
 import galaxy from '../../../../../../src/makers/cosmos/galaxy/laws/plug';
 import gravity from '../../../../../../src/makers/cosmos/galaxy/physics/plug';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
+import { parse, wordsOf } from '../../../../../../src/ui/verbs.mjs';
 
 const universe = { seed: 1, how: NONE };
 const take = facesFor([gravity, galaxy], universe)(gravity);
@@ -23,8 +24,9 @@ it('reads the dated catalogue halo even when asked at a child, and reports SI un
   const pull = state.value.pull;
   expect(field.value.pullMS2([8200, 0, 0])).toEqual({ ok: true, value: pull.accelerationMPerS2 });
   expect(field.value.potentialM2S2([8200, 0, 0])).toEqual({ ok: true, value: pull.potentialKm2S2 * 1e6 });
-  const args = [address, '8200', '0', '0'];
-  const asked = await gravity.verbs[0]!.answer({ ...universe, flags: {}, take, args, address, moment });
+  const verb = gravity.verbs[0]!;
+  const { args, flags } = parse(wordsOf(verb.example));
+  const asked = await verb.answer({ ...universe, flags, take, args, address, moment });
   expect(asked).toMatchObject({ ok: true, value: { darkDensityMsunPc3: pull.darkDensityMsunPc3 } });
   expect(field.value.pullMS2([NaN, 0, 0])).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });

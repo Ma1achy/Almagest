@@ -1,9 +1,11 @@
-import { VolumeKind } from '../../../types';
-import { KNOT_LIFE, YOUNG_LIFE, discMetals, thickMetals, youngPlace } from '../../../physics/galaxy-model';
+import { heightMoment } from '../../../scene/disc-height';
+import { sampleExponentialRadius } from '../../../scene/stellar/places';
+import { invSoftplusF32 } from '../../writer';
+import { lightOf } from '../starfield/points';
+import { KNOT_LIFE, YOUNG_LIFE, youngPlace } from '../../../physics/galaxy-model';
 import { SCENE_RD } from '../../../../../../core/physics/dynamics/units';
 import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../../../../../universe/stream/names';
-import { SplatComponent } from '../../../types';
 import { barTipRadius, spiralArmAngleAtR, evalBarSweptGap, evalSpiralPotentialResponse, smoothstep01 } from '../../galaxy-field';
 import { evalSpiralResponse } from '../../disc/stellar-response';
 import { boxMullerF32 } from '../../disc/rotation';
@@ -13,28 +15,23 @@ import type { stellarPlan } from './allocation';
 
 const ID_DISC = 400000;
 
-export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
-  let {
-    writer, ctx, totalStellarLum1e6LsunR, light, catalogue, field,
+export function discHeight(plan: ReturnType<typeof stellarPlan>) {
+  const {
+    ctx, totalStellarLum1e6LsunR, light, catalogue, field,
     dispersed, isPureIrregular, barVal, trapping, mixing, mix, bend,
-    wDisc, tracerML, births, discMass, nDisc, p, seed, stellarML,
-    discAge
+    wDisc, births, nDisc, p, seed, stellarML,
   } = plan;
-  let fieldSlot: ((index: number) => boolean) | undefined;
+  let moment = 0, weight = 0;
   // 5. Pour-Imani (2016) Dual-Population Thin + Thick Exponential Stellar Disc + Buta Bar-Swept Cavity!
   if (nDisc > 0 && wDisc + field > 1e-6) {
     const aStr = Math.min(Math.max(p.armStrength, 0), 1) * smoothstep01(0, 1, p.arms);
     const rotation = randF32(seed, STREAM_PHOTO_VARIATION, 57, 0);
     const offset = randF32(seed, STREAM_PHOTO_VARIATION, 57, 1);
     const dWeights = new Float64Array(nDisc);
-    const dRec = new Float32Array(nDisc * 8);
-    const support = new Float32Array(nDisc);
+    const heights = new Float64Array(nDisc);
     const isField = (i: number) => field + dispersed > 0 && i % 5 === 3;
     const isYoung = (i: number) => dispersed > 0 && i % 15 === 3;
-    let youngSum = 0, youngMass = 0;
-    const youngestOld = !catalogue && field > 0 ? 9.01 : 0;
-    const massMetallicity = .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4);
-    let fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
+    let youngSum = 0, fieldSum = 0, dWSum = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
     const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
@@ -84,8 +81,7 @@ export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
       const sample = (i - lane) / 5;
       const u = (offset + .2 * lane + sample * .7548776662466927) % 1;
       const t = Math.max(1e-10, -Math.log(1 - .998 * u));
-      let radius = t + Math.sqrt(2 * t);
-      for (let j = 0; j < 3; ++j) radius -= (radius - Math.log1p(radius) - t) * (1 + radius) / radius;
+      let radius = sampleExponentialRadius(u);
       let r = radius * SCENE_RD * (isThick ? 1.16 : .92);
       let phi = 2 * Math.PI * ((rotation + .4 * lane + sample * .5698402909980532) % 1);
 
@@ -184,23 +180,13 @@ export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
           : evalSpiralResponse(ctx, r, phi, 0, residuals);
       const uPop = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
       const armBoost = isThick ? 0 : Math.min(sp.ridge + 0.5 * sp.spurRidge, 1.0) * aStr;
-      let [logAge, logZ] = evalTngStellarPopulation(
+      let [logAge] = evalTngStellarPopulation(
         ctx,
         r,
         isThick ? p.thick * 2.0 : Math.abs(gZ) * zThick,
         isPureIrregular ? 0.65 : (segment ? .08 + 2.15 * crest : .32) * armBoost,
         uPop,
       );
-      const outer = smoothstep01(1.6, 3.4, r / SCENE_RD) * (.38 - .12 * trapping);
-      if (catalogue) {
-        const enrichment = isThick ? 0 : .21 * Math.min(Math.abs(gZ) * zThick / Math.max(p.thick, .02), 1.2);
-        logZ = Math.min(.25, Math.max(-1.45, logZ + enrichment + massMetallicity - .24 * Math.min(r, 2) - outer));
-      } else {
-        const metals = isThick ? thickMetals(light.stellarMass) : discMetals(light.stellarMass, r / SCENE_RD);
-        logZ = Math.min(.25, metals + .16 * (uPop - .5));
-      }
-      const inflow = smoothstep01(0, 90, p.stellarTimeMyr ?? 0) * (1 - smoothstep01(.35, 1.3, r));
-      logAge -= inflow * light.activity * (1.72 - uPop);
       if (!isThick && !segment) logAge += trapping * light.activity * .54 * (uPop - .5);
       logAge += .45 * smoothstep01(breakRadius * SCENE_RD, (breakRadius + 2) * SCENE_RD, r) * (1 - smoothstep01(9.5, 10, logAge));
       const emerging = crest * crest * focus * light.activity * smoothstep01(.3, .9, uPop);
@@ -208,12 +194,10 @@ export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
       if (isThick) {
         // Yoachim & Dalcanton (2006) / TNG50: high-|z| thick stellar discs are strictly old (>5.5 Gyr).
         logAge = Math.max(logAge, 9.74 + 0.28 * uPop);
-        if (catalogue) logZ = Math.min(logZ, -0.32);
       }
       if ((vdi > 1e-3 || isPureIrregular) && !isThick) {
         const boost = Math.max(vdi, p.irregularMode ?? 0);
         logAge = Math.max(7.25, logAge - 1.2 * boost);
-        logZ = Math.max(-1.05, logZ - 0.45 * boost);
       }
 
       // Buta (2017) bar-swept kidney-bean cavity evacuation & age quenching beside the bar shaft!
@@ -238,7 +222,6 @@ export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
         }
       }
 
-      const armNarrow = armBoost;
       let normW = 1;
       if (segment) {
         const crowding = .22 + .28 * smoothstep01(start, start + .65, r)
@@ -275,98 +258,36 @@ export function emitDisc(plan: ReturnType<typeof stellarPlan>) {
         const tide = Math.min(1, lop) * smoothstep01(1.3, 2.9, r / SCENE_RD);
         normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - .6);
       }
-      let ml: number;
-      if (isField(i) && catalogue) {
-        const inner = 1 - smoothstep01(1, breakRadius, r / SCENE_RD);
-        logAge = light.fieldAge + light.activity * (.32 * inner + .72 * (uPop - .5));
-        logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
-        fieldSum += normW;
-        ml = stellarML(logAge, logZ);
-        fieldMass += normW * ml;
+      if (isYoung(i)) {
+        const age = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+        normW *= births![age < KNOT_LIFE ? 0 : 1]! * youngPlace(age).dispersed / stellarML(6 + Math.log10(age), 0);
+        youngSum += normW;
       } else if (isField(i)) {
-        logZ = discMetals(light.stellarMass, r / SCENE_RD);
-        if (isYoung(i)) {
-          const a = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
-          logAge = 6 + Math.log10(a);
-          ml = stellarML(logAge, logZ);
-          normW *= births![a < KNOT_LIFE ? 0 : 1]! * youngPlace(a).dispersed / stellarML(logAge, 0);
-          youngSum += normW;
-          youngMass += normW * ml;
-        } else {
-          const a = YOUNG_LIFE + (1000 - YOUNG_LIFE) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
-          logAge = 6 + Math.log10(a);
-          ml = stellarML(logAge, logZ);
-          normW /= stellarML(logAge, 0);
-          fieldSum += normW;
-          fieldMass += normW * ml;
+        if (!catalogue) {
+          const age = YOUNG_LIFE + (1000 - YOUNG_LIFE) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          normW /= stellarML(6 + Math.log10(age), 0);
         }
-      } else {
-        if (!catalogue) logAge = Math.max(logAge, youngestOld);
-        ml = stellarML(logAge, logZ);
-        dWSum += normW;
-        if (isThick) thickMass += normW * ml;
-        else thinMass += normW * ml;
-      }
-      support[i] = zThick * (segment ? 2.4 - 1.6*knot : 1);
-      dRec[i * 8 + 7] = ml;
+        fieldSum += normW;
+      } else dWSum += normW;
       dWeights[i] = normW;
-      const o = i * 8;
-      dRec[o + 0] = x;
-      dRec[o + 1] = y;
-      dRec[o + 2] = z;
-      dRec[o + 3] = logAge;
-      dRec[o + 4] = logZ;
-      dRec[o + 5] = (armNarrow > 0.25 ? 1 : -1) * (1 + (segment ? focus : 0));
-      dRec[o + 6] = id;
-    }
-
-    if (fieldSum) discMass += (light.field + light.resolved) / light.diffuse * (tracerML - fieldMass / fieldSum);
-    if (youngSum) discMass -= dispersed * youngMass / youngSum;
-    const target = discMass * dWSum / Math.max(wDisc, 1e-9) - thickMass;
-    let scaleML = Math.max(.01, target / Math.max(1e-9, thinMass));
-    for (let pass = 0; pass < 4 && scaleML > 1; pass++) {
-      let capped = 0, free = thinMass;
-      for (let i = 0; i < nDisc; i++) {
-        if (isField(i) || (!isPureIrregular && i % 5 === 0)) continue;
-        const ml = dRec[8*i + 7]!;
-        const limit = stellarML(10.15, dRec[8*i + 4]!);
-        if (scaleML * ml > limit) {
-          capped += dWeights[i]! * limit;
-          free -= dWeights[i]! * ml;
-        }
+      if (id % 5 && Math.abs(Math.fround(x)) <= 2.5 * SCENE_RD) {
+        const width = Math.fround(zThick * (segment ? 2.4 - 1.6 * knot : 1));
+        heights[i] = heightMoment(Math.fround(z), Math.max(width, Math.fround(1e-4)));
       }
-      if (free <= 1e-6 * thinMass || target - capped <= 1.00001 * scaleML * free) break;
-      scaleML = (target - capped) / free;
     }
     const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field) + (youngSum ? 0 : dispersed)) / Math.max(dWSum, 1e-8);
-    const fieldStart = writer.count;
-    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart) && !isYoung(index - fieldStart);
     const fieldScale = fieldSum ? totalStellarLum1e6LsunR * field / fieldSum : 0;
-    const ageForMass = (ml: number, logZ: number) => {
-      const age = discAge(ml, logZ);
-      return catalogue ? age : Math.max(youngestOld, age);
-    };
     const youngScale = youngSum ? totalStellarLum1e6LsunR * dispersed / youngSum : 0;
+    const resolved = catalogue && light.field > 0 ? 1 + light.resolved / light.field : 1;
     for (let i = 0; i < nDisc; i++) {
-      const o = i * 8;
-      const unresolved = isField(i);
-      const lum = (isYoung(i) ? youngScale : unresolved ? fieldScale : discScale) * dWeights[i]!;
-      writer.population({
-        x: dRec[o + 0] ?? 0,
-        y: dRec[o + 1] ?? 0,
-        z: dRec[o + 2] ?? 0,
-        lum1e6Lsun: lum,
-        u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o + 3]! : ageForMass(scaleML * dRec[o + 7]!, dRec[o + 4]!),
-        u1: dRec[o + 4] ?? 0.0,
-        tauV0: 0,
-        microDetail: Math.abs(dRec[o + 5] ?? 1) - 1,
-        dustOrNeb: !unresolved && (dRec[o + 3] ?? 9.5) < 7.3 ? 0.22 : 0,
-        clsId: (dRec[o + 5] ?? 0) > 0.5 ? 1 : 0,
-        component: SplatComponent.DISC,
-        archetype: VolumeKind.STELLAR,
-        seedId: dRec[o + 6] ?? i,
-      }, support[i]);
+      if (!heights[i]) continue;
+      const scale = isYoung(i) ? youngScale : isField(i) ? fieldScale : discScale;
+      const log = Math.fround(invSoftplusF32(scale * dWeights[i]!));
+      if (log < -16) continue;
+      const luminosity = lightOf(log) * (isField(i) && !isYoung(i) ? resolved : 1);
+      moment += luminosity * heights[i]!;
+      weight += luminosity;
     }
   }
-  return fieldSlot;
+  return weight ? moment / weight : undefined;
 }

@@ -15,7 +15,8 @@ export const guideFields: readonly Field[] = [{
   cost: 'low',
   state: 'used',
   source: 'guide/face.ts',
-  reads: ['guide'],
+  reads: [],
+  faces: ['guide'],
   from: async (asked, take) => {
     const face = await take('guide');
     if (!face.ok) return face;

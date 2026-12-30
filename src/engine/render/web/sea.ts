@@ -1,13 +1,13 @@
 import { tileName } from '../../../universe/rows';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { LatticeCell } from '../../../universe/interface';
-import { octantOf, parentOf, standNumber, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../../../universe/web/stands';
+import { coarseBandForLevel, coarseWebField } from '../../../universe/web/coarse-field';
+import { octantOf, parentOf, standShares, standsPerOctant, standsSide, stoodFor, tileMpc, type Stood } from '../../../universe/web/stands';
 import { Shape } from '../debug-picture/scene';
-import { growFrom, lightBits } from '../../run/level/growth';
+import { lightBits } from '../../run/level/growth';
 import { lightStrength, packFormColour } from './colour';
 import { STANDS_SLOT } from './tree';
 import { MARK_STRIDE } from './cell-marks';
-import type { GrowsFrom } from '../../simulate/web/entries';
 
 export interface SeaBlock { slot: number; words: Uint32Array; count: number; number: number; lightSun: number; space: number; lo: Vec3; hi: Vec3 }
 export interface SeaTile extends LatticeCell {
@@ -16,7 +16,6 @@ export interface SeaTile extends LatticeCell {
   wide: number;
   places?: Float32Array;
   covered: number;
-  bornS?: number;
   blocks: (SeaBlock | undefined)[];
 }
 
@@ -25,15 +24,19 @@ const MIX = 40503;
 // source: hosts.ts STRAY and the pulls of seed 1, no halo lies further than this from its early place, Mpc
 const PULL_MPC = 40;
 
-type SeaLook = Stood & { sizePx: number; strength: number; light: number };
+type SeaLook = Stood & { each: number; meanLightSun: number; sizePx: number };
 const looks = new Map<number, SeaLook>();
 function lookOf(level: number, stood: Stood, cache: Map<number, SeaLook>) {
   let look = cache.get(level);
   if (!look) {
     const each = stood.number * (tileMpc(level) / 2 / standsSide(level)) ** 3;
     const meanLightSun = stood.number ? stood.lightSun / stood.number : 0;
-    cache.set(level, look = { ...stood, strength: lightStrength(meanLightSun),
-      light: lightBits(meanLightSun * Math.max(1, each)), sizePx: 1 + .03 * Math.log2(Math.max(1, each)) });
+    cache.set(level, look = {
+      ...stood,
+      each,
+      meanLightSun,
+      sizePx: 1 + .03 * Math.log2(Math.max(1, each)),
+    });
   }
   return look;
 }
@@ -42,13 +45,21 @@ export class WebSea {
   private readonly tiles = new Map<string, SeaTile>();
   private slots = STANDS_SLOT;
   private population?: readonly Stood[];
+  private growth = 1;
   private readonly evolved = new Map<number, SeaLook>();
   constructor(readonly seed: number, readonly unitMpc: number, public originCell: Vec3 = [0, 0, 0]) {}
 
-  usePopulation(population: readonly Stood[] | undefined) {
-    if (this.population === population) return;
+  usePopulation(population: readonly Stood[] | undefined, growth = this.growth) {
+    if (this.population === population && this.growth === growth) return;
     this.population = population;
+    this.growth = growth;
     this.evolved.clear();
+    for (const tile of this.tiles.values()) tile.blocks = [];
+  }
+
+  useGrowth(growth: number) {
+    if (this.growth === growth) return;
+    this.growth = growth;
     for (const tile of this.tiles.values()) tile.blocks = [];
   }
 
@@ -68,20 +79,13 @@ export class WebSea {
     for (const tile of this.tiles.values()) tile.blocks = [];
   }
 
-  put({ level, cell }: LatticeCell, places?: Float32Array, bornS?: number) {
+  put({ level, cell }: LatticeCell, places?: Float32Array) {
     const name = tileName({ level, cell }), wide = tileMpc(level), parent = this.tiles.get(tileName(parentOf({ level, cell })));
     let covered = standsSide(level) ? 0 : WHOLE;
     for (let octant = 0; octant < 8; octant++) if (this.tiles.has(tileName({ level: level + 1,
       cell: [2 * cell[0] + (octant >> 2), 2 * cell[1] + (octant >> 1 & 1), 2 * cell[2] + (octant & 1)] }))) covered |= 1 << octant;
-    this.tiles.set(name, { level, cell, name, wide, corner: cell.map(c => c * wide) as Vec3, places, covered, bornS: parent && bornS, blocks: [] });
+    this.tiles.set(name, { level, cell, name, wide, corner: cell.map(c => c * wide) as Vec3, places, covered, blocks: [] });
     if (parent) parent.covered |= 1 << octantOf({ level, cell });
-  }
-
-  grow(tile: LatticeCell, bornS: number) {
-    const held = this.tiles.get(tileName(tile));
-    if (!held) return;
-    held.bornS = bornS;
-    held.blocks = [];
   }
 
   drop(tile: LatticeCell) {
@@ -90,30 +94,24 @@ export class WebSea {
     if (parent) parent.covered &= ~(1 << octantOf(tile));
   }
 
-  private place(tile: SeaTile, octant: number, n: number): Vec3 {
-    const { places, corner, wide } = tile, at = 3 * (octant * standsPerOctant(tile.level) + n);
-    if (places) return [corner[0] + places[at]!, corner[1] + places[at + 1]!, corner[2] + places[at + 2]!];
-    return standShares(this.seed, tile, octant, n).map((share, a) => corner[a]! + share * wide) as Vec3;
-  }
-
-  private stoodAt(parent: SeaTile, share: Vec3): Vec3 {
-    const n = standNumber(parent.level, share), each = standsPerOctant(parent.level);
-    return this.place(parent, Math.floor(n / each), n % each);
-  }
-
-  growsFrom(tile: LatticeCell): GrowsFrom {
-    const above = parentOf(tile), parent = this.tiles.get(tileName(above));
-    return address => {
-      if (!parent) return;
-      const down = 2 ** (address[0]! - above.level) * 64;
-      return this.stoodAt(parent, above.cell.map((c, a) => address[a + 1]! / down - c) as Vec3);
-    };
+  private sampleStand(tile: SeaTile, octant: number, n: number) {
+    const { places, corner, wide, level } = tile;
+    const share = standShares(this.seed, tile, octant, n);
+    const qMpc: Vec3 = [corner[0] + share[0] * wide, corner[1] + share[1] * wide, corner[2] + share[2] * wide];
+    const coarse = coarseWebField(this.seed).sampleAt(qMpc, coarseBandForLevel(level), this.growth);
+    const at = 3 * (octant * standsPerOctant(level) + n);
+    const own: Vec3 = places
+      ? [corner[0] + places[at]!, corner[1] + places[at + 1]!, corner[2] + places[at + 2]!]
+      : coarse.displacedMpc;
+    return { own, share, densityWeight: coarse.densityWeight };
   }
 
   box(tile: SeaTile, octant: number) {
-    const block = tile.blocks[octant], half = tile.wide / 4, more = tile.places ? PULL_MPC : 0;
+    const block = tile.blocks[octant], half = tile.wide / 4;
     const side = (a: number) => {
-      const bit = octant >> (2 - a) & 1, lo = block ? block.lo[a]! : tile.corner[a]! + 2 * bit * half - more, hi = block ? block.hi[a]! : tile.corner[a]! + 2 * (bit + 1) * half + more;
+      const bit = octant >> (2 - a) & 1;
+      const lo = block ? block.lo[a]! : tile.corner[a]! + 2 * bit * half - PULL_MPC;
+      const hi = block ? block.hi[a]! : tile.corner[a]! + 2 * (bit + 1) * half + PULL_MPC;
       return [(lo + hi) / 2 - this.originCell[a]!, (hi - lo) / 2] as const;
     };
     const [midX, halfX] = side(0), [midY, halfY] = side(1), [midZ, halfZ] = side(2);
@@ -123,30 +121,39 @@ export class WebSea {
   block(tile: SeaTile, octant: number, space: number): SeaBlock {
     const had = tile.blocks[octant];
     if (had?.space === space) return had;
-    const { level, bornS } = tile, look = this.look(level), count = look.number ? standsPerOctant(level) : 0, volume = (tile.wide / 2) ** 3;
-    const words = new Uint32Array(MARK_STRIDE * count), floats = new Float32Array(words.buffer), parent = bornS === undefined ? undefined : this.tiles.get(tileName(parentOf(tile)));
+    const { level } = tile, look = this.look(level), count = look.number ? standsPerOctant(level) : 0, volume = (tile.wide / 2) ** 3;
+    const words = new Uint32Array(MARK_STRIDE * count), floats = new Float32Array(words.buffer);
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
-    const inUnits = (at: Vec3) => at.map((x, a) => (x - this.originCell[a]!) / this.unitMpc) as Vec3;
+    let weightSum = 0;
     for (let n = 0; n < count; n++) {
-      const own = this.place(tile, octant, n), at = MARK_STRIDE * n, share = standShares(this.seed, tile, octant, n), units = inUnits(own);
+      const { own, share, densityWeight } = this.sampleStand(tile, octant, n), at = MARK_STRIDE * n;
+      weightSum += densityWeight;
       let form = 0;
       for (let left = (share[0] + share[1] + share[2]) * MIX % 1 - look.forms[0]!; left > 0 && form < look.forms.length - 1;) left -= look.forms[++form]!;
       for (let a = 0; a < 3; a++) {
-        floats[at + a] = units[a]!;
-        floats[at + 4 + a] = units[a]! - floats[at + a]!;
+        const unit = (own[a]! - this.originCell[a]!) / this.unitMpc;
+        const high = Math.fround(unit);
+        floats[at + a] = high;
+        floats[at + 4 + a] = Math.fround(unit - high);
+        lo[a] = Math.min(lo[a]!, own[a]!);
+        hi[a] = Math.max(hi[a]!, own[a]!);
       }
-      words[at + 3] = packFormColour(form, look.strength);
+      const each = look.each * densityWeight;
+      const lightSun = look.meanLightSun * Math.max(1e-6, each);
+      const strength = lightStrength(look.meanLightSun * densityWeight);
+      words[at + 3] = packFormColour(form, strength);
       words[at + 7] = space;
-      floats[at + 8] = floats[at + 9] = look.sizePx;
-      words[at + 10] = (Shape.square | look.light) >>> 0;
-      const from = parent && this.stoodAt(parent, share.map((s, a) => (s + (tile.cell[a]! & 1)) / 2) as Vec3);
-      if (from) growFrom(floats, words, at, inUnits(from), bornS!);
-      for (const point of from ? [own, from] : [own]) for (let a = 0; a < 3; a++) {
-        lo[a] = Math.min(lo[a]!, point[a]!);
-        hi[a] = Math.max(hi[a]!, point[a]!);
-      }
+      floats[at + 8] = floats[at + 9] = Math.max(0.75, 1 + .03 * Math.log2(Math.max(1, each)));
+      words[at + 10] = (Shape.square | lightBits(lightSun)) >>> 0;
+      floats[at + 11] = 0;
     }
-    return tile.blocks[octant] = { slot: this.slots++, words, count, number: look.number * volume, lightSun: look.lightSun * volume, space, lo, hi };
+    const meanWeight = count ? weightSum / count : 0;
+    return tile.blocks[octant] = {
+      slot: this.slots++, words, count,
+      number: look.number * volume * meanWeight,
+      lightSun: look.lightSun * volume * meanWeight,
+      space, lo, hi,
+    };
   }
 
   within(eye: Vec3, radiusMpc: number) {
@@ -159,9 +166,12 @@ export class WebSea {
       const look = this.look(level);
       if (!look.number) continue;
       const each = standsPerOctant(level), share = (wide / 2) ** 3 / each;
-      for (let n = 0; n < each; n++) if (Math.hypot(...this.place(tile, octant, n).map((x, a) => x - eye[a]!)) <= radiusMpc) {
-        number += look.number * share;
-        lightSun += look.lightSun * share;
+      for (let n = 0; n < each; n++) {
+        const { own, densityWeight } = this.sampleStand(tile, octant, n);
+        if (Math.hypot(own[0] - eye[0], own[1] - eye[1], own[2] - eye[2]) <= radiusMpc) {
+          number += look.number * share * densityWeight;
+          lightSun += look.lightSun * share * densityWeight;
+        }
       }
     }
     return { number, lightSun };

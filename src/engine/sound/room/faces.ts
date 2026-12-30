@@ -2,6 +2,7 @@ import type { FramePosition } from '../../../core/physics/frames/coordinates';
 import type { Bands8 } from '../../../makers/shared/sound/wave/bands';
 import type { Numbers } from '../../../makers/shared/sound/making';
 import type { SoundEvent } from '../../../makers/shared/sound/events';
+import type { SoundRecord } from '../../../makers/shared/sound/records/form';
 import type { GroundState } from '../../simulate/matter/surface/solid';
 import type { Stuffs } from '../hear';
 import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
@@ -27,6 +28,8 @@ export interface SoundMake {
   ground?: GroundState;
   gravityMs2?: number;
   events?: readonly SoundEvent[];
+  record?: SoundRecord;
+  count?: number;
 }
 export interface Source { address: string; kind: SoundKind; place: FramePosition; velocity: Vec3Mps; reach: Metres; power: Bands; facing?: UnitVec3; make: SoundMake }
 

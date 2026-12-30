@@ -36,7 +36,7 @@ export class NearGroups {
   private slot = -1;
   private on?: { device: StarDevice; target: GPUBuffer };
 
-  constructor(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0, private readonly again?: () => void) { this.input = nearInput(ctx, splats, count); }
+  constructor(ctx?: GalaxyStructureContext, includeOlder?: boolean | Float32Array, count = 0, private readonly again?: () => void) { this.input = nearInput(ctx, includeOlder, count); }
 
   get inverseReach() { return this.shown && (this.shown.count || this.input!.short) ? 1 / this.input!.reach : 0; }
   key = '';

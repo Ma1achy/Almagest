@@ -1,7 +1,8 @@
 import type { Eye } from '../../../makers/shared/small/eyes';
 import type { Answer, Spot } from '../../../universe/address/faces';
 
-export type InwardStep = 'grain' | 'fibre' | 'cell' | 'molecule' | 'atom' | 'nucleus';
+export const inwardSteps = ['grain', 'fibre', 'cell', 'molecule', 'atom', 'nucleus'] as const;
+export type InwardStep = typeof inwardSteps[number];
 
 export type InwardStructure =
   | 'pebble'

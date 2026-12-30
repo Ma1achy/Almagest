@@ -1,3 +1,4 @@
+import { withBodyLight } from '../volume/scene/bodies';
 import { gatherSoil } from './soil';
 import { profileMs } from '../../../core/tape/profile';
 import { cameraFocalPx, cameraPlace } from '../camera/flight/state';
@@ -28,7 +29,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const asked = profileMs();
   const chosen = choose(world, reading, here, limits);
   const selected = profileMs();
-  make(world, reading, chosen, scene);
+  make(withBodyLight(world), reading, chosen, scene);
   if (reading.made) gatherSoil(reading, scene);
   ms.ask = asked - seen;
   ms.choose = selected - asked;

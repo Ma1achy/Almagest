@@ -66,33 +66,42 @@ describe('settlements bones', () => {
     }
   });
 
-  it('grows one coherent town across 0, 100, and 1000 years with matching sums across levels', () => {
+  it('grows one coherent town from its first camp across settled centuries with matching sums across levels', () => {
     const causes = sampleCauses(5150);
     const origin = 0n;
     const record = deriveWorldPeople(causes, { peoplesRarity: 1 }, { forcePresent: true, originMoment: origin })!;
     const surface = plainGround();
     const grid = buildRegionGrid(surface, 5150, { size: 64, halfExtentM: 9600 });
 
-    const snap0 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 0));
-    const snap100 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 100));
-    const snap1000 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 1000));
+    const settledYear = record.plan.steps.farming.firstReachedYears! + 1;
+    const snapCamp = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 0));
+    const snap0 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear));
+    const snap100 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear + 100));
+    const snap1000 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear + 1000));
 
+    const regCamp = planRegionSettlements(grid, record, snapCamp, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
     const reg0 = planRegionSettlements(grid, record, snap0, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
     const reg100 = planRegionSettlements(grid, record, snap100, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
     const reg1000 = planRegionSettlements(grid, record, snap1000, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
 
-    const founderAddr = reg0.sites[0]!.address;
+    const founderAddr = regCamp.sites[0]!.address;
+    const siteCamp = regCamp.sites.find(s => s.address === founderAddr)!;
     const site0 = reg0.sites.find(s => s.address === founderAddr)!;
     const site100 = reg100.sites.find(s => s.address === founderAddr)!;
     const site1000 = reg1000.sites.find(s => s.address === founderAddr)!;
 
+    const townCamp = buildTownAt(siteCamp, grid, record, snapCamp);
     const town0 = buildTownAt(site0, grid, record, snap0);
     const town100 = buildTownAt(site100, grid, record, snap100);
     const town1000 = buildTownAt(site1000, grid, record, snap1000);
 
+    expect(townCamp.address).toBe(founderAddr);
+    expect(townCamp.plots).toHaveLength(0);
+    expect(townCamp.streets).toHaveLength(0);
     expect(town0.address).toBe(founderAddr);
     expect(town100.address).toBe(founderAddr);
     expect(town1000.address).toBe(founderAddr);
+    expect(town0.centre).toEqual(townCamp.centre);
     expect(town100.centre).toEqual(town0.centre);
     expect(town1000.centre).toEqual(town0.centre);
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { failed, succeeded } from '../../../src/core/result';
 import { guideFace } from '../../../src/guide/face';
+import { guideFields } from '../../../src/guide/fields';
 import { guideVerb } from '../../../src/guide/verb';
 import type { PlaceWeb } from '../../../src/makers/life/biospheres/web';
 import { plugs } from '../../../src/session/plug/cards';
@@ -10,6 +11,7 @@ import { plugFaults } from '../../../src/session/plug/register';
 import type { Facts } from '../../../src/session/inquiry/gives';
 import type { FaceName, Faces, Take } from '../../../src/universe/address/faces';
 import { NONE } from '../../../src/universe/common';
+import { valueOf } from '../names/value';
 
 const SAMPLE_ADDRESS = '10/273/448/247/0>0/0/0/0/0>Earth';
 
@@ -64,6 +66,12 @@ describe('true-universe field guide', () => {
     expect(opened.value.entries('life')).toEqual([]);
     expect(opened.value.entries('people')).toEqual([]);
 
+    const discoveryField = guideFields[0]!;
+    expect(discoveryField.reads).toEqual([]);
+    expect(discoveryField.faces).toEqual(['guide']);
+    const discoveries = valueOf(await discoveryField.from!({ address: SAMPLE_ADDRESS, moment: 0n }, mockTake({ guide: face })));
+    expect(discoveries({} as Parameters<typeof discoveries>[0])).toBe(0);
+
     const news = opened.value.photograph!({
       id: 'plate-1',
       time: 42n,
@@ -77,6 +85,7 @@ describe('true-universe field guide', () => {
     const earth = opened.value.entries('system').find(e => e.id === SAMPLE_ADDRESS)!;
     expect(earth.found).toBe(true);
     expect(earth.lines?.[0]?.text).toContain('288 K');
+    expect(discoveries({} as Parameters<typeof discoveries>[0])).toBe(1);
 
     const saved = opened.value.exportBook!();
     const reopened = guideFace(take, { seed: 7, how: NONE });

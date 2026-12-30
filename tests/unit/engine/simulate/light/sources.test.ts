@@ -19,6 +19,7 @@ import {
   gives,
   takes,
 } from '../../../../../src/makers/shared/light/index';
+import { townEmitter } from '../../../../../src/makers/shared/light/adapters/emit';
 import { steps } from '../../../../../src/universe/time/clock';
 import { integrateOverSphere } from './radiation';
 
@@ -172,7 +173,7 @@ describe('bands, face contract and 16-family x 12-band audit', () => {
     const holeTake = takes('sample:hole:quiet', 0n, vis.value);
     expect(holeTake.ok && holeTake.value.swallowed).toBe(1);
 
-    const emptyTown = gives({ kind: 'towns', address: 'town:ghost', areaM2: 1e5, population: 0, ambientTemperatureK: 250 }, 0n, vis.value);
+    const emptyTown = gives(townEmitter({ address: 'town:ghost', areaM2: 1e5, population: 0, ambientTemperatureK: 250 }), 0n, vis.value);
     expect(emptyTown.ok && emptyTown.value.darkBecause).toMatch(/^Dark, because no settlement/);
 
     const voidGamma = gives('sample:web:void', 0n, gamma.value);

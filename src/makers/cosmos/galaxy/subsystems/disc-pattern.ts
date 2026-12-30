@@ -1,4 +1,5 @@
 import type { HiiPopulation } from '../scene/regions/hii-clusters';
+import type { ClusterUnresolvedSource } from './stars/cluster-king';
 import type { RemnantPopulation } from '../physics/remnant/population';
 import type { AnalyticDiscGas } from '../physics/gas/field';
 import { type UnevenTable } from '../physics/gas/flow/uneven';
@@ -140,6 +141,7 @@ export interface GalaxyStructureContext {
   remnants?: RemnantPopulation;
   corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
+  clusters?: ClusterUnresolvedSource[];
   young?: Float32Array;
   youngStars?: Float32Array;
   youngStand?: Float32Array;

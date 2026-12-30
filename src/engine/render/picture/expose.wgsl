@@ -1,0 +1,112 @@
+// #import ../shaders/srgb.wgsl
+
+struct ExposeParams {
+  width: u32, height: u32, mode: u32, binCount: u32,
+  gain: f32, requestedRefWm2Sr: f32, whiteQuantile: f32, midQuantile: f32,
+  grey: f32, contrast: f32, latitude: f32, toe: f32,
+  knee: f32, whiteScale: f32, logMin: f32, logMax: f32,
+}
+
+struct RadianceSample {
+  radiance: vec3f, depthM: f32,
+  transmission: vec3f, samples: u32,
+  motionPx: vec2f, emitterId: u32, flags: u32,
+}
+
+@group(0) @binding(0) var<uniform> expose_cfg: ExposeParams;
+@group(0) @binding(1) var<storage, read> radiance_in: array<RadianceSample>;
+@group(0) @binding(2) var<storage, read_write> meter_buf: array<atomic<u32>>;
+@group(0) @binding(3) var<storage, read_write> screen_buf: array<u32>;
+
+const METER_LIT_IDX: u32 = 256u;
+const METER_SAMPLES_IDX: u32 = 257u;
+const METER_MAX_SAMPLES_IDX: u32 = 258u;
+const METER_REF_IDX: u32 = 259u;
+
+// source: neutral film response curve matching camera/graph/film-curve.ts.
+fn neutral_film_tone(y: f32, cfg: ExposeParams) -> f32 {
+  let shifted = max(y - cfg.toe, 0.0) * cfg.grey / (cfg.grey - cfg.toe) + 1e-9;
+  let q = pow(shifted, cfg.contrast);
+  return clamp(q / (q + cfg.knee) * cfg.whiteScale, 0.0, 1.0);
+}
+
+fn meter_quantile_wm2sr(share: f32, lit: u32, cfg: ExposeParams) -> f32 {
+  let want = share * f32(lit - 1u);
+  var cum = 0.0;
+  let span = cfg.logMax - cfg.logMin;
+  let bins = cfg.binCount;
+  for (var i = 0u; i < bins; i++) {
+    let c = f32(atomicLoad(&meter_buf[i]));
+    if (c > 0.0 && cum + c > want) {
+      let frac = clamp((want - cum + 0.5) / c, 0.0, 1.0);
+      let logVal = cfg.logMin + (f32(i) + frac) / f32(bins) * span;
+      return exp2(logVal);
+    }
+    cum += c;
+  }
+  return exp2(cfg.logMax);
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn meterClear(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x < 260u) {
+    atomicStore(&meter_buf[gid.x], 0u);
+  }
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= expose_cfg.width || gid.y >= expose_cfg.height) { return; }
+  let idx = gid.y * expose_cfg.width + gid.x;
+  let pix = radiance_in[idx];
+  atomicAdd(&meter_buf[METER_SAMPLES_IDX], pix.samples);
+  atomicMax(&meter_buf[METER_MAX_SAMPLES_IDX], pix.samples);
+  let lum = rec709_luma(pix.radiance);
+  if (lum > 0.0) {
+    atomicAdd(&meter_buf[METER_LIT_IDX], 1u);
+    let t = clamp((log2(lum) - expose_cfg.logMin) / (expose_cfg.logMax - expose_cfg.logMin), 0.0, 0.999999);
+    let bin = min(expose_cfg.binCount - 1u, u32(floor(t * f32(expose_cfg.binCount))));
+    atomicAdd(&meter_buf[bin], 1u);
+  }
+}
+
+@compute @workgroup_size(1, 1, 1)
+fn meterSolve() {
+  if (expose_cfg.requestedRefWm2Sr > 0.0) {
+    atomicStore(&meter_buf[METER_REF_IDX], bitcast<u32>(expose_cfg.requestedRefWm2Sr));
+    return;
+  }
+  let lit = atomicLoad(&meter_buf[METER_LIT_IDX]);
+  if (lit == 0u) {
+    atomicStore(&meter_buf[METER_REF_IDX], 0u);
+    return;
+  }
+  let mid = meter_quantile_wm2sr(expose_cfg.midQuantile, lit, expose_cfg);
+  let hi = meter_quantile_wm2sr(expose_cfg.whiteQuantile, lit, expose_cfg);
+  let refWm2Sr = max(mid, hi / exp2(expose_cfg.latitude));
+  atomicStore(&meter_buf[METER_REF_IDX], bitcast<u32>(refWm2Sr));
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn developScreen(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= expose_cfg.width || gid.y >= expose_cfg.height) { return; }
+  let idx = gid.y * expose_cfg.width + gid.x;
+  if (idx == 0u) { screen_buf[0] = expose_cfg.width; }
+  let pix = radiance_in[idx];
+  if (expose_cfg.mode == 1u) {
+    let most = atomicLoad(&meter_buf[METER_MAX_SAMPLES_IDX]);
+    let shade = select(0.0, f32(pix.samples) / f32(most), most > 0u);
+    screen_buf[1u + idx] = pack4x8unorm(vec4f(shade, shade, shade, 1.0));
+    return;
+  }
+  let refWm2Sr = bitcast<f32>(atomicLoad(&meter_buf[METER_REF_IDX]));
+  let lum = rec709_luma(pix.radiance);
+  if (refWm2Sr > 0.0 && lum > 0.0) {
+    let scaled = lum / refWm2Sr * expose_cfg.grey * expose_cfg.gain;
+    let mapped = neutral_film_tone(scaled, expose_cfg);
+    let rgb = linear_to_srgb(pix.radiance * (mapped / lum));
+    screen_buf[1u + idx] = pack4x8unorm(vec4f(rgb, 1.0));
+  } else {
+    screen_buf[1u + idx] = pack4x8unorm(vec4f(0.0, 0.0, 0.0, 1.0));
+  }
+}

@@ -33,6 +33,6 @@ export const clip = (w: Who, gravityMS2: MetresPerS2, day: number, hz: number): 
     const n = list(1);
     return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
   }));
-export const BUILDER = core.version.slice(0, 8) + '-b098d9cb';
+export const BUILDER = core.version.slice(0, 8) + '-e9f576c6';
 // source: SECONDS in makers/life/fauna/rust/src/clip.rs
 export const CLIP_S: Seconds = 52;

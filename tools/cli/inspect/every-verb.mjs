@@ -74,7 +74,9 @@ async function trial(visit, words, context) {
   };
   if (name === 'record' && !(context.on === 'screen' && context.consent)) return fail('Skipped. Requires screen and --owner-agreed');
   if (name === 'film' && !['soft','chip'].includes(context.on)) return fail('Skipped. A film needs software or the chip');
+  if (name === 'beside' && context.on === 'twin') return fail('Skipped. Album pixels need software or the chip');
   if (name === 'hunt' || name === 'find') context.from = await read('where');
+  const cameraBefore = name === 'camera' ? await read('camera', 'read') : undefined;
   if (name === 'undo' || name === 'redo') context.wasChanged = (await read('changes')).changes.some(c => c.body === 'A' && c.value === 'Home');
   let reply;
   switch (name) {
@@ -83,6 +85,18 @@ async function trial(visit, words, context) {
     case 'close': reply = await call('close'); break;
     case 'help': reply = await call('help', {verb:args[0]}); break;
     case 'look': reply = await call('look',{args}); break;
+    case 'late': {
+      const started = await run('late', ['start']);
+      if (!started.ok) return fail(started.error);
+      try { await read('where'); }
+      finally { reply = await run('late', ['stop', '--full']); }
+      break;
+    }
+    case 'beside': {
+      const before = await read('picture', 'take'), after = await read('picture', 'take');
+      reply = await run(name, [args[0], '--old', String(before.id), '--new', String(after.id)]);
+      break;
+    }
     default: reply = await run(name,args);
   }
   if (!reply.ok) return fail(left[name] && name === 'copy' ? left[name] : reply.error ?? 'MCP rejected the request');
@@ -96,7 +110,7 @@ async function trial(visit, words, context) {
   const saved = await unpack(reply);
   if (!saved.ok) return fail(saved.error);
   const { data, units } = saved;
-  const observed = { ...context, units };
+  const observed = { ...context, units, args, cameraBefore };
   if (['look','see','record','film','profile','sheet','dump'].includes(name)) {
     const fault = await checkFile(visit, data, observed);
     if (fault) return fail(fault);
@@ -104,6 +118,7 @@ async function trial(visit, words, context) {
   switch (name) {
     case 'open': context.width = observed.width = await read('read','camera.widthPx'); break;
     case 'time': observed.seconds = (await read('time')).seconds; break;
+    case 'camera': observed.camera = await read('camera', 'read'); break;
     case 'turn': case 'lens': case 'tp': case 'orbit': case 'set': case 'go': case 'goto': observed.pose = await read('where'); break;
     case 'hand': observed.debug = await read('debug'); break;
     case 'view': observed.view = (await read('view')).view; break;

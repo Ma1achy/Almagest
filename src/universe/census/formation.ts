@@ -1,6 +1,6 @@
 import * as det from '../../core/math/det';
-import { AGE_EDGES, AGE_GROUPS, galaxy, growthSpeed, haloPath, LAW, newLitPast, TIMES, type Ask, type Galaxy, type Past } from './galaxy';
-import { defaultCosmology } from '../../core/physics/cosmology';
+import { AGE_EDGES, AGE_GROUPS, galaxy, growthSpeed, haloPath, LAW, newLitPast, type Ask, type Galaxy, type Past } from './galaxy';
+import { cosmologyOfCauses } from './ladder';
 import { births, gradientShare, type BirthStep } from './returns';
 import { BAND_COUNT } from './starlight';
 
@@ -27,7 +27,7 @@ export interface Formation {
   at(R: number): Group[];
 }
 export function recall(g: Galaxy): Formation {
-  const z = g.satellite ? defaultCosmology().redshiftAtAgeGyr(g.infall) : g.z;
+  const z = g.satellite ? cosmologyOfCauses(g.causes).redshiftAtAgeGyr(g.infall) : g.z;
   return formation({ name: g.name, path: haloPath(g.halo, z, growthSpeed(g.name), g.causes), t: g.t, infall: g.satellite ? g.infall : undefined, host: g.host });
 }
 
@@ -37,7 +37,7 @@ export function formation(ask: Omit<Ask, 'past'>): Formation {
 }
 
 export function arrange(g: Galaxy, past: Past): Formation {
-  const n = past.steps, lit = past.light!, iron = past.iron!, r = 4, now = g.t;
+  const TIMES = past.times, n = past.steps, lit = past.light!, iron = past.iron!, r = 4, now = g.t;
   const share = new Float64Array(n);
   let mass = 0, inside = 0;
   const made = (k: number) => past.rate[k]! * (Math.min(TIMES[k + 1]!, now) - TIMES[k]!) * 1e9 * (1 - LAW.returned);

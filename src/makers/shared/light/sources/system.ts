@@ -1,3 +1,4 @@
+import { localSources } from './local';
 import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
@@ -7,6 +8,8 @@ import { places, turnOf } from '../../../../universe/systems/orbits/orbit';
 import { stars, type Body } from '../../../../universe/systems/record';
 import { orbitSources } from './orbits';
 import { airColumn, bodyLight, isHole } from '../adapters/system';
+import { isEmitterRecord } from '../adapters/emit';
+import type { FamilyId } from '../faults';
 import type { LightOf } from '../gives';
 import { aggregateChildrenGives } from '../levels';
 import { buildTakesReading } from '../reading';
@@ -15,11 +18,13 @@ import { lightAnswer, recordLight } from './answer';
 import type { PlaceSourcesReading, ResolvedLightSource } from './records';
 import { incidentAt } from './incident';
 import { sourcesForPlace } from './place';
+import { lightedWorld, workedEmission, type BuiltLight } from './works';
+import { buildGivesReading } from '../reading';
 
 interface Member { body: Body; record: PhysicalLightRecord; light: LightOf }
 
 // source: For parallel incident rays on separated spheres, intercepted power is proportional to projected area.
-function systemPartition(address: string, members: Member[], family: PhysicalLightRecord['kind']): LightOf['takes'] {
+function systemPartition(address: string, members: Member[], family: FamilyId): LightOf['takes'] {
   return band => {
     let reflected = 0, letThrough = 0, swallowed = 0, spread = 0, depth = 0, total = 0;
     for (const member of members) {
@@ -42,7 +47,7 @@ function systemPartition(address: string, members: Member[], family: PhysicalLig
   };
 }
 
-export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: SystemAgeState, take: Take): Promise<Result<LightOf, AnswerFault>> {
+export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: SystemAgeState, take: Take, built?: BuiltLight): Promise<Result<LightOf, AnswerFault>> {
   const { system, ageGyr } = age;
   const { address, moment } = asked;
   const positions = places(system, moment);
@@ -60,7 +65,9 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
     }
     const made = bodyLight(key, body, system, ageGyr, positions, hole);
     if (!made.ok) return made;
-    members.push({ body, record: made.value, light: recordLight(made.value, { address: key, moment }) });
+    const record = lightedWorld(made.value, body.id, built), light = recordLight(record, { address: key, moment });
+    const emission = workedEmission(record, body.id, built);
+    members.push({ body, record, light: emission ? { ...light, gives: band => lightAnswer(emission(moment, band)) } : light });
   }
   const selected = members.find(m => m.body.id === (parts.body ?? primary?.id));
   if (!selected) return failed({ kind: 'nothing-there', address, what: 'body' });
@@ -73,14 +80,17 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   const onGround = (source: ResolvedLightSource) => ({ ...source, direction: local(source.direction) });
   let orbit: ReturnType<typeof orbitSources> | undefined;
   const column = (spot: Spot) => body.mix && airColumn(address, body, body.mix.gases, spot.heightM ?? 0, spot.cellM ** 2);
-  const sources: LightOf['sources'] = (band, spot): Result<PlaceSourcesReading, AnswerFault> => {
+  const sources: LightOf['sources'] = (band, spot, lamps): Result<PlaceSourcesReading, AnswerFault> => {
     const airAbove = spot && column(spot);
     if (spot && body.air > 0 && !airAbove) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
     const radiusM = body.radius + (spot?.heightM ?? 0);
-    orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions);
+    orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions, built);
+    if (lamps && spot) return localSources(asked, body.radius, local, orbit, airAbove, spot, band, lamps);
     const normal = spot && unit(outward(spot.direction));
     const answer = lightAnswer(sourcesForPlace({
-      moment, band, ...orbit, airAbove,
+      moment, band, ...orbit, airAbove, sample: lamps?.sample,
+      candidates: [...orbit.candidates, ...lamps?.systemCandidates ?? [], ...lamps?.candidates ?? []],
+      reflectors: [...orbit.reflectors, ...lamps?.reflectors ?? []], contact: lamps?.contact, occluders: lamps?.occluders,
       observerPositionM: normal ? add(centre, normal, radiusM) : centre,
       ...normal && { observerNormal: normal, observerBodyRadiusM: radiusM },
     }));
@@ -91,17 +101,31 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
         meanDirection: background.meanDirection && local(background.meanDirection) } });
   };
   const illumination = incidentAt(asked, system, body, centre, local, () =>
-    orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions));
+    orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions, built));
   const at: LightOf['at'] = (spot): Result<LightOf, AnswerFault> => {
     const air = column(spot);
     if (!air) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
-    return succeeded({ ...recordLight(air, asked), sources: band => sources(band, spot), at, ...illumination });
+    return succeeded({ ...recordLight(air, asked), sources: (band, atSpot, lamps) => sources(band, atSpot ?? spot, lamps), at, ...illumination });
   };
   if (parts.body) return succeeded({ ...light, at, sources, ...illumination });
   const children = members.map(member => ({ address: member.record }));
+  const recordFamily: FamilyId = isEmitterRecord(record) ? record.family : record.kind;
   return succeeded({
     ...light, sources,
-    gives: band => lightAnswer(aggregateChildrenGives(address, record.kind, children, moment, band)),
-    takes: systemPartition(address, members, record.kind),
+    gives: band => {
+      if (!built) return lightAnswer(aggregateChildrenGives(address, recordFamily, children, moment, band));
+      const parts = [];
+      let areaM2 = 0, monochromaticWattsPerHz = 0;
+      for (const member of members) {
+        const reading = member.light.gives(band);
+        if (!reading.ok) return reading;
+        areaM2 += reading.value.areaM2;
+        monochromaticWattsPerHz += reading.value.meanWattsPerHz;
+        parts.push(...reading.value.parts.map(part => ({ ...part, name: reading.value.address + ': ' + part.name })));
+      }
+      return lightAnswer(buildGivesReading({ address, family: recordFamily, band, moment, parts, areaM2, monochromaticWattsPerHz,
+        darkBecause: 'Dark, because no child emits in this band' }));
+    },
+    takes: systemPartition(address, members, recordFamily),
   });
 }

@@ -58,8 +58,6 @@ it('delivers the same cluster member by the far worker at the exact tick within 
 
 it('passes actual ring addresses through an opened search service', async () => {
   const { serveSearch } = await import('../../../../../../src/search/service');
-  const { Finder } = await import('../../../../../../src/search/find/match');
-  const move = vi.spyOn(Finder.prototype, 'move');
   const field = valueOf(new FarStars(openCatalogue({ seed: universe }), universe).open(galaxy));
   const at: [number, number, number] = [.5, 0, 0];
   const ring = field.ring(at, 0);
@@ -75,14 +73,10 @@ it('passes actual ring addresses through an opened search service', async () => 
     const moved = serve({ do: 'move', to });
     const found = serve({ do: 'find', id: 1, question: { tags: [{ id: 'planet' }] }, max: 30 });
     await Promise.all([opened, moved, found]);
-    const movedBy = move.mock.contexts.at(-1);
-    console.log('Search opened before move', ordered, 'sky present', movedBy instanceof Finder && !!movedBy.sky, 'hits', hits.length);
-    if (ordered) {
-      expect(hits).toHaveLength(30);
-      for (const hit of hits) {
-        const star = hit.where!.star!;
-        expect(valueOf(field.lookup(star.in!))).toEqual(star);
-      }
+    expect(hits).toHaveLength(30);
+    for (const hit of hits) {
+      const star = hit.where!.star!;
+      expect(valueOf(field.lookup(star.in!))).toEqual(star);
     }
   }
 });

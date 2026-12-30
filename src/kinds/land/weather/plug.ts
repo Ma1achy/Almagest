@@ -4,7 +4,9 @@ export default {
   id: 'cloud-volumes',
   name: 'Clouds and fog',
   ticket: '161',
+  causes: { grow: { name: 'Grow cloud parcels', unit: 'on', usual: 0, least: 0, most: 1, step: 1 } },
   reads: ['weather', 'waters', 'crust', 'light', 'clouds', 'particles', 'contact'],
+  jobs: async () => [(await import('./columns/jobs')).cloudJobs],
   fields: { science: 'climate', open: async () => (await import('./fields')).cloudFields },
   doctor: async (ask, take) => (await import('./verb')).checkColumn(ask, take),
   verbs: [{
@@ -17,15 +19,16 @@ export default {
   }, {
     name: 'cloud-view', words: 'ADDRESS LAT LON', inputs: 'address:string latitude:number:deg longitude:number:deg',
     help: 'Fly to a cloud column. Look down from above the cloud or up from within or below it.',
+    flags: { aim: 'Bearing clockwise from north and elevation above the horizon in degrees, separated by a comma.' },
     options: ['distance', 'height', 'within'], on: ['soft', 'chip', 'screen'],
     example: 'cloud-view 10/263/248/270/0>0/0/0/0/24222>C5 -19.16 -16 --distance 32 --height 5000 --within 120',
     checks: [{ holds: ({ flags }) => Number(flags.distance) > 0 && Number(flags.height) >= 0 && Number(flags.within) > 0,
       say: 'Give --height and --distance in metres and --within in seconds.' }],
     answer: async ask => (await import('./view')).cloudView(ask),
-  }],
+  }] as const,
   picture: { host: 'volume', open: async lease => (await import('../../../engine/render/volume/clouds/picture.gpu')).openClouds(lease) },
   world: { under: ['galaxies', 'systems'], open: async host => (await import('./world')).cloudWorld(host) },
   views: [{ id: 'light', label: 'Cloud light', sentence: 'Trace the light through cloud, fog and falling rain.', bare: true, flat: true },
     { id: 'cells', label: 'Cloud cells', sentence: 'Outline cells containing cloud or fog and trace falling particles nearby.', flat: true, bare: true }],
-  gives: { clouds: { from: ['weather', 'waters', 'crust', 'light'], open: async (take, universe) => (await import('./face')).cloudsFrom(take, universe.seed) } },
+  gives: { clouds: { from: ['weather', 'waters', 'crust', 'light'], open: async (take, universe) => (await import('./face')).cloudsFrom(take, universe.seed, universe.how.systems?.['cloud-volumes.grow'] === 1) } },
 } satisfies Plug;

@@ -157,7 +157,7 @@ export const farWood = worldKind({
   with: 'tree',
   settings: { amount: { default: 1, range: [0, 1], help: 'As for trees.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'As for trees.' } },
   place: { layers: LAYERS, items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
-    tally: function* (ctx, cell) { const layer = cell.layer ?? 0; return layer === 3 ? null : yield* treeTally(ctx, cell, layer === 1 ? TALL : 0, layer === 0 ? TALL : Infinity); },
+    tally: function* (ctx, cell) { const layer = cell.layer ?? 0; return layer === 3 ? null : yield* treeTally(ctx, cell, layer > 0, layer === 1 ? TALL : 0, layer === 0 ? TALL : Infinity); },
     counts: item => item.pieces!.reduce((n, tree) => n + tree.more, 0) },
   reachM: item => item.data.reachM,
   heightM: (wood, tree) => tree?.tallM ?? wood.tallM,

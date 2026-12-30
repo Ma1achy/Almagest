@@ -3,11 +3,13 @@ import type { LaidRecord } from '../../../makers/shared/records/things';
 import homes from './homes.json';
 import { orbitWay } from '../../../makers/built/ways/way';
 import { makeSystem } from '../../../universe/systems/make';
-import { gravity, type Body, type StarSystem } from '../../../universe/systems/record';
+import { gravity, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
+import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
 import { PICTURES, TOO_LARGE } from '../../../makers/built/made/pictures';
 import type { GroundPoint } from '../../run/fields/index';
 import { SECOND, type Moment } from '../../../universe/time/clock';
+import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { all, draw, home, nodAt, spot, type Host, type Nod } from './rule';
 
 type V3 = [number, number, number];
@@ -15,28 +17,36 @@ const SCALES = new Set(['land', 'shore', 'hand', 'under a stone']);
 const LINES = new Map(PICTURES.flatMap(([, line]) => { const w = line.split(' '); return w[0] === 'finds' ? [[w[1]!, line] as const] : []; }));
 let some: Nod[] | null = null;
 const standing = (): Nod[] => some ??= all().filter(n => !n.one && SCALES.has(n.scale) && LINES.has(n.id) && !TOO_LARGE.includes(n.id));
-const SEED = 1;
+const seedIn = (address: string): number => Number(address.split('/')[0]);
 
 interface Home { seed: number; body?: string }
 const HOMES = homes as Readonly<Record<string, Home>>;
 export const LONE = ['ladder', 'bead', 'teapot', 'far-garden', 'three-hearths'] as const;
 export const numbered = (seed: number): StarSystem => makeSystem({ seed, mass: 1, age: 4.6, metals: 0 });
-export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null): Home | null {
+export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null, universe = USUAL_UNIVERSE): Home | null {
   const n = all().find(x => x.id === id)!; let found: Home | null = null;
-  home(SEED, n, (_, r) => {
+  home(universe, n, (_, r) => {
     const seed = Math.floor(r('system') * 1e9), s = numbered(seed), l = s.bodies.filter(b => b.kind === 'planet'), b = l[Math.floor(r('body') * l.length)];
     if (!n.on.includes('world')) { found = { seed }; return { address: `${seed}`, kind: n.on[0]!, facts: { planets: l.length } }; }
     if (!b) return null; found = { seed, body: b.id }; return hostOf(s, b, planetOf(s, b));
   });
   return found;
 }
+const bare = (s: StarSystem, b: Body): Planet | null => b.make === 'sea' ? livingPlanet(s, b) : null;
 const AU_M = astronomicalUnitM;
-export function lonely(s: StarSystem, near: string, flip: (v: readonly number[]) => readonly [number, number, number]): LaidRecord[] {
+const walked = new Map<string, Home | null>();
+export function homeOf(universe: number, id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null): Home | null {
+  if (universe === USUAL_UNIVERSE) return HOMES[id] ?? null;
+  const key = `${universe}/${id}`;
+  if (!walked.has(key)) walked.set(key, walk(id, planetOf, universe));
+  return walked.get(key)!;
+}
+export function lonely(s: StarSystem, near: string, flip: (v: readonly number[]) => readonly [number, number, number], universe = USUAL_UNIVERSE): LaidRecord[] {
   return LONE.flatMap((id): LaidRecord[] => {
-    const h = HOMES[id]; if (!h || h.body || h.seed !== s.spec.seed) return [];
+    const h = homeOf(universe, id, bare); if (!h || h.body || h.seed !== s.spec.seed) return [];
     const l = s.bodies.filter(b => b.kind === 'planet' && b.orbit).sort((x, y) => x.orbit!.a - y.orbit!.a),
       about = l[0]?.about ?? s.bodies[0]!.id,
-      u = (q: string) => draw(SEED, q, id, String(s.spec.seed));
+      u = (q: string) => draw(universe, q, id, String(s.spec.seed));
     const a = id === 'teapot' && l.length > 3 ? Math.sqrt(l[2]!.orbit!.a * l[3]!.orbit!.a) : id === 'far-garden' && l.length ? 1.6 * l.at(-1)!.orbit!.a : 1.3 * AU_M;
     return [{
       kind: 'made-thing',
@@ -61,14 +71,14 @@ export function hostOf(s: StarSystem, b: Body, planet: Planet | null): Host {
       ? 'plants' : 'none', suns: suns.length, moons: s.bodies.filter(x => x.kind === 'moon' && x.about === b.id).length,
     ...main && main.radius > 5 * solarRadiusM && main.temperature < 5300 ? { star_type: 'red giant' } : {} } };
 }
-const kept = new WeakMap<Body, Nod | null>();
-export function nodOn(s: StarSystem, b: Body, planet: Planet | null): Nod | null {
+const kept = new WeakMap<Body, { universe: number; nod: Nod | null }>();
+export function nodOn(s: StarSystem, b: Body, planet: Planet | null, universe = USUAL_UNIVERSE): Nod | null {
   let n = kept.get(b);
-  if (n === undefined) {
-    const own = LONE.find(id => HOMES[id]?.body === b.id && HOMES[id]!.seed === s.spec.seed);
-    kept.set(b, n = own ? all().find(x => x.id === own)! : b.make === 'rock' || b.make === 'ice' || b.make === 'sea' ? nodAt(SEED, hostOf(s, b, planet), standing()) : null);
+  if (n === undefined || n.universe !== universe) {
+    const own = LONE.find(id => HOMES[id] && homeOf(universe, id, bare)?.body === b.id && homeOf(universe, id, bare)!.seed === s.spec.seed);
+    kept.set(b, n = { universe, nod: own ? all().find(x => x.id === own)! : b.make === 'rock' || b.make === 'ice' || b.make === 'sea' ? nodAt(worldSeed(s, b), hostOf(s, b, planet), standing()) : null });
   }
-  return n;
+  return n.nod;
 }
 export const laidOn = (s: StarSystem, b: Body, n: Nod): LaidRecord => ({
   kind: 'made-thing',
@@ -85,7 +95,7 @@ export function site(find: { id: string; address: string }, body: string, radius
   const n = all().find(x => x.id === find.id); if (!n) return null;
   const at = (dir: V3): GroundPoint => ({ body, dir, radiusM }),
     wide = Math.min(60, Math.max(2, n.size_m)),
-    heading = draw(SEED, 'heading', n.id, find.address) * 2 * Math.PI,
+    heading = draw(seedIn(find.address), 'heading', n.id, find.address) * 2 * Math.PI,
     dry = (d: V3) => g.water(at(d)) === null;
   const even = (d: V3): boolean => {
     if (!dry(d)) return false;
@@ -99,10 +109,10 @@ export function site(find: { id: string; address: string }, body: string, radius
       d[2] + k * (a * e[2] + b * f[2])
     ]))) - z) < LEVEL * wide);
   };
-  if (n.scale === 'sea') { const d = spot(SEED, n, find.address, d => !dry([...d]), 48); return d && { dir: d, height: g.water(at(d))!, heading }; }
-  if (n.scale !== 'shore') { const d = spot(SEED, n, find.address, d => even([...d]), 48); return d && { dir: d, height: g.height(at(d)), heading }; }
+  if (n.scale === 'sea') { const d = spot(seedIn(find.address), n, find.address, d => !dry([...d]), 48); return d && { dir: d, height: g.water(at(d))!, heading }; }
+  if (n.scale !== 'shore') { const d = spot(seedIn(find.address), n, find.address, d => even([...d]), 48); return d && { dir: d, height: g.height(at(d)), heading }; }
   let wet: V3 | null = null, land: V3 | null = null;
-  spot(SEED, n, find.address, d => { if (dry([...d])) land ??= [...d]; else wet ??= [...d];
+  spot(seedIn(find.address), n, find.address, d => { if (dry([...d])) land ??= [...d]; else wet ??= [...d];
   return !!wet && !!land; }, 32);
   if (!wet || !land) return null;
   let a: V3 = wet, b: V3 = land;
@@ -115,6 +125,6 @@ export function site(find: { id: string; address: string }, body: string, radius
 const NIGHTS = 48n, DAY = 86400n * SECOND;
 export function lineAt(l: Pick<LaidRecord, 'line' | 'find'>, t: Moment): string {
   if (!l.line.startsWith('finds slow-stones')) return l.line;
-  const x = t - BigInt(Math.floor(draw(SEED, 'phase', 'slow-stones', l.find?.address ?? '') * 86400)) * SECOND, n = (x - ((x % DAY) + DAY) % DAY) / DAY, days = ((n % NIGHTS) + NIGHTS) % NIGHTS;
+  const x = t - BigInt(Math.floor(draw(seedIn(l.find?.address ?? ''), 'phase', 'slow-stones', l.find?.address ?? '') * 86400)) * SECOND, n = (x - ((x % DAY) + DAY) % DAY) / DAY, days = ((n % NIGHTS) + NIGHTS) % NIGHTS;
   return days ? `${l.line} days=${days}` : l.line;
 }

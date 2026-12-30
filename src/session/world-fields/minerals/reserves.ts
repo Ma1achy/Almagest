@@ -1,6 +1,6 @@
 import { len, unit } from '../../../core/math/vec';
-import { CELLS, faceOf, finestLevel, texelM } from '../../../core/math/geometry/cube';
-import { log2, two } from '../../../core/math/det';
+import { CELLS, faceOf, levelForCellM } from '../../../core/math/geometry/cube';
+import { two } from '../../../core/math/det';
 import { failed, succeeded } from '../../../core/result';
 import type { Climate } from '../../../makers/land/climate/gives';
 import { mineralGround, type MineralGround, type MiningCraft } from '../../../makers/land/minerals/availability';
@@ -27,7 +27,7 @@ export function mineralReservesAt(
       return failed({ kind: 'outside-law', law: 'mineral reserves', says: 'Give a finite direction and a positive cell size in metres' });
     }
     const direction = unit(spot.direction, length), { radiusM } = terrain;
-    const level = Math.min(finestLevel(radiusM), Math.max(0, Math.round(log2(texelM(radiusM, 0) / spot.cellM))));
+    const level = levelForCellM(radiusM, spot.cellM);
     const { face, u, v } = faceOf(direction), half = CELLS / 2 * two(level);
     const page = sheet(terrain, face, level, (u + 1) * half - 1, (v + 1) * half - 1, 3, 3);
     const heightM = page.h[4]!, slope = len(steep(terrain, face, level, page, 1, 1));

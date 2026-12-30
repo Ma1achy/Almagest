@@ -2,16 +2,13 @@ import { failed, succeeded } from '../../../core/result';
 import type { Answer, Faces, PlaceAsked, Take } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import type { StarNow } from '../../../makers/cosmos/magnetism/star/gives';
-import type { BodyEnvironment } from '../../../makers/cosmos/magnetism/face';
+import { starSurface, type StarEnvironment, type StarSurface } from './sampled/skin';
+import { starWind } from './sampled/wind';
 
-type SurfaceSamplers = Pick<StarNow, 'skin' | 'wind'>;
-type StellarEnvironment = Extract<BodyEnvironment, { kind: 'star' }> & { readonly surface?: SurfaceSamplers };
-
-export interface StellarSurface extends StarNow {
-  readonly activity: StellarEnvironment['activity'];
+export interface StellarSurface extends StarNow, Omit<StarSurface, 'skin'> {
+  readonly activity: StarEnvironment['activity'];
   readonly radiusM: number;
   readonly dipoleT: number;
-  readonly surfaceSampling: boolean;
 }
 
 export function stellarSurfaces(take: Take): Faces['stars'] {
@@ -38,14 +35,13 @@ export async function stellarSurface(take: Take, asked: PlaceAsked): Promise<Ans
   const environment = await field.value.of({ address, moment: asked.moment });
   if (!environment.ok) return environment;
   if (environment.value.kind !== 'star') return failed({ kind: 'nothing-there', address, what: 'a stellar surface' });
-  const { activity, field: model, surface } = environment.value as StellarEnvironment;
+  const { activity, field: model } = environment.value;
   return succeeded({
+    ...starSurface(environment.value, asked.moment),
+    wind: starWind(environment.value, asked.moment),
     activity,
     pole: model.dipoleAxis,
     radiusM: model.radiusM,
     dipoleT: model.surfaceEquatorialDipoleT,
-    surfaceSampling: surface !== undefined,
-    skin: spot => surface ? surface.skin(spot) : failed({ kind: 'part-not-in-yet', what: 'stellar surface samples at this size' }),
-    wind: distanceM => surface ? surface.wind(distanceM) : failed({ kind: 'part-not-in-yet', what: 'the star’s wind at this distance' }),
   });
 }

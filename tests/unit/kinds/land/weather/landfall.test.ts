@@ -57,6 +57,8 @@ it('opens the live cloud tree and particle frames during Fenoel landfall', async
   const high = valueOf(await verb!.answer({ ...question, flags: { ...question.flags, height: '5000' } }));
   expect(high).toMatchObject({ why: expect.arrayContaining([expect.stringContaining('Wind changes by')]) });
   expect((high as { cloud: { waterKgM3: number } }).cloud.waterKgM3).toBeGreaterThan(0);
+  expect(high).toMatchObject({ why: expect.arrayContaining([expect.stringContaining('medium samples')]),
+    light: { firstNmgySr: expect.any(Array), diffuseNmgySr: expect.any(Array) } });
   expect(high).toMatchObject({ light: { opticalDepth: expect.any(Number), samples: expect.any(Number) },
     cloud: { radiusUm: expect.any(Number), extinctionPerKm: expect.any(Number) } });
   expect(JSON.stringify(reading)).toBeDefined();

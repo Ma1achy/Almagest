@@ -62,8 +62,13 @@ export function validSupport(support: Support): boolean {
   if (support.kind === 'hull') return support.endWidthShare <= 1;
   if (support.kind === 'envelope') {
     const filling = support.filling;
-    const quantities = filling.kind === 'heated-air' ? [filling.gasTemperatureK, filling.heatLossWM2, filling.burnerW, filling.heatStoreJ] : [filling.densityKgM3];
-    return support.maxRadiusM > 0 && quantities.every(n => Number.isFinite(n) && n > 0);
+    const quantities = filling.kind === 'heated-air'
+      ? [filling.gasTemperatureK, filling.heatLossWM2, filling.burnerW, filling.heatStoreJ]
+      : filling.kind === 'vacuum'
+      ? [filling.youngPa, filling.densityKgM3]
+      : [filling.densityKgM3];
+    const poissonOk = filling.kind !== 'vacuum' || Number.isFinite(filling.poisson) && filling.poisson >= 0 && filling.poisson < 1;
+    return support.maxRadiusM > 0 && poissonOk && quantities.every(n => Number.isFinite(n) && n > 0);
   }
   if (support.kind === 'rotor') return support.areaM2 > 0 && support.figureOfMerit > 0 && support.figureOfMerit <= 1;
   if (support.kind === 'wing') return support.areaM2 > 0 && support.liftCoefficient > 0;
@@ -71,7 +76,7 @@ export function validSupport(support: Support): boolean {
 }
 
 export function hold(base: Foundation, massKg: number, loads: Mass[]): Result<Held, RefusedSupport> {
-  const refuse = (law: string, says: string) => failed({ kind: 'refused-support', law, says });
+  const refuse = (law: string, says: string): Result<never, RefusedSupport> => failed({ kind: 'refused-support', law, says });
   if (!positive(massKg)) return refuse('mass', 'Give the structure a positive finite loaded mass.');
   switch (base.kind) {
     case 'held': {

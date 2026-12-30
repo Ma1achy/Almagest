@@ -28,6 +28,28 @@ export interface TravelPlan<Camera> {
 
 export interface ForecastRequest { search?: PlaceKey }
 
+// source: planet globe build time ~1.0-1.5 s (planetPlan.jobs.globe estimateMs = 1000); look ahead at least 1 s for coarse arrival
+const COARSE_AHEAD_MIN_S = 1.0;
+const COARSE_AHEAD_MULTIPLIER = 6;
+// source: cap fast-flight coarsening at 8 px so structure stays legible while makers keep up
+const MAX_MOTION_ERROR_PX = 8;
+
+export function coarseAheadHorizonS(workMs = AHEAD_MS): number {
+  return Math.max(COARSE_AHEAD_MIN_S, COARSE_AHEAD_MULTIPLIER * Math.max(0, workMs) / 1000);
+}
+
+export function motionErrorPx(
+  baseErrorPx: number,
+  speedMPerS: number,
+  distanceM: number,
+  focalPx: number,
+  leadS: number,
+): number {
+  if (!(speedMPerS > 0) || !(leadS > 0) || !(distanceM > 0) || !(focalPx > 0)) return baseErrorPx;
+  const shiftPx = speedMPerS * leadS * focalPx / distanceM;
+  return Math.max(baseErrorPx, Math.min(MAX_MOTION_ERROR_PX, shiftPx));
+}
+
 // source: making-ahead, allow one and a half maker batches per halving of distance
 export function plannedStepS(stepS: number, halfDistanceS: number, workMs?: number) {
   return workMs && workMs > 0 ? stepS * Math.min(1, halfDistanceS / (1.5 * workMs / 1000)) : stepS;
@@ -75,6 +97,12 @@ export class Forecast<Camera extends MovingEye> {
       const moving = { ...(next || camera), flyPos: camera.flyPos };
       if (velocity?.some(Boolean)) flyBy(moving, velocity.map(v => v * inS) as Vec3, flight);
       views.push({ inS, camera: moving, frames });
+      const coarseS = coarseAheadHorizonS(workMs);
+      if (velocity?.some(Boolean) && coarseS > inS) {
+        const coarseCamera = { ...(next || camera), flyPos: camera.flyPos };
+        flyBy(coarseCamera, velocity.map(v => v * coarseS) as Vec3, flight);
+        views.push({ inS: coarseS, camera: coarseCamera, frames });
+      }
     }
     return views;
   }

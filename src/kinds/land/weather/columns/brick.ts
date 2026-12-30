@@ -8,10 +8,12 @@ import type { Waters } from '../../../../makers/land/waters/gives';
 import type { Weather } from '../../../../makers/land/weather/gives';
 import type { Answer } from '../../../../universe/address/faces';
 import { VT_STORED } from '../../../../universe/web/lattice';
+import { overRelief } from './relief';
+import { parcels, type ParcelReader } from './parcels';
 import { condensate } from './condensate';
 
 function meanCell(weather: Weather, seed: number, start: Vector3, size: Vector3, radiusM: number, cellM: number,
-  waters?: Waters): Answer<Medium> {
+  waters?: Waters, read?: ParcelReader): Answer<Medium> {
   let water = 0, ice = 0, extinction = 0, rain = 0, dust = 0, cover = 0;
   let weightedRadiusUm = 0, weightedIndex = 0;
   const centreM = each(axis => start[axis]! + size[axis]! / 2);
@@ -39,7 +41,9 @@ function meanCell(weather: Weather, seed: number, start: Vector3, size: Vector3,
     if (!sample.ok) return sample;
     const heightM = distanceM - surfaceM;
     const place = { seed, surfaceM: scale(direction, surfaceM), cellM: widthM };
-    const amount = condensate(sample.value, place, heightM - halfM, heightM + halfM, undefined, 2);
+    const local = overRelief(sample.value, spot, waters, surfaceM - radiusM);
+    if (!local.ok) return local;
+    const amount = condensate(local.value, place, heightM - halfM, heightM + halfM, parcels(local.value, read), 2);
     const weight = amount.rainPerKm + amount.extinctionPerKm;
     weightedRadiusUm += weight * amount.radiusUm;
     weightedIndex += weight * amount.refractiveIndex;
@@ -57,7 +61,7 @@ function meanCell(weather: Weather, seed: number, start: Vector3, size: Vector3,
     radiusUm: weight ? weightedRadiusUm / weight : 0, refractiveIndex: weight ? weightedIndex / weight : 0 });
 }
 
-export function cloudBrick(weather: Weather, seed: number, box: AtmosphericBox, cellM: number, waters?: Waters): Answer<CloudBrick> {
+export function cloudBrick(weather: Weather, seed: number, box: AtmosphericBox, cellM: number, waters?: Waters, read?: ParcelReader): Answer<CloudBrick> {
   const { leastM, mostM, radiusM } = box;
   const spanM = sub(mostM, leastM);
   const cells = each(axis => Math.ceil(spanM[axis]! / cellM));
@@ -77,7 +81,7 @@ export function cloudBrick(weather: Weather, seed: number, box: AtmosphericBox, 
     const grid = [x, y, z];
     const start = each(axis => leastM[axis]! + grid[axis]! * cellM);
     const size = each(axis => Math.min(cellM, mostM[axis]! - start[axis]!));
-    const mean = meanCell(weather, seed, start, size, radiusM, cellM, waters);
+    const mean = meanCell(weather, seed, start, size, radiusM, cellM, waters, read);
     if (!mean.ok) return mean;
     const amount = mean.value;
     rainPerKm[index] = amount.rainPerKm;

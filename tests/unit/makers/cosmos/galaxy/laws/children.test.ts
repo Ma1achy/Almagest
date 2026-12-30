@@ -2,10 +2,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { stellarBudget } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { nebulaeAt } from '../../../../../../src/makers/cosmos/galaxy/laws/nebulae';
-import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
+import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, recordFromCensusGalaxy, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { memberCount, memberStar, structuresAt } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/structures';
 import type { GalaxyLawRecord, GalaxyStructureChild, NebulaChildRecord, StructureChildKind } from '../../../../../../src/makers/cosmos/galaxy/laws/types';
+import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { steps } from '../../../../../../src/universe/time/clock';
+import { LEAST } from '../../../../../../src/universe/catalogue/hosts';
+import { family, momentAt } from '../../../../../../src/universe/catalogue/members';
+import { child } from '../../../../../../src/universe/census/chance';
+import { formation } from '../../../../../../src/universe/census/formation';
+import { pathOf } from '../../../../../../src/universe/census/population';
 
 const myr = (n: number) => steps(n * 1e6 * 31557600);
 const structures = (record: GalaxyLawRecord, kind: StructureChildKind, at = 0n): readonly GalaxyStructureChild[] => {
@@ -65,6 +71,28 @@ describe('nebulae as children of a galaxy', () => {
 });
 
 describe('clusters, satellites, streams and shells', () => {
+  it('has the young clusters of both galaxies of a meeting, where the tides have carried them', () => {
+    const record = recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'), now = structures(record, 'young-cluster');
+    expect(new Set(now.map(x => x.address.split('/complex/')[0]))).toEqual(new Set(['record/meeting/part/0', 'record/meeting/part/1']));
+    expect(new Set(now.map(x => x.address)).size).toBe(now.length);
+    expect(now.every(x => x.centreKpc.every(Number.isFinite))).toBe(true);
+    expect(structures(record, 'young-cluster')).toEqual(now);
+    expect(structures(record, 'young-cluster', myr(40)).map(x => x.address)).not.toEqual(now.map(x => x.address));
+  });
+  it('lists as satellites the very galaxies the catalogue has fallen into the halo', () => {
+    const name = child({ hi: 1, lo: 2 }, 3), path = pathOf(name, 2e12, 0), t = momentAt(0).t;
+    const formed = formation({ name, path, t });
+    const record = recordFromCensusGalaxy(formed.galaxy, 7, '9/0/0/0/0', 0n, { formation: formed });
+    const r = structuresAt(openGalaxyLaws(record, { formation: formed }), 0n, ['satellite']);
+    if (!r.ok) throw new Error(r.error.kind);
+    const members = family(name, path, momentAt(0), LEAST[2]).filter(m => m.slots.length === 1 && m.from!.t < t);
+    expect(r.value.length).toBeGreaterThan(2);
+    expect(r.value.map(x => x.address).sort()).toEqual(members.map(m => `9/0/0/0/0/satellite/${m.slots[0]}`).sort());
+    for (const x of r.value) {
+      const m = members.find(q => x.address.endsWith('/' + q.slots[0]))!;
+      expect(Math.hypot(...x.centreKpc)).toBeCloseTo(Math.hypot(...m.at) * 1000, 6);
+    }
+  });
   it('gives the Milky Way the clusters and companions it is measured to have', () => {
     // source: Harris 2010: 157 globular clusters. SAGA: a handful of companions down to 1e7 Msun, more below.
     const globular = structures(MILKY_WAY_RECORD, 'globular-cluster'), satellite = structures(MILKY_WAY_RECORD, 'satellite');

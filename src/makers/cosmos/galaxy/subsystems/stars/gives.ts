@@ -24,7 +24,20 @@ export interface StarCell extends StellarSum {
   resolved(): readonly TreeStar[];
 }
 
+export interface GlowingRegion {
+  readonly address: string;
+  readonly source: string;
+  readonly atPc: Vec3;
+  readonly radiusPc: number;
+  readonly ageMyr: number;
+  readonly hAlphaErgPerS: number;
+  readonly stars: StellarSum;
+  readonly clusters: readonly string[];
+}
+
 export interface StarCluster extends StellarSum {
+  readonly address: string;
+  readonly ageGyr: number;
   readonly kind: 'young-cluster' | 'globular-cluster';
   readonly first: StarPlace;
   readonly atPc: Vec3;
@@ -47,6 +60,7 @@ export interface StellarBranches extends StellarSum {
   block(level: number, x: number, y: number, z: number): Answer<StarBlock>;
   readonly cells: readonly StarCell[];
   readonly clusters: readonly StarCluster[];
+  regions(): Answer<readonly GlowingRegion[]>;
   star(address: string): Answer<TreeStar>;
   drifter(address: string): Answer<DrifterNear>;
 }

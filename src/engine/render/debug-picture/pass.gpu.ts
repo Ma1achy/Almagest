@@ -8,12 +8,15 @@ import { Hosts, type FlatFrame, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
+import type { LightMode } from '../picture/mode';
+import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
 import { FlatTime } from './time.gpu';
 import { FlatView, NEAR_M } from './view';
-import type { FlatRows } from './rows.gpu';
+import { uploadRows, type FlatRows } from './rows.gpu';
 import type { FlatScene } from './scene';
+import { surfacePass } from './surface-pass.gpu';
 import code from './pass.wgsl?raw';
 import { BareLayers, type BareLayer, type Draw, kinds } from './draws';
 
@@ -58,7 +61,7 @@ class Storage {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.group = undefined;
     }
-    const bytes = rows.upload(device.queue, this.buffer!, fresh);
+    const bytes = uploadRows(rows, device.queue, this.buffer!, fresh);
     this.again = fresh ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
     this.held = fresh ? rows.bytes : Math.max(this.held, rows.bytes);
     return bytes;
@@ -74,14 +77,33 @@ export class FlatHost implements Host<FlatFrame> {
   private prepared?: FlatFrame;
   private revision = -1;
   private refresh = false;
+  private screen?: LightScreen;
+  private screenMode?: LightMode;
+  private openingScreen = false;
+  private screenFault?: string;
+  private destroyed = false;
+  private applyCameraChain?: (screen: LightScreen) => void;
   private readonly wake = () => { this.refresh = true; this.redraw(); this.onPicture?.(); };
   private readonly visible = new BareLayers();
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
+  get lightMode() { return this.screenMode; }
+  set lightMode(mode: LightMode | undefined) {
+    if (this.screenMode === mode) return;
+    this.screenMode = mode;
+    this.redraw();
+  }
+  get lightWaiting() { return !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
+  get lightStats() { return this.screen?.stats; }
+  setCameraChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>) {
+    this.applyCameraChain = screen => screen.setCameraChain(chain);
+    this.screen?.setCameraChain(chain);
+    this.redraw();
+  }
   readonly needs = ['scene', 'camera', 'frames', 'force'] as const;
   readonly webMarks: WebMarks;
   get chipMs() { return this.time?.ms ?? null; }
   get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0);
+    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0);
     for (const host of this.picture.readings) bytes += host.bytes;
     for (const group of this.groups) bytes += group.buffer?.size ?? 0;
     // source: depth32float, the flat colour targets and the two timestamp buffers
@@ -161,7 +183,9 @@ export class FlatHost implements Host<FlatFrame> {
     const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&
       this.prepared?.scene === scene && previousReading?.selectionId === frame.reading.selectionId);
     if (guests && (frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
-    if (!changed && !overlay) { stats.written = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    const lit = this.screenMode;
+    const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
+    if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
     for (let i = 0; i < kinds.length; i++) if (scene.groups[i]!.bytes > limit) {
@@ -191,16 +215,49 @@ export class FlatHost implements Host<FlatFrame> {
         ],
       });
     }
+    this.refresh = false;
     if (guests && changed) {
       this.revision = this.light.revision;
-      this.refresh = false;
       const vertices = this.groups[0]!.buffer;
       const surface = frame.surface ?? (scene.patches.count && vertices && this.picture.needs('surface')
-        ? this.light.pass(vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
+        ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
       const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
       frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
       this.picture.prepare(frame);
       this.prepared = frame;
+    }
+    if (lit) {
+      this.revision = this.light.revision;
+      if (!this.screen && !this.openingScreen && !this.screenFault) {
+        this.openingScreen = true;
+        heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(device, this.format)).then(opened => {
+          this.openingScreen = false;
+          if (this.destroyed) {
+            if (opened.ok) opened.value.destroy();
+            return;
+          }
+          if (opened.ok) {
+            this.screen = opened.value;
+            this.applyCameraChain?.(opened.value);
+          } else {
+            this.screenFault = opened.error.message;
+          }
+          this.wake();
+        }), 'Could not open the light picture');
+      }
+      if (this.screenFault) {
+        const faults = frame.reading?.faults;
+        if (faults && !faults.includes(this.screenFault)) faults.push(this.screenFault);
+        else if (!faults) noteFault(this.screenFault);
+      }
+      if (this.screen) {
+        const prepared = this.screen.prepare(frame, this.view, this.picture, this.light, lit, this.wake);
+        if (!prepared.ok) {
+          const faults = frame.reading?.faults;
+          if (faults && !faults.includes(prepared.error.message)) faults.push(prepared.error.message);
+          else if (!faults) noteFault(prepared.error.message);
+        }
+      }
     }
     scene.spectra.clean();
     this.seenWebRevision = this.webMarks.revision;
@@ -227,15 +284,25 @@ export class FlatHost implements Host<FlatFrame> {
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
+    if (this.screenMode && this.screen) {
+      const ran = this.screen.encodeCompute(encoder);
+      if (!ran.ok) {
+        const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
+        if (faults && !faults.includes(ran.error.message)) faults.push(ran.error.message);
+        else if (!faults) noteFault(ran.error.message);
+      }
+    }
     this.encode(encoder, this.passes, scene, Infinity, time);
     stats.picturePasses = 0;
     for (const host of this.picture.readings) if (host.drawn) stats.picturePasses++;
+    if (this.screenMode && this.screen?.ready) stats.picturePasses++;
     stats.matterBytes = this.matter?.bytes ?? 0;
     stats.matterWrittenBytes = this.matter?.writtenBytes ?? 0;
     time?.resolve(encoder);
     this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
+    if (this.screenMode && this.screen) this.screen.submitted();
     this.look?.submitted();
     stats.frame++;
     time?.measure(stats.frame, this.onTime);
@@ -244,19 +311,25 @@ export class FlatHost implements Host<FlatFrame> {
   }
 
   private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
-    const passes = this.visible.catalogue ? Math.max(1, this.webMarks.passCount) : 1;
+    const litShown = !!(this.screenMode && this.screen?.ready);
+    const passes = !litShown && this.visible.catalogue ? Math.max(1, this.webMarks.passCount) : 1;
     time?.begin(passes);
     let pass = attach.begin(encoder, 0, passes, time), n = 0;
     this.visible.covered = [];
     this.visible.points = [];
-    if (this.picture.readings.length) {
+    if (litShown && n < upTo && this.screen!.draw(pass)) {
+      n++;
+      told?.({ name: this.screenMode === 'samples' ? 'Ray samples' : 'Light', rows: this.screen!.stats.lightTiles });
+    }
+    if (!litShown && this.picture.readings.length) {
       this.picture.draw({ ...this.prepared!, pass, views: this.camera.buffer, bindMatter: this.matter?.forPass(pass) }, upTo, host => {
         n++;
         told?.({ name: host.name, rows: host.drawnRows });
       });
     }
     for (let i = 0; i < kinds.length; i++) {
-      if (this.visible.catalogue && kinds[i]![0] === 'Marks') for (let p = 0; p < this.webMarks.passCount && n < upTo; p++) {
+      if (litShown && (i === 0 || i === 2)) continue;
+      if (!litShown && this.visible.catalogue && kinds[i]![0] === 'Marks') for (let p = 0; p < this.webMarks.passCount && n < upTo; p++) {
         if (p) {
           pass.end();
           pass = attach.begin(encoder, p, passes, time);
@@ -301,6 +374,9 @@ export class FlatHost implements Host<FlatFrame> {
   }
 
   destroy() {
+    this.destroyed = true;
+    this.screen?.destroy();
+    this.screen = undefined;
     this.picture.destroy();
     this.matter?.destroy();
     this.prepared = undefined;

@@ -1,6 +1,6 @@
 import { each } from '../../../../core/math/geometry/components';
 import { dot, len, sub, type Vector3 } from '../../../../core/math/vec';
-import { failed, succeeded } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatView } from '../../debug-picture/view';
 import type { CloudSpace, LitBrick } from './samples';
@@ -45,7 +45,8 @@ function project(brick: LitBrick, frame: number, view: FlatView, width: number, 
   return { brick, frame, eyeM, leastM, distanceM, left, right, top, bottom };
 }
 
-export function cloudTiles(spaces: readonly FlatSpace[], view: FlatView, width: number, height: number, exposure: number, tilePx: number, limitBytes: number) {
+export function cloudTiles(spaces: readonly FlatSpace[], view: FlatView, width: number, height: number, exposure: number, tilePx: number, limitBytes: number):
+  Result<{ readonly count: number; readonly data: Float32Array<ArrayBuffer>[] }, { readonly kind: 'cloud-room'; readonly says: string }> {
   const visible: Projected[] = [];
   let count = 0, layerWords = 0, densities = 0;
   for (const [frame, space] of spaces.entries()) {

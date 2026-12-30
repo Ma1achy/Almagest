@@ -54,3 +54,21 @@ it('reports a failed request copy and leaves no frame to drain', async () => {
     expect(link.draining).toBe(false);
   } finally { link.close(); }
 });
+
+it('sends workState without crashing when MessageChannel returns non-transferable stub ports', async () => {
+  vi.stubGlobal('MessageChannel', class {
+    port1 = { onmessage: null };
+    port2 = { postMessage() {} };
+  });
+  try {
+    const { FrameWorker } = await import('../../../../../src/engine/run/jobs/frame');
+    const worker = { postMessage: vi.fn(), terminate: vi.fn() };
+    const link = new FrameWorker({ worker: () => worker } as never);
+    const sent = link.send({ address: 'web' }, 'visible');
+    expect(sent.ok).toBe(true);
+    expect(worker.postMessage).toHaveBeenCalledWith({ address: 'web', workState: 'visible' });
+    link.close();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

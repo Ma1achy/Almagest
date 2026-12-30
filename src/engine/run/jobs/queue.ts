@@ -85,8 +85,18 @@ function chance(w: Wish) {
 }
 const canStart = (w: Wish) => rank(w) !== urgency.perhaps ||
   w.plan.estimateMs <= SHORT_MS || 'steps' in w.plan || [...w.waiters].some(a => a.reason === 'chosen');
-const compare = (a: Wish, b: Wish) => rank(b) - rank(a) || lack(b) - lack(a)
-  || a.plan.estimateMs - b.plan.estimateMs || (a.key < b.key ? -1 : 1);
+function pieceLevel(w: Wish): number {
+  const fromPiece = w.plan.piece?.(w.data).level;
+  if (fromPiece !== undefined) return fromPiece;
+  if (w.data && typeof w.data === 'object' && 'level' in w.data && typeof w.data.level === 'number') return w.data.level;
+  return Infinity;
+}
+const compare = (a: Wish, b: Wish) => rank(b) - rank(a)
+  || (rank(a) === urgency.perhaps ? chance(b) - chance(a) : 0)
+  || lack(b) - lack(a)
+  || pieceLevel(a) - pieceLevel(b)
+  || a.plan.estimateMs - b.plan.estimateMs
+  || (a.key < b.key ? -1 : 1);
 
 const texts = new WeakMap<object, string>();
 export function recordText(data: unknown): string {

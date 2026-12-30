@@ -1,3 +1,4 @@
+import type { Exposure } from '../../../terrain/landforms/erosion/deposits';
 import { failed, succeeded } from '../../../../../core/result';
 import type { Answer } from '../../../../../universe/address/faces';
 import type { PlaceMatterRecord } from '../../../minerals/place';
@@ -8,7 +9,7 @@ import { STONES, type Stone } from '../../../terrain/history/stone';
 import type { World } from '../../../terrain/history/world';
 
 export function coverOf(world: World, material: PlaceMatterRecord, heightM: number, slope: number, local?: Partial<Spot>):
-  Answer<{ rock: Stone; state: Float64Array }> {
+  Answer<Exposure> {
   const shares: Readonly<Record<string, number | undefined>> = material.minerals;
   let rock: Stone | undefined, best = 0;
   for (const stone of Object.values(STONES)) {
@@ -17,8 +18,9 @@ export function coverOf(world: World, material: PlaceMatterRecord, heightM: numb
   }
   if (!rock) return failed({ kind: 'part-not-in-yet', what: 'weathering of ' + material.rockId });
   const spot = { ...SPOT, z: heightM, slope, ...local };
-  const rate = wearRate(world, conditions(world, spot, rock.rho), rock, slope);
+  const weather = conditions(world, spot, rock.rho);
+  const rate = wearRate(world, weather, rock, slope);
   const years = bareYears(world, rate.sum);
   const state = live(world, rock, spot, historyOf(world, rock, years), palette(world, rock));
-  return succeeded({ rock, state });
+  return succeeded({ rock, state, weather, rate });
 }

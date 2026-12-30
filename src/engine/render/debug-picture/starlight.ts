@@ -1,7 +1,7 @@
 import { PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { len, unit, type Vector3 } from '../../../core/math/vec';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../makers/cosmos/galaxy/types';
-import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/spectra';
+import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/transport';
 import { makeDefaultObs } from '../camera/defaults';
 import { starSky } from '../light/lens/sky/points';
 import { bandRadiance } from '../light/planck-table';

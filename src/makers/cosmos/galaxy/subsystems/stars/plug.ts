@@ -27,9 +27,9 @@ export default {
     return { of: 'star tree', state: 'healthy', says: 'The seed and address are set for a stellar census.', next: 'star-tree sum ' + address };
   },
   verbs: [{
-    name: 'star-tree', calculates: true, words: 'sum|block|near|clusters|at|why|drifter', inputs: 'action address x? y? z? radius? count?',
-    actions: { sum: [1, 1], block: [5, 5], near: [6, 6], clusters: [6, 6], at: [1, 1], why: [1, 1], drifter: [1, 1] }, example: 'star-tree near 10/273/448/247/0 0 0 0 10 5',
-    help: 'Use sum GALAXY or block GALAXY LEVEL X Y Z for count, solar masses and solar r-band light, near or clusters GALAXY X Y Z RADIUS COUNT in parsecs, at or drifter ADDRESS for one object, or why ADDRESS to check its rank, position, mass, age and red light.',
+    name: 'star-tree', calculates: true, words: 'sum|cell|block|near|clusters|regions|at|why|drifter', inputs: 'action address x? y? z? radius? count?',
+    actions: { cell: [5, 5], sum: [1, 1], block: [5, 5], near: [6, 6], clusters: [6, 6], regions: [6, 6], at: [1, 1], why: [1, 1], drifter: [1, 1] }, example: 'star-tree near 10/273/448/247/0 0 0 0 10 5',
+    help: 'Use cell GALAXY X Y Z WIDTH in parsecs for stars, solar masses and red light per cubic parsec including stars over one billion years old, sum GALAXY or block GALAXY LEVEL X Y Z for count, solar masses and solar r-band light, near, clusters or regions GALAXY X Y Z RADIUS COUNT in parsecs, at or drifter ADDRESS for one object, or why ADDRESS to check its rank, position, mass, age and red light.',
     answer: async ask => (await import('./starfield/tree/inspect')).inspectStars(ask),
   }],
 } satisfies Plug;

@@ -1,3 +1,4 @@
+import { grainM } from '../../../core/physics/matter/substances/face';
 import { designed } from './patterns';
 import { FINISHES } from './finishes';
 import { made } from './mixture';
@@ -34,7 +35,7 @@ export const KINDS = designed({
       rough: .75,
       relief: .014,
       piece: [.012, .003, .003, 0],
-      own: [.4, .7, .035, .2, .14, .010, .05],
+      own: [.4, .7, .035, .2, .14, .010, .05, .15],
       film: ['dirt', 80],
       answers: { life: .15 } },
     seed
@@ -46,7 +47,8 @@ export const KINDS = designed({
       rough: .9,
       relief: .06,
       piece: [.016, .006, .01, 0],
-      own: [.38, .3, .55, .22, 0, 0, .3],
+      // source: specimen design, root fragments three humus grains across and one fifth of the fines from broken clods
+      own: [.38, .3, .55, .22, 0, 0, .3, .2, 0, 3 * grainM('humus')],
       film: ['moss coat', 4000],
       answers: { life: .22 } },
     seed
@@ -57,8 +59,9 @@ export const KINDS = designed({
       of: [['quartz', .32], ['orthoclase', .34], ['albite', .24], ['biotite', .1]],
       rough: .45,
       relief: .012,
-      piece: [.0055, 0, 0, 0],
-      own: [.06, .022, .18, .1, .5],
+      // source: owner’s upper bound for feldspar, specimen prior for cleavage roughness
+      piece: [grainM('granite'), 0, 0, 0],
+      own: [.06, .005, .18, .1, .5, 0, 0, grainM('biotite'), .14],
       film: ['grey lichen', 400],
       answers: { life: .6 } },
     seed
@@ -173,7 +176,7 @@ export const KINDS = designed({
   gravel: (seed = 1) => made(
     'grains',
     {
-      of: [['flint', .3], ['quartz', .3], ['calcite', .4], ['beach sand', 0]],
+      of: [['flint', .32], ['granite', .28], ['limestone', .40], ['beach sand', 0]],
       rough: .6,
       relief: .005,
       piece: [.03, .013, .01, 0],
@@ -213,7 +216,10 @@ export const KINDS = designed({
   ),
   basalt: (seed = 1) => made(
     'crystal',
-    { of: [['basalt', .78], ['albite', .1], ['bitumen', .12]], rough: .6, relief: .016, piece: [.0012, 0, 0, 0], own: [.03, .005, .12, .1, .5], film: ['grey lichen', 400], answers: { life: .35 } },
+    // source: fine basalt specimen. Design priors for lath aspect, modal fractions and calcite occupying part of the original pore volume.
+    { of: [['basalt', .989], ['albite', .006], ['', 0], ['calcite', .005]], rough: .6, relief: .016,
+      piece: [grainM('basalt'), 0, 0, 0], own: [0, 0, .12, .1, .5, 0, 0, 0, 0, 5],
+      film: ['grey lichen', 400], answers: { life: .35 } },
     seed
   ),
   porphyry: (seed = 1) => made(

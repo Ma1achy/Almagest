@@ -1,20 +1,51 @@
-import type { Plug } from '../../../session/plug/contract';
+import type { ToolPlug as Plug } from '../../../session/plug/cards';
 import type { Waiting } from '../../../session/inquiry';
 
 export default {
   id: 'work-queue', name: 'Work queue', ticket: '281',
-  verbs: [{
-    name: 'ahead', example: 'ahead', words: '',
-    help: 'Read maker time in ms, bytes by level, hits, guesses used and lateness in pixel-seconds for this visit.',
-    answer: async ask => {
-      const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
-      const live = liveIn(ask);
-      if (!live.ok) return live;
-      const result = await inquired<Waiting>(live.value, { of: 'late' });
-      if (!result.ok) return result;
-      const ahead = result.value?.queue?.ahead;
-      return ahead ? { ok: true, value: ahead }
-        : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
+  async doctor() {
+    const { checkPlantedPops } = await import('../../../session/web/ways');
+    const { existingWork } = await import('./index');
+    const planted = checkPlantedPops();
+    if (!planted.passed) {
+      const missed = planted.checks.filter(c => !c.caught).map(c => c.name).join(', ');
+      return { of: 'unseen making', state: 'fails', says: `Pop detector missed planted faults: ${missed}`, next: 'pops planted' };
+    }
+    const latePxS = existingWork()?.status().ahead.latePxS ?? 0;
+    return latePxS > 5
+      ? { of: 'unseen making', state: 'late', says: `Planted pop checks pass; ${latePxS.toFixed(1)} px-s late on this visit.`, next: 'ahead' }
+      : { of: 'unseen making', state: 'healthy', says: `Planted pop checks pass; ${latePxS.toFixed(1)} px-s late.` };
+  },
+  verbs: [
+    {
+      name: 'ahead', example: 'ahead', words: '',
+      help: 'Read maker time in ms, bytes by level, hits, guesses used and lateness in pixel-seconds for this visit.',
+      answer: async ask => {
+        const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
+        const live = liveIn(ask);
+        if (!live.ok) return live;
+        const result = await inquired<Waiting>(live.value, { of: 'late' });
+        if (!result.ok) return result;
+        const ahead = result.value?.queue?.ahead;
+        return ahead ? { ok: true, value: ahead }
+          : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
+      },
     },
-  }],
+    {
+      name: 'pops', calculates: true, words: '[way|all|planted|fields]', inputs: 'action?',
+      actions: {
+        all: [0, 0],
+        web: [0, 0],
+        'into-galaxy': [0, 0],
+        'to-star': [0, 0],
+        'orbit-to-ground': [0, 0],
+        turn: [0, 0],
+        planted: [0, 0],
+        fields: [0, 0],
+      },
+      example: 'pops planted',
+      help: 'Measure pops, mark travel in pixels, lateness in ms and still-eye drift across standard flight ways, check planted pops, or list measured field level strategies.',
+      answer: async ask => (await import('../../../session/web/unseen-verb')).popsVerb(ask),
+    },
+  ],
 } satisfies Plug;

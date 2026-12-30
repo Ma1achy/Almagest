@@ -2,7 +2,7 @@ import { magnitude, scale, sub } from '../../../../../../../core/math/vec';
 import type { Vec3 } from '../../../../../../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, unhandled } from '../../../../../../../core/result';
 import type { Answer } from '../../../../../../../universe/address/faces';
-import { placeKey, placeParts } from '../../../../../../../universe/address/place-key';
+import { placeKey, placeParts, starPart } from '../../../../../../../universe/address/place-key';
 import { drifterAtCell, isDrifterCell } from '../../../../../../../universe/births/drifters';
 import { birthMomentOf, ageMyrAtMoment } from '../../../../../../../universe/births/history';
 import { catalogueAddress } from '../../../../../../../universe/catalogue/address';
@@ -35,13 +35,25 @@ export function drifterIn(galaxy: string, seed: number, moment: Moment, unitPc: 
   });
 }
 
-export function starIn(galaxy: string, field: StarBlocks, block: StarBlocks['block'], cells: readonly StarCell[], groups: readonly StarCluster[], address: string): Answer<TreeStar> {
+const clusterKey = (place: TreeStar['place']) => starPart([place[0], place[1], place[2], place[3], CLUSTER_RANK]);
+
+export function clusterIndex(groups: readonly StarCluster[]) {
+  const index = new Map<string, StarCluster>();
+  for (const group of groups) {
+    const key = clusterKey(group.first);
+    if (index.has(key)) return broken('Give each cluster a distinct part, birth slot, generation and member group.');
+    index.set(key, group);
+  }
+  return index;
+}
+
+export function starIn(galaxy: string, field: StarBlocks, block: StarBlocks['block'], cells: readonly StarCell[], groups: ReadonlyMap<string, StarCluster>, address: string): Answer<TreeStar> {
   const parts = placeParts(address);
   const absent = failed({ kind: 'nothing-there', address, what: 'star' });
   if (!parts.ok || parts.value.galaxy !== galaxy || !parts.value.star || isDrifterCell(parts.value.star)) return absent;
   const place = parts.value.star, rank = place[4];
   if (rank >= CLUSTER_RANK) {
-    const group = groups.find(group => group.first.slice(0, 4).every((n, i) => n === place[i]));
+    const group = groups.get(clusterKey(place));
     return group ? inGroup(group, rank, address) : absent;
   }
   if (!place[0]) return field.member(place);

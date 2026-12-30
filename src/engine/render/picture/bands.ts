@@ -1,0 +1,44 @@
+import { each } from '../../../core/math/geometry/components';
+import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import type { Bands } from '../../../core/physics/light/emission/bands';
+import { W_M2_HZ_PER_NMGY } from '../../../core/physics/light/planck';
+import { bandAroundUm, bandWidthHz, type SpectralBand } from '../../../core/physics/light/spectrum/bands';
+import { failed, succeeded } from '../../../core/result';
+import type { Answer } from '../../../universe/address/faces';
+import type { LightOf } from '../../../makers/shared/light/gives';
+
+export interface Channels {
+  readonly bands: Bands;
+  readonly windows: readonly { band: SpectralBand; weight: number; channel: number }[];
+  readonly wm2PerNmgy: Vec3;
+}
+
+export function channelsOf(bands: Bands): Answer<Channels> {
+  const windows: Channels['windows'][number][] = [];
+  const wm2PerNmgy: Vec3 = [0, 0, 0];
+  const invalid = failed({ kind: 'outside-law', law: 'picture', says: 'Supply three weighted bands with a positive frequency width.' });
+  if (bands.channels.length !== 3) return invalid;
+  for (const [channel, samples] of bands.channels.entries()) {
+    for (const [um, weight] of samples) {
+      const result = bandAroundUm(um / (1 + bands.z), bands.widths?.[channel] ?? undefined);
+      if (!result.ok || !(weight >= 0)) return invalid;
+      const band = result.value;
+      windows.push({ band, weight, channel });
+      wm2PerNmgy[channel]! += weight * bandWidthHz(band) * W_M2_HZ_PER_NMGY / (1 + bands.z);
+    }
+    if (!(wm2PerNmgy[channel]! > 0)) return invalid;
+  }
+  return succeeded({ bands, windows, wm2PerNmgy });
+}
+
+export const inWatts = (channels: Channels, nmgy: ArrayLike<number>) => each(c => nmgy[c]! * channels.wm2PerNmgy[c]!);
+
+export function powerW(light: LightOf, channels: Channels): Answer<Vec3> {
+  const watts: Vec3 = [0, 0, 0];
+  for (const { channel, band, weight } of channels.windows) {
+    const read = light.gives(band);
+    if (!read.ok) return read;
+    watts[channel]! += weight * read.value.totalWatts;
+  }
+  return succeeded(watts);
+}

@@ -51,7 +51,7 @@ export function solveRetardedDirect(observerPosM: Vec3, observerMoment: Moment, 
 }
 
 // source: Light cone t_obs - t_emit = |x_obs - x_emit(t_emit)| / c, secant iteration to clock or floating point resolution.
-function legTo(observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3): Leg {
+function legTo(observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3): Result<LightLeg, LightFault> {
   let delayS = 0;
   let previousS = 0;
   let previousResidual = 0;

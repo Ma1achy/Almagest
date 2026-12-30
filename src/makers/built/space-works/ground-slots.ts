@@ -54,12 +54,12 @@ export function planSystemGroundSlots(
   atMoment: Moment,
 ): Result<readonly GroundSpaceSlot[], SpaceWorkFault> {
   const begun = record.plan.steps.orbit.firstReachedYears, foundedMoment = begun === null ? null : momentAfterYears(record.originMoment, begun), people = foundedMoment === null ? null : makersAt(record, foundedMoment, system.spec.elements);
-  if (foundedMoment === null || !people || foundedMoment > atMoment) return succeeded([]);
+  if (foundedMoment === null || !people) return succeeded([]);
   if (availableMaterialsFor(people.techLevel, people.elements, false).length === 0) return unavailableWorkMaterial('ground works', people.techLevel);
 
   const slots: GroundSpaceSlot[] = [];
   const slotSeed = byName(people.seed, 'community', `ground-slots:${homeBody.id}`);
-  const active = elapsedYearsBetweenMoments(record.originMoment, atMoment) < record.fall.years;
+  const active = atMoment >= foundedMoment && elapsedYearsBetweenMoments(record.originMoment, atMoment) < record.fall.years;
 
   const pushSlot = (
     kind: GroundSlotKind,

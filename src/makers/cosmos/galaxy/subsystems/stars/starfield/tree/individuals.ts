@@ -1,3 +1,4 @@
+import type { Moment } from '../../../../../../../universe/time/clock';
 import { stellarMasses } from '../../../../physics/stars/masses';
 import { add } from '../../../../../../../core/math/vec';
 import { draw } from '../../../../../../../core/random/chain';
@@ -15,9 +16,9 @@ import { stellarBirth } from '../birth';
 // source: births/drifters reserves ranks 8192..9215, nebular/families starts clusters at 2^31.
 export const FAINT_RANK = 2 ** 14;
 
-export function individuals(galaxy: string, laws: GalaxyLaws, node: StarCell): TreeStar[] {
+export function individuals(galaxy: string, laws: GalaxyLaws, node: StarCell, moment: Moment): TreeStar[] {
   if (!node.count) return [];
-  const sample = starTreePopulationAt(laws, inKiloparsecs(node.atPc));
+  const sample = starTreePopulationAt(laws, inKiloparsecs(node.atPc), moment);
   if (!sample.ok) return broken('Every finite stellar leaf has a population: ' + sample.error.kind);
   const { count, massSun, lightLsunR } = node;
   const weights = Array.from({ length: count }, (_, rank) => {

@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  type TownRecord,
   decomposeTownDistricts,
   compareLevelsAcrossBands,
-  type GroundPatchRecord,
   decomposeGroundTile,
-  type LivingBodyRecord,
   decomposeCanopyStand,
   gives,
   TWELVE_BANDS,
@@ -18,8 +15,6 @@ import {
   sensesFeed,
   lifeWebFeed,
   type StarCoronaRecord,
-  type WorldDayNightRecord,
-  type SwarmRecord,
   civilisationsFeed,
   LIGHT_SPEED_M_S,
   blackBodySurfaceWatts,
@@ -30,6 +25,13 @@ import {
   buildGivesReading,
   buildTakesReading,
 } from '../../../../../src/makers/shared/light/index';
+import {
+  groundEmitter,
+  livingBodyEmitter,
+  swarmEmitter,
+  townEmitter,
+  worldEmitter,
+} from '../../../../../src/makers/shared/light/adapters/emit';
 import { type Moment, steps } from '../../../../../src/universe/time/clock';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { nowIn } from '../../../../../src/universe/time/now';
@@ -44,40 +46,37 @@ import { lightFields } from '../../../../../src/search/field/space/light';
 
 describe('level consistency, BASE.md clock/order determinism, feeds, bridge and planted faults', () => {
   it('makes far sums equal near sums across all 12 bands for town districts, ground tiles and canopy stands', () => {
-    const town: TownRecord = {
-      kind: 'towns',
+    const town = townEmitter({
       address: 'town:metro',
       areaM2: 4e7,
       population: 200000,
       ambientTemperatureK: 288,
       beaconWatts: 5000,
       incidentIrradianceWm2: 240,
-    };
+    });
     const districts = decomposeTownDistricts(town, 5).map(d => ({ address: d }));
     const townCmp = compareLevelsAcrossBands(town, districts, 0n);
     expect(townCmp.ok && townCmp.value.maxRelativeDifference).toBeLessThan(1e-12);
 
-    const ground: GroundPatchRecord = {
-      kind: 'ground',
+    const ground = groundEmitter({
       address: 'ground:tile',
       areaM2: 16,
       material: 'granite',
       temperatureK: 295,
       incidentIrradianceWm2: 450,
-    };
+    });
     const subGround = decomposeGroundTile(ground, 4).map(g => ({ address: g }));
     const groundCmp = compareLevelsAcrossBands(ground, subGround, 0n);
     expect(groundCmp.ok && groundCmp.value.maxRelativeDifference).toBeLessThan(1e-12);
 
-    const canopy: LivingBodyRecord = {
-      kind: 'living-bodies',
+    const canopy = livingBodyEmitter({
       address: 'canopy:stand',
       organism: 'plant-canopy',
       areaM2: 25,
       temperatureK: 292,
       bioluminescenceW: 0.05,
       incidentIrradianceWm2: 380,
-    };
+    });
     const trees = decomposeCanopyStand(canopy, 5).map(c => ({ address: c }));
     const canopyCmp = compareLevelsAcrossBands(canopy, trees, 0n);
     expect(canopyCmp.ok && canopyCmp.value.maxRelativeDifference).toBeLessThan(1e-12);
@@ -174,8 +173,7 @@ describe('level consistency, BASE.md clock/order determinism, feeds, bridge and 
       ageGyr: 4.6,
       metalsDex: 0,
     };
-    const world: WorldDayNightRecord = {
-      kind: 'worlds-day-night',
+    const world = worldEmitter({
       address: 'civ:world',
       seed: 3,
       worldMake: 'sea',
@@ -189,16 +187,15 @@ describe('level consistency, BASE.md clock/order determinism, feeds, bridge and 
       starRadiusM: SUN_M,
       starDistanceM: AU,
       nightCityPowerW: 5e12,
-    };
-    const swarm: SwarmRecord = {
-      kind: 'swarms',
+    });
+    const swarm = swarmEmitter({
       address: 'civ:swarm',
       coverageFraction: 0.25,
       orbitRadiusM: AU,
       starTemperatureK: SUN_K,
       starRadiusM: SUN_M,
       beaconWatts: 1e12,
-    };
+    });
     const mid = TWELVE_BANDS.find(x => x.id === 'mid-ir')!;
     const civ = civilisationsFeed({
       systemAddress: 'civ:sys',

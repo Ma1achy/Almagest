@@ -10,6 +10,7 @@ const page = vi.hoisted(() => ({
     saveOf: () => 0,
     clock: { now: 0n },
     camera: {},
+    control: vi.fn(),
     markDirty: vi.fn(),
     gpu: { connect: async () => {} },
     flat: undefined as { numbers: { error: string } } | undefined,
@@ -35,7 +36,10 @@ afterEach(() => {
 
 async function start(search: string) {
   const canvas = { clientWidth: 640, clientHeight: 400 };
-  vi.stubGlobal('document', { querySelector: (name: string) => name === 'canvas' ? canvas : { value: '' } });
+  vi.stubGlobal('document', Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: (name: string) => name === 'canvas' ? canvas : { value: '' },
+  }));
   vi.stubGlobal('location', { search });
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => key === SHELF ? JSON.stringify([{ id: 5, name: 'Visit', seed: 1 }]) : null,

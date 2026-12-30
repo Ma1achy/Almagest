@@ -1,0 +1,112 @@
+import { kiloparsecM, parsecM } from '../../../../core/physics/constants';
+import { attemptAsync, failed, succeeded } from '../../../../core/result';
+import { heard } from '../../../../core/workers/spawn';
+import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
+import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
+import type { StarHome } from '../../../../engine/render/star-life/level';
+import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
+import { touches } from '../../../../universe/address/place-key';
+import type { HoleRecord } from '../gives';
+import { heartAddress } from '../heart';
+import { profileOf, type Annulus } from './profile';
+import { drawJets } from './jets';
+import { drawDisc } from './section';
+
+const view = 'black-holes/structure';
+interface Reading extends PlaceAsked {
+  used: boolean;
+  stop?: () => void;
+  answer?: Answer<HoleRecord>;
+  loading?: true;
+  profile?: Answer<Annulus[]>;
+}
+interface Heart extends Cell { home: StarHome; record: HoleRecord; reading: Reading; radiusM: number }
+
+export function heartView(host: WorldHost): OpenWorld {
+  const readings = new Map<string, Reading>();
+  let changed = false;
+  function forget(row: Reading) {
+    row.stop?.();
+    readings.delete(row.address);
+  }
+  function wake(row: Reading) {
+    if (readings.get(row.address) === row) {
+      changed = true;
+      host.wake();
+    }
+  }
+  const fault = (why: unknown): AnswerFault => ({ kind: 'not-loaded', face: 'hole-records', why: String(why) });
+  async function load(row: Reading): Promise<Answer<HoleRecord>> {
+    const face = await host.take('hole-records');
+    if (!face.ok) return face;
+    if (readings.get(row.address) === row) row.stop = face.value.moved?.(moved => {
+      if (readings.get(row.address) === row && touches(moved, row.address)) {
+        forget(row);
+        changed = true;
+        host.wake();
+      }
+    });
+    const answer = await face.value.of({ address: row.address, moment: row.moment });
+    if (!answer.ok) return answer;
+    const record = answer.value.holes.find(hole => hole.address === row.address);
+    return record ? succeeded(record) : failed({ kind: 'nothing-there', address: row.address, what: 'a nucleus' });
+  }
+  const level: WorldLevel<Heart, StarHome> = {
+    *here(home, eye) {
+      const address = heartAddress(home.address);
+      let row = readings.get(address);
+      if (!row) {
+        const entry: Reading = { address, moment: eye.time, used: true };
+        readings.set(address, entry);
+        heard(attemptAsync(() => load(entry), fault).then(result => {
+          entry.answer = result.ok ? result.value : result;
+          wake(entry);
+        }), 'Nuclear history at ' + address);
+        row = entry;
+      }
+      row.used = true;
+      if (row.answer?.ok) {
+        const record = row.answer.value;
+        if (record.disc && record.lobes) yield { home, address, record, reading: row,
+          radiusM: Math.max(record.lobes.lengthKpc * kiloparsecM, record.gravityRadiusM * record.disc.outerRg) };
+      }
+    },
+    size: ({ home, radiusM }) => ({ distanceM: home.distanceM, radiusM, errorM: 0 }),
+    children: () => [],
+    flat({ home, record, reading }, eye, out, radiusPx) {
+      if (radiusPx < 1) return;
+      const frame = home.galaxy.frame, unitM = frame.unitPc * parsecM, space = out.space(frame);
+      drawJets(out, space, record.lobes!.lengthKpc, record.gravityRadiusM, unitM, home.distanceM, eye.focalPx);
+      const disc = record.disc!;
+      const discPx = disc.outerRg * record.gravityRadiusM * eye.focalPx / home.distanceM;
+      if (discPx < 1) return;
+      if (!reading.profile && !reading.loading) {
+        reading.loading = true;
+        heard(attemptAsync(() => profileOf(disc, record.gravityRadiusM), fault).then(result => {
+          delete reading.loading;
+          reading.profile = result.ok ? result.value : result;
+          wake(reading);
+        }), 'Disc temperatures at ' + record.address);
+      }
+      if (reading.profile?.ok) drawDisc(out, space, reading.profile.value, unitM, discPx);
+    },
+  };
+  return {
+    roots: [view],
+    begin(request) {
+      changed = false;
+      for (const row of readings.values()) {
+        if (!row.used || request.time !== row.moment || request.debug.system !== view) forget(row);
+        row.used = false;
+      }
+    },
+    get late() { return [...readings.values()].filter(row => row.used && (!row.answer || row.loading)).map(row => row.address); },
+    get faults() {
+      return [...readings.values()].flatMap(row => [row.answer, row.profile].flatMap(answer =>
+        answer && !answer.ok && answer.error.kind !== 'nothing-there' ? [JSON.stringify(answer.error)] : []));
+    },
+    about: key => readings.get(key)?.answer,
+    news: () => changed,
+    levels({ request }): Record<string, WorldLevel<Cell>> { return request.debug.system === view ? { [view]: level } : {}; },
+  };
+}

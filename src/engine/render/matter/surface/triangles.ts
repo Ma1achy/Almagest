@@ -1,16 +1,26 @@
 import { NONE } from '../../../../core/physics/matter/types';
-import { groundLocation } from './ground';
-import { failed, succeeded } from '../../../../core/result';
+import { groundLocation } from './ground-rows';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { FlatFrame } from '../../frame/hosts';
 import type { SurfacePoint } from './answers';
 import type { SurfaceRange } from './patches';
 import type { SurfacePass } from './picture.gpu';
 
 // source: pass.wgsl SurfaceTriangle and Passage, in words
-const TRIANGLE = 24, PASSAGE = 8, SURROUNDING = 12, CORNERS = 46;
+const TRIANGLE = 24, PASSAGE = 8, CORNERS = 46;
+export const SURROUNDING = 12;
+
+export interface PackedTriangles {
+  readonly triangles: Float32Array<ArrayBuffer>;
+  readonly paths: Float32Array<ArrayBuffer>;
+  readonly surrounding: Float32Array<ArrayBuffer>;
+  readonly count: number;
+  readonly ranges: SurfaceRange[];
+}
+export type MatterLimitFault = { readonly kind: 'matter-limit'; readonly bytes: number; readonly limitBytes: number };
 
 export function packTriangles(patches: readonly (SurfaceRange & { points: SurfacePoint[] })[], surface: SurfacePass,
-  material: NonNullable<FlatFrame['material']>, limitBytes: number) {
+  material: NonNullable<FlatFrame['material']>, limitBytes: number): Result<PackedTriangles, MatterLimitFault> {
   let count = 0, cornerPairs = 0, extra = 0, neighbours = 0, brightest = 0;
   for (const patch of patches) for (const { light, nearby, corners } of patch.points) {
     count++;

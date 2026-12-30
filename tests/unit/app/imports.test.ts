@@ -27,6 +27,12 @@ it('follows scripts in the page itself', () => {
 });
 
 const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/srgb\.wgsl$)/;
+it('loads flat stellar band transport without opening the film stock catalogue', () => {
+  const info = barePage(read('.'));
+  expect(info.files).toContain('src/makers/cosmos/galaxy/spectrum/transport.ts');
+  expect(info.files).not.toContain('src/makers/cosmos/galaxy/spectrum/film-device.ts');
+});
+
 it('opens the ground maker on demand while keeping to the flat shader, its views and the table of matter', () => {
   const files = read('.');
   const info = barePage(files);

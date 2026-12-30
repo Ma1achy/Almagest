@@ -16,7 +16,9 @@ export function daylight(clouds: Clouds, spot: Spot) {
   if (!result.ok) return result;
   const { shadows, samples, incident, sourceNmgySr, directNmgy, downNmgy } = result.value;
   const { opticalDepth, direct, down } = through(medium, cellM);
-  return succeeded({ opticalDepth, transmission: direct, totalTransmission: down,
+  const firstNmgySr = scale(result.value.firstNmgySr, 1 - direct);
+  const diffuseNmgySr = scale(result.value.diffuseNmgySr, 1 - direct);
+  return succeeded({ opticalDepth, fogDepthM: column.fogDepthM, firstNmgySr, diffuseNmgySr, transmission: direct, totalTransmission: down,
     downNmgy, directNmgy, shadows, samples: samples + 1, scatteredNmgySr: scale(sourceNmgySr, 1 - direct),
     sun: incident.sun, skyNmgy: incident.skyNmgy, beams: [incident, ...incident.others ?? []].map(
       ({ sun, directNmgy, shadow }) => ({ sun, directNmgy, shadow })), echoes: incident.echoes, surfaceReflection: column.surfaceReflection });

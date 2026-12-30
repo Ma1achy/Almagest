@@ -54,7 +54,9 @@ export function runDrive(motor: Motor, workW: number, servicesW: number) {
 }
 
 // source: parallel drives at equal fractions of their respective rated shaft and auxiliary capacities.
-export function operatingLosses(parts: readonly Fitting[], needs: Slots, gives: Slots, accountedW: number) {
+export function operatingLosses(
+  parts: readonly Fitting[], needs: Slots, gives: Slots, accountedW: number,
+): Result<{ readonly heatW: number; readonly thermalisedW: number }, { readonly kind: 'invalid-fitting'; readonly part: string; readonly why: string }> {
   const fraction = (loadW: number, ratingW: number) => ratingW > 0 ? Math.min(1, loadW / ratingW) : 0;
   const shaft = fraction(needs.shaftW ?? 0, gives.shaftW ?? 0);
   const power = fraction(needs.powerW ?? 0, gives.powerW ?? 0);

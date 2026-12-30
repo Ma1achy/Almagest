@@ -24,22 +24,88 @@ const WALK = { n: 32, from: 8, to: 1 };
  * Places for stars in a cloud, best first: drawn without putting back, each with chance n^1.5 (a constant share of the gas per
  * free-fall time, Krumholz & McKee 2005 [R], as birthplace.ts), from points spread evenly in the bound ball.
  */
-export function starPlaces(cloud: Gather, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number) {
-  const out: { at: V3; order: number }[] = [];
-  for (let i = 0; i < PLACES; i++) {
-    const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
-    const at: V3 = [cloud.at[0] + r * s * Math.cos(f), cloud.at[1] + r * s * Math.sin(f), cloud.at[2] + r * z];
-    out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, width * pc) ** 1.5) });
+export function starPlaces(
+  cloud: Gather,
+  seed: number,
+  key: number,
+  pc: number,
+  width: number,
+  n: (p: V3, width: number, minNeeded?: number) => number,
+  need = PLACES,
+) {
+  const limit = Math.min(PLACES, need);
+  if (limit <= 0) return [];
+  const widthPc = width * pc;
+  if (limit >= PLACES) {
+    const out: { at: V3; order: number }[] = [];
+    for (let i = 0; i < PLACES; i++) {
+      const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
+      const at: V3 = [cloud.at[0] + r * s * Math.cos(f), cloud.at[1] + r * s * Math.sin(f), cloud.at[2] + r * z];
+      out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, widthPc) ** 1.5) });
+    }
+    return out.sort((a, b) => b.order - a.order).map(o => o.at);
   }
-  return out.sort((a, b) => b.order - a.order).map(o => o.at);
+  const xs = new Float64Array(PLACES);
+  const ys = new Float64Array(PLACES);
+  const zs = new Float64Array(PLACES);
+  const logUs = new Float64Array(PLACES);
+  const orderIdx = new Int32Array(PLACES);
+  const cx = cloud.at[0], cy = cloud.at[1], cz = cloud.at[2];
+  for (let i = 0; i < PLACES; i++) {
+    const z = 2 * random(seed, key, 4 * i) - 1;
+    const f = 2 * Math.PI * random(seed, key, 4 * i + 1);
+    const s = Math.sqrt(1 - z * z);
+    const r = cloud.radius * Math.cbrt(random(seed, key, 4 * i + 2)) * pc;
+    xs[i] = cx + r * s * Math.cos(f);
+    ys[i] = cy + r * s * Math.sin(f);
+    zs[i] = cz + r * z;
+    logUs[i] = Math.log(Math.max(1e-300, random(seed, key, 4 * i + 3)));
+    orderIdx[i] = i;
+  }
+  orderIdx.sort((a, b) => logUs[b]! - logUs[a]! || a - b);
+  const top: { at: V3; order: number; index: number }[] = [];
+  const probe: V3 = [0, 0, 0];
+  for (let k = 0; k < PLACES; k++) {
+    const index = orderIdx[k]!;
+    const logU = logUs[index]!;
+    const threshold = top.length === limit ? top[limit - 1]!.order : -Infinity;
+    const minNeeded = threshold < 0 && logU < 0 ? (logU / threshold) ** (2 / 3) : 0;
+    probe[0] = xs[index]!; probe[1] = ys[index]!; probe[2] = zs[index]!;
+    const density = n(probe, widthPc, minNeeded);
+    if (minNeeded > 0 && density === 0) continue;
+    const order = logU / Math.max(1e-30, density ** 1.5);
+    if (top.length === limit && (order < threshold || (order === threshold && index > top[limit - 1]!.index))) continue;
+    let pos = top.length;
+    while (pos > 0 && (order > top[pos - 1]!.order || (order === top[pos - 1]!.order && index < top[pos - 1]!.index))) pos--;
+    const entry = { at: [probe[0], probe[1], probe[2]] as V3, order, index };
+    if (top.length < limit) top.splice(pos, 0, entry);
+    else if (pos < limit) { top.splice(pos, 0, entry); top.pop(); }
+  }
+  return top.map(o => o.at);
 }
-export function settle(at: V3, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number): { at: V3; n: number } {
-  let best = at, was = n(at, width * pc);
+export function settle(
+  at: V3,
+  seed: number,
+  key: number,
+  pc: number,
+  width: number,
+  n: (p: V3, width: number, minNeeded?: number) => number,
+): { at: V3; n: number } {
+  const widthPc = width * pc;
+  let best = at, was = n(at, widthPc, 0);
+  const probe: V3 = [0, 0, 0];
   for (let i = 0; i < WALK.n; i++) {
-    const u = (a: number) => random(seed, key, 600 + 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z);
-    const r = WALK.from * (WALK.to / WALK.from) ** (i / (WALK.n - 1)) * 2 * u(2) * pc;
-    const p: V3 = [best[0] + r * s * Math.cos(f), best[1] + r * s * Math.sin(f), best[2] + r * z], now = n(p, width * pc);
-    if (u(3) * was ** 1.5 < now ** 1.5) { best = p; was = now; }
+    const z = 2 * random(seed, key, 600 + 4 * i) - 1;
+    const f = 2 * Math.PI * random(seed, key, 600 + 4 * i + 1);
+    const s = Math.sqrt(1 - z * z);
+    const r = WALK.from * (WALK.to / WALK.from) ** (i / (WALK.n - 1)) * 2 * random(seed, key, 600 + 4 * i + 2) * pc;
+    const u3 = random(seed, key, 600 + 4 * i + 3);
+    probe[0] = best[0] + r * s * Math.cos(f);
+    probe[1] = best[1] + r * s * Math.sin(f);
+    probe[2] = best[2] + r * z;
+    const minNeeded = was > 0 && u3 > 0 ? was * (u3 ** (2 / 3)) : 0;
+    const now = n(probe, widthPc, minNeeded);
+    if (u3 * was ** 1.5 < now ** 1.5) { best = [probe[0], probe[1], probe[2]]; was = now; }
   }
   return { at: best, n: was };
 }

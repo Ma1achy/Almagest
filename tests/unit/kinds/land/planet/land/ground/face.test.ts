@@ -1,3 +1,4 @@
+import { pageLand, addressedLand, addressedMaker } from '../../../../../../../src/kinds/land/planet/land/page/addressed';
 import { groundFootprint } from '../../../../../../../src/kinds/land/planet/land/ground/footprint';
 import { expect, it } from 'vitest';
 import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
@@ -120,6 +121,25 @@ it('offers the roof over a cut bank to things without opening an unfinished grou
   expect(thingGround.ground.land!.passages).toContainEqual(expect.objectContaining({ kind: 'cave' }));
   expect(thingGround.scene.spheres[0]!.land).toBe(thingGround.ground.land);
   expect(land!.passages).toBeUndefined();
+  const first = thingGround.ground.land!.passages![0]!;
+  expect(pageLand(answer.value, () => false)).toEqual(succeeded(land));
+  const finished = pageLand(answer.value, passage => passage.seed === first.seed);
+  if (!finished.ok) expect.fail(finished.error.kind);
+  expect(finished.value.passages).toEqual([first]);
+  const take = (async () => succeeded({ of: async (asked: { address: string; moment: bigint }) => {
+    expect(asked).toEqual({ address: address + '>ground 0/16/32768/32768', moment: 92n });
+    return answer;
+  } })) as Take;
+  const delivered = await addressedLand({ asked: { address, moment: 92n }, take, roofReady: () => false }, { face: 0, level, i, j: i });
+  expect(delivered).toEqual(succeeded({ land, radiusM }));
+  const maker = addressedMaker({ asked: { address, moment: 92n }, take, roofReady: (_, p) => p.seed === first.seed }, {
+    stop() {}, ask(job, done) { done(job.land, 0); },
+  });
+  const sent = await new Promise((done, refuse) => {
+    maker.ask({ land: surface.land as typeof finished.value, radiusM, face: 0, level, i, j: i }, done, refuse);
+  });
+  expect(sent).toEqual(finished.value);
+  maker.stop();
 });
 
 it('reports the wind-shaped sand resolved by the surface and leaves it out of still air', async () => {
@@ -139,4 +159,11 @@ it('reports the wind-shaped sand resolved by the surface and leaves it out of st
   };
   expect(await sample(10)).toContain('sand ripples');
   expect(await sample(0)).not.toContain('sand ripples');
+});
+
+it('includes the containing district even on an exact dyadic corner at every latitude', () => {
+  for (let i = 0; i < 256; i++) {
+    const d = direction(i % 6, (i % 17 - 8) / 9, (i % 23 - 11) / 12);
+    expect(groundFootprint(radiusM, d, 0, 512).length).toBeGreaterThan(0);
+  }
 });

@@ -28,6 +28,8 @@ export function through(medium: Medium, lengthM: number): Passage {
 
 export interface LitSample {
   readonly sourceNmgySr: Vector3;
+  readonly firstNmgySr: Vector3;
+  readonly diffuseNmgySr: Vector3;
   readonly downNmgy: Vector3;
   readonly directNmgy: Vector3;
 }
@@ -48,13 +50,18 @@ export function scatter(medium: Medium, ray: Vector3, up: Vector3, light: Incide
   }
   illuminate(light, shadows[0]!);
   light.others?.forEach((beam, i) => illuminate(beam, shadows[i + 1]!));
+  const diffuseNmgySr = diffuseReturns(above, below, downNmgy, directNmgy, groundNmgy);
+  const sourceNmgySr = each(i => first[i]! + diffuseNmgySr[i]! + (internalNmgySr?.[i] ?? 0));
+  return { sourceNmgySr, firstNmgySr: first, diffuseNmgySr, downNmgy, directNmgy };
+}
+
+function diffuseReturns(above: Passage, below: Passage, downNmgy: Vector3, directNmgy: Vector3, groundNmgy?: Vector3): Vector3 {
   // source: adding method for conservative slabs. Sum all returns between the upper and lower halves, then take the mean of both diffuse hemispheres.
   const lower = 1 - below.down, upper = 1 - above.down;
-  const sourceNmgySr = each(i => {
+  return each(i => {
     const bounce = groundNmgy ? groundNmgy[i]! * below.down : 0;
     const upward = (lower * downNmgy[i]! + bounce) / (1 - lower * upper);
     const diffuse = downNmgy[i]! - directNmgy[i]! + upper * upward;
-    return first[i]! + (diffuse + upward) / (2 * Math.PI) + (internalNmgySr?.[i] ?? 0);
+    return (diffuse + upward) / (2 * Math.PI);
   });
-  return { sourceNmgySr, downNmgy, directNmgy };
 }

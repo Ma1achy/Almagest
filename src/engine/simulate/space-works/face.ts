@@ -5,9 +5,10 @@ import type { PeopleHere } from '../../../makers/built/space-works/levels';
 import { evaluateSystemSpaceWorks } from '../../../makers/built/space-works/levels';
 import type { Works } from '../../../makers/built/space-works/gives';
 import { worksLight } from '../../../makers/built/space-works/light';
+import { terminalsOf } from '../../../makers/built/space-works/terminals';
 import { atPlace } from '../../run/fields/addressed';
 
-import { worksFlight } from './flight';
+import { flightsOf } from './flight';
 
 export async function openWorks(take: Take, { how }: UniverseAsked): Promise<Face<Works>> {
   return { async of(asked: PlaceAsked): Promise<Answer<Works>> {
@@ -33,8 +34,7 @@ export async function openWorks(take: Take, { how }: UniverseAsked): Promise<Fac
     }
     if (here.length && !system.spec.elements) return failed({ kind: 'part-not-in-yet', what: 'the system element inventory for space works' });
     const works = evaluateSystemSpaceWorks(system, address, asked.moment, here, how.imagined > 0);
-    return succeeded<Works>({ ...works, system, light: worksLight(system, works),
-      ship: need => worksFlight(take, system, address, asked.moment, here, how.imagined > 0, need),
-    });
+    return succeeded<Works>({ ...works, system, light: worksLight(system, works), terminals: terminalsOf(works),
+      ...flightsOf(take, system, address, asked.moment, here, how.imagined > 0) });
   } };
 }

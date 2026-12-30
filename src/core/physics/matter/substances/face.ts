@@ -90,3 +90,18 @@ function substanceOf(seed: StuffSeed): Substance {
   };
 }
 export const STUFF_SUBSTANCES: readonly Substance[] = SEEDS.map(substanceOf);
+
+export function structureOf(name: string) {
+  const found = stuffById(name);
+  if (!found.ok) return broken('Include the parent substance ' + name);
+  return found.value.structure;
+}
+
+export function grainSize(name: string) {
+  const size = structureOf(name).grainM;
+  return size.known ? size.value : undefined;
+}
+
+export function grainM(name: string) {
+  return grainSize(name) ?? broken('Give the grain size of ' + name + ' in metres');
+}

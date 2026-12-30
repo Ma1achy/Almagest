@@ -1,6 +1,7 @@
 import type { Vector3 as Triple } from '../../math/vec';
 // source: cloud/compact-look-4 (compact-objects/binary.py)
 import * as det from '../../math/det';
+import { gravityM3KgS2 as G } from './period';
 export type Vector3 = Triple;
 /** Radius of the giver's lobe over the distance (Eggleton 1983). */
 export const lobe = (q: number) => { const c = det.cbrt(q); return .49 * c * c / (.6 * c * c + det.log(1 + c)); };
@@ -26,4 +27,10 @@ export const hillFraction = (massRatio: number, eccentricity = 0): number =>
 // source: Chandrasekhar 1969, fluid Roche limit. Rigid body from differential gravity 2GM R/d³.
 export function rocheLimitM(hostRadiusM: number, densityRatio: number, response: 'fluid' | 'rigid'): number {
   return hostRadiusM * (response === 'fluid' ? 2.456 * det.cbrt(densityRatio) : det.cbrt(2 * densityRatio));
+}
+
+// source: a body holds while its cohesion S and its own pull c G rho^2 r^2 beat the tide rho G M r^2 / d^3; c makes S = 0 give the fluid Roche limit
+export function cohesiveLimitM(hostRadiusM: number, hostKgM3: number, bodyKgM3: number, bodyRadiusM: number, cohesionPa: number): number {
+  const c = 4 * Math.PI / (3 * det.whole(2.456, 3)), own = c * G * det.whole(bodyKgM3 * bodyRadiusM, 2);
+  return rocheLimitM(hostRadiusM, hostKgM3 / bodyKgM3, 'fluid') / det.cbrt(1 + cohesionPa / own);
 }

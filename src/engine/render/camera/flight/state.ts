@@ -1,10 +1,12 @@
 import { turnWithGround } from './ground-axes';
+import type { GlassSetting } from './lens/glass';
+import type { LensLock } from './lens/lock';
 import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mat3ToQuat, quatSlerp, quatToRowMajorCam } from '../../../../core/physics/frames/rotation';
 import { broken } from '../../../../core/result';
 import { CAMERA } from './defaults';
 import { above, onGround } from '../../../simulate/solid/ground/contact';
-import { positionAt, convert, sameFrame, separationPc, settle, type FramePosition } from '../../../../core/physics/frames/coordinates';
+import { positionAt, commonFrame, convert, convertVector, sameFrame, separationPc, settle, type FramePosition } from '../../../../core/physics/frames/coordinates';
 
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';
@@ -25,6 +27,8 @@ export interface CameraState {
   sensorShortMm?: number;
   orbitDistance?: number;
   aim?: [number, number, number];
+  lock?: LensLock;
+  glass?: GlassSetting;
   ownFraming?: { was: number; digital: number; set: number };
   digitalZoom?: number;
   filmFocalMm?: number;
@@ -217,7 +221,10 @@ export function cameraAhead(prev: CameraState, cam: CameraState, k: number): Cam
 
 export function cameraViewKey(cam: CameraState) {
   return [cam.width,cam.height,...cameraRotationMatrix(cam),...cameraEye(cam),cameraFocalPx(cam),
-    cam.nearClip,cam.baseScale256,...(cam.place ? [cam.place.at.frame.id,...cam.place.at.offset] : [])].join('/');
+    cam.nearClip,cam.baseScale256,
+    ...(cam.place ? [cam.place.at.frame.id,...cam.place.at.offset] : []),
+    ...(cam.lock ? ['lock',cam.lock.target.frame.id,...cam.lock.target.cell,...cam.lock.target.offset,...cam.lock.panRad] : []),
+    ...(cam.glass ? ['glass',cam.glass.preset,cam.glass.apertureM ?? '',cam.glass.seeingArcsec ?? '',cam.glass.wavelengthUm ?? ''] : [])].join('/');
 }
 
 export function cameraScalePx(cam: CameraState): number {
@@ -283,15 +290,33 @@ export function cameraFrame(cam: CameraState) {
   return {eye,origin,shift,axial};
 }
 
-export function aimCamera(cam: CameraState, at: [number, number, number]): void {
-  const eye = cameraEye(cam), r = cameraRotationMatrix(cam), d = Math.hypot(...at.map((x,i)=>x-eye[i]!));
-  if (!(d > 0)) return;
-  const b = at.map((x,i)=>(eye[i]!-x)/d), dot = r[3]!*b[0]!+r[4]!*b[1]!+r[5]!*b[2]!;
-  let u = [0,1,2].map(i=>r[3+i]!-dot*b[i]!), n = Math.hypot(...u);
-  if (n < 1e-6) { const q = r[0]!*b[0]!+r[1]!*b[1]!+r[2]!*b[2]!; u = [0,1,2].map(i=>r[i]!-q*b[i]!); n = Math.hypot(...u); }
-  u = u.map(x=>x/n);
-  const x = [u[1]!*b[2]!-u[2]!*b[1]!, u[2]!*b[0]!-u[0]!*b[2]!, u[0]!*b[1]!-u[1]!*b[0]!];
+export function orientAlongBack(cam: CameraState, backScene: readonly [number, number, number]): void {
+  const bNorm = Math.hypot(backScene[0], backScene[1], backScene[2]);
+  if (!(bNorm > 0)) return;
+  const b = [backScene[0] / bNorm, backScene[1] / bNorm, backScene[2] / bNorm] as const;
+  const r = cameraRotationMatrix(cam);
+  const dot = r[3]! * b[0] + r[4]! * b[1] + r[5]! * b[2];
+  let u = [0, 1, 2].map(i => r[3 + i]! - dot * b[i]!), n = Math.hypot(...u);
+  if (n < 1e-6) {
+    const q = r[0]! * b[0] + r[1]! * b[1] + r[2]! * b[2];
+    u = [0, 1, 2].map(i => r[i]! - q * b[i]!);
+    n = Math.hypot(...u);
+  }
+  if (n < 1e-6) {
+    const fallback = Math.abs(b[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const q = fallback[0]! * b[0] + fallback[1]! * b[1] + fallback[2]! * b[2];
+    u = [0, 1, 2].map(i => fallback[i]! - q * b[i]!);
+    n = Math.hypot(...u);
+  }
+  u = u.map(x => x / n);
+  const x = [u[1]! * b[2] - u[2]! * b[1], u[2]! * b[0] - u[0]! * b[2], u[0]! * b[1] - u[1]! * b[0]];
   cam.flyQuat = mat3ToQuat([...x, ...u, ...b]);
+}
+
+export function aimCamera(cam: CameraState, at: [number, number, number]): void {
+  const eye = cameraEye(cam), d = Math.hypot(...at.map((x, i) => x - eye[i]!));
+  if (!(d > 0)) return;
+  orientAlongBack(cam, [(eye[0] - at[0]) / d, (eye[1] - at[1]) / d, (eye[2] - at[2]) / d]);
   cam.aim = [...at];
 }
 
@@ -316,11 +341,33 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
 export function ride(cam: CameraState, frames: FlightFrames): void {
   if (cam.mode !== 'fly' || !cam.place) return;
   const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
-  if (!now || now === p.frame) return;
-  turnWithGround(cam, () => cameraRotationMatrix(cam), p.frame, now, frames.scene);
+  if (!now || now === p.frame) {
+    if (cam.lock) retargetLock(cam, p, frames);
+    return;
+  }
   const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
+  if (cam.lock) {
+    retargetLock(cam, to, frames);
+    return;
+  }
+  turnWithGround(cam, () => cameraRotationMatrix(cam), p.frame, now, frames.scene);
+}
+
+function retargetLock(cam: CameraState, eyePlace: FramePosition, frames: FlightFrames): void {
+  const lock = cam.lock;
+  if (!lock) return;
+  const fresh = frames.known.find(f => sameFrame(f, lock.target.frame));
+  const target: FramePosition = fresh && fresh !== lock.target.frame ? { ...lock.target, frame: fresh } : lock.target;
+  const deltaPc = separationPc(eyePlace, target);
+  const distancePc = Math.hypot(...deltaPc);
+  if (!(distancePc > 0 && Number.isFinite(distancePc))) return;
+  const common = commonFrame(eyePlace.frame, target.frame);
+  const backCommon: [number, number, number] = [-deltaPc[0] / distancePc, -deltaPc[1] / distancePc, -deltaPc[2] / distancePc];
+  orientAlongBack(cam, convertVector(backCommon, common, frames.scene));
+  cam.aim = [...convert(target, frames.scene).offset];
+  cam.lock = { ...lock, target };
 }
 
 export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && /\/ground(\/|$)/.test(cam.place?.at.frame.id ?? '');

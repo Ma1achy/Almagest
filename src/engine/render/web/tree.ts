@@ -2,13 +2,12 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { type MomentCell, type Moments, subMomentsOf, emptyMoments, addGalaxyMoment, addMoments } from '../../simulate/web/moments';
 import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { COARSEST } from '../../../universe/address/field';
-import { EMERGE_SHAPE_BIT } from '../../run/level/growth';
 import { CellMarks, DIRECT_LEAF_MAX, MARK_STRIDE, membersOf, type BuiltMarks } from './cell-marks';
 import { starsWithinM } from '../level/galaxies';
 import { WebEntries, mpcToMetres, tileKey30 } from '../../simulate/web/entries';
 
-// source: 16 most massive haloes kept individually per cell; cells of <= 24 galaxies draw directly without 64-subcell summaries
-const TOP_MASSIVE = 16;
+// source: 16 brightest real members kept at their exact places per cell (slot 0 holds heaviest halo for opensM); cells of <= 24 draw directly
+const TOP_SHOWN = 16;
 export const STANDS_SLOT = 2 ** 30;
 
 export interface WebNode extends MomentCell {
@@ -33,7 +32,6 @@ export interface WebNode extends MomentCell {
   closedCell?: WebCell;
   openCell?: WebCell;
   closedChildren?: WebCell[];
-  subPlaces?: Float64Array;
   topSet?: Set<number>;
   members?: Int32Array;
 }
@@ -52,7 +50,7 @@ const ANEW_MARKS = 4_000_000;
 interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number; drawn: number; rows: Map<number, Uint32Array> }
 
 export class WebTree extends WebEntries<WebNode> {
-  private readonly marks = new CellMarks(this, this.writeGrowth.bind(this));
+  private readonly marks = new CellMarks(this);
   private epoch = 0;
   visStamp = new Int32Array(0);
   visState = new Int8Array(0);
@@ -179,11 +177,16 @@ export class WebTree extends WebEntries<WebNode> {
     }
   }
 
-  private heaviest(top: Int32Array, length: number, g: number) {
-    const mass = this.haloMassSun[g]!;
-    if (length === TOP_MASSIVE && !(mass > this.haloMassSun[top[length - 1]!]!)) return length;
-    let pos = length < TOP_MASSIVE ? length++ : TOP_MASSIVE - 1;
-    while (pos > 0 && mass > this.haloMassSun[top[pos - 1]!]!) {
+  private brighter(a: number, b: number) {
+    const la = this.lightSun[a]!, lb = this.lightSun[b]!;
+    return la !== lb ? la > lb : this.haloMassSun[a]! > this.haloMassSun[b]!;
+  }
+
+  private keepBrightest(top: Int32Array, length: number, g: number) {
+    for (let i = 0; i < length; i++) if (top[i] === g) return length;
+    if (length === TOP_SHOWN && !this.brighter(g, top[length - 1]!)) return length;
+    let pos = length < TOP_SHOWN ? length++ : TOP_SHOWN - 1;
+    while (pos > 0 && this.brighter(g, top[pos - 1]!)) {
       top[pos] = top[pos - 1]!;
       pos--;
     }
@@ -191,15 +194,33 @@ export class WebTree extends WebEntries<WebNode> {
     return length;
   }
 
+  private finalizeTop(topBuf: Int32Array, topLen: number, heaviestHalo: number): Int32Array {
+    if (heaviestHalo < 0 || !topLen) return topBuf.slice(0, topLen);
+    let idx = -1;
+    for (let i = 0; i < topLen; i++) if (topBuf[i] === heaviestHalo) { idx = i; break; }
+    if (idx < 0) {
+      const len = Math.min(TOP_SHOWN, topLen + 1);
+      const out = new Int32Array(len);
+      out[0] = heaviestHalo;
+      out.set(topBuf.subarray(0, len - 1), 1);
+      return out;
+    }
+    if (idx > 0) {
+      for (let i = idx; i > 0; i--) topBuf[i] = topBuf[i - 1]!;
+      topBuf[0] = heaviestHalo;
+    }
+    return topBuf.slice(0, topLen);
+  }
+
   private buildLeaf(k: number): WebNode | undefined {
     const leaf = this.leaves.get(k);
     if (!leaf) return;
-    const { xMpc, yMpc, zMpc, lightSun, form, sub12, delivery } = this;
+    const { xMpc, yMpc, zMpc, lightSun, form, sub12, delivery, haloMassSun } = this;
     let loX = Infinity, loY = Infinity, loZ = Infinity;
     let hiX = -Infinity, hiY = -Infinity, hiZ = -Infinity;
     let firstDel = Infinity, lastDel = -1;
-    const topBuf = new Int32Array(TOP_MASSIVE);
-    let topLen = 0;
+    const topBuf = new Int32Array(TOP_SHOWN);
+    let topLen = 0, heaviestHalo = -1, maxHalo = -1;
     const moments = emptyMoments();
     const sub64 = leaf.members.length > DIRECT_LEAF_MAX ? new Array<Moments | undefined>(64) : undefined;
     const octants = new Array<Moments | undefined>(8);
@@ -217,9 +238,11 @@ export class WebTree extends WebEntries<WebNode> {
       if (sub64) addGalaxyMoment(sub64[s64] ??= emptyMoments(), x, y, z, light, f);
       const oct = (((s64 >> 5) & 1) << 2) | (((s64 >> 3) & 1) << 1) | ((s64 >> 1) & 1);
       addGalaxyMoment(octants[oct] ??= emptyMoments(), x, y, z, light, f);
-      topLen = this.heaviest(topBuf, topLen, g);
+      if (haloMassSun[g]! > maxHalo) { maxHalo = haloMassSun[g]!; heaviestHalo = g; }
+      topLen = this.keepBrightest(topBuf, topLen, g);
     }
-    const node = this.node(DEEPEST, k, leaf.cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, [], topBuf.slice(0, topLen));
+    const top = this.finalizeTop(topBuf, topLen, heaviestHalo);
+    const node = this.node(DEEPEST, k, leaf.cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, [], top);
     node.reachMpc = leaf.members.reduce((most, g) => Math.max(most, starsWithinM(this.haloMassSun[g]!)), 0) / mpcToMetres(1);
     node.own = leaf.members;
     node.octants = octants;
@@ -239,8 +262,8 @@ export class WebTree extends WebEntries<WebNode> {
     let hiX = -Infinity, hiY = -Infinity, hiZ = -Infinity;
     let firstDel = Infinity, lastDel = -1;
     const moments = emptyMoments();
-    const topBuf = new Int32Array(TOP_MASSIVE);
-    let topLen = 0;
+    const topBuf = new Int32Array(TOP_SHOWN);
+    let topLen = 0, heaviestHalo = -1, maxHalo = -1;
     for (const c of children) {
       if (c.loX < loX) loX = c.loX; if (c.hiX > hiX) hiX = c.hiX;
       if (c.loY < loY) loY = c.loY; if (c.hiY > hiY) hiY = c.hiY;
@@ -248,9 +271,14 @@ export class WebTree extends WebEntries<WebNode> {
       if (c.firstDelivery < firstDel) firstDel = c.firstDelivery;
       if (c.lastDelivery > lastDel) lastDel = c.lastDelivery;
       addMoments(moments, c.moments);
-      for (let j = 0; j < c.top.length; j++) topLen = this.heaviest(topBuf, topLen, c.top[j]!);
+      if (c.top.length && this.haloMassSun[c.top[0]!]! > maxHalo) {
+        maxHalo = this.haloMassSun[c.top[0]!]!;
+        heaviestHalo = c.top[0]!;
+      }
+      for (let j = 0; j < c.top.length; j++) topLen = this.keepBrightest(topBuf, topLen, c.top[j]!);
     }
-    const node = this.node(level, k, cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, children, topBuf.slice(0, topLen));
+    const top = this.finalizeTop(topBuf, topLen, heaviestHalo);
+    const node = this.node(level, k, cell, [loX, loY, loZ], [hiX, hiY, hiZ], firstDel, lastDel, moments, children, top);
     for (const c of children) {
       c.parent = node;
       node.reachMpc = Math.max(node.reachMpc, c.reachMpc);
@@ -337,7 +365,7 @@ export class WebTree extends WebEntries<WebNode> {
     const { node, resolved } = cell;
     let built = resolved ? node.openMarks : node.closedMarks;
     if (!built) {
-      built = resolved ? (node.openMarks = this.marks.buildDirectMarks(node, spaceIndex, true))
+      built = resolved ? (node.openMarks = this.marks.buildDirectMarks(node, spaceIndex))
         : this.marks.buildClosedMarks(node, spaceIndex);
     } else if (built.spaceIndex !== spaceIndex) {
       const words = built.words.slice();
@@ -348,7 +376,7 @@ export class WebTree extends WebEntries<WebNode> {
     return built;
   }
 
-  drawnSample(chosen: readonly WebCell[], eyeMpc: Vec3, focalPx: number) {
+  drawnSample(chosen: readonly WebCell[], _eyeMpc: Vec3, _focalPx: number) {
     let totalMarks = 0;
     for (const cell of chosen) totalMarks += this.marksFor(cell, 0).markCount;
     const pointsMpc = new Float64Array(3 * totalMarks);
@@ -360,23 +388,12 @@ export class WebTree extends WebEntries<WebNode> {
       const built = this.marksFor(cell, 0);
       totalLight += built.summedLightSun;
       const floats = new Float32Array(built.words.buffer, built.words.byteOffset, built.words.length);
-      const { words, counts, markCount } = built;
+      const { counts, markCount } = built;
       for (let i = 0; i < markCount; i++, cursor++) {
         const at = i * MARK_STRIDE;
-        let x = floats[at]!, y = floats[at + 1]!, z = floats[at + 2]!;
-        if ((words[at + 10]! & EMERGE_SHAPE_BIT) !== 0) {
-          const dxMpc = x * scaleMpc - eyeMpc[0], dyMpc = y * scaleMpc - eyeMpc[1], dzMpc = z * scaleMpc - eyeMpc[2];
-          const distM = Math.max(1e-3, mpcToMetres(Math.hypot(dxMpc, dyMpc, dzMpc)));
-          const emerge = Math.max(0, Math.min(1, floats[at + 11]! * focalPx / distM - 1));
-          const stay = 1 - emerge;
-          x += stay * floats[at + 4]!;
-          y += stay * floats[at + 5]!;
-          z += stay * floats[at + 6]!;
-        } else {
-          x += floats[at + 4]!;
-          y += floats[at + 5]!;
-          z += floats[at + 6]!;
-        }
+        const x = floats[at]! + floats[at + 4]!;
+        const y = floats[at + 1]! + floats[at + 5]!;
+        const z = floats[at + 2]! + floats[at + 6]!;
         pointsMpc[3 * cursor] = ox + x * scaleMpc;
         pointsMpc[3 * cursor + 1] = oy + y * scaleMpc;
         pointsMpc[3 * cursor + 2] = oz + z * scaleMpc;

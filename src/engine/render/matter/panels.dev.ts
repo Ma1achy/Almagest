@@ -1,7 +1,7 @@
-import { studies } from './studies.dev';
+import { study, studies } from './studies.dev';
 import { fragments, sections } from '../../simulate/matter/sections';
 import { FINISHES } from '../../simulate/matter/finishes';
-import { groundRows } from './surface/ground';
+import { groundRows } from './surface/ground-rows';
 import { KINDS, type KindOfMatter } from '../../simulate/matter/kinds';
 import { materialRow, type MaterialRow } from '../../../core/physics/matter/types';
 
@@ -104,3 +104,11 @@ SHEETS.coast = {
   panels: (['shingle', 'gravel', 'seabed sand', 'soil'] as const).flatMap(k =>
     [.1, 1, 8, 60].map(widthM => of(k, { terrain: true, widthM, at: [-widthM / 2, -widthM / 2], label: k + ', ' + widthM + ' m' }))),
 };
+
+const beach = [
+  ...SHEETS.pebbles.panels.filter(panel => !panel.wet).map(panel => ({ ...panel, label: panel.label.replace(' dry', '') })),
+  ...(['seabed sand', 'soil', 'gravel', 'shingle'] as const).map(k => of(k)),
+];
+const beachWidthsM = [.03, .1, 1, 8, 60];
+SHEETS.details = { ...study(beach, beachWidthsM), px: 256 };
+SHEETS.cuts = { ...study(beach, beachWidthsM, true), px: 256 };

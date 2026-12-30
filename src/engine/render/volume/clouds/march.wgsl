@@ -55,7 +55,8 @@ fn planeAt(brick: Brick, start: u32, point: vec3f) -> vec4f {
   return mix(mix(density[a + lo.x], density[a + hi.x], f.x), mix(density[b + lo.x], density[b + hi.x], f.x), f.y);
 }
 
-fn cloudAt(brick: Brick, layer: Layer, point: vec3f, heightM: f32) -> vec4f {
+struct CloudRead { value: vec4f, reads: u32 }
+fn readCloud(brick: Brick, layer: Layer, point: vec3f, heightM: f32) -> CloudRead {
   let position = (heightM - layer.baseM) * layer.levels / (layer.topM - layer.baseM) - 0.5;
   let z = clamp(position, 0.0, layer.levels - 1.0);
   let stride = u32(brick.side * brick.side);
@@ -63,19 +64,23 @@ fn cloudAt(brick: Brick, layer: Layer, point: vec3f, heightM: f32) -> vec4f {
   let low = planeAt(brick, base, point);
   if (position < 0.0 && layer.belowM > 0.0) {
     let weight = -position * 2.0 * layer.thicknessM / (layer.thicknessM + layer.belowM);
-    return mix(low, planeAt(brick, base - stride, point), weight);
+    return CloudRead(mix(low, planeAt(brick, base - stride, point), weight), 8u);
   }
   if (position > z && layer.aboveM > 0.0) {
     let weight = (position - z) * 2.0 * layer.thicknessM / (layer.thicknessM + layer.aboveM);
-    return mix(low, planeAt(brick, base + stride, point), weight);
+    return CloudRead(mix(low, planeAt(brick, base + stride, point), weight), 8u);
   }
-  if (fract(z) == 0.0) { return low; }
-  return mix(low, planeAt(brick, base + stride, point), fract(z));
+  if (fract(z) == 0.0) { return CloudRead(low, 4u); }
+  return CloudRead(mix(low, planeAt(brick, base + stride, point), fract(z)), 8u);
 }
 
-struct CloudRay { light: vec3f, transmission: f32, firstM: f32, samples: u32 }
+fn cloudAt(brick: Brick, layer: Layer, point: vec3f, heightM: f32) -> vec4f {
+  return readCloud(brick, layer, point, heightM).value;
+}
+
+struct CloudRay { light: vec3f, transmission: f32, firstM: f32, samples: u32, reads: u32 }
 fn cloudRay(brick: Brick, ray: vec3f) -> CloudRay {
-  var result = CloudRay(vec3f(0), 1.0, 0.0, 0u);
+  var result = CloudRay(vec3f(0), 1.0, 0.0, 0u, 0u);
   var startM = 0.0;
   var endM = length(brick.leastM) + sqrt(3.0) * brick.edgeM;
   for (var i = 0u; i < 3u; i++) {
@@ -116,7 +121,9 @@ fn cloudRay(brick: Brick, ray: vec3f) -> CloudRay {
         let radiusM = brick.surfaceM + brick.heightM;
         let delta = distanceM * (distanceM + 2.0 * projectionM);
         let heightM = brick.heightM + delta / (radiusM + sqrt(max(0.0, radiusM * radiusM + delta)));
-        let voxel = cloudAt(brick, layer, point, heightM);
+        let sample = readCloud(brick, layer, point, heightM);
+        let voxel = sample.value;
+        result.reads += sample.reads;
         result.samples += 1u;
         if (voxel.w <= 0.0) { continue; }
         if (result.transmission == 1.0) { result.firstM = a + f32(n) * stepM; }
@@ -130,6 +137,7 @@ fn cloudRay(brick: Brick, ray: vec3f) -> CloudRay {
   if (brick.groundPass < 1.0 && lands && ground.x > startM && ground.x <= endM) {
     if (result.transmission == 1.0) { result.firstM = ground.x; }
     let point = (ray * ground.x - brick.leastM) / brick.edgeM;
+    result.reads += 4u;
     result.transmission *= planeAt(brick, brick.groundStart, point).w;
   }
   return result;

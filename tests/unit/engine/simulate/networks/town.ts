@@ -14,6 +14,9 @@ import { EARTH_GIVES } from '../../../makers/built/settlements/civilisation-worl
 import { buildTownInfrastructure } from '../../../../../src/makers/built/networks';
 import { sunlikeSystem } from '../../../makers/built/space-works/home';
 import { evaluateSystemSpaceWorks } from '../../../../../src/makers/built/space-works';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import { HOME } from '../../../../../src/universe/address/home';
+import { keyOf } from '../../../../../src/universe/catalogue';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 
 export const ground = plainGround();
@@ -42,8 +45,10 @@ export function townOf(record: WorldPeopleRecord, years: number, grid = buildReg
   return buildTownInfrastructure(buildTownAt(site, grid, record, snap), site, grid, record.causes, record, snap, [1, 0, 0]);
 }
 
+export const networkStar = (rank: number) => placeKey({ galaxy: keyOf(HOME), star: [0, 0, 0, 0, rank] });
+
 const { system, home } = sunlikeSystem(309);
 export function spaceFor(record: WorldPeopleRecord, moment: bigint) {
-  const works = evaluateSystemSpaceWorks(system, 'u:101/g:0/s:7', moment, [{ body: home, record }], false);
+  const works = evaluateSystemSpaceWorks(system, networkStar(7), moment, [{ body: home, record }], false);
   return { works, homeBodyId: home.id, homeAtM: places(system, moment).get(home.id)! };
 }

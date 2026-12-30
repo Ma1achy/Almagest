@@ -2,6 +2,7 @@ import type { LightFault } from '../../../core/physics/light/spectrum/fault';
 import { succeeded, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
 import { TWELVE_BANDS, type SpectralBand } from '../../../core/physics/light/spectrum/bands';
+import { scaleEmitterRecord, type EmitterRecord } from './adapters/emit';
 import {
   gives,
   takes,
@@ -12,14 +13,7 @@ import {
   type ResolveOptions,
 } from './face';
 import { buildGivesReading } from './reading';
-import type {
-  GroundPatchRecord,
-  LivingBodyRecord,
-  StarCoronaRecord,
-  SwarmRecord,
-  TownRecord,
-  WorldDayNightRecord,
-} from './records';
+import type { StarCoronaRecord } from './records';
 
 export interface HierarchicalChild {
   readonly address: LightAddress;
@@ -88,8 +82,8 @@ export function aggregateChildrenGives(
 
 export function decomposeSystemChildren(system: {
   readonly star: StarCoronaRecord;
-  readonly worlds: readonly WorldDayNightRecord[];
-  readonly swarm?: SwarmRecord;
+  readonly worlds: readonly EmitterRecord[];
+  readonly swarm?: EmitterRecord;
 }): readonly HierarchicalChild[] {
   const list: HierarchicalChild[] = [
     {
@@ -107,9 +101,9 @@ export function decomposeSystemChildren(system: {
 }
 
 export function decomposeTownDistricts(
-  town: TownRecord,
+  town: EmitterRecord,
   districtCount: number,
-): readonly TownRecord[] {
+): readonly EmitterRecord[] {
   const n = Math.max(1, Math.floor(districtCount));
   const weights: number[] = [];
   let wSum = 0;
@@ -118,41 +112,23 @@ export function decomposeTownDistricts(
     weights.push(w);
     wSum += w;
   }
-  return weights.map((w, idx) => {
-    const share = w / wSum;
-    return {
-      ...town,
-      address: `${town.address}/district-${idx + 1}`,
-      areaM2: town.areaM2 * share,
-      population: town.population * share,
-      beaconWatts: (town.beaconWatts ?? 0) * share,
-    };
-  });
+  return weights.map((w, idx) => scaleEmitterRecord(town, w / wSum, `${town.address}/district-${idx + 1}`));
 }
 
 export function decomposeGroundTile(
-  patch: GroundPatchRecord,
+  patch: EmitterRecord,
   subTiles = 4,
-): readonly GroundPatchRecord[] {
+): readonly EmitterRecord[] {
   const n = Math.max(1, Math.floor(subTiles));
-  return Array.from({ length: n }, (_, i) => ({
-    ...patch,
-    address: `${patch.address}/sub-${i}`,
-    areaM2: patch.areaM2 / n,
-  }));
+  return Array.from({ length: n }, (_, i) => scaleEmitterRecord(patch, 1 / n, `${patch.address}/sub-${i}`));
 }
 
 export function decomposeCanopyStand(
-  stand: LivingBodyRecord,
+  stand: EmitterRecord,
   treeCount = 5,
-): readonly LivingBodyRecord[] {
+): readonly EmitterRecord[] {
   const n = Math.max(1, Math.floor(treeCount));
-  return Array.from({ length: n }, (_, i) => ({
-    ...stand,
-    address: `${stand.address}/individual-${i}`,
-    areaM2: stand.areaM2 / n,
-    bioluminescenceW: stand.bioluminescenceW !== undefined ? stand.bioluminescenceW / n : undefined,
-  }));
+  return Array.from({ length: n }, (_, i) => scaleEmitterRecord(stand, 1 / n, `${stand.address}/individual-${i}`));
 }
 
 export function compareLevelsAcrossBands(

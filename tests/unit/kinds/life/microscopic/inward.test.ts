@@ -3,7 +3,7 @@ import { childFrame, convert, PC_PER_KM, positionAt, universeFrame } from '../..
 import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
-import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { FlatScene, Shape } from '../../../../../src/engine/render/debug-picture/scene';
 import { STEP } from '../../../../../src/makers/shared/small/ladder';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import { facesFor } from '../../../../../src/session/plug/faces';
@@ -12,13 +12,14 @@ import type { Faces } from '../../../../../src/universe/address/faces';
 import { NONE } from '../../../../../src/universe/common';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
+import { inwardSteps } from '../../../../../src/kinds/life/microscopic/gives';
 import { formatInwardAddress, inwardFrameChain, splitInwardAddress } from '../../../../../src/kinds/life/microscopic/inward/address';
 import { buildInwardProfile, microbesPerMlFromYield, resolveStuff } from '../../../../../src/kinds/life/microscopic/inward/chemistry';
 import { inwardFields } from '../../../../../src/kinds/life/microscopic/inward/fields';
 import { stepAt, walkLadder } from '../../../../../src/kinds/life/microscopic/inward/ladder';
 import { airViscosityPaS, eyeForScale, inwardMotionAt, latticeVibrationAmplitudeM, waterViscosityPaS } from '../../../../../src/kinds/life/microscopic/inward/physics';
 import { inwardDoctor, inwardVerb } from '../../../../../src/kinds/life/microscopic/inward/verb';
-import { inwardWorld } from '../../../../../src/kinds/life/microscopic/inward/world';
+import { inwardWorld, structureShape } from '../../../../../src/kinds/life/microscopic/inward/world';
 import inwardPlug from '../../../../../src/kinds/life/microscopic/plug';
 
 const PLACE = '10/273/448/247/0>8/12/3/0/17>A1';
@@ -141,6 +142,20 @@ function mockUniversePlugs(options: {
 }
 
 describe('inward: cells, atoms and nuclei', () => {
+  it('round-trips every named step and names an unknown step as an address fault', () => {
+    const segments = inwardSteps.map((step, index) => ({ step, index }));
+    const address = formatInwardAddress(LEAF_PLACE, segments);
+    expect(splitInwardAddress(address)).toEqual(succeeded({ place: LEAF_PLACE, segments }));
+    expect(splitInwardAddress('inward unknown:0')).toEqual(failed({ kind: 'not-an-inward-address', address: 'inward unknown:0' }));
+  });
+
+  it('keeps a named schematic mark for every structure', () => {
+    expect(structureShape).toEqual({
+      atom: Shape.disc, cell: Shape.disc, crystal: Shape.square, fibre: Shape.disc, grain: Shape.square,
+      microbe: Shape.disc, molecule: Shape.diamond, nucleus: Shape.cross, organelle: Shape.disc, pebble: Shape.square,
+    });
+  });
+
   it('passes plug soundness checks with zero faults', () => {
     expect(plugFaults([inwardPlug])).toEqual([]);
     expect(plugFaults(mockUniversePlugs())).toEqual([]);

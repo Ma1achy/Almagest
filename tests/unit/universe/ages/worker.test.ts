@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as procedural from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import * as population from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
+import * as catalogue from '../../../../src/universe/catalogue';
 import { catalogueAges } from '../../../../src/session/ages/catalogue';
 import { NONE } from '../../../../src/universe/common';
 import { valueOf } from '../../names/value';
@@ -38,12 +39,14 @@ it('sends concurrent stellar dates through one worker without generating the gal
 it('looks up the bright rank without counting the galaxy or opening other cells', async () => {
   const count = vi.spyOn(population, 'census');
   const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const opened = vi.spyOn(catalogue, 'openCatalogue');
   const ages = catalogueAges(universe);
   const first = valueOf(await ages.of(asked));
   expect(first.catalogue?.address).toBe(asked.address);
-  for (const moment of [1n, 2n, 3n]) expect(valueOf(await ages.of({ ...asked, moment })).catalogue).toEqual(first.catalogue);
+  for (const moment of [1n, 2n, 3n, 4n, 5n]) expect(valueOf(await ages.of({ ...asked, moment })).catalogue).toEqual(first.catalogue);
   expect(count).not.toHaveBeenCalled();
   expect(build.mock.calls.length).toBeLessThanOrEqual(1);
+  expect(opened.mock.calls.length).toBeLessThanOrEqual(1);
 });
 
 it('shares the draw between exact clock ticks while dating the members of each cell afresh', async () => {

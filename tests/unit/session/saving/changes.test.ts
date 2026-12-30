@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { BareChanges } from '../../../../src/session/saving/kept-changes';
-import { succeeded } from '../../../../src/core/result';
+import { failed, succeeded } from '../../../../src/core/result';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
@@ -19,6 +19,8 @@ import { GalaxyChanges } from '../../../../src/session/galaxy/changes';
 import { galaxyOf } from '../../../../src/session/galaxy/scene';
 import { HOME, Universe, type Host } from '../../../../src/session/universe';
 import { galaxySeed } from '../../../../src/universe/address/index';
+import { placeKey } from '../../../../src/universe/address/place-key';
+import { stateAt } from '../../../../src/universe/ages/face';
 import { keyOf } from '../../../../src/universe/catalogue/index';
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
@@ -40,15 +42,26 @@ function makeBareHost() {
   const session = {
     camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(HOME),
     changes, flightFrames: () => flightFrames(1), gpu: { bodies: null },
-    flat: { heldStars: () => [] }, markDirty: vi.fn(),
+    flat: { heldStars: () => [] }, markDirty: vi.fn(), notice: vi.fn(),
   };
   const travel = new BareTravel(session as unknown as BareSession, 1);
+  const starsByAddress = new Map([starA, starB].map(star => [placeKey({ galaxy: session.address, star: star.in }), star]));
+  vi.spyOn(travel, 'readDate').mockImplementation(async ({ address, moment }) => {
+    const star = starsByAddress.get(address);
+    if (!star) return failed({ kind: 'nothing-there', address, what: 'star system' });
+    const found = stateAt({ spec: { seed: star.seed, mass: 1, age: star.age, metals: star.metals } }, moment);
+    if (!found.ok || !found.value.system) return failed({ kind: 'nothing-there', address, what: 'star system' });
+    const { system, phase, stage, born } = found.value;
+    return succeeded({ ...system, phase, stage, born });
+  });
+  vi.spyOn(travel, 'readMagnetism').mockImplementation(async ({ address }) => failed({ kind: 'nothing-there', address, what: 'magnetism' }));
   return { session, travel, galaxy: HOME, starA, starB, changes };
 }
 
-it('audit row 1: change star A, open star B, open star A -> exact same edited record', () => {
+it('audit row 1: change star A, open star B, open star A -> exact same edited record', async () => {
   const { travel, starA, starB } = makeBareHost();
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   const planet = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
   const newRadius = planet.radius * 1.4;
   travel.stars.edit({ [`${planet.id}.radius`]: newRadius, [`${planet.id}.name`]: 'Kept World' });
@@ -57,25 +70,29 @@ it('audit row 1: change star A, open star B, open star A -> exact same edited re
   travel.leave();
   expect(travel.stars.system).toBeNull();
   travel.stars.open({ ...starB, mass: 1, star: true });
+  await travel.stars.ready;
   const planetB = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
   travel.stars.edit({ [`${planetB.id}.name`]: 'Second Star World' });
   travel.leave();
 
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   const restored = bodyOf(travel.stars.system!, planet.id)!;
   expect(restored.name).toBe('Kept World');
   expect(restored.radius).toBeCloseTo(newRadius, 4);
   travel.leave();
 });
 
-it('audit row 15: multi-place edits and journal undo do not clobber edits in another system', () => {
+it('audit row 15: multi-place edits and journal undo do not clobber edits in another system', async () => {
   const { travel, starA, starB, changes } = makeBareHost();
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   const pA = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
   travel.stars.edit({ [`${pA.id}.radius`]: pA.radius * 1.5 });
   travel.stars.edit({ [`${pA.id}.name`]: 'World A' });
 
   travel.stars.open({ ...starB, mass: 1, star: true });
+  await travel.stars.ready;
   const pB = travel.stars.system!.bodies.find(b => b.kind === 'planet')!;
   travel.stars.edit({ [`${pB.id}.name`]: 'World B' });
   expect(bodyOf(travel.stars.system!, pB.id)!.name).toBe('World B');
@@ -85,6 +102,7 @@ it('audit row 15: multi-place edits and journal undo do not clobber edits in ano
   expect(bodyOf(travel.stars.system!, pB.id)!.name).not.toBe('World B');
 
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   expect(bodyOf(travel.stars.system!, pA.id)!.name).toBe('World A');
   travel.leave();
 });
@@ -130,9 +148,10 @@ it('audit row 16: editing a catalogue galaxy keeps its address, record, and star
   u.close();
 });
 
-it('marks every change of what is in view, lists them with fly-there and undo, and keeps a ground tile', () => {
+it('marks every change of what is in view, lists them with fly-there and undo, and keeps a ground tile', async () => {
   const { session, travel, galaxy, starA, changes } = makeBareHost();
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   const bodyId = travel.stars.system!.bodies.find(b => b.kind === 'planet' && b.make === 'rock')?.id ?? travel.stars.system!.bodies.find(b => b.kind === 'planet')!.id;
   changes.set({ galaxy }, 'dust', 1.2);
   travel.stars.edit({ [`${bodyId}.name`]: 'Marked World' });
@@ -193,7 +212,10 @@ it('restores an orbit from exported JSON', async () => {
 
 it('opens a changed star in a second galaxy through the session before targeting its body', async () => {
   const { starA, galaxy } = makeBareHost(), other = KEPT[1]!.at;
-  const visit = vi.fn(async () => ({ stars: { open: vi.fn() }, go: vi.fn(() => true) }));
+  let loaded = false;
+  const stars = { open: vi.fn(() => { stars.ready = Promise.resolve().then(() => { loaded = true; return succeeded(undefined); }); }), ready: undefined as Promise<unknown> | undefined };
+  const go = vi.fn(() => loaded);
+  const visit = vi.fn(async () => ({ stars, go }));
   const openAddress = vi.fn(async (_at: string) => succeeded(undefined));
   const session = { address: keyOf(galaxy), obs: {}, clock: new UniverseClock(), saveOf: () => 0, visit, openAddress };
   const changed = new BareChanges(session as unknown as BareSession, 1);
@@ -202,6 +224,7 @@ it('opens a changed star in a second galaxy through the session before targeting
   expect(openAddress).toHaveBeenCalledWith(keyOf(other));
   expect(visit).toHaveBeenCalledTimes(1);
   expect(openAddress.mock.invocationCallOrder[0]).toBeLessThan(visit.mock.invocationCallOrder[0]!);
+  expect(go).toHaveBeenCalledWith('A1');
 });
 
 it('keeps fractional ground-frame offsets in an exported view', async () => {
@@ -210,6 +233,7 @@ it('keeps fractional ground-frame offsets in an exported view', async () => {
     obs: {}, saveOf: () => 0, travel, visit: async () => travel, changesMoved() {},
   }) as unknown as BareSession;
   travel.stars.open({ ...starA, mass: 1, star: true });
+  await travel.stars.ready;
   const planet = travel.targets.find(body => !!travel.ground(body.id))!;
   expect(travel.go(planet.id)).toBe(true);
   const frame = travel.ground(planet.id)!;

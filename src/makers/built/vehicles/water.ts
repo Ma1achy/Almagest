@@ -1,1 +1,1 @@
-export type { ReadHull, HullAsk } from '../kit/water';
+export type { ReadHull } from '../kit/water';

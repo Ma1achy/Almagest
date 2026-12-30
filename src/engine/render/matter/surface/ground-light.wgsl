@@ -25,6 +25,7 @@ fn sampleGround(p: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
   let mirrorRay = groundRay(view, up);
   var sample: SurfaceSample;
   var totalSky = vec3f(0.0);
+  var totalGround = vec3f(0.0);
   var reflected = vec3f(0.0);
   var open = 1.0;
   for (var i = 0u; i < body.stars; i++) {
@@ -41,6 +42,7 @@ fn sampleGround(p: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
     }
     open = terrain.open;
     totalSky += terrain.open * shaft.sky + terrain.bounce;
+    totalGround += terrain.reflected;
     reflected += mix(terrain.reflected, shaft.sky / 3.14159265, skyShare(view, up) * terrain.open);
     if (i == 0u) {
       let light = Incident(shaft.sun, shaft.radiusRad, shaft.flux, 1.0 - visible, totalSky, body.exposure);
@@ -50,7 +52,8 @@ fn sampleGround(p: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
     }
   }
   sample.incident.sky = totalSky;
-  sample.scattered = matterSurroundings(sample.skin, eye, totalSky, reflected, vec3f(0.0));
+  let ambient = hemisphereAmbient(sample.skin.n, up, totalSky, totalGround);
+  sample.scattered = matterSurroundings(sample.skin, eye, ambient, reflected, vec3f(0.0));
   transmission = rec709_luma(matter_sky_behind(sample.skin, vec3f(3.14159265), eye));
   sample.skin.open *= open;
   return sample;

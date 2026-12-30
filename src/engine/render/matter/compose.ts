@@ -34,6 +34,9 @@ ${pattern}
 ${ripples}
 const LOOSE_BED = ${family('grains')}u;
 const BEDDED_ROCK = ${family('layered')}u;
+const CRYSTAL_ROCK = ${family('crystal')}u;
+const ICE_BED = ${family('ice')}u;
+const COAT_BED = ${family('coat')}u;
 ${scratches}
 ${section}
 ${inclusions}
@@ -45,7 +48,10 @@ var<private> rippleSorting: f32;
 fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
   let r = arranged(source, pointM, fp);
   let p = piecePosition(repeatLayer(source, 0u), pointM, fp, r.seed + 40u);
-  let cause = wornCause(source, weather, pointM, fp);
+  let needsAge = r.family != CRYSTAL_ROCK && r.family != BEDDED_ROCK && r.family != ICE_BED
+    && !(r.family == COAT_BED && r.form >= 2u) && !(heightOnly && r.family == LOOSE_BED);
+  var cause = weather;
+  if (needsAge) { cause = wornCause(source, weather, pointM, fp); }
   heightM = 0.0;
   rippleSorting = 0.0;
   grainRank = -1.0;
@@ -53,6 +59,9 @@ fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cau
   grainSizeM = 0.0;
   brushVariance = 0.0;
   bundleSlope = vec4f(0.0);
+  if (!heightOnly) {
+    surfaceOptics = SurfaceOptics(0.0, 0.0, vec3f(0.0), 0.0, 0.0, 0.0, 0.0, vec3f(0.0), n, 0.0);
+  }
   switch r.family {
 ${families.map((f, i) => i && takes(f, i) ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, cause); }` : '').filter(Boolean).join('\n')}
     default: { return mat_${families[0]!.id}(r, p, n, fp, cause); }

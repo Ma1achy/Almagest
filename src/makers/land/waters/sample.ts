@@ -56,12 +56,12 @@ export function sampleWaterPlace(
   momentNow: Moment,
   stormTracks?: () => Answer<readonly StormSwellTrack[]>,
 ): Result<WaterReading, WatersFault> {
-  const bedFn = world.bedHeightM;
   const climateFn = world.climateAt;
   const baseOpenSeaSaltGKg = world.saltGKg ?? 34.8;
   const basePh = world.pH ?? 8.1;
   const lockedToStar = !!world.lockedToStar;
   const { dir, bodyPosM, footprintM, subDepthM } = resolved;
+  const bedFn = (direction: Vector3) => world.bedHeightM(direction, footprintM);
 
   const [east, north] = eastNorthAt(dir);
   const bedHereM = bedFn(dir);

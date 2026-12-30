@@ -11,9 +11,15 @@ fn rockFabric(r: MaterialRow) -> Fabric {
   return Fabric(split.x, split.y, holes.x, holes.y, deposits.x, deposits.y, wide_row(words.w & 65535u), unpack2x16float(words.w).y);
 }
 
-fn cleavageOf(parent: u32) -> f32 {
-  if (parent == NO_ROW) { return 0.0; }
-  return rockFabric(unpack_material(parent)).cleavage;
+struct Breakage { id: u32, cleavage: f32, fresh: f32 }
+
+// source: design prior, fresh breaks interrupt rounding according to joint roughness. The cut is seeded from the parent grain and bed dimensions.
+fn breakage(parent: u32, id: u32) -> Breakage {
+  if (parent == NO_ROW) { return Breakage(id, 0.0, 0.0); }
+  let rock = unpack_material(parent);
+  let fabric = rockFabric(rock);
+  let joint = mh(bitcast<i32>(rock.piece.x), bitcast<i32>(rock.piece.y), bitcast<i32>(fabric.poreM), id);
+  return Breakage(joint, fabric.cleavage, rock.rough * mr(joint, 27));
 }
 
 fn parentRock(r: MaterialRow, fraction: vec4f) -> u32 {
@@ -26,7 +32,7 @@ fn parentRock(r: MaterialRow, fraction: vec4f) -> u32 {
 }
 
 struct Section {
-  row: u32, id: u32, part: f32, mineral: vec4f, offsetM: vec3f, sizeM: f32, wear: f32,
+  row: u32, id: u32, part: f32, mineral: vec4f, offsetM: vec3f, sizeM: f32, wear: f32, radial: f32,
 }
 
 // source: transform the three dimensional cut and its differentials into the frame of the fragment. Fissile fragments settle along bedding.
@@ -52,8 +58,10 @@ fn throughRock(piece: Section, base: Matter, basis: Flat, n: vec3f, fp: f32, c: 
   pixelDownM = toRock * down;
   let previousM = heightM;
   heightM = 0.0;
+  let savedOptics = surfaceOptics;
   var exposed: Matter;
   if (rock.family == BEDDED_ROCK) {
+    rock.own[5] = min(0.18 * piece.sizeM, rock.own[5]);
     rock.own[7] = min(piece.sizeM, rock.own[7]);
     exposed = mat_layered(rock, p, up, fp, c);
   } else {
@@ -62,23 +70,49 @@ fn throughRock(piece: Section, base: Matter, basis: Flat, n: vec3f, fp: f32, c: 
   }
   exposed = surfaceMaterial(rock, p, up, fp, exposed);
   if (fabric.rind != NO_ROW) {
-    // source: an incomplete outer cortex survives in depressions after abrasion
-    let scaleM = piece.sizeM * 0.25;
-    let rind = patches_of(p, scaleM, rock.own[6] * mr(piece.id, 13) * (1.0 - piece.wear), 0.03, fp, piece.id + 37u);
-    exposed.sub.w = fabric.rind;
-    exposed.share = mix(exposed.share, vec4f(0,0,0,1), rind.w);
-    exposed.n = bend(exposed.n, rind.xyz);
-    heightM += 0.03 * scaleM * rind.w;
+    exposed = conchoid(piece, toRock * piece.offsetM, rock, fabric.rind, fp, exposed);
   }
   pixelAcrossM = across;
   pixelDownM = down;
+  let crystalGlint = surfaceOptics.glint;
+  let crystalGlintN = toWorld * surfaceOptics.glintN;
+  let crystalGlintRough = surfaceOptics.glintRough;
+  surfaceOptics = savedOptics;
+  if (crystalGlint > 0.0) {
+    surfaceOptics.glint = crystalGlint * piece.part;
+    surfaceOptics.glintN = normalize(crystalGlintN);
+    surfaceOptics.glintRough = crystalGlintRough;
+  }
   // source: relative relief is bounded by the fragment size. Abrasion lowers exposed asperities, preserving occluded cavities.
   let rangeM = piece.sizeM * 0.5;
-  let relief = min(1.0, rangeM / max(rock.relief, 1e-6)) * (1.0 - piece.wear * exposed.open);
-  heightM = previousM + piece.part * relief * heightM;
+  let karst = select(0.0, 1.0, rock.family == BEDDED_ROCK && fabric.shellM > 0.0);
+  let effectiveWear = piece.wear * mix(1.0, 0.35, karst);
+  let relief = min(1.0, rangeM / max(rock.relief, 1e-6)) * (1.0 - effectiveWear * exposed.open);
+  heightM = previousM;
   exposed.n = normalize(mix(base.n, toWorld * exposed.n, relief));
-  exposed.rough = mix_rough(rock.rough * (1.0 - piece.wear), exposed.rough, relief);
-  if (piece.wear > 0.0) {
+  if (!heightOnly) {
+    // source: intra-stone mineralogical colour drift and iron weathering rind across each stone
+    let driftM = max(0.38 * piece.sizeM, 0.005);
+    let drift = wave3(p / driftM, piece.id + 59u);
+    let rimWear = smoothstep(0.6, 1.0, piece.radial);
+    exposed.shade *= clamp(1.0 + 0.16 * drift.w - 0.08 * rimWear * max(0.0, drift.x), 0.65, 1.35);
+    if (karst > 0.5 && piece.radial > 0.62) {
+      // source: rough karst dissolution micro-pitting on worn carbonate corners
+      let etch = shows(0.002, fp);
+      if (etch > 0.0) {
+        exposed.n = bend(exposed.n, toWorld * (drift.xyz * (0.28 * rimWear * etch)));
+        exposed.rough = mix_rough(exposed.rough, 0.88, 0.45 * rimWear * etch);
+      }
+    }
+    if (rock.family == BEDDED_ROCK && fabric.grainM > 0.0 && piece.radial > 0.65) {
+      // source: sedimentary beds step slightly where they intersect the outer rim of a sandstone fragment
+      let bedStep = sin(6.2831853 * (p.z / max(rock.own[2], 0.004)));
+      exposed.n = bend(exposed.n, toWorld * vec3f(0.0, 0.0, 0.24 * bedStep * rimWear));
+    }
+  }
+  let polished = rock.rough * (1.0 - 0.55 * effectiveWear);
+  exposed.rough = min(exposed.rough, mix_rough(polished, exposed.rough, relief));
+  if (piece.wear > 0.0 && !heightOnly) {
     // source: abrasion by the next two smaller clast classes. Design prior for the ratio of scratch width to stroke from metal specimens.
     let pitchM = piece.sizeM * 0.25;
     let marks = scratchCuts(basis, fp, piece.id, pitchM, pitchM * 0.04, rock.rough, piece.wear);

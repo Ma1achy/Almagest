@@ -1,3 +1,4 @@
+import { cubic } from '../../surfaces/pages';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { broken } from '../../../../core/result';
 // source: cloud/planet-land-2 (src/makers/land/terrain)
@@ -65,6 +66,10 @@ export function lawOf(land: { made?: MadeKind; place?: { maker: string } }): { s
 }
 const worlds = new BoundedMap<string, MadeWorld>(2);
 const isLava = (k: MadeKind): k is WorldKind => typeof k === 'string' && k in LAVA_WORLDS;
+export function molten(made: MadeKind): boolean {
+  const kind = sortOf(made);
+  return isLava(kind) ? LAVA_WORLDS[kind].molten : lawOf({ made }).hot > 0;
+}
 const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
 export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind === 'first-earth' ? FIRST.earth : isFirst(kind) ? FIRST[sortOf(kind) as SoilKind] : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
@@ -99,7 +104,6 @@ export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind)
 // source: makers/land/surfaces/relief/height.ts (C)
 export interface MadeSheet extends Sheet { c: Float64Array; map: Float32Array }
 const BLOCK = 9, COARSE = 8;
-const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {
   const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
   const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CH), map: new Float32Array(n) };

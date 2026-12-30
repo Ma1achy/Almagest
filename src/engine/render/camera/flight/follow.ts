@@ -46,6 +46,13 @@ export class GalaxyRide {
       along.flyPos = [...convert(place, to).offset];
       along.place = { at: place, flyPos: [...along.flyPos] };
       along.aim = follows ? vector(basis.aim) : basis.aim && convert(convert(positionAt(pose.scene, basis.aim), root), to).offset;
+      if (basis.lock) {
+        const targetFrame = basis.lock.target.frame;
+        const lockedTarget = follows
+          ? positionAt(moved.frame(targetFrame), targetFrame.id === scene.id ? vector(basis.lock.target.offset)! : basis.lock.target.offset, basis.lock.target.cell)
+          : convert(basis.lock.target, root);
+        along.lock = { ...basis.lock, target: lockedTarget };
+      }
       if (!follows) {
         along.flyQuat = pose.scene.rotation.every((x, i) => x === to.rotation[i]) ? basis.flyQuat :
           mat3ToQuat(viewAxes(basis, { scene: pose.scene, known: [] }, root).flatMap(v => unit(convertVector(v, root, to))));

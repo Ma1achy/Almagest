@@ -11,6 +11,11 @@ fn mat_plain(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let marks = scratchCuts(flat_of(p, n), fp, r.seed, r.own[0], r.own[1], r.own[2], c.age);
     m.n = bend(n, marks.xyz);
     m.rough = lose(m.rough, marks.w);
+    if (!heightOnly && scratchBright > 0.0) {
+      surfaceOptics.glint = max(surfaceOptics.glint, 0.65 * scratchBright);
+      surfaceOptics.glintRough = 0.04;
+      surfaceOptics.glintN = m.n;
+    }
   }
   return m;
 }

@@ -353,24 +353,27 @@ impl Cloud {
                 + (g[o + n][q] * (1.0 - a) + g[o + n + 1][q] * a) * b
         };
         let s = l(o, 0) * (1.0 - t) + l(o + n * n, 0) * t;
-        let room = 0.75 * c + 0.05;
-        if s < -room {
-            return 0.0;
-        }
         let dry = l(o, 1) * (1.0 - t) + l(o + n * n, 1) * t;
         let base = self.foot[j * n + i];
         let z = q[2];
         let hz = z - base;
         let ice = smooth(8.0, 11.0, z);
+        let h = self.r + z as f64;
+        let (ex_, ny) = (x as f64, y as f64);
+        let p = [0, 1, 2].map(|a| self.c[a] * h + self.e[a] * ex_ + self.n[a] * ny - self.flow[a]);
+        Self::carve(p, c, foot, s, dry, hz, ice)
+    }
+    pub(crate) fn carve(p: [f64; 3], c: f32, foot: f32, s: f32, dry: f32, hz: f32, ice: f32) -> f32 {
+        let room = 0.75 * c + 0.05;
+        if s < -room {
+            return 0.0;
+        }
         let dry = dry.max(0.55 * ice);
         if s > 0.30 + 3.6 * c && hz > 0.06 + 0.2 * c && dry < 0.6 {
             return (water(hz) * left(dry, ice)).min(140.0);
         }
         let blk = Block::get();
         let calm = smooth(0.0, 0.25, hz);
-        let h = self.r + z as f64;
-        let (ex_, ny) = (x as f64, y as f64);
-        let p = [0, 1, 2].map(|a| self.c[a] * h + self.e[a] * ex_ + self.n[a] * ny - self.flow[a]);
         let mut l = 3.4 * c;
         let (mut t, mut lost, mut fray) = (0f32, 0f32, 0f32);
         let foot = foot.max(1e-4);

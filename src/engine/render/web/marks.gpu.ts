@@ -6,14 +6,18 @@ const MARKS_PER_PASS = 500_000;
 
 interface Batch { buffer: GPUBuffer; groups?: Map<GPURenderPipeline, GPUBindGroup>; count: number; start: number }
 interface Slice { batch: Batch; first: number; count: number }
+interface BufferEntry { slot: number; first: number; count: number; preceding: number }
 
 export class WebMarks {
   private readonly passes: Batch[][] = [];
   private readonly allBatches: Batch[] = [];
   private readonly cells = new Map<number, Slice[]>();
+  private readonly byBuffer = new Map<GPUBuffer, BufferEntry[]>();
   private selectedPasses?: Slice[][];
   private camera?: GPUBuffer;
   private loaded = 0;
+  lastUploadBytes = 0;
+  totalUploadBytes = 0;
   count = 0;
   revision = 0;
 
@@ -33,6 +37,8 @@ export class WebMarks {
       const buffer = this.device.createBuffer({ label: 'Catalogue marks', size: part.byteLength,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.device.queue.writeBuffer(buffer, 0, part);
+      this.lastUploadBytes += part.byteLength;
+      this.totalUploadBytes += part.byteLength;
       const count = part.length / stride;
       const batch: Batch = { buffer, count, start: this.loaded };
       (this.passes[pass] ??= []).push(batch);
@@ -43,6 +49,7 @@ export class WebMarks {
   }
 
   update(web: WebDraw, stride: number) {
+    this.lastUploadBytes = 0;
     if (web.anew) this.destroy();
     if (web.spans && web.words && web.words.length) {
       let cursor = this.loaded;
@@ -52,13 +59,17 @@ export class WebMarks {
       for (let i = 0; i < web.spans.length; i += 2) {
         const slot = web.spans[i]!, markCount = web.spans[i + 1]!;
         const slices: Slice[] = [];
-        let left = markCount;
+        let left = markCount, preceding = 0;
         while (left > 0) {
           while (this.allBatches[bIdx]!.start + this.allBatches[bIdx]!.count <= cursor) bIdx++;
           const batch = this.allBatches[bIdx]!;
           const first = cursor - batch.start;
           const take = Math.min(left, batch.count - first);
           slices.push({ batch, first, count: take });
+          let indexed = this.byBuffer.get(batch.buffer);
+          if (!indexed) this.byBuffer.set(batch.buffer, indexed = []);
+          indexed.push({ slot, first, count: take, preceding });
+          preceding += take;
           cursor += take;
           left -= take;
         }
@@ -151,13 +162,12 @@ export class WebMarks {
   }
 
   sourceOf(buffer: GPUBuffer, instance: number) {
-    for (const [slot, slices] of this.cells) {
-      let preceding = 0;
-      for (const { batch, first, count } of slices) {
-        if (batch.buffer === buffer && instance >= first && instance < first + count)
-          return { slot, row: preceding + instance - first };
-        preceding += count;
-      }
+    const entries = this.byBuffer.get(buffer);
+    if (!entries) return;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      if (instance >= entry.first && instance < entry.first + entry.count)
+        return { slot: entry.slot, row: entry.preceding + instance - entry.first };
     }
   }
 
@@ -167,6 +177,7 @@ export class WebMarks {
     for (const batch of this.allBatches) batch.buffer.destroy();
     this.passes.length = this.allBatches.length = this.loaded = this.count = 0;
     this.cells.clear();
+    this.byBuffer.clear();
     this.selectedPasses = undefined;
     this.camera = undefined;
   }

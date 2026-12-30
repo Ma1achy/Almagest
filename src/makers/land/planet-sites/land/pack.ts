@@ -1,3 +1,4 @@
+import type { Sheet } from './ground/relief';
 import { CELLS, STORE, direction, nodeAt } from '../../../../core/math/geometry/cube';
 import { add, len, scale } from '../../terrain/noise';
 
@@ -33,3 +34,17 @@ export function bounds(radiusM: number, face: number, level: number, i: number, 
   return { midM: Math.fround((lowM + highM) / 2), lowM, highM, steepest };
 }
 
+
+export function packHeight(s: Sheet, radiusM: number, face: number, level: number, i: number, j: number, materials: number): Page {
+  const n = STORE * STORE;
+  const read = (x: number, y: number) => s.h[(y + 2) * s.nx + x + 2]!;
+  const range = bounds(radiusM, face, level, i, j, read);
+  const height = new Float32Array(2 * n);
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
+    height[2 * (y * STORE + x)] = read(x - 1, y - 1) - range.midM;
+  }
+  return {
+    ...range, height, share: new Uint8Array(4 * n), state: new Uint8Array(4 * n), cover: new Uint8Array(4 * n),
+    horizon: new Int8Array(HALF * HALF * DIRECTIONS), names: [0, 1, 2, 3, 4], rest: new Float32Array(materials),
+  };
+}

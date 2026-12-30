@@ -99,3 +99,16 @@ it('offers the same mineral sections in the seeded face, the shore sheet and sou
     expect(table.material(name)).toMatchObject({ ok: true, value: { seed } });
   }
 });
+
+it('reports the dimensions sent to the shader for a loose matrix, its growth and each parent rock', async () => {
+  const read = (name: string) => substances.verbs[0]!.answer({ args: ['recipe',name], flags: {}, seed, how, address, moment, take });
+  expect.soft(await read('seabed sand')).toMatchObject({ ok: true, value: {
+    structure: { grainM: .00035, shellM: .012 },
+  } });
+  expect.soft(await read('lichen on shingle')).toMatchObject({ ok: true, value: {
+    structure: { grainM: .00035, filmGrainM: .0003 },
+  } });
+  expect.soft(await read('granite shingle')).toMatchObject({ ok: true, value: {
+    sections: [{ structure: { grainM: KINDS.granite().piece.length }, parameters: { 'fine crystal size m': KINDS.granite().own[7] } }],
+  } });
+});

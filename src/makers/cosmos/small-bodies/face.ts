@@ -6,6 +6,7 @@ import { debrisAddress } from '../../../universe/systems/debris-address';
 import { cometActivity, type CometState } from './comet';
 import { cometStateOf } from './comet-now';
 import type { SmallBodies } from './gives';
+import { movingBody, roundHost } from './moving';
 import { beltMember, beltNear, beltSummary, ringNear, ringPiece, ringPiecesSummary } from './population';
 import type { Near } from './population-near';
 
@@ -46,14 +47,14 @@ export function smallBodyFace(take: Take): Face<SmallBodies> {
         const belt = belts.find(belt => belt.id === id);
         if (!belt) return absent(address, 'a belt');
         const member = beltMember(system, belt, index);
-        return member.ok ? succeeded({ ...member.value, address }) : absent(address, 'a belt member');
+        return member.ok ? succeeded({ ...member.value, ...roundHost(system, belt.about, moment)(member.value.orbit, 0), address }) : absent(address, 'a belt member');
       },
       piece(id, index) {
         const address = ringAddress(id, index);
         const body = rings.find(body => body.id === id);
         if (!body) return absent(address, 'a ring');
         const piece = ringPiece(system, body, index);
-        return piece.ok ? succeeded({ ...piece.value, address }) : absent(address, 'a ring piece');
+        return piece.ok ? succeeded({ ...piece.value, ...roundHost(system, id, moment)(piece.value.orbit, 0), address }) : absent(address, 'a ring piece');
       },
       nearBelt(id, eyeM, most) {
         const belt = belts.find(belt => belt.id === id);
@@ -67,6 +68,9 @@ export function smallBodyFace(take: Take): Face<SmallBodies> {
         return near.ok ? succeeded(addressed(member => ringAddress(id, member.index), near.value)) : absent(ringAddress(id), 'a ring');
       },
       comet,
+      cometAt(id) {
+        return comets.some(body => body.id === id) ? succeeded(movingBody(system, id, moment)) : absent(placeKey({ ...place, body: id }), 'a comet');
+      },
       activity(id) {
         const state = comet(id);
         return state.ok ? succeeded(cometActivity(state.value)) : state;

@@ -16,6 +16,7 @@ import { NONE } from '../../../../../src/universe/common';
 import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
+import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface-pass.gpu';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 
 import { FarStars } from '../../../../../src/search/distance/far';
@@ -121,7 +122,7 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   soil[2] = 0;
   soil.set(page.rows!, HEADER);
   const other = new Uint32Array(1);
-  const pass = meter.pass({} as GPUBuffer, () => {}, () => {}, {} as FlatView);
+  const pass = surfacePass(meter, {} as GPUBuffer, () => {}, () => {}, {} as FlatView);
   for (const [i, answer] of [day[0]!, sunlit[0]!, noon, sunlit.at(-1)!].entries()) {
     const sky = valueOf(answer.sky.daylight!(meter.bands));
     const light = packSunlight([{ batch, sky, index: 0, ...palette }], 1, pass, add);

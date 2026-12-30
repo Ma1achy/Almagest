@@ -5,6 +5,7 @@ import { gravity, ownSeed, stars, type Body, type StarSystem } from '../../../..
 import type { Gases } from '../../../../universe/systems/air/sea';
 import type { Hole } from '../../../cosmos/discs/gives';
 import type { AirWindowsRecord, HoleJetRecord, PhysicalLightRecord, Vec3 } from '../records';
+import { worldEmitter } from './emit';
 
 export function airColumn(address: string, body: Body, gases: Gases, heightM: number, areaM2: number): AirWindowsRecord {
   return {
@@ -51,8 +52,8 @@ export function bodyLight(address: string, body: Body, system: StarSystem, ageGy
     if (!at) return failed({ kind: 'nothing-there', what: sun.name, address });
     illuminants.push({ starRadiusM: sun.radius, starTemperatureK: sun.temperature, starDistanceM: magnitude(sub(here, at)) });
   }
-  return succeeded({
-    ...common, kind: 'worlds-day-night', worldMake: body.make, warmthK: body.warmth, pressurePa: body.air,
+  return succeeded(worldEmitter({
+    ...common, worldMake: body.make, warmthK: body.warmth, pressurePa: body.air,
     ...illuminants[0]!, otherSuns: illuminants.slice(1), starAgeGyr: ageGyr, tidalHeatWm2: body.tide, gases: body.mix?.gases,
-  });
+  }));
 }

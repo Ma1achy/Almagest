@@ -1,5 +1,6 @@
 import { soilRows } from '../../../../../engine/render/matter/surface/soil';
 import { CELLS, STORE } from '../../../../../core/math/geometry/cube';
+import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { GroundSamples } from '../../../../../engine/render/matter/gives';
 import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
@@ -27,7 +28,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
     const x = n % (SIDE + 1), y = Math.floor(n / (SIDE + 1));
     const k = (1 + y * CELLS / SIDE) * STORE + 1 + x * CELLS / SIDE;
     fields[4 * n] = page.state[4 * k + 1]! / 255;
-    fields[4 * n + 2] = (page.cover[4 * k + 3]! / 255) ** 2;
+    fields[4 * n + 2] = whole(page.cover[4 * k + 3]! / 255, 2);
     fields[4 * n + 3] = page.state[4 * k + 2]! / 255;
     let rest = 1;
     page.names.forEach((index, c) => {

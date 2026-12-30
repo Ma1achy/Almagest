@@ -44,6 +44,7 @@ export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, num
 export interface BareRequest {
   litStars?: boolean;
   picture?: boolean;
+  pictureBands?: import('../../../core/physics/light/emission/bands').Bands;
   inquire?: Inquiry;
   profile?: boolean;
     address: string;

@@ -4,7 +4,6 @@ import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos
 import { emissionSettings } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/assembly';
 import { generateGalaxySplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
 import { deformSplatRange, newMapSample, quatToMat3, type DeformationMap } from '../../../../../../../src/makers/cosmos/galaxy/scene/deformation';
-import { collideDust } from '../../../../../../../src/makers/cosmos/galaxy/scene/tides/collision';
 import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { RADIATIVE_SPLAT_3D_FLOATS, metaArchetype } from '../../../../../../../src/makers/cosmos/galaxy/types';
 
@@ -111,6 +110,5 @@ export function placed(mTime: number, id = 'antennae_merger') {
     deformSplatRange(out, new Uint32Array(out.buffer), 0, canon.count, map!, flowDisturbance);
     return { map: map!, canon: { splats: canon.splats, count: canon.count }, out: { splats: out, count: canon.count, flowDisturbance } };
   });
-  collideDust(parts.map((p) => p.out));
   return parts;
 }

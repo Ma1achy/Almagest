@@ -189,7 +189,7 @@ it('chooses a workshop by date, available material, local practice, clearance an
   expect(choosePlan(plan, [], at)).toEqual({ ok: false, error: { kind: 'no-workshop' } });
 });
 
-import { shipGives } from '../../../../src/makers/shared/light/adapters/ships';
+import { emitterGives, shipEmitter } from '../../../../src/makers/shared/light/adapters/emit';
 import { FULL_SPECTRUM_BAND, TWELVE_BANDS } from '../../../../src/core/physics/light/spectrum/bands';
 
 it('passes the installed lamp spectrum into the ship reading without counting it again as heat', () => {
@@ -202,10 +202,10 @@ it('passes the installed lamp spectrum into the ship reading without counting it
   expect(fitted.value).toMatchObject({ inputW: 10, workW: 4, heatW: 6 });
   const record = { kind: 'ships' as const, address: '10/273/448/247/0>8/12/3/0/17>A1', hullAreaM2: 0,
     hullMaterial: 'carbon' as const, hullTemperatureK: 0, reactorPowerW: 0, radiatorTemperatureK: 0, lines: fitted.value.lines };
-  expect(shipGives(record, at.moment, FULL_SPECTRUM_BAND)).toMatchObject({ value: { totalWatts: 4,
+  expect(emitterGives(shipEmitter(record), at.moment, FULL_SPECTRUM_BAND)).toMatchObject({ value: { totalWatts: 4,
     parts: [{ name: 'beam', direction: 'beamed', axis: [0, 1, 0] }] } });
   const gamma = TWELVE_BANDS.find(band => band.id === 'gamma')!;
-  expect(shipGives(record, at.moment, gamma)).toMatchObject({ value: { totalWatts: 0 } });
+  expect(emitterGives(shipEmitter(record), at.moment, gamma)).toMatchObject({ value: { totalWatts: 0 } });
   expect(build([{ ...lamp, rejectedW: 10, thermalisedW: 10 }, source], at).ok).toBe(false);
 });
 

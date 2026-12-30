@@ -1,12 +1,16 @@
 import type { BareSteer } from '../../app/flight/steer';
+import { scale } from '../../core/math/vec';
 import { cameraRotationMatrix } from '../../engine/render/camera/flight/state';
 import { numberOf, readNumber, isNumber } from '../../names/number';
 import { keyOf } from '../../universe/catalogue/index';
-import { addressOf, galaxyOf } from '../../session/galaxy/scene';
-import { galaxySeed } from '../../universe/address/index';
+import { addressOf } from '../../session/galaxy/scene';
+import { placeKey } from '../../universe/address/place-key';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
+import type { Plug } from '../../session/plug/contract';
+import { sayFault } from '../../session/plug/register';
 import { usage } from '../verbs.mjs';
+import { Approach, legsTo, smallNamed } from './small.dev';
 import { settled, settledOrFail, turnOf, type Waits } from '../agent/settled.dev';
 
 export function poseOf(s: BareSession) {
@@ -42,18 +46,24 @@ function starOnPicture(s: BareSession, travel: BareTravel) {
   return spots.find(([, x, y]) => travel.find(x, y));
 }
 
+const flight: Plug = { id: 'numbered-flight', name: 'Fly by star number', ticket: 'flight', reads: ['ages'] };
+
 async function starByNumber(s: BareSession, steer: BareSteer, text: string) {
   const read = readNumber(text);
   if ('wrong' in read) usage(read.wrong);
   if (keyOf(read.galaxy) !== s.address) usage('Another galaxy: going there by number is not in yet on the bare engine. Open a visit at its address');
   if (!read.star) usage('That number names a galaxy. Give a star number (UnS)');
-  const travel = await s.visit();
-  const [{ numberedStar }, { specOf }] = await Promise.all([import('../../session/galaxy/numbered-star'), import('../../search/find/match')]);
-  const galaxy = galaxySeed(s.obs.universeSeed!, galaxyOf({ obs: { universeAt: s.address }, params: s.params, activeScenario: { id: s.address } }) as ReturnType<typeof addressOf>);
-  const found = await numberedStar({ params: s.params, galaxySeed: galaxy, star: read.star });
-  if (!found.ok) usage(found.error.kind === 'no-star' ? 'No star of this galaxy at that number' : 'The star could not be looked up: ' + found.error.why);
-  const star = found.value;
-  await steer.open(travel.stars.withElements({ ...specOf(star), at: star.at, ...star.in && { in: star.in }, star: true }));
+  const { take } = await s.faces();
+  const ages = await take(flight)('ages');
+  if (!ages.ok) return usage(sayFault(ages.error));
+  const address = placeKey({ galaxy: s.address, star: read.star });
+  const found = await ages.value.of({ address, moment: s.clock.now });
+  if (!found.ok) return usage(sayFault(found.error));
+  const { catalogue, system } = found.value;
+  if (!catalogue || !system) return usage('There is no star at ' + address + ' at this date');
+  const at = scale(catalogue.atPc, 1 / s.flightFrames().scene.unitPc);
+  const opened = await steer.open({ ...system.system.spec, at, in: catalogue.place, star: true });
+  if (!opened) return usage(steer.message);
   return read.body;
 }
 
@@ -63,7 +73,31 @@ function stuck(s: BareSession, steer: BareSteer) {
     `its ground ${travel?.land ? 'known' : 'unknown'}, its frame ${travel?.ground(id) ? 'held' : 'not held'}, height of its pages ${travel?.ground(id) && travel.heightM(id, [0, 0, 1]) !== undefined ? 'here' : 'not here'}`;
 }
 
-const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy [X Y]';
+const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy [X Y] | go SMALL NAME or ADDRESS';
+const GOES: ReadonlySet<string> = new Set(['star', 'galaxy', 'ground', 'land']);
+
+async function goSmall(s: BareSession, steer: BareSteer, waits: Waits, words: string, mostMs: number) {
+  if (words.split(' ').every(word => Number.isFinite(Number(word)))) return false;
+  const found = await smallNamed(s, words);
+  if (!found) return false;
+  if (!found.ok) {
+    const fault = found.error;
+    return fault.kind === 'usage' && fault.say.startsWith('Nothing small') || fault.kind === 'nothing-there' ? false : usage(fault.kind === 'usage' ? fault.say : sayFault(fault));
+  }
+  const thing = found.value, travel = s.travel!;
+  if (thing.kind === 'comet') {
+    if (!steer.go(thing.id)) usage(steer.message);
+    if (!await until(s, waits, () => !steer.flying, mostMs)) usage('Still on the way. Give a longer --within');
+  } else {
+    steer.halt();
+    steer.about = undefined;
+    const approach = new Approach(s, travel, legsTo(travel, thing));
+    let last = performance.now(), there = false;
+    const advance = () => { const now = performance.now(), dt = (now - last) / 1000; last = now; return there ||= approach.advance(dt); };
+    if (!await until(s, waits, advance, mostMs)) usage('Still on the way. Give a longer --within');
+  }
+  return { address: thing.address, name: thing.name, kind: thing.kind };
+}
 
 export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number, settles = true) {
   const before = whereOf(s, steer), mostMs = within * 1000;
@@ -72,6 +106,12 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
   const arrived = async () => {
     if (!await until(s, waits, () => !steer.flying, mostMs)) usage('Still on the way after ' + within + ' s. Give a longer --within, or ask where');
   };
+  const whole = args.join(' ');
+  const small = !GOES.has(low) && !bodyNamed(whole.toLowerCase()) && !isNumber(whole) ? await goSmall(s, steer, waits, whole, mostMs) : false;
+  if (small) {
+    if (settles) await settledOrFail(s, waits, mostMs);
+    return { before, after: whereOf(s, steer), small, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
+  }
   if (low === 'star' || low === 'galaxy' && rest.length) {
     if (s.travel) usage('Already at a star. Use go galaxy to leave it, or near to list its bodies');
     let at = rest.length ? rest.map(Number) as [number, number] : undefined;

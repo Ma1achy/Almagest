@@ -27,7 +27,7 @@ export async function pictures(work) {
       return {width,height,data:rgba};
     };
     const write = (out, {width,height,data}) => writePng(out,width,height,data.filter((_,i)=>i%4!==3));
-    return work({read,write,difference,differencePicture,median,pngBytes,linear,LUMA});
+    return await work({read,write,difference,differencePicture,median,pngBytes,linear,LUMA,load: spec => server.ssrLoadModule(spec)});
   } finally { await server.close(); }
 }
 export function mapPicture({rgba,width,height},out) {

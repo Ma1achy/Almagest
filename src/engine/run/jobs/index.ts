@@ -14,13 +14,13 @@ export function supplyWorkers(factory: () => CrewPort): void { make = factory; }
 let current: Jobs | undefined;
 let shared: ReturnType<typeof workerShelf> | undefined;
 let state: WorkState = 'visible';
+export function controlWork(change: WorkState) {
+  if (change !== 'pressure') state = change;
+  current?.control(change);
+}
 export function connectShelf(port: MessagePort, saved: boolean, initial?: WorkState) {
-  const control = (change: WorkState) => {
-    if (change !== 'pressure') state = change;
-    current?.control(change);
-  };
-  if (initial) control(initial);
-  const store = workerShelf(port, control);
+  if (initial) controlWork(initial);
+  const store = workerShelf(port, controlWork);
   shared = saved ? store : undefined;
   if (current) current.shelf = shared;
 }

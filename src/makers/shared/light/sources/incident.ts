@@ -1,5 +1,5 @@
+import { airPath, finiteColumn } from './air-path';
 import type { AirWindowsRecord } from '../records';
-import { exp, expm1 } from '../../../../core/math/det';
 import { phaseCs } from '../../../../core/physics/light/phase.twin';
 import { dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -38,7 +38,7 @@ export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, 
         const window = lightAnswer(bandAroundUm(restUm, bands.widths?.[index] ?? undefined));
         if (!window.ok) return window;
         const source = lightAnswer(sourcesForPlace({ moment, band: window.value, observerPositionM: centre,
-          observerVelocityMS, candidates: [candidate] }));
+          observerId: body.id, observerVelocityMS, candidates: [candidate] }));
         if (!source.ok) return source;
         // source: Liouville invariant I_nu / nu^3 and the AB flux density of a nanomaggy.
         const flux = source.value.strong.reduce((sum, s) => sum + s.spectralFluxWm2Hz, source.value.background.spectralFluxWm2Hz);
@@ -108,13 +108,12 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
             const vertical = lightAnswer(airTakes(column, band));
             if (!vertical.ok) return vertical;
             const { opticalDepth, spread, reflected, asymmetryG } = vertical.value;
-            const depth = opticalDepth * path.columns;
-            if (!beams.length) path.transmission[index]! += weight * exp(-depth);
-            if (depth > 0 && (spread || reflected)) {
+            const { trans, scatterShare } = finiteColumn(opticalDepth, path.columns, spread + reflected);
+            if (!beams.length) path.transmission[index]! += weight * trans;
+            if (scatterShare > 0) {
               // source: single scattering in a slab, with the Cornette-Shanks phase function.
-              const scattered = (spread + reflected) * expm1(-depth) / expm1(-opticalDepth);
               const phase = phaseCs(-dot(path.toEye, sun), asymmetryG ?? 0);
-              path.scatteredNmgySr[index]! += flux * seen.visibleShare * air.value.letThrough * scattered * phase;
+              path.scatteredNmgySr[index]! += flux * seen.visibleShare * air.value.letThrough * scatterShare * phase;
             }
           }
         } else directNmgy[index]! += flux;
@@ -124,11 +123,4 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     return succeeded({ ...beams[0]!, skyNmgy, ...path && { path }, ...beams.length > 1 && { others: beams.slice(1) } });
   };
   return { incident, daylight };
-}
-
-// source: line integral of an isothermal exponential density between two heights in a plane-parallel atmosphere.
-function airPath(fromM: Vector3, eyeM: Vector3, scaleM: number) {
-  const to = sub(eyeM, fromM), distanceM = len(to);
-  const rise = Math.max(0, len(eyeM) - len(fromM)) / scaleM;
-  return { columns: distanceM / scaleM * (rise ? -expm1(-rise) / rise : 1), toEye: distanceM ? unit(to) : to };
 }

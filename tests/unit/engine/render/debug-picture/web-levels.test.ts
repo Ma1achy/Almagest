@@ -119,7 +119,7 @@ it('builds summary marks strictly from their members, preserves sums, culls off-
   expect(awayUpdate.drawn).toHaveLength(0);
 });
 
-it('opens a cell at 1 pixel of error, emerges marks out of the parent place in flat.wgsl with zero jump, and keeps filament and void picture counts within a tenth', () => {
+it('opens a cell without mark travel in flat.wgsl, keeps brightest members fixed, and keeps filament and void picture counts within a tenth', () => {
   const { root, space, tree, origin } = sampleWeb(32);
 
   const target = tree.nodes.find(n => n.level === 12 && n.moments.count > 80 && n.errorMpc > 0)!;
@@ -136,34 +136,48 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
   const parsed = new WgslParser().parse(probeShader);
   const focalPx = 935;
 
-  const floats = new Float32Array(openBuilt.words.buffer);
-  let emergingIdx = -1;
   for (let i = 0; i < openBuilt.markCount; i++) {
-    if ((openBuilt.words[12 * i + 10]! & EMERGE_SHAPE_BIT) !== 0) { emergingIdx = i; break; }
+    expect(openBuilt.words[12 * i + 10]! & EMERGE_SHAPE_BIT).toBe(0);
   }
-  expect(emergingIdx).toBeGreaterThanOrEqual(0);
-  const base = 12 * emergingIdx;
-  const ownX = floats[base]!, ownY = floats[base + 1]!, ownZ = floats[base + 2]!;
-  const dX = floats[base + 4]!, dY = floats[base + 5]!, dZ = floats[base + 6]!;
-  const parentX = ownX + dX, parentY = ownY + dY, parentZ = ownZ + dZ;
-  const parentErrM = floats[base + 11]!;
+  for (let i = 0; i < closedBuilt.markCount; i++) {
+    expect(closedBuilt.words[12 * i + 10]! & EMERGE_SHAPE_BIT).toBe(0);
+  }
+
+  const closedFloats = new Float32Array(closedBuilt.words.buffer);
+  const openFloats = new Float32Array(openBuilt.words.buffer);
+  const members = tree.galaxiesOf(tree.cellOf(target, true));
+  for (let i = 0; i < target.top.length; i++) {
+    const g = target.top[i]!;
+    const openIdx = members.indexOf(g);
+    expect(openIdx).toBeGreaterThanOrEqual(0);
+    for (const k of [0, 1, 2, 4, 5, 6]) {
+      expect(closedFloats[12 * i + k]).toBe(openFloats[12 * openIdx + k]);
+    }
+  }
+
+  const probeIdx = Math.min(openBuilt.markCount - 1, target.top.length);
+  const base = 12 * probeIdx;
+  const ownX = openFloats[base]! + openFloats[base + 4]!;
+  const ownY = openFloats[base + 1]! + openFloats[base + 5]!;
+  const ownZ = openFloats[base + 2]! + openFloats[base + 6]!;
   const metresPerUnit = mpcToMetres(tree.unitMpc);
 
   const runProbeAt = (ratio: number) => {
-    const distUnits = (parentErrM * focalPx / ratio) / metresPerUnit;
+    const distUnits = (mpcToMetres(target.errorMpc) * focalPx / ratio) / metresPerUnit;
     const viewRow = new Float32Array(24);
     viewRow[0] = ownX; viewRow[1] = ownY; viewRow[2] = ownZ + distUnits;
     viewRow[3] = 2 / 1920; viewRow[7] = -2 / 1080; viewRow[11] = focalPx;
     viewRow[8] = 1; viewRow[13] = 1; viewRow[18] = 1;
     viewRow[15] = metresPerUnit;
     const markWords = openBuilt.words.slice(base, base + 12);
-    const allMarks = new Uint32Array(36);
+    const allMarks = new Uint32Array(24);
     const allFloats = new Float32Array(allMarks.buffer);
     allMarks.set(markWords, 0);
-    allFloats[12] = parentX; allFloats[13] = parentY; allFloats[14] = parentZ; allMarks[22] = 1;
-    allFloats[24] = ownX; allFloats[25] = ownY; allFloats[26] = ownZ; allMarks[34] = 1;
-    const out = new Float32Array(12);
-    new WgslExec(parsed).dispatchWorkgroups('probe', 3, {
+    allFloats[12] = Math.fround(ownX); allFloats[13] = Math.fround(ownY); allFloats[14] = Math.fround(ownZ);
+    allFloats[16] = Math.fround(ownX - allFloats[12]!); allFloats[17] = Math.fround(ownY - allFloats[13]!); allFloats[18] = Math.fround(ownZ - allFloats[14]!);
+    allMarks[22] = 1;
+    const out = new Float32Array(8);
+    new WgslExec(parsed).dispatchWorkgroups('probe', 2, {
       0: [viewRow, new Float32Array(8), allFloats],
       1: [out],
     });
@@ -171,21 +185,13 @@ it('opens a cell at 1 pixel of error, emerges marks out of the parent place in f
       (out[4 * k]! / out[4 * k + 3]! + 1) * 960,
       (1 - out[4 * k + 1]! / out[4 * k + 3]!) * 540,
     ] as const;
-    return { emerged: screen(0), parent: screen(1), own: screen(2) };
+    return { actual: screen(0), own: screen(1) };
   };
 
-  const atOpen = runProbeAt(1.0);
-  expect(Math.hypot(atOpen.emerged[0] - atOpen.parent[0], atOpen.emerged[1] - atOpen.parent[1])).toBeLessThan(1e-3);
-  expect(Math.hypot(atOpen.own[0] - atOpen.parent[0], atOpen.own[1] - atOpen.parent[1])).toBeGreaterThan(0.2);
-
-  const atHalf = runProbeAt(1.5);
-  const dParent = Math.hypot(atHalf.emerged[0] - atHalf.parent[0], atHalf.emerged[1] - atHalf.parent[1]);
-  const dOwn = Math.hypot(atHalf.emerged[0] - atHalf.own[0], atHalf.emerged[1] - atHalf.own[1]);
-  expect(dParent).toBeGreaterThan(0.1);
-  expect(dOwn).toBeGreaterThan(0.1);
-
-  const atFull = runProbeAt(2.0);
-  expect(Math.hypot(atFull.emerged[0] - atFull.own[0], atFull.emerged[1] - atFull.own[1])).toBeLessThan(1e-3);
+  for (const ratio of [1.0, 1.5, 2.0]) {
+    const probed = runProbeAt(ratio);
+    expect(Math.hypot(probed.actual[0] - probed.own[0], probed.actual[1] - probed.own[1])).toBeLessThan(1e-3);
+  }
 
   const frames = { scene: root, known: [root] };
   const gridPictureCounts = (cam: CameraState, errorPx: number) => {

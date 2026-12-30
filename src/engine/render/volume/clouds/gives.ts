@@ -30,6 +30,8 @@ export interface CloudLight extends Incident {
 
 export interface CloudColumn {
   readonly surfaceReflection?: number;
+  readonly varying?: boolean;
+  readonly fogDepthM?: number;
   readonly up: Vector3;
   readonly surfaceM: number;
   readonly topM: number;

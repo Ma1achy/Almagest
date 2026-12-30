@@ -1,6 +1,7 @@
-import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
+import { CELLS } from '../../../../../core/math/geometry/cube';
 import { unit } from '../../../../../core/math/vec';
-import { onOld, siteOf } from '../../../../../makers/land/planet-sites/site-place';
+import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
 import { cragPlace, isCrag } from '../../../../../makers/land/terrain/crags/place';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
@@ -12,15 +13,13 @@ export function cragSite(made: unknown) {
 
 export function cragPatch(site: string, radiusM: number, { face, level, i, j }: TileAt, side: number): Patch {
   const ground = cragPlace(site);
-  const count = (side + 1) ** 2, cellM = texelM(radiusM, level) * CELLS / side;
-  const heightM = new Float64Array(count), waters = new Float32Array(count);
+  const { h: heightM, flat, cellM } = siteGrid({ flat: ground.flat, height: ground.topM }, radiusM, face, level,
+    i * CELLS, j * CELLS, side + 1, side + 1, CELLS / side);
+  const count = heightM.length, waters = new Float32Array(count);
   const names = [ground.rock, 'gravel', 'snow', 'soil', 'leaves'], shares = new Float32Array(count * names.length);
   let lowM = Infinity, highM = -Infinity, missing: string | undefined;
   for (let y = 0, n = 0; y <= side; y++) for (let x = 0; x <= side; x++, n++) {
-    const up = direction(face, nodeAt(level, (i + x / side) * CELLS), nodeAt(level, (j + y / side) * CELLS));
-    const [a, b, here] = ground.flat(onOld(up));
-    const z = here ? ground.topM(a, b, cellM) : 0;
-    heightM[n] = z;
+    const [a, b, here] = flat(x, y), z = heightM[n]!;
     lowM = Math.min(lowM, z);
     highM = Math.max(highM, z);
     const at = names.length * n;

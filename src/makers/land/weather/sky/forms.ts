@@ -1,9 +1,13 @@
 import { showerCover } from '../../../shared/particles/cover';
 import type { VapourRecord } from '../records';
 import type { WeatherSample } from './column';
+import type { CloudLayer, StormCloud } from './cloud-kinds';
 import type { ParcelFlow } from './flow';
 
 export interface CloudForm {
+  readonly sheet?: CloudLayer;
+  readonly tower?: StormCloud;
+  readonly streetAlignment?: number;
   readonly cause: string;
   readonly baseM: number;
   readonly topM: number;
@@ -39,16 +43,17 @@ export function cloudForms(air: WeatherSample): CloudForm[] {
   if (fog.extinctionPerKm > 0 && fog.depthM > 0) forms.push({
     ...ambient, cause: 'fog', baseM: 0, topM: fog.depthM, widthM: wind.mixedDepthM, cover: 1,
     extinctionPerKm: fog.extinctionPerKm, iceShare: fog.iceShare, radiusUm: 9,
+    driftEastMS: fog.driftEastMS ?? wind.eastMS, driftNorthMS: fog.driftNorthMS ?? wind.northMS,
     vigour: fog.intensity, fray: 1 - fog.intensity, rolls: 0,
   });
   for (const s of sheets) if (s.cover > 0 && s.topM > s.baseM) forms.push({
-    ...s, widthM: s.cellWidthM, vigour: Math.max(s.lumpiness, s.turrets, s.billowHeightM / (s.topM - s.baseM)),
+    ...s, sheet: s, widthM: s.cellWidthM, vigour: Math.max(s.lumpiness, s.turrets, s.billowHeightM / (s.topM - s.baseM)),
     holes: Math.max(s.holes, s.cavumPits), condensate: s.condensate ?? air.vapour,
     radiusUm: s.radiusUm ?? 8, flow: s.flow ?? flow,
   });
   // source: weather/rust/src/clouds/column.rs, heap extinction 26/km and deep core optical depth 190.
   if (heaps.cover > 0 && heaps.depthM > 0) forms.push({
-    ...ambient, cause: 'heaps', baseM: heaps.baseM, topM: heaps.baseM + heaps.depthM,
+    ...ambient, streetAlignment: heaps.streetAlignment, cause: 'heaps', baseM: heaps.baseM, topM: heaps.baseM + heaps.depthM,
     widthM: 2 * heaps.halfWidthM, cover: heaps.cover, extinctionPerKm: 26, radiusUm: 8,
     vigour: heaps.vigour, fray: heaps.torn, rolls: heaps.streetAlignment, flow: heaps.flow ?? flow,
   });
@@ -60,7 +65,7 @@ export function cloudForms(air: WeatherSample): CloudForm[] {
       vigour: storm.intensity, fray: storm.mammatus, rolls: storm.rotation,
       flow: storm.flow ?? { ...flow, riseMS: storm.updraughtMS },
     };
-    forms.push(core);
+    forms.push({ ...core, tower: storm });
     // source: old/clouds-orbit anvil.rs, the ice spreads below equilibrium and thins downwind. The updraught radius sets the mixing depth.
     const lidM = Math.min(lift.equilibriumM, storm.topM);
     const baseM = Math.max(storm.baseM, lift.glaciationLevelM, lidM - storm.coreHalfWidthM);

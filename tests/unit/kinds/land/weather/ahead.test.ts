@@ -1,0 +1,65 @@
+import { expect, it } from 'vitest';
+import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';
+import { bricksAhead } from '../../../../../src/kinds/land/weather/columns/ahead';
+import { fillVolume, type Fill } from '../../../../../src/kinds/land/weather/columns/fill';
+import { cloudJobs, type BrickRequest } from '../../../../../src/kinds/land/weather/columns/jobs';
+import plug from '../../../../../src/kinds/land/weather/plug';
+import { pluggedJobs } from '../../../../../src/session/plug/jobs';
+import { plugs } from '../../../../../src/session/plug/cards';
+import { facesFor } from '../../../../../src/session/plug/faces';
+import { atPlace } from '../../../../../src/engine/run/fields/addressed';
+import { NONE } from '../../../../../src/universe/common';
+import { steps, written } from '../../../../../src/universe/time/clock';
+import { valueOf } from '../../../names/value';
+
+const address = '10/263/248/270/0>0/0/0/0/24222>C5';
+const universe = { seed: 11, how: NONE };
+const moment = steps(43200);
+const box: Fill = { leastM: [100, 0, 0], mostM: [200, 100, 100], centreM: [150, 50, 50], edgeM: 100, side: 1 };
+
+it('queues each dated box once, rejects stale results and reports crew failures', async () => {
+  const sent: BrickRequest[] = [];
+  const run: Crew['run'] = async (_, _job, data) => {
+    sent.push(data as BrickRequest);
+    if (sent.length === 2) throw new Error('lost hand');
+    return { result: { ok: true, value: undefined }, fillMs: 3 };
+  };
+  const jobs = new Jobs({ run, size: 1, stop() {} });
+  let wake!: () => void;
+  const woken = () => new Promise<void>(resolve => { wake = resolve; });
+  const ahead = bricksAhead(universe, jobs, () => wake());
+  const need = (at = moment) => ahead.need('cell', address, at, box, 2);
+  const first = woken();
+  expect(need()).toBeUndefined();
+  expect(need()).toBeUndefined();
+  expect(ahead.late).toEqual(['cell']);
+  await first;
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.ticks).toBe(written(moment));
+  expect(need()?.fillMs).toBe(3);
+  const second = woken();
+  ahead.moved();
+  expect(need()).toBeUndefined();
+  await second;
+  expect(need()?.result).toMatchObject({ ok: false, error: { kind: 'not-loaded', why: 'Error: lost hand' } });
+  expect(need(moment + 1n)).toBeUndefined();
+  ahead.begin();
+  ahead.begin();
+  expect(ahead.held.size).toBe(0);
+  jobs.stop();
+});
+
+it('opens the cloud plug in the crew and fills the same generated atmosphere', async () => {
+  const take = facesFor(plugs, universe)(plug);
+  const clouds = valueOf(await atPlace(take, 'clouds', { address, moment }));
+  const { surfaceM } = valueOf(clouds.column({ direction: [1, 0, 0], cellM: 50 }));
+  const region: Fill = { ...box, leastM: [surfaceM, 0, 0], mostM: [surfaceM + 100, 100, 100],
+    centreM: [surfaceM + 50, 50, 50], eyeM: [surfaceM + 200, 50, 50], side: 2 };
+  const request = { ...universe, address, ticks: written(moment), revision: 0, box: region };
+  const source = cloudJobs.id, job = 'brick';
+  const run = valueOf((await pluggedJobs([plug])(source, job))!);
+  const made = await run({ source, job, data: request, id: 1 });
+  expect(made?.reply).toMatchObject({ made: { result: fillVolume(clouds, region), fillMs: expect.any(Number) } });
+  expect((await cloudJobs.jobs.brick.run({ ...request, ticks: 'oops' })).result)
+    .toMatchObject({ ok: false, error: { kind: 'outside-law' } });
+}, 120000);

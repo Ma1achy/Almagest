@@ -2,7 +2,7 @@ import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/ve
 import { broken } from '../../../../core/result';
 import { GROUND_SIDE, gridFaces } from '../../debug-picture/sphere';
 import type { GroundSamples } from '../gives';
-import { groundLocation } from './ground';
+import { groundLocation } from './ground-rows';
 
 export { GROUND_SIDE };
 export const FACETS = 2 * GROUND_SIDE ** 2;

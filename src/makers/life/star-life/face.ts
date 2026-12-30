@@ -1,6 +1,7 @@
 import { succeeded, type Result } from '../../../core/result';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
-import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii, transmittedAtWavelength } from './constants';
+import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii } from './constants';
+import { lineIntensityWSr, transmittedAtWavelength, warmthRadiance } from './cell/light';
 import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEnergyBudget } from './growth/cover';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, atmosphericCarbonKg, evaluateHostSuitability, lawsWithDose, ruleStarOf, type HostSuitability, type StarHost } from './spread/host';
 import { infection } from './spread/infection';
@@ -46,6 +47,8 @@ export interface StarLifeFace {
   seenCoverFrom(observerDirection: Vec3): number;
   hungerHeightRadii(fullness01: number): number;
   transmittedLight(incidentFlux: number, wavelengthUm: number, observerDirection?: Vec3): number;
+  warmthLight(wavelengthUm: number, observerDirection?: Vec3): number;
+  lineLightWSr(fromDriveFaceCosine: number): number;
 }
 
 // source: STAR-LIFE.md part 3: loose plasma, helices, splitting, part shells, within one to three thousand million years; the years between are ours
@@ -78,6 +81,8 @@ export function assembleStarLifeFace({ host, suitability, arrival, moment, letha
     seenCoverFrom: seen,
     hungerHeightRadii: fullness01 => hungerFloatHeightRadii(host, fullness01, ASTROPHAGE_CELL),
     transmittedLight: (flux, wavelengthUm, from) => transmittedAtWavelength(flux, wavelengthUm, from ? seen(from) : now.cover),
+    warmthLight: (wavelengthUm, from) => warmthRadiance(wavelengthUm, from ? seen(from) : now.cover),
+    lineLightWSr: cosine => lineIntensityWSr(now.arc.powerOut + now.arc.powerBack, cosine),
   };
 }
 

@@ -7,6 +7,7 @@ import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
+import { FrameLight } from '../../../../src/engine/render/debug-picture/light';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { BareSession } from '../../../../src/session/index';
 
@@ -16,7 +17,7 @@ const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000,
 
 function page() {
   const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
-  const host = { view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false } } as unknown as FlatHost;
+  const host = { view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
   const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },

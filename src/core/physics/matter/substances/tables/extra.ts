@@ -61,7 +61,8 @@ export const EXTRA_STUFF_SEEDS: readonly StuffSeed[] = [
     densityKgM3: 2656.2, grainDensityKgM3: 2680, bodySource: SRC_ROCKS, youngPa: 59.265403e9, poisson: 0.2544, lossFactor: 0.005,
     pullPa: 9e6, pushPa: 200e6, cutPa: 28e6, strengthSource: SRC_ROCKS, meltingK: 1510, boilingK: 3150, heatHeldJKgK: 790, heatLedWMK: 2.7, thermalSource: SRC_ROCKS,
     wavelengthUm: ROCK_GRID_UM, sent: [0.32, 0.39, 0.43, 0.47, 0.49, 0.51, 0.52, 0.49, 0.11], index: 1.54, christiansenUm: 7.65, opticsSource: SRC_ROCKS,
-    grainM: 5.5e-3, hardnessMohs: 6.5, permittivity: 5.7, lossTangent: 0.005, radioSource: SRC_RADIO,
+    // source: beach granite specimen, upper quartile of the requested 1 to 5 mm crystal range
+    grainM: 4e-3, hardnessMohs: 6.5, permittivity: 5.7, lossTangent: 0.005, radioSource: SRC_RADIO,
   },
   {
     id: 'limestone', kind: 'rock', bonding: 'oxide-silicate', elements: EL_LIMESTONE, elementsSource: SRC_ROCKS,

@@ -1,11 +1,15 @@
+import type { PageGround } from '../page/addressed';
+import { WIDEST_STREWN_M } from '../../../../../makers/land/planet-sites/made/strewn';
+import { COVER_LENGTH_M } from '../../../../../makers/land/planet-sites/land/ground/skin';
 import { Traces } from '../../../../../makers/land/planet-sites/land/ground/traces';
-import { texelM } from '../../../../../core/math/geometry/cube';
+import { direction as directionAt, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { liftOf } from '../../../../../makers/land/planet-sites/wet';
 import { get } from '../../../../../makers/land/terrain/history/state';
+import { districts } from '../district';
 import { patchOf } from './ask';
 import { elevation, weatheringOf } from './weathering';
 import { len, sub, unit } from '../../../../../core/math/vec';
-import { failed, succeeded } from '../../../../../core/result';
+import { broken, failed, succeeded } from '../../../../../core/result';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
 import type { ThingGround } from '../../../../../engine/run/things/gives';
 import type { ContactGround } from '../../../../../engine/simulate/solid/gives';
@@ -25,7 +29,7 @@ export interface GroundMeasurements {
   heatAt(spot: Spot): Answer<number>;
 }
 
-type OpenGround = Ground & GroundMeasurements & ThingGround & { readonly contactGround: ContactGround };
+type OpenGround = Ground & PageGround & GroundMeasurements & ThingGround & { readonly contactGround: ContactGround };
 
 export function groundFromSetting(take: Take, value: number | undefined): Face<OpenGround> {
   return groundFrom(take, onStep(imaginedLand, value));
@@ -52,15 +56,23 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
     const terrain = world({ ...land, edits: undefined }, radiusM);
     const edits = savedHeightM(changes.value, asked.moment);
     terrain.changeM = edits;
-    const skinsAt = weatheringOf({ ...terrain, skins: undefined }, weathering, minerals.value, climate, water);
-    const passagesNear = openings({ ...terrain, skins: undefined }, minerals.value, water, climate);
+    const areas = districts({ ...terrain, skins: undefined }, weathering, minerals.value, climate, water);
+    const skinsAt = weatheringOf(radiusM, weathering, areas);
+    function layersAt(d: Spot['direction'], reachM: number, cellM: number) {
+      const relief = areas.relief(d, reachM, cellM);
+      if (!relief.ok) return relief;
+      const skins = skinsAt(d, reachM, cellM);
+      return skins.ok ? succeeded({ skins: skins.value, reliefSites: relief.value }) : skins;
+    }
+    const passagesNear = openings(terrain, minerals.value, water, climate, layersAt);
     const tile = parts.value.ground;
     if (tile) {
       const { mid, reach } = patchOf(radiusM, tile.face, tile.level, tile.i, tile.j);
       const cellM = texelM(radiusM, tile.level);
-      const skins = skinsAt(mid, reach + 2 * cellM, cellM);
-      if (!skins.ok) return skins;
-      land.skins = terrain.skins = skins.value;
+      const layers = layersAt(mid, reach + 4 * cellM, cellM);
+      if (!layers.ok) return layers;
+      Object.assign(land, layers.value);
+      Object.assign(terrain, layers.value);
       land.edits = pageEdits(tile, edits);
       const nearby = roofSites(terrain, mid, reach, cellM, passagesNear);
       if (!nearby.ok) return nearby;
@@ -73,13 +85,17 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
         return failed({ kind: 'outside-law', law: 'ground', says: 'Give a finite direction and positive cell size in metres.' } as const);
       }
       const direction = unit(spot.direction, length);
-      const skins = skinsAt(direction, 2 * spot.cellM, spot.cellM);
-      return skins.ok
-        ? succeeded({ direction, ...elevation({ ...terrain, traces, skins: skins.value }, direction, spot.cellM) })
-        : skins;
+      const layers = layersAt(direction, 2 * spot.cellM, spot.cellM);
+      return layers.ok
+        ? succeeded({ direction, ...elevation({ ...terrain, traces, ...layers.value }, direction, spot.cellM) })
+        : layers;
     }
     return succeeded({
       land, radiusM, passagesNear,
+      pageLand(ready) {
+        const passages = origin.land.passages?.filter(ready);
+        return passages?.length ? { ...land, passages } : land;
+      },
       heightAt(spot) {
         const read = measure(spot);
         return read.ok ? succeeded(read.value.heightM) : read;
@@ -107,7 +123,18 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
       contactGround: {
         relief: {
           radiusM, most: top, least: bottom, top: () => top,
-          heights: (face, level, x, y, n) => sheet(terrain, face, level, x, y, n + 1, n + 1).h,
+          heights(face, level, x, y, n) {
+            const d = directionAt(face, nodeAt(level, x + n / 2), nodeAt(level, y + n / 2));
+            const cellM = texelM(radiusM, level);
+            const local = layersAt(d, n * cellM, cellM);
+            if (!local.ok) return broken('Check ground availability before reading contact heights. Missing layers: ' + local.error.kind);
+            const resolved = { ...terrain, ...local.value };
+            return sheet(resolved, face, level, x, y, n + 1, n + 1).h;
+          },
+          uncertainM(d) {
+            const local = layersAt(d, WIDEST_STREWN_M, COVER_LENGTH_M / 4);
+            return local.ok ? 0 : null;
+          },
         },
         nearby(atM, radiusM) {
           const passages = passagesNear(atM, radiusM);

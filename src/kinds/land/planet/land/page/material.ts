@@ -1,4 +1,10 @@
-import { GROUND_CELL_M } from '../../../../../engine/render/matter/surface/ground';
+import { GROUND_CELL_M, NEAR_BYTES, groundEye, groundMatterCode, groundStatsCode, groundWords } from '../../../../../engine/render/matter/surface/ground';
+import type { Bands } from '../../../../../core/physics/light/emission/bands';
+import type { TracePart } from '../../../../../engine/render/worlds/trace-part.gpu';
+import type { Sphere } from '../../../../../engine/simulate/worlds/scene';
+import type { Vector3 } from '../../../../../core/physics/light/sunlight';
+import { listOf } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { placeOf } from '../placement';
 
 export const groundFrameWgsl = /* wgsl */`
 const GROUND_SEAM = 4.0;
@@ -75,3 +81,21 @@ fn groundFrame(cellIndex: vec3i, P: vec3f, heightM: f32) -> GroundFrame {
 export function materialFrame() {
   return `const GROUND_CELL = ${GROUND_CELL_M}.0;\n${groundFrameWgsl}`;
 }
+
+interface Underfoot { sphere: Pick<Sphere, 'land' | 'air' | 'radiusM'>; row: number; n: Vector3 }
+
+function materials(ground: Underfoot, bands: Bands) {
+  const { sphere, n, row } = ground, place = placeOf(sphere);
+  const names = listOf(sphere.land!);
+  return {
+    key: JSON.stringify([place, bands, names]),
+    eye: groundEye(n, sphere.radiusM, row, place),
+    table: () => groundWords(names, place, bands),
+  };
+}
+
+export const closeMaterial = (groundMatterWgsl: string) => ({
+  id: 'close', module: groundMatterCode(groundFrameWgsl + '\n' + groundMatterWgsl), at: { lie: 'o = ground_near(o, off);' },
+  materials, bytes: NEAR_BYTES, statistics: groundStatsCode,
+  disabled: groundEye([0, 0, 0], 0, -1, { seed: 0, gravity: 1, ageGyr: 0, air: false, rainMm: 0 }),
+} satisfies TracePart & Record<string, unknown>);

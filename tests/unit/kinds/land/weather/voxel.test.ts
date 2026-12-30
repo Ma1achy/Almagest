@@ -100,3 +100,24 @@ it('blends unequal neighbouring slices across their shared diagnostic boundary',
     { 0: { 6: new Float32Array(cloud.layers), 7: grid, 8: colour } });
   expect([...colour]).toEqual([0.75, 0.25, 0, 1, 0.75, 0.25, 0, 1]);
 });
+
+it('keeps a fog bank below a clear ridge and opens the weather once per horizontal footprint', () => {
+  let sampled = 0;
+  const clear = { ...sky, topM: 0, boundariesM: [0], empty: () => true, sample: () => sky.sample(0, 0) };
+  const fog = { ...sky, surfaceM: radiusM - 25, topM: 25, boundariesM: [0, 25],
+    sample: () => sky.sample(0, 25, [1, 0, 0]) };
+  const ridge: CloudColumn = { ...clear, cellM: 50, varying: true, nearby: ({ direction }) => {
+    sampled++;
+    return succeeded(direction[0] > 0 ? clear : fog);
+  } };
+  const answer = litBrick(ridge, [-50, -50, radiusM - 50], 100, [0, 0, radiusM + 200], visibleBands, 0, 2);
+  const cloud = valueOf(answer);
+  expect(sampled).toBe(16);
+  expect(cloud.surfaceM).toBe(radiusM - 25);
+  expect(cloud.layers.slice(0, 2)).toEqual([0, 25]);
+  expect(cloud.density[3]).toBeGreaterThan(0);
+  expect(cloud.density[7]).toBe(0);
+  const missing = { ok: false, error: { kind: 'part-not-in-yet', what: 'valley weather' } } as const;
+  expect(litBrick({ ...ridge, nearby: () => missing }, [-50, -50, radiusM - 50], 100,
+    [0, 0, radiusM + 200], visibleBands, 0, 2)).toEqual(missing);
+});

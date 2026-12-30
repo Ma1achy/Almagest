@@ -76,6 +76,9 @@ export async function columnAsked(ask: VerbAsk): Promise<Result<object, VerbFaul
   const why = [...reasons];
   if (light.ok) why.push('Optical depth ' + light.value.opticalDepth + ' through ' + cellM + ' m. Direct and diffuse light include cloud shadows.');
   if (flags.why !== undefined && light.ok) {
+    if (light.value.fogDepthM !== undefined && light.value.fogDepthM !== sky.fog.depthM)
+      why.push(`Fog depth changes from ${sky.fog.depthM} m to ${light.value.fogDepthM} m over the local ground.`);
+    why.push(`Light used ${light.value.samples} medium samples. First scattering and diffuse returns are given in nanomaggies per steradian.`);
     const { cloudForms } = await import('../../../makers/land/weather/sky/forms');
     for (const { baseM, topM, widthM, flow, cause } of cloudForms(reading.value)) {
       if (heightM < baseM || heightM > topM) continue;

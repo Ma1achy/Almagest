@@ -9,7 +9,8 @@ import { powerBalance } from '../kit/power';
 import { shellStressPa } from '../kit/strain';
 import { deckSpanM } from './design';
 import type { Colony, Deck, HabitatBase, Surroundings } from './design';
-import { bucklingPa, missing, refuse, supportOf, type Support } from './support';
+import { bucklingPa } from '../kit/strain';
+import { missing, refuse, supportOf, type Support } from './support';
 
 export interface Survey {
   readonly areaM2: number;

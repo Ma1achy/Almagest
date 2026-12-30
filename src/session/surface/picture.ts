@@ -7,7 +7,7 @@ import { failed, succeeded } from '../../core/result';
 import type { Answer, Face, Take } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { GroundSamples, PictureOf, SurfaceHere } from '../../engine/render/matter/gives';
-import { ageOf, groundRows } from '../../engine/render/matter/surface/ground';
+import { ageOf, groundRows } from '../../engine/render/matter/surface/ground-rows';
 import { worldFor } from '../../engine/run/fields/near';
 import { placeOf } from '../../kinds/land/planet/land/placement';
 import { makePage } from '../../kinds/land/planet/land/page/index';
@@ -43,7 +43,7 @@ export function groundPicture(take: Take): Face<PictureOf> {
     const place = placeOf(sphere);
     let held: GroundSamples | undefined;
     const recipes = new Map<string, ReturnType<typeof groundRows>>();
-    const palette: NonNullable<PictureOf['palette']> = names => {
+    const palette = (names: readonly string[]): Answer<{ rows: ReturnType<typeof groundRows>; age: number }> => {
       const key = names.join('/');
       let rows = recipes.get(key);
       if (!rows) recipes.set(key, rows = groundRows(names, place));

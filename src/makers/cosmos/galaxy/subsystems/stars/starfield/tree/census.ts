@@ -1,3 +1,4 @@
+import { glowingRegions } from './regions';
 import { failed, succeeded } from '../../../../../../../core/result';
 import type { Answer } from '../../../../../../../universe/address/faces';
 import type { Moment } from '../../../../../../../universe/time/clock';
@@ -7,13 +8,16 @@ import { starCountOf } from '../../../../scene/crowd';
 import type { StellarBranches } from '../../gives';
 import { countedBlock, ownerOf, totalOf, type StarBlocks } from './blocks';
 import { groupsOf } from './groups';
-import { drifterIn, starIn } from './lookup';
+import { clusterIndex, drifterIn, starIn } from './lookup';
 import { population } from './population';
 
 export function census(galaxy: string, laws: GalaxyLaws, seed: number, moment: Moment, field: StarBlocks): Answer<StellarBranches> {
-  const groups = groupsOf(galaxy, families(laws, moment));
+  const parts = families(laws, moment);
+  const groups = groupsOf(galaxy, parts);
   if (!groups.ok) return groups;
   const clusters = groups.value;
+  const index = clusterIndex(clusters);
+  let regions: ReturnType<typeof glowingRegions> | undefined;
   const drifter = (address: string) => drifterIn(galaxy, seed, moment, field.unitPc, address);
   const base = field.block(0, 0, 0, 0);
   if (!base.ok) return base;
@@ -25,7 +29,7 @@ export function census(galaxy: string, laws: GalaxyLaws, seed: number, moment: M
   if (!(rest.massSun > 0 && rest.lightLsunR > 0 && Number.isSafeInteger(rest.count) && rest.count > 0)) {
     return failed({ kind: 'outside-law', law: 'star-tree', says: 'Check the cluster and galaxy mass, number and r-band light budgets.' });
   }
-  const cells = population(galaxy, laws, field, rest, drifter, base.value.stars);
+  const cells = population(galaxy, laws, field, rest, drifter, base.value.stars, moment);
   const block = countedBlock((level, x, y, z) => {
     if (!level) return base.value.stars;
     const owner = ownerOf(cells, level, x, y, z);
@@ -35,7 +39,8 @@ export function census(galaxy: string, laws: GalaxyLaws, seed: number, moment: M
   });
   return succeeded({
     block, cells, clusters, count, massSun, lightLsunR,
-    star: address => starIn(galaxy, field, block, cells, clusters, address),
+    regions: () => regions ??= glowingRegions(galaxy, parts, clusters),
+    star: address => starIn(galaxy, field, block, cells, index, address),
     drifter,
   });
 }

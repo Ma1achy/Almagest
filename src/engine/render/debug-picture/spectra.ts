@@ -1,5 +1,5 @@
 import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../makers/cosmos/galaxy/types';
-import { FlatRows } from './rows.gpu';
+import { FlatRows } from './rows';
 
 export class Spectra extends FlatRows {
   constructor() { super(stride + 4); }

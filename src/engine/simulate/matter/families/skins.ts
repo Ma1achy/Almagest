@@ -59,7 +59,8 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   // Where a coat ends it has an edge, and shade under it.
   let rim = patches_of(p, flake, gone, 0.03, fp, r.seed);
   let off = rim.w;
-  let bare = patches(p, flake, 0.88 * gone, fp, r.seed);
+  var bare = 0.0;
+  if (!heightOnly) { bare = patches(p, flake, 0.88 * gone, fp, r.seed); }
   g -= rim.xyz * 1.4;
   let edge = length(rim.xyz);
   let turned = slot(r, 2u) + (slot(r, 3u) - slot(r, 2u)) * clamp(r.answers.y * age * 1.5, 0.0, 1.0);
@@ -71,10 +72,30 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     crack = crackShare(r, p, fp, far, wide);
   }
   let b = bumps(p, r.relief, max(r.own[2], 1e-3), fp, r.seed + 9u);
+  if (r.layers > 0u && !heightOnly) {
+    // source: trowel sweep arcs on plaster/wash and aggregate/primer rim shading on coated panels
+    if (r.form == 0u && r.own[2] >= 0.3) {
+      let sweepM = 0.28 * r.own[2];
+      let sw = shows(sweepM, fp);
+      if (sw > 0.0) {
+        let arc = wave3(vec3f(at.q.x / (2.4 * sweepM), at.q.y / sweepM, 0.0), r.seed + 25u);
+        g += (at.u * arc.x * 0.4 + at.v * arc.y) * (0.045 * sw * (1.0 - off));
+        grey += 0.05 * arc.w * sw * (1.0 - off);
+      }
+    } else if (r.form == 1u) {
+      let fineM = 0.16;
+      let fm = shows(fineM, fp);
+      if (fm > 0.0) {
+        let mot = wave3(vec3f(at.q.x / fineM, at.q.y / (2.5 * fineM), 0.0), r.seed + 26u);
+        grey += 0.065 * mot.w * fm * (1.0 - gap);
+        g += (at.u * mot.x + at.v * mot.y * 0.4) * (0.03 * fm * (1.0 - gap));
+      }
+    }
+  }
   heightM -= gap * r.piece.z + off * r.relief + crack * r.own[4];
   m.n = bend(n, b.xyz + g * (1.0 - gap));
   m.rough = lose(mix_rough(r.rough, 0.75, off), b.w + lost);
-  m.shade = grey;
+  m.shade = grey * select(1.0, 1.0 - 0.18 * clamp(edge, 0.0, 1.0), r.layers > 0u);
   m.open = (1.0 - 0.7 * gap) * (1.0 - 0.8 * crack) * (1.0 - 0.35 * edge);
   return m;
 }
@@ -137,11 +158,24 @@ export const metal: Family = {
 fn mat_metal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
   let at = flat_of(p, n);
-  let scale = patches(p, max(r.own[5], 1e-3), r.own[4], fp, r.seed);
-  m.share = mix(slot(r, 0u), slot(r, 1u), scale);
+  var scale = 0.0;
+  var scaleRim = vec3f(0.0);
+  if (!heightOnly) {
+    if (r.layers > 0u && r.own[4] > 0.0) {
+      let sp = patches_of(p, max(r.own[5], 1e-3), r.own[4], 0.04, fp, r.seed);
+      scale = sp.w;
+      scaleRim = sp.xyz;
+    } else {
+      scale = patches(p, max(r.own[5], 1e-3), r.own[4], fp, r.seed);
+    }
+  }
   let used = clamp(0.15 + c.age * r.ages.x, 0.0, 1.0);
   let marks = scratchCuts(at, fp, r.seed, max(r.own[0], 1e-3), r.own[1], r.own[2], used);
-  var g = marks.xyz;
+  let freshCut = select(0.0, scratchBright, r.layers > 0u && !heightOnly);
+  // source: fresh mechanical abrasion cuts through dark mill-scale to expose bright polished bare metal
+  scale *= 1.0 - 0.85 * freshCut;
+  m.share = mix(slot(r, 0u), slot(r, 1u), scale);
+  var g = marks.xyz - scaleRim * 0.45;
   var lost = marks.w;
   let hair = max(r.own[7], 1e-5);
   let fh = shows(hair, fp);
@@ -170,7 +204,13 @@ fn mat_metal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   }
   let b = bumps(p, r.relief, max(r.own[3], 1e-3), fp, r.seed + 9u);
   m.n = bend(n, g + b.xyz);
-  m.rough = lose(mix_rough(r.rough, 0.6, scale), lost + b.w);
+  let baseRough = mix_rough(mix_rough(r.rough, 0.6, scale), 0.08, 0.75 * freshCut);
+  m.rough = lose(baseRough, lost + b.w);
+  if (freshCut > 0.0) {
+    surfaceOptics.glint = max(surfaceOptics.glint, 0.85 * freshCut);
+    surfaceOptics.glintRough = 0.05;
+    surfaceOptics.glintN = m.n;
+  }
   return m;
 }
 `,
@@ -217,7 +257,11 @@ fn mat_leaf(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let y = abs(at.q.y);
   let f = shows(far, fp);
   // Side veins leave the rib at a slant and bend forward.
-  let t = (at.q.x - 0.75 * y - 1.5 * y * y / l) / far;
+  var wander = 0.0;
+  if (r.layers > 0u && !heightOnly && f > 0.0) {
+    wander = 0.16 * wave3(vec3f(at.q / (2.5 * far), 0.0), r.seed + 7u).w * f;
+  }
+  let t = (at.q.x - 0.75 * y - 1.5 * y * y / l) / far + wander;
   let d = abs(t - floor(t) - 0.5) * far * 0.8;
   let side = 0.4 * rib;
   var vein = min(1.0, 1.25 * side / far);
@@ -248,11 +292,18 @@ fn mat_leaf(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     if (y < halfM) { g -= at.v * sign(at.q.y) * rise; }
     g -= at.v * (2.4 * at.q.y / l * r.own[2] * (1.0 - d / (0.4 * far)) * sign(fract(t) - 0.5) * f);
   }
-  let dead = patches(p, 3.0 * far, clamp(r.own[5] * c.age * (0.5 + c.own), 0.0, 1.0), fp, r.seed + 1u) * (1.0 - vein);
+  var dead = 0.0;
+  if (!heightOnly) { dead = patches(p, 3.0 * far, clamp(r.own[5] * c.age * (0.5 + c.own), 0.0, 1.0), fp, r.seed + 1u) * (1.0 - vein); }
   m.share = mix(mix(slot(r, 0u), slot(r, 1u), clamp(vein + 0.35 * net * (1.0 - vein), 0.0, 1.0)), slot(r, 2u), dead);
   let b = bumps(p, r.relief, 2.0 * far, fp, r.seed + 9u);
   m.n = bend(n, g + b.xyz);
   m.rough = lose(mix_rough(r.rough, 0.7, dead), b.w + (2.0 - f * f - ff * ff) * 0.2 * r.own[2] * r.own[2]);
+  if (r.layers > 0u && !heightOnly && dead < 0.9) {
+    // source: waxy epicuticular leaf cuticle sheen over live chlorophyll lamina
+    surfaceOptics.glint = max(surfaceOptics.glint, 0.30 * (1.0 - dead) * (1.0 - 0.4 * vein));
+    surfaceOptics.glintRough = 0.15;
+    surfaceOptics.glintN = m.n;
+  }
   m.thick_m = r.own[4];
   return m;
 }

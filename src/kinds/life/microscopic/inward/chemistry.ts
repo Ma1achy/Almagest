@@ -12,13 +12,17 @@ export interface MoleculeSpec {
   readonly elements: readonly StuffElement[];
 }
 
-export interface InwardProfile {
+interface InwardSample {
   readonly address: string;
   readonly seed: number;
   readonly subject: InwardSubject;
   readonly stuffId: string;
   readonly stuff: Stuff;
   readonly temperatureK: number;
+  readonly cause: string;
+}
+
+export interface InwardProfile extends InwardSample {
   readonly pressurePa: number;
   readonly solid: boolean;
   readonly medium: 'solid' | 'water' | 'air';
@@ -31,20 +35,12 @@ export interface InwardProfile {
   readonly elementShares: readonly InwardShare[];
   readonly microbesPerMl: number;
   readonly stepsOrder: readonly InwardStep[];
-  readonly cause: string;
 }
 
-export interface ProfileSource {
-  readonly address: string;
-  readonly seed: number;
-  readonly subject: InwardSubject;
-  readonly stuffId: string;
-  readonly stuff: Stuff;
-  readonly temperatureK: number;
+export interface ProfileSource extends InwardSample {
   readonly pressurePa?: number;
   readonly mineralShares?: Readonly<Record<string, number>>;
   readonly microbesPerMl?: number;
-  readonly cause: string;
 }
 
 export function normalizeShares(entries: readonly InwardShare[]): readonly InwardShare[] {

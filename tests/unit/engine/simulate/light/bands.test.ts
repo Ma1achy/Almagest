@@ -9,7 +9,6 @@ import {
   bandByName,
   keepEnergy,
   type StarCoronaRecord,
-  type SwarmRecord,
   aggregateChildrenGives,
   decomposeSystemChildren,
   bandAroundUm,
@@ -17,8 +16,8 @@ import {
   type AirWindowsRecord,
   takes,
   bandFromUm,
-  type LivingBodyRecord,
 } from '../../../../../src/makers/shared/light/index';
+import { groundEmitter, livingBodyEmitter, swarmEmitter } from '../../../../../src/makers/shared/light/adapters/emit';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 
 describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () => {
@@ -52,12 +51,12 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
     ];
 
     const basaltEq = keepEnergy(
-      { kind: 'ground', address: 'g:basalt', areaM2: 1, material: 'basalt', temperatureK: 290 },
+      groundEmitter({ address: 'g:basalt', areaM2: 1, material: 'basalt', temperatureK: 290 }),
       solarLoad,
       { moment: 0n, radiatingAreaM2: 1.0 },
     );
     const snowEq = keepEnergy(
-      { kind: 'ground', address: 'g:snow', areaM2: 1, material: 'snow', temperatureK: 260 },
+      groundEmitter({ address: 'g:snow', areaM2: 1, material: 'snow', temperatureK: 260 }),
       solarLoad,
       { moment: 0n, radiatingAreaM2: 1.0 },
     );
@@ -88,14 +87,13 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
       ageGyr: 4.6,
       metalsDex: 0,
     };
-    const swarm: SwarmRecord = {
-      kind: 'swarms',
+    const swarm = swarmEmitter({
       address: 'sys:swarm',
       coverageFraction: 0.35,
       orbitRadiusM: AU,
       starTemperatureK: SUN_K,
       starRadiusM: SUN_M,
-    };
+    });
     let bareTotalW = 0;
     let enclosedTotalW = 0;
     for (const b of TWELVE_BANDS) {
@@ -152,15 +150,14 @@ describe('atmospheric windows, warm bodies, gas phases and ships', () => {
     expect(tenUm.ok && vis.ok && softX.ok).toBe(true);
     if (!tenUm.ok || !vis.ok || !softX.ok) return;
 
-    const deerAtNight: LivingBodyRecord = {
-      kind: 'living-bodies',
+    const deerAtNight = livingBodyEmitter({
       address: 'animal:deer',
       organism: 'warm-animal',
       areaM2: 1.8,
       massKg: 85,
       temperatureK: 285,
       incidentIrradianceWm2: 0,
-    };
+    });
     const ir = gives(deerAtNight, 0n, tenUm.value);
     const opt = gives(deerAtNight, 0n, vis.value);
     const xr = gives(deerAtNight, 0n, softX.value);

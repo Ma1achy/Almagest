@@ -1,7 +1,6 @@
-import type { Pigment } from '../../../core/physics/light/colour/pigment';
 import type { Gases } from '../../../universe/systems/air/sea';
 import type { ProceduralGalaxyParams } from '../../cosmos/galaxy/types';
-import type { Material } from '../../land/surfaces/materials';
+import type { EmitterRecord } from './adapters/emit/record';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -53,6 +52,7 @@ export interface GasCloudRecord {
   readonly kind: 'gas-by-kind';
   readonly address: string;
   readonly gasKind: GasPhaseKind;
+  readonly hAlphaErgPerS?: number;
   readonly areaM2: number;
   readonly thicknessM: number;
   readonly hydrogenDensityCm3: number;
@@ -81,27 +81,6 @@ export interface Illuminant {
   readonly starDistanceM: number;
 }
 
-export interface WorldDayNightRecord extends Illuminant {
-  readonly kind: 'worlds-day-night';
-  readonly address: string;
-  readonly seed: number;
-  readonly worldMake: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot';
-  readonly massKg: number;
-  readonly radiusM: number;
-  readonly warmthK: number;
-  readonly pressurePa: number;
-  readonly rotationDayS: number;
-  readonly ageGyr: number;
-  readonly traceReflections?: boolean;
-  readonly otherSuns?: readonly Illuminant[];
-  readonly starAgeGyr?: number;
-  readonly tidalHeatWm2?: number;
-  readonly gases?: Gases;
-  readonly surfaceMaterial?: Material;
-  readonly nightCityPowerW?: number;
-  readonly cometActive?: boolean;
-}
-
 export interface AirWindowsRecord {
   readonly kind: 'air-windows';
   readonly address: string;
@@ -116,108 +95,6 @@ export interface AirWindowsRecord {
   readonly cloudOpticalDepthV?: number;
   readonly daytimeIonosphere?: boolean;
   readonly zenithCosine?: number;
-}
-
-export interface SeaColumnRecord {
-  readonly kind: 'seas';
-  readonly address: string;
-  readonly areaM2: number;
-  readonly depthM: number;
-  readonly temperatureK: number;
-  readonly liquid: 'water' | 'methane' | 'lava';
-  readonly chlorophyllMgM3?: number;
-  readonly cdomPerM?: number;
-  readonly siltGM3?: number;
-  readonly chalkPerM?: number;
-  readonly salinityPsu?: number;
-  readonly incidentIrradianceWm2?: number;
-  readonly incidentStarK?: number;
-}
-
-export interface GroundPatchRecord {
-  readonly kind: 'ground';
-  readonly address: string;
-  readonly areaM2: number;
-  readonly material: Material | 'iron-metal' | 'aluminium-metal' | 'gold-metal';
-  readonly temperatureK: number;
-  readonly wetness?: number;
-  readonly roughness?: number;
-  readonly incidentIrradianceWm2?: number;
-  readonly incidentStarK?: number;
-  readonly radioactiveCrust?: boolean;
-}
-
-export interface LivingBodyRecord {
-  readonly kind: 'living-bodies';
-  readonly address: string;
-  readonly organism: 'plant-canopy' | 'warm-animal' | 'ectotherm' | 'bioluminescent';
-  readonly areaM2: number;
-  readonly massKg?: number;
-  readonly temperatureK: number;
-  readonly leafPigment?: Pigment;
-  readonly leafLayers?: number;
-  readonly coatReflectanceVis?: number;
-  readonly bioluminescenceW?: number;
-  readonly bioluminescenceUm?: number;
-  readonly incidentIrradianceWm2?: number;
-  readonly incidentStarK?: number;
-}
-
-export interface TownRecord {
-  readonly kind: 'towns';
-  readonly address: string;
-  readonly areaM2: number;
-  readonly population: number;
-  readonly powerPerPersonW?: number;
-  readonly ambientTemperatureK: number;
-  readonly nightLightingShare?: number;
-  readonly lampTemperatureK?: number;
-  readonly radioLeakageShare?: number;
-  readonly beaconWatts?: number;
-  readonly beaconAxis?: Vec3;
-  readonly roofMaterial?: Material;
-  readonly incidentIrradianceWm2?: number;
-  readonly incidentStarK?: number;
-}
-
-export interface FireRecord {
-  readonly kind: 'fires';
-  readonly address: string;
-  readonly fireKind: 'wildfire' | 'hearth' | 'lava-fissure';
-  readonly areaM2: number;
-  readonly flameTemperatureK: number;
-  readonly emberTemperatureK?: number;
-  readonly sootOpticalDepthV: number;
-  readonly smokeColumnTauV?: number;
-}
-
-export interface ShipRecord {
-  readonly kind: 'ships';
-  readonly address: string;
-  readonly hullAreaM2: number;
-  readonly hullMaterial: 'aluminium' | 'gold' | 'white-paint' | 'carbon' | 'solar-cell';
-  readonly hullTemperatureK: number;
-  readonly reactorPowerW: number;
-  readonly radiatorTemperatureK: number;
-  readonly driveKind?: 'none' | 'chemical' | 'fusion' | 'pion';
-  readonly thrustPowerW?: number;
-  readonly driveAxis?: Vec3;
-  readonly searchlightLumens?: number;
-  readonly radarWatts?: number;
-  readonly incidentIrradianceWm2?: number;
-  readonly incidentStarK?: number;
-}
-
-export interface SwarmRecord {
-  readonly kind: 'swarms';
-  readonly address: string;
-  readonly coverageFraction: number;
-  readonly orbitRadiusM: number;
-  readonly starTemperatureK: number;
-  readonly starRadiusM: number;
-  readonly panelReflectanceVis?: number;
-  readonly panelEmissivityIr?: number;
-  readonly beaconWatts?: number;
 }
 
 export interface WebRegionRecord {
@@ -253,16 +130,9 @@ export type PhysicalLightRecord =
   | HoleJetRecord
   | GasCloudRecord
   | DustCloudRecord
-  | WorldDayNightRecord
   | AirWindowsRecord
-  | SeaColumnRecord
-  | GroundPatchRecord
-  | LivingBodyRecord
-  | TownRecord
-  | FireRecord
-  | ShipRecord
-  | SwarmRecord
   | WebRegionRecord
-  | FirstLightRecord;
+  | FirstLightRecord
+  | EmitterRecord;
 
 export type LightAddress = string | PhysicalLightRecord;

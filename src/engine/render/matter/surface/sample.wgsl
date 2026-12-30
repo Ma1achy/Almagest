@@ -45,6 +45,9 @@ fn surfaceIn(recipe: MaterialRow, pointM: vec3f, shape: vec3f, eye: vec3f, footp
   let aged = mat_aged(recipe, young, pointM, footprintM, cause);
   var matter = surfaceMaterial(recipe, pointM, inBasis(basis, shape), footprintM, aged);
   matter.n = basis * matter.n;
+  surfaceOptics.coatN = basis * surfaceOptics.coatN;
+  surfaceOptics.glintN = basis * surfaceOptics.glintN;
+  surfaceOptics.macroN = basis * surfaceOptics.macroN;
   return lightMatter(recipe, matter, matter_skin(matter), shape, eye, footprintM, cause, placement, light, lost);
 }
 

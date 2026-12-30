@@ -25,7 +25,11 @@ it('finds deep high-pressure ice in a frozen shell without requiring a liquid oc
   expect(insideAtDepth(solved.value, EARTH_M / 2)).toMatchObject({ ok: true, value: { matter: 'high-pressure-ice' } });
 });
 
-it('reports missing material physics for a carbon-dominated solid', () => {
+it('solves a carbon-dominated solid as carbon, under a graphite crust', () => {
   const input = { ...SOLAR_SYSTEM_PRESETS.earth!, ironShare: 0, waterShare: 0, elements: inventory(e => Number(e === 'C')) };
-  expect(solveInside(input)).toEqual({ ok: false, error: { kind: 'material-not-in-yet', material: 'carbon' } });
+  const solved = solveInside(input);
+  expect(solved.ok).toBe(true);
+  if (!solved.ok) return;
+  expect(solved.value.zones.map(zone => zone.mineral)).toEqual(['diamond', 'graphite']);
+  expect(solved.value.heat.tectonicRegime).toBe('stagnant-lid');
 });

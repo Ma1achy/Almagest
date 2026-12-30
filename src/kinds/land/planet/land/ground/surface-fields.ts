@@ -1,33 +1,22 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { clamp, dot, sat } from '../../../../../makers/land/terrain/noise';
+import { sat } from '../../../../../makers/land/terrain/noise';
 import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
 import { crustT } from '../../../../../makers/land/surfaces/heat.ts';
 import { exposure } from '../../../../../makers/land/surfaces/relief/craters.ts';
 import { exitanceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
-import { heatOf } from '../../../../../makers/land/planet-sites/living/crust';
-import { daylight, readAt } from '../../../../../makers/land/planet-sites/living/globe';
-import { DEEP_M, LIVE } from '../../../../../makers/land/planet-sites/living/ground/relief';
-import { hasPlants, wet } from '../../../../../makers/land/planet-sites/wet';
-import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { lawOf, sortOf, type MadeWorld } from '../../../../../makers/land/planet-sites/made/index';
+import { wet } from '../../../../../makers/land/planet-sites/wet';
+import { listOf } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { crustHeatWm2 } from '../../../../../makers/land/planet-sites/land/ground/readings';
+export { waterDepthAt, lifeIndexAt } from '../../../../../makers/land/planet-sites/land/ground/readings';
+import { molten, sortOf, type MadeWorld } from '../../../../../makers/land/planet-sites/made/index';
 import type { Matter, Sheet, World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 
 export const BIOMES = ['Sea', 'Ice', 'Bare rock', 'Desert', 'Tundra', 'Steppe', 'Woodland', 'Forest', 'Lava', 'Ash'] as const;
 export const LIFE_LEVELS = ['None', 'Microbial', 'Grass', 'Forest'] as const;
 
-// source: Triple point of water 611.657 Pa
-const WATER_TRIPLE_PA = 611.657;
-
-export function waterDepthAt(h: number, freshCode: number): number {
-  if (h < 0) return -h;
-  if (freshCode <= 0.02) return 0;
-  if (freshCode < 0.5) return 0.5 * (freshCode / 0.5);
-  return DEEP_M * (2 * freshCode - 1) ** 2;
-}
-
 export function madeWarmthK(m: MadeWorld, d: Vector3, ch: ArrayLike<number>, offset: number): number {
   const k = sortOf(m.kind);
-  if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: m.kind }).hot > 0) {
+  if (molten(m.kind)) {
     const c = ch[offset + HEIGHT_CHANNELS.c]!, a = ch[offset + HEIGHT_CHANNELS.a]!;
     return c < 5.9 ? crustT(10 ** c, a) : Math.max(a, 150);
   }
@@ -40,30 +29,15 @@ export function madeWarmthK(m: MadeWorld, d: Vector3, ch: ArrayLike<number>, off
 }
 
 export function volcanicHeatAt(w: World, d: Vector3, ch?: ArrayLike<number>, offset = 0): number | undefined {
-  if (w.living?.globe.crust) return readAt(w.living.globe.crust.heat, w.living.globe.crust.n, d);
   if (w.made) {
-    const k = sortOf(w.made.kind);
-    if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: w.made.kind }).hot > 0) {
+    if (molten(w.made.kind)) {
       const melt = ch ? sat(ch[offset + HEIGHT_CHANNELS.b]!) : 0;
       const T = ch ? madeWarmthK(w.made, d, ch, offset) : 900;
       return exitanceWm2(T) * (0.05 + 0.95 * melt);
     }
     return undefined;
   }
-  if (!w.living && w.inside.shields.length > 0) {
-    const base = heatOf({ gravity: w.gravity, age: w.oldestGyr });
-    let boost = 0;
-    for (const v of w.inside.swells) {
-      const ang = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide;
-      boost += 0.5 * Math.exp(-(ang * ang));
-    }
-    for (const v of w.inside.shields) {
-      const ang = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius;
-      boost += 2.5 * Math.exp(-(ang * ang));
-    }
-    return base * (1 + boost);
-  }
-  return undefined;
+  return crustHeatWm2(w, d);
 }
 
 export function craterAgeAt(w: World, s: Sheet, i: number, ch?: ArrayLike<number>, offset = 0): number | undefined {
@@ -81,7 +55,7 @@ export function iceShareAt(w: World, soil: Matter, ch?: ArrayLike<number>, offse
   if (w.living) {
     const p = w.living.planet;
     if (!wet(p) && p.warmth > 275) return undefined;
-    return sat(soil.share[LIVE.indexOf('snow')] ?? 0);
+    return sat(soil.share[listOf(w).indexOf('snow')] ?? 0);
   }
   if (w.made && sortOf(w.made.kind) === 'ice') {
     const stain = ch ? sat(ch[offset + HEIGHT_CHANNELS.a]!) : 0;
@@ -111,19 +85,4 @@ export function biomeIndexAt(
   if (warmthK < 274 && w.living && wet(w.living.planet)) return BIOMES.indexOf('Tundra');
   if (loose > 0.35) return BIOMES.indexOf('Desert');
   return BIOMES.indexOf('Bare rock');
-}
-
-export function lifeIndexAt(
-  p: Planet | undefined, d: Vector3, warmthK: number, waterDepthM: number,
-  rainMYr: number, wood: number, grass: number,
-): number {
-  if (!p || p.giant) return 0;
-  if (p.pressure < WATER_TRIPLE_PA || warmthK < 250 || warmthK > 395) return 0;
-  const liquid = wet(p) && (waterDepthM > 0 || rainMYr > 0.02 || warmthK >= 268 && warmthK <= 370);
-  if (!liquid) return 0;
-  if (hasPlants(p) && daylight(p, d) > 0.05) {
-    if (wood > 0.15) return 3;
-    if (grass > 0.05) return 2;
-  }
-  return 1;
 }

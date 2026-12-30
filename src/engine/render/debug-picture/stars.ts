@@ -2,7 +2,7 @@ import { cameraFocalPx, type CameraState } from '../camera/flight/state';
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import type { GalaxyMade } from '../web/galaxy-work';
 import { USE_GAS_FIELD } from '../../../makers/cosmos/galaxy/physics/galaxy-model';
-import { StellarField } from '../points/stellar/footprint.gpu';
+import { StellarField } from '../points/stellar/footprint';
 import { projectedFraction, stellarView } from '../camera/flight/stellar';
 import { resolvedStarFracOf } from '../../../makers/cosmos/galaxy/scene/stellar/populations';
 import { CameraStarfieldRefiner } from '../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';

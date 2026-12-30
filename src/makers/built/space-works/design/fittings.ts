@@ -1,6 +1,7 @@
-import { failed, succeeded } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import { build, explainFit } from '../../kit/build';
-import type { Bearing, Fitting, Role } from '../../kit/parts';
+import type { VehicleAge } from '../../kit/life';
+import type { Assembly, Bearing, Fitting, Role } from '../../kit/parts';
 import type { SpaceWorkRecord, WorkPart, WorkPartKind } from './parts';
 
 const roles: Record<WorkPartKind, Role> = {
@@ -17,7 +18,12 @@ export function structural(part: WorkPart) {
   return role === 'frame' || role === 'hull' || role === 'shield' || spins(part);
 }
 
-export function workFittings(parts: readonly WorkPart[], built: SpaceWorkRecord['foundedMoment']) {
+export function workFittings(
+  parts: readonly WorkPart[], built: SpaceWorkRecord['foundedMoment'],
+): Result<
+  Assembly<WorkPart> & { readonly service: ReadonlyMap<string, VehicleAge> },
+  { readonly kind: 'no-suitable-base'; readonly want: string; readonly reason: string }
+> {
   const fittings = parts.map((part): Fitting<WorkPart> => ({
     id: part.id, count: part.count, role: roles[part.kind], materialId: part.materialId, shape: part,
     massKg: part.massKg, joints: part.joints, thermalisedW: Math.min(part.powerInW, part.heatInW),

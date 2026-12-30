@@ -322,7 +322,7 @@ export class BareSteer {
     if (!found.ok) { this.message = found.error.say; return false; }
     const hit = found.value;
     if (!hit) { this.message = kind === 'galaxy' ? 'No galaxy here' : 'No star here'; return false; }
-    if ('star' in hit) await this.open(hit.star, hit.travel);
+    if ('star' in hit) return this.open(hit.star, hit.travel);
     else {
       this.still();
       this.trip = BareCourse.toGalaxy(this.session, hit.travel, hit.axes);
@@ -339,10 +339,16 @@ export class BareSteer {
 
   private arrive() { this.go('', this.outward()); }
 
-  private enter(travel: BareTravel, star: Parameters<BareTravel['stars']['open']>[0]) {
-    travel.stars.open(star);
+  private async enter(travel: BareTravel, star: Parameters<BareTravel['stars']['open']>[0]) {
+    const opened = travel.stars.open(star);
+    const dated = await opened.ready;
+    if (dated && !dated.ok) {
+      this.message = sayFault(dated.error);
+      return false;
+    }
     const choice = travel.choose('');
     if (!choice.ok) this.message = choice.error.message;
+    return choice.ok;
   }
 
   private nearestHere() {
@@ -356,9 +362,10 @@ export class BareSteer {
   }
 
   async open(star: Parameters<BareTravel['stars']['open']>[0], found?: BareTravel) {
-    this.enter(await this.session.visit(found), star);
+    if (!await this.enter(await this.session.visit(found), star)) return false;
     this.arrive();
     this.message = '';
+    return true;
   }
 
   over(id: string, latitudeDeg: number, longitudeDeg: number) {
@@ -396,7 +403,7 @@ export class BareSteer {
         return false;
       }
       this.still();
-      this.enter(travel, star);
+      if (!await this.enter(travel, star)) return false;
       id = this.nearestHere();
       if (!id) { this.arrive(); this.message = 'No ground here'; return false; }
       if (outside) from = this.outward();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SAYS, against, hiddenSources, places, type Listed, type Rule } from '../../tools/checks/rules.mjs';
@@ -9,6 +9,11 @@ import { triageRules } from '../../tools/checks/architecture/triage.mjs';
 type Files = Record<string, string>;
 const found = (files: Files) => places(new Map(Object.entries(files)));
 const rules = (files: Files) => found(files).map(p => p.rule);
+
+it.each(['crag', 'samples'])('uses deterministic powers in the %s terrain page code', name => {
+  const file = `src/kinds/land/planet/land/page/${name}.ts`;
+  expect(rules({ [file]: readFileSync(file, 'utf8') })).not.toContain('exact');
+});
 const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "spawn('w', () => new Worker(new URL('./w.worker.ts', import.meta.url)), stop);", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/life/tree/index.ts': 'export const tree = 1;', 'src/kinds/life/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {

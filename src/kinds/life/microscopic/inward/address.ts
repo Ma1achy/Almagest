@@ -2,9 +2,8 @@ import { childFrame, PC_PER_KM, type Frame, type Vec3 } from '../../../../core/p
 import { byName } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { placeParts, WITHIN, type PlaceKey } from '../../../../universe/address/place-key';
-import type { InwardStep } from '../gives';
+import { inwardSteps, type InwardStep } from '../gives';
 
-export const INWARD_STEPS: readonly InwardStep[] = ['grain', 'fibre', 'cell', 'molecule', 'atom', 'nucleus'];
 const INWARD_PREFIX = 'inward ';
 const PC_PER_M = PC_PER_KM / 1000;
 
@@ -19,9 +18,6 @@ export interface ParsedInwardAddress {
 }
 
 export type InwardAddressFault = { readonly kind: 'not-an-inward-address'; readonly address: string };
-
-const isInwardStep = (value: string): value is InwardStep =>
-  value === 'grain' || value === 'fibre' || value === 'cell' || value === 'molecule' || value === 'atom' || value === 'nucleus';
 
 export function formatInwardAddress(place: PlaceKey, segments: readonly InwardSegment[]): string {
   if (!segments.length) return place;
@@ -53,9 +49,10 @@ function parseSegments(raw: string, address: string): Result<readonly InwardSegm
   for (const token of raw.split('/')) {
     const colon = token.indexOf(':');
     if (colon <= 0) return failed({ kind: 'not-an-inward-address', address });
-    const step = token.slice(0, colon);
+    const name = token.slice(0, colon);
+    const step = inwardSteps.find(candidate => candidate === name);
     const rawIndex = token.slice(colon + 1);
-    if (!isInwardStep(step) || !/^\d+$/.test(rawIndex)) return failed({ kind: 'not-an-inward-address', address });
+    if (!step || !/^\d+$/.test(rawIndex)) return failed({ kind: 'not-an-inward-address', address });
     const index = Number(rawIndex);
     if (!Number.isSafeInteger(index)) return failed({ kind: 'not-an-inward-address', address });
     out.push({ step, index });

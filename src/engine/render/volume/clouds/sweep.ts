@@ -31,7 +31,8 @@ function upstream(table: Passage[], side: number, x: number, y: number, outside:
 }
 
 export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: Vector3, axis: number, side: number, cellM: number) {
-  const { up, surfaceM } = column;
+  const { up } = column;
+  let surfaceM = column.surfaceM;
   const a = (axis + 1) % 3, b = (axis + 2) % 3;
   const count = side * side;
   const planes: Plane[] = [];
@@ -45,22 +46,39 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
     return p;
   }
 
+  const profiles: CloudColumn[] = [];
+  if (column.varying && column.nearby) {
+    for (let i = 0; i < count; i++) {
+      const neighbour = column.nearby({ direction: unit(point(i, 0)), cellM });
+      if (!neighbour.ok) return neighbour;
+      profiles.push(neighbour.value);
+    }
+    surfaceM = Math.min(surfaceM, ...profiles.map(c => c.surfaceM));
+  }
+  const offsetM = column.surfaceM - surfaceM;
+  const ceilingM = Math.max(offsetM + column.topM, ...profiles.map(c => c.surfaceM - surfaceM + c.topM));
+  const boundariesM = profiles.length
+    ? [...new Set([0, ...column.boundariesM.map(z => z + offsetM), ceilingM])].sort((a, b) => a - b)
+    : column.boundariesM;
   const floorM: number[] = [];
   const below: Passage[] = [];
   function slice(baseM: number, topM: number): Answer<Plane> {
     const midM = (baseM + topM) / 2;
-    const found = column.incident(midM, bands, midM > 0 ? eyeM : undefined);
+    const found = column.incident(Math.max(0, midM - offsetM), bands, midM > 0 ? eyeM : undefined);
     if (!found.ok) return found;
     const plane: Plane = { baseM, topM, light: found.value, media: [], lower: [], depth: [], source: [] };
     for (let i = 0; i < count; i++) {
       const direction = unit(point(i, midM));
-      if (column.floorM && floorM[i] === undefined) {
+      const local = profiles[i] ?? column;
+      const deltaM = local.surfaceM - surfaceM;
+      if (!profiles.length && column.floorM && floorM[i] === undefined) {
         const floor = column.floorM({ direction: unit(point(i, 0)), cellM });
         if (!floor.ok) return floor;
         floorM[i] = floor.value;
       }
-      const bottomM = Math.max(baseM, floorM[i] ?? 0);
-      const sample = column.sample(bottomM < topM ? bottomM : baseM, topM === 0 ? cellM : topM, direction, cellM);
+      const bottomM = Math.max(baseM, floorM[i] ?? deltaM);
+      const sample = topM === 0 ? local.sample(0, cellM, direction, cellM)
+        : local.sample((bottomM < topM ? bottomM : baseM) - deltaM, topM - deltaM, direction, cellM);
       const fraction = topM > baseM ? Math.max(0, (topM - bottomM) / (topM - baseM)) : 1;
       const medium = fraction === 1 ? sample : { ...sample, extinctionPerKm: fraction * sample.extinctionPerKm,
         rainPerKm: fraction * sample.rainPerKm, waterKgM3: fraction * sample.waterKgM3 };
@@ -68,10 +86,11 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
       const lengthM = topM - baseM;
       const pass = through(medium, lengthM);
       if (!below[i]) {
-        below[i] = baseM > 0 ? through(column.sample(0, baseM, direction, cellM), baseM) : clearPath;
-        samples += Number(baseM > 0);
+        const distanceM = baseM - deltaM;
+        below[i] = distanceM > 0 ? through(local.sample(0, distanceM, direction, cellM), distanceM) : clearPath;
+        samples += Number(distanceM > 0);
       }
-      plane.lower.push(reflected(column, joined(below[i]!, through(medium, lengthM / 2))));
+      plane.lower.push(reflected(local, joined(below[i]!, through(medium, lengthM / 2))));
       below[i] = joined(below[i]!, pass);
       plane.media.push(medium);
       plane.depth.push(medium.cover === 1 || !medium.extinctionPerKm ? pass.opticalDepth : -Math.log(pass.direct));
@@ -83,7 +102,7 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
   function light(): Answer<number[]> {
     const incoming: Passage[][] = [];
     const ground: number[] = [];
-    let previousM = column.topM;
+    let previousM = ceilingM;
     for (let level = planes.length - 1; level >= 0; level--) {
       const plane = planes[level]!;
       const { baseM, topM, light } = plane;
@@ -99,11 +118,11 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
           incoming[k] = paths[k]!;
           continue;
         }
-        const distance = shellDistance(column, midM, sun);
-        const nearM = midM < topM ? distance(topM) : 0;
-        const travelM = previousM > midM ? distance(previousM) : 0;
+        const distance = shellDistance(column, midM - offsetM, sun);
+        const nearM = midM < topM ? distance(topM - offsetM) : 0;
+        const travelM = previousM > midM ? distance(previousM - offsetM) : 0;
         const dx = sun[a]! * travelM / cellM, dy = sun[b]! * travelM / cellM;
-        const outside = overhead(column, topM, sun, beam?.angularRadiusRad ?? 0);
+        const outside = overhead(column, Math.max(0, topM - offsetM), sun, beam?.angularRadiusRad ?? 0);
         if (!outside.ok) return outside;
         samples += outside.value.samples;
         const above = incoming[k];
@@ -138,5 +157,5 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
     }
     return succeeded(ground);
   }
-  return { slice, light, point, get samples() { return samples; } };
+  return succeeded({ surfaceM, boundariesM, slice, light, point, get samples() { return samples; } });
 }

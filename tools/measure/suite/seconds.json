@@ -182,6 +182,7 @@
   "tests/unit/engine/render/matter/parts/1024.test.ts": 7.377,
   "tests/unit/engine/render/matter/parts/2048.test.ts": 6.313,
   "tests/unit/engine/render/matter/parts/3072.test.ts": 7.404,
+  "tests/unit/engine/render/matter/parts/fresnel.test.ts": 0.001,
   "tests/unit/engine/render/matter/light/front.test.ts": 0.372,
   "tests/unit/engine/render/matter/table.test.ts": 17.592,
   "tests/unit/engine/render/matter/parts/zero.test.ts": 8.252,

@@ -106,6 +106,11 @@ export function precipitationKindOf(code: number): PrecipitationKind {
 }
 
 export interface CloudLayer {
+  readonly structure?: {
+    readonly lifted: number; readonly shearPerS: number; readonly depthScale: number; readonly wavelengthM: number;
+    readonly belowEastMS: number; readonly belowNorthMS: number;
+  };
+  readonly wave?: { eastMS: number; northMS: number };
   readonly radiusUm?: number;
   readonly flow?: import('./flow').ParcelFlow;
   readonly condensate?: import('../records').VapourRecord;
@@ -175,6 +180,9 @@ export interface PrecipitationState {
 }
 
 export interface FogState {
+  readonly flow?: import('./drainage').FogFlow;
+  readonly driftEastMS?: number;
+  readonly driftNorthMS?: number;
   readonly depthM: number;
   readonly extinctionPerKm: number;
   readonly cause: FogCause;

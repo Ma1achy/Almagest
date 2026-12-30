@@ -1,6 +1,7 @@
 use crate::{clouds::*, gcm::*, weather::*};
 #[derive(Default)]
 struct Now {
+    nursery: crate::clouds::thermal::Nursery,
     input: Vec<f32>,
     out: Vec<f32>,
     gcm: Option<Gcm>,
@@ -199,5 +200,6 @@ mod whole;
 
 mod column_request;
 mod light_request;
+mod parcel;
 mod page_request;
 mod storm_request;

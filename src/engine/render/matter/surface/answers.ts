@@ -9,7 +9,7 @@ import { materialRow, NONE, type Cause, type MaterialRow } from '../../../../cor
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { PAINT_UM } from '../../../../core/physics/matter/substances/paint';
 import type { Answer, Face, Faces, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
-import type { Incident } from '../../../../makers/shared/light/gives';
+import type { Incident, LightOf } from '../../../../makers/shared/light/gives';
 import { placeKey, placeParts, WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
 import type { GroundSamples, PictureOf, SurfaceHere } from '../gives';
 
@@ -74,7 +74,7 @@ export async function surfaceFaces(take: Take): Promise<Answer<SurfaceFaces>> {
   return succeeded({ picture: picture.value, take, light: light.value, substances: substances.value });
 }
 
-export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, design?: PictureOf['design']) {
+export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, design?: PictureOf['design']): Promise<Answer<Pick<LightOf, 'incident' | 'daylight'>>> {
   if (design) {
     const sky = await face.of({ ...asked, address: WHOLE_UNIVERSE });
     if (!sky.ok) return sky;
@@ -86,18 +86,23 @@ export async function lightAtBody(face: Faces['light'], asked: PlaceAsked, desig
   return face.of(sourceAt);
 }
 
-export async function catalogueFor(_picture: PictureOf, take: Take, asked: PlaceAsked): Promise<Answer<Substances | undefined>> {
+export async function catalogueFor(_picture: PictureOf, take: Take, asked: PlaceAsked, mode: 'full' | 'deposits' | 'edits' = 'full'): Promise<Answer<Substances | undefined>> {
   const substances = await take('substances');
   if (!substances.ok) return substances;
+  if (mode === 'full') return substances.value.of(asked);
+  const base = await substances.value.of({ address: WHOLE_UNIVERSE, moment: asked.moment });
+  if (!base.ok) return base;
+  if (mode === 'edits' && base.value.withEdits) return base.value.withEdits(asked);
+  if (mode === 'deposits' && base.value.atDeposits) return base.value.atDeposits(asked);
   return substances.value.of(asked);
 }
 
 type Sample = (spot: Spot, bands: Bands, page?: GroundSamples, eyeM?: Vec3) => Answer<SurfacePoint>;
-export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; deposits?: ReturnType<typeof depositPages> }>> {
+export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' = 'full'): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; deposits?: ReturnType<typeof depositPages> }>> {
   const picture = await faces.picture.of(asked);
   if (!picture.ok) return picture;
   const light = await lightAtBody(faces.light, asked, picture.value.design);
-  const catalogue = await catalogueFor(picture.value, faces.take, asked);
+  const catalogue = await catalogueFor(picture.value, faces.take, asked, picture.value.design ? 'edits' : mode);
   if (!catalogue.ok) return catalogue;
   if (!light.ok) return light;
   const original = picture.value.palette;
@@ -109,7 +114,7 @@ export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked): Promise<A
   });
   const read = !picture.value.design && catalogue.value?.deposits;
   const nodes = read && pageReadings(read);
-  const sample: Sample = (spot, bands, page, eyeM) => {
+  const sample: Sample = (spot, bands, page, eyeM): Answer<SurfacePoint> => {
     const found = recipeAt(picture.value, catalogue.value, spot, page);
     if (!found.ok) return found;
     const { here, recipe } = found.value;

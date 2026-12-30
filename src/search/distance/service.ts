@@ -3,9 +3,8 @@ import { attempt, broken, failed, succeeded } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { Answer } from '../../universe/address/faces';
-import { starAtAddress, type StarQuestion } from './addressed';
+import { starAtAddress, type StarQuestion, type StarReading } from './addressed';
 import type { PreparedStars } from './draw';
-import type { LocatedStar } from './field';
 
 export interface DrawQuestion {
   readonly galaxy: string;
@@ -14,8 +13,7 @@ export interface DrawQuestion {
   readonly oldestGyr: number;
 }
 
-type Reading = { star: LocatedStar; unitPc: number };
-type Reply = Answer<Reading> | Answer<PreparedStars>;
+type Reply = Answer<StarReading> | Answer<PreparedStars>;
 const waits = new Map<number, { face: string; answer(reply: Reply): void }>();
 let worker: Worker | undefined, next = 0;
 const unavailable = (face: string, cause: unknown) => ({ kind: 'not-loaded' as const, face, why: String(cause) });
@@ -50,7 +48,7 @@ function request(ask: StarQuestion | DrawQuestion, face: string): Promise<Reply>
   });
 }
 
-export async function readStar(ask: StarQuestion): Promise<Answer<Reading>> {
+export async function readStar(ask: StarQuestion): Promise<Answer<StarReading>> {
   if (localCatalogue()) return starAtAddress(ask);
   const reply = await request(ask, 'ages');
   if (!reply.ok) return reply;

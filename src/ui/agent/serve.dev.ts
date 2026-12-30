@@ -20,6 +20,8 @@ import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
 import { askApart } from './apart.dev';
 import { viewWords } from '../../session/views/view-words.dev';
+import { inspectVisit } from '../inspect/inspection.dev';
+import { questionLogs, type QuestionTrace } from './subjects/question-log.dev';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
 export function placeOf(session: BareSession) {
@@ -107,7 +109,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
 
 const pageHost = { frameCounts, placeOf, withinS, lateMs };
 
-async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, steer: Steers) {
+async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, steer: Steers, trace?: QuestionTrace) {
   const { name, args, flags } = ask;
   const found = verbNamed(name);
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
@@ -116,20 +118,29 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   const faces = await session.faces();
   const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
     live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(plug),
-    visit: commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
+    visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
+      get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
-  const told = await (card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request));
+  trace?.start(plug.id, request.address);
+  const answering = card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
+  trace?.end();
+  const told = await answering;
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));
 }
 
 export async function askBare(session: BareSession, words: string[], steer: Steers = async () => undefined, waits: Waits = {}) {
-  const ask = parse(words), answer = await attemptAsync(() => answered(session, ask, steer, waits), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
+  const ask = parse(words), log = questionLogs.get(session), trace = log?.active && ask.name !== 'late' ? log.start(ask.name, words) : undefined;
+  const answer = await attemptAsync(() => answered(session, ask, steer, waits, trace), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
+  if (!answer.ok) trace?.finish(asText({ error: answer.error.thrown.message }), 'failed');
   keep(ask.name, { asked: words.join(' '), went: answer.ok ? 'ok' : answer.error.thrown.message });
   return answer.ok ? answer.value : Promise.reject(answer.error.thrown);
 }
-async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits) {
-  const value = await answerOfSystem(session, ask, waits, steer);
-  return JSON.parse(asText({ at: placeOf(session), value: value ?? null }));
+async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits, trace?: QuestionTrace) {
+  const value = await answerOfSystem(session, ask, waits, steer, trace);
+  const wire = asText({ at: placeOf(session), value: value ?? null });
+  const answer = JSON.parse(wire);
+  trace?.finish(wire, 'answered');
+  return answer;
 }

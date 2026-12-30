@@ -1,7 +1,7 @@
 // source: cloud/buildings 18d744f11 buildings/boat/float.ts
 import { wavesOf } from '../../../made/core.ts';
 import { GRAVITY_M_S2, RHO } from '../../../kit/float';
-export { GRAVITY_M_S2, RHO, draughtOf, wetted, total, rest, type Mass, type Pose, type Bath, type Body } from '../../../kit/float';
+export { draughtOf, wetted, total, rest, type Mass, type Pose, type Body } from '../../../kit/float';
 export interface Sea { hs: number; kp: number; w: Float64Array; fine: number }
 export interface SeaState { wind: number; fetch: number; hours?: number; depth?: number; to: number; seed: number; swell?: [number, number, number][] }
 export function sea(s: SeaState): Sea {

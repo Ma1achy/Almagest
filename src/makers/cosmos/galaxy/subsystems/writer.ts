@@ -57,14 +57,6 @@ export class SplatBufferWriter {
     this.words = new Uint32Array(this.buf.buffer);
   }
 
-  population(a: Omit<EmitPrimitiveArgs, 'sx'|'sy'|'sz'|'qx'|'qy'|'qz'|'qw'>, radius = 0): number {
-    return this.volumeCell({ ...a, sx: radius, sy: radius, sz: radius, qx: 0, qy: 0, qz: 0, qw: 1 });
-  }
-
-  volumeCell(a: EmitPrimitiveArgs): number {
-    return this.append(a);
-  }
-
   emit(a: EmitPrimitiveArgs): number {
     return this.append(a);
   }

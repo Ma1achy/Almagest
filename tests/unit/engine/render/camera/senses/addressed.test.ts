@@ -95,3 +95,14 @@ it('returns ordered range points and preserves a miss in a scan', async () => {
     { direction: [0, 0, -1], hit: range },
   ] }));
 });
+
+it('draws the whole view by eye, echo, warmth and laser from one sweep for each pixel', async () => {
+  const { take, sampling } = answers(101325);
+  const opened = sure(await sure(await take('senses')).of({ address, moment: 8n }));
+  const made = sure(opened.picture({ fromM, forward: down, up: [1, 0, 0], width: 4, height: 3, fovRad: 0.5, ...spot }));
+  expect(made.hits).toBe(12);
+  expect(sampling.filter(call => typeof call === 'object' && call !== null && 'stepM' in call)).toHaveLength(12);
+  expect(made.ranges.laserM[0]).toBeGreaterThanOrEqual(10);
+  for (const name of ['laser', 'echo', 'warmth'] as const) expect(made.of[name].rgba.some((x, i) => i % 4 < 3 && x > 0)).toBe(true);
+  expect(made.unknown.eye.length).toBeGreaterThan(0);
+});

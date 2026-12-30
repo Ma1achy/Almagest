@@ -1,5 +1,6 @@
 import { substance } from '../../../../core/physics/matter/substances';
 import { ACROSS, BORDER, FACETS, GROUND_SIDE } from './soil';
+import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
 import soil from './soil.wgsl?raw';
@@ -21,7 +22,7 @@ export function sampleCode() {
   const matter = matterCode().replace(/\bout\b/g, 'towardsViewer');
   const measured = matter
     .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
-    .replace(/return \(inside \+ (gleam [^;)]+)\) \* l;/, 'let specular = $1; reflectedSun = specular * l; return (inside + specular) * l;');
+    .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
   if (!measured.includes('reflectedSun =') || !measured.includes('reliefSlope2 +='))
     broken('Expose the shine in matter_sun and the slope variance in lose to surface readings');
   return [srgb, readings, ...names, 'const METAL_FAMILY = ' + family('metal') + 'u;',
@@ -36,5 +37,6 @@ const BORDER = ${BORDER}i;
 const SOIL_SIDE = ${GROUND_SIDE}i;
 const ACROSS = ${ACROSS}i;
 const FACETS = ${FACETS}u;
-const NODES = ${(1 + GROUND_SIDE) ** 2}u;`;
+const NODES = ${(1 + GROUND_SIDE) ** 2}u;
+const SURROUNDING = ${SURROUNDING}u;`;
 export const surfaceCode = (ground: string) => [flat, sampleCode(), ground, neighbours, sizes, phase, sunlight, soil, cover, groundLight, pass].join('\n');

@@ -9,6 +9,7 @@ export interface Causes {
   surface: SurfaceRecipe;
   slope: number;
   looseM: number;
+  valley?: { seed: number; widthM: number; ageGyr: number };
   incisionM?: number;
   flowM3S?: number;
   crust: CrustPlace;
@@ -23,8 +24,9 @@ export function formsHere(c: Causes): LandformHere[] {
   const forms: LandformHere[] = [];
   if (incisionM !== undefined && incisionM > 0) {
     const id = slope > 1 ? 'canyon' : 'river valley';
-    forms.push({ id, seed: byName(seed, 'land', id), share: 1,
-      parts: [{ name: 'river incision', heightChangeM: -incisionM }],
+    const age = c.valley && { ageGyr: c.valley.ageGyr, widthM: c.valley.widthM };
+    forms.push({ id, seed: c.valley?.seed ?? byName(seed, 'land', 'river valley'), share: 1,
+      parts: [{ name: 'river incision', heightChangeM: -incisionM, ...age }],
       why: `River cut ${incisionM} m of rock` });
   }
   if (flowM3S !== undefined && flowM3S > 0) {

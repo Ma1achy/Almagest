@@ -1,4 +1,4 @@
-import { succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import type { Moment } from '../../../../universe/time/clock';
 import type { Vec3 } from '../records';
@@ -16,6 +16,7 @@ export function pathsTo(candidates: readonly CandidateLightSource[], positionM: 
   const legs = new Map<string, LightLeg>();
   const occluders: OccluderSphere[] = [];
   for (const source of candidates) {
+    if (legs.has(source.id)) return failed({ kind: 'invalid-address', address: source.id, why: 'Use one source per lamp id.' });
     const leg = solveRetardedDirect(positionM, moment, source.positionAt, velocityMS);
     if (!leg.ok) return leg;
     legs.set(source.id, leg.value);

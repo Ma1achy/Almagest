@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { BareSession } from '../../../../../../src/session/index';
+import { USUAL_UNIVERSE } from '../../../../../../src/core/random/universe';
+import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { askBare } from '../../../../../../src/ui/agent/serve.dev';
 import { SECOND, steps, YEAR_S } from '../../../../../../src/universe/time/clock';
+import { sessionFor } from '../../../../engine/render/frame/session';
 
 interface Reading {
   readonly address: string;
@@ -15,9 +17,8 @@ interface Reading {
 }
 
 async function readPair(moment: bigint): Promise<Reading> {
-  const session: BareSession = Object.assign(Object.create(BareSession.prototype), {
-    clock: { now: moment }, camera: { width: 1, height: 1 }, debug: {}, obs: {}, hosts: {},
-  });
+  const session = sessionFor(USUAL_UNIVERSE, defaultCamera(1, 1));
+  session.clock.now = moment;
   return (await askBare(session, ['stellar', 'kept', 'dwarf-nova'])).value;
 }
 

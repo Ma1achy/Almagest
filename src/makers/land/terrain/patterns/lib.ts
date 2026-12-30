@@ -1,5 +1,5 @@
-import { latticeTerrain } from '../../../../core/random/lattice.twin';
-import { smoothstep01 as smooth } from '../../../../core/math/smooth';
+import { latticeTerrain } from '../../../../core/random/lattice.twin.ts';
+import { smoothstep01 as smooth } from '../../../../core/math/smooth.ts';
 export { smooth };
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;

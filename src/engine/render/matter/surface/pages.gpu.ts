@@ -1,5 +1,6 @@
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import type { FlatFrame } from '../../frame/hosts';
+import { uploadRows } from '../../debug-picture/rows.gpu';
 import { deviceFault, type MatterFault } from './binding.gpu';
 import { SOIL_WORDS } from './soil';
 import { packSunlight, type LitGround } from './sunlight';
@@ -31,7 +32,7 @@ export class SurfacePages {
         this.pages?.destroy();
         this.pages = next;
       }
-      soil.upload(device.queue, this.pages!, fresh);
+      uploadRows(soil, device.queue, this.pages!, fresh);
       if (!this.light || this.light.size < light.byteLength) {
         const next = device.createBuffer({ label: 'Surface sunlight', size: Math.max(16, light.byteLength), usage });
         this.light?.destroy();

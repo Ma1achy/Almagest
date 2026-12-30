@@ -1,11 +1,11 @@
 import { shoreSpecimens } from '../../simulate/matter/specimens';
 import type { Panel, Sheet } from './panels.dev';
 
-function study(rows: readonly Panel[]): Sheet {
+export function study(rows: readonly Panel[], widths = [.1, 1, 8, 60], highSun = false): Sheet {
   return {
-    across: 8, px: 176, title: 'Low sun on test terrain, dry then wet, metres',
-    panels: rows.flatMap(panel => [.1, 1, 8, 60].flatMap(widthM => [0, 1].map(wet => ({
-      ...panel, widthM, wet, terrain: true, label: panel.label + ' ' + widthM + (wet ? ' wet' : ''),
+    across: 2 * widths.length, px: 176, title: (highSun ? 'High' : 'Low') + ' sun on test terrain, dry then wet, metres',
+    panels: rows.flatMap(panel => widths.flatMap(widthM => [0, 1].map(wet => ({
+      ...panel, widthM, wet, highSun, terrain: true, label: panel.label + ' ' + widthM + (wet ? ' wet' : ''),
     })))),
   };
 }
@@ -19,4 +19,3 @@ export function studies(specimens: readonly Panel[]) {
   }
   return views;
 }
-

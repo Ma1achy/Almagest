@@ -1,5 +1,5 @@
 import { HEADER } from '../../../../../../src/engine/render/matter/surface/soil';
-import { simulated } from '../../../../session/device';
+import { mockGpuDevice } from '../../../../helpers/gpu';
 import { surfaceOf } from '../../../../../../src/session/star-systems/surface';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { worldFor } from '../../../../../../src/engine/run/fields/near';
@@ -81,7 +81,7 @@ it('lights the dated ground from its own sky and places the opposite side in sha
 afterEach(() => vi.unstubAllGlobals());
 
 it('lights the selected ground page at low sun and holds its reading across the worker boundary', async () => {
-  const { device, canvas, write } = simulated();
+  const { device, canvas, write } = mockGpuDevice();
   const ages = valueOf(await take('ages')), light = valueOf(await take('light'));
   const dated = valueOf(await ages.of({ address, moment }));
   const { radiusM, land } = surfaceOf(dated.system!.system, dated.body!);

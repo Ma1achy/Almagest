@@ -48,7 +48,7 @@ it('reads the visited bright star through the tree', async () => {
   expect(await stars.doctor(ask, take)).toMatchObject({ state: 'healthy' });
   const fieldCard = (await stars.fields.open())[0]!;
   const light = valueOf(await fieldCard.from!(ask, take));
-  expect(light({} as Parameters<typeof light>[0])).toBe(star.lightLsunR);
+  expect(light()).toBe(star.lightLsunR);
   const { agreement } = await import('../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/agreement');
   const recounted = { ...star, place: [0, 0, 0, 0, place[4] + 1] as const };
   for (const rows of [[recounted], [star, star], [{ ...star, massSun: star.massSun + 1 }]]) {
@@ -145,19 +145,17 @@ it('resolves a seeded cluster and a bright star through the numbered worker and 
   vi.stubGlobal('self', scope);
   await import('../../../../../../src/session/workers/star.worker');
   const finder = new Finder(openCatalogue({ seed }), seed, async (g, p) => far.star(g, p));
-  for (const row of [cluster, bright]) {
-    scope.onmessage!({ data: { seed, how: NONE, moment, address: row.address } });
+  for (const [id, row] of [cluster, bright].entries()) {
+    scope.onmessage!({ data: { id, seed, how: NONE, moment, address: row.address } });
     const reply = structuredClone(scope.postMessage.mock.calls.at(-1)![0]);
-    expect(reply).toMatchObject({ ok: true, value: { massSun: row.massSun, in: row.place } });
-    expect(catalogueStar(keyOf(home), field.unitPc, reply.value)).toEqual(row);
+    expect(reply).toMatchObject({ id, answer: { ok: true, value: { star: { massSun: row.massSun, in: row.place } } } });
+    expect(catalogueStar(keyOf(home), reply.answer.value.unitPc, reply.answer.value.star)).toEqual(row);
     const number = numberOf({ galaxy: home, star: { in: row.place } })!;
     const hits = [];
     for await (const hit of finder.ask(number)) if ('where' in hit) hits.push(hit);
     expect(hits[0]?.number).toBe(number);
     expect(catalogueStar(keyOf(home), field.unitPc, hits[0]!.where.star!)).toEqual(row);
   }
-  scope.onmessage!({ data: { params: field.ctx.params, galaxySeed: field.ctx.params.seed, star: cluster.place } });
-  expect(scope.postMessage).toHaveBeenLastCalledWith({ ok: false, error: { kind: 'no-worker', why: expect.stringContaining('Not in yet') } });
 });
 
 it('uses the same point decoder for a held star and cluster spectra', async () => {

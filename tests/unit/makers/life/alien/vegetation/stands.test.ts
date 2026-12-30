@@ -20,7 +20,15 @@ const ways = Array.from({ length: 4000 }, (_, i) => { const z = 1 - (2 * i + 1) 
 
 describe('which land', () => {
   it('is none without a seed, and none where no need is met', () => {
-    for (const { p } of landed.slice(0, 20)) { expect(landOf(undefined, p, p.past!.star)).toBeNull(); const { imagined, ...plain } = p; void imagined; expect(wildOn({ seed: 1, gravity: 9, oldestGyr: 3, planet: plain as Planet, grown: true })).toBeNull(); expect(wildOn({ seed: 1, gravity: 9, oldestGyr: 3, planet: p, grown: true })).not.toBeNull(); expect(wildOn({ seed: 1, gravity: 9, oldestGyr: 3, planet: p })).toBeNull(); }
+    for (const { p, l } of landed.slice(0, 20)) {
+      expect(landOf(undefined, p, p.past!.star)).toBeNull();
+      const { imagined, ...plain } = p;
+      void imagined;
+      const ground = { seed: 1, gravity: 9, oldestGyr: 3, planet: p };
+      expect(wildOn({ ...ground, planet: plain as Planet, grown: true })).toBeNull();
+      expect(wildOn(ground)).toEqual(l);
+      expect(wildOn({ ...ground, grown: true })).toEqual(l);
+    }
     const { p } = landed[0]!; expect(landOf(7, { ...p, warmth: 700 }, 5772)).toBeNull(); expect(landOf(7, { ...p, pressure: 5e7 }, 5772)).toBeNull(); expect(landOf(7, { ...p, gravity: 60 }, 5772)).toBeNull();
     expect(alienWild.wanted!({ spheres: [{ land: { seed: 1, gravity: 9, oldestGyr: 3, planet: { ...p, imagined: undefined }, grown: true } }] } as never)).toBeNull();
   });

@@ -2,7 +2,7 @@ import { addressRow, keyOf } from '../../universe/rows';
 import type { BareRequest, Inquiry } from '../../engine/render/frame/choice';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import { picturePoint, pixelOf, type Point } from './picture-point';
-import type { FlatRows } from '../../engine/render/debug-picture/rows.gpu';
+import type { FlatRows } from '../../engine/render/debug-picture/rows';
 import type { Choice, FrameReading } from '../../engine/render/level/world';
 import { pictureAddress } from './picture-address';
 import { lawsOf } from './laws';

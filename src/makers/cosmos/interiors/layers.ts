@@ -3,6 +3,7 @@ import { emptyInventory, inventory, totalMass, type Inventory } from '../../../u
 import { integrateHydrostaticGrid } from '../../../core/physics/dynamics/hydrostatic';
 import type { InsideBodyInput } from './records';
 import { surfaceHeat } from './heat';
+import { EOS } from './eos';
 
 function normalizedInventory(inv: Inventory, fallback: () => Inventory): Inventory {
   const sum = totalMass(inv);
@@ -82,18 +83,13 @@ export function rockyLayers(input: InsideBodyInput, surface: ReturnType<typeof s
     relaxationIterations: 6,
     sampleAt(u) {
       if (u <= rCoreShare && ironShare > 0.005) {
-        // source: Dewaele et al. 2006 Phys. Rev. Lett. 97, 215504 hcp-Fe Murnaghan EOS: rho0 = 7950 kg/m3, K0 = 163 GPa, K'0 = 5.38
-        return { zeroPressureDensityKgM3: 7950, bulkModulusPa: 1.63e11, polytropicExponent: 5.38, zoneIndex: 0 };
+        return { ...EOS.iron, zoneIndex: 0 };
       }
       if (u <= rRockTopShare) {
-        // source: PREM / Murnaghan EOS for silicate mantle (rho0 = 3380, K0 = 135 GPa, K'0 = 4.3) and crust (rho0 = 2850, K0 = 75 GPa)
         const isCrust = u > rCrustBottomShare && crustThickM > 0;
-        return isCrust
-          ? { zeroPressureDensityKgM3: 2850, bulkModulusPa: 7.5e10, polytropicExponent: 4.0, zoneIndex: 2 }
-          : { zeroPressureDensityKgM3: 3380, bulkModulusPa: 1.35e11, polytropicExponent: 4.3, zoneIndex: 1 };
+        return isCrust ? { ...EOS.crust, zoneIndex: 2 } : { ...EOS.mantle, zoneIndex: 1 };
       }
-      // source: Murnaghan EOS for condensed H2O layers: rho0 = 1020 kg/m3, K0 = 18 GPa, K'0 = 4.5
-      return { zeroPressureDensityKgM3: 1020, bulkModulusPa: 1.8e10, polytropicExponent: 4.5, zoneIndex: 3 };
+      return { ...EOS.water, zoneIndex: 3 };
     },
   });
 

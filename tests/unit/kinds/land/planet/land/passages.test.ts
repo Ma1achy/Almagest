@@ -1,3 +1,6 @@
+import { compose } from '../../../../../../src/makers/land/planet-sites/land/ground/compose';
+import { world, type Sheet } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
+import { CELLS, finestLevel } from '../../../../../../src/core/math/geometry/cube';
 import { passageMesh, roofs } from '../../../../../../src/kinds/land/rock-roof/passage';
 import { passageFloor } from '../../../../../../src/makers/land/planet-sites/land/ground/bore';
 import { expect, it } from 'vitest';
@@ -89,4 +92,28 @@ it('keeps a roof identity when the neighbouring page offers other passages first
   const second = [...roofs({ ...land, passages: [other, cave] }, radiusM, cell)];
   expect(first[0]!.n).toBe(second[1]!.n);
   expect(first[0]!.n).not.toBe(second[0]!.n);
+});
+
+it('melts a stream through ice and retains its discharge, dimensions and exposure age', () => {
+  const ice = { ...limestone, minerals: { waterIce: 1 } };
+  const wet = { ...water, aquiferDepthM: 1, waterTableM: 0.5 };
+  const air = { ...climate, glacierIce: 1 };
+  const cave = passageAt([1, 0, 0], radiusM, wet, ice, air, ledge)!;
+  expect(cave.form).toBe('ice cave');
+  expect(cave.lining).toBe('glacier');
+  expect(hollow(cave).stuff).toBe(cave.lining);
+  expect(hollow(cave).passage.stream).toBe(cave.stream);
+  expect(cave.cause).toMatchObject({ kind: 'melting ice', crustAgeGyr: 4 });
+  const level = finestLevel(radiusM);
+  const middle = CELLS * 2 ** (level - 1);
+  const layer = { x0: middle, y0: middle, nx: 1, ny: 1, h: new Float64Array([12]),
+    skin: { depthM: new Float32Array(1), water: new Float32Array(1) } } as Sheet;
+  compose(world({ seed: 123, gravity: 9.81, oldestGyr: 4, passages: [{ ...cave, seed: 123 }] }, radiusM), 0, level, layer);
+  expect(layer.skin!.depthM[0]).toBeCloseTo(cave.stream!.depthM, 6);
+  expect(layer.skin!.water[0]).toBeGreaterThan(0);
+  expect(cave.stream!.dischargeM3S).toBeGreaterThan(0);
+  expect(cave.stream!.widthM).toBeLessThan(2 * cave.radiusM);
+  expect(cave.stream!.levelM - cave.stream!.depthM).toBeCloseTo(passageFloor(cave, radiusM, 0.25)([1, 0, 0], 12), 4);
+  expect(passageAt([1, 0, 0], radiusM, { ...wet, warmthK: 245 }, ice, air, ledge)).toBeUndefined();
+  expect(passageAt([1, 0, 0], radiusM, wet, limestone, { ...air, glacierIce: 0 }, ledge)!.stream).toEqual(cave.stream);
 });

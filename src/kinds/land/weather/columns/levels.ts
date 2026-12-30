@@ -4,9 +4,11 @@ import { convert, PC_PER_KPC, universeFrame, type Frame } from '../../../../core
 import { flatBox, groundColour } from '../../../../engine/render/debug-picture/cells';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
-import { visibleBands } from '../../../../engine/render/matter/surface/answers';
+import { broken, succeeded } from '../../../../core/result';
+import type { bricksAhead } from './ahead';
+import { fillVolume } from './fill';
 import type { CloudSlots, VolumeStore } from '../../../../engine/render/volume/clouds/store';
-import { litBrick, type CloudSpace } from '../../../../engine/render/volume/clouds/samples';
+import type { CloudSpace } from '../../../../engine/render/volume/clouds/samples';
 import type { VtTree } from '../../../../engine/render/volume/tree';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
 import { VT_INTERIOR, VT_LEVEL_MAX, vtCellSize, vtRootLevel } from '../../../../universe/web/lattice';
@@ -29,7 +31,7 @@ export interface Volume extends Atmosphere {
   tree: VtTree;
 }
 
-export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false): WorldLevel<Volume, Atmosphere | Volume> {
+export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>): WorldLevel<Volume, Atmosphere | Volume> {
   return {
     *here(parent) {
       const { place, own, radiusM, clouds, giant } = parent;
@@ -76,30 +78,47 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       // source: VtTree.cell holds signed 32-bit indices with two root cells on either side plus the outer shell.
       return tree.level(node) < Math.min(VT_LEVEL_MAX, rootLevel + 29) ? ['cloud-volumes/cells'] : [];
     },
-    flat(item, eye, out, radiusPx) {
+    flat(item, eye, out, radiusPx, errorPx) {
       const { own, node, rootLevel, address, leastM, mostM, edgeM, clouds, tree, store, centreM, radiusM, giant } = item;
       const level = tree.level(node);
+      const read = (side: number, eyeM?: Vector3) => {
+        const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM };
+        if (ahead) return ahead.need(address, placeKey(item.place), eye.time, box, errorPx);
+        if (typeof document !== 'undefined') return broken('Supply the maker crew before drawing clouds on the page');
+        return { result: fillVolume(clouds, box), fillMs: undefined };
+      };
       if (outlines) {
-        const brick = clouds.brick({ leastM, mostM, radiusM, giant }, edgeM);
-        if (!brick.ok) return tell(JSON.stringify(brick.error));
-        const waterKgM3 = brick.value.waterKgM3[0]!, iceShare = brick.value.iceShare[0]!;
-        if (!(waterKgM3 > 0 || brick.value.rainPerKm[0]! > 0)) return;
+        const made = read(1);
+        if (!made) return;
+        const { result, fillMs } = made;
+        if (!result.ok) return tell(JSON.stringify(result.error));
+        const filled = result.value;
+        if (!filled || !('waterKgM3' in filled)) return broken('A cell outline needs mass and phase');
+        const waterKgM3 = filled.waterKgM3[0]!, iceShare = filled.iceShare[0]!;
+        if (!(waterKgM3 > 0 || filled.rainPerKm[0]! > 0)) return;
         flatBox(out, out.space(own), leastM, mostM, groundColour(level - rootLevel));
-        drawn.set(address, { level, leastM, mostM, edgeM, waterKgM3, iceShare });
+        drawn.set(address, { level, leastM, mostM, edgeM, waterKgM3, iceShare, fillMs });
         return;
       }
-      const cellM = edgeM / Math.max(1, Math.min(VT_INTERIOR, 2 * radiusPx));
-      const opened = clouds.column({ direction: centreM, cellM });
-      if (!opened.ok) return tell(JSON.stringify(opened.error));
-      const sky = opened.value;
-      const heightM = len(centreM) - sky.surfaceM, reachM = Math.sqrt(3) * edgeM / 2;
-      if (heightM + reachM < 0 || heightM - reachM > sky.topM || !sky.topM) return;
-      const result = slots.pack(store, node, slot => litBrick(sky, leastM, edgeM, convert(eye.at, own).offset, visibleBands, slot));
-      if (!result.ok) return tell(JSON.stringify(result.error));
-      const brick = result.value;
+      let fillMs: number | undefined;
+      const packed = slots.pack(store, node, slot => {
+        const side = slot === undefined ? 1 : Math.max(1, Math.min(VT_INTERIOR, Math.ceil(2 * radiusPx)));
+        const made = read(side, convert(eye.at, own).offset);
+        if (!made) return succeeded(undefined);
+        fillMs = made.fillMs;
+        const { result } = made;
+        if (!result.ok) return result;
+        const filled = result.value;
+        if (!filled) return succeeded(undefined);
+        if (!('layers' in filled)) return broken('A lit cloud brick needs its layers');
+        return succeeded({ ...filled, slot: filled.layers.length ? slot : undefined });
+      });
+      if (!packed.ok) return tell(JSON.stringify(packed.error));
+      const brick = packed.value;
+      if (!brick) return;
       const { slot } = brick;
       if (slot === undefined && brick.layers.length) tell('Cloud brick store full. Keeping mean columns until slots are free.');
-      drawn.set(address, { level, leastM, mostM, edgeM, slot, samples: brick.samples, layers: brick.layers.length / 8 });
+      drawn.set(address, { level, leastM, mostM, edgeM, slot, samples: brick.samples, layers: brick.layers.length / 8, fillMs });
       if (!brick.layers.length && brick.groundPass === 1) return;
       const index = out.space(own);
       const space: Partial<CloudSpace> = out.spaces[index]!;

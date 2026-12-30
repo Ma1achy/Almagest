@@ -1,11 +1,14 @@
 import { dot, len, scale, sub, unit } from '../../../../core/math/vec';
+import { byName, inCell } from '../../../../core/random/chain';
 import { failed, succeeded } from '../../../../core/result';
 import { atPlace } from '../../../../engine/run/fields/addressed';
 import { passageRange } from '../../../../makers/land/planet-sites/land/ground/bore';
+import { VALLEY_M } from '../../../../makers/land/planet-sites/living/globe';
 import { OPENING_M, PASSAGE_REACH_M } from '../../../../makers/land/terrain/landforms/water/channels/passage';
 import { formsHere } from '../../../../makers/land/terrain/landforms/causes';
 import type { LandformHere, Landforms } from '../../../../makers/land/terrain/landforms/gives';
 import type { Answer, Face, Take } from '../../../../universe/address/faces';
+import { groundFootprint } from './ground/footprint';
 
 export function formsFrom(take: Take): Face<Landforms> {
   return { async of(asked): Promise<Answer<Landforms>> {
@@ -38,7 +41,17 @@ export function formsFrom(take: Take): Face<Landforms> {
         const up = dot(direction, normal);
         if (!(up > 0)) return failed({ kind: 'outside-law', law: 'ground slope', says: 'Use an outward ground normal.' });
         const slope = len(sub(direction, unit(normal, up)));
-        const forms = formsHere({ surface, slope, looseM, incisionM, flowM3S,
+        let valley;
+        if (surface.land.planet && incisionM) {
+          const { seed } = surface.land;
+          const widthM = 2 * VALLEY_M;
+          const { tile } = groundFootprint(surface.radiusM, direction, 0, widthM)[0]!;
+          const reach = water.value.riverPlace;
+          const key = reach ? byName(seed, 'land', 'reach/' + reach.reach)
+            : inCell(seed, 'land', tile.face, tile.level, tile.i, tile.j);
+          valley = { seed: key, widthM, ageGyr: surface.weathering.age / 1e9 };
+        }
+        const forms = formsHere({ surface, slope, looseM, incisionM, flowM3S, valley,
           crust: plate.value, climate: air.value, water: water.value, material: material.value });
         if (site.value.forms) forms.unshift(...site.value.forms);
         if (ground.value.passagesNear && spot.cellM <= OPENING_M / 4) {
@@ -46,8 +59,11 @@ export function formsFrom(take: Take): Face<Landforms> {
           if (!nearby.ok) return nearby;
           for (const passage of nearby.value) {
             if (passageRange(passage, spot.cellM)(direction) === undefined) continue;
-            forms.unshift({ id: passage.kind, share: 1, seed: passage.seed, passage,
-              why: 'Groundwater dissolved a ' + 2 * passage.radiusM + ' m opening in carbonate rock' });
+            const name = passage.cause?.kind ?? passage.kind;
+            forms.unshift({ id: passage.kind === 'arch' ? passage.kind : passage.form, share: 1, seed: passage.seed, passage,
+              parts: [{ name, widthM: 2 * passage.radiusM, ageGyr: passage.cause?.crustAgeGyr, dischargeM3S: passage.stream?.dischargeM3S }],
+              why: passage.lining ? name + ' opened a ' + 2 * passage.radiusM + ' m ' + passage.form + ' in ' + passage.lining
+                : 'Passage lining not in yet' });
           }
         }
         return forms.length ? succeeded(forms) : failed({ kind: 'part-not-in-yet', what: 'landforms on ' + material.value.rock });

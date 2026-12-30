@@ -4,6 +4,7 @@ import type { Seconds } from '../../core/units';
 import type { Answer, PlaceAsked } from '../../universe/address/faces';
 import type { PlaceKey } from '../../universe/address/place-key';
 import type { Journey, Place } from './record';
+import type { TransferLeg } from '../../makers/built/space-works/ship';
 
 export interface AddressedJourney extends Journey {
   readonly from: Place & { readonly address: PlaceKey };
@@ -44,6 +45,7 @@ export interface Journeys {
   at(journey: AddressedJourney, when: Moment): Answer<JourneyFix>;
   arc(journey: AddressedJourney, from: Moment, to: Moment, most: number): Answer<readonly Vec3[]>;
   arcM(journey: Journey, from: Moment, to: Moment, most: number): readonly Vec3[];
+  transfer(to: PlaceKey): Promise<Answer<TransferLeg>>;
 }
 
 declare module '../../universe/address/faces' {

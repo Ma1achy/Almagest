@@ -12,6 +12,8 @@ import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import type { Particles } from '../../../makers/shared/particles/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { placeKey, touches } from '../../../universe/address/place-key';
+import { hasWorkers, work } from '../../../engine/run/jobs/index';
+import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
 
 interface Pending extends PlaceAsked {
@@ -35,6 +37,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
   const faults = new Set<string>();
   const tell = (message: string) => { faults.add(message); };
   let changed = false;
+  const ahead = hasWorkers() ? bricksAhead(host, work(), () => { changed = true; host.wake(); }) : undefined;
   function forget(entry: Pending) {
     pending.delete(entry.address);
     for (const stop of entry.stops) stop();
@@ -46,6 +49,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       if (!face.ok) return face;
       if (pending.get(address) === entry && face.value.moved) entry.stops.push(face.value.moved(moved => {
         if (pending.get(address) === entry && touches(moved, address)) {
+          ahead?.moved();
           forget(entry);
           changed = true;
           host.wake();
@@ -66,6 +70,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
     roots: ['cloud-volumes'],
     begin(request) {
       changed = false;
+      ahead?.begin();
       drawn.clear();
       slots.clear();
       faults.clear();
@@ -77,9 +82,9 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       }
     },
     news: () => changed,
-    get late() { return [...pending.values()].filter(e => e.used && (!e.clouds || e.outlines && (!e.particles || !e.contact))).map(e => e.address); },
+    get late() { return [...pending.values()].filter(e => e.used && (!e.clouds || e.outlines && (!e.particles || !e.contact))).map(e => e.address).concat(ahead?.late ?? []); },
     get faults() { return [...faults]; },
-    get held() { return { pending, drawn }; },
+    get held() { return { pending, drawn, bricks: ahead?.held }; },
     about: key => drawn.get(key),
     levels({ request }): Record<string, WorldLevel<Cell>> {
       const outlines = request.debug.system === 'cloud-volumes/cells';
@@ -121,7 +126,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           if (reading) drawn.set(address, reading);
         },
       };
-      const cells = cloudLevels(drawn, tell, slots, outlines);
+      const cells = cloudLevels(drawn, tell, slots, outlines, ahead);
       const layer: WorldLevel<Volume, DatedBody | Volume> = {
         ...cells,
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),

@@ -98,6 +98,7 @@ export interface SystemSpaceWorks {
   readonly groundSlots: readonly GroundSpaceSlot[];
   readonly refusals: readonly { readonly item: string; readonly fault: SpaceWorkFault }[];
   readonly availableSystemMassKg: Kilograms;
+  readonly uncommittedSystemMassKg: Kilograms;
   readonly totalStationMassKg: Kilograms;
   readonly totalGreatWorkMassKg: Kilograms;
   readonly totalGroundSlotMassKg: Kilograms;
@@ -202,15 +203,25 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
       }
     }
     const slots = planSystemGroundSlots(system, body, record, kept, great.works, systemAddress, at);
-    if (slots.ok) groundSlots.push(...slots.value);
-    else refusals.push({ item: body.id + ' ground works', fault: slots.error });
+    if (!slots.ok) {
+      refusals.push({ item: body.id + ' ground works', fault: slots.error });
+      continue;
+    }
+    for (const slot of slots.value) {
+      if (slot.massKg > leftKg) {
+        refusals.push({ item: slot.address, fault: { kind: 'insufficient-system-mass', workKind: slot.kind, neededKg: slot.massKg, availableKg: leftKg } });
+        continue;
+      }
+      leftKg -= slot.massKg;
+      if (slot.foundedMoment <= at) groundSlots.push(slot);
+    }
   }
 
   const sum = <T>(items: readonly T[], of: (item: T) => number) => items.reduce((n, item) => n + of(item), 0);
   const totalStationMassKg = sum(stations, s => s.activeMassKg), totalGreatWorkMassKg = sum(greatWorks, g => g.state.activeMassKg), totalGroundSlotMassKg = sum(groundSlots, g => g.activeAtMoment ? g.massKg : 0);
   const totalDimmedStarlightW = Math.min(naturalStarLuminosityW, sum(stations, s => s.activeDimmedStarlightW) + sum(greatWorks, g => g.state.activeDimmedStarlightW));
   return {
-    systemAddress, moment: at, present: here.length > 0, peoples, briefs, stations, greatWorks, swarmShells, groundSlots, refusals, availableSystemMassKg, totalStationMassKg, totalGreatWorkMassKg, totalGroundSlotMassKg,
+    systemAddress, moment: at, present: here.length > 0, peoples, briefs, stations, greatWorks, swarmShells, groundSlots, refusals, availableSystemMassKg, uncommittedSystemMassKg: leftKg, totalStationMassKg, totalGreatWorkMassKg, totalGroundSlotMassKg,
     totalBuiltMassKg: totalStationMassKg + totalGreatWorkMassKg + totalGroundSlotMassKg, naturalStarLuminosityW, totalDimmedStarlightW, visibleStarLuminosityW: naturalStarLuminosityW - totalDimmedStarlightW, dimmedShare: clampRatio(totalDimmedStarlightW / Math.max(1, naturalStarLuminosityW)),
     totalWasteHeatW: sum(stations, s => s.activeHeatOutW) + sum(greatWorks, g => g.state.activeHeatOutW), systemKardashev: wattsToKardashev(peoplesPowerW),
   };

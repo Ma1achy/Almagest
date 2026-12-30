@@ -1,3 +1,4 @@
+import { levelForCellM } from '../../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { WatersWorld } from '../../../../../makers/land/waters/face';
 import type { StarSystem } from '../../../../../universe/systems/record';
@@ -29,7 +30,8 @@ export interface KnownWorld {
 }
 
 export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, bodyId }: KnownWorld): WatersWorld {
-  const bedHeightM = heights ? (d: Vector3) => readAt(heights, FINE, d) : (d: Vector3) => broadGroundM(p, g, d);
+  const bedHeightM = heights ? (d: Vector3) => readAt(heights, FINE, d)
+    : (d: Vector3, cellM?: number) => broadGroundM(p, g, d, cellM === undefined ? undefined : levelForCellM(radiusM, cellM));
   const { crust, basins } = g;
   return {
     seed: p.seed,

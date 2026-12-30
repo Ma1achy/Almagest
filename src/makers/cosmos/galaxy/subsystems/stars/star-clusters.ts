@@ -1,6 +1,5 @@
 import { knotDraws, rimBead, polarKnot, barEllipse } from '../knots';
 import { dustLane } from '../lanes';
-import { VolumeKind } from '../../types';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from '../../physics/gas/clouds';
 import type { showcaseClusters } from '../../generator/star-clusters';
@@ -11,14 +10,13 @@ import { oh12 } from '../../physics/gas/light/metallicity';
 import { freeMyr } from '../../physics/nebular/regions/front';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
-import { SplatComponent } from '../../types';
 import { barHook, evalSpiralKinematics, smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
-import { quatFromTangentAndNormal } from '../disc/rotation';
 import { evalYoungMidplaneZ } from '../disc/warp';
+import { quatFromTangentAndNormal } from '../disc/rotation';
 import { sampleSfComplexHub } from '../disc/features';
 import type { SplatBufferWriter } from '../writer';
-import { emitNucleus } from './nucleus';
 import { C_ASSOCIATION, C_YOUNG, type StarClusterBudgets } from './cluster-budgets';
+import { kingTidalPerSigma } from './cluster-king';
 import { emitGlobulars } from './globulars';
 import { associationClock, birthFactor, barShear, OB_STRIDE, ensureObScratch } from './associations';
 
@@ -50,7 +48,7 @@ export interface ObRootDonorCapture {
 }
 
 export function emitStarClustersSubsystem(
-  writer: SplatBufferWriter,
+  _points: SplatBufferWriter | undefined,
   ctx: GalaxyStructureContext,
   budgets: StarClusterBudgets,
   donorCapture?: ObRootDonorCapture,
@@ -62,8 +60,7 @@ export function emitStarClustersSubsystem(
   const chi = ctx.winding;
   const exact = Boolean(budgets.exactBudgetMode);
 
-  emitNucleus({ writer, budgets, p, seed, exact });
-  emitGlobulars({ writer, ctx, budgets, p, seed, exact });
+  emitGlobulars({ ctx, budgets, p, seed, exact });
 
   const sfStr = Math.min(Math.max(budgets.sfActivity, 0.0), 1.0);
   if (budgets.nObMax > 0 && budgets.obLum1e6LsunR > 1e-9 && (exact || sfStr > 1e-4)) {
@@ -106,7 +103,7 @@ export function emitStarClustersSubsystem(
       let z = 0;
       let w = 1.0;
       let logZ = 0.0;
-      let obTang = 2.0 * Math.PI * u1;
+      let obTang = Number.NaN;
       let moved = [0, 0, 0];
 
       const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
@@ -256,7 +253,6 @@ export function emitStarClustersSubsystem(
           y = r * Math.sin(phi) + g3 * spread;
           z = evalYoungMidplaneZ(ctx, r, phi) + g2 * (.016 + .0004 * dt);
           w = hub.massWeight * evalQuench(r);
-          obTang = hub.tangentAngle;
           logZ = Math.max(-1.3, .08 - .11 * r);
         } else {
           const r = 0.15 + 2.4 * Math.sqrt(u1);
@@ -291,7 +287,8 @@ export function emitStarClustersSubsystem(
         const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
         wMaxSum += entrance * w;
         const o = i * OB_STRIDE;
-        const qOb = quatFromTangentAndNormal(Math.cos(obTang), Math.sin(obTang), 0);
+        const tang = Number.isFinite(obTang) ? obTang : Math.atan2(y, x) + chi * Math.PI * 0.5;
+        const qOb = quatFromTangentAndNormal(Math.cos(tang), Math.sin(tang), 0);
         const aspectOb = 1.06 + 0.36 * randF32(seed, STREAM_PHOTO_KNOTS, id, 13);
         scratch[o + 0] = x;
         scratch[o + 1] = y;
@@ -300,18 +297,20 @@ export function emitStarClustersSubsystem(
         scratch[o + 4] = w;
         scratch[o + 5] = age;
         scratch[o + 6] = logZ;
-        scratch[o + 7] = id;
-        scratch[o + 8] = aspectOb;
-        scratch[o + 9] = qOb[0];
-        scratch[o + 10] = qOb[1];
-        scratch[o + 11] = qOb[2];
-        scratch[o + 12] = qOb[3];
-        scratch[o + 13] = i % 5 === 0 ? C_YOUNG : C_ASSOCIATION;
-        scratch.set(moved, o + 14);
+        scratch[o + 7] = aspectOb;
+        scratch[o + 8] = qOb[0];
+        scratch[o + 9] = qOb[1];
+        scratch[o + 10] = qOb[2];
+        scratch[o + 11] = qOb[3];
+        scratch[o + 12] = i % 5 === 0 ? C_YOUNG : C_ASSOCIATION;
+        scratch.set(moved, o + 13);
       }
     }
 
     const denomOb = Math.max(wMaxSum, 1e-12);
+    const clusters = (ctx.clusters ??= []);
+    const kYoung = kingTidalPerSigma(C_YOUNG);
+    const kAssoc = kingTidalPerSigma(C_ASSOCIATION);
     for (let i = 0; i < nObActive; i++) {
       const o = i * OB_STRIDE;
       const entrance = exact ? 1.0 : Math.min(Math.max(nObEff - i, 0.0), 1.0);
@@ -324,29 +323,25 @@ export function emitStarClustersSubsystem(
       const rSz = scratch[o + 3]!;
       const rAge = scratch[o + 5] ?? 6.8;
       const rLogZ = scratch[o + 6] ?? 0.0;
+      const aspectOb = scratch[o + 7] ?? 1;
+      const concentration = scratch[o + 12] ?? C_ASSOCIATION;
+      const kTidal = concentration === C_YOUNG ? kYoung : kAssoc;
+      let macroIndex = -1;
+      if (lum > 1e-8) {
+        macroIndex = clusters.length;
+        clusters.push({
+          slot: macroIndex,
+          seed: 80000 + i,
+          center: [rx, ry, rz],
+          tidal: [rSz * aspectOb * kTidal, rSz * kTidal, Math.min(rSz * 0.96, 0.025) * kTidal],
+          quat: [scratch[o + 8]!, scratch[o + 9]!, scratch[o + 10]!, scratch[o + 11]!],
+          concentration,
+          lum1e6LsunR: lum,
+          logAgeYr: rAge,
+          logZSolar: rLogZ,
+        });
+      }
 
-      const macroIndex = writer.volumeCell({
-        x: rx,
-        y: ry,
-        z: rz,
-        sx: rSz * scratch[o + 8]!,
-        sy: rSz,
-        sz: Math.min(rSz * 0.96, 0.025),
-        qx: scratch[o + 9]!,
-        qy: scratch[o + 10]!,
-        qz: scratch[o + 11]!,
-        qw: scratch[o + 12]!,
-        lum1e6Lsun: lum,
-        u0: rAge,
-        u1: rLogZ,
-        tauV0: 0,
-        microDetail: scratch[o + 13]!,
-        dustOrNeb: ctx.gas ? 0 : .16 * (1 - smoothstep01(6.55, 6.95, rAge)),
-        clsId: 1,
-        component: SplatComponent.CLUMP,
-        archetype: VolumeKind.CLUSTER,
-        seedId: 80000 + i,
-      });
       if (ctx.anchors.length < 1600 && entrance > 0.35) {
         ctx.anchors.push({
           x: rx,
@@ -360,13 +355,13 @@ export function emitStarClustersSubsystem(
           ...(macroIndex >= 0 ? { macroRootSlot: macroIndex } : {}),
         });
       }
-      if (donorCapture && macroIndex >= 0) {
+      if (donorCapture) {
         donorCapture.records.push({
           id: { family: 'ob-root', sceneRevision: donorCapture.sceneRevision, modelSeed: seed, candidateIndex: i,
             generation: associationClock(seed, i, p.stellarTimeMyr ?? 0).generation },
-          macroIndex,
+          macroIndex: macroIndex >= 0 ? macroIndex : donorCapture.records.length,
           positionHr: [rx, ry, rz],
-          movedHr: [scratch[o + 14]!, scratch[o + 15]!, scratch[o + 16]!],
+          movedHr: [scratch[o + 13]!, scratch[o + 14]!, scratch[o + 15]!],
           logAgeYr: rAge,
           logZSolar: rLogZ,
           luminosity1e6LsunR: lum,

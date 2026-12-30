@@ -21,9 +21,14 @@ fn ground_soil(i: u32, r: MaterialRow, p: vec3f, n: vec3f, fp: f32) -> Look {
   var m = mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
   var between = 0.0;
   if (i == PEBBLES) {
-    between = m.share.w;
-    m.share = vec4f(m.share.xyz / max(1.0 - between, 1e-3), 0.0);
+    let gap = r.sub.w;
+    var kept = vec4f(0.0);
+    for (var q = 0u; q < 4u; q++) {
+      if (m.sub[q] == gap) { between += m.share[q]; }
+      else { kept[q] = m.share[q]; }
+    }
     if (between > 0.999) { return Look(vec3f(1.0), n, 0.0, 1.0); }
+    m.share = kept / max(1.0 - between, 1e-3);
   }
   let k = matter_skin(m);
   let tint = k.sent / max(mean.rgb, vec3f(1e-3)) * mix(1.0, m.open / mean.w, 0.7) / mix(vec3f(1.0), max(near_ground.spread[i].yzw, vec3f(0.2)), shows(r.piece.x, fp));

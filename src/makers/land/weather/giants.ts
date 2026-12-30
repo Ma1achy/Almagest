@@ -1,5 +1,6 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { interp } from '../../../core/math/table';
+import * as det from '../../../core/math/det';
 import { phase, rate, steps, window, type Moment } from '../../../universe/time/clock';
 import { clampDepthBar, giantMeanAt, giantScaleHeightM, jetByDepth, type GiantAir } from './giant-mean';
 import {
@@ -41,10 +42,25 @@ export function giantVortexCenterAt(vortex: GiantVortexRecord, moment: Moment): 
   return [cosLat * Math.cos(lonRad), cosLat * Math.sin(lonRad), Math.sin(latRad)];
 }
 
+const CARRIED_WITHIN_M = 8e6;
+
+export function giantDriftedAt(giant: GiantRecord, world: WeatherWorld, point: Vector3, moment: Moment): Vector3 {
+  const latDeg = det.asin(clampValue(point[2], -1, 1)) / DEG_TO_RAD, cosLat = det.cos(latDeg * DEG_TO_RAD);
+  if (cosLat < 1e-3) return point;
+  const vortex = giant.vortices.find(v => greatCircleDistanceM(point, giantVortexCenterAt(v, 0n), world.radiusM) < Math.min(CARRIED_WITHIN_M, v.radiusM * v.aspectRatio));
+  const radPerS = vortex ? vortex.driftDegPerDay * DEG_TO_RAD / 86400 : interp(latDeg, giant.jetLats, giant.jetWinds) / (world.radiusM * cosLat);
+  if (Math.abs(radPerS) < 1e-12) return point;
+  const turn = phase(moment, rate(2 * Math.PI / Math.abs(radPerS))) * Math.sign(radPerS);
+  const c = det.cos(2 * Math.PI * turn), s = det.sin(2 * Math.PI * turn);
+  return [c * point[0] - s * point[1], s * point[0] + c * point[1], point[2]];
+}
+
 export interface GiantCloudDeck {
   readonly condensate: VapourRecord;
   readonly cloudBasePressurePa: number;
   readonly cloudBaseAltitudeM: number;
+  readonly thicknessM: number;
+  readonly extinctionPerM: number;
   readonly cover: number;
 }
 
@@ -62,12 +78,66 @@ export interface GiantWeatherState {
   readonly dominantCloudKind: string;
 }
 
-const GIANT_CONDENSATES: readonly VapourRecord[] = [
-  METHANE_VAPOUR,
-  AMMONIA_VAPOUR,
-  WATER_VAPOUR,
-  SILICATE_VAPOUR,
+interface Condensing { readonly vapour: VapourRecord; readonly mole: number; readonly molarKg: number; readonly grainM: number; readonly iceKgM3: number }
+
+// source: Atreya et al. 1999 Planet. Space Sci. 47, 1243 and Li et al. 2017 Geophys. Res. Lett. 44, 5317 (Juno): mole shares in Jupiter of methane, ammonia and water about three times the Sun's; silicate from the Sun's silicon.
+const GIANT_CONDENSATES: readonly Condensing[] = [
+  { vapour: METHANE_VAPOUR, mole: 2e-3, molarKg: 0.016, grainM: 1e-5, iceKgM3: 430 },
+  { vapour: AMMONIA_VAPOUR, mole: 4e-4, molarKg: 0.017, grainM: 1e-5, iceKgM3: 820 },
+  { vapour: WATER_VAPOUR, mole: 2.5e-3, molarKg: 0.018, grainM: 2e-5, iceKgM3: 920 },
+  { vapour: SILICATE_VAPOUR, mole: 7e-5, molarKg: 0.1, grainM: 1e-5, iceKgM3: 3200 },
 ];
+// source: Ackerman & Marley 2001 ApJ 556, 872, a cloud thins upward over a share 1 / f_sed of the scale height, f_sed about 3.
+const SEDIMENTATION = 3;
+// source: ESTIMATE, the share of the vapour that hangs as grains, set so that the ammonia deck of Jupiter has an optical depth near 10.
+const SUSPENDED = 0.02;
+const SCAN_STEPS = 24, HALVINGS = 24;
+const SHALLOWEST_BAR = 0.01, DEEPEST_BAR = 100;
+
+export function cloudBaseBar(condensate: { readonly vapour: VapourRecord; readonly mole: number }, warmthAtBar: (bar: number) => number): number | null {
+  const over = (bar: number) => condensate.mole * bar * PA_PER_BAR - saturationVapourPressurePa(condensate.vapour, warmthAtBar(bar));
+  const barAt = (i: number) => det.pow10(det.log10(DEEPEST_BAR) + i / SCAN_STEPS * det.log10(SHALLOWEST_BAR / DEEPEST_BAR));
+  if (over(DEEPEST_BAR) > 0) return null;
+  for (let i = 1; i <= SCAN_STEPS; i++) {
+    if (!(over(barAt(i)) > 0)) continue;
+    let deep = barAt(i - 1), high = barAt(i);
+    for (let k = 0; k < HALVINGS; k++) {
+      const mid = Math.sqrt(deep * high);
+      if (over(mid) > 0) high = mid;
+      else deep = mid;
+    }
+    return high;
+  }
+  return null;
+}
+
+export function deckExtinctionPerM(deck: GiantCloudDeck, altitudeM: number): number {
+  const over = altitudeM - deck.cloudBaseAltitudeM;
+  // source: what falls from a deck follows it for a share of its depth and boils away, ESTIMATE from the old maker of the deep.
+  if (over < 0) return 0.05 * deck.extinctionPerM * det.exp(over / (0.5 * deck.thicknessM)) * deck.cover;
+  return deck.extinctionPerM * det.exp(-over / deck.thicknessM) * deck.cover;
+}
+
+export interface GiantStorm {
+  readonly kind: 'vortex' | 'plume';
+  readonly centre: Vector3;
+  readonly radiusM: number;
+  readonly longShare: number;
+  readonly strength: number;
+  readonly anticyclonic: boolean;
+}
+
+export function giantStormsAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): readonly GiantStorm[] {
+  return [
+    ...giant.vortices.map((vortex): GiantStorm => ({
+      kind: 'vortex', centre: giantVortexCenterAt(vortex, moment), radiusM: vortex.radiusM, longShare: vortex.aspectRatio,
+      strength: 1, anticyclonic: vortex.anticyclonic,
+    })),
+    ...plumesAt(giant, world, moment).map((plume): GiantStorm => ({
+      kind: 'plume', centre: plume.center, radiusM: plume.radiusM, longShare: 1, strength: plume.strength, anticyclonic: false,
+    })),
+  ];
+}
 
 const latitudeShares = new WeakMap<GiantRecord, { lats: number[]; share: number[] }>();
 function stormLatitude(giant: GiantRecord, x: number): number {
@@ -101,6 +171,25 @@ function plumesAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): Plum
   }
   plumesHeld.set(giant, { seed: world.seed, radiusM: world.radiusM, moment, plumes });
   return plumes;
+}
+
+function decksOf(giant: GiantRecord, air: GiantAir, dir: Vector3, scaleM: number, cover: number, storm: number): GiantCloudDeck[] {
+  const warmthAtBar = (bar: number) => giantMeanAt(giant, air, dir, bar).warmthK;
+  const decks: GiantCloudDeck[] = [];
+  for (const condensate of GIANT_CONDENSATES) {
+    const baseBar = cloudBaseBar(condensate, warmthAtBar);
+    if (baseBar === null) continue;
+    const thicknessM = scaleM / SEDIMENTATION * (1 + 3 * storm);
+    const airKgM2 = baseBar * PA_PER_BAR / Math.max(air.gravityMS2, 0.5);
+    const heldKgM2 = SUSPENDED * condensate.mole * condensate.molarKg / Math.max(air.molarKg, 0.002) * airKgM2;
+    // source: optical depth of grains much wider than the light, 3 W / (2 ρ r) for extinction efficiency 2.
+    const depth = 3 * heldKgM2 / (2 * condensate.iceKgM3 * condensate.grainM);
+    decks.push({
+      condensate: condensate.vapour, cloudBasePressurePa: baseBar * PA_PER_BAR,
+      cloudBaseAltitudeM: -scaleM * det.log(baseBar), thicknessM, extinctionPerM: depth / thicknessM, cover,
+    });
+  }
+  return decks;
 }
 
 export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vector3, altitudeM: number, moment: Moment): GiantWeatherState {
@@ -176,15 +265,8 @@ export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vec
   wind = [wind[0] + eddyPerturb[0], wind[1] + eddyPerturb[1], wind[2] + eddyPerturb[2]];
 
   const temperatureK = Math.max(25, mean.warmthK + 2.5 * eddyVal);
-  const cloudDecks: GiantCloudDeck[] = [];
-  for (const cond of GIANT_CONDENSATES) {
-    const ratio = saturationVapourPressurePa(cond, world.meanTemperatureK) / PA_PER_BAR;
-    if (ratio > 1e-5 && ratio < 200) {
-      const deckPressurePa = clampValue(PA_PER_BAR * Math.sqrt(ratio), 500, 1e6);
-      const cover = clamp01(mean.bands + vortexCloudBoost + 0.14 * eddyVal + 0.5 * activeStormCover);
-      cloudDecks.push({ condensate: cond, cloudBasePressurePa: deckPressurePa, cloudBaseAltitudeM: -scaleM * Math.log(deckPressurePa / PA_PER_BAR), cover });
-    }
-  }
+  const cover = clamp01(mean.bands + vortexCloudBoost + 0.14 * eddyVal + 0.5 * activeStormCover);
+  const cloudDecks = decksOf(giant, air, dir, scaleM, cover, activeStormCover);
 
   const totalCloud = clamp01(mean.bands + vortexCloudBoost + 0.12 * eddyVal + 0.45 * activeStormCover);
   const dominantCloudKind = activeStormCover > 0.35

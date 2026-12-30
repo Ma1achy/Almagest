@@ -1,4 +1,5 @@
-import { f2, n2, r2, smooth, wave, crest, W } from '../lib.ts'; import { type Env, leafFor, takeUp } from '../biomes.ts'; import type { Entry } from '../scenes.ts'; import type { Land } from '../render.ts'; import { blank } from '../tiles.ts';
+import { f2, n2, r2, smooth, wave, crest, W } from '../lib.ts'; import type { Entry } from '../scenes.ts'; import type { Land } from '../render.ts'; import { blank } from '../tiles.ts';
+import { type Env, leafFor, takeUp } from '../../../../../src/makers/land/terrain/patterns/biomes.ts';
 import { lay } from '../matter.ts'; import { LEAF, bushes, fresh, forest } from './ground.ts'; import { type Carved, carve, readMap } from '../carve.ts';
 import { EARTH as EARTH_, type World } from '../../../../../src/makers/land/terrain/history/world.ts'; import { STONES } from '../../../../../src/makers/land/terrain/history/stone.ts'; import { type Page, makePage, stateAt } from '../../history/page.ts'; import { body, ground } from '../../history/ground.ts'; import { GROUND_FIELDS } from '../../../../../src/makers/land/terrain/history/state.ts';
 const B1 = blank();

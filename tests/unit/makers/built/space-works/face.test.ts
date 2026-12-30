@@ -1,11 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import { parsecM } from '../../../../../src/core/physics/constants';
+import { lightSpeedMS, parsecM } from '../../../../../src/core/physics/constants';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { Face, Faces, Take } from '../../../../../src/universe/address/faces';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import type { SystemAtMoment } from '../../../../../src/universe/births/types';
 import type { Peoples } from '../../../../../src/makers/built/settlements/gives';
 import { momentAfterYears } from '../../../../../src/makers/built/space-works/units';
+import { steps } from '../../../../../src/universe/time/clock';
 import plug from '../../../../../src/makers/built/space-works/plug';
 import { peopleOf, sunlikeSystem } from './home';
 
@@ -52,6 +53,13 @@ it('opens a dated system through its faces and gives addresses for named works',
   expect(placeParts(station.record.address)).toEqual(succeeded({ ...location, body: home.id, thing: station.record.id }));
   const summary = await plug.verbs[0]!.answer({ address, moment, take: takeFrom({ works }), args: [], flags: {}, ...universe });
   expect(summary).toMatchObject({ ok: true, value: { action: 'summary', data: { present: true, systemAddress: address } } });
+  const { terminals, groundSlots } = answer.value;
+  for (const kind of ['yard', 'port', 'dock']) {
+    expect(terminals.some(terminal => terminal.kind === kind)).toBe(true);
+  }
+  expect(new Set(terminals.map(terminal => terminal.address)).size).toBe(terminals.length);
+  expect(terminals.filter(terminal => terminal.site === 'surface').map(terminal => terminal.address))
+    .toEqual(groundSlots.filter(slot => slot.kind === 'yard' || slot.kind === 'pad').map(slot => slot.address));
 });
 
 it('keeps a missing provider visible and does no work when peoples are off', async () => {
@@ -97,6 +105,27 @@ it('exposes the dated light measurement through the same bare card', async () =>
   expect(await plug.verbs[0]!.answer({ ...ask, flags: { distance: '0' } })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });
 
+it('reads the emitted swarm state at the delay to the receiving catalogue star', async () => {
+  const works = await plug.gives.works.open(takeFrom({ births, peoples }), universe);
+  const star = system.bodies.find(body => body.kind === 'star')!;
+  const observerPlace = [8, 12, 3, 0, 18] as const;
+  const observer = placeKey({ ...location, star: observerPlace });
+  const observedMoment = moment + steps(parsecM / lightSpeedMS);
+  const ages: Faces['ages'] = {
+    async of(asked) {
+      expect(asked.moment).toBe(observedMoment);
+      const observing = asked.address === observer;
+      return succeeded({ phase: 'living', stage: 'main sequence', ageGyr: 4.6, born: 0n, changes: [],
+        catalogue: { address: asked.address, place: observing ? observerPlace : location.star, atPc: [observing ? 1 : 0, 0, 0],
+          massSun: 1, ageGyr: 4.6, ironDex: 0, lightLsunR: 1 } });
+    },
+  };
+  const measurement = await plug.verbs[0]!.answer({ ...universe, address, moment: observedMoment,
+    take: takeFrom({ works, ages }), args: ['light', star.id], flags: { observer, band: 'mid-ir' } });
+  expect(measurement).toMatchObject({ ok: true, value: { observer, observedMoment, emittedMoment: moment, distanceM: parsecM,
+    thermalWm2: expect.any(Number), interceptedStarlightWm2: expect.any(Number) } });
+});
+
 it('samples a dated works field and reports a refusal in doctor', async () => {
   const works = await plug.gives.works.open(takeFrom({ births, peoples }), universe);
   const asked = { address, moment };
@@ -106,6 +135,8 @@ it('samples a dated works field and reports a refusal in doctor', async () => {
   expect(sample?.ok && sample.value({} as Parameters<typeof sample.value>[0])).toBeGreaterThan(0);
   const doctor = await plug.doctor({ ...universe, ...asked }, takeFrom({}));
   expect(doctor).toMatchObject({ state: 'late', says: 'works is not in yet' });
+  const freight = await plug.doctor({ ...universe, ...asked, address: homeAddress }, takeFrom({ works }));
+  expect(freight).toMatchObject({ state: 'late', says: 'space-timetable is not in yet', next: 'space-works timetable' });
 });
 
 it('sizes a people’s carrier from the real dated journey and gives both ends of the leg', async () => {
@@ -125,6 +156,7 @@ it('sizes a people’s carrier from the real dated journey and gives both ends o
   expect(flight.departure.positionM).not.toEqual(flight.arrival.positionM);
   expect(flight.burnDeltaVMs).toBeGreaterThan(0);
   expect(flight.budget.propellantMassKg).toBeGreaterThan(0);
+  expect(flight.exhaustEnergyJ).toBeCloseTo(flight.budget.propellantMassKg * flight.budget.exhaustVelocityMs ** 2 / 2);
   const { findDriveSpec } = await import('../../../../../src/makers/built/space-works/design/propulsion/drives');
   expect(findDriveSpec(flight.budget.driveId).energySource).toBe('propellant');
   expect(flight.design.author).toBe('grown');

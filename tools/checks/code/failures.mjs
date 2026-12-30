@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { posix } from 'node:path';
 import { treeOf } from '../parsed.mjs';
 
 export const FAILURE_SAYS = {
@@ -46,7 +47,23 @@ function resultNames(trees) {
   return new Set([...yes].filter(n => !no.has(n)));
 }
 
-function typescriptPlaces(file, tree, names, put) {
+function sourceProgram(files, roots) {
+  const options = { noLib: true, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowJs: true, paths: { '@engine/*': ['/src/*'] } };
+  const key = path => posix.normalize(path).replace(/^\//, '');
+  return ts.createProgram(roots, options, {
+    getSourceFile(path, target) {
+      const text = files.get(key(path));
+      return text === undefined ? undefined : ts.createSourceFile(path, text, target, true);
+    },
+    readFile: path => files.get(key(path)), fileExists: path => files.has(key(path)),
+    getDefaultLibFileName: () => 'lib.d.ts', getCurrentDirectory: () => '/',
+    getCanonicalFileName: path => path, useCaseSensitiveFileNames: () => true,
+    getNewLine: () => '\n', writeFile() {},
+  });
+}
+
+function typescriptPlaces(tree, names, checker, put) {
   const visit = n => {
     if (ts.isCatchClause(n)) {
       const v = n.variableDeclaration?.name, block = n.block;
@@ -62,7 +79,11 @@ function typescriptPlaces(file, tree, names, put) {
       while (ts.isAwaitExpression(e) || ts.isVoidExpression(e) || ts.isParenthesizedExpression(e)) e = e.expression;
       if (ts.isCallExpression(e) && !(ts.isVoidExpression(n) && ts.isExpressionStatement(n.parent))) {
         const to = e.expression, name = ts.isIdentifier(to) ? to.text : ts.isPropertyAccessExpression(to) ? to.name.text : '';
-        if (names.has(name)) put('result-unread', n, short(n));
+        if (names.has(name)) {
+          const signature = checker.getResolvedSignature(e);
+          const type = signature?.getDeclaration()?.type;
+          if (!type || saysResult(type)) put('result-unread', n, short(n));
+        }
       }
     }
     if (isFunction(n) && n.body && !saysResult(n.type)) {
@@ -95,9 +116,11 @@ export function failurePlaces(files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   const own = [...files].filter(([f]) => /^src\/.*\.(ts|rs)$/.test(f) && !f.endsWith('.d.ts') && f !== HOME && !f.startsWith('src/generated/') && !/\.gen\.ts$/.test(f));
   const trees = new Map(own.filter(([f]) => f.endsWith('.ts')).map(([f, t]) => [f, treeOf(f, t)])), names = resultNames(trees.values());
+  const program = names.size ? sourceProgram(files, [...trees.keys()]) : undefined;
+  const checker = program?.getTypeChecker();
   for (const [file, text] of own) {
-    const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), tree = trees.get(file);
-    if (tree) typescriptPlaces(file, tree, names, (rule, n, what) => at(rule, tree.getLineAndCharacterOfPosition(n.getStart()).line + 1, what));
+    const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), tree = program?.getSourceFile(file) ?? trees.get(file);
+    if (tree) typescriptPlaces(tree, names, checker, (rule, n, what) => at(rule, tree.getLineAndCharacterOfPosition(n.getStart()).line + 1, what));
     else rustPlaces(text, at);
   }
   return out;

@@ -1,5 +1,5 @@
 import { it, expect, describe } from 'vitest';
-import { sampleCauses, yearOf, peopleOf, LAND, spaceFor } from '../../simulate/networks/town';
+import { sampleCauses, yearOf, peopleOf, LAND, networkStar, spaceFor } from '../../simulate/networks/town';
 import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
 import {
   type StarSectorFace,
@@ -34,8 +34,8 @@ describe('civilisation infrastructure', () => {
     const starSector: StarSectorFace = {
       sectorAddress: 'u:101/g:0/sector:core',
       stars: [
-        { starAddress: 'u:101/g:0/s:7', positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 1e10, hasSwarm: true, swarmShare: 0.15, settledYear: 0, alive: true },
-        { starAddress: 'u:101/g:0/s:12', positionPc: [2.2, -0.8, 0.3], luminosityW: 2.1e26, populationCount: 4e8, hasSwarm: false, swarmShare: 0, settledYear: reached - 100, alive: true },
+        { starAddress: networkStar(7), positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 1e10, hasSwarm: true, swarmShare: 0.15, settledYear: 0, alive: true },
+        { starAddress: networkStar(12), positionPc: [2.2, -0.8, 0.3], luminosityW: 2.1e26, populationCount: 4e8, hasSwarm: false, swarmShare: 0, settledYear: reached - 100, alive: true },
       ],
     };
 

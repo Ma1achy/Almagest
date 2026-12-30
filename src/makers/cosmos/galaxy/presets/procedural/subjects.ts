@@ -1,5 +1,3 @@
-import { VolumeKind } from '../../types';
-import { metaArchetype, metaComponent } from '../../types';
 import { DUST_RD_RATIO, SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_FGSTARS } from '../../../../../universe/stream/names';
@@ -7,27 +5,12 @@ import { unevenAt } from '../../physics/gas/flow/uneven';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { type ObRootDonorCapture } from '../../subsystems/stars/star-clusters';
 import { SplatBufferWriter } from '../../subsystems/writer';
-import { Word, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS, SplatArchetype, SplatComponent, type ProceduralGalaxyParams } from '../../types';
+import { RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS, SplatArchetype, SplatComponent, type ProceduralGalaxyParams } from '../../types';
 import { type GeneratedSplatBuffers, type GalaxyEmitOverrides } from './index';
 import { withLight } from './light';
 
-export function unevenPoints(ctx: GalaxyStructureContext, writer: SplatBufferWriter): void {
+export function unevenPoints(ctx: GalaxyStructureContext): void {
   const t = ctx.uneven!, place = (c: { x: number; y: number; z: number }) => { const u = unevenAt(t, c.x, c.y); return { ...u, x: c.x + u.shift[0], y: c.y + u.shift[1], z: c.z + u.height }; };
-  const before = new Map<number, [number, number]>(), moved: [number, number, number][] = [];
-  for (let i = 0; i < writer.count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!, part = metaComponent(meta), kind = metaArchetype(meta);
-    if (part === SplatComponent.BULGE || part === SplatComponent.HALO || part === SplatComponent.FOREGROUND_STAR) continue;
-    const u = place({ x: writer.buf[o]!, y: writer.buf[o + 1]!, z: writer.buf[o + 2]! });
-    writer.buf[o] = u.x; writer.buf[o + 1] = u.y;
-    if (part !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR) continue;
-    writer.buf[o + 2] = u.z;
-    const x = writer.buf[o + Word.log_amp]!, light = x > 20 ? x : Math.log1p(Math.exp(x)), sum = before.get(kind) ?? [0, 0];
-    sum[0] += light; sum[1] += light * u.births; before.set(kind, sum); moved.push([o, kind, light * u.births]);
-  }
-  for (const [o, kind, light] of moved) {
-    const [was, now] = before.get(kind)!, l = light * (now ? was / now : 1);
-    writer.buf[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9)));
-  }
   for (const rows of [ctx.young]) if (rows) {
     const sum = [0, 0];
     for (let i = 0; i < rows.length; i += 5) {

@@ -30,7 +30,11 @@ fn coveredSkin(a: Skin, b: Skin, part: f32) -> Skin {
   return Skin(normalize(mix(a.n, b.n, part)), mix_rough(a.rough, b.rough, part),
     mix(a.sent, b.sent, part), mix(a.front, b.front, part), mix(a.mirror, b.mirror, part), mix(a.open, b.open, part),
     mix(a.warm, b.warm, part), mix(a.clear, b.clear, part), mix(a.through, b.through, part),
-    mix(a.told, b.told, part), mix(a.told_front, b.told_front, part));
+    mix(a.told, b.told, part), mix(a.told_front, b.told_front, part),
+    mix(a.coat, b.coat, part), mix_rough(a.coat_rough, b.coat_rough, part),
+    normalize(mix(a.coat_n, b.coat_n, part)), mix(a.wrap, b.wrap, part),
+    mix(a.subsurface, b.subsurface, part), mix(a.glint, b.glint, part),
+    normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part));
 }
 
 fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, cause: Cause) -> GroundSkin {
@@ -77,6 +81,9 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     let aged = mat_aged(recipe, young, local.atM, fp, here);
     var one = surfaceMaterial(recipe, local.atM, n, fp, aged);
     one.n = local.basis * one.n;
+    surfaceOptics.coatN = local.basis * surfaceOptics.coatN;
+    surfaceOptics.glintN = local.basis * surfaceOptics.glintN;
+    surfaceOptics.macroN = local.basis * surfaceOptics.macroN;
     let next = contactOf(recipe);
     total += share;
     let part = contactShare(result.contact, next, share / total, local.atM, fp);

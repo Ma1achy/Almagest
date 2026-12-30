@@ -1,6 +1,8 @@
-const finite = Number.isFinite;
-const positive = n => finite(n) && n > 0;
-const count = n => Number.isSafeInteger(n) && n >= 0;
+import { builtEffects } from './built-effects.mjs';
+import { landEffects } from './land-effects.mjs';
+import { skyEffects } from './sky-effects.mjs';
+import { count, finite, positive } from './effect-numbers.mjs';
+
 const list = Array.isArray;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const moved = d => d.before != null && d.after != null && !same(d.before, d.after);
@@ -8,6 +10,9 @@ const changedName = d => d.changes?.some(c => c.body === 'A' && c.field === 'nam
 const rgb = a => a?.length === 3 && a.every(finite);
 
 export const effects = {
+  ...builtEffects,
+  ...landEffects,
+  ...skyEffects,
   mcp: d => d.serverInfo.name === 'almagest' && ['open','do','look','read','help','job','close'].every(t => d.tools.some(x => x.name === t)) && d.tools.length + ' MCP tools',
   open: (d, c) => d.opened && c.width > 0 && c.width + ' px read from visit',
   close: (d, c) => d.closed && c.refused && 'state refused after close',
@@ -32,21 +37,43 @@ export const effects = {
   view: (d, c) => moved(d) && d.after === 'patches' && c.view === d.after && 'patches read back',
   shader: d => d.kernels.some(k => k.length) && d.kernels.length + ' kernels',
   plugs: d => d.some(p => p.id === 'catalogue-hunt' && p.on) && d.length + ' plugs including hunt',
+  joined: d => positive(d.summary.systems) && d.summary.faces === d.faces.length && d.faces.some(row => row.giver && row.readers.length) && d.summary.faces + ' faces with readers or named gaps',
+  census: d => positive(d.summary.surveyed) && d.counts.reduce((sum, row) => sum + row.count, 0) === d.summary.surveyed &&
+    d.counts.every(row => row.examples.every(example => example.address && example.next)) && d.summary.surveyed + ' generated worlds counted',
+  late: d => d.state === 'stopped' && d.questions.some(row => row.command === 'where' && row.elapsedMs >= 0 && positive(row.requestBytes) && positive(row.answerBytes)) && 'page question timed in ms and UTF-8 bytes',
+  beside: d => d.panels.map(panel => panel.label).join(' ') === 'OLD NEW' && positive(d.widthPx) && d.scales.every(row => finite(row.formRms)) && d.scales.length + ' image scales measured',
+  'join-check': d => count(d.summary.touched) && count(d.summary.newFailures) && d.startup.before.mcpTools > 0 && d.startup.after.mcpTools > 0 && d.summary.touched + ' touched files checked against the base',
   doctor: d => d.checks.some(c => c.of === 'graphics' && c.state === 'healthy') && d.checks.length + ' checks',
   'why-late': d => d.jobs.every(j => finite(j.waitedS) && j.waitedS >= 0) && d.jobs.length + ' waits in seconds',
+  ahead: d => list(d?.makers) && d.makers.every(r => r.maker && count(r.made) && finite(r.ms) && r.ms >= 0 &&
+    count(r.bytes) && count(r.hits) && count(r.guesses) && count(r.used)) &&
+    finite(d.latePxS) && d.latePxS >= 0 && count(d.hits) && count(d.guesses) && count(d.used) &&
+    (d.hitShare === null || finite(d.hitShare) && d.hitShare >= 0 && d.hitShare <= 1) &&
+    (d.usedShare === null || finite(d.usedShare) && d.usedShare >= 0 && d.usedShare <= 1) &&
+    d.makers.length + ' makers, ' + d.latePxS + ' px·s late',
+  pops: d => d?.passed === true && list(d.checks) && d.checks.length > 0 &&
+    d.checks.every(r => r.name && r.caught === true && finite(r.size) && r.size >= 0) &&
+    d.units?.size === 'px-or-ratio' && d.checks.length + ' planted pop checks caught',
   spikes: d => positive(d.overMs) && count(d.frames) && d.frames + ' frames checked against ' + d.overMs + ' ms',
   what: d => same(d.at,[160,120]) && d.hit?.address && positive(d.hit.depthM) && d.hit.depthM + ' m deep',
-  facts: d => !!d.address && !!d.name?.full && d.numbers.some(n => finite(n.value) && n.unit) && 'dated facts and units',
-  why: d => d.steps.length > 0 && d.steps.every(step => step.address && typeof step.moment === 'string') && d.steps.length + ' dated causes',
-  find: (d, c) => d.matches.length > 0 && same(c.from, c.to) &&
+  facts: d => !!d.address && !!d.name?.full && !!d.name.name && d.numbers.length > 0 &&
+    d.numbers.every(n => finite(n.value) && n.unit) && d.numbers.length + ' facts with units',
+  why: d => list(d.steps) && d.steps.length > 0 && d.steps.every(s => s.stage && s.address && typeof s.moment === 'string' &&
+    (s.fault || s.numbers.every(n => finite(n.value)))) && d.steps.length + ' dated causes',
+  find: (d, c) => !!c.from && !!c.to && same(c.from, c.to) && d.matches.some(m => m.address === c.args?.[1]) &&
+    d.marks.length === d.matches.length &&
     d.matches.every((item, index) => item.address === d.marks[index]?.address && item.name.name === d.marks[index].label) && d.marks.length + ' marks without travel',
-  picture: d => d.link.includes('#save=') && d.chars === d.link.length && count(d.changesCount) && d.chars + ' characters carrying a place',
-  history: d => d.dates.length > 0 && d.dates.every(date => finite(date.fromNowGyr)) && d.dates.length + ' dated events',
+  picture: d => d.link.startsWith('#save=') && d.chars === d.link.length && count(d.changesCount) && d.chars + ' characters carrying a place',
+  history: d => d.dates.length > 0 && d.dates.every(e => e.what && e.why && finite(e.fromNowGyr)) && d.dates.length + ' dated causes',
   'first-light': d => positive(d.radiusMpc) && positive(d.observedTemperatureK) && d.radiusMpc + ' Mpc to first light',
-  recipe: d => d.seed === 1 && d.rows.some(row => row.system && row.unit && finite(row.value)) && d.rows.length + ' recipe settings',
-  spectrum: d => d.bands.length === 1 && d.bands[0].bandId === 'microwave' && positive(d.bands[0].totalWatts) && d.bands[0].totalWatts + ' W',
-  surface: d => d.some(view => view.id === 'base-colour' && view.sentence) && d.length + ' surface views',
-  things: d => list(d) && d.length <= 8 && d.every(thing => thing.address && thing.kind && finite(thing.heightM)) && d.length + ' placed things',
+  recipe: d => d.seed === 1 && positive(d.numbers?.hubbleOver100) && positive(d.ageGyr) &&
+    d.rows?.some(row => row.system && row.unit && finite(row.value)) && d.rows.length + ' recipe settings',
+  spectrum: d => d.bands.length === 1 && d.bands[0].bandId === 'microwave' && positive(d.bands[0].totalWatts) &&
+    d.sumAcrossBandsWatts === d.bands[0].totalWatts && d.sumAcrossBandsWatts + ' W in one band',
+  surface: d => list(d) && d.length > 40 && d.every(v => v.id && v.label && v.unit) &&
+    d.some(view => view.id === 'base-colour' && view.sentence) && d.length + ' surface views with units',
+  things: (d, c) => list(d) && d.length > 0 && d.length <= Number(c.args?.[6]) &&
+    d.every(thing => thing.address && thing.kind && finite(thing.heightM)) && d.length + ' placed things',
   until: d => d.holds && finite(d.seconds) && d.trail.length && d.seconds + ' s to hold',
   dump: (d, c) => c.units.density === 'ratio' && d.rows.length === 9 && d.rows.every(r => r.length === 1 && finite(r[0])) && '9 density ratios',
   hunt: (d, c) => d.state === 'done' && d.checked === 1 && d.matches[0]?.address && positive(d.matches[0].facts.worstRatio) &&
@@ -91,16 +118,6 @@ export const effects = {
   life: d => ['producer','eater','hunter','decomposer'].every(role => finite(d.energyWm2[role]) && d.energyWm2[role] >= 0) && d.kinds.every(k => finite(k.perKm2)) && d.energyWm2.producer + ' W per square metre from producers',
   minerals: d => d.body && Object.values(d.minerals).every(positive) && Math.abs(Object.values(d.minerals).reduce((s,v) => s+v,0)-1) < 1e-6 && Object.keys(d.minerals).length + ' mineral shares sum to one',
   walk: d => d.walking && d.body && 'on foot on a body',
-  facts: d => d.name.name && d.numbers.every(n => finite(n.value) && n.unit) && d.numbers.length + ' facts with units',
-  why: d => list(d.steps) && d.steps.length > 0 && d.steps.every(s => s.stage && (s.fault || s.numbers.every(n => finite(n.value)))) && d.steps.length + ' causes, each answered or named as missing',
-  things: d => list(d) && d.every(t => t.address) && d.length + ' things by address',
-  find: d => d.matches.some(m => m.address === '10/273/448/247/0') && d.marks.length === d.matches.length && d.marks.length + ' marks, the eye stays',
-  recipe: d => d.seed === 1 && positive(d.numbers.hubbleOver100) && positive(d.ageGyr) && d.ageGyr + ' Gyr',
-  picture: d => d.link.startsWith('#save=') && d.chars === d.link.length && d.chars + ' characters of link',
-  history: d => d.dates.length > 0 && d.dates.every(e => e.what && e.why && finite(e.fromNowGyr)) && d.dates.length + ' dated causes',
-  spectrum: d => positive(d.sumAcrossBandsWatts) && d.bands.length === 1 && d.sumAcrossBandsWatts + ' W in one band',
-  'first-light': d => positive(d.radiusMpc) && positive(d.observedTemperatureK) && d.radiusMpc + ' Mpc away',
-  surface: d => list(d) && d.length > 40 && d.every(v => v.id && v.label && v.unit) && d.length + ' views with units',
   goto: (d, c) => moved(d) && c.pose.body === null && !c.pose.star && 'left the star',
   copy: d => positive(d.copied) && d.copied + ' lines copied',
   export: d => positive(d.lines) && d.text.length > 0 && d.lines + ' lines of text',

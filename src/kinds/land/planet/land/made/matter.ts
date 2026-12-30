@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { sat, scale } from '../../../../../makers/land/terrain/noise';
 import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
-import { BRIGHT, painted, sortOf, type MadeSheet } from '../../../../../makers/land/planet-sites/made/index';
+import { BRIGHT, painted, molten, type MadeSheet } from '../../../../../makers/land/planet-sites/made/index';
 import { onOld } from '../../../../../makers/land/planet-sites/site-place';
 import type { Matter, World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { madeWarmthK } from '../ground/surface-fields';
@@ -10,7 +10,7 @@ export interface MadeNode { warmthK: number; lavaShare: number; lava: boolean; c
 
 export function madeMatter(w: World, made: NonNullable<World['made']>, page: object, up: Vector3, h: number, tan: number, texel: number,
   names: readonly string[], soil: Matter): MadeNode {
-  const lava = ['lava', 'io', 'magma'].includes(String(sortOf(made.kind)));
+  const lava = molten(made.kind);
   if (made.colour && 'c' in page && !painted(made)) {
     const ch = (page as MadeSheet).c, chOff = 4 * made.channels;
     const albedo = new Float64Array(Math.max(1, names.length - 1)), dOld = onOld(up);

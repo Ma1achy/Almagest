@@ -1,6 +1,7 @@
 import { countedBlock } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks';
 import { failed, succeeded } from '../../core/result';
 import type { TreeStar } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
+import type { Answer } from '../../universe/address/faces';
 import { placeKey } from '../../universe/address/place-key';
 import type { StarField, LocatedStar } from './field';
 import { catalogueStar } from './reading';
@@ -12,7 +13,9 @@ export function blocksOf(field: StarField, galaxy: string, base?: readonly TreeS
     if (!row) stars.set(star, row = catalogueStar(galaxy, field.unitPc, star));
     return row;
   };
-  const absent = (place: TreeStar['place']) => failed({ kind: 'nothing-there', address: placeKey({ galaxy, star: place }), what: 'star' });
+  const absent = (place: TreeStar['place']): Answer<never> => (
+    failed({ kind: 'nothing-there', address: placeKey({ galaxy, star: place }), what: 'star' })
+  );
   return {
     absent,
     unitPc: field.unitPc,

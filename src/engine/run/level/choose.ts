@@ -1,3 +1,4 @@
+import { motionErrorPx } from './forecast';
 import { largest } from './visible';
 import type { AnyKind, Level } from '../things/kind';
 import type { Seen } from '../things/items';
@@ -10,6 +11,8 @@ export const MOST_ITEMS = 4096;
 
 export interface LevelChoice { lengthM: number; light: number; pxPerM?: number }
 export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e, pxPerM: focalPx / distM });
+export const inMotionPixels = (distM: number, focalPx: number, baseErrorPx: number, speedMPerS: number, leadS: number): LevelChoice =>
+  inPixels(distM, focalPx, motionErrorPx(baseErrorPx, speedMPerS, distM, focalPx, leadS));
 export const DETAIL_STEP = 1.19;
 export function wanted<R>(levels: readonly Level<R>[], data: R, off: LevelChoice,
   errorAt: (i: number) => LevelChoice = i => levels[i]!.error(data), previous = -1): number {

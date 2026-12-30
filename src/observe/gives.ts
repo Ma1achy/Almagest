@@ -2,7 +2,6 @@ import type { Gear } from './gear';
 import type { Answer, Spot } from '../universe/address/faces';
 import type { SpectralBand } from '../core/physics/light/spectrum/bands';
 import type { PlaceKey } from '../universe/address/place-key';
-export type { LensEvent, SkyEvents } from '../engine/simulate/light/lens/micro/gives';
 
 export interface ApertureChannel {
   readonly pixels: number;

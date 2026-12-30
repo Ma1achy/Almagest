@@ -222,7 +222,7 @@ describe('star-life laws', () => {
     expect(reached).toBeGreaterThanOrEqual(3);
   });
 
-  it('conserves energy (light lost = power stored + shell heat + Petrova line) and dims all wavelengths equally', () => {
+  it('conserves energy (light lost = power stored + shell heat + Petrova line) and dims every wavelength but its own line equally', () => {
     const suitability = evaluateHostSuitability(SUN_HOST, MOST);
     const face = assembleStarLifeFace({
       host: SUN_HOST,
@@ -231,10 +231,15 @@ describe('star-life laws', () => {
       moment: steps(BLOOM * PHYSICS.julianYearS),
     });
 
-    for (const um of [0.25, 0.465, 0.55, 0.656, 2.2, 7.83, 25.984]) {
+    for (const um of [1e-4, 0.25, 0.465, 0.55, 0.656, 2.2, 7.83, 25.7, 26.3, 3e4]) {
       expect(face.transmittedLight(1000, um) / 1000).toBeCloseTo(1 - face.coverMean, 12);
       expect(face.transmittedLight(1000, um, [1, 0, 0]) / 1000).toBeCloseTo(1 - face.orbitalPlaneCover, 12);
+      expect(face.warmthLight(um)).toBeGreaterThanOrEqual(0);
     }
+    expect(face.transmittedLight(1000, 25.984)).toBe(1000);
+    expect(face.warmthLight(25.984)).toBe(0);
+    expect(face.warmthLight(10)).toBeGreaterThan(1e6 * face.warmthLight(0.55));
+    expect(face.lineLightWSr(1)).toBeGreaterThan(100 * face.lineLightWSr(-.9));
 
     const e = face.energy;
     expect(e.lightLostW).toBeGreaterThan(1e24);

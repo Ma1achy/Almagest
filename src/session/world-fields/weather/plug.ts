@@ -13,7 +13,8 @@ export default {
     answer: ask => import('../../../search/place-asked').then(m => m.weatherAsked(ask, ask.moment)),
   }, {
     name: 'storm', calculates: true, words: 'ADDRESS LAT LON [ID]', inputs: 'address:string latitude:number:deg longitude:number:deg id?',
-    example: 'storm 10/273/448/247/0>8/12/3/0/17>A1 45 0', options: ['at', 'height', 'distance'],
+    // source: Hala’s centre at the epoch, seed 1, on UnS 27M W14-6012S-A1-V.
+    example: 'storm 10/35/-9/-16/0>9/0/1/1/69>A1 28.80375 -17.13920 low:N:0:1:-1 --at 0', options: ['at', 'height', 'distance'],
     help: 'Read the weather and the track of one storm by world address. Give its ID or read the storm near the requested place.',
     answer: ask => import('./storm-verb').then(m => m.stormAsked(ask)),
   }],

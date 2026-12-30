@@ -1,8 +1,10 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
 import { read, steps, type Moment } from '../../../universe/time/clock';
 
-export function settlementDate({ flags, moment }: Pick<VerbAsk, 'flags' | 'moment'>): Result<Moment, VerbFault> {
+export function settlementDate({ flags, moment }: {
+  readonly flags: Readonly<Record<string, string>>;
+  readonly moment: Moment;
+}): Result<Moment, { readonly kind: 'usage'; readonly say: string }> {
   if (flags.at === undefined) return succeeded(moment);
   const seconds = Number(flags.at);
   if (!flags.at.trim() || !Number.isFinite(seconds)) return failed({ kind: 'usage', say: 'Give a clock date in seconds.' });

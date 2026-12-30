@@ -69,7 +69,7 @@ function other(file, text, files) {
   return { edges };
 }
 
-export function graph(files) {
+export function graph(files, distinguishStudies = false) {
   const nodes = new Map();
   for (const [file, text] of files) {
     const info = script.test(file) ? source(file, text, files) : other(file, text, files);
@@ -108,7 +108,8 @@ export function graph(files) {
   }
   mark('index.html', 'page');
   for (const file of files.keys()) {
-    if (file.startsWith('tools/') || file === 'vite.config.ts' || file.endsWith('.py')) mark(file, 'tools');
+    if (distinguishStudies && file.startsWith('tools/studies/')) mark(file, 'study');
+    else if (file.startsWith('tools/') || file === 'vite.config.ts' || file.endsWith('.py')) mark(file, 'tools');
     if (file.startsWith('tests/') || /\/(?:tests|examples)\/.*\.rs$/.test(file)) mark(file, 'tests');
     if (file.endsWith('/Cargo.toml')) mark(file, 'rust');
   }

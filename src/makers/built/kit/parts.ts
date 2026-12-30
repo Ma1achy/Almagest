@@ -114,7 +114,7 @@ export type Support =
   | { readonly kind: 'envelope'; readonly skinKgM2: number; readonly maxRadiusM: number; readonly filling:
     { readonly kind: 'light-gas'; readonly densityKgM3: number } | {
       readonly kind: 'heated-air'; readonly gasTemperatureK: number; readonly heatLossWM2: number; readonly burnerW: number; readonly heatStoreJ: number;
-    } }
+    } | { readonly kind: 'vacuum'; readonly youngPa: number; readonly poisson: number; readonly densityKgM3: number } }
   | { readonly kind: 'wing'; readonly areaM2: number; readonly liftCoefficient: number; readonly inducedDragFactor: number }
   | { readonly kind: 'rotor'; readonly areaM2: number; readonly figureOfMerit: number }
   | { readonly kind: 'landing-leg'; readonly count: number; readonly contactM2: number; readonly radiusM: number };
@@ -144,7 +144,7 @@ export interface VehicleSite {
 }
 
 export type VehicleLaw = 'dimensions' | 'craft' | 'support' | 'bearing' | 'rail' | 'gradient' | 'water' | 'buoyancy' |
-  'draught' | 'pressure' | 'air' | 'lift' | 'wind' | 'current' | 'breath' | 'controls' | 'thrust' | 'power' | 'heat' | 'range';
+  'draught' | 'pressure' | 'buckling' | 'air' | 'lift' | 'wind' | 'current' | 'breath' | 'controls' | 'thrust' | 'power' | 'heat' | 'range';
 export interface VehicleRefusal {
   readonly kind: 'refused-vehicle';
   readonly law: VehicleLaw;

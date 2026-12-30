@@ -166,10 +166,16 @@ export function finishSkyDiagnosis(
           : upslopeFog >= fogPeak
             ? 'upslope'
             : 'radiation';
+    const depthM = seaFog === fogPeak ? 320 * depthScale : steamFog === fogPeak ? 35 : 25 + 0.75 * col.coldPoolDepthM;
     fog = {
-      depthM: fogCause === 'advection-sea' ? 320 * depthScale : fogCause === 'steam' ? 35 : 25 + 0.75 * col.coldPoolDepthM,
+      depthM,
       extinctionPerKm: lerpValue(30, 8, iceShare) * fogPeak,
       cause: fogCause,
+      // source: reduced gravity in planet-clouds-4 fog.rs, evaluated for this gas and surface.
+      flow: Math.max(nightFog, seaFog) === fogPeak ? {
+        reducedGravityMS2: world.gravityMS2 * Math.max(col.nightChillK, -col.seaAirDiffK) / col.surfaceTemperatureK,
+        seaDepthM: seaFog === fogPeak ? depthM : 0,
+      } : undefined,
       intensity: fogPeak,
       iceShare,
     };

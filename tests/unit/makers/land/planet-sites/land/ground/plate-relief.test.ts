@@ -57,3 +57,28 @@ it('finds more than thirty shaped features by following generated tectonic and i
   expect(kinds).toEqual(new Set(['uplift swell', 'shield volcano', 'rift valley', 'impact crater']));
   console.log('Generated features', found.size, 'across', kinds.size, 'kinds');
 });
+
+it('keeps one generated rift at four dates and measures the actual extension at each date', () => {
+  const terrain = worlds().find(w => w.inside.rift)!;
+  const rift = terrain.inside.rift!;
+  const halfway = (rift.begins + rift.ends) / 2;
+  const direction = unit(add(scale(rift.from, Math.cos(halfway)), rift.ahead, Math.sin(halfway)));
+  const read = (elapsedGyr: number) => {
+    const dated = { ...terrain, elapsedGyr };
+    const here = sample(dated, direction, 6);
+    const uncut = sample({ ...dated, inside: { ...dated.inside, rift: null } }, direction, 6);
+    const valley = here.forms.find(f => f.id === 'rift valley')!;
+    expect(valley.parts![0]!.heightChangeM).toBeCloseTo(here.baseM - uncut.baseM, 8);
+    return { seed: valley.seed, ...valley.parts![0]! };
+  };
+  const dates = [-0.6, -0.4, -0.2, 0];
+  const valley = dates.map(read);
+  expect(new Set(valley.map(v => v.seed)).size).toBe(1);
+  expect(new Set(valley.map(v => v.widthM)).size).toBe(1);
+  for (let i = 1; i < dates.length; i++) {
+    expect(valley[i]!.ageGyr).toBeGreaterThan(valley[i - 1]!.ageGyr!);
+    expect(valley[i]!.heightChangeM).toBeLessThan(valley[i - 1]!.heightChangeM!);
+  }
+  console.log(terrain.seed, direction, valley.map(v => v.heightChangeM));
+  expect(dates.reverse().map(read)).toEqual(valley.reverse());
+});

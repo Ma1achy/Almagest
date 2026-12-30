@@ -12,14 +12,22 @@ import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
 import type { Climate } from '../../../makers/land/climate/gives';
 import type { ClimateMean } from '../../../makers/land/weather';
 import { climateOver } from '../../../search/field/site';
-import type { Answer, Face, Spot, Take } from '../../../universe/address/faces';
+import type { Answer, Face, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { landOf, surfaceOf } from '../../star-systems/scene';
+import { climateUnderWorks } from './shade';
+import type { StarSystem } from '../../../universe/systems/record';
 
 const forcings = new WeakMap<WorldClimate, ClimateMean>();
 
 export interface SeasonalClimate extends Climate {
   yearAt(spot: Spot): Answer<readonly ClimateSample[]>;
+}
+
+export type WorkedClimate = Pick<SeasonalClimate, 'sky' | 'at' | 'yearAt'>;
+
+declare module '../../../universe/address/faces' {
+  interface Faces { readonly 'worked-climate': Face<WorkedClimate> }
 }
 
 function forcingOf(climate: WorldClimate, build: () => ClimateMean): ClimateMean {
@@ -30,33 +38,66 @@ function forcingOf(climate: WorldClimate, build: () => ClimateMean): ClimateMean
   return forcing;
 }
 
+async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
+  readonly climate: WorldClimate;
+  readonly heightM: (direction: Vec3) => number;
+  readonly system: StarSystem;
+  readonly bodyId: string;
+  readonly globe?: Globe;
+  readonly forcing: () => ClimateMean;
+}>> {
+  const planets = await take('planet');
+  if (!planets.ok) return planets;
+  const found = await planets.value.of(asked);
+  if (!found.ok) return found;
+  const { system, body } = found.value;
+  const model = surfaceOf(system, body).planet;
+  if (model?.giant) return failed({ kind: 'part-not-in-yet', what: 'seasonal climate of a gas giant' });
+  if (model) {
+    const held = await globeSoon(model, body.radius);
+    if (!held.ok) return held;
+    const globe = held.value;
+    const heightM = (direction: Vec3) => broadGroundM(model, globe, direction);
+    return succeeded({ climate: globe.seasonal, heightM, system, bodyId: body.id, globe,
+      forcing: () => forcingOf(globe.seasonal, () => climateFromGlobe(model, globe)) });
+  }
+  const planet = livingPlanet(system, body);
+  const land = worldFor(landOf(system, body), body.radius);
+  const climate = climateOver(land, planet);
+  const heightM = groundHeight(land, 0);
+  return succeeded({ climate, heightM, system, bodyId: body.id,
+    forcing: () => forcingOf(climate, () => climateOverDryGround(climate, heightM)) });
+}
+
 export function climateFrom(take: Take): Face<SeasonalClimate> {
   return { of: async (asked): Promise<Answer<SeasonalClimate>> => {
-    const planets = await take('planet');
-    if (!planets.ok) return planets;
-    const found = await planets.value.of(asked);
-    if (!found.ok) return found;
-    const { system, body } = found.value;
-    const model = surfaceOf(system, body).planet;
-    if (model?.giant) return failed({ kind: 'part-not-in-yet', what: 'seasonal climate of a gas giant' });
-    if (model) {
-      const held = await globeSoon(model, body.radius);
-      if (!held.ok) return held;
-      const globe = held.value;
-      const heightM = (direction: Vec3) => broadGroundM(model, globe, direction);
-      const forcing = forcingOf(globe.seasonal, () => climateFromGlobe(model, globe));
-      return succeeded(climateAtDate(globe.seasonal, forcing, heightM, asked.moment, globe));
-    }
-    const planet = livingPlanet(system, body);
-    const land = worldFor(landOf(system, body), body.radius);
-    const climate = climateOver(land, planet);
-    const heightM = groundHeight(land, 0);
-    const forcing = forcingOf(climate, () => climateOverDryGround(climate, heightM));
-    return succeeded(climateAtDate(climate, forcing, heightM, asked.moment));
+    const at = await localClimate(take, asked);
+    if (!at.ok) return at;
+    const { climate, heightM, forcing, globe } = at.value;
+    return succeeded(climateAtDate(climate, forcing(), heightM, asked.moment, globe));
+  } };
+}
+
+export function workedClimateFrom(take: Take): Face<WorkedClimate> {
+  return { of: async (asked): Promise<Answer<WorkedClimate>> => {
+    const at = await localClimate(take, asked);
+    if (!at.ok) return at;
+    const works = await take('works');
+    if (!works.ok) return works;
+    const built = await works.value.of(asked);
+    if (!built.ok) return built;
+    const { climate, heightM, system, bodyId, globe } = at.value;
+    const changed = climateUnderWorks(climate, heightM, system, bodyId, built.value.light);
+    if (!changed.ok) return changed;
+    return succeeded(seasonAtDate(changed.value, heightM, asked.moment, changed.value === climate ? globe : undefined));
   } };
 }
 
 export function climateAtDate(climate: WorldClimate, forcing: ClimateMean, groundM: (direction: Vec3) => number, moment: Moment, globe?: Globe): SeasonalClimate {
+  return { ...seasonAtDate(climate, groundM, moment, globe), forcing };
+}
+
+function seasonAtDate(climate: WorldClimate, groundM: (direction: Vec3) => number, moment: Moment, globe?: Globe): WorkedClimate {
   function atSpot<T>({ direction, cellM }: Spot, sample: (direction: Vec3) => T): Answer<T> {
     const length = len(direction);
     if (!(length > 0 && Number.isFinite(length) && cellM > 0 && Number.isFinite(cellM))) {
@@ -66,7 +107,6 @@ export function climateAtDate(climate: WorldClimate, forcing: ClimateMean, groun
   }
   return {
     sky: climate.record.sky,
-    forcing,
     at(spot) {
       return atSpot(spot, direction => sampleClimateAt(climate, direction, groundM(direction), moment, globe && finerClimate(globe, direction)));
     },

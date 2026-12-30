@@ -6,6 +6,10 @@ struct Skin {
   through: vec3f,
   told: vec2f,
   told_front: vec3f,
+  coat: f32, coat_rough: f32,
+  coat_n: vec3f, wrap: f32,
+  subsurface: vec3f, glint: f32,
+  glint_n: vec3f, glint_rough: f32,
 }
 
 var<private> maker_through: vec3f;
@@ -15,6 +19,20 @@ var<private> maker_front: vec3f;
 var<private> maker_way: vec3f;
 var<private> maker_mirror: vec3f;
 var<private> maker_airless: bool;
+
+struct SurfaceOptics {
+  coat: f32,
+  coatRough: f32,
+  coatN: vec3f,
+  wrap: f32,
+  thinM: f32,
+  glint: f32,
+  glintRough: f32,
+  glintN: vec3f,
+  macroN: vec3f,
+  enabled: f32,
+}
+var<private> surfaceOptics: SurfaceOptics;
 
 // rows of OPTICS: written by tools/build/rows/write.mjs, do not edit
 const WATER_INDEX = 1.33;
@@ -45,6 +63,19 @@ fn thin_layer(s: SubstanceRow, thick: f32) -> Layer {
   return Layer(turned * lengthM / under, 2.0 * e / under);
 }
 
+// source: Kubelka and Munk (1931) diffusion depth 1 / sqrt(K * (K + 2 * S))
+fn diffusion_depth_m(s: SubstanceRow) -> vec3f {
+  if (s.metal > 0.5) { return vec3f(0.0); }
+  var scatter = s.scatter;
+  if (scatter <= 0.0 && s.inertia >= 2100.0 && s.front < 0.065) { scatter = 2500.0; }
+  if (scatter <= 0.0) { return vec3f(0.0); }
+  let r = clamp(s.sent, vec3f(1e-3), vec3f(0.995));
+  var loss = s.loss;
+  if (all(loss <= vec3f(0.0))) { loss = scatter * (1.0 - r) * (1.0 - r) / (2.0 * r); }
+  let kappa = sqrt(max(loss * (loss + 2.0 * scatter), vec3f(1e-6)));
+  return min(vec3f(0.02), vec3f(1.0) / kappa);
+}
+
 // source: cloud/space-builders trace.rs (bsdf)
 fn told_skin(m: Matter) -> Skin {
   let metal = maker_way.x;
@@ -52,7 +83,8 @@ fn told_skin(m: Matter) -> Skin {
   let front = (maker_front.x + maker_front.y + maker_front.z) / 3.0;
   return Skin(m.n, clamp(m.rough, LEAST_ROUGH, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0),
     clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
-    1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal));
+    1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal),
+    0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0);
 }
 fn told_grow(s: Skin, c: f32) -> vec3f { return s.told_front + (vec3f(1.0) - s.told_front) * (pow(max(1.0 - c, 0.0), 5.0) * (1.0 - s.rough * 0.7)); }
 fn told_hidden(a2: f32, c: f32) -> f32 { return 2.0 * c / (c + sqrt(a2 + (1.0 - a2) * c * c)); }
@@ -85,6 +117,7 @@ fn matter_skin(m: Matter) -> Skin {
   var front = 0.0;
   var metal = 0.0;
   var through = vec3f(0.0);
+  var depthM = vec3f(0.0);
   for (var i = 0u; i < 4u; i++) {
     if (m.sub[i] == NO_ROW || m.share[i] <= 0.0) { continue; }
     let s = substance_row(m.sub[i]);
@@ -101,6 +134,7 @@ fn matter_skin(m: Matter) -> Skin {
     mirror += w * s.mirror;
     metal += w * s.metal;
     front += w * (1.0 - s.metal) * s.front;
+    depthM += w * diffusion_depth_m(s);
   }
   if (m.film != NO_ROW && m.film_um > 0.0) {
     let f = substance_row(m.film);
@@ -112,6 +146,7 @@ fn matter_skin(m: Matter) -> Skin {
     warm = mix(f.warm, warm, past);
     metal *= bare;
     front = mix(f.front, front, bare);
+    depthM = mix(diffusion_depth_m(f), depthM, past);
   }
   through += maker_through;
   if (any(maker_mirror > vec3f(0.0))) { mirror = maker_mirror; metal = 1.0; front = 0.0; }
@@ -119,12 +154,49 @@ fn matter_skin(m: Matter) -> Skin {
   let clear = 1.0 - metal;
   let wet = clamp(m.wet, 0.0, 1.0);
   let under = sent / (WATER_INDEX * WATER_INDEX * (1.0 - sent) + sent);
-  let seen = mix(sent, under, wet) * max(m.shade, 0.0);
-  warm += sent - seen;
-  front = mix(front, clear * WATER_FRONT, wet);
-  return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
+  if (surfaceOptics.enabled <= 0.5) {
+    let seen = mix(sent, under, wet) * max(m.shade, 0.0);
+    warm += sent - seen;
+    front = mix(front, clear * WATER_FRONT, wet);
+    return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
+      clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
+        - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), 0.0, 0.0, m.n, 0.0, vec3f(0.0), 0.0, m.n, 0.0);
+  }
+  // source: Twomey et al. (1986) pore index-matching darkening of wet rough dielectrics over Angstrom total internal reflection
+  let porosity = clear * clamp((m.rough - 0.22) / 0.65, 0.0, 1.0);
+  let poreDark = mix(vec3f(1.0), pow(max(under, vec3f(1e-4)), vec3f(0.62 * porosity)), wet);
+  var seen = mix(sent, under * poreDark, wet) * max(m.shade, 0.0);
+  let coatHold = smoothstep(0.96, 0.68, m.rough);
+  let coat = clamp(surfaceOptics.coat, 0.0, 1.0) * coatHold;
+  let coatRough = mix(0.28, clamp(surfaceOptics.coatRough, LEAST_ROUGH, 0.35), coatHold);
+  var coatN = vec3f(m.n);
+  if (dot(surfaceOptics.coatN, surfaceOptics.coatN) > 0.5) { coatN = normalize(surfaceOptics.coatN); }
+  let meanDepthM = (depthM.x + depthM.y + depthM.z) / 3.0;
+  let hasDepth = 1.0 - exp(-meanDepthM / 0.00045);
+  var thinPass = vec3f(0.0);
+  if (surfaceOptics.thinM > 0.0 && meanDepthM > 1e-5) {
+    thinPass = exp(-surfaceOptics.thinM / max(depthM * 3.0, vec3f(1e-6)));
+    let edgeShare = 0.42 * thinPass * (1.0 - 0.25 * wet);
+    through += seen * edgeShare;
+    seen *= vec3f(1.0) - edgeShare;
+  }
+  let wrap = clamp(surfaceOptics.wrap * hasDepth + 0.25 * max(thinPass.x, max(thinPass.y, thinPass.z)), 0.0, 0.55);
+  let spectralShift = depthM / max(meanDepthM, 1e-6);
+  let tint = mix(vec3f(1.0), clamp(spectralShift, vec3f(0.75), vec3f(1.25)), 0.45);
+  let subShare = clamp(vec3f(0.55 * wrap) + 0.45 * thinPass, vec3f(0.0), vec3f(0.85));
+  let clampedSeen = clamp(seen, vec3f(0.0), vec3f(1.0));
+  let subsurface = clamp(clampedSeen * subShare * tint, vec3f(0.0), clampedSeen);
+  warm += sent - clampedSeen;
+  // source: Fresnel reflection at the internal water-mineral boundary is lowered by index matching under a water coat
+  front = mix(front, front * 0.22, coat);
+  let baseRough = clamp(m.rough * (1.0 - 0.32 * wet), LEAST_ROUGH, 1.0);
+  let glint = clamp(surfaceOptics.glint, 0.0, 1.0) * (1.0 - 0.55 * coat);
+  let glintRough = clamp(surfaceOptics.glintRough, LEAST_ROUGH, 0.4);
+  var glintN = vec3f(m.n);
+  if (dot(surfaceOptics.glintN, surfaceOptics.glintN) > 0.5) { glintN = normalize(surfaceOptics.glintN); }
+  return Skin(m.n, baseRough, clampedSeen, front,
     clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
-      - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
+      - clampedSeen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), coat, coatRough, coatN, wrap, subsurface, glint, glintN, glintRough);
 }
 
 fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
@@ -132,12 +204,16 @@ fn mirror_glass(s: Skin, cosine: f32) -> f32 { return s.front + (s.clear - s.fro
 fn mirror_metal(s: Skin, cosine: f32) -> vec3f { return s.mirror + (1.0 - s.clear - s.mirror) * mirror_grow(cosine); }
 fn past_front(s: Skin, cosine: f32) -> f32 { return 1.0 - mirror_glass(s, cosine) / max(s.clear, 1e-3); }
 
-fn glint(s: Skin, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
-  let a = min(s.rough + 0.5 * width, 1.0);
+fn ggx_lobe(normal: vec3f, rough: f32, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
+  let a = min(rough + 0.5 * width, 1.0);
   let a2 = a * a;
-  let nh = clamp(dot(s.n, normalize(to + out)), 0.0, 1.0);
+  let nh = clamp(dot(normal, normalize(to + out)), 0.0, 1.0);
   let d = nh * nh * (a2 - 1.0) + 1.0;
   return a2 / (3.14159265 * d * d) * 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)) * l;
+}
+
+fn glint(s: Skin, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
+  return ggx_lobe(s.n, s.rough, to, width, out, l, v);
 }
 // source: living-draw beast.rs; Marschner & Yan hair lobes
 fn strand_lobe(x: f32, w: f32) -> f32 { return exp(-x * x / (2.0 * w * w)) / (w * 2.5066); }
@@ -246,19 +322,61 @@ fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
     let inside = s.sent * past_front(s, max(dot(tissue.plain, to), 1e-3)) * past_front(s, v) / 3.14159265 * max(leaves, vec3f(0.0));
     return inside + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
   }
-  if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
-  if (maker_airless) { return airless_law(s.n, to, out, s.sent) / 3.14159265; }
-  let a = min(s.rough + 0.5 * width, 1.0);
-  let a2 = a * a;
+  if (s.coat <= 0.0 && s.wrap <= 0.0 && s.glint <= 0.0) {
+    if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
+    if (maker_airless) { return airless_law(s.n, to, out, s.sent) / 3.14159265; }
+    let a = min(s.rough + 0.5 * width, 1.0);
+    let a2 = a * a;
+    let h = normalize(to + out);
+    let nh = clamp(dot(s.n, h), 0.0, 1.0);
+    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let spread = a2 / (3.14159265 * d * d);
+    let hidden = 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2));
+    let hv = dot(h, out);
+    let gleam = mirror_metal(s, hv) + mirror_glass(s, hv);
+    let inside = s.sent * past_front(s, l) * past_front(s, v) / 3.14159265;
+    let body = inside * l;
+    let specular = gleam * spread * hidden * l;
+    return body + specular;
+  }
+  var coatPass = 1.0;
+  var extraSpec = vec3f(0.0);
   let h = normalize(to + out);
-  let nh = clamp(dot(s.n, h), 0.0, 1.0);
-  let d = nh * nh * (a2 - 1.0) + 1.0;
-  let spread = a2 / (3.14159265 * d * d);
-  let hidden = 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2));
   let hv = dot(h, out);
-  let gleam = mirror_metal(s, hv) + mirror_glass(s, hv);
-  let inside = s.sent * past_front(s, l) * past_front(s, v) / 3.14159265;
-  return (inside + gleam * spread * hidden) * l;
+  if (s.coat > 0.0) {
+    let lc = dot(s.coat_n, to);
+    let vc = max(dot(s.coat_n, out), 1e-3);
+    let fl = s.coat * (WATER_FRONT + (1.0 - WATER_FRONT) * mirror_grow(max(lc, 0.0)));
+    let fv = s.coat * (WATER_FRONT + (1.0 - WATER_FRONT) * mirror_grow(vc));
+    coatPass = (1.0 - fl) * (1.0 - fv);
+    if (lc > 0.0) {
+      let fh = WATER_FRONT + (1.0 - WATER_FRONT) * mirror_grow(hv);
+      extraSpec += vec3f(s.coat * fh * ggx_lobe(s.coat_n, s.coat_rough, to, width, out, lc, vc));
+    }
+  }
+  if (s.glint > 0.0) {
+    let lg = dot(s.glint_n, to);
+    let vg = max(dot(s.glint_n, out), 1e-3);
+    if (lg > 0.0) {
+      let fg = 0.045 + 0.955 * mirror_grow(hv);
+      extraSpec += vec3f(s.glint * coatPass * fg * ggx_lobe(s.glint_n, s.glint_rough, to, width, out, lg, vg));
+    }
+  }
+  let sub = min(s.subsurface, s.sent);
+  var subScatter = vec3f(0.0);
+  if (s.wrap > 0.0 && any(sub > vec3f(0.0))) {
+    // source: energy-conserving wrap diffusion integral (cos + w) / (1 + w)^2 over the lit cap
+    let wrapL = max(0.0, (l + s.wrap) / ((1.0 + s.wrap) * (1.0 + s.wrap)));
+    subScatter = sub * past_front(s, max(l, 0.15)) * past_front(s, v) * coatPass * wrapL / 3.14159265;
+  }
+  if (l <= 0.0) {
+    return s.through * past_front(s, -l) * past_front(s, v) * coatPass * -l / 3.14159265 + subScatter + extraSpec;
+  }
+  if (maker_airless) { return airless_law(s.n, to, out, s.sent) / 3.14159265; }
+  let baseSpec = (mirror_metal(s, hv) + mirror_glass(s, hv)) * ggx_lobe(s.n, s.rough, to, width, out, l, v) * coatPass * (1.0 - s.glint);
+  let body = (s.sent - sub) * past_front(s, l) * past_front(s, v) * coatPass * l / 3.14159265 + subScatter;
+  let specular = baseSpec + extraSpec;
+  return body + specular;
 }
 
 fn matter_sky(s: Skin, light: vec3f, out: vec3f) -> vec3f {

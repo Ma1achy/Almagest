@@ -28,7 +28,6 @@ struct SurfaceVertex {
   @location(9) flow: vec4f,
   @location(10) shoreM: vec4f,
 }
-const SURROUNDING = 12u;
 fn cornerOffset(triangle: u32) -> u32 { return surrounding[triangle * SURROUNDING + 11u].x; }
 
 fn apartM(a: Point, b: Point) -> vec3f { return difference(a.high, a.low, b.high, b.low) * views[a.frame].metres; }
@@ -189,7 +188,8 @@ fn sampleVertex(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSampl
     let view = mirrorView(s.skin, face.shape, s.eye);
     let reflected = mix(ground.xyz, light.sky / 3.14159265, skyShare(view, up));
     let back = select(behind.xyz, water.xyz * irradiance / 3.14159265, water.w > 0.0);
-    s.scattered = matterSurroundings(s.skin, s.eye, light.sky, reflected, back);
+    let ambient = hemisphereAmbient(s.skin.n, up, light.sky, ground.xyz);
+    s.scattered = matterSurroundings(s.skin, s.eye, ambient, reflected, back);
     transmission = 0.0;
   }
   s.skin.open *= max(openSky, 0.0);

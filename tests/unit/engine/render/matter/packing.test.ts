@@ -1,6 +1,6 @@
 import { readMaterial } from './read';
 import { expect, it, vi } from 'vitest';
-import * as halves from '../../../../../src/engine/render/drawn/sheets/marks/f16';
+import * as halves from '../../../../../src/core/memory/f16';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
 import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
 

@@ -5,13 +5,15 @@ import type { Vector3 } from './march/sky';
 
 export const CELLS = 192, DAYS = 26, FINE_WIDE = 2048;
 export interface Core {
+  parcel?(key: number, xKm: number, yKm: number, zKm: number, heightKm: number, cellKm: number, ageH: number): number;
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   like(radius: number, omega: number, g: number, p0: number, warmer: number): void;
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
   sky(world: number, cells: number, w: number, hours: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
   lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'aefe528fcc21');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '76eee10f6f11');
+export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }
 export interface Stormy { runs: [number, number][]; columns: Float32Array<ArrayBuffer> }

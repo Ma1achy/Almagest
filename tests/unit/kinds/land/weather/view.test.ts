@@ -35,6 +35,17 @@ it('aims the visit through the rotating ground frame, at the requested height, a
   expect(await verb.answer(ask)).toMatchObject({ ok: true, value: { looking: 'up' } });
   expect(camera.place?.at.offset).toEqual([5000050, 0, 0]);
   expect(back()).toBeCloseTo(-1);
+  const side = (aim: string) => verb.answer({ ...ask, flags: { ...ask.flags, aim } });
+  expect(await side('90,0')).toMatchObject({ ok: true, value: { looking: { bearingDeg: 90, elevationDeg: 0 } } });
+  const east = viewAxes(camera, { scene: galaxy, known: [ground] }, ground)[2]!;
+  expect(east[1]).toBeCloseTo(-1);
+  expect(east[0]).toBeCloseTo(0);
+  expect(await side('0,-30')).toMatchObject({ ok: true });
+  expect(back()).toBeCloseTo(0.5);
+  for (const invalid of ['90,91', '0,', 'east', '0,1,2']) {
+    expect(await side(invalid)).toMatchObject({ ok: false, error: { kind: 'usage' } });
+    expect(back()).toBeCloseTo(0.5);
+  }
   refuse = true;
   expect(await verb.answer(ask)).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });

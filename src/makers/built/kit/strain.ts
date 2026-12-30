@@ -2,6 +2,11 @@ import type { Metres, Pascals } from '../space-works/units';
 import type { StructuralMaterial } from '../space-works/design/materials';
 import { hoopForceNPerM } from '../../../core/physics/dynamics/shell';
 
+// source: Zoelly's elastic buckling pressure for a complete spherical shell.
+export function bucklingPa(youngPa: number, poisson: number, wallM: number, radiusM: number) {
+  return 2 * youngPa * (wallM / radiusM) ** 2 / Math.sqrt(3 * (1 - poisson ** 2));
+}
+
 // source: direct stress on a loaded section, including a one metre strip of pressure shell.
 export const stressPa = (loadN: number, sectionM2: number) => loadN / sectionM2;
 

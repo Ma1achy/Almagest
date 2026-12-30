@@ -41,6 +41,7 @@ function group(galaxy: string, family: Family, child: GalaxyStructureChild,
   };
   let first = -1, stars: TreeStar[] = [];
   return {
+    address: placeKey({ galaxy, star: placeAt(0), body: child.kind }), ageGyr: child.ageGyr,
     kind: young ? 'young-cluster' : 'globular-cluster', atPc: atPc(child.centreKpc), radiusPc: child.radiusKpc * PC_PER_KPC,
     first: primary?.place ?? placeAt(0), count, massSun, lightLsunR: child.lightLsunR,
     member(index): Answer<TreeStar> {

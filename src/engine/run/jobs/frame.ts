@@ -6,6 +6,9 @@ import { shareShelf, type WorkPort, type WorkState } from '../memory/port';
 
 type FrameMessage<Reading, Opening> = Reading | { opened: Opening } | { refused: string } | { wake: true; news?: unknown; behind?: boolean };
 
+const isTransferablePort = (port: unknown): port is MessagePort =>
+  typeof MessagePort !== 'undefined' ? port instanceof MessagePort : typeof (port as { close?: unknown } | undefined)?.close === 'function';
+
 export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, Opening> {
   readonly worker: Worker;
   private shelfPort?: MessagePort;
@@ -53,23 +56,28 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     const sent = attempt(() => {
       const shelf = !this.shelfPort && browserShelf(), build = shelf && recordBuild();
       if (!this.shelfPort && (shelf && build || state)) {
-        ports = new MessageChannel();
-        if (shelf && build) shareShelf(ports.port1, shelf, build);
-        const link: WorkPort = { shelfPort: ports.port2, savedWork: !!build, workState: state };
-        this.worker.postMessage({ ...request, ...link }, [ports.port2]);
-        this.shelfPort = ports.port1;
+        const channel = new MessageChannel();
+        if (isTransferablePort(channel.port2)) {
+          ports = channel;
+          if (shelf && build) shareShelf(ports.port1, shelf, build);
+          const link: WorkPort = { shelfPort: ports.port2, savedWork: !!build, workState: state };
+          this.worker.postMessage({ ...request, ...link }, [ports.port2]);
+          this.shelfPort = ports.port1;
+        } else {
+          this.worker.postMessage(state ? { ...request, workState: state } : request);
+        }
       } else this.worker.postMessage(request);
     }, cause => ({ kind: 'frame-copy', cause } as const));
     if (!sent.ok) {
-      ports?.port1.close();
-      ports?.port2.close();
+      ports?.port1.close?.();
+      ports?.port2.close?.();
     }
     this.pending = sent.ok;
     return sent;
   }
 
   close() {
-    this.shelfPort?.close();
+    this.shelfPort?.close?.();
     this.worker.terminate();
   }
 }

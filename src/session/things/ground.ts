@@ -1,3 +1,5 @@
+import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
+import { ParentPages } from '../../kinds/land/planet/land/page/parents';
 import { madeBytes } from '../../engine/run/memory/buffers';
 import { existingWork } from '../../engine/run/jobs/index';
 import { nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
@@ -82,7 +84,8 @@ export class FlatGround {
   private readonly heights: { low: Float32Array; high: Float32Array; uneven: boolean; unmadeKm?: number };
   private readonly growing = new Map<number, GroundSamples & { pointsM: Vec3[] }>();
   private readonly points: Vec3[][] = [];
-  private readonly samples: (GroundSamples | undefined)[] = [];
+  private readonly parents = new ParentPages();
+  private readonly samples: (GroundSamples & { pointsM: Vec3[] } | undefined)[] = [];
   private readonly costs = new Float64Array(KEPT);
   private readonly sizes = new Uint32Array(KEPT);
   private readonly guesses = new Map<number, object>();
@@ -102,7 +105,8 @@ export class FlatGround {
   count = 0;
   beneath = 0;
   constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (pages?: GroundDelivery[]) => void,
-    private readonly maker: PageMaker<Page | Patch>, readonly depthBar?: number) {
+    private readonly maker: PageMaker<Page | Patch>, readonly depthBar?: number, source?: GroundSource) {
+    if (source) this.maker = addressedMaker(source, maker);
     this.uneven = unevenOf(land, radiusM);
     const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
@@ -115,7 +119,7 @@ export class FlatGround {
     for (const patch of this.select(view)) this.flat(out, frame, patch, patch.errorM * view.focalPx / patch.distanceM, view, patches);
   }
 
-  private mesh(slot: number, name: PageName, samples: GroundSamples & { pointsM: Vec3[] }) {
+  private mesh(slot: number, samples: GroundSamples & { pointsM: Vec3[] }) {
     const { table } = this, parent = table.above(slot);
     const points = this.points[slot] = samples.pointsM;
     // source: three double coordinates per vertex plus the packed soil rows
@@ -125,7 +129,6 @@ export class FlatGround {
     this.bytes += bytes - this.sizes[slot]!;
     this.sizes[slot] = bytes;
     this.samples[slot] = parent < 0 ? samples : { ...samples, above: table.nameOf(parent) };
-    this.under.set(slot, name.face, name.i, name.j, points, this.points[parent]);
   }
 
   select(view: GroundView, nowS?: number): GroundPatch[] {
@@ -149,7 +152,7 @@ export class FlatGround {
       this.fields[slot] = 'heightM' in page ? page : undefined;
       if (table.shown(slot) < 1) this.growing.set(slot, fine);
       else this.growing.delete(slot);
-      this.mesh(slot, name, fine);
+      this.mesh(slot, fine);
     }
     answers.length = 0;
     this.picture++;
@@ -167,17 +170,20 @@ export class FlatGround {
       const shown = nowS === undefined ? 1 : table.shown(slot);
       const parent = table.above(slot);
       if (shown >= 1 || table.wanted[slot] !== this.picture) {
-        if (this.points[slot] !== arriving.pointsM) this.mesh(slot, name, arriving);
+        if (this.points[slot] !== arriving.pointsM) this.mesh(slot, arriving);
         if (shown >= 1) this.growing.delete(slot);
       } else {
         const { pointsM, fields, shares } = refineGrid(this.samples[parent]!, arriving, SIDE, name, shown, nodeFields);
         const samples = { ...arriving, pointsM, shares };
         samples.rows = soilRows(samples, fields);
-        this.mesh(slot, name, samples);
+        this.mesh(slot, samples);
         moving = true;
       }
     }
     if (moving) this.wake();
+    this.bytes -= this.parents.bytes;
+    this.parents.fit(pages, table, this.under, this.samples, this.growing);
+    this.bytes += this.parents.bytes;
     this.lower(pages, widthKm);
     for (const { name, slot } of pages) {
       const { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
@@ -207,14 +213,14 @@ export class FlatGround {
   }
 
   page({ slot }: GroundPatch) {
-    return this.samples[slot];
+    return this.parents.at(slot) ?? this.samples[slot];
   }
 
   flat(out: FlatScene, frame: number, { name, slot }: GroundPatch, errorPx: number, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
       const guess = this.guesses.get(slot);
       if (guess) { existingWork()?.measures.used(guess); this.guesses.delete(slot); }
-      const points = this.under.mesh(slot, this.points[slot]!), covered = this.under.covered[slot]!;
+      const points = this.under.mesh(slot, this.parents.at(slot)?.pointsM ?? this.points[slot]!), covered = this.under.covered[slot]!;
       const field = this.fields[slot];
       if (patches && field) patches.add(frame, points, name.level, field, seen(squaresPx(points, view, this.uneven), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
@@ -290,7 +296,7 @@ export class FlatGround {
   }
   rest() {
     for (const [slot, fine] of this.growing) if (this.points[slot] !== fine.pointsM)
-      this.mesh(slot, this.table.nameOf(slot), fine);
+      this.mesh(slot, fine);
     for (const { drop } of this.pending.values()) drop?.();
     this.pending.clear();
     this.setbacks.clear();

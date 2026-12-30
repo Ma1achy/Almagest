@@ -1,14 +1,19 @@
 import type { StarLifeTree } from '../../../../../../src/makers/life/star-life/gives';
 import { expect, it } from 'vitest';
+import { draw } from '../../../../../../src/core/random/chain';
 import { heaviestLivingMsun } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/structures';
 import { MIN_STAR_MASS_SUNS } from '../../../../../../src/universe/ages/stellar-track';
 import { NONE } from '../../../../../../src/universe/common';
 import { facesFor } from '../../../../../../src/session/plug/faces';
+import { galaxySeed, starSeed } from '../../../../../../src/universe/address';
+import { HOME } from '../../../../../../src/universe/address/home';
 import { placeKey } from '../../../../../../src/universe/address/place-key';
 import { drifterCellOf } from '../../../../../../src/universe/births/drifters';
+import { left } from '../../../../../../src/universe/systems/stars/remnant';
 import galaxy from '../../../../../../src/makers/cosmos/galaxy/laws/plug';
 import nebulae from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/plug';
 import stars from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/plug';
+import { catalogueLight } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/field';
 import type { StellarSum, TreeStar } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/gives';
 
 const universe = { seed: 1, how: NONE };
@@ -42,12 +47,24 @@ it('conserves galaxy mass, light and integer counts down to real addresses, incl
   check(node, members);
   expect(new Set(members.map(star => star.ageGyr)).size).toBeGreaterThan(1);
   expect(new Set(members.map(star => star.massSun)).size).toBeGreaterThan(1);
-  for (const star of members) {
+  const living = members.filter(star => star.progenitorMassSun === undefined);
+  const remnants = members.filter(star => star.progenitorMassSun !== undefined);
+  expect(living.length).toBeGreaterThan(0);
+  expect(remnants.length).toBeGreaterThan(0);
+  for (const star of living) {
     expect(star.massSun).toBeGreaterThanOrEqual(MIN_STAR_MASS_SUNS);
     expect(star.massSun).toBeLessThanOrEqual(heaviestLivingMsun(star.ageGyr));
   }
+  for (const star of remnants) {
+    const seed = starSeed(galaxySeed(universe.seed, HOME), star.place);
+    const expectedMassSun = left(star.progenitorMassSun!, star.ironDex, draw(seed, 'star.left'));
+    expect(star.massSun / expectedMassSun).toBeCloseTo(1, 3);
+  }
   const first = members[0]!;
   expect(branches.star(first.address)).toEqual({ ok: true, value: first });
+  const redLight = await catalogueLight.from({ address: first.address, moment }, faces(stars));
+  if (!redLight.ok) throw Error(redLight.error.kind);
+  expect(redLight.value()).toBe(first.lightLsunR);
   expect(tree.near(first.atPc, 0, 1)).toEqual([first]);
   const { starLife } = tree as StarLifeTree;
   const host = starLife.locate(placeKey({ galaxy: address, star: first.place, body: 'B' }));

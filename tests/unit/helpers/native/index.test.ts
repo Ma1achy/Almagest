@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { runNative } from './index';
+import { drawNative, runNative } from './index';
 
 it('keeps the scalar after each three-component vector at byte twelve in storage', () => {
   const code = `
@@ -26,4 +26,15 @@ struct One { a: vec3f, b: f32 }
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { answer[id.x] = vec4f(ones[id.x].a.xy, records[id.x].xy); }`;
   const result = runNative(code, [new Float32Array([1, 2, 3, 0]), new Float32Array([5, 6, 7, 8]), new Float32Array(4)], 1);
   expect([...result.slice(0, 4)]).toEqual([5, 6, 1, 2]);
+});
+it('draws the same picture with one thread and with four', () => {
+  const code = `
+struct Size { px: vec2u }
+@group(0) @binding(0) var<uniform> size: Size;
+@group(0) @binding(1) var<storage, read_write> picture: array<f32>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) { picture[id.y * size.px.x + id.x] = f32(id.x) + 100.0 * f32(id.y); }`;
+  const draw = (threads: number) => [...drawNative(code, [new Uint32Array([16, 9]), new Float32Array(144)], [16, 9], threads)];
+  const one = draw(1);
+  expect(one[8 * 16 + 15]).toBe(815);
+  expect(draw(4)).toEqual(one);
 });

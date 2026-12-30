@@ -14,7 +14,7 @@ import { atPlace, type SurfaceFaces, type SurfacePoint } from './answers';
 export interface SurfaceRange { first: number; count: number }
 interface Ready extends SurfaceRange { points: SurfacePoint[] }
 type Opened = Awaited<ReturnType<typeof atPlace>>;
-interface Entry { moment: PlaceAsked['moment']; opened?: Opened }
+interface Entry { moment: PlaceAsked['moment']; mode: 'full' | 'deposits'; opened?: Opened }
 
 function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands: Bands, sample: Extract<Opened, { ok: true }>['value']['sample'], page?: GroundSamples): Answer<Ready> {
   const { floats, words, stride } = frame.scene.patches;
@@ -55,16 +55,16 @@ export class SurfacePatches {
     }
   }
 
-  private ask(asked: PlaceAsked) {
+  private ask(asked: PlaceAsked, mode: 'full' | 'deposits' = 'full') {
     const { address, moment } = asked, known = this.places.get(address);
-    if (known?.moment === moment) return known.opened;
-    const entry: Entry = { moment };
+    if (known?.moment === moment && (known.mode === 'full' || known.mode === mode)) return known.opened;
+    const entry: Entry = { moment, mode };
     this.places.set(address, entry);
     heard(this.open(asked, entry), 'Could not open the surface at ' + address);
   }
 
   private async open(asked: PlaceAsked, entry: Entry) {
-    const answer = await attemptAsync(() => atPlace(this.faces, asked),
+    const answer = await attemptAsync(() => atPlace(this.faces, asked, entry.mode),
       cause => ({ kind: 'not-loaded', face: 'surface', why: String(cause) } as const));
     if (this.places.get(asked.address) !== entry) return;
     entry.opened = answer.ok ? answer.value : answer;
@@ -82,7 +82,7 @@ export class SurfacePatches {
     if (reading?.soil) for (const [index, batch] of reading.soil.batches.entries()) {
       const { address } = batch;
       wanted.add(address);
-      const opened = this.ask({ address, moment: reading.eye.time });
+      const opened = this.ask({ address, moment: reading.eye.time }, 'deposits');
       if (!opened) { this.waiting = true; continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const { daylight, palette } = opened.value;
@@ -115,7 +115,7 @@ export class SurfacePatches {
         above.set(item.address, placeKey({ ...parts.value, ground: parent }));
       const address = placeKey(item.page ? { ...parts.value, ground: undefined } : parts.value);
       wanted.add(address);
-      const opened = this.ask({ address, moment: reading.eye.time });
+      const opened = this.ask({ address, moment: reading.eye.time }, 'deposits');
       if (!opened) { this.waiting = true; continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const cellM = reading.choices[i]!.distanceM / reading.eye.focalPx;

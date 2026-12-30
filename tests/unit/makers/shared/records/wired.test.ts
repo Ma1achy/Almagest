@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { askBare } from '../../../../../src/ui/agent/serve.dev';
 import { verbs } from '../../../../../src/ui/verbs.mjs';
+import { sessionFor } from '../../../engine/render/frame/session';
 
-const session = { obs: { universeSeed: 1 }, clock: { now: 0n }, camera: { width: 1, height: 1 }, debug: {} } as unknown as Parameters<typeof askBare>[0];
+const session = sessionFor(1, defaultCamera(1, 1));
 const noSteer: Parameters<typeof askBare>[2] = () => Promise.resolve(undefined);
 
 it('the bare page answers records, by its own example, and says why it refuses', async () => {

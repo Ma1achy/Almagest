@@ -3,8 +3,8 @@ import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
 import type { Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
-import { laidAt } from './face';
-import { publicKeptPlaces } from './kept';
+import { laidAt, realSkyOver } from './face';
+import { HOMES, keptPlaces } from './homes';
 import { HOME_GALAXY_KEY, HOME_SYSTEM_KEY, homeSkyBlend, realNearStars } from './real-sky';
 import { MILKY_WAY_SURVEY_DIFFERENCES } from './surveys';
 
@@ -24,7 +24,7 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
 
   switch (action) {
     case 'status': {
-      const realSkyOn = (ask.how.systems?.['laid-records.realSky'] ?? 1) > 0;
+      const realSkyOn = realSkyOver(universe);
       const keptOn = (ask.how.systems?.['laid-records.keptPlaces'] ?? 1) > 0;
       const blend = homeSkyBlend();
       return succeeded({
@@ -37,7 +37,7 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
         hipparcosCount: blend.catalogueCount,
         completeVMag: blend.completeVMag,
         reachKpc: blend.reachKpc,
-        keptCount: publicKeptPlaces().length,
+        keptCount: keptPlaces(ask.seed).length,
       });
     }
     case 'at':
@@ -52,15 +52,6 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
           why: 'No laid record stands at this address for this seed and settings.',
         });
       }
-      if (found.value.hidden) {
-        return succeeded({
-          address: target,
-          layer: 'seed',
-          replaces: [],
-          leavesToSeed: ['everything'],
-          why: 'No public laid record stands at this address.',
-        });
-      }
       return succeeded({
         address: target,
         layer: found.value.layer,
@@ -68,6 +59,9 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
         author: found.value.author,
         replaces: found.value.replaces ?? [],
         leavesToSeed: found.value.leavesToSeed ?? [],
+        why: found.value.kept
+          ? `${found.value.kept.name} is laid here: its home is drawn from the universe's seed and its own name.`
+          : 'The real sky is laid over this address by the setting laid-records.realSky.',
         numbers: found.value.numbers,
         bodies: found.value.system?.bodies.length ?? 0,
       });
@@ -98,7 +92,7 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
       });
     }
     case 'kept': {
-      const places = publicKeptPlaces();
+      const places = keptPlaces(ask.seed);
       if (first) {
         const match = places.find(place => place.id === first || place.address === first);
         if (!match) return failed({ kind: 'nothing-there', address: first, what: 'kept place' });
@@ -112,8 +106,9 @@ export async function laidVerb(ask: LaidVerbAsk): Promise<Result<unknown, LaidVe
       const blend = homeSkyBlend();
       const sum = blend.catalogueShareAt(0.1, 0, 1e-5) + blend.proceduralShareAt(0.1, 0, 1e-5);
       const off = laidAt({ seed: USUAL_UNIVERSE, how: { ...ask.how, systems: { ...ask.how.systems, 'laid-records.realSky': 0, 'laid-records.keptPlaces': 0 } } }, { address: HOME_GALAXY_KEY, moment: ask.moment });
-      const ok = blend.catalogueCount === 8785 && Math.abs(sum - 1) < 1e-12 && !off.ok;
-      return succeeded({ ok, catalogueCount: blend.catalogueCount, handoverSum: sum, offIsSeedOnly: !off.ok, keptCount: publicKeptPlaces().length });
+      const homes = new Set(keptPlaces(ask.seed).map(p => p.address)).size === HOMES.length;
+      const ok = homes && blend.catalogueCount === 8785 && Math.abs(sum - 1) < 1e-12 && !off.ok;
+      return succeeded({ ok, catalogueCount: blend.catalogueCount, handoverSum: sum, offIsSeedOnly: !off.ok, keptCount: keptPlaces(ask.seed).length });
     }
     default:
       return failed({ kind: 'usage', say: 'Use laid status|at|sky|kept|surveys|why|check [address]' });

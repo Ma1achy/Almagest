@@ -1,4 +1,4 @@
-import type { Result } from '../../core/result';
+import { unhandled, type Result } from '../../core/result';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { Common } from '../common';
 import type { Moment } from '../time/clock';
@@ -16,6 +16,19 @@ export type AnswerFault = FaceFault
   | { readonly kind: 'nothing-there'; readonly address: string; readonly what: string }
   | { readonly kind: 'outside-law'; readonly law: string; readonly says: string };
 export type Answer<T> = Result<T, AnswerFault>;
+
+export function sayFault(fault: AnswerFault): string {
+  switch (fault.kind) {
+    case 'not-in-yet': return `Not in yet: ${fault.face}, which ${fault.asker} reads`;
+    case 'off': return `${fault.giver} is off in this universe, so there is no ${fault.face}`;
+    case 'circle': return 'These read each other: ' + fault.path.join(', ');
+    case 'not-loaded': return `${fault.face} did not load: ${fault.why}`;
+    case 'part-not-in-yet': return `Not in yet: ${fault.what}`;
+    case 'nothing-there': return `There is no ${fault.what} at ${fault.address}`;
+    case 'outside-law': return `${fault.law}: ${fault.says}`;
+    default: return unhandled(fault);
+  }
+}
 
 export interface PlaceAsked { readonly address: PlaceKey | typeof WHOLE_UNIVERSE; readonly moment: Moment }
 export type TurningUnit = Vec3;

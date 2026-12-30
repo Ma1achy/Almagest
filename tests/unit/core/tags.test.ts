@@ -15,15 +15,33 @@ import { ALL, finder as f, look, on, run, sky, stars, tagged as g } from './cata
 
 describe('the table', () => {
   it('each tag finds something in one universe or another', () => {
-    const had = new Set<string>(), see = (x: Thing) => { for (const t of tagsOf(x)) had.add(t.id); };
-    for (const how of [ALL, commonIn({ ...ALL, metals: LAWS.metals.most, planets: LAWS.planets.most })]) {
-      const finder = new Finder(sky);
-      finder.move({ ...look, how });
-      for (const star of finder.atHand()) for (const thing of thingsIn(finder.system(star), how)) see(thing);
+    const unseen = new Set(TAGS);
+    const galaxyTags = TAGS.filter(tag => tag.of.includes('galaxy'));
+    const systemTags = TAGS.filter(tag => tag.of.some(kind => kind !== 'galaxy' && kind !== 'nebula'));
+    const waiting = (tags: typeof TAGS) => tags.some(tag => unseen.has(tag));
+    const see = (thing: Thing) => {
+      for (const tag of unseen) if (tag.test(thing)) unseen.delete(tag);
+    };
+    const changed = commonIn({ ...ALL, metals: LAWS.metals.most, planets: LAWS.planets.most });
+    for (const how of [ALL, changed]) {
+      if (!waiting(systemTags)) break;
+      const catalogue = how === ALL ? f : new Finder(sky);
+      if (how !== ALL) catalogue.move({ ...look, how });
+      for (const star of catalogue.atHand()) {
+        for (const thing of thingsIn(catalogue.system(star), how)) see(thing);
+        if (!waiting(systemTags)) break;
+      }
     }
     for (const sight of look.sights!) see({ of: 'nebula', sight });
-    for (const how of [ALL, commonIn({ began: 2 })]) { const eta = nowIn(how).eta; for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) see({ of: 'galaxy', galaxy: valueOf(sky.recordNow(at, eta)).galaxy as Galaxy }); }
-    expect(TAGS.filter(t => !had.has(t.id)).map(t => t.id)).toEqual([]);
+    for (const how of [ALL, commonIn({ began: 2 })]) {
+      if (!waiting(galaxyTags)) break;
+      const eta = nowIn(how).eta;
+      for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) {
+        see({ of: 'galaxy', galaxy: valueOf(sky.recordNow(at, eta)).galaxy as Galaxy });
+        if (!waiting(galaxyTags)) break;
+      }
+    }
+    expect([...unseen].map(tag => tag.id)).toEqual([]);
   });
   it('has one name for each, in a family that is told, and says what waits for a setting', () => {
     expect(new Set(TAGS.map(t => t.id)).size).toBe(TAGS.length); expect(new Set(TAGS.map(t => t.word)).size).toBe(TAGS.length); for (const t of TAGS) { expect(FAMILIES.some(x => x.id === t.family)).toBe(true); expect(t.of.length).toBeGreaterThan(0); expect(tagOf(t.id)).toBe(t); }
@@ -68,7 +86,13 @@ describe('beyond the picture', () => {
   it('goes on ring by ring, each star once, the same from the same place, and says within what all were looked at', async () => {
     const all = new FarStars(sky, 1, ALL), at: Vector3 = [1.6, .3, .01], rings = [0, 1, 2, 3].map(k => all.ring(HOME, at, k)!), again = new FarStars(sky, 1, ALL).ring(HOME, at, 2)!; expect(again).toEqual(rings[2]); const seeds = rings.flat().map(s => s.seed); expect(new Set(seeds).size).toBe(seeds.length); expect(seeds.length).toBeGreaterThan(2000);
     for (const s of rings[1]!.filter((_, i) => i % 400 === 0)) expect(all.star(HOME, s.in!)).toEqual(s);
-    let answer: ((m: ToSearch) => Promise<void>) | undefined; const port: Port = { onmessage: null, postMessage: m => { queueMicrotask(() => { answer!(m as ToSearch).catch(() => undefined); }); } }; answer = serveSearch(m => port.onmessage?.({ data: m }), async (l, k) => k < 3 ? all.ring(l.galaxy, l.at, k, l.params) : null);
+    let answer: ((m: ToSearch) => Promise<void>) | undefined;
+    const port: Port = { onmessage: null, postMessage: m => { queueMicrotask(() => { answer!(m as ToSearch).catch(() => undefined); }); } };
+    answer = serveSearch(m => port.onmessage?.({ data: m }), async (visit, ring) => {
+      expect(visit.galaxy).toEqual(HOME);
+      expect(visit.at).toEqual(at);
+      return ring < 3 ? rings[ring]! : null;
+    });
     const c = new SearchClient(port, 1), near = rings[0]!.slice(0, 50); c.move({ ...look, at, stars: near }); const got: Found[] = []; let reach: Reach | undefined; for await (const x of c.find(on('planet', 'seas'), { max: 1e4 })) if ('reach' in x) reach = x.reach; else got.push(x);
     expect(new Set(got.map(x => x.id)).size).toBe(got.length); expect(got.length).toBeGreaterThan(20); expect(reach!.done).toBe(true); expect(reach!.whole).toBeGreaterThan(0); expect(reach!.stars).toBe(new Set(rings.slice(0, 3).flat().map(s => s.seed)).size); expect(got.some(x => !near.some(s => s.seed === x.where!.star!.seed))).toBe(true);
     for await (const x of c.find({ ...on('planet'), ranges: { distance: [0, .6] } }, { max: 1e4 })) if (!('reach' in x)) expect(x.distance!).toBeLessThanOrEqual(.6); else reach = x.reach; expect(reach!.done).toBe(true); c.close();

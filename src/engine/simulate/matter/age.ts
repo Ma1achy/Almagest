@@ -7,13 +7,15 @@ export const GROWS = 1;
 export const ageWgsl = /* wgsl */`
 var<private> surfaceWeather: vec2f;
 fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause) -> Matter {
-  let c = wornCause(r, cause, pointM, fp);
+  let hasAging = r.film != NO_ROW || r.ages.x > 0.0 || r.ages.z > 0.0;
+  var c = cause;
+  if (hasAging) { c = wornCause(r, cause, pointM, fp); }
   let stains = repeatLayer(r, 3u);
   let stainM = select(0.05, stains.spacingM, stains.spacingM > 0.0);
   var m = young;
   let observed = surfaceWeather.y > 0.0;
   if (observed) {
-    m.wet = surfaceWeather.x;
+    if (r.family != LOOSE_BED) { m.wet = surfaceWeather.x; }
     m.kelvin = surfaceWeather.y;
   }
   let age = clamp(c.age, 0.0, 1.0);
@@ -32,7 +34,12 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
     if (stains.pattern > 0.0 && stains.regularity > 0.0) {
       spots += min(spots, 1.0 - spots) * layerSignal(stains, pointM, fp, r.seed + 31u);
     } else if ((r.flags & 1u) == 1u) {
-      let grown = patches_of(p, stainM, spots, 0.03, fp, r.seed + 31u);
+      let living = r.layers > 0u && life > 0.0;
+      let shelter = clamp(1.0 - young.open, 0.0, 1.0);
+      // source: colonisation by a second front from sheltered edges, conditional on unoccupied area
+      spots += select(0.0, (1.0 - spots) * life * shelter, living);
+      let margin = select(0.03, max(0.03, stains.shapeSpread), living);
+      let grown = patches_of(p, stainM, spots, margin, fp, r.seed + 31u);
       spots = grown.w;
       g = grown.xyz * 0.8;
     }
@@ -62,12 +69,37 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
       if (f > 0.0) {
         let a = wave3(p * 80.0, r.seed + 33u);
         let b = wave3(p * 270.0, r.seed + 34u) * shows(0.0037, fp);
+        if (r.layers > 0u && life > 0.0) {
+          m.film_um *= 1.0 + stains.sizeSpread * f * (a.w + b.w);
+        }
         m.shade *= 1.0 + f * min(cover, 1.0) * (0.25 * a.w + 0.2 * b.w);
         g += (a.xyz * 0.22 + b.xyz * 0.25) * (f * min(cover, 1.0));
       }
+      if (r.layers > 0u && !heightOnly && m.film_um > 1000.0 && cover > 0.05) {
+        // source: individual radiating upright moss gametophyte shoots (~2.2 mm rosettes) with sunlit tips and shaded bases
+        let shootM = 0.0022;
+        let shootSeen = shows(shootM, fp);
+        if (shootSeen > 0.0) {
+          let mf = flat_of(p, young.n);
+          let sc = cells2(mf.q / shootM, r.seed + 37u);
+          let rShoot = length(sc.to.xy);
+          let ang = atan2(sc.to.y, sc.to.x) + 6.2831853 * mr(sc.id, 0);
+          let leaves = 0.78 + 0.22 * cos(5.0 * ang);
+          let tip = clamp(1.0 - rShoot / (0.52 * leaves), 0.0, 1.0);
+          let strength = shootSeen * min(cover, 1.0) * (1.0 - touch);
+          let outDir = mf.u * sc.to.x + mf.v * sc.to.y;
+          g += outDir * (2.2 * strength * (0.4 + 0.6 * leaves));
+          m.shade *= mix(1.0, 0.78 + 0.78 * tip * (0.85 + 0.3 * mr(sc.id, 1)), strength);
+          m.open = mix(m.open, clamp(m.open * (0.82 + 0.48 * tip), 0.0, 1.0), strength);
+        }
+      } else if (r.layers > 0u && !heightOnly && m.film_um <= 1000.0 && cover > 0.05 && cover < 0.75) {
+        // source: pale scalloped growing thallus margin on crustose/foliose lichen colonies
+        let rim = smoothstep(0.05, 0.3, cover) * (1.0 - smoothstep(0.35, 0.75, cover));
+        m.shade *= 1.0 + 0.22 * rim * shows(0.006, fp);
+      }
       m.n = bend(m.n, g * (1.0 - touch));
     }
-    if (r.layers > 0u && m.film_um > 0.0) {
+    if (r.layers > 0u && m.film_um > 0.0 && !heightOnly) {
       let grainM = rockFabric(r).filmGrainM;
       if (grainM > 0.0 && water > 0.0) {
         // source: design prior, runoff collects into rivulets between the particle and stain scales, with vertical correlation over the stain
@@ -78,9 +110,30 @@ fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause)
         m.n = bend(m.n, stream.xyz * (amount * m.film_um * 1e-6) / sizeM);
         m.film_um *= 1.0 + stream.w * amount;
       }
+      if ((r.flags & 1u) == 0u && (r.flags & SEDIMENT) == 0u && water > 0.0) {
+        // source: vertical rainwater runoff concentrates patina and oxide films into streaking bands while conserving Beer-Lambert mean
+        let bandW = 0.16;
+        let bf = shows(bandW, fp);
+        if (bf > 0.0) {
+          let streak = wave3(vec3f(p.xy / bandW, p.z / (5.5 * bandW)), r.seed + 39u).w;
+          let amp = 1.65 * (water + 0.35 * years);
+          let factor = clamp(exp(amp * streak) * (1.0 + 0.16 * amp * amp), 0.12, 4.2);
+          m.film_um *= mix(1.0, factor, bf);
+        }
+      }
       // source: grains embedded in a film stand proud by at most the deposited thickness.
       let slope = min(1.0, m.film_um * 1e-6 / max(grainM, 1e-9));
-      m.n = bend(m.n, grainSlope(flat_of(p, young.n), grainM, slope, fp, r.seed + 35u));
+      let filmGrain = grainSlope(flat_of(p, young.n), grainM, slope, fp, r.seed + 35u, 0.0);
+      m.n = bend(m.n, filmGrain.xyz);
+      let filmSub = substance_row(r.film);
+      if ((r.flags & SEDIMENT) != 0u && filmSub.scatter > 1500.0 && filmSub.scatter < 5000.0 && cover > 0.1) {
+        let sparkle = grainVisible(grainM, fp) * min(cover, 1.0);
+        if (sparkle > 0.0 && filmGrain.w > 0.65) {
+          surfaceOptics.glint = max(surfaceOptics.glint, 0.75 * sparkle);
+          surfaceOptics.glintRough = 0.05;
+          surfaceOptics.glintN = normalize(m.n + filmGrain.xyz * 2.0);
+        }
+      }
     }
     heightM += m.film_um * 1e-6;
     m.rough = mix_rough(m.rough, max(m.rough, 0.75), min(cover, 1.0));

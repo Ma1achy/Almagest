@@ -24,10 +24,7 @@ function gasStateOf(r: GasCloudRecord): GasState {
   }
 }
 
-export function gasTakes(
-  r: GasCloudRecord,
-  band: SpectralBand,
-): Result<TakesReading, LightFault> {
+function gasDepth(r: GasCloudRecord, band: SpectralBand) {
   const thickCm = Math.max(0, r.thicknessM) * 100;
   const nH = Math.max(0, r.hydrogenDensityCm3);
   const nE = electronDensityOf(r);
@@ -38,19 +35,7 @@ export function gasTakes(
   const nuMid = Math.sqrt(band.nuLoHz * band.nuHiHz);
   const prop = plasmaPropagation(nuMid, nE);
   if (prop.index === 0 && prop.cutoffPerCm * thickCm > 1) {
-    return buildTakesReading({
-      address: r.address,
-      family: 'gas-by-kind',
-      band,
-      reflected: 1,
-      letThrough: 0,
-      swallowed: 0,
-      spread: 0,
-      opticalDepth: prop.cutoffPerCm * thickCm,
-      basis: 'theory',
-      source: 'core/physics/light/gas/freefree.ts plasmaPropagation',
-      reason: `Evanescent total reflection below plasma frequency (${plasmaFrequency(nE).toExponential(2)} Hz)`,
-    });
+    return { cutoff: true, depth: prop.cutoffPerCm * thickCm, frequencyHz: plasmaFrequency(nE) } as const;
   }
 
   const meanTau = integrateBandMean(band, nuHz => {
@@ -67,6 +52,28 @@ export function gasTakes(
   const ffMid = nE > 0 ? nE * nH * thickCm * freeFreeOpacity(nuMid, tClamped) : 0;
   const totalMid = columnHCm2 * csMid.total + ffMid;
   const singleAlbedo = totalMid > 0 ? (columnHCm2 * csMid.scatter) / totalMid : 0;
+  return { cutoff: false, depth: meanTau, singleAlbedo, basis: csMid.basis } as const;
+}
+
+export function gasTakes(
+  r: GasCloudRecord, band: SpectralBand, phases: readonly GasCloudRecord[] = [r],
+): Result<TakesReading, LightFault> {
+  // source: Extinction and scattering optical depths add for the constituents of a homogeneous mixture.
+  let meanTau = 0, scattering = 0;
+  const optics = phases.map(phase => gasDepth(phase, band));
+  for (const gas of optics) {
+    if (gas.cutoff) {
+      return buildTakesReading({
+        address: r.address, family: 'gas-by-kind', band, reflected: 1, letThrough: 0, swallowed: 0, spread: 0,
+        opticalDepth: gas.depth, basis: 'theory', source: 'core/physics/light/gas/freefree.ts plasmaPropagation',
+        reason: `Evanescent total reflection below plasma frequency (${gas.frequencyHz.toExponential(2)} Hz)`,
+      });
+    }
+    meanTau += gas.depth;
+    scattering += gas.singleAlbedo * gas.depth;
+  }
+  const singleAlbedo = meanTau ? scattering / meanTau : 0;
+  const mixture = phases.map(phase => phase.gasKind).join(' + ');
   const part = partitionVolumeSlab(meanTau, singleAlbedo, 0);
 
   return buildTakesReading({
@@ -75,13 +82,13 @@ export function gasTakes(
     band,
     ...part,
     opticalDepth: meanTau,
-    basis: csMid.basis,
+    basis: optics.length === 1 ? optics[0]!.basis! : 'theory',
     source: 'core/physics/light/spectrum/opacity.ts gasCrossSection + freefree.ts',
     reason:
       meanTau > 3
-        ? `Opaque ${r.gasKind} column (tau = ${meanTau.toExponential(2)}) via photoionisation, Compton or free-free opacity`
+        ? `Opaque ${mixture} column (tau = ${meanTau.toExponential(2)}) via photoionisation, Compton or free-free opacity`
         : meanTau < 1e-3
-          ? `Optically thin ${r.gasKind} gas (tau = ${meanTau.toExponential(2)}) transmits nearly all incident light`
-          : `Partially attenuating ${r.gasKind} gas (tau = ${meanTau.toFixed(3)})`,
+          ? `Optically thin ${mixture} gas (tau = ${meanTau.toExponential(2)}) transmits nearly all incident light`
+          : `Partially attenuating ${mixture} gas (tau = ${meanTau.toFixed(3)})`,
   });
 }

@@ -1,5 +1,5 @@
 import type { DriveKind, Support, VehicleMaterial, VehicleMedium } from '../kit/parts';
-export type { DriveKind, Support, SurfaceSupport, VehicleDrive, VehicleLaw, VehicleMaterial, VehicleMedium, VehicleRefusal, VehicleSite } from '../kit/parts';
+export type { DriveKind, Support, VehicleDrive, VehicleLaw, VehicleMaterial, VehicleMedium, VehicleRefusal, VehicleSite } from '../kit/parts';
 import type { Fitting } from '../kit/parts';
 import type { PlaceKey } from '../../../universe/address/place-key';
 

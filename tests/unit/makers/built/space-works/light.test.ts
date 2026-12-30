@@ -5,6 +5,9 @@ import { temperatureKFromFlux } from '../../../../../src/core/physics/light/stel
 import { evaluateSystemSpaceWorks, momentAfterYears } from '../../../../../src/makers/built/space-works';
 import { worksLight, observeSwarm } from '../../../../../src/makers/built/space-works/light';
 import { luminosity } from '../../../../../src/universe/systems/record';
+import { systemLight } from '../../../../../src/makers/shared/light/sources/system';
+import { failed } from '../../../../../src/core/result';
+import { placeKey } from '../../../../../src/universe/address/place-key';
 import { peopleOf, sunlikeSystem } from './home';
 
 const address = '10/273/448/247/0>8/12/3/0/17';
@@ -68,4 +71,28 @@ it('reports the actual direct irradiance change without latitude scaling', async
   const wanted = irradianceWm2(lit.transmittedLuminosityW * shaded.directSunlightFactor - lit.naturalLuminosityW, distanceM);
   expect(map.read([1, 0, 0])).toBeCloseTo(wanted);
   expect(map.read([0, 0, 1])).toBeCloseTo(wanted);
+});
+
+it('carries town lamps and the transformed stellar spectrum through the existing source transport', async () => {
+  const { light } = observations(mature);
+  const location = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const };
+  const age = { system, moment: mature, ageGyr: 4.6, tracks: new Map(), water: { innerAu: 0, outerAu: 0 }, gone: new Map() };
+  const take: import('../../../../../src/universe/address/faces').Take = async face => failed({ kind: 'not-in-yet', face, asker: 'light test' });
+  const nightLightPowerW = 1e12;
+  const built = { works: light, nightPowerW: new Map([[home.id, nightLightPowerW]]) };
+  const parts = { ...location, body: 'red-neighbour' };
+  const asked = { address: placeKey(parts), moment: mature };
+  const natural = await systemLight(asked, parts, age, take);
+  const modified = await systemLight(asked, parts, age, take, built);
+  const band = TWELVE_BANDS.find(band => band.id === 'visible')!;
+  if (!natural.ok || !modified.ok) throw new Error('Expected system light');
+  const plain = natural.value.sources(band), screened = modified.value.sources(band);
+  if (!plain.ok || !screened.ok) throw new Error('Expected arrived light');
+  const flux = (reading: typeof plain.value) => reading.strong.find(source => source.id === star.id)!.irradianceWm2;
+  expect(flux(screened.value)).toBeLessThan(flux(plain.value));
+  const homeParts = { ...location, body: home.id };
+  const lit = await systemLight({ ...asked, address: placeKey(homeParts) }, homeParts, age, take, built);
+  if (!lit.ok) throw new Error('Expected town light');
+  const emission = lit.value.gives(band);
+  expect(emission.ok && emission.value.parts.some(part => part.name === 'Nightside settlement lights' && part.watts > 0)).toBe(true);
 });

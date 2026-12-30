@@ -149,3 +149,35 @@ it('carries the water column beneath ice into the sheet and never substitutes sh
   const sheet = sure<unknown>(await answer(request)) as { panels: { waterReturn: number[] }[] };
   for (const panel of sheet.panels) expect(panel.waterReturn).toEqual(deepReflectanceRgb);
 });
+
+it('opens deposits and saved pattern edits without constructing the world life web', async () => {
+  const lifeOf = vi.fn(async () => succeeded({ web: () => succeeded({ cover: { share: 0 }, place: { dry: { gravityMS2: 9.8 } } }) }));
+  const climateOf = vi.fn(async (place: PlaceAsked) => succeeded({ at: () => succeeded({
+    kelvin: 280, rainMmDay: 1, soilWetness: .2, snowCover: 0, windMS: [1, 0, 0], annualRunoffMYr: 0, sunlightWm2: 500, moment: place.moment,
+  }) }));
+  const providers = { id: 'sample', name: 'Sample', ticket: 'sample', gives: {
+    minerals: { open: async () => ({ of: async () => succeeded({ at: () => succeeded({
+      minerals: { quartz: 1 }, why: 'beds', rockId: 'sandstone', formation: { stratum: 'sediment', weathering: .2 },
+      matter: { roughness: .4, grainM: .001, coat: 'snow', coatShare: 0 },
+    }) }) }) },
+    climate: { open: async () => ({ of: climateOf }) },
+    waters: { open: async () => ({ of: async () => succeeded({ at: () => succeeded({
+      surfacePresent: false, liquid: 'water', flowVectorBodyMS: [0, 0, 0], depthM: 0, waterTableM: 5,
+      bodyKind: 'land', harbour: { highWaterM: 0, tidalRangeM: 0 }, wave: { significantHeightM: 0, swashDepthM: 0 },
+      saltGKg: 0, riverDischargeM3S: 0,
+    }) }) }) },
+    life: { open: async () => ({ of: lifeOf }) },
+  } } as unknown as Plug;
+  const take = facesFor([substances, providers], universe)(substances);
+  const answer = substances.verbs[0]!.answer;
+  expect((await answer({ ...universe, ...asked, flags: {}, args: ['recipe', 'granite'], take })).ok).toBe(true);
+  expect((await answer({ ...universe, ...asked, flags: {}, args: ['sheet', 'pebbles'], take })).ok).toBe(true);
+  expect(climateOf).not.toHaveBeenCalled();
+  expect(lifeOf).not.toHaveBeenCalled();
+  const face = sure(await take('substances'));
+  const base = sure(await face.of({ address: 'universe', moment: asked.moment }));
+  const deposits = sure(await base.atDeposits!(asked));
+  expect(deposits.deposits!(spot).climate.ok).toBe(true);
+  expect(climateOf).toHaveBeenCalledTimes(1);
+  expect(lifeOf).not.toHaveBeenCalled();
+});

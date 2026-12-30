@@ -6,7 +6,7 @@ import { placeKey } from '../../../../../../../universe/address/place-key';
 import { DRIFTER_RANK_OFFSET, drifterCellOf, isDrifterCell } from '../../../../../../../universe/births/drifters';
 import { vtCellSize, VT_LEVEL_MAX } from '../../../../../../../universe/web/lattice';
 import { MIN_STAR_MASS_SUNS } from '../../../../../../../universe/ages/stellar-track';
-import type { StarCell, StellarBranches, StellarSum, TreeStar } from '../../gives';
+import type { StarBlock, StarCell, StellarBranches, StellarSum, TreeStar, DrifterNear } from '../../gives';
 
 export interface StarBlocks {
   readonly unitPc: number;
@@ -25,7 +25,7 @@ export function totalOf(rows: readonly (TreeStar | StellarSum)[]): StellarSum {
 }
 
 export function countedBlock(read: (level: number, x: number, y: number, z: number) => readonly TreeStar[]): StellarBranches['block'] {
-  return (level, x, y, z) => {
+  return (level, x, y, z): Answer<StarBlock> => {
     if (!isPlace([level, x, y, z, 0]) || !level && (x || y || z)) {
       return failed({ kind: 'outside-law', law: 'star-tree', says: 'Invalid star block. Use zeroes for the bright catalogue or a lattice level and three whole coordinates.' });
     }
@@ -35,7 +35,7 @@ export function countedBlock(read: (level: number, x: number, y: number, z: numb
 }
 
 export function cellDrifter(galaxy: string, drifter: StellarBranches['drifter'], level: number, cell: Vec3): StarCell['drifter'] {
-  return slot => {
+  return (slot): Answer<DrifterNear> => {
     const star = drifterCellOf([level, ...cell, 0], slot);
     if (!Number.isSafeInteger(slot) || star[4] !== DRIFTER_RANK_OFFSET + slot) {
       return failed({ kind: 'outside-law', law: 'drifter', says: 'Choose a whole slot within the free-floating world ranks.' });

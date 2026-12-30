@@ -5,7 +5,7 @@ import type { GalaxyLaws } from '../../../../laws/face';
 import type { UniverseAsked } from '../../../../../../../universe/address/faces';
 import type { Moment } from '../../../../../../../universe/time/clock';
 import { galaxyAt } from '../../../../laws/place';
-import { volumeAt } from '../../../../physics/gas/volume';
+import { stellarCell } from '../../../../scene/stellar/cell';
 import { inGalaxy, inKiloparsecs, reading } from '../../../../physics/reading';
 import type { StarTree, StellarBranches, TreeStar } from '../../gives';
 import { neighbours } from './lookup';
@@ -36,7 +36,7 @@ export function treeOfStars(take: Take, { seed, how }: UniverseAsked, openField:
       branches,
       near: (middlePc: Vec3, radiusPc: number, most: number) => neighbours(cells, clusters, middlePc, radiusPc, most),
       starsPerPc3(atPc: Vec3, cellPc: number) {
-        const sample = volumeAt(laws, moment, atPc, cellPc);
+        const sample = stellarCell(laws, moment, atPc, cellPc);
         return sample.ok ? succeeded(sample.value.starsPerPc3) : sample;
       },
       starLife: {

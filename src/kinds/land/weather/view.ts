@@ -1,8 +1,9 @@
-import { across, cross, scale, unit } from '../../../core/math/vec';
+import { across, add, cross, scale, unit } from '../../../core/math/vec';
 import { convert, convertVector, positionAt, type Frame } from '../../../core/physics/frames/coordinates';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
+import { localEastNorth } from '../../../makers/land/weather/math';
 import { dirAsked } from '../../../search/place-asked';
 import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
 import { placeParts } from '../../../universe/address/place-key';
@@ -19,6 +20,10 @@ export async function cloudView(ask: VerbAsk): Promise<Result<object, VerbFault>
   if (!dir.ok) return dir;
   if (!(heightM >= 0 && cellM > 0 && withinS > 0 && Number.isFinite(heightM + cellM + withinS)))
     return failed({ kind: 'usage', say: 'Give --height and --distance in metres and --within in seconds.' });
+  const angles = flags.aim?.split(',').map(v => v.trim());
+  const aim = angles && dirAsked([...angles].reverse());
+  if (angles && (!aim?.ok || angles.some(v => !v)))
+    return failed({ kind: 'usage', say: 'Give --aim bearing,elevation in degrees, with elevation between -90 and 90.' });
   const tools = visit?.tools;
   if (!visit || !tools) return failed({ kind: 'usage', say: 'Open a visit with a camera.' });
   const clouds = await atPlace(ask.take, 'clouds', { address, moment });
@@ -26,7 +31,7 @@ export async function cloudView(ask: VerbAsk): Promise<Result<object, VerbFault>
   const column = clouds.value.column({ direction: [...dir.value], cellM });
   if (!column.ok) return column;
   const { surfaceM, topM, up } = column.value;
-  if (!topM) return failed({ kind: 'nothing-there', address, what: 'cloud at this place and date' });
+  if (!topM && !aim) return failed({ kind: 'nothing-there', address, what: 'cloud at this place and date' });
   const there = await visit.go(address);
   if (!there.ok) return there;
   const travel = async (args: string[]) => {
@@ -49,9 +54,16 @@ export async function cloudView(ask: VerbAsk): Promise<Result<object, VerbFault>
   const at = positionAt(ground, scale(up, surfaceM + heightM));
   const flyPos = convert(at, galaxy).offset;
   const above = heightM > topM;
-  const back = scale(up, above ? 1 : -1), right = across(back);
+  let back = scale(up, above ? 1 : -1), right = across(back);
+  if (aim?.ok) {
+    const { east, north } = localEastNorth(up);
+    const [n, e, z] = aim.value;
+    back = scale(add(add(scale(north, n), east, e), up, z), -1);
+    right = unit(add(scale(east, n), north, -e));
+  }
   const rows = [right, cross(back, right), back].flatMap(axis => unit(convertVector(axis, ground, galaxy)));
   visit.look({ ...visit.camera(), mode: 'fly', winding: 1, flyPos, place: { at, flyPos: [...flyPos] },
     flyQuat: mat3ToQuat(rows), flyVel: [0, 0, 0], goToFlight: null, flyBankRad: 0, aim: undefined });
-  return succeeded({ address, momentTicks: written(moment), heightM, cellM, topM, surfaceM, looking: above ? 'down' : 'up' });
+  return succeeded({ address, momentTicks: written(moment), heightM, cellM, topM, surfaceM, looking: angles
+    ? { bearingDeg: Number(angles[0]), elevationDeg: Number(angles[1]) } : above ? 'down' : 'up' });
 }

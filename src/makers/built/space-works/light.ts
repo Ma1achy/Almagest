@@ -13,6 +13,7 @@ export interface SwarmThermalSource {
   readonly radiusM: Metres;
   readonly temperatureK: Kelvin;
   readonly powerW: Watts;
+  readonly radiatingAreaM2: number;
 }
 
 export interface WorkedStarLight {
@@ -32,6 +33,7 @@ export interface WorkedWorldLight {
 export interface WorksLight {
   readonly stars: readonly WorkedStarLight[];
   readonly worlds: readonly WorkedWorldLight[];
+  directShare(starId: string, bodyId?: string): number;
 }
 
 export function worksLight(system: StarSystem, works: SystemSpaceWorks): WorksLight {
@@ -41,7 +43,7 @@ export function worksLight(system: StarSystem, works: SystemSpaceWorks): WorksLi
   }
   const lights = stars(system);
   const primary = lights[0];
-  return {
+  const reading = {
     stars: lights.map(star => {
       const naturalLuminosityW = luminosity(star);
       const shells = works.swarmShells.filter(shell => sinks.get(shell.swarmId) === star.id && shell.activeHeatOutW > 0);
@@ -50,9 +52,13 @@ export function worksLight(system: StarSystem, works: SystemSpaceWorks): WorksLi
       return {
         starId: star.id, temperatureK: star.temperature, naturalLuminosityW,
         transmittedLuminosityW: naturalLuminosityW - interceptedW,
-        thermal: shells.map(shell => ({
-          address: shell.addressPrefix, radiusM: shell.radiusM, temperatureK: shell.temperatureK, powerW: shell.activeHeatOutW * share,
-        })),
+        thermal: shells.map(shell => {
+          const powerW = shell.activeHeatOutW * share;
+          return {
+            address: shell.addressPrefix, radiusM: shell.radiusM, temperatureK: shell.temperatureK, powerW,
+            radiatingAreaM2: powerW / exitanceWm2(shell.temperatureK),
+          };
+        }),
       };
     }),
     worlds: primary ? works.greatWorks.flatMap(({ record, state }) => {
@@ -60,6 +66,12 @@ export function worksLight(system: StarSystem, works: SystemSpaceWorks): WorksLi
       return [{ bodyId: record.hostBodyId, starId: primary.id, directSunlightFactor: 1 + record.lightChange * state.builtShare * state.intactShare }];
     }) : [],
   };
+  return { ...reading, directShare(starId, bodyId) {
+    const star = reading.stars.find(source => source.starId === starId);
+    const transmitted = star && star.naturalLuminosityW > 0 ? star.transmittedLuminosityW / star.naturalLuminosityW : 1;
+    return reading.worlds.reduce((share, world) => world.bodyId === bodyId && world.starId === starId
+      ? share * world.directSunlightFactor : share, transmitted);
+  } };
 }
 
 export interface SwarmObservation {
@@ -80,7 +92,8 @@ export function observeSwarm(star: WorkedStarLight, distanceM: Metres, band: Spe
     naturalStarlightWm2: flux(star.temperatureK, star.naturalLuminosityW),
     transmittedStarlightWm2: flux(star.temperatureK, star.transmittedLuminosityW),
     interceptedStarlightWm2: flux(star.temperatureK, star.naturalLuminosityW - star.transmittedLuminosityW),
-    thermalWm2: star.thermal.reduce((sum, shell) => sum + flux(shell.temperatureK, shell.powerW), 0),
+    thermalWm2: star.thermal.reduce((sum, shell) => sum +
+      irradianceWm2(blackBodySurfaceWatts(band, shell.temperatureK, shell.radiatingAreaM2).watts, distanceM), 0),
   });
 }
 
@@ -94,9 +107,8 @@ export function directSunlightChangeWm2(system: StarSystem, works: SystemSpaceWo
     if (!sourceM) continue;
     const distanceM = len(sub(positionM, sourceM));
     if (!(distanceM > 0)) continue;
-    const factor = light.worlds.filter(world => world.bodyId === bodyId && world.starId === star.starId)
-      .reduce((share, world) => share * world.directSunlightFactor, 1);
-    deltaWm2 += irradianceWm2(star.transmittedLuminosityW * factor - star.naturalLuminosityW, distanceM);
+    const factor = light.directShare(star.starId, bodyId);
+    deltaWm2 += irradianceWm2(star.naturalLuminosityW * (factor - 1), distanceM);
   }
   return deltaWm2;
 }

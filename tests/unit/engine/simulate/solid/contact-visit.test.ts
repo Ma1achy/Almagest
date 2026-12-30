@@ -22,8 +22,10 @@ it('tells an agent on the bare page what is under the eye and ahead, and what is
   const ask = async (...words: string[]) => (await askBare(session, ['physics', ...words])).value;
   await expect(ask('ground')).rejects.toThrow('Visit a star first');
   const trip = session.travel = new BareTravel(session, place.seed);
-  trip.stars.open({ ...star, star: true, mass: 1 });
-  const id = place.where.body!; trip.go(id);
+  const opened = trip.stars.open({ ...star, star: true, mass: 1 });
+  await expect(opened.ready).resolves.toMatchObject({ ok: true });
+  const id = place.where.body!;
+  expect(trip.go(id)).toBe(true);
   const ground = trip.ground(id)!, radiusM = trip.sphere(id)!.radiusM, up: Vec3 = [0.36, 0.48, 0.8];
   trip.put({ at: up.map(x => x * (radiusM + 30000)) as Vec3, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, ground);
   await expect(ask('ground')).rejects.toThrow('not made yet');

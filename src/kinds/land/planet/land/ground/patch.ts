@@ -1,18 +1,15 @@
+import { livingReading } from '../../../../../makers/land/planet-sites/land/ground/readings';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { len } from '../../../../../makers/land/terrain/noise';
 import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
-import { plateNode, plateVelocityMmYr } from '../../../../../makers/land/planet-sites/living/crust';
-import { readAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../makers/land/planet-sites/wet';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { growing, type IncisedSheet, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
-import { sortOf } from '../../../../../makers/land/planet-sites/made/index';
+import { molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
 import { dryRockWarmthK, madeMatter } from '../made/matter';
 import { gatherFor, listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
-import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt, waterDepthAt } from './surface-fields';
+import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt } from './surface-fields';
 import type { PageJob } from '../page/work';
 
 export interface Patch {
@@ -94,7 +91,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const life = new Uint8Array(count);
   const living = w.living, planet = living?.planet, globe = living?.globe, crust = globe?.crust;
   const isWet = !!planet && wet(planet);
-  const isMadeLava = !!w.made && (['lava', 'io', 'magma'].includes(String(sortOf(w.made.kind))));
+  const isMadeLava = !!w.made && molten(w.made.kind);
   const isMadeIce = !!w.made && sortOf(w.made.kind) === 'ice';
   const hasCraters = !living && (!w.made || !!w.made.old.craters);
   const hasVolcanic = !!crust || isMadeLava || (!living && !w.made && w.inside.shields.length > 0);
@@ -103,6 +100,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const warmthK = new Float32Array(count);
   const rainMYear = isWet ? new Float32Array(count) : undefined;
   const craterAge = hasCraters ? new Float32Array(count) : undefined;
+  let plateCount: number | undefined;
   const plate = crust ? new Uint8Array(count) : undefined;
   const plateSpeedMmYr = crust ? new Float32Array(count) : undefined;
   const plateVelMmYr = crust ? new Float32Array(count * 3) : undefined;
@@ -134,14 +132,23 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
       matter(w, up, page, 4, rise, texel, soil);
       waters[n] = soil.water ?? 0;
       if (living) {
-        const climate = growing(living, up, page as LivingSheet, 4, rise, texel);
+        const reading = livingReading(living, w.radiusM, up, page, 4, rise, texel);
+        const { climate } = reading;
         T = climate.T;
         R = climate.R;
         wood = climate.wood;
         grass = climate.grass;
         if (rainMYear) rainMYear[n] = R;
-        if (waterDepthM) waterDepthM[n] = wDepth = waterDepthAt(h, (page as LivingSheet).water[4]!);
-        if (riverFlowM3S) riverFlowM3S[n] = (page as IncisedSheet).flowM3S[4]!;
+        if (waterDepthM) waterDepthM[n] = wDepth = reading.waterDepthM;
+        if (riverFlowM3S) riverFlowM3S[n] = reading.flowM3S;
+        if (reading.plate && plate && plateSpeedMmYr && plateVelMmYr && floorAgeMyr) {
+          const { index, count, velocityMmYr, floorAgeMyr: age } = reading.plate;
+          plateCount = count;
+          plate[n] = index;
+          plateSpeedMmYr[n] = Math.hypot(...velocityMmYr);
+          plateVelMmYr.set(velocityMmYr, 3 * n);
+          floorAgeMyr[n] = age;
+        }
       } else T = dryRockWarmthK(up);
     }
     shares.set(soil.share, n * names.length);
@@ -152,16 +159,6 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     pebbles[n] = soil.cover[3];
     damp[n] = soil.wet ?? 0;
     if (craterAge) craterAge[n] = craterAgeAt(w, page, 4, ch, chOff) ?? 0;
-    if (crust && plate && plateSpeedMmYr && plateVelMmYr && floorAgeMyr) {
-      const idx = plateNode(crust.n, up);
-      plate[n] = crust.plate[idx]!;
-      const vel: Vector3 = plateVelocityMmYr(crust, w.radiusM, up);
-      plateSpeedMmYr[n] = Math.hypot(vel[0], vel[1], vel[2]);
-      plateVelMmYr[3 * n] = vel[0];
-      plateVelMmYr[3 * n + 1] = vel[1];
-      plateVelMmYr[3 * n + 2] = vel[2];
-      floorAgeMyr[n] = crust.floorAge[idx]! >= 0 ? readAt(crust.floorAge, crust.n, up) : NaN;
-    }
     if (volcanicHeatWm2) {
       volcanicHeatWm2[n] = volcanicHeatAt(w, up, ch, chOff) ?? (isMadeLava ? exitanceWm2(T) : 0);
     }
@@ -173,7 +170,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
 
   return {
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
-    craterAge, plate, ...(crust ? { plateCount: crust.plates.length / 8 } : {}),
+    craterAge, plate, ...(crust ? { plateCount } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,
     waterDepthM, riverFlowM3S, ice, soil: soilArr, damp, pebbles, biome, life,
   };

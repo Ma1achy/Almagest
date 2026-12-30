@@ -6,7 +6,9 @@ fn fallenLeaf(id: u32, to: vec2f, r: MaterialRow, sizeM: f32, fp: f32) -> vec4f 
   let x = dot(to, along);
   let y = dot(to, across);
   let width = 0.5 * r.own[7];
-  let margin = width * (1.0 - 4.0 * x * x) - abs(y);
+  // source: organic curved leaf blade undulation tapering cleanly to zero at both tips
+  let serrate = 1.0 + 0.08 * sin(18.849556 * x + 6.2831853 * mr(id, 3)) * smoothstep(0.0, 0.2, abs(y)) * shows(0.15 * sizeM, fp);
+  let margin = width * (1.0 - 4.0 * x * x) * serrate - abs(y);
   let rib = max(1e-6, r.own[9]);
   let near = shows(rib * sizeM, fp);
   let rounded = sqrt(y * y + rib * rib);

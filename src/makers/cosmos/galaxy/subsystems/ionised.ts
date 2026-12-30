@@ -1,17 +1,14 @@
 import type { showcaseGas } from '../generator/gas/hii-nebulae';
 import { MILKY_WAY } from '../catalogue/milky-way';
-import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas/grid/maps';
+import { DIG_FRACTION } from '../physics/dust/gas/grid/maps';
 import { reynoldsLayer } from '../physics/gas/flow/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/light/ionisation';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
-import { SplatArchetype, SplatComponent } from '../types';
 import { smoothstep01, type GalaxyStructureContext } from './galaxy-field';
-import { quatFromTangentAndNormal } from './disc/rotation';
 import { emitStarClustersSubsystem, type ObRootDonor } from './stars/star-clusters';
-import { SplatBufferWriter } from './writer';
 
-export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, count: number,
+export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
   light: number, activity: number, exact: boolean, donors?: readonly ObRootDonor[], showcase?: typeof showcaseGas) {
   const gas = ctx.gas!;
   if (!gas.tables?.mH2 || !gas.sigma) return;
@@ -19,7 +16,7 @@ export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureCo
   const ranks = 960;
   if (!donors) {
     const records: ObRootDonor[] = [];
-    emitStarClustersSubsystem(new SplatBufferWriter(ranks), { ...ctx, anchors: [] }, {
+    emitStarClustersSubsystem(undefined, { ...ctx, anchors: [] }, {
       nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
       nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
       nObMax: ranks, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
@@ -47,14 +44,12 @@ export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureCo
   }
   ctx.superbubbles = gas.frame.superbubbles = bubbles;
   if (!photons) return;
-  const diffuseSigma = Math.sqrt(2 / Math.PI) * (showcase ? showcase.heightKpc : DIG_HEIGHT_KPC) * 1000;
   const parents = sites.length;
   const limit = exact ? count : Math.min(4 * parents, count);
   const extended = reynolds && count > limit ? reynoldsLayer(gas) : [];
   const regions = extended.length <= count - limit ? extended : [];
   const wim = regions.reduce((a, r) => a + (r.diffuse ? r.share : 0), 0);
   const local = regions.reduce((a, r) => a + (r.diffuse ? 0 : r.share), 0);
-  let lineBudget = 0;
   const diffuseOf = (age: number) => reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, age);
   const ages = (age: number) => Math.log10(1 + 2 * Math.tanh((age - 1) / 2)) + 6;
   const budget = { photons: 0, regions: 0, diffuse: 0, away: 0, stay: 0 };
@@ -86,7 +81,6 @@ export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureCo
     const logAge = ages(s.ageMyr);
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
-    lineBudget += lum * fNeb;
     const diffuse = diffuseOf(s.ageMyr);
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
     // source: ESTIMATE, wind power from O-star Q
@@ -109,8 +103,6 @@ export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureCo
       const fraction = parts === 1 ? 1 : dig ? diffuse - wim : (1 - diffuse - local) * compact;
       const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
         j === 2 ? cleared : (1 - cleared) * compact / (1 - tertiary);
-      const lineLight = fNeb * fraction * (dig ? inDiffuse : inSmooth);
-      const packetLight = lineLight + (1 - fNeb) * stars * loose;
       const kept = parts === 1 ? 1 : inRegions;
       if (!dig) ledger.mapped += lum * fNeb * fraction * (1 - unmapped) * kept;
       ledger.mappedStars += (showcase ? lum * (1 - fNeb) : lum) * stars * (1 - loose);
@@ -119,52 +111,12 @@ export function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureCo
       const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
       record(q * (dig ? inDiffuse : inSmooth + (1 - unmapped) * kept), density, dig);
-      const side = dig || !j ? 0 : j === 1 ? 1 : -1;
-      const spacing = 2 + 10 * randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j);
-      const offset = side * 165 * Math.tanh(spacing * radius / 165);
-      const direction = s.tangent + 3.5 * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 4) - .5);
-      const rise = 1.35 * offset * (randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 12) - .5);
-      const shape = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, 20 + j);
-      const stretch = dig ? (reynolds ? 1 : 1.6) : 1 + (j === 1 ? .72 : 1.10) * shape;
-      const slope = rise / (radius + 15);
-      const c = Math.cos(direction), sn = Math.sin(direction);
-      const orientation = quatFromTangentAndNormal(c, sn, slope);
-      const size = dig ? Math.hypot(shell, reynolds ? diffuseSigma * Math.sqrt(2 * Math.LN2) : 265 + 175 * shape) :
-        j === 2 ? Math.hypot(12 + lag, .28 * radius) :
-        Math.hypot(5, Math.sqrt(1 - 2 ** (-2 / 3)) * stromgrenPc(s.q * fraction, density));
-      const packets = Math.floor(slots / parts) + Number(j < slots % parts);
-      const spread = size / (pc * Math.sqrt(2 * Math.LN2));
-      const extent = packets === 1 ? 0 : .85;
-      const sx = spread * stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 1 : .5));
-      const sy = spread / stretch * Math.sqrt(1 - extent ** 2 * (packets === 2 ? 0 : .5));
-      for (let k = 0; k < packets; k++) {
-        const theta = 2 * Math.PI * k / packets;
-        const dx = extent * spread * stretch * Math.cos(theta) / Math.sqrt(1 + slope ** 2);
-        const dy = extent * spread / stretch * Math.sin(theta);
-        writer.emit({
-          x: s.x + c * (offset / pc + dx) - sn * dy,
-          y: s.y + sn * (offset / pc + dx) + c * dy,
-          z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? (reynolds ? diffuseSigma : 85) / pc : spread / stretch,
-          qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
-          lum1e6Lsun: lum * packetLight / packets, u0: !dig && j === 2 ? 6 + Math.log10(s.ageMyr + lag) : logAge, u1: s.logZ,
-          tauV0: 0, microDetail: dig || ctx.hii ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
-          clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
-          isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
-        });
-      }
     }
   }
-  for (const [i, r] of regions.entries()) {
+  for (const r of regions) {
     const share = r.share * (r.diffuse ? inDiffuse : 1), q = share * rate;
     const volume = (Math.sqrt(2 * Math.PI) * r.sigma * pc * PC_CM) ** 3;
     const density = r.diffuse ? .2 : Math.sqrt(q / (ALPHA_B * volume));
     record(q, density, r.diffuse);
-    writer.emit({
-      x: r.x, y: r.y, z: r.z, sx: r.sigma, sy: r.sigma, sz: r.vertical,
-      qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: lineBudget * share,
-      u0: 6.3, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 1,
-      clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
-      isDustExtinction: false, seedId: 50000 + 4 * ranks + i,
-    });
   }
 }

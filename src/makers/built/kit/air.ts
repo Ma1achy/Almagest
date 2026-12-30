@@ -1,6 +1,7 @@
 import { payloadKg } from '../../../core/physics/dynamics/buoyancy';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Support, VehicleRefusal, VehicleSite } from './parts';
+import { bucklingPa } from './strain';
 
 export interface AirSupport {
   readonly liftN: number;
@@ -21,13 +22,26 @@ export function airSupport(
   const weightN = site.gravityMS2 * massKg;
   if (support.kind === 'envelope') {
     const filling = support.filling;
+    const maxRadiusM = Math.min(support.maxRadiusM, maxSpanM / 2);
+    if (filling.kind === 'vacuum') {
+      const gaugeM = support.skinKgM2 / filling.densityKgM3;
+      const limitPa = bucklingPa(filling.youngPa, filling.poisson, gaugeM, maxRadiusM);
+      if (limitPa < site.air!.pressurePa)
+        return failed({ kind: 'refused-vehicle', law: 'buckling', says: 'Stiffen the evacuated envelope against the outside pressure.',
+          actual: site.air!.pressurePa, limit: limitPa, unit: 'Pa' });
+      const capacityKg = payloadKg(maxRadiusM, support.skinKgM2, densityKgM3);
+      if (capacityKg < massKg)
+        return failed({ kind: 'refused-vehicle', law: 'lift', says: 'Displace more gas than the mass of the rigid hull and its load.',
+          actual: capacityKg, limit: massKg, unit: 'kg' });
+      const displacedKg = payloadKg(maxRadiusM, 0, densityKgM3);
+      return succeeded({ liftN: displacedKg * site.gravityMS2, attachedKg: displacedKg - capacityKg, radiusM: maxRadiusM, liftWorkW: 0, inducedDragN: 0 });
+    }
     const ambientK = site.air?.temperatureK;
     if (filling.kind === 'heated-air' && (ambientK === undefined || !(ambientK > 0 && ambientK < filling.gasTemperatureK)))
       return failed({ kind: 'refused-vehicle', law: 'lift', says: 'A heated envelope needs a known air temperature below its operating gas temperature.' });
     // source: Ideal gas law at equal pressure and gas composition inside and outside the open envelope.
     const gasDensityKgM3 = filling.kind === 'light-gas' ? filling.densityKgM3 : densityKgM3 * ambientK! / filling.gasTemperatureK;
     const contrastKgM3 = densityKgM3 - gasDensityKgM3;
-    const maxRadiusM = Math.min(support.maxRadiusM, maxSpanM / 2);
     const capacityKg = payloadKg(maxRadiusM, support.skinKgM2, contrastKgM3);
     if (capacityKg < massKg)
       return failed({ kind: 'refused-vehicle', law: 'lift', says: 'The largest envelope the workshop can make cannot lift the load.',

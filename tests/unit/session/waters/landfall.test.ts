@@ -12,20 +12,28 @@ const offshore = ['-47.97978060130087', '-149.52498232822444'];
 const stormId = 'low:S:2:1:-1';
 const landfallS = 43_200;
 const dayS = 86_400;
+const universe = { seed: 11, how: NONE };
+const takes = facesFor(plugs, universe);
+const ask = async (name: string, args: string[], timeS: number, flags: Record<string, string> = {}) => {
+  const { plug, card } = verbNamed(name)!;
+  return card.answer({ ...universe, address: null, moment: steps(timeS), args, flags, take: takes(plug) });
+};
 
-it('follows Fenoel from offshore to coastal rain and rising routed runoff one day later', async () => {
-  const universe = { seed: 11, how: NONE };
-  const takes = facesFor(plugs, universe);
-  const ask = async (name: string, args: string[], timeS: number, flags: Record<string, string> = {}) => {
-    const { plug, card } = verbNamed(name)!;
-    return card.answer({ ...universe, address: null, moment: steps(timeS), args, flags, take: takes(plug) });
-  };
+it('follows Fenoel from offshore to coastal rain', async () => {
   const fromOrbit = await ask('storm', [address, ...offshore, stormId], landfallS - dayS, { height: '80000' });
   expect(fromOrbit).toMatchObject({ ok: true, value: { id: stormId, name: 'Fenoel' } });
   const landfall = await ask('storm', [address, ...river, stormId], landfallS);
   expect(landfall).toMatchObject({ ok: true, value: { id: stormId, precipitationMmH: expect.closeTo(0.4759, 3) } });
+}, 120_000);
+
+it('reads the coastal wind waves where no dated swell reaches the shore during Fenoel', async () => {
   const incoming = await ask('water', ['waves', address, ...shore], landfallS, { distance: '10' });
-  expect(incoming).toMatchObject({ ok: true, value: { wave: { significantHeightM: expect.closeTo(1.1597, 3) } } });
+  expect(incoming).toMatchObject({ ok: true, value: { wave: {
+    significantHeightM: expect.closeTo(1.0651, 3), swellSignificantHeightM: 0,
+  } } });
+}, 120_000);
+
+it('reads routed runoff at landfall and one day later', async () => {
   const atShore = await ask('water', ['runoff', address, ...river], landfallS, { distance: '200000' });
   const aDayLater = await ask('water', ['runoff', address, ...river], landfallS + dayS, { distance: '200000' });
   expect(atShore).toMatchObject({ ok: true, value: { runoffM3S: expect.closeTo(528.79, 1) } });

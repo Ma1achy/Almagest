@@ -4,11 +4,11 @@ import { universeFrame, type FramePosition, type Vec3 } from '../../../../../src
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
-import { GROW_S } from '../../../../../src/engine/run/level/growth';
+import { EMERGE_SHAPE_BIT, GROW_SHAPE_BIT } from '../../../../../src/engine/run/level/growth';
 import { WebSea } from '../../../../../src/engine/render/web/sea';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
-import { octantOf, parentOf, stoodFor, tileMpc } from '../../../../../src/universe/web/stands';
+import { octantOf, parentOf, standShares, standsPerOctant, stoodAt, stoodFor, tileMpc } from '../../../../../src/universe/web/stands';
 import type { LatticeCell } from '../../../../../src/universe/interface';
 import { EndlessWeb } from '../../../../../src/session/web/stream';
 import { markPoints } from '../debug-picture/mark-positions';
@@ -25,34 +25,50 @@ const drawn = (words: Uint32Array, nowS: number) => {
   const at = markPoints(viewAt(nowS), words);
   return Array.from({ length: at.length / 4 }, (_, i): Vec3 => [at[4 * i]!, at[4 * i + 1]!, at[4 * i + 2]!]);
 };
-const nearest = (p: Vec3, all: readonly Vec3[]) => Math.min(...all.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))) / 1e6;
 
-it('lets the marks and galaxies of a finer tile come out of the mark that stood for them, and go back into it', () => {
+it('places arriving tile and sea marks at their fixed positions with zero travel and coarse-field voids and threads', () => {
   const sky = openCatalogue({ seed: 1 }), child: LatticeCell = { level: 11, cell: [3, 5, 2] }, parent = parentOf(child);
   const tree = new WebTree(), sea = new WebSea(1, tree.unitMpc);
-  sea.put(parent, sky.tileStands(parent));
-  const octant = octantOf(child), tile = [...sea.shown][0]!, before = drawn(sea.block(tile, octant, 0).words, 100);
-  const rows = testRows(child, 20), from = sea.growsFrom(child);
-  tree.addTile(child, rows, { from, bornS: 100 });
-  sea.put(child, sky.tileStands(child), 100);
-  expect(tile.covered).toBe(1 << octant);
-  tree.ensureBuilt();
-  const marks = () => [...tree.roots.map(r => tree.marksFor(tree.cellOf(r), 0).words), ...[0, 1].map(o => sea.block([...sea.shown][1]!, o, 0).words)];
-  for (const words of marks()) for (const p of drawn(words, 100)) expect(nearest(p, before)).toBeLessThan(.01);
-  const own = marks().map(words => drawn(words, 100 + GROW_S)), middle = marks().map(words => drawn(words, 100 + GROW_S / 2));
-  expect(own.flat().filter(p => nearest(p, before) > .5).length).toBeGreaterThan(120);
-  own.forEach((all, k) => all.forEach((p, i) => {
-    const start = drawn(marks()[k]!.subarray(12 * i, 12 * i + 12), 100)[0]!, half = middle[k]![i]!;
-    expect(Math.abs(nearest(half, [start]) - nearest(p, [start]) / 2)).toBeLessThan(.001);
-  }));
+  sea.put(parent);
+  const octant = octantOf(child), parentTile = [...sea.shown][0]!;
+  const coarseBlock = sea.block(parentTile, octant, 0);
+  const coarseDrawn = drawn(coarseBlock.words, 100);
+  let movedFromUniform = 0;
+  for (let n = 0; n < standsPerOctant(parent.level); n++) {
+    expect(coarseBlock.words[12 * n + 10]! & (EMERGE_SHAPE_BIT | GROW_SHAPE_BIT)).toBe(0);
+    const share = standShares(1, parent, octant, n);
+    const uniformMpc = share.map((s, a) => (parent.cell[a]! + s) * tileMpc(parent.level));
+    const p = coarseDrawn[n]!;
+    const shiftMpc = Math.hypot(p[0]! / 1e6 - uniformMpc[0]!, p[1]! / 1e6 - uniformMpc[1]!, p[2]! / 1e6 - uniformMpc[2]!);
+    if (shiftMpc > 0.5) movedFromUniform++;
+  }
+  expect(movedFromUniform).toBeGreaterThan(standsPerOctant(parent.level) / 2);
 
-  tree.settle(102);
+  const weights: number[] = [];
+  for (let ix = 0; ix < 4; ix++) for (let iy = 0; iy < 4; iy++) for (let iz = 0; iz < 4; iz++) {
+    weights.push(stoodAt(1, 6, [ix * 64, iy * 64, iz * 64]).densityWeight);
+  }
+  const minW = Math.min(...weights), maxW = Math.max(...weights), meanW = weights.reduce((a, b) => a + b, 0) / weights.length;
+  expect(maxW / minW).toBeGreaterThan(1.5);
+  expect(meanW).toBeGreaterThan(0.75);
+  expect(meanW).toBeLessThan(1.3);
+
+  const rows = testRows(child, 20);
+  tree.addTile(child, rows);
+  sea.put(child, sky.tileStands(child));
+  expect(parentTile.covered).toBe(1 << octant);
   tree.ensureBuilt();
-  drawn(marks()[0]!, 0).forEach((p, i) => expect(nearest(p, [own[0]![i]!])).toBeLessThan(.001));
-  tree.growTile(child, from, -200);
-  sea.grow(child, -200);
-  marks().forEach((words, k) => drawn(words, 200).forEach((p, i) => expect(nearest(p, [own[k]![i]!])).toBeLessThan(.001)));
-  for (const words of marks()) for (const p of drawn(words, 200 + GROW_S)) expect(nearest(p, before)).toBeLessThan(.01);
+  const marks = [...tree.roots.map(r => tree.marksFor(tree.cellOf(r), 0).words), sea.block([...sea.shown][1]!, 0, 0).words];
+  for (const words of marks) {
+    for (let i = 0; i < words.length; i += 12) {
+      expect(words[i + 10]! & (EMERGE_SHAPE_BIT | GROW_SHAPE_BIT)).toBe(0);
+    }
+    const atStart = drawn(words, 100), atMid = drawn(words, 100.5), atEnd = drawn(words, 101);
+    atStart.forEach((p, i) => {
+      expect(Math.hypot(p[0]! - atMid[i]![0]!, p[1]! - atMid[i]![1]!, p[2]! - atMid[i]![2]!)).toBeLessThan(1e-3);
+      expect(Math.hypot(p[0]! - atEnd[i]![0]!, p[1]! - atEnd[i]![1]!, p[2]! - atEnd[i]![2]!)).toBeLessThan(1e-3);
+    });
+  }
 });
 
 it('has at every place the marks of one level, whatever tiles have come: number and volume are whole at every step', async () => {

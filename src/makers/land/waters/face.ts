@@ -72,7 +72,7 @@ export interface WatersWorld {
   readonly bodyId?: string;
   readonly lapseKPerM?: number;
   readonly crustHeatWm2?: number;
-  readonly bedHeightM: (dir: Vector3) => number;
+  readonly bedHeightM: (dir: Vector3, cellM?: number) => number;
   readonly climateAt: (dir: Vector3) => LocalClimateSample;
   readonly stormTracks?: () => Answer<readonly StormSwellTrack[]>;
   readonly surfaceAt?: (dir: Vector3, cellM: number) => Answer<LocalClimateSample>;

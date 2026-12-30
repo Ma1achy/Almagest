@@ -48,6 +48,17 @@ export type MatterKind =
   | 'neutron-superfluid'
   | 'vacuum-horizon';
 
+export type Mineral =
+  | 'ice-iii-v'
+  | 'ice-vi'
+  | 'ice-vii'
+  | 'ice-x'
+  | 'superionic-ice'
+  | 'ionic-water'
+  | 'silicon-carbide'
+  | 'diamond'
+  | 'graphite';
+
 export type PhaseState =
   | 'solid'
   | 'liquid'
@@ -128,6 +139,7 @@ export interface ShellZone {
   readonly outerRadiusM: number;
   readonly massShare: number;
   readonly matter: MatterKind;
+  readonly mineral?: Mineral;
   readonly phase: PhaseState;
   readonly convection: ConvectionState;
   readonly burning: NuclearReaction;
@@ -198,6 +210,7 @@ export interface DepthReading {
   readonly radiusFromCenterM: number;
   readonly zoneName: string;
   readonly matter: MatterKind;
+  readonly mineral?: Mineral;
   readonly phase: PhaseState;
   readonly convection: ConvectionState;
   readonly pressurePa: number;

@@ -13,7 +13,7 @@ export default {
     actions: { plan: [2, 2], at: [2, 2], arc: [2, 2], ride: [2, 2] },
     flags: { land: 'flag', mode: 'coast, burn or warp', push: 'proper acceleration in m/s²', duration: 'warp duration in seconds', at: 'universe clock steps', depart: 'departure clock steps', most: 'arc point budget' },
     help: 'Plan a journey, sample the two clocks, read the course or ride to a moment in it',
-    example: 'journey plan 10/273/448/247/0>8/12/3/0/17>A1 10/273/448/247/0>8/12/3/0/17>A2 --land',
+    example: 'journey plan 10/297/449/222/0>14/11264/0/0/1>A1 10/297/449/222/0>14/11264/0/0/1>A2',
     answer: ask => import('./verb').then(({ journeyVerb }) => journeyVerb(ask)),
   }],
 } satisfies Plug;

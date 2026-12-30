@@ -6,8 +6,11 @@ import { BareChanges } from '../../../../../src/session/saving/kept-changes';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { recording } from '../gpu/recording';
 
-export function sessionFor(seed: number, camera: CameraState, opening?: Pick<Opening, 'address' | 'params'>) {
-  const canvas = recording<HTMLCanvasElement>({});
+export function visitCanvas() {
+  return recording<HTMLCanvasElement>({ addEventListener() {}, removeEventListener() {} });
+}
+
+export function sessionFor(seed: number, camera: CameraState, opening?: Pick<Opening, 'address' | 'params'>, canvas = visitCanvas()) {
   const session = new BareSession(canvas, { seed, at: null }, {}, message => broken(message), {
     store: null, tab: null, unixMs: () => 0, nowMs: () => 0,
   });

@@ -19,3 +19,10 @@ it('uses the common leaf and cellulose compositions for all plant designs', asyn
     expect(seed.elements, seed.id).toBe(seed.lossPerM ? EL_LEAF : EL_CELLULOSE);
   }
 });
+
+it('reads crystal dimensions in metres from the measured substance structure', async () => {
+  const { grainM } = await import('../../../../../../src/core/physics/matter/substances/face');
+  for (const row of allStuffs()) {
+    if (row.structure.grainM.known) expect(grainM(row.id)).toBe(row.structure.grainM.value);
+  }
+});

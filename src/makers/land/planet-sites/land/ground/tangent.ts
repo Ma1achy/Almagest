@@ -1,5 +1,5 @@
 import { direction, nodeAt } from '../../../../../core/math/geometry/cube';
-import { add, dot, len, scale, sub, type Vector3 } from '../../../../../core/math/vec';
+import { add, clamp, dot, len, scale, sub, type Vector3 } from '../../../../../core/math/vec';
 import type { Sheet } from './relief';
 
 export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
@@ -17,4 +17,12 @@ export function tangent(s: Pick<Sheet, 'nx' | 'h'>, at: (x: number, y: number) =
   const u = (height(x + 1, y) - height(x - 1, y)) / a;
   const v = (height(x, y + 1) - height(x, y - 1)) / b;
   return add(scale(along, (u - c * v) / (a * (1 - c * c))), scale(across, (v - c * u) / (b * (1 - c * c))));
+}
+
+export function slopes(s: Sheet, face: number, level: number, radiusM: number, halo: () => Pick<Sheet, 'h' | 'nx'>) {
+  const pad = s.nx < 3 || s.ny < 3 ? 1 : 0;
+  const grid = pad ? { ...halo(), x0: s.x0 - pad, y0: s.y0 - pad } : s;
+  const inside = (x: number, width: number) => pad ? x + pad : clamp(x, 1, width - 2);
+  const size = { radiusM };
+  return (x: number, y: number) => len(steep(size, face, level, grid, inside(x, s.nx), inside(y, s.ny)));
 }

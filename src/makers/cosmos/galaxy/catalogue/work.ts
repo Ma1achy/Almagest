@@ -74,13 +74,38 @@ function progress(times?: Record<string, number>) {
   };
 }
 
+async function runSliced(
+  params: ProceduralGalaxyParams,
+  options: Parameters<typeof galaxySteps>[1],
+  overrides: GalaxyEmitOverrides,
+  send?: Parameters<typeof galaxySteps>[3],
+) {
+  const steps = galaxySteps(params, options, overrides, send, true);
+  let part = steps.next();
+  while (!part.done) {
+    if (part.value === null) {
+      await nextTurn();
+      part = steps.next(null);
+    } else {
+      part = steps.next(await part.value);
+    }
+  }
+  return part.value;
+}
+
 async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Record<string, number>) {
   const onShare = self.name === 'sketch' && !times ? undefined : progress(times);
   const worker = companion;
-  if (!worker || reuse || isComposed(params) && !params.mergerActive) return { data: generateProceduralSplats(params, { onShare }) };
+  if (!worker || reuse || isComposed(params) && !params.mergerActive) {
+    if (!isComposed(params)) {
+      const value = await runSliced(params, { onShare }, {});
+      return { data: isolated(value, params) };
+    }
+    return { data: generateProceduralSplats(params, { onShare }) };
+  }
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
-    const steps = galaxySteps(params, {
+    const value = await runSliced(params, {
       onShare,
       onBirthsReady(ctx, resolved) {
         if (!companion || resolved <= 0 || params.enableCameraStars === false || params.scaffoldOnly ||
@@ -91,10 +116,8 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Rec
         });
       },
     }, {}, job => dispatch<ReturnType<typeof makeRemnants>>(worker, job));
-    let part = steps.next();
     if (times) times.regions = profileMs();
-    while (!part.done) part = steps.next(await part.value);
-    const data = isolated(part.value, params);
+    const data = isolated(value, params);
     const field = await pending;
     if (!field) return { data };
     return { data, stars: joinStars([{ buf: field, count: field.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false) };
