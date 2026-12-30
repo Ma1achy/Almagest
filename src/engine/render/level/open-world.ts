@@ -29,7 +29,6 @@ export interface OpenWorld {
   levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>>;
   about?(key: string): object | undefined;
   drawView?(out: FlatScene, view: string, request: BareRequest): void;
-  // What this world adds to the lit picture itself, after the levels have said what is in view.
   drawPicture?(out: FlatScene): void;
 }
 export interface WorldHost extends WebRequest {

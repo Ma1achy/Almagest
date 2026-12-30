@@ -35,10 +35,8 @@ fn water_below_beam(w: WaterAt) -> vec3f {
   let high = max(dot(w.up, w.sun), 0.0);
   return w.beam * high * (1.0 - fresnel(high, w.ior)) + 0.94 * w.sky;
 }
-// The slope of the path under water of light that meets the flat surface at this cosine.
 fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c) / (ior * ior), 0.05)); }
 
-// What leaves a point of the surface toward an eye above it, and the share of the bed's own light that still comes through.
 fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   let east = water_east(w.up);
   let north = cross(w.up, east);
@@ -61,7 +59,6 @@ fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   return WaterSeen(light, through);
 }
 
-// The same surface from under it: a bright circle of sky above, and beyond it the water mirrored in itself. eyeM is the length of water to the eye.
 fn water_under(w: WaterAt, toEye: vec3f, eyeM: f32) -> WaterSeen {
   let d = -toEye;
   var n = w.normal;

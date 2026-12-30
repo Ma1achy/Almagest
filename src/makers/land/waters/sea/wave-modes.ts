@@ -178,7 +178,6 @@ export function evaluate3DLatticeModes(
 
 export const latticeSizeM = (radiusM: number): number => clamp(Math.round(radiusM / 2048), 250, 4096);
 
-// A mode as it stands about one place: the lattice's corners added there, so that a shader needs only its own distance from the place.
 export interface LocalMode {
   readonly eastPerM: number;
   readonly northPerM: number;

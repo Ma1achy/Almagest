@@ -2,7 +2,6 @@ import { add, mix, sub, type Vector3 } from '../../../core/math/vec';
 import { gridFaces, GROUND_SIDE } from '../debug-picture/sphere';
 import type { WaterTile } from './tile';
 
-// The wet part of each face of a tile, cut along the line where the water's depth is nothing.
 export function clipWet<V>(tile: WaterTile, pointsM: readonly Vector3[], made: (at: number, wet: number) => V | undefined,
   shored: (a: V, b: V, share: number, pointM: Vector3) => V, emit: (a: V, b: V, c: V, wet: number) => void) {
   const { corners } = tile;

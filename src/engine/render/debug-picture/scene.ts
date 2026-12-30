@@ -144,7 +144,6 @@ export class FlatScene {
     }
   }
 
-  // A page's table of waves (waves.wgsl); says where it starts.
   waveTable(rows: readonly (readonly number[])[]) {
     const r = this.waves, start = r.count;
     for (const row of rows) {
@@ -161,7 +160,6 @@ export class FlatScene {
     return start;
   }
 
-  // A corner of a water face: a point, then the words pass.wgsl's WaterVertex holds after it.
   waterVertex(frame: number, p: FlatPoint, words: ArrayLike<number>) {
     const r = this.water, i = r.next(), f = r.floats;
     let changed = position(r, i, frame, p, 0, 0);

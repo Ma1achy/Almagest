@@ -14,8 +14,7 @@ export interface WaterVertex {
 }
 
 const DEPTH_WORD = 3;
-// Waves kept for drawing each by itself; the rest are spread.
-const MODES = 48;
+const MODES_DRAWN = 48;
 // source: the smallest footprint a reading takes every mode at, far under the shortest wave of wave-modes.ts, 0.14 m
 const EVERY_WAVE_M = 0.02;
 
@@ -27,7 +26,6 @@ export interface PageWaves {
   readonly rows: readonly (readonly [number, number, number, number])[];
 }
 
-// The waves about the deepest of a page's corners, where most of them stand, as waves.wgsl's table has them.
 export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answer<PageWaves> {
   let deepest = 0;
   tile.corners.forEach(({ clearanceM }, i) => { if (clearanceM > tile.corners[deepest]!.clearanceM) deepest = i; });
@@ -39,7 +37,7 @@ export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answe
   const [east, north] = eastNorthAt(direction);
   const radiusM = len(originM);
   const steep = (m: { kPerM: number; ampM: number; weight: number; shoalKScale: number }) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
-  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, MODES)
+  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, MODES_DRAWN)
     .map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const drawn = kept.reduce((s, m) => s + 0.5 * steep(m) ** 2, 0);
   const local = modesAt(scale(direction, radiusM), latticeSizeM(radiusM), east, north, wave.seed, kept, moment);
@@ -49,8 +47,7 @@ export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answe
   ] });
 }
 
-// One corner as pass.wgsl's WaterVertex reads it after the point. A dry corner borrows a wet one's water and has no depth.
-function corner(tile: WaterTile, waves: PageWaves, table: number, at: number, from: number, pointM: Vector3): WaterVertex | undefined {
+function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: number, from: number, pointM: Vector3): WaterVertex | undefined {
   const { reading: water, light } = tile.corners[from]!;
   if (!light || !water.liquidRecord) return undefined;
   const away = sub(pointM, waves.originM);
@@ -69,6 +66,6 @@ function corner(tile: WaterTile, waves: PageWaves, table: number, at: number, fr
 
 export function waterFaces(tile: WaterTile, pointsM: readonly Vector3[], waves: PageWaves, table: number,
   emit: (a: WaterVertex, b: WaterVertex, c: WaterVertex) => void) {
-  clipWet<WaterVertex>(tile, pointsM, (at, wet) => corner(tile, waves, table, at, tile.corners[at]!.clearanceM > 0 ? at : wet, pointsM[at]!),
+  clipWet<WaterVertex>(tile, pointsM, (at, wet) => waterCorner(tile, waves, table, at, tile.corners[at]!.clearanceM > 0 ? at : wet, pointsM[at]!),
     (a, b, share, pointM) => ({ pointM, words: a.words.map((x, i) => i === DEPTH_WORD ? 0 : x + share * (b.words[i]! - x)) }), emit);
 }

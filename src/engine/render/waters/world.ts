@@ -87,7 +87,6 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       }
       if (!visit.reading) { waiting.add(address); return; }
       if (!visit.reading.ok) {
-        // A world with nowhere for water to collect is usual in a picture, and no fault of it.
         if (!pictured || visit.reading.error.kind !== 'nothing-there') faults.add(address + ' ' + answerWords(visit.reading.error));
         return;
       }
