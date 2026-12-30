@@ -8,7 +8,7 @@ import { TREES } from '../../../../../../src/makers/life/flora/trees/all';
 import { mesh, tilesOf } from '../../../../../../src/kinds/land/rock-roof/index';
 import old from './checks.reference.json';
 
-export function checkLand(name: 'pan' | 'cave'): void {
+export function checkLand(name: 'pan' | 'cave' | 'gorge' | 'pasture'): void {
   it(`solves ${name} as the old program did`, () => {
     const l = solved(name), o = old[name];
     expect(l.plants.length / PLANT_WORDS).toBe(o.plants); expect(l.view).toEqual(o.view);
