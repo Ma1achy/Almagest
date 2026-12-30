@@ -19,10 +19,10 @@ it('uses supplied cold metal and underwater power to reach electricity without f
   const causes = { ...world, gives: { ...EARTH_GIVES, workableNativeMetalKg: 1e6, underwaterPowerW: 1e12, underwaterFoodW: 1e10 } };
   const people = deriveWorldPeople(causes, config, options)!;
   const { fire, metal, farming, steam, electric, orbit } = people.plan.steps;
-  expect([fire.possible, farming.possible, steam.possible, orbit.possible]).toEqual([false, true, false, false]);
+  expect([fire.possible, farming.possible, steam.possible, orbit.possible]).toEqual([false, true, false, true]);
   expect([metal.passedVia, electric.passedVia]).toEqual(['by cold working', 'by water currents']);
   expect(electric.firstReachedYears).toBeGreaterThan(metal.firstReachedYears!);
-  expect(orbit.reason).toContain('surface launch works');
+  expect(orbit.passedVia).toBe('from the sea surface');
 
   const before = evaluateCivilisationAt(people, 0n);
   const after = evaluateCivilisationAt(people, momentAtElapsedYears(0n, electric.firstReachedYears! + 1));
